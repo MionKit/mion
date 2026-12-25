@@ -77,15 +77,6 @@ func AnyParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
 	return param
 }
 
-// StringParam is AnyParam with `: string`.
-func StringParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
-	param := AnyParam(ctx, local)
-	if param.Type != nil {
-		param.Type = codenode.WordType("string")
-	}
-	return param
-}
-
 // Hoist is ctx.Hoist; without a context (direct emitter tests only) the value stays inline.
 func Hoist(ctx EmitContext, prefix, key string, build func() *codenode.Node) *codenode.Node {
 	if ctx == nil {
@@ -120,8 +111,12 @@ func HoistRegex(ctx EmitContext, source, flags string) *codenode.Node {
 	if flags != "" {
 		code += ", " + jsquote.Double(flags)
 	}
-	code += ")"
-	return Hoist(ctx, "re", code, func() *codenode.Node { return codenode.Text(code) })
+	return HoistText(ctx, "re", code+")")
+}
+
+// HoistText hoists fixed code, its own key.
+func HoistText(ctx EmitContext, prefix, code string) *codenode.Node {
+	return Hoist(ctx, prefix, code, func() *codenode.Node { return codenode.Text(code) })
 }
 
 // ParamsKey is the hoist key of a line built from params alone; empty when they cannot be spelled.

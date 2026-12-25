@@ -89,8 +89,8 @@ func boundErrorKeys(ops []struct{ key, op string }, extra ...string) []string {
 func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, kind boundKind, layout string) {
 	split := codenode.Text("dtp")
 	if hasTwoBounds(params) {
-		value := codenode.Argument("s")
-		checks.Item("", formats.HoistCall(ctx, "inBounds", boundsKey(params, kind, layout), formats.AnyParam(ctx, value), v, func() *codenode.Node {
+		value, key := codenode.Argument("s"), formats.ParamsKey(map[string]any{"kind": kind, "layout": layout, "params": params})
+		checks.Item("", formats.HoistCall(ctx, "inBounds", key, formats.AnyParam(ctx, value), v, func() *codenode.Node {
 			bounds := codenode.List{Separator: " && "}
 			boundValidateChecksFromKey(&bounds, ctx, params, codenode.Text("key"), kind, layout)
 			inRange := bounds.Done()
@@ -117,15 +117,6 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 		key = valueKeyExpr(ctx, v, kind, layout, split)
 	}
 	boundValidateChecksFromKey(checks, ctx, params, key, kind, layout)
-}
-
-// boundsKey is the hoist key of the bounds check: params, and the two inputs not in them.
-func boundsKey(params map[string]any, kind boundKind, layout string) string {
-	paramsKey := formats.ParamsKey(params)
-	if paramsKey == "" {
-		return ""
-	}
-	return strconv.Itoa(int(kind)) + strconv.Quote(layout) + paramsKey
 }
 
 func hasTwoBounds(params map[string]any) bool {

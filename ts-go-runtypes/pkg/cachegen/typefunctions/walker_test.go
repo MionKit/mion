@@ -121,7 +121,7 @@ func TestAddPureFnDependency_DifferentIDsAreDistinctEntries(t *testing.T) {
 
 func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 	w := newTestWalker()
-	call := w.createFnInContext(statements("doThing(v)"), paramList("v"), argumentList("v"))
+	call := w.createFnInContext("", statements("doThing(v)"), paramList("v"), argumentList("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
@@ -134,7 +134,7 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 	w := newTestWalker()
 	body := "if (x) return 1; return 2;"
-	call := w.createFnInContext(textBlock(body), paramList("v"), argumentList("v"))
+	call := w.createFnInContext("", textBlock(body), paramList("v"), argumentList("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
@@ -150,8 +150,8 @@ func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 
 func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 	w := newTestWalker()
-	first := w.createFnInContext(statements("inner(v)"), paramList("v"), argumentList("v"))
-	second := w.createFnInContext(around("if (ok(v)) return ", first, "; return false;", CodeRB), paramList("v"), argumentList("v"))
+	first := w.createFnInContext("", statements("inner(v)"), paramList("v"), argumentList("v"))
+	second := w.createFnInContext("", around("if (ok(v)) return ", first, "; return false;", CodeRB), paramList("v"), argumentList("v"))
 	if first.Src() != "ctxFn0(v)" || second.Src() != "ctxFn1(v)" {
 		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first.Src(), second.Src())
 	}
@@ -170,7 +170,7 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 		w.RefTable = map[string]*reflection.RunType{w.RootType.ID: w.RootType}
 		w.Typed, w.FamilyTag = typed, "val"
 		w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-		w.createFnInContext(statements("inner(v)"), paramList("v"), argumentList("v"))
+		w.createFnInContext("", statements("inner(v)"), paramList("v"), argumentList("v"))
 		if resolved := len(w.readNodes) > 0; resolved != typed {
 			t.Errorf("typed %v: types worked out = %v, want %v", typed, resolved, typed)
 		}

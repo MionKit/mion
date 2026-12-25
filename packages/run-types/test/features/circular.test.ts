@@ -193,6 +193,25 @@ describe('circular() — sentinel payloads survive the self-substitution', () =>
     expect(getRunTypeId(sample)).toBe(getRunTypeId<PatternT>());
   });
 
+  it('contains + patternProperties of the type itself check every level', () => {
+    interface ContainsT {
+      kids?: TF.FormattedArray<unknown[], {contains: ContainsT}>;
+    }
+    const isContains = createValidateFn<ContainsT>();
+    expect(isContains({kids: [1, {}]})).toBe(true);
+    expect(isContains({kids: [{kids: ['a', {}]}]})).toBe(true);
+    expect(isContains({kids: [1]})).toBe(false);
+    expect(isContains({kids: [{kids: [1]}]})).toBe(false);
+
+    interface PatternT {
+      kids: TF.FormattedObject<Record<string, unknown>, {patternProperties: {'^a': PatternT}}>;
+    }
+    const isPattern = createValidateFn<PatternT>();
+    expect(isPattern({kids: {a: {kids: {}}, b: 1}})).toBe(true);
+    expect(isPattern({kids: {a: 1}})).toBe(false);
+    expect(isPattern({kids: {a: {kids: {a: 1}}}})).toBe(false);
+  });
+
   it('labeled tuple — beside and carrying the cycle — converges', () => {
     const Beside = circular(
       object({k: tuple({required: [slot('x', TF.number()), slot('y', TF.string())]}), next: optional(self())})

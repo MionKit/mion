@@ -144,12 +144,14 @@ func TestUnionRestoreNoop_CountsOnlyDroppedKeys(t *testing.T) {
 // A raw value is tried against its parser by one function per type.
 func TestRawValueFits_IsHoisted(t *testing.T) {
 	types := droppedKeyTypes()
+	types["listsTwice"] = objectOf("listsTwice", makeProp("pFirst", "first", "lists", false), makeProp("pSecond", "second", "lists", false))
 	for _, row := range []struct {
 		id, tag string
 		emitter Emitter
 		parser  string
 	}{
 		{"lists", "rj", RestoreFromJsonEmitter{}, operations.PlainHash("parseClone") + "_helds"},
+		{"listsTwice", "rj", RestoreFromJsonEmitter{}, operations.PlainHash("parseClone") + "_helds"},
 		{"records", "cjr", CompactFromJsonEmitter{}, operations.PlainHash("parseCompact") + "_record"},
 	} {
 		text := restoreBody(types, row.id, row.tag, row.emitter, false).all().js

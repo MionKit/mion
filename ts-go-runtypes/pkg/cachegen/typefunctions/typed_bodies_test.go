@@ -250,6 +250,7 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 		{"email", email, "validate", "= function(e: any){const atPos", "= function(e){const atPos"},
 		{"date-time split", dateTime, "validate", "= function(s: any){const dtp = s.search(re0);return dtp !== -1 && ", "= function(s){const dtp = s.search(re0);return dtp !== -1 && "},
 		sameBody("date-time bound", dateTime, "validate", "(okDateTime0(v) && (dtKey0(v) >= "),
+		{"date-time bound", dateTime, "validate", "const dtKey0 = function(s: any){const dtp = s.search(re0);return ", "const dtKey0 = function(s){const dtp = s.search(re0);return "},
 		{"date-time bound", dateTime, "validationErrors", "(v.substring(0,dtSplit),'ISO') + ", "(v.substring(0,dtSplit),'ISO') + "},
 		{"date bounds", dates, "validate", "= function(s: any){const key = eglb1lzTW9(s,\"ISO\");return (key >= ", "= function(s){const key = eglb1lzTW9(s,\"ISO\");return (key >= "},
 		{"date bounds", dates, "validationErrors", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= ", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= "},

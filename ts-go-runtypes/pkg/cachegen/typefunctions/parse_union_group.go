@@ -476,7 +476,7 @@ func emitClassPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		if !hasAnyParsePostConstraints(itemType, ctx) {
 			return nil, true
 		}
-		key := entryKey(ctx, "set", itemType)
+		key := typesKey(ctx, "set", itemType)
 		if call := ctx.walker.sharedCall(key, target); call != nil {
 			return call, true
 		}
@@ -491,7 +491,7 @@ func emitClassPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		if !hasAnyParsePostConstraints(keyType, ctx) && !hasAnyParsePostConstraints(valType, ctx) {
 			return nil, true
 		}
-		key := entryKey(ctx, "map", keyType, valType)
+		key := typesKey(ctx, "map", keyType, valType)
 		if call := ctx.walker.sharedCall(key, target); call != nil {
 			return call, true
 		}
@@ -517,7 +517,7 @@ func emitArrayPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 	if rt.Child == nil || !hasAnyParsePostConstraints(rt.Child, ctx) {
 		return nil, true
 	}
-	key := entryKey(ctx, "array", rt.Child)
+	key := typesKey(ctx, "array", rt.Child)
 	if call := ctx.walker.sharedCall(key, target); call != nil {
 		return call, true
 	}
@@ -540,7 +540,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			continue
 		}
 		if isRestTupleMember(member) {
-			key := checkKey(rt, "rest", positionOf(member))
+			key := typesKey(ctx, "rest"+strconv.Itoa(positionOf(member)), rt)
 			if call := ctx.walker.sharedCall(key, target); call != nil {
 				checks.add(call)
 				continue
@@ -574,9 +574,9 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 	return checks.done(), true
 }
 
-// entryKey shares the test of every entry of a collection by the entry's types; empty when one has no id.
-func entryKey(ctx *EmitContext, collection string, types ...*reflection.RunType) string {
-	key := collection
+// typesKey is the share key of a check that depends on types alone; empty when one has no id.
+func typesKey(ctx *EmitContext, check string, types ...*reflection.RunType) string {
+	key := check
 	for _, entryType := range types {
 		resolved := ctx.ResolveRef(entryType)
 		if resolved == nil || resolved.ID == "" {
@@ -607,12 +607,12 @@ func hoistEveryFn(ctx *EmitContext, key string, param *codenode.Accessor, loop, 
 }
 
 func hoistBoolPredicateFn(ctx *EmitContext, key string, param *codenode.Accessor, body *codenode.Node, target *codenode.Accessor) *codenode.Node {
-	return ctx.walker.createSharedFn(key, RTCode{Node: body, Type: CodeRB},
-		[]codenode.Param{{Local: param, Type: ctx.AnyType()}}, []*codenode.Accessor{target})
+	return ctx.walker.createFnInContext(key, RTCode{Node: body, Type: CodeRB},
+		[]codenode.Param{{Local: param}}, []*codenode.Accessor{target})
 }
 
 func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, position int, target *codenode.Accessor) *codenode.Node {
-	containsCheck, key := rt.Contains[position], checkKey(rt, "contains", position)
+	containsCheck, key := rt.Contains[position], typesKey(ctx, "contains"+strconv.Itoa(position), rt)
 	if call := ctx.walker.sharedCall(key, target); call != nil {
 		return call
 	}
@@ -639,8 +639,8 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, positi
 }
 
 func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType, target *codenode.Accessor) *codenode.Node {
-	resolved, shareKey := resolveParsePropNamesChild(ctx, propNames), entryKey(ctx, "names", propNames)
-	if call := ctx.walker.sharedCall(shareKey, target); call != nil {
+	resolved, hoistKey := resolveParsePropNamesChild(ctx, propNames), typesKey(ctx, "names", propNames)
+	if call := ctx.walker.sharedCall(hoistKey, target); call != nil {
 		return call
 	}
 	key := ctx.key("pk", target)
@@ -651,9 +651,9 @@ func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType
 	param := ctx.element("x", target)
 	loop := codenode.Code("for (const ", ctx.declared(key, matchExpr), " in ", param, ")")
 	if !supported {
-		return hoistBoolPredicateFn(ctx, shareKey, param, codenode.Code(loop, " {return false;} return true;"), target)
+		return hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code(loop, " {return false;} return true;"), target)
 	}
-	return hoistEveryFn(ctx, shareKey, param, loop, matchExpr, nil, target)
+	return hoistEveryFn(ctx, hoistKey, param, loop, matchExpr, nil, target)
 }
 
 func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitContext, target *codenode.Accessor) (pred *codenode.Node, unconstrained bool, ok bool) {

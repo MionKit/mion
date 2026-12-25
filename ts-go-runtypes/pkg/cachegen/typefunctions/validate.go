@@ -208,14 +208,6 @@ func andSplice(base, check RTCode) RTCode {
 	return andChain([]RTCode{base, check})
 }
 
-// checkKey names one check of rt, for the function it hoists; empty when rt has no id.
-func checkKey(rt *reflection.RunType, check string, position int) string {
-	if rt.ID == "" {
-		return ""
-	}
-	return check + strconv.Itoa(position) + ":" + rt.ID
-}
-
 // checkedParam is the parameter a hoisted check of rt reads its value from.
 func checkedParam(ctx *EmitContext, rt *reflection.RunType) *codenode.Accessor {
 	param := ctx.element("x", ctx.Accessor())
@@ -223,14 +215,9 @@ func checkedParam(ctx *EmitContext, rt *reflection.RunType) *codenode.Accessor {
 	return param
 }
 
-// hoistCheck hoists body, a check of the value in param, and calls it on the value checked here.
-func hoistCheck(ctx *EmitContext, key string, param *codenode.Accessor, body *codenode.Node) RTCode {
-	return expr(ctx.walker.createSharedFn(key, RTCode{Node: body, Type: CodeRB}, []codenode.Param{{Local: param}}, []*codenode.Accessor{ctx.Accessor()}))
-}
-
 // emitContainsCount counts the items matching the child of rt's check at position; a negative Max means unbounded.
 func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, position int) RTCode {
-	containsCheck, key := rt.Contains[position], checkKey(rt, "contains", position)
+	containsCheck, key := rt.Contains[position], typesKey(ctx, "contains"+strconv.Itoa(position), rt)
 	if call := ctx.walker.sharedCall(key, ctx.Accessor()); call != nil {
 		return expr(call)
 	}
@@ -260,8 +247,8 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, position int) R
 		return RTCode{Node: codenode.Constant(noneFits(containsCheck)), Type: CodeE}
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return hoistCheck(ctx, key, param, codenode.Code("let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node.Ungrouped(),
-		") "+nVar+"++;}return ", boundsOver(textNode(nVar)).Ungrouped()))
+	return expr(hoistBoolPredicateFn(ctx, key, param, codenode.Code("let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node.Ungrouped(),
+		") "+nVar+"++;}return ", boundsOver(textNode(nVar)).Ungrouped()), ctx.Accessor()))
 }
 
 // noneFits reports that a value none of whose items pass check still meets its bounds.
@@ -320,7 +307,7 @@ func containsCount(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node 
 }
 
 func isSetOrMap(rt *reflection.RunType) bool {
-	return rt != nil && rt.Kind == reflection.KindClass && (rt.SubKind == reflection.SubKindSet || rt.SubKind == reflection.SubKindMap)
+	return rt.Kind == reflection.KindClass && (rt.SubKind == reflection.SubKindSet || rt.SubKind == reflection.SubKindMap)
 }
 
 // containsLoop walks the items of v, a value of rt.
@@ -352,8 +339,8 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accessor
 
 // emitPatternPropCheck compiles the value child against a walker-allocated key, so a hoisted child still sees it.
 func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int) RTCode {
-	patternProp, shareKey := rt.PatternProps[position], checkKey(rt, "pattern", position)
-	if call := ctx.walker.sharedCall(shareKey, ctx.Accessor()); call != nil {
+	patternProp, hoistKey := rt.PatternProps[position], typesKey(ctx, "pattern"+strconv.Itoa(position), rt)
+	if call := ctx.walker.sharedCall(hoistKey, ctx.Accessor()); call != nil {
 		return expr(call)
 	}
 	if ctx.ResolveRef(patternProp.Value) == nil {
@@ -372,7 +359,7 @@ func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int
 		return RTCode{Node: codenode.True(), Type: CodeE}
 	}
 	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
-	return hoistCheck(ctx, shareKey, param, codenode.Code("for (const ", key, " in ", param, ") {if (", keyRegex, ".test(", key, ") && ", codenode.Not(childRT.Node), ") return false;}return true"))
+	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for (const ", key, " in ", param, ") {if (", keyRegex, ".test(", key, ") && ", codenode.Not(childRT.Node), ") return false;}return true"), ctx.Accessor()))
 }
 
 // emitPropNamesCheck compiles the child against the KEY, never `v[key]`, so the whole sweep hoists into the prologue.

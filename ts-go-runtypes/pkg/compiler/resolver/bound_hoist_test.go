@@ -73,6 +73,20 @@ export const _ = createValidateFn(v);
 	assertTemporalBoundsHoisted(t, src)
 }
 
+// Two properties of one bound parse it once.
+func TestBoundHoist_TemporalBoundShared(t *testing.T) {
+	bounded := `TypeFormat<Temporal.PlainDate, 'temporalPlainDate', {min: '2020-01-01'; max: 'now+P1Y'}>`
+	src := scanValidateSource(t, `import {createValidateFn} from '@mionjs/run-types';
+`+typeFormatBrandDecl+`
+export const _ = createValidateFn<{a: `+bounded+`; b: `+bounded+`}>();
+`)
+	for _, line := range []string{`= Temporal.PlainDate.from("2020-01-01")`, `= Temporal.Duration.from("P1Y")`} {
+		if strings.Count(src, line) != 1 {
+			t.Errorf("want one %q in:\n%s", line, src)
+		}
+	}
+}
+
 const dateRelativeType = `TypeFormat<Date, 'nativeDate', {min: 'now-P1Y'}>`
 
 // rNowCall matches the per-call invocation of a hoisted relative-now fn, e.g. `rNow0()`.

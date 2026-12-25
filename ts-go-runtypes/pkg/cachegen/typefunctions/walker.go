@@ -1033,12 +1033,8 @@ func (w *Walker) returned() *codenode.Accessor {
 
 // Created once per factory, not a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
-func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
-	return w.createSharedFn("", body, params, args)
-}
-
-// createSharedFn is createFnInContext for a function sharedCall finds by key: key names all the body depends on.
-func (w *Walker) createSharedFn(key string, body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
+// sharedCall finds the function again by key, which names all the body depends on; an empty one shares nothing.
+func (w *Walker) createFnInContext(key string, body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
 	function := codenode.FunctionCode{Params: params, Body: body.Node, Returns: body.Type != CodeRB}
 	if w.Typed {
@@ -1047,7 +1043,7 @@ func (w *Walker) createSharedFn(key string, body RTCode, params []codenode.Param
 	return callOf(w.declarations.addShared(shareKey("ctxFn", key), codenode.Const(name, codenode.Function(function))), args)
 }
 
-// sharedCall calls the function createSharedFn hoisted under key, nil when there is none yet.
+// sharedCall calls the function createFnInContext hoisted under key, nil when there is none yet.
 func (w *Walker) sharedCall(key string, args ...*codenode.Accessor) *codenode.Node {
 	if known := w.declarations.shared(shareKey("ctxFn", key)); known != nil {
 		return callOf(known, args)
@@ -1137,5 +1133,5 @@ func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
 	for i, arg := range args {
 		params[i] = codenode.Param{Local: arg, CountsRead: true}
 	}
-	return RTCode{Node: w.createFnInContext(body, params, args), Type: CodeE}
+	return RTCode{Node: w.createFnInContext("", body, params, args), Type: CodeE}
 }

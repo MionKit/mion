@@ -183,6 +183,17 @@ func TestTypedUniqueItems_UnkeyableSetAndMapCopyForThePureFn(t *testing.T) {
 	}
 }
 
+// Two places of one collection type copy it with one function.
+func TestTypedUniqueItems_OneCopyPerCollectionType(t *testing.T) {
+	set := setOf("unk", &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"uniqueItems": true}})
+	set.ID = "set"
+	root := objectOf("root", makeProp("pa", "a", "set", false), makeProp("pb", "b", "set", false))
+	rendered := renderUnique(t, "validate", true, uniqueItemDump(root, set, &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}))
+	if strings.Count(rendered, "function(src: T_set)") != 1 || !strings.Contains(rendered, "asUnknown0(v.a)") || !strings.Contains(rendered, "asUnknown0(v.b)") {
+		t.Errorf("want one copy called for both properties in:\n%s", rendered)
+	}
+}
+
 func setOf(memberID string, annotation *reflection.FormatAnnotation) *reflection.RunType {
 	return &reflection.RunType{ID: "root", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, FormatAnnotation: annotation,
 		Arguments: []*reflection.RunType{{ID: "setItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: makeRef(memberID)}}}
