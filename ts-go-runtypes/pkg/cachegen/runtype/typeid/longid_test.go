@@ -172,7 +172,7 @@ interface C {m?: [E] & [F]}
 interface D {m?: [F] & [E]}
 `
 
-// longTwins are pairs of one type written two ways, where only one of the two is walked as a type of its own.
+// longTwins are pairs of one type written two ways.
 var longTwins = []struct{ name, source, left, right string }{
 	{"optional union keeping null", wideObject("P", 90) + wideObject("Q", 90),
 		"{x?: P | Q | null; y: P | Q | null}", "{y: Q | P | null; x?: null | Q | P}"},
@@ -323,7 +323,6 @@ func TestLongID_AnOptionalUnionIsTheSameNode(t *testing.T) {
 	}
 }
 
-// optionalParameters scans the calls in both orders and reads which of the functions show an optional parameter.
 func optionalParameters(t *testing.T, calls ...string) {
 	t.Helper()
 	for _, code := range []string{calls[0] + calls[1], calls[1] + calls[0]} {
@@ -347,7 +346,6 @@ func TestLongID_AnOptionalParameterIsPartOfTheID_Reflection(t *testing.T) {
 	optionalParameters(t, "getRunTypeId(null as unknown as (a?: string) => void);\n", "getRunTypeId(null as unknown as (a: string | undefined) => void);\n")
 }
 
-// requireOptionalParameter wants the only parameter with this name to be optional, and `undefined` nowhere.
 func requireOptionalParameter(t *testing.T, name, code string) {
 	t.Helper()
 	_, nodes := scanNodes(t, code)
@@ -594,7 +592,6 @@ func checkRandomCycle(t *testing.T, seed int64, limit int, call func(string) str
 		spell(randomCycle{name: "B", copies: 2, changed: -1, shuffled: true, written: true}) +
 		spell(randomCycle{name: "C", copies: 2, changed: -1, shuffled: true}) +
 		spell(randomCycle{name: "D", copies: 1, changed: int(seed) % size})
-	// ids asks for every type in one program, starting from the given one.
 	ids := func(name string, first int) []string {
 		code := source
 		for i := range size {

@@ -7,14 +7,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// collapsedIntersectionID mirrors the serialize-side collapse so two structurally-equivalent post-collapse
-// types share one structural id (and one wire hash). The classification must stay in sync with
-// pkg/cachegen/runtype/intersection_collapse.go. Rules:
-//   - `A & B` resolving to an object literal (the checker already merged the property set) → the object
-//     literal's id;
-//   - `string & {__brand}` → "<primitive-id>&{<sorted decorator ids>}", so brand ORDER doesn't matter
-//     (A & B == B & A) but brand CONTENT does;
-//   - `string & number` (any incompatible primitive pair) → "never"; everything-any → "unknown".
+// collapsedIntersectionID must classify as pkg/cachegen/runtype/intersection_collapse.go does, or id and node disagree.
+// Brand ids are sorted: their order does not matter, their content does.
 func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 	members := tsType.AsUnionOrIntersectionType().Types()
 
@@ -51,8 +45,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				hasIncompat = true
 			}
 		case memberFlags&checker.TypeFlagsObject != 0,
-			// The bare `object` keyword (TypeFlagsNonPrimitive) — mirror the serialize side so `object & {sentinel}`
-			// hashes the base instead of silently dropping the base member.
+			// The bare `object` keyword, as on the serialize side: `object & {sentinel}` must not drop its base.
 			memberFlags&checker.TypeFlagsNonPrimitive != 0:
 			objectMembers = append(objectMembers, member)
 		}
@@ -80,8 +73,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		var annotations []*reflection.FormatAnnotation
 		var formatKey string
 		for _, objectMember := range objectMembers {
-			// Mirrors the serialize-side brand lift, so intersections differing only in their format brand hash apart.
-			// Same-family brands MERGE into canonical params: `A & B`, `B & A` and any param key order fold one key.
+			// Same-family brands merge into canonical params: `A & B`, `B & A` and any param key order fold one key.
 			if annotation := FormatAnnotationFromType(computer.typeChecker, objectMember); annotation != nil {
 				annotations = append(annotations, annotation)
 				if !HasDataProperties(computer.typeChecker, objectMember) {
@@ -99,8 +91,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				formatKey = FormatAnnotationStructuralKey(merged)
 			}
 		} else {
-			// Unmergeable stack — the serialize side fails the build loudly; fold a deterministic sorted concat so
-			// this id stays stable in the meantime.
+			// The serialize side fails the build on an unmergeable stack; the sorted keys keep this id stable in the meantime.
 			keys := make([]string, 0, len(annotations))
 			for _, annotation := range annotations {
 				keys = append(keys, FormatAnnotationStructuralKey(annotation))
@@ -118,18 +109,13 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		return computer.Compute(primary)
 	}
 
-	// Builtin-class × brand (`FormatDate<P>` → `Date & {brand}`): mirror the serialize-side
-	// splitBuiltinClassBrand so the id reflects the node's REAL shape — a Date class node plus a format key,
-	// not an object literal whose members include the sentinels. Otherwise the id encodes the brand props as
-	// properties, inconsistent with the projected KindClass/SubKindDate node and divergent from how an atomic
-	// format's id keeps the brand out of the member set.
+	// Twin of splitBuiltinClassBrand: the node is the class plus a format, not an object literal holding the brand props.
 	if classMember, brandKey, ok := computer.splitBuiltinClassBrandID(objectMembers); ok {
 		return computer.Compute(classMember) + brandKey
 	}
 
 	if len(objectMembers) > 0 {
-		// Brands and slot sentinels lift out before the merged hash; memberIDs skips their props, so a brand adds only
-		// the format key, as on the serialize side.
+		// Sentinels lift out before the merged hash: memberIDs skips their props, so a brand adds only the format key.
 		var containsIDs []string
 		var patternIDs []string
 		var propNamesIDs []string
@@ -138,8 +124,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		var annotations []*reflection.FormatAnnotation
 		var restMembers []*checker.Type
 		for _, objectMember := range objectMembers {
-			// Labels fold per element INTO the tuple id below: `[A, B] & {__rtLabels?: ['x', 'y']}` shares `[x: A, y: B]`'s id.
-			// Twin of the serialize side's label-aware projectTuple.
+			// `[A, B] & {__rtLabels?: ['x', 'y']}` must share `[x: A, y: B]`'s id; twin of the serialize side's projectTuple.
 			if labels, isLabels := TupleLabelsFromMember(computer.typeChecker, objectMember); isLabels && !haveTupleLabels {
 				tupleLabels, haveTupleLabels = labels, true
 				continue
@@ -181,8 +166,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				formatKey = FormatAnnotationStructuralKey(merged)
 			}
 		} else {
-			// Unmergeable stack — the serialize side fails the build loudly; fold a deterministic sorted concat so
-			// this id stays stable in the meantime (same fallback as the primitive branch above).
+			// Keeps the id stable until the serialize side fails the build, as in the primitive branch above.
 			keys := make([]string, 0, len(annotations))
 			for _, annotation := range annotations {
 				keys = append(keys, FormatAnnotationStructuralKey(annotation))
@@ -204,20 +188,15 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			return strconv.Itoa(int(reflection.KindUnknown)) + containsKey + formatKey
 		}
 		if restCount == 1 && (formatKey != "" || containsKey != "" || haveTupleLabels) {
-			// Single base ∧ sentinel(s): hash the base AS ITSELF plus the contains / pattern folds and format key —
-			// the serialize side projects the base node directly (array / record / class), never a merged
-			// objectLiteral. Lifted tuple labels fold INTO the tuple id (per-element, the type-first spelling's
-			// fold), and only for a tuple base whose element count they cover; anything else is a hand-rolled
-			// sentinel, ignored on both sides.
+			// The serialize side projects the base node itself here, never a merged objectLiteral, so hash the base as itself.
+			// Labels that do not cover a tuple base are a hand-rolled sentinel, ignored on both sides.
 			if haveTupleLabels && checker.IsTupleType(soleRest) &&
 				len(tupleLabels) == len(computer.typeChecker.GetTypeArguments(soleRest)) {
 				return computer.tupleID(soleRest, tupleLabels) + containsKey + formatKey
 			}
 			return computer.Compute(soleRest) + containsKey + formatKey
 		}
-		// Tuple ∩ tuple — merge slot-wise (tuplemerge.go) so the id equals the equivalent hand-written tuple's;
-		// a genuine conflict hashes as never (over-rejects, never silently under-validates). Twin of the
-		// serialize-side merge in runtype/intersection_collapse.go.
+		// Twin of the serialize side's merge: the id equals the hand-written tuple's; a conflict is never, which over-rejects.
 		if restCount >= 2 && AllTupleOrArrayTypes(computer.typeChecker, restMembers) {
 			picks, ok := MergeTupleIntersection(computer.typeChecker, restMembers, computer.EqualTypes)
 			if !ok {
@@ -225,8 +204,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 			ids := make([]string, 0, len(picks))
 			for _, pick := range picks {
-				// Same per-slot formulas as the plain tuple id (typeid.go) — optional slots through OptionalChildType +
-				// "?", rest through "..." — so the merged id is byte-equal to the hand-written tuple's.
+				// Same per-slot formulas as tupleID (typeid.go), so the merged id is byte-equal to the hand-written tuple's.
 				slotType := pick.Type
 				if pick.Optional {
 					slotType = OptionalChildType(computer.typeChecker, slotType)
@@ -242,15 +220,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 			return collectionID(int(reflection.KindTuple), ids, true) + readonlyBit(AllReadonlyCollections(computer.typeChecker, restMembers)) + containsKey + formatKey
 		}
-		// Object × object — the checker already merged properties on the intersection type. Hash the merged
-		// members directly rather than routing through objectID: the intersection is neither a Reference nor a
-		// TupleType, and objectID's array/promise/class branches call GetTypeArguments unconditionally, which
-		// crashes on intersection types in tsgo.
+		// Not through objectID: an intersection is no Reference or TupleType, and GetTypeArguments crashes on one.
 		ids := computer.memberIDs(tsType, false)
-		// Embed call signatures alongside the members, exactly as objectID does for a written object literal, so
-		// a CALLABLE intersection (`func & {props}`, the value-first authoring of a callable interface) converges
-		// with the type-first `{(): r; props}`. Without this the call signature is dropped from the id and the
-		// two forms diverge even though their projected nodes match.
+		// With its call signatures, `func & {props}` shares the id of the type-first `{(): r; props}`, as their nodes match.
 		if callSignatures := computer.typeChecker.GetSignaturesOfType(tsType, checker.SignatureKindCall); len(callSignatures) > 0 {
 			for _, signature := range callSignatures {
 				ids = append(ids, computer.signatureID(signature, reflection.KindCallSignature, ""))

@@ -286,8 +286,7 @@ func TestScan_DepthSentinelDoesNotPoisonALaterWalk(t *testing.T) {
 	}
 }
 
-// longCycle is a cycle of n distinct named types, `C0 -> C1 -> ... -> C(n-1) -> C0`, then `call` with C0.
-// link spells the property that names the next type.
+// longCycle is `C0 -> C1 -> ... -> C(n-1) -> C0`; link spells the property that names the next type.
 func longCycle(n int, link, call string) string {
 	var b strings.Builder
 	b.WriteString("import {getRunTypeId} from '@mionjs/run-types';\ndeclare const v: C0;\n")

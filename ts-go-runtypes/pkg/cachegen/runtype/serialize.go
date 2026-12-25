@@ -870,9 +870,7 @@ func (cache *Cache) projectObjectType(tsType *checker.Type, node *reflection.Run
 	cache.projectObjectLiteral(tsType, node)
 }
 
-// projectTuple projects a tuple's members. labelOverride, one entry per element, is the lifted `__rtLabels`
-// sentinel from the value-first object form: it replaces the declaration labels so the node comes out
-// byte-identical to the type-first labeled tuple sharing its structural id. Nil reads LabeledDeclaration labels.
+// projectTuple's labelOverride (the lifted `__rtLabels`, one per element) matches the labeled tuple sharing the id.
 func (cache *Cache) projectTuple(tsType *checker.Type, node *reflection.RunType, labelOverride []string) {
 	node.Kind = reflection.KindTuple
 	node.Readonly = typeid.IsReadonlyCollection(cache.typeChecker, tsType)
@@ -885,8 +883,7 @@ func (cache *Cache) projectTuple(tsType *checker.Type, node *reflection.RunType,
 			elementType = typeArguments[i]
 		}
 		elementFlags := info.TupleElementFlags()
-		// tsgo types an optional slot as `T | undefined`, but the reflection shape keeps the optional bit on
-		// the TupleMember with the inner type staying `T`, so undefined is stripped.
+		// tsgo types an optional slot as `T | undefined`; the member's Optional bit already says the `undefined`.
 		position := i
 		if elementFlags&checker.ElementFlagsOptional != 0 {
 			elementType = typeid.OptionalChildType(cache.typeChecker, elementType)
@@ -897,8 +894,7 @@ func (cache *Cache) projectTuple(tsType *checker.Type, node *reflection.RunType,
 			Position: &position,
 		}
 		if labelDecl := info.LabeledDeclaration(); labelDecl != nil {
-			// .Text() is undefined on the labeled Parameter / NamedTupleMember wrapper, the label living on the
-			// inner binding name. Mirrors getTupleElementLabel in the tsgo checker's internal/checker/relater.go.
+			// .Text() is undefined on the wrapper: the label is on the inner name, as in tsgo's getTupleElementLabel (relater.go).
 			if nameNode := labelDecl.Name(); nameNode != nil {
 				member.Name = nameNode.Text()
 			}
@@ -1165,7 +1161,6 @@ func (cache *Cache) projectMembersInto(
 func (cache *Cache) appendProperty(parent *reflection.RunType, symbol *ast.Symbol, asClass bool, index int) {
 	propertyType := cache.typeChecker.GetTypeOfSymbol(symbol)
 
-	// A property typed as a single-call-signature function with no other members is the `method` form.
 	isMethod := false
 	if propertyType != nil {
 		signatures := cache.typeChecker.GetSignaturesOfType(propertyType, checker.SignatureKindCall)
@@ -1176,9 +1171,8 @@ func (cache *Cache) appendProperty(parent *reflection.RunType, symbol *ast.Symbo
 
 	memberName := typeid.StableMemberName(cache.typeChecker, symbol.Name)
 	member := &reflection.RunType{Name: memberName}
-	// A non-enumerable-guarded member is projected as OPTIONAL, the wire may omit it, so validators accept its
-	// absence. Mirrors typeid.memberID through the shared typeid.IsNonEnumerable, so id and projection can't
-	// drift; NonEnumerable additionally tells the emitters to gate the write on enumerability.
+	// Optional because the wire may omit it; NonEnumerable also gates the write on enumerability.
+	// typeid.memberID reads the same IsNonEnumerable, so id and projection cannot drift.
 	guarded := typeid.IsNonEnumerable(symbol)
 	if symbol.Flags&ast.SymbolFlagsOptional != 0 || guarded || typeid.IsTypelessPrivateSymbol(symbol) || typeid.IsSetterOnly(symbol) {
 		member.Optional = true
@@ -1187,8 +1181,7 @@ func (cache *Cache) appendProperty(parent *reflection.RunType, symbol *ast.Symbo
 	member.IsSafeName = isSafeName(memberName)
 	applyMemberModifiers(member, symbol, asClass)
 
-	// The member id must exist BEFORE a signature projects into it: parameters intern under
-	// `_pa_<member id>_<name>_<i>`, so an empty id collides every same-named parameter onto one node.
+	// The id must exist before a signature projects: parameters intern under it, so an empty one merges same-named ones.
 	structural := fmt.Sprintf("_pr_%s_%s_%d", parent.ID, memberName, index)
 	memberID := cache.uniqueDict(structural, cache.opts.hashLength())
 	member.ID = memberID
@@ -1219,8 +1212,7 @@ func (cache *Cache) appendProperty(parent *reflection.RunType, symbol *ast.Symbo
 		if typeid.HasNoUsableSetter(cache.typeChecker, symbol) {
 			member.Flags = append(member.Flags, reflection.FlagAccessorNoSetter)
 		}
-		// The Optional flag IS the "undefined-permitted" signal, so the `T | undefined` wrapper is redundant;
-		// stripping it also closes a circular optional self-reference on the inner type, not on a union node.
+		// Optional already says `undefined`; left in, a circular `next?: Self` would close on a union, not on Self.
 		if member.Optional {
 			propertyType = typeid.OptionalChildType(cache.typeChecker, propertyType)
 		}
@@ -1236,10 +1228,7 @@ func (cache *Cache) projectSignatureInto(signature *checker.Signature, node *ref
 	params := signature.Parameters()
 	for i, paramSymbol := range params {
 		paramType := cache.typeChecker.GetTypeOfSymbol(paramSymbol)
-		// A trailing rest-tuple param whose expansion carries NAMES expands into positional Parameter nodes,
-		// exactly as the id side folds it (typeid.signatureID): the labeled value-first form and the written
-		// `(a: A) => R` share a structural id, so without this the first-interned site's shape won at random.
-		// UNLABELED non-empty tuples keep the single rest param, every spelling of that id projecting alike.
+		// `(...args: [a: A]) => R` and `(a: A) => R` share an id (typeid.signatureID), so both must project the same parameters.
 		rest := i == len(params)-1 && signature.HasRestParameter()
 		if rest && cache.expandRestTupleParam(paramType, node) {
 			continue
@@ -1254,8 +1243,7 @@ func (cache *Cache) projectSignatureInto(signature *checker.Signature, node *ref
 		if rest {
 			parameter.Flags = append(parameter.Flags, "rest")
 		}
-		// The Optional flag IS the "undefined-permitted" signal, so the union wrapper is stripped here too,
-		// as in appendProperty and projectTuple.
+		// Optional already says `undefined`, as in appendProperty and projectTuple.
 		if parameter.Optional {
 			paramType = typeid.OptionalChildType(cache.typeChecker, paramType)
 		}
@@ -1271,9 +1259,8 @@ func (cache *Cache) projectSignatureInto(signature *checker.Signature, node *ref
 	node.Return = cache.Serialize(cache.typeChecker.GetReturnTypeOfSignature(signature))
 }
 
-// expandRestTupleParam projects a trailing rest-tuple parameter as positional Parameter nodes when the id side folds it that
-// way WITH NAMES, or for the empty tuple, whose id equals the written `() => R`. False keeps the single rest parameter
-// (unlabeled non-empty tuples, open tuples, non-tuple rest types).
+// expandRestTupleParam expands a labeled or empty rest tuple, whose id equals a written `(a: A) => R` or `() => R`.
+// Any other keeps its rest parameter: every spelling of an unlabeled tuple's id projects alike.
 func (cache *Cache) expandRestTupleParam(paramType *checker.Type, node *reflection.RunType) bool {
 	elements, ok := typeid.RestTupleParameters(cache.typeChecker, paramType)
 	// TS labels every slot or none, so probing the first element decides.

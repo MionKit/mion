@@ -251,14 +251,11 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 	node.Kind = reflection.KindUnknown
 }
 
-// projectMergedTuple builds the tuple node for a slot-wise tuple ∩ tuple merge, mirroring projectTuple's
-// TupleMember wrappers and unique member-id discipline so the result is indistinguishable from the
-// equivalent hand-written tuple's node.
+// projectMergedTuple must build the node projectTuple would: a merged tuple shares the hand-written one's id.
 func (cache *Cache) projectMergedTuple(picks []typeid.TupleMergePick, node *reflection.RunType) {
 	node.Kind = reflection.KindTuple
 	for i, pick := range picks {
 		position := i
-		// Optional slots resolve through OptionalChildType as in projectTuple.
 		slotType := pick.Type
 		if pick.Optional {
 			slotType = typeid.OptionalChildType(cache.typeChecker, slotType)

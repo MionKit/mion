@@ -59,8 +59,6 @@ func applyMemberModifiers(member *reflection.RunType, symbol *ast.Symbol, asClas
 	}
 }
 
-// applyParameterDefault reads a parameter's initializer: a literal value lands in `DefaultVal`, anything else
-// leaves DefaultVal nil and appends the "nonLiteralDefault" marker to Flags.
 func applyParameterDefault(parameter *reflection.RunType, symbol *ast.Symbol) {
 	paramNode := typeid.ParameterDeclaration(symbol)
 	if paramNode == nil || paramNode.Initializer == nil {

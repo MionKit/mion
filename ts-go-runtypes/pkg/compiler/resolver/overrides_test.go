@@ -423,7 +423,6 @@ var optionalPositions = []struct {
 	{"folded slot of a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Least<5>]}\n", "A | Least<5>", "A", reflection.KindTupleMember},
 }
 
-// requireOverrideAt overrides one type and wants the override on the node each optional position holds.
 func requireOverrideAt(t *testing.T, call func(typeName string) string) {
 	for _, position := range optionalPositions {
 		t.Run(position.name, func(t *testing.T) {
