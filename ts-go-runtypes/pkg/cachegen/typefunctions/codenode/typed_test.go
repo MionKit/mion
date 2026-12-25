@@ -168,7 +168,7 @@ func TestPrintAs_WritesAPathInItsMode(t *testing.T) {
 func TestFunction_MarksWhatItsBodyNeverReads(t *testing.T) {
 	v, item, index := Argument("v"), Element("el0", nil), Counter("i0", 0)
 	at := Element("el0", v.Index(index))
-	any := WordType("any")
+	anyType := WordType("any")
 	isValue := PredicateType("v", WordType("string"))
 	for _, row := range []struct {
 		name   string
@@ -177,13 +177,13 @@ func TestFunction_MarksWhatItsBodyNeverReads(t *testing.T) {
 		body   *Node
 		want   string
 	}{
-		{"read", []Param{{Local: v, Type: any}}, isValue, v.Member("a", true).Node(), "function(v: any): v is string{v.a}"},
-		{"unread, the result named with it", []Param{{Local: v, Type: any}}, isValue, Text("false"), "function(_v: any): _v is string{false}"},
-		{"unread, the result names another", []Param{{Local: v, Type: any}, {Local: item, Type: any}}, isValue, v.Node(), "function(v: any,_el0: any): v is string{v}"},
-		{"read by an error path alone", []Param{{Local: item, Type: any}, {Local: index, Type: any}}, nil, Path(at), "function(_el0: any,i0: any){'$['+i0+']'}"},
-		{"read by the length in an error path alone", []Param{{Local: v, Type: any}, {Local: item, Type: any}}, nil, Path(v.FromEnd(1)), "function(v: any,_el0: any){'$['+(v.length - 1)+']'}"},
-		{"no body", []Param{{Local: v, Type: any}}, nil, nil, "function(_v: any){}"},
-		{"counts as read", []Param{{Local: item, Type: any}, {Local: v, Type: any, CountsRead: true}}, nil, Text("1"), "function(_el0: any,v: any){1}"},
+		{"read", []Param{{Local: v, Type: anyType}}, isValue, v.Member("a", true).Node(), "function(v: any): v is string{v.a}"},
+		{"unread, the result named with it", []Param{{Local: v, Type: anyType}}, isValue, Text("false"), "function(_v: any): _v is string{false}"},
+		{"unread, the result names another", []Param{{Local: v, Type: anyType}, {Local: item, Type: anyType}}, isValue, v.Node(), "function(v: any,_el0: any): v is string{v}"},
+		{"read by an error path alone", []Param{{Local: item, Type: anyType}, {Local: index, Type: anyType}}, nil, Path(at), "function(_el0: any,i0: any){'$['+i0+']'}"},
+		{"read by the length in an error path alone", []Param{{Local: v, Type: anyType}, {Local: item, Type: anyType}}, nil, Path(v.FromEnd(1)), "function(v: any,_el0: any){'$['+(v.length - 1)+']'}"},
+		{"no body", []Param{{Local: v, Type: anyType}}, nil, nil, "function(_v: any){}"},
+		{"counts as read", []Param{{Local: item, Type: anyType}, {Local: v, Type: anyType, CountsRead: true}}, nil, Text("1"), "function(_el0: any,v: any){1}"},
 		{"untyped", []Param{{Local: v}}, nil, Text("1"), "function(v){1}"},
 	} {
 		function := Function(FunctionCode{Params: row.params, Result: row.result, Body: row.body})

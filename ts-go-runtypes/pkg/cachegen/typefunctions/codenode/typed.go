@@ -230,5 +230,3 @@ func (typed *typedCode) same(other *typedCode) bool {
 	return typed.function == nil && other.function == nil && typed.form == other.form && typed.optional == other.optional &&
 		sameType(typed.of, other.of) && SameBuild(typed.child, other.child)
 }
-
-func (node *Node) IsFunction() bool { return node != nil && node.kind == KindFunction }

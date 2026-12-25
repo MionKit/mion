@@ -85,7 +85,7 @@ func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, prints map[*co
 	hoisted := map[*codenode.Node]bool{}
 	for _, node := range nodes {
 		declaration, value := node.Declaration(), node.Children()
-		if declaration != nil && len(value) == 1 && value[0].IsFunction() {
+		if declaration != nil && len(value) == 1 && value[0].FunctionCode() != nil {
 			hoisted[declaration.Reference()] = true
 		}
 	}
