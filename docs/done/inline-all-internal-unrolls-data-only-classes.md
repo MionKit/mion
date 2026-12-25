@@ -54,6 +54,7 @@ than the `allInternal` functions, for classes and for plain interfaces, and in t
 | JSON Schema document       | default mode, `DataOnly` of the 2 field class: 1.4 MB                             |
 | `rejectCircularRefs`       | default mode, `DataOnly` of the 3 field class: 95 MB                              |
 | Ids of linked types        | 8 interfaces that all hold each other: 1 s, about 9 times more for each extra one |
+| `createParseFn` of a union  | default mode, one member with 24 levels of a type used twice: never ended           |
 | Typed modules (`ts` emit)  | 12 interfaces that all hold each other: never ended                               |
 
 What was built, each with its own limit and no mode check:
@@ -70,6 +71,8 @@ What was built, each with its own limit and no mode check:
   not characters: the pattern of one text format is long, and it repeats without doubling.
 - **`rejectCircularRefs`.** The list of paths to follow gets an entry of its own for a type that repeats with more than
   32 of them. The function that reads the list already could follow such an entry.
+- **`createParseFn` of a union.** The text that tells which members share a shape names a large repeated type by its id.
+  Members where such a type holds a format are no longer checked together, since that code is written in place.
 - **Typed modules.** The check of what a module can reach visits each type once.
 - **A type refused as too deep.** Found by the tests: only the first call that used one was reported, the next one got a
   wrong id. Each call is reported now.
@@ -92,6 +95,7 @@ cases, and changes what the default mode writes today.
 
 - The limits change which functions a build ships, and which part of a document is a `$ref`, not what they answer.
 - A type past an id limit gets a new id, so the API version of a route that uses it changes once.
+- When data holds more than one cycle, `rejectCircularRefs` can report another one of them than before.
 - A class still gives one function per level in the default mode: 13 small files.
 - Five or more interfaces linked to each other through `| null` still take very long as soon as a JSON encoder is made.
   Another cause: the JSON layout of a union.
