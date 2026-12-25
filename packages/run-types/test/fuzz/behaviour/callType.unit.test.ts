@@ -1,4 +1,4 @@
-// Checks which functions get which values, with stand-ins that record their input.
+// Checks which functions get which values.
 
 import {describe, expect, it} from 'vitest';
 import type {RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
