@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -1013,8 +1014,16 @@ func (sess *Session) dispatchSetSources(sources map[string]string, keepProject b
 	}
 	// Include-set `.d.ts` files hold globals a source-rooted program would silently check as `any`. Only those:
 	// rooting every project file would widen OpDump / OpGenerate and parse the whole project per lint request.
+	// Map order is random, and override-duplicate's "first wins" follows program order.
+	slices.Sort(fileNames)
 	if keepProject {
-		fileNames = program.UnionRoots(fileNames, sess.inferredConfig.FileNames())
+		// Read again on every upload: files come and go during a session, the options stay as first parsed.
+		currentConfig, err := program.ParseInferredConfig(cwd, sess.opts.TsconfigPath)
+		if err != nil {
+			return fmt.Errorf("setSources: %s %v", diagnostics.CodeTsconfigLoadFailed, err)
+		}
+		// The config's files first, as the build lane roots them, so an upload never reorders the program.
+		fileNames = program.UnionRoots(slices.Clone(currentConfig.FileNames()), fileNames)
 	} else {
 		fileNames = program.UnionRoots(fileNames, sess.configDeclarationRoots)
 	}

@@ -328,7 +328,7 @@ export interface ResolverConnection {
   transform(files: string[], opts?: TransformOptions): Promise<TransformFilesResult>;
   generate(): Promise<GenerateResult>;
   dump(): Promise<Response>;
-  setSources(sources: Record<string, string>, opts?: {keepProject?: boolean}): Promise<void>;
+  setSources(sources: Record<string, string>, opts?: Pick<Request, 'keepProject'>): Promise<void>;
   reset(): Promise<void>;
   tsCompile(): Promise<number>;
   // For an op an extension binary registers; on a binary without extensions an unknown op throws a pro-binary hint.
@@ -433,8 +433,8 @@ abstract class ResolverClientBase implements ResolverConnection {
     return this.send({op: 'dump'});
   }
 
-  async setSources(sources: Record<string, string>, opts: {keepProject?: boolean} = {}): Promise<void> {
-    const resp = await this.send({op: 'setSources', sources, ...(opts.keepProject ? {keepProject: true} : {})});
+  async setSources(sources: Record<string, string>, opts: Pick<Request, 'keepProject'> = {}): Promise<void> {
+    const resp = await this.send({op: 'setSources', sources, ...opts});
     if (resp.error) throw new Error(`setSources: ${resp.error}`);
   }
 

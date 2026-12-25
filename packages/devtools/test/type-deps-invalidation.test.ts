@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type {UnpluginContextMeta} from 'unplugin';
 import {unplugin} from '../src/core/unplugin.ts';
-import {BIN, hasBinary} from './helpers/inline.ts';
+import {BIN, hasBinary, type TestPlugin} from './helpers/inline.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const MARKER_PKG = path.resolve(REPO_ROOT, 'packages/run-types');
@@ -53,13 +53,6 @@ export const staticId = getRunTypeId<Local>();
   fs.symlinkSync(MARKER_PKG, path.join(scope, 'run-types'), 'dir');
 }
 
-interface Plugin {
-  buildStart?: (this: unknown) => Promise<void>;
-  buildEnd?: (this: unknown) => void;
-  transform?: (this: unknown, code: string, id: string) => Promise<{code?: string} | null>;
-  rtHotUpdate?: (ctx: unknown, updates: {file: string; content?: string}[]) => Promise<string[]>;
-}
-
 /** The injected cache-module binding a rewrite passes into the call site. */
 function injectedId(code: string | undefined): string {
   const match = /__rt_(\w+)/.exec(code ?? '');
@@ -88,7 +81,7 @@ describe('@mionjs/devtools / type-dependency invalidation', () => {
         },
         {framework: 'webpack', versions: {}} as UnpluginContextMeta
       );
-      const plugin = (Array.isArray(raw) ? raw[0] : raw) as Plugin;
+      const plugin = (Array.isArray(raw) ? raw[0] : raw) as TestPlugin;
 
       // The bundler edges the plugin declares, captured through unplugin's
       // universal `addWatchFile` — the one call that serves webpack, rspack,
@@ -186,7 +179,7 @@ export const staticId = getRunTypeId<Ambient>();
         framework: 'webpack',
         versions: {},
       } as UnpluginContextMeta);
-      const plugin = (Array.isArray(raw) ? raw[0] : raw) as Plugin;
+      const plugin = (Array.isArray(raw) ? raw[0] : raw) as TestPlugin;
       const watched: string[] = [];
       const ctx = {
         warn: () => {},
@@ -235,7 +228,7 @@ export const staticId = getRunTypeId<Ambient>();
         framework: 'webpack',
         versions: {},
       } as UnpluginContextMeta);
-      const plugin = (Array.isArray(raw) ? raw[0] : raw) as Plugin;
+      const plugin = (Array.isArray(raw) ? raw[0] : raw) as TestPlugin;
       const watched: string[] = [];
       const ctx = {
         warn: () => {},
