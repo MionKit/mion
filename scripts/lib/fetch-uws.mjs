@@ -33,6 +33,7 @@
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {loadEnv, REPO_ROOT} from './env.mjs';
 import {info, reportCliError, success} from './proc.mjs';
 import {UWS_PLATFORMS} from './binary-platforms.mjs';
@@ -82,11 +83,36 @@ function readChecksums() {
   return JSON.parse(fs.readFileSync(CHECKSUMS_FILE, 'utf8'));
 }
 
+const RETRY_WAITS = [1000, 3000, 10_000, 20_000];
+// Waiting does not bring a network back.
+const OFFLINE = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED']);
+
+/** Retries a busy server or a dropped connection, then answers the last response or throws the last error. */
+export async function fetchBytes(url, waits = RETRY_WAITS) {
+  for (let attempt = 0; ; attempt++) {
+    const wait = waits[attempt];
+    let problem;
+    try {
+      const response = await fetch(url);
+      if (response.ok) return {response, bytes: Buffer.from(await response.arrayBuffer())};
+      await response.body?.cancel();
+      const busy = response.status === 429 || response.status >= 500;
+      if (!busy || wait === undefined) return {response};
+      problem = `HTTP ${response.status}`;
+    } catch (err) {
+      problem = err.cause?.code || err.message;
+      if (OFFLINE.has(problem) || wait === undefined) throw err;
+    }
+    info(`fetch-uws: ${problem} from ${url}, trying again in ${wait / 1000} s`);
+    await sleep(wait);
+  }
+}
+
 async function download(tag, file) {
   const url = rawUrl(tag, file);
-  let response;
+  let result;
   try {
-    response = await fetch(url);
+    result = await fetchBytes(url);
   } catch (err) {
     throw new Error(
       `Could not download ${url} (${err.cause?.code || err.message}). Offline or blocked? ` +
@@ -94,8 +120,8 @@ async function download(tag, file) {
         `(expected cache location: ${path.relative(REPO_ROOT, path.join(UWS_CACHE_DIR, tag, file))}).`,
     );
   }
-  if (!response.ok) throw new Error(`Download of ${url} failed with HTTP ${response.status}.`);
-  return Buffer.from(await response.arrayBuffer());
+  if (!result.bytes) throw new Error(`Download of ${url} failed with HTTP ${result.response.status}.`);
+  return result.bytes;
 }
 
 // True when the cached copy exists and hashes clean; a corrupt/stale file is
