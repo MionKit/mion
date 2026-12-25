@@ -63,7 +63,7 @@ export const isRow = createValidateFn(row, {typedInput: true});
 export const rowErrors = createGetValidationErrorsFn(row, {typedInput: true});
 `
 
-// ctxFnReads is what the context fns of some modules take, and the array items any call passes, type ids cut.
+// ctxFnReads is what the context fns of some modules take, and each call's first argument, type ids cut.
 type ctxFnReads struct {
 	params, items map[string]bool
 	untyped       []string

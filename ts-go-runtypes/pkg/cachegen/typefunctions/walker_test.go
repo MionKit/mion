@@ -177,7 +177,7 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 	}
 }
 
-// A hoisted function takes what its body reads from outside, each value once, in the order the accessor names them.
+// Each value once, in the accessor's order; an errors family's path and list always, after the input.
 func TestWrapAsCtxFn_TakesWhatItsBodyReads(t *testing.T) {
 	for _, row := range []struct {
 		name, familyKey string

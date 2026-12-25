@@ -11,8 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// TestTsSignature_EveryFamilyHasARow: every emitted family tag types its fn, with one inner arg type per emitter arg its body reads, and
-// no row names a tag nothing emits.
+// TestTsSignature_EveryFamilyHasARow: emitted tags and rows match, with one inner arg type per arg the body reads.
 func TestTsSignature_EveryFamilyHasARow(t *testing.T) {
 	emitted := map[string]int{}
 	for _, spec := range Families {

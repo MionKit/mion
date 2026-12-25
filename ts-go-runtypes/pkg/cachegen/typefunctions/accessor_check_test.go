@@ -130,7 +130,7 @@ func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, prints map[*co
 // textArguments are the errors families' path and list: their code spells both as text, so nothing asks who reads them.
 var textArguments = []string{"pth", "er"}
 
-// checkSpelledLocals: a node's own text never spells a local, an argument or a function's own name, so a walk over the leaves finds every read.
+// checkSpelledLocals: no text spells a local, an argument or a function's own name, so the leaves hold every read.
 func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	locals := map[string]bool{newUtl().Text(): true}
 	if record != nil {

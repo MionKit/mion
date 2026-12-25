@@ -88,7 +88,7 @@ type tsSignature struct {
 	input rowType
 	// more is its further parameters.
 	more []sigParam
-	// innerArgs types the inner function's parameters, the first of the emitter's Args.
+	// innerArgs types the inner function's parameters, the emitter's leading Args.
 	innerArgs []rowType
 	// result is the outer fn type's return type.
 	result rowType
