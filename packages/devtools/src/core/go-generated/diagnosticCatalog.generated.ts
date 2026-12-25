@@ -454,7 +454,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     slots: ['type'],
   },
   'json-schema-rule-left-out': {
-    headline: 'The JSON Schema document leaves out a rule of {where}: {rule}. A value it accepts can still fail validation.',
+    headline: 'The JSON Schema document leaves out a rule of {where}: {rule}. The document accepts values that break it.',
     level: 'warning',
     family: 'runtype',
     slots: ['where', 'rule'],

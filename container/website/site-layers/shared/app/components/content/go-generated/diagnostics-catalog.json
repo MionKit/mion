@@ -928,8 +928,8 @@
       "code": "json-schema-rule-left-out",
       "subsystem": "serialization",
       "level": "warning",
-      "headline": "The JSON Schema document leaves out a rule of {where}: {rule}. A value it accepts can still fail validation.",
-      "summary": "JSON Schema has no way to say this rule, so another tool that checks values with the document lets some wrong ones through. The usual causes are an object rule like `closed` or `propertyNames` on an array, a union of objects where a `Date` and a `string` share a property name, a tuple with items after the rest item, and a type that is not data, like a symbol. Everything else in the document is still checked. Validate the value with `createValidateFn` too, or change the type.",
+      "headline": "The JSON Schema document leaves out a rule of {where}: {rule}. The document accepts values that break it.",
+      "summary": "mion cannot say this rule in the document, so another tool that checks values with it lets some wrong ones through. The usual causes are an object rule like `propertyNames` on an array, a union of objects where a `Date` and a `string` share a property name, a tuple with items after the rest item, and a type that is not data, like a symbol. Everything else in the document is still checked. Validate the value with `createValidateFn` too, or change the type.",
       "fix": "// each member its own property names\ntype Visit = {arrived: Date; guest: string} | {note: string; room: number};",
       "example": "import {createJsonSchemaFn} from '@mionjs/run-types';\ntype Visit = {at: Date; guest: string} | {at: string; room: number};\nexport const visitSchema = createJsonSchemaFn<Visit>();"
     },

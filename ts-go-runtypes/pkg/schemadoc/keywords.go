@@ -5,7 +5,7 @@ package schemadoc
 
 import (
 	"fmt"
-	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -105,7 +105,7 @@ func FormatWireParts(family FormatFamily, annotation *reflection.FormatAnnotatio
 	if annotation.Name == "nativeDate" {
 		return "type: 'string', format: 'date-time'"
 	}
-	if standard := StandardFormatName(annotation); standard != "" {
+	if standard := standardFormatName(annotation); standard != "" {
 		return fmt.Sprintf("type: 'string', format: %s", QuoteSingle(standard))
 	}
 	return "type: 'string'"
@@ -198,10 +198,10 @@ func patternWireSource(param any) (string, bool) {
 	}
 }
 
-// StandardFormatName maps a format family onto the registered 2020-12 `format` describing the SAME wire
+// standardFormatName maps a format family onto the registered 2020-12 `format` describing the SAME wire
 // shape, "" when the registry has no word for it. Only exact matches: claiming a format a validator
 // would enforce differently is worse than saying nothing.
-func StandardFormatName(annotation *reflection.FormatAnnotation) string {
+func standardFormatName(annotation *reflection.FormatAnnotation) string {
 	params := annotation.Params
 	switch annotation.Name {
 	case "stringFormat":
@@ -209,24 +209,31 @@ func StandardFormatName(annotation *reflection.FormatAnnotation) string {
 			return "regex"
 		}
 	case "email":
-		if params["emailRfc"] == "unicode" {
+		switch params["emailRfc"] {
+		case "unicode":
 			return "idn-email"
+		case "ascii":
+			return "email"
 		}
-		return "email"
+		if isPresetDomain(params["domain"]) {
+			return "email"
+		}
+		return presetFormat(params, "email")
 	case "uuid":
 		return "uuid"
 	case "domain":
-		if params["idna"] == "unicode" {
+		switch params["idna"] {
+		case "unicode":
 			return "idn-hostname"
+		case "ascii":
+			return "hostname"
 		}
-		if matchesNonASCII(params["pattern"]) {
-			return ""
+		if isPresetDomain(params) {
+			return "hostname"
 		}
-		return "hostname"
+		return presetFormat(params, "hostname")
 	case "url":
-		if samplesAreURIs(params["pattern"]) {
-			return "uri"
-		}
+		return presetFormat(params, "uri")
 	case "nativeUrl":
 		return "uri"
 	case "ip":
@@ -240,58 +247,74 @@ func StandardFormatName(annotation *reflection.FormatAnnotation) string {
 			return "ipv6"
 		}
 	case "date":
-		if isISODate(params) {
+		if hasISOLayout(params, "YYYY-MM-DD") {
 			return "date"
 		}
 	case "time":
-		if isISOTime(params) {
+		if hasISOLayout(params, "HH:mm:ss[.mmm]TZ") {
 			return "time"
 		}
 	case "dateTime":
 		date, _ := params["date"].(map[string]any)
 		time, _ := params["time"].(map[string]any)
 		splitChar, hasSplitChar := params["splitChar"]
-		if isISODate(date) && isISOTime(time) && (!hasSplitChar || splitChar == "T") {
+		if hasISOLayout(date, "YYYY-MM-DD") && hasISOLayout(time, "HH:mm:ss[.mmm]TZ") && (!hasSplitChar || splitChar == "T") {
 			return "date-time"
 		}
 	}
 	return ""
 }
 
-func isISODate(params map[string]any) bool {
+func hasISOLayout(params map[string]any, isoLayout string) bool {
 	layout, hasLayout := params["format"]
-	return !hasLayout || layout == "ISO" || layout == "YYYY-MM-DD"
+	return !hasLayout || layout == "ISO" || layout == isoLayout
 }
 
-func isISOTime(params map[string]any) bool {
-	layout, hasLayout := params["format"]
-	return !hasLayout || layout == "ISO" || layout == "HH:mm:ss[.mmm]TZ"
+// presetFormats lists, by `format`, the patterns of string-patterns.ts that mean it; any other pattern gets no `format`.
+// `email` and `uri` are a little stricter than these: a validator may refuse `ä@b.co` or `https://a.b/{id}`.
+var presetFormats = map[string][]string{
+	"email": {
+		`^[^\s@]{1,64}@(?:[a-zA-Z0-9-]{1,63}\.)+[a-zA-Z]{2,63}$`,
+		`^[^\s@]{1,64}@(?:[a-zA-Z0-9-]{1,63}\.)+[a-zA-Z0-9-]{2,63}$`,
+	},
+	"hostname": {
+		`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$`,
+		`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9-]{2,63}$`,
+		`^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`,
+	},
+	"uri": {
+		`^[A-Za-z][A-Za-z0-9+\-.]*:(?:\/\/(?:(?:[A-Za-z0-9\-._~!$&'()*+,;=:]|%[0-9A-Fa-f]{2})*@)?(?:\[[0-9A-Fa-f:.]+\]|(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*)(?::[0-9]*)?(?:\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})*)*|\/(?:(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+(?:\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})*)*)?|(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+(?:\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})*)*|)(?:\?(?:[A-Za-z0-9\-._~!$&'()*+,;=:@\/?]|%[0-9A-Fa-f]{2})*)?(?:#(?:[A-Za-z0-9\-._~!$&'()*+,;=:@\/?]|%[0-9A-Fa-f]{2})*)?$`,
+		`^(?:https?|ftps?|wss?):\/\/[^\s/$.?#-][^\s]*$`,
+		`^https?:\/\/[^\s/$.?#-][^\s]*$`,
+		`^file:\/\/\/?(?:[a-zA-Z]:)?[^\s/$.?#-][^\s]*$`,
+	},
 }
 
-func matchesNonASCII(pattern any) bool {
-	bag, _ := pattern.(map[string]any)
-	source, _ := bag["source"].(string)
-	return strings.Contains(source, `\p{`)
-}
+// presetDomainParts are the label and top level domain patterns of the DomainParts preset.
+var presetDomainParts = [2]string{`^[a-zA-Z0-9-]+$`, `^[a-zA-Z]+(\.[a-zA-Z]+)?$`}
 
-// absoluteURI is an RFC 3986 URI with a scheme, in its ASCII characters.
-var absoluteURI = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:[!-~]*$`)
-
-// samplesAreURIs reads the pattern's own samples: the uri-reference, iri and uri-template patterns each hold one that is no URI.
-func samplesAreURIs(pattern any) bool {
-	bag, _ := pattern.(map[string]any)
-	samples, _ := bag["mockSamples"].([]any)
-	for _, sample := range samples {
-		text, isText := sample.(string)
-		if !isText || !absoluteURI.MatchString(text) || strings.ContainsAny(text, "{}") {
-			return false
-		}
+func presetFormat(params map[string]any, standard string) string {
+	if slices.Contains(presetFormats[standard], patternSource(params)) {
+		return standard
 	}
-	return len(samples) > 0
+	return ""
+}
+
+func isPresetDomain(domain any) bool {
+	bag, _ := domain.(map[string]any)
+	names, _ := bag["names"].(map[string]any)
+	tld, _ := bag["tld"].(map[string]any)
+	return [2]string{patternSource(names), patternSource(tld)} == presetDomainParts
+}
+
+func patternSource(params map[string]any) string {
+	pattern, _ := params["pattern"].(map[string]any)
+	source, _ := pattern["source"].(string)
+	return source
 }
 
 // numberKeyPattern is every key `String(n)` writes for a finite number: `-1`, `1.5`, `1e+21`, never `01` or `-0`.
-const numberKeyPattern = `^(?:0|-?(?:[1-9][0-9]*(?:\.[0-9]*[1-9])?|0\.[0-9]*[1-9])(?:e(?:\+[1-9][0-9]+|-[1-9][0-9]*))?)$`
+const numberKeyPattern = `^(?:0|-?(?:[1-9][0-9]{0,20}(?:\.[0-9]*[1-9])?|0\.0{0,5}[1-9](?:[0-9]*[1-9])?|[1-9](?:\.[0-9]*[1-9])?e(?:\+(?:2[1-9]|[3-9][0-9]|[12][0-9]{2}|30[0-8])|-(?:[7-9]|[1-9][0-9]|[12][0-9]{2}|3[0-2][0-9]))))$`
 
 // TemplateWirePattern derives the standard `pattern` for a template literal type: the literal chunks,
 // anchored and escaped, with every placeholder a wildcard. The wildcards are ON PURPOSE: a regex

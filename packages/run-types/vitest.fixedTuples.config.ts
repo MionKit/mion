@@ -32,6 +32,7 @@ export default defineConfig({
       'test/features/jsonShapeWire.test.ts',
       'test/features/tupleWireModes.test.ts',
       'test/features/jsonSchemaDialectSpec.test.ts',
+      'test/features/jsonSchemaTupleAgreement.test.ts',
       'test/features/jsonDecodeArrayGuard.test.ts',
       'test/suites/serialization/OptionalUnionEncoding.test.ts',
       'test/suites/parse/Tuple.test.ts',

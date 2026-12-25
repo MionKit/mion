@@ -4,7 +4,7 @@ package schemadoc
 // self-contained document as JS object-literal source, the body the `jsc` cache family emits, served
 // through the StandardJSONSchemaV1 converter and pinned by the corpus golden in pkg/convert. The
 // document is descriptive, one-way output, so a rule JSON Schema cannot say is left out with a Warning,
-// never a build failure, and never a document stricter than the type. Notable spellings:
+// never a build failure, and never a document stricter than the type except the ones the guide lists. Notable spellings:
 //
 //   - references: no declaration table. A back-edge to the ROOT renders `{$ref: '#'}`, any other, and a
 //     large type that repeats, renders `{$ref: '#/$defs/<id>'}` with its body appended to the root's `$defs`;
@@ -14,6 +14,8 @@ package schemadoc
 
 import (
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -120,20 +122,25 @@ func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *r
 	body := renderState.expr(root)
 	// A def body may register more defs; bounded because each renders once and the node set is finite.
 	rendered := map[string]string{}
-	for {
-		pendingIDs := make([]string, 0, len(renderState.defs))
-		for id := range renderState.defs {
-			if _, done := rendered[id]; !done {
-				pendingIDs = append(pendingIDs, id)
+	// The defs a validator reads go first: only their bodies can show that a def met in a quiet part is read too.
+	for _, quiet := range []int{0, 1} {
+		renderState.quiet = quiet
+		for {
+			pendingIDs := make([]string, 0, len(renderState.defs))
+			for id := range renderState.defs {
+				_, isRead := renderState.defWhere[id]
+				if _, done := rendered[id]; !done && (isRead || quiet > 0) {
+					pendingIDs = append(pendingIDs, id)
+				}
 			}
-		}
-		if len(pendingIDs) == 0 {
-			break
-		}
-		sort.Strings(pendingIDs)
-		for _, id := range pendingIDs {
-			renderState.where = renderState.defWhere[id]
-			rendered[id] = renderState.expr(renderState.defs[id])
+			if len(pendingIDs) == 0 {
+				break
+			}
+			sort.Strings(pendingIDs)
+			for _, id := range pendingIDs {
+				renderState.where = renderState.defWhere[id]
+				rendered[id] = renderState.expr(renderState.defs[id])
+			}
 		}
 	}
 	if len(rendered) > 0 {
@@ -146,14 +153,17 @@ func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *r
 		for _, id := range ids {
 			defParts = append(defParts, fmt.Sprintf("%s: %s", QuoteSingle(id), rendered[id]))
 		}
-		defsClause := fmt.Sprintf("$defs: {%s}", strings.Join(defParts, ", "))
-		if body == "{}" {
-			body = "{" + defsClause + "}"
-		} else if strings.HasSuffix(body, "}") {
-			body = body[:len(body)-1] + ", " + defsClause + "}"
-		}
+		body = withKeyword(body, fmt.Sprintf("$defs: {%s}", strings.Join(defParts, ", ")))
 	}
 	return Document{Source: body, Warnings: renderState.warnings}, renderState.repeats.Repeated
+}
+
+// withKeyword adds a keyword to a rendered schema.
+func withKeyword(schema, keyword string) string {
+	if schema == "{}" {
+		return "{" + keyword + "}"
+	}
+	return strings.TrimSuffix(schema, "}") + ", " + keyword + "}"
 }
 
 type docRenderer struct {
@@ -165,7 +175,7 @@ type docRenderer struct {
 	rootID             string
 	walking            map[string]bool
 	defs               map[string]*reflection.RunType
-	// defWhere is where each def was first met.
+	// defWhere is where each def a validator reads was first met.
 	defWhere map[string]string
 	warnings []Warning
 	// where is the Warning.Where of the node being rendered.
@@ -226,8 +236,8 @@ func (r *docRenderer) expr(node *reflection.RunType) string {
 			return "{$ref: '#'}"
 		}
 		if r.walking[node.ID] || (len(r.walking) > 0 && r.repeats.MustRefer(node.ID)) {
-			if r.defs[node.ID] == nil {
-				r.defs[node.ID] = node
+			r.defs[node.ID] = node
+			if _, met := r.defWhere[node.ID]; !met && r.quiet == 0 {
 				r.defWhere[node.ID] = r.where
 			}
 			return fmt.Sprintf("{$ref: '#/$defs/%s'}", node.ID)
@@ -258,11 +268,8 @@ func (r *docRenderer) metaText(node *reflection.RunType) string {
 		}
 		metaTexts = append(metaTexts, r.quietly(metaRef))
 	}
-	metaKeyword := fmt.Sprintf("tsMeta: [%s]}", strings.Join(metaTexts, ", "))
-	if baseText == "{}" {
-		return "{" + metaKeyword
-	}
-	return strings.TrimSuffix(baseText, "}") + ", " + metaKeyword
+	metaKeyword := fmt.Sprintf("tsMeta: [%s]", strings.Join(metaTexts, ", "))
+	return withKeyword(baseText, metaKeyword)
 }
 
 func (r *docRenderer) docVisitor(node *reflection.RunType) string {
@@ -392,7 +399,12 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 		if len(arguments) != 1 {
 			return r.unreadType()
 		}
-		return fmt.Sprintf("{type: 'array', items: %s, uniqueItems: true, jsType: 'Set'%s}", r.expr(arguments[0]), r.collectionBag(r.keepRules(node, collectionRules, "a `Set`"), "uniqueItems"))
+		// A `Set` compares objects by reference, so two of its items may be equal in the JSON.
+		unique, printedKey := "", ""
+		if r.holdsOnlyPrimitives(arguments[0]) {
+			unique, printedKey = ", uniqueItems: true", "uniqueItems"
+		}
+		return fmt.Sprintf("{type: 'array', items: %s%s, jsType: 'Set'%s}", r.expr(arguments[0]), unique, r.collectionBag(r.keepRules(node, collectionRules, "a `Set`"), printedKey))
 	case reflection.SubKindNonSerializable:
 		return r.anyValue("a class with no JSON form")
 	}
@@ -510,6 +522,7 @@ func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 
 // mergedPropText renders one merged-object property's wire: one candidate, an anyOf across them, or the
 // nested `[subIndex, value]` envelopes. Candidate slice positions ARE the sub-indexes, stripped ones nil.
+// Stricter than the type on purpose: a key only a sibling declares must hold the sibling's type.
 func (r *docRenderer) mergedPropText(prop UnionWireProp, envelope func(string, string) string) string {
 	var arms []string
 	for subIndex, candidate := range prop.Candidates {
@@ -565,11 +578,7 @@ func (r *docRenderer) unionNaturalText(node *reflection.RunType) string {
 	if len(armRefs) == 1 {
 		return r.expr(armRefs[0])
 	}
-	arms := make([]string, 0, len(armRefs))
-	for _, armRef := range armRefs {
-		arms = append(arms, r.expr(armRef))
-	}
-	return fmt.Sprintf("{anyOf: [%s]}", strings.Join(SortArms(arms), ", "))
+	return fmt.Sprintf("{anyOf: [%s]}", strings.Join(SortArms(r.exprs(armRefs)), ", "))
 }
 
 // wireArms drops the union arms no encoder writes and the validator skips; a union of only those keeps them all.
@@ -611,7 +620,7 @@ func (r *docRenderer) keepObjectMember(member *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// objectText renders an object shape (or a user class's structural wire). A member no encoder writes is left out.
+// objectText renders an object shape (or a user class's structural wire). A property no encoder writes checks nothing.
 func (r *docRenderer) objectText(node *reflection.RunType) string {
 	node = r.keepRules(node, objectRules, "an object")
 	var indexes []indexPair
@@ -631,7 +640,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 			if indexKey == nil || indexValue == nil {
 				return r.unreadType()
 			}
-			if indexKey.Kind != reflection.KindSymbol && r.isData(indexValue) {
+			if reflection.NonDataOf(indexKey, r.resolve) != reflection.NonDataSymbol && r.isData(indexValue) {
 				indexes = append(indexes, indexPair{key: indexKey, value: indexValue})
 			}
 			continue
@@ -644,17 +653,14 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 			return r.unreadType()
 		}
 		written := r.isData(child)
-		if !written && !isAnnotationOnly(child) {
-			continue
-		}
 		key := member.Name
 		if !member.IsSafeName {
 			key = QuoteSingle(member.Name)
 		}
-		text := ""
+		text := "{}"
 		if written {
 			text = r.propertyText(member.Name, func() string { return r.expr(member.Child) })
-		} else {
+		} else if isAnnotationOnly(child) {
 			text = r.quietly(member.Child)
 		}
 		properties = append(properties, objectProperty{name: member.Name, key: key, text: text})
@@ -666,7 +672,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 		}
 	}
 	params := StructuralAnnotationParams(node)
-	keys := r.indexKeyRules(node, indexes)
+	keys := r.indexKeyRules(node, indexes, properties)
 	out := "{type: 'object'"
 	if len(properties) > 0 {
 		out += fmt.Sprintf(", properties: {%s}", propertiesText(properties, params, keys))
@@ -677,7 +683,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 	if len(readonlyParts) > 0 {
 		out += fmt.Sprintf(", tsReadonly: [%s]", strings.Join(readonlyParts, ", "))
 	}
-	if keys.additional != "" {
+	if keys.indexed {
 		out += ", additionalProperties: " + keys.additional
 	}
 	if keys.tsIndexes != "" {
@@ -694,7 +700,7 @@ type objectProperty struct{ name, key, text string }
 // propertiesText: with `additionalOwn` present, a declared name it leaves out also holds the index signature's value.
 func propertiesText(properties []objectProperty, params map[string]any, keys keyRules) string {
 	ownNames, hasOwn := stringList(params["additionalOwn"])
-	checksIndex := hasOwn && keys.additional != "" && keys.additional != "false"
+	checksIndex := hasOwn && keys.catchAll
 	parts := make([]string, 0, len(properties))
 	for _, property := range properties {
 		text := property.text
@@ -708,15 +714,17 @@ func propertiesText(properties []objectProperty, params map[string]any, keys key
 
 // admitsUndefined: an `undefined` property may be missing from the JSON.
 func (r *docRenderer) admitsUndefined(node *reflection.RunType) bool {
-	node = r.resolve(node)
-	if node == nil {
-		return false
-	}
+	check := &reflection.CheckWalk[bool]{Resolve: r.resolve}
+	check.Visitor = func(node *reflection.RunType) bool { return admitsUndefinedVisitor(node, check) }
+	return check.Visit(node)
+}
+
+func admitsUndefinedVisitor(node *reflection.RunType, check *reflection.CheckWalk[bool]) bool {
 	switch node.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindUndefined, reflection.KindVoid:
 		return true
 	case reflection.KindUnion:
-		return slices.ContainsFunc(node.Children, r.admitsUndefined)
+		return slices.ContainsFunc(node.Children, check.Visit)
 	case reflection.KindNever, reflection.KindObject, reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull, reflection.KindRegexp, reflection.KindLiteral,
 		reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
@@ -730,6 +738,63 @@ func (r *docRenderer) admitsUndefined(node *reflection.RunType) bool {
 	panic("unreachable")
 }
 
+// holdsOnlyPrimitives: two different values of the type are never equal JSON (`undefined` may be sent as `null`).
+func (r *docRenderer) holdsOnlyPrimitives(node *reflection.RunType) bool {
+	check := &reflection.CheckWalk[bool]{Resolve: r.resolve}
+	check.Visitor = func(node *reflection.RunType) bool { return holdsOnlyPrimitivesVisitor(node, check) }
+	return check.Visit(node)
+}
+
+func holdsOnlyPrimitivesVisitor(node *reflection.RunType, check *reflection.CheckWalk[bool]) bool {
+	switch node.Kind {
+	case reflection.KindNever, reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindEnum,
+		reflection.KindEnumMember:
+		return true
+	case reflection.KindUnion:
+		return !slices.ContainsFunc(node.Children, func(arm *reflection.RunType) bool { return !check.Visit(arm) })
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindUndefined, reflection.KindVoid, reflection.KindObject,
+		reflection.KindSymbol, reflection.KindRegexp, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return false
+	}
+	panic("unreachable")
+}
+
+// sameWire says whether a value both types take is written the same way for both: a union pair tells them apart.
+func (r *docRenderer) sameWire(left, right *reflection.RunType) bool {
+	left, right = r.resolve(left), r.resolve(right)
+	if left != nil && right != nil && left.ID != "" && left.ID == right.ID {
+		return true
+	}
+	return !r.writesPairs(left) && !r.writesPairs(right)
+}
+
+// writesPairs reports a union written as `[index, value]`, or a padded tuple, anywhere in the type.
+func (r *docRenderer) writesPairs(node *reflection.RunType) bool {
+	found := false
+	reflection.WalkGraphResolved(node, r.resolve, func(node *reflection.RunType) reflection.WalkAction {
+		if node.Kind == reflection.KindUnion && r.layoutFor != nil {
+			wire := r.layoutFor(node)
+			found = wire != nil && wire.hasDiscriminator()
+		}
+		if node.Kind == reflection.KindTuple && r.fixedTuples {
+			found = slices.ContainsFunc(node.Children, func(memberRef *reflection.RunType) bool {
+				member := r.resolve(memberRef)
+				return member != nil && (member.Optional || nodeHasFlag(member, "rest"))
+			})
+		}
+		if found {
+			return reflection.WalkStop
+		}
+		return reflection.WalkContinue
+	})
+	return found
+}
+
 // isAnnotationOnly: a value no encoder writes whose schema constrains nothing, kept to record the type.
 func isAnnotationOnly(node *reflection.RunType) bool {
 	return node.Kind == reflection.KindSymbol || node.Kind == reflection.KindPromise || node.Kind == reflection.KindFunction
@@ -737,21 +802,39 @@ func isAnnotationOnly(node *reflection.RunType) bool {
 
 type indexPair struct{ key, value *reflection.RunType }
 
-// keyRules is what an object's index signatures say about its undeclared keys.
+// keyRules is what an object says about its keys.
 type keyRules struct {
-	// additional is the `additionalProperties` text, "" when the object is open.
+	// declared are the printed properties.
+	declared []string
+	// indexed: the object has an index signature, whose `additionalProperties` text is additional.
+	indexed    bool
 	additional string
-	// patterns are `patternProperties` entries.
-	patterns  []string
+	// catchAll: one of the signatures takes every string key.
+	catchAll bool
+	// patterns are the narrower signatures.
+	patterns  []keyPattern
 	tsIndexes string
 }
 
+// keyPattern is one `patternProperties` entry, values the schemas a matching key must all fit.
+type keyPattern struct {
+	source string
+	values []string
+}
+
+// groupedSource finds a named group or a back-reference, whose meaning changes once two sources share a regex.
+var groupedSource = regexp.MustCompile(`\\[1-9k]|\(\?<[^=!]`)
+
 // indexKeyRules: a string signature takes every key the narrower ones leave; without one those keys are refused.
-func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPair) keyRules {
+func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPair, properties []objectProperty) keyRules {
 	var rules keyRules
+	for _, property := range properties {
+		rules.declared = append(rules.declared, property.name)
+	}
 	if len(indexes) == 0 {
 		return rules
 	}
+	rules.indexed = true
 	var catchAll *reflection.RunType
 	for _, index := range indexes {
 		if index.key.Kind == reflection.KindString {
@@ -760,6 +843,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	}
 	rules.additional = "false"
 	if catchAll != nil {
+		rules.catchAll = true
 		rules.additional = r.expr(catchAll)
 	}
 	if len(indexes) == 1 && catchAll != nil {
@@ -768,7 +852,16 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	// A key `patternProperties` matches is not an index key, as in the validator.
 	exempt := ""
 	for _, check := range node.PatternProps {
+		if groupedSource.MatchString(check.Source) {
+			r.leaveOut("the types of its number and template keys, beside a key pattern with a named group or a back-reference")
+			rules.indexed = false
+			return rules
+		}
 		exempt += fmt.Sprintf(`(?![\s\S]*(?:%s))`, check.Source)
+	}
+	ownNames, hasOwn := stringList(StructuralAnnotationParams(node)["additionalOwn"])
+	if !hasOwn {
+		ownNames = rules.declared
 	}
 	pairs := make([]string, 0, len(indexes))
 	for _, index := range indexes {
@@ -776,26 +869,47 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 		if index.key.Kind == reflection.KindString || catchAll != nil && index.value.ID != "" && index.value.ID == catchAll.ID {
 			continue
 		}
-		pattern := strings.TrimPrefix(r.keyPattern(index.key), "^")
-		rules.patterns = append(rules.patterns, fmt.Sprintf("%s: %s", QuoteSingle("^"+exempt+pattern), r.expr(index.value)))
+		source := r.keyPatternSource(index.key)
+		source = exempt + exemptNames(ownNames, source) + source
+		if !slices.ContainsFunc(rules.patterns, func(pattern keyPattern) bool { return pattern.source == source }) {
+			rules.patterns = append(rules.patterns, keyPattern{source: source, values: []string{r.expr(index.value)}})
+		}
 	}
 	rules.tsIndexes = fmt.Sprintf("tsIndexes: [%s]", strings.Join(pairs, ", "))
 	return rules
 }
 
-// keyPattern is the anchored regex of a number or template literal index key.
-func (r *docRenderer) keyPattern(key *reflection.RunType) string {
+// exemptNames keeps a key pattern off the declared names it matches, "" when it matches none.
+func exemptNames(names []string, source string) string {
+	var matched []string
+	for _, name := range names {
+		if patternMatches(source, name) {
+			matched = append(matched, regexp.QuoteMeta(name))
+		}
+	}
+	if len(matched) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("(?!(?:%s)$)", strings.Join(matched, "|"))
+}
+
+// patternMatches answers yes for a JavaScript regex Go cannot read.
+func patternMatches(source, key string) bool {
+	pattern, err := regexp.Compile(source)
+	return err != nil || pattern.MatchString(key)
+}
+
+// keyPatternSource is the anchored regex of a number or template literal index key.
+func (r *docRenderer) keyPatternSource(key *reflection.RunType) string {
 	if key.Kind == reflection.KindNumber {
 		return numberKeyPattern
 	}
 	if r.templateKeyPattern != nil {
-		if pattern := r.templateKeyPattern(key); pattern != "" {
-			return pattern
-		}
+		return r.templateKeyPattern(key)
 	}
 	texts, _, ok := TemplateParts(key)
 	if !ok {
-		return "^" // every key
+		return "" // every key
 	}
 	return TemplateWirePattern(texts)
 }
@@ -808,13 +922,10 @@ func (r *docRenderer) objectKeywordText(node *reflection.RunType) string {
 		}
 	}
 	params := map[string]any{}
-	for key, value := range StructuralAnnotationParams(node) {
-		params[key] = value
-		switch key {
-		case "minProperties":
-			params["minItems"] = value
-		case "maxProperties":
-			params["maxItems"] = value
+	maps.Copy(params, StructuralAnnotationParams(node))
+	for keyRule, itemRule := range map[string]string{"minProperties": "minItems", "maxProperties": "maxItems"} {
+		if count, isSet := params[keyRule]; isSet {
+			params[itemRule] = count
 		}
 	}
 	out := "{type: ['object', 'array'], jsType: 'object'"
@@ -854,34 +965,26 @@ func structuralRuleNames(node *reflection.RunType) []string {
 
 // keepRules returns node with the rules in kept alone, warning about each other one: JSON Schema has no such rule on host.
 func (r *docRenderer) keepRules(node *reflection.RunType, kept map[string]bool, host string) *reflection.RunType {
-	dropped := map[string]bool{}
-	for _, name := range structuralRuleNames(node) {
-		if !kept[name] {
-			dropped[name] = true
-			r.leaveOut("`%s` on %s", name, host)
-		}
-	}
-	if len(dropped) == 0 {
-		return node
-	}
 	reduced := *node
-	if annotation := node.FormatAnnotation; annotation != nil && IsStructuralAnnotation(annotation) {
-		params := map[string]any{}
-		for name, value := range annotation.Params {
-			if !dropped[name] {
-				params[name] = value
-			}
+	params := map[string]any{}
+	maps.Copy(params, StructuralAnnotationParams(node))
+	for _, name := range structuralRuleNames(node) {
+		if kept[name] {
+			continue
 		}
+		r.leaveOut("`%s` on %s", name, host)
+		delete(params, name)
+		switch name {
+		case "contains":
+			reduced.Contains = nil
+		case "patternProperties":
+			reduced.PatternProps = nil
+		case "propertyNames":
+			reduced.PropNames = nil
+		}
+	}
+	if annotation := node.FormatAnnotation; annotation != nil && IsStructuralAnnotation(annotation) {
 		reduced.FormatAnnotation = &reflection.FormatAnnotation{Name: annotation.Name, Params: params}
-	}
-	if dropped["contains"] {
-		reduced.Contains = nil
-	}
-	if dropped["patternProperties"] {
-		reduced.PatternProps = nil
-	}
-	if dropped["propertyNames"] {
-		reduced.PropNames = nil
 	}
 	return &reduced
 }
@@ -924,8 +1027,13 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 		}
 		parts = append(parts, fmt.Sprintf("%s: %s", name, valueText))
 	}
-	var stacked []string
-	for i, check := range node.Contains {
+	var checks []string
+	items := r.itemTypes(node)
+	for _, check := range node.Contains {
+		if slices.ContainsFunc(items, func(item *reflection.RunType) bool { return !r.sameWire(check.Child, item) }) {
+			r.leaveOut("`contains`, for items sent as an `[index, value]` pair")
+			continue
+		}
 		text := fmt.Sprintf("contains: %s", r.expr(check.Child))
 		if check.Min != 1 {
 			text += fmt.Sprintf(", minContains: %s", strconv.FormatFloat(check.Min, 'g', -1, 64))
@@ -933,27 +1041,27 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 		if check.Max >= 0 {
 			text += fmt.Sprintf(", maxContains: %s", strconv.FormatFloat(check.Max, 'g', -1, 64))
 		}
-		if i == 0 {
-			parts = append(parts, text)
-		} else {
-			stacked = append(stacked, "{"+text+"}")
+		checks = append(checks, text)
+	}
+	if len(checks) > 0 {
+		parts = append(parts, checks[0])
+	}
+	if len(checks) > 1 {
+		parts = append(parts, fmt.Sprintf("allOf: [{%s}]", strings.Join(checks[1:], "}, {")))
+	}
+	if patterns := append(r.patternPropRules(node), keys.patterns...); len(patterns) > 0 {
+		texts := make([]string, 0, len(patterns))
+		for _, pattern := range patterns {
+			valueText := pattern.values[0]
+			if len(pattern.values) > 1 {
+				valueText = fmt.Sprintf("{allOf: [%s]}", strings.Join(pattern.values, ", "))
+			}
+			texts = append(texts, QuoteSingle(pattern.source)+": "+valueText)
 		}
+		parts = append(parts, fmt.Sprintf("patternProperties: {%s}", strings.Join(texts, ", ")))
 	}
-	if len(stacked) > 0 {
-		parts = append(parts, fmt.Sprintf("allOf: [%s]", strings.Join(stacked, ", ")))
-	}
-	patterns := make([]string, 0, len(node.PatternProps)+len(keys.patterns))
-	for _, check := range node.PatternProps {
-		patterns = append(patterns, fmt.Sprintf("%s: %s", QuoteSingle(check.Source), r.expr(check.Value)))
-	}
-	if patterns = append(patterns, keys.patterns...); len(patterns) > 0 {
-		parts = append(parts, fmt.Sprintf("patternProperties: {%s}", strings.Join(patterns, ", ")))
-	}
-	keyChecks := make([]string, 0, len(node.PropNames)+1)
-	for _, propNames := range node.PropNames {
-		keyChecks = append(keyChecks, r.expr(propNames))
-	}
-	closed, allowedNames := r.closedText(node, params, keys)
+	keyChecks := r.exprs(node.PropNames)
+	closed, allowedNames := closedText(node, params, keys)
 	if allowedNames != "" {
 		keyChecks = append(keyChecks, allowedNames)
 	}
@@ -970,33 +1078,73 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 	return parts
 }
 
+// itemTypes are the types a `contains` check meets.
+func (r *docRenderer) itemTypes(node *reflection.RunType) []*reflection.RunType {
+	if node.Kind == reflection.KindClass {
+		return r.nativeArguments(node)
+	}
+	if node.Child != nil {
+		return []*reflection.RunType{node.Child}
+	}
+	items := make([]*reflection.RunType, 0, len(node.Children))
+	for _, memberRef := range node.Children {
+		if member := r.resolve(memberRef); member != nil {
+			items = append(items, member.Child)
+		}
+	}
+	return items
+}
+
+// patternPropRules lists the `patternProperties` checks, those of one source together.
+func (r *docRenderer) patternPropRules(node *reflection.RunType) []keyPattern {
+	var patterns []keyPattern
+	for i, check := range node.PatternProps {
+		valueText := "{}"
+		if r.meetsOtherWire(node, i) {
+			r.leaveOut("the value of the `%s` key pattern, beside a value sent as an `[index, value]` pair", check.Source)
+		} else {
+			valueText = r.expr(check.Value)
+		}
+		at := slices.IndexFunc(patterns, func(pattern keyPattern) bool { return pattern.source == check.Source })
+		if at < 0 {
+			patterns = append(patterns, keyPattern{source: check.Source, values: []string{valueText}})
+		} else {
+			patterns[at].values = append(patterns[at].values, valueText)
+		}
+	}
+	return patterns
+}
+
+// meetsOtherWire: the encoder writes a key the declared property's way, else the first matching pattern's way.
+func (r *docRenderer) meetsOtherWire(node *reflection.RunType, patternIndex int) bool {
+	check := node.PatternProps[patternIndex]
+	return slices.ContainsFunc(node.PatternProps[:patternIndex], func(earlier *reflection.PatternPropCheck) bool {
+		return !r.sameWire(check.Value, earlier.Value)
+	}) || slices.ContainsFunc(node.Children, func(memberRef *reflection.RunType) bool {
+		member := r.resolve(memberRef)
+		return member != nil && member.Child != nil && member.Kind != reflection.KindIndexSignature &&
+			patternMatches(check.Source, member.Name) && !r.sameWire(check.Value, member.Child)
+	})
+}
+
 // closedText: a closed list naming exactly the declared keys and patterns closes the object, any other lists its names.
-func (r *docRenderer) closedText(node *reflection.RunType, params map[string]any, keys keyRules) (closed bool, allowedNames string) {
+func closedText(node *reflection.RunType, params map[string]any, keys keyRules) (closed bool, allowedNames string) {
 	closedNames, isClosed := stringList(params["closed"])
 	if !isClosed {
 		return false, ""
 	}
 	closedPatterns, _ := stringList(params["closedPatterns"])
-	declaredNames := make([]string, 0, len(node.Children))
-	for _, memberRef := range node.Children {
-		if member := r.resolve(memberRef); member != nil && member.Kind != reflection.KindIndexSignature {
-			declaredNames = append(declaredNames, member.Name)
-		}
-	}
 	declaredPatterns := make([]string, 0, len(node.PatternProps))
 	for _, check := range node.PatternProps {
 		declaredPatterns = append(declaredPatterns, check.Source)
 	}
-	if keys.additional == "" && sameNames(closedNames, declaredNames) && sameNames(closedPatterns, declaredPatterns) {
+	if !keys.indexed && sameNames(closedNames, keys.declared) && sameNames(closedPatterns, declaredPatterns) {
 		return true, ""
 	}
 	allowed := make([]string, 0, len(closedPatterns)+1)
 	if len(closedNames) > 0 {
-		quoted := make([]string, 0, len(closedNames))
-		for _, name := range closedNames {
-			quoted = append(quoted, QuoteSingle(name))
-		}
-		allowed = append(allowed, fmt.Sprintf("{enum: [%s]}", strings.Join(quoted, ", ")))
+		namesText, _ := ParamValueText(params["closed"], false)
+		allowed = append(allowed, "{enum: "+namesText+"}")
 	}
 	for _, pattern := range closedPatterns {
 		allowed = append(allowed, fmt.Sprintf("{pattern: %s}", QuoteSingle(pattern)))
@@ -1087,7 +1235,7 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 		case member.Optional:
 			seenOptional = true
 			optionalIndexes = append(optionalIndexes, strconv.Itoa(i))
-			prefixParts = append(prefixParts, fmt.Sprintf("{anyOf: [%s, {const: %s}]}", r.expr(member.Child), r.absentMarker(member.Child)))
+			prefixParts = append(prefixParts, r.optionalSlotText(member.Child, r.absentMarker(member.Child)))
 		default:
 			if seenOptional {
 				r.leaveOut("the types of the tuple items")
@@ -1131,16 +1279,22 @@ func prefixItemsText(slots []string) string {
 	return fmt.Sprintf(", prefixItems: [%s]", strings.Join(slots, ", "))
 }
 
+// optionalSlotText: a missing item before a sent one is written as the marker.
+func (r *docRenderer) optionalSlotText(child *reflection.RunType, marker string) string {
+	return fmt.Sprintf("{anyOf: [%s, {const: %s}]}", r.expr(child), marker)
+}
+
 func (r *docRenderer) absentMarker(child *reflection.RunType) string {
 	return r.markerFor(child)
 }
 
 // shortTupleText renders a tuple as prefixItems / minItems / items, plus tsLabels when every slot is named.
 func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
-	var leading []*reflection.RunType
+	var leading []string
 	var rest *reflection.RunType
 	var labels []string
 	required, labelCount := 0, 0
+	continuesAfterRest := false
 	for _, memberRef := range node.Children {
 		member := r.resolve(memberRef)
 		if member == nil {
@@ -1158,12 +1312,20 @@ func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
 			required++
 		}
 		if rest != nil {
-			// JSON Schema counts positions from the start alone.
-			r.leaveOut("the types of the tuple items from the rest item on")
-			minItems, bag := r.tupleBag(node, required)
-			return fmt.Sprintf("{type: 'array'%s%s%s}", prefixItemsText(r.exprs(leading)), minItems, bag)
+			continuesAfterRest = true
+			continue
 		}
-		leading = append(leading, member.Child)
+		if member.Optional {
+			leading = append(leading, r.optionalSlotText(member.Child, "null"))
+		} else {
+			leading = append(leading, r.expr(member.Child))
+		}
+	}
+	if continuesAfterRest {
+		// JSON Schema counts positions from the start alone.
+		r.leaveOut("the types of the tuple items from the rest item on")
+		minItems, bag := r.tupleBag(node, required)
+		return fmt.Sprintf("{type: 'array'%s%s%s}", prefixItemsText(leading), minItems, bag)
 	}
 	labeled := len(labels) > 0 && labelCount == len(labels)
 	itemsText := "false"
@@ -1171,7 +1333,7 @@ func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
 		itemsText = r.expr(rest)
 	}
 	minItems, bag := r.tupleBag(node, required)
-	out := fmt.Sprintf("{type: 'array'%s%s, items: %s%s", prefixItemsText(r.exprs(leading)), minItems, itemsText, bag)
+	out := fmt.Sprintf("{type: 'array'%s%s, items: %s%s", prefixItemsText(leading), minItems, itemsText, bag)
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {

@@ -351,7 +351,8 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
         items: false,
         tsTuple: {optional: [1], rest: 2},
       };
-      const short = {type: 'array', prefixItems: [{type: 'number'}, {type: 'string'}], minItems: 1, items: DATE_DOC};
+      const note = {anyOf: [{type: 'string'}, {const: null}]};
+      const short = {type: 'array', prefixItems: [{type: 'number'}, note], minItems: 1, items: DATE_DOC};
       expect(createJsonSchemaFn<Spread>()()).toEqual(fixedTuples ? fixed : short);
     }
   );
