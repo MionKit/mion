@@ -27,7 +27,9 @@ type Computer struct {
 	typeChecker *checker.Checker
 	cache       map[*checker.Type]string
 	stack       []walkFrame
-	lastVisit   int
+	// depth counts the frames of stack that are not unions, see maxWalkDepth.
+	depth     int
+	lastVisit int
 	// openVisits is the visit of each pending type. Meeting one again returns a token, or the walk would follow every path
 	// of the cluster; the cluster root's canonical emission replaces that raw text.
 	openVisits map[*checker.Type]int
@@ -79,7 +81,7 @@ func NewWithOverrides(typeChecker *checker.Checker, overrides map[string]map[str
 }
 
 // maxWalkDepth caps Computer.Compute's recursion per path: trips on a self-instantiating generic, 64 levels of nesting,
-// or a cycle of 65 `{next: C}` / 33 `{next: C | null}` named types (each type and union holds a frame until it closes).
+// or a cycle of 65 named types. A union is not a level: it never holds another union, and `next: C | null` nests like `next: C`.
 const maxWalkDepth = 64
 
 // maxWalkOps caps one top-level walk's TOTAL expansions (see walkOps). A legitimate walk expands each
@@ -138,7 +140,7 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	// self-instantiating generic, an unbounded alias), where no pointer repeats: maxWalkDepth stops a deep spiral from
 	// overflowing the Go stack (fatal, uncatchable), maxWalkOps a SHALLOW graph that re-expands every subtree per query.
 	computer.walkOps++
-	if len(computer.stack) >= maxWalkDepth || computer.walkOps >= maxWalkOps {
+	if computer.depth >= maxWalkDepth || computer.walkOps >= maxWalkOps {
 		if !computer.depthExceeded {
 			computer.depthExceeded = true
 			computer.depthCulprit = computer.classifySpiral()
@@ -227,6 +229,7 @@ func (frame walkFrame) cacheable() bool { return frame.lowlink >= frame.visit }
 
 func (computer *Computer) pushFrame(tsType *checker.Type) {
 	computer.lastVisit++
+	computer.depth += levelsOf(tsType)
 	computer.stack = append(computer.stack, walkFrame{tsType: tsType, visit: computer.lastVisit, lowlink: computer.lastVisit})
 }
 
@@ -236,10 +239,18 @@ func (computer *Computer) popFrame() walkFrame {
 	top := len(computer.stack) - 1
 	frame := computer.stack[top]
 	computer.stack = computer.stack[:top]
+	computer.depth -= levelsOf(frame.tsType)
 	if !frame.cacheable() {
 		computer.lowerLink(frame.lowlink)
 	}
 	return frame
+}
+
+func levelsOf(tsType *checker.Type) int {
+	if tsType.Flags()&checker.TypeFlagsUnion != 0 {
+		return 0
+	}
+	return 1
 }
 
 // lowerLink records on the top frame that text composed inside it reaches back to visit.
