@@ -304,7 +304,7 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 		return fmt.Sprintf("{const: %s}", literalText)
 	case reflection.KindArray:
 		childText := r.expr(node.Child)
-		node = r.keepRules(node, collectionRules, "an array")
+		node = r.keepRules(node, itemRules, "an array")
 		return fmt.Sprintf("{type: 'array', items: %s%s}", childText, r.collectionBag(node, ""))
 	case reflection.KindPromise:
 		r.leaveOut("a Promise is never valid JSON")
@@ -354,7 +354,6 @@ func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflectio
 	if !paramsOK {
 		return baseText(fmt.Sprintf("the params of the `%s` format", annotation.Name))
 	}
-	r.keepRules(node, nil, "a value sent as one string")
 	parts := []string{FormatWireParts(family, annotation)}
 	if mirrored := StandardParamKeywords(annotation.Params, family); mirrored != "" {
 		parts = append(parts, mirrored)
@@ -370,10 +369,8 @@ func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflectio
 func (r *docRenderer) classText(node *reflection.RunType) string {
 	switch node.SubKind {
 	case reflection.SubKindDate:
-		r.keepRules(node, nil, "a `Date`")
 		return "{type: 'string', format: 'date-time', jsType: 'Date'}"
 	case reflection.SubKindUrl:
-		r.keepRules(node, nil, "a `URL`")
 		return "{type: 'string', format: 'uri', jsType: 'URL'}"
 	case reflection.SubKindMap:
 		arguments := r.nativeArguments(node)
@@ -382,7 +379,7 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 		}
 		return fmt.Sprintf(
 			"{type: 'array', items: {type: 'array', prefixItems: [%s, %s], minItems: 2, items: false}, jsType: 'Map'%s}",
-			r.expr(arguments[0]), r.expr(arguments[1]), r.collectionBag(r.keepRules(node, collectionRules, "a `Map`"), ""))
+			r.expr(arguments[0]), r.expr(arguments[1]), r.collectionBag(node, ""))
 	case reflection.SubKindSet:
 		arguments := r.nativeArguments(node)
 		if len(arguments) != 1 {
@@ -393,7 +390,7 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 		if r.holdsOnlyPrimitives(arguments[0]) {
 			unique, printedKey = ", uniqueItems: true", "uniqueItems"
 		}
-		return fmt.Sprintf("{type: 'array', items: %s%s, jsType: 'Set'%s}", r.expr(arguments[0]), unique, r.collectionBag(r.keepRules(node, collectionRules, "a `Set`"), printedKey))
+		return fmt.Sprintf("{type: 'array', items: %s%s, jsType: 'Set'%s}", r.expr(arguments[0]), unique, r.collectionBag(node, printedKey))
 	case reflection.SubKindNonSerializable:
 		return r.anyValue("a class with no JSON form")
 	}
@@ -401,7 +398,6 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 		return r.anyValue("a RegExp is never valid JSON")
 	}
 	if info, isTemporal := reflection.TemporalInfoBySubKind(node.SubKind); isTemporal {
-		r.keepRules(node, nil, fmt.Sprintf("a `%s`", info.DialectName()))
 		wire := ""
 		if format := info.WireFormat(); format != "" {
 			wire = fmt.Sprintf("format: %s, ", QuoteSingle(format))
@@ -607,7 +603,6 @@ func (r *docRenderer) keepObjectMember(member *reflection.RunType) bool {
 
 // objectText also renders a user class's structural wire. A property no encoder writes checks nothing.
 func (r *docRenderer) objectText(node *reflection.RunType) string {
-	node = r.keepRules(node, objectRules, "an object")
 	var indexes []indexPair
 	var properties []objectProperty
 	var requiredParts, readonlyParts []string
@@ -905,13 +900,8 @@ func (r *docRenderer) objectKeywordText(node *reflection.RunType) string {
 			r.leaveOut("`%s` on an array value", rule)
 		}
 	}
-	params := map[string]any{}
+	params := itemParams(node)
 	maps.Copy(params, StructuralAnnotationParams(node))
-	for keyRule, itemRule := range map[string]string{"minProperties": "minItems", "maxProperties": "maxItems"} {
-		if count, isSet := params[keyRule]; isSet {
-			params[itemRule] = count
-		}
-	}
 	out := "{type: ['object', 'array'], jsType: 'object'"
 	if parts := r.structuralParts(node, params, keyRules{}); len(parts) > 0 {
 		out += ", " + strings.Join(parts, ", ")
@@ -919,10 +909,29 @@ func (r *docRenderer) objectKeywordText(node *reflection.RunType) string {
 	return out + RTFormatParamsSuffix(DefaultedStructuralParams(StructuralAnnotationParams(node))) + "}"
 }
 
-var (
-	collectionRules = setOf("minItems", "maxItems", "uniqueItems", "contains")
-	objectRules     = setOf("minProperties", "maxProperties", "closed", "patternProperties", "propertyNames")
-)
+// itemRules are the rules an array document can say.
+var itemRules = setOf("minItems", "maxItems", "uniqueItems", "contains", "minProperties", "maxProperties")
+
+// itemParams reads a key count as an item count: the keys of an array are its indexes.
+func itemParams(node *reflection.RunType) map[string]any {
+	params := map[string]any{}
+	maps.Copy(params, StructuralAnnotationParams(node))
+	if least, isSet := params["minProperties"].(float64); isSet {
+		if items, both := params["minItems"].(float64); both {
+			least = max(least, items)
+		}
+		params["minItems"] = least
+	}
+	if most, isSet := params["maxProperties"].(float64); isSet {
+		if items, both := params["maxItems"].(float64); both {
+			most = min(most, items)
+		}
+		params["maxItems"] = most
+	}
+	delete(params, "minProperties")
+	delete(params, "maxProperties")
+	return params
+}
 
 // structuralRuleNames leaves out a param that is the standard's own default.
 func structuralRuleNames(node *reflection.RunType) []string {
@@ -978,13 +987,8 @@ func (r *docRenderer) collectionBag(node *reflection.RunType, printedKey string)
 	if !HasStructuralPayload(node) {
 		return ""
 	}
-	params := map[string]any{}
-	for key, value := range StructuralAnnotationParams(node) {
-		if key == printedKey {
-			continue
-		}
-		params[key] = value
-	}
+	params := itemParams(node)
+	delete(params, printedKey)
 	out := ""
 	if parts := r.structuralParts(node, params, keyRules{}); len(parts) > 0 {
 		out = ", " + strings.Join(parts, ", ")
@@ -1164,7 +1168,7 @@ func sameNames(left, right []string) bool {
 }
 
 func (r *docRenderer) tupleText(node *reflection.RunType) string {
-	node = r.keepRules(node, collectionRules, "a tuple")
+	node = r.keepRules(node, itemRules, "a tuple")
 	if !r.fixedTuples {
 		return r.shortTupleText(node)
 	}
@@ -1182,7 +1186,7 @@ func (r *docRenderer) tupleText(node *reflection.RunType) string {
 // tupleBag: a minItems param can raise the count the required slots already print, never lower it.
 func (r *docRenderer) tupleBag(node *reflection.RunType, required int) (minItems, bag string) {
 	least := float64(required)
-	if param, ok := StructuralAnnotationParams(node)["minItems"].(float64); ok {
+	if param, ok := itemParams(node)["minItems"].(float64); ok {
 		least = max(least, param)
 	}
 	if least > 0 {

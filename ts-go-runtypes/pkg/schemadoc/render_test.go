@@ -302,6 +302,8 @@ func TestRender_ObjectAndTupleKeepTheirParams(t *testing.T) {
 		FormatAnnotation: params("formattedArray", map[string]any{"uniqueItems": true, "minItems": float64(1)})}
 	loose := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{slot(num, false), slot(num, true)},
 		FormatAnnotation: params("formattedArray", map[string]any{"uniqueItems": true, "minItems": float64(2)})}
+	looseKeys := &reflection.RunType{Kind: reflection.KindTuple, Children: loose.Children,
+		FormatAnnotation: params("formattedObject", map[string]any{"minProperties": float64(2)})}
 	for _, tc := range []struct {
 		name        string
 		node        *reflection.RunType
@@ -312,6 +314,7 @@ func TestRender_ObjectAndTupleKeepTheirParams(t *testing.T) {
 		{"bare object", bareObject, true, "{type: ['object', 'array'], jsType: 'object', minItems: 2, minProperties: 2, propertyNames: {type: 'string'}}", 1},
 		{"fixed tuple", pair, true, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
 		{"padded tuple", loose, true, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}", 2},
+		{"padded tuple with a key count", looseKeys, true, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}", 1},
 		{"short tuple", loose, false, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, uniqueItems: true}", 0},
 	} {
 		doc := RenderDocumentWire(tc.node, derefOver(nil), WireHooks{FixedTuples: tc.fixedTuples, AbsentMarker: func(*reflection.RunType) string { return "null" }})
@@ -511,6 +514,11 @@ func withParams(node *reflection.RunType, brand string, params map[string]any) *
 	return node
 }
 
+func closedList() *reflection.RunType {
+	list := &reflection.RunType{Kind: reflection.KindArray, Child: &reflection.RunType{Kind: reflection.KindString}}
+	return withParams(list, "formattedObject", map[string]any{"closed": []any{"0"}})
+}
+
 func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 	text := &reflection.RunType{ID: "text", Kind: reflection.KindString}
 	symbol := &reflection.RunType{ID: "symbol", Kind: reflection.KindSymbol}
@@ -534,12 +542,14 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 		{"object rules on an array", closedArray, "{type: 'array', items: {type: 'string'}}",
 			[]Warning{{"the type", "`closed` on an array"}, {"the type", "`propertyNames` on an array"}}},
 		{"collection rules on an array", withParams(array(text), "formattedArray", map[string]any{"minItems": 1.0}), "{type: 'array', items: {type: 'string'}, minItems: 1}", nil},
-		{"a default says nothing", withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 0.0}),
-			"{type: 'string', format: 'date-time', jsType: 'Date'}", nil},
-		{"object rules on a Date", withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 2.0}),
-			"{type: 'string', format: 'date-time', jsType: 'Date'}", []Warning{{"the type", "`minProperties` on a `Date`"}}},
-		{"collection rules on an object", withParams(objectNode(nil, property("a", false, text)), "formattedArray", map[string]any{"maxItems": 2.0}),
-			"{type: 'object', properties: {a: {type: 'string'}}, required: ['a']}", []Warning{{"the type", "`maxItems` on an object"}}},
+		{"key counts on an array", withParams(array(text), "formattedObject", map[string]any{"minProperties": 1.0, "maxProperties": 3.0}),
+			"{type: 'array', items: {type: 'string'}, maxItems: 3, minItems: 1}", nil},
+		{"the stricter of a key count and an item count", withParams(array(text), "formattedArray", map[string]any{"minProperties": 1.0, "minItems": 2.0, "maxProperties": 3.0, "maxItems": 4.0}),
+			"{type: 'array', items: {type: 'string'}, maxItems: 3, minItems: 2}", nil},
+		{"a key count on a tuple", withParams(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text), member(text, "rest")}}, "formattedObject", map[string]any{"minProperties": 2.0}),
+			"{type: 'array', prefixItems: [{type: 'string'}], minItems: 2, items: {type: 'string'}}", nil},
+		{"a key rule on a tuple", withParams(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text)}}, "formattedObject", map[string]any{"closed": []any{"0"}}),
+			"{type: 'array', prefixItems: [{type: 'string'}], minItems: 1, items: false}", []Warning{{"the type", "`closed` on a tuple"}}},
 		{"key rules on the object keyword", &reflection.RunType{Kind: reflection.KindObject, SchemaChecks: reflection.SchemaChecks{PropNames: namesCheck}},
 			"{type: ['object', 'array'], jsType: 'object', propertyNames: {type: 'string'}}", []Warning{{"the type", "`propertyNames` on an array value"}}},
 		{"the nearest property is named", objectNode(nil, property("list", false, objectNode(nil, property("tags", true, closedArray)))),
@@ -578,11 +588,11 @@ func TestRender_AdditionalOwnChecksTheOtherNames(t *testing.T) {
 }
 
 func TestRender_DefBodyNamesItsFirstProperty(t *testing.T) {
-	date := withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 2.0})
+	list := closedList()
 	loop := &reflection.RunType{ID: "loop", Kind: reflection.KindTuple}
-	loop.Children = []*reflection.RunType{{Kind: reflection.KindTupleMember, Child: loop}, {Kind: reflection.KindTupleMember, Child: date}}
+	loop.Children = []*reflection.RunType{{Kind: reflection.KindTupleMember, Child: loop}, {Kind: reflection.KindTupleMember, Child: list}}
 	doc := renderDoc(objectNode(nil, property("deep", true, loop)), nil)
-	want := []Warning{{"property `deep`", "`minProperties` on a `Date`"}}
+	want := []Warning{{"property `deep`", "`closed` on an array"}}
 	if !slices.Equal(doc.Warnings, want) {
 		t.Errorf("got %v, want %v\n%s", doc.Warnings, want, doc.Source)
 	}
@@ -603,12 +613,12 @@ func TestRender_WholeNumbersAndExactLengths(t *testing.T) {
 
 // A def a function signature meets first still warns when a property holds it too.
 func TestRender_DefMetInAQuietPartWarnsOnceRead(t *testing.T) {
-	date := withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 2.0})
+	list := closedList()
 	loop := objectNode(nil)
 	loop.ID = "loop"
-	loop.Children = []*reflection.RunType{property("next", true, loop), property("date", false, date)}
+	loop.Children = []*reflection.RunType{property("next", true, loop), property("list", false, list)}
 	quiet := property("run", false, &reflection.RunType{Kind: reflection.KindFunction, Return: loop})
-	want := []Warning{{"property `date`", "`minProperties` on a `Date`"}}
+	want := []Warning{{"property `list`", "`closed` on an array"}}
 	if doc := renderDoc(objectNode(nil, quiet, property("read", false, loop)), nil); !slices.Equal(doc.Warnings, want) {
 		t.Errorf("got %v, want %v\n%s", doc.Warnings, want, doc.Source)
 	}
@@ -620,8 +630,8 @@ func TestRender_DefMetInAQuietPartWarnsOnceRead(t *testing.T) {
 // A type big enough to move to `$defs` renders the document twice, and warns once.
 func TestRender_LargeRepeatedTypeWarnsOnce(t *testing.T) {
 	root, nodes := chainedNodes(1, 32)
-	withParams(nodes["node0"], "formattedArray", map[string]any{"maxItems": 2.0})
-	want := []Warning{{"property `a`", "`maxItems` on an object"}}
+	nodes["node0"].Children = append(nodes["node0"].Children, property("list", true, closedList()))
+	want := []Warning{{"property `list`", "`closed` on an array"}}
 	if doc := renderDoc(root, derefOver(nodes)); !slices.Equal(doc.Warnings, want) || !strings.Contains(doc.Source, "$defs") {
 		t.Errorf("got %v, want %v\n%s", doc.Warnings, want, doc.Source)
 	}

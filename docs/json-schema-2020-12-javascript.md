@@ -225,7 +225,7 @@ Both accept strings of at least three characters. They decode to different types
 | `multipleOf` | `multipleOf`, unless `multipleOfTolerance` is set |
 | `integer` | `type: "integer"` |
 | `minItems` / `maxItems` / `uniqueItems` | same |
-| `minProperties` / `maxProperties` | same; on a bare `object`, which takes arrays too, also `minItems` / `maxItems` |
+| `minProperties` / `maxProperties` | same; `minItems` / `maxItems` on an array or tuple; both on a bare `object`, which takes arrays too |
 
 **`RT-FORMAT-PARAMS`** — `rtFormatParams` carries **all** of the family's
 parameters, not only the ones the standard has no word for.

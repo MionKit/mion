@@ -98,6 +98,10 @@ Decisions:
 
 ## What shipped beyond the plan
 
+- Object rules are now checked on arrays and tuples, and refused at build time on a `Map`, `Set`, `Date`, `URL` or
+  Temporal type, as a collection rule is on an object. So the document has no warning for a refused rule, and prints
+  `minProperties` / `maxProperties` of an array or tuple as `minItems` / `maxItems`: their keys are their indexes.
+
 - More rules have standard words, so they are printed: `integer` as `type: 'integer'`, `length` as `minLength` +
   `maxLength`, and the formats `ipv4`, `ipv6`, `regex`, `idn-email`, `idn-hostname`. A `multipleOf` with a
   `multipleOfTolerance` leaves its keyword out.
