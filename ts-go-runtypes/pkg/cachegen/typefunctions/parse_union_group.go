@@ -352,19 +352,19 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 
 	reportInvalidParams(rt, ctx)
 	var checks predicates
-	checks.add("(", parseFormatCheck(rt, ctx, target), ")")
+	checks.add(codenode.Group(parseFormatCheck(rt, ctx, target)))
 	for _, containsCheck := range rt.Contains {
-		checks.add("(", emitParseContainsPredicate(ctx, rt, containsCheck, target), ")")
+		checks.add(codenode.Group(emitParseContainsPredicate(ctx, rt, containsCheck, target)))
 	}
 	for _, propNames := range rt.PropNames {
-		checks.add("(", emitParsePropNamesPredicate(ctx, propNames, target), ")")
+		checks.add(codenode.Group(emitParsePropNamesPredicate(ctx, propNames, target)))
 	}
 
 	childPred, ok := postConstraintPredicateVisitor(rt, ctx, target)
 	if !ok {
 		return nil, false
 	}
-	checks.add("", childPred, "")
+	checks.add(childPred)
 	return checks.done(), true
 }
 
@@ -374,14 +374,14 @@ type predicates struct {
 	refused bool
 }
 
-func (checks *predicates) add(open string, check *codenode.Node, closing string) {
+func (checks *predicates) add(check *codenode.Node) {
 	checks.list.Separator = " && "
 	switch check.Value() {
 	case codenode.ValueEmpty, codenode.ValueTrue:
 	case codenode.ValueFalse:
 		checks.refused = true
 	default:
-		checks.list.Item(open, check, closing)
+		checks.list.Add(check)
 	}
 }
 
@@ -454,15 +454,15 @@ func emitObjectPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext,
 			return nil, false
 		}
 		if slot.optional && childPred != nil {
-			absent := codenode.Code("!(", namedPropertyPresenceTest(slot.name, target, accessor), ")")
+			absent := codenode.Not(namedPropertyPresenceTest(slot.name, target, accessor))
 			if childPred.Value() == codenode.ValueFalse {
-				checks.add("", absent, "")
+				checks.add(absent)
 			} else {
-				checks.add("(", codenode.Code(absent, " || (", childPred, ")"), ")")
+				checks.add(codenode.Group(absent, " || ", codenode.Group(childPred)))
 			}
 			continue
 		}
-		checks.add("(", childPred, ")")
+		checks.add(codenode.Group(childPred))
 	}
 	return checks.done(), true
 }
@@ -497,7 +497,7 @@ func emitClassPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			if !ok {
 				return nil, false
 			}
-			checks.add("(", partPred, ")")
+			checks.add(codenode.Group(partPred))
 		}
 		return everyEntryFn(ctx, entry, checks.done(), target), true
 	default:
@@ -536,7 +536,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			}
 			loop := codenode.Code("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", tuple.RestEnd(param), "; ", index, "++)")
 			none := codenode.Code(tuple.RestEnd(target), " <= "+strconv.Itoa(index.Start()))
-			checks.add("", hoistEveryFn(ctx, param, loop, childPred, none, target), "")
+			checks.add(hoistEveryFn(ctx, param, loop, childPred, none, target))
 			continue
 		}
 		accessor := tuple.Read(member, target)
@@ -547,12 +547,12 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		if member.Optional && childPred != nil {
 			absent := codenode.Code(tuple.Index(member, target), " >= ", target, ".length || ", accessor, " === undefined")
 			if childPred.Value() != codenode.ValueFalse {
-				absent = codenode.Code(absent, " || (", childPred, ")")
+				absent = codenode.Code(absent, " || ", codenode.Group(childPred))
 			}
-			checks.add("(", absent, ")")
+			checks.add(codenode.Group(absent))
 			continue
 		}
-		checks.add("(", childPred, ")")
+		checks.add(codenode.Group(childPred))
 	}
 	return checks.done(), true
 }
@@ -573,7 +573,7 @@ func hoistEveryFn(ctx *EmitContext, param *codenode.Accessor, loop, check, none 
 	case codenode.ValueFalse:
 		return none
 	}
-	return hoistBoolPredicateFn(ctx, param, codenode.Code(loop, " {if (!(", check, ")) return false;} return true;"), target)
+	return hoistBoolPredicateFn(ctx, param, codenode.Code(loop, " {if (", codenode.Not(check), ") return false;} return true;"), target)
 }
 
 func hoistBoolPredicateFn(ctx *EmitContext, param *codenode.Accessor, body *codenode.Node, target *codenode.Accessor) *codenode.Node {
@@ -608,7 +608,7 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, contai
 		return codenode.Constant(noneFits(containsCheck))
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return hoistBoolPredicateFn(ctx, param, codenode.Code("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr, ") "+nVar+"++;} return ", boundsOK(textNode(nVar)), ";"), target)
+	return hoistBoolPredicateFn(ctx, param, codenode.Code("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr.Ungrouped(), ") "+nVar+"++;} return ", boundsOK(textNode(nVar)), ";"), target)
 }
 
 func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType, target *codenode.Accessor) *codenode.Node {
@@ -638,7 +638,7 @@ func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitConte
 			unconstrained = true
 		case codenode.ValueFalse:
 		default:
-			preds.Item("(", armPred, ")")
+			preds.Add(codenode.Group(armPred))
 		}
 	}
 	if unconstrained {
@@ -673,7 +673,7 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.A
 		if len(rt.Values) == 0 {
 			return nil, false, false
 		}
-		return codenode.Wrap("(", enumCheck(rt, v), ")"), true, false
+		return codenode.Group(enumCheck(rt, v)), true, false
 	case reflection.KindTemplateLiteral:
 		regex, regexOK := buildTemplateLiteralRegex(rt)
 		if !regexOK {
@@ -762,7 +762,7 @@ func emitGroupedTryBlock(
 			inner.node(emitParseUnionMemberKeyCheck(rep, "", ctx, src, probe))
 		}
 		if !unconstrained {
-			inner.add("if (!(", pred, ")) ", throwInvalidAt(ctx, "union", v))
+			inner.add("if (", codenode.Not(pred), ") ", throwInvalidAt(ctx, "union", v))
 		}
 		inner.letChild(local, src, mutateRT)
 		inner.add(v, " = ", local, "; break "+label+";")
@@ -791,7 +791,7 @@ func emitGroupedTryBlock(
 		inner.node(emitParseUnionMemberKeyCheck(rep, "", ctx, src, local))
 	}
 	if !unconstrained {
-		inner.add("if (!(", pred, ")) ", throwInvalidAt(ctx, "union", v))
+		inner.add("if (", codenode.Not(pred), ") ", throwInvalidAt(ctx, "union", v))
 	}
 	inner.add(v, " = ", local, "; break "+label+";")
 
@@ -942,13 +942,13 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 }
 
 // objectMemberRuns groups only contiguous members of one base shape, to keep the arm order.
-func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks []string, compactMode bool) [][]int {
+func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks [][]string, compactMode bool) [][]int {
 	var runs [][]int
 	last, lastGroupable := "", false
 	for i, member := range members {
 		key, groupable := baseShapeKey(member.Resolved, ctx, compactMode, true)
-		if subChecks[i] != "" {
-			key = fmt.Sprintf("%s|sub:%s", key, subChecks[i])
+		if len(subChecks[i]) > 0 {
+			key = fmt.Sprintf("%s|sub:%s", key, strings.Join(subChecks[i], "&"))
 		}
 		if i > 0 && groupable && lastGroupable && key == last {
 			runs[len(runs)-1] = append(runs[len(runs)-1], i)
@@ -964,9 +964,9 @@ func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks []string
 func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
 	defer ctx.proving(proven{at: src, kinds: jsonObject})()
 	members := layout.ObjectMembers
-	subChecks := make([]string, len(members))
+	subChecks := make([][]string, len(members))
 	for i, member := range members {
-		subChecks[i] = memberSubWrapCheck(member.Resolved, subSlots, ctx)
+		subChecks[i] = memberSubWrapChecks(member.Resolved, subSlots, ctx)
 	}
 	runs := objectMemberRuns(ctx, members, subChecks, strategy == parseStrategyCompact)
 	if laterKeys := layout.laterKeys(checkMemberKeys, ctx); laterKeys != nil {
@@ -984,7 +984,7 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout
 		if !ok {
 			return false
 		}
-		guard := allOf(textNode(subChecks[i]), looseCheckGate(member.Resolved, ctx, src))
+		guard := allOf(allGrouped(subChecks[i]), looseCheckGate(member.Resolved, ctx, src))
 		probeMutate := strategy == parseStrategyMutate && i < len(members)-1
 		tryBlock := emitParseUnionTryArm(ctx, v, src, local, childRT, member.Resolved, "", checkMemberKeys, label, probeMutate)
 		if guard != nil {
@@ -1000,7 +1000,7 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout
 			for k, member := range run {
 				groupRTs[k] = members[member].Resolved
 			}
-			guard := allOf(textNode(subChecks[run[0]]), looseCheckGate(rep, ctx, src))
+			guard := allOf(allGrouped(subChecks[run[0]]), looseCheckGate(rep, ctx, src))
 			if block, ok := emitGroupedTryBlock(ctx, v, src, rep, groupRTs, strategy, true, checkMemberKeys, guard, label, run[len(run)-1] < len(members)-1); ok {
 				body.code(block)
 				continue

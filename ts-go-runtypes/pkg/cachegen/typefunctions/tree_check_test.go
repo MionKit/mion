@@ -125,10 +125,11 @@ func checkLostFrames(record *poppedFrameRecord, prints map[*codenode.Node]printe
 	if !isChecked {
 		return
 	}
+	// A group counts through its inner node: a place that needs no parentheses prints that alone.
 	// A return block counts through its head, which a parent lists without the closing `return true`;
 	// a dropped constant `true` loses nothing, as `x && true` is `x`.
 	for _, frame := range record.frames {
-		_, isPrinted := prints[frame]
+		_, isPrinted := prints[frame.Ungrouped()]
 		_, isHeadPrinted := prints[frame.Head()]
 		if !isPrinted && !isHeadPrinted && frame.Value() != codenode.ValueTrue && !slices.Contains(record.droppedFrames, frame) {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
@@ -204,12 +205,9 @@ func checkFacts(nodes []*codenode.Node, prints map[*codenode.Node]printedText, f
 		if printed.js == "" {
 			continue // a TS-only node, whose facts no one asks for
 		}
-		want := codenode.Text(printed.js).End()
-		if want != codenode.Text(printed.ts).End() {
-			want = codenode.EndOther
-		}
-		if node.End() != want {
-			fail(node, fmt.Sprintf("end fact %d, but the prints end in %q and %q", node.End(), tail(printed.js), tail(printed.ts)))
+		want := codenode.Text(printed.js).Ended() && codenode.Text(printed.ts).Ended()
+		if node.Ended() != want {
+			fail(node, fmt.Sprintf("ended fact %v, but the prints end in %q and %q", node.Ended(), tail(printed.js), tail(printed.ts)))
 		}
 		value := node.Value()
 		for text, constant := range map[string]codenode.Value{
@@ -366,7 +364,7 @@ func TestTreeCheck_FailsOnAConstantBuiltAsPlainText(t *testing.T) {
 
 func TestTreeCheck_FailsOnAnEndFactThePrintDenies(t *testing.T) {
 	// No construct built by the emitters has a wrong one: here the cast and its type both end in a brace.
-	expectTreeCheckPanic(t, codenode.Cast(textNode("{}"), codenode.ObjectType(), 0), `end fact 0, but the prints end in "{}" and "{} as {}"`)
+	expectTreeCheckPanic(t, codenode.Cast(textNode("{}"), codenode.ObjectType(), 0), `ended fact false, but the prints end in "{}" and "{} as {}"`)
 }
 
 func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {

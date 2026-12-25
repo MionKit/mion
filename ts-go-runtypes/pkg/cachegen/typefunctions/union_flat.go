@@ -38,7 +38,7 @@ func discCandidateGuard(discAccessor *codenode.Accessor, values []string) *coden
 	if len(values) < 2 {
 		return checks.Done()
 	}
-	return codenode.Wrap("(", checks.Done(), ")")
+	return codenode.Group(checks.Done())
 }
 
 // mergedPropSurvivingGuard is true when the value matches a candidate that DataOnly did NOT strip.
@@ -49,7 +49,7 @@ func mergedPropSurvivingGuard(mp FlatMergedProp, accessor *codenode.Accessor, ct
 		if cand.Resolved == nil {
 			continue
 		}
-		checks.Item("(", atomicStructuralGuard(cand.Resolved, ctx, accessor), ")")
+		checks.Add(codenode.Group(atomicStructuralGuard(cand.Resolved, ctx, accessor)))
 	}
 	if check := checks.Done(); check != nil {
 		return check
@@ -99,9 +99,9 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v *co
 		fits := func(member int) *codenode.Node {
 			if tested[member] == "" {
 				tested[member] = ctx.NextLocalVar("fit")
-				memberTests.add("const "+tested[member]+" = ", layout.valueTest(v, ctx)(member), ";")
+				memberTests.add("const "+tested[member]+" = ", layout.valueTest(v, ctx)(member).Ungrouped(), ";")
 			}
-			return textNode(tested[member])
+			return codenode.Atom(tested[member])
 		}
 		var propParts []RTCode
 		for _, mp := range layout.MergedProps {
@@ -128,11 +128,8 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v *co
 		}
 		accessorCopy := RTCode{Node: emitUnionAccessorCopy(layout, v, ctx), Type: CodeS}
 		body := joinStatementCodes(append([]RTCode{accessorCopy, memberTests.done(CodeS)}, propParts...)...)
-		if !body.IsEmpty() {
-			body = endStatementCode(body)
-		}
 		var object codeBuilder
-		object.add("if ", objectGuard(v, nil), " {", body.Node)
+		object.add("if ", objectGuard(v, nil), " {", fullStopCode(body).Node)
 		if layout.NeedsDiscriminator {
 			object.add(v, " = [-1, ", v, "]")
 		}
@@ -179,7 +176,7 @@ func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discA
 	if mp.HasStrippedCandidate {
 		// A foreign value may pass the surviving check: the discriminant tells its member first.
 		guard := joinGuards(mergedPropDiscGuard(layout, mp, discAccessor), mergedPropSurvivingGuard(mp, accessor, ctx))
-		return statements("if (", guard, ") {", base.Node, "} else { delete ", accessor, " }"), true
+		return statements("if (", guard.Ungrouped(), ") {", base.Node, "} else { delete ", accessor, " }"), true
 	}
 	return base, true
 }
@@ -265,10 +262,10 @@ func emitMergedPropsInPlace(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		}
 		accessor := v.Member(mp.Name, mp.IsSafeName)
 		if guard == nil {
-			propParts = append(propParts, statements(accessor, " = ", requiredAnyRead(mp.Name, v, accessor), ";"))
+			propParts = append(propParts, statements(accessor, " = ", requiredAnyRead(mp.Name, v, accessor).Ungrouped(), ";"))
 			continue
 		}
-		propParts = append(propParts, statements("if (!(", namedPropertyInTest(mp.Name, v), ") && ", guard, ") ", accessor, " = undefined;"))
+		propParts = append(propParts, statements("if (", codenode.Not(namedPropertyInTest(mp.Name, v)), " && ", guard, ") ", accessor, " = undefined;"))
 	}
 	for _, mp := range layout.MergedProps {
 		accessor := v.Member(mp.Name, mp.IsSafeName)

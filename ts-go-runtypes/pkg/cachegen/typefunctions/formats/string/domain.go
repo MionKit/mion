@@ -60,12 +60,18 @@ func allowedValuesErrorStatement(ctx formats.EmitContext, params map[string]any,
 	if condition == nil {
 		return nil
 	}
-	return codenode.Code("if (!(", condition, ")) ",
+	return codenode.Code("if (", codenode.Not(condition), ") ",
 		formatErrWithType(ctx, path, errorsArr, "domain", "allowedValues", messageLiteral(params, "allowedValues"), ""))
 }
 
 func joinConditions(parts ...*codenode.Node) *codenode.Node { return codenode.Join(parts, " && ") }
-func joinStatements(parts ...*codenode.Node) *codenode.Node { return codenode.Join(parts, ";") }
+func joinStatements(parts ...*codenode.Node) *codenode.Node {
+	var statements codenode.Statements
+	for _, part := range parts {
+		statements.Add(part)
+	}
+	return statements.Done()
+}
 
 // EmitFormatTransform applies the declared `transform`; `{lowercase: true}` is the usual one for a domain.
 func (domainEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
@@ -153,7 +159,7 @@ func jsBool(value bool) string {
 
 // idnaCall returns the failure MODE, so "valid" is the empty string.
 func idnaCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
-	return codenode.Code(formats.PureFnAlias(ctx, purefnids.IsIdnHostname), "(", v, ",{idn:"+jsBool(idnaAllowsUnicode(params))+"})")
+	return codenode.Atom(formats.PureFnAlias(ctx, purefnids.IsIdnHostname), "(", v, ",{idn:"+jsBool(idnaAllowsUnicode(params))+"})")
 }
 
 func idnaCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
@@ -181,7 +187,7 @@ func modeWithinLength(ctx formats.EmitContext, params map[string]any, v *codenod
 	if bounds == nil {
 		return modeCall
 	}
-	return codenode.Code("(", bounds, ") ? ", modeCall, " : 'length'")
+	return codenode.Code(codenode.Group(bounds), " ? ", modeCall, " : 'length'")
 }
 
 // hasAllowedValues drives skipping the hyphen-edge label check: an explicit value set already pins the labels.
@@ -206,9 +212,7 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *co
 	var b codenode.Builder
 	b.Add("((s", formats.AnyAnnotation(ctx), ") => {")
 	if rootConds != nil {
-		b.Text("if (!(")
-		b.Node(rootConds)
-		b.Text(")) return false;")
+		b.Add("if (", codenode.Not(rootConds), ") return false;")
 	}
 	b.Add("let count = 1, start = 0, pos", formats.AnyAnnotation(ctx), ", name", formats.AnyAnnotation(ctx), ";")
 	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
@@ -217,9 +221,7 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *co
 		b.Text("if (name.startsWith('-') || name.endsWith('-')) return false;")
 	}
 	if nameConds != nil {
-		b.Text("if (!(")
-		b.Node(nameConds)
-		b.Text(")) return false;")
+		b.Add("if (", codenode.Not(nameConds), ") return false;")
 	}
 	b.Text("start = pos + 1; count++;")
 	b.Text("}")
@@ -231,13 +233,10 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *co
 	}
 	b.Text("const tld = s.substring(start);")
 	if tldConds != nil {
-		b.Text("if (!(")
-		b.Node(tldConds)
-		b.Text(")) return false;")
+		b.Add("if (", codenode.Not(tldConds), ") return false;")
 	}
 	b.Text("return true;")
-	b.Add("})(", v, ")")
-	return b.Done()
+	return codenode.Atom(b.Done(), "})(", v, ")")
 }
 
 // domainParts is the locals both decomposition blocks split v into.
@@ -260,10 +259,7 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 
 	var b codenode.Builder
 	b.Add("{const s = ", v, ";")
-	if rootErrs != nil {
-		b.Node(rootErrs)
-		b.Text(";")
-	}
+	b.Node(rootErrs.FullStop())
 	b.Add("let count = 0, start = 0, pos", formats.AnyAnnotation(ctx), ", name", formats.AnyAnnotation(ctx), ";")
 	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
 	b.Text("name = s.substring(start, pos);")
@@ -271,10 +267,7 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 		b.Add("if (name.startsWith('-') || name.endsWith('-')) ",
 			formatErrWithType(ctx, path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
 	}
-	if nameErrs != nil {
-		b.Node(nameErrs)
-		b.Text(";")
-	}
+	b.Node(nameErrs.FullStop())
 	b.Text("start = pos + 1; count++;")
 	b.Text("}")
 	b.Text("count++;")
@@ -287,10 +280,7 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 			formatErrWithType(ctx, path, errorsArr, "domain", "minParts", formats.FormatNumber(minParts), rootErrorType), ";")
 	}
 	b.Text("const tld = s.substring(start);")
-	if tldErrs != nil {
-		b.Node(tldErrs)
-		b.Text(";")
-	}
+	b.Node(tldErrs.FullStop())
 	b.Text("}")
 	return b.Done()
 }

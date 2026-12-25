@@ -173,7 +173,7 @@ func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	if children.Type == CodeNS || len(members) == 0 {
 		return children
 	}
-	return joinStatementCodes(endStatementCode(RTCode{Node: emitAccessorCopy(members, v), Type: CodeS}), children)
+	return joinStatementCodes(RTCode{Node: emitAccessorCopy(members, v), Type: CodeS}, children)
 }
 
 // emitObjectJsonChildren is shared by prepare and restore; per-property differences live in child emits.
@@ -473,14 +473,14 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v *c
 	// A leaf member inlines the very check its `val_<member>` entry holds: no getRT lookup, no cross-family SoftDep edge,
 	// and the entry can be elided. Leaf kinds are never object-like, so looseCheckGate never applies to them.
 	if inlined := tryInlineLeafValidateCheck(member, ctx, v); inlined != nil {
-		return codenode.Wrap("(", inlined, ")")
+		return codenode.Group(inlined)
 	}
 	lookup := ctx.registerRTLookup(operations.PlainHash("validate") + "_" + member.ID)
 	gate := looseCheckGate(member, ctx, v)
 	if gate == nil {
-		return codenode.Code("(", lookup, "?.fn(", v, ") ?? true)")
+		return codenode.Group(lookup, "?.fn(", v, ") ?? true")
 	}
-	return codenode.Code("((", lookup, "?.fn(", v, ") ?? true) && ", gate, ")")
+	return codenode.Group(codenode.Group(lookup, "?.fn(", v, ") ?? true"), " && ", gate)
 }
 
 // tryInlineLeafValidateCheck returns nil to send the caller to the cache path.
@@ -562,13 +562,12 @@ func looseCheckGate(member *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	if len(propNames) == 0 {
 		return nil
 	}
-	var gate codenode.Builder
-	gate.Text("(")
+	gate := codenode.List{Separator: " || "}
 	for _, name := range propNames {
-		gate.Add("(", namedPropertyInTest(name, v), ") || ")
+		gate.Add(codenode.Group(namedPropertyInTest(name, v)))
 	}
-	gate.Add("Object.keys(", v, ").length === 0)")
-	return gate.Done()
+	gate.Add("Object.keys(", v, ").length === 0")
+	return codenode.Group(gate.Done())
 }
 
 // emitNativeIterablePrepareForJson: a Set's loop binding is the element, a Map's the [key, value] tuple.
@@ -603,7 +602,7 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 
 	resVar := ctx.NextLocalVar("ml")
 	return statements("const "+resVar, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), " = []; for (let ", entry, " of ", v, ") {",
-		endStatementCode(joinStatementCodes(childCodes...)).Node, resVar+".push(", entry, ")} ", v, " = "+resVar)
+		fullStopCode(joinStatementCodes(childCodes...)).Node, resVar+".push(", entry, ")} ", v, " = "+resVar)
 }
 
 // EmitDependencyCall assigns the return to the accessor: the child rebinds its own local, which the caller never sees.

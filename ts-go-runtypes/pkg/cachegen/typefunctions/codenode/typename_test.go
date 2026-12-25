@@ -52,7 +52,6 @@ func TestPrintAs_GivesTheTypeNamesItWrote(t *testing.T) {
 		{"a cast object at a cast index", cast.Index(Key("k0", v).As(NameType(TypeName{ValueType, "k"}), InParens)).Node(), []TypeName{{ValueType, "a"}, {ValueType, "k"}}},
 		{"at a counter", cast.Index(Counter("i0", 0)).Node(), []TypeName{{ValueType, "a"}}},
 		{"at a key", cast.Index(Key("k0", v)).Node(), []TypeName{{ValueType, "a"}}},
-		{"in parentheses", cast.Parens().Node(), []TypeName{{ValueType, "a"}}},
 		{"a cast to a plain word", v.As(WordType("any"), InParens).Node(), nil},
 		{"a local taken from a cast value", element.Node(), nil},
 		{"the path of a cast value", Path(cast.Member("x", true)), nil},

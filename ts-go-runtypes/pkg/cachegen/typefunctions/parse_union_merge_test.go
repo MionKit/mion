@@ -48,7 +48,7 @@ func TestParseUnion_KeepsTheKeysOfALaterMember(t *testing.T) {
 		{"mutate, a raw key", "more", parseStrategyMutate,
 			[]string{probe("held") + "fit0 = true;if (!('c' in v)) break t0;", probe("sameBool"), "if (!('held' in el0)) el0.held = undefined;"}, []string{"v.c"}},
 		{"mutate, a rebuilt key", "moreDate", parseStrategyMutate,
-			[]string{probe("held"), probe("sameDate"), "if (fit1 && (fit0)) {if (v.d !== undefined) {", "v.d = el6;"}, nil},
+			[]string{probe("held"), probe("sameDate"), "if (fit1 && fit0) {if (v.d !== undefined) {", "v.d = el6;"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, unsupported := compileParseWithEmitter(t, types[tc.id], types, ParseEmitter{strategy: tc.strategy})

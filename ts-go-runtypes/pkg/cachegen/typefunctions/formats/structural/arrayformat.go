@@ -52,9 +52,9 @@ func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID st
 		arg = typed.UniqueItemsHelperArg(v)
 	}
 	if ctx != nil {
-		return codenode.Code(ctx.UsePureFn(pureFnID), "(", arg, ")")
+		return codenode.Atom(ctx.UsePureFn(pureFnID), "(", arg, ")")
 	}
-	return codenode.Wrap("((a) => {const seen = new Set();const refs = new Map();"+
+	return codenode.Atom("((a) => {const seen = new Set();const refs = new Map();"+
 		"const nonData = (x) => typeof x === 'function' || typeof x === 'symbol' || x instanceof RegExp || x instanceof Promise || "+
 		"x instanceof ArrayBuffer || ArrayBuffer.isView(x) || Object.prototype.toString.call(x) === '[object SharedArrayBuffer]';"+
 		"const canon = (x) => {"+
@@ -78,7 +78,7 @@ func addLengthConditions(conditions *codenode.List, params map[string]any, lengt
 }
 
 // addLengthErrors is the errors twin of addLengthConditions.
-func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
+func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
 		statements.Add("if (", length, " < "+formats.FormatNumber(value)+") ",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "minItems", formats.FormatNumber(value)))
@@ -120,10 +120,10 @@ func collectionErrorsCheck(annotation *reflection.FormatAnnotation, v, length *c
 		return nil
 	}
 	params := annotation.Params
-	statements := codenode.List{Separator: ";"}
+	statements := codenode.Statements{}
 	addLengthErrors(&statements, ctx, params, length, path, errorsArr, expected, fmtName)
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
-		statements.Add("if (!(", uniqueItemsCheck(ctx, v, pureFnID), ")) ",
+		statements.Add("if (", codenode.Not(uniqueItemsCheck(ctx, v, pureFnID)), ") ",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "uniqueItems", "true"))
 	}
 	return statements.Done()

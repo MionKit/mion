@@ -413,13 +413,13 @@ func jsonKindsGuard(kinds jsonKinds, v *codenode.Accessor) *codenode.Node {
 			terms = append(terms, isArray(v))
 		}
 		if kinds&jsonObject != 0 {
-			terms = append(terms, codenode.Wrap("(", unknownKeysObjectGuard(v), ")"))
+			terms = append(terms, codenode.Group(unknownKeysObjectGuard(v)))
 		}
 	}
 	if len(terms) == 1 {
 		return terms[0]
 	}
-	return codenode.Wrap("(", codenode.Join(terms, " || "), ")")
+	return codenode.Group(codenode.Join(terms, " || "))
 }
 
 // unionArm is one arm of a union's wire: an atomic member, or every mergeable object member as one.
@@ -693,7 +693,7 @@ func (model wireTupleModel) Index(member *reflection.RunType, v *codenode.Access
 	if !model.afterRest(member) {
 		return textNode(positionStr(member))
 	}
-	return codenode.Wrap("(", v.Node(), ".length - "+strconv.Itoa(len(model.Slots)-*member.Position)+")")
+	return codenode.Code(v, ".length - "+strconv.Itoa(len(model.Slots)-*member.Position))
 }
 
 // Item casts a tail item to its own type: TypeScript types an item read from the end as any item of the tuple.

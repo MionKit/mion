@@ -144,7 +144,7 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 
 // restoredObject declares result; with no annotation, the literal's cast types it.
 func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
-	literal, of := codenode.Wrap("{", joinedCodes(entries, ",").Node, "}"), ctx.AnyType()
+	literal, of := codenode.Wrap("{", commaCodes(entries).Node, "}"), ctx.AnyType()
 	if canTypeRestoreShape(rt, ctx, records) {
 		own := ctx.valueType(rt)
 		if _, registered := scriptcClassReg(rt, ctx); registered {
@@ -171,8 +171,7 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 // restoreObjectGuard leaves Date/Map/Set/RegExp inputs for validate, and still accepts cross-realm plain objects
 // and objects with an own `constructor` key.
 func restoreObjectGuard(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-	return allOf(objectUnproven(ctx, v), codenode.Code("!(", v, " instanceof Date) && !(", v, " instanceof Map) && !(",
-		v, " instanceof Set) && !(", v, " instanceof RegExp)"))
+	return allOf(objectUnproven(ctx, v), codenode.Code(codenode.Not(v, " instanceof Date"), " && ", codenode.Not(v, " instanceof Map"), " && ", codenode.Not(v, " instanceof Set"), " && ", codenode.Not(v, " instanceof RegExp")))
 }
 
 // emitObjectRebuildFromJson rebuilds v into a fresh local, never mutating the input.
@@ -201,7 +200,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 			read.value = expr(requiredAnyRead(slot.name, v, accessor))
 		}
 		reqPrologue.node(read.prologue)
-		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, read.value, ctx), "", CodeE))
+		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, read.value, ctx)))
 	}
 
 	var restore codeBuilder
@@ -454,7 +453,7 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 		}
 		if keyGuard == nil {
 			// A catch-all string signature admits every key, so nothing after its arm can run.
-			body.writeRead(read, codenode.Code(target, " = "), nil, "; continue;", ctx)
+			body.writeRead(read, codenode.Code(target, " = "), nil, ";", ctx)
 			catchAll = true
 			break
 		}
@@ -527,14 +526,14 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 			restore.add("if (", present, ") {")
 		}
 		if propCode.IsEmpty() {
-			restore.add(target, " = ", wireValue, ";")
+			restore.add(target, " = ", wireValue.Ungrouped(), ";")
 		} else {
-			restore.add("let ", tmp, " = ", wireValue, ";", fullStopCode(propCode).Node, target, " = ", tmp, ";")
+			restore.add("let ", tmp, " = ", wireValue.Ungrouped(), ";", fullStopCode(propCode).Node, target, " = ", tmp, ";")
 		}
 		if !mp.Required {
 			restore.text("}")
 			if guard, writes := layout.droppedKeyGuard(mp, v, ctx); writes {
-				restore.add(" else if (", guard, ") ", target, " = undefined;")
+				restore.add(" else if (", guard.Ungrouped(), ") ", target, " = undefined;")
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -239,9 +240,7 @@ func (builder *codeBuilder) ifPresent(prop safePropEmit) {
 	}
 	builder.add(prop.accessor, " !== undefined")
 	if prop.presenceGuard != nil {
-		builder.text(" && (")
-		builder.node(prop.presenceGuard)
-		builder.text(")")
+		builder.add(" && ", codenode.Group(prop.presenceGuard))
 	}
 	builder.text(") ")
 }
@@ -399,22 +398,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 	builder.add("const ", result, indexedCopyStart(rt, props, ctx), ";")
 	if len(arms) > 0 {
 		builder.node(indexWalkOpen(v, key, skipNames))
-		copyRaw := true
-		for _, arm := range arms {
-			if arm.keyGuard != nil {
-				writeGuardedArmCode(&builder, result, arm)
-				continue
-			}
-			copyRaw = false
-			if !arm.absent {
-				builder.add(result.Index(arm.key), " = ", arm.value.Node, ";")
-			}
-			break
-		}
-		if copyRaw {
-			builder.node(rawKeyCopy(result, v, key, ctx))
-		}
-		builder.text("}")
+		builder.add(indexArmsCode(result, arms, rawKeyCopy(result, v, key, ctx)), "}")
 	}
 	writePropAssignmentsCode(&builder, result, props, true)
 	builder.add("return ", result)
@@ -441,13 +425,24 @@ func indexWalkOpen(v, key *codenode.Accessor, skipNames []string) *codenode.Node
 	return codenode.Code("for (const ", key, " in ", v, ") {", unsafeKeySkip(key), declaredNameSkipCode(names, key))
 }
 
-func writeGuardedArmCode(builder *codeBuilder, result *codenode.Accessor, arm indexArm) {
-	builder.ifNode(arm.keyGuard)
-	if arm.absent {
-		builder.text("continue;")
-		return
+// indexArmsCode ends at the first catch-all arm, or at unmatched for a key no arm takes.
+func indexArmsCode(result *codenode.Accessor, arms []indexArm, unmatched *codenode.Node) *codenode.Node {
+	if i := slices.IndexFunc(arms, func(arm indexArm) bool { return arm.keyGuard == nil }); i >= 0 {
+		arms, unmatched = arms[:i], arms[i].assigned(result)
 	}
-	builder.add("{ ", result.Index(arm.key), " = ", arm.value.Node, "; continue; }")
+	var code codeBuilder
+	for i, arm := range arms {
+		code.node(guardedArm(arm.keyGuard, arm.assigned(result), unmatched == nil && i == len(arms)-1))
+	}
+	code.node(unmatched)
+	return code.nodes.Done()
+}
+
+func (arm indexArm) assigned(result *codenode.Accessor) *codenode.Node {
+	if arm.absent {
+		return nil
+	}
+	return codenode.Code(result.Index(arm.key), " = ", arm.value.Node, ";")
 }
 
 func requiredPropLiteral(props []safePropEmit) *codenode.Node {
@@ -468,8 +463,7 @@ func writeRequiredPropLiteralEntriesCode(builder *codeBuilder, props []safePropE
 			builder.text(",")
 		}
 		first = false
-		builder.text(jsonObjectKeyLiteral(prop.name, prop.isSafeName), ":")
-		builder.code(prop.code)
+		builder.code(objectEntry(prop.name, prop.isSafeName, prop.code))
 	}
 }
 
@@ -481,7 +475,7 @@ func writePropAssignmentsCode(builder *codeBuilder, result *codenode.Accessor, p
 		if prop.optional {
 			builder.ifPresent(prop)
 		}
-		builder.add(result.Member(prop.name, false), " = ", prop.code.Node, ";")
+		builder.add(result.Member(prop.name, prop.isSafeName), " = ", prop.code.Node.Ungrouped(), ";")
 	}
 }
 
@@ -550,6 +544,11 @@ func keyedWriteReorders(rt *reflection.RunType, ctx *EmitContext) bool {
 		}
 	}
 	return false
+}
+
+// objectEntry is `name:value`.
+func objectEntry(name string, isSafeName bool, value RTCode) RTCode {
+	return around(jsonObjectKeyLiteral(name, isSafeName)+":", value.Node.Ungrouped(), "", CodeE)
 }
 
 // jsonObjectKeyLiteral quotes a name that is no safe identifier, as Accessor.Member does.
@@ -710,15 +709,15 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			return RTCode{Type: CodeNS}
 		}
 		if batchNull && !isIdentityOf(ctx, code, accessor) {
-			slot := codenode.Code("(", accessor, " === null ? null : ", code.Node, ")")
-			code = expr(codenode.Cast(slot, nullOrWire(member.Child, ctx), 0))
+			slot := codenode.Code(accessor, " === null ? null : ", code.Node)
+			code = expr(codenode.Cast(slot, nullOrWire(member.Child, ctx), codenode.GroupsChild))
 		}
 		if slot.Role == slotOptional {
-			code = expr("(", accessor, " === undefined ? "+slot.Absent+" : ", code.Node, ")")
+			code = expr(codenode.Group(accessor, " === undefined ? "+slot.Absent+" : ", code.Node))
 		}
 		slots = append(slots, code)
 	}
-	return wrapped("[", joinedCodes(slots, ","), "]", CodeE)
+	return wrapped("[", commaCodes(slots), "]", CodeE)
 }
 
 // emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional as `null`, the rest spread in place.
@@ -750,14 +749,14 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 		if slot.Role == slotOptional {
 			hasOptional = true
 			// `null` keeps a non-trailing optional's slot in the JSON form.
-			code = expr("(", accessor, " === undefined ? "+slot.Absent+" : ", code.Node, ")")
+			code = expr(codenode.Group(accessor, " === undefined ? "+slot.Absent+" : ", code.Node))
 		}
 		slots = append(slots, code)
 	}
 	if len(slots) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	tuple := wrapped("[", joinedCodes(slots, ","), "]", CodeE)
+	tuple := wrapped("[", commaCodes(slots), "]", CodeE)
 	if hasOptional {
 		// A short tuple stays short: the literal holds every declared slot.
 		var trimmed codeBuilder
@@ -841,7 +840,7 @@ func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitCont
 	body.add("const ", result, codenode.Annotation(record, false), " = {};for (const ", key, " in ", v, ") {", unsafeKeySkip(key))
 	if keyGuard != nil {
 		// Copy unmatched keys untouched: validation refuses them, not the codec.
-		body.add("if (!", keyGuard, ") {", rawKeyCopy(result, v, key, ctx), " continue;}")
+		body.add("if (", codenode.Not(keyGuard), ") {", rawKeyCopy(result, v, key, ctx), " continue;}")
 	}
 	body.add(result.Index(indexKey(rt, ctx, key)), " = ", clone.Node, ";}return ", result)
 	return body.done(CodeRB)
@@ -1014,16 +1013,15 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, a
 			// A guarded key is own-enumerable yet maybe `undefined`, so presence tests both.
 			if optional {
 				var slot codeBuilder
-				slot.text("(")
 				if mp.EnumGuard {
 					slot.add(propertyIsEnumerableGuard(vObj, mp.Name), " && ")
 				}
 				slot.add(accessor, " !== undefined")
 				if presenceGuard != nil {
-					slot.add(" && (", presenceGuard, ")")
+					slot.add(" && ", codenode.Group(presenceGuard))
 				}
-				slot.add(" ? ", propCode.Node, " : ", mp.Placeholder, ")")
-				propCode = slot.done(CodeE)
+				slot.add(" ? ", propCode.Node, " : ", mp.Placeholder)
+				propCode = expr(codenode.Group(slot.nodes.Done()))
 			}
 			slots = append(slots, propCode)
 			continue
@@ -1043,7 +1041,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, a
 	}
 	switch {
 	case layout.PositionalMerged:
-		objLit = wrapped("[", joinedCodes(slots, ","), "]", CodeE)
+		objLit = wrapped("[", commaCodes(slots), "]", CodeE)
 	case layout.hasIndexSignatureMember(ctx):
 		objLit = emitMergedObjectOpenClone(layout, vObj, props, ctx)
 	case arm >= 0:
@@ -1093,7 +1091,7 @@ func joinGuards(disc, surviving *codenode.Node) *codenode.Node {
 	if disc == nil {
 		return surviving
 	}
-	return codenode.Code("(", disc, ") && (", surviving, ")")
+	return codenode.Code(codenode.Group(disc), " && ", codenode.Group(surviving))
 }
 
 // memberArmAccumulator types `_o` as the merged record so scriptc fills it in place, not copies it (SC6001).
@@ -1116,9 +1114,9 @@ func memberArmAccumulator(v *codenode.Accessor, layout FlatLayout, props []safeP
 		builder.add(merged.Member(prop.name, prop.isSafeName), "=", prop.code.Node, ";")
 	}
 	if layout.NeedsDiscriminator {
-		builder.add("const _r", codenode.Annotation(wire, false), "=[-1, ", merged, "];return _r;")
+		builder.add("return ", codenode.Cast(codenode.Code("[-1, ", merged, "]"), wire, 0))
 	} else {
-		builder.add("return ", merged, ";")
+		builder.add("return ", merged)
 	}
 	return ctx.walker.hoistOver(builder.done(CodeRB), v)
 }
@@ -1146,12 +1144,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v *codenode.Accessor, props []
 	var body codeBuilder
 	body.add("const ", result, emptyCopy(ctx), ";for (const ", key, " in ", v, ") {", unsafeKeySkip(key),
 		declaredNameSkipCode(dedupSortStrings(declared), key), result.Index(key), " = ", v.Index(key), ";}")
-	for _, prop := range props {
-		if prop.optional {
-			body.ifPresent(prop)
-		}
-		body.add(result.Member(prop.name, false), " = ", prop.code.Node, ";")
-	}
+	writePropAssignmentsCode(&body, result, props, false)
 	body.add("return ", result)
 	return ctx.walker.hoistOver(body.done(CodeRB), v)
 }
@@ -1194,7 +1187,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 		transforms = transforms || !isIdentityOf(ctx, candCode, accessor)
 		arm := ifCode(guard, "return ", candCode, ";")
 		if name := mp.nullableClassCandidate(i); name != "" {
-			arm = statements("if (", guard, ") {", classCandidateReturn(name, candCode, ctx).Node, "}")
+			arm = statements("if (", guard.Ungrouped(), ") {", classCandidateReturn(name, candCode, ctx).Node, "}")
 		}
 		arms = append(arms, arm)
 	}
@@ -1264,7 +1257,7 @@ func iterableCopy(rt *reflection.RunType, ctx *EmitContext, v, entry, result *co
 	if len(parts) > 0 {
 		item = parts[0].Node
 		if rt.SubKind == reflection.SubKindMap {
-			item = codenode.Wrap("[", joinedCodes(parts, ",").Node, "]")
+			item = codenode.Wrap("[", commaCodes(parts).Node, "]")
 		}
 	}
 	return RTCode{Node: codenode.Code("const ", result, codenode.Annotation(listType, false), " = [];for (const ", ctx.declared(entry, item), " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}

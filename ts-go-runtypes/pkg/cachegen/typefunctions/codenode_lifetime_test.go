@@ -82,7 +82,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
 		variants: []lifetimeVariant{
 			// The literal and template literal arms wrap validate's nodes.
-			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl)))) ", unreadEntry, domainAnys}},
+			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl))) ", unreadEntry, domainAnys}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
@@ -157,7 +157,7 @@ var lifetimeRows = []lifetimeRow{
 				ctxWants: []string{"= v.acc;if (cs_acc_ep !== utl.csEpoch())"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption},
-				wants: []string{"if (el2 !== 0) {const el3 = el2"}},
+				wants: []string{"if (el2 !== 0) {o0 = ctxFn"}},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6 = __rtcs_acc.des(p6);"}},
 			// Typed union arms return each object member from its own restore.
@@ -173,7 +173,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"compactForJson"},
 		variants: []lifetimeVariant{
 			// The positional array wraps each slot's node, guarding the optional one.
-			{name: "plain", wants: []string{"obj:[(v.obj.date === undefined ? 0 : v.obj.date", "anon:[v.anon.big.toString()]"}},
+			{name: "plain", wants: []string{"obj:[v.obj.date === undefined ? 0 : v.obj.date", "anon:[v.anon.big.toString()]"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true, ctxWants: []string{"return __rtcs_acc.ser(v.acc)"}},

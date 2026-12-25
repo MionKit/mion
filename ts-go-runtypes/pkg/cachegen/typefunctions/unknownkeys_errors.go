@@ -42,11 +42,7 @@ func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeE
 	prologue = "const " + startVar + " = " + errArg + ".length"
 	clean := errArg + ".length === " + startVar
 	var check codenode.Builder
-	check.Text("if (!(", clean, ") || !(")
-	check.Node(emitCountKeys(ctx, ctx.Accessor(), keyCount))
-	check.Text(")) {")
-	check.Node(report)
-	check.Add(";if ("+clean+" && ", emitPlainObject(ctx.Accessor()), ") ")
+	check.Add("if (!("+clean+") || ", codenode.Not(emitCountKeys(ctx, ctx.Accessor(), keyCount)), ") {", report, ";if ("+clean+" && ", emitPlainObject(ctx.Accessor()), ") ")
 	check.Node(callRTErr(ctx, shapeExpected, nil))
 	check.Text("}")
 	return prologue, check.Done()

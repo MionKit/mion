@@ -46,7 +46,7 @@ func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 		return nil
 	}
 	// The value key is the Date's epoch ms directly, so no string parsing is needed.
-	statements := codenode.List{Separator: ";"}
+	statements := codenode.Statements{}
 	boundTypeErrorChecksFromKey(&statements, ctx, annotation.Params, codenode.Wrap("", v.Node(), ".getTime()"), path, errorsArr, "Date", "nativeDate", dateTimeKind, "T")
 	return statements.Done()
 }

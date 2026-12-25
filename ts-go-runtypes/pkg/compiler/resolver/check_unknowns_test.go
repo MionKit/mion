@@ -687,7 +687,7 @@ func assertStrictCountHoldsOnPlainObjectsOnly(t *testing.T, modules map[string]s
 			t.Fatalf("no entry for %s\nmodules: %v", name, keys(modules))
 		}
 		body := modules[entry]
-		if !strings.Contains(body, "(v.constructor === Object ? cntEK(v) === 2 : !(hUKFA(v, ") {
+		if !strings.Contains(body, "(v.constructor === Object ? cntEK(v) === 2 : !hUKFA(v, ") {
 			t.Errorf("%s must trust the key count on a plain object only:\n%s", name, body)
 		}
 	}
@@ -725,7 +725,7 @@ func assertScriptcScansKeysOnly(t *testing.T, modules map[string]string) {
 		}
 	}
 	// The typed validator answers from hUKFA, the error report lists names from gUKFA.
-	for _, scan := range []string{"!(hUKFA(v, ", "gUKFA(v, "} {
+	for _, scan := range []string{"!hUKFA(v, ", "gUKFA(v, "} {
 		if _, ok := findEntryWith(modules, scan); !ok {
 			t.Errorf("no entry scans the key names with %q\nmodules: %v", scan, keys(modules))
 		}

@@ -55,7 +55,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 			// Valid without the key.
 			return nil, false
 		}
-		checks.Item("!(", fits, ")")
+		checks.Add(codenode.Not(fits))
 	}
 	if !bothDrop {
 		return checks.Done(), true
@@ -68,7 +68,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 		}
 		requiring.Item("", fits, "")
 	}
-	return codenode.Code("(", requiring.Done(), ") && ", checks.Done()), true
+	return codenode.Code(codenode.Group(requiring.Done()), " && ", checks.Done()), true
 }
 
 func (layout FlatLayout) memberProps(member int, ctx *EmitContext) map[string]*reflection.RunType {
@@ -130,7 +130,7 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 			fits = jsonKindsGuard(cand.Arm.kinds, accessor)
 		}
 		if mayMiss {
-			checks.Add("(!(", present, ") || ", fits, ")")
+			checks.Add(codenode.Group(codenode.Not(present), " || ", fits))
 		} else {
 			checks.Item("", fits, "")
 		}
@@ -164,7 +164,7 @@ func rawValueFits(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 	}
 	parse := ctx.registerRTLookup(ctx.CrossFamilyVariantHash(operation) + "_" + rt.ID)
 	wire, err := ctx.NextLocalVar("w"), ctx.NextLocalVar("e")
-	return codenode.Code("(("+wire, codenode.Annotation(ctx.AnyType(), false), ") => {try {", parse, "?.fn("+wire+");return true;} catch ("+err+") {",
+	return codenode.Atom("(("+wire, codenode.Annotation(ctx.AnyType(), false), ") => {try {", parse, "?.fn("+wire+");return true;} catch ("+err+") {",
 		"if (!", ctx.utl(), ".isInvalid("+err+")) throw "+err+";return false;}})(", v, ")")
 }
 
@@ -176,9 +176,9 @@ func rawArmGuard(rt *reflection.RunType, others []*codenode.Node, ctx *EmitConte
 	}
 	refused := codenode.List{Separator: " && "}
 	for _, other := range others {
-		refused.Item("!(", other, ")")
+		refused.Add(codenode.Not(other))
 	}
-	return codenode.Code("(", guard, ") || (", allOf(refused.Done(), rawValueFits(rt, ctx, v)), ")")
+	return codenode.Code(codenode.Group(guard), " || ", codenode.Group(allOf(refused.Done(), rawValueFits(rt, ctx, v))))
 }
 
 // rawArmGuard is rawArmGuard for atomic member m, beside the object members when they share its kind.

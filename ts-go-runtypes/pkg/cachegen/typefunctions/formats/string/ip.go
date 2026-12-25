@@ -43,7 +43,7 @@ func ipVersion(params map[string]any) string {
 
 // ipCall renders one parser call; the pure fns return the failure MODE, so "valid" is the empty string.
 func ipCall(ctx formats.EmitContext, fnID string, v *codenode.Accessor, literal string) *codenode.Node {
-	return codenode.Code(formats.PureFnAlias(ctx, fnID), "(", v, ","+literal+")")
+	return codenode.Atom(formats.PureFnAlias(ctx, fnID), "(", v, ","+literal+")")
 }
 
 // ipCheckExpr builds the boolean validate expression: one call for v4/v6, both ORed for 'any'.
@@ -55,7 +55,7 @@ func ipCheckExpr(params map[string]any, v *codenode.Accessor, ctx formats.EmitCo
 	case "6":
 		return codenode.Wrap("", ipCall(ctx, purefnids.IsIPV6, v, literal), "===''")
 	default:
-		return codenode.Code("(", ipCall(ctx, purefnids.IsIPV4, v, literal), "==='' || ", ipCall(ctx, purefnids.IsIPV6, v, literal), "==='')")
+		return codenode.Group(ipCall(ctx, purefnids.IsIPV4, v, literal), "==='' || ", ipCall(ctx, purefnids.IsIPV6, v, literal), "===''")
 	}
 }
 
@@ -79,7 +79,7 @@ func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotati
 		versionLiteral = version
 	}
 	if allowPort, _ := params["allowPort"].(bool); !allowPort {
-		return codenode.Code("if (!(", ipCheckExpr(params, v, ctx), ")) ",
+		return codenode.Code("if (", codenode.Not(ipCheckExpr(params, v, ctx)), ") ",
 			formats.FormatErrCall(ctx, path, errorsArr, "string", "ip", "version", versionLiteral))
 	}
 	literal := jsParamsLiteral(params)

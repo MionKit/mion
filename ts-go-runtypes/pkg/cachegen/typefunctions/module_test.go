@@ -193,9 +193,9 @@ func TestValidateModule_AtomicEmitBodies(t *testing.T) {
 		{"never", &reflection.RunType{ID: "nev", Kind: reflection.KindNever}, "return false", false},
 		{"any", &reflection.RunType{ID: "any", Kind: reflection.KindAny}, "", true},
 		{"unknown", &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}, "", true},
-		{"object", &reflection.RunType{ID: "obj", Kind: reflection.KindObject}, "return (typeof v === 'object' && v !== null)", false},
+		{"object", &reflection.RunType{ID: "obj", Kind: reflection.KindObject}, "{return typeof v === 'object' && v !== null}", false},
 		{"regexp", &reflection.RunType{ID: "reg", Kind: reflection.KindRegexp}, "init('" + valKey("reg") + "','regexp',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-non-data-root", []string{"RegExp"}, nil)) + ")", false},
-		{"date", &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "return (v instanceof Date && !isNaN(v.getTime()))", false},
+		{"date", &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "{return v instanceof Date && !isNaN(v.getTime())}", false},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
@@ -282,7 +282,7 @@ func TestValidateModule_EnumEmitBody(t *testing.T) {
 		Values: []any{int64(0), "green", int64(2)},
 	}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{rt}})
-	want := "return (v === 0 || v === 'green' || v === 2)"
+	want := "{return v === 0 || v === 'green' || v === 2}"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected enum body %q in:\n%s", want, out)
 	}
@@ -306,8 +306,7 @@ func TestValidateModule_ArrayEmitBody(t *testing.T) {
 	for _, fragment := range []string{
 		"if (!Array.isArray(v)) return false;",
 		"for (let i0 = 0; i0 < v.length; i0++) {",
-		"const res0 = typeof v[i0] === 'string';",
-		"if (!(res0)) return false;",
+		"if (!(typeof v[i0] === 'string')) return false;",
 		"return true",
 	} {
 		if !strings.Contains(out, fragment) {
@@ -415,7 +414,7 @@ func TestValidateModule_InterfaceEmitBody(t *testing.T) {
 	if !strings.Contains(out, "init('"+valKey("if1")+"',") {
 		t.Fatalf("interface factory missing in:\n%s", out)
 	}
-	want := "(typeof v === 'object' && v !== null && typeof v.a === 'string' && Number.isFinite(v.b))"
+	want := "{return typeof v === 'object' && v !== null && typeof v.a === 'string' && Number.isFinite(v.b)}"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected interface body %q in:\n%s", want, out)
 	}
@@ -555,7 +554,7 @@ func TestValidateModule_TupleEmitBody(t *testing.T) {
 		"if (!Array.isArray(v)) return false;",
 		"if (v.length > 2) return false;",
 		"(typeof v[0] === 'string')",
-		"(Number.isFinite(v[1]))",
+		"if (!Number.isFinite(v[1])) return false;",
 		"return true",
 	} {
 		if !strings.Contains(out, fragment) {
@@ -582,7 +581,7 @@ func TestValidateModule_TupleOptionalMember(t *testing.T) {
 		Children: []*reflection.RunType{{ID: "m0", Kind: reflection.KindRef}},
 	}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{tup, member0, stringRT}})
-	want := "(v[0] === undefined || (typeof v[0] === 'string'))"
+	want := "if (!(v[0] === undefined || typeof v[0] === 'string')) return false;"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected optional tuple member %q in:\n%s", want, out)
 	}
@@ -603,7 +602,7 @@ func TestValidateModule_UnionAtomicEmitBody(t *testing.T) {
 	}
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{un, stringRT, numberRT}}
 	out := renderToString(t, dump)
-	want := "(typeof v === 'string' || Number.isFinite(v))"
+	want := "{return typeof v === 'string' || Number.isFinite(v)}"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected atomic union body %q in:\n%s", want, out)
 	}

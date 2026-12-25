@@ -236,7 +236,7 @@ func TestTypedWire_ParseInvalidLabelsMatchParseGo(t *testing.T) {
 			// JSON drops a key holding undefined: a missing required unknown key reads undefined, never inherited.
 			name: "requiredUnknownKey",
 			rt:   &reflection.RunType{ID: "objUnk", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pMeta"), makeRef("pCtor")}},
-			want: []string{"meta:v.meta,", "constructor:(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)"},
+			want: []string{"meta:v.meta,", "constructor:Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined"},
 		},
 		{
 			name: "bigintLiteral",
@@ -733,8 +733,8 @@ func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
 		loose        bool
 		want, wantJS string
 	}{
-		{disc, false, "const _o: W_ud={k:(v as T_ma).k};if ((v as T_ma).x !== undefined) _o.x=(v as T_ma).x!.toISOString();return _o;", "const _o={k:v.k,n:v.n};return _o;"},
-		{single, false, "const _o: Extract<W_us, [-1, unknown]>[1]={d:(v as T_pa).d.toISOString()};const _r: W_us=[-1, _o];return _r;", "const _o={d:v.d.toISOString()};"},
+		{disc, false, "const _o: W_ud={k:(v as T_ma).k};if ((v as T_ma).x !== undefined) _o.x=(v as T_ma).x!.toISOString();return _o}", "const _o={k:v.k,n:v.n};return _o}"},
+		{single, false, "const _o: Extract<W_us, [-1, unknown]>[1]={d:(v as T_pa).d.toISOString()};return [-1, _o] as W_us}", "const _o={d:v.d.toISOString()};return [-1, _o]}"},
 		{plain, true, "(v as any).d.toISOString()", "{d:v.d.toISOString()}"},
 	} {
 		t.Run(tc.rt.ID, func(t *testing.T) {
@@ -797,15 +797,15 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 			"utl.invalid('string','$.x',",
 		}},
 		{"uc", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
-			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
-			"if (v[0] === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];if (typeof el1 !== 'string')",
+			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (idx0 === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
+			"if (idx0 === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];if (typeof el1 !== 'string')",
 		}},
 		{"up", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
 			"function(obj0: Extract<W_up, [-1, object]>[1]){", "const r0: T_holds = {node:ctxFn1(obj0)};",
 		}},
 		{"uc", "rjs", RestoreFromJsonCloneEmitter{}, []string{
-			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
-			"if (v[0] === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];return el1;}",
+			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (idx0 === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
+			"if (idx0 === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];return el1;}",
 		}},
 	} {
 		t.Run(tc.union+"/"+tc.tag, func(t *testing.T) {
@@ -1003,7 +1003,7 @@ func TestTypedWire_ScalarUnionParsesBareOrPair(t *testing.T) {
 		walker.Profile = scriptcProfile()
 		code := compileText(walker).all()
 		ts := code.ts
-		if strings.Contains(ts, "[0] === ") != row.paired || strings.Contains(ts, "v === null") == row.paired {
+		if strings.Contains(ts, "idx0 === ") != row.paired || strings.Contains(ts, "v === null") == row.paired {
 			t.Errorf("%s: the typed parse reads the wrong wire, pair expected = %v:\n%s", row.union, row.paired, ts)
 		}
 	}
@@ -1111,8 +1111,8 @@ func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
 		emitter Emitter
 		want    string
 	}{
-		{"rjs", RestoreFromJsonCloneEmitter{}, "if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));return undefined;}"},
-		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));ur0 = undefined; break ul0;}"},
+		{"rjs", RestoreFromJsonCloneEmitter{}, "if (idx0 === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));return undefined;}"},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if (idx0 === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));ur0 = undefined; break ul0;}"},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["u"], tc.tag, tc.emitter, refs)
@@ -1224,7 +1224,7 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	walker = newTypedWireTestWalker(refs["holder1"], "pjs", PrepareForJsonCloneEmitter{}, refs)
 	walker.Profile = scriptcProfile()
 	code = compileText(walker).all()
-	if ts := code.ts; !strings.Contains(ts, "as object | null) === 'object' && v.next !== null))") {
+	if ts := code.ts; !strings.Contains(ts, "as object | null) === 'object' && v.next !== null)") {
 		t.Errorf("expected a bare null check for a lone object member:\n%s", ts)
 	}
 }

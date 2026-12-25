@@ -37,13 +37,13 @@ func TestPatternKey_EncodersCopyANonMatchingKey(t *testing.T) {
 	// pattern arm first, then the untouched copy.
 	for _, family := range []string{"prepareForJsonClone", "compactForJson"} {
 		entry := familyEntry(t, fixture, family, "rec")
-		if !strings.Contains(entry, "if (reIdx0.test(k0)) { _r[k0] = v[k0]; continue; }_r[k0] = v[k0];}") {
+		if !strings.Contains(entry, "if (reIdx0.test(k0)) {_r[k0] = v[k0];continue;}_r[k0] = v[k0];}") {
 			t.Errorf("[%s] a key matching no pattern must be copied after the pattern arm; got:\n%s", family, entry)
 		}
 	}
 	for _, id := range []string{"rec", "idx"} {
 		entry := familyEntry(t, fixture, "removeUnknownKeys", id)
-		if !strings.Contains(entry, "if (reIdx0.test(k0)) { _r[k0] = v[k0]; continue; }}") || strings.Contains(entry, "continue; }_r[k0]") {
+		if !strings.Contains(entry, "if (reIdx0.test(k0)) {_r[k0] = v[k0];}}return _r}") {
 			t.Errorf("[removeUnknownKeys/%s] a key matching no pattern must be dropped, not shared by reference; got:\n%s", id, entry)
 		}
 	}

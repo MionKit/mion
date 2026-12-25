@@ -394,15 +394,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	builder.add("const ", result, start, ";")
 	if len(arms) > 0 {
 		builder.node(indexWalkOpen(v, key, skipNames))
-		for _, arm := range arms {
-			if arm.keyGuard != nil {
-				writeGuardedArmCode(&builder, result, arm)
-				continue
-			}
-			builder.add(result.Index(arm.key), " = ", arm.value.Node, ";")
-			break
-		}
-		builder.text("}")
+		builder.add(indexArmsCode(result, arms, nil), "}")
 	}
 	if symbolSig != nil {
 		builder.add("for (const ", symbolKey, " of Object.getOwnPropertySymbols(", v, ")) {if (Object.prototype.propertyIsEnumerable.call(",
@@ -444,7 +436,11 @@ func itemFunction(item *codenode.Accessor, of, result *codenode.TSType, elem *co
 	if of == nil {
 		of = ctx.AnyType()
 	}
-	return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{{Local: item, Type: of}}, Result: result, Body: elem, Returns: true})
+	var params []codenode.Param
+	if codenode.ReadsLocal(elem, item) {
+		params = []codenode.Param{{Local: item, Type: of}}
+	}
+	return codenode.Function(codenode.FunctionCode{Params: params, Result: result, Body: elem, Returns: true})
 }
 
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
@@ -496,7 +492,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		if !shared {
 			anyTransform = true
 			if resolved.Optional {
-				elem = expr("(", accessor, " === undefined ? undefined : ", elem.Node, ")")
+				elem = expr(codenode.Group(accessor, " === undefined ? undefined : ", elem.Node))
 			}
 		} else {
 			elem = identityExpr(accessor)
@@ -512,7 +508,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 	if len(parts) == 0 {
 		return asTypeOfCode(rt, expr(v, ".slice()"), ctx)
 	}
-	literal := wrapped("[", joinedCodes(parts, ","), "]", CodeE)
+	literal := wrapped("[", commaCodes(parts), "]", CodeE)
 	if hasOptional {
 		// The literal has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
@@ -572,8 +568,8 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 	if len(clauses) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	body.code(joinedCodes(clauses, " "))
-	body.add(" return ", v)
+	body.code(joinedCodes(clauses, ""))
+	body.add("return ", v)
 	return body.done(CodeRB)
 }
 
@@ -640,7 +636,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		write = ".set("
 	}
 	// A Map entry is its key and value parts, a Set entry its one part.
-	builder.add("for (const ", entry, " of ", v, ") ", result, write, joinedCodes(entryParts, ",").Node, ");return ", result, ";")
+	builder.add("for (const ", entry, " of ", v, ") ", result, write, commaCodes(entryParts).Node, ");return ", result, ";")
 	return builder.done(CodeRB)
 }
 

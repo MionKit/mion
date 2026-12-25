@@ -172,7 +172,7 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *co
 	accessor := v.Member(rt.Name, rt.IsSafeName)
 	if !rt.Optional && holdsAnyValue(rt.Child, ctx) {
 		// JSON dropped the key of an undefined value: the required key comes back, as the clone restore writes it.
-		return statements(accessor, " = ", requiredAnyRead(rt.Name, v, accessor), ";")
+		return statements(accessor, " = ", requiredAnyRead(rt.Name, v, accessor).Ungrouped(), ";")
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
@@ -229,14 +229,14 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 // tupleDecodable gates a tuple decode, nil with nothing left to test; a value it rejects is left for validate to refuse.
 func tupleDecodable(ctx *EmitContext, tuple wireTupleModel, v *codenode.Accessor) *codenode.Node {
 	if tuple.Tail() > 0 {
-		return allOf(arrayUnproven(ctx, v), codenode.Code("!(", tuple.LengthFails(v), ")"))
+		return allOf(arrayUnproven(ctx, v), codenode.Not(tuple.LengthFails(v)))
 	}
 	return arrayUnproven(ctx, v)
 }
 
 // throwTupleWireError is no parse error: a serialization error makes a client lacking fixed-length metadata resend.
 func (builder *codeBuilder) throwTupleWireError(refused *codenode.Node, ctx *EmitContext) {
-	builder.add("if (", refused, ") throw new Error(",
+	builder.add("if (", refused.Ungrouped(), ") throw new Error(",
 		ctx.hoistOnce("tupWireErr", "'[mion] Can not json decode tuple: not its fixed-length wire form'"), ");")
 }
 

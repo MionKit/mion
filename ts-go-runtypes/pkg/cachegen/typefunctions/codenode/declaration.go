@@ -17,7 +17,7 @@ type Declaration struct {
 func Const(name string, value *Node) *Declaration {
 	declaration := &Declaration{value: [1]*Node{value}}
 	declaration.facts.declaration = declaration
-	declaration.node = Node{kind: KindDeclaration, rare: &declaration.facts, end: value.End()}
+	declaration.node = Node{kind: KindDeclaration, rare: &declaration.facts, ended: value.Ended()}
 	declaration.name = declaration.newReference(name)
 	return declaration
 }
@@ -31,7 +31,7 @@ func LetPair(name, second string, value *Node) *Declaration {
 }
 
 func (declaration *Declaration) newReference(name string) Node {
-	return Node{kind: KindReference, text: name, rare: &declaration.facts, end: endOf(name)}
+	return Node{kind: KindReference, text: name, rare: &declaration.facts, ended: endsStatement(name)}
 }
 
 // Typed types the line's first name only; nil leaves it untyped.
@@ -53,7 +53,7 @@ func (declaration *Declaration) Second() *Node { return declaration.second }
 
 // FunctionName is a function's own name: one node for the function, its calls to itself and the code that hands it out.
 func FunctionName(name string) *Node {
-	return &Node{kind: KindReference, text: name, end: endOf(name)}
+	return &Node{kind: KindReference, text: name, ended: endsStatement(name)}
 }
 
 // Declaration is the one a declaration node prints or a reference names, else nil.

@@ -118,7 +118,7 @@ func hoistOrInline(ctx formats.EmitContext, prefix string, init *codenode.Node) 
 }
 
 func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, v *codenode.Accessor, bound, op string) *codenode.Node {
-	return codenode.Code("("+e.info.Builtin+".compare(", v, ", ", e.temporalBoundExpr(ctx, bound), ") "+op+" 0)")
+	return codenode.Group(e.info.Builtin+".compare(", v, ", ", e.temporalBoundExpr(ctx, bound), ") "+op+" 0")
 }
 
 func (e temporalFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
@@ -138,10 +138,10 @@ func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.
 	if annotation == nil {
 		return nil
 	}
-	statements := codenode.List{Separator: ";"}
+	statements := codenode.Statements{}
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
-			statements.Add("if (!", e.boundCompare(ctx, v, value, bound.op), ") ",
+			statements.Add("if (", codenode.Not(e.boundCompare(ctx, v, value, bound.op)), ") ",
 				formats.FormatErrCall(ctx, path, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
 		}
 	}

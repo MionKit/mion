@@ -16,6 +16,13 @@ describe('createValidateFn<T> — string', () => {
     const b = createValidateFn<string>();
     expect(a).toBe(b);
   });
+
+  test('a never[] member takes only an empty array', () => {
+    const isHolder = createValidateFn<{list: never[]}>();
+    expect(isHolder({list: []})).toBe(true);
+    expect(isHolder({list: ['x']})).toBe(false);
+    expect(isHolder({list: {length: 0}})).toBe(false);
+  });
 });
 
 // ============================================================================

@@ -59,13 +59,16 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 	if want := "id:new Date(v.id.getTime()),'first name':v['first name'],raw:v.raw"; entries.Node.Src() != want {
 		t.Fatalf("required entries: %q, want %q", entries.Node.Src(), want)
 	}
-	expectListsEvery(t, entries.Node, propCodes(props, required)...)
+	entryNodes := entries.Node.Children()
+	for i, code := range propCodes(props, required) {
+		expectListsEvery(t, entryNodes[i], code)
+	}
 
-	optionalWrites := "if (Object.prototype.propertyIsEnumerable.call(v, 'stack') && v.stack !== undefined) _r['stack'] = v.stack.slice();" +
-		"if (v.tag !== undefined && (v.k === 'a')) _r['tag'] = new URL(v.tag.href);"
+	optionalWrites := "if (Object.prototype.propertyIsEnumerable.call(v, 'stack') && v.stack !== undefined) _r.stack = v.stack.slice();" +
+		"if (v.tag !== undefined && (v.k === 'a')) _r.tag = new URL(v.tag.href);"
 	wantWrites := map[bool]string{
 		true:  optionalWrites,
-		false: "_r['id'] = new Date(v.id.getTime());_r['first name'] = v['first name'];" + optionalWrites + "_r['raw'] = v.raw;",
+		false: "_r.id = new Date(v.id.getTime());_r['first name'] = v['first name'];" + optionalWrites + "_r.raw = v.raw;",
 	}
 	for optionalOnly, want := range wantWrites {
 		props := safeCloneProps()
@@ -83,22 +86,24 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 	}
 
 	arms := []struct {
-		arm  indexArm
-		want string
+		arm indexArm
+		// want has code after the arm, wantLast none.
+		want, wantLast string
 	}{
 		{indexArm{keyGuard: textNode("k0.startsWith('x_')"), key: codenode.Key("k0", nil), value: childCode("new Date(v[k0].getTime())")},
-			"if (k0.startsWith('x_')) { _r[k0] = new Date(v[k0].getTime()); continue; }"},
-		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if (!isNaN(k0)) continue;"},
+			"if (k0.startsWith('x_')) {_r[k0] = new Date(v[k0].getTime());continue;}rest;",
+			"if (k0.startsWith('x_')) {_r[k0] = new Date(v[k0].getTime());}"},
+		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if (!isNaN(k0)) continue;rest;", ""},
 	}
 	for _, tc := range arms {
-		var code codeBuilder
-		writeGuardedArmCode(&code, codenode.Element("_r", nil), tc.arm)
-		written := code.done(CodeS)
-		if written.Node.Src() != tc.want {
-			t.Fatalf("guarded arm: %q, want %q", written.Node.Src(), tc.want)
-		}
-		if !tc.arm.absent {
-			expectListsEvery(t, written.Node, tc.arm.value)
+		for rest, want := range map[*codenode.Node]string{textNode("rest;"): tc.want, nil: tc.wantLast} {
+			written := indexArmsCode(codenode.Element("_r", nil), []indexArm{tc.arm}, rest)
+			if written.Src() != want {
+				t.Fatalf("guarded arm: %q, want %q", written.Src(), want)
+			}
+			if !tc.arm.absent {
+				expectListsEvery(t, tc.arm.assigned(codenode.Element("_r", nil)), tc.arm.value)
+			}
 		}
 	}
 }
@@ -273,7 +278,7 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 // The registry branch glues the structural clone as a listed child.
 func TestClassSafeCloneCode_ListsTheStructuralClone(t *testing.T) {
 	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
-	lookup := "if (cs_acc_ep !== utl.csEpoch()) { cs_acc = utl.getClassSerializer('acc', 'Acc'); cs_acc_ep = utl.csEpoch(); };" +
+	lookup := "if (cs_acc_ep !== utl.csEpoch()) {cs_acc = utl.getClassSerializer('acc', 'Acc');cs_acc_ep = utl.csEpoch()}" +
 		"if (cs_acc && cs_acc.serialize) return cs_acc.serialize(v); "
 	block := "const _r={a:v.a};if (v.b !== undefined) _r.b=v.b;return _r;"
 	cases := []struct {

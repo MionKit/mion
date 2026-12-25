@@ -45,21 +45,19 @@ var accessorRows = []struct {
 		return Argument("v").Index(item).Index(item)
 	}, "v[i0][i0]", []string{"v", "i0"}, ""},
 	{StepIndex, func() *Accessor { return Argument("v").Index(Key("k0", nil).As(WordType("T"), 0)) }, "v[k0]", []string{"v", "k0"}, "v[k0 as T]"},
-	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[(el0.length - 2)]", []string{"el0"}, ""},
+	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[el0.length - 2]", []string{"el0"}, ""},
 	{StepUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0", 0)).Unwrapped() }, "v[i0]", []string{"v", "i0"}, ""},
 	// The value put in is not spelled.
 	{StepReplaced, func() *Accessor { return Element("src0", nil).Replaced("a", Element("sw0", nil).At(1)) }, "src0", []string{"src0"}, ""},
-	{StepParens, func() *Accessor { return Element("el0", nil).Parens() }, "(el0)", []string{"el0"}, ""},
 	{StepCast, func() *Accessor { return Element("el0", nil).As(WordType("T"), InParens) }, "el0", []string{"el0"}, "(el0 as T)"},
 	{StepNonNull, func() *Accessor { return Element("el0", nil).Index(Counter("i0", 0)).NonNull(true) }, "el0[i0]", []string{"el0", "i0"}, "el0[i0]!"},
 	// A step after a cast keeps it in the TypeScript print.
 	{StepMember, func() *Accessor { return castElement().Member("a", true).Member("a b", false) }, "el0.a['a b']", []string{"el0"}, "(el0 as T).a['a b']"},
 	{StepPosition, func() *Accessor { return castElement().At(1) }, "el0[1]", []string{"el0"}, "(el0 as T)[1]"},
-	{StepFromEnd, func() *Accessor { return castElement().FromEnd(1) }, "el0[(el0.length - 1)]", []string{"el0"}, "(el0 as T)[((el0 as T).length - 1)]"},
+	{StepFromEnd, func() *Accessor { return castElement().FromEnd(1) }, "el0[el0.length - 1]", []string{"el0"}, "(el0 as T)[(el0 as T).length - 1]"},
 	{StepIndex, func() *Accessor { return castElement().Index(Counter("i0", 0)) }, "el0[i0]", []string{"el0", "i0"}, "(el0 as T)[i0]"},
 	{StepUnwrap, func() *Accessor { return castElement().Unwrapped() }, "el0", []string{"el0"}, "(el0 as T)"},
 	{StepReplaced, func() *Accessor { return castElement().Replaced("a", nil) }, "el0", []string{"el0"}, "(el0 as T)"},
-	{StepParens, func() *Accessor { return castElement().Parens() }, "(el0)", []string{"el0"}, "((el0 as T))"},
 }
 
 func castElement() *Accessor { return Element("el0", nil).As(WordType("T"), InParens) }
@@ -143,7 +141,6 @@ func TestAccessor_AnswersFromItsSteps(t *testing.T) {
 		{v.Replaced("a", item), true, true, false},
 		{item.Replaced("a", v), false, true, true},
 		{v.As(WordType("T"), InParens), false, false, false},
-		{v.Parens(), false, false, false},
 		{item.As(WordType("T"), InParens).Member("a", true), false, false, false},
 		{item.NonNull(true), false, false, false},
 		{item.NonNull(true).Member("a", true), false, false, false},
@@ -169,9 +166,9 @@ func TestReadsThroughCast_LooksPastEveryStepToTheLocal(t *testing.T) {
 		accessor *Accessor
 		want     bool
 	}{
-		{v, false}, {counter, false}, {Key("k0", v), false}, {v.Member("a", true).At(0).NonNull(true).Parens(), false},
+		{v, false}, {counter, false}, {Key("k0", v), false}, {v.Member("a", true).At(0).NonNull(true), false},
 		{cast, true}, {cast.Member("a", true), true}, {cast.At(0).Index(counter).FromEnd(1), true},
-		{cast.Unwrapped().Replaced("a", v).Parens().NonNull(true), true},
+		{cast.Unwrapped().Replaced("a", v).NonNull(true), true},
 		// A local taken from a cast read narrows as any local.
 		{Element("el0", cast), false},
 		{v.Index(counter.As(WordType("T"), 0)), false},
@@ -223,7 +220,7 @@ func TestSpells_ComparesTheAccessorNotAnyText(t *testing.T) {
 	v := Argument("v")
 	for _, pair := range [][2]*Accessor{
 		{v, Argument("u")}, {field, v.Member("b", true)}, {v.At(0), v.At(1)}, {v.FromEnd(1), v.FromEnd(2)},
-		{v.As(WordType("T"), 0), v.Parens()}, {v.As(WordType("T"), 0), v.As(WordType("T"), InParens)}, {v.As(WordType("T"), 0), v.As(WordType("U"), 0)}, {v.As(WordType("T"), 0), v}, {v.NonNull(true), v.Parens()}, {v.NonNull(true), v}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0", 0)), v.Index(Counter("i1", 0))},
+		{v.As(WordType("T"), 0), v.As(WordType("T"), InParens)}, {v.As(WordType("T"), 0), v.As(WordType("U"), 0)}, {v.As(WordType("T"), 0), v}, {v.NonNull(true), v}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0", 0)), v.Index(Counter("i1", 0))},
 	} {
 		if pair[0].Node().Spells(pair[1]) || pair[1].Node().Spells(pair[0]) {
 			t.Errorf("%q spells %q", printTS(pair[0].Node()), printTS(pair[1].Node()))
@@ -242,7 +239,6 @@ func TestSpells_TellsValuesWithOnePrintApart(t *testing.T) {
 	}{
 		{"built twice", v.Member("a", true).Index(Counter("i0", 0)), Argument("v").Member("a", true).Index(counter), true},
 		{"a local taken from another value", Element("el0", v), Element("el0", nil), true},
-		{"parentheses built twice", v.Parens(), Argument("v").Parens(), true},
 		{"a typed cast built twice", v.As(WordType("T"), InParens), Argument("v").As(WordType("T"), InParens), true},
 		{"an assertion built twice", v.NonNull(true), Argument("v").NonNull(true), true},
 		{"after an unwrap", item.Unwrapped(), item, false},
@@ -252,7 +248,6 @@ func TestSpells_TellsValuesWithOnePrintApart(t *testing.T) {
 		{"replaced by two values", item.Replaced("a", v.At(0)), item.Replaced("a", v.At(1)), false},
 		{"two members replaced", item.Replaced("a", v), item.Replaced("b", v), false},
 		{"a counter and a key", v.Index(counter), v.Index(key), false},
-		{"parentheses around two values", item.Parens(), item.Unwrapped().Parens(), false},
 		{"casts of two values", item.As(WordType("T"), 0), item.Unwrapped().As(WordType("T"), 0), false},
 	} {
 		if printsSame := printTS(row.spelled.Node()) == printTS(row.read.Node()); !printsSame {

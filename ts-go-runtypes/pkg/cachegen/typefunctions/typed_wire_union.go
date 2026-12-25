@@ -154,7 +154,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 			if !ok {
 				return wireRead{}, false
 			}
-			body.add("if (", wire.At(0), " === "+strconv.Itoa(member.OriginalIndex)+") {", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
+			body.add("if (", index, " === "+strconv.Itoa(member.OriginalIndex)+") {", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
 			body.writeRead(read, setResult, member.Ref, "; break "+label+";}", ctx)
 		}
 		if len(layout.ObjectMembers) > 0 {
@@ -164,7 +164,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 			if !ok {
 				return wireRead{}, false
 			}
-			body.node(pairObjectArm(ctx, wire, obj, arms))
+			body.node(pairObjectArm(ctx, index, wire, obj, arms))
 		}
 		body.add(unionIndexThrow(ctx, index), "}")
 		return checkedRead(body.nodes.Done(), identityExpr(result))
@@ -217,7 +217,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v *
 				return RTCode{Type: CodeNS}
 			}
 			read := wireRead{value: value}
-			body.add("if (", wire.At(0), " === "+strconv.Itoa(member.OriginalIndex)+") {", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
+			body.add("if (", index, " === "+strconv.Itoa(member.OriginalIndex)+") {", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
 			body.writeRead(read, "return ", member.Ref, ";}", ctx)
 		}
 		if len(layout.ObjectMembers) > 0 {
@@ -226,7 +226,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v *
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			body.node(pairObjectArm(ctx, wire, obj, arms))
+			body.node(pairObjectArm(ctx, index, wire, obj, arms))
 		}
 		body.node(unionIndexThrow(ctx, index))
 		return body.done(CodeRB)
@@ -300,9 +300,9 @@ func narrowObjectMember(ctx *EmitContext, obj *codenode.Accessor, member FlatObj
 }
 
 // pairObjectArm refuses a non-object payload of a `[-1, value]` pair before an arm reads its discriminant.
-func pairObjectArm(ctx *EmitContext, wire, obj *codenode.Accessor, arms RTCode) *codenode.Node {
-	return codenode.Code("if (", wire.At(0), " === -1) {", unionPairLengthCheck(ctx, wire), "const ", obj, " = ", wire.At(1), ";",
-		"if (!(", unknownKeysObjectGuard(obj), ")) ", throwInvalidAt(ctx, "object", obj), arms.Node, throwInvalidAt(ctx, "union", obj), "}")
+func pairObjectArm(ctx *EmitContext, index, wire, obj *codenode.Accessor, arms RTCode) *codenode.Node {
+	return codenode.Code("if (", index, " === -1) {", unionPairLengthCheck(ctx, wire), "const ", obj, " = ", wire.At(1), ";",
+		"if (", codenode.Not(unknownKeysObjectGuard(obj)), ") ", throwInvalidAt(ctx, "object", obj), arms.Node, throwInvalidAt(ctx, "union", obj), "}")
 }
 
 // restoreArmReturnCode turns a member restore into statements that return the member.

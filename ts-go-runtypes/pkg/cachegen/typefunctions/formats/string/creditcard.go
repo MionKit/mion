@@ -75,7 +75,7 @@ func creditCardCheckExpr(params map[string]any, v *codenode.Accessor, ctx format
 	if !ok || len(networks) == 0 {
 		return codenode.Code(check, "(", v, options+"===''")
 	}
-	return codenode.Code("(", check, "(", v, options+"==='' && ", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options+")")
+	return codenode.Group(check, "(", v, options+"==='' && ", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options)
 }
 
 func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {

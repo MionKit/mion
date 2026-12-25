@@ -50,9 +50,9 @@ func (ctx *EmitContext) UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Nod
 	srcType := typedTargetAnn(ctx.formatNode, ctx)
 	switch ctx.formatNode.SubKind {
 	case reflection.SubKindSet:
-		return codenode.Code("((src", srcType, ") => {const copy = new Set", codenode.TypeArguments(unknown), "();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
+		return codenode.Atom("((src", srcType, ") => {const copy = new Set", codenode.TypeArguments(unknown), "();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
 	case reflection.SubKindMap:
-		return codenode.Code("((src", srcType, ") => {const copy = new Map", codenode.TypeArguments(unknown, unknown), "();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
+		return codenode.Atom("((src", srcType, ") => {const copy = new Map", codenode.TypeArguments(unknown, unknown), "();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
 	}
 	return v.Node()
 }
@@ -279,7 +279,7 @@ func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value *codenode.Acces
 			if isEnumerabilityGuarded(member) {
 				absent = codenode.Code(propertyAbsenceTest(member, value, access), " || ", absent)
 			}
-			part = codenode.Code("(", absent, " ? '' : ", present, ")")
+			part = codenode.Group(absent, " ? '' : ", present)
 		}
 		parts = append(parts, part)
 	}

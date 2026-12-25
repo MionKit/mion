@@ -59,7 +59,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	appendCheck := func(check RTCode) {
 		check = wrapFormatCheckPath(ctx, check)
 		if guard := baseKindGuard(rt, ctx.Accessor(), ctx.NumberMode()); guard != nil {
-			check = statements("if (", guard, ") {", check.Node, "}")
+			check = statements("if (", guard.Ungrouped(), ") {", check.Node, "}")
 		}
 		base = joinStatementCodes(base, check)
 	}
@@ -179,7 +179,7 @@ func wrapFormatCheckPath(ctx *EmitContext, check RTCode) RTCode {
 		return check
 	}
 	pthArg := ctx.ArgName("pλth")
-	return statements(pthArg+".push(", path, ");", check.Node, missingEnd(check)+popPath(pthArg, length, ";"))
+	return statements(pthArg+".push(", path, ");", check.Node.FullStop(), popPath(pthArg, length, ";"))
 }
 
 // baseKindGuard gates format checks to values of the base kind; nil when no guard applies, which no format should hit.
@@ -245,7 +245,7 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 
 	case reflection.KindNumber:
 		// numberBaseCheck keeps this in lockstep with the validate emitter.
-		return ifErr(ctx, "number", "!(", numberBaseCheck(ctx.NumberMode(), v), ")")
+		return ifErr(ctx, "number", codenode.Not(numberBaseCheck(ctx.NumberMode(), v)))
 
 	case reflection.KindBoolean:
 		return ifErr(ctx, "boolean", "typeof ", v, " !== 'boolean'")
@@ -294,19 +294,19 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 		if len(rt.Values) == 0 {
 			return statements(callRTErr(ctx, "enum", nil), ";")
 		}
-		return ifErr(ctx, "enum", "!(", enumCheck(rt, v), ")")
+		return ifErr(ctx, "enum", codenode.Not(enumCheck(rt, v)))
 
 	case reflection.KindClass:
 		if rt.SubKind == reflection.SubKindDate {
 			// Date instance AND a valid date (rejects `new Date('not a date')`).
-			return ifErr(ctx, "date", "!(", v, " instanceof Date) || isNaN(", ctx.depValExpr(v), ".getTime())")
+			return ifErr(ctx, "date", codenode.Not(v, " instanceof Date"), " || isNaN(", ctx.depValExpr(v), ".getTime())")
 		}
 		if rt.SubKind == reflection.SubKindUrl {
-			return ifErr(ctx, "URL", "!(", v, " instanceof URL)")
+			return ifErr(ctx, "URL", codenode.Not(v, " instanceof URL"))
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 			// Temporal types have no invalid state, so instanceof suffices; the expected-name carries the qualified type.
-			return ifErr(ctx, info.Builtin, "!(", v, " instanceof "+info.Builtin+")")
+			return ifErr(ctx, info.Builtin, codenode.Not(v, " instanceof "+info.Builtin))
 		}
 		if rt.SubKind == reflection.SubKindNone {
 			return emitObjectValidationErrors(rt, ctx, v)
@@ -427,14 +427,14 @@ func ifErr(ctx *EmitContext, expected string, failed ...any) RTCode {
 }
 
 func checkOrErr(ctx *EmitContext, check RTCode, expected string) RTCode {
-	return ifErr(ctx, expected, "!(", check.Node, ")")
+	return ifErr(ctx, expected, codenode.Not(check.Node))
 }
 
 func errElse(ctx *EmitContext, failed *codenode.Node, expected string, body RTCode) RTCode {
 	if body.IsEmpty() {
 		return ifErr(ctx, expected, failed)
 	}
-	return statements("if (", failed, ") {", callRTErr(ctx, expected, nil), "} else {", body.Node, "}")
+	return statements("if (", failed.Ungrouped(), ") {", callRTErr(ctx, expected, nil), "} else {", body.Node, "}")
 }
 
 // emitLiteralValidationErrors wraps emitLiteral's boolean expression in `if (!(<expr>)) <error>`.
@@ -567,7 +567,7 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *c
 		if resolved.Kind == reflection.KindAny {
 			expected = "any"
 		}
-		return statements("if (!(", namedPropertyInTest(rt.Name, v), ")) ", callRTErr(ctx, expected, textNode(quoteJS(rt.Name))), ";")
+		return statements("if (", codenode.Not(namedPropertyInTest(rt.Name, v)), ") ", callRTErr(ctx, expected, textNode(quoteJS(rt.Name))), ";")
 	}
 	if rt.Optional {
 		// The `!` on an element is the own-key-test-on-element workaround.
@@ -644,9 +644,8 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 				if i > 0 {
 					body.text(" else ")
 				}
-				body.text("if (")
-				body.node(arm.guard)
-				body.text(") {")
+				body.ifNode(arm.guard)
+				body.text("{")
 				body.code(arm.code)
 				body.text("}")
 				continue
@@ -707,15 +706,15 @@ func entriesErrors(ctx *EmitContext, v *codenode.Accessor, of collection) RTCode
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		check.bind(&inner, childRT.Node, ";")
+		check.bind(&inner, childRT.Node)
 		// A dep-call envelope `(pth.push(...), <call>, pth.pop())` has no `;`: without one the next `const` lexes as a call.
 		inner.code(fullStopCode(childRT))
 	}
 	body := inner.done(CodeS).Node
 	if body == nil {
-		return ifErr(ctx, expected, "!(", realCollection(v, of.class), ")")
+		return ifErr(ctx, expected, codenode.Not(realCollection(v, of.class)))
 	}
-	return errElse(ctx, codenode.Code("!(", instanceOf(v, of.class), ")"), expected,
+	return errElse(ctx, codenode.Not(instanceOf(v, of.class)), expected,
 		statements("let ", index, " = 0; for (const ", ctx.declared(of.entry, body), " of ", v, of.iterator+") {", body, index, "++;}"))
 }
 

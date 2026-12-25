@@ -12,15 +12,19 @@ func TestJoinStatementCodes_ListsTheNonEmptyParts(t *testing.T) {
 	for _, row := range [][]string{{"a", "b"}, {"a;", "b"}, {"a}", "b"}, {"", "a", "", "b", ""}, {"a;", "b;", "c"}} {
 		parts := textCodes(row)
 		joined := joinStatementCodes(parts...)
-		var want []*codenode.Node
+		children := joined.Node.Children()
+		listed := 0
 		for _, part := range parts {
-			if !part.IsEmpty() {
-				want = append(want, part.Node)
+			if part.IsEmpty() {
+				continue
 			}
+			if listed >= len(children) || (children[listed] != part.Node && !slices.Contains(children[listed].Children(), part.Node)) {
+				t.Errorf("joinStatementCodes(%q) does not list %q at %d", row, part.Node.Src(), listed)
+			}
+			listed++
 		}
-		if !slices.Equal(joined.Node.Children(), want) {
-			t.Errorf("joinStatementCodes(%q) lists %d children, want the %d non-empty parts in order", row,
-				len(joined.Node.Children()), len(want))
+		if listed != len(children) {
+			t.Errorf("joinStatementCodes(%q) lists %d children, want the %d non-empty parts", row, len(children), listed)
 		}
 	}
 }
@@ -38,38 +42,18 @@ func TestJoinStatementCodes_LoneAndEmptyParts(t *testing.T) {
 	}
 }
 
-func TestStatementEndCodes_SameTextAsTheStringSteps(t *testing.T) {
-	cases := []struct {
-		code, endStatement, fullStop string
-	}{
-		{"", ";", ""},
-		{"a", "a;", "a;"},
-		{"a;", "a;", "a;"},
-		{"a}", "a};", "a}"},
-	}
-	for _, row := range cases {
-		child := RTCode{Node: textNode(row.code), Type: CodeS}
-		for _, step := range []struct {
-			name string
-			got  RTCode
-			want string
-		}{
-			{"endStatementCode", endStatementCode(child), row.endStatement},
-			{"fullStopCode", fullStopCode(child), row.fullStop},
-		} {
-			if got := step.got.Node.Src(); got != step.want {
-				t.Errorf("%s(%q) = %q, want %q", step.name, row.code, got, step.want)
-			}
-			if step.got.Type != CodeS {
-				t.Errorf("%s(%q) type = %s, want the child's S", step.name, row.code, step.got.Type)
-			}
-			addsNothing := step.want == row.code
-			if addsNothing && step.got.Node != child.Node {
-				t.Errorf("%s(%q) adds nothing, so it must return the child itself", step.name, row.code)
-			}
-			if !addsNothing && child.Node != nil && !slices.Equal(step.got.Node.Children(), []*codenode.Node{child.Node}) {
-				t.Errorf("%s(%q) must list the child", step.name, row.code)
-			}
+func TestFullStopCode_EndsAStatementOnce(t *testing.T) {
+	for code, want := range map[string]string{"": "", "a": "a;", "a;": "a;", "a}": "a}"} {
+		child := RTCode{Node: textNode(code), Type: CodeS}
+		got := fullStopCode(child)
+		if got.Node.Src() != want || got.Type != CodeS {
+			t.Errorf("fullStopCode(%q) = %q of type %s, want %q of the child's type S", code, got.Node.Src(), got.Type, want)
+		}
+		if want == code && got.Node != child.Node {
+			t.Errorf("fullStopCode(%q) adds nothing, so it must return the child itself", code)
+		}
+		if want != code && !slices.Equal(got.Node.Children(), []*codenode.Node{child.Node}) {
+			t.Errorf("fullStopCode(%q) must list the child", code)
 		}
 	}
 }

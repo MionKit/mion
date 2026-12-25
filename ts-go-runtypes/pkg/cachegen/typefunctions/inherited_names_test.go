@@ -25,7 +25,7 @@ func TestIsInheritedPropertyName_EveryObjectPrototypeMember(t *testing.T) {
 	}
 }
 
-const ownConstructorRead = "(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)"
+const ownConstructorRead = "Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined"
 
 // inheritedNamesTypes declares `constructor`, which every object inherits, and the ordinary name `held`.
 func inheritedNamesTypes() map[string]*reflection.RunType {

@@ -33,26 +33,26 @@ func TestGlue_ListsChildrenInOrder(t *testing.T) {
 }
 
 func TestEnd_FromTheLastByteOfATextNode(t *testing.T) {
-	for text, want := range map[string]End{"a;": EndSemicolon, "{a}": EndBrace, "a": EndOther} {
-		if got := Text(text).End(); got != want {
-			t.Errorf("Text(%q).End() = %d, want %d", text, got, want)
+	for text, want := range map[string]bool{"a;": true, "{a}": true, "a": false} {
+		if got := Text(text).Ended(); got != want {
+			t.Errorf("Text(%q).Ended() = %v, want %v", text, got, want)
 		}
 	}
 }
 
 func TestEnd_OfAGlueFromItsLastPieceOrItsLastChild(t *testing.T) {
-	if got := Wrap("(", Text("a;"), ")").End(); got != EndOther {
-		t.Errorf("a glue ending in `)` = %d, want other", got)
+	if Wrap("(", Text("a;"), ")").Ended() {
+		t.Error("a glue ending in `)` counts as ended")
 	}
-	if got := Wrap("x = ", Text("{a}"), "").End(); got != EndBrace {
-		t.Errorf("a glue with an empty last piece = %d, want its last child's brace", got)
+	if !Wrap("x = ", Text("{a}"), "").Ended() {
+		t.Error("a glue with an empty last piece does not end as its last child, a brace")
 	}
 	var builder Builder
 	builder.Node(Text("a"))
 	builder.Text(";")
 	builder.Node(Text("b;"))
-	if got := builder.Done().End(); got != EndSemicolon {
-		t.Errorf("a glue ending in its child `b;` = %d, want semicolon", got)
+	if !builder.Done().Ended() {
+		t.Error("a glue ending in its child `b;` does not count as ended")
 	}
 }
 
@@ -142,5 +142,61 @@ func TestBuilder_CopiesOnlyJoinedText(t *testing.T) {
 	}
 	if kept.Src() != "if (x)" {
 		t.Errorf("Builder printed %q", kept.Src())
+	}
+}
+
+func TestGroup_WritesParenthesesOnce(t *testing.T) {
+	v, word := Argument("v"), WordType("any")
+	either := Code(v, " || ", v)
+	for _, row := range []struct {
+		name   string
+		node   *Node
+		js, ts string
+		// ungrouped is what a place that needs no parentheses prints, in JS.
+		ungrouped string
+	}{
+		{"an expression", Group(either), "(v || v)", "(v || v)", "v || v"},
+		{"a group", Group(Group(either)), "(v || v)", "(v || v)", "v || v"},
+		{"parts", Group("typeof ", v, " === 'string'"), "(typeof v === 'string')", "(typeof v === 'string')", "typeof v === 'string'"},
+		{"a text", Group("a + b"), "(a + b)", "(a + b)", "a + b"},
+		{"a read", Group(v.Member("a", true).NonNull(true)), "v.a", "v.a!", "v.a"},
+		{"a call", Group(Atom("f(", v, ")")), "f(v)", "f(v)", "f(v)"},
+		{"a constant", Group(True()), "true", "true", "true"},
+		{"a hoisted name", Group(Const("re0", Text("/a/")).Reference()), "re0", "re0", "re0"},
+		{"a cast in parentheses", Group(v.As(word, InParens)), "v", "(v as any)", "v"},
+		{"a cast without", Group(v.As(word, 0)), "(v)", "(v as any)", "v"},
+		{"an asserted call", Group(NonNull(Atom("f()"))), "f()", "f()!", "f()"},
+		{"parentheses that must stay", Group(Atom("(a,b)")), "(a,b)", "(a,b)", "(a,b)"},
+		{"a denied call", Not(Atom("f(", v, ")")), "!f(v)", "!f(v)", "!f(v)"},
+		{"a denied group", Not(Group(either)), "!(v || v)", "!(v || v)", "!(v || v)"},
+		{"a denied group of parts", Not(v, " || ", v), "!(v || v)", "!(v || v)", "!(v || v)"},
+	} {
+		if js, ts := row.node.Src(), printTS(row.node); js != row.js || ts != row.ts {
+			t.Errorf("%s prints %q and %q, want %q and %q", row.name, js, ts, row.js, row.ts)
+		}
+		if got := row.node.Ungrouped().Src(); got != row.ungrouped {
+			t.Errorf("%s ungrouped prints %q, want %q", row.name, got, row.ungrouped)
+		}
+	}
+	var none *Node
+	if Group(none) != nil || Not(none) != nil || none.Ungrouped() != nil {
+		t.Error("no node is no group")
+	}
+	if Group(either).Ungrouped() != either {
+		t.Error("a group lost its inner node")
+	}
+}
+
+// An atom of one node is that node: marking it would drop parentheses wherever else it is used.
+func TestAtom_NeverMarksANodeItWasHanded(t *testing.T) {
+	either := Code(Text("a"), " || ", Text("b"))
+	if got := Group(Atom(either)).Src(); got != "(a || b)" {
+		t.Errorf("a group of a handed node = %q, want (a || b)", got)
+	}
+}
+
+func TestReturn_WritesNoParentheses(t *testing.T) {
+	if got := Return(Group("a || b"), nil).Src(); got != "return a || b" {
+		t.Errorf("Return of a group = %q", got)
 	}
 }

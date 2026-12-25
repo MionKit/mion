@@ -45,14 +45,12 @@ const (
 	StepPosition
 	// StepIndex is `base[i0]`.
 	StepIndex
-	// StepFromEnd is `base[(base.length - 2)]`.
+	// StepFromEnd is `base[base.length - 2]`.
 	StepFromEnd
 	// StepUnwrap spells its base, after an in-place `base = base[1]`.
 	StepUnwrap
 	// StepReplaced spells its base, an object whose member the code since set to another value.
 	StepReplaced
-	// StepParens is its base in parentheses.
-	StepParens
 	// StepCast is its base and a TS-only cast.
 	StepCast
 	// StepNonNull is its base and a TS-only `!`.
@@ -62,7 +60,7 @@ const (
 
 func newAccessor(text string, step Step, base *Accessor) *Accessor {
 	accessor := &Accessor{step: step, base: base}
-	accessor.node = Node{kind: KindAccessor, text: text, accessor: accessor, end: endOf(text)}
+	accessor.node = Node{kind: KindAccessor, text: text, accessor: accessor, ended: endsStatement(text)}
 	return accessor
 }
 
@@ -132,7 +130,7 @@ func (accessor *Accessor) FromEnd(back int) *Accessor {
 }
 
 func fromEnd(base string, back int) string {
-	return "(" + base + ".length - " + strconv.Itoa(back) + ")"
+	return base + ".length - " + strconv.Itoa(back)
 }
 
 // Unwrapped is the accessor after the code replaced it in place by its item 1.
@@ -149,10 +147,6 @@ func (accessor *Accessor) Replaced(name string, value *Accessor) *Accessor {
 	replaced.index = value
 	replaced.brackets = accessor.brackets
 	return replaced
-}
-
-func (accessor *Accessor) Parens() *Accessor {
-	return accessor.spelledFrom("("+accessor.node.text+")", StepParens)
 }
 
 // As is the value cast to a type, TS only.
@@ -236,11 +230,6 @@ func (out *printer) stepVisitor(at *Accessor) {
 	case StepCast:
 		out.nodeVisitor(at.cast)
 		return
-	case StepParens:
-		out.write("(")
-		out.stepVisitor(at.base)
-		out.write(")")
-		return
 	}
 	panic("unreachable")
 }
@@ -297,7 +286,7 @@ func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		return true
-	case StepParens, StepCast, StepNonNull:
+	case StepCast, StepNonNull:
 		return false
 	case StepMember:
 		if accessor.brackets && strings.ContainsAny(accessor.name, "[]") {
@@ -319,7 +308,7 @@ func (accessor *Accessor) ReadsThroughCast() bool {
 		return false
 	case StepCast:
 		return true
-	case StepMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap, StepReplaced, StepParens, StepNonNull:
+	case StepMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap, StepReplaced, StepNonNull:
 		return accessor.base.ReadsThroughCast()
 	}
 	panic("unreachable")
@@ -331,7 +320,7 @@ func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
-	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepParens, StepCast, StepNonNull:
+	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepCast, StepNonNull:
 		return accessor.base.AppendLocals(into)
 	case StepIndex:
 		return accessor.index.AppendLocals(accessor.base.AppendLocals(into))
@@ -379,7 +368,7 @@ func (accessor *Accessor) same(other *Accessor) bool {
 			if !accessor.index.same(other.index) {
 				return false
 			}
-		case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepParens, StepNonNull:
+		case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepNonNull:
 		}
 		accessor, other = accessor.base, other.base
 	}

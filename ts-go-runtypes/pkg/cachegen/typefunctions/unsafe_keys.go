@@ -31,11 +31,11 @@ func unsafeKeyCheck(key *codenode.Accessor) *codenode.Node {
 		}
 		group := names.Done()
 		if len(byLen[length]) > 1 {
-			group = codenode.Wrap("(", group, ")")
+			group = codenode.Group(group)
 		}
-		groups.Add("(", key, ".length === "+strconv.Itoa(length)+" && ", group, ")")
+		groups.Add(codenode.Group(key, ".length === "+strconv.Itoa(length)+" && ", group))
 	}
-	return groups.Done()
+	return groups.Done().Ungrouped()
 }
 
 // unsafeKeyThrow: the decoder rule — refuse the key at decode time, naming it.
