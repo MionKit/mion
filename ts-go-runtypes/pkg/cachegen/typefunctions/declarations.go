@@ -85,15 +85,15 @@ func (ctx *EmitContext) hoistKeyList(name string, keys []string) *codenode.Node 
 
 // Hoist is formats.EmitContext's: hoist under a fresh name, once per key.
 func (ctx *EmitContext) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
-	declared, shared := &ctx.walker.declarations, shareKey(prefix, key)
-	if known := declared.shared(shared); known != nil {
+	declared, lineKey := &ctx.walker.declarations, shareKey(prefix, key)
+	if known := declared.shared(lineKey); known != nil {
 		return known.Reference()
 	}
 	value := build()
 	if value == nil {
 		return nil
 	}
-	return declared.addShared(shared, codenode.Const(ctx.NextLocalVar(prefix), value)).Reference()
+	return declared.addShared(lineKey, codenode.Const(ctx.NextLocalVar(prefix), value)).Reference()
 }
 
 func (ctx *EmitContext) hoistRegex(source string) *codenode.Node {

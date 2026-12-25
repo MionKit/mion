@@ -106,9 +106,7 @@ func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string,
 				tests.Item("", key.Node(), " === "+jsquote.Single(allowed))
 			}
 		} else {
-			literal := closedKeysLiteral(keys)
-			keySet := formats.Hoist(ctx, "ksObj", literal, func() *codenode.Node { return codenode.Text("new Set(" + literal + ")") })
-			tests.Add(keySet, ".has(", key, ")")
+			tests.Add(formats.HoistText(ctx, "ksObj", "new Set("+closedKeysLiteral(keys)+")"), ".has(", key, ")")
 		}
 	}
 	if sources, ok := readStringListParam(params, "closedPatterns"); ok {

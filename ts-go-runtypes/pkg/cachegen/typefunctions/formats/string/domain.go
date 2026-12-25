@@ -211,31 +211,31 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *co
 		nameConds := stringConditions(ctx, namesParams, name)
 		tldConds := stringConditions(ctx, tldParams, tld)
 
-		var b codenode.Builder
+		var body codenode.Builder
 		if rootConds != nil {
-			b.Add("if (", codenode.Not(rootConds), ") return false;")
+			body.Add("if (", codenode.Not(rootConds), ") return false;")
 		}
-		b.Add("let count = 1, ", domainNameLoop(ctx, whole, name))
+		body.Add("let count = 1, ", domainNameLoop(ctx, whole, name))
 		if !hasAllowedValues(namesParams) {
-			b.Add(hyphenEdge(name), "return false;")
+			body.Add(hyphenEdge(name), "return false;")
 		}
 		if nameConds != nil {
-			b.Add("if (", codenode.Not(nameConds), ") return false;")
+			body.Add("if (", codenode.Not(nameConds), ") return false;")
 		}
-		b.Text("start = pos + 1; count++;")
-		b.Text("}")
+		body.Text("start = pos + 1; count++;")
+		body.Text("}")
 		if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
-			b.Text("if (count > " + formats.FormatNumber(maxParts) + ") return false;")
+			body.Text("if (count > " + formats.FormatNumber(maxParts) + ") return false;")
 		}
 		if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
-			b.Text("if (count < " + formats.FormatNumber(minParts) + ") return false;")
+			body.Text("if (count < " + formats.FormatNumber(minParts) + ") return false;")
 		}
-		b.Node(domainTld(whole, tld))
+		body.Node(domainTld(whole, tld))
 		if tldConds != nil {
-			b.Add("if (", codenode.Not(tldConds), ") return false;")
+			body.Add("if (", codenode.Not(tldConds), ") return false;")
 		}
-		b.Text("return true")
-		return b.Done()
+		body.Text("return true")
+		return body.Done()
 	})
 }
 
@@ -272,29 +272,29 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 	nameErrs := stringErrorStatements(ctx, namesParams, name, path, errorsArr, "domain", jsquote.Double("label"))
 	tldErrs := stringErrorStatements(ctx, tldParams, tld, path, errorsArr, "domain", jsquote.Double("tld"))
 
-	var b codenode.Builder
-	b.Add("{const ", whole, " = ", v, ";")
-	b.Node(rootErrs.FullStop())
-	b.Add("let count = 0, ", domainNameLoop(ctx, whole, name))
+	var body codenode.Builder
+	body.Add("{const ", whole, " = ", v, ";")
+	body.Node(rootErrs.FullStop())
+	body.Add("let count = 0, ", domainNameLoop(ctx, whole, name))
 	if !hasAllowedValues(namesParams) {
-		b.Add(hyphenEdge(name), formatErrWithType(ctx, path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
+		body.Add(hyphenEdge(name), formatErrWithType(ctx, path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
 	}
-	b.Node(nameErrs.FullStop())
-	b.Text("start = pos + 1; count++;")
-	b.Text("}")
-	b.Text("count++;")
+	body.Node(nameErrs.FullStop())
+	body.Text("start = pos + 1; count++;")
+	body.Text("}")
+	body.Text("count++;")
 	if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
-		b.Add("if (count > "+formats.FormatNumber(maxParts)+") ",
+		body.Add("if (count > "+formats.FormatNumber(maxParts)+") ",
 			formatErrWithType(ctx, path, errorsArr, "domain", "maxParts", formats.FormatNumber(maxParts), rootErrorType), ";")
 	}
 	if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
-		b.Add("if (count < "+formats.FormatNumber(minParts)+") ",
+		body.Add("if (count < "+formats.FormatNumber(minParts)+") ",
 			formatErrWithType(ctx, path, errorsArr, "domain", "minParts", formats.FormatNumber(minParts), rootErrorType), ";")
 	}
-	b.Node(domainTld(whole, tld))
-	b.Node(tldErrs.FullStop())
-	b.Text("}")
-	return b.Done()
+	body.Node(domainTld(whole, tld))
+	body.Node(tldErrs.FullStop())
+	body.Text("}")
+	return body.Done()
 }
 
 // domainSubCheckExpr is the email emitter's domain half.

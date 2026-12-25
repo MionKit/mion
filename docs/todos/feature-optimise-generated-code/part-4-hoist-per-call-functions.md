@@ -102,8 +102,8 @@ Same scope and size. What moved since the plan, and what it changes:
 `.test()` on a regex with the `g` or `y` flag starts where its last match ended. The regex is hoisted, so with
 `{source: 'ab', flags: 'g'}` the value `'xab'` passed on one call and failed on the next. Now the emitted regex carries
 neither flag: `g` says nothing about a whole-value test, and `y` becomes "a match at the start" in the source, `^(?:…)`,
-or `(?<![\s\S])(?:…)` beside `m`, where `^` is the start of any line. The build's sample check and
-`registerFormatPattern` judge samples the same way. The credit card format's `.replace(/[ -]/g,'')` keeps its flag.
+or `(?<![\s\S])(?:…)` beside `m`, where `^` is the start of any line. The build's sample check, its
+sample generator and `registerFormatPattern` run the pattern as the user wrote it, from the start of each sample. The credit card format's `.replace(/[ -]/g,'')` keeps its flag.
 
 ## Context
 
@@ -233,7 +233,7 @@ patterns predicate are built once per factory, not per call; the class handler m
 - **Share keys on hoisted lines.** The declaration list keeps a second index, by share key. Hoisting with a key
   returns the line already declared under that key, else builds the line (the build is a function, run on the first
   use only) and declares it under a fresh name. Name-keyed hoisting (`hoist`, `hoistOnce`) stays for lines looked up
-  by name. `createSharedFn` declares a function under a key; `sharedCall` finds it and builds only a new call node.
+  by name. `createFnInContext` declares a function under a key; `sharedCall` finds it and builds only a new call node.
 - **One regex line per pattern.** Every regex a factory hoists goes through one helper keyed by source and flags:
   the patternProperties key regex (validate, validationErrors, parse), the index key regex, the sibling patterns'
   skip regexes, the template literal regex, the closed-object patterns, the format pattern (with its
@@ -259,8 +259,9 @@ patterns predicate are built once per factory, not per call; the class handler m
   Map entries, a tuple's rest) take a share key: the type of the items (for a rest, the tuple and the rest start).
   The second member asking for the same property's check gets the first function, and its child is not built again.
   The group's `contains` and `propertyNames` checks are keyed the same way.
-- **Also keyed:** validate's `propertyNames` sweep (the names type), the email transform and the text of a date bound
-  (their params), the raw value test (the parser), the object walks (their params) and "now" (kind and layout).
+- **Also keyed:** validate's `propertyNames` sweep (the names type), the email transform and the object walks
+  (their params), two date bounds (their params, kind and layout), the text of a date bound (itself), the raw value
+  test (the parser) and the clock of a relative bound (the bound and its scale).
 
 ### Rejected
 

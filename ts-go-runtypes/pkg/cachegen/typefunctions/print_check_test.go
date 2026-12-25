@@ -294,7 +294,7 @@ func TestSharedSites_WriteEachTypeAsANode(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	walker := NewWalker(str, "val_s1", FamilyByKey("validate").Emitter)
 	walker.Typed, walker.FamilyTag = true, "val"
-	hoisted := walker.createFnInContext(textBlock("return v"), paramList("v"), argumentList("v")).Children()[0].Declaration().Node()
+	hoisted := walker.createFnInContext("", textBlock("return v"), paramList("v"), argumentList("v")).Children()[0].Declaration().Node()
 	compiled := walker.Compile()
 	sig, _ := signatureFor("val")
 	for name, site := range map[string]*codenode.Node{

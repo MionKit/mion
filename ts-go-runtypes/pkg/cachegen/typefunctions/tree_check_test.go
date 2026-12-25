@@ -376,7 +376,7 @@ func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {
 
 func TestTreeCheck_FailsOnAHoistedBodyWithEdgeWhitespace(t *testing.T) {
 	walker := newTestWalker()
-	call := walker.createFnInContext(textBlock("return v; "), paramList("v"), argumentList("v"))
+	call := walker.createFnInContext("", textBlock("return v; "), paramList("v"), argumentList("v"))
 	expectTreeCheckPanic(t, codenode.Wrap("", call.Children()[0].Declaration().Node(), ";"),
 		`a hoisted body starts or ends with whitespace, at node "return v; "`)
 }

@@ -105,21 +105,21 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 		localPartConds := stringConditions(ctx, localPartParams, localPart)
 		domainConds := domainSubCheckExpr(ctx, domainParams, domain)
 
-		var b codenode.Builder
+		var body codenode.Builder
 		if rootConds != nil {
-			b.Add("if (", codenode.Not(rootConds), ") return false;")
+			body.Add("if (", codenode.Not(rootConds), ") return false;")
 		}
-		b.Node(emailAtPos(whole))
-		b.Text("if (atPos === -1) return false;")
-		b.Node(emailHalves(whole, localPart, domain))
+		body.Node(emailAtPos(whole))
+		body.Text("if (atPos === -1) return false;")
+		body.Node(emailHalves(whole, localPart, domain))
 		if localPartConds != nil {
-			b.Add("if (", codenode.Not(localPartConds), ") return false;")
+			body.Add("if (", codenode.Not(localPartConds), ") return false;")
 		}
 		if domainConds != nil {
-			b.Add("if (", codenode.Not(domainConds), ") return false;")
+			body.Add("if (", codenode.Not(domainConds), ") return false;")
 		}
-		b.Text("return true")
-		return b.Done()
+		body.Text("return true")
+		return body.Done()
 	})
 }
 
@@ -150,19 +150,19 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 	localPartErrs := stringErrorStatements(ctx, localPartParams, localPart, path, errorsArr, "email", jsquote.Double("localPart"))
 	domainErrs := domainSubErrorsStmts(ctx, domainParams, domain, path, errorsArr, "")
 
-	var b codenode.Builder
-	b.Add("{const ", whole, " = ", v, ";")
-	b.Node(rootErrs.FullStop())
-	b.Node(emailAtPos(whole))
-	b.Add("if (atPos === -1) ",
+	var body codenode.Builder
+	body.Add("{const ", whole, " = ", v, ";")
+	body.Node(rootErrs.FullStop())
+	body.Node(emailAtPos(whole))
+	body.Add("if (atPos === -1) ",
 		formatErrWithType(ctx, path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
-	b.Text("else {")
-	b.Node(emailHalves(whole, localPart, domain))
-	b.Node(localPartErrs.FullStop())
-	b.Node(domainErrs.FullStop())
-	b.Text("}")
-	b.Text("}")
-	return b.Done()
+	body.Text("else {")
+	body.Node(emailHalves(whole, localPart, domain))
+	body.Node(localPartErrs.FullStop())
+	body.Node(domainErrs.FullStop())
+	body.Text("}")
+	body.Text("}")
+	return body.Done()
 }
 
 // EmitFormatTransform: an RFC local part is case-sensitive, so lowercasing is the field's decision, not the format's.
@@ -192,7 +192,11 @@ func emailPartsTransform(ctx formats.EmitContext, params map[string]any, transfo
 	if newDomain == nil {
 		newDomain = domain.Node()
 	}
-	return formats.HoistCall(ctx, "toEmail", formats.ParamsKey(params), formats.StringParam(ctx, whole), transformed, func() *codenode.Node {
+	param := formats.AnyParam(ctx, whole)
+	if param.Type != nil {
+		param.Type = codenode.WordType("string")
+	}
+	return formats.HoistCall(ctx, "toEmail", formats.ParamsKey(params), param, transformed, func() *codenode.Node {
 		return codenode.Code(emailAtPos(whole), "if (atPos === -1) return ", whole, ";", emailHalves(whole, localPart, domain), "return ", newLocalPart, " + '@' + ", newDomain)
 	})
 }

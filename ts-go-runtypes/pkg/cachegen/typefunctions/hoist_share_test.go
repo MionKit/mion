@@ -52,8 +52,8 @@ func TestSharedCall_CallsTheFunctionOfItsKey(t *testing.T) {
 	if call := walker.sharedCall("a", v); call != nil {
 		t.Fatalf("nothing is hoisted yet, got %q", call.Src())
 	}
-	first := walker.createSharedFn("a", statements("doThing(v)"), paramList("v"), argumentList("v"))
-	walker.createFnInContext(statements("doThing(v)"), paramList("v"), argumentList("v"))
+	first := walker.createFnInContext("a", statements("doThing(v)"), paramList("v"), argumentList("v"))
+	walker.createFnInContext("", statements("doThing(v)"), paramList("v"), argumentList("v"))
 	if again := walker.sharedCall("a", v); again == first || again.Src() != "ctxFn0(v)" {
 		t.Errorf("want a new call node to ctxFn0, got %q", again.Src())
 	}
@@ -89,7 +89,7 @@ func expectHoisted(t *testing.T, rows []hoistRow) {
 	}
 }
 
-func patternProps(object *reflection.RunType, checks ...*reflection.PatternPropCheck) *reflection.RunType {
+func withPatternProps(object *reflection.RunType, checks ...*reflection.PatternPropCheck) *reflection.RunType {
 	object.PatternProps = checks
 	return object
 }
@@ -107,8 +107,8 @@ func TestHoistRegex_OneLinePerSourceAndFlags(t *testing.T) {
 	index := func(key *reflection.RunType) *reflection.RunType {
 		return &reflection.RunType{ID: "x1", Kind: reflection.KindIndexSignature, Index: key, Child: date}
 	}
-	beside := patternProps(objectOf("o1", index(str)), &reflection.PatternPropCheck{Source: "^x_", Value: str})
-	asKey := patternProps(objectOf("o2", index(template)), &reflection.PatternPropCheck{Source: keySource, Value: str})
+	beside := withPatternProps(objectOf("o1", index(str)), &reflection.PatternPropCheck{Source: "^x_", Value: str})
+	asKey := withPatternProps(objectOf("o2", index(template)), &reflection.PatternPropCheck{Source: keySource, Value: str})
 	matching := func(id, flags string) *reflection.RunType {
 		return formattedString(id, "stringFormat", map[string]any{"pattern": map[string]any{"source": "^a", "flags": flags}})
 	}
@@ -128,7 +128,11 @@ func TestHoistRegex_OneLinePerSourceAndFlags(t *testing.T) {
 	expectHoisted(t, rows)
 }
 
-func counting(node *reflection.RunType, checks ...*reflection.ContainsCheck) *reflection.RunType {
+func arrayOf(id string, child *reflection.RunType) *reflection.RunType {
+	return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: child}
+}
+
+func withContains(node *reflection.RunType, checks ...*reflection.ContainsCheck) *reflection.RunType {
 	node.Contains = checks
 	return node
 }
@@ -137,19 +141,19 @@ func counting(node *reflection.RunType, checks ...*reflection.ContainsCheck) *re
 func TestValidateChecks_AreHoistedAndShared(t *testing.T) {
 	str, num := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}
 	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
-	arrayOf := func(id string, child *reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: child}
-	}
 	one := func(child *reflection.RunType) *reflection.ContainsCheck {
 		return &reflection.ContainsCheck{Child: child, Min: 1, Max: -1}
 	}
-	array := counting(arrayOf("a1", str), one(num))
+	array := withContains(arrayOf("a1", str), one(num))
 	twice := objectOf("o1", prop("p1", "a", false, array), prop("p2", "b", false, array))
-	set, pairs := counting(collectionOf("e1", reflection.SubKindSet, str), one(num)), counting(collectionOf("m1", reflection.SubKindMap, str, str), one(num))
-	twoChecks := counting(arrayOf("a2", str), one(num), one(date))
-	nested := counting(arrayOf("a3", str), one(arrayOf("a4", num)))
-	patterned := patternProps(objectOf("o2", prop("p3", "c", false, str)), &reflection.PatternPropCheck{Source: "^x_", Value: num}, &reflection.PatternPropCheck{Source: "^y_", Value: num})
+	set, pairs := withContains(collectionOf("e1", reflection.SubKindSet, str), one(num)), withContains(collectionOf("m1", reflection.SubKindMap, str, str), one(num))
+	twoChecks := withContains(arrayOf("a2", str), one(num), one(date))
+	nested := withContains(arrayOf("a3", str), one(arrayOf("a4", num)))
+	patterned := withPatternProps(objectOf("o2", prop("p3", "c", false, str)), &reflection.PatternPropCheck{Source: "^x_", Value: num}, &reflection.PatternPropCheck{Source: "^y_", Value: num})
 	inArray := arrayOf("a5", patterned)
+	named := objectOf("o4", prop("p6", "c", false, str))
+	named.PropNames = []*reflection.RunType{formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0})}
+	namedTwice := objectOf("o5", prop("p7", "a", false, named), prop("p8", "b", false, named))
 	patternTwice := objectOf("o3", prop("p4", "a", false, patterned), prop("p5", "b", false, patterned))
 	expectHoisted(t, []hoistRow{
 		{"array", array, "validate", map[string]int{"=> {": 0, "let cn0 = 0;for (let ci0 = 0; ci0 < x0.length; ci0++) {if (Number.isFinite(x0[ci0])) cn0++;}return cn0 >= 1}": 1}},
@@ -161,6 +165,7 @@ func TestValidateChecks_AreHoistedAndShared(t *testing.T) {
 		{"one type twice", twice, "validate", map[string]int{"let cn": 1, "ctxFn1(v.a)": 1, "ctxFn1(v.b)": 1}},
 		{"patterns", patterned, "validate", map[string]int{"=> {": 0, "for (const pk0 in x0) {if (re0.test(pk0) && !Number.isFinite(x0[pk0])) return false;}return true}": 1, "in x1": 1}},
 		{"patterns in an array", inArray, "validate", map[string]int{"=> {": 0, "in x0": 1, "in x1": 1}},
+		{"property names twice", namedTwice, "validate", map[string]int{"= function(": 1, "pnFn0(v.a)": 1, "pnFn0(v.b)": 1}},
 		{"patterns twice", patternTwice, "validate", map[string]int{"in x0": 1, "in x1": 1, "in x2": 0, "ctxFn0(v.a)": 1, "ctxFn0(v.b)": 1, "ctxFn1(v.a)": 1, "ctxFn1(v.b)": 1}},
 	})
 	for _, row := range []struct {
@@ -186,6 +191,12 @@ func TestFormatChecks_AreHoistedAndShared(t *testing.T) {
 	dateTime := func(splitChar string) map[string]any {
 		return map[string]any{"splitChar": splitChar, "min": "2020-01-01" + splitChar + "00:00:00Z"}
 	}
+	layouts := func(date, time string) map[string]any {
+		return map[string]any{"date": map[string]any{"format": date}, "time": map[string]any{"format": time}}
+	}
+	between := func(layout, min, max string) map[string]any {
+		return map[string]any{"format": layout, "min": min, "max": max}
+	}
 	lower := func(part string) map[string]any {
 		return map[string]any{part: map[string]any{"transform": map[string]any{"lowercase": true}}}
 	}
@@ -204,6 +215,12 @@ func TestFormatChecks_AreHoistedAndShared(t *testing.T) {
 		{"email, other params", pair("email", emailOf(domainOf(small)), emailOf(domainOf(large))), "validate", map[string]int{"okDomain0(": 1, "okDomain1(": 1, "okEmail0(": 1, "okEmail1(": 1}},
 		{"date-time", equal("dateTime", dateTime("T")), "validate", map[string]int{"=> ": 0, "= function(": 2, "new RegExp(": 1, "okDateTime0(": 2, "dtKey0(": 2}},
 		{"date-time, another separator", pair("dateTime", dateTime("T"), dateTime(" ")), "validate", map[string]int{"okDateTime0(": 1, "okDateTime1(": 1, "dtKey1(": 1, ".indexOf(\" \")": 2}},
+		{"date-time, another date layout", pair("dateTime", layouts("ISO", "ISO"), layouts("DD-MM-YYYY", "ISO")), "validate", map[string]int{"okDateTime0(": 1, "okDateTime1(": 1}},
+		{"date-time, another time layout", pair("dateTime", layouts("ISO", "ISO"), layouts("ISO", "HH:mm")), "validate", map[string]int{"okDateTime0(": 1, "okDateTime1(": 1}},
+		{"two bounds", equal("date", between("ISO", "2020-01-01", "2030-01-01")), "validate", map[string]int{"= function(": 1, "inBounds0(": 2}},
+		{"two bounds, another maximum", pair("date", between("ISO", "2020-01-01", "2030-01-01"), between("ISO", "2020-01-01", "2031-01-01")), "validate", map[string]int{"inBounds0(": 1, "inBounds1(": 1}},
+		{"two bounds, another layout", pair("date", between("ISO", "2020-01-01", "2030-01-01"), between("DD-MM-YYYY", "01-01-2020", "01-01-2030")), "validate", map[string]int{"inBounds0(": 1, "inBounds1(": 1}},
+		{"relative bound", equal("date", map[string]any{"format": "ISO", "max": "now"}), "validate", map[string]int{"const rNow": 1}},
 		{"date-time errors", equal("dateTime", dateTime("T")), "validationErrors", map[string]int{"new RegExp(": 1, ".search(re0)": 2}},
 		{"email transform", equal("email", lower("domain")), "formatTransform", map[string]int{"=> {": 0, "= function(": 1, "toEmail0(": 2}},
 		{"email transform, other part", pair("email", lower("domain"), lower("localPart")), "formatTransform", map[string]int{"toEmail0(": 1, "toEmail1(": 1}},
@@ -221,14 +238,11 @@ func TestGroupedPredicates_ShareEqualChecks(t *testing.T) {
 		return unionOf("u1", objectOf("o1", prop("p1", "a", false, first), prop("p2", "b", false, limited("f2", "maxLength", 3))),
 			objectOf("o2", prop("p3", "a", false, second), prop("p4", "b", false, limited("f3", "minLength", 1))))
 	}
-	array := func(id string, child *reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: child}
-	}
 	first, rest := 0, 1
 	tuple := &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{
 		{Kind: reflection.KindTupleMember, Position: &first, Child: num}, {Kind: reflection.KindTupleMember, Position: &rest, Child: short, Flags: []string{"rest"}}}}
-	containing := array("a4", str)
-	containing.Contains = []*reflection.ContainsCheck{{Child: short, Min: 1, Max: -1}}
+	containing := withContains(arrayOf("a4", str), &reflection.ContainsCheck{Child: short, Min: 1, Max: -1})
+	anything := withContains(arrayOf("a6", str), &reflection.ContainsCheck{Child: &reflection.RunType{ID: "y1", Kind: reflection.KindAny}, Min: 2, Max: -1})
 	named := objectOf("o3", prop("p5", "c", false, num))
 	named.PropNames = []*reflection.RunType{short}
 	twice := func(child *reflection.RunType) *reflection.RunType { return grouped(child, child) }
@@ -236,15 +250,39 @@ func TestGroupedPredicates_ShareEqualChecks(t *testing.T) {
 	for _, family := range []string{"parseClone", "parseMutate"} {
 		one := map[string]int{"= function(": 1, "ctxFn0(": 2}
 		rows = append(rows,
-			hoistRow{"array", twice(array("a1", short)), family, one},
-			hoistRow{"arrays of one item type", grouped(array("a1", short), array("a2", short)), family, one},
-			hoistRow{"arrays of two item types", grouped(array("a1", short), array("a3", other)), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 1}},
-			hoistRow{"array of arrays", twice(array("a5", array("a1", short))), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 2}},
+			hoistRow{"array", twice(arrayOf("a1", short)), family, one},
+			hoistRow{"arrays of one item type", grouped(arrayOf("a1", short), arrayOf("a2", short)), family, one},
+			hoistRow{"arrays of two item types", grouped(arrayOf("a1", short), arrayOf("a3", other)), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 1}},
+			hoistRow{"array of arrays", twice(arrayOf("a5", arrayOf("a1", short))), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 2}},
 			hoistRow{"Set", twice(collectionOf("e1", reflection.SubKindSet, short)), family, one},
 			hoistRow{"Map", twice(collectionOf("m1", reflection.SubKindMap, short, num)), family, one},
 			hoistRow{"tuple rest", twice(tuple), family, one},
 			hoistRow{"contains", twice(containing), family, one},
+			hoistRow{"contains anything", twice(anything), family, map[string]int{"= function(": 0, ".a.length >= 2": 2}},
 			hoistRow{"property names", twice(named), family, one})
 	}
 	expectHoisted(t, rows)
+}
+
+// An object walk is shared by equal params, its long key list by equal keys and its count by all.
+func TestObjectWalks_AreShared(t *testing.T) {
+	keys := func(last string) []any { return []any{"a", "b", "c", "d", "e", "f", "g", "h", last} }
+	pair := func(first, second map[string]any) *reflection.RunType {
+		walked := func(id string, params map[string]any) *reflection.RunType {
+			object := objectOf(id)
+			object.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: params}
+			return object
+		}
+		return objectOf("o1", prop("p1", "a", false, walked("o2", first)), prop("p2", "b", false, walked("o3", second)))
+	}
+	closed := func(last string, minimum float64) map[string]any {
+		return map[string]any{"closed": keys(last), "minProperties": minimum}
+	}
+	expectHoisted(t, []hoistRow{
+		{"equal", pair(closed("i", 1), closed("i", 1)), "validate", map[string]int{"= function(": 1, "okObj0(": 2, "new Set(": 1}},
+		{"another minimum", pair(closed("i", 1), closed("i", 2)), "validate", map[string]int{"okObj0(": 1, "okObj1(": 1, "new Set(": 1}},
+		{"another key", pair(closed("i", 1), closed("j", 1)), "validate", map[string]int{"okObj0(": 1, "okObj1(": 1, "new Set(": 2}},
+		{"errors, another minimum", pair(closed("i", 1), closed("i", 2)), "validationErrors", map[string]int{"= function(": 2, "cntObj0(": 2, "ckObj0(": 2, "new Set(": 1}},
+		{"errors, another key", pair(closed("i", 1), closed("j", 1)), "validationErrors", map[string]int{"cntObj0(": 2, "ckObj0(": 1, "ckObj1(": 1}},
+	})
 }

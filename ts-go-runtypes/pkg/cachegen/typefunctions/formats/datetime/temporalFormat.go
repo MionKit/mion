@@ -95,7 +95,7 @@ func temporalTitle(info reflection.TemporalInfo) string {
 // temporalBoundExpr hoists each `.from(...)` parse into the prologue; `Temporal.Now.X()` must read the clock per call.
 func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound string) *codenode.Node {
 	if !strings.HasPrefix(bound, "now") {
-		return hoistText(ctx, "tBound", e.info.Builtin+".from("+strconv.Quote(bound)+")")
+		return formats.HoistText(ctx, "tBound", e.info.Builtin+".from("+strconv.Quote(bound)+")")
 	}
 	rest := bound[len("now"):]
 	if rest == "" {
@@ -105,13 +105,8 @@ func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound 
 	if rest[0] == '-' {
 		op = "subtract"
 	}
-	duration := hoistText(ctx, "tDur", "Temporal.Duration.from("+strconv.Quote(rest[1:])+")")
+	duration := formats.HoistText(ctx, "tDur", "Temporal.Duration.from("+strconv.Quote(rest[1:])+")")
 	return codenode.Wrap(e.info.NowExpr+"."+op+"(", duration, ")")
-}
-
-// hoistText hoists fixed code, its own key.
-func hoistText(ctx formats.EmitContext, prefix, code string) *codenode.Node {
-	return formats.Hoist(ctx, prefix, code, func() *codenode.Node { return codenode.Text(code) })
 }
 
 func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, v *codenode.Accessor, bound, op string) *codenode.Node {
