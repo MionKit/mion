@@ -516,7 +516,7 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 			wireValue = requiredAnyRead(mp.Name, v, accessor)
 		}
 		tmp := ctx.element("p", accessor)
-		propCode, ok := mergedPropRestoreCode(mp, tmp, layout.wireDiscAccessor(v), ctx, true)
+		propCode, ok := mergedPropRestoreCode(mp, tmp, v, layout, ctx, true)
 		if !ok {
 			return false
 		}

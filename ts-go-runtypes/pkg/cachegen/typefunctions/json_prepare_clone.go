@@ -948,7 +948,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 			// A cast member read never narrows, even behind its presence guard.
 			valueAccessor = ctx.nonNull(accessor)
 		}
-		propCode, ok := emitMergedPropPrepareSafe(mp, valueAccessor, discAccessor, ctx)
+		propCode, ok := emitMergedPropPrepareSafe(mp, valueAccessor, discAccessor, layout.valueTest(vObj, ctx), ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}, false, false
 		}
@@ -1105,7 +1105,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v *codenode.Accessor, props []
 }
 
 // emitMergedPropPrepareSafe is emitMergedPropPrepare's clone analog and returns an EXPRESSION.
-func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codenode.Accessor, ctx *EmitContext) (RTCode, bool) {
+func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codenode.Accessor, fits memberTest, ctx *EmitContext) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
 		return safeChildCode(mp.Candidates[0].ChildRef, accessor, ctx)
 	}
@@ -1125,7 +1125,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codeno
 		if useDisc {
 			guard = discCandidateGuard(discAccessor, cand.DiscValues)
 		} else {
-			guard = atomicStructuralGuard(cand.Resolved, ctx, accessor)
+			guard = mp.pickGuard(i, atomicStructuralGuard(cand.Resolved, ctx, accessor), fits, ctx)
 		}
 		if mp.NeedsDiscriminator {
 			candCode = wrapped("["+strconv.Itoa(i)+", ", candCode, "]", CodeE)

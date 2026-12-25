@@ -9,7 +9,7 @@ import (
 )
 
 // union_dropped_key.go finds the union member a wire came from when JSON dropped its required any key: encoders leave
-// no mark. A parser only tests fit here: its result keeps the first member that fits and drops later ones' keys.
+// no mark. A parser only tests fit here: its result drops the keys that fit no member, which a restore keeps.
 
 // restoresDroppedKey: some member's restore writes back a required any key JSON dropped.
 func (layout FlatLayout) restoresDroppedKey(ctx *EmitContext) bool {
@@ -95,9 +95,8 @@ func (layout FlatLayout) fitsWireOf(member, requiring int, ctx *EmitContext) (ma
 			}
 			continue
 		}
-		at, otherAt := mp.candidateOf(prop), mp.candidateOf(other)
-		shareKind := mp.Candidates[at].Arm.kinds&mp.Candidates[otherAt].Arm.kinds != 0 && !(mp.NeedsDiscriminator && at != otherAt)
-		if !mayMiss && !shareKind {
+		at, otherAt := mp.candidateOf(member), mp.candidateOf(requiring)
+		if !mayMiss && !mp.shareWire(at, otherAt) {
 			return false, false
 		}
 		always = always && at == otherAt && (mayMiss || !other.Optional && !keyMayBeMissing(other.Child, ctx))
@@ -119,7 +118,7 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 			continue
 		}
 		accessor, present := layout.slot(i, v)
-		at := mp.candidateOf(prop)
+		at := mp.candidateOf(member)
 		cand := mp.Candidates[at]
 		var fits *codenode.Node
 		switch {
@@ -219,8 +218,11 @@ func (mp FlatMergedProp) rawArmGuard(i int, ctx *EmitContext, accessor *codenode
 	return rawArmGuard(mp.Candidates[i].Resolved, others, ctx, accessor)
 }
 
-func (mp FlatMergedProp) candidateOf(prop *reflection.RunType) int {
-	return slices.IndexFunc(mp.Candidates, func(cand FlatPropCandidate) bool {
-		return cand.ChildRef != nil && prop.Child != nil && cand.ChildRef.ID == prop.Child.ID
-	})
+// shareWire: candidates i and j may write the same JSON.
+func (mp FlatMergedProp) shareWire(i, j int) bool {
+	return mp.Candidates[i].Arm.kinds&mp.Candidates[j].Arm.kinds != 0 && (i == j || !mp.NeedsDiscriminator)
+}
+
+func (mp FlatMergedProp) candidateOf(member int) int {
+	return slices.IndexFunc(mp.Candidates, func(cand FlatPropCandidate) bool { return slices.Contains(cand.Members, member) })
 }
