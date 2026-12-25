@@ -1,6 +1,16 @@
 # typefunctions: decoder guards, format error keys
 
-Read before adding a JSON decoder arm, a format, a format param or a scriptc workaround.
+Read before writing a code template, or adding a JSON decoder arm, a format, a format param or a scriptc workaround.
+
+## ⚠️ A template holds no space the parser does not need
+
+- Nothing minifies a body string, so a template's spaces ship: `"if("`, `"==="`, `"){"`, `","`, `"=>"`.
+- Inside one string a space stays only between two word characters, or in `+ +`, `- -`, `/ /`, `< !--`, `5 .x`.
+- At the edge beside a child it also stays after a word taking an expression (`"return "`, `"typeof "`)
+  and around a word operator (`" in "`, `" as "`): the child may start or end with a word character.
+- No `;` before a `}` in one string. Between pieces the printer drops it.
+- Quoted text, a regex or a template literal is not code: every character stays.
+- Else the tree check (`spacing_check_test.go`) or the JS `GC-TERSE` oracle fails.
 
 ## ⚠️ MustValidateJson: a JSON decoder checks the wire shape before it converts
 
