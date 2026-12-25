@@ -221,6 +221,7 @@ interface B {t: [C | Least<3> | E] & [C | Least<5> | F]}
 	{"folded slot with a whole boolean", leastNumber, "[boolean | Least<3> | null] & [(boolean | Least<5> | null)?]", "[boolean | Least<5> | null]"},
 	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface N {next: L}\ntype M = M[] & {x: string};\n", "L", "M"},
 	{"signature", wideObject("P", 90), "{run(a: P, b: P): P}", "{run: (a: P, b: P) => P}"},
+	{"rest tuple with an optional element", wideObject("P", 90), "(...args: [a: P, b?: P | null]) => void", "(a: P, b?: P | null) => void"},
 	{"Map", wideObject("P", 90), "Map<P, P[]>", "Map<P, Array<P>>"},
 }
 
@@ -317,6 +318,28 @@ func TestLongID_AnOptionalUnionIsTheSameNode(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestLongID_AnOptionalParameterIsPartOfTheID: with one id for both, the function read first decided what the other shows.
+func TestLongID_AnOptionalParameterIsPartOfTheID(t *testing.T) {
+	spellings := []string{"(a?: string) => void", "(a: string | undefined) => void"}
+	for shape, call := range longIDCallShapes {
+		t.Run(shape, func(t *testing.T) {
+			for _, code := range []string{call(spellings[0]) + call(spellings[1]), call(spellings[1]) + call(spellings[0])} {
+				ids, nodes := scanNodes(t, code)
+				if len(ids) != 2 || ids[0] == ids[1] {
+					t.Fatalf("want two ids, got %v", ids)
+				}
+				var optional []bool
+				for _, id := range ids {
+					optional = append(optional, nodes[nodes[id].Parameters[0].ID].Optional)
+				}
+				if optional[0] == optional[1] {
+					t.Errorf("one of the two parameters is optional, got %v for\n%s", optional, code)
+				}
+			}
+		})
 	}
 }
 

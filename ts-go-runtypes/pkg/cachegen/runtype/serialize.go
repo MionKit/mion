@@ -1250,7 +1250,7 @@ func (cache *Cache) projectSignatureInto(signature *checker.Signature, node *ref
 		// exactly as the id side folds it (typeid.signatureID): the labeled value-first form and the written
 		// `(a: A) => R` share a structural id, so without this the first-interned site's shape won at random.
 		// UNLABELED non-empty tuples keep the single rest param, every spelling of that id projecting alike.
-		if i == len(params)-1 && isRestParameter(paramSymbol) {
+		if i == len(params)-1 && typeid.IsRestParameter(paramSymbol) {
 			if expanded := cache.expandRestTupleParam(paramType, node); expanded {
 				continue
 			}
@@ -1261,10 +1261,10 @@ func (cache *Cache) projectSignatureInto(signature *checker.Signature, node *ref
 			Name:     paramSymbol.Name,
 			Position: &position,
 		}
-		if paramSymbol.Flags&ast.SymbolFlagsOptional != 0 || isOptionalParameter(paramSymbol) {
+		if typeid.IsOptionalParameter(paramSymbol) {
 			parameter.Optional = true
 		}
-		if isRestParameter(paramSymbol) {
+		if typeid.IsRestParameter(paramSymbol) {
 			parameter.Flags = append(parameter.Flags, "rest")
 		}
 		// The Optional flag IS the "undefined-permitted" signal, so the union wrapper is stripped here too,
@@ -1302,6 +1302,7 @@ func (cache *Cache) expandRestTupleParam(paramType *checker.Type, node *reflecti
 	typeArguments := cache.typeChecker.GetTypeArguments(restTuple)
 	elementInfos := restTuple.TargetTupleType().ElementInfos()
 	labels := make([]string, 0, len(typeArguments))
+	optionals := make([]bool, len(typeArguments))
 	for i := range typeArguments {
 		label := ""
 		if i < len(elementInfos) {
@@ -1310,6 +1311,7 @@ func (cache *Cache) expandRestTupleParam(paramType *checker.Type, node *reflecti
 				return false
 			}
 			label = typeid.TupleElementLabel(elementInfos[i])
+			optionals[i] = flags&checker.ElementFlagsOptional != 0
 		}
 		if i < len(labelOverride) {
 			label = labelOverride[i]
@@ -1326,7 +1328,12 @@ func (cache *Cache) expandRestTupleParam(paramType *checker.Type, node *reflecti
 			Kind:     reflection.KindParameter,
 			Name:     labels[i],
 			Position: &position,
-			Child:    cache.Serialize(typeArgument),
+			Optional: optionals[i],
+		}
+		if parameter.Optional {
+			parameter.Child = cache.serializeOptionalChild(typeArgument)
+		} else {
+			parameter.Child = cache.Serialize(typeArgument)
 		}
 		structural := fmt.Sprintf("_pa_%s_%s_%d", node.ID, labels[i], i)
 		paramID := cache.uniqueDict(structural, cache.opts.hashLength())

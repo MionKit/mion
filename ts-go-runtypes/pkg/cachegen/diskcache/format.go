@@ -55,7 +55,8 @@ import "encoding/json"
 // v35 writes some linked unions bare instead of as a pair, or the other way round, and gives a circular union a function of
 // its own: a v34 entry differs from a cold walk.
 // v36 tests each value once and leaves out loops whose answer is known: a v35 entry differs from a cold walk.
-const FormatVersion = 36
+// v37 gives `(a?: T) => void` and `(a: T | undefined) => void` an id each: a v36 entry under the kept id may hold either one.
+const FormatVersion = 37
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
