@@ -27,7 +27,9 @@ import {renderCrashes} from '../../../../run-types/test/fuzz/core/crashGuard.ts'
 
 describe('fuzz / security / http — hostile requests never crash, hang, leak or 5xx', () => {
   it('finds no oracle violations across a batch of attacks in process', async () => {
-    const report = await runHttpFuzz({seed: entrySeed('sechttp'), iterations: 60});
+    // Each family is a 1 in 9 draw at worst: 60 attacks miss one in 1 run of 200, 300 never do.
+    const iterations = 300;
+    const report = await runHttpFuzz({seed: entrySeed('sechttp'), iterations});
     if (report.violations.length > 0 || report.crashes.length > 0) {
       throw new Error(
         `${report.violations.length} oracle violation(s) + ${report.crashes.length} crash(es) over ${report.runs} attacks ` +
@@ -36,7 +38,7 @@ describe('fuzz / security / http — hostile requests never crash, hang, leak or
           (report.crashes.length > 0 ? `\n${renderCrashes(report.crashes)}` : '')
       );
     }
-    expect(report.runs).toBe(60);
+    expect(report.runs).toBe(iterations);
     // every attack family fired
     const families = new Set(Object.keys(report.applied).map((id) => id.split('.')[0]));
     expect([...families].sort()).toEqual(['batch', 'compact', 'headers', 'json', 'path', 'query', 'text']);
