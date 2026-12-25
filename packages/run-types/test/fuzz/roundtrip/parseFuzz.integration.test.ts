@@ -21,7 +21,7 @@ import {renderCrashes} from '../core/crashGuard.ts';
 import {genType, renderGenerated, describeType, isRecursive, DATA_GEN_OPTIONS, type GeneratedType} from '../core/typeGen.ts';
 import {genValidValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {isValidTypeScript} from '../type/tsValidate.ts';
-import {openClient, hasBinary, SRC_OVERLAY} from '../type/typeFuzzHarness.ts';
+import {openClient, hasBinary} from '../type/typeFuzzHarness.ts';
 import {classifyByTag} from './roundtripHarness.ts';
 import {snapshot} from './roundtripOracle.ts';
 
@@ -137,7 +137,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
               }
               const source = renderParseFixture(gen);
               const title = describeType(gen);
-              await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, 'g.ts': source});
+              await client.setSources({...MARKER_PACKAGE_OVERLAY, 'g.ts': source});
               const resp = await client.scanFiles(['g.ts'], {includeEntryModules: true});
               const errors = (resp.diagnostics ?? []).filter((diag) => diag.severity === Severity.Error);
               if (errors.length > 0) {

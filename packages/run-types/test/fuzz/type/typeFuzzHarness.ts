@@ -27,7 +27,7 @@ import {
 } from '../../../../devtools/test/helpers/inline.ts';
 import {Severity, type Diagnostic, type Site} from '../../../../devtools/src/core/protocol.ts';
 import {stripTypeScript} from '../../../../devtools/test/helpers/typedEmit.ts';
-import {mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {FIXTURE_SITES, VALIDATE_DATA_ONLY, renderSite, siteFactories} from '../core/fnSites.ts';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
@@ -38,11 +38,6 @@ export {hasBinary, BIN};
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const FIXTURE = 'g.ts';
 
-// Workaround, not a mechanism: serve mode reads only setSources keys, so `src/` is handed over whole for fixture imports.
-// Its only non-relative imports are the package's own `#` aliases, served by a root package.json naming their `source` file.
-// ⚠️ Fixtures import the real shipped types: a hand copy silently keeps testing the old shape.
-// Pinned exceptions: "Real types, never copies" in test/fuzz/README.md.
-const SRC_ROOT = path.resolve(__dirname, '../../../src');
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
 
 /** A fresh run dir where `@mionjs/run-types` resolves to this package, for the strictest type check. **/
@@ -73,26 +68,6 @@ export function writeTypedModule(dir: string, name: string, code: string): strin
     .replace(/^import type [^\n]*\n/gm, '')
     .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');
 }
-
-function readSrcTree(dir: string, prefix: string, into: Record<string, string>): void {
-  for (const entry of readdirSync(dir, {withFileTypes: true})) {
-    const abs = path.join(dir, entry.name);
-    if (entry.isDirectory()) readSrcTree(abs, `${prefix}${entry.name}/`, into);
-    else if (entry.name.endsWith('.ts')) into[`src/${prefix}${entry.name}`] = readFileSync(abs, 'utf8');
-  }
-}
-/** Every `src/**` file keyed by its path under `src/`, for `setSources`. Read
- *  once per process — the tree does not change mid-run. **/
-export const SRC_OVERLAY: Readonly<Record<string, string>> = (() => {
-  const overlay: Record<string, string> = {};
-  readSrcTree(SRC_ROOT, '', overlay);
-  const manifest = JSON.parse(readFileSync(path.join(SRC_ROOT, '../package.json'), 'utf8')) as {
-    imports: Record<string, {source: string}>;
-  };
-  const imports = Object.fromEntries(Object.entries(manifest.imports).map(([alias, conditions]) => [alias, conditions.source]));
-  overlay['package.json'] = JSON.stringify({name: 'fuzz-fixture', type: 'module', imports});
-  return overlay;
-})();
 
 /** `mock` is the REAL product mock (nonDataTypes on), the behaviour tier's value source, so it is not in FN_KEYS. **/
 export type WiredFns = Partial<
@@ -224,7 +199,7 @@ export async function generateModules(
   client: ResolverClient,
   source: string
 ): Promise<{modules: Record<string, string>; errors: Diagnostic[]}> {
-  await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
+  await client.setSources({...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
   const resp = await client.scanFiles([FIXTURE], {includeEntryModules: true});
   return {modules: resp.entryModules ?? {}, errors: (resp.diagnostics ?? []).filter((d) => d.severity === Severity.Error)};
 }
@@ -275,8 +250,7 @@ export async function compileType(
 
   let resp;
   try {
-    // src/ goes along so the preamble's `./src/...` imports resolve to the SHIPPED format brands, no stand-ins.
-    await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
+    await client.setSources({...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
     resp = await client.scanFiles([FIXTURE], {includeEntryModules: true});
   } catch (err) {
     return {...base, resolverError: errMsg(err)};

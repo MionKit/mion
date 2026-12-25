@@ -8,15 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {
-  genType,
-  renderGenerated,
-  describeType,
-  DATA_GEN_OPTIONS,
-  FUZZ_FORMAT_PREAMBLE_PACKAGE,
-  type GenOptions,
-  type GeneratedType,
-} from '../core/typeGen.ts';
+import {genType, renderGenerated, describeType, DATA_GEN_OPTIONS, type GenOptions, type GeneratedType} from '../core/typeGen.ts';
 import {withSeededRandom, mixSeed} from '../core/seededRng.ts';
 import {hasBinary, BIN} from '../type/typeFuzzHarness.ts';
 import {isValidTypeScript} from '../type/tsValidate.ts';
@@ -134,7 +126,7 @@ const TYPES_PACKAGE = '@acme/api-types';
 
 /** Every declaration exported: the declaration build behind `mion api-types` must name each type the API reaches. **/
 export function renderTypesModule(gen: GeneratedType): string {
-  const {decls, rootExpr} = renderGenerated(gen, FUZZ_FORMAT_PREAMBLE_PACKAGE);
+  const {decls, rootExpr} = renderGenerated(gen);
   const exported = decls.replace(/^(?=(?:interface|type|class|abstract class|enum|const enum|declare) )/gm, 'export ');
   return `${exported}${exported ? '\n' : ''}export type Root = ${rootExpr};\n`;
 }
