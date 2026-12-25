@@ -21,41 +21,37 @@ func recordLocal(walker *Walker, local *codenode.Accessor) {
 
 // respell builds an accessor's print again from its facts and its base's print.
 func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
-	base := ""
+	base, read := "", ""
 	if accessor.Base() != nil {
 		base = printsOf(accessor.Base().Node()).in(mode)
+		read = base
+		if mode == codenode.TS && isBareCast(accessor.Base()) {
+			read = "(" + base + ")"
+		}
 	}
 	printed := printsOf(accessor.Node()).in(mode)
-	switch accessor.Step() {
-	case codenode.StepMember, codenode.StepPosition, codenode.StepIndex, codenode.StepFromEnd, codenode.StepNonNull:
-		if mode == codenode.TS && isBareCast(accessor.Base()) {
-			base = "(" + base + ")"
-		}
-	case codenode.StepArgument, codenode.StepCounter, codenode.StepKey, codenode.StepElement,
-		codenode.StepUnwrap, codenode.StepReplaced, codenode.StepCast:
-	}
 	switch accessor.Step() {
 	case codenode.StepArgument, codenode.StepCounter, codenode.StepKey, codenode.StepElement:
 		return accessor.Text()
 	case codenode.StepMember:
 		if accessor.InBrackets() {
-			return base + "[" + quoteJS(accessor.Name()) + "]"
+			return read + "[" + quoteJS(accessor.Name()) + "]"
 		}
 		if !reflection.IsSafeName(accessor.Name()) {
 			return "a bare name that is no identifier: " + accessor.Name()
 		}
-		return base + "." + accessor.Name()
+		return read + "." + accessor.Name()
 	case codenode.StepPosition:
-		return base + "[" + strconv.Itoa(accessor.Position()) + "]"
+		return read + "[" + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepIndex:
-		return base + "[" + printsOf(accessor.Item().Node()).in(mode) + "]"
+		return read + "[" + printsOf(accessor.Item().Node()).in(mode) + "]"
 	case codenode.StepFromEnd:
-		return base + "[" + base + ".length-" + strconv.Itoa(accessor.Position()) + "]"
+		return read + "[" + read + ".length-" + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepUnwrap, codenode.StepReplaced:
 		return base
 	case codenode.StepNonNull:
 		if mode == codenode.TS {
-			return base + "!"
+			return read + "!"
 		}
 		return base
 	case codenode.StepCast:
@@ -241,7 +237,7 @@ func TestTreeCheck_FailsOnAParameterSpelledAsText(t *testing.T) {
 	v := codenode.Argument("v")
 	inner := func(body *codenode.Node) *codenode.Node {
 		function := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: v}}, Body: body})
-		return newFactory("broken", newUtl(), nil, function, false).declaration()
+		return newFactory("broken", newUtl(), nil, function).declaration(false)
 	}
 	expectTreeCheckPanic(t, inner(codenode.Code("return[", v, ",v.a]")), "a text spells the local v")
 	expectTreeCheckPanic(t, inner(codenode.Code("return utl.kindOf(", v, ")")), "a text spells the local utl")
@@ -274,7 +270,7 @@ func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			recordLocal(walker, index)
-			factory := newFactory("broken", newUtl(), row.lines, row.inner, false).declaration()
+			factory := newFactory("broken", newUtl(), row.lines, row.inner).declaration(false)
 			expectTreeCheckPanicFor(t, walker.FnName, factory, "reads i0, which its function does not have")
 		})
 	}

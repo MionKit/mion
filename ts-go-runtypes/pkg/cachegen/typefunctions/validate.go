@@ -387,7 +387,7 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 		panic("validate: unresolvable propertyNames child — dropping it would silently weaken validation")
 	}
 	object := codenode.Argument("o")
-	sweep := formats.HoistCall(ctx, "pnFn", resolved.ID, formats.Param(ctx, object, formats.TypeObject), ctx.Accessor(), func() *codenode.Node {
+	sweep := formats.HoistCall(ctx, "pnFn", resolved.ID, formats.Param(ctx, object, "object"), ctx.depValExpr(ctx.Accessor()), func() *codenode.Node {
 		key := ctx.key("pk", object)
 		if checkedMatchOf(ctx, resolved) == matchesNone {
 			return codenode.Code("for(const ", ctx.declared(key, nil), " in ", object, ")return false;return true")

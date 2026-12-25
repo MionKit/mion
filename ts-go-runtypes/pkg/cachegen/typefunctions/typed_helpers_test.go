@@ -108,12 +108,6 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		{"copyStart", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return copyStart(textNode("{a:1}"), named, ctx)
 		}, "={a:1}", ":T_o1={a:1}"},
-		{"depValExpr, item", typedInput, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-			return ctx.depValExpr(v.Index(key)).Node()
-		}, "v[k0]", "v[k0]!"},
-		{"depValExpr, quoted member", typedInput, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-			return ctx.depValExpr(v.Member("a b", false)).Node()
-		}, "v['a b']", "v['a b']"},
 	}
 	for _, row := range rows {
 		for _, typed := range []bool{false, true} {

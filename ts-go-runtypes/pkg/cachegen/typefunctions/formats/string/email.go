@@ -99,7 +99,7 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 	domainParams, _ := params["domain"].(map[string]any)
 
 	whole := codenode.Argument("e")
-	return formats.HoistCall(ctx, "okEmail", formats.ParamsKey(params), formats.Param(ctx, whole, formats.TypeString), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, "okEmail", formats.ParamsKey(params), formats.Param(ctx, whole, "string"), v, func() *codenode.Node {
 		localPart, domain := emailParts(whole)
 		rootConds := stringConditions(ctx, params, whole)
 		localPartConds := stringConditions(ctx, localPartParams, localPart)
@@ -191,7 +191,7 @@ func emailPartsTransform(ctx formats.EmitContext, params map[string]any, transfo
 	if newDomain == nil {
 		newDomain = domain.Node()
 	}
-	return formats.HoistCall(ctx, "toEmail", formats.ParamsKey(params), formats.Param(ctx, whole, formats.TypeString), transformed, func() *codenode.Node {
+	return formats.HoistCall(ctx, "toEmail", formats.ParamsKey(params), formats.Param(ctx, whole, "string"), transformed, func() *codenode.Node {
 		return codenode.Code(emailAtPos(whole), "if(atPos===-1)return ", whole, ";", emailHalves(whole, localPart, domain), "return ", newLocalPart, "+'@'+", newDomain)
 	})
 }

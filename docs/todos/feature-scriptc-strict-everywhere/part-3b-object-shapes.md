@@ -78,8 +78,8 @@ on the plain typed build. Superseded by the decision: "if the owner says no, bot
 - **The compact restore** builds its object separately (`emitObjectCompactFromJson`) and always annotates `any`.
 - **An optional inherited name.** A literal typed `T_x` where `T_x` has `constructor?: string` does not type check
   (the literal inherits `Object.prototype.constructor`, a function), so the copy and the restore cast
-  `{…} as unknown as T_x` (`cloneObjectInitCast`, `hasOptionalInheritedProp`). Generated code optimisation part 6
-  drops the annotation that sits beside that cast; the cast stays.
+  `{…} as unknown as T_x` (`cloneObjectInitCast`, `hasOptionalInheritedProp`). No
+  annotation sits beside that cast.
 - **The keyed-write-order copy** (`keyedWriteReorders`): bug 17 `keyed-write-order` (scope typed, capability
   `LooseReorderedKeyedWrites`): scriptc's `JSON.stringify` writes a typed object's keys in the order of the first type
   with those keys, not in the order they were set. A compact encoder writing an optional member after a required one

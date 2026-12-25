@@ -173,8 +173,7 @@ New sites found in the re-check, not in the seed list (each a position the audit
   (`src`, `el`, `kept`);
 - an optional or rest tuple literal annotated `any` (bug 13), the keyed-write-order copy `const _r: any = {a: x as any}`
   (bug 17);
-- the format packages' any helpers (`AnyAnnotation`, `AnyParam`, the context's any type), which the optimisation's
-  part 6 retypes (see Blockers).
+- the tuple trim helper's `any` tuple parameter.
 
 Counted on 2026-12-25: about 45 lines in about 30 files of the type functions package name `any` / `unknown`;
 about 150 call sites pick a typed answer through the helpers. Both counts move with the prerequisites; the build
@@ -216,11 +215,10 @@ in each file's text after `createRTFn:` under `node_modules/.cache/mion-compare/
   the printers their node answers and views. Solution: build after all three merge; the build session re-runs this
   todo's audit against main first. What the features will likely change under this plan:
   - Optimisation part 6 (types said once): drops the factory header's result type and the `utl: RTUtils` annotation,
-    drops the loose return cast `as unknown as <fn type>` (or keeps it only behind a new scriptc capability if scriptc
-    refuses), makes a cast one node carrying its form, gives batch `null` slots one helper, removes the context's any
+    drops the loose return cast `as unknown as <fn type>` (scriptc takes both, so no capability), makes a cast one node carrying its form, gives batch `null` slots one helper, removes the context's any
     type from the format packages (format helpers get `string` / `number`; a tuple trim helper keeps an `any` tuple
     parameter on purpose), and drops the mutate lookup's `...rest`. Look at: the factory position list, the closure
-    types (`ReturnCast` may be gone), the format sites (fewer, but the trim helper's `any` becomes a gap reason here),
+    types (gone), the format sites (fewer, but the trim helper's `any` becomes a gap reason here),
     the lookup rows. Its owner decision: every body `any` its list named belongs to this scriptc work.
   - Optimisation part 7 (nodes for text): arrow functions become function constructs (the sibling patterns predicate,
     `.map((uk0: T_x) => …)`, the override redirect), so their parameters become real parameter positions; the `h/`

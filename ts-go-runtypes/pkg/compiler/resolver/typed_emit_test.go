@@ -248,7 +248,7 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 			t.Errorf("module %q missing in ts mode", name)
 			continue
 		}
-		if strings.Contains(bothModule, ":any") {
+		if strings.Contains(bothModule, ":any") || strings.Contains(bothModule, ":T_") || strings.Contains(bothModule, ":W_") {
 			t.Errorf("both-mode module %q carries a type annotation:\n%s", name, bothModule)
 		}
 		compareExport(t, name, bothModule, typedModule)
@@ -283,9 +283,6 @@ func TestTypedEmit_FunctionsCarryFamilySignatures(t *testing.T) {
 		if !strings.Contains(all, want) {
 			t.Errorf("no typed module contains %q", want)
 		}
-	}
-	if header := regexp.MustCompile(`function g_\w+\(_?utl(:|\):)`).FindString(all); header != "" {
-		t.Errorf("a factory header names a type: %s", header)
 	}
 }
 

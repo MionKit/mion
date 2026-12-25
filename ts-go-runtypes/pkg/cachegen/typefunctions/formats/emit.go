@@ -60,29 +60,24 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-var (
-	TypeString = codenode.WordType("string")
-	TypeNumber = codenode.WordType("number")
-	TypeObject = codenode.WordType("object")
-)
-
 // EmitsTypes is ctx.EmitsTypes, false without a context.
 func EmitsTypes(ctx EmitContext) bool { return ctx != nil && ctx.EmitsTypes() }
 
-// Annotation is `: <of>` after a name, in typed output.
-func Annotation(ctx EmitContext, of *codenode.TSType) *codenode.Node {
+// Annotation is `: <word>` after a name, in typed output.
+func Annotation(ctx EmitContext, word string) *codenode.Node {
+	return codenode.Annotation(wordType(ctx, word), false)
+}
+
+// Param is a hoisted function's parameter, `: <word>` in typed output.
+func Param(ctx EmitContext, local *codenode.Accessor, word string) codenode.Param {
+	return codenode.Param{Local: local, Type: wordType(ctx, word)}
+}
+
+func wordType(ctx EmitContext, word string) *codenode.TSType {
 	if !EmitsTypes(ctx) {
 		return nil
 	}
-	return codenode.Annotation(of, false)
-}
-
-// Param is a hoisted function's parameter, `: <of>` in typed output.
-func Param(ctx EmitContext, local *codenode.Accessor, of *codenode.TSType) codenode.Param {
-	if !EmitsTypes(ctx) {
-		of = nil
-	}
-	return codenode.Param{Local: local, Type: of}
+	return codenode.WordType(word)
 }
 
 // Hoist is ctx.Hoist; without a context (direct emitter tests only) the value stays inline.

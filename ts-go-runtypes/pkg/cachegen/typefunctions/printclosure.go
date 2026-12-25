@@ -13,14 +13,13 @@ type factory struct {
 	key string
 	utl *codenode.Accessor
 	// body is what `RTCompiledFnData.code` stores for the consumer's `new Function('utl', body)` reconstruction.
-	body  *codenode.Node
-	typed bool
+	body *codenode.Node
 }
 
 // newFactory declares the inner fn: hoisted context fns self-call it, and a named expression binds only inside itself.
 // No `'use strict'` per factory: a copy would inflate every entry.
 // inner is named by key, so stack traces show the cache key.
-func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inner *codenode.Node, typed bool) factory {
+func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inner *codenode.Node) factory {
 	name := inner.FunctionCode().Name
 	var body codenode.Builder
 	if len(lines) > 0 {
@@ -29,13 +28,13 @@ func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inne
 	}
 	body.Node(inner)
 	body.Add("return ", name)
-	return factory{key: key, utl: utl, body: body.Done(), typed: typed}
+	return factory{key: key, utl: utl, body: body.Done()}
 }
 
 // declaration writes no type: the entry's own type, FnTypeEntry, types utl, and nothing reads the result's.
-func (fn factory) declaration() *codenode.Node {
+func (fn factory) declaration(typed bool) *codenode.Node {
 	return codenode.Function(codenode.FunctionCode{
-		Name: codenode.FunctionName("g_" + fn.key), Params: []codenode.Param{{Local: fn.utl, TypedByContext: fn.typed}}, Body: fn.body,
+		Name: codenode.FunctionName("g_" + fn.key), Params: []codenode.Param{{Local: fn.utl, TypedByContext: typed}}, Body: fn.body,
 	})
 }
 
@@ -48,7 +47,7 @@ func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string,
 	}
 	createRTFnArg = "u"
 	if mode.EmitsFactory() {
-		root = fn.declaration()
+		root = fn.declaration(mode.EmitsTypes())
 		if mode.EmitsTypes() {
 			createRTFnArg, typeNames = codenode.PrintAs(root, codenode.TS)
 		} else {

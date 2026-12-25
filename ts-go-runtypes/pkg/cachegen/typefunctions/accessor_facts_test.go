@@ -106,8 +106,8 @@ func TestBindUnionWire_BindsAllButAName(t *testing.T) {
 	}
 }
 
-// TestDepValExpr_AssertsAReadInBrackets: only under typedInput, and never twice.
-func TestDepValExpr_AssertsAReadInBrackets(t *testing.T) {
+// TestDepValExpr_AssertsAnItem: only under typedInput, and never twice.
+func TestDepValExpr_AssertsAnItem(t *testing.T) {
 	ctx, v, counter, key := factContext(nil)
 	for _, row := range []struct {
 		name string
@@ -116,6 +116,7 @@ func TestDepValExpr_AssertsAReadInBrackets(t *testing.T) {
 	}{
 		{"argument", v, "v"},
 		{"member", v.Member("a", true), "v.a"},
+		{"quoted member", v.Member("a b", false), "v['a b']"},
 		{"item", v.Index(counter), "v[i0]!"},
 		{"asserted already", ctx.nonNull(v.Index(key)), "v[k0]!"},
 		{"unwrapped item", v.Index(counter).Unwrapped(), "v[i0]!"},

@@ -176,7 +176,7 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
   three pieces:
   - **A same-name type.** In typed builds every clone encoder entry module (family `pjs`) also exports a type named
     like its entry: the generated function's own type, derived from the body (the factory bound to a module-local
-    name, the alias read off it, as the optimisation's part 6 does for pure fns), never a second copy of the signature
+    name, the alias read off it), never a second copy of the signature
     text. Every entry of the family exports it, used or not: entry modules are disk cached by key, so module text must
     not depend on call sites.
   - **A typed first overload** on the run-types encoder factory, selected only by a function type argument

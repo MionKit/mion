@@ -65,7 +65,7 @@ createRTFn: function g_Eq2V_x(_utl) {
 - The format packages cannot see the output mode, so they ask their context for `any` (`AnyType`) both as "is this
   typed output" and as the type: `function(s: any)` in the hoisted domain, JSON
   content and date-time checks, `function(e: any)` in the email one, `let count = 1,
-  start = 0, pos: any, name: any` in the domain check, `o?: any` in the
+  start = 0, pos: any, name: any` in the domain check, `o: any` in the
   hoisted object walks.
 - The mutate families' dependency lookup is typed `(v: any, ...rest: any[]) => …`; every call passes one value.
 - Typed-input validators add `!` to any read in brackets before a dependency call, a quoted member
@@ -132,14 +132,14 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
 
 ## Blockers
 
-- **scriptc may need what TypeScript does not.** Probed (see Measured facts): it accepts every factory removal. A
-  refusal met while building takes the owner's rule above.
+- **scriptc may need what TypeScript does not.** Probed (see Measured facts): it accepts every factory removal,
+  and so did the suites over the finished build.
 - **The tree check says every parameter has a type.** The factory's `utl` would have none. Solution: the check accepts
   exactly that parameter, a function expression's parameter typed by its context (the entry's field type). Rejected:
-  keeping `: RTUtils` (1.3% to 1.8% of typed text for a type TypeScript already has).
+  keeping `: RTUtils` (1.4% to 1.8% of typed text for a type TypeScript already has).
 - **Parentheses around a cast need the position, which glued text does not carry.** A cast followed by a read
   (`(v as T).a`) or used as an operand needs them; one on the right of `=`, in a list or after `return` does not.
-  Solution: a cast accessor prints its TypeScript-only parentheses when a step is read off it (member, index, call,
+  Solution: a cast accessor prints its TypeScript-only parentheses when a step is read off it (member, index,
   `!`), so only a caller that glues text around the value still chooses. Casts of glued expressions keep their caller's form; each caller of the
   bare forms was checked to sit where none is needed, and a wrong one fails the typed-output typecheck of the suites.
   Rejected: a printer that knows each parent's precedence (the glued tree has no position facts; nodes for
@@ -147,8 +147,7 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
 - **Format helpers must type their locals without seeing the output mode.** Solution: the format context answers a
   plain "typed or not", for the unread-loop-name rule too, and a format names a word type (`string`, `number`,
   `object`) where it says typed; `AnyType` goes from the context. The date-time split position is a `number`, the domain
-  and email inputs and parts `string`, the object walks' input `object` (they only loop over its keys). A typed
-  parameter there is plain, not optional.
+  and email inputs and parts `string`, the object walks' input `object` (they only loop over its keys).
 - **The tuple trim helper cannot take a precise type.** Its result is assigned to a typed wire tuple; a precise
   parameter would need a generic helper, a form scriptc may not keep static. Solution: its tuple stays `any`, its
   length becomes `number`. `any` stays in the emitters' own vocabulary for that and for the scriptc work's sites.
@@ -158,13 +157,13 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
   at the root that prints `return {…}`, typed by the function's own result type, so it takes no annotation (the cast
   case keeps its cast). A hoisted function has no result type, so its object keeps the local that names its type, and a
   registered class keeps its own for the handler. An object nested in a parent's literal keeps its local: a later member's check would run
-  before the nested read, which could change which error comes first. So does one whose unknown keys are checked after
-  the build, and one with no typed shape. Rejected: a printer pass that folds `const x = …;return x` (decides on printed shapes, which the node rule forbids).
+  before the nested read, which could change which error comes first. So does one whose unknown keys or JSON Schema
+  rules (`propertyNames`, pattern properties) are checked after the build, and one with no typed shape. Rejected: a printer pass that folds `const x = …;return x` (decides on printed shapes, which the node rule forbids).
 - **Work the scriptc work may land first.** If its loose-path removal is merged before this part, the loose return
   cast is already gone: skip it and say so in the PR. (It has not; it waits for this feature.)
 
-None other found. Checked: no cache format change (the stored JS code changes only by the restored object's
-return); no marker API change; no public run-types type changes (`FnTypeEntry`, `RTUtils`,
+None other found. The disk cache format goes to v47: the stored JS changes by the restored object's return and
+the stored typed text by all of it. Checked: no marker API change; no public run-types type changes (`FnTypeEntry`, `RTUtils`,
 `PureFnEntry` and `PureFnId` stay as they are).
 
 ## Design
@@ -173,9 +172,8 @@ return); no marker API change; no public run-types type changes (`FnTypeEntry`, 
 
 1. **The factory says its types once.** No result type on `g_<key>`; no `as unknown as <fn type>` on a loose
    factory's return or on the override redirect's arrow; no `: RTUtils` on `utl` (the `_` rule for an unread `utl`
-   stays). The `RTUtils` import goes from a module whose factories no longer name it. The factory's closure types
-   lose their result and return cast fields; what stays is what the inner function and lookups print. A form scriptc
-   needs stays for the scriptc profile only, behind its capability.
+   stays). The `RTUtils` import goes from a module whose factories no longer name it. The factory
+   holds no types. A `W_x` or `C_x` that only a header named is named nowhere, so its file is not written.
 2. **A cast on a value is one node.** The cast accessor carries its type and form itself (one allocation, as a typed
    construct already is), and prints TypeScript-only parentheses when a step is read off it. A caller still asks for
    them where it glues text around the value (`typeof `, `.length`), which the cast cannot see.
@@ -204,7 +202,7 @@ return); no marker API change; no public run-types type changes (`FnTypeEntry`, 
 3. **One shape per cast.** Branded values, the transform, the batch `null` helper and the order, the literal with its
    cast, the pair spelling, the `!` on quoted members.
 4. **The factory says its types once.** Header, loose and redirect casts, `utl`, the `RTUtils` import, the tree
-   check's one exemption, with the stage 1 answers.
+   check's one exemption.
 5. **Restored objects.** The returned literal.
 6. **Formats and the mutate lookup.** The format helpers' word types; `AnyType` gone from the format context; the lookup's rest.
 7. **Proof.** Go and JS suites; scriptc suites full and `--fixed-tuples` with no pin raised; the comparison tool's
@@ -225,11 +223,11 @@ return); no marker API change; no public run-types type changes (`FnTypeEntry`, 
     copy and the restored object with an inherited optional name print the cast alone.
   - Restore: an object with only required members returns its literal (`return {…}`, no `r0`) in every restore
     family that built then returned it; one with an optional member or an index signature, one nested in a parent and one whose
-    unknown keys are checked after the build keep their local.
+    unknown keys or `propertyNames` are checked after the build keep their local.
   - Factories: a typed factory prints no result type and an untyped `utl`; a loose factory and the redirect return
-    their function with no cast, or keep it under a scriptc capability if stage 1 adds one, with a row per profile.
-  - The tree check over every typed print: the factory's `utl` is the one parameter with no type; every format
-    helper's parameters and locals have a non-`any` type.
+    their function with no cast.
+  - The tree check over every typed print: the factory's `utl` is the one parameter with no type. The typed body rows
+    pin the word types of every format helper's parameters and locals.
 - JS: the full suites on a bootstrapped host; the typed-output typecheck catches a cast that needs parentheses.
 - scriptc: `pnpm miondevx core scriptc-suites` full and with `--fixed-tuples`, no pinned count raised.
 - The comparison tool: full run, every diff explained; its parameter `_` check stays clean.
@@ -256,7 +254,7 @@ this part changes types, parentheses and where a restored object is named.
 
 ## Dropped umbrella entries
 
-Measured on the router corpus (2,083 typed factories over the two runs, see Context); each leaves the list with
+Counted on the router corpus before parts 1 to 5 landed (2,083 typed factories over the two runs); each leaves the list with
 this reason.
 
 - A pure fn's signature written in its alias and again in its body: deriving the alias (`ReturnType<typeof f>`) saves
@@ -290,13 +288,12 @@ this reason.
   `const r0={…};v=r0;return v` (252 times in the `ts` run, 34 in the `scriptc` run). Left out on purpose; a possible
   later item.
 - A cast of glued text still takes its form from its caller; only value casts decide their own parentheses.
-- If scriptc refuses a removal, its typed output keeps that form; the `ts` target loses it anyway.
 
 ## Done when
 
 - Every entry this part took is done or deleted from the list with its reason in the PR.
-- The factory header, `utl` annotation and loose casts are gone from the `ts` run (and from the `scriptc` run unless a
-  capability keeps one), with the bytes before and after.
+- The factory header, `utl` annotation and loose casts are gone from both runs, with the bytes before and
+  after.
 - A value cast is one allocation; no restored object is built only to be returned, but the cases listed above; no
   `any` in a format helper.
 - Go and JS suites pass; the scriptc suites pass with no pinned count raised; the heavy end-to-end lane passes.

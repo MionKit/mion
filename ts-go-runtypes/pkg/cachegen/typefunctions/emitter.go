@@ -494,7 +494,7 @@ func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 }
 
 func (ctx *EmitContext) declared(local *codenode.Accessor, body *codenode.Node) *codenode.Node {
-	return codenode.Declared(local, body, bool(ctx.walker.ts()))
+	return codenode.Declared(local, body, ctx.EmitsTypes())
 }
 
 // AnyType is `any` in typed output, nil in untyped.
@@ -515,7 +515,7 @@ func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) *codenode.Accessor
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
 		return ctx.Accessor().As(ctx.walker.ts().only(typeString), codenode.InParens)
 	}
-	return ctx.Accessor()
+	return ctx.depValExpr(ctx.Accessor())
 }
 
 // MaxUnknownKeys is the per-object cap on unknown-key errors, the default when no knob reached this walker.

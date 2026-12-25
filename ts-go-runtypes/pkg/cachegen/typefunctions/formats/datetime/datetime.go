@@ -123,7 +123,7 @@ func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation
 	}
 	// A function, so the split position is computed once for both substring validators.
 	value := codenode.Argument("s")
-	structural := formats.HoistCall(ctx, "okDateTime", strconv.Quote(splitChar)+dateFn+","+timeFn, formats.Param(ctx, value, formats.TypeString), v, func() *codenode.Node {
+	structural := formats.HoistCall(ctx, "okDateTime", strconv.Quote(splitChar)+dateFn+","+timeFn, formats.Param(ctx, value, "string"), v, func() *codenode.Node {
 		return codenode.Code("const dtp=", splitSearch(ctx, value, splitChar), ";return dtp!==-1&&", pureFnAlias(ctx, dateFn), "(", value,
 			".substring(0,dtp))&&", pureFnAlias(ctx, timeFn), "(", value, ".substring(dtp+1))")
 	})

@@ -173,24 +173,13 @@ func (accessor *Accessor) Unasserted() *Accessor {
 	return accessor
 }
 
+// spelled is the print where a read may follow it.
 func (accessor *Accessor) spelled(mode Mode) string {
 	if mode == JS || !accessor.typed {
 		return accessor.node.text
 	}
-	return accessor.print(mode, false)
-}
-
-// spelledToRead is spelled where a read follows it.
-func (accessor *Accessor) spelledToRead(mode Mode) string {
-	if mode == JS || !accessor.typed {
-		return accessor.node.text
-	}
-	return accessor.print(mode, true)
-}
-
-func (accessor *Accessor) print(mode Mode, readFrom bool) string {
 	out := printer{mode: mode}
-	out.stepVisitor(accessor, readFrom)
+	out.stepVisitor(accessor, true)
 	return out.text.String()
 }
 
@@ -225,7 +214,7 @@ func (out *printer) stepVisitor(at *Accessor, readFrom bool) {
 	case StepFromEnd:
 		out.stepVisitor(at.base, true)
 		out.write("[")
-		out.write(fromEnd(at.base.spelledToRead(out.mode), int(at.position)))
+		out.write(fromEnd(at.base.spelled(out.mode), int(at.position)))
 		out.write("]")
 		return
 	case StepUnwrap, StepReplaced:

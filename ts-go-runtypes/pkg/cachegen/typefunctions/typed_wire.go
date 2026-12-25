@@ -504,16 +504,11 @@ func nameFormatted(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accesso
 	return codenode.Code("const ", named, "=", v, ";"), named
 }
 
-// hasParsePostChecks: rt's format and JSON Schema checks read the parsed value.
-func hasParsePostChecks(rt *reflection.RunType) bool {
-	return rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0
-}
-
 func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, read wireRead) (wireRead, bool) {
-	if !hasParsePostChecks(rt) {
+	reportInvalidParams(rt, ctx)
+	if !hasParsePostConstraints(rt, ctx) {
 		return read, true
 	}
-	reportInvalidParams(rt, ctx)
 	var post codeBuilder
 	post.node(read.prologue)
 	target := read.value.Node.Accessor()
@@ -998,7 +993,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 	}
 
 	writes, checksKeys := optWrites.done(CodeS).Node, emitsUnknownKeyCheck(rt, ctx, nil)
-	declared, value := readRestored(result, reqEntries, rt, ctx, len(signatures) == 0 && writes == nil && !checksKeys && !hasParsePostChecks(rt))
+	declared, value := readRestored(result, reqEntries, rt, ctx, len(signatures) == 0 && writes == nil && !checksKeys)
 	body.node(declared)
 	if len(signatures) > 0 {
 		key := ctx.key("k", v)

@@ -150,10 +150,11 @@ func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
 }
 
 // TestRestoredObject_ReturnedWhereNothingFollows: a root typed wire body returns the object it builds, unless a write,
-// a check or a parent's literal still needs it by name. The JS and the TS decide alike.
+// a check, a class handler or a parent's literal still needs it by name. Typed or not, the JS is the same.
 func TestRestoredObject_ReturnedWhereNothingFollows(t *testing.T) {
-	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
-	refs := map[string]*reflection.RunType{"str": str}
+	str, num := &reflection.RunType{ID: "str", Kind: reflection.KindString}, &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	symbol, none := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}, &reflection.RunType{ID: "none", Kind: reflection.KindUndefined}
+	refs := map[string]*reflection.RunType{"str": str, "num": num, "sym": symbol, "none": none}
 	add := func(id string, members ...*reflection.RunType) *reflection.RunType {
 		refs[id] = objectOf(id, members...)
 		return refs[id]
@@ -166,7 +167,10 @@ func TestRestoredObject_ReturnedWhereNothingFollows(t *testing.T) {
 	names.PropNames = []*reflection.RunType{str}
 	add("withOptional", required, optional)
 	add("withIndex", required, index)
-	add("withInherited", required, lifetimeProperty("pT", "toString", "str", true))
+	add("withSymbolIndex", required, &reflection.RunType{ID: "sIdx", Kind: reflection.KindIndexSignature, Index: symbol, Child: num})
+	add("withInherited", required, lifetimeProperty("pU", "toString", "none", true))
+	registered := add("registered", required)
+	registered.Kind, registered.TypeName = reflection.KindClass, "Ptrg"
 	const local, literal = "return r0", "return {a:"
 	compact := ParseEmitter{strategy: parseStrategyCompact}
 	for _, row := range []struct {
@@ -182,17 +186,34 @@ func TestRestoredObject_ReturnedWhereNothingFollows(t *testing.T) {
 		{"names", "prs", ParseEmitter{}, local},
 		{"names", "prc", compact, local},
 		{"inner", "prst", ParseEmitter{keyCheck: keyCheckAll}, local},
+		{"inner", "pruk", ParseEmitter{keyCheck: keyCheckUnionMembers}, literal},
+		{"inner", "prck", ParseEmitter{strategy: parseStrategyCompact, keyCheck: keyCheckUnionMembers}, literal},
 		{"withOptional", "rjs", RestoreFromJsonCloneEmitter{}, local},
 		{"withOptional", "cjr", CompactFromJsonEmitter{}, local},
 		{"withOptional", "prs", ParseEmitter{}, local},
 		{"withOptional", "prc", compact, local},
 		{"withIndex", "rjs", RestoreFromJsonCloneEmitter{}, local},
 		{"withIndex", "prs", ParseEmitter{}, local},
-		{"withInherited", "prs", ParseEmitter{}, local},
+		{"withSymbolIndex", "rjs", RestoreFromJsonCloneEmitter{}, local},
+		{"withSymbolIndex", "prs", ParseEmitter{}, local},
+		{"withInherited", "prs", ParseEmitter{}, literal},
+		{"registered", "rjs", RestoreFromJsonCloneEmitter{}, ".des(r0)}"},
+		{"registered", "prs", ParseEmitter{}, ".des(r0)}"},
 	} {
-		inner := compileText(newTypedWireTestWalker(refs[row.id], row.tag, row.emitter, refs)).inner
+		compile := func(typed bool) printedText {
+			walker := newTypedWireTestWalker(refs[row.id], row.tag, row.emitter, refs)
+			walker.Typed = typed
+			if row.id == registered.ID {
+				walker.Profile, walker.ClassRegistrations = scriptcProfile(), map[string]ClassRegistration{registered.ID: {}}
+			}
+			return compileText(walker).inner
+		}
+		inner := compile(true)
 		if !strings.Contains(inner.js, row.want) || !strings.Contains(inner.ts, row.want) {
 			t.Errorf("%s of %s: no %q in:\n%s\n%s", row.tag, row.id, row.want, inner.js, inner.ts)
+		}
+		if untyped := compile(false).js; untyped != inner.js {
+			t.Errorf("%s of %s: untyped JS\n%s\ntyped JS\n%s", row.tag, row.id, untyped, inner.js)
 		}
 		if row.want == literal && strings.Contains(inner.js, "r0") {
 			t.Errorf("%s of %s names the object it returns:\n%s", row.tag, row.id, inner.js)

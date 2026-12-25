@@ -55,7 +55,7 @@ func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v
 		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, read.value, ctx)))
 	}
 	writes := optWrites.done(CodeS).Node
-	declared, value := readRestored(result, reqEntries, rt, ctx, writes == nil && !hasParsePostChecks(rt))
+	declared, value := readRestored(result, reqEntries, rt, ctx, writes == nil)
 	body.add(declared, writes)
 	return checkedRead(body.nodes.Done(), value)
 }
