@@ -225,7 +225,8 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
 	}
-	item := ctx.element("el", nil)
+	index := ctx.counter("i")
+	item := ctx.element("el", v.Index(index))
 	ctx.SetChildAccessor(item)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor(nil)
@@ -236,8 +237,6 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		return RTCode{Type: CodeS}
 	}
 	result := ctx.element("a", v)
-	index := ctx.counter("i")
-	item.Bind(v.Index(index))
 	var body codeBuilder
 	body.letChild(item, v.Index(index), childRT)
 	body.add(result.Index(index), " = ", item, ";")
@@ -298,10 +297,12 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	reshaped := tuple.Reshaped()
 	type slotPlan struct {
-		pos       *codenode.Node
-		accessor  *codenode.Accessor
-		optional  bool
-		rest      bool
+		pos      *codenode.Node
+		accessor *codenode.Accessor
+		optional bool
+		// index is the rest loop's counter, nil for any other slot.
+		index     *codenode.Accessor
+		restEnd   *codenode.Node
 		marker    string
 		childCode RTCode
 		restores  bool
@@ -315,11 +316,17 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			continue
 		}
 		accessor := tuple.Read(member, v)
-		holds := accessor
+		var index *codenode.Accessor
+		var restEnd *codenode.Node
 		if slot.Role == slotRest {
-			holds = nil // one item, bound once its loop is named
+			src, start, end := v, tuple.RestIndex, tuple.RestEnd(v)
+			if tuple.Fixed {
+				src, start, end = accessor, 0, lengthOf(accessor)
+			}
+			index, restEnd = ctx.counterFrom("i", start), end
+			accessor = src.Index(index)
 		}
-		local := ctx.element("el", holds)
+		local := ctx.element("el", accessor)
 		ctx.SetChildAccessor(local)
 		childRT := ctx.CompileChild(member.Child, CodeS)
 		ctx.SetChildAccessor(nil)
@@ -334,7 +341,8 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			pos:       tuple.Index(member, v),
 			accessor:  accessor,
 			optional:  slot.Role == slotOptional,
-			rest:      slot.Role == slotRest,
+			index:     index,
+			restEnd:   restEnd,
 			marker:    slot.Absent,
 			childCode: childRT,
 			restores:  restores,
@@ -352,24 +360,18 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), " = [];")
 	for _, plan := range plans {
-		if plan.rest {
-			src, start, end := v, tuple.RestIndex, tuple.RestEnd(v)
-			if tuple.Fixed {
-				src, start, end = plan.accessor, 0, lengthOf(plan.accessor)
-			}
-			index := ctx.counterFrom("i", start)
-			plan.local.Bind(src.Index(index))
+		accessor := plan.accessor
+		if plan.index != nil {
 			var push codeBuilder
 			if !plan.restores {
-				push.add(result, ".push(", src.Index(index), ");")
+				push.add(result, ".push(", accessor, ");")
 			} else {
-				push.letChild(plan.local, src.Index(index), plan.childCode)
+				push.letChild(plan.local, accessor, plan.childCode)
 				push.add(result, ".push(", plan.local, ");")
 			}
-			body.code(countLoop(index, end, push.done(CodeS)))
+			body.code(countLoop(plan.index, plan.restEnd, push.done(CodeS)))
 			continue
 		}
-		accessor := plan.accessor
 		if plan.optional {
 			if !tuple.Fixed {
 				body.add("if (", v, ".length > ", plan.pos, ") {")

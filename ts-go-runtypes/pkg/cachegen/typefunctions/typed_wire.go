@@ -351,7 +351,8 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
 	}
-	item := ctx.element("el", nil)
+	index := ctx.counter("i")
+	item := ctx.element("el", v.Index(index))
 	itemType := bindWireLocal(rt.Child, item, ctx)
 	value, ok := safeChildCode(rt.Child, item, ctx)
 	if !ok {
@@ -361,8 +362,6 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 		return RTCode{Type: CodeS}
 	}
 	result := ctx.element("a", v)
-	index := ctx.counter("i")
-	item.Bind(v.Index(index))
 	read := wireRead{value: value}
 	var fill codeBuilder
 	if read.spellsLocal(item) {
