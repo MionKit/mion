@@ -63,7 +63,7 @@ logs each hoisted line `Compile` leaves out, with the stack that registered it.
 
 - **Go suite of the type functions package**, every family checked: 247 lost frames, from two sites only: the scriptc
   class with its own serializer (99) and the parse index loop, plain and typed (148). 112 of 47,279 hoisted lines are
-  left out: 100 index key regexes (`reIdx`, parse index loops), 5 bigint wire regexes, 3 class key lists (`k_<id>`)
+  left out: 100 index key regexes (parse index loops), 5 bigint wire regexes, 3 class key lists (`k_<id>`)
   and 1 unknown-keys pure fn (all under the scriptc class), 1 email pure fn (grouped union predicate), 2 made by hand
   in tests.
 - **Real types**, the output-compare corpus rendered with a probe resolver: `run-types` in emit modes `code`, `ts`,
@@ -83,7 +83,7 @@ logs each hoisted line `Compile` leaves out, with the stack that registered it.
    discriminant picks the arm) beside its code, then returns the plain read when no candidate transforms. Not on the
    umbrella's list; found by the census.
 3. **The parse index loop**, plain and typed-wire (the typed one also serves typed encode and restore). Every index
-   signature is compiled and its key guard built (hoisting `reIdx`), then the loop writes only: every guarded arm, the
+   signature is compiled and its key guard built (hoisting its regex), then the loop writes only: every guarded arm, the
    first catch-all, and the synthetic pattern arms only when there is no catch-all or the first one needs no work.
    Umbrella 5c1 ("an index arm behind a catch-all").
 4. **A scriptc class with its own serializer** (registered with `serialize` under static class handlers): the class
@@ -207,7 +207,7 @@ dependency rule does not cover them (Limits).
     validationErrors; with a bound, both present.
   - a merged union property with no transforming candidate: no validate lookup and no cross-family dependency, in
     prepare clone, compact and mutate prepare.
-  - a record with pattern properties behind a transforming catch-all, and one with two catch-alls: no `reIdx` line,
+  - a record with pattern properties behind a transforming catch-all, and one with two catch-alls: no index key regex line (`new RegExp(`),
     no lost frame, the output loop unchanged in what it writes; plain and typed parse, typed encode.
   - a scriptc class with `serialize` whose members include a named object type and a bigint, in the 7 families,
     plain and typed: the body is the handler call alone, no hoisted line but the handler's, empty dependency lists.
