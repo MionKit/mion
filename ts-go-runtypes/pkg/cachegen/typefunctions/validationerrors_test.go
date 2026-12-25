@@ -15,6 +15,7 @@ func TestBaseKindGuard_ClassSubKinds(t *testing.T) {
 		subKind reflection.ReflectionSubKind
 		want    string
 	}{
+		{"user class", reflection.SubKindNone, "(typeof v === 'object' && v !== null)"},
 		{"map", reflection.SubKindMap, "v instanceof Map"},
 		{"set", reflection.SubKindSet, "v instanceof Set"},
 		{"date", reflection.SubKindDate, "v instanceof Date && !isNaN(v.getTime())"},

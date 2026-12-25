@@ -31,6 +31,10 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 // EmitVisitor has no kind switch: it renders the whole document at the root and never enters a child frame.
 // Union layouts come from the encoders' REAL buildFlatLayout, so the document and the `[index, value]` wire cannot disagree.
 func (JsonSchemaDocEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
+	reflection.WalkGraphResolved(rt, ctx.ResolveRef, func(node *reflection.RunType) reflection.WalkAction {
+		reportInvalidParams(node, ctx)
+		return reflection.WalkContinue
+	})
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
 	return RTCode{Node: textNode("return (" + doc.Source + ");"), Type: CodeRB}
 }

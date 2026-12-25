@@ -8,7 +8,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -141,17 +140,11 @@ func (ValidateEmitter) ReturnName() string {
 
 // EmitConstraints chains the node's format, contains, patternProperties and propertyNames checks onto base.
 func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
+	reportInvalidParams(rt, ctx)
 	// A format predicate AND-chains AFTER the kind check, so `typeof v === 'string'` runs before the format regex / call.
 	// Structural formats ride statement-shaped bases: they must hoist through the tier-3 ctxFn wrap or the constraint is silently dropped.
 	if !base.IsEmpty() && rt != nil && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
-			// Build-time param validation, run from the validate walk because validate is rendered for every format-bearing string.
-			// The walker dedupes it per code per walk.
-			if validator, ok := emitter.(formats.ParamValidator); ok {
-				for _, msg := range validator.ValidateParams(rt.FormatAnnotation) {
-					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-				}
-			}
 			check := ctx.formatValidateCheck(rt, emitter, ctx.formatValExpr(rt))
 			if check != nil {
 				if base.Type != CodeE {
@@ -169,11 +162,6 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 	// A statement-shaped base (array / tuple / object body) hoists into a context fn first, exactly like the format splice above.
 	// The child compiles against a fresh element accessor; an empty child (any/unknown) counts every item, so the length is the count.
 	if rt != nil && len(rt.Contains) > 0 {
-		// Build-time contradiction check, here rather than in a format emitter's ValidateParams: the bounds ride the `__rtContains`
-		// sentinel, not the brand params, and a contains-ONLY node carries no FormatAnnotation at all.
-		for _, msg := range containsContradictions(rt) {
-			ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-		}
 		// An unvalidatable base (CodeNS bubbled up from an unsupported member) PROPAGATES: the walker escalates it to the alwaysThrow
 		// lane, so the splice must not turn that graceful degrade into a hard resolver error.
 		if base.Type == CodeNS {
@@ -263,7 +251,7 @@ func noneFits(check *reflection.ContainsCheck) bool {
 }
 
 // containsContradictions reports the `contains` param combinations that are PROVABLY EMPTY, under the same format-invalid-params code the
-// scalar families use for `gt >= lt`. Deliberately only provable emptiness, never suspicion: `minContains: 0` is legal 2020-12,
+// scalar families use for `gt >= lt`: the bounds ride the `__rtContains` sentinel, so no format emitter sees them. Deliberately only provable emptiness, never suspicion: `minContains: 0` is legal 2020-12,
 // and a child the entry type happens to reject is a satisfiability question this layer cannot answer.
 func containsContradictions(rt *reflection.RunType) []string {
 	label := structuralWrapperName(rt)

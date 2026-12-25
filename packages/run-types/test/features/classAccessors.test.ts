@@ -996,17 +996,21 @@ class Numbered {
 
 describe('class accessors — key formats read own keys', () => {
   type Sized = TF.FormattedObject<Pick<User, 'id' | 'name'>, {minProperties: 2}>;
+  type SizedClass = TF.FormattedObject<User, {minProperties: 2}>;
   type Unique = TF.FormattedArray<Numbered[], {uniqueItems: true}>;
 
   it('minProperties and uniqueItems miss a getter (static shape)', () => {
     expect(createValidateFn<Sized>()(new User())).toBe(false);
+    expect(createValidateFn<SizedClass>()(new User())).toBe(false);
     expect(createValidateFn<Unique>()([new Numbered(1), new Numbered(2)])).toBe(false);
   });
 
   it('minProperties and uniqueItems miss a getter (value shape)', () => {
     const sized: Sized = {id: 1, name: 'a'};
     const unique: Unique = [new Numbered(1)];
+    const sizedClass = new User() as SizedClass;
     expect(createValidateFn(sized)(new User())).toBe(false);
+    expect(createValidateFn(sizedClass)(new User())).toBe(false);
     expect(createValidateFn(unique)([new Numbered(1), new Numbered(2)])).toBe(false);
   });
 });

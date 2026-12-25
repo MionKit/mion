@@ -350,13 +350,11 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 		}
 	}
 
+	reportInvalidParams(rt, ctx)
 	var checks predicates
 	checks.add("(", parseFormatCheck(rt, ctx, target), ")")
-	if len(rt.Contains) > 0 {
-		emitContainsContradictions(rt, ctx)
-		for _, containsCheck := range rt.Contains {
-			checks.add("(", emitParseContainsPredicate(ctx, rt, containsCheck, target), ")")
-		}
+	for _, containsCheck := range rt.Contains {
+		checks.add("(", emitParseContainsPredicate(ctx, rt, containsCheck, target), ")")
 	}
 	for _, propNames := range rt.PropNames {
 		checks.add("(", emitParsePropNamesPredicate(ctx, propNames, target), ")")

@@ -54,6 +54,7 @@ func (ValidationErrorsEmitter) ReturnName() string {
 
 // EmitConstraints appends the node's format, contains, patternProperties and propertyNames checks to base.
 func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
+	reportInvalidParams(rt, ctx)
 	// Guarded so a splice reports errors only for values of the right kind.
 	appendCheck := func(check RTCode) {
 		check = wrapFormatCheckPath(ctx, check)
@@ -207,6 +208,9 @@ func baseKindGuard(rt *reflection.RunType, v *codenode.Accessor, numberMode stri
 		}
 		if rt.SubKind == reflection.SubKindUrl {
 			return instanceOf(v, "URL")
+		}
+		if rt.SubKind == reflection.SubKindNone {
+			return objectGuard(v, nil)
 		}
 		// `.getTime()` on a non-Date would throw.
 		return codenode.Code(v, " instanceof Date && !isNaN(", v, ".getTime())")
