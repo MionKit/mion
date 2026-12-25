@@ -34,6 +34,35 @@ declare class C {a: C; b: C}
 	{"union member", chainedInterfaces("L", 24, "v: number; w: string"), "L24 | {x: string}"},
 	{"union members that differ in a format", "import type {String} from '@mionjs/run-types/formats';\n" +
 		chainedInterfaces("A", 24, "v: number; w: String<{minLength: 3}>") + chainedInterfaces("B", 24, "v: number; w: String<{maxLength: 9}>"), "A24 | B24"},
+	{"models linked by null", linkedModels(12, "r%[1]d: M%[1]d | null"), "M1"},
+	{"models linked by optional and null", linkedModels(12, "r%[1]d?: M%[1]d | null"), "M1"},
+	{"models linked by a union of several objects", linkedModels(8, "r%[1]d?: M%[1]d | {v: number} | {v: string} | null"), "M1"},
+	{"chain of null links", chainedModels(16, "interface L%d {a: L%[2]d | null; b?: L%[2]d | null}"), "L16"},
+	{"chain of unions of objects", chainedModels(16, "type L%d = {a: L%[2]d; k: 1} | {a: string; b: L%[2]d}"), "L16"},
+}
+
+// linkedModels declares M1 to M<count>, each linked to all the others.
+func linkedModels(count int, link string) string {
+	var out strings.Builder
+	for self := 1; self <= count; self++ {
+		fmt.Fprintf(&out, "interface M%d {id: string", self)
+		for other := 1; other <= count; other++ {
+			if other != self {
+				fmt.Fprintf(&out, "; "+link, other)
+			}
+		}
+		out.WriteString("}\n")
+	}
+	return out.String()
+}
+
+// chainedModels declares L1 to L<count>, each one step above the last.
+func chainedModels(count int, step string) string {
+	out := "interface L0 {at: Date}\n"
+	for level := 1; level <= count; level++ {
+		out += fmt.Sprintf(step+"\n", level, level-1)
+	}
+	return out
 }
 
 // repeatedTypeCalls is one call of every generated family and of each option that selects another function.
