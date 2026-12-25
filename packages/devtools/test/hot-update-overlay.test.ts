@@ -1,19 +1,6 @@
-// Guards the whole-program invariant of the shared incremental-update leaf
-// (`rtHotUpdate` in src/unplugin.ts), which Vite's handleHotUpdate and the Next
-// broker's watcher both drive.
-//
-// The bug this pins: without keepProject, OpSetSources rebuilds the Program
-// against exactly what it is handed. Pushing only the
-// EDITED files therefore collapses the Program to those files — the following
-// generate() emits only their demand and DELETES every other entry's module
-// from disk, and any other marker file then fails to transform with "source
-// file not in program".
-//
-// Measured on a real project before the fix: a 62-module program dropped to 2
-// after a single two-file edit, and the bundler reported ~180 unresolvable
-// module imports for files that had existed moments earlier. A host that
-// resolves lazily can re-transform its way out of that; one that resolves the
-// whole graph eagerly (Turbopack) just fails the build.
+// Guards that a hot update keeps the whole program. Without keepProject, setSources rebuilds it from the
+// uploaded files alone: generate() then deletes every other entry's module, and a host that resolves the
+// whole graph eagerly (Turbopack) fails the build.
 import {describe, expect, it, vi} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -975,9 +975,8 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 	return response
 }
 
-// dispatchSetSources builds an inferred Program from the supplied overlay and swaps it into the resolver.
-// Relative file names resolve against Options.Cwd (main passes an absolute one for server mode), falling back to
-// the previous Program's own working directory.
+// dispatchSetSources swaps in a Program built over sources.
+// Relative names resolve against Options.Cwd (main passes it absolute), else the previous Program's own cwd.
 func (sess *Session) dispatchSetSources(sources map[string]string, keepProject bool) error {
 	if sources == nil {
 		sources = map[string]string{}
@@ -991,10 +990,8 @@ func (sess *Session) dispatchSetSources(sources map[string]string, keepProject b
 	}
 	cwd = tspath.NormalizePath(cwd)
 
-	// Parsed ONCE per session and adopted wholesale in every inferred Program, so daemon rebuilds type-check
-	// exactly like the build. Strict like tsc: a named config that is missing or broken fails the op, with
-	// config-tsconfig-not-loaded tagging the message so lint hosts can synthesize the catalog diagnostic, and the next setSources
-	// re-parses, so a fixed config heals without a respawn. (nil, nil) means no config was named.
+	// Options are parsed once per session, so rebuilds type-check like the build; a failed parse is retried next time.
+	// The config-tsconfig-not-loaded tag lets lint hosts synthesize the catalog diagnostic.
 	if _, err := sess.ensureInferredConfig(cwd); err != nil {
 		return fmt.Errorf("setSources: %s %v", diagnostics.CodeTsconfigLoadFailed, err)
 	}
@@ -1004,16 +1001,12 @@ func (sess *Session) dispatchSetSources(sources map[string]string, keepProject b
 	for relativePath, content := range sources {
 		absolutePath := tspath.ResolvePath(cwd, relativePath)
 		overlay[absolutePath] = content
-		// A source under node_modules/ is a virtual PACKAGE file the overlay serves to module resolution,
-		// never a program root, as in tsc. Rooting a package's whole declaration tree changes the checker's
-		// instantiation order against the build lane: the DataOnly<T> alias-recovery path stops matching
-		// when the marker package's dist rides the roots.
+		// A node_modules source only feeds module resolution, never a program root, as in tsc.
+		// Rooting the marker package's dist changes checker instantiation order and breaks DataOnly<T> alias recovery.
 		if !strings.Contains(relativePath, "node_modules/") {
 			fileNames = append(fileNames, absolutePath)
 		}
 	}
-	// Include-set `.d.ts` files hold globals a source-rooted program would silently check as `any`. Only those:
-	// rooting every project file would widen OpDump / OpGenerate and parse the whole project per lint request.
 	// Map order is random, and override-duplicate's "first wins" follows program order.
 	slices.Sort(fileNames)
 	if keepProject {
@@ -1025,6 +1018,8 @@ func (sess *Session) dispatchSetSources(sources map[string]string, keepProject b
 		// The config's files first, as the build lane roots them, so an upload never reorders the program.
 		fileNames = program.UnionRoots(slices.Clone(currentConfig.FileNames()), fileNames)
 	} else {
+		// Without the config's `.d.ts` files, their globals would silently check as `any`.
+		// Only those: rooting every file would widen OpDump / OpGenerate and parse the whole project per lint request.
 		fileNames = program.UnionRoots(fileNames, sess.configDeclarationRoots)
 	}
 	prog, err := program.NewInferred(program.Options{

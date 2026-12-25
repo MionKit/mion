@@ -346,8 +346,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
   const devRegenerateFailed = (error: unknown): void =>
     devPrint(`@mionjs/devtools: regenerating after an edit failed: ${error instanceof Error ? error.message : String(error)}`);
 
-  // Idempotent, and called from two places: under Vite configResolved calls it early (to capture Vite's
-  // resolved root), under every other bundler buildStart does.
+  // Vite's configResolved calls it early to capture the resolved root; every other bundler starts at buildStart.
   function ensureResolver() {
     if (resolver) return;
     cwdAbs = path.resolve(options.cwd ?? (viteRoot || process.cwd()));
@@ -501,9 +500,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     return {code: fileResult.code, map: (fileResult.map ?? undefined) as any};
   }
 
-  // The 'edits'-mode path. Its source-consistency guard protects against an upstream pre-plugin that edited
-  // the source out from under the resolver's byte offsets: on a hash mismatch the source is re-uploaded and
-  // re-requested once, and if it still diverges, or the applier throws, it falls back to 'go' mode.
+  // The edits' byte offsets index the resolver's copy, so a source an earlier plugin changed is re-uploaded first.
   async function transformViaEdits(ctx: any, rel: string, code: string) {
     const incomingHash = sourceHash(code);
     let result = await resolver!.transform([rel], {emitEdits: true});
@@ -528,7 +525,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       } catch {
         return transformViaGo(ctx, rel);
       }
-      // Still divergent after a fresh upload — bail to 'go' mode for correctness.
+      // Still divergent, so the edits' offsets do not fit `code`.
       if (drifted()) return transformViaGo(ctx, rel);
     }
 
@@ -654,8 +651,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     });
   }
 
-  // Every text the resolver cannot read from disk (a drift, a Vue script, an edit), sent whole each time: a respawned
-  // child starts from disk, so an upload never relies on an earlier one.
+  // Texts laid over the disk (a drift, a Vue script, an edit), sent whole: a respawned child has no earlier upload.
   const uploadedSources = new Map<string, {content: string; onDisk: boolean}>();
 
   function uploadSource(rel: string, content: string): void {
@@ -672,12 +668,8 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     await resolver!.setSources(sources, {keepProject: true});
   }
 
-  // The SHARED incremental-update leaf: Vite's handleHotUpdate and the Next broker's watcher both call it,
-  // so the two hosts can never drift in how an edit is absorbed.
-  //
-  // Taking a BATCH is load-bearing, not a convenience: one file at a time means one setSources + generate
-  // PER FILE, and each rewrite is a window in which a module another file's rewrite already imports is
-  // briefly absent from disk, where a bundler fails with "can't resolve <hash>.js".
+  // Shared by Vite's handleHotUpdate and the Next broker's watcher, so both hosts absorb an edit the same way.
+  // Takes a batch: one generate per file would leave windows where a module another rewrite imports is off disk.
   async function applyHotUpdate(ctx: any, updates: {file: string; content?: string}[]): Promise<string[]> {
     if (!resolver) return [];
     const relevant = updates.filter((update) => /\.[mc]?[jt]sx?$/.test(update.file));
@@ -695,8 +687,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       await syncSources();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // config-tsconfig-not-loaded is the project tsconfig refusing to load, worth saying out loud rather than skipping
-      // updates silently; the daemon re-parses on the next edit, so a fix needs no dev-server restart.
+      // A broken project tsconfig is said out loud; the daemon re-parses it on the next edit, so no restart is needed.
       if (message.includes('config-tsconfig-not-loaded')) console.error(`[@mionjs/devtools] HMR update skipped — ${message}`);
       // Nothing was regenerated, so nothing went stale.
       return [];
@@ -708,10 +699,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     } catch {
       return [];
     }
-    // Keeps the transform gate current: an edit may add a file's first marker site (a file created after
-    // buildStart enters the set here) or remove its last. A file counts when it carries a runtype site, a
-    // pure-fn replacement OR a batch site, since a file whose only markers are `batch()` calls is
-    // rewritten too (its id splice).
+    // An edit may add a file's first marker or remove its last; a `batch()` call counts too, since its id is spliced in.
     const withSites = new Set([
       ...(result.sites ?? []).map((site) => siteKey(site.file)),
       ...(result.replacements ?? []).map((replacement) => siteKey(replacement.file)),
@@ -721,24 +709,20 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       if (withSites.has(siteKey(rel))) siteFiles.add(siteKey(rel));
       else siteFiles.delete(siteKey(rel));
     }
-    // Fired before regenerating, so an in-process consumer learns of a body edit as it happens; the JSON
-    // file is rewritten by the generate() below.
+    // Before regenerating, so an in-process consumer hears of a body edit at once; generate() rewrites the JSON file.
     if (reportEnabled && options.onPureFnReport && result.pureFnSites) options.onPureFnReport(result.pureFnSites, 'update');
-    // The batch lane fires on EVERY update, empty list included: the wire omits an empty list,
-    // and "this file defines no batch any more" is exactly what the consumer must hear.
+    // Fires even when empty: the wire omits an empty list, and the consumer must hear that a file has no batch any more.
     if (reportEnabled && options.onBatchReport)
       options.onBatchReport(
         result.batchSites ?? [],
         'update',
         relevant.map((update) => path.resolve(update.file))
       );
-    // Regenerate so any new/changed modules hit disk before anything resolves them.
+    // New and changed modules must be on disk before anything resolves them.
     try {
       const gen = await regenerate();
       if (editsProgram) cacheDigest = digestOf(gen);
-      // The whole-program echo keeps a file in the gate whose only rewrite the per-file scan cannot see:
-      // a router-init module gets the batch import appended at transform time, never a scan site, so the
-      // loop above would have just dropped it.
+      // A router-init module gets its batch import at transform time, so only the whole-program list keeps it gated.
       for (const file of gen.siteFiles) siteFiles.add(siteKey(file));
       reportGenerate(gen);
       // generate's list includes the edited file's scan, so it is the one the dev reporter reads.
@@ -770,7 +754,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       });
 
     const stale = staleSiteFiles(relevant.map((update) => update.file));
-    // Reported from the SHARED leaf, so the contract does not depend on which host drove the update.
+    // Reported here, so the contract does not depend on which host drove the update.
     if (stale.length > 0 && options.onSiteFilesChanged) {
       try {
         options.onSiteFilesChanged(stale);
