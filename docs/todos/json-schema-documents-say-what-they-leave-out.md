@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-size: small
+size: complex
 status: ready
 created: 2026-12-24
 ---
@@ -10,7 +10,8 @@ created: 2026-12-24
 
 ## Size
 
-small: one diagnostic from an existing list, plus the spots that add nothing to the list.
+complex: raised from small in planning. The document can say many of the lost rules in standard words, and a sweep of
+the type suites found documents that refuse good values, fixed here too.
 
 ## Intent
 
@@ -62,3 +63,29 @@ this change touched, review its report against the code, and commit it as its ow
 - Every rule a document leaves out gives a build warning, tests above passing.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: say it, else warn (approved 2026-12-25)
+
+A sweep compared each document (read by Ajv) with the validator over the validation and format suites. Three groups:
+
+1. **Say what can be said** (`pkg/schemadoc`), no warning needed after it:
+   - enum values print (an integer value made every enum `{}`);
+   - `object` count rules also print `minItems` / `maxItems`;
+   - number and template keys print as `patternProperties`, closed when no string key exists; the number pattern covers
+     every number a key can spell (`-1`, `1.5`, `1e+21`);
+   - `closedPatterns` that match the pattern keys print `additionalProperties: false`; stacked `contains` and
+     `propertyNames` print through `allOf`;
+   - union arms and properties the validator skips leave the document.
+2. **Warn for the rest**: one warning at the call site, `json-schema-rule-left-out`, naming where and which rule.
+   Cases: key rules on `object` (its arrays), object rules on an array or tuple, collection rules on Date, URL, Temporal,
+   Promise, function, Map and Set, merged object unions, padded or rest tuple slots, a closed key list that is not the
+   declared one, a format with no words.
+3. **Never refuse a good value**: own commits for date/time/url formats that claim a stricter standard format,
+   `v: string | undefined` listed as required, `prefixItems: []` and `enum: []` (both invalid schemas).
+
+Decisions:
+
+- Rules kept only in mion's own keywords (Date bounds, uuid version, integer) give no warning. The guide lists them.
+- The validator skips object rules on classes, arrays, Map, Set and the like. That is a validator bug with its own todo.
+  Here the document only warns.
+- Docs: a "What a Document Cannot Say" section in the JSON Schemas guide, and the dialect spec.
