@@ -94,8 +94,8 @@ Expected cost, same count: 159, 636, 1,781 and 4,047 lookups for 2 to 5 models, 
 - Step counts, never time: one layout and one kinds question for groups of 2 to 20 models, both wire forms, each under a
   fixed bound. Same for a group of 5 unions without a discriminant, the worst case of the new way.
 - Step counts for the two smaller walks: nested `[T, T]` and linked tuples.
-- Old way against new on random groups, every field of the layout compared, both forms. Fixed seed, short by default, a
-  longer run through the fuzz lane.
+- Old way against new on random groups, every field of the layout compared, both forms. Fixed seeds,
+  a few seconds at most.
 - End to end in the resolver: 8 linked models compile every encoder, decoder and parser, with both `getRunTypeId` call
   shapes, counted in steps.
 - JS: 6 linked models round trip through each JSON strategy.
