@@ -1,6 +1,6 @@
 {
   "frontEnd": {
-    "tests": 24114,
+    "tests": 24148,
     "files": 705,
     "projects": {
       "@mionjs/go-be-sidecar": 32,
@@ -27,7 +27,7 @@
       "playground": 77,
       "router": 651,
       "router-fixed-tuples": 231,
-      "runtypes": 9834,
+      "runtypes": 9868,
       "runtypes-fixed-tuples": 112,
       "runtypes-ts": 9224,
       "test-router-fuzz": 11,
@@ -36,7 +36,7 @@
     }
   },
   "go": {
-    "tests": 3338,
+    "tests": 3341,
     "packages": 54
   }
 }
