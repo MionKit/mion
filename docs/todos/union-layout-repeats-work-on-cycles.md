@@ -2,6 +2,7 @@
 type: fix
 spec: full-plan
 size: medium
+final-size: complex
 status: ready
 created: 2026-12-25
 ---
@@ -10,7 +11,8 @@ created: 2026-12-25
 
 ## Size
 
-`medium`: one algorithm in the shared union layout, two small walks of the same kind, and their tests. No output changes.
+`complex`: one algorithm in the shared union layout, four smaller fixes of the same kind, and their tests. The wire
+changes for one rare shape of union, where main wrote data it could not read back.
 
 ## Problem
 
@@ -57,78 +59,84 @@ None.
 
 ## Design
 
-**Ask only when it matters.** The kinds a union writes come from its own members: `Model | null` writes an object, or an
-array in compact, and null. The kinds of the unions held in its properties can change that in two cases only:
+**Unions that hold each other are settled as one group.** A union's kinds are asked once per build of one function. The
+first question collects the unions its merged props ask about, and the ones those ask about, and splits them into groups
+that lead back to each other. Each group starts from "no kinds" and goes in rounds: every union is laid out with the
+kinds of the round before, until a round changes nothing. A group that goes round in circles (8 rounds plus one per
+union) then only adds kinds, which always ends. Reading a kind that is never written is safe.
 
-1. Compact, an optional shared property has several candidate types, no discriminant names the member, and the types use
-   up every marker for "absent". Then whether the property is written as a pair decides if the object can travel as an
-   array.
-2. Every object member is written as is, so whether a shared property is a pair decides if the object is read back as is.
+- The answer no longer depends on which union is asked first, nor on the type ids. A server type with methods and its
+  `DataOnly` twin on the client have different ids and must still agree.
+- A merged prop with one candidate type, or with a discriminant that names the member, never needs a pair, so the unions
+  it holds are not asked. An ordinary `Model | null` group has no such question at all.
 
-So the layout is split in two steps:
+**The two smaller walks remember what they finished.** The undeclared-keys check stops at the first "no", so every type
+that finished stays "yes". The plain-data check reads each type once, and walks again only while a guess about a loop was
+wrong.
 
-- Settle the union's own kinds. First work out, from its members alone, what it could write in each way its object can
-  travel. All the same: done, no other union is looked at. Otherwise look at the shared properties, one at a time, and
-  stop at the first that decides.
-- A nested union is first asked what it surely writes and what it could write, both from its own members. Only if that
-  leaves the question open are its exact kinds worked out.
-- Then build the full layout once, with the own kinds known. No repeat of the whole layout.
+**The encoder-only check** is made once per build and shared by all its types, so its answers are kept.
 
-The rule for a union that comes back to itself stays: start from no kinds, repeat, give up at 8 and read as every kind.
+**The typed body probes** of the scriptc and TypeScript output share the memo of the walker that asks.
 
-The separate question "can this union reach itself" is no longer needed and goes, with its memo.
+**`rejectCircularRefs` finds every loop.** A union with no type of its own in the program (`b?: B | null`) was never
+flagged circular. When a loop went back to such a union and not to the root type, no type in it was flagged, so the check
+passed a cyclic value on and the validator or encoder ran out of stack. It is flagged now, by the same code for both
+places that make such a union.
 
-**The two smaller walks** remember what they finished. The undeclared-keys check stops at the first "no", so every type
-that finished as "yes" stays "yes" for that walk. For the plain-data check, an answer reached inside a loop is remembered
-only when it does not lean on the loop guess.
+## The wire
 
-**Why the wire stays the same.** The old way is kept as a frozen copy in the tests, and random groups of types are laid out
-both ways and compared field by field. Prototype: 220,000 layouts, no difference. A few contrived groups of
-several unions without a discriminant gave the old way a different answer depending on which union was asked first (5 in
-80,000 random ones). There the test asks both ways from a fresh start, where they agree.
+Same for every type of the behaviour corpus, the fixtures and the benchmark code. It changes for unions where all of this
+holds:
 
-Expected cost, same count: 159, 636, 1,781 and 4,047 lookups for 2 to 5 models, 56,447 for 10.
+- several object members share an optional prop, with different types, one of them a union that leads back
+- no discriminant names the member
+- number, boolean and null are members too, so no value is left to stand for "absent"
+
+There main laid out the same union in two ways, depending on which union was asked first, and could lose data:
+
+```ts
+type Tree = {a: Leaf} | {a?: Tree}
+type Leaf = {a?: Leaf} | number | {a?: Leaf; b?: Date[]} | null | boolean | {a?: Tree}
+// main, compact: the dates in `b` do not come back
+```
+
+Of 40,000 random groups of that kind, 136 are laid out another way. In 84 of them main's layouts contradicted each other,
+and 14 of those lost data; the new way loses none. In the other 52 main was sound and the new layout is another sound
+one. 40,000 ordinary random groups show no difference.
 
 ## Tests
 
-- Step counts, never time: one layout and one kinds question for groups of 2 to 20 models, both wire forms, each under a
-  fixed bound. Same for a group of 5 unions without a discriminant, the worst case of the new way.
-- Step counts for the two smaller walks: nested `[T, T]` and linked tuples.
-- Old way against new on random groups, every field of the layout compared, both forms. Fixed seeds,
-  a few seconds at most.
-- End to end in the resolver: 8 linked models compile every encoder, decoder and parser, with both `getRunTypeId` call
-  shapes, counted in steps.
-- JS: 6 linked models round trip through each JSON strategy.
-- `output-compare` and `behaviour-compare`: no difference.
+- Step counts, never time: every union of a group of 2 to 20 linked models, both wire forms, and the contrived worst case
+  where the kinds of each union decide all the others. Also shared tuples, linked tuples, and the typed body probes.
+- Random groups (the fuzz test): each is asked in every order in one shared build and gives the same layouts, and no prop
+  is written bare when two of its types share a JSON kind. A wrong guess in the plain-data check is walked again.
+- `circular_flag_test.go`: every loop has a flagged type, with both `getRunTypeId` call shapes.
+- `repeated_types_test.go`: linked models and chains through unions stay small in every function, both inline modes, js
+  and scriptc, both call shapes.
+- `linkedUnions.test.ts`: linked models round trip in the three JSON strategies, `Tree` keeps its dates, and
+  `rejectCircularRefs` finds the loop.
 
 ## Docs
 
-None, because no public behaviour, option or message changes.
-
-## Fuzzing
-
-The comparison test above is the fuzz test: random groups of objects, unions, arrays, tuples, classes and records, linked
-at random, laid out the old way and the new.
+None, because no public option or message changes.
 
 ## Out of scope
 
-- The generated code of some groups grows with the number of paths too: a union with several object members, or a chain of
-  `{a: T | null; b?: T | null}`, writes the nested body again on each path (14 levels: 10 MB). Same on main before this
-  fix. Fixing it changes the output.
-- `createJsonSchemaFn` writes a shared model again on each path, and `rejectCircularRefs` lists every path of a loop.
-  Same reason.
-- The type id computation, which has its own fix.
+- The size of generated code and JSON Schema for types that repeat, and the type id computation: built in the fix this
+  one sits on. Only the test rows for unions are added here.
 
 ## Limits
 
-- Groups of many unions without a discriminant, all optional and all sharing property names, still cost more than linear.
+- Groups of many unions without a discriminant, all optional and all sharing property names, still cost more than linear:
+  1 million lookups for 10.
+- A straight chain of more than about 30 linked models is refused with `marker-type-too-deep`, as before.
 
 ## Done when
 
-- [ ] The repro with 10 models builds, and its cost is held by step count tests.
-- [ ] The random comparison finds no difference with the old way.
-- [ ] Both compare tools report the same output and the same behaviour.
-- [ ] Every other walk that follows paths was looked at: fixed here, or written down.
+- [x] The repro with 10 models builds, and its cost is held by step count tests.
+- [x] The layout does not depend on the order of the questions.
+- [ ] behaviour-compare reports SAME, and every output-compare difference is explained in the PR.
+- [x] Every other walk that follows paths was looked at and fixed.
 - [ ] Every Go and JS suite passes, lint and format clean.
 - [ ] The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
       committed on its own.
