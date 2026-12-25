@@ -1229,6 +1229,50 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	}
 }
 
+// TS refuses a sibling's fields on a member's own type, so each arm encodes the key as its own member declares it.
+func TestTypedWire_UnionArmEncodesOnlyItsOwnMembersKey(t *testing.T) {
+	prop := func(name, ref string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"num":  {ID: "num", Kind: reflection.KindNumber},
+		"nul":  {ID: "nul", Kind: reflection.KindNull},
+		"void": {ID: "void", Kind: reflection.KindVoid},
+		"url":  {ID: "url", Kind: reflection.KindClass, SubKind: reflection.SubKindUrl, ClassRef: &reflection.ClassRef{Builtin: "URL"}},
+		"la":   {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":   {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+		"lc":   {ID: "lc", Kind: reflection.KindLiteral, Literal: "c"},
+		"ld":   {ID: "ld", Kind: reflection.KindLiteral, Literal: "d"},
+	}
+	object := func(id string, props ...*reflection.RunType) {
+		refs[id] = &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: props}
+	}
+	object("obj", prop("p1", "num"))
+	refs["cls"] = &reflection.RunType{ID: "cls", Kind: reflection.KindClass, TypeName: "Money", Children: []*reflection.RunType{prop("p2", "num")}}
+	object("ma", prop("kind", "la"), prop("f0", "url"), prop("f1", "cls"))
+	object("mb", prop("kind", "lb"), prop("f0", "obj"), prop("f1", "nul"))
+	object("mc", prop("kind", "lc"), prop("f0", "void"))
+	object("md", prop("kind", "ld"))
+	refs["un"] = &reflection.RunType{ID: "un", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("ma"), makeRef("mb"), makeRef("mc"), makeRef("md")}}
+	walker := newTypedWireTestWalker(refs["un"], "pjs", PrepareForJsonCloneEmitter{}, refs)
+	walker.Profile = scriptcProfile()
+	code := compileText(walker).all()
+	for _, want := range []string{"(v as T_ma).f0.href", "(v as T_mb).f0"} {
+		if !strings.Contains(code.ts, want) {
+			t.Errorf("expected %q:\n%s", want, code.ts)
+		}
+	}
+	for _, foreign := range []string{"(v as T_mb).f0.href", "(v as T_ma).f0.p1", "(v as T_mc).f0", "(v as T_md).f0"} {
+		if strings.Contains(code.ts, foreign) {
+			t.Errorf("an arm must not read %q:\n%s", foreign, code.ts)
+		}
+	}
+	// Another member's `null` still makes a class serializer's null throw.
+	if !strings.Contains(code.ts, "=== null) throw new Error('The serializer registered for class Money") {
+		t.Errorf("expected the null check of the class serializer:\n%s", code.ts)
+	}
+}
+
 // TS reads a spread `.map` with no expected type: only the item function's result keeps a tuple a tuple.
 func TestTypedWire_RestItemsKeepTheirTupleType(t *testing.T) {
 	member := func(ref string, position int) *reflection.RunType {
