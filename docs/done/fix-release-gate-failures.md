@@ -157,9 +157,9 @@ Decisions (coordinator):
 - **Typed functions**: main fixed the optional param meanwhile, a generated param is never optional now. The seed stays
   pinned.
 - **Typed key lists**: the list is written `const k: string[] = []` in typed output. The JavaScript is unchanged.
-- **Ids of types that refer to themselves**: each type is walked once. An id text over 4096 characters between a
-  type's brackets becomes a digest behind its first 60 bytes, so a parent holds a short id and an id clash error still
-  names a member. A union or tuple the walk builds by hand gets the same text as the written one. For a cycle, the digest is over a table that spells each type once. Which form an id
+- **Ids of types that refer to themselves**: main fixed the time and the length of these ids first, so its code stays (each
+  type is walked once, an id over 64 KB becomes a digest). Added on top: a union the walk builds itself inside a cycle is
+  shortened like a written one, or one type could get two ids near that length. Which form an id
   takes depends on the type alone, so two spellings of one type still share an id. Shorter ids do not
   change, except in a cycle holding an intersection: `{x: string} & {y: B}` now shares the id of `{x: string; y: B}`.
   A tuple merge asks if two slot types are one type. Inside a cycle that answer followed the walk, so `[A] & [B]` of two
@@ -198,7 +198,7 @@ Decisions (coordinator):
 - An empty key list has its type, both call shapes.
 - 14 models that all refer to each other, and a 24 level chain: twins written in another order share an id, a changed
   leaf changes it, both call shapes. An override on one model reaches the ids of the others.
-- Nineteen pairs of one type written two ways, with the length limit moved from 0 up: same id and same nodes, both call
+- Nineteen pairs of one type written two ways, with the length limit moved from 65 (a digest) up: same id and same nodes, both call
   shapes. A walk refused as too deep leaves nothing behind for the next type. An id clash names a member of a long type.
 - Random types that refer to each other, each spelled three ways and entered from several types at four length limits:
   one id per type, a new one after a change. 12 seeds in the suite, over 100 run once by hand.
