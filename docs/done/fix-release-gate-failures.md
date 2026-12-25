@@ -63,6 +63,17 @@ A fifth gate run, after a rebase, found one more:
 
 17. Generated code soak, gate seed `0xafa7a44`: `instanceof RangeError` is reported as a check on a user class.
 
+A sixth gate run found one more, and a probe of its class in real scriptc binaries found four beside it:
+
+18. Typed-emit soak, scriptc target, seed `2248658555`: `Type '42 | undefined' is not assignable to type '42'`, for an
+    optional key of an object nested in a tagged union arm.
+19. A native binary throws `null is not representable in the target union` when it encodes or copies a `null` in
+    `{d?: Date | null}`, or copies one in `Record<string, string | null>`.
+20. `{t?: [Date] | null}` does not compile typed: the copied tuple reads as `string[]`.
+21. A native binary throws `expected null | array at $, got number` when it decodes `{b?: [number, Date?] | null; h:
+    ([Date] | null)[]}`.
+22. scriptc refuses a `typeof` on a keyed read when the value has several arms.
+
 ## Context
 
 Root causes, each reproduced:
@@ -98,6 +109,13 @@ Root causes, each reproduced:
     check in sight.
 17. The oracle is wrong: main began to emit that check, so a full stack is not taken for bad JSON text. `RangeError` is
     a JavaScript built-in, as `TypeError` is, which the oracle already takes.
+18. The product is wrong: TS narrows no read through a cast, so the value takes a `!`.
+19. The product is wrong: scriptc checks a `!`, and throws when the value is `null`. A value that may be `null` is read
+    bare where its own guards narrow it, and by a cast where it is only copied.
+20. The product is wrong: a hoisted helper has no declared result, so the copy a union arm returns is cast to its type.
+21. The product works around a scriptc bug: `new Array(n)` with an untyped `n` takes it as the first item. The length is
+    cast to `number`, listed as `untyped-list-length`.
+22. The copy of a union reads its value into a local first.
 
 Why default PR CI missed them. Lane selection is right:
 
