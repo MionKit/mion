@@ -642,6 +642,7 @@ const JS_ONLY_FILES = [
   {file: 'features/entryTupleLiveFactoryFill.test.ts', reason: 'spies on globalThis.Function and tests new Function fallback'},
   {file: 'features/entryTuplePureFn.test.ts', reason: 'tests new Function code-string reconstruction of pure fns'},
   {file: 'features/formatRelativeBounds.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
+  {file: 'features/fullStackVerdicts.test.ts', reason: 'fills the call stack and catches it, which ends a scriptc binary'},
   {file: 'features/generatedCodeAudit.test.ts', reason: 'audits emitted JS code strings via Function.prototype.toString()'},
   {file: 'features/jsonSchemaDialectSpecCoverage.test.ts', reason: 'reads spec markdown and test file from repo via node:fs'},
   {file: 'features/mockFormatSideEffects.test.ts', reason: 'spawns Vite production builds and dynamically imports outputs'},
