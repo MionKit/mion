@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -290,12 +289,9 @@ func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, key *cod
 	return codenode.Code("if (", siblings, ".has(", key, ")) continue;")
 }
 
-// siblingPatternsConst / siblingPatternRegexConst are keyed by the index sig's id, as siblingNamedKeysConst is.
+// siblingPatternsConst is keyed by the index sig's id, as siblingNamedKeysConst is.
 func siblingPatternsConst(idxSig *reflection.RunType) string {
 	return "ppSkip_" + idxSig.ID
-}
-func siblingPatternRegexConst(idxSig *reflection.RunType, position int) string {
-	return "rePPSkip_" + idxSig.ID + "_" + strconv.Itoa(position)
 }
 
 // publishSiblingPatternsForIndexSig exempts the keys a sibling `patternProperties` entry matches: per 2020-12 they are
@@ -320,9 +316,8 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 	}
 	key := codenode.Argument("k")
 	tests := codenode.List{Separator: " || "}
-	for position, source := range sources {
-		regex := ctx.hoistOnce(siblingPatternRegexConst(idxSig, position), "new RegExp("+jsquote.Double(source)+")")
-		tests.Add(codenode.Atom(regex, ".test(", key, ")"))
+	for _, source := range sources {
+		tests.Add(codenode.Atom(ctx.hoistRegex(source), ".test(", key, ")"))
 	}
 	ctx.hoist(predicateName, codenode.Code("(", key, codenode.Annotation(ctx.AnyType(), false), ") => ", tests.Done()))
 }

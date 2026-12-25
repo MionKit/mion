@@ -76,7 +76,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			if ctx.ResolveRef(patternProp.Value) == nil {
 				panic("validationErrors: unresolvable patternProperties value child")
 			}
-			keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
+			keyRegex := ctx.hoistRegex(patternProp.Source)
 			key := ctx.key("pk", ctx.Accessor())
 			ctx.SetChildAccessor(ctx.Accessor().Index(key))
 			childRT := ctx.CompileChild(patternProp.Value, CodeS)

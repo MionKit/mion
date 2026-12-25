@@ -32,12 +32,12 @@ func foldedSeparator(splitChar string) (upper, lower string, folded bool) {
 }
 
 // splitSearch is the one separator search every lane uses, or a lowercase separator passes one lane and fails another.
-func splitSearch(splitChar string) string {
+func splitSearch(ctx formats.EmitContext, v *codenode.Accessor, splitChar string) *codenode.Node {
 	upper, lower, folded := foldedSeparator(splitChar)
 	if !folded {
-		return ".indexOf(" + strconv.Quote(splitChar) + ")"
+		return codenode.Atom(v, ".indexOf("+strconv.Quote(splitChar)+")")
 	}
-	return ".search(/[" + upper + lower + "]/)"
+	return codenode.Atom(v, ".search(", formats.HoistRegex(ctx, "["+upper+lower+"]", ""), ")")
 }
 
 // splitIndex is splitSearch's build-time twin, so a static bound literal splits where the emitted code does.
@@ -123,7 +123,7 @@ func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation
 	}
 	// IIFE so the split position is computed once for both substring validators.
 	structural := codenode.Atom("((dtp", formats.AnyAnnotation(ctx), ") => dtp !== -1 && ", pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtp)) && ",
-		pureFnAlias(ctx, timeFn), "(", v, ".substring(dtp+1)))(", v, splitSearch(splitChar)+")")
+		pureFnAlias(ctx, timeFn), "(", v, ".substring(dtp+1)))(", splitSearch(ctx, v, splitChar), ")")
 	bounds := codenode.List{Separator: " && "}
 	boundValidateChecks(&bounds, ctx, annotation.Params, v, dateTimeKind, splitChar)
 	boundChecks := bounds.Done()
@@ -146,7 +146,7 @@ func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAn
 		return formats.FormatErrCall(ctx, path, errorsArr, "string", "dateTime", paramName, split)
 	}
 	statements := codenode.Statements{}
-	statements.Add("const dtSplit=", v, splitSearch(splitChar)+";if (dtSplit===-1) ", errFor("splitChar"),
+	statements.Add("const dtSplit=", splitSearch(ctx, v, splitChar), ";if (dtSplit===-1) ", errFor("splitChar"),
 		";else {if (", codenode.Not(codenode.Atom(pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtSplit))")), ") ", errFor("date"),
 		";if (", codenode.Not(codenode.Atom(pureFnAlias(ctx, timeFn), "(", v, ".substring(dtSplit+1))")), ") ", errFor("time"), ";}")
 	boundTypeErrorChecks(&statements, ctx, annotation.Params, valueKeyExpr(ctx, v, dateTimeKind, splitChar, codenode.Text("dtSplit")),

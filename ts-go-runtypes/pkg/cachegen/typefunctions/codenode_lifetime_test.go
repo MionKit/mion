@@ -82,7 +82,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
 		variants: []lifetimeVariant{
 			// The literal and template literal arms wrap validate's nodes.
-			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl))) ", unreadEntry, domainAnys}},
+			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "re0.test(v.tpl))) ", unreadEntry, domainAnys}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},

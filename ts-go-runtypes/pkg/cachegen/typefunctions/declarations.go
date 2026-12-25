@@ -1,6 +1,9 @@
 package typefunctions
 
-import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+)
 
 // declarations are one function's hoisted lines, in registration order: that is their output order.
 type declarations struct {
@@ -93,9 +96,8 @@ func (ctx *EmitContext) Hoist(prefix, key string, build func() *codenode.Node) *
 	return declared.addShared(shared, codenode.Const(ctx.NextLocalVar(prefix), value)).Reference()
 }
 
-// hoistRegex compiles a pattern once per factory; quotedSource is its JS string literal.
-func (ctx *EmitContext) hoistRegex(prefix, quotedSource string) *codenode.Node {
-	return ctx.Hoist(prefix, "", func() *codenode.Node { return textNode("new RegExp(" + quotedSource + ")") })
+func (ctx *EmitContext) hoistRegex(source string) *codenode.Node {
+	return formats.HoistRegex(ctx, source, "")
 }
 
 // hoistEpochSlot declares a class serializer's slot, `let name, name_ep = -1`; second is the epoch it was read at.

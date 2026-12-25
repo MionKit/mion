@@ -100,7 +100,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 			}
 			var body codenode.Builder
 			if kind == dateTimeKind {
-				body.Add("const ", split, " = ", value, splitSearch(layout)+";")
+				body.Add("const ", split, " = ", splitSearch(ctx, value, layout), ";")
 			}
 			body.Add("const key = ", valueKeyExpr(ctx, value, kind, layout, split), ";return ", inRange)
 			return body.Done()
@@ -109,7 +109,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 	}
 	key := valueKeyExpr(ctx, v, kind, layout, split)
 	if kind == dateTimeKind {
-		key = codenode.Atom("((", split, formats.AnyAnnotation(ctx), ") => ", key, ")(", v, splitSearch(layout)+")")
+		key = codenode.Atom("((", split, formats.AnyAnnotation(ctx), ") => ", key, ")(", splitSearch(ctx, v, layout), ")")
 	}
 	boundValidateChecksFromKey(checks, ctx, params, key, kind, layout)
 }

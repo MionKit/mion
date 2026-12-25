@@ -113,10 +113,7 @@ func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string,
 	}
 	if sources, ok := readStringListParam(params, "closedPatterns"); ok {
 		for _, source := range sources {
-			regex := formats.Hoist(ctx, "reObj", "", func() *codenode.Node {
-				return codenode.Text("new RegExp(" + jsquote.Double(source) + ")")
-			})
-			tests.Add(regex, ".test(", key, ")")
+			tests.Add(formats.HoistRegex(ctx, source, ""), ".test(", key, ")")
 		}
 	}
 	if test := tests.Done(); test != nil {

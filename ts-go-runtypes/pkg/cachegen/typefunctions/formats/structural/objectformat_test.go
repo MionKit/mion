@@ -129,7 +129,7 @@ func TestFormattedObject_ClosedPatternsHoistTheRegex(t *testing.T) {
 	emitter.EmitValidateCheck(objAnnotation(params), checkedValue, ctx)
 
 	prologue := ctx.prologue()
-	if !strings.Contains(prologue, `const reObj0 = new RegExp("^col_")`) {
+	if !strings.Contains(prologue, `const re0 = new RegExp("^col_")`) {
 		t.Fatalf("pattern regex must hoist into the prologue; got %q", prologue)
 	}
 	// The loop body may only reference the hoisted var.
@@ -137,7 +137,7 @@ func TestFormattedObject_ClosedPatternsHoistTheRegex(t *testing.T) {
 		t.Errorf("regex constructed %d times, want exactly 1: %q", count, prologue)
 	}
 	walk := ctx.items["okObj0"]
-	if !strings.Contains(walk, "reObj0.test(k)") {
+	if !strings.Contains(walk, "re0.test(k)") {
 		t.Errorf("walk must reference the hoisted regex; got %q", walk)
 	}
 }

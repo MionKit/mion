@@ -25,11 +25,11 @@ func TestFormatChecks_ReferenceTheLinesTheyHoist(t *testing.T) {
 		check, helper []string
 	}{
 		{name: "pattern", root: formatted(reflection.RunType{Kind: reflection.KindString}, "stringFormat",
-			map[string]any{"pattern": map[string]any{"source": "^a", "flags": ""}}), check: []string{"reFmt0"}},
+			map[string]any{"pattern": map[string]any{"source": "^a", "flags": ""}}), check: []string{"re0"}},
 		{name: "unique items", root: formatted(reflection.RunType{Kind: reflection.KindArray, Child: makeRef("str")}, "formattedArray",
 			map[string]any{"uniqueItems": true}), check: []string{"ctxFn0", "yEiuljnz_g"}},
 		{name: "closed object", root: formatted(reflection.RunType{Kind: reflection.KindObjectLiteral}, "formattedObject", closed),
-			check: []string{"okObj0"}, helper: []string{"ksObj0", "reObj0"}},
+			check: []string{"okObj0"}, helper: []string{"ksObj0", "re0"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			walker := NewWalker(row.root, "val_root", ValidateEmitter{})

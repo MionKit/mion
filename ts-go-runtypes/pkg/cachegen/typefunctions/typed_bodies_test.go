@@ -21,17 +21,22 @@ func sameBody(name string, rt *reflection.RunType, familyKey, want string) typed
 	return typedBodyRow{name, rt, familyKey, want, want}
 }
 
+// typedBody is every line and the inner fn of rt's compile.
+func typedBody(rt *reflection.RunType, familyKey string, typed bool, options ...string) printedText {
+	walker := NewWalker(rt, familyKey, FamilyByKey(familyKey).Emitter)
+	walker.Typed, walker.FamilyTag = typed, FamilyByKey(familyKey).Settings.Tag
+	walker.VariantOptions = map[string]bool{}
+	for _, option := range options {
+		walker.VariantOptions[option] = true
+	}
+	return compileText(walker).all()
+}
+
 func expectTypedBodies(t *testing.T, rows []typedBodyRow, options ...string) {
 	t.Helper()
 	for _, row := range rows {
 		for _, typed := range []bool{true, false} {
-			walker := NewWalker(row.rt, row.familyKey, FamilyByKey(row.familyKey).Emitter)
-			walker.Typed, walker.FamilyTag = typed, FamilyByKey(row.familyKey).Settings.Tag
-			walker.VariantOptions = map[string]bool{}
-			for _, option := range options {
-				walker.VariantOptions[option] = true
-			}
-			compiled := compileText(walker).all()
+			compiled := typedBody(row.rt, row.familyKey, typed, options...)
 			want := row.js
 			if typed {
 				want = row.ts
@@ -143,7 +148,7 @@ func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
 		{"property names", named, "validate", "= function(o: any){for (const pk0 in o) {", "= function(o){for (const pk0 in o) {"},
 		{"tuple trim", short, "prepareForJsonClone", "function(tuple: any,length: any){while(tuple.length>length)tuple.pop();return tuple}",
 			"function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}"},
-		{"sibling patterns", patterned, "validate", "= (k: any) => rePPSkip_x1_0.test(k)", "= (k) => rePPSkip_x1_0.test(k)"},
+		{"sibling patterns", patterned, "validate", "= (k: any) => re0.test(k)", "= (k) => re0.test(k)"},
 	})
 }
 
@@ -250,7 +255,7 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 		{"date bounds", dates, "validationErrors", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= ", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= "},
 		sameBody("bounds nobody can parse", formattedString("f7", "date", map[string]any{"format": "ISO", "min": "2020-13-01", "max": "2020-13-31"}), "validate",
 			"{return typeof v === 'string' && _3RndhrueRD(v)}"),
-		{"date-time bounds", dateTimes, "validate", "= function(s: any){const dtp = s.search(/[Tt]/);const key = ", "= function(s){const dtp = s.search(/[Tt]/);const key = "},
+		{"date-time bounds", dateTimes, "validate", "= function(s: any){const dtp = s.search(re0);const key = ", "= function(s){const dtp = s.search(re0);const key = "},
 	})
 }
 

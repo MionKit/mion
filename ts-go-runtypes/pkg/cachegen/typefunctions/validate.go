@@ -8,7 +8,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -323,8 +322,7 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 	if ctx.ResolveRef(patternProp.Value) == nil {
 		panic("validate: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
-	// Hoist the key regex into the factory prologue — compiled once per factory, not per call.
-	keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
+	keyRegex := ctx.hoistRegex(patternProp.Source)
 	key := ctx.key("pk", ctx.Accessor())
 	ctx.SetChildAccessor(ctx.Accessor().Index(key))
 	childRT := ctx.CompileChild(patternProp.Value, CodeE)
@@ -813,7 +811,7 @@ func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v *co
 		// Malformed literal payload — degrade to a typeof-string check rather than panicking inside the renderer.
 		return RTCode{Node: typeofCheck(v, "string"), Type: CodeE}
 	}
-	return expr(codenode.Group("typeof ", v, " === 'string' && ", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test(", v, ")"))
+	return expr(codenode.Group("typeof ", v, " === 'string' && ", ctx.hoistRegex(regex), ".test(", v, ")"))
 }
 
 // buildTemplateLiteralRegex rebuilds the anchored regex from rt.Literal's `{templateLiteral: {texts, placeholders}}` wire shape.

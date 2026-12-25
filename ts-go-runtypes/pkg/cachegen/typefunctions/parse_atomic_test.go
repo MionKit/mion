@@ -329,11 +329,11 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 			t.Fatal("unexpected unsupported")
 		}
 		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.invalid('string',")
-		reIdx := strings.Index(code, "if (!reTL0.test(v)) throw utl.invalid('templateLiteral',")
+		reIdx := strings.Index(code, "if (!re0.test(v)) throw utl.invalid('templateLiteral',")
 		if wireIdx < 0 || reIdx < 0 || wireIdx >= reIdx {
 			t.Fatalf("template literal must check typeof string before regex, got:\n%s", code)
 		}
-		if !strings.Contains(code, "const reTL0 = new RegExp(") {
+		if !strings.Contains(code, "const re0 = new RegExp(") {
 			t.Errorf("expected hoisted template literal regex, got:\n%s", code)
 		}
 	})
@@ -347,7 +347,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if !strings.Contains(code, "typeof v !== 'string'") {
 			t.Errorf("expected string wire check, got:\n%s", code)
 		}
-		if strings.Contains(code, "reTL") {
+		if strings.Contains(code, "new RegExp(") {
 			t.Errorf("must not emit regex without template payload, got:\n%s", code)
 		}
 	})

@@ -250,7 +250,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 		}
 		for _, want := range []string{
 			`if (k0 === 'id') continue;`,
-			"reIdx0.test(k0)",
+			"re0.test(k0)",
 			"new Date(el0)",
 			"throw utl.invalid('never',",
 			"r0.id = el1;",
@@ -268,7 +268,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
 		for _, want := range []string{
-			"reIdx0.test(k0)",
+			"re0.test(k0)",
 			"new Date(el0)",
 			"if (!Number.isFinite(el1)) throw",
 			"r0[k0] = el1;",
@@ -378,7 +378,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
 		for _, want := range []string{
-			"reIdx0.test(k0)",
+			"re0.test(k0)",
 			"new Date(el0)",
 			"r0[k0] = v[k0];",
 			unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
