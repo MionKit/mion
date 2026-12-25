@@ -28,6 +28,28 @@ Final size: as estimated. What differed from the plan:
 - **Parse still refuses a handled class with no data member.** Parse runs the class's own validator after the handler,
   and that validator cannot be built. Only encode and decode ship the handler call alone.
 
+### Measured
+
+Against main at ab53185c9, on the output-compare corpus.
+
+- Hoisted lines built and left out: 60 before and 0 after in emit mode `code`, 58 before and 0 after for scriptc.
+- Output: 40 files change in the run-types `code` run, 3,638 bytes less in all, none larger. `rpc-router` and
+  `rpc-client` do not change.
+- Allocations to build a function of a 6-property scriptc class with its own handler:
+
+| Function              | Before | After |
+| --------------------- | ------ | ----- |
+| prepareForJsonMutate  | 67     | 34    |
+| restoreFromJsonMutate | 79     | 34    |
+| prepareForJsonClone   | 76     | 29    |
+| restoreFromJsonClone  | 184    | 34    |
+| compactForJson        | 104    | 29    |
+| compactFromJson       | 162    | 34    |
+| parseClone            | 319    | 64    |
+
+`output-compare` compiles the head's tests with the base's binary, and main's crashes on the new
+`nonDataRuleValues.test.ts`, so that file was moved aside for the run.
+
 ## Problem
 
 Some emitter sites build code, then throw it away: a class body a handler replaces, an index arm the loop never writes,
