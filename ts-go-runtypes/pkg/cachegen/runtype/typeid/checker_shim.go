@@ -6,8 +6,8 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// Checker methods the tsgolint shim does not export, linked the way it links its own. A type the walk needs is always the
-// checker's, never one spelled by hand: so it gets the id, override and node of the same type written out.
+// Checker methods the tsgolint shim does not export, linked the way it links its own.
+// Never spell a type by hand: only the checker's own gets the id, override and node of the same type written out.
 
 //go:linkname checkerFilterType github.com/microsoft/typescript-go/internal/checker.(*Checker).filterType
 func checkerFilterType(typeChecker *checker.Checker, tsType *checker.Type, keep func(*checker.Type) bool) *checker.Type

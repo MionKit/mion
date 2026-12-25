@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TestCheckerShimMatchesChecker: a linked method that is renamed fails the link, but one whose signature changed still
-// builds and reads its arguments wrong. On a failure, fix the declaration in checker_shim.go, then this list.
+// A renamed method fails the link, but one whose signature changed still builds and reads its arguments wrong.
+// On a failure, fix the declaration in checker_shim.go, then this list.
 func TestCheckerShimMatchesChecker(t *testing.T) {
 	linked := map[string]string{
 		"filterType":          "func(t *Type, f func(*Type) bool) *Type",

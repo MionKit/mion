@@ -1,22 +1,10 @@
 package typeid
 
-// Tuple ∩ tuple intersection merge — the collapse's answer to
-// `[string, ...unknown[]] & [unknown?, number?, ...unknown[]]` (the shape JSON Schema's `allOf` over
-// prefixItems produces, with `true` padding translating to unknown slots). Without it the object-merge path
-// surfaced two tuples as a junk objectLiteral whose validator was a NOOP — the one forbidden outcome.
-//
-// The merge is deliberately BOUNDED: a slot pair resolves when either side is unknown/any (pick the other)
-// or both sides are the same type (by EqualTypes, optional slots without their `undefined`). The merged id CONVERGES
-// with the equivalent hand-written tuple.
-// Sides that genuinely disagree get ONE more chance: when every contender is the same primitive base
-// wearing a format brand, the slot FOLDS into that base plus the merged annotation
-// (`minimum: 3 ∧ minimum: 5` is `minimum: 5`). The fold verdict is computed here, in the shared package, so
-// both collapse halves reach it identically — a slot one half folds and the other rejects would part a
-// cache entry from its id.
-// Anything outside that (slots with no common base, impossible length windows, variadic spreads) reports
-// ok=false and the callers project KindNever: the validator over-rejects, but can never silently
-// under-validate. Labels are dropped on merge — schema tuples carry none, and a labeled hand-written merge
-// is out of the convergence contract.
+// Merges tuple ∩ tuple slot by slot, the shape JSON Schema's `allOf` over prefixItems produces; merged as plain objects,
+// it got a validator that checks nothing. The merged id must equal the hand-written tuple's, and both collapse halves
+// must reach the same verdict, or a cache entry parts from its id. What the merge cannot express reports ok=false and
+// projects never: over-rejecting is allowed, silently under-validating is not. Labels are dropped, so a labeled merge
+// may differ.
 
 import (
 	"slices"
@@ -25,20 +13,15 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TupleMergePick is one resolved slot of an intersected tuple set. An optional pick taken from a rest type can still hold
-// `undefined`: callers apply OptionalChildType, as the plain tuple formulas do. Rest marks the single trailing open-tail
-// slot, when the merge stays open.
+// TupleMergePick can still hold `undefined` if optional and taken from a rest type: callers apply OptionalChildType.
 type TupleMergePick struct {
 	Type     *checker.Type
 	Optional bool
 	Rest     bool
 }
 
-// foldSlotTypes is the bounded second chance for contending slot types. It conjoins them arm by arm:
-// same-base arms merge their format annotations (`minimum: 3 ∧ minimum: 5` is `minimum: 5`), identical
-// arms survive as themselves, and a pair nothing here can express is DROPPED — dropping a union arm
-// narrows the slot, so the failure direction stays over-rejection. Every slot that reaches this path
-// previously reported a conflict and projected `never`, so no id that resolves today can move.
+// foldSlotTypes conjoins the contenders arm by arm: `minimum: 3 ∧ minimum: 5` is `minimum: 5`.
+// A pair it cannot express is dropped: that narrows the slot, so it can only over-reject.
 func foldSlotTypes(typeChecker *checker.Checker, contenders [][]*checker.Type, equalTypes func(a, b *checker.Type) bool) (*checker.Type, bool) {
 	if len(contenders) < 2 {
 		return nil, false
@@ -64,15 +47,14 @@ func foldSlotTypes(typeChecker *checker.Checker, contenders [][]*checker.Type, e
 		}
 		accumulated = next
 	}
-	// Nothing actually merged — the contenders differ for a reason this fold
-	// cannot express, so hand the conflict back rather than silently widening.
+	// Nothing merged: the contenders differ for a reason no fold expresses, so report the conflict, never widen silently.
 	if !folded {
 		return nil, false
 	}
 	return typeChecker.GetUnionType(accumulated), true
 }
 
-// armsOf is what the fold pairs up: a union's members, or the type itself. The checker never nests a union in another.
+// armsOf relies on the checker never nesting a union in another.
 func armsOf(tsType *checker.Type) []*checker.Type {
 	if tsType.Flags()&checker.TypeFlagsUnion != 0 {
 		return tsType.Types()
@@ -80,8 +62,7 @@ func armsOf(tsType *checker.Type) []*checker.Type {
 	return []*checker.Type{tsType}
 }
 
-// foldArmPair conjoins one accumulated arm with one incoming arm. isFold marks a pair that genuinely
-// merged (rather than two identical arms passing through), which tells the caller the fold did any work.
+// foldArmPair's isFold marks a real merge, not identical arms passing through: without one the slot is still a conflict.
 func foldArmPair(
 	typeChecker *checker.Checker,
 	left *checker.Type,
@@ -110,8 +91,7 @@ func foldArmPair(
 	return checkerIntersectionType(typeChecker, []*checker.Type{left, right}), true, true
 }
 
-// slotParts splits a slot type into its primitive/literal base and the format annotations on it.
-// Any other member (a real object, another sentinel) makes the slot unfoldable: no annotation merge expresses it.
+// slotParts is not ok on any other member (a real object, another sentinel): no annotation merge expresses it.
 func slotParts(typeChecker *checker.Checker, tsType *checker.Type) (*checker.Type, []*reflection.FormatAnnotation, bool) {
 	if tsType.Flags()&checker.TypeFlagsIntersection == 0 {
 		if !isFoldableBaseFlags(tsType.Flags()) {
@@ -202,8 +182,7 @@ func arrayElementType(typeChecker *checker.Checker, tsType *checker.Type) *check
 	return typeArguments[0]
 }
 
-// MergeTupleIntersection resolves an intersection of tuple types into one slot list. Both halves
-// pass Computer.EqualTypes, so they stay twins by construction.
+// MergeTupleIntersection gets Computer.EqualTypes from both halves, so they stay twins by construction.
 func MergeTupleIntersection(
 	typeChecker *checker.Checker,
 	tuples []*checker.Type,
@@ -218,8 +197,7 @@ func MergeTupleIntersection(
 		shapes = append(shapes, shape)
 	}
 
-	// Length window: every tuple's required prefix must fit inside every
-	// closed tuple's fixed length.
+	// Every tuple's required prefix must fit inside every closed tuple's fixed length.
 	minRequired := 0
 	maxAllowed := -1 // -1 = unbounded
 	maxFixed := 0
@@ -247,8 +225,7 @@ func MergeTupleIntersection(
 		var winner *checker.Type
 		var fallback *checker.Type
 		var neverType *checker.Type
-		// Every real contender for this slot, flattened to its arms and kept so
-		// a disagreement can try the fold before the merge gives up.
+		// Every real contender is kept, so a disagreement can try the fold before the merge gives up.
 		var contenders [][]*checker.Type
 		contended := false
 		for _, shape := range shapes {
@@ -258,8 +235,7 @@ func MergeTupleIntersection(
 			} else if shape.restType != nil {
 				contribution = shape.restType
 			} else {
-				// Closed tuple shorter than i — unreachable (mergedFixed is
-				// capped by maxAllowed), defensive conflict.
+				// Unreachable: maxAllowed caps mergedFixed.
 				return nil, false
 			}
 			if contribution == nil {
@@ -271,8 +247,7 @@ func MergeTupleIntersection(
 				}
 				continue
 			}
-			// A `never` slot (JSON Schema `false` subschema) wins the slot
-			// outright: T ∧ never = never — "this position must be absent".
+			// T ∧ never is never: a JSON Schema `false` subschema says this position must be absent.
 			if contribution.Flags()&checker.TypeFlagsNever != 0 {
 				neverType = contribution
 				continue
@@ -282,8 +257,7 @@ func MergeTupleIntersection(
 				winner = contribution
 				continue
 			}
-			// Contenders that disagree keep accumulating: the fold below needs EVERY one of them, so a third
-			// shape's constraint can never be dropped by settling the first disagreement early.
+			// The fold needs every contender: settling the first disagreement early would drop a third shape's constraint.
 			if !equalTypes(winner, contribution) {
 				// `readonly T[] & T[]` has push, so readonly twins agree on the mutable one.
 				if mutable, twins := readonlyTwin(typeChecker, winner, contribution, equalTypes); twins {
@@ -294,11 +268,9 @@ func MergeTupleIntersection(
 			}
 		}
 		optional := i >= minRequired
-		// The never check comes FIRST: `T ∧ never` is never whatever the other contenders say, so a contended
-		// slot with a never contribution is not a fold candidate at all.
+		// First, as `T ∧ never` is never whatever the contenders say: such a slot is no fold candidate.
 		if neverType != nil {
-			// A REQUIRED never slot means no array length satisfies the intersection — the whole merge is never
-			// (semantically exact, not just bounded).
+			// No array length satisfies a required never slot, so the whole merge is exactly never.
 			if !optional {
 				return nil, false
 			}
@@ -306,8 +278,6 @@ func MergeTupleIntersection(
 			continue
 		}
 		if contended {
-			// Contending constraints on one position: foldable when they are the same base wearing format brands,
-			// a genuine conflict otherwise.
 			fold, ok := foldSlotTypes(typeChecker, contenders, equalTypes)
 			if !ok {
 				return nil, false
@@ -324,8 +294,7 @@ func MergeTupleIntersection(
 		picks = append(picks, TupleMergePick{Type: winner, Optional: optional})
 	}
 
-	// Open tail only when EVERY tuple is open; a single closed tuple closes
-	// the merge (its fixed length already capped mergedFixed above).
+	// Open tail only when every tuple is open.
 	if maxAllowed < 0 {
 		var pick *checker.Type
 		var fallback *checker.Type
@@ -351,7 +320,6 @@ func MergeTupleIntersection(
 			}
 		}
 		if contended {
-			// The tail folds on the same rule the fixed slots do.
 			fold, ok := foldSlotTypes(typeChecker, contenders, equalTypes)
 			if !ok {
 				return nil, false

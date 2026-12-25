@@ -44,9 +44,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Template control bytes — valid only INSIDE template strings, never in final ids. User-provided bytes
-// (literal values, member names, labels, enum discriminators, class names) are escaped in template mode by
-// Computer.lit, so a literal type like "\x00S0\x00" cannot spoof a slot.
+// Control bytes valid only inside templates: Computer.lit escapes user-provided bytes, so no literal can spoof a slot.
 const (
 	slotByte     = "\x00" // \x00<decimal slot index>\x00
 	runOpenByte  = "\x01" // unordered run: \x01 member \x02 member … \x03
@@ -76,8 +74,7 @@ type canonResult struct {
 	pure  string
 }
 
-// lit escapes user-provided bytes when (and only when) a template extraction is active, so template control
-// bytes stay unforgeable. Identity on every ordinary walk — acyclic ids keep their exact bytes.
+// lit escapes user-provided bytes only while a template is extracted: acyclic ids must keep their exact bytes.
 func (computer *Computer) lit(s string) string {
 	if computer.templating == nil {
 		return s
@@ -119,9 +116,8 @@ func (computer *Computer) sortedJoin(ids []string) string {
 // maxClusterExpansions caps the blocks one emission may spell out: an unroll follows every path of the cluster.
 const maxClusterExpansions = 4096
 
-// canonicalizeCluster caches the canonical id of every member of an SCC cluster (root, and interior: the pointers popped
-// uncacheable since it was pushed) and registers the blocks' composition spellings. rawBase, the discarded raw unroll,
-// is returned only on a depth-cap abort (the cache layer discards and diagnoses that walk anyway).
+// canonicalizeCluster caches the canonical id of every SCC member: root, and interior, popped uncacheable above it.
+// rawBase, the discarded raw unroll, is returned only on a depth-cap abort: the cache layer discards that walk anyway.
 func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*checker.Type, rawBase string) canonResult {
 	members := make([]*checker.Type, 0, len(interior)+1)
 	slotOf := make(map[*checker.Type]int, len(interior)+1)
@@ -136,8 +132,7 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 		add(tsType)
 	}
 
-	// The member frame is a defense: a checker query minting a FRESH pointer mid-template computes normally, and a fresh
-	// spiral hits the depth backstop.
+	// The frame is a defense: a type minted fresh mid-template computes normally, a fresh spiral hits the depth backstop.
 	templates := make([]string, len(members))
 	kinds := make([]reflection.ReflectionKind, len(members))
 	saved := computer.templating
@@ -181,7 +176,7 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 		}
 	}
 
-	// Rooted emissions. ok is false past a limit, which counts structure alone: bisimilar clusters cross it together.
+	// ok is false past a limit that counts structure alone, so bisimilar clusters cross it together.
 	// Too deep latches here too, or a group would resolve or fail depending on the member read first.
 	emit := func(rootBlock int, suffixOf func(block int) string) (text string, ok bool) {
 		expansions := 0
@@ -291,10 +286,7 @@ func (computer *Computer) tokenKind(member *checker.Type, template string) refle
 	return kind
 }
 
-// resolveTemplate walks a template string, replacing slot placeholders via resolveSlot and resolving
-// unordered runs (members resolved recursively, then sorted, then comma-joined). keepControl keeps the
-// framing and escape sequences intact so refinement labels stay in template space; emission
-// (keepControl=false) unescapes user bytes and joins runs with `,` to give a plain structural id.
+// resolveTemplate's keepControl leaves framing and escapes in, for refinement labels; without it the text is a plain id.
 func (computer *Computer) resolveTemplate(template string, resolveSlot func(slot int) string, keepControl bool) string {
 	var b strings.Builder
 	b.Grow(len(template))
@@ -326,8 +318,7 @@ func (computer *Computer) resolveTemplate(template string, resolveSlot func(slot
 			}
 			slot, err := strconv.Atoi(template[i+1 : i+1+end])
 			if err != nil {
-				// Unreachable by construction (slot marks are machine-written);
-				// keep the bytes rather than corrupt the id silently.
+				// Unreachable: slot marks are machine-written. Keeping the bytes beats corrupting the id silently.
 				b.WriteString(template[i : i+2+end])
 			} else {
 				b.WriteString(resolveSlot(slot))

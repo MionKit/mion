@@ -30,8 +30,7 @@ type Computer struct {
 	// depth counts the frames of stack that are not unions, see maxWalkDepth.
 	depth     int
 	lastVisit int
-	// openVisits is the visit of each pending type. Meeting one again returns a token, or the walk would follow every path
-	// of the cluster; the cluster root's canonical emission replaces that raw text.
+	// openVisits is the visit of each pending type: meeting one again returns a token, or the walk would follow every path.
 	openVisits map[*checker.Type]int
 	// pending is every type popped with a dangling token, in pop order, until its SCC root pops.
 	pending []*checker.Type
@@ -40,21 +39,17 @@ type Computer struct {
 	// equality holds the answers of EqualTypes; asker is set only on the worker of compare (equaltypes.go).
 	equality *equality
 	asker    *question
-	// alias maps a block's COMPOSITION SPELLING (canonicalize.go, ALIAS) to its canonical ids, so an entry container
-	// OUTSIDE the pointer-SCC (the interned `Array<N0>` under `Record<string, N0[]>`) takes its bisimilar block's id.
+	// alias maps a composition spelling (canonicalize.go, ALIAS) to canonical ids, for a container outside the pointer-SCC.
 	alias map[string]aliasEntry
-	// depthExceeded latches past maxWalkDepth or maxWalkOps: the walk returns a sentinel instead of a fatal stack overflow,
-	// and the cache layer raises a diagnostic. Reset per top-level walk via ResetDepthExceeded.
+	// depthExceeded latches past maxWalkDepth or maxWalkOps: a sentinel and a diagnostic, not a fatal stack overflow.
 	depthExceeded bool
-	// depthCulprit names the SELF-INSTANTIATING GENERIC that dominates the overflowing path, or "" when no single named
-	// type does (marker-type-too-deep).
+	// depthCulprit is the self-instantiating generic dominating the overflowing path, or "" when no single named type does.
 	depthCulprit string
-	// walkOps counts expansions since the last ResetDepthExceeded: the depth cap cannot bound a SHALLOW graph that mints a
-	// fresh *checker.Type per member query (tsgo's error-recovered parse of a truncated source), which takes exponential time.
+	// walkOps bounds a shallow graph minting a fresh type per query: the depth cap misses it, and it takes exponential time.
+	// Seen in tsgo's error-recovered parse of a truncated source.
 	walkOps int
-	// overrides folds `overrideX<T>(pureFn)` registrations into the id: BASE structural key (children's overrides folded,
-	// this node's own NOT yet) → family op key → cfn body hash. An overridden type and every type containing it hash unlike
-	// their twins. Nil = no folding (unit tests / the early override-collection pass).
+	// overrides: base structural key (children's overrides folded, this node's own not yet) → family op key → cfn body hash.
+	// Nil = no folding (unit tests, the early override-collection pass).
 	overrides map[string]map[string]string
 	// Which declaration files the project loads (NotDataBuiltinOf).
 	environment Environment
@@ -80,8 +75,8 @@ func NewWithOverrides(typeChecker *checker.Checker, overrides map[string]map[str
 	return &Computer{typeChecker: typeChecker, cache: make(map[*checker.Type]string), openVisits: make(map[*checker.Type]int), overrides: overrides}
 }
 
-// maxWalkDepth caps Computer.Compute's recursion per path: trips on a self-instantiating generic, 64 levels of nesting,
-// or a cycle of 65 named types. A union is not a level: it never holds another union, and `next: C | null` nests like `next: C`.
+// maxWalkDepth caps recursion per path: a self-instantiating generic, 64 levels of nesting, a cycle of 65 named types.
+// A union is not a level: it never holds another union, and `next: C | null` nests like `next: C`.
 const maxWalkDepth = 64
 
 // maxWalkOps caps one top-level walk's TOTAL expansions (see walkOps). A legitimate walk expands each
@@ -125,8 +120,7 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 			return slotMark(slot)
 		}
 	}
-	// Cycle BEFORE cache: BaseStructuralKey pushes already-cached nodes at override-stamp time, and a cached FINAL id in
-	// place of the back-edge would compose another base key than the fold pass did.
+	// Cycle before cache: BaseStructuralKey pushes cached nodes, whose final id in place of a back-edge changes its key.
 	if index := computer.stackIndex(tsType); index >= 0 {
 		return computer.cycleRef(tsType, index)
 	}
@@ -136,9 +130,8 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	if visit, ok := computer.openVisits[tsType]; ok {
 		return computer.openRef(visit)
 	}
-	// Backstop for a graph that mints a FRESH *checker.Type per member query (lib.esnext's IteratorObject family, a
-	// self-instantiating generic, an unbounded alias), where no pointer repeats: maxWalkDepth stops a deep spiral from
-	// overflowing the Go stack (fatal, uncatchable), maxWalkOps a SHALLOW graph that re-expands every subtree per query.
+	// No pointer repeats in a graph that mints fresh types per query (a self-instantiating generic, lib's IteratorObject).
+	// maxWalkDepth stops the fatal, uncatchable stack overflow; maxWalkOps a shallow graph that re-expands every subtree.
 	computer.walkOps++
 	if computer.depth+levelsOf(tsType) > maxWalkDepth || computer.walkOps >= maxWalkOps {
 		if !computer.depthExceeded {
@@ -151,17 +144,17 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	base := computer.dispatch(tsType)
 	frame := computer.popFrame()
 	if !frame.cacheable() {
-		// Cycle interior: this text is meaningful only at this stack position and the SCC root discards it, so no override fold.
+		// Cycle interior: valid only at this stack position, and the SCC root discards it, so no override fold.
 		computer.addPending(tsType, frame.visit)
 		return base
 	}
 	members := computer.takePending(frame.visit)
 	if frame.cycleTarget && !computer.depthExceeded {
-		// SCC root: the canonical emission replaces the entry-dependent unroll, and canonicalizeCluster caches every member.
+		// SCC root: canonicalizeCluster replaces the entry-dependent unroll and caches every member.
 		return computer.canonicalizeCluster(tsType, members, base).final
 	}
-	// The alias probe comes first: an entry container outside the pointer-SCC must take its bisimilar block's id.
-	// The own override suffix is added AFTER dispatch: the override map is keyed by this base, children's suffixes included.
+	// Alias first: an entry container outside the pointer-SCC must take its bisimilar block's id.
+	// The override map is keyed by this base, children's suffixes included, so the own suffix comes after dispatch.
 	if entry, ok := computer.alias[base]; ok {
 		return computer.commitCache(tsType, entry.final)
 	}
@@ -225,8 +218,7 @@ func (computer *Computer) pushFrame(tsType *checker.Type) {
 	computer.stack = append(computer.stack, walkFrame{tsType: tsType, visit: computer.lastVisit, lowlink: computer.lastVisit})
 }
 
-// popFrame propagates a still-dangling token into the parent frame. A cycle that closes here must NOT propagate, since
-// poisoning the parent would needlessly stop it caching.
+// popFrame passes on only a still-dangling token: one for a cycle closed here would needlessly stop the parent caching.
 func (computer *Computer) popFrame() walkFrame {
 	top := len(computer.stack) - 1
 	frame := computer.stack[top]
@@ -428,19 +420,9 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 	return strconv.Itoa(int(kind))
 }
 
-// tupleID folds a tuple type's id — a bracket-delimited child list with each element's variadic FLAGS
-// (rest / variadic) folded in. Our AOT cache is project-global, so without the flag a rest tuple
-// `[number, ...string[]]` and a fixed tuple `[number, string]` both reduce to `Tuple[<number>,<string>]`,
-// collide on one cache slot, and the winner gives one of them the wrong validator. Mirrors the flag
-// handling in pkg/cachegen/runtype/serialize.go:projectTuple.
-// Element LABELS fold into the id too (`[s: string]` → `Tuple[s:5]`, unlabeled `[string]` stays
-// `Tuple[5]`): canonical nodes are shared singletons and the projected node carries `children[].name`, so
-// two same-shape tuples differing only in labels MUST NOT collapse onto one node whose labels come from
-// whichever site was interned first. Labeled `Parameters<H>` tuples are exactly how frameworks reflect
-// handler param names.
-// labelOverride (one entry per element) substitutes the declaration labels — how the lifted `__rtLabels`
-// sentinel folds the value-first object form onto the type-first labeled tuple's id. nil reads the
-// ElementInfos labels.
+// tupleID folds in the flags, or `[number, ...string[]]` and `[number, string]` would share one validator.
+// Labels too: the shared node carries them, and frameworks read handler param names from `Parameters<H>`.
+// labelOverride (the lifted `__rtLabels`, one per element) gives the value-first form the labeled tuple's id.
 func (computer *Computer) tupleID(tsType *checker.Type, labelOverride []string) string {
 	typeArguments := computer.typeChecker.GetTypeArguments(tsType)
 	elementInfos := tsType.TargetTupleType().ElementInfos()
@@ -458,10 +440,8 @@ func (computer *Computer) tupleID(tsType *checker.Type, labelOverride []string) 
 		if i < len(labelOverride) {
 			label = labelOverride[i]
 		}
-		// Optional tuple slots type as `T | undefined`; strip it so the slot id matches the projected node
-		// (serialize.go projectTuple does the same). Tuple slots carry no memberID/optBit, so the `?` suffix is
-		// what keeps optionality in the id — otherwise `[T, U?]` and `[T, U]` collide. Rest reuses TS's `...`;
-		// variadic keeps a distinct `#variadic` marker since it can't share `...` with rest.
+		// Stripped of `undefined` as serialize.go's projectTuple does, so the slot id matches the node.
+		// The `?` keeps `[T, U?]` and `[T, U]` apart; rest takes `...`, so variadic needs a marker of its own.
 		if optional {
 			typeArgument = OptionalChildType(computer.typeChecker, typeArgument)
 		}
@@ -629,14 +609,12 @@ func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string
 func (computer *Computer) memberID(symbol *ast.Symbol, asClass bool) string {
 	propertyType := computer.typeChecker.GetTypeOfSymbol(symbol)
 	memberName := computer.lit(strconv.Quote(StableMemberName(computer.typeChecker, symbol.Name)))
-	// A non-enumerable-guarded member (lib-global-inherited or `@nonEnumerable`) is treated as optional in the
-	// projected shape — the wire may omit it — so its `optional` id bit folds the guard in, matching
-	// serialize.go's appendProperty. The separate `#ne` bit keeps a guarded-optional member distinct from a
-	// plain declared-optional one (enumerability check vs `!== undefined`).
+	// Guarded means optional, as the wire may omit it; serialize.go's appendProperty does the same.
+	// `#ne` keeps it apart from a declared-optional one: enumerability check vs `!== undefined`.
 	guarded := IsNonEnumerable(symbol)
 	optional := symbol.Flags&ast.SymbolFlagsOptional != 0 || guarded || IsTypelessPrivateSymbol(symbol) || IsSetterOnly(symbol)
-	// Readonly splits the id: `{a: string}` and `{readonly a: string}` must not share a cache slot.
-	// Mirrors pkg/cachegen/runtype/modifiers.go:applyMemberModifiers; on mapped / synthetic symbols the AST lies.
+	// Readonly splits the id: readonly twins must not share a cache slot.
+	// Mirrors modifiers.go:applyMemberModifiers: on mapped / synthetic symbols the AST lies about readonly.
 	var readonly bool
 	if symbol.CheckFlags&checkFlagsSynthOrMapped != 0 {
 		readonly = symbol.CheckFlags&ast.CheckFlagsReadonly != 0
@@ -657,7 +635,6 @@ func (computer *Computer) memberID(symbol *ast.Symbol, asClass bool) string {
 		}
 	}
 
-	// A single-call-signature function type with no other members maps to the reflection `method` form.
 	if propertyType != nil {
 		signatures := computer.typeChecker.GetSignaturesOfType(propertyType, checker.SignatureKindCall)
 		if len(signatures) > 0 && len(computer.typeChecker.GetPropertiesOfType(propertyType)) == 0 {
@@ -675,8 +652,7 @@ func (computer *Computer) memberID(symbol *ast.Symbol, asClass bool) string {
 	}
 	// Past the method form: a getter of a function is a method, and a method cannot spell `readonly`.
 	readonly = readonly || IsGetterOnly(symbol)
-	// The `optional` bit says undefined: resolve the child without it, as serialize.go's appendProperty does,
-	// or a recursive optional property's back-edge differs between the type-first and value-first paths.
+	// Without this, as in appendProperty, a recursive optional's back-edge differs between type-first and value-first.
 	if optional {
 		propertyType = OptionalChildType(computer.typeChecker, propertyType)
 	}
@@ -822,16 +798,9 @@ func (computer *Computer) signatureID(signature *checker.Signature, kind reflect
 	params := signature.Parameters()
 	parts := make([]string, 0, len(params)+1)
 	position := 0
-	// Param NAMES fold into the id alongside the position (`18{0:a|<child>,…}`): the projected parameter nodes
-	// carry `name` and canonical nodes are shared singletons, so two same-shape signatures differing only in
-	// param names must not collapse onto one node whose names come from whichever site was interned first
-	// (same rule as tuple labels above). Positions stay in the id, so the naming is additive; params are
-	// behaviour-neutral (notSupported) but their names are graph DATA.
-	// A trailing FIXED rest-tuple param (`(...args: [a: A, b: B])`, the shape a value-first
-	// `func({params: [a: A, b: B], ret: R})` brands) is expanded into positional element params carrying the
-	// tuple LABELS as their names; the `__rtLabels` carrier expands the same way with the lifted labels. So
-	// both value-first spellings match the written `(a: A, b: B)`. An UNLABELED value-first tuple expands with
-	// empty names and matches only other unlabeled forms — sound, just less dedup.
+	// Names fold in (`18{0:a|<child>,…}`), as tuple labels do: the shared parameter nodes carry them.
+	// A fixed rest tuple expands into its elements, so the value-first `(...args: [a: A, b: B])` matches `(a: A, b: B)`.
+	// Unlabeled, it matches only other unlabeled forms: sound, just less dedup.
 	for i, paramSymbol := range params {
 		paramType := computer.typeChecker.GetTypeOfSymbol(paramSymbol)
 		rest := i == len(params)-1 && signature.HasRestParameter()
@@ -845,8 +814,7 @@ func (computer *Computer) signatureID(signature *checker.Signature, kind reflect
 			}
 		}
 		optional := IsOptionalParameter(paramSymbol)
-		// Optional params type as `T | undefined`; strip it so the param id matches the projected node
-		// (serialize.go projectSignatureInto does the same).
+		// Stripped of `undefined` as serialize.go's projectSignatureInto does, so the param id matches the node.
 		if optional {
 			paramType = OptionalChildType(computer.typeChecker, paramType)
 		}
@@ -882,8 +850,8 @@ type TupleParameter struct {
 	Optional bool
 }
 
-// RestTupleParameters reads `...args: [a: A, b?: B]` as the parameters `a: A, b?: B`. ok is false when the type is no tuple
-// or its length is open (a rest or variadic element): a real rest parameter. The labels of a `__rtLabels` carrier win.
+// RestTupleParameters reads `...args: [a: A, b?: B]` as `a: A, b?: B`; ok is false for a real rest parameter.
+// The labels of a `__rtLabels` carrier win.
 func RestTupleParameters(typeChecker *checker.Checker, paramType *checker.Type) ([]TupleParameter, bool) {
 	tupleType, labels := paramType, []string(nil)
 	if !checker.IsTupleType(tupleType) {
@@ -1080,8 +1048,7 @@ func IsDefaultLibFileName(fileName string) bool {
 	return strings.HasPrefix(base, "lib.") && strings.HasSuffix(base, ".d.ts")
 }
 
-// IsOptionalParameter reports `a?: T`. The checker flags the symbol only where it builds the parameter itself, for a union
-// of functions; a written one has its `?`.
+// IsOptionalParameter reads both: the checker flags only a parameter it builds itself, for a union of functions.
 func IsOptionalParameter(symbol *ast.Symbol) bool {
 	parameter := ParameterDeclaration(symbol)
 	return symbol.Flags&ast.SymbolFlagsOptional != 0 || (parameter != nil && parameter.QuestionToken != nil)
@@ -1107,8 +1074,7 @@ func (computer *Computer) childIDs(types []*checker.Type) []string {
 	return out
 }
 
-// OptionalChildType is the type of an optional member without the `undefined` its optional bit already says: the type
-// TypeScript would give the member were it required. An `undefined`-only optional is left alone.
+// OptionalChildType drops the `undefined` the optional bit already says: the member's type were it required.
 func OptionalChildType(typeChecker *checker.Checker, childType *checker.Type) *checker.Type {
 	if childType == nil || childType.Flags()&checker.TypeFlagsUnion == 0 {
 		return childType
