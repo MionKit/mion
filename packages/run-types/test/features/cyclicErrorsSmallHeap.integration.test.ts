@@ -49,7 +49,7 @@ for (const [form, getErrors] of Object.entries(forms)) {
 `;
 
 describe.skipIf(!hasBinary())('the errors of a cyclic value in a small process', () => {
-  // A dead process cannot be caught in the test's own, and running out of heap is what this guards.
+  // Running out of heap kills the process, so the check runs in its own.
   it('every form answers instead of running out of memory', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-cyclic-errors-'));
     try {

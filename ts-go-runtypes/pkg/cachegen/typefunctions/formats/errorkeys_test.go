@@ -13,7 +13,7 @@ import (
 )
 
 // pushedKeys returns the keys one errors check pushes. Not parallel: one global hook.
-// An error pushed inline would skip the limit that keeps a deep list small.
+// An error pushed inline would skip the limit on a deep list.
 func pushedKeys(t *testing.T, emitter formats.Emitter, params map[string]any) []string {
 	t.Helper()
 	seen := map[string]bool{}

@@ -7,12 +7,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
-// errorKeyHook sees every error key the push writer writes; only tests set it, so production pays one nil check.
+// errorKeyHook sees every error key FormatErrCallWith writes; only tests set it, so production pays one nil check.
 var errorKeyHook func(key string)
 
-// FormatErrCall records a nested RTValidationError: a bare `{name, formatPath, val}` is invisible to consumers reading
-// `.path` / `.format`. Through NewRunTypeErr, which copies the path and stops a deep list before it fills the heap.
-// paramValLiteral is already-rendered JS.
+// FormatErrCall nests `{name, formatPath, val}` under `.format`: consumers read `.path` / `.format`, never a bare one.
+// It calls NewRunTypeErr, which stops a deep list before it fills the heap. paramValLiteral is already-rendered JS.
 func FormatErrCall(ctx EmitContext, path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral string) *codenode.Node {
 	return FormatErrCallWith(ctx, path, errorsArr, expected, fmtName, paramName, paramValLiteral, "")
 }

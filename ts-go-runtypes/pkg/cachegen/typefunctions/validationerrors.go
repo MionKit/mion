@@ -149,8 +149,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	return base
 }
 
-// wrapFormatCheckPath: a format error takes its path from `pth` alone (formats.FormatErrCall), so without the node's
-// segments pushed a failure at a property, array element or map entry reports `path: []`.
+// wrapFormatCheckPath: a format error's path is `pth` alone (formats.FormatErrCall), so an unpushed segment is lost.
 func wrapFormatCheckPath(ctx *EmitContext, check RTCode) RTCode {
 	path, length := ctx.AccessPath(nil)
 	if length == 0 {

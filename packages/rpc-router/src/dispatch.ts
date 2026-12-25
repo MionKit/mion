@@ -377,8 +377,7 @@ function buildValidationError(executableId: string, typeErrors: RunTypeError[]):
   });
 }
 
-/** The request nested deeper than a type can be walked, or than its errors can be listed: a typed 4xx, never an
- *  unknown error. Matched by text too: `Temporal` throws a RangeError for a badly written value. */
+// Matched by text too: `Temporal` throws a RangeError for a badly written value.
 function isTooDeep(err: unknown): err is RangeError {
   if (!(err instanceof RangeError)) return false;
   return err.message.startsWith('Maximum call stack size exceeded') || err.message.startsWith('Too many validation errors');
