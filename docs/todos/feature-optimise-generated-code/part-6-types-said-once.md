@@ -66,8 +66,9 @@ createRTFn: function g_Eq2V_x(_utl) {
 - In fixed-tuples mode a root tuple's batch `null` slots read `(v[0] === null ? null : …)` cast to `null | W_x` with
   real parentheses, and its rest items the same ternary with TypeScript-only parentheses: two shapes of one cast.
 - The format packages cannot see the output mode, so they ask their context for `any` (`AnyType`) both as "is this
-  typed output" and as the type: `((s?: any) => …)(v)` in the domain, email and JSON content checks, `let count = 1,
-  start = 0, pos: any, name: any` in the domain check, `((dtp?: any) => …)` in the date-time checks, `o?: any` in the
+  typed output" and as the type: `function(s: any)` in the hoisted domain, JSON
+  content and date-time checks, `function(e: any)` in the email one, `let count = 1,
+  start = 0, pos: any, name: any` in the domain check, `o?: any` in the
   hoisted object walks.
 - The mutate families' dependency lookup is typed `(v: any, ...rest: any[]) => …`; every call passes one value.
 - Typed-input validators add `!` to any read in brackets before a dependency call, a quoted member

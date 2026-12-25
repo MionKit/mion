@@ -73,8 +73,8 @@ annotation node, text, a reference, text, an accessor. After: one function const
 - **The tree check** (Go tests only) also fails when a node's own text spells a local or an argument
   (`checkSpelledLocals`), except `pth` and `er`, listed as text arguments.
 - **The format packages** take a context interface. A few helpers accept a nil context and then build code another
-  way (the unique items fallback above, the `any` annotation helpers, `Hoist`, `HoistCall`, `HoistRegex`, a bigint
-  check); production always passes a context, only direct emitter tests pass nil.
+  way (the unique items fallback above, the `any` annotation helpers, `Hoist`, `HoistCall`, the two-bounds locals of
+  the date and object errors checks, a bigint check); production always passes a context, only direct emitter tests pass nil.
 - **The `h/` module** is rendered by the resolver beside the type modules (`t/`, `w/`), for target scriptc only, one per
   registered class. The registration call in user code is rewritten to call its `__rtcsReg_<id>` function, so the
   handler lands in typed slots scriptc can call statically. Its shape per registration: serialize slot (only with a
@@ -186,7 +186,7 @@ annotation node, text, a reference, text, an accessor. After: one function const
   the stub context the structural tests already have (one shared stub for all format test packages). The unique items
   text fallback and its two tests go; the equality cases move to the run-types tests of the unique items pure fn
   where a case is missing there. The other nil branches (the `any` annotation helpers, `Hoist`, `HoistCall`,
-  `HoistRegex`, the bigint check) go with it, as the same shortcut.
+  the two-bounds locals, the bigint check) go with it, as the same shortcut.
 - **`_id?: unknown` under scriptc.** scriptc must accept an unread `unknown` parameter that receives an entry object or
   a string. The scriptc strict class suites run registrations. Solution: take it, the scriptc suites decide; if scriptc
   refuses, keep the current type, name the scriptc refusal in the PR and delete the umbrella entry with that reason.
