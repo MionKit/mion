@@ -1311,6 +1311,32 @@ func TestTypedWire_RestItemsKeepTheirTupleType(t *testing.T) {
 	}
 }
 
+// A batch root slot may hold `null`, and a hoisted helper loses the slot's null check.
+func TestTypedWire_BatchNullSlotAssertsNonNullInItsHelpers(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"date": {ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, ClassRef: &reflection.ClassRef{Builtin: "Date"}},
+	}
+	refs["obj"] = &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("date")},
+		{Kind: reflection.KindPropertySignature, Name: "b", IsSafeName: true, Optional: true, Child: makeRef("date")},
+	}}
+	first, second := 0, 1
+	refs["tup"] = &reflection.RunType{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &first, Child: makeRef("obj")},
+		{Kind: reflection.KindTupleMember, Position: &second, Flags: []string{"rest"}, Child: makeRef("obj")},
+	}}
+	walker := newTypedWireTestWalker(refs["tup"], "pjs", PrepareForJsonCloneEmitter{}, refs)
+	walker.Profile = scriptcProfile()
+	walker.FixedTuples = true
+	code := compileText(walker).all()
+	if !strings.Contains(code.ts, "v[0]!.b") || strings.Contains(code.ts, "v[0].") {
+		t.Errorf("expected every read of the slot to assert non-null:\n%s", code.ts)
+	}
+	if strings.Contains(code.js, "!.") {
+		t.Errorf("the plain JS must not change:\n%s", code.js)
+	}
+}
+
 // mixed-index-signature-write: the copy is typed `any`.
 func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
 	refs := map[string]*reflection.RunType{
