@@ -2,6 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
+final-size: complex
 status: ready
 created: 2026-12-24
 ---
@@ -12,6 +13,7 @@ created: 2026-12-24
 
 complex: raised from small in planning. The document can say many of the lost rules in standard words, and a sweep of
 the type suites found documents that refuse good values, fixed here too.
+Final: complex. Go renderer, TypeScript runtime, one new diagnostic, docs, plus an Ajv comparison test.
 
 ## Intent
 
@@ -85,7 +87,20 @@ A sweep compared each document (read by Ajv) with the validator over the validat
 
 Decisions:
 
-- Rules kept only in mion's own keywords (Date bounds, uuid version, integer) give no warning. The guide lists them.
+- Rules kept only in mion's own keywords (Date bounds, uuid version, bigint bounds) give no warning. The guide lists them.
 - The validator skips object rules on classes, arrays, Map, Set and the like. That is a validator bug with its own todo.
   Here the document only warns.
 - Docs: a "What a Document Cannot Say" section in the JSON Schemas guide, and the dialect spec.
+
+## What shipped beyond the plan
+
+- `integer`, `length` and `ipv4` / `ipv6` have standard words, so they are printed: `type: 'integer'`,
+  `minLength` + `maxLength`, `format`.
+- A branded type prints its base type beside `tsMeta`, so a plain validator checks it.
+- A closed document (`encoderStrategy: 'clone'`) accepts a union of objects with the keys of every member, because the
+  encoder writes them all. It uses `propertyNames`, not `additionalProperties`, in a union.
+- A tuple with items after its rest item prints the items before it and the smallest length, and warns.
+- `jsonSchemaAgreement.test.ts` compares documents with the validator and the encoder through Ajv, and sweeps the
+  samples of the validation and format suites. Ajv is a root dev dependency.
+- Kept on purpose: `TF.Email` and `TF.StringUrl` still print `email` / `uri`, though both accept non-ASCII characters
+  a strict `format` check may refuse. The names help tools more than the rare refusal costs. The guide says so.
