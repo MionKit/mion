@@ -168,7 +168,7 @@
     "id": "record-union-literal-as-unknown",
     "bug": 15,
     "scope": "scriptc",
-    "why": "Once an object literal fills a Record<string, number> union, typeof on a Record<string, number> seen as unknown segfaults. Nothing works around it: the suite holding that literal runs in its own binary.",
+    "why": "Once a call uses a union of a Record<string, T> and an object, as its parameter or type argument, typeof on any Record<string, T> seen as unknown segfaults. Nothing works around it: a suite using that union runs in its own binary, or gives the index signature member a declared key.",
     "pins": ["scripts/core/scriptc-suites.mjs:features/compactWireForm"]
   },
   {
