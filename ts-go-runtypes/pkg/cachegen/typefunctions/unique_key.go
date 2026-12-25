@@ -55,9 +55,9 @@ func (ctx *EmitContext) UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Nod
 	}
 	switch ctx.formatNode.SubKind {
 	case reflection.SubKindSet:
-		return copyWith(codenode.Code("const copy = new Set", codenode.TypeArguments(unknown), "();for (const member of ", source, ") copy.add(member);return copy"))
+		return copyWith(codenode.Code("const copy=new Set", codenode.TypeArguments(unknown), "();for(const member of ", source, ")copy.add(member);return copy"))
 	case reflection.SubKindMap:
-		return copyWith(codenode.Code("const copy = new Map", codenode.TypeArguments(unknown, unknown), "();for (const [key, value] of ", source, ") copy.set(key, value);return copy"))
+		return copyWith(codenode.Code("const copy=new Map", codenode.TypeArguments(unknown, unknown), "();for(const[key,value]of ", source, ")copy.set(key,value);return copy"))
 	}
 	return v.Node()
 }
@@ -73,9 +73,9 @@ func typedUniqueArray(ctx *EmitContext, v *codenode.Accessor, item *reflection.R
 		return nil
 	}
 	if key.atomic {
-		return codenode.Code("new Set(", v, ").size === ", v, ".length")
+		return codenode.Code("new Set(", v, ").size===", v, ".length")
 	}
-	return codenode.Code("new Set(", v, ".map((", ctx.declared(param, key.expr), typedTargetAnn(item, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".length")
+	return codenode.Code("new Set(", v, ".map((", ctx.declared(param, key.expr), typedTargetAnn(item, ctx), ")=>", constantKey(key.expr), ")).size===", v, ".length")
 }
 
 // typedUniqueSet: primitive members are unique by construction, as the pure fn assumes.
@@ -92,7 +92,7 @@ func typedUniqueSet(ctx *EmitContext, v *codenode.Accessor, member *reflection.R
 	if key.atomic {
 		return codenode.True()
 	}
-	return codenode.Code("new Set(Array.from(", v, ", (", ctx.declared(param, key.expr), typedTargetAnn(member, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".size")
+	return codenode.Code("new Set(Array.from(", v, ",(", ctx.declared(param, key.expr), typedTargetAnn(member, ctx), ")=>", constantKey(key.expr), ")).size===", v, ".size")
 }
 
 // typedUniqueMap: a primitive key makes its pair unique by construction; an object key keys the whole pair.
@@ -111,11 +111,11 @@ func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *
 		return nil
 	}
 	var check codenode.Builder
-	check.Add("new Set(Array.from(", v, ", ([", keyParam, ", ", valueParam, "]", pairAnn(ctx, keyType, valueType), ") => ", constantKey(keyKey.expr))
+	check.Add("new Set(Array.from(", v, ",([", keyParam, ",", valueParam, "]", pairAnn(ctx, keyType, valueType), ")=>", constantKey(keyKey.expr))
 	if valueKey.expr != nil {
-		check.Add(" + '|' + ", valueKey.expr)
+		check.Add("+'|'+", valueKey.expr)
 	}
-	check.Add(")).size === ", v, ".size")
+	check.Add(")).size===", v, ".size")
 	return check.Done()
 }
 
@@ -200,7 +200,7 @@ func composite(expr *codenode.Node, ok bool) (uniqueKey, bool) {
 
 // typeofTaggedKey spells the `typeof` beside the value so `1`, `1n` and `'1'` stay apart, as canonicalJson does.
 func typeofTaggedKey(value *codenode.Accessor) *codenode.Node {
-	return codenode.Code("(typeof ", value, " === 'string' ? JSON.stringify(", value, ") : typeof ", value, " + ':' + String(", value, "))")
+	return codenode.Code("(typeof ", value, "==='string'?JSON.stringify(", value, "):typeof ", value, "+':'+String(", value, "))")
 }
 
 // keyAtomicUnion keys a union of primitives; a union with any non-primitive member keeps the pure fn.
@@ -229,7 +229,7 @@ func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value *codenode.Access
 	if itemKey.expr == nil {
 		return codenode.Wrap("String(", value.Node(), ".length)"), true
 	}
-	return codenode.Code("'[' + ", value, ".map((", param, typedTargetAnn(gen.ctx.ResolveRef(rt.Child), gen.ctx), ") => ", itemKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'['+", value, ".map((", param, typedTargetAnn(gen.ctx.ResolveRef(rt.Child), gen.ctx), ")=>", itemKey.expr, ").join(',')+']'"), true
 }
 
 // keyTuple keys a fixed tuple slot by slot; an optional or rest slot keeps the pure fn.
@@ -278,13 +278,13 @@ func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value *codenode.Acces
 		if member.Optional {
 			present := textNode("'+'")
 			if part != nil {
-				present = codenode.Wrap("'+' + ", part, "")
+				present = codenode.Wrap("'+'+", part, "")
 			}
-			absent := codenode.Wrap("", access.Node(), " === undefined")
+			absent := codenode.Wrap("", access.Node(), "===undefined")
 			if isEnumerabilityGuarded(member) {
-				absent = codenode.Code(propertyAbsenceTest(member, value, access), " || ", absent)
+				absent = codenode.Code(propertyAbsenceTest(member, value, access), "||", absent)
 			}
-			part = codenode.Group(absent, " ? '' : ", present)
+			part = codenode.Group(absent, "?'':", present)
 		}
 		parts = append(parts, part)
 	}
@@ -316,7 +316,7 @@ func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value *codenode.Accessor
 	if memberKey.expr == nil {
 		return codenode.Wrap("String(", value.Node(), ".size)"), true
 	}
-	return codenode.Code("'[' + Array.from(", value, ", (", param, typedTargetAnn(member, gen.ctx), ") => ", memberKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'['+Array.from(", value, ",(", param, typedTargetAnn(member, gen.ctx), ")=>", memberKey.expr, ").join(',')+']'"), true
 }
 
 func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
@@ -334,7 +334,7 @@ func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value *codenode.Accessor
 	if pair == nil {
 		return codenode.Wrap("String(", value.Node(), ".size)"), true
 	}
-	return codenode.Code("'[' + Array.from(", value, ", ([", keyParam, ", ", valueParam, "]", pairAnn(gen.ctx, keyType, valueType), ") => ", pair, ").join(',') + ']'"), true
+	return codenode.Code("'['+Array.from(", value, ",([", keyParam, ",", valueParam, "]", pairAnn(gen.ctx, keyType, valueType), ")=>", pair, ").join(',')+']'"), true
 }
 
 // joinKeyParts skips missing parts: a one-value slot adds nothing to the key.
@@ -349,13 +349,13 @@ func joinKeyParts(open string, parts []*codenode.Node, close string) *codenode.N
 		return nil
 	}
 	var key codenode.Builder
-	key.Text("'", open, "' + ")
+	key.Text("'", open, "'+")
 	for i, part := range kept {
 		if i > 0 {
-			key.Text(" + ',' + ")
+			key.Text("+','+")
 		}
 		key.Node(part)
 	}
-	key.Text(" + '", close, "'")
+	key.Text("+'", close, "'")
 	return key.Done()
 }

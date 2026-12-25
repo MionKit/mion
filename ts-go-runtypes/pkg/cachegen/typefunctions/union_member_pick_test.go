@@ -16,9 +16,9 @@ func TestUnionEncode_PicksTheMemberThatAcceptsTheObject(t *testing.T) {
 		emitter       Emitter
 		wants         []string
 	}{
-		{"clone", "pjs", "paired", PrepareForJsonCloneEmitter{}, []string{"true) && ((" + validates("held"), "|| !(" + validates("heldDate")}},
-		{"mutate", "pj", "paired", PrepareForJsonEmitter{}, []string{"const fit0 = ", validates("held"), validates("heldDate"), "true) && (fit0 || !fit1))"}},
-		{"compact", "cj", "paired", CompactForJsonEmitter{}, []string{"true) && ((" + validates("held"), "|| !(" + validates("heldDate")}},
+		{"clone", "pjs", "paired", PrepareForJsonCloneEmitter{}, []string{"true)&&((" + validates("held"), "||!(" + validates("heldDate")}},
+		{"mutate", "pj", "paired", PrepareForJsonEmitter{}, []string{"const fit0=", validates("held"), validates("heldDate"), "true)&&(fit0||!fit1))"}},
+		{"compact", "cj", "paired", CompactForJsonEmitter{}, []string{"true)&&((" + validates("held"), "||!(" + validates("heldDate")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			js := restoreBody(types, tc.id, tc.tag, tc.emitter, false).lineList().js

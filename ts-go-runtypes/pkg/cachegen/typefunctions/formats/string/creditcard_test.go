@@ -55,7 +55,7 @@ func (c *cardStubCtx) Hoist(prefix, key string, build func() *codenode.Node) *co
 		return nil
 	}
 	name := c.NextLocalVar(prefix)
-	c.items[name] = "const " + name + " = " + value.Src()
+	c.items[name] = "const " + name + "=" + value.Src()
 	if key != "" {
 		c.shared[prefix+key] = name
 	}
@@ -100,7 +100,7 @@ func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 	params := map[string]any{"networks": []any{"visa", "mastercard"}}
 	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), checkedValue, ctx).Src()
 
-	for _, want := range []string{"isCreditCard(v,", "matchesCardNetwork(v,", `"visa"`, `"mastercard"`, " && "} {
+	for _, want := range []string{"isCreditCard(v,", "matchesCardNetwork(v,", `"visa"`, `"mastercard"`, "&&"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("check missing %q; got %q", want, got)
 		}
@@ -129,7 +129,7 @@ func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := creditCardEmitter{}.EmitValidationErrorsCheck(
 		cardAnnotation(map[string]any{"networks": []any{"amex"}}), checkedValue, errorPath, "er", ctx).Src()
-	for _, want := range []string{`'creditCard'`, `["amex"]`, `errorType:"network"`, "else if (!matchesCardNetwork"} {
+	for _, want := range []string{`'creditCard'`, `["amex"]`, `errorType:"network"`, "else if(!matchesCardNetwork"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("errors lane missing %q; got %q", want, got)
 		}

@@ -106,10 +106,10 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		emitter Emitter
 		want    string
 	}{
-		{"pjs", PrepareForJsonCloneEmitter{}, ": W_abc1234"},
-		{"ruk", RemoveUnknownKeysEmitter{shared: sharedValuesWarn}, ": T_abc1234"},
-		{"ruks", RemoveUnknownKeysEmitter{shared: sharedValuesShare}, ": T_abc1234"},
-		{"rukr", RemoveUnknownKeysEmitter{shared: sharedValuesRefuse}, ": T_abc1234"},
+		{"pjs", PrepareForJsonCloneEmitter{}, ":W_abc1234"},
+		{"ruk", RemoveUnknownKeysEmitter{shared: sharedValuesWarn}, ":T_abc1234"},
+		{"ruks", RemoveUnknownKeysEmitter{shared: sharedValuesShare}, ":T_abc1234"},
+		{"rukr", RemoveUnknownKeysEmitter{shared: sharedValuesRefuse}, ":T_abc1234"},
 		{"val", ValidateEmitter{}, ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag, options: tc.emitter.FamilyOptions()}}
@@ -161,7 +161,7 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		// ctor drops every type argument when one has no name: `<>` is not TypeScript.
 		ctor string
 	}{
-		{"Map", mapRT, ".set(", "new Map<T_s1, T_d1>()"},
+		{"Map", mapRT, ".set(", "new Map<T_s1,T_d1>()"},
 		{"MapNilKey", mapNilKeyRT, ".set(e0[0],", "new Map()"},
 		{"Set", setRT, ".add(", "new Set<T_d1>()"},
 		{"SetUnnamedItem", setUnnamedRT, ".add(", "new Set()"},
@@ -171,7 +171,7 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		walker.Typed = true
 		innerFnDecl := compileText(walker).inner
 		got := innerFnDecl.ts
-		if !strings.Contains(got, "for (const ") || !strings.Contains(got, tc.want) {
+		if !strings.Contains(got, "for(const ") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want for-of loop with %q", tc.name, got, tc.want)
 		}
 		if !strings.Contains(got, tc.ctor) {
@@ -199,7 +199,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		walker.Typed = true
 		innerFnDecl := compileText(walker).inner
 		tsCode := innerFnDecl.ts
-		if !strings.Contains(tsCode, "const _r: T_obj1") {
+		if !strings.Contains(tsCode, "const _r:T_obj1") {
 			t.Errorf("%s: expected typed accumulator in TS output, got:\n%s", tag, tsCode)
 		}
 		jsCode := innerFnDecl.js
@@ -221,7 +221,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	methodWalker.FamilyTag = "ruk"
 	methodWalker.Typed = true
 	methodFnDecl := compileText(methodWalker).inner
-	if got := methodFnDecl.ts; strings.Contains(got, "_r: T_obj2") {
+	if got := methodFnDecl.ts; strings.Contains(got, "_r:T_obj2") {
 		t.Errorf("object with shared method must not annotate _r with T_obj2, got:\n%s", got)
 	}
 
@@ -248,7 +248,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		nonDataWalker.FamilyTag = "ruk"
 		nonDataWalker.Typed = true
 		nonDataDecl := compileText(nonDataWalker).inner
-		if got := nonDataDecl.ts; strings.Contains(got, "_r: T_"+propCase.id) {
+		if got := nonDataDecl.ts; strings.Contains(got, "_r:T_"+propCase.id) {
 			t.Errorf("object with non-data prop (%s) must not annotate _r with T_%s, got:\n%s", propCase.id, propCase.id, got)
 		}
 		if propCase.id == "objRo" {
@@ -256,7 +256,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 			pjsWalker.FamilyTag = "pjs"
 			pjsWalker.Typed = true
 			pjsDecl := compileText(pjsWalker).inner
-			if got := pjsDecl.ts; !strings.Contains(got, ": W_objRo") {
+			if got := pjsDecl.ts; !strings.Contains(got, ":W_objRo") {
 				t.Errorf("pjs object with optional readonly prop must keep : W_objRo (W_ strips readonly), got:\n%s", got)
 			}
 		}
@@ -274,7 +274,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctorWalker.FamilyTag = "ruk"
 	ctorWalker.Typed = true
 	ctorFnDecl := compileText(ctorWalker).inner
-	if got := ctorFnDecl.ts; !strings.Contains(got, "_r: T_obj3={ok:v.ok} as unknown as T_obj3") {
+	if got := ctorFnDecl.ts; !strings.Contains(got, "_r:T_obj3={ok:v.ok} as unknown as T_obj3") {
 		t.Errorf("object with optional constructor prop must type _r with init cast, got:\n%s", got)
 	}
 
@@ -282,19 +282,19 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	restoreWalker.FamilyTag = "rjs"
 	restoreWalker.Typed = true
 	restoreDecl := compileText(restoreWalker).inner
-	if got := restoreDecl.ts; !strings.Contains(got, ": T_obj3 = {ok:v.ok} as unknown as T_obj3") {
+	if got := restoreDecl.ts; !strings.Contains(got, ":T_obj3={ok:v.ok} as unknown as T_obj3") {
 		t.Errorf("restore clone with optional constructor prop must type r with init cast, got:\n%s", got)
 	}
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
 	ctxWalker.Typed = true
 	v := codenode.Argument("v")
-	ctxWalker.createFnInContext("", RTCode{Node: codenode.Code("return [1, ", v, "];"), Type: CodeRB}, []codenode.Param{{Local: v}}, []*codenode.Accessor{v})
+	ctxWalker.createFnInContext("", RTCode{Node: codenode.Code("return [1,", v, "];"), Type: CodeRB}, []codenode.Param{{Local: v}}, []*codenode.Accessor{v})
 	ctxCode := declaredLines(ctxWalker)
-	if got := ctxCode.ts; !strings.Contains(got, "function(v: any): any{") {
+	if got := ctxCode.ts; !strings.Contains(got, "function(v:any):any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
 	}
-	if got := ctxCode.js; strings.Contains(got, ": any") {
+	if got := ctxCode.js; strings.Contains(got, ":any") {
 		t.Errorf("JS ctxFn must not carry : any annotation, got:\n%s", got)
 	}
 }
@@ -310,15 +310,15 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	v, i0 := ctxWalker.argument(0), codenode.Counter("i0", 0)
 	ctxWalker.createFnInContext("", RTCode{Node: codenode.Code("return ", v.Index(i0), ";"), Type: CodeRB}, []codenode.Param{{Local: v}, {Local: i0}}, []*codenode.Accessor{v, i0})
 	ctxCode := declaredLines(ctxWalker)
-	if got := ctxCode.ts; !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
+	if got := ctxCode.ts; !strings.Contains(got, "function(v:T_obj1,i0:number):boolean{") {
 		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)
 	}
-	if got := ctxCode.js; strings.Contains(got, "T_obj1") || strings.Contains(got, ": number") {
+	if got := ctxCode.js; strings.Contains(got, "T_obj1") || strings.Contains(got, ":number") {
 		t.Errorf("JS ctxFn must strip types, got:\n%s", got)
 	}
 
 	ctxWalker.createFnInContext("", textBlock("return false;"), []codenode.Param{{Local: v, Type: typeAny}}, []*codenode.Accessor{v})
-	if got := declaredLines(ctxWalker).ts; !strings.Contains(got, "function(_v: any): boolean{return false;") {
+	if got := declaredLines(ctxWalker).ts; !strings.Contains(got, "function(_v:any):boolean{return false}") {
 		t.Errorf("a parameter's own type must win over the signature's, got:\n%s", got)
 	}
 }
@@ -373,22 +373,22 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
 	nullRestPrint := printsOf(nullRest.Node)
-	if got := nullRestPrint.ts; got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
+	if got := nullRestPrint.ts; got != "(v.slice(1) as (null|T_dt1)[]).map(function(e0:null|T_dt1){return (e0===null?null:e0.toISOString()) as null|W_dt1})" {
 		t.Errorf("skipNull=true must type the rest element and cast the placeholder to its wire, got:\n%s", got)
 	}
-	if got := nullRestPrint.js; got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
+	if got := nullRestPrint.js; got != "v.slice(1).map(function(e0){return e0===null?null:e0.toISOString()})" {
 		t.Errorf("skipNull=true JS must keep the plain placeholder body, got:\n%s", got)
 	}
 	unnamed := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Child: &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
 	unnamedRest, _ := restSlicePrepareForJsonClone(unnamed, ctx, codenode.Argument("v"), true)
-	if got := printsOf(unnamedRest.Node).ts; !strings.HasPrefix(got, "v.slice(1).map(function(") || !strings.HasSuffix(got, ": any){return e1 === null ? null : e1.toISOString()})") {
+	if got := printsOf(unnamedRest.Node).ts; !strings.HasPrefix(got, "v.slice(1).map(function(") || !strings.HasSuffix(got, ":any){return e1===null?null:e1.toISOString()})") {
 		t.Errorf("an unnamed rest element must be any, with no cast, got:\n%s", got)
 	}
 	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, codenode.Argument("v"), false)
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=false) returned ok=false")
 	}
-	if got := printsOf(typedRest.Node).ts; !strings.Contains(got, "as T_dt1[]") || !strings.Contains(got, ": T_dt1") {
+	if got := printsOf(typedRest.Node).ts; !strings.Contains(got, "as T_dt1[]") || !strings.Contains(got, ":T_dt1") {
 		t.Errorf("skipNull=false must keep rest element typed, got:\n%s", got)
 	}
 
@@ -405,7 +405,7 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 		t.Fatalf("expected non-noop jeCL entry, got %+v", entry)
 	}
 	body := entry.Args[6]
-	if !strings.Contains(body, "=> [(null | W_tup1[0][number])[]]>") || !strings.Contains(body, "(v: [...(null | T_tup1[0])[]]): string | undefined") {
+	if !strings.Contains(body, "=>[(null|W_tup1[0][number])[]]>") || !strings.Contains(body, "(v:[...(null|T_tup1[0])[]]):string|undefined") {
 		t.Errorf("fixedTuples root tuple jeCL must read its typed wire, placeholders included, got:\n%s", body)
 	}
 }
@@ -459,13 +459,13 @@ func TestPlaceholderRefs_OnlyNullFreeRootTupleSlots(t *testing.T) {
 
 	got := refsFor(mixed, true)
 	input, wire, compact := typeText(got.input), typeText(got.wire), typeText(got.compact)
-	if input != "[T_mix[0], null | T_mix[1]]" || wire != "[W_mix[0], null | W_mix[1]]" || compact != "[C_mix[0], null | C_mix[1]]" {
+	if input != "[T_mix[0],null|T_mix[1]]" || wire != "[W_mix[0],null|W_mix[1]]" || compact != "[C_mix[0],null|C_mix[1]]" {
 		t.Errorf("mixed tuple: input %q, wire %q, compact %q", input, wire, compact)
 	}
-	if fn := fnTypeText("val", got, false); fn != "(v: unknown) => v is T_mix" {
+	if fn := fnTypeText("val", got, false); fn != "(v:unknown)=>v is T_mix" {
 		t.Errorf("a validator keeps its own type, got %q", fn)
 	}
-	if fn := fnTypeText("jdCL", got, false); fn != "(s: string) => T_mix" {
+	if fn := fnTypeText("jdCL", got, false); fn != "(s:string)=>T_mix" {
 		t.Errorf("a decoder keeps its own type, got %q", fn)
 	}
 	for name, refs := range map[string]typeRefs{

@@ -13,7 +13,7 @@ func pureFnAlias(ctx formats.EmitContext, id string) *codenode.Node {
 }
 
 func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID string, v *codenode.Accessor, kind boundKind, layout string) *codenode.Node {
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	checks.Add(codenode.Atom(pureFnAlias(ctx, fnID), "(", v, ")"))
 	boundValidateChecks(&checks, ctx, params, v, kind, layout)
 	return checks.Done()
@@ -22,7 +22,7 @@ func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID string,
 // layoutErrors is the errors twin of layoutValidate.
 func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID string, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) *codenode.Node {
 	statements := codenode.Statements{}
-	statements.Add("if (", codenode.Not(codenode.Atom(pureFnAlias(ctx, fnID), "(", v, ")")), ") ",
+	statements.Add("if(", codenode.Not(codenode.Atom(pureFnAlias(ctx, fnID), "(", v, ")")), ")",
 		formats.FormatErrCall(ctx, path, errorsArr, "string", fmtName, "format", strconv.Quote(layout)))
 	boundTypeErrorChecks(&statements, ctx, params, v, nil, path, errorsArr, fmtName, kind, layout)
 	return statements.Done()

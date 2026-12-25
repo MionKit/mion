@@ -98,7 +98,7 @@ func assertRegisteredDecoder(t *testing.T, resp protocol.Response) {
 		t.Fatalf("unexpected diagnostic: %+v", diags)
 	}
 	handler := classModule(t, resp, "h/")
-	assertContains(t, handler, "export function __rtcsReg_", "export const __rtcs_", "des(data: D_")
+	assertContains(t, handler, "export function __rtcsReg_", "export const __rtcs_", "des(data:D_")
 	assertContains(t, classModule(t, resp, "t/"), "import type {Point as C_")
 	assertContains(t, familyModule(t, resp, "rjs"), ".des(", "import {__rtcs_")
 	var rewritten bool
@@ -125,7 +125,7 @@ export const id = getRunTypeId<Point>();
 	if reg.HasSerialize || !reg.HasDeserialize {
 		t.Errorf("want deserialize only, got %+v", reg)
 	}
-	assertContains(t, classModule(t, resp, "h/"), "handler: {deserialize: (data: D_")
+	assertContains(t, classModule(t, resp, "h/"), "handler:{deserialize:(data:D_")
 }
 
 func TestScriptcClassReg_DeserializeOnly_Reflect(t *testing.T) {
@@ -134,7 +134,7 @@ export const dec = createJsonDecoderFn(point);
 export const id = getRunTypeId(point);
 `}, constants.TargetScriptc)
 	assertRegisteredDecoder(t, resp)
-	assertContains(t, classModule(t, resp, "h/"), "handler: {deserialize: (data: D_")
+	assertContains(t, classModule(t, resp, "h/"), "handler:{deserialize:(data:D_")
 }
 
 func TestScriptcClassReg_FormEquivalence(t *testing.T) {
@@ -157,13 +157,13 @@ func TestScriptcClassReg_NoHandler_Static(t *testing.T) {
 	if reg.HasSerialize || reg.HasDeserialize {
 		t.Errorf("want no handler, got %+v", reg)
 	}
-	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`, "if (data.x !== undefined) instance.x = data.x;", "if (data.y !== undefined) instance.y = data.y;")
+	assertContains(t, classModule(t, resp, "h/"), "cls:new()=>T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`, "if (data.x!==undefined) instance.x = data.x;", "if (data.y!==undefined) instance.y = data.y;")
 }
 
 func TestScriptcClassReg_NoHandler_Reflect(t *testing.T) {
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointNoHandler + "const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n"}, constants.TargetScriptc)
 	assertRegisteredDecoder(t, resp)
-	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`)
+	assertContains(t, classModule(t, resp, "h/"), "cls:new()=>T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`)
 }
 
 // A registered class changes bodies the cache key cannot tell apart, and no entry may hold its `D_` / `__rtcs_` names.
@@ -214,7 +214,7 @@ func assertSerializeRegistration(t *testing.T, resp protocol.Response) {
 	}
 	// w/ also holds the wire type's own module, so read the class's by its exact key.
 	assertContains(t, resp.EntryModules["w/"+classRegSite(t, resp).ID], "= W_"+reg.SerializeID)
-	assertContains(t, classModule(t, resp, "h/"), "serialize: (v: T_", "ser(v: T_")
+	assertContains(t, classModule(t, resp, "h/"), "serialize:(v:T_", "ser(v:T_")
 	assertContains(t, familyModule(t, resp, "pjs"), ".ser(v)")
 	assertContains(t, familyModule(t, resp, "rjs"), ".des(v)")
 }
@@ -604,7 +604,7 @@ func assertCannotRebuild(t *testing.T, source, reason string) {
 	t.Helper()
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
 	handler := classModule(t, resp, "h/")
-	assertContains(t, handler, "cannot be rebuilt without one: "+reason, "_cls: abstract new")
+	assertContains(t, handler, "cannot be rebuilt without one: "+reason, "_cls:abstract new")
 	if strings.Contains(handler, "new cls()") {
 		t.Errorf("must not rebuild with new cls():\n%s", handler)
 	}
@@ -613,7 +613,7 @@ func assertCannotRebuild(t *testing.T, source, reason string) {
 func TestScriptcClassReg_SerializeOnly_Static(t *testing.T) {
 	assertCannotRebuild(t, tagSerializeOnly+staticUse("Tag"), "its serialize writes a custom wire")
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + tagSerializeOnly + staticUse("Tag")}, constants.TargetScriptc)
-	assertContains(t, classModule(t, resp, "h/"), "handler: {serialize: (v: T_")
+	assertContains(t, classModule(t, resp, "h/"), "handler:{serialize:(v:T_")
 }
 
 func TestScriptcClassReg_SerializeOnly_Reflect(t *testing.T) {
@@ -645,7 +645,7 @@ func assertOptionalHalves(t *testing.T, use string) {
 	if !reg.HasSerialize || !reg.SerializeOptional || reg.HasDeserialize {
 		t.Fatalf("want an optional serialize and no declared deserialize, got %+v", reg)
 	}
-	assertContains(t, classModule(t, resp, "h/"), "serialize?: (v: T_", "deserialize?: (data: W_", "ran without the serialize its handler type declares")
+	assertContains(t, classModule(t, resp, "h/"), "serialize?:(v:T_", "deserialize?:(data:W_", "ran without the serialize its handler type declares")
 }
 
 func TestScriptcClassReg_OptionalHalves_Static(t *testing.T) {

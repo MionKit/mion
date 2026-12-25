@@ -43,7 +43,7 @@ func TestPrepareForJsonClone_RootObjectSplicesBlockNoCtxFn(t *testing.T) {
 	}
 
 	want := "function pjs_MyType(v){const _r={id:v.id,name:v.name,tags:v.tags};" +
-		"if (v.active !== undefined) _r.active=v.active;return _r;}"
+		"if(v.active!==undefined)_r.active=v.active;return _r}"
 	if compiled.inner.js != want {
 		t.Errorf("root object safe-clone body mismatch:\nwant %q\ngot  %q", want, compiled.inner)
 	}

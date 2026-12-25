@@ -75,12 +75,12 @@ func TestEmailFormat_DomainPartWithNoCheckAddsNoCheck(t *testing.T) {
 func TestEmailFormat_PartTransformIsTypedAndStillChecksTheOriginal(t *testing.T) {
 	params := map[string]any{"domain": map[string]any{"transform": map[string]any{"lowercase": true}}}
 	email := formattedString("email", "email", params)
-	if js := compileText(NewWalker(email, "fmt_email", FormatTransformEmitter{})).all().js; !strings.Contains(js, "= function(e){") ||
-		!strings.Contains(js, "return localPart + '@' + domain.toLowerCase()}") {
+	if js := compileText(NewWalker(email, "fmt_email", FormatTransformEmitter{})).all().js; !strings.Contains(js, "=function(e){") ||
+		!strings.Contains(js, "return localPart+'@'+domain.toLowerCase()}") {
 		t.Errorf("the domain part must be lowercased:\n%s", js)
 	}
 	types := map[string]*reflection.RunType{"email": email}
-	if ts := compileText(newTypedWireTestWalker(email, "fmt", FormatTransformEmitter{}, types)).all().ts; !strings.Contains(ts, "= function(e: string){") {
+	if ts := compileText(newTypedWireTestWalker(email, "fmt", FormatTransformEmitter{}, types)).all().ts; !strings.Contains(ts, "=function(e:string){") {
 		t.Errorf("typed output must type the split's parameter:\n%s", ts)
 	}
 	if validate, _ := emailFormatCode(params); strings.Contains(validate, "toLowerCase") {

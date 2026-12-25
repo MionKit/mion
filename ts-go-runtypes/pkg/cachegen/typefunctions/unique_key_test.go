@@ -63,8 +63,8 @@ func TestTypedUniqueItems_ConstantKeyReadsNoItem(t *testing.T) {
 	}
 	array := &reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}
 	for want, dump := range map[string]protocol.Dump{
-		".map((_uk0: T_item) => '')":          uniqueItemDump(array, item()...),
-		"Array.from(v, (_uk0: T_item) => '')": uniqueItemDump(setOf("item", &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"uniqueItems": true}}), item()...),
+		".map((_uk0:T_item)=>'')":         uniqueItemDump(array, item()...),
+		"Array.from(v,(_uk0:T_item)=>'')": uniqueItemDump(setOf("item", &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"uniqueItems": true}}), item()...),
 	} {
 		if rendered := renderUnique(t, "validate", true, dump); !strings.Contains(rendered, want) {
 			t.Errorf("want %q in:\n%s", want, rendered)
@@ -77,7 +77,7 @@ func TestTypedUniqueItems_ArrayOfObjects(t *testing.T) {
 	dump := uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}, itemObjectNodes()...)
 	for _, family := range []string{"validate", "validationErrors"} {
 		rendered := renderUnique(t, family, true, dump)
-		want := "new Set(v.map((uk0: T_item) => '{' + String(uk0.id) + ',' + (uk0.note === undefined ? '' : '+' + JSON.stringify(uk0.note)) + '}')).size === v.length"
+		want := "new Set(v.map((uk0:T_item)=>'{'+String(uk0.id)+','+(uk0.note===undefined?'':'+'+JSON.stringify(uk0.note))+'}')).size===v.length"
 		if !strings.Contains(rendered, want) {
 			t.Errorf("%s: want the typed key check %q in:\n%s", family, want, rendered)
 		}
@@ -94,11 +94,11 @@ func TestTypedUniqueItems_OptionalInheritedNameTestsTheOwnKey(t *testing.T) {
 		{ID: "item", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pInherited")}},
 	}
 	dump := uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}, nodes...)
-	want := "(!Object.prototype.propertyIsEnumerable.call(uk0, 'toString') || uk0.toString === undefined ? '' : '+' + JSON.stringify(uk0.toString))"
+	want := "(!Object.prototype.propertyIsEnumerable.call(uk0,'toString')||uk0.toString===undefined?'':'+'+JSON.stringify(uk0.toString))"
 	// own-key-test-on-element: the item needs its `!`.
 	for _, family := range []string{"validate", "validationErrors"} {
 		rendered := renderUnique(t, family, true, dump)
-		for _, text := range []string{want, "Object.prototype.propertyIsEnumerable.call(v[i0]!, 'toString')"} {
+		for _, text := range []string{want, "Object.prototype.propertyIsEnumerable.call(v[i0]!,'toString')"} {
 			if !strings.Contains(rendered, text) {
 				t.Errorf("%s: want %q in:\n%s", family, text, rendered)
 			}
@@ -126,9 +126,9 @@ func TestTypedUniqueItems_AtomicItems(t *testing.T) {
 		want string
 	}{
 		{"array", uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("str"), FormatAnnotation: uniqueAnnotation}, str),
-			"(new Set(v).size === v.length)"},
-		{"set", uniqueItemDump(setOf("str", setAnnotation), str), "&& true}"},
-		{"map", uniqueItemDump(mapOf("str", "str", mapAnnotation), str), "&& true}"},
+			"(new Set(v).size===v.length)"},
+		{"set", uniqueItemDump(setOf("str", setAnnotation), str), "&&true}"},
+		{"map", uniqueItemDump(mapOf("str", "str", mapAnnotation), str), "&&true}"},
 	} {
 		if rendered := renderUnique(t, "validate", true, tc.dump); !strings.Contains(rendered, tc.want) {
 			t.Errorf("%s: want %q in:\n%s", tc.name, tc.want, rendered)
@@ -141,11 +141,11 @@ func TestTypedUniqueItems_SetAndMapOfObjects(t *testing.T) {
 	setAnnotation := &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"uniqueItems": true}}
 	mapAnnotation := &reflection.FormatAnnotation{Name: "formattedMap", Params: map[string]any{"uniqueItems": true}}
 	set := renderUnique(t, "validate", true, uniqueItemDump(setOf("item", setAnnotation), itemObjectNodes()...))
-	if want := "new Set(Array.from(v, (uk0: T_item) => '{' + String(uk0.id)"; !strings.Contains(set, want) || !strings.Contains(set, ".size === v.size") {
+	if want := "new Set(Array.from(v,(uk0:T_item)=>'{'+String(uk0.id)"; !strings.Contains(set, want) || !strings.Contains(set, ".size===v.size") {
 		t.Errorf("set: want %q in:\n%s", want, set)
 	}
 	pairs := renderUnique(t, "validate", true, uniqueItemDump(mapOf("item", "num", mapAnnotation), itemObjectNodes()...))
-	if want := "new Set(Array.from(v, ([uk0, uv0]: [T_item, T_num]) => '{' + String(uk0.id)"; !strings.Contains(pairs, want) || !strings.Contains(pairs, "+ '|' + String(uv0)") {
+	if want := "new Set(Array.from(v,([uk0,uv0]:[T_item,T_num])=>'{'+String(uk0.id)"; !strings.Contains(pairs, want) || !strings.Contains(pairs, "+'|'+String(uv0)") {
 		t.Errorf("map: want %q in:\n%s", want, pairs)
 	}
 }
@@ -169,9 +169,9 @@ func TestTypedUniqueItems_UnkeyableSetAndMapCopyForThePureFn(t *testing.T) {
 		name, pureFn, want string
 		dump               protocol.Dump
 	}{
-		{"set", purefnids.UniqueSetMembers, "= function(src: T_root){const copy = new Set<unknown>();for (const member of src) copy.add(member);return copy}",
+		{"set", purefnids.UniqueSetMembers, "=function(src:T_root){const copy=new Set<unknown>();for(const member of src)copy.add(member);return copy}",
 			uniqueItemDump(setOf("unk", setAnnotation), unknownItem)},
-		{"map", purefnids.UniqueMapEntries, "= function(src: T_root){const copy = new Map<unknown, unknown>();for (const [key, value] of src) copy.set(key, value);return copy}",
+		{"map", purefnids.UniqueMapEntries, "=function(src:T_root){const copy=new Map<unknown,unknown>();for(const[key,value]of src)copy.set(key,value);return copy}",
 			uniqueItemDump(mapOf("unk", "unk", mapAnnotation), unknownItem)},
 	} {
 		if rendered := renderUnique(t, "validate", true, tc.dump); !strings.Contains(rendered, tc.want) || !strings.Contains(rendered, "(asUnknown0(v))") || !strings.Contains(rendered, tc.pureFn) {
@@ -189,7 +189,7 @@ func TestTypedUniqueItems_OneCopyPerCollectionType(t *testing.T) {
 	set.ID = "set"
 	root := objectOf("root", makeProp("pa", "a", "set", false), makeProp("pb", "b", "set", false))
 	rendered := renderUnique(t, "validate", true, uniqueItemDump(root, set, &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}))
-	if strings.Count(rendered, "function(src: T_set)") != 1 || !strings.Contains(rendered, "asUnknown0(v.a)") || !strings.Contains(rendered, "asUnknown0(v.b)") {
+	if strings.Count(rendered, "function(src:T_set)") != 1 || !strings.Contains(rendered, "asUnknown0(v.a)") || !strings.Contains(rendered, "asUnknown0(v.b)") {
 		t.Errorf("want one copy called for both properties in:\n%s", rendered)
 	}
 }
@@ -316,8 +316,8 @@ func TestUniqueKeyGen_SetAndMapKeyTheirEntries(t *testing.T) {
 		rt   *reflection.RunType
 		want string
 	}{
-		{tags, "'[' + Array.from(x, (uk0: T_str) => JSON.stringify(uk0)).join(',') + ']'"},
-		{counts, "'[' + Array.from(x, ([uk1, uv0]: [T_str, T_num]) => '[' + JSON.stringify(uk1) + ',' + String(uv0) + ']').join(',') + ']'"},
+		{tags, "'['+Array.from(x,(uk0:T_str)=>JSON.stringify(uk0)).join(',')+']'"},
+		{counts, "'['+Array.from(x,([uk1,uv0]:[T_str,T_num])=>'['+JSON.stringify(uk1)+','+String(uv0)+']').join(',')+']'"},
 	} {
 		key, ok := gen.key(tc.rt, codenode.Argument("x"))
 		if got := printsOf(key.expr).ts; !ok || got != tc.want {
@@ -354,12 +354,12 @@ func TestTypedUniqueItems_KeyNodesInTheValidateTree(t *testing.T) {
 	if check == nil {
 		t.Fatal("no node of validate's tree prints the typed unique check")
 	}
-	objectKey := findTreeNode([]*codenode.Node{check}, "'{' + ")
+	objectKey := findTreeNode([]*codenode.Node{check}, "'{'+")
 	if objectKey == nil {
 		t.Fatalf("the object key is not a node below the check %q", check.Src())
 	}
 	fields := objectKey.Children()
-	if len(fields) != 2 || fields[0].Src() != "String(uk0.id)" || !strings.HasPrefix(fields[1].Src(), "(uk0.note === undefined") {
+	if len(fields) != 2 || fields[0].Src() != "String(uk0.id)" || !strings.HasPrefix(fields[1].Src(), "(uk0.note===undefined") {
 		t.Fatalf("the object key %q must list the id and note keys, got %d children", objectKey.Src(), len(fields))
 	}
 }

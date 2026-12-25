@@ -22,7 +22,7 @@ func TestNode_StaysInItsSizeClass(t *testing.T) {
 func TestConst_PrintsTheLineAndItsName(t *testing.T) {
 	value := Text(`new RegExp("a")`)
 	declaration := Const("re0", value)
-	if got := declaration.Node().Src(); got != `const re0 = new RegExp("a")` {
+	if got := declaration.Node().Src(); got != `const re0=new RegExp("a")` {
 		t.Errorf("line = %q", got)
 	}
 	reference := declaration.Reference()
@@ -44,9 +44,9 @@ func TestTyped_TypesTheFirstNameAlone(t *testing.T) {
 		js, ts   string
 		spelling []TypeName
 	}{
-		{Const("cyP", Text("{}")).Typed(held), "const cyP = {}", "const cyP: T_ab = {}", []TypeName{{ValueType, "ab"}}},
-		{LetPair("cs", "cs_ep", Text("-1")).Typed(WordType("any")), "let cs, cs_ep = -1", "let cs: any, cs_ep = -1", nil},
-		{Const("cyP", Text("{}")).Typed(nil), "const cyP = {}", "const cyP = {}", nil},
+		{Const("cyP", Text("{}")).Typed(held), "const cyP={}", "const cyP:T_ab={}", []TypeName{{ValueType, "ab"}}},
+		{LetPair("cs", "cs_ep", Text("-1")).Typed(WordType("any")), "let cs,cs_ep=-1", "let cs:any,cs_ep=-1", nil},
+		{Const("cyP", Text("{}")).Typed(nil), "const cyP={}", "const cyP={}", nil},
 	} {
 		js, _ := PrintAs(row.line.Node(), JS)
 		ts, names := PrintAs(row.line.Node(), TS)
@@ -64,7 +64,7 @@ func TestTyped_TypesTheFirstNameAlone(t *testing.T) {
 
 func TestLetPair_EachReferencePrintsItsOwnName(t *testing.T) {
 	declaration := LetPair("cs_x", "cs_x_ep", Text("-1"))
-	if got := declaration.Node().Src(); got != "let cs_x, cs_x_ep = -1" {
+	if got := declaration.Node().Src(); got != "let cs_x,cs_x_ep=-1" {
 		t.Errorf("line = %q", got)
 	}
 	if first, second := declaration.Reference(), declaration.Second(); first.Src() != "cs_x" || second.Src() != "cs_x_ep" ||
@@ -132,13 +132,13 @@ type kindRow struct {
 var kindRows = map[Kind]kindRow{
 	KindText:        {build: func(*Declaration) *Node { return Text("x") }, text: "x"},
 	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1},
-	KindDeclaration: {build: func(declaration *Declaration) *Node { return declaration.Node() }, text: "const name = 1", children: 1, reaches: 1},
+	KindDeclaration: {build: func(declaration *Declaration) *Node { return declaration.Node() }, text: "const name=1", children: 1, reaches: 1},
 	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1, atom: true},
 	KindAccessor:    {build: func(*Declaration) *Node { return rowElement.Member("a", true).Node() }, text: "el0.a", atom: true, reads: []string{"el0"}},
 	KindPath:        {build: func(*Declaration) *Node { return Path(Argument("v").Index(rowCounter)) }, text: "'$['+i0+']'", reads: []string{"i0"}},
 	KindTypeName:    {build: func(*Declaration) *Node { return Named(TypeName{WireType, "ab"}) }, text: "W_ab", names: []TypeName{{WireType, "ab"}}},
 	KindAnnotation: {build: func(*Declaration) *Node { return Annotation(typeA, true) },
-		ts: "?: T_a", names: []TypeName{{ValueType, "a"}}},
+		ts: "?:T_a", names: []TypeName{{ValueType, "a"}}},
 	KindCast: {build: func(declaration *Declaration) *Node {
 		return Cast(readsEverything(declaration), typeA, InParens|ThroughUnknown)
 	},
@@ -151,13 +151,13 @@ var kindRows = map[Kind]kindRow{
 		text: "name(el0,'$['+i0+']')", ts: "_name(el0,'$['+i0+']')",
 		children: 1, reaches: 1, reads: []string{"el0", "i0"}},
 	KindTypeArguments: {build: func(*Declaration) *Node { return TypeArguments(typeA, NameType(TypeName{WireType, "b"})) },
-		ts: "<T_a, W_b>", names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
+		ts: "<T_a,W_b>", names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 	KindFunction: {build: func(declaration *Declaration) *Node {
 		return Function(FunctionCode{Name: FunctionName("fn"), Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
 			Params: []Param{{Local: Argument("v"), Type: typeA}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]", CountsRead: true}, {Local: Argument("w"), Type: typeA, CountsRead: true}}})
 	},
 		text:     "function fn(v,el1=[],w){return name(el0,'$['+i0+']')}",
-		ts:       "function fn(_v: T_a,el1: any=[],w: T_a): W_b{return name(el0,'$['+i0+']')}",
+		ts:       "function fn(_v:T_a,el1:any=[],w:T_a):W_b{return name(el0,'$['+i0+']')}",
 		children: 5, reaches: 1, reads: []string{"el0", "i0"}, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 }
 

@@ -77,7 +77,7 @@ func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.Format
 		return nil
 	}
 	validateSampleBounds(ctx, annotation.Params)
-	conditions := codenode.List{Separator: " && "}
+	conditions := codenode.List{Separator: "&&"}
 	addLengthConditions(&conditions, annotation.Params, v, ctx)
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
 		validatePatternSafety(ctx, annotation.Params, source, flags)
@@ -102,7 +102,7 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 	statements := codenode.Statements{}
 	addLengthErrors(&statements, ctx, annotation.Params, v, path, errorsArr, expected, name, "")
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
-		statements.Add("if (", codenode.Not(emitPatternTest(ctx, source, flags, v)), ") ",
+		statements.Add("if(", codenode.Not(emitPatternTest(ctx, source, flags, v)), ")",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, name, "pattern", "'pattern'"))
 	} else {
 		reportUnrecoveredPattern(ctx, annotation.Params)

@@ -32,8 +32,8 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 // checkedWireBody takes read already cast to wire.
 // Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
 func checkedWireBody(utl *codenode.Accessor, wire *codenode.TSType, read, typedFn *codenode.Node) *codenode.Node {
-	return codenode.Code("let w", codenode.Annotation(wire, false), ";try{w = ", read,
-		";}catch(e){if(!(e instanceof TypeError))throw e;throw ", utl, ".invalidShape(e);}return ", typedFn, "(w);")
+	return codenode.Code("let w", codenode.Annotation(wire, false), ";try{w=", read,
+		"}catch(e){if(!(e instanceof TypeError))throw e;throw ", utl, ".invalidShape(e)}return ", typedFn, "(w);")
 }
 
 // renderTypedDelegate does the one checked `v as W_<id>` / `C_<id>`, keeping the typed sibling on scriptc's static tier.

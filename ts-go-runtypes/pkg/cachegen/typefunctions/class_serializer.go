@@ -113,18 +113,18 @@ func classSerializerLookup(ctx *EmitContext, typeID string, className string) (s
 func epochSlotLookup(ctx *EmitContext, prefix, typeID, className string) (slot, refresh *codenode.Node) {
 	slot, epoch := ctx.hoistEpochSlot(prefix + sanitizeIdent(typeID))
 	var lookup codenode.Builder
-	lookup.Add("if (", epoch, " !== ", ctx.utl(), ".csEpoch()) {",
-		slot, " = ", ctx.utl(), ".getClassSerializer("+quoteJS(typeID)+", "+quoteJS(className)+");",
-		epoch, " = ", ctx.utl(), ".csEpoch()}")
+	lookup.Add("if(", epoch, "!==", ctx.utl(), ".csEpoch()){",
+		slot, "=", ctx.utl(), ".getClassSerializer("+quoteJS(typeID)+","+quoteJS(className)+");",
+		epoch, "=", ctx.utl(), ".csEpoch()}")
 	return slot, lookup.Done()
 }
 
 func (builder *codeBuilder) whenSerializes(slot *codenode.Node) {
-	builder.text("if (")
+	builder.text("if(")
 	builder.node(slot)
-	builder.text(" && ")
+	builder.text("&&")
 	builder.node(slot)
-	builder.text(".serialize) ")
+	builder.text(".serialize)")
 }
 
 // wrapPrepareWithClassSerializer lets the class's registered `serialize` replace the structural prepareForJson body.
@@ -141,9 +141,9 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	var branch codeBuilder
 	branch.node(refresh)
 	branch.whenSerializes(slot)
-	branch.add("{", v, " = ", slot, ".serialize(", v, ")}")
+	branch.add("{", v, "=", slot, ".serialize(", v, ")}")
 	if !structural.IsEmpty() {
-		branch.add(" else {", structural.Node, "}")
+		branch.add("else{", structural.Node, "}")
 	}
 	return branch.done(CodeS)
 }
@@ -165,7 +165,7 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	var wrap codeBuilder
 	wrap.node(refresh)
 	wrap.whenSerializes(slot)
-	wrap.add("return ", slot, ".serialize(", v, "); ")
+	wrap.add("return ", slot, ".serialize(", v, ");")
 	// Normalise to a self-returning statement so the whole thing is one CodeRB block; an empty clone is the identity.
 	switch {
 	case structural.IsEmpty():
@@ -209,11 +209,11 @@ func (builder *codeBuilder) structuralUnlessSerialize(slot *codenode.Node, struc
 	if structural.IsEmpty() {
 		return
 	}
-	builder.text("if (!")
+	builder.text("if(!")
 	builder.node(slot)
-	builder.text(" || !")
+	builder.text("||!")
 	builder.node(slot)
-	builder.text(".serialize) {")
+	builder.text(".serialize){")
 	builder.code(structural)
 	builder.text("}")
 }
@@ -221,14 +221,14 @@ func (builder *codeBuilder) structuralUnlessSerialize(slot *codenode.Node, struc
 // classRebuild writes by name: a computed-key write makes every scriptc method dynamic (computed-write-class-dispatch).
 func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContext, slot *codenode.Node, v *codenode.Accessor) {
 	instance := ctx.element("ci", v)
-	builder.add("if (", slot, ".deserialize) ", v, " = ", slot, ".deserialize(", v, "); else {const ", instance, codenode.Annotation(ctx.AnyType(), false),
-		" = ", ctx.utl(), ".newClassInstance(", slot, ");")
+	builder.add("if(", slot, ".deserialize)", v, "=", slot, ".deserialize(", v, ");else{const ", instance, codenode.Annotation(ctx.AnyType(), false),
+		"=", ctx.utl(), ".newClassInstance(", slot, ");")
 	for _, key := range rebuildKeyNames(rt, ctx) {
 		safe := reflection.IsSafeName(key)
 		value := v.Member(key, safe)
-		builder.add("if (", ownValueTest(key, v, value), ") ", instance.Member(key, safe), " = ", value, ";")
+		builder.add("if(", ownValueTest(key, v, value), ")", instance.Member(key, safe), "=", value, ";")
 	}
-	builder.add(v, " = ", instance, "}")
+	builder.add(v, "=", instance, "}")
 }
 
 // rebuildKeyNames lists the declared properties a rebuild writes.
@@ -240,7 +240,7 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
 // structural decodes the members first; it is empty when the handler owns the wire.
 func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
-	rebuild := statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node)
+	rebuild := statements(v, "=", classDeserializeExpr(rt, expr(v)).Node)
 	if ctx.walker != nil && len(ctx.walker.Stack) == 1 && ctx.walker.returnsRegisteredClass() {
 		rebuild = wrapped("return ", classDeserializeExpr(rt, expr(v)), ";", CodeRB)
 	}

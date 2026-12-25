@@ -318,7 +318,7 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 		if !isLive(primOp) {
 			return RTCode{Node: codenode.Code("return ", parsed, ";"), Type: CodeRB}
 		}
-		return RTCode{Node: codenode.Code("try{return ", wrap(name, primOp, expr(parsed)).Node, ";}catch(e){throw ", utl, ".atPath(e,'$');}"), Type: CodeRB}
+		return RTCode{Node: codenode.Code("try{return ", wrap(name, primOp, expr(parsed)).Node, "}catch(e){throw ", utl, ".atPath(e,'$')}"), Type: CodeRB}
 	}
 	typedParseBody := func(typedVar, untypedVar, primOp string) RTCode {
 		if !hasWire {

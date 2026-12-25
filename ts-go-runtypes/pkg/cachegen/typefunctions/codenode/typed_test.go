@@ -15,23 +15,23 @@ var typeRows = map[TSKind]struct {
 	TSWord:   {func(_, _ *TSType) *TSType { return WordType("unknown") }, "unknown", nil},
 	TSNumber: {func(_, _ *TSType) *TSType { return NumberType(-1) }, "-1", nil},
 	TSSuffix: {func(a, _ *TSType) *TSType { return a.At(2).Items().Array() }, "T_a[2][number][]", namesA},
-	TSUnion:  {func(a, b *TSType) *TSType { return UnionType(b, a) }, "W_b | T_a", namesBA},
+	TSUnion:  {func(a, b *TSType) *TSType { return UnionType(b, a) }, "W_b|T_a", namesBA},
 	TSTuple: {func(a, b *TSType) *TSType {
 		return TupleType(TSItem{Type: b}, TSItem{Type: a, Optional: true}, TSItem{Type: a.Array(), Rest: true})
-	}, "[W_b, T_a?, ...T_a[]]", namesBA},
+	}, "[W_b,T_a?,...T_a[]]", namesBA},
 	TSParens: {func(a, _ *TSType) *TSType { return a.Parens() }, "(T_a)", namesA},
 	TSFunction: {func(a, b *TSType) *TSType {
 		return FunctionType(a, TSItem{Name: "v", Type: b}, TSItem{Name: "w", Type: a, Optional: true}, TSItem{Name: "rest", Type: a.Array(), Rest: true})
-	}, "(v: W_b, w?: T_a, ...rest: T_a[]) => T_a", namesBA},
+	}, "(v:W_b,w?:T_a,...rest:T_a[])=>T_a", namesBA},
 	TSConstructor: {func(a, b *TSType) *TSType {
 		return AbstractConstructorType(a, TSItem{Name: "args", Type: b.Array(), Rest: true})
 	},
-		"abstract new (...args: W_b[]) => T_a", namesBA},
+		"abstract new(...args:W_b[])=>T_a", namesBA},
 	TSPredicate: {func(a, _ *TSType) *TSType { return PredicateType("v", a) }, "v is T_a", namesA},
-	TSGeneric:   {func(a, b *TSType) *TSType { return GenericType("Record", b, a) }, "Record<W_b, T_a>", namesBA},
+	TSGeneric:   {func(a, b *TSType) *TSType { return GenericType("Record", b, a) }, "Record<W_b,T_a>", namesBA},
 	TSObject: {func(a, b *TSType) *TSType {
-		return ObjectType(TSItem{Name: "a", Type: b, Optional: true}, TSItem{Name: "[k: string]", Type: a})
-	}, "{a?: W_b; [k: string]: T_a}", namesBA},
+		return ObjectType(TSItem{Name: "a", Type: b, Optional: true}, TSItem{Name: "[k:string]", Type: a})
+	}, "{a?:W_b;[k:string]:T_a}", namesBA},
 }
 
 var (
@@ -40,7 +40,7 @@ var (
 )
 
 func TestConstructorType_IsNotAbstract(t *testing.T) {
-	if got, _ := PrintAs(Annotation(ConstructorType(WordType("Date")), false), TS); got != ": new () => Date" {
+	if got, _ := PrintAs(Annotation(ConstructorType(WordType("Date")), false), TS); got != ":new()=>Date" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -63,7 +63,7 @@ func TestTypeWalks_KnowEveryKind(t *testing.T) {
 		}
 		node := Annotation(of, false)
 		got, printed := PrintAs(node, TS)
-		if got != ": "+row.text || node.Src() != "" {
+		if got != ":"+row.text || node.Src() != "" {
 			t.Errorf("type kind %d prints %q, want %q", kind, got, row.text)
 		}
 		if !slices.Equal(printed, row.names) {
@@ -139,9 +139,9 @@ func TestPrintAs_WritesAPathInItsMode(t *testing.T) {
 		at     *Accessor
 		js, ts string
 	}{
-		{cast.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+((el0 as any).length - 1)+']'"},
+		{cast.FromEnd(1), "'$['+i0+']['+(el0.length-1)+']'", "'$['+i0+']['+((el0 as any).length-1)+']'"},
 		{cast.Member("a", true), "'$['+i0+'].a'", "'$['+i0+'].a'"},
-		{local.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+(el0.length - 1)+']'"},
+		{local.FromEnd(1), "'$['+i0+']['+(el0.length-1)+']'", "'$['+i0+']['+(el0.length-1)+']'"},
 	} {
 		path := Path(row.at)
 		if path.text != row.js {
@@ -167,13 +167,13 @@ func TestFunction_MarksWhatItsBodyNeverReads(t *testing.T) {
 		body   *Node
 		want   string
 	}{
-		{"read", []Param{{Local: v, Type: anyType}}, isValue, v.Member("a", true).Node(), "function(v: any): v is string{v.a}"},
-		{"unread, the result named with it", []Param{{Local: v, Type: anyType}}, isValue, Text("false"), "function(_v: any): _v is string{false}"},
-		{"unread, the result names another", []Param{{Local: v, Type: anyType}, {Local: item, Type: anyType}}, isValue, v.Node(), "function(v: any,_el0: any): v is string{v}"},
-		{"read by an error path alone", []Param{{Local: item, Type: anyType}, {Local: index, Type: anyType}}, nil, Path(at), "function(_el0: any,i0: any){'$['+i0+']'}"},
-		{"read by the length in an error path alone", []Param{{Local: v, Type: anyType}, {Local: item, Type: anyType}}, nil, Path(v.FromEnd(1)), "function(v: any,_el0: any){'$['+(v.length - 1)+']'}"},
-		{"no body", []Param{{Local: v, Type: anyType}}, nil, nil, "function(_v: any){}"},
-		{"counts as read", []Param{{Local: item, Type: anyType}, {Local: v, Type: anyType, CountsRead: true}}, nil, Text("1"), "function(_el0: any,v: any){1}"},
+		{"read", []Param{{Local: v, Type: anyType}}, isValue, v.Member("a", true).Node(), "function(v:any):v is string{v.a}"},
+		{"unread, the result named with it", []Param{{Local: v, Type: anyType}}, isValue, Text("false"), "function(_v:any):_v is string{false}"},
+		{"unread, the result names another", []Param{{Local: v, Type: anyType}, {Local: item, Type: anyType}}, isValue, v.Node(), "function(v:any,_el0:any):v is string{v}"},
+		{"read by an error path alone", []Param{{Local: item, Type: anyType}, {Local: index, Type: anyType}}, nil, Path(at), "function(_el0:any,i0:any){'$['+i0+']'}"},
+		{"read by the length in an error path alone", []Param{{Local: v, Type: anyType}, {Local: item, Type: anyType}}, nil, Path(v.FromEnd(1)), "function(v:any,_el0:any){'$['+(v.length-1)+']'}"},
+		{"no body", []Param{{Local: v, Type: anyType}}, nil, nil, "function(_v:any){}"},
+		{"counts as read", []Param{{Local: item, Type: anyType}, {Local: v, Type: anyType, CountsRead: true}}, nil, Text("1"), "function(_el0:any,v:any){1}"},
 		{"untyped", []Param{{Local: v}}, nil, Text("1"), "function(v){1}"},
 	} {
 		function := Function(FunctionCode{Params: row.params, Result: row.result, Body: row.body})

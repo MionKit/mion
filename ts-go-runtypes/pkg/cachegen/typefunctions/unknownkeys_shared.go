@@ -133,9 +133,9 @@ func callCheckUnknownPropertiesForHas(rt *reflection.RunType, ctx *EmitContext, 
 	}
 	fnID, end := purefnids.HasUnknownKeysFromArray, ")"
 	if returnKeys {
-		fnID, end = purefnids.GetUnknownKeysFromArray, ", "+strconv.Itoa(ctx.MaxUnknownKeys())+")"
+		fnID, end = purefnids.GetUnknownKeysFromArray, ","+strconv.Itoa(ctx.MaxUnknownKeys())+")"
 	}
-	return codenode.Atom(ctx.UsePureFn(fnID), "(", ctx.Accessor(), ", ", keysCtx.keys, end)
+	return codenode.Atom(ctx.UsePureFn(fnID), "(", ctx.Accessor(), ",", keysCtx.keys, end)
 }
 
 // countFastPathN returns N and whether `countEnumKeys(v) === N` is sound; it registers nothing in the closure prologue.
@@ -182,26 +182,26 @@ func countFastPathN(rt *reflection.RunType, ctx *EmitContext) (int, bool) {
 // emitCountKeys emits `cntEK(v) === N && <plain object>`; false sends the caller to the key names.
 // countEnumKeys picks its counter per engine, both pinned to match (packages/run-types/src/runtypes/pure-fns-utils.ts).
 func emitCountKeys(ctx *EmitContext, v *codenode.Accessor, n int) *codenode.Node {
-	return codenode.Code(ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ") === ", strconv.Itoa(n), " && ", emitPlainObject(v))
+	return codenode.Code(ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ")===", strconv.Itoa(n), "&&", emitPlainObject(v))
 }
 
 // emitStrictKeyCount lets a plain object answer from the count alone, as key names cost far more. A class prop can hide
 // from the count, so anything else reads the names in `scan`.
 func emitStrictKeyCount(ctx *EmitContext, v *codenode.Accessor, keyCount int, scan *codenode.Node) *codenode.Node {
-	return codenode.Group(emitPlainObject(v), " ? ", ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ") === ",
-		strconv.Itoa(keyCount), " : ", scan)
+	return codenode.Group(emitPlainObject(v), "?", ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ")===",
+		strconv.Itoa(keyCount), ":", scan)
 }
 
 // emitPlainObject makes a key count exact: a class prop can hide from it on the prototype.
 // `Object.getPrototypeOf` halves strict validate; every class answers its own, so only a hand-built plain prototype passes.
 func emitPlainObject(v *codenode.Accessor) *codenode.Node {
-	return codenode.Wrap("", v.Node(), ".constructor === Object")
+	return codenode.Wrap("", v.Node(), ".constructor===Object")
 }
 
 // unknownKeysObjectGuard: on anything but an object a key scan throws (`v.address` on null) or invents keys (`for in`
 // over a string or array). Guarded out, the node does nothing: the shape is validationErrors' job.
 func unknownKeysObjectGuard(v *codenode.Accessor) *codenode.Node {
-	return codenode.Code("typeof ", v, " === 'object' && ", v, " !== null && !Array.isArray(", v, ")")
+	return codenode.Code("typeof ", v, "==='object'&&", v, "!==null&&!Array.isArray(", v, ")")
 }
 
 // siblingNamedKeysConst is keyed by the index sig's own id: parent data must never live on a shared canonical node.
@@ -286,7 +286,7 @@ func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, key *cod
 	if siblings == nil {
 		return nil
 	}
-	return codenode.Code("if (", siblings, ".has(", key, ")) continue;")
+	return codenode.Code("if(", siblings, ".has(", key, "))continue;")
 }
 
 // siblingPatternsConst is keyed by the index sig's id, as siblingNamedKeysConst is.
@@ -315,11 +315,11 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 		return
 	}
 	key := codenode.Argument("k")
-	tests := codenode.List{Separator: " || "}
+	tests := codenode.List{Separator: "||"}
 	for _, source := range sources {
 		tests.Add(codenode.Atom(ctx.hoistRegex(source), ".test(", key, ")"))
 	}
-	ctx.hoist(predicateName, codenode.Code("(", key, codenode.Annotation(ctx.AnyType(), false), ") => ", tests.Done()))
+	ctx.hoist(predicateName, codenode.Code("(", key, codenode.Annotation(ctx.AnyType(), false), ")=>", tests.Done()))
 }
 
 // siblingPatternSkipCode is siblingNamedSkipCode for pattern-matched keys.
@@ -331,7 +331,7 @@ func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, key *c
 	if predicate == nil {
 		return nil
 	}
-	return codenode.Code("if (", predicate, "(", key, ")) continue;")
+	return codenode.Code("if(", predicate, "(", key, "))continue;")
 }
 
 // unknownKeysSupports gates removeUnknownKeys, the same set as pj / validationErrors; atomic kinds emit an empty

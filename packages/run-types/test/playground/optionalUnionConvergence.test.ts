@@ -53,7 +53,7 @@ describe('playground / optional-union schema↔type convergence (regression)', (
       expect(code, `${label} pjs should exist`).toMatch(/export const __rt_/);
       expect(code, `${label} pjs must not carry a union envelope`).not.toMatch(UNION_ENVELOPE);
       expect(code, `${label} pjs must not carry the union encode error`).not.toMatch(FU_ENC_ERR);
-      expect(code, `${label} pjs must use the optional presence check`).toMatch(/v\.active !== undefined/);
+      expect(code, `${label} pjs must use the optional presence check`).toMatch(/v\.active!==undefined/);
     }
 
     // Convergence: identical structural id (the `pjs.js` module's __rt_<fnHash>_<id>).

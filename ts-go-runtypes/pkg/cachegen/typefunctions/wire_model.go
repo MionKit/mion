@@ -407,7 +407,7 @@ func jsonKindsGuard(kinds jsonKinds, v *codenode.Accessor) *codenode.Node {
 		terms = append(terms, objectGuard(v, nil))
 	default:
 		if kinds&jsonNull != 0 {
-			terms = append(terms, codenode.Wrap("", v.Node(), " === null"))
+			terms = append(terms, codenode.Wrap("", v.Node(), "===null"))
 		}
 		if kinds&jsonArray != 0 {
 			terms = append(terms, isArray(v))
@@ -419,7 +419,7 @@ func jsonKindsGuard(kinds jsonKinds, v *codenode.Accessor) *codenode.Node {
 	if len(terms) == 1 {
 		return terms[0]
 	}
-	return codenode.Group(codenode.Join(terms, " || "))
+	return codenode.Group(codenode.Join(terms, "||"))
 }
 
 // unionArm is one arm of a union's wire: an atomic member, or every mergeable object member as one.
@@ -693,7 +693,7 @@ func (model wireTupleModel) Index(member *reflection.RunType, v *codenode.Access
 	if !model.afterRest(member) {
 		return textNode(positionStr(member))
 	}
-	return codenode.Code(v, ".length - "+strconv.Itoa(len(model.Slots)-*member.Position))
+	return codenode.Code(v, ".length-"+strconv.Itoa(len(model.Slots)-*member.Position))
 }
 
 // Item casts a tail item to its own type: TypeScript types an item read from the end as any item of the tuple.
@@ -708,7 +708,7 @@ func (model wireTupleModel) Item(member *reflection.RunType, v *codenode.Accesso
 // RestEnd is where a loop over the short value's rest items stops.
 func (model wireTupleModel) RestEnd(v *codenode.Accessor) *codenode.Node {
 	if tail := model.Tail(); tail > 0 {
-		return codenode.Wrap("", v.Node(), ".length - "+strconv.Itoa(tail))
+		return codenode.Wrap("", v.Node(), ".length-"+strconv.Itoa(tail))
 	}
 	return lengthOf(v)
 }
@@ -716,7 +716,7 @@ func (model wireTupleModel) RestEnd(v *codenode.Accessor) *codenode.Node {
 // RestSlice copies the short value's rest items, stopping before the tail.
 func (model wireTupleModel) RestSlice(v *codenode.Accessor, rest *reflection.RunType) *codenode.Node {
 	if tail := model.Tail(); tail > 0 {
-		return codenode.Wrap("", v.Node(), ".slice("+positionStr(rest)+", -"+strconv.Itoa(tail)+")")
+		return codenode.Wrap("", v.Node(), ".slice("+positionStr(rest)+",-"+strconv.Itoa(tail)+")")
 	}
 	return codenode.Wrap("", v.Node(), ".slice("+positionStr(rest)+")")
 }
@@ -724,12 +724,12 @@ func (model wireTupleModel) RestSlice(v *codenode.Accessor, rest *reflection.Run
 // LengthFails is the JS test of a refused length, nil when any passes; a middle rest's head and tail must not overlap.
 func (model wireTupleModel) LengthFails(v *codenode.Accessor) *codenode.Node {
 	if model.RestIndex < 0 {
-		return codenode.Wrap("", v.Node(), ".length > "+strconv.Itoa(len(model.Slots)))
+		return codenode.Wrap("", v.Node(), ".length>"+strconv.Itoa(len(model.Slots)))
 	}
 	if model.Tail() == 0 {
 		return nil
 	}
-	return codenode.Wrap("", v.Node(), ".length < "+strconv.Itoa(model.Required()))
+	return codenode.Wrap("", v.Node(), ".length<"+strconv.Itoa(model.Required()))
 }
 
 // Required counts the slots a value must fill: no optional one, no rest.
@@ -745,11 +745,11 @@ func (model wireTupleModel) Required() int {
 
 // FixedLengthFails is the JS test that v is not the fixed-length wire form: every slot, a rest as one array.
 func (model wireTupleModel) FixedLengthFails(v *codenode.Accessor) *codenode.Node {
-	badLength := ".length !== " + strconv.Itoa(len(model.Slots))
+	badLength := ".length!==" + strconv.Itoa(len(model.Slots))
 	if model.RestIndex < 0 {
 		return codenode.Wrap("", v.Node(), badLength)
 	}
-	return codenode.Code(v, badLength+" || !Array.isArray(", v.At(model.RestIndex), ")")
+	return codenode.Code(v, badLength+"||!Array.isArray(", v.At(model.RestIndex), ")")
 }
 
 // Reshaped reports a tuple whose JSON differs from its value: some slot is reshaped.

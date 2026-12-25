@@ -42,7 +42,7 @@ func nestedContainersDump() protocol.Dump {
 }
 
 var depLookupType = regexp.MustCompile(`utl\.getRT<(.*?)>\('`)
-var typedErrorLookup = regexp.MustCompile(`^\(v: T_\w+, \.\.\.rest: any\[\]\) => RTValidationError\[\]$`)
+var typedErrorLookup = regexp.MustCompile(`^\(v:T_\w+,\.\.\.rest:any\[\]\)=>RTValidationError\[\]$`)
 var untypedWord = regexp.MustCompile(`\b(any|unknown)\b`)
 
 // TestRenderTypedDepLookups_NestedContainers: under scriptc every nested dep lookup names a T_<id>, never any / unknown.
@@ -89,11 +89,11 @@ func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "inner"}}))
 	rendered += joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
-	if !strings.Contains(rendered, "v.name = ((v.name as string).toLowerCase()) as T_lower") || !strings.Contains(rendered, "v.arr[i0]!.name = ((v.arr[i0]!.name as string).toLowerCase()) as T_lower") ||
-		!strings.Contains(rendered, "v.tup[i1]! = ((v.tup[i1]! as string).toLowerCase()) as T_lower") {
+	if !strings.Contains(rendered, "v.name=((v.name as string).toLowerCase()) as T_lower") || !strings.Contains(rendered, "v.arr[i0]!.name=((v.arr[i0]!.name as string).toLowerCase()) as T_lower") ||
+		!strings.Contains(rendered, "v.tup[i1]! =((v.tup[i1]! as string).toLowerCase()) as T_lower") {
 		t.Errorf("format write-back must cast to T_lower:\n%s", rendered)
 	}
-	if strings.Contains(rendered, "as unknown as") || strings.Contains(rendered, "v: any") {
+	if strings.Contains(rendered, "as unknown as") || strings.Contains(rendered, "v:any") {
 		t.Errorf("format body must be typed:\n%s", rendered)
 	}
 }
@@ -116,7 +116,7 @@ func TestRenderFormatTransform_ReadonlyStaysLoose(t *testing.T) {
 			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("p")}}}},
 	} {
 		rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(protocol.Dump{RunTypes: tc.nodes}, opts, []ExtraRoot{{ID: "root"}}))
-		if !strings.Contains(rendered, "(v: any): any") || !strings.Contains(rendered, " as unknown as (v: T_root) => T_root") {
+		if !strings.Contains(rendered, "(v:any):any") || !strings.Contains(rendered, "as unknown as (v:T_root)=>T_root") {
 			t.Errorf("%s: format body must stay loose:\n%s", tc.name, rendered)
 		}
 	}
@@ -139,8 +139,8 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 	}
 }
 
-var plainWireLookup = regexp.MustCompile(`utl\.getRT<\(v: unknown\) => T_\w+>\('`)
-var typedWireLookup = regexp.MustCompile(`utl\.getRT<\(v: W_(\w+)\) => T_(\w+)>\('`)
+var plainWireLookup = regexp.MustCompile(`utl\.getRT<\(v:unknown\)=>T_\w+>\('`)
+var typedWireLookup = regexp.MustCompile(`utl\.getRT<\(v:W_(\w+)\)=>T_(\w+)>\('`)
 
 // TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate: the decoder hands a root undefined restore `[null]`,
 // so its plain entry keeps its own body instead of a `v as W_<id>` cast that would throw; parse keeps the delegate.
@@ -153,7 +153,7 @@ func TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate(t *testing.T) {
 			t.Errorf("kind %v: restore must not delegate through W_root:\n%s", kind, restore)
 		}
 		parse := joinEntries(t, FamilyByKey("parseClone").Collect(dump, opts, []ExtraRoot{{ID: "root"}}))
-		if !strings.Contains(parse, "w = v as W_root;") {
+		if !strings.Contains(parse, "w=v as W_root") {
 			t.Errorf("kind %v: parse must keep the typed delegate:\n%s", kind, parse)
 		}
 	}
@@ -166,10 +166,10 @@ func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
 		t.Run(family, func(t *testing.T) {
 			opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile(), FixedTuples: true}
 			rendered := joinEntries(t, FamilyByKey(family).Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
-			if !strings.Contains(rendered, "(v: unknown): T_root{let w: W_root;try{w = v as W_root;}") {
+			if !strings.Contains(rendered, "(v:unknown):T_root{let w:W_root;try{w=v as W_root}") {
 				t.Errorf("plain entry must keep (v: unknown) and cast once into W_root:\n%s", rendered)
 			}
-			plainStart := strings.Index(rendered, "(v: unknown) => T_root{")
+			plainStart := strings.Index(rendered, "(v:unknown)=>T_root{")
 			if plainStart < 0 || strings.Contains(rendered[plainStart:], "as unknown as") {
 				t.Errorf("the plain entry needs no return cast:\n%s", rendered)
 			}
@@ -209,7 +209,7 @@ func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
 	if strings.Contains(decoder, "as W_root") {
 		t.Errorf("a spread tuple wire must skip the typed JSON.parse:\n%s", decoder)
 	}
-	if !strings.Contains(decoder, "catch(e){throw utl.atPath(e,\\'$\\');}") {
+	if !strings.Contains(decoder, "catch(e){throw utl.atPath(e,\\'$\\')}") {
 		t.Errorf("the untyped read still turns a shape TypeError into the parse error:\n%s", decoder)
 	}
 	for _, family := range []string{"restoreFromJsonClone", "parseClone"} {
@@ -217,7 +217,7 @@ func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
 		if strings.Contains(rendered, "v as W_root") {
 			t.Errorf("%s must not delegate a spread tuple wire to its typed sibling:\n%s", family, rendered)
 		}
-		if strings.Contains(rendered, ": T_root = {") {
+		if strings.Contains(rendered, ":T_root={") {
 			t.Errorf("%s must build a spread tuple wire's object untyped:\n%s", family, rendered)
 		}
 	}

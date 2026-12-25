@@ -32,17 +32,17 @@ func TestCompactJson_OutputPins(t *testing.T) {
 		family, mapTypeName, id, want string
 	}{
 		{"compactForJson", "Map", "root", "function root(v){return [map.fn(v.m),v.d.toISOString()]}"},
-		{"compactForJson", "", "root", "const ctxFn0 = function(v){const a0 = [];for (const e0 of v.m) " +
+		{"compactForJson", "", "root", "const ctxFn0=function(v){const a0=[];for(const e0 of v.m)" +
 			"a0.push([e0[0],e0[1].toISOString()]);return a0};function root(v){return [ctxFn0(v),v.d.toISOString()]}"},
-		{"compactForJson", "", "slots", "function slots(v){return [v.d.toISOString(),v.o === undefined ? 0 : v.o.toISOString()," +
-			"!Object.prototype.propertyIsEnumerable.call(v, 'h') || v.h === undefined ? 0 : v.h.toISOString()]}"},
-		{"compactFromJson", "Map", "root", "function root(v){if (Array.isArray(v)) {let p0 = v[0];try{p0 = map.fn(p0);}" +
-			"catch(de0){throw utl.atPath(de0,'$[0]');}let p1 = v[1];p1 = typeof p1 === 'string' ? new Date(p1) : p1;" +
-			"const r0 = {m:p0,d:p1};v = r0;}return v}"},
-		{"compactFromJson", "", "slots", "function slots(v){if (Array.isArray(v)) {let p0 = v[0];" +
-			"p0 = typeof p0 === 'string' ? new Date(p0) : p0;const r0 = {d:p0};if (v[1] !== undefined && v[1] !== 0) {" +
-			"let p1 = v[1];p1 = typeof p1 === 'string' ? new Date(p1) : p1;r0.o = p1;}if (v[2] !== undefined && v[2] !== 0) {" +
-			"let p2 = v[2];p2 = typeof p2 === 'string' ? new Date(p2) : p2;r0.h = p2;}v = r0;}return v}"},
+		{"compactForJson", "", "slots", "function slots(v){return [v.d.toISOString(),v.o===undefined?0:v.o.toISOString()," +
+			"!Object.prototype.propertyIsEnumerable.call(v,'h')||v.h===undefined?0:v.h.toISOString()]}"},
+		{"compactFromJson", "Map", "root", "function root(v){if(Array.isArray(v)){let p0=v[0];try{p0=map.fn(p0)}" +
+			"catch(de0){throw utl.atPath(de0,'$[0]')}let p1=v[1];p1=typeof p1==='string'?new Date(p1):p1;" +
+			"const r0={m:p0,d:p1};v=r0}return v}"},
+		{"compactFromJson", "", "slots", "function slots(v){if(Array.isArray(v)){let p0=v[0];" +
+			"p0=typeof p0==='string'?new Date(p0):p0;const r0={d:p0};if(v[1]!==undefined&&v[1]!==0){" +
+			"let p1=v[1];p1=typeof p1==='string'?new Date(p1):p1;r0.o=p1}if(v[2]!==undefined&&v[2]!==0){" +
+			"let p2=v[2];p2=typeof p2==='string'?new Date(p2):p2;r0.h=p2}v=r0}return v}"},
 	} {
 		entry := familyEntry(t, compactPinNodes(pin.mapTypeName), pin.family, pin.id)
 		entry = strings.ReplaceAll(entry, operations.PlainHash(pin.family)+"_", "")

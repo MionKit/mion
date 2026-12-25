@@ -66,7 +66,7 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 	typed := opts.EmitMode.EmitsTypes()
 	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.
 	sig, _ := signatureFor(tag)
-	params, args := codenode.List{Separator: ", "}, codenode.List{Separator: ", "}
+	params, args := codenode.List{Separator: ","}, codenode.List{Separator: ","}
 	untyped := tsOnly(typed).only(typeAny)
 	for index, name := range []string{"v", "pth", "er"}[:len(sig.innerArgs)] {
 		param := codenode.Argument(name)
@@ -79,7 +79,7 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 	fetch := codenode.Const("f", codenode.Code(utl, ".usePureFn(", pureFnId(typed, cfnKey), ")"))
 	var body codenode.Builder
 	body.Node(fetch.Node())
-	call := codenode.Code("((", params.Done(), ")", codenode.Annotation(untyped, false), " => ", fetch.Reference(), "(", args.Done(), "))")
+	call := codenode.Code("((", params.Done(), ")", codenode.Annotation(untyped, false), "=>", fetch.Reference(), "(", args.Done(), "))")
 	body.Add(";return ", codenode.Cast(call, types.Result, codenode.ThroughUnknown))
 	redirect := factory{key: entryKey, utl: utl, body: body.Done(), types: types}
 	codeArg, createRTFnArg, typeNames := redirect.slots(opts.EmitMode)

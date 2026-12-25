@@ -26,8 +26,8 @@ type nonDataRoot struct {
 func nonDataRoots() []nonDataRoot {
 	return []nonDataRoot{
 		{"symbol literal", "lsym", "literal", "Symbol", diagnostics.CodeVLSymbolRoot, diagnostics.CodeVESymbolRoot, []*reflection.RunType{mkSymLit()}, ".description"},
-		{"function", "fn", "function", "Function", diagnostics.CodeVLFunctionRoot, diagnostics.CodeVEFunctionRoot, []*reflection.RunType{mkFn()}, "=== 'function'"},
-		{"callable interface", "cal", "objectLiteral", "Function", diagnostics.CodeVLFunctionRoot, diagnostics.CodeVEFunctionRoot, append([]*reflection.RunType{mkStr()}, callableInterface("cal", true)...), "=== 'function'"},
+		{"function", "fn", "function", "Function", diagnostics.CodeVLFunctionRoot, diagnostics.CodeVEFunctionRoot, []*reflection.RunType{mkFn()}, "==='function'"},
+		{"callable interface", "cal", "objectLiteral", "Function", diagnostics.CodeVLFunctionRoot, diagnostics.CodeVEFunctionRoot, append([]*reflection.RunType{mkStr()}, callableInterface("cal", true)...), "==='function'"},
 		{"promise", "prm", "promise", "Promise", diagnostics.CodeVLNonSerializableRoot, diagnostics.CodeVENonSerializableRoot, []*reflection.RunType{mkPromise()}, ".then"},
 		{"regexp", "re", "regexp", "RegExp", diagnostics.CodeVLNonSerializableRoot, diagnostics.CodeVENonSerializableRoot, []*reflection.RunType{mkRegexp()}, "instanceof RegExp"},
 	}
@@ -100,7 +100,7 @@ func TestValidateNonDataRoot_AllNonDataUnionRefused(t *testing.T) {
 	}
 	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("fn")}}
 	out, sink := renderWithDiag(t, protocol.Dump{RunTypes: []*reflection.RunType{mkStr(), mkFn(), mixed}}, "validate", "mix")
-	if strings.Contains(out, "_mix','union',,,,,,'") || !strings.Contains(out, "typeof v === 'string'") {
+	if strings.Contains(out, "_mix','union',,,,,,'") || !strings.Contains(out, "typeof v==='string'") {
 		t.Errorf("`string | fn` must validate as string; got:\n%s", out)
 	}
 	if _, ok := findCode(sink, diagnostics.CodeVLUnionMemberDropped); !ok {
@@ -123,7 +123,7 @@ func TestValidateNonDataRoot_TupleSlotRefused(t *testing.T) {
 			for fam, code := range map[string]string{"validate": root.vlCode, "validationErrors": root.veCode} {
 				out, sink := renderWithDiag(t, protocol.Dump{RunTypes: runTypes}, fam, "tup")
 				assertRootRefused(t, fam, "tup", "tuple", code, "", root.forbidden, out, sink)
-				if strings.Contains(out, "=== undefined") || strings.Contains(out, "!== undefined") {
+				if strings.Contains(out, "===undefined") || strings.Contains(out, "!==undefined") {
 					t.Errorf("[%s] the slot must not fall back to an undefined check; got:\n%s", fam, out)
 				}
 			}

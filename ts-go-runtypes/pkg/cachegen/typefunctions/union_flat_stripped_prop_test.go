@@ -48,7 +48,7 @@ func TestPrepareForJsonModule_StrippedMergedPropDropsForeignValue(t *testing.T) 
 	dump := protocol.Dump{RunTypes: buildStrippedMergedPropUnionFixture(reflection.KindSymbol)}
 	out := renderModule(t, dump, "prepareForJsonMutate")
 
-	if !strings.Contains(out, "else { delete v.f2 }") {
+	if !strings.Contains(out, "else{delete v.f2}") {
 		t.Errorf("expected guarded `else { delete v.f2 }` drop for a value from the stripped member; got:\n%s", out)
 	}
 	// The drop is GUARDED by a value-type check (the surviving Date validate),
@@ -57,10 +57,10 @@ func TestPrepareForJsonModule_StrippedMergedPropDropsForeignValue(t *testing.T) 
 	// is a leaf-atomic validate, so the guard is INLINED (`v.f2 instanceof Date
 	// && !isNaN(v.f2.getTime())`) rather than a cross-family `val_<date>?.fn(v.f2)`
 	// cache reference.
-	if !strings.Contains(out, "if ((v.kind === 't1') && (") {
+	if !strings.Contains(out, "if((v.kind==='t1')&&(") {
 		t.Errorf("expected the keep guarded by the surviving member's discriminant first; got:\n%s", out)
 	}
-	if !strings.Contains(out, "v.f2 instanceof Date && !isNaN(v.f2.getTime())") {
+	if !strings.Contains(out, "v.f2 instanceof Date&&!isNaN(v.f2.getTime())") {
 		t.Errorf("expected the drop to be guarded by the inlined surviving Date validate `v.f2 instanceof Date && !isNaN(v.f2.getTime())`; got:\n%s", out)
 	}
 }
@@ -72,11 +72,11 @@ func TestPrepareForJsonCloneModule_StrippedMergedPropGuardsPresence(t *testing.T
 	dump := protocol.Dump{RunTypes: buildStrippedMergedPropUnionFixture(reflection.KindSymbol)}
 	out := renderModule(t, dump, "prepareForJsonClone")
 
-	if !strings.Contains(out, "v.f2 !== undefined && (") {
+	if !strings.Contains(out, "v.f2!==undefined&&(") {
 		t.Errorf("expected `v.f2 !== undefined && (` presence guard for the stripped sibling; got:\n%s", out)
 	}
 	// A foreign value passing the Date check still belongs to t2, whose wire type has no f2.
-	if !strings.Contains(out, "v.f2 !== undefined && ((v.kind === 't1') && (") {
+	if !strings.Contains(out, "v.f2!==undefined&&((v.kind==='t1')&&(") {
 		t.Errorf("expected the stripped sibling's key gated by the surviving member's discriminant; got:\n%s", out)
 	}
 }
@@ -179,7 +179,7 @@ func TestPrepareForJsonModule_AllFunctionMergedPropIsNotDeleted(t *testing.T) {
 	if strings.Contains(out, "delete v.f0") {
 		t.Errorf("a function-only property must not be deleted; got:\n%s", out)
 	}
-	if !strings.Contains(out, "v.extra = v.extra.toString()") {
+	if !strings.Contains(out, "v.extra=v.extra.toString()") {
 		t.Errorf("expected the object arm encoding its bigint; got:\n%s", out)
 	}
 }
@@ -223,7 +223,7 @@ func TestPrepareForJsonCloneModule_MemberOnlyKeyStaysPooled(t *testing.T) {
 	}
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{date, litT1, litT2, kindT1, kindT2, at, obj1, obj2, union}}
 	out := renderModule(t, dump, "prepareForJsonClone")
-	if !strings.Contains(out, "v.at !== undefined") || strings.Contains(out, "v.at !== undefined && (v.kind") {
+	if !strings.Contains(out, "v.at!==undefined") || strings.Contains(out, "v.at!==undefined&&(v.kind") {
 		t.Errorf("expected the t1-only key written whatever the discriminant; got:\n%s", out)
 	}
 }

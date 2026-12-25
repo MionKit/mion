@@ -64,7 +64,7 @@ getRunTypeId<string>();
       expect(tuple[3]).toBe(cacheKey);
       expect(tuple[4]).toBe('string');
       // `code` is the whole factory body, for `new Function('utl', code)(rtUtils)`, not just the inner validator body.
-      expect(tuple[5]).toBe('function ' + cacheKey + "(v){return typeof v === 'string'}return " + cacheKey);
+      expect(tuple[5]).toBe('function ' + cacheKey + "(v){return typeof v==='string'}return " + cacheKey);
       expect(tuple[6]).toBeUndefined(); // isNoop false → hole (reads as not-noop)
       expect(tuple[7]).toBeUndefined(); // rtDependencies [] → hole (build-only metadata)
       expect(tuple[8]).toBeUndefined(); // pureFnDependencies [] → hole

@@ -107,14 +107,14 @@ func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound 
 }
 
 func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, v *codenode.Accessor, bound, op string) *codenode.Node {
-	return codenode.Group(e.info.Builtin+".compare(", v, ", ", e.temporalBoundExpr(ctx, bound), ") "+op+" 0")
+	return codenode.Group(e.info.Builtin+".compare(", v, ",", e.temporalBoundExpr(ctx, bound), ")"+op+"0")
 }
 
 func (e temporalFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
 			checks.Add(e.boundCompare(ctx, v, value, bound.op))
@@ -130,7 +130,7 @@ func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.
 	statements := codenode.Statements{}
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
-			statements.Add("if (", codenode.Not(e.boundCompare(ctx, v, value, bound.op)), ") ",
+			statements.Add("if(", codenode.Not(e.boundCompare(ctx, v, value, bound.op)), ")",
 				formats.FormatErrCall(ctx, path, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
 		}
 	}

@@ -108,11 +108,11 @@ func TestValidateModule_SingleEntryShape(t *testing.T) {
 	want := "init(" +
 		"'" + key + "'," +
 		"'string'," +
-		"'function " + key + "(v){return typeof v === \\'string\\'}return " + key + "'," +
+		"'function " + key + "(v){return typeof v===\\'string\\'}return " + key + "'," +
 		// isNoop (false), rtDependencies ([]) and pureFnDependencies ([]) are
 		// interior holes — the live factory that follows blocks a trailing trim.
 		",,," +
-		"function g_" + key + "(utl){function " + key + "(v){return typeof v === 'string'}return " + key + "}" +
+		"function g_" + key + "(utl){function " + key + "(v){return typeof v==='string'}return " + key + "}" +
 		");"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected entry line\n  %s\nin rendered module:\n%s", want, out)
@@ -135,7 +135,7 @@ func TestValidateModule_SingleEntryShape_DefaultEmit(t *testing.T) {
 	want := "init(" +
 		"'" + key + "'," +
 		"'string'," +
-		"'function " + key + "(v){return typeof v === \\'string\\'}return " + key + "'" +
+		"'function " + key + "(v){return typeof v===\\'string\\'}return " + key + "'" +
 		");"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected entry line\n  %s\nin rendered module:\n%s", want, out)
@@ -160,7 +160,7 @@ func TestValidateModule_FunctionsMode(t *testing.T) {
 		// code (undefined, dropped in functions mode), isNoop, and both dep
 		// lists are interior holes; the live factory follows in the last slot.
 		",,,," +
-		"function g_" + key + "(utl){function " + key + "(v){return typeof v === 'string'}return " + key + "}" +
+		"function g_" + key + "(utl){function " + key + "(v){return typeof v==='string'}return " + key + "}" +
 		");"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected functions-mode entry\n  %s\nin rendered module:\n%s", want, out)
@@ -181,21 +181,21 @@ func TestValidateModule_AtomicEmitBodies(t *testing.T) {
 		noop bool   // true for any/unknown — Finalize collapses to noop, factory is skipped entirely
 	}{
 		{"number", &reflection.RunType{ID: "num", Kind: reflection.KindNumber}, "return Number.isFinite(v)", false},
-		{"boolean", &reflection.RunType{ID: "boo", Kind: reflection.KindBoolean}, "return typeof v === 'boolean'", false},
-		{"bigint", &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}, "return typeof v === 'bigint'", false},
+		{"boolean", &reflection.RunType{ID: "boo", Kind: reflection.KindBoolean}, "return typeof v==='boolean'", false},
+		{"bigint", &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}, "return typeof v==='bigint'", false},
 		// KindSymbol is unsupported at root. Renderer emits an alwaysThrow
 		// factory whose final slot is the validate-symbol-root message, rendered here at
 		// build time (not a body-bearing validator).
 		{"symbol", &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}, "init('" + valKey("sym") + "','symbol',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-symbol-root", []string{"Symbol"}, nil)) + ")", false},
-		{"null", &reflection.RunType{ID: "nul", Kind: reflection.KindNull}, "return v === null", false},
-		{"undefined", &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, "return typeof v === 'undefined'", false},
-		{"void", &reflection.RunType{ID: "voi", Kind: reflection.KindVoid}, "return v === undefined", false},
+		{"null", &reflection.RunType{ID: "nul", Kind: reflection.KindNull}, "return v===null", false},
+		{"undefined", &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, "return typeof v==='undefined'", false},
+		{"void", &reflection.RunType{ID: "voi", Kind: reflection.KindVoid}, "return v===undefined", false},
 		{"never", &reflection.RunType{ID: "nev", Kind: reflection.KindNever}, "return false", false},
 		{"any", &reflection.RunType{ID: "any", Kind: reflection.KindAny}, "", true},
 		{"unknown", &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}, "", true},
-		{"object", &reflection.RunType{ID: "obj", Kind: reflection.KindObject}, "{return typeof v === 'object' && v !== null}", false},
+		{"object", &reflection.RunType{ID: "obj", Kind: reflection.KindObject}, "{return typeof v==='object'&&v!==null}", false},
 		{"regexp", &reflection.RunType{ID: "reg", Kind: reflection.KindRegexp}, "init('" + valKey("reg") + "','regexp',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-non-data-root", []string{"RegExp"}, nil)) + ")", false},
-		{"date", &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "{return v instanceof Date && !isNaN(v.getTime())}", false},
+		{"date", &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "{return v instanceof Date&&!isNaN(v.getTime())}", false},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
@@ -236,23 +236,23 @@ func TestValidateModule_LiteralEmitBodies(t *testing.T) {
 	}{
 		{
 			"string", &reflection.RunType{ID: "ls", Kind: reflection.KindLiteral, Literal: "a"},
-			"return v === 'a'",
+			"return v==='a'",
 		},
 		{
 			"number int", &reflection.RunType{ID: "li", Kind: reflection.KindLiteral, Literal: int64(2)},
-			"return v === 2",
+			"return v===2",
 		},
 		{
 			"number float", &reflection.RunType{ID: "lf", Kind: reflection.KindLiteral, Literal: float64(1.5)},
-			"return v === 1.5",
+			"return v===1.5",
 		},
 		{
 			"boolean", &reflection.RunType{ID: "lb", Kind: reflection.KindLiteral, Literal: true},
-			"return v === true",
+			"return v===true",
 		},
 		{
 			"bigint", &reflection.RunType{ID: "lbi", Kind: reflection.KindLiteral, Literal: "1", Flags: []string{"bigint"}},
-			"return v === 1n",
+			"return v===1n",
 		},
 		{
 			"symbol", &reflection.RunType{ID: "lsy", Kind: reflection.KindLiteral, Literal: map[string]any{"symbol": "hello"}, Flags: []string{"symbol"}},
@@ -282,7 +282,7 @@ func TestValidateModule_EnumEmitBody(t *testing.T) {
 		Values: []any{int64(0), "green", int64(2)},
 	}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{rt}})
-	want := "{return v === 0 || v === 'green' || v === 2}"
+	want := "{return v===0||v==='green'||v===2}"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected enum body %q in:\n%s", want, out)
 	}
@@ -304,9 +304,9 @@ func TestValidateModule_ArrayEmitBody(t *testing.T) {
 	}
 	out := renderToString(t, dump)
 	for _, fragment := range []string{
-		"if (!Array.isArray(v)) return false;",
-		"for (let i0 = 0; i0 < v.length; i0++) {",
-		"if (!(typeof v[i0] === 'string')) return false;",
+		"if(!Array.isArray(v))return false;",
+		"for(let i0=0;i0<v.length;i0++){",
+		"if(!(typeof v[i0]==='string'))return false",
 		"return true",
 	} {
 		if !strings.Contains(out, fragment) {
@@ -351,7 +351,7 @@ func TestValidateModule_NestedArrayDependencyCall(t *testing.T) {
 	if !strings.Contains(out, "['"+innerKey+"']") {
 		t.Errorf("outer factory's rtDependencies arg must contain ['%s'], got:\n%s", innerKey, out)
 	}
-	if !strings.Contains(out, "const "+innerKey+" = utl.getRT('"+innerKey+"')") {
+	if !strings.Contains(out, "const "+innerKey+"=utl.getRT('"+innerKey+"')") {
 		t.Errorf("outer factory must hoist the lookup of the inner hash, got:\n%s", out)
 	}
 	if !strings.Contains(out, innerKey+".fn(v[i0])") {
@@ -414,7 +414,7 @@ func TestValidateModule_InterfaceEmitBody(t *testing.T) {
 	if !strings.Contains(out, "init('"+valKey("if1")+"',") {
 		t.Fatalf("interface factory missing in:\n%s", out)
 	}
-	want := "{return typeof v === 'object' && v !== null && typeof v.a === 'string' && Number.isFinite(v.b)}"
+	want := "{return typeof v==='object'&&v!==null&&typeof v.a==='string'&&Number.isFinite(v.b)}"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected interface body %q in:\n%s", want, out)
 	}
@@ -439,7 +439,7 @@ func TestValidateModule_OptionalPropertyEmitBody(t *testing.T) {
 		Children: []*reflection.RunType{{ID: "pA", Kind: reflection.KindRef}},
 	}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{iface, propA, stringRT}})
-	want := "(v.a === undefined || typeof v.a === 'string')"
+	want := "(v.a===undefined||typeof v.a==='string')"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected optional-property body %q in:\n%s", want, out)
 	}
@@ -479,7 +479,7 @@ func TestValidateModule_FunctionPropertyDropped(t *testing.T) {
 	if strings.Contains(out, "v.method") {
 		t.Errorf("function-typed property should be dropped from AND chain, but v.method appears:\n%s", out)
 	}
-	if !strings.Contains(out, "typeof v.name === 'string'") {
+	if !strings.Contains(out, "typeof v.name==='string'") {
 		t.Errorf("non-function sibling should still be checked, got:\n%s", out)
 	}
 }
@@ -501,8 +501,8 @@ func TestValidateModule_IndexSignatureEmitBody(t *testing.T) {
 	}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{iface, idx, stringRT}})
 	for _, fragment := range []string{
-		"for (const k0 in v)",
-		"typeof v[k0] === 'string'",
+		"for(const k0 in v)",
+		"typeof v[k0]==='string'",
 		"return true",
 	} {
 		if !strings.Contains(out, fragment) {
@@ -551,10 +551,10 @@ func TestValidateModule_TupleEmitBody(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{tup, member0, member1, stringRT, numberRT}}
 	out := renderToString(t, dump)
 	for _, fragment := range []string{
-		"if (!Array.isArray(v)) return false;",
-		"if (v.length > 2) return false;",
-		"(typeof v[0] === 'string')",
-		"if (!Number.isFinite(v[1])) return false;",
+		"if(!Array.isArray(v))return false;",
+		"if(v.length>2)return false;",
+		"(typeof v[0]==='string')",
+		"if(!Number.isFinite(v[1]))return false;",
 		"return true",
 	} {
 		if !strings.Contains(out, fragment) {
@@ -580,7 +580,7 @@ func TestValidateModule_TupleOptionalMember(t *testing.T) {
 		Children: []*reflection.RunType{{ID: "m0", Kind: reflection.KindRef}},
 	}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{tup, member0, stringRT}})
-	want := "if (!(v[0] === undefined || typeof v[0] === 'string')) return false;"
+	want := "if(!(v[0]===undefined||typeof v[0]==='string'))return false;"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected optional tuple member %q in:\n%s", want, out)
 	}
@@ -601,7 +601,7 @@ func TestValidateModule_UnionAtomicEmitBody(t *testing.T) {
 	}
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{un, stringRT, numberRT}}
 	out := renderToString(t, dump)
-	want := "{return typeof v === 'string' || Number.isFinite(v)}"
+	want := "{return typeof v==='string'||Number.isFinite(v)}"
 	if !strings.Contains(out, want) {
 		t.Errorf("expected atomic union body %q in:\n%s", want, out)
 	}
@@ -637,11 +637,11 @@ func TestValidateModule_UnionObjectsShareNullGuard(t *testing.T) {
 		},
 	}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{un}})
-	if n := strings.Count(out, "typeof v === 'object' && v !== null"); n != 1 {
+	if n := strings.Count(out, "typeof v==='object'&&v!==null"); n != 1 {
 		t.Errorf("union object guard must appear exactly once (shared root), got %d in:\n%s", n, out)
 	}
 	// The arm still carries its own property check (guard-free).
-	if !strings.Contains(out, "typeof v.a === 'string'") {
+	if !strings.Contains(out, "typeof v.a==='string'") {
 		t.Errorf("object arm must keep its own property check, in:\n%s", out)
 	}
 }
@@ -659,10 +659,10 @@ func TestValidateModule_UnionMultiObjectShareGuard(t *testing.T) {
 		{ID: "s0", Kind: reflection.KindString}, objA, objB,
 	}}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{un}})
-	if n := strings.Count(out, "typeof v === 'object' && v !== null"); n != 1 {
+	if n := strings.Count(out, "typeof v==='object'&&v!==null"); n != 1 {
 		t.Errorf("multi-object union must share ONE object guard, got %d in:\n%s", n, out)
 	}
-	for _, frag := range []string{"typeof v.a === 'string'", "Number.isFinite(v.b)"} {
+	for _, frag := range []string{"typeof v.a==='string'", "Number.isFinite(v.b)"} {
 		if !strings.Contains(out, frag) {
 			t.Errorf("expected arm check %q in:\n%s", frag, out)
 		}
@@ -680,10 +680,10 @@ func TestValidateModule_UnionAllOptionalObjectKeepsBrandGuard(t *testing.T) {
 		{ID: "s0", Kind: reflection.KindString}, obj,
 	}}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{un}})
-	if n := strings.Count(out, "typeof v === 'object' && v !== null"); n != 1 {
+	if n := strings.Count(out, "typeof v==='object'&&v!==null"); n != 1 {
 		t.Errorf("all-optional object union must share ONE object guard, got %d in:\n%s", n, out)
 	}
-	if !strings.Contains(out, "=== '[object Object]'") {
+	if !strings.Contains(out, "==='[object Object]'") {
 		t.Errorf("expected surviving [object Object] brand guard in the arm, in:\n%s", out)
 	}
 }
@@ -703,10 +703,10 @@ func TestValidateModule_UnionNestedObjectKeepsGuard(t *testing.T) {
 		{ID: "s0", Kind: reflection.KindString}, outer,
 	}}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{un}})
-	if n := strings.Count(out, "typeof v === 'object' && v !== null"); n != 1 {
+	if n := strings.Count(out, "typeof v==='object'&&v!==null"); n != 1 {
 		t.Errorf("outer object arm's guard must be dropped: want the shared v-guard once, got %d in:\n%s", n, out)
 	}
-	if !strings.Contains(out, "typeof v.x === 'object' && v.x !== null") {
+	if !strings.Contains(out, "typeof v.x==='object'&&v.x!==null") {
 		t.Errorf("nested property object must KEEP its own guard, in:\n%s", out)
 	}
 }
@@ -721,7 +721,7 @@ func TestValidateModule_UnionMixedArrayObjectGuardOnce(t *testing.T) {
 	arr := &reflection.RunType{ID: "arrM", Kind: reflection.KindArray, Child: &reflection.RunType{ID: "n", Kind: reflection.KindNumber}}
 	un := &reflection.RunType{ID: "un6", Kind: reflection.KindUnion, Children: []*reflection.RunType{obj, arr}}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{un}})
-	if n := strings.Count(out, "typeof v === 'object' && v !== null"); n != 1 {
+	if n := strings.Count(out, "typeof v==='object'&&v!==null"); n != 1 {
 		t.Errorf("mixed array+object union must share ONE object guard, got %d in:\n%s", n, out)
 	}
 	if !strings.Contains(out, "Array.isArray") {
@@ -751,12 +751,12 @@ func TestValidateModule_UnionObjectGuard_ParentNotChildren(t *testing.T) {
 		{ID: "s0", Kind: reflection.KindString}, objA, objB,
 	}}
 	out := renderToString(t, protocol.Dump{RunTypes: []*reflection.RunType{un}})
-	guard := "typeof v === 'object' && v !== null"
+	guard := "typeof v==='object'&&v!==null"
 
 	// Parent-level: the shared guard wraps the object OR-chain, i.e. it is
 	// immediately followed by ` && (`. Removing the parent guard deletes this
 	// exact substring, so the test fails loudly.
-	if !strings.Contains(out, guard+" && (") {
+	if !strings.Contains(out, guard+"&&(") {
 		t.Errorf("shared object guard must sit at the union (parent) level wrapping the OR-chain, got:\n%s", out)
 	}
 	// Children: exactly one guard total, so the sole occurrence is the parent's
@@ -767,8 +767,8 @@ func TestValidateModule_UnionObjectGuard_ParentNotChildren(t *testing.T) {
 	// Belt-and-suspenders: the object OR-chain the parent guard wraps (everything
 	// after `guard && (`) is itself guard-free — no child arm carries a typeof
 	// object check of its own.
-	chain := out[strings.Index(out, guard+" && (")+len(guard+" && ("):]
-	if strings.Contains(chain, "typeof v === 'object'") {
+	chain := out[strings.Index(out, guard+"&&(")+len(guard+"&&("):]
+	if strings.Contains(chain, "typeof v==='object'") {
 		t.Errorf("child object arms must be guard-free (the guard belongs to the parent union), chain was:\n%s", chain)
 	}
 }

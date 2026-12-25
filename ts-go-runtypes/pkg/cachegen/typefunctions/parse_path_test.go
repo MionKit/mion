@@ -57,7 +57,7 @@ func TestParsePaths_UnionThrowNamesItsProperty(t *testing.T) {
 func TestParsePaths_HoistedFnTakesItsCallersIndex(t *testing.T) {
 	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(nestedContainersDump(), RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)},
 		[]ExtraRoot{typedVariantRoot("root")}))
-	for _, want := range []string{"function(me0: W_map[number],e0: number)", "ctxFn0(me0,e0)", "'$['+e0+'][1]'"} {
+	for _, want := range []string{"function(me0:W_map[number],e0:number)", "ctxFn0(me0,e0)", "'$['+e0+'][1]'"} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("missing %s in:\n%s", want, rendered)
 		}
@@ -75,7 +75,7 @@ func TestParsePaths_ForInKeyIsDotKeyAndStaysLocal(t *testing.T) {
 	}
 	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(protocol.Dump{RunTypes: nodes},
 		RenderOpts{EmitMode: constants.EmitBoth}, []ExtraRoot{typedVariantRoot("ci")}))
-	for _, want := range []string{"const ctxFn1 = function(v){", "index:ctxFn1(v)}", `utl.atPath(de0,\'$.index.\'+k0)`} {
+	for _, want := range []string{"const ctxFn1=function(v){", "index:ctxFn1(v)}", `utl.atPath(de0,\'$.index.\'+k0)`} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("missing %s in:\n%s", want, rendered)
 		}
@@ -160,7 +160,7 @@ func TestParsePaths_ValuesTheCodeRebuildsKeepTheirPath(t *testing.T) {
 		{name: "check on a value just built", familyKey: "parseClone", id: "root", typed: true, wants: []string{
 			"utl.invalid('formattedArray','$.arr',utl.kindOf(a0))"}},
 		{name: "check on a BigInt just built", familyKey: "parseClone", id: "bigAbove", typed: true, wants: []string{
-			"const res0 = BigInt(v);", "utl.invalid('bigintFormat','$',utl.kindOf(res0))"}},
+			"const res0=BigInt(v);", "utl.invalid('bigintFormat','$',utl.kindOf(res0))"}},
 		{name: "check on a Set just built", familyKey: "parseClone", id: "setAbove", typed: true, wants: []string{
 			"utl.invalid('formattedSet','$',utl.kindOf(s0))"}},
 		{name: "check on a Date just built", familyKey: "parseClone", id: "dateAbove", typed: true, wants: []string{
@@ -171,9 +171,9 @@ func TestParsePaths_ValuesTheCodeRebuildsKeepTheirPath(t *testing.T) {
 			"utl.invalid('object','$.discMixed',utl.kindOf(om", "utl.invalid('literal','$.discMixed.k',utl.kindOf(om",
 			"utl.invalid('date','$.discMixed.date',"}},
 		{name: "object beside scalars", familyKey: "parseClone", id: "strOrInner", typed: true, scriptc: true, wants: []string{
-			"Exclude<W_strOrInner, string | number | boolean | null> = v;", "utl.invalid('string','$.big',utl.kindOf(obj0.big!))"}},
+			"Exclude<W_strOrInner,string|number|boolean|null>=v;", "utl.invalid('string','$.big',utl.kindOf(obj0.big!))"}},
 		{name: "compact union member rebuilt from its slots", familyKey: "parseCompact", id: "uDisc", wants: []string{
-			"let el0 = src0;", "let el1 = el0.date;if (typeof el1 !== 'string') throw utl.invalid('string','$[1]',"}},
+			"let el0=src0;", "let el1=el0.date;if(typeof el1!=='string')throw utl.invalid('string','$[1]',"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			dump := parseDump()

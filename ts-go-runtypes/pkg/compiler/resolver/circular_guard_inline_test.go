@@ -96,7 +96,7 @@ export const isNode = createValidateFn<Node>(undefined, {rejectCircularRefs: tru
 	armed := modules[armedName]
 	// Quote-free substrings: the factory body is a quoted JS string, so single
 	// quotes inside it are escaped (\'), but these fragments carry none.
-	for _, want := range []string{"fc = utl.getPureFn(", "if(fc(v,cyP))return false", "const cyP = {c:["} {
+	for _, want := range []string{"fc=utl.getPureFn(", "if(fc(v,cyP))return false", "const cyP={c:["} {
 		if !strings.Contains(armed, want) {
 			t.Errorf("armed validate entry missing %q:\n%s", want, armed)
 		}
@@ -189,7 +189,7 @@ export const parseNode = createParseFn<Node>(undefined, {rejectCircularRefs: tru
 		t.Fatalf("no armed parseClone entry emitted\nmodules: %v", keys(armedModules))
 	}
 	armed := armedModules[armedName]
-	for _, want := range []string{"fc = utl.getPureFn(", "if(cyR)throw utl.circularError(cyR)", "const cyP = {c:["} {
+	for _, want := range []string{"fc=utl.getPureFn(", "if(cyR)throw utl.circularError(cyR)", "const cyP={c:["} {
 		if !strings.Contains(armed, want) {
 			t.Errorf("armed parse entry missing %q:\n%s", want, armed)
 		}
@@ -226,7 +226,7 @@ export const parseNode = createParseFn(sample, {rejectCircularRefs: true});
 		t.Fatalf("no armed parseClone entry emitted for reflection form\nmodules: %v", keys(armedModules))
 	}
 	armed := armedModules[armedName]
-	for _, want := range []string{"fc = utl.getPureFn(", "if(cyR)throw utl.circularError(cyR)", "const cyP = {c:["} {
+	for _, want := range []string{"fc=utl.getPureFn(", "if(cyR)throw utl.circularError(cyR)", "const cyP={c:["} {
 		if !strings.Contains(armed, want) {
 			t.Errorf("armed reflection parse entry missing %q:\n%s", want, armed)
 		}

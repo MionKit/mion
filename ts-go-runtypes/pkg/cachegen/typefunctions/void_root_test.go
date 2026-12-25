@@ -15,7 +15,7 @@ func TestVoidRoot_ReturnsUndefinedWithoutWritingTheParam(t *testing.T) {
 		dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "root", Kind: kind}}}
 		for _, family := range []string{"restoreFromJsonMutate", "compactFromJson"} {
 			module := renderModule(t, dump, family)
-			if strings.Contains(module, "v = undefined") {
+			if strings.Contains(module, "v=undefined") {
 				t.Errorf("%s over kind %d writes its parameter:\n%s", family, kind, module)
 			}
 		}

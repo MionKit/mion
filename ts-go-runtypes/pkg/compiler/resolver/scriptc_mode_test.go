@@ -274,26 +274,26 @@ func assertScriptcWire(t *testing.T, resp protocol.Response) {
 		if strings.Contains(module, "getClassSerializer") {
 			t.Errorf("module %q reads the class serializer registry under scriptc:\n%s", name, module)
 		}
-		if strings.Contains(module, "function "+name+"(v: any)") && strings.Contains(module, "familyTag:'jeCL'") {
+		if strings.Contains(module, "function "+name+"(v:any)") && strings.Contains(module, "familyTag:'jeCL'") {
 			t.Errorf("encoder %q should take its value type, not any:\n%s", name, module)
 		}
-		if strings.Contains(module, "(v: W_") && strings.Contains(module, "scriptc-allow") {
+		if strings.Contains(module, "(v:W_") && strings.Contains(module, "scriptc-allow") {
 			t.Errorf("typed wire function %q should need no scriptc-allow:\n%s", name, module)
 		}
 	}
 	all := strings.Join(sortedModuleBodies(modules), "\n")
 	for _, want := range []string{
-		"= null;",                 // Int8Array: no encoder writes it
-		"= null[];",               // Int8Array[]
-		") => never>(",            // a RegExp root's lookup
-		"(s: string): never{",     // a RegExp root's decoder and parse
-		"w = JSON.parse(s) as W_", // the class decoder parses into its wire type
+		"= null;",               // Int8Array: no encoder writes it
+		"= null[];",             // Int8Array[]
+		")=>never>(",            // a RegExp root's lookup
+		"(s:string):never{",     // a RegExp root's decoder and parse
+		"w=JSON.parse(s) as W_", // the class decoder parses into its wire type
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no module contains %q", want)
 		}
 	}
-	if strings.Contains(all, "getRT<(v: any, ...rest: any[]) => any>") {
+	if strings.Contains(all, "getRT<(v:any,...rest:any[])=>any>") {
 		t.Errorf("a void or non-data root should not look its primitive up as any:\n%s", all)
 	}
 	if found := diagsWithCode(resp.Diagnostics, diagnostics.CodeWireTypeUnprintable); len(found) != 0 {
@@ -350,7 +350,7 @@ func assertHeldNonDataPropertyDropped(t *testing.T, resp protocol.Response) {
 	if !strings.Contains(all, "= {a: string};") {
 		t.Errorf("the wire type should keep only a:\n%s", all)
 	}
-	for _, unwanted := range []string{"v.b", "v.c", "unknown", "(v: any)", "-root]"} {
+	for _, unwanted := range []string{"v.b", "v.c", "unknown", "(v:any)", "-root]"} {
 		if strings.Contains(all, unwanted) {
 			t.Errorf("no module should contain %q:\n%s", unwanted, all)
 		}
@@ -426,7 +426,7 @@ func assertCompactTyped(t *testing.T, resp protocol.Response) {
 		switch match[1] {
 		case "cj", "cjr", "prc", "jeCO", "jdCO", "jpCO":
 			seen[match[1]] = true
-			for _, loose := range []string{": any", "as any", "as unknown as", "scriptc-allow"} {
+			for _, loose := range []string{":any", "as any", "as unknown as", "scriptc-allow"} {
 				if strings.Contains(module, loose) {
 					t.Errorf("%s module %q holds %q:\n%s", match[1], name, loose, module)
 				}

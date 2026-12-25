@@ -53,7 +53,7 @@ func (c *stubCtx) Hoist(prefix, key string, build func() *codenode.Node) *codeno
 	}
 	name := c.NextLocalVar(prefix)
 	c.order = append(c.order, name)
-	c.items[name] = "const " + name + " = " + value.Src()
+	c.items[name] = "const " + name + "=" + value.Src()
 	if key != "" {
 		c.shared[prefix+key] = name
 	}
@@ -111,10 +111,10 @@ func TestFormattedObject_ClosedWalkIsAllocationFree(t *testing.T) {
 			t.Errorf("prologue must not contain %q; got %q", banned, prologue)
 		}
 	}
-	if !strings.Contains(prologue, "for (const k in o)") {
+	if !strings.Contains(prologue, "for(const k in o)") {
 		t.Errorf("prologue must sweep with for…in; got %q", prologue)
 	}
-	if !strings.Contains(prologue, "k === 'id' || k === 'name'") {
+	if !strings.Contains(prologue, "k==='id'||k==='name'") {
 		t.Errorf("small key lists use an identity chain; got %q", prologue)
 	}
 }
@@ -127,7 +127,7 @@ func TestFormattedObject_ClosedPatternsHoistTheRegex(t *testing.T) {
 	emitter.EmitValidateCheck(objAnnotation(params), checkedValue, ctx)
 
 	prologue := ctx.prologue()
-	if !strings.Contains(prologue, `const re0 = new RegExp("^col_")`) {
+	if !strings.Contains(prologue, `const re0=new RegExp("^col_")`) {
 		t.Fatalf("pattern regex must hoist into the prologue; got %q", prologue)
 	}
 	// The loop body may only reference the hoisted var.
@@ -166,10 +166,10 @@ func TestFormattedObject_BoundsShareTheClosedWalk(t *testing.T) {
 	emitter.EmitValidateCheck(objAnnotation(params), checkedValue, ctx)
 
 	walk := ctx.items["okObj0"]
-	if count := strings.Count(walk, "for (const k in"); count != 1 {
+	if count := strings.Count(walk, "for(const k in"); count != 1 {
 		t.Fatalf("expected exactly one sweep, got %d: %q", count, walk)
 	}
-	if !strings.Contains(walk, "n >= 1 && n <= 3") {
+	if !strings.Contains(walk, "n>=1&&n<=3") {
 		t.Errorf("both bounds must resolve from the counted sweep; got %q", walk)
 	}
 	if strings.Contains(walk, "Object.keys") {
@@ -191,7 +191,7 @@ func TestFormattedObject_NoAllowedKeysRejectsEveryKey(t *testing.T) {
 		ctx := newStubCtx()
 		row.params["closed"] = []any{}
 		formattedObjectEmitter{kind: reflection.KindObjectLiteral}.EmitValidateCheck(objAnnotation(row.params), checkedValue, ctx)
-		if want := "for (const k in o) return false;return " + row.empty; !strings.Contains(ctx.items["okObj0"], want) {
+		if want := "for(const k in o)return false;return " + row.empty; !strings.Contains(ctx.items["okObj0"], want) {
 			t.Errorf("%v: want %q, got %q", row.params, want, ctx.items["okObj0"])
 		}
 	}
@@ -209,7 +209,7 @@ func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 			t.Errorf("errors lane must report %q; got %q", keyword, got)
 		}
 	}
-	if count := strings.Count(ctx.prologue(), "function(o){let n = 0"); count != 1 {
+	if count := strings.Count(ctx.prologue(), "function(o){let n=0"); count != 1 {
 		t.Errorf("both bounds must share ONE hoisted count fn; prologue = %q", ctx.prologue())
 	}
 	if strings.Contains(got, "Object.keys") || strings.Contains(got, ".every(") {
@@ -221,7 +221,7 @@ func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 func TestFormattedObject_NoContextStillEmits(t *testing.T) {
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
 	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("a")}), checkedValue, nil).Src()
-	if !strings.Contains(got, "for (const k in o)") || !strings.HasSuffix(got, "(v)") {
+	if !strings.Contains(got, "for(const k in o)") || !strings.HasSuffix(got, "(v)") {
 		t.Errorf("context-free emit must still produce the sweep; got %q", got)
 	}
 }

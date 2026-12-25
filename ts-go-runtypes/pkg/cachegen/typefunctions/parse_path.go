@@ -21,5 +21,5 @@ func wrapDepCallPath(ctx *EmitContext, call *codenode.Node, expression bool) RTC
 	if expression {
 		open, codeType = "try{return ", CodeRB
 	}
-	return RTCode{Node: codenode.Code(open, call, ";}catch("+errVar+"){throw ", ctx.utl(), ".atPath("+errVar+",", codenode.Path(ctx.Accessor()), ");}"), Type: codeType}
+	return RTCode{Node: codenode.Code(open, call, "}catch("+errVar+"){throw ", ctx.utl(), ".atPath("+errVar+",", codenode.Path(ctx.Accessor()), ")}"), Type: codeType}
 }

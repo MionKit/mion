@@ -144,7 +144,7 @@ func TestPrepareForJsonClone_BigintLiteralShapes(t *testing.T) {
 // The trim runs on every encode, so it must not copy the literal.
 func TestPrepareForJsonClone_OptionalTupleTrimsInPlace(t *testing.T) {
 	got := compileSafeLiteral(t, "tupOpt")
-	if !strings.Contains(got, "return trimTuple([v[0].toString(),v[1] === undefined ? null : v[1].toString()],v.length)") {
+	if !strings.Contains(got, "return trimTuple([v[0].toString(),v[1]===undefined?null:v[1].toString()],v.length)") {
 		t.Errorf("expected the literal trimmed by the hoisted fn, got %q", got)
 	}
 	if strings.Contains(got, ".slice(") {
@@ -157,7 +157,7 @@ func TestPrepareForJsonClone_OptionalTupleTrimsInPlace(t *testing.T) {
 
 // fixedTuples: a missing optional writes its absent marker, the literal lists every slot, nothing trims it.
 func TestPrepareForJsonClone_FixedTuplesOptionalWritesFullLength(t *testing.T) {
-	want := "function pjs_tupOpt(v){return [v[0] === null ? null : v[0].toString(),v[1] === undefined ? 0 : v[1] === null ? null : v[1].toString()]}"
+	want := "function pjs_tupOpt(v){return [v[0]===null?null:v[0].toString(),v[1]===undefined?0:v[1]===null?null:v[1].toString()]}"
 	if got := compileSafeLiteralMode(t, "tupOpt", true); got != want {
 		t.Errorf("body mismatch:\nwant %q\ngot  %q", want, got)
 	}

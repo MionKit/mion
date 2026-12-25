@@ -23,9 +23,9 @@ func TestCompactFromJson_MemberRootsReachRestoreExitsPrinted(t *testing.T) {
 		rootID string
 		want   string
 	}{
-		{"pOpt", "if (v.at !== undefined) {"},
-		{"idx", "for (const "},
-		{"tmOpt", " else if (v[1] !== undefined) {"},
+		{"pOpt", "if(v.at!==undefined){"},
+		{"idx", "for(const "},
+		{"tmOpt", "else if(v[1]!==undefined){"},
 	}
 	for _, c := range cases {
 		walker := NewWalker(refTable[c.rootID], "cjr_"+c.rootID, CompactFromJsonEmitter{})

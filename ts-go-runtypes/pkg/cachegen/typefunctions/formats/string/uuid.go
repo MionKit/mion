@@ -48,7 +48,7 @@ func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if !ok {
 		return nil
 	}
-	return codenode.Code("if (", codenode.Not(uuidCall(ctx, version, v)), ") ",
+	return codenode.Code("if(", codenode.Not(uuidCall(ctx, version, v)), ")",
 		formats.FormatErrCall(ctx, path, errorsArr, "string", "uuid", "version", strconv.Quote(version)))
 }
 

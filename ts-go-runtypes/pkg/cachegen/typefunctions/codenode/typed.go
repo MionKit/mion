@@ -23,7 +23,7 @@ const (
 	GroupsChild
 )
 
-// FunctionCode is `function Name(Params): Result{Body}`.
+// FunctionCode is `function Name(Params):Result{Body}`.
 type FunctionCode struct {
 	// Name is a FunctionName, nil for a hoisted or inline function.
 	Name   *Node
@@ -59,7 +59,7 @@ func newTyped(kind Kind, typed typedCode) *Node {
 	return &construct.node
 }
 
-// Annotation is `: T` or `?: T`, after the name or parameter list it types.
+// Annotation is `:T` or `?:T`, after the name or parameter list it types.
 func Annotation(of *TSType, optional bool) *Node {
 	if of == nil {
 		return nil
@@ -99,7 +99,7 @@ func Declared(local *Accessor, body *Node, typed bool) *Node {
 	return &local.node
 }
 
-// TypeArguments is `<A, B>` after a callee or a class.
+// TypeArguments is `<A,B>` after a callee or a class.
 func TypeArguments(types ...*TSType) *Node {
 	if len(types) == 0 {
 		return nil
@@ -137,6 +137,11 @@ func (out *printer) tsText(text string) {
 	out.write(text)
 }
 
+func (out *printer) nonNull() {
+	out.tsText("!")
+	out.asserted = out.mode == TS
+}
+
 func (out *printer) annotation(of *TSType, optional bool) {
 	if of == nil || out.mode == JS {
 		return
@@ -144,7 +149,7 @@ func (out *printer) annotation(of *TSType, optional bool) {
 	if optional {
 		out.write("?")
 	}
-	out.write(": ")
+	out.write(":")
 	out.typeVisitor(of)
 }
 
@@ -201,7 +206,7 @@ func (out *printer) function(function *FunctionCode) {
 		out.write("return ")
 	}
 	if function.Body != nil {
-		out.child(function.Body)
+		out.beforeBrace(function.Body)
 	}
 	out.write("}")
 }

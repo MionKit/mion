@@ -38,7 +38,7 @@ func recordDump() protocol.Dump {
 func TestUnsafeKeys_GuardTextIsOneSourceOfTruth(t *testing.T) {
 	check := unsafeKeyCheck(codenode.Key("k", nil)).Src()
 	for _, name := range reflection.UnsafePropertyNames {
-		if !strings.Contains(check, "k === '"+name+"'") {
+		if !strings.Contains(check, "k==='"+name+"'") {
 			t.Errorf("guard must compare against %q, got %s", name, check)
 		}
 	}
@@ -57,8 +57,8 @@ func TestUnsafeKeys_EveryIndexSignatureLoopIsGuarded(t *testing.T) {
 	cases := map[string]string{
 		"restoreFromJsonMutate": unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
 		"prepareForJsonClone":   unsafeKeySkip(codenode.Key("k0", nil)).Src(),
-		"validate":              "if (" + unsafeKeyCheck(codenode.Key("k0", nil)).Src() + ") return false;",
-		"validationErrors":      "if (" + unsafeKeyCheck(codenode.Key("k0", nil)).Src() + ") {",
+		"validate":              "if(" + unsafeKeyCheck(codenode.Key("k0", nil)).Src() + ")return false;",
+		"validationErrors":      "if(" + unsafeKeyCheck(codenode.Key("k0", nil)).Src() + "){",
 	}
 	for fam, want := range cases {
 		out := renderModule(t, recordDump(), fam)
@@ -67,7 +67,7 @@ func TestUnsafeKeys_EveryIndexSignatureLoopIsGuarded(t *testing.T) {
 		}
 	}
 	// The in-place encoder stays guard-free on purpose (see the file comment).
-	if out := renderModule(t, recordDump(), "prepareForJsonMutate"); strings.Contains(out, "k0.length === 9") {
+	if out := renderModule(t, recordDump(), "prepareForJsonMutate"); strings.Contains(out, "k0.length===9") {
 		t.Errorf("[prepareForJsonMutate] an in-place encoder must not pay the prototype-name compare per key; got:\n%s", out)
 	}
 }
@@ -236,7 +236,7 @@ func TestUnsafeKeys_DecoderGuardShipsForANoopValueType(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{num, key, idx, rec, prop, outer}}
 	for _, fam := range []string{"restoreFromJsonMutate", "compactFromJson", "restoreFromJsonClone"} {
 		out := renderModule(t, dump, fam)
-		if !strings.Contains(out, unsafeKeyThrow(codenode.Key("k0", nil)).Src()) {
+		if !strings.Contains(out, strings.TrimSuffix(unsafeKeyThrow(codenode.Key("k0", nil)).Src(), ";")) {
 			t.Errorf("[%s] the key loop must ship its prototype-name refusal for a noop value type; got:\n%s", fam, out)
 		}
 		for _, id := range []string{"_rec'", "_outer'"} {

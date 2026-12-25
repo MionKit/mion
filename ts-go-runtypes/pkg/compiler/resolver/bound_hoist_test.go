@@ -44,8 +44,8 @@ const temporalBoundsType = `TypeFormat<Temporal.Instant, 'temporalInstant', {min
 func assertTemporalBoundsHoisted(t *testing.T, src string) {
 	t.Helper()
 	prologue, body := splitPrologue(t, src)
-	if !strings.Contains(prologue, `= Temporal.Instant.from("2020-01-01T00:00:00Z")`) ||
-		!strings.Contains(prologue, `= Temporal.Duration.from("PT1H")`) {
+	if !strings.Contains(prologue, `=Temporal.Instant.from("2020-01-01T00:00:00Z")`) ||
+		!strings.Contains(prologue, `=Temporal.Duration.from("PT1H")`) {
 		t.Fatalf("expected both bounds parsed in the prologue, got:\n%s", src)
 	}
 	if strings.Contains(body, ".from(") {
@@ -80,7 +80,7 @@ func TestBoundHoist_TemporalBoundShared(t *testing.T) {
 `+typeFormatBrandDecl+`
 export const _ = createValidateFn<{a: `+bounded+`; b: `+bounded+`}>();
 `)
-	for _, line := range []string{`= Temporal.PlainDate.from("2020-01-01")`, `= Temporal.Duration.from("P1Y")`} {
+	for _, line := range []string{`=Temporal.PlainDate.from("2020-01-01")`, `=Temporal.Duration.from("P1Y")`} {
 		if strings.Count(src, line) != 1 {
 			t.Errorf("want one %q in:\n%s", line, src)
 		}

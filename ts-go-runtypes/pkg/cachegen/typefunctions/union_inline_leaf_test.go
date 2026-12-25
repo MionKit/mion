@@ -111,7 +111,7 @@ func TestUnionInlineLeaf_StringUndefined_PrepareForJson(t *testing.T) {
 	assertLeafUnionInlined(t,
 		buildLeafAtomicUnionFixture,
 		"prepareForJsonMutate", PrepareForJsonEmitter{}, constants.CacheModules["prepareForJsonMutate"],
-		[]string{"typeof v === 'string'", "typeof v === 'undefined'"},
+		[]string{"typeof v==='string'", "typeof v==='undefined'"},
 		[]string{"str", "und"},
 	)
 }
@@ -123,7 +123,7 @@ func TestUnionInlineLeaf_BigIntDate_PrepareForJson(t *testing.T) {
 	assertLeafUnionInlined(t,
 		buildBigIntDateLeafUnionFixture,
 		"prepareForJsonMutate", PrepareForJsonEmitter{}, constants.CacheModules["prepareForJsonMutate"],
-		[]string{"typeof v === 'bigint'", "(v instanceof Date && !isNaN(v.getTime()))"},
+		[]string{"typeof v==='bigint'", "(v instanceof Date&&!isNaN(v.getTime()))"},
 		[]string{"big", "dat"},
 	)
 }
@@ -185,7 +185,7 @@ func TestUnionInlineLeaf_FormatMemberStaysCrossFamily(t *testing.T) {
 
 	out := joinEntries(t, FamilyByKey("prepareForJsonMutate").Collect(dump, RenderOpts{EmitMode: "both"}, nil))
 
-	if !strings.Contains(out, "typeof v === 'bigint'") {
+	if !strings.Contains(out, "typeof v==='bigint'") {
 		t.Errorf("expected the leaf bigint member to inline `typeof v === 'bigint'`; got:\n%s", out)
 	}
 	// The format-branded uuid member keeps its cross-family reference + prologue.
@@ -230,7 +230,7 @@ func TestInlineLeaf_KeyChecksKeepTheirValidate(t *testing.T) {
 			arr.Contains = []*reflection.ContainsCheck{{Child: makeRef("objk"), Min: 1, Max: -1}}
 			dump := protocol.Dump{RunTypes: []*reflection.RunType{unk, str, lit, obj, arr}}
 			out := renderModule(t, dump, "parseClone")
-			if strings.Contains(out, "if ((typeof v[ci0] === 'object' && v[ci0] !== null)) cn0++") {
+			if strings.Contains(out, "if((typeof v[ci0]==='object'&&v[ci0]!==null))cn0++") {
 				t.Errorf("contains must not count items by the bare object guard; got:\n%s", out)
 			}
 			if !strings.Contains(out, "objk") || !strings.Contains(out, "?.fn(v[ci0])") {

@@ -37,14 +37,14 @@ func TestIsInlinableLeafValidateKind_EveryKindHasARow(t *testing.T) {
 // TestBaseKindGuard_EveryKindHasARow: a dropped label panics, a guard on a kind with none fails.
 func TestBaseKindGuard_EveryKindHasARow(t *testing.T) {
 	guarded := map[reflection.ReflectionKind]string{
-		reflection.KindString:        "typeof v === 'string'",
+		reflection.KindString:        "typeof v==='string'",
 		reflection.KindNumber:        numberBaseCheck("", codenode.Argument("v")).Src(),
-		reflection.KindBigInt:        "typeof v === 'bigint'",
-		reflection.KindClass:         "(typeof v === 'object' && v !== null)",
+		reflection.KindBigInt:        "typeof v==='bigint'",
+		reflection.KindClass:         "(typeof v==='object'&&v!==null)",
 		reflection.KindArray:         "Array.isArray(v)",
 		reflection.KindTuple:         "Array.isArray(v)",
-		reflection.KindObjectLiteral: "typeof v === 'object' && v !== null",
-		reflection.KindObject:        "typeof v === 'object' && v !== null",
+		reflection.KindObjectLiteral: "typeof v==='object'&&v!==null",
+		reflection.KindObject:        "typeof v==='object'&&v!==null",
 	}
 	for _, kind := range everyKind() {
 		if got := baseKindGuard(&reflection.RunType{Kind: kind}, codenode.Argument("v"), "").Src(); got != guarded[kind] {

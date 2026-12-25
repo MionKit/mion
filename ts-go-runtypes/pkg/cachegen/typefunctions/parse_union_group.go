@@ -374,7 +374,7 @@ type predicates struct {
 }
 
 func (checks *predicates) add(check *codenode.Node) {
-	checks.list.Separator = " && "
+	checks.list.Separator = "&&"
 	switch check.Value() {
 	case codenode.ValueEmpty, codenode.ValueTrue:
 	case codenode.ValueFalse:
@@ -457,7 +457,7 @@ func emitObjectPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext,
 			if childPred.Value() == codenode.ValueFalse {
 				checks.add(absent)
 			} else {
-				checks.add(codenode.Group(absent, " || ", codenode.Group(childPred)))
+				checks.add(codenode.Group(absent, "||", codenode.Group(childPred)))
 			}
 			continue
 		}
@@ -526,8 +526,8 @@ func emitArrayPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 	if !ok {
 		return nil, false
 	}
-	loop := codenode.Code("for (let ", index, " = 0; ", index, " < ", param, ".length; ", index, "++)")
-	return hoistEveryFn(ctx, key, param, loop, childPred, codenode.Code(target, ".length === 0"), target), true
+	loop := codenode.Code("for(let ", index, "=0;", index, "<", param, ".length;", index, "++)")
+	return hoistEveryFn(ctx, key, param, loop, childPred, codenode.Code(target, ".length===0"), target), true
 }
 
 func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, target *codenode.Accessor) (*codenode.Node, bool) {
@@ -550,8 +550,8 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			if !ok {
 				return nil, false
 			}
-			loop := codenode.Code("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", tuple.RestEnd(param), "; ", index, "++)")
-			none := codenode.Code(tuple.RestEnd(target), " <= "+strconv.Itoa(index.Start()))
+			loop := codenode.Code("for(let ", index, "="+strconv.Itoa(index.Start())+";", index, "<", tuple.RestEnd(param), ";", index, "++)")
+			none := codenode.Code(tuple.RestEnd(target), "<="+strconv.Itoa(index.Start()))
 			checks.add(hoistEveryFn(ctx, key, param, loop, childPred, none, target))
 			continue
 		}
@@ -561,9 +561,9 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			return nil, false
 		}
 		if member.Optional && childPred != nil {
-			absent := codenode.Code(tuple.Index(member, target), " >= ", target, ".length || ", accessor, " === undefined")
+			absent := codenode.Code(tuple.Index(member, target), ">=", target, ".length||", accessor, "===undefined")
 			if childPred.Value() != codenode.ValueFalse {
-				absent = codenode.Code(absent, " || ", codenode.Group(childPred))
+				absent = codenode.Code(absent, "||", codenode.Group(childPred))
 			}
 			checks.add(codenode.Group(absent))
 			continue
@@ -589,8 +589,8 @@ func typesKey(ctx *EmitContext, check string, types ...*reflection.RunType) stri
 // everyEntryFn is hoistEveryFn over a Set's items or a Map's entries.
 func everyEntryFn(ctx *EmitContext, key string, entry *codenode.Accessor, check *codenode.Node, target *codenode.Accessor) *codenode.Node {
 	param := ctx.element("x", target)
-	loop := codenode.Code("for (const ", ctx.declared(entry, check), " of ", param, ")")
-	return hoistEveryFn(ctx, key, param, loop, check, codenode.Code(target, ".size === 0"), target)
+	loop := codenode.Code("for(const ", ctx.declared(entry, check), " of ", param, ")")
+	return hoistEveryFn(ctx, key, param, loop, check, codenode.Code(target, ".size===0"), target)
 }
 
 // hoistEveryFn hoists the test that every pass of loop satisfies check.
@@ -602,7 +602,7 @@ func hoistEveryFn(ctx *EmitContext, key string, param *codenode.Accessor, loop, 
 	case codenode.ValueFalse:
 		return none
 	}
-	return hoistBoolPredicateFn(ctx, key, param, codenode.Code(loop, " {if (", codenode.Not(check), ") return false;} return true;"), target)
+	return hoistBoolPredicateFn(ctx, key, param, codenode.Code(loop, "{if(", codenode.Not(check), ")return false}return true;"), target)
 }
 
 func hoistBoolPredicateFn(ctx *EmitContext, key string, param *codenode.Accessor, body *codenode.Node, target *codenode.Accessor) *codenode.Node {
@@ -618,9 +618,9 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, positi
 	resolved := resolveParseContainsChild(ctx, containsCheck)
 	boundsOK := func(count *codenode.Node) *codenode.Node {
 		var bounds codenode.Builder
-		bounds.Add(count, " >= "+formats.FormatNumber(containsCheck.Min))
+		bounds.Add(count, ">="+formats.FormatNumber(containsCheck.Min))
 		if containsCheck.Max >= 0 {
-			bounds.Add(" && ", count, " <= "+formats.FormatNumber(containsCheck.Max))
+			bounds.Add("&&", count, "<="+formats.FormatNumber(containsCheck.Max))
 		}
 		return bounds.Done()
 	}
@@ -634,7 +634,7 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, positi
 	loop := containsLoop(ctx, rt, param)
 	matchExpr := parseValidateMatchExpr(ctx, resolved, loop.item)
 	nVar := ctx.NextLocalVar("cn")
-	return hoistBoolPredicateFn(ctx, key, param, codenode.Code("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr.Ungrouped(), ") "+nVar+"++;} return ", boundsOK(textNode(nVar)), ";"), target)
+	return hoistBoolPredicateFn(ctx, key, param, codenode.Code("let "+nVar+"=0;", loop.head(matchExpr), "{if(", matchExpr.Ungrouped(), ")"+nVar+"++}return ", boundsOK(textNode(nVar)), ";"), target)
 }
 
 func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType, target *codenode.Accessor) *codenode.Node {
@@ -652,9 +652,9 @@ func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType
 		matchExpr = parseValidateMatchExpr(ctx, resolved, key)
 	}
 	param := ctx.element("x", target)
-	loop := codenode.Code("for (const ", ctx.declared(key, matchExpr), " in ", param, ")")
+	loop := codenode.Code("for(const ", ctx.declared(key, matchExpr), " in ", param, ")")
 	if match == matchesNone {
-		return hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code(loop, " {return false;} return true;"), target)
+		return hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code(loop, "{return false}return true;"), target)
 	}
 	return hoistEveryFn(ctx, hoistKey, param, loop, matchExpr, nil, target)
 }
@@ -667,7 +667,7 @@ func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitConte
 		}
 		return nil, true
 	}
-	preds := codenode.List{Separator: " || "}
+	preds := codenode.List{Separator: "||"}
 	for _, member := range members {
 		armPred, ok := emitPostConstraintPredicate(member, ctx, target)
 		if !ok {
@@ -699,7 +699,7 @@ func typeofWireGuard(typeName string) wireGuard {
 
 func equalWireGuard(literal string) wireGuard {
 	return func(_ *EmitContext, v *codenode.Accessor) *codenode.Node {
-		return codenode.Wrap("", v.Node(), " === "+literal)
+		return codenode.Wrap("", v.Node(), "==="+literal)
 	}
 }
 
@@ -735,7 +735,7 @@ func directBaseWireGuard(rt *reflection.RunType) (guard wireGuard, scalarDisjoin
 			return typeofWireGuard("string"), false
 		}
 		return func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-			return codenode.Code(typeofCheck(v, "string"), " && ", ctx.hoistRegex(regex), ".test(", v, ")")
+			return codenode.Code(typeofCheck(v, "string"), "&&", ctx.hoistRegex(regex), ".test(", v, ")")
 		}, false
 	case reflection.KindNever,
 		reflection.KindAny,
@@ -816,13 +816,13 @@ func emitGroupedTryBlock(
 			inner.node(emitParseUnionMemberKeyCheck(rep, "", ctx, src, probe))
 		}
 		if !unconstrained {
-			inner.add("if (", codenode.Not(pred), ") ", throwInvalidAt(ctx, "union", v))
+			inner.add("if(", codenode.Not(pred), ")", throwInvalidAt(ctx, "union", v))
 		}
 		inner.letChild(local, src, mutateRT)
-		inner.add(v, " = ", local, "; break "+label+";")
+		inner.add(v, "=", local, ";break "+label+";")
 
 		errVar := ctx.NextLocalVar("e")
-		block := statements("try {", inner.done(CodeS).Node, "} catch ("+errVar+") {if (!", ctx.utl(), ".isInvalid("+errVar+")) throw "+errVar+";}")
+		block := statements("try{", inner.done(CodeS).Node, "}catch("+errVar+"){if(!", ctx.utl(), ".isInvalid("+errVar+"))throw "+errVar+"}")
 		if guard != nil {
 			return ifCode(guard, "{", block, "}"), true
 		}
@@ -842,14 +842,14 @@ func emitGroupedTryBlock(
 		inner.node(emitParseUnionMemberKeyCheck(rep, "", ctx, src, local))
 	}
 	if !unconstrained {
-		inner.add("if (", codenode.Not(pred), ") ", throwInvalidAt(ctx, "union", v))
+		inner.add("if(", codenode.Not(pred), ")", throwInvalidAt(ctx, "union", v))
 	}
-	inner.add(v, " = ", local, "; break "+label+";")
+	inner.add(v, "=", local, ";break "+label+";")
 
 	block := inner.done(CodeS)
 	if hasMoreArms {
 		errVar := ctx.NextLocalVar("e")
-		block = statements("try {", block.Node, "} catch ("+errVar+") {if (!", ctx.utl(), ".isInvalid("+errVar+")) throw "+errVar+";}")
+		block = statements("try{", block.Node, "}catch("+errVar+"){if(!", ctx.utl(), ".isInvalid("+errVar+"))throw "+errVar+"}")
 	}
 	if guard != nil {
 		return ifCode(guard, "{", block, "}"), true
@@ -924,7 +924,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 				} else {
 					arms.text("{")
 					arms.ifNode(pred)
-					arms.text("break " + label + ";}")
+					arms.text("break " + label + "}")
 				}
 				continue
 			}

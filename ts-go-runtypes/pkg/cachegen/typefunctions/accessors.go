@@ -34,7 +34,7 @@ func hiddenAccessors(rt *reflection.RunType, ctx *EmitContext) []*reflection.Run
 // Undeclared keys stay, as mutate promises.
 func emitAccessorCopy(members []*reflection.RunType, v *codenode.Accessor) *codenode.Node {
 	var copied codenode.Builder
-	copied.Add(v, " = {...", v)
+	copied.Add(v, "={...", v)
 	for _, member := range members {
 		copied.Text(",", jsonObjectKeyLiteral(member.Name, member.IsSafeName), ":")
 		copied.Add(v.Member(member.Name, member.IsSafeName))
@@ -71,7 +71,7 @@ func propertyPresenceTest(rt *reflection.RunType, parent, accessor *codenode.Acc
 	if isEnumerabilityGuarded(rt) {
 		return propertyIsEnumerableGuard(parent, rt.Name)
 	}
-	return codenode.Wrap("", accessor.Node(), " !== undefined")
+	return codenode.Wrap("", accessor.Node(), "!==undefined")
 }
 
 // propertyAbsenceTest is the negation of propertyPresenceTest, for the optional arms written "absent OR valid".
@@ -79,7 +79,7 @@ func propertyAbsenceTest(rt *reflection.RunType, parent, accessor *codenode.Acce
 	if isEnumerabilityGuarded(rt) {
 		return codenode.Not(propertyIsEnumerableGuard(parent, rt.Name))
 	}
-	return codenode.Wrap("", accessor.Node(), " === undefined")
+	return codenode.Wrap("", accessor.Node(), "===undefined")
 }
 
 // namedPropertyPresenceTest is propertyPresenceTest for a flattened slot, which has a name but no RunType.
@@ -87,7 +87,7 @@ func namedPropertyPresenceTest(name string, parent, accessor *codenode.Accessor)
 	if isInheritedPropertyName(name) {
 		return propertyIsEnumerableGuard(parent, name)
 	}
-	return codenode.Wrap("", accessor.Node(), " !== undefined")
+	return codenode.Wrap("", accessor.Node(), "!==undefined")
 }
 
 // namedPropertyInTest is the JS test that a key is declared on the value, for a member with no value check.
@@ -102,23 +102,23 @@ func namedPropertyInTest(name string, parent *codenode.Accessor) *codenode.Node 
 // requiredAnyRead: a required any / unknown key JSON dropped reads undefined, never an Object.prototype member.
 func requiredAnyRead(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
-		return codenode.Group(propertyIsEnumerableGuard(parent, name), " ? ", accessor, " : undefined")
+		return codenode.Group(propertyIsEnumerableGuard(parent, name), "?", accessor, ":undefined")
 	}
 	return accessor.Node()
 }
 
 // ownValueTest tests for a set own key: a class rebuild writes nothing else, so the class default stays.
 func ownValueTest(name string, parent, accessor *codenode.Accessor) *codenode.Node {
-	hasValue := codenode.Wrap("", accessor.Node(), " !== undefined")
+	hasValue := codenode.Wrap("", accessor.Node(), "!==undefined")
 	if isInheritedPropertyName(name) {
-		return codenode.Code(propertyIsEnumerableGuard(parent, name), " && ", hasValue)
+		return codenode.Code(propertyIsEnumerableGuard(parent, name), "&&", hasValue)
 	}
 	return hasValue
 }
 
 // propertyIsEnumerableGuard skips a non-enumerable property (an error's name/message/stack), as `JSON.stringify` does.
 func propertyIsEnumerableGuard(v *codenode.Accessor, name string) *codenode.Node {
-	return codenode.Atom("Object.prototype.propertyIsEnumerable.call(", v, ", "+quoteJS(name)+")")
+	return codenode.Atom("Object.prototype.propertyIsEnumerable.call(", v, ","+quoteJS(name)+")")
 }
 
 // positionStr is the tuple element's index; a nil Position (read as 0) cannot happen in a well-formed cache entry.

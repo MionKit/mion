@@ -42,8 +42,8 @@ func TestUnionClassMembers_ExactConstructorOnly(t *testing.T) {
 	dump := buildBaseSubclassUnionFixture()
 	for _, fam := range []string{"prepareForJsonMutate", "prepareForJsonClone"} {
 		out := renderModule(t, dump, fam)
-		exactBase := strings.Index(out, "v?.constructor === cix_bas.cls")
-		exactFatal := strings.Index(out, "v?.constructor === cix_fat.cls")
+		exactBase := strings.Index(out, "v?.constructor===cix_bas.cls")
+		exactFatal := strings.Index(out, "v?.constructor===cix_fat.cls")
 		if exactBase < 0 || exactFatal < 0 {
 			t.Fatalf("[%s] expected an exact-constructor arm for both classes; got:\n%s", fam, out)
 		}

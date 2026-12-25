@@ -40,15 +40,15 @@ func TestParseUnion_KeepsTheKeysOfALaterMember(t *testing.T) {
 		wants, refuses []string
 	}{
 		{"clone", "more", parseStrategyClone,
-			[]string{"if (!('c' in v)) {v = el0; break u0;}kept0 = el0;", "kept0 = {...kept0};if ('c' in el3) kept0.c = el3.c;"}, []string{"fit1"}},
+			[]string{"if(!('c' in v)){v=el0;break u0}kept0=el0", "kept0={...kept0};if('c' in el3)kept0.c=el3.c"}, []string{"fit1"}},
 		{"compact", "more", parseStrategyCompact,
-			[]string{"if (!('c' in v)) {v = el0; break u0;}kept0 = el0;", "kept0 = {...kept0};if ('c' in el3) kept0.c = el3.c;"}, []string{"fit1"}},
+			[]string{"if(!('c' in v)){v=el0;break u0}kept0=el0", "kept0={...kept0};if('c' in el3)kept0.c=el3.c"}, []string{"fit1"}},
 		{"clone three members", "moreEach", parseStrategyClone,
-			[]string{"if (!('c' in v) && !('d' in v)) {", "if (!fit0 && !('d' in v)) {", "if (kept0 === undefined) kept0 = el3;else {kept0 = {...kept0};"}, nil},
+			[]string{"if(!('c' in v)&&!('d' in v)){", "if(!fit0&&!('d' in v)){", "if(kept0===undefined)kept0=el3;else{kept0={...kept0};"}, nil},
 		{"mutate, a raw key", "more", parseStrategyMutate,
-			[]string{probe("held") + "fit0 = true;if (!('c' in v)) break t0;", probe("sameBool"), "if (!('held' in el0)) el0.held = undefined;"}, []string{"v.c"}},
+			[]string{probe("held") + "fit0=true;if(!('c' in v))break t0", probe("sameBool"), "if(!('held' in el0))el0.held=undefined;"}, []string{"v.c"}},
 		{"mutate, a rebuilt key", "moreDate", parseStrategyMutate,
-			[]string{probe("held"), probe("sameDate"), "if (fit1 && fit0) {if (v.d !== undefined) {", "v.d = el6;"}, nil},
+			[]string{probe("held"), probe("sameDate"), "if(fit1&&fit0){if(v.d!==undefined){", "v.d=el6"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, unsupported := compileParseWithEmitter(t, types[tc.id], types, ParseEmitter{strategy: tc.strategy})

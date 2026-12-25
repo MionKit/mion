@@ -53,10 +53,10 @@ func TestJsonSchemaDoc_EmitsWholeDocumentEntry(t *testing.T) {
 	// The whole document, inline: standard keywords for the wire, the jsType
 	// dialect row for the bigint member, required reflecting optionality.
 	for _, fragment := range []string{
-		"type: 'object'",
-		"name: {type: 'string'}",
-		"total: {type: 'string', pattern: '^-?[0-9]+$', jsType: 'bigint'}",
-		"required: ['name']",
+		"type:'object'",
+		"name:{type:'string'}",
+		"total:{type:'string',pattern:'^-?[0-9]+$',jsType:'bigint'}",
+		"required:['name']",
 	} {
 		if !strings.Contains(entry, fragment) {
 			t.Errorf("jsc entry missing %q, got:\n%s", fragment, entry)
@@ -74,7 +74,7 @@ func TestJsonSchemaDoc_SelfCycleClosesWithRootRef(t *testing.T) {
 	if entry == "" {
 		t.Fatalf("no jsc entry for the self-recursive object; render:\n%s", out)
 	}
-	if !strings.Contains(entry, "{$ref: '#'}") {
+	if !strings.Contains(entry, "{$ref:'#'}") {
 		t.Errorf("self-recursive document must close with {$ref: '#'}, got:\n%s", entry)
 	}
 }
@@ -123,16 +123,16 @@ func TestJsonSchemaDoc_CollidingUnionRendersThePair(t *testing.T) {
 		t.Fatalf("no jsc entry for the wrapped union; render:\n%s", out)
 	}
 	for _, fragment := range []string{
-		"jsType: 'union'",
-		"prefixItems: [{const: 0}, {type: 'string', format: 'date-time', jsType: 'Date'}]",
-		"prefixItems: [{const: 1}, {type: 'string'}]",
-		"minItems: 2, items: false",
+		"jsType:'union'",
+		"prefixItems:[{const:0},{type:'string',format:'date-time',jsType:'Date'}]",
+		"prefixItems:[{const:1},{type:'string'}]",
+		"minItems:2,items:false",
 	} {
 		if !strings.Contains(entry, fragment) {
 			t.Errorf("wrapped-union document missing %q, got:\n%s", fragment, entry)
 		}
 	}
-	if strings.Contains(entry, "anyOf: [{type: 'string'") {
+	if strings.Contains(entry, "anyOf:[{type:'string'") {
 		t.Errorf("wrapped union must not render the natural anyOf, got:\n%s", entry)
 	}
 }
@@ -143,10 +143,10 @@ func TestJsonSchemaDoc_RawUnionKeepsTheNaturalSpelling(t *testing.T) {
 	if entry == "" {
 		t.Fatalf("no jsc entry for the raw union; render:\n%s", out)
 	}
-	if !strings.Contains(entry, "{enum: ['a', 'b']}") {
+	if !strings.Contains(entry, "{enum:['a','b']}") {
 		t.Errorf("raw literal union must stay the natural enum, got:\n%s", entry)
 	}
-	if strings.Contains(entry, "jsType: 'union'") {
+	if strings.Contains(entry, "jsType:'union'") {
 		t.Errorf("raw union must not wrap, got:\n%s", entry)
 	}
 }
@@ -162,9 +162,9 @@ func TestJsonSchemaDoc_ObjectUnionRendersEachMember(t *testing.T) {
 		t.Errorf("object-union document must write no pair, got:\n%s", entry)
 	}
 	for _, fragment := range []string{
-		"r: {type: 'string', format: 'date-time', jsType: 'Date'}",
-		"n: {type: 'string'}",
-		"required: ['kind', 'r']",
+		"r:{type:'string',format:'date-time',jsType:'Date'}",
+		"n:{type:'string'}",
+		"required:['kind','r']",
 	} {
 		if !strings.Contains(entry, fragment) {
 			t.Errorf("object-union document missing %q, got:\n%s", fragment, entry)
@@ -176,7 +176,7 @@ func TestJsonSchemaDoc_ObjectUnionRendersEachMember(t *testing.T) {
 // body returns `any` (scriptc throws building the literal as the recursive JsonSchemaDoc union).
 func TestJsc_TypedFactorySignature(t *testing.T) {
 	got := joinEntries(t, FamilyByKey("jsonSchema").Collect(jsonSchemaDump(), RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, nil))
-	for _, want := range []string{"RTUtils): () => JsonSchemaDoc", "(): any{", " as unknown as () => JsonSchemaDoc}"} {
+	for _, want := range []string{"RTUtils):()=>JsonSchemaDoc", "():any{", "as unknown as ()=>JsonSchemaDoc}"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("typed jsc entry lacks %q:\n%s", want, got)
 		}

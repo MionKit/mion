@@ -151,8 +151,8 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 			return RTCode{Type: CodeNS}
 		}
 		if slot.optional {
-			optWrites.add("if (", accessor, " !== undefined && ", accessor, " !== "+slot.placeholder+") {")
-			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), " = "), nil, ";}", ctx)
+			optWrites.add("if(", accessor, "!==undefined&&", accessor, "!=="+slot.placeholder+"){")
+			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), "="), nil, "}", ctx)
 			continue
 		}
 		reqPrologues.node(read.prologue)
@@ -161,7 +161,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 
 	var restore codeBuilder
 	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
-	restore.add(reqPrologues.done(CodeS).Node, "const ", result, codenode.Annotation(ctx.AnyType(), false), " = {", commaCodes(reqEntries).Node, "};",
-		optWrites.done(CodeS).Node, v, " = ", result, ";")
+	restore.add(reqPrologues.done(CodeS).Node, "const ", result, codenode.Annotation(ctx.AnyType(), false), "={", commaCodes(reqEntries).Node, "};",
+		optWrites.done(CodeS).Node, v, "=", result, ";")
 	return whenArray(ctx, v, restore.done(CodeS))
 }

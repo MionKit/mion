@@ -25,7 +25,7 @@ func TestIsInheritedPropertyName_EveryObjectPrototypeMember(t *testing.T) {
 	}
 }
 
-const ownConstructorRead = "Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined"
+const ownConstructorRead = "Object.prototype.propertyIsEnumerable.call(v,'constructor')?v.constructor:undefined"
 
 // inheritedNamesTypes declares `constructor`, which every object inherits, and the ordinary name `held`.
 func inheritedNamesTypes() map[string]*reflection.RunType {
@@ -63,11 +63,11 @@ func TestRestore_RequiredAnyInheritedNameReadsOwnKey(t *testing.T) {
 		emitter             Emitter
 		typed               bool
 	}{
-		{"clone", "rjs", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
-		{"compact", "cjr", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, false},
-		{"clone ordinary name", "rjs", "named", "const r0 = {held:v.held,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
-		{"compact ordinary name", "cjr", "named", "const r0 = {held:v.held,a:v.a};", CompactFromJsonEmitter{}, false},
-		{"clone union", "rjs", "both", "r0.constructor = " + ownConstructorRead + ";", RestoreFromJsonCloneEmitter{}, false},
+		{"clone", "rjs", "obj", "const r0={constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
+		{"compact", "cjr", "obj", "const r0={constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, false},
+		{"clone ordinary name", "rjs", "named", "const r0={held:v.held,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
+		{"compact ordinary name", "cjr", "named", "const r0={held:v.held,a:v.a};", CompactFromJsonEmitter{}, false},
+		{"clone union", "rjs", "both", "r0.constructor=" + ownConstructorRead + ";", RestoreFromJsonCloneEmitter{}, false},
 		{"typed clone", "rjs", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, true},
 		{"typed compact", "cjr", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, true},
 	} {
@@ -88,14 +88,14 @@ func TestOptionalInheritedName_WrittenOnlyFromAnOwnKey(t *testing.T) {
 	types["pOptAny"] = makeProp("pOptAny", "toString", "any", true)
 	types["shares"] = objectOf("shares", makeRef("pOptFn"), makeRef("pMethod"), makeRef("pA"))
 	types["point"] = &reflection.RunType{ID: "point", Kind: reflection.KindClass, TypeName: "Point", Children: []*reflection.RunType{makeRef("pOptAny"), makeRef("pA")}}
-	own := "if (Object.prototype.propertyIsEnumerable.call(v, "
+	own := "if(Object.prototype.propertyIsEnumerable.call(v,"
 	for _, tc := range []struct {
 		name, id string
 		emitter  Emitter
 		want     []string
 	}{
-		{"remove unknown keys", "shares", RemoveUnknownKeysEmitter{}, []string{own + "'valueOf') && v.valueOf !== undefined)", own + "'toString') && v.toString !== undefined)"}},
-		{"class rebuild", "point", RestoreFromJsonEmitter{}, []string{own + "'toString') && v.toString !== undefined) ci0.toString = v.toString;", "if (v.a !== undefined) ci0.a = v.a;"}},
+		{"remove unknown keys", "shares", RemoveUnknownKeysEmitter{}, []string{own + "'valueOf')&&v.valueOf!==undefined)", own + "'toString')&&v.toString!==undefined)"}},
+		{"class rebuild", "point", RestoreFromJsonEmitter{}, []string{own + "'toString')&&v.toString!==undefined)ci0.toString=v.toString;", "if(v.a!==undefined)ci0.a=v.a;"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			js := restoreBody(types, tc.id, "", tc.emitter, false).inner.js
@@ -125,7 +125,7 @@ func TestCompact_RequiredInheritedNameIsAPlainSlot(t *testing.T) {
 		t.Errorf("the writer must not test or mark the slot:\n%s", js)
 	}
 	for tag, emitter := range map[string]Emitter{"cjr": CompactFromJsonEmitter{}, "prc": ParseEmitter{strategy: parseStrategyCompact}} {
-		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "T_req = {toString:v[0],a:v[1]}") || strings.Contains(ts, ": any") {
+		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "T_req={toString:v[0],a:v[1]}") || strings.Contains(ts, ":any") {
 			t.Errorf("%s: the typed reader must build T_req:\n%s", tag, ts)
 		}
 	}

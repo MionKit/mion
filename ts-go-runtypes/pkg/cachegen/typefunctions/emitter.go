@@ -331,7 +331,7 @@ func (ctx *EmitContext) emitDepCall(childID string, args ...any) *codenode.Node 
 // emitDepAssign is `v = <call>(v)`, for the families whose child may return a new value.
 func (ctx *EmitContext) emitDepAssign(childID string) *codenode.Node {
 	v := ctx.Accessor()
-	return codenode.Code(v, " = ", ctx.emitDepCall(childID, v))
+	return codenode.Code(v, "=", ctx.emitDepCall(childID, v))
 }
 
 // emitPathTrackedDepCall pushes the pending path segments around the call, so the child's errors get the path prefix.

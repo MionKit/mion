@@ -39,8 +39,8 @@ func TestJsonComposite_DirectFnBind_DecoderClone(t *testing.T) {
 	rjsKey := operations.PlainHash("restoreFromJsonClone") + "_obj1"
 	rjsTypedKey := operations.VariantHash("restoreFromJsonClone", []string{constants.TypedInputOption}) + "_obj1"
 	for _, want := range []string{
-		"const rjsTypedFn = utl.getRT('" + rjsTypedKey + "').fn",
-		"let w;try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return rjsTypedFn(w);",
+		"const rjsTypedFn=utl.getRT('" + rjsTypedKey + "').fn",
+		"let w;try{w=JSON.parse(s)}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e)}return rjsTypedFn(w)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jdCL body missing %q:\n%s", want, body)
@@ -49,7 +49,7 @@ func TestJsonComposite_DirectFnBind_DecoderClone(t *testing.T) {
 	if strings.Contains(body, rjsKey) || strings.Contains(body, "rjsFn") {
 		t.Errorf("jdCL body must not bind the untyped restore fallback:\n%s", body)
 	}
-	if strings.Contains(body, "e ? e.fn") || strings.Contains(body, "(function(") {
+	if strings.Contains(body, "e?e.fn") || strings.Contains(body, "(function(") {
 		t.Errorf("jdCL body must carry no guarded resolver IIFE or inline fallback:\n%s", body)
 	}
 }
@@ -60,8 +60,8 @@ func TestJsonComposite_DirectFnBind_CompactEncoder(t *testing.T) {
 	body := compositeBodyFor(t, "jeCO")
 	cjKey := operations.PlainHash("compactForJson") + "_obj1"
 	for _, want := range []string{
-		"const cjFn = utl.getRT('" + cjKey + "').fn",
-		"return JSON.stringify(cjFn(v));",
+		"const cjFn=utl.getRT('" + cjKey + "').fn",
+		"return JSON.stringify(cjFn(v))",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jeCO body missing %q:\n%s", want, body)
@@ -73,8 +73,8 @@ func TestJsonComposite_DirectFnBind_CompactDecoder(t *testing.T) {
 	body := compositeBodyFor(t, "jdCO")
 	cjrTypedKey := operations.VariantHash("compactFromJson", []string{constants.TypedInputOption}) + "_obj1"
 	for _, want := range []string{
-		"const cjrTypedFn = utl.getRT('" + cjrTypedKey + "').fn",
-		"let w;try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return cjrTypedFn(w);",
+		"const cjrTypedFn=utl.getRT('" + cjrTypedKey + "').fn",
+		"let w;try{w=JSON.parse(s)}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e)}return cjrTypedFn(w)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jdCO body missing %q:\n%s", want, body)
@@ -84,7 +84,7 @@ func TestJsonComposite_DirectFnBind_CompactDecoder(t *testing.T) {
 		t.Errorf("jdCO body must not bind the untyped restore:\n%s", body)
 	}
 	tsBody := compositeEntryFor(t, "jdCO", constants.EmitTS, &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}, nil).ArgsText()
-	if want := "let w: C_obj1;try{w = JSON.parse(s) as C_obj1;}"; !strings.Contains(tsBody, want) {
+	if want := "let w:C_obj1;try{w=JSON.parse(s) as C_obj1}"; !strings.Contains(tsBody, want) {
 		t.Errorf("jdCO ts body missing %q:\n%s", want, tsBody)
 	}
 }
@@ -124,8 +124,8 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		primKey := operations.PlainHash(tc.primOp) + "_obj1"
 		primTypedKey := operations.VariantHash(tc.primOp, []string{constants.TypedInputOption}) + "_obj1"
 		for _, want := range []string{
-			"const pTypedFn = utl.getRT('" + primTypedKey + "').fn",
-			"let w;try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return pTypedFn(w);",
+			"const pTypedFn=utl.getRT('" + primTypedKey + "').fn",
+			"let w;try{w=JSON.parse(s)}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e)}return pTypedFn(w)",
 		} {
 			if !strings.Contains(bothBody, want) {
 				t.Errorf("%s both body missing %q:\n%s", tc.tag, want, bothBody)
@@ -136,14 +136,14 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		tsEntry := compositeEntryFor(t, tc.tag, constants.EmitTS, runType, nil)
 		tsBody := tsEntry.ArgsText()
 		for _, want := range []string{
-			"const pTypedFn = utl.getRT<(v: " + tc.wire + ") => T_obj1>('" + primTypedKey + "')!.fn",
-			"let w: " + tc.wire + ";try{w = JSON.parse(s) as " + tc.wire + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return pTypedFn(w);",
+			"const pTypedFn=utl.getRT<(v:" + tc.wire + ")=>T_obj1>('" + primTypedKey + "')!.fn",
+			"let w:" + tc.wire + ";try{w=JSON.parse(s) as " + tc.wire + "}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e)}return pTypedFn(w)",
 		} {
 			if !strings.Contains(tsBody, want) {
 				t.Errorf("%s ts body missing %q:\n%s", tc.tag, want, tsBody)
 			}
 		}
-		if strings.Contains(bothBody, primKey) || strings.Contains(tsBody, ": any") {
+		if strings.Contains(bothBody, primKey) || strings.Contains(tsBody, ":any") {
 			t.Errorf("%s body must not bind the untyped parse fallback or annotate any:\n%s", tc.tag, tsBody)
 		}
 		bothEntry := compositeEntryFor(t, tc.tag, constants.EmitBoth, runType, nil)
@@ -164,8 +164,8 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		body := compositeBodyFor(t, tc.tag)
 		primKey := operations.PlainHash(tc.primOp) + "_obj1"
 		for _, want := range []string{
-			"const pFn = utl.getRT('" + primKey + "').fn",
-			"return pFn(JSON.parse(s));",
+			"const pFn=utl.getRT('" + primKey + "').fn",
+			"return pFn(JSON.parse(s))",
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s body missing %q:\n%s", tc.tag, want, body)
@@ -192,7 +192,7 @@ func TestJsonComposite_LooseRootReadTurnsShapeErrorIntoParseError(t *testing.T) 
 	rt := &reflection.RunType{ID: "lr1", Kind: reflection.KindObjectLiteral}
 	for _, tag := range []string{"jdMU", "jpMU"} {
 		body := compositeEntryFor(t, tag, constants.EmitTS, rt, nil).ArgsText()
-		if !strings.Contains(body, `(JSON.parse(s));}catch(e){throw utl.atPath(e,\'$\');}`) {
+		if !strings.Contains(body, `(JSON.parse(s))}catch(e){throw utl.atPath(e,\'$\')}`) {
 			t.Errorf("%s must read its loose root through atPath:\n%s", tag, body)
 		}
 	}
@@ -301,7 +301,7 @@ func TestJsonComposite_VoidRootLookupReturnsUndefined(t *testing.T) {
 		rendered := entrymodules.Graph{}
 		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash(primOp) + "_vd2", Kind: entrymodules.KindTypeFn})
 		tsBody := compositeEntryFor(t, tag, constants.EmitTS, root, rendered).ArgsText()
-		if !strings.Contains(tsBody, ") => undefined>(") || strings.Contains(tsBody, "=> T_vd2>(") {
+		if !strings.Contains(tsBody, ")=>undefined>(") || strings.Contains(tsBody, "=>T_vd2>(") {
 			t.Errorf("%s void root lookup must return undefined:\n%s", tag, tsBody)
 		}
 	}
@@ -317,7 +317,7 @@ func TestJsonComposite_CircularEncoderTakesLooseRoot(t *testing.T) {
 	composite, _ := constants.JsonCompositeByTag("jeCL")
 	entry := collectJsonCompositeEntry(node, "jeCL", composite, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, entrymodules.Graph{}, refTableOf(str, pName, pNext, node), nil, true)
 	body := entry.ArgsText()
-	if !strings.Contains(body, "(v: any): string | undefined{const cyR=") {
+	if !strings.Contains(body, "(v:any):string|undefined{const cyR=") {
 		t.Errorf("circular encoder must take v: any:\n%s", body)
 	}
 }
@@ -329,7 +329,7 @@ func TestJsonComposite_EncoderStringifiesThroughUnknownCast(t *testing.T) {
 		rendered := entrymodules.Graph{}
 		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash(primOp) + "_obj1", Kind: entrymodules.KindTypeFn})
 		tsBody := compositeEntryWith(t, tag, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, root, rendered).ArgsText()
-		if !strings.Contains(tsBody, "return (JSON.stringify as (x: unknown) => string)(") {
+		if !strings.Contains(tsBody, "return (JSON.stringify as (x:unknown)=>string)(") {
 			t.Errorf("%s must stringify through the unknown cast:\n%s", tag, tsBody)
 		}
 		if !strings.Contains(tsBody, "(v){return JSON.stringify(") {
@@ -348,7 +348,7 @@ func TestJsonComposite_PlainEncoderStringifiesWithoutCast(t *testing.T) {
 		rendered := entrymodules.Graph{}
 		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("prepareForJsonClone") + "_obj1", Kind: entrymodules.KindTypeFn})
 		tsBody := compositeEntryWith(t, "jeCL", opts, root, rendered).ArgsText()
-		if strings.Contains(tsBody, "as (x: unknown) => string") || !strings.Contains(tsBody, "return JSON.stringify(pjsFn(v))") {
+		if strings.Contains(tsBody, "as (x:unknown)=>string") || !strings.Contains(tsBody, "return JSON.stringify(pjsFn(v))") {
 			t.Errorf("%s must stringify directly:\n%s", name, tsBody)
 		}
 	}
@@ -360,7 +360,7 @@ func TestJsonComposite_VoidRootEncoderStringifiesWithoutCast(t *testing.T) {
 	rendered := entrymodules.Graph{}
 	rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("prepareForJsonClone") + "_vd3", Kind: entrymodules.KindTypeFn})
 	tsBody := compositeEntryWith(t, "jeCL", RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, root, rendered).ArgsText()
-	if strings.Contains(tsBody, "as (x: unknown) => string") || !strings.Contains(tsBody, "return JSON.stringify([") {
+	if strings.Contains(tsBody, "as (x:unknown)=>string") || !strings.Contains(tsBody, "return JSON.stringify([") {
 		t.Errorf("void root encoder must stringify its wrap directly:\n%s", tsBody)
 	}
 }
@@ -371,8 +371,8 @@ func TestJsonComposite_RecordEncoderTypes(t *testing.T) {
 	dat := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	tpl := &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral}
 	cases := []struct{ index, param, lookup string }{
-		{"str", "(v: T_recstr): string | undefined{", "getRT<(v: T_recstr) => W_recstr>("},
-		{"tpl", "(v: T_rectpl): string | undefined{", "getRT<(v: T_rectpl) => W_rectpl>("},
+		{"str", "(v:T_recstr):string|undefined{", "getRT<(v:T_recstr)=>W_recstr>("},
+		{"tpl", "(v:T_rectpl):string|undefined{", "getRT<(v:T_rectpl)=>W_rectpl>("},
 	}
 	composite, _ := constants.JsonCompositeByTag("jeCL")
 	for _, tc := range cases {
@@ -405,7 +405,7 @@ func TestJsonComposite_CompactEncoderReadsCompactThrow(t *testing.T) {
 			rendered.Add(entry)
 		}
 		tsBody := compositeEntryWith(t, "jeCO", RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, root, rendered).ArgsText()
-		if got := strings.Contains(tsBody, "=> never>"); got != tc.never {
+		if got := strings.Contains(tsBody, "=>never>"); got != tc.never {
 			t.Errorf("%s throws: `=> never` = %v, want %v:\n%s", tc.throwOp, got, tc.never, tsBody)
 		}
 	}

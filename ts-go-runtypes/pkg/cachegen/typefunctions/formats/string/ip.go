@@ -55,7 +55,7 @@ func ipCheckExpr(params map[string]any, v *codenode.Accessor, ctx formats.EmitCo
 	case "6":
 		return codenode.Wrap("", ipCall(ctx, purefnids.IsIPV6, v, literal), "===''")
 	default:
-		return codenode.Group(ipCall(ctx, purefnids.IsIPV4, v, literal), "==='' || ", ipCall(ctx, purefnids.IsIPV6, v, literal), "===''")
+		return codenode.Group(ipCall(ctx, purefnids.IsIPV4, v, literal), "===''||", ipCall(ctx, purefnids.IsIPV6, v, literal), "===''")
 	}
 }
 
@@ -79,7 +79,7 @@ func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotati
 		versionLiteral = version
 	}
 	if allowPort, _ := params["allowPort"].(bool); !allowPort {
-		return codenode.Code("if (", codenode.Not(ipCheckExpr(params, v, ctx)), ") ",
+		return codenode.Code("if(", codenode.Not(ipCheckExpr(params, v, ctx)), ")",
 			formats.FormatErrCall(ctx, path, errorsArr, "string", "ip", "version", versionLiteral))
 	}
 	literal := jsParamsLiteral(params)
@@ -88,16 +88,16 @@ func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotati
 		formats.FormatErrorTypeProp(mode))
 	switch version {
 	case "4":
-		return codenode.Code("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV4, v, literal), ";if ("+mode+"!=='') ", errCall, ";}")
+		return codenode.Code("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV4, v, literal), ";if("+mode+"!=='')", errCall, "}")
 	case "6":
-		return codenode.Code("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV6, v, literal), ";if ("+mode+"!=='') ", errCall, ";}")
+		return codenode.Code("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV6, v, literal), ";if("+mode+"!=='')", errCall, "}")
 	default:
 		mode4 := ctx.NextLocalVar("ipMode4")
 		mode6 := ctx.NextLocalVar("ipMode6")
 		return codenode.Code("{const "+mode4+"=", ipCall(ctx, purefnids.IsIPV4, v, literal),
-			";const "+mode6+"="+mode4+"==='' ? '' : ", ipCall(ctx, purefnids.IsIPV6, v, literal),
-			";const "+mode+"="+mode4+"==='' || "+mode6+"==='' ? '' : "+mode4+"==='port' || "+mode6+
-				"==='port' ? 'port' : 'address';if ("+mode+"!=='') ", errCall, ";}")
+			";const "+mode6+"="+mode4+"===''?'':", ipCall(ctx, purefnids.IsIPV6, v, literal),
+			";const "+mode+"="+mode4+"===''||"+mode6+"===''?'':"+mode4+"==='port'||"+mode6+
+				"==='port'?'port':'address';if("+mode+"!=='')", errCall, "}")
 	}
 }
 

@@ -30,7 +30,7 @@ func TestG1_JsonIndexSigSkipsSiblingNamedProp(t *testing.T) {
 			t.Errorf("[%s] index-sig for-in loop must skip declared sibling keys (siblingNamed_idx.has) so the named prop is not transformed by the index value; got:\n%s", fam, out)
 		}
 		// The skip set is published once with the declared name.
-		if !strings.Contains(out, "siblingNamed_idx = new Set(['p0'])") {
+		if !strings.Contains(out, "siblingNamed_idx=new Set(['p0'])") {
 			t.Errorf("[%s] expected the published sibling-names set new Set(['p0']); got:\n%s", fam, out)
 		}
 	}
@@ -59,10 +59,10 @@ func TestG6_CloneIndexSigSkipsDroppedSiblingProp(t *testing.T) {
 	dump := droppedPropIndexSigObject()
 	out := renderModule(t, dump, "prepareForJsonClone")
 
-	if !strings.Contains(out, "=== 'p0'") {
+	if !strings.Contains(out, "==='p0'") {
 		t.Errorf("clone index-sig for-in must skip the DROPPED sibling key 'p0'; got:\n%s", out)
 	}
-	if !strings.Contains(out, "=== 'p1'") {
+	if !strings.Contains(out, "==='p1'") {
 		t.Errorf("clone index-sig for-in must still skip the kept sibling key 'p1'; got:\n%s", out)
 	}
 	// The dropped prop is never written back into the clone.
@@ -75,11 +75,11 @@ func TestG6_CloneIndexSigSkipsDroppedSiblingProp(t *testing.T) {
 func TestG6_DecodersAndCloneSkipSameSiblingKeys(t *testing.T) {
 	dump := droppedPropIndexSigObject()
 	mutateOut := renderModule(t, dump, "restoreFromJsonMutate")
-	if !strings.Contains(mutateOut, "siblingNamed_idx = new Set(['p0','p1'])") {
+	if !strings.Contains(mutateOut, "siblingNamed_idx=new Set(['p0','p1'])") {
 		t.Errorf("[restoreFromJsonMutate] sibling-names set must include the dropped 'p0' and kept 'p1'; got:\n%s", mutateOut)
 	}
 	compactOut := renderModule(t, dump, "compactFromJson")
-	if !strings.Contains(compactOut, "=== 'p0'") || !strings.Contains(compactOut, "=== 'p1'") {
+	if !strings.Contains(compactOut, "==='p0'") || !strings.Contains(compactOut, "==='p1'") {
 		t.Errorf("[compactFromJson] non-mutating rebuild loop must skip the dropped 'p0' and kept 'p1'; got:\n%s", compactOut)
 	}
 }

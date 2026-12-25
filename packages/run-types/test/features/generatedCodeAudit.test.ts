@@ -62,7 +62,7 @@ interface Keyed {
 }
 
 // A registered class inside a union is the ONE shape whose encoders emit an
-// identity check against a user class (`v?.constructor === cix_<id>.cls`).
+// identity check against a user class (`v?.constructor===cix_<id>.cls`).
 // Without it GC-IDENTITY would scan a corpus that has no class arm in it, so
 // the rule would be green because it never looked. `withClassArm` below pins
 // that it really is present.
@@ -201,7 +201,7 @@ describe('generated-code corpus scan (hand-written nasty corpus)', () => {
   // is there and that it round-trips — otherwise a refactor that stopped
   // emitting the arm would leave the rule quietly green.
   it('GC-IDENTITY has a class arm to look at, and the class union round-trips', () => {
-    const withClassArm = emittedBodies().filter((b) => b.code.includes('?.constructor === cix_'));
+    const withClassArm = emittedBodies().filter((b) => b.code.includes('?.constructor===cix_'));
     expect(withClassArm.length, 'no emitted body carries a class-identity arm').toBeGreaterThan(0);
     const back = errUnion.decode(errUnion.encode(new AuthErr('not-authorized', 'admin')) as string);
     expect(back).toBeInstanceOf(AuthErr);

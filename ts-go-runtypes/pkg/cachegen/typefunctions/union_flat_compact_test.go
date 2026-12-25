@@ -93,15 +93,15 @@ func TestCompactForJsonModule_NestedObjectUnionGoesPositional(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildNestedObjectUnionFixture()}
 
 	compact := unionEntry(t, renderModuleDefault(t, dump, "compactForJson"), "compactForJson")
-	if !strings.Contains(compact, "return [v.a !== undefined ? v.a : 0,v.b !== undefined ? [v.b.c] : 0];") {
+	if !strings.Contains(compact, "return [v.a!==undefined?v.a:0,v.b!==undefined?[v.b.c]:0];") {
 		t.Errorf("compact encode must write the merged object positionally; got:\n%s", compact)
 	}
-	if strings.Contains(compact, "[-1, ") {
+	if strings.Contains(compact, "[-1,") {
 		t.Errorf("an objects-only union needs no envelope; got:\n%s", compact)
 	}
 
 	clone := renderModule(t, dump, "prepareForJsonClone")
-	if strings.Contains(clone, "[-1, ") || strings.Contains(clone, "v.a : 0") {
+	if strings.Contains(clone, "[-1,") || strings.Contains(clone, "v.a:0") {
 		t.Errorf("clone encode keeps the bare keyed merged object; got:\n%s", clone)
 	}
 }
@@ -112,9 +112,9 @@ func TestCompactFromJsonModule_NestedObjectUnionRebuildsPositions(t *testing.T) 
 
 	compact := unionEntry(t, renderModuleDefault(t, dump, "compactFromJson"), "compactFromJson")
 	for _, want := range []string{
-		"if (Array.isArray(v)) {const r0 = {};",
-		"if (v[0] !== undefined && v[0] !== 0) {r0.a = v[0];}",
-		"if (v[1] !== undefined && v[1] !== 0) {let p1 = v[1];if (Array.isArray(p1)) {const r1 = {c:p1[0]};p1 = r1;}r0.b = p1;}",
+		"if(Array.isArray(v)){const r0={};",
+		"if(v[0]!==undefined&&v[0]!==0){r0.a=v[0]}",
+		"if(v[1]!==undefined&&v[1]!==0){let p1=v[1];if(Array.isArray(p1)){const r1={c:p1[0]};p1=r1}r0.b=p1}",
 	} {
 		if !strings.Contains(compact, want) {
 			t.Errorf("compact decode must contain %q; got:\n%s", want, compact)
@@ -125,7 +125,7 @@ func TestCompactFromJsonModule_NestedObjectUnionRebuildsPositions(t *testing.T) 
 	}
 
 	restore := renderModuleDefault(t, dump, "restoreFromJsonMutate")
-	if strings.Contains(restore, "= v[0]") {
+	if strings.Contains(restore, "=v[0]") {
 		t.Errorf("restoreFromJsonMutate of a JSON-compatible object union must stay identity; got:\n%s", restore)
 	}
 }
@@ -139,7 +139,7 @@ func TestCompactForJsonModule_RecordNumberUnionStaysBare(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildRecordNumberUnionFixture()}
 
 	compact := renderModule(t, dump, "compactForJson")
-	if strings.Contains(compact, "[-1, ") || strings.Contains(compact, "[0, ") {
+	if strings.Contains(compact, "[-1,") || strings.Contains(compact, "[0,") {
 		t.Errorf("compact encode of a record/atomic-value union must stay envelope-free; got:\n%s", compact)
 	}
 	// Scoped to the UNION entry: the standalone object entry carries its own positional rebuild
@@ -149,7 +149,7 @@ func TestCompactForJsonModule_RecordNumberUnionStaysBare(t *testing.T) {
 		t.Errorf("compact decode must stay envelope-free too (no index unwrap); got:\n%s", restore)
 	}
 	// Index-signature carve-out: both arms copy every key and refuse prototype names rather than dropping undeclared keys.
-	if !strings.Contains(restore, "for (const k0 in v)") || !strings.Contains(restore, "for (const k1 in v)") {
+	if !strings.Contains(restore, "for(const k0 in v)") || !strings.Contains(restore, "for(const k1 in v)") {
 		t.Errorf("both arms must keep every key and refuse prototype names; got:\n%s", restore)
 	}
 }
@@ -170,7 +170,7 @@ func TestCompactForJsonModule_ArrayOfObjectsOrStringWritesArmsBare(t *testing.T)
 	}
 
 	restore := unionEntry(t, renderModuleDefault(t, dump, "compactFromJson"), "compactFromJson")
-	if strings.Contains(restore, "= v[0]") || !strings.Contains(restore, "const r0 = {c:el0[0]}") {
+	if strings.Contains(restore, "=v[0]") || !strings.Contains(restore, "const r0={c:el0[0]}") {
 		t.Errorf("compact decode must rebuild the array arm, read by its kind; got:\n%s", restore)
 	}
 }
@@ -200,7 +200,7 @@ func TestAtomicOnlyUnion_StripsInsideItsMembers(t *testing.T) {
 	}
 	// The clone decode rebuilds each element from the declared shape on arrival.
 	restoreSafe := unionEntry(t, renderModuleDefault(t, dump, "restoreFromJsonClone"), "restoreFromJsonClone")
-	if !strings.Contains(restoreSafe, "const r0 = {c:") {
+	if !strings.Contains(restoreSafe, "const r0={c:") {
 		t.Errorf("clone decode must rebuild the array's elements from the declared shape; got:\n%s", restoreSafe)
 	}
 	// The mutate pair is the control: it keeps undeclared keys on purpose, both ways, so its entry
@@ -229,7 +229,7 @@ func TestPureAtomicUnion_StaysCompiledAway(t *testing.T) {
 		dump := protocol.Dump{RunTypes: []*reflection.RunType{str, num, anyT, anyArr, union}}
 		for _, family := range []string{"prepareForJsonClone", "restoreFromJsonClone"} {
 			entry := unionEntry(t, renderModuleDefault(t, dump, family), family)
-			if strings.Contains(entry, "typeof v ===") || strings.Contains(entry, ".map(") {
+			if strings.Contains(entry, "typeof v===") || strings.Contains(entry, ".map(") {
 				t.Errorf("[%s] %s must compile to nothing, not a dispatch chain; got:\n%s", family, label, entry)
 			}
 		}
@@ -291,7 +291,7 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(bare, family)
-		if !strings.Contains(got, "for (const k0 in v)") || !strings.Contains(got, "for (const k1 in v)") {
+		if !strings.Contains(got, "for(const k0 in v)") || !strings.Contains(got, "for(const k1 in v)") {
 			t.Errorf("[%s] both arms must copy every wire key without mutating v, got:\n%s", family, got)
 		}
 	}
@@ -299,13 +299,13 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	dated := buildRecordDateUnionFixture()
 	for _, family := range []string{"prepareForJsonClone", "compactForJson"} {
 		got := entry(dated, family)
-		if !strings.Contains(got, "_r[k1] = v[k1];") || !strings.Contains(got, "_r.a = v.a.toISOString();") || !strings.Contains(got, "return [-1, ctxFn1(v)]") {
+		if !strings.Contains(got, "_r[k1]=v[k1]") || !strings.Contains(got, "_r.a=v.a.toISOString();") || !strings.Contains(got, "return [-1,ctxFn1(v)]") {
 			t.Errorf("[%s] the object member must copy every own key and rewrite only the Date, got:\n%s", family, got)
 		}
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(dated, family)
-		if !strings.Contains(got, "r0[k0] = v[k0];") || !strings.Contains(got, "let p0 = v.a;p0 = typeof p0 === 'string' ? new Date(p0) : p0;r0.a = p0;") {
+		if !strings.Contains(got, "r0[k0]=v[k0]}") || !strings.Contains(got, "let p0=v.a;p0=typeof p0==='string'?new Date(p0):p0;r0.a=p0") {
 			t.Errorf("[%s] the object member must copy every wire key and restore Date without mutating v, got:\n%s", family, got)
 		}
 	}
@@ -376,11 +376,11 @@ func paymentMethodFixture() protocol.Dump {
 
 func TestCompactPositional_PaymentMethodEncode(t *testing.T) {
 	got := compactUnionEntry(t, paymentMethodFixture(), "compactForJson")
-	want := "if (typeof v === 'object' && v !== null) return [v.type,v.lastFourDigits !== undefined ? v.lastFourDigits : 0," +
-		"v.expiryMonth !== undefined ? v.expiryMonth : null,v.expiryYear !== undefined ? v.expiryYear : null," +
-		"v.brand !== undefined ? v.brand : 0,v.bankName !== undefined ? v.bankName : 0," +
-		"v.accountLastFour !== undefined ? v.accountLastFour : 0,v.routingNumber !== undefined ? v.routingNumber : 0," +
-		"v.email !== undefined ? v.email : 0];"
+	want := "if(typeof v==='object'&&v!==null)return [v.type,v.lastFourDigits!==undefined?v.lastFourDigits:0," +
+		"v.expiryMonth!==undefined?v.expiryMonth:null,v.expiryYear!==undefined?v.expiryYear:null," +
+		"v.brand!==undefined?v.brand:0,v.bankName!==undefined?v.bankName:0," +
+		"v.accountLastFour!==undefined?v.accountLastFour:0,v.routingNumber!==undefined?v.routingNumber:0," +
+		"v.email!==undefined?v.email:0];"
 	if !strings.Contains(got, want) {
 		t.Errorf("PaymentMethod must encode as one positional array:\nwant %s\ngot:\n%s", want, got)
 	}
@@ -389,10 +389,10 @@ func TestCompactPositional_PaymentMethodEncode(t *testing.T) {
 func TestCompactPositional_PaymentMethodDecode(t *testing.T) {
 	got := compactUnionEntry(t, paymentMethodFixture(), "compactFromJson")
 	for _, want := range []string{
-		"if (Array.isArray(v)) {const r0 = {};r0.type = v[0];",
-		"if (v[1] !== undefined && v[1] !== 0) {r0.lastFourDigits = v[1];}",
-		"if (v[2] !== undefined && v[2] !== null) {r0.expiryMonth = v[2];}",
-		"if (v[8] !== undefined && v[8] !== 0) {r0.email = v[8];}v = r0;",
+		"if(Array.isArray(v)){const r0={};r0.type=v[0];",
+		"if(v[1]!==undefined&&v[1]!==0){r0.lastFourDigits=v[1]}",
+		"if(v[2]!==undefined&&v[2]!==null){r0.expiryMonth=v[2]}",
+		"if(v[8]!==undefined&&v[8]!==0){r0.email=v[8]}v=r0",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("decode must contain %q; got:\n%s", want, got)
@@ -408,7 +408,7 @@ func TestCompactPositional_StrippedCandidateWritesPlaceholder(t *testing.T) {
 	memberA := fixture.object("oa", [2]string{"k", fixture.literal("la", "a")}, [2]string{"f", date})
 	memberB := fixture.object("ob", [2]string{"k", fixture.literal("lb", "b")}, [2]string{"f", fn})
 	got := compactUnionEntry(t, fixture.union(memberA, memberB), "compactForJson")
-	if !strings.Contains(got, ",v.f !== undefined && (typeof v.f === 'object'") || !strings.Contains(got, "v.f.toISOString() : 0]") {
+	if !strings.Contains(got, ",v.f!==undefined&&(typeof v.f==='object'") || !strings.Contains(got, "v.f.toISOString():0]") {
 		t.Errorf("a stripped candidate must guard the surviving codec and fall back to the placeholder; got:\n%s", got)
 	}
 }
@@ -423,11 +423,11 @@ func TestCompactPositional_DiscriminatedSlot(t *testing.T) {
 	memberB := fixture.object("ob", [2]string{"k", fixture.literal("lb", "b")}, [2]string{"f?", num})
 	dump := fixture.union(memberA, memberB)
 	encode := compactUnionEntry(t, dump, "compactForJson")
-	if !strings.Contains(encode, "if (v.k === 'a') return v.f.toISOString(); if (v.k === 'b') return v.f; return null;") {
+	if !strings.Contains(encode, "if(v.k==='a')return v.f.toISOString();if(v.k==='b')return v.f;return null") {
 		t.Errorf("the slot must dispatch by discriminant and fall back to `null`; got:\n%s", encode)
 	}
 	decode := compactUnionEntry(t, dump, "compactFromJson")
-	if !strings.Contains(decode, "if (v[1] !== undefined && v[1] !== null) {let p1 = v[1];if (v[0] === 'a') {p1 = typeof p1 === 'string' ? new Date(p1) : p1;}") {
+	if !strings.Contains(decode, "if(v[1]!==undefined&&v[1]!==null){let p1=v[1];if(v[0]==='a'){p1=typeof p1==='string'?new Date(p1):p1}") {
 		t.Errorf("the decode must skip the placeholder and restore by discriminant; got:\n%s", decode)
 	}
 }
@@ -439,7 +439,7 @@ func TestCompactPositional_ConstructorProp(t *testing.T) {
 	memberA := fixture.object("oa", [2]string{"constructor?", str})
 	memberB := fixture.object("ob", [2]string{"n", num})
 	got := compactUnionEntry(t, fixture.union(memberA, memberB), "compactForJson")
-	if !strings.Contains(got, "[Object.prototype.propertyIsEnumerable.call(v, 'constructor') && v.constructor !== undefined ? v.constructor : 0,") {
+	if !strings.Contains(got, "[Object.prototype.propertyIsEnumerable.call(v,'constructor')&&v.constructor!==undefined?v.constructor:0,") {
 		t.Errorf("the constructor slot must test own-enumerability; got:\n%s", got)
 	}
 }
@@ -507,10 +507,10 @@ func TestCompactPositional_WrappedArrayMember(t *testing.T) {
 	str := fixture.leaf("str", reflection.KindString)
 	arr := fixture.add(&reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: makeRef(str)})
 	dump := fixture.union(fixture.object("oa", [2]string{"a", str}), arr)
-	if encode := compactUnionEntry(t, dump, "compactForJson"); !strings.Contains(encode, "return [-1, [v.a]];") || !strings.Contains(encode, "return [1,v];") {
+	if encode := compactUnionEntry(t, dump, "compactForJson"); !strings.Contains(encode, "return [-1,[v.a]];") || !strings.Contains(encode, "return [1,v];") {
 		t.Errorf("both arms must be paired; got:\n%s", encode)
 	}
-	if decode := compactUnionEntry(t, dump, "compactFromJson"); !strings.Contains(decode, "if (-1 === dec0) {if (Array.isArray(v)) {const r0 = {};r0.a = v[0];v = r0;}}") {
+	if decode := compactUnionEntry(t, dump, "compactFromJson"); !strings.Contains(decode, "if(-1===dec0){if(Array.isArray(v)){const r0={};r0.a=v[0];v=r0}}") {
 		t.Errorf("the `-1` arm must rebuild only an array; got:\n%s", decode)
 	}
 }

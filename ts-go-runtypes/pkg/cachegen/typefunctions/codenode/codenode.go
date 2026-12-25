@@ -45,7 +45,7 @@ const (
 	KindPath
 	// KindTypeName is a leaf spelling a type module's export, which the printed module must import.
 	KindTypeName
-	// KindAnnotation is TS only: `: T` or `?: T`.
+	// KindAnnotation is TS only: `:T` or `?:T`.
 	KindAnnotation
 	// KindCast is an expression and its TS-only cast.
 	KindCast
@@ -53,7 +53,7 @@ const (
 	KindNonNull
 	// KindUnread is a name nothing reads, TS-only `_` before it: `noUnusedLocals` skips it then.
 	KindUnread
-	// KindTypeArguments is TS only: `<A, B>`.
+	// KindTypeArguments is TS only: `<A,B>`.
 	KindTypeArguments
 	// KindFunction is a function whose parameters and result may have TS-only types.
 	KindFunction
@@ -274,12 +274,21 @@ type printer struct {
 	measuring bool
 	// hidesNames writes `_` for a type name.
 	hidesNames bool
+	// asserted: the last write was a TS-only `!`.
+	asserted bool
 	// cutsAtChildren prints no child: pieces is the text around them.
 	cutsAtChildren bool
 	pieces         []string
 }
 
+// write keeps a `=` apart from the `!` before it: `a!=b` is another operator.
 func (out *printer) write(text string) {
+	if out.asserted && text != "" {
+		out.asserted = false
+		if strings.HasPrefix(text, "=") {
+			out.write(" ")
+		}
+	}
 	if out.measuring {
 		out.length += len(text)
 		return
@@ -334,7 +343,7 @@ func (out *printer) nodeVisitor(node *Node) {
 		return
 	case KindNonNull:
 		out.child(node.rare.typed.child)
-		out.tsText("!")
+		out.nonNull()
 		return
 	case KindUnread:
 		out.tsText("_")
@@ -349,11 +358,7 @@ func (out *printer) nodeVisitor(node *Node) {
 		out.function(node.rare.typed.function)
 		return
 	case KindGlue:
-		for _, piece := range node.glue.pieces {
-			out.write(piece.text)
-			out.child(piece.child)
-		}
-		out.write(node.glue.last)
+		out.glued(node.glue, false)
 		return
 	case KindDeclaration:
 		declaration := node.rare.declaration
@@ -365,11 +370,52 @@ func (out *printer) nodeVisitor(node *Node) {
 		out.write(declaration.name.text)
 		out.annotation(declaration.of, false)
 		if declaration.second != nil {
-			out.write(", ")
+			out.write(",")
 			out.write(declaration.second.text)
 		}
-		out.write(" = ")
+		out.write("=")
 		out.child(declaration.value[0])
+		return
+	}
+	panic("unreachable")
+}
+
+// glued drops a child's closing `;` where the text after it starts with `}`; closes says the caller writes that `}`.
+func (out *printer) glued(glue *glue, closes bool) {
+	for i, piece := range glue.pieces {
+		out.write(piece.text)
+		next, isLast := glue.last, i == len(glue.pieces)-1
+		if !isLast {
+			next = glue.pieces[i+1].text
+		}
+		if strings.HasPrefix(next, "}") || closes && isLast && next == "" {
+			out.beforeBrace(piece.child)
+		} else {
+			out.child(piece.child)
+		}
+	}
+	if closes {
+		out.write(strings.TrimSuffix(glue.last, ";"))
+	} else {
+		out.write(glue.last)
+	}
+}
+
+// beforeBrace prints a child whose closing `;` the `}` after it makes useless.
+func (out *printer) beforeBrace(child *Node) {
+	if out.cutsAtChildren || !child.ended {
+		out.child(child)
+		return
+	}
+	switch child.kind {
+	case KindGlue:
+		out.glued(child.glue, true)
+		return
+	case KindText:
+		out.write(strings.TrimSuffix(child.text, ";"))
+		return
+	case KindReference, KindAccessor, KindPath, KindTypeName, KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction, KindDeclaration:
+		out.child(child)
 		return
 	}
 	panic("unreachable")
@@ -438,13 +484,16 @@ type Builder struct {
 	pieces  []piece
 }
 
-// pendingText copies nothing while it holds one part, the usual case.
+// pendingText copies nothing while it holds one part, the usual case. A part starting with `}` drops the `;` before it.
 type pendingText struct {
 	only   string
 	joined strings.Builder
 }
 
 func (pending *pendingText) add(part string) {
+	if strings.HasPrefix(part, "}") {
+		pending.only = strings.TrimSuffix(pending.take(), ";")
+	}
 	switch {
 	case part == "":
 	case pending.joined.Len() > 0:

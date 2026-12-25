@@ -175,7 +175,7 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *co
 	accessor := v.Member(rt.Name, rt.IsSafeName)
 	if !rt.Optional && holdsAnyValue(rt.Child, ctx) {
 		// JSON dropped the key of an undefined value: the required key comes back, as the clone restore writes it.
-		return statements(accessor, " = ", requiredAnyRead(rt.Name, v, accessor).Ungrouped(), ";")
+		return statements(accessor, "=", requiredAnyRead(rt.Name, v, accessor).Ungrouped(), ";")
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
@@ -239,7 +239,7 @@ func tupleDecodable(ctx *EmitContext, tuple wireTupleModel, v *codenode.Accessor
 
 // throwTupleWireError is no parse error: a serialization error makes a client lacking fixed-length metadata resend.
 func (builder *codeBuilder) throwTupleWireError(refused *codenode.Node, ctx *EmitContext) {
-	builder.add("if (", refused.Ungrouped(), ") throw new Error(",
+	builder.add("if(", refused.Ungrouped(), ")throw new Error(",
 		ctx.hoistOnce("tupWireErr", "'[mion] Can not json decode tuple: not its fixed-length wire form'"), ");")
 }
 
@@ -247,7 +247,7 @@ func (builder *codeBuilder) throwTupleWireError(refused *codenode.Node, ctx *Emi
 func unfoldTupleRest(v *codenode.Accessor, ctx *EmitContext) RTCode {
 	rest := ctx.element("t", v.FromEnd(1))
 	index := ctx.counter("i")
-	return statements("const ", rest, " = ", v, ".pop();for (let ", index, " = 0; ", index, " < ", rest, ".length; ", index, "++) ",
+	return statements("const ", rest, "=", v, ".pop();for(let ", index, "=0;", index, "<", rest, ".length;", index, "++)",
 		v, ".push(", rest.Index(index), ")")
 }
 
@@ -279,9 +279,9 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 	if slot.Role == slotOptional {
 		// The child transform runs only on a present value.
 		var optional codeBuilder
-		optional.add("if (", accessor, " === "+slot.Absent+") {", accessor, " = undefined}")
+		optional.add("if(", accessor, "==="+slot.Absent+"){", accessor, "=undefined}")
 		if !childRT.IsEmpty() {
-			optional.add(" else if (", accessor, " !== undefined) {", childRT.Node, "}")
+			optional.add("else if(", accessor, "!==undefined){", childRT.Node, "}")
 		}
 		return optional.done(CodeS)
 	}
@@ -321,29 +321,29 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	if isMap {
 		okVar := ctx.NextLocalVar("ok")
 		body := statements(
-			"let "+okVar+" = true;for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) {if (!Array.isArray(", item,
-			") || ", item, ".length !== 2) {"+okVar+" = false; break;}",
+			"let "+okVar+"=true;for(let ", index, "=0;", index, "<", v, ".length;", index, "++){if(!Array.isArray(", item,
+			")||", item, ".length!==2){"+okVar+"=false;break}",
 			joinStatementCodes(childCodes...).Node,
-			"} if ("+okVar+") {", v, " = new Map(", v, ")}",
+			"}if("+okVar+"){", v, "=new Map(", v, ")}",
 		)
 		return whenArray(ctx, v, body)
 	}
 	if len(childCodes) == 0 {
 		return setFromArray(ctx, v)
 	}
-	body := statements(countLoop(index, lengthOf(v), joinStatementCodes(childCodes...)).Node, " ", v, " = new Set(", v, ")")
+	body := statements(countLoop(index, lengthOf(v), joinStatementCodes(childCodes...)).Node, v, "=new Set(", v, ")")
 	return whenArray(ctx, v, body)
 }
 
 // setFromArray restores a Set whose items are read as they are.
 func setFromArray(ctx *EmitContext, v *codenode.Accessor) RTCode {
-	set := statements(v, " = new Set(", v, ")")
+	set := statements(v, "=new Set(", v, ")")
 	if ctx.isProven(v, jsonArray) {
 		return set
 	}
 	if !v.IsName() {
 		// The write to itself makes a missing or inherited key an own one.
-		return statements(v, " = Array.isArray(", v, ") ? new Set(", v, ") : ", v)
+		return statements(v, "=Array.isArray(", v, ")?new Set(", v, "):", v)
 	}
 	return ifCode(isArray(v), "", set, "")
 }
@@ -361,7 +361,7 @@ func (RestoreFromJsonEmitter) Finalize(root codenode.Value, input *codenode.Acce
 // restoreFromString: `new URL` and Temporal's `from` throw on a bad string, as a decoder may on bad input.
 func restoreFromString(ctx *EmitContext, v *codenode.Accessor, open string) RTCode {
 	if ctx.isProven(v, jsonString) {
-		return expr(v, " = "+open, v, ")")
+		return expr(v, "="+open, v, ")")
 	}
-	return expr(v, " = typeof ", v, " === 'string' ? "+open, v, ") : ", v)
+	return expr(v, "=typeof ", v, "==='string'?"+open, v, "):", v)
 }

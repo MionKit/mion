@@ -40,7 +40,7 @@ func TestHoist_SharesALineByKey(t *testing.T) {
 			t.Errorf("%s: got %q after %d builds, want %q after %d", row.name, got, built, row.want, row.built)
 		}
 	}
-	want := "const re0 = first;\nconst re1 = second;\nconst ks0 = third;\nconst re2 = fourth;\nconst re3 = fifth;\nconst re4 = sixth"
+	want := "const re0=first;\nconst re1=second;\nconst ks0=third;\nconst re2=fourth;\nconst re3=fifth;\nconst re4=sixth"
 	if got := declaredLines(walker); got.js != want {
 		t.Errorf("lines moved:\n got: %s\nwant: %s", got.js, want)
 	}
@@ -118,12 +118,12 @@ func TestHoistRegex_OneLinePerSourceAndFlags(t *testing.T) {
 	var rows []hoistRow
 	for _, family := range []string{"validate", "validationErrors", "parseClone"} {
 		rows = append(rows,
-			hoistRow{"pattern beside an index signature", beside, family, map[string]int{"new RegExp(": 1, `= new RegExp("^x_")`: 1}},
+			hoistRow{"pattern beside an index signature", beside, family, map[string]int{"new RegExp(": 1, `=new RegExp("^x_")`: 1}},
 			hoistRow{"pattern equal to the index key's", asKey, family, map[string]int{"new RegExp(": 1}},
 			hoistRow{"two properties of one pattern", same, family, map[string]int{"new RegExp(": 1, "re0.test(": 2}},
 			hoistRow{"flags that remember the last match", stateful, family, map[string]int{"new RegExp(": 3, `new RegExp("^a")`: 1, "re0.test(": 2,
-				`new RegExp("^(?:^a)", "i")`: 1, `new RegExp("(?<![\\s\\S])(?:^a)", "m")`: 1}},
-			hoistRow{"one source, other flags", otherFlags, family, map[string]int{`new RegExp("^a")`: 1, `new RegExp("^a", "i")`: 1}})
+				`new RegExp("^(?:^a)","i")`: 1, `new RegExp("(?<![\\s\\S])(?:^a)","m")`: 1}},
+			hoistRow{"one source, other flags", otherFlags, family, map[string]int{`new RegExp("^a")`: 1, `new RegExp("^a","i")`: 1}})
 	}
 	expectHoisted(t, rows)
 }
@@ -156,22 +156,22 @@ func TestValidateChecks_AreHoistedAndShared(t *testing.T) {
 	namedTwice := objectOf("o5", prop("p7", "a", false, named), prop("p8", "b", false, named))
 	patternTwice := objectOf("o3", prop("p4", "a", false, patterned), prop("p5", "b", false, patterned))
 	expectHoisted(t, []hoistRow{
-		{"array", array, "validate", map[string]int{"=> {": 0, "let cn0 = 0;for (let ci0 = 0; ci0 < x0.length; ci0++) {if (Number.isFinite(x0[ci0])) cn0++;}return cn0 >= 1}": 1}},
-		{"array in an array", arrayOf("a6", array), "validate", map[string]int{"=> {": 0, "x0[ci0]": 1, "ctxFn1(v[i0])": 1}},
-		{"Set", set, "validate", map[string]int{"=> {": 0, "for (const ci0 of x0)": 1}},
-		{"Map", pairs, "validate", map[string]int{"=> {": 0, "for (const ci0 of x0)": 1}},
+		{"array", array, "validate", map[string]int{"=>{": 0, "let cn0=0;for(let ci0=0;ci0<x0.length;ci0++){if(Number.isFinite(x0[ci0]))cn0++}return cn0>=1}": 1}},
+		{"array in an array", arrayOf("a6", array), "validate", map[string]int{"=>{": 0, "x0[ci0]": 1, "ctxFn1(v[i0])": 1}},
+		{"Set", set, "validate", map[string]int{"=>{": 0, "for(const ci0 of x0)": 1}},
+		{"Map", pairs, "validate", map[string]int{"=>{": 0, "for(const ci0 of x0)": 1}},
 		{"two checks", twoChecks, "validate", map[string]int{"let cn0": 1, "let cn1": 1}},
-		{"a child with a loop of its own", nested, "validate", map[string]int{"=> {": 0, "if (ctxFn1(x0,ci0)) cn0++": 1}},
+		{"a child with a loop of its own", nested, "validate", map[string]int{"=>{": 0, "if(ctxFn1(x0,ci0))cn0++": 1}},
 		{"one type twice", twice, "validate", map[string]int{"let cn": 1, "ctxFn1(v.a)": 1, "ctxFn1(v.b)": 1}},
-		{"patterns", patterned, "validate", map[string]int{"=> {": 0, "for (const pk0 in x0) {if (re0.test(pk0) && !Number.isFinite(x0[pk0])) return false;}return true}": 1, "in x1": 1}},
-		{"patterns in an array", inArray, "validate", map[string]int{"=> {": 0, "in x0": 1, "in x1": 1}},
-		{"property names twice", namedTwice, "validate", map[string]int{"= function(": 1, "pnFn0(v.a)": 1, "pnFn0(v.b)": 1}},
+		{"patterns", patterned, "validate", map[string]int{"=>{": 0, "for(const pk0 in x0){if(re0.test(pk0)&&!Number.isFinite(x0[pk0]))return false}return true}": 1, "in x1": 1}},
+		{"patterns in an array", inArray, "validate", map[string]int{"=>{": 0, "in x0": 1, "in x1": 1}},
+		{"property names twice", namedTwice, "validate", map[string]int{"=function(": 1, "pnFn0(v.a)": 1, "pnFn0(v.b)": 1}},
 		{"patterns twice", patternTwice, "validate", map[string]int{"in x0": 1, "in x1": 1, "in x2": 0, "ctxFn0(v.a)": 1, "ctxFn0(v.b)": 1, "ctxFn1(v.a)": 1, "ctxFn1(v.b)": 1}},
 	})
 	for _, row := range []struct {
 		root *reflection.RunType
 		want string
-	}{{array, "function(x0: T_a1): boolean{"}, {set, "function(x0: T_e1): boolean{"}, {patterned, "function(x0: T_o2): boolean{"}} {
+	}{{array, "function(x0:T_a1):boolean{"}, {set, "function(x0:T_e1):boolean{"}, {patterned, "function(x0:T_o2):boolean{"}} {
 		if got := typedBody(row.root, "validate", true, constants.TypedInputOption).ts; !strings.Contains(got, row.want) {
 			t.Errorf("typed input: no %q in:\n%s", row.want, got)
 		}
@@ -205,24 +205,24 @@ func TestFormatChecks_AreHoistedAndShared(t *testing.T) {
 	}
 	equal := func(format string, params map[string]any) *reflection.RunType { return pair(format, params, params) }
 	expectHoisted(t, []hoistRow{
-		{"JSON", equal("stringFormat", json("")), "validate", map[string]int{"=> {": 0, "= function(": 1, "okJson0(": 2}},
-		{"JSON, both lanes", equal("stringFormat", json("")), "validationErrors", map[string]int{"=> {": 0, "= function(": 1, "okJson0(": 2}},
+		{"JSON", equal("stringFormat", json("")), "validate", map[string]int{"=>{": 0, "=function(": 1, "okJson0(": 2}},
+		{"JSON, both lanes", equal("stringFormat", json("")), "validationErrors", map[string]int{"=>{": 0, "=function(": 1, "okJson0(": 2}},
 		{"JSON, another encoding", pair("stringFormat", json(""), json("base64")), "validate", map[string]int{"JSON.parse(s)": 1, "JSON.parse(atob(s))": 1}},
-		{"domain", equal("domain", domainOf(small)), "validate", map[string]int{"=> {": 0, "= function(": 1, "okDomain0(": 2}},
+		{"domain", equal("domain", domainOf(small)), "validate", map[string]int{"=>{": 0, "=function(": 1, "okDomain0(": 2}},
 		{"domain, other params", pair("domain", domainOf(small), domainOf(large)), "validate", map[string]int{"okDomain0(": 1, "okDomain1(": 1}},
-		{"email", equal("email", emailOf(small)), "validate", map[string]int{"=> {": 0, "= function(": 1, "okEmail0(": 2}},
-		{"email with a domain of parts", equal("email", emailOf(domainOf(small))), "validate", map[string]int{"=> {": 0, "= function(": 2, "okDomain0(domain)": 1, "okEmail0(": 2}},
+		{"email", equal("email", emailOf(small)), "validate", map[string]int{"=>{": 0, "=function(": 1, "okEmail0(": 2}},
+		{"email with a domain of parts", equal("email", emailOf(domainOf(small))), "validate", map[string]int{"=>{": 0, "=function(": 2, "okDomain0(domain)": 1, "okEmail0(": 2}},
 		{"email, other params", pair("email", emailOf(domainOf(small)), emailOf(domainOf(large))), "validate", map[string]int{"okDomain0(": 1, "okDomain1(": 1, "okEmail0(": 1, "okEmail1(": 1}},
-		{"date-time", equal("dateTime", dateTime("T")), "validate", map[string]int{"=> ": 0, "= function(": 2, "new RegExp(": 1, "okDateTime0(": 2, "dtKey0(": 2}},
+		{"date-time", equal("dateTime", dateTime("T")), "validate", map[string]int{"=>": 0, "=function(": 2, "new RegExp(": 1, "okDateTime0(": 2, "dtKey0(": 2}},
 		{"date-time, another separator", pair("dateTime", dateTime("T"), dateTime(" ")), "validate", map[string]int{"okDateTime0(": 1, "okDateTime1(": 1, "dtKey1(": 1, ".indexOf(\" \")": 2}},
 		{"date-time, another date layout", pair("dateTime", layouts("ISO", "ISO"), layouts("DD-MM-YYYY", "ISO")), "validate", map[string]int{"okDateTime0(": 1, "okDateTime1(": 1}},
 		{"date-time, another time layout", pair("dateTime", layouts("ISO", "ISO"), layouts("ISO", "HH:mm")), "validate", map[string]int{"okDateTime0(": 1, "okDateTime1(": 1}},
-		{"two bounds", equal("date", between("ISO", "2020-01-01", "2030-01-01")), "validate", map[string]int{"= function(": 1, "inBounds0(": 2}},
+		{"two bounds", equal("date", between("ISO", "2020-01-01", "2030-01-01")), "validate", map[string]int{"=function(": 1, "inBounds0(": 2}},
 		{"two bounds, another maximum", pair("date", between("ISO", "2020-01-01", "2030-01-01"), between("ISO", "2020-01-01", "2031-01-01")), "validate", map[string]int{"inBounds0(": 1, "inBounds1(": 1}},
 		{"two bounds, another layout", pair("date", between("ISO", "2020-01-01", "2030-01-01"), between("DD-MM-YYYY", "01-01-2020", "01-01-2030")), "validate", map[string]int{"inBounds0(": 1, "inBounds1(": 1}},
 		{"relative bound", equal("date", map[string]any{"format": "ISO", "max": "now"}), "validate", map[string]int{"const rNow": 1}},
 		{"date-time errors", equal("dateTime", dateTime("T")), "validationErrors", map[string]int{"new RegExp(": 1, ".search(re0)": 2}},
-		{"email transform", equal("email", lower("domain")), "formatTransform", map[string]int{"=> {": 0, "= function(": 1, "toEmail0(": 2}},
+		{"email transform", equal("email", lower("domain")), "formatTransform", map[string]int{"=>{": 0, "=function(": 1, "toEmail0(": 2}},
 		{"email transform, other part", pair("email", lower("domain"), lower("localPart")), "formatTransform", map[string]int{"toEmail0(": 1, "toEmail1(": 1}},
 	})
 }
@@ -248,17 +248,17 @@ func TestGroupedPredicates_ShareEqualChecks(t *testing.T) {
 	twice := func(child *reflection.RunType) *reflection.RunType { return grouped(child, child) }
 	var rows []hoistRow
 	for _, family := range []string{"parseClone", "parseMutate"} {
-		one := map[string]int{"= function(": 1, "ctxFn0(": 2}
+		one := map[string]int{"=function(": 1, "ctxFn0(": 2}
 		rows = append(rows,
 			hoistRow{"array", twice(arrayOf("a1", short)), family, one},
 			hoistRow{"arrays of one item type", grouped(arrayOf("a1", short), arrayOf("a2", short)), family, one},
-			hoistRow{"arrays of two item types", grouped(arrayOf("a1", short), arrayOf("a3", other)), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 1}},
-			hoistRow{"array of arrays", twice(arrayOf("a5", arrayOf("a1", short))), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 2}},
+			hoistRow{"arrays of two item types", grouped(arrayOf("a1", short), arrayOf("a3", other)), family, map[string]int{"=function(": 2, "ctxFn0(": 1, "ctxFn1(": 1}},
+			hoistRow{"array of arrays", twice(arrayOf("a5", arrayOf("a1", short))), family, map[string]int{"=function(": 2, "ctxFn0(": 1, "ctxFn1(": 2}},
 			hoistRow{"Set", twice(collectionOf("e1", reflection.SubKindSet, short)), family, one},
 			hoistRow{"Map", twice(collectionOf("m1", reflection.SubKindMap, short, num)), family, one},
 			hoistRow{"tuple rest", twice(tuple), family, one},
 			hoistRow{"contains", twice(containing), family, one},
-			hoistRow{"contains anything", twice(anything), family, map[string]int{"= function(": 0, ".a.length >= 2": 2}},
+			hoistRow{"contains anything", twice(anything), family, map[string]int{"=function(": 0, ".a.length>=2": 2}},
 			hoistRow{"property names", twice(named), family, one})
 	}
 	expectHoisted(t, rows)
@@ -279,10 +279,10 @@ func TestObjectWalks_AreShared(t *testing.T) {
 		return map[string]any{"closed": keys(last), "minProperties": minimum}
 	}
 	expectHoisted(t, []hoistRow{
-		{"equal", pair(closed("i", 1), closed("i", 1)), "validate", map[string]int{"= function(": 1, "okObj0(": 2, "new Set(": 1}},
+		{"equal", pair(closed("i", 1), closed("i", 1)), "validate", map[string]int{"=function(": 1, "okObj0(": 2, "new Set(": 1}},
 		{"another minimum", pair(closed("i", 1), closed("i", 2)), "validate", map[string]int{"okObj0(": 1, "okObj1(": 1, "new Set(": 1}},
 		{"another key", pair(closed("i", 1), closed("j", 1)), "validate", map[string]int{"okObj0(": 1, "okObj1(": 1, "new Set(": 2}},
-		{"errors, another minimum", pair(closed("i", 1), closed("i", 2)), "validationErrors", map[string]int{"= function(": 2, "cntObj0(": 2, "ckObj0(": 2, "new Set(": 1}},
+		{"errors, another minimum", pair(closed("i", 1), closed("i", 2)), "validationErrors", map[string]int{"=function(": 2, "cntObj0(": 2, "ckObj0(": 2, "new Set(": 1}},
 		{"errors, another key", pair(closed("i", 1), closed("j", 1)), "validationErrors", map[string]int{"cntObj0(": 2, "ckObj0(": 1, "ckObj1(": 1}},
 	})
 }

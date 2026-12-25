@@ -47,20 +47,20 @@ func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 	}
 	for label, obj := range rebuilt {
 		entry := rjsEntry(t, append(append([]*reflection.RunType{}, shared...), obj), "obj")
-		if !strings.Contains(entry, "const r0 = {") {
+		if !strings.Contains(entry, "const r0={") {
 			t.Errorf("[%s] must rebuild from the declared shape; got:\n%s", label, entry)
 		}
 	}
 	// The dropped method's key is skipped by the sweep, every other key is copied.
 	dropped := rjsEntry(t, append(append([]*reflection.RunType{}, shared...), rebuilt["dropped declared sibling"]), "obj")
-	if !strings.Contains(dropped, "if (k0 === 'm') continue;r0[k0] = v[k0];}") {
+	if !strings.Contains(dropped, "if(k0==='m')continue;r0[k0]=v[k0]}") {
 		t.Errorf("a dropped declared sibling must be skipped and every other key copied; got:\n%s", dropped)
 	}
 
 	// Even a plain string-keyed record rebuilds into a fresh object so clone decode never mutates its input.
 	open := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("numIdx")}}
 	entry := rjsEntry(t, append(append([]*reflection.RunType{}, shared...), open), "obj")
-	if !strings.Contains(entry, "const r0 = {}") {
+	if !strings.Contains(entry, "const r0={}") {
 		t.Errorf("a plain string-keyed record must still rebuild into a new object without mutating input; got:\n%s", entry)
 	}
 	if !strings.Contains(entry, unsafeKeyThrow(codenode.Key("k0", nil)).Src()) {
@@ -81,10 +81,10 @@ func TestRestoreFromJsonClone_PatternKeysAreCopiedNotDropped(t *testing.T) {
 			t.Errorf("both pattern arms must hoist their regex; got:\n%s", entry)
 		}
 	}
-	if !strings.Contains(entry, "if (re1.test(k0)) {r0[k0] = v[k0]; continue;}r0[k0] = v[k0];}") {
+	if !strings.Contains(entry, "if(re1.test(k0)){r0[k0]=v[k0];continue}r0[k0]=v[k0]}") {
 		t.Errorf("a key matching no pattern must still be copied after the last arm; got:\n%s", entry)
 	}
-	if !strings.Contains(entry, "if (k0 === 'm') continue;") {
+	if !strings.Contains(entry, "if(k0==='m')continue;") {
 		t.Errorf("the dropped method's key must be skipped; got:\n%s", entry)
 	}
 }
@@ -109,17 +109,17 @@ func TestRestoreFromJsonClone_RebuildPositions(t *testing.T) {
 	runTypes := []*reflection.RunType{str, propA, inner, cls, mapKey, mapValue, mapNode, slot0, slot1, tuple, propList, self}
 
 	class := rjsEntry(t, runTypes, "cls")
-	if !strings.Contains(class, "if (v.a !== undefined) ci0.a = v.a;") || !strings.Contains(class, "const r0 = {a:v.a};") {
+	if !strings.Contains(class, "if(v.a!==undefined)ci0.a=v.a;") || !strings.Contains(class, "const r0={a:v.a};") {
 		t.Errorf("a named class must rebuild its declared shape under the serializer registry branch; got:\n%s", class)
 	}
 	mapEntry := rjsEntry(t, runTypes, "map")
-	if !strings.Contains(mapEntry, "new Map()") || !strings.Contains(mapEntry, ".set(") || strings.Contains(mapEntry, "v[e0][1] = ") {
+	if !strings.Contains(mapEntry, "new Map()") || !strings.Contains(mapEntry, ".set(") || strings.Contains(mapEntry, "v[e0][1]=") {
 		t.Errorf("a Map of objects must rebuild each value into a new Map without mutating v; got:\n%s", mapEntry)
 	}
 	circular := rjsEntry(t, runTypes, "self")
 	// The self-call carries this family's own prefix, read from the registry: a hardcoded hash rots on every rename.
 	selfCall := operations.PlainHash("restoreFromJsonClone") + "_self("
-	if !strings.Contains(circular, "const r0 = {list:") || !strings.Contains(circular, selfCall) {
+	if !strings.Contains(circular, "const r0={list:") || !strings.Contains(circular, selfCall) {
 		t.Errorf("a circular type must rebuild itself and recurse through its tuple slot; got:\n%s", circular)
 	}
 }
@@ -131,17 +131,17 @@ func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
 		{ID: "pD", Kind: reflection.KindPropertySignature, Name: "d", IsSafeName: true, Child: makeRef("dat")},
 		{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pD")}},
 	}
-	guard := "if (typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && " +
-		"!(v instanceof Map) && !(v instanceof Set) && !(v instanceof RegExp)) {"
+	guard := "if(typeof v==='object'&&v!==null&&!Array.isArray(v)&&!(v instanceof Date)&&" +
+		"!(v instanceof Map)&&!(v instanceof Set)&&!(v instanceof RegExp)){"
 	plain := rjsEntry(t, nodes, "obj")
-	if want := guard + "let p0 = v.d;p0 = typeof p0 === 'string' ? new Date(p0) : p0;const r0 = {d:p0};v = r0;}return v"; !strings.Contains(plain, want) {
+	if want := guard + "let p0=v.d;p0=typeof p0==='string'?new Date(p0):p0;const r0={d:p0};v=r0}return v"; !strings.Contains(plain, want) {
 		t.Errorf("plain restore: want %q in:\n%s", want, plain)
 	}
 	typed := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitBoth},
 		[]ExtraRoot{typedVariantRoot("obj")}))
 	for _, want := range []string{
-		"const ctxFn0 = function(v){if (typeof v.d === 'string') return new Date(v.d);throw utl.invalid('string','$.d',utl.kindOf(v.d));}",
-		guard + "const r0 = {d:ctxFn0(v)};return r0;}throw utl.invalid('object','$',utl.kindOf(v));",
+		"const ctxFn0=function(v){if(typeof v.d==='string')return new Date(v.d);throw utl.invalid('string','$.d',utl.kindOf(v.d))}",
+		guard + "const r0={d:ctxFn0(v)};return r0}throw utl.invalid('object','$',utl.kindOf(v))",
 	} {
 		if !strings.Contains(typed, want) {
 			t.Errorf("typed restore: want %q in:\n%s", want, typed)

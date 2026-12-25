@@ -59,7 +59,7 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 
 	case reflection.KindBigInt:
 		// Reassign so the mutated value is what gets returned.
-		return expr(v, " = ", v, ".toString()")
+		return expr(v, "=", v, ".toString()")
 
 	case reflection.KindSymbol:
 		// Unsupported: symbol identity does not survive JSON (Symbol("x") !== Symbol("x")), so a description is lossy.
@@ -74,7 +74,7 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		if ctx.IsRoot() {
 			return RTCode{Node: textNode("null"), Type: CodeE}
 		}
-		return expr(v, " = null")
+		return expr(v, "=null")
 
 	case reflection.KindClass:
 		// Date has its own toJSON(); Map / Set become an Array, which JSON.stringify can write.
@@ -89,7 +89,7 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 			return RTCode{Type: CodeS}
 		case reflection.SubKindNone:
 			if handlerOwnsWire(rt, ctx) {
-				return statements(v, " = ", classSerializeExpr(rt, v))
+				return statements(v, "=", classSerializeExpr(rt, v))
 			}
 			structural := emitObjectJsonPrepare(rt, ctx, v)
 			return wrapPrepareWithClassSerializer(rt, ctx, v, structural)
@@ -161,7 +161,7 @@ func (PrepareForJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitConte
 func emitLiteralPrepareForJson(rt *reflection.RunType, v *codenode.Accessor) RTCode {
 	switch literalFlavour(rt) {
 	case litBigInt:
-		return expr(v, " = ", v, ".toString()")
+		return expr(v, "=", v, ".toString()")
 	case litSymbol:
 		// A rebuilt Symbol() is never the symbol the literal type names, so it is unsupported like the bare kind.
 		return RTCode{Type: CodeNS}
@@ -362,7 +362,7 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 		publishSiblingNamedKeysForIndexSig(parent, ordered[0], ctx)
 	}
 	var body codeBuilder
-	body.add("for (const ", key, " in ", v, ") {")
+	body.add("for(const ", key, " in ", v, "){")
 	if restore {
 		body.node(unsafeKeyThrow(key))
 	}
@@ -374,7 +374,7 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 			guard := indexSignatureKeyGuard(arm.sig, ctx, key)
 			if guard != nil {
 				if i > 0 {
-					body.text(" else ")
+					body.text("else ")
 				}
 				body.ifNode(guard)
 				body.text("{")
@@ -386,7 +386,7 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 				if i == 0 {
 					body.code(arm.code)
 				} else {
-					body.text(" else {")
+					body.text("else{")
 					body.code(arm.code)
 					body.text("}")
 				}
@@ -420,7 +420,7 @@ func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *codeno
 
 // foldTupleRest: a trailing rest past a short value leaves holes, which the optional members' marker fill closes.
 func foldTupleRest(v *codenode.Accessor, restIndex int) RTCode {
-	return statements(v.At(restIndex), " = ", v, ".splice("+strconv.Itoa(restIndex)+")")
+	return statements(v.At(restIndex), "=", v, ".splice("+strconv.Itoa(restIndex)+")")
 }
 
 // emitTupleMemberPrepareForJson writes a missing optional inside the value as null, keeping the length. fixedTuples
@@ -450,17 +450,17 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *
 		return RTCode{Type: CodeNS}
 	}
 	if placeholder && !childRT.IsEmpty() {
-		childRT = RTCode{Node: codenode.Code("if (", accessor, " !== null) {", childRT.Node, "}"), Type: childRT.Type}
+		childRT = RTCode{Node: codenode.Code("if(", accessor, "!==null){", childRT.Node, "}"), Type: childRT.Type}
 	}
 	if slot.Role == slotOptional {
 		var optional codeBuilder
-		optional.add("if (", accessor, " === undefined) {")
+		optional.add("if(", accessor, "===undefined){")
 		if !slot.Reshaped {
-			optional.add("if (", v, ".length > ", tuple.Index(rt, v), ") ")
+			optional.add("if(", v, ".length>", tuple.Index(rt, v), ")")
 		}
-		optional.add(accessor, " = "+slot.Absent+"}")
+		optional.add(accessor, "="+slot.Absent+"}")
 		if !childRT.IsEmpty() {
-			optional.add(" else {", childRT.Node, "}")
+			optional.add("else{", childRT.Node, "}")
 		}
 		return optional.done(CodeS)
 	}
@@ -481,9 +481,9 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v *c
 	lookup := ctx.registerRTLookup(operations.PlainHash("validate") + "_" + member.ID)
 	gate := looseCheckGate(member, ctx, v)
 	if gate == nil {
-		return codenode.Group(lookup, "?.fn(", v, ") ?? true")
+		return codenode.Group(lookup, "?.fn(", v, ")??true")
 	}
-	return codenode.Group(codenode.Group(lookup, "?.fn(", v, ") ?? true"), " && ", gate)
+	return codenode.Group(codenode.Group(lookup, "?.fn(", v, ")??true"), "&&", gate)
 }
 
 // tryInlineLeafValidateCheck returns nil to send the caller to the cache path.
@@ -565,11 +565,11 @@ func looseCheckGate(member *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	if len(propNames) == 0 {
 		return nil
 	}
-	gate := codenode.List{Separator: " || "}
+	gate := codenode.List{Separator: "||"}
 	for _, name := range propNames {
 		gate.Add(codenode.Group(namedPropertyInTest(name, v)))
 	}
-	gate.Add("Object.keys(", v, ").length === 0")
+	gate.Add("Object.keys(", v, ").length===0")
 	return codenode.Group(gate.Done())
 }
 
@@ -600,12 +600,12 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	}
 
 	if len(childCodes) == 0 {
-		return statements(v, " = Array.from(", v, ")")
+		return statements(v, "=Array.from(", v, ")")
 	}
 
 	resVar := ctx.NextLocalVar("ml")
-	return statements("const "+resVar, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), " = []; for (let ", entry, " of ", v, ") {",
-		fullStopCode(joinStatementCodes(childCodes...)).Node, resVar+".push(", entry, ")} ", v, " = "+resVar)
+	return statements("const "+resVar, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), "=[];for(let ", entry, " of ", v, "){",
+		fullStopCode(joinStatementCodes(childCodes...)).Node, resVar+".push(", entry, ")}", v, "="+resVar)
 }
 
 // EmitDependencyCall assigns the return to the accessor: the child rebinds its own local, which the caller never sees.
@@ -626,5 +626,5 @@ func undefinedAssign(accessor *codenode.Accessor, ctx *EmitContext) RTCode {
 	if ctx.IsRoot() {
 		return textExpr("undefined")
 	}
-	return expr(accessor, " = undefined")
+	return expr(accessor, "=undefined")
 }

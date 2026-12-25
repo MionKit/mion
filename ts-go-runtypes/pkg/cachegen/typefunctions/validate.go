@@ -18,14 +18,14 @@ func numberBaseCheck(numberMode string, v *codenode.Accessor) *codenode.Node {
 	case constants.NumberModeTypeof:
 		return typeofCheck(v, "number")
 	case constants.NumberModeNotNaN:
-		return codenode.Group("typeof ", v, " === 'number' && !Number.isNaN(", v, ")")
+		return codenode.Group("typeof ", v, "==='number'&&!Number.isNaN(", v, ")")
 	default:
 		return codenode.Atom("Number.isFinite(", v, ")")
 	}
 }
 
 func typeofCheck(v *codenode.Accessor, name string) *codenode.Node {
-	return codenode.Wrap("typeof ", v.Node(), " === '"+name+"'")
+	return codenode.Wrap("typeof ", v.Node(), "==='"+name+"'")
 }
 
 func instanceOf(v *codenode.Accessor, className string) *codenode.Node {
@@ -222,11 +222,11 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, position int) R
 		return expr(call)
 	}
 	boundsOver := func(count *codenode.Node) *codenode.Node {
-		atLeast := " >= " + formats.FormatNumber(containsCheck.Min)
+		atLeast := ">=" + formats.FormatNumber(containsCheck.Min)
 		if containsCheck.Max < 0 {
 			return codenode.Group(count, atLeast)
 		}
-		return codenode.Group(count, atLeast+" && ", count, " <= "+formats.FormatNumber(containsCheck.Max))
+		return codenode.Group(count, atLeast+"&&", count, "<="+formats.FormatNumber(containsCheck.Max))
 	}
 	resolved := ctx.ResolveRef(containsCheck.Child)
 	if resolved == nil {
@@ -251,8 +251,8 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, position int) R
 		return RTCode{Node: codenode.Constant(noneFits(containsCheck)), Type: CodeE}
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return expr(hoistBoolPredicateFn(ctx, key, param, codenode.Code("let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node.Ungrouped(),
-		") "+nVar+"++;}return ", boundsOver(textNode(nVar)).Ungrouped()), ctx.Accessor()))
+	return expr(hoistBoolPredicateFn(ctx, key, param, codenode.Code("let "+nVar+"=0;", loop.head(childRT.Node), "{if(", childRT.Node.Ungrouped(),
+		")"+nVar+"++}return ", boundsOver(textNode(nVar)).Ungrouped()), ctx.Accessor()))
 }
 
 // noneFits reports that a value none of whose items pass check still meets its bounds.
@@ -331,7 +331,7 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accessor
 		setIterableItemType(rt.SubKind == reflection.SubKindMap, iterableTypeArgs(iterableInnerTypes(rt, ctx), ctx), item, ctx)
 		return containsIteration{
 			head: func(body *codenode.Node) *codenode.Node {
-				return codenode.Code("for (const ", ctx.declared(item, body), " of ", v, ") ")
+				return codenode.Code("for(const ", ctx.declared(item, body), " of ", v, ")")
 			},
 			item: item,
 		}
@@ -339,7 +339,7 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accessor
 	index := ctx.counter("ci")
 	return containsIteration{
 		head: func(*codenode.Node) *codenode.Node {
-			return codenode.Code("for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) ")
+			return codenode.Code("for(let ", index, "=0;", index, "<", v, ".length;", index, "++)")
 		},
 		item: v.Index(index),
 	}
@@ -374,10 +374,10 @@ func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int
 	var matched codenode.Builder
 	matched.Add(ctx.hoistRegex(patternProp.Source), ".test(", key, ")")
 	if refused != nil {
-		matched.Add(" && ", refused)
+		matched.Add("&&", refused)
 	}
 	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
-	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for (const ", key, " in ", param, ") {if (", matched.Done(), ") return false;}return true"), ctx.Accessor()))
+	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for(const ", key, " in ", param, "){if(", matched.Done(), ")return false}return true"), ctx.Accessor()))
 }
 
 // emitPropNamesCheck compiles the child against the KEY, never `v[key]`, so the whole sweep hoists into the prologue.
@@ -390,7 +390,7 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 	sweep := formats.HoistCall(ctx, "pnFn", resolved.ID, formats.AnyParam(ctx, object), ctx.Accessor(), func() *codenode.Node {
 		key := ctx.key("pk", object)
 		if checkedMatchOf(ctx, resolved) == matchesNone {
-			return codenode.Code("for (const ", ctx.declared(key, nil), " in ", object, ") return false;return true")
+			return codenode.Code("for(const ", ctx.declared(key, nil), " in ", object, ")return false;return true")
 		}
 		ctx.SetChildAccessor(key)
 		childRT := ctx.CompileChild(propNames, CodeE)
@@ -401,12 +401,12 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 		if childRT.IsEmpty() {
 			return nil
 		}
-		refuse := codenode.Code("{if (", codenode.Not(childRT.Node), ") return false;}")
+		refuse := codenode.Code("{if(", codenode.Not(childRT.Node), ")return false}")
 		if childRT.Node.Value() == codenode.ValueFalse {
 			dropFrame(ctx, childRT)
 			refuse = textNode("return false;")
 		}
-		return codenode.Code("for (const ", ctx.declared(key, childRT.Node), " in ", object, ") ", refuse, "return true")
+		return codenode.Code("for(const ", ctx.declared(key, childRT.Node), " in ", object, ")", refuse, "return true")
 	})
 	return RTCode{Node: sweep, Type: CodeE}
 }
@@ -438,7 +438,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindNull:
-		return expr(v, " === null")
+		return expr(v, "===null")
 
 	case reflection.KindUndefined:
 		// `typeof === 'undefined'` here while void uses `=== undefined`: different emit text, same accepted value set.
@@ -446,7 +446,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 
 	case reflection.KindVoid:
 		// void accepts only undefined; null is explicitly rejected.
-		return expr(v, " === undefined")
+		return expr(v, "===undefined")
 
 	case reflection.KindAny, reflection.KindUnknown:
 		// Finalize collapses `true` to a noop: the renderer skips the factory and consumers fall back to `() => true`.
@@ -470,7 +470,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		if rt.SubKind == reflection.SubKindDate {
 			// Rejects Invalid Date (`new Date('xx')`, whose getTime() is NaN).
 			// The entry carries every Date prototype method as a Child; this leaf emit IGNORES them, as every other rt fn does.
-			return expr(codenode.Group(v, " instanceof Date && !isNaN(", ctx.depValExpr(v), ".getTime())"))
+			return expr(codenode.Group(v, " instanceof Date&&!isNaN(", ctx.depValExpr(v), ".getTime())"))
 		}
 		if rt.SubKind == reflection.SubKindUrl {
 			// A URL cannot be built invalid (its constructor throws), so instanceof suffices.
@@ -528,10 +528,10 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 			return RTCode{Node: isArray(v), Type: CodeE}
 		case codenode.ValueFalse:
 			dropFrame(ctx, childRT)
-			return expr(codenode.Group(isArray(v), " && ", v, ".length === 0"))
+			return expr(codenode.Group(isArray(v), "&&", v, ".length===0"))
 		}
-		return RTCode{Node: codenode.Code("if (!Array.isArray(", v, ")) return false;for (let ", index, " = 0; ", index, " < ", v, ".length; ", index,
-			"++) {if (", codenode.Not(childRT.Node), ") return false;}return true"), Type: CodeRB}
+		return RTCode{Node: codenode.Code("if(!Array.isArray(", v, "))return false;for(let ", index, "=0;", index, "<", v, ".length;", index,
+			"++){if(", codenode.Not(childRT.Node), ")return false}return true"), Type: CodeRB}
 
 	case reflection.KindObjectLiteral:
 		return emitObjectValidate(rt, ctx, v)
@@ -572,12 +572,12 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if len(rt.Children) == 0 {
 		// Empty tuple: kept as an expression since it is noop-free.
-		return expr("Array.isArray(", v, ") && ", v, ".length === 0")
+		return expr("Array.isArray(", v, ")&&", v, ".length===0")
 	}
 	var body codeBuilder
-	body.add("if (!Array.isArray(", v, ")) return false;")
+	body.add("if(!Array.isArray(", v, "))return false;")
 	if lengthFails := wireTupleOf(rt, ctx).LengthFails(v); lengthFails != nil {
-		body.add("if (", lengthFails, ") return false;")
+		body.add("if(", lengthFails, ")return false;")
 	}
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
@@ -610,7 +610,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil {
 		// Non-serializable child.
-		return expr(parentTuple(ctx).Read(rt, v), " === undefined")
+		return expr(parentTuple(ctx).Read(rt, v), "===undefined")
 	}
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.
 	if isRestTupleMember(rt) {
@@ -631,8 +631,8 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 			// Any item passes, so any length does.
 			return RTCode{Type: CodeE}
 		}
-		head := codenode.Code("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", parentTuple(ctx).RestEnd(v), "; ", index,
-			"++) {", refuse, "}")
+		head := codenode.Code("for(let ", index, "="+strconv.Itoa(index.Start())+";", index, "<", parentTuple(ctx).RestEnd(v), ";", index,
+			"++){", refuse, "}")
 		return RTCode{Node: codenode.ReturnTrueBlock(head), Type: CodeRB}
 	}
 	accessor := parentTuple(ctx).Read(rt, v)
@@ -646,7 +646,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		return RTCode{Type: CodeE}
 	}
 	if rt.Optional && childRT.Node.Value() != codenode.ValueTrue {
-		return expr(accessor, " === undefined || ", childRT.Node)
+		return expr(accessor, "===undefined||", childRT.Node)
 	}
 	return childRT
 }
@@ -665,7 +665,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		ctx.SetChildAccessor(v.As(ctx.AnyType(), codenode.InParens))
 		defer ctx.SetChildAccessor(nil)
 	}
-	checks, objectChecks := codenode.List{Separator: " || "}, codenode.List{Separator: " || "}
+	checks, objectChecks := codenode.List{Separator: "||"}, codenode.List{Separator: "||"}
 	for _, child := range children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {
@@ -681,7 +681,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		}
 		childCode := childRT
 		if gate := looseCheckGate(resolved, ctx, v); gate != nil {
-			childCode = expr(codenode.Group(childCode.Node, " && ", gate))
+			childCode = expr(codenode.Group(childCode.Node, "&&", gate))
 		}
 		// LAST in the arm: the key count is only sound once every declared property was verified present.
 		if checkMemberKeys {
@@ -765,7 +765,7 @@ func (check entryCheck) compile(ctx *EmitContext, expected CodeType) RTCode {
 // bind declares local when code reads it.
 func (check entryCheck) bind(body *codeBuilder, code *codenode.Node) {
 	if check.read != nil && codenode.ReadsLocal(code, check.local) {
-		body.add("const ", check.local, " = ", check.read, ";")
+		body.add("const ", check.local, "=", check.read, ";")
 	}
 }
 
@@ -790,7 +790,7 @@ func entriesValidate(ctx *EmitContext, v *codenode.Accessor, of collection) RTCo
 		refused = refused || len(printed) == 0 && value == codenode.ValueFalse
 		printed = append(printed, childRT)
 		check.bind(&body, childRT.Node)
-		body.add("if (", codenode.Not(childRT.Node), ") return false;")
+		body.add("if(", codenode.Not(childRT.Node), ")return false;")
 		if refused {
 			break
 		}
@@ -800,18 +800,18 @@ func entriesValidate(ctx *EmitContext, v *codenode.Accessor, of collection) RTCo
 		for _, childRT := range printed {
 			dropFrame(ctx, childRT)
 		}
-		return expr(codenode.Group(instanceOf(v, of.class), " && ", v, ".size === 0"))
+		return expr(codenode.Group(instanceOf(v, of.class), "&&", v, ".size===0"))
 	case len(printed) == 0:
 		return expr(codenode.Group(realCollection(v, of.class)))
 	}
 	loop := body.done(CodeS).Node
-	return RTCode{Node: codenode.Code("if (", codenode.Not(instanceOf(v, of.class)), ") return false;for (const ", ctx.declared(of.entry, loop),
-		" of ", v, of.iterator+") {", loop, "}return true"), Type: CodeRB}
+	return RTCode{Node: codenode.Code("if(", codenode.Not(instanceOf(v, of.class)), ")return false;for(const ", ctx.declared(of.entry, loop),
+		" of ", v, of.iterator+"){", loop, "}return true"), Type: CodeRB}
 }
 
 // realCollection reads `size`, which throws on an object that only has the class as its prototype, as a loop does.
 func realCollection(v *codenode.Accessor, class string) *codenode.Node {
-	return codenode.Code(instanceOf(v, class), " && ", v, ".size >= 0")
+	return codenode.Code(instanceOf(v, class), "&&", v, ".size>=0")
 }
 
 // mapKeyValueTypes reaches through the synthetic KindParameter wrappers in Map.Arguments — [0] the key (SubKindMapKey),
@@ -860,7 +860,7 @@ func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v *co
 		// Malformed payload: a typeof-string check, not a panic inside the renderer.
 		return RTCode{Node: typeofCheck(v, "string"), Type: CodeE}
 	}
-	return expr(codenode.Group("typeof ", v, " === 'string' && ", ctx.hoistRegex(regex), ".test(", v, ")"))
+	return expr(codenode.Group("typeof ", v, "==='string'&&", ctx.hoistRegex(regex), ".test(", v, ")"))
 }
 
 // buildTemplateLiteralRegex rebuilds the anchored regex from rt.Literal's `{templateLiteral: {texts, placeholders}}` wire shape.
@@ -966,7 +966,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	if objectCallSignatureChild(rt, ctx) != nil {
 		return RTCode{Type: CodeNS}
 	}
-	parts := []RTCode{expr("typeof ", v, " === 'object' && ", v, " !== null")}
+	parts := []RTCode{expr("typeof ", v, "==='object'&&", v, "!==null")}
 	allOptional := true
 	hasContributingChild := false
 	// Set when a REQUIRED, CONTRIBUTING property has a name no array can supply; see objectNeedsBrandGuard.
@@ -1024,7 +1024,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	// a for-in over a Map / Set / Date / empty array finds no own string key, so an index signature checks nothing.
 	// In a union a Map would then match an earlier `Record` candidate and be encoded as `{}`.
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasIndexSig, hasArrayProofRequiredProp) {
-		guard := expr(codenode.Group("!Array.isArray(", v, ") && Object.prototype.toString.call(", v, ") === '[object Object]'"))
+		guard := expr(codenode.Group("!Array.isArray(", v, ")&&Object.prototype.toString.call(", v, ")==='[object Object]'"))
 		// Insert AFTER the typeof guard so null / non-objects still short-circuit first.
 		parts = append(parts[:1], append([]RTCode{guard}, parts[1:]...)...)
 	}
@@ -1102,7 +1102,7 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	}
 	if rt.Optional {
 		// The `!` on an element is the own-key-test-on-element workaround.
-		return expr(codenode.Group(propertyAbsenceTest(rt, ctx.depValExpr(v), accessor), " || ", childRT.Node))
+		return expr(codenode.Group(propertyAbsenceTest(rt, ctx.depValExpr(v), accessor), "||", childRT.Node))
 	}
 	return childRT
 }
@@ -1152,14 +1152,12 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 		publishSiblingPatternsForIndexSig(parent, ordered[0], ctx)
 	}
 	var body codeBuilder
-	body.add("for (const ", key, " in ", v, ") { if (", unsafeKeyCheck(key), ") return false; ")
+	body.add("for(const ", key, " in ", v, "){if(", unsafeKeyCheck(key), ")return false;")
 	if skip := siblingNamedSkipCode(ordered[0], ctx, key); skip != nil {
 		body.node(skip)
-		body.text(" ")
 	}
 	if skip := siblingPatternSkipCode(ordered[0], ctx, key); skip != nil {
 		body.node(skip)
-		body.text(" ")
 	}
 	hasCatchAll := false
 	for i, arm := range arms {
@@ -1168,23 +1166,23 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 				body.text("else ")
 			}
 			body.ifNode(arm.guard)
-			body.text("{ ")
+			body.text("{")
 			body.node(refuseUnless(arm.code))
-			body.text("} ")
+			body.text("}")
 			continue
 		}
 		hasCatchAll = true
 		if refuse := refuseUnless(arm.code); refuse != nil && i > 0 {
-			body.add("else { ", refuse, "} ")
+			body.add("else{", refuse, "}")
 		} else {
 			body.node(refuse)
 		}
 		break
 	}
 	if !hasCatchAll {
-		body.text("else return false; ")
+		body.text("else return false;")
 	}
-	body.text("} return true")
+	body.text("}return true")
 	return body.done(CodeRB)
 }
 
@@ -1193,7 +1191,7 @@ func refuseUnless(check RTCode) *codenode.Node {
 	if check.IsEmpty() || check.Node.Value() == codenode.ValueTrue {
 		return nil
 	}
-	return codenode.Code("if (", codenode.Not(check.Node), ") return false;")
+	return codenode.Code("if(", codenode.Not(check.Node), ")return false;")
 }
 
 // EmitDependencyCall drops the `.fn` indirection on a self-recursive call.
@@ -1219,7 +1217,7 @@ func emitLiteral(rt *reflection.RunType, v *codenode.Accessor) RTCode {
 			// The one type-derived value emitted unquoted: never trust its shape.
 			panic(fmt.Sprintf("typefns: bigint literal %q is not a decimal integer", decimal))
 		}
-		return expr(v, " === "+decimal+"n")
+		return expr(v, "==="+decimal+"n")
 	}
 
 	if flagSet["symbol"] {
@@ -1231,18 +1229,18 @@ func emitLiteral(rt *reflection.RunType, v *codenode.Accessor) RTCode {
 	if err != nil {
 		panic(fmt.Sprintf("typefns: validate literal emit: %v", err))
 	}
-	return expr(v, " === "+lit)
+	return expr(v, "==="+lit)
 }
 
 // enumCheck is `v === a || v === b`.
 func enumCheck(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
-	checks := codenode.List{Separator: " || "}
+	checks := codenode.List{Separator: "||"}
 	for _, item := range rt.Values {
 		lit, err := jsLiteralFromAny(item)
 		if err != nil {
 			panic(fmt.Sprintf("typefns: enum check: %v", err))
 		}
-		checks.Add(v, " === "+lit)
+		checks.Add(v, "==="+lit)
 	}
 	return checks.Done()
 }

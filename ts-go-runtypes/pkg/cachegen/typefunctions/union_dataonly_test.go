@@ -76,10 +76,10 @@ func TestDataOnlyUnion_AllStrippedStillThrows(t *testing.T) {
 // the `[0, v]` and `[1, v]` pairs, never the `[2, v]` the Date's original position would give.
 func TestDataOnlyUnion_ReindexesGapFree(t *testing.T) {
 	out := renderModule(t, unionDump(mkStr(), mkSym(), mkDate()), "prepareForJsonMutate")
-	if !strings.Contains(out, "[0, v]") || !strings.Contains(out, "[1, v]") {
+	if !strings.Contains(out, "[0,v]") || !strings.Contains(out, "[1,v]") {
 		t.Errorf("expected wire index fragments [0, v] and [1, v] in reindexed union; got:\n%s", out)
 	}
-	if strings.Contains(out, "[2, v]") {
+	if strings.Contains(out, "[2,v]") {
 		t.Errorf("the Date must take the reindexed position 1; got:\n%s", out)
 	}
 }

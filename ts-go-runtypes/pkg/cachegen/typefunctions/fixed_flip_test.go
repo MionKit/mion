@@ -55,13 +55,13 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 		// alsoFixed are entries fixed on both sides, so the row's own workaround is reached.
 		alsoFixed []string
 	}{
-		{"optional-rest-tuple-value", optTuple, "rjs", RestoreFromJsonCloneEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, ": any") }, nil},
+		{"optional-rest-tuple-value", optTuple, "rjs", RestoreFromJsonCloneEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, ":any") }, nil},
 		{"data-only-values", nonData, "ruk", RemoveUnknownKeysEmitter{}, false, func(_, js string) bool { return !strings.Contains(js, "f:v.f") }, nil},
-		{"mixed-index-signature-write", mixed, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return !strings.Contains(ts, "const _r: W_mix") }, nil},
-		{"slow-constructor-compare", single, "vst", ValidateEmitter{keyCheck: keyCheckAll}, false, func(_, js string) bool { return !strings.Contains(js, "v.constructor === Object") }, nil},
+		{"mixed-index-signature-write", mixed, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return !strings.Contains(ts, "const _r:W_mix") }, nil},
+		{"slow-constructor-compare", single, "vst", ValidateEmitter{keyCheck: keyCheckAll}, false, func(_, js string) bool { return !strings.Contains(js, "v.constructor===Object") }, nil},
 		{"typed-unique-items", uniqueSet, "val", ValidateEmitter{}, true, func(_, js string) bool { return !strings.Contains(js, "getPureFn(") }, nil},
 		{"typed-set-as-unknown", uniqueSet, "val", ValidateEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, "new Set<unknown>()") }, []string{"typed-unique-items"}},
-		{"typed-union-arms", union, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return strings.Contains(ts, "const _o: W_un") }, nil},
+		{"typed-union-arms", union, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return strings.Contains(ts, "const _o:W_un") }, nil},
 	} {
 		for _, fixed := range []bool{false, true} {
 			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
@@ -95,7 +95,7 @@ func TestProfile_FixedWorkaroundLeavesTheRender(t *testing.T) {
 		{"stringify-function-tainted-data", func(opts RenderOpts) bool {
 			rendered := entrymodules.Graph{}
 			rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("prepareForJsonClone") + "_obj1", Kind: entrymodules.KindTypeFn})
-			return strings.Contains(compositeEntryWith(t, "jeCL", opts, obj, rendered).ArgsText(), "as (x: unknown) => string")
+			return strings.Contains(compositeEntryWith(t, "jeCL", opts, obj, rendered).ArgsText(), "as (x:unknown)=>string")
 		}},
 		{"typed-decode-delegates", func(opts RenderOpts) bool {
 			_, ok := typedDelegateOptions(obj, nil, constants.CacheModules["restoreFromJsonClone"], RestoreFromJsonCloneEmitter{}.FamilyOptions(), nil, opts)

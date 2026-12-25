@@ -252,7 +252,7 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 			t.Errorf("both-mode module %q carries a type annotation:\n%s", name, bothModule)
 		}
 		compareExport(t, name, bothModule, typedModule)
-		if strings.Contains(typedModule, "(utl: RTUtils)") {
+		if strings.Contains(typedModule, "(utl:RTUtils)") {
 			typedFactories++
 		}
 	}
@@ -272,12 +272,12 @@ func TestTypedEmit_FactoryCarriesFamilySignatures(t *testing.T) {
 	typed := typedEmitModules(t, constants.EmitTS)
 	all := strings.Join(sortedModuleBodies(typed), "\n")
 	for _, want := range []string{
-		"(utl: RTUtils): (v: unknown) => v is T_",
-		"(v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]",
-		"(v: any,pth: RTValidationErrorPathSegment[]=[],er: RTValidationError[]=[]): RTValidationError[]",
-		"(utl: RTUtils): (v: T_",
-		"(utl: RTUtils): (s: string) => T_",
-		"utl.getRT<(v: unknown) => v is T_",
+		"(utl:RTUtils):(v:unknown)=>v is T_",
+		"(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[]",
+		"(v:any,pth:RTValidationErrorPathSegment[]=[],er:RTValidationError[]=[]):RTValidationError[]",
+		"(utl:RTUtils):(v:T_",
+		"(utl:RTUtils):(s:string)=>T_",
+		"utl.getRT<(v:unknown)=>v is T_",
 		"')!",
 	} {
 		if !strings.Contains(all, want) {
@@ -401,15 +401,15 @@ export const errs = createGetValidationErrorsFn(pair);
 				t.Fatalf("the DataView slot should have a null wire:\n%s", text)
 			}
 			for _, match := range nonDataIDs {
-				if strings.Contains(text, "getRT<(v: W_"+match[1]+")") {
+				if strings.Contains(text, "getRT<(v:W_"+match[1]+")") {
 					t.Errorf("a lookup takes W_%s, a wire no value is written to", match[1])
 				}
-				if !strings.Contains(text, "getRT<(v: unknown) => T_"+match[1]+">") {
+				if !strings.Contains(text, "getRT<(v:unknown)=>T_"+match[1]+">") {
 					t.Errorf("no unknown-input lookup of the non-data child %s:\n%s", match[1], text)
 				}
 			}
 			// Only a wire input changes: the validation errors lookup keeps its path and error parameters.
-			if !regexp.MustCompile(`getRT<\(v: [^,)]+, [^)]+\) => RTValidationError\[\]>`).MatchString(text) {
+			if !regexp.MustCompile(`getRT<\(v:[^,)]+,[^)]+\)=>RTValidationError\[\]>`).MatchString(text) {
 				t.Errorf("the validation errors lookup lost its path and error parameters:\n%s", text)
 			}
 		})
@@ -453,16 +453,16 @@ export const parse = createParseFn<{a: number}>();
 		t.Fatalf("scan: %s", resp.Error)
 	}
 	all := strings.Join(sortedModuleBodies(resp.EntryModules), "\n")
-	if regexp.MustCompile(`const k\d+ = `).MatchString(all) {
+	if regexp.MustCompile(`const k\d+=`).MatchString(all) {
 		t.Errorf("a never key must bind no key local:\n%s", all)
 	}
-	if !regexp.MustCompile(`const val\d+ = `).MatchString(all) {
+	if !regexp.MustCompile(`const val\d+=`).MatchString(all) {
 		t.Errorf("the string value is read, so its local stays:\n%s", all)
 	}
-	if !strings.Contains(all, " as unknown as (v: unknown) => T_") {
+	if !strings.Contains(all, " as unknown as (v:unknown)=>T_") {
 		t.Errorf("no loose family factory casts its inner fn:\n%s", all)
 	}
-	if strings.Contains(all, " as unknown as (v: T_") {
+	if strings.Contains(all, " as unknown as (v:T_") {
 		t.Errorf("typed ruk family must not emit loose cast:\n%s", all)
 	}
 }
@@ -487,7 +487,7 @@ export const strip = createRemoveUnknownKeysFn<{h: TF.String<{transform: {lowerc
 	if !strings.Contains(all, "familyTag:'ruk'") {
 		t.Fatalf("no removeUnknownKeys entry:\n%s", all)
 	}
-	if !regexp.MustCompile(`function C85b_\w+\(v: T_\w+\): T_\w+\{`).MatchString(all) || strings.Contains(all, " as unknown as (v: T_") {
+	if !regexp.MustCompile(`function C85b_\w+\(v:T_\w+\):T_\w+\{`).MatchString(all) || strings.Contains(all, " as unknown as (v:T_") {
 		t.Errorf("removeUnknownKeys over a transform format must stay typed:\n%s", all)
 	}
 }
@@ -501,10 +501,10 @@ func TestTypedEmit_TypesTheKeyListOfAShapeWithNoDataKey(t *testing.T) {
 	} {
 		t.Run(shape, func(t *testing.T) {
 			all := nonDataEntryModules(t, declared+call)
-			if !regexp.MustCompile(`const k_\w+: string\[\] = \[\];`).MatchString(all) {
+			if !regexp.MustCompile(`const k_\w+:string\[\]=\[\];`).MatchString(all) {
 				t.Errorf("the empty key list has no type:\n%s", all)
 			}
-			if !regexp.MustCompile(`code:'const k_\w+ = \[\];`).MatchString(all) {
+			if !regexp.MustCompile(`code:'const k_\w+=\[\];`).MatchString(all) {
 				t.Errorf("the JavaScript half must stay untyped:\n%s", all)
 			}
 		})

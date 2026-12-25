@@ -42,7 +42,7 @@ func TestBigIntParam_StripsTrailingN(t *testing.T) {
 func TestBigIntValidate_EmitsBigintLiterals(t *testing.T) {
 	emitter := bigintFormatEmitter{}
 	got := emitter.EmitValidateCheck(annotation(bigintFormatName, map[string]any{"max": "100n", "multipleOf": "5n"}), checkedValue, nil).Src()
-	for _, want := range []string{"v <= 100n", "(v % 5n === 0n)"} {
+	for _, want := range []string{"v<=100n", "(v%5n===0n)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("validate = %q, want substring %q", got, want)
 		}
@@ -65,7 +65,7 @@ func TestNumberValidate_IntegerAndMultipleOf(t *testing.T) {
 	emitter := numberFormatEmitter{}
 	params := map[string]any{"integer": true, "multipleOf": 5.0}
 	validate := emitter.EmitValidateCheck(annotation(numberFormatName, params), checkedValue, nil).Src()
-	for _, want := range []string{"Number.isInteger(v)", "(v % 5 === 0)"} {
+	for _, want := range []string{"Number.isInteger(v)", "(v%5===0)"} {
 		if !strings.Contains(validate, want) {
 			t.Errorf("validate = %q, want substring %q", validate, want)
 		}
@@ -85,10 +85,10 @@ func TestNumberValidate_FractionalMultipleOf(t *testing.T) {
 		want   string
 	}{
 		{"default tolerance", map[string]any{"multipleOf": 0.01},
-			"(Math.abs(v / 0.01 - Math.round(v / 0.01)) <= Math.abs(v / 0.01) * 8.881784197001252e-16)"},
+			"(Math.abs(v/0.01-Math.round(v/0.01))<=Math.abs(v/0.01)*8.881784197001252e-16)"},
 		{"custom tolerance", map[string]any{"multipleOf": 0.01, "multipleOfTolerance": 1e-9},
-			"(Math.abs(v / 0.01 - Math.round(v / 0.01)) <= Math.abs(v / 0.01) * 1e-09)"},
-		{"whole step on a plain number", map[string]any{"multipleOf": 5.0}, "(v % 5 === 0)"},
+			"(Math.abs(v/0.01-Math.round(v/0.01))<=Math.abs(v/0.01)*1e-09)"},
+		{"whole step on a plain number", map[string]any{"multipleOf": 5.0}, "(v%5===0)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestNumberValidate_FractionalMultipleOf(t *testing.T) {
 				t.Errorf("validate = %q, want %q", validate, tc.want)
 			}
 			errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, tc.params), checkedValue, errorPath, "er", formats.NewScratchEmitContext()).Src()
-			if !strings.Contains(errs, "if (!"+tc.want+")") {
+			if !strings.Contains(errs, "if(!"+tc.want+")") {
 				t.Errorf("validationErrors = %q, want the same check %q", errs, tc.want)
 			}
 		})

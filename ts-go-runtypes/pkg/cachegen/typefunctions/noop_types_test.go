@@ -359,7 +359,7 @@ func TestJsonComposite_ElidesNoopPrimitives(t *testing.T) {
 	liveGraph := entrymodules.Graph{}
 	liveGraph.Add(&entrymodules.Entry{Key: rjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rj", Args: []string{"'" + rjKey + "'"}})
 	entry = render("jdMU", liveGraph)
-	if !strings.Contains(entry.ArgsText(), "return rjFn(JSON.parse(s));") {
+	if !strings.Contains(entry.ArgsText(), "return rjFn(JSON.parse(s))") {
 		t.Errorf("jdMU with live rj must keep the binding:\n%s", entry.ArgsText())
 	}
 	if entry.IsNoop {
@@ -541,7 +541,7 @@ func TestNoopType_RemoveUnknownKeys(t *testing.T) {
 type lyingNoopEmitter struct{ FormatTransformEmitter }
 
 func (lyingNoopEmitter) EmitVisitor(_ *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	return statements(ctx.Accessor().Member("x", true), " = 1")
+	return statements(ctx.Accessor().Member("x", true), "=1")
 }
 func (lyingNoopEmitter) IsNoopType(*reflection.RunType, *EmitContext) bool { return true }
 
@@ -559,7 +559,7 @@ func TestNoopVerdict_TripwireDemotesLyingPredicate(t *testing.T) {
 	if rendered.isNoop {
 		t.Fatal("tripwire must demote a lying predicate's verdict to live")
 	}
-	if !strings.Contains(renderFnArgs(rendered.args), "v.x = 1") {
+	if !strings.Contains(renderFnArgs(rendered.args), "v.x=1") {
 		t.Fatalf("the live body must ship on a predicate mismatch, got:\n%s", renderFnArgs(rendered.args))
 	}
 }
@@ -686,7 +686,7 @@ func TestJsonComposite_WrapRootNeverNoop(t *testing.T) {
 	if entry.IsNoop {
 		t.Error("wrapRoot composite must never flag Entry.IsNoop")
 	}
-	if !strings.Contains(entry.ArgsText(), "return JSON.stringify([v]);") {
+	if !strings.Contains(entry.ArgsText(), "return JSON.stringify([v])") {
 		t.Errorf("wrapRoot composite must keep the array-envelope body:\n%s", entry.ArgsText())
 	}
 }

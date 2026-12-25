@@ -15,10 +15,10 @@ func TestBaseKindGuard_ClassSubKinds(t *testing.T) {
 		subKind reflection.ReflectionSubKind
 		want    string
 	}{
-		{"user class", reflection.SubKindNone, "(typeof v === 'object' && v !== null)"},
+		{"user class", reflection.SubKindNone, "(typeof v==='object'&&v!==null)"},
 		{"map", reflection.SubKindMap, "v instanceof Map"},
 		{"set", reflection.SubKindSet, "v instanceof Set"},
-		{"date", reflection.SubKindDate, "v instanceof Date && !isNaN(v.getTime())"},
+		{"date", reflection.SubKindDate, "v instanceof Date&&!isNaN(v.getTime())"},
 	}
 	for _, tc := range cases {
 		rt := &reflection.RunType{Kind: reflection.KindClass, SubKind: tc.subKind}
@@ -78,7 +78,7 @@ func TestValidationErrors_StructuralProbesDropTheirErrors(t *testing.T) {
 			if compiled.unsupported {
 				t.Fatalf("%s: unexpected unsupported", tc.name)
 			}
-			if want := "{const er = [{path:[],expected:''}];for ("; !strings.Contains(compiled.inner.js, want) {
+			if want := "{const er=[{path:[],expected:''}];for("; !strings.Contains(compiled.inner.js, want) {
 				t.Errorf("%s: want %q in %s", tc.name, want, compiled.inner.js)
 			}
 		})

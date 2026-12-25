@@ -312,7 +312,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 
 	start := emptyCopy(ctx)
 	if asClass {
-		start = codenode.Wrap(" = Object.create(Object.getPrototypeOf(", v.Node(), "))")
+		start = codenode.Wrap("=Object.create(Object.getPrototypeOf(", v.Node(), "))")
 	}
 	if len(indexSigs) > 0 || asClass {
 		typeRT := rt
@@ -324,7 +324,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	}
 	if len(props) == 0 {
 		// The exact shape is `{}` whatever v holds.
-		return RTCode{Node: textNode("return {}"), Type: CodeRB}
+		return RTCode{Node: textNode("return{}"), Type: CodeRB}
 	}
 	cloneRT := rt
 	if hasOmittedProp {
@@ -397,8 +397,8 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		builder.add(indexArmsCode(result, arms, nil), "}")
 	}
 	if symbolSig != nil {
-		builder.add("for (const ", symbolKey, " of Object.getOwnPropertySymbols(", v, ")) {if (Object.prototype.propertyIsEnumerable.call(",
-			v, ", ", symbolKey, ")) ", result.Index(symbolKey), " = ", symbolValue.Node, ";}")
+		builder.add("for(const ", symbolKey, " of Object.getOwnPropertySymbols(", v, ")){if(Object.prototype.propertyIsEnumerable.call(",
+			v, ",", symbolKey, "))", result.Index(symbolKey), "=", symbolValue.Node, "}")
 	}
 	writePropAssignmentsCode(&builder, result, props, requiredFirst)
 	builder.add("return ", result)
@@ -492,7 +492,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		if !shared {
 			anyTransform = true
 			if resolved.Optional {
-				elem = expr(codenode.Group(accessor, " === undefined ? undefined : ", elem.Node))
+				elem = expr(codenode.Group(accessor, "===undefined?undefined:", elem.Node))
 			}
 		} else {
 			elem = identityExpr(accessor)
@@ -512,7 +512,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 	if hasOptional {
 		// The literal has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
-		return asTypeOfCode(rt, expr(literal.Node, ".slice(0, ", v, ".length)"), ctx)
+		return asTypeOfCode(rt, expr(literal.Node, ".slice(0,", v, ".length)"), ctx)
 	}
 	if !ctx.IsRoot() {
 		// TS reads a literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
@@ -542,7 +542,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 	if !v.IsName() {
 		// TS narrows a local whatever its read was, and scriptc throws on a `!` past a `null`.
 		local := ctx.element("u", v)
-		body.add("const ", local, " = ", v.Unasserted().As(ctx.valueType(rt), 0), ";")
+		body.add("const ", local, "=", v.Unasserted().As(ctx.valueType(rt), 0), ";")
 		v = local
 	}
 	var clauses []RTCode
@@ -629,14 +629,14 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	result := ctx.element("_c", v)
 	var builder codeBuilder
-	builder.add("const ", result, " = new "+ctor, codenode.TypeArguments(typeArgs...), "();")
+	builder.add("const ", result, "=new "+ctor, codenode.TypeArguments(typeArgs...), "();")
 	write := ".add("
 	if isMap {
 		write = ".set("
 	}
 	// A Map entry is its key and value parts, a Set entry its one part.
 	parts := commaCodes(entryParts).Node
-	builder.add("for (const ", ctx.declared(entry, parts), " of ", v, ") ", result, write, parts, ");return ", result, ";")
+	builder.add("for(const ", ctx.declared(entry, parts), " of ", v, ")", result, write, parts, ");return ", result, ";")
 	return builder.done(CodeRB)
 }
 

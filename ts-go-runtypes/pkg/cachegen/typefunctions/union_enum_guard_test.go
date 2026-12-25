@@ -30,7 +30,7 @@ func hiddenInUnionDump() protocol.Dump {
 
 // TestMergedProp_NonEnumerableKeepsTheGuard: mutate is left out, its JSON.stringify skips a non-enumerable key itself.
 func TestMergedProp_NonEnumerableKeepsTheGuard(t *testing.T) {
-	guard := `Object.prototype.propertyIsEnumerable.call(v, \'hidden\')`
+	guard := `Object.prototype.propertyIsEnumerable.call(v,\'hidden\')`
 	for _, family := range []string{"prepareForJsonClone", "compactForJson"} {
 		entry := unionEntry(t, renderModule(t, hiddenInUnionDump(), family), family)
 		if !strings.Contains(entry, guard) {

@@ -166,17 +166,17 @@ func TestCrossFamilyDeps_CaptureIsByteIdentical(t *testing.T) {
 	pjBig := operations.PlainHash("prepareForJsonMutate") + "_big"
 	itBig := valKey("big")
 	itDat := valKey("dat")
-	wantBody := "function " + pjUni + "(v){if (typeof v === 'object' && v !== null) " +
-		"{if (typeof v.a === 'object' && v.a !== null && (" + itBig + "?.fn(v.a) ?? true)) " +
-		"{v.a = " + pjBig + ".fn(v.a);v.a = [0, v.a]} " +
-		"else if (typeof v.a === 'object' && v.a !== null && (" + itDat + "?.fn(v.a) ?? true)) " +
-		"{v.a = [1, v.a]}} else { throw new Error(fuEncErr) }return v}"
+	wantBody := "function " + pjUni + "(v){if(typeof v==='object'&&v!==null)" +
+		"{if(typeof v.a==='object'&&v.a!==null&&(" + itBig + "?.fn(v.a)??true))" +
+		"{v.a=" + pjBig + ".fn(v.a);v.a=[0,v.a]}" +
+		"else if(typeof v.a==='object'&&v.a!==null&&(" + itDat + "?.fn(v.a)??true))" +
+		"{v.a=[1,v.a]}}else{throw new Error(fuEncErr)}return v}"
 	if !strings.Contains(out, wantBody) {
 		t.Errorf("expected the union validator body unchanged after capture:\nwant substring:\n%s\ngot module:\n%s", wantBody, out)
 	}
 
 	// The cross-family lookups stay in the closure prologue: the capture piggy-backs on their registration.
-	for _, want := range []string{"const " + itBig + " = utl.getRT('" + itBig + "')", "const " + itDat + " = utl.getRT('" + itDat + "')"} {
+	for _, want := range []string{"const " + itBig + "=utl.getRT('" + itBig + "')", "const " + itDat + "=utl.getRT('" + itDat + "')"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected getRT prologue %q in rendered module:\n%s", want, out)
 		}

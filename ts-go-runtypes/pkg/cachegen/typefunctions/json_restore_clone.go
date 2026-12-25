@@ -161,7 +161,7 @@ func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.
 			of = own
 		}
 	}
-	return codenode.Code("const ", result, codenode.Annotation(of, false), " = ", literal, ";")
+	return codenode.Code("const ", result, codenode.Annotation(of, false), "=", literal, ";")
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -174,7 +174,7 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 // restoreObjectGuard leaves Date/Map/Set/RegExp inputs for validate, and still accepts cross-realm plain objects
 // and objects with an own `constructor` key.
 func restoreObjectGuard(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-	return allOf(objectUnproven(ctx, v), codenode.Code(codenode.Not(v, " instanceof Date"), " && ", codenode.Not(v, " instanceof Map"), " && ", codenode.Not(v, " instanceof Set"), " && ", codenode.Not(v, " instanceof RegExp")))
+	return allOf(objectUnproven(ctx, v), codenode.Code(codenode.Not(v, " instanceof Date"), "&&", codenode.Not(v, " instanceof Map"), "&&", codenode.Not(v, " instanceof Set"), "&&", codenode.Not(v, " instanceof RegExp")))
 }
 
 // emitObjectRebuildFromJson rebuilds v into a fresh local, never mutating the input.
@@ -195,8 +195,8 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 			return RTCode{Type: CodeNS}
 		}
 		if slot.optional {
-			optWrites.add("if (", namedPropertyPresenceTest(slot.name, v, accessor), ") {")
-			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), " = "), slot.childRef, ";}", ctx)
+			optWrites.add("if(", namedPropertyPresenceTest(slot.name, v, accessor), "){")
+			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), "="), slot.childRef, "}", ctx)
 			continue
 		}
 		if holdsAnyValue(slot.childRef, ctx) {
@@ -207,7 +207,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 	}
 
 	var restore codeBuilder
-	restore.add("if (", restoreObjectGuard(ctx, v), ") {", reqPrologue.done(CodeS).Node,
+	restore.add("if(", restoreObjectGuard(ctx, v), "){", reqPrologue.done(CodeS).Node,
 		restoredObject(result, reqEntries, rt, ctx, false))
 
 	if signatures := liveIndexSignatures(rt, ctx); len(signatures) > 0 {
@@ -219,7 +219,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 		restore.code(loop)
 	}
 
-	restore.add(optWrites.done(CodeS).Node, v, " = ", result, ";}")
+	restore.add(optWrites.done(CodeS).Node, v, "=", result, "}")
 	return restore.done(CodeS)
 }
 
@@ -241,9 +241,9 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	result := ctx.element("a", v)
 	var body codeBuilder
 	body.letChild(item, v.Index(index), childRT)
-	body.add(result.Index(index), " = ", item, ";")
-	return whenArray(ctx, v, statements("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = ", newListLike(ctx, v), ";",
-		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"))
+	body.add(result.Index(index), "=", item, ";")
+	return whenArray(ctx, v, statements("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), "=", newListLike(ctx, v), ";",
+		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, "=", result, ";"))
 }
 
 func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -269,10 +269,10 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		}
 		okVar := ctx.NextLocalVar("ok")
 		result := ctx.element("m", v)
-		body := statements("if (!Array.isArray(", item, ") || ", item, ".length !== 2) {"+okVar+" = false; break;}",
+		body := statements("if(!Array.isArray(", item, ")||", item, ".length!==2){"+okVar+"=false;break}",
 			keyRead.prologue, valRead.prologue, result, ".set(", keyRead.value.Node, ",", valRead.value.Node, ");")
-		return whenArray(ctx, v, statements("let "+okVar+" = true;const ", result, " = new Map();",
-			countLoop(index, lengthOf(v), body).Node, "if ("+okVar+") {", v, " = ", result, ";}"))
+		return whenArray(ctx, v, statements("let "+okVar+"=true;const ", result, "=new Map();",
+			countLoop(index, lengthOf(v), body).Node, "if("+okVar+"){", v, "=", result, "}"))
 	}
 	itemRead := identityRead(item)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
@@ -288,8 +288,8 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 	result := ctx.element("s", v)
 	var body codeBuilder
 	body.writeRead(itemRead, codenode.Code(result, ".add("), nil, ");", ctx)
-	return whenArray(ctx, v, statements("const ", result, " = new Set();",
-		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"))
+	return whenArray(ctx, v, statements("const ", result, "=new Set();",
+		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, "=", result, ";"))
 }
 
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -360,7 +360,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	if reshaped {
 		body.throwTupleWireError(tuple.FixedLengthFails(v), ctx)
 	}
-	body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), " = [];")
+	body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), "=[];")
 	for _, plan := range plans {
 		accessor := plan.accessor
 		if plan.index != nil {
@@ -376,13 +376,13 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		}
 		if plan.optional {
 			if !tuple.Fixed {
-				body.add("if (", v, ".length > ", plan.pos, ") {")
+				body.add("if(", v, ".length>", plan.pos, "){")
 			}
 			if !plan.restores {
-				body.add(result, ".push(", accessor, " === "+plan.marker+" ? undefined : ", accessor, ");")
+				body.add(result, ".push(", accessor, "==="+plan.marker+"?undefined:", accessor, ");")
 			} else {
-				body.add("if (", accessor, " === "+plan.marker+") {", result, ".push(undefined);} else {let ", plan.local, " = ", accessor,
-					";if (", plan.local, " !== undefined) {", fullStopCode(plan.childCode).Node, "}", result, ".push(", plan.local, ");}")
+				body.add("if(", accessor, "==="+plan.marker+"){", result, ".push(undefined)}else{let ", plan.local, "=", accessor,
+					";if(", plan.local, "!==undefined){", fullStopCode(plan.childCode).Node, "}", result, ".push(", plan.local, ")}")
 			}
 			if !tuple.Fixed {
 				body.text("}")
@@ -391,7 +391,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		}
 		// Leave short inputs short so validation sees the wrong length.
 		if !reshaped {
-			body.add("if (", v, ".length > ", plan.pos, ") {")
+			body.add("if(", v, ".length>", plan.pos, "){")
 		}
 		if !plan.restores {
 			body.add(result, ".push(", accessor, ");")
@@ -408,7 +408,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		index := ctx.counterFrom("i", len(tuple.Slots))
 		body.code(countLoop(index, lengthOf(v), statements(result, ".push(", v.Index(index), ");")))
 	}
-	body.add(v, " = ", result, ";")
+	body.add(v, "=", result, ";")
 	return underGuard(tupleDecodable(ctx, tuple, v), body.done(CodeS))
 }
 
@@ -434,11 +434,11 @@ func declaredNameSkipCode(names []string, key *codenode.Accessor) *codenode.Node
 	if len(names) == 0 {
 		return nil
 	}
-	checks := codenode.List{Separator: " || "}
+	checks := codenode.List{Separator: "||"}
 	for _, name := range names {
-		checks.Item("", key.Node(), " === "+quoteJS(name))
+		checks.Item("", key.Node(), "==="+quoteJS(name))
 	}
-	return codenode.Wrap("if (", checks.Done(), ") continue;")
+	return codenode.Wrap("if(", checks.Done(), ")continue;")
 }
 
 // emitIndexSigRebuildLoop copies unmatched keys untouched (validation refuses them); first matching arm wins.
@@ -446,7 +446,7 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 	accessor, target := v.Index(key), result.Index(key)
 	var body codeBuilder
 	// The decoder rule: a prototype-named wire key is refused, never skipped the way an encoder skips it (unsafe_keys.go).
-	body.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key), skip)
+	body.add("for(const ", key, " in ", v, "){", unsafeKeyThrow(key), skip)
 	catchAll := false
 	for _, signature := range signatures {
 		keyGuard := indexSignatureKeyGuard(signature, ctx, key)
@@ -456,16 +456,16 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 		}
 		if keyGuard == nil {
 			// A catch-all string signature admits every key, so nothing after its arm can run.
-			body.writeRead(read, codenode.Code(target, " = "), nil, ";", ctx)
+			body.writeRead(read, codenode.Code(target, "="), nil, ";", ctx)
 			catchAll = true
 			break
 		}
 		body.ifNode(keyGuard)
 		body.text("{")
-		body.writeRead(read, codenode.Code(target, " = "), nil, "; continue;}", ctx)
+		body.writeRead(read, codenode.Code(target, "="), nil, ";continue}", ctx)
 	}
 	if !catchAll {
-		body.add(target, " = ", accessor, ";")
+		body.add(target, "=", accessor, ";")
 	}
 	body.text("}")
 	return body.done(CodeS), true
@@ -501,13 +501,13 @@ func emitMergedPropsRebuild(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		for _, member := range layout.ObjectMembers {
 			declared = append(declared, collectSiblingNamedKeys(member.Resolved, ctx)...)
 		}
-		restore.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key),
-			declaredNameSkipCode(dedupSortStrings(declared), key), result.Index(key), " = ", v.Index(key), ";}")
+		restore.add("for(const ", key, " in ", v, "){", unsafeKeyThrow(key),
+			declaredNameSkipCode(dedupSortStrings(declared), key), result.Index(key), "=", v.Index(key), "}")
 	}
 	if !writeMergedPropsRestoreInto(&restore, ctx, v, result, layout) {
 		return RTCode{}, false
 	}
-	restore.add(v, " = ", result, ";")
+	restore.add(v, "=", result, ";")
 	return restore.done(CodeS), true
 }
 
@@ -526,17 +526,17 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 		}
 		target := result.Member(mp.Name, mp.IsSafeName)
 		if !mp.Required {
-			restore.add("if (", present, ") {")
+			restore.add("if(", present, "){")
 		}
 		if propCode.IsEmpty() {
-			restore.add(target, " = ", wireValue.Ungrouped(), ";")
+			restore.add(target, "=", wireValue.Ungrouped(), ";")
 		} else {
-			restore.add("let ", tmp, " = ", wireValue.Ungrouped(), ";", fullStopCode(propCode).Node, target, " = ", tmp, ";")
+			restore.add("let ", tmp, "=", wireValue.Ungrouped(), ";", fullStopCode(propCode).Node, target, "=", tmp, ";")
 		}
 		if !mp.Required {
 			restore.text("}")
 			if guard, writes := layout.droppedKeyGuard(mp, v, ctx); writes {
-				restore.add(" else if (", guard.Ungrouped(), ") ", target, " = undefined;")
+				restore.add("else if(", guard.Ungrouped(), ")", target, "=undefined;")
 			}
 		}
 	}

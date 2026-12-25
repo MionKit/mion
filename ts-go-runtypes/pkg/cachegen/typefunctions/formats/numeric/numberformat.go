@@ -38,7 +38,7 @@ func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 		return nil
 	}
 	params := annotation.Params
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	if value, ok := formats.ReadBoolParam(params, "integer"); ok && value {
 		checks.Add(codenode.Atom("Number.isInteger(", v, ")"))
 	}
@@ -69,16 +69,16 @@ func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	}
 	statements := codenode.Statements{}
 	if value, ok := formats.ReadBoolParam(params, "integer"); ok && value {
-		statements.Add("if (!Number.isInteger(", v, ")) ", errCall("integer", "true"))
+		statements.Add("if(!Number.isInteger(", v, "))", errCall("integer", "true"))
 	}
 	for _, bound := range numericBounds {
 		if value, ok := formats.ReadNumberParam(params, bound.key); ok {
 			literal := formats.FormatNumber(value)
-			statements.Add("if (", v, bound.fails+literal+") ", errCall(bound.key, literal))
+			statements.Add("if(", v, bound.fails+literal+")", errCall(bound.key, literal))
 		}
 	}
 	if value, ok := formats.ReadNumberParam(params, "multipleOf"); ok {
-		statements.Add("if (", codenode.Not(multipleOfCondition(v, value, multipleOfTolerance(params))), ") ", errCall("multipleOf", formats.FormatNumber(value)))
+		statements.Add("if(", codenode.Not(multipleOfCondition(v, value, multipleOfTolerance(params))), ")", errCall("multipleOf", formats.FormatNumber(value)))
 	}
 	return statements.Done()
 }
@@ -157,10 +157,10 @@ func multipleOfTolerance(params map[string]any) float64 {
 func multipleOfCondition(v *codenode.Accessor, step, tolerance float64) *codenode.Node {
 	literal := formats.FormatNumber(step)
 	if isWholeNumber(step) {
-		return codenode.Group(v, " % "+literal+" === 0")
+		return codenode.Group(v, "%"+literal+"===0")
 	}
-	over := " / " + literal
-	return codenode.Group("Math.abs(", v, over+" - Math.round(", v, over+")) <= Math.abs(", v, over+") * "+formats.FormatNumber(tolerance))
+	over := "/" + literal
+	return codenode.Group("Math.abs(", v, over+"-Math.round(", v, over+"))<=Math.abs(", v, over+")*"+formats.FormatNumber(tolerance))
 }
 
 func isWholeNumber(value float64) bool {

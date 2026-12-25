@@ -26,11 +26,11 @@ func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeE
 	indexVar := ctx.NextLocalVar("iu")
 	limit := strconv.Itoa(ctx.MaxUnknownKeys())
 	var reportBuilder codenode.Builder
-	reportBuilder.Text("const ", unknownVar, " = ")
+	reportBuilder.Text("const ", unknownVar, "=")
 	reportBuilder.Node(unknownValue)
-	reportBuilder.Text(";for (let ", indexVar, " = 0; ", indexVar, " < ", unknownVar, ".length && ", indexVar, " < ", limit, "; ", indexVar, "++) {")
+	reportBuilder.Text(";for(let ", indexVar, "=0;", indexVar, "<", unknownVar, ".length&&", indexVar, "<", limit, ";", indexVar, "++){")
 	reportBuilder.Node(callRTErr(ctx, "never", textNode(unknownVar+"["+indexVar+"]")))
-	reportBuilder.Text("}if (", unknownVar, ".length > ", limit, ") ")
+	reportBuilder.Text("}if(", unknownVar, ".length>", limit, ")")
 	reportBuilder.Node(callRTErr(ctx, "tooManyUnknownKeys", nil))
 	report := reportBuilder.Done()
 	keyCount, ok := countFastPathN(rt, ctx)
@@ -39,10 +39,10 @@ func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeE
 	}
 	errArg := ctx.ArgName("εrr")
 	startVar := ctx.NextLocalVar("ne")
-	prologue = "const " + startVar + " = " + errArg + ".length"
-	clean := errArg + ".length === " + startVar
+	prologue = "const " + startVar + "=" + errArg + ".length"
+	clean := errArg + ".length===" + startVar
 	var check codenode.Builder
-	check.Add("if (!("+clean+") || ", codenode.Not(emitCountKeys(ctx, ctx.Accessor(), keyCount)), ") {", report, ";if ("+clean+" && ", emitPlainObject(ctx.Accessor()), ") ")
+	check.Add("if(!("+clean+")||", codenode.Not(emitCountKeys(ctx, ctx.Accessor(), keyCount)), "){", report, ";if("+clean+"&&", emitPlainObject(ctx.Accessor()), ")")
 	check.Node(callRTErr(ctx, shapeExpected, nil))
 	check.Text("}")
 	return prologue, check.Done()

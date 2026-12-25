@@ -130,7 +130,7 @@ func (accessor *Accessor) FromEnd(back int) *Accessor {
 }
 
 func fromEnd(base string, back int) string {
-	return base + ".length - " + strconv.Itoa(back)
+	return base + ".length-" + strconv.Itoa(back)
 }
 
 // Unwrapped is the accessor after the code replaced it in place by its item 1.
@@ -225,7 +225,7 @@ func (out *printer) stepVisitor(at *Accessor) {
 		return
 	case StepNonNull:
 		out.stepVisitor(at.base)
-		out.tsText("!")
+		out.nonNull()
 		return
 	case StepCast:
 		out.nodeVisitor(at.cast)

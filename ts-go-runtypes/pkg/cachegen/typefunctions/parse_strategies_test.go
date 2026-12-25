@@ -37,17 +37,17 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 		}
 		code := compileParseStrategy(t, obj, nil, ParseEmitter{strategy: parseStrategyMutate}, "prm_")
 		for _, want := range []string{
-			"typeof v === 'object'",
-			"if (typeof el0 !== 'string') throw utl.invalid('string',",
-			"if (typeof el1 !== 'string') throw utl.invalid('string',",
-			"v['at'] = el1;",
-			"if (v['opt'] !== undefined)",
+			"typeof v==='object'",
+			"if(typeof el0!=='string')throw utl.invalid('string',",
+			"if(typeof el1!=='string')throw utl.invalid('string',",
+			"v['at']=el1;",
+			"if(v['opt']!==undefined)",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want parseMutate object to contain %q, got:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "= {};") {
+		if strings.Contains(code, "={};") {
 			t.Errorf("parseMutate object must not allocate a clone object, got:\n%s", code)
 		}
 	})
@@ -64,7 +64,7 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 		if !strings.Contains(code, "throw utl.invalid('never',") {
 			t.Errorf("want parseMutateStrict to reject unknown keys, got:\n%s", code)
 		}
-		if strings.Contains(code, "= {};") {
+		if strings.Contains(code, "={};") {
 			t.Errorf("parseMutateStrict must not allocate a clone object, got:\n%s", code)
 		}
 	})
@@ -73,8 +73,8 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 		arr := &reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: dateRT}
 		code := compileParseStrategy(t, arr, nil, ParseEmitter{strategy: parseStrategyMutate}, "prm_")
 		for _, want := range []string{
-			"if (!Array.isArray(v)) throw utl.invalid('array',",
-			"v[i0] = el0;",
+			"if(!Array.isArray(v))throw utl.invalid('array',",
+			"v[i0]=el0",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want parseMutate array to contain %q, got:\n%s", want, code)
@@ -97,8 +97,8 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 		}
 		code := compileParseStrategy(t, tup, nil, ParseEmitter{strategy: parseStrategyMutate}, "prm_")
 		for _, want := range []string{
-			"if (!Array.isArray(v)) throw utl.invalid('array',",
-			"v[1] = el1;",
+			"if(!Array.isArray(v))throw utl.invalid('array',",
+			"v[1]=el1;",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want parseMutate tuple to contain %q, got:\n%s", want, code)
@@ -169,7 +169,7 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 		probeIdx := strings.Index(code, "_armSub?.fn(")
 		// The merged object is written bare, so the key check reports at the union's own path.
 		keyCheckIdx := strings.Index(code, "throw utl.invalid('union','$',")
-		mutateIdx := strings.Index(code, "['at'] = ")
+		mutateIdx := strings.Index(code, "['at']=")
 		if probeIdx < 0 || keyCheckIdx < 0 || mutateIdx < 0 {
 			t.Fatalf("expected probe, member-key check, and in-place mutation in:\n%s", code)
 		}
@@ -219,14 +219,14 @@ func TestParseCompact_PositionalShapes(t *testing.T) {
 		}
 		code := compileParseStrategy(t, obj, nil, ParseEmitter{strategy: parseStrategyCompact}, "prc_")
 		for _, want := range []string{
-			"if (!Array.isArray(v) || v.length !== 3) throw utl.invalid('object',",
+			"if(!Array.isArray(v)||v.length!==3)throw utl.invalid('object',",
 			"v[0]",
 			"v[1]",
-			"const r0 = {'name':el0,'at':el1};",
+			"const r0={'name':el0,'at':el1};",
 			"v[2]",
-			"el2 !== 0 && el2 !== undefined",
-			"r0['note'] = el2;",
-			"v = r0;",
+			"el2!==0&&el2!==undefined",
+			"r0['note']=el2",
+			"v=r0;",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want parseCompact object to contain %q, got:\n%s", want, code)
@@ -262,8 +262,8 @@ func TestParseCompact_PositionalShapes(t *testing.T) {
 
 		plainCode := compileParseStrategy(t, unionRT, refTable, ParseEmitter{strategy: parseStrategyCompact}, "prc_")
 		for _, want := range []string{
-			"if (!Array.isArray(v) || v.length !== 3) throw utl.invalid('union',",
-			"switch (",
+			"if(!Array.isArray(v)||v.length!==3)throw utl.invalid('union',",
+			"switch(",
 			"case 'a':",
 			"case 'b':",
 		} {

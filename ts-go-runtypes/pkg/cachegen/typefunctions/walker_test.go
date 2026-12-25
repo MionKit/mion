@@ -125,7 +125,7 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
-	want := "const ctxFn0 = function(v){return doThing(v)}"
+	want := "const ctxFn0=function(v){return doThing(v)}"
 	if got := declaredLines(w); !strings.Contains(got.js, want) {
 		t.Fatalf("hoisted line mismatch:\n got: %q\nwant substring: %q", got, want)
 	}
@@ -133,12 +133,12 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 
 func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 	w := newTestWalker()
-	body := "if (x) return 1; return 2;"
+	body := "if (x) return 1; return 2"
 	call := w.createFnInContext("", textBlock(body), paramList("v"), argumentList("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
-	want := "const ctxFn0 = function(v){" + body + "}"
+	want := "const ctxFn0=function(v){" + body + "}"
 	got := declaredLines(w)
 	if !strings.Contains(got.js, want) {
 		t.Fatalf("CodeRB body must move verbatim (no return prefix):\n got: %q\nwant substring: %q", got, want)
@@ -156,8 +156,8 @@ func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first.Src(), second.Src())
 	}
 	lines := declaredLines(w)
-	inner := strings.Index(lines.js, "const ctxFn0 = ")
-	outer := strings.Index(lines.js, "const ctxFn1 = ")
+	inner := strings.Index(lines.js, "const ctxFn0=")
+	outer := strings.Index(lines.js, "const ctxFn1=")
 	if inner < 0 || outer < 0 || inner > outer {
 		t.Fatalf("nested ctxFns must declare in allocation order (inner first):\n%s", lines)
 	}
@@ -189,33 +189,33 @@ func TestWrapAsCtxFn_TakesWhatItsBodyReads(t *testing.T) {
 	}{
 		{"the input and a counter", "validate", itemMember, func(walker *Walker) *codenode.Node {
 			return codenode.Code("return !!", walker.accessor, ";")
-		}, "ctxFn0(v,i0)", "function(v,i0){return !!v[i0].name;}"},
-		{"nothing", "validate", itemMember, func(*Walker) *codenode.Node { return textNode("return true;") }, "ctxFn0()", "function(){return true;}"},
+		}, "ctxFn0(v,i0)", "function(v,i0){return !!v[i0].name}"},
+		{"nothing", "validate", itemMember, func(*Walker) *codenode.Node { return textNode("return true") }, "ctxFn0()", "function(){return true}"},
 		{"a member that has a counter's name", "validate", func(walker *Walker) *codenode.Accessor {
 			walker.nextLocalVar("i")
 			return walker.argument(0).Member("i0", true)
-		}, func(walker *Walker) *codenode.Node { return codenode.Code("return !!", walker.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v.i0;}"},
+		}, func(walker *Walker) *codenode.Node { return codenode.Code("return !!", walker.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v.i0}"},
 		{"a quoted key that ends in a counter's name", "validate", func(walker *Walker) *codenode.Accessor {
 			walker.nextLocalVar("i")
 			return walker.argument(0).Member("q-i0", false)
-		}, func(walker *Walker) *codenode.Node { return codenode.Code("return !!", walker.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v['q-i0'];}"},
+		}, func(walker *Walker) *codenode.Node { return codenode.Code("return !!", walker.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v['q-i0']}"},
 		{"a counter of its own", "validate", itemMember, func(walker *Walker) *codenode.Node {
 			own := codenode.Counter(walker.nextLocalVar("i"), 0)
-			return codenode.Code("for (let ", own, " = 0;;) f(", walker.accessor.Index(own), ");")
-		}, "ctxFn0(v,i0)", "function(v,i0){for (let i1 = 0;;) f(v[i0].name[i1]);}"},
+			return codenode.Code("for(let ", own, "=0;;)f(", walker.accessor.Index(own), ");")
+		}, "ctxFn0(v,i0)", "function(v,i0){for(let i1=0;;)f(v[i0].name[i1])}"},
 		{"an item, and its index for the error path alone", "restoreFromJsonClone", namedItem, func(walker *Walker) *codenode.Node {
 			return codenode.Code("throw bad(", codenode.Path(walker.accessor), ",", walker.accessor, ");")
-		}, "ctxFn0(el0,i0)", "function(el0,i0){throw bad('$['+i0+']',el0);}"},
+		}, "ctxFn0(el0,i0)", "function(el0,i0){throw bad('$['+i0+']',el0)}"},
 		{"an index one of its own calls passes on", "restoreFromJsonClone", namedItem, func(walker *Walker) *codenode.Node {
 			inner := walker.wrapAsCtxFn(RTCode{Node: codenode.Code("throw bad(", codenode.Path(walker.accessor), ");"), Type: CodeRB})
 			return codenode.Code("return ", inner.Node, ";")
-		}, "ctxFn1(i0)", "function(i0){return ctxFn0(i0);}"},
+		}, "ctxFn1(i0)", "function(i0){return ctxFn0(i0)}"},
 		{"an error path family's path and list, always", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
-			return textNode("er.push(pth);")
-		}, "ctxFn0(pth,er)", "function(pth,er){er.push(pth);}"},
+			return textNode("er.push(pth)")
+		}, "ctxFn0(pth,er)", "function(pth,er){er.push(pth)}"},
 		{"a value, then the path and list, then a counter", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
-			return codenode.Code("if (", walker.accessor, ") er.push(pth);")
-		}, "ctxFn0(v,pth,er,i0)", "function(v,pth,er,i0){if (v[i0].name) er.push(pth);}"},
+			return codenode.Code("if(", walker.accessor, ")er.push(pth)")
+		}, "ctxFn0(v,pth,er,i0)", "function(v,pth,er,i0){if(v[i0].name)er.push(pth)}"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			spec := FamilyByKey(row.familyKey)

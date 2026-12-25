@@ -46,9 +46,9 @@ func objectGuard(value *codenode.Accessor, inner *codenode.Node) *codenode.Node 
 
 // objectGuardOf is objectGuard with its own `typeof` operand.
 func objectGuardOf(typeofValue, value *codenode.Accessor, inner *codenode.Node) *codenode.Node {
-	notNull := " !== null"
+	notNull := "!==null"
 	if inner != nil {
-		notNull = " !== null && "
+		notNull = "!==null&&"
 	}
-	return codenode.Group("typeof ", typeofValue, " === 'object' && ", value, notNull, inner)
+	return codenode.Group("typeof ", typeofValue, "==='object'&&", value, notNull, inner)
 }

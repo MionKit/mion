@@ -58,7 +58,7 @@ func emailRfcCall(ctx formats.EmitContext, params map[string]any, v *codenode.Ac
 }
 
 func emailRfcCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
-	conditions := codenode.List{Separator: " && "}
+	conditions := codenode.List{Separator: "&&"}
 	addLengthConditions(&conditions, params, v, ctx)
 	conditions.Item("", emailRfcCall(ctx, params, v), "===''")
 	return conditions.Done()
@@ -71,7 +71,7 @@ func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, v *code
 	init := modeWithinLength(ctx, params, v, emailRfcCall(ctx, params, v))
 	errCall := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "email", "emailRfc",
 		strconv.Quote(params["emailRfc"].(string)), formats.FormatErrorTypeProp(mode))
-	return codenode.Code("{const "+mode+"=", init, ";if ("+mode+"!=='') ", errCall, ";}")
+	return codenode.Code("{const "+mode+"=", init, ";if("+mode+"!=='')", errCall, "}")
 }
 
 func (emailEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
@@ -107,16 +107,16 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 
 		var body codenode.Builder
 		if rootConds != nil {
-			body.Add("if (", codenode.Not(rootConds), ") return false;")
+			body.Add("if(", codenode.Not(rootConds), ")return false;")
 		}
 		body.Node(emailAtPos(whole))
-		body.Text("if (atPos === -1) return false;")
+		body.Text("if(atPos===-1)return false;")
 		body.Node(emailHalves(whole, localPart, domain))
 		if localPartConds != nil {
-			body.Add("if (", codenode.Not(localPartConds), ") return false;")
+			body.Add("if(", codenode.Not(localPartConds), ")return false;")
 		}
 		if domainConds != nil {
-			body.Add("if (", codenode.Not(domainConds), ") return false;")
+			body.Add("if(", codenode.Not(domainConds), ")return false;")
 		}
 		body.Text("return true")
 		return body.Done()
@@ -124,12 +124,12 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 }
 
 func emailAtPos(whole *codenode.Accessor) *codenode.Node {
-	return codenode.Code("const atPos = ", whole, ".lastIndexOf('@');")
+	return codenode.Code("const atPos=", whole, ".lastIndexOf('@');")
 }
 
 // emailHalves declares the locals of emailParts.
 func emailHalves(whole, localPart, domain *codenode.Accessor) *codenode.Node {
-	return codenode.Code("const ", localPart, " = ", whole, ".substring(0, atPos);const ", domain, " = ", whole, ".substring(atPos + 1);")
+	return codenode.Code("const ", localPart, "=", whole, ".substring(0,atPos);const ", domain, "=", whole, ".substring(atPos+1);")
 }
 
 // emailParts is the locals the checks and the transform split whole into.
@@ -150,12 +150,12 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 	domainErrs := domainSubErrorsStmts(ctx, domainParams, domain, path, errorsArr, "")
 
 	var body codenode.Builder
-	body.Add("{const ", whole, " = ", v, ";")
+	body.Add("{const ", whole, "=", v, ";")
 	body.Node(rootErrs.FullStop())
 	body.Node(emailAtPos(whole))
-	body.Add("if (atPos === -1) ",
+	body.Add("if(atPos===-1)",
 		formatErrWithType(ctx, path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
-	body.Text("else {")
+	body.Text("else{")
 	body.Node(emailHalves(whole, localPart, domain))
 	body.Node(localPartErrs.FullStop())
 	body.Node(domainErrs.FullStop())
@@ -196,7 +196,7 @@ func emailPartsTransform(ctx formats.EmitContext, params map[string]any, transfo
 		param.Type = codenode.WordType("string")
 	}
 	return formats.HoistCall(ctx, "toEmail", formats.ParamsKey(params), param, transformed, func() *codenode.Node {
-		return codenode.Code(emailAtPos(whole), "if (atPos === -1) return ", whole, ";", emailHalves(whole, localPart, domain), "return ", newLocalPart, " + '@' + ", newDomain)
+		return codenode.Code(emailAtPos(whole), "if(atPos===-1)return ", whole, ";", emailHalves(whole, localPart, domain), "return ", newLocalPart, "+'@'+", newDomain)
 	})
 }
 

@@ -37,19 +37,19 @@ const (
 	// TSSuffix is `T[2]`, `T[number]` or `T[]`.
 	TSSuffix
 	TSUnion
-	// TSTuple is `[A, B?, ...C[]]`.
+	// TSTuple is `[A,B?,...C[]]`.
 	TSTuple
 	// TSParens is `(T)`: the printer adds no parenthesis of its own.
 	TSParens
-	// TSFunction is `(v: A, w?: B, ...rest: C[]) => R`.
+	// TSFunction is `(v:A,w?:B,...rest:C[])=>R`.
 	TSFunction
-	// TSConstructor is `new (…) => T` or `abstract new (…) => T`.
+	// TSConstructor is `new(…)=>T` or `abstract new(…)=>T`.
 	TSConstructor
 	// TSPredicate is `v is T`.
 	TSPredicate
-	// TSGeneric is `Name<A, B>`.
+	// TSGeneric is `Name<A,B>`.
 	TSGeneric
-	// TSObject is `{a?: A; b: B}`; an index signature is a member named `[k: string]`.
+	// TSObject is `{a?:A;b:B}`; an index signature is a member named `[k:string]`.
 	TSObject
 	tsKindCount
 )
@@ -110,12 +110,12 @@ func FunctionType(result *TSType, params ...TSItem) *TSType {
 }
 
 func ConstructorType(instance *TSType, params ...TSItem) *TSType {
-	return composedAround(TSConstructor, "new ", params, instance)
+	return composedAround(TSConstructor, "new", params, instance)
 }
 
 // AbstractConstructorType also takes a class that cannot be constructed itself.
 func AbstractConstructorType(instance *TSType, params ...TSItem) *TSType {
-	return composedAround(TSConstructor, "abstract new ", params, instance)
+	return composedAround(TSConstructor, "abstract new", params, instance)
 }
 
 func GenericType(name string, arguments ...*TSType) *TSType {
@@ -149,11 +149,11 @@ func (out *printer) typeVisitor(of *TSType) {
 		out.write(of.text)
 		return
 	case TSUnion:
-		out.typeItems(of.items, " | ")
+		out.typeItems(of.items, "|")
 		return
 	case TSTuple:
 		out.write("[")
-		out.typeItems(of.items, ", ")
+		out.typeItems(of.items, ",")
 		out.write("]")
 		return
 	case TSParens:
@@ -164,8 +164,8 @@ func (out *printer) typeVisitor(of *TSType) {
 	case TSFunction, TSConstructor:
 		out.write(of.text)
 		out.write("(")
-		out.typeItems(of.items, ", ")
-		out.write(") => ")
+		out.typeItems(of.items, ",")
+		out.write(")=>")
 		out.typeVisitor(of.inner)
 		return
 	case TSPredicate:
@@ -176,12 +176,12 @@ func (out *printer) typeVisitor(of *TSType) {
 	case TSGeneric:
 		out.write(of.text)
 		out.write("<")
-		out.typeItems(of.items, ", ")
+		out.typeItems(of.items, ",")
 		out.write(">")
 		return
 	case TSObject:
 		out.write("{")
-		out.typeItems(of.items, "; ")
+		out.typeItems(of.items, ";")
 		out.write("}")
 		return
 	}
@@ -201,7 +201,7 @@ func (out *printer) typeItems(items []TSItem, separator string) {
 			if item.Optional {
 				out.write("?")
 			}
-			out.write(": ")
+			out.write(":")
 		}
 		out.typeVisitor(item.Type)
 		if item.Name == "" && item.Optional {

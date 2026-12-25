@@ -8,18 +8,18 @@ func TestDomainPattern_AllowedValuesOnBothLanes(t *testing.T) {
 		"allowedValues": map[string]any{"val": []any{"example.com"}},
 	}
 	validate := domainEmitter{}.EmitValidateCheck(annotationOf("domain", params), checkedValue, newCardStubCtx()).Src()
-	mustContain(t, "validate", validate, "re0.test(v) && re1.test(v)")
+	mustContain(t, "validate", validate, "re0.test(v)&&re1.test(v)")
 	errors := domainEmitter{}.EmitValidationErrorsCheck(annotationOf("domain", params), checkedValue, errorPath, "er", newCardStubCtx()).Src()
-	mustContain(t, "errors", errors, "if (!re1.test(v)) ", "formatPath:['allowedValues']")
+	mustContain(t, "errors", errors, "if(!re1.test(v))", "formatPath:['allowedValues']")
 	mustNotContain(t, "errors", errors, "errorType")
 }
 
 func TestDomainIdna_AllowedValuesOnBothLanes(t *testing.T) {
 	params := map[string]any{"idna": "unicode", "allowedValues": map[string]any{"val": []any{"example.com"}}}
 	validate := domainEmitter{}.EmitValidateCheck(annotationOf("domain", params), checkedValue, newCardStubCtx()).Src()
-	mustContain(t, "validate", validate, "isIdnHostname(v,{idn:true})==='' && re0.test(v)")
+	mustContain(t, "validate", validate, "isIdnHostname(v,{idn:true})===''&&re0.test(v)")
 	errors := domainEmitter{}.EmitValidationErrorsCheck(annotationOf("domain", params), checkedValue, errorPath, "er", newCardStubCtx()).Src()
-	mustContain(t, "errors", errors, "if (!re0.test(v)) ", "formatPath:['allowedValues']")
+	mustContain(t, "errors", errors, "if(!re0.test(v))", "formatPath:['allowedValues']")
 }
 
 func TestDomainPattern_NoAllowedValuesEmitsNothingExtra(t *testing.T) {
