@@ -156,8 +156,8 @@ None, because no public option or message changes.
 
 - [x] The repro with 10 models builds, and its cost is held by step count tests.
 - [x] The layout does not depend on the order of the questions.
-- [ ] behaviour-compare reports SAME, and every output-compare difference is explained in the PR.
+- [x] behaviour-compare reports SAME, and every output-compare difference is explained in the PR.
 - [x] Every other walk that follows paths was looked at and fixed.
-- [ ] Every Go and JS suite passes, lint and format clean.
-- [ ] The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+- [x] Every Go and JS suite passes, lint and format clean.
+- [x] The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
       committed on its own.
