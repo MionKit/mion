@@ -238,7 +238,7 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 }
 
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
-// It runs structural first, the decode of the members; empty when the handler owns the wire.
+// structural decodes the members first; it is empty when the handler owns the wire.
 func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	rebuild := statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node)
 	if ctx.walker != nil && len(ctx.walker.Stack) == 1 && ctx.walker.returnsRegisteredClass() {

@@ -895,7 +895,7 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		return emitTypedWireMapParse(rt, ctx, v)
 	case reflection.SubKindNone:
 		if handlerOwnsWire(rt, ctx) {
-			// The handler builds the instance from its own wire form; the validator then checks it, as off-typed.
+			// As without typed input: the handler builds the instance, then the class's own validator checks it.
 			instance := ctx.element("c", v)
 			return checkedRead(codenode.Code("const ", instance, " = ", classDeserializeExpr(rt, expr(v)).Node, ";if (", failsClassValidator(rt, ctx, instance), ") ", throwInvalidAt(ctx, "object", v)),
 				identityExpr(instance))

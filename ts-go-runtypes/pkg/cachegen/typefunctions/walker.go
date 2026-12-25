@@ -459,8 +459,7 @@ func (w *Walker) Compile() compiledFn {
 	return compiledFn{inner: inner, utl: w.utl(), declarations: lines, isNoop: isNoop}
 }
 
-// dropLeftOutDependencies drops each dependency whose hoisted lookup no kept code reads. One with no line stays: a
-// self-call has none.
+// dropLeftOutDependencies keeps a dependency with no hoisted line: a self-call has none.
 func (w *Walker) dropLeftOutDependencies(reached []*codenode.Declaration) {
 	if len(reached) == len(w.declarations.ordered) {
 		return

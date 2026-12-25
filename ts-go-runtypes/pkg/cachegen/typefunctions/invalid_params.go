@@ -39,7 +39,6 @@ func reportInvalidParams(rt *reflection.RunType, ctx *EmitContext) {
 	}
 }
 
-// reportWithin reports every type rt reaches.
 func reportWithin(rt *reflection.RunType, ctx *EmitContext, report func(node *reflection.RunType, ctx *EmitContext)) {
 	reflection.WalkGraphResolved(rt, ctx.ResolveRef, func(node *reflection.RunType) reflection.WalkAction {
 		report(node, ctx)
@@ -102,8 +101,7 @@ func reportUnreachableMinimum(rt *reflection.RunType, ctx *EmitContext) {
 	}
 }
 
-// nonDataRules: a child that is not data matches nothing, so the rule refuses every value or never applies.
-// Not `never`, the deliberate way to write that.
+// nonDataRules: nothing matches a non-data child, so the rule refuses all or never applies; `never` says so on purpose.
 func nonDataRules(rt *reflection.RunType, resolve RefResolver) []string {
 	var messages []string
 	refuse := func(rule string, child *reflection.RunType) {

@@ -659,7 +659,6 @@ func TestTypedWire_UserClassStaysTyped(t *testing.T) {
 }
 
 // A plain parse or restore root of a registered scriptc class returns the handler's instance, not v.
-// The lost-frame check keeps the structural decode a listed child; a class with its own serialize drops it: no check.
 func TestTypedWire_ScriptcRegisteredClassRootReturnsTheInstance(t *testing.T) {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}

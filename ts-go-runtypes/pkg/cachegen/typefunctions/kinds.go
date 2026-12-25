@@ -169,8 +169,8 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *coden
 	return nil
 }
 
-// orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat,
-// and every catch-all after the first, which no key reaches.
+// orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.
+// No key reaches a catch-all after the first.
 func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if len(sigs) <= 1 {
 		return sigs
