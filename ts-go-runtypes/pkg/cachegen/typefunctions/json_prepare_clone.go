@@ -935,9 +935,8 @@ func encodedCode(rt *reflection.RunType, pair RTCode, ctx *EmitContext) RTCode {
 	return asWireCode(rt, pair, ctx)
 }
 
-// mergedObjectPrepareLiteral encodes the merged wire object; arm is the object member a typed arm encodes, -1 for any,
-// and keeps merged order to write the same bytes.
-// enveloped reports that objLit already carries the `[-1, …]` envelope.
+// mergedObjectPrepareLiteral keeps merged order for a single member too, so both forms write the same bytes.
+// arm is a typed arm's object member, -1 for any; enveloped: objLit already carries the `[-1, …]` envelope.
 func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, arm int, union *reflection.RunType, ctx *EmitContext) (objLit RTCode, enveloped, ok bool) {
 	discAccessor := layout.discAccessor(vObj)
 	only := -1
@@ -1119,7 +1118,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v *codenode.Accessor, props []
 }
 
 // emitMergedPropPrepareSafe is emitMergedPropPrepare's clone analog and returns an EXPRESSION.
-// only is the candidate a typed member arm declares, -1 for a value of any member: TS refuses a sibling's fields there.
+// only is the candidate a typed arm declares, -1 for any member: TS refuses a sibling's fields there.
 func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccessor *codenode.Accessor, fits memberTest, ctx *EmitContext) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
 		return safeChildCode(mp.Candidates[0].ChildRef, accessor, ctx)
@@ -1173,7 +1172,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 	return ctx.walker.hoistOver(body, accessor), true
 }
 
-// classCandidateReturn returns a class serializer's value, or throws on its null (nullableClassCandidate).
+// classCandidateReturn throws on a class serializer's null: nullableClassCandidate says why.
 func classCandidateReturn(name string, code RTCode, ctx *EmitContext) RTCode {
 	result := ctx.NextLocalVar("cr")
 	return RTCode{Node: codenode.Code("const "+result+" = ", code.Node, ";", classNullThrow(name, textNode(result)), "return "+result+";"), Type: CodeRB}

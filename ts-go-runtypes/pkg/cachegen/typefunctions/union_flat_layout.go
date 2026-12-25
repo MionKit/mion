@@ -739,7 +739,6 @@ func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) (*codenode.Node, 
 	return terms.Done(), true
 }
 
-// memberRequiresProp reports whether object member rt declares the data property name as required.
 func memberRequiresProp(rt *reflection.RunType, name string, ctx *EmitContext) bool {
 	for _, propRef := range rt.Children {
 		prop := ctx.ResolveRef(propRef)
