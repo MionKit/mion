@@ -260,13 +260,9 @@ func (cache *Cache) projectMergedTuple(picks []typeid.TupleMergePick, node *refl
 		position := i
 		// Optional slots resolve through serializeOptionalChild as in projectTuple: picks carry RAW slot types.
 		var elementChild *reflection.RunType
-		switch {
-		case pick.Fold != nil:
-			// A folded slot is already undefined-stripped, so it skips the optional-child resolution.
-			elementChild = cache.serializeFoldedSlot(pick.Fold)
-		case pick.Optional:
+		if pick.Optional {
 			elementChild = cache.serializeOptionalChild(pick.Type)
-		default:
+		} else {
 			elementChild = cache.Serialize(pick.Type)
 		}
 		member := &reflection.RunType{
@@ -287,36 +283,6 @@ func (cache *Cache) projectMergedTuple(picks []typeid.TupleMergePick, node *refl
 		cache.putNode(memberID, member)
 		node.Children = append(node.Children, reflection.NewRef(memberID))
 	}
-}
-
-// serializeFoldedSlot materializes a tuple slot several tuples constrained differently: a plain type, a
-// primitive base wearing the merged format annotation, or a union of arms that each resolved on their own.
-// The structural key is the id side's twin (SlotFold.Structural), so the node dedups against the equivalent
-// hand-written spelling. Building a FRESH node is the point: Serialize returns an INTERNED node, and attaching
-// the annotation to it would corrupt every other holder of that id.
-func (cache *Cache) serializeFoldedSlot(fold *typeid.SlotFold) *reflection.RunType {
-	if len(fold.Arms) == 0 && fold.Annotation == nil {
-		return cache.Serialize(fold.Base)
-	}
-	structural := fold.Structural(cache.idComputer)
-	if len(fold.Arms) > 0 {
-		return cache.internUnion(structural, func(node *reflection.RunType) {
-			for _, arm := range fold.Arms {
-				node.Children = append(node.Children, cache.serializeFoldedSlot(arm))
-			}
-		})
-	}
-	if id, ok := cache.byStructural[structural]; ok {
-		return reflection.NewRef(id)
-	}
-	id := cache.uniqueDict(structural, cache.opts.hashLength())
-	cache.intern(structural, id)
-	node := &reflection.RunType{ID: id}
-	cache.projectPrimitiveInto(fold.Base, node)
-	node.FormatAnnotation = fold.Annotation
-	reflection.PopulateFamily(node, cache.resolveNode)
-	cache.putNode(id, node)
-	return reflection.NewRef(id)
 }
 
 // projectPrimitiveInto fills `node` with a primitive or literal member's kind + literal, mirroring the matching

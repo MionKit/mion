@@ -259,43 +259,7 @@ func (cache *Cache) Serialize(tsType *checker.Type) *reflection.RunType {
 // serializeOptionalChild projects an optional member's child with the redundant `undefined` stripped.
 // Keep it in lockstep with the id computer's optionalChildID, or structural id and projected node disagree.
 func (cache *Cache) serializeOptionalChild(childType *checker.Type) *reflection.RunType {
-	child := typeid.ResolveOptionalChild(cache.typeChecker, childType)
-	if child.Members == nil {
-		return cache.Serialize(child.Type)
-	}
-	return cache.serializeSyntheticUnion(child.Members)
-}
-
-// serializeSyntheticUnion projects a union from an explicit member list: an optional child keeping `null` after
-// `undefined` is stripped. Its id matches typeid.SyntheticUnionStructural, so it dedups against a real union.
-func (cache *Cache) serializeSyntheticUnion(members []*checker.Type) *reflection.RunType {
-	return cache.internUnion(typeid.SyntheticUnionStructural(cache.idComputer, members), func(node *reflection.RunType) {
-		for _, member := range members {
-			node.Children = append(node.Children, cache.Serialize(member))
-		}
-	})
-}
-
-// internUnion projects a union with no checker type of its own, once per structural id.
-func (cache *Cache) internUnion(structural string, addMembers func(node *reflection.RunType)) *reflection.RunType {
-	if id, ok := cache.byStructural[structural]; ok {
-		cache.flagIfOpen(id)
-		return reflection.NewRef(id)
-	}
-	id := cache.uniqueDict(structural, cache.opts.hashLength())
-	cache.intern(structural, id)
-	node := &reflection.RunType{ID: id, Kind: reflection.KindUnion}
-	// Reserve the slot before projecting members so a member that cycles back sees the id.
-	cache.putNode(id, node)
-	cache.inProgress[id] = true
-	addMembers(node)
-	delete(cache.inProgress, id)
-	node.IsCircular = cache.circularIDs[id]
-	cache.finalizeUnion(node)
-	// Re-stamp Family/NotSupported: the reserve above stamped a childless node.
-	reflection.PopulateFamily(node, cache.resolveNode)
-	cache.nodes[id] = node
-	return reflection.NewRef(id)
+	return cache.Serialize(typeid.OptionalChildType(cache.typeChecker, childType))
 }
 
 // flagIfOpen flags as circular a type met again while still being projected.

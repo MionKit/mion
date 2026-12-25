@@ -423,6 +423,8 @@ It fetches, checks out the target, advances the nested `typescript-go`, re-appli
 
 The one step that can fail is patch re-application: tsgolint's patches live inside its repo and travel with the pinned rev, so they normally match the `typescript-go` they ship with. mion's own patches do not travel with it, so a bump is where one stops applying. Either way the command stops with the `git apply --3way --reject` recovery flow (see [Patching](#patching-tsgolints-typescript-go) below).
 
+A bump can also break the checker methods mion links by name in [checker_shim.go](ts-go-runtypes/pkg/cachegen/runtype/typeid/checker_shim.go): a renamed one fails the build (`relocation target … not defined`), one with a new signature fails `TestCheckerShimMatchesChecker`. Fix that file to match.
+
 Doing it by hand? A bump is `git -C …/tsgolint fetch && git checkout <rev>`, then `git -C …/tsgolint submodule update --init typescript-go`, then (from `…/typescript-go`) `git apply --3way ../patches/*.patch ../../../patches/*.patch`, then update `tsgolint.pin.json`, then `pnpm miondevx core build`, then the two test suites, then commit the moved pointer + pin.
 
 ---

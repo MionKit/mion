@@ -213,6 +213,12 @@ interface S {t: [{m: never}]}
 	{"the same types inside another merge", differing + leastNumber + `interface A {t: [C | Least<3> | E] & [D | Least<5> | F]}
 interface B {t: [C | Least<3> | E] & [C | Least<5> | F]}
 `, "[A] & [B]", "[B]"},
+	{"folded slot that closes a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Least<5>]}\ninterface B {t: [B | Least<5>]}\n", "A", "B"},
+	{"optional slot that closes a cycle", "interface C {t: [unknown?] & (C | null)[]}\ninterface D {t: [(D | null)?]}\n", "C", "D"},
+	{"optional slot reaching a cycle from outside", "interface E {x: E | null}\n", "[unknown?] & (E | null)[]", "[(E | null)?]"},
+	{"merge of two optional slots keeping null", "", "[(string | null)?] & [(string | null)?, ...unknown[]]", "[(string | null)?]"},
+	{"required slot from an optional one keeping null", "", "[(string | null)?] & [unknown]", "[string | null]"},
+	{"folded slot with a whole boolean", leastNumber, "[boolean | Least<3> | null] & [(boolean | Least<5> | null)?]", "[boolean | Least<5> | null]"},
 	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface N {next: L}\ntype M = M[] & {x: string};\n", "L", "M"},
 	{"signature", wideObject("P", 90), "{run(a: P, b: P): P}", "{run: (a: P, b: P) => P}"},
 	{"Map", wideObject("P", 90), "Map<P, P[]>", "Map<P, Array<P>>"},
@@ -258,13 +264,15 @@ func scanNodes(t *testing.T, code string) ([]string, map[string]*reflection.RunT
 	return ids, nodes
 }
 
+// shortestIDLimit is the length of a digest: below it a digest would be digested again.
+const shortestIDLimit = 65
+
 // TestLongID_TwinsAgreeAtEveryLimit moves the limit so each text falls just under, on and just over it.
-// The lowest is the length of a digest: below it a digest would be digested again.
 func TestLongID_TwinsAgreeAtEveryLimit(t *testing.T) {
 	for _, twin := range longTwins {
 		for shape, call := range longIDCallShapes {
 			t.Run(twin.name+" "+shape, func(t *testing.T) {
-				for _, limit := range []int{65, 66, 70, 75, 80, 120, 200, 400, 1000, 4096, 1 << 30} {
+				for _, limit := range []int{shortestIDLimit, 66, 70, 75, 80, 120, 200, 400, 1000, 4096, 1 << 30} {
 					restore := typeid.SetMaxIDLengthForTest(limit)
 					left, alone := scanNodes(t, twin.source+call(twin.left))
 					right, _ := scanNodes(t, twin.source+call(twin.right))
@@ -285,22 +293,30 @@ func TestLongID_TwinsAgreeAtEveryLimit(t *testing.T) {
 	}
 }
 
-// TestLongID_AnOptionalUnionIsTheSameNode: `y` walks the checker's union, `x` one the walk builds after dropping undefined.
+// TestLongID_AnOptionalUnionIsTheSameNode: TypeScript adds `undefined` to the optional spelling, which must not show.
 func TestLongID_AnOptionalUnionIsTheSameNode(t *testing.T) {
-	source := wideObject("P", 90) + wideObject("Q", 90) + "type U = P | Q | null;\n"
-	for shape, call := range longIDCallShapes {
-		t.Run(shape, func(t *testing.T) {
-			_, nodes := scanNodes(t, source+call("{x?: U; y: U}"))
-			unions := 0
-			for _, node := range nodes {
-				if node.Kind == reflection.KindUnion {
-					unions++
+	for _, testCase := range []struct{ name, source, typeName string }{
+		{"past the length limit", wideObject("P", 90) + wideObject("Q", 90) + "type U = P | Q | null;\n", "{x?: U; y: U}"},
+		{"boolean and null", "", "{x?: boolean | null; y: boolean | null}"},
+		{"property of a cycle", "interface N {next?: N | null; other: N | null}\n", "N"},
+		{"slot of a cycle", "interface N {next: [(N | null)?]; other: N | null}\n", "N"},
+		{"parameter of a cycle", "interface N {next(a?: N | null): void; other: N | null}\n", "N"},
+		{"types around a cycle", "interface E {x: E | null}\ninterface T {y?: E | null; z: E | null}\n", "T"},
+	} {
+		for shape, call := range longIDCallShapes {
+			t.Run(testCase.name+" "+shape, func(t *testing.T) {
+				_, nodes := scanNodes(t, testCase.source+call(testCase.typeName))
+				unions := 0
+				for _, node := range nodes {
+					if node.Kind == reflection.KindUnion {
+						unions++
+					}
 				}
-			}
-			if unions != 1 {
-				t.Errorf("one union got %d nodes", unions)
-			}
-		})
+				if unions != 1 {
+					t.Errorf("one union got %d nodes", unions)
+				}
+			})
+		}
 	}
 }
 
@@ -354,7 +370,7 @@ func TestLongID_TheFirstTypeWalkedDoesNotMatter(t *testing.T) {
 	for _, entry := range entryCases {
 		for shape, call := range longIDCallShapes {
 			t.Run(entry.name+" "+shape, func(t *testing.T) {
-				for _, limit := range []int{0, 60, 4096} {
+				for _, limit := range []int{shortestIDLimit, 80, 4096} {
 					restore := typeid.SetMaxIDLengthForTest(limit)
 					alone := make([]string, len(entry.types))
 					for i, name := range entry.types {
@@ -436,7 +452,7 @@ func (cycle *randomCycle) object(fields []string) string {
 
 func (cycle *randomCycle) expression(depth int) string {
 	node, other := cycle.shape.Intn(cycle.size), cycle.shape.Intn(cycle.size)
-	kind := cycle.shape.Intn(9)
+	kind := cycle.shape.Intn(11)
 	if depth == 0 {
 		kind = 0
 	}
@@ -471,6 +487,16 @@ func (cycle *randomCycle) expression(depth int) string {
 		return "([" + cycle.ref(node) + "[], unknown] & [readonly " + cycle.ref(node) + "[], " + cycle.ref(other) + "])"
 	case 7:
 		return "Map<string, " + cycle.expression(depth-1) + ">"
+	case 8:
+		if cycle.written {
+			return "[" + cycle.ref(node) + " | Least<5>]"
+		}
+		return "([" + cycle.ref(node) + " | Least<3>] & [" + cycle.ref(node) + " | Least<5>])"
+	case 9:
+		if cycle.written {
+			return "[(" + cycle.ref(node) + " | null)?]"
+		}
+		return "([(" + cycle.ref(node) + " | null)?] & (" + cycle.ref(node) + " | null)[])"
 	default:
 		return cycle.object([]string{"x: " + cycle.expression(depth-1), "y: " + cycle.expression(depth-1)})
 	}
@@ -481,7 +507,7 @@ func TestLongID_RandomCycles(t *testing.T) {
 	for seed := range int64(randomCycleSeeds) {
 		// One subtest per seed, so its programs are freed before the next.
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
-			for i, limit := range []int{0, 60, 300, 4096} {
+			for i, limit := range []int{shortestIDLimit, 80, 300, 4096} {
 				shape := []string{"static", "reflection"}[(int(seed)+i)%2]
 				checkRandomCycle(t, seed, limit, longIDCallShapes[shape])
 			}
@@ -499,7 +525,7 @@ func checkRandomCycle(t *testing.T, seed int64, limit int, call func(string) str
 		cycle.size = size
 		return cycle.source()
 	}
-	source := spell(randomCycle{name: "A", copies: 1, changed: -1}) +
+	source := leastNumber + spell(randomCycle{name: "A", copies: 1, changed: -1}) +
 		spell(randomCycle{name: "B", copies: 2, changed: -1, shuffled: true, written: true}) +
 		spell(randomCycle{name: "C", copies: 2, changed: -1, shuffled: true}) +
 		spell(randomCycle{name: "D", copies: 1, changed: int(seed) % size})

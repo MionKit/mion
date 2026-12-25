@@ -229,12 +229,6 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				// "?", rest through "..." — so the merged id is byte-equal to the hand-written tuple's.
 				var child string
 				switch {
-				case pick.Fold != nil:
-					// A folded slot is already undefined-stripped, so it needs only the `?` marker.
-					child = pick.Fold.Structural(computer)
-					if pick.Optional {
-						child += "?"
-					}
 				case pick.Optional:
 					child = computer.optionalChildID(pick.Type) + "?"
 				default:
