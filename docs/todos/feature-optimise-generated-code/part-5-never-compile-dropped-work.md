@@ -86,8 +86,8 @@ logs each hoisted line `Compile` leaves out, with the stack that registered it.
 3. **The parse index loop**, plain and typed-wire (the typed one also serves typed encode and restore). Every index
    signature is compiled and its key guard built (hoisting its regex), then the loop writes only: every guarded arm, the
    first catch-all, and the synthetic pattern arms only when there is no signature of the type's own, or the first
-   catch-all needs no work. Guarded signatures with no catch-all write no pattern arm, except in the typed encode and
-   restore loops that copy the raw value.
+   catch-all needs no work. Guarded signatures with no catch-all write no pattern arm, except in the loops that
+   copy the raw value: there a pattern arm counts as one more guarded signature.
    Umbrella 5c1 ("an index arm behind a catch-all").
 4. **A scriptc class with its own serializer** (registered with `serialize` under static class handlers): the class
    arm of prepareForJsonMutate, restoreFromJsonMutate, prepareForJsonClone, restoreFromJsonClone, compactForJson,

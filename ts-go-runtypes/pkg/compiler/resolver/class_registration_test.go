@@ -2,6 +2,7 @@ package resolver_test
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -715,4 +716,55 @@ func TestScriptcClassReg_KeyedOnClass_Static(t *testing.T) {
 
 func TestScriptcClassReg_KeyedOnClass_Reflect(t *testing.T) {
 	assertKeyedOnClass(t, reflectUse("Point"))
+}
+
+// A class with nothing but methods: only the validator needs a member of it.
+const handledMethodsOnly = `export class Money { run() { return 1; } }
+registerClassSerializer<Money, {c: number}>(Money, {serialize: () => ({c: 1}), deserialize: () => new Money()});
+`
+
+const handledWithPromise = `export class Money { cents = 0; later: Promise<string> = Promise.resolve('a'); }
+registerClassSerializer<Money, {c: number}>(Money, {serialize: () => ({c: 1}), deserialize: () => new Money()});
+`
+
+func assertHandledClassRefusals(t *testing.T, use string) {
+	t.Helper()
+	imports := `import {registerClassSerializer} from '@mionjs/run-types/runtime';
+import {createJsonDecoderFn, createJsonEncoderFn, createParseFn, getRunTypeId} from '@mionjs/run-types';
+`
+	jsonRoots := []string{diagnostics.CodePJSAllSkippedRoot, diagnostics.CodeRJAllSkippedRoot}
+	for _, row := range []struct {
+		name, class string
+		target      constants.Target
+		onlyData    bool
+		want        []string
+	}{
+		{"scriptc builds the handler call", handledMethodsOnly, constants.TargetScriptc, false, []string{diagnostics.CodeVLAllSkippedRoot}},
+		{"plain JS needs the members", handledMethodsOnly, constants.TargetJS, false, jsonRoots},
+		{"scriptc, a promise member", handledWithPromise, constants.TargetScriptc, false, nil},
+		{"plain JS, a promise member", handledWithPromise, constants.TargetJS, false, nil},
+		{"scriptc, only data types", handledMethodsOnly, constants.TargetScriptc, true, []string{diagnostics.CodeOnlyDataTypesNonData, diagnostics.CodeVLAllSkippedRoot}},
+		{"plain JS, only data types", handledMethodsOnly, constants.TargetJS, true, append([]string{diagnostics.CodeOnlyDataTypesNonData}, jsonRoots...)},
+	} {
+		resp := scanFilesWith(t, map[string]string{"entry.ts": imports + row.class + use}, row.target, func(opts *resolver.Options) { opts.OnlyDataTypes = row.onlyData })
+		var errors []string
+		for _, diagnostic := range resp.Diagnostics {
+			if diagnostic.Severity == diagnostics.SeverityError && !slices.Contains(errors, diagnostic.Code) {
+				errors = append(errors, diagnostic.Code)
+			}
+		}
+		slices.Sort(errors)
+		slices.Sort(row.want)
+		if !slices.Equal(errors, row.want) {
+			t.Errorf("%s: want the errors %v, got %v", row.name, row.want, errors)
+		}
+	}
+}
+
+func TestHandledClass_RefusedOnlyForTheCodeItShips_Static(t *testing.T) {
+	assertHandledClassRefusals(t, "export const parse = createParseFn<Money>();\nexport const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\n"+staticUse("Money"))
+}
+
+func TestHandledClass_RefusedOnlyForTheCodeItShips_Reflect(t *testing.T) {
+	assertHandledClassRefusals(t, reflectUse("Money")+"export const parse = createParseFn(instance);\nexport const enc = createJsonEncoderFn(instance);\nexport const dec = createJsonDecoderFn(instance);\n")
 }
