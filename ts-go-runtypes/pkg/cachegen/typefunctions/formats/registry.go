@@ -50,7 +50,7 @@ type EmitContext interface {
 	// NextLocalVar returns a fresh, collision-free local identifier.
 	NextLocalVar(prefix string) string
 
-	// EmitsTypes reports typed output, where every parameter and local names its type.
+	// EmitsTypes reports typed output, where every parameter names its type.
 	EmitsTypes() bool
 }
 

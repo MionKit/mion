@@ -155,8 +155,8 @@ func declaredObject(result *codenode.Accessor, literal *codenode.Node, of *coden
 	return codenode.Code("const ", result, codenode.Annotation(of, false), "=", literal, ";")
 }
 
-// readRestored reads the object a typed wire body builds. isDone: no write or key check follows, so the root function
-// returns the literal, its own result type typing it. A hoisted function has no result type to do so.
+// readRestored skips the local when isDone: no write or key check after the literal needs its name.
+// Root function only: its result type types the literal, and a hoisted function has none.
 func readRestored(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, isDone bool) (declared *codenode.Node, value RTCode) {
 	literal, of, isOwnType := restoredLiteral(entries, rt, ctx, true)
 	_, registered := scriptcClassReg(rt, ctx)

@@ -67,7 +67,7 @@ func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 	panic("unreachable")
 }
 
-// isBareCast reports the accessor prints a cast in no parentheses, which a read off it needs.
+// isBareCast reports a cast printed with no parentheses, which a read off it needs.
 func isBareCast(accessor *codenode.Accessor) bool {
 	for accessor.Step() == codenode.StepUnwrap || accessor.Step() == codenode.StepReplaced {
 		accessor = accessor.Base()

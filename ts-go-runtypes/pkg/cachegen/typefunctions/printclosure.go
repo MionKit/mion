@@ -31,7 +31,7 @@ func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inne
 	return factory{key: key, utl: utl, body: body.Done()}
 }
 
-// declaration writes no type: the entry's own type, FnTypeEntry, types utl, and nothing reads the result's.
+// declaration writes no type: the entry's FnTypeEntry types utl, and nothing reads the result's.
 func (fn factory) declaration(typed bool) *codenode.Node {
 	return codenode.Function(codenode.FunctionCode{
 		Name: codenode.FunctionName("g_" + fn.key), Params: []codenode.Param{{Local: fn.utl, TypedByContext: typed}}, Body: fn.body,

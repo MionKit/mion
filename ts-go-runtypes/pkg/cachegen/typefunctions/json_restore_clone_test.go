@@ -149,8 +149,8 @@ func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
 	}
 }
 
-// TestRestoredObject_ReturnedWhereNothingFollows: a root typed wire body returns the object it builds, unless a write,
-// a check, a class handler or a parent's literal still needs it by name. Typed or not, the JS is the same.
+// TestRestoredObject_ReturnedWhereNothingFollows: a write, check, class handler or parent's literal needs the local.
+// Typed or not, the JS is the same.
 func TestRestoredObject_ReturnedWhereNothingFollows(t *testing.T) {
 	str, num := &reflection.RunType{ID: "str", Kind: reflection.KindString}, &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	symbol, none := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}, &reflection.RunType{ID: "none", Kind: reflection.KindUndefined}

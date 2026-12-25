@@ -172,8 +172,7 @@ func TestJsonSchemaDoc_ObjectUnionRendersEachMember(t *testing.T) {
 	}
 }
 
-// TestJsc_TypedFactorySignature: in emitMode ts the schema fn takes no argument and its body returns `any` (scriptc
-// throws building the literal as the recursive JsonSchemaDoc union).
+// TestJsc_TypedFactorySignature: the body returns `any`, as scriptc throws building a recursive JsonSchemaDoc literal.
 func TestJsc_TypedFactorySignature(t *testing.T) {
 	name := jscKey("ord1")
 	got := joinEntries(t, FamilyByKey("jsonSchema").Collect(jsonSchemaDump(), RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, nil))

@@ -267,8 +267,7 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 	}
 }
 
-// TestTypedEmit_FunctionsCarryFamilySignatures: each family's function and lookups state their types over the root's
-// type ref, and its factory none.
+// TestTypedEmit_FunctionsCarryFamilySignatures: each family's function and lookups are typed, its factory is not.
 func TestTypedEmit_FunctionsCarryFamilySignatures(t *testing.T) {
 	typed := typedEmitModules(t, constants.EmitTS)
 	all := strings.Join(sortedModuleBodies(typed), "\n")
@@ -434,8 +433,8 @@ func nonDataEntryModules(t *testing.T, source string) string {
 	return all.String()
 }
 
-// TestTypedEmit_NoDeadBindingsOrLooseCast: found by the typed-emit fuzz lane. A Map check that never reads its key
-// (a `never` key) binds no key local, and a transform family returns its any-typed inner fn with no cast.
+// TestTypedEmit_NoDeadBindingsOrLooseCast: a Map check that never reads its key (a `never` key) binds no key local,
+// and a transform family returns its any-typed inner fn with no cast.
 func TestTypedEmit_NoDeadBindingsOrLooseCast(t *testing.T) {
 	const source = `import {createValidateFn, createGetValidationErrorsFn, createRemoveUnknownKeysFn, createParseFn} from '@mionjs/run-types';
 export const isNeverMap = createValidateFn<Map<never, string>>();
