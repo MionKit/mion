@@ -2,6 +2,7 @@ package schemadoc
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -143,13 +144,13 @@ func TestRender_EnumSpellsItsValueList(t *testing.T) {
 	}
 }
 
-func TestRender_UnknownFormatDegradesWithWarning(t *testing.T) {
+func TestRender_UnknownFormatKeepsItsBaseType(t *testing.T) {
 	node := &reflection.RunType{Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "mysteryFormat"}}
 	doc := renderDoc(node, nil)
-	if doc.Source != "{}" {
-		t.Errorf("expected the honest under-constraint {}, got %s", doc.Source)
+	if doc.Source != "{type: 'string'}" {
+		t.Errorf("expected the base type, got %s", doc.Source)
 	}
-	if len(doc.Warnings) != 1 || !strings.Contains(doc.Warnings[0].Message, "mysteryFormat") {
+	if len(doc.Warnings) != 1 || !strings.Contains(doc.Warnings[0].Rule, "mysteryFormat") {
 		t.Errorf("expected one warning naming the format, got %v", doc.Warnings)
 	}
 }
@@ -256,7 +257,7 @@ func TestRender_FunctionParamsAreATuple(t *testing.T) {
 	if doc.Source != want {
 		t.Errorf("--- got ---\n%s\n--- want ---\n%s", doc.Source, want)
 	}
-	if len(doc.Warnings) != 0 {
+	if len(doc.Warnings) != 1 {
 		t.Errorf("unexpected warnings: %v", doc.Warnings)
 	}
 }
@@ -309,9 +310,9 @@ func TestRender_ObjectAndTupleKeepTheirParams(t *testing.T) {
 		want        string
 		warnings    int
 	}{
-		{"bare object", bareObject, true, "{type: ['object', 'array'], jsType: 'object', minItems: 2, minProperties: 2, propertyNames: {type: 'string'}}", 0},
+		{"bare object", bareObject, true, "{type: ['object', 'array'], jsType: 'object', minItems: 2, minProperties: 2, propertyNames: {type: 'string'}}", 1},
 		{"fixed tuple", pair, true, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
-		{"padded tuple", loose, true, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}", 1},
+		{"padded tuple", loose, true, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}", 2},
 		{"short tuple", loose, false, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
 	} {
 		doc := RenderDocumentWire(tc.node, derefOver(nil), WireHooks{FixedTuples: tc.fixedTuples, AbsentMarker: func(*reflection.RunType) string { return "null" }})
@@ -471,6 +472,11 @@ func TestStandardFormatName_OnlyExactMeanings(t *testing.T) {
 		{"domain", map[string]any{"idna": "unicode"}, "idn-hostname"},
 		{"email", map[string]any{"emailRfc": "ascii"}, "email"},
 		{"email", map[string]any{"emailRfc": "unicode"}, "idn-email"},
+		{"ip", map[string]any{"version": 4.0, "allowLocalHost": false}, "ipv4"},
+		{"ip", map[string]any{"version": 6.0}, "ipv6"},
+		{"ip", map[string]any{"version": "any"}, ""},
+		{"ip", map[string]any{"version": 4.0, "allowPort": true}, ""},
+		{"ip", map[string]any{"version": 4.0, "allowLocalHost": true}, ""},
 		{"stringFormat", map[string]any{"isRegex": true}, "regex"},
 		{"stringFormat", nil, ""},
 	}
@@ -492,5 +498,94 @@ func TestRender_NothingFitsNever(t *testing.T) {
 	}
 	if got := renderDoc(&reflection.RunType{ID: "tuple", Kind: reflection.KindTuple}, nil).Source; got != "{type: 'array', items: false}" {
 		t.Errorf("empty tuple: got %s", got)
+	}
+}
+
+func withParams(node *reflection.RunType, brand string, params map[string]any) *reflection.RunType {
+	node.FormatAnnotation = &reflection.FormatAnnotation{Name: brand, Params: params}
+	return node
+}
+
+func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
+	text := &reflection.RunType{ID: "text", Kind: reflection.KindString}
+	symbol := &reflection.RunType{ID: "symbol", Kind: reflection.KindSymbol}
+	array := func(child *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindArray, Child: child}
+	}
+	member := func(child *reflection.RunType, flags ...string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Child: child, Flags: flags}
+	}
+	namesCheck := []*reflection.RunType{text}
+	closedArray := withParams(array(text), "formattedObject", map[string]any{"closed": []any{"a"}, "closedPatterns": []any{"^x"}})
+	closedArray.PropNames = namesCheck
+	cases := []struct {
+		name     string
+		node     *reflection.RunType
+		source   string
+		warnings []Warning
+	}{
+		{"object rules on an array", closedArray, "{type: 'array', items: {type: 'string'}}",
+			[]Warning{{"the type", "`closed` on an array"}, {"the type", "`propertyNames` on an array"}}},
+		{"collection rules on an array", withParams(array(text), "formattedArray", map[string]any{"minItems": 1.0}), "{type: 'array', items: {type: 'string'}, minItems: 1}", nil},
+		{"a default says nothing", withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 0.0}),
+			"{type: 'string', format: 'date-time', jsType: 'Date'}", nil},
+		{"object rules on a Date", withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 2.0}),
+			"{type: 'string', format: 'date-time', jsType: 'Date'}", []Warning{{"the type", "`minProperties` on a `Date`"}}},
+		{"collection rules on an object", withParams(objectNode(nil, property("a", false, text)), "formattedArray", map[string]any{"maxItems": 2.0}),
+			"{type: 'object', properties: {a: {type: 'string'}}, required: ['a']}", []Warning{{"the type", "`maxItems` on an object"}}},
+		{"key rules on the object keyword", &reflection.RunType{Kind: reflection.KindObject, SchemaChecks: reflection.SchemaChecks{PropNames: namesCheck}},
+			"{type: ['object', 'array'], jsType: 'object', propertyNames: {type: 'string'}}", []Warning{{"the type", "`propertyNames` on an array value"}}},
+		{"the nearest property is named", objectNode(nil, property("list", false, objectNode(nil, property("tags", true, closedArray)))),
+			"{type: 'object', properties: {list: {type: 'object', properties: {tags: {type: 'array', items: {type: 'string'}}}}}, required: ['list']}",
+			[]Warning{{"property `tags`", "`closed` on an array"}, {"property `tags`", "`propertyNames` on an array"}}},
+		{"a symbol in a tuple", &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text), member(symbol)}},
+			"{type: 'array', prefixItems: [{type: 'string'}, {jsType: 'symbol'}], minItems: 2, items: false}", []Warning{{"the type", "a symbol is never valid JSON"}}},
+		{"a symbol property is dropped in silence", objectNode(nil, property("tag", false, symbol)), "{type: 'object', properties: {tag: {jsType: 'symbol'}}}", nil},
+		{"items after a rest item", &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text), member(text, "rest"), member(text)}},
+			"{type: 'array', prefixItems: [{type: 'string'}], minItems: 2}", []Warning{{"the type", "the types of the tuple items from the rest item on"}}},
+		{"nothing inside a function signature", &reflection.RunType{Kind: reflection.KindFunction, Return: symbol},
+			"{tsFunction: {params: {type: 'array', items: false}, return: {jsType: 'symbol'}}}", []Warning{{"the type", "a function is never valid JSON"}}},
+	}
+	for _, testCase := range cases {
+		doc := renderDoc(testCase.node, nil)
+		if doc.Source != testCase.source {
+			t.Errorf("%s:\n got %s\nwant %s", testCase.name, doc.Source, testCase.source)
+		}
+		if !slices.Equal(doc.Warnings, testCase.warnings) {
+			t.Errorf("%s: got warnings %v, want %v", testCase.name, doc.Warnings, testCase.warnings)
+		}
+	}
+}
+
+func TestRender_AdditionalOwnChecksTheOtherNames(t *testing.T) {
+	text := &reflection.RunType{ID: "text", Kind: reflection.KindString}
+	node := objectNode(map[string]any{"additionalOwn": []any{"a"}}, property("a", false, text), property("b", false, text), indexSignature(text, text))
+	want := "{type: 'object', properties: {a: {type: 'string'}, b: {allOf: [{type: 'string'}, {type: 'string'}]}}, required: ['a', 'b'], additionalProperties: {type: 'string'}}"
+	if doc := renderDoc(node, nil); doc.Source != want {
+		t.Errorf("got %s\nwant %s", doc.Source, want)
+	}
+}
+
+func TestRender_DefBodyNamesItsFirstProperty(t *testing.T) {
+	date := withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 2.0})
+	loop := &reflection.RunType{ID: "loop", Kind: reflection.KindTuple}
+	loop.Children = []*reflection.RunType{{Kind: reflection.KindTupleMember, Child: loop}, {Kind: reflection.KindTupleMember, Child: date}}
+	doc := renderDoc(objectNode(nil, property("deep", true, loop)), nil)
+	want := []Warning{{"property `deep`", "`minProperties` on a `Date`"}}
+	if !slices.Equal(doc.Warnings, want) {
+		t.Errorf("got %v, want %v\n%s", doc.Warnings, want, doc.Source)
+	}
+}
+
+func TestRender_WholeNumbersAndExactLengths(t *testing.T) {
+	number := withParams(&reflection.RunType{Kind: reflection.KindNumber}, "numberFormat", map[string]any{"integer": true, "min": 0.0})
+	text := withParams(&reflection.RunType{Kind: reflection.KindString}, "stringFormat", map[string]any{"length": 3.0})
+	for node, want := range map[*reflection.RunType]string{
+		number: "{type: 'integer', minimum: 0, rtFormat: 'numberFormat', rtFormatParams: {integer: true, min: 0}}",
+		text:   "{type: 'string', maxLength: 3, minLength: 3, rtFormat: 'stringFormat', rtFormatParams: {length: 3}}",
+	} {
+		if got := renderDoc(node, nil).Source; got != want {
+			t.Errorf("got %s\nwant %s", got, want)
+		}
 	}
 }

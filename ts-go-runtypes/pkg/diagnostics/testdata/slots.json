@@ -222,6 +222,10 @@
   "json-restore-union-member-dropped": [
     "type"
   ],
+  "json-schema-rule-left-out": [
+    "where",
+    "rule"
+  ],
   "marker-any-from-unresolved-import": [
     "import"
   ],

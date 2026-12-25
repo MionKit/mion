@@ -186,6 +186,11 @@ const (
 	CodeUnsafePropertyName = "data-proto-property-dropped"
 )
 
+// createJsonSchemaFn family.
+const (
+	CodeJsonSchemaRuleLeftOut = "json-schema-rule-left-out"
+)
+
 func init() {
 	// LevelDevError, not LevelError: a type mion cannot handle, and the entry renders as an alwaysThrow factory.
 	// ScopeRoot: the same trigger inside a property is a child-position drop (the `-dropped` codes).
@@ -711,6 +716,20 @@ export const isSettings = createValidateFn<Settings>();`,
 		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
 interface Outer { inner: Map<string, { ok: number; __proto__: string }> }
 export const isOuter = createValidateFn<Outer>();`,
+	})
+
+	Register(Definition{Code: CodeJsonSchemaRuleLeftOut, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "JSON Schema document is looser than the type",
+		Headline: "The JSON Schema document leaves out a rule of {where}: {rule}. A value it accepts can still fail validation.",
+		Summary:  "JSON Schema has no way to say this rule, so another tool that checks values with the document lets some wrong ones through. The usual causes are an object rule like `closed` or `propertyNames` on an array, a union of objects where a `Date` and a `string` share a property name, a tuple with items after the rest item, and a type that is not data, like a symbol. Everything else in the document is still checked. Validate the value with `createValidateFn` too, or change the type.",
+		Fix: `// each member its own property names
+type Visit = {arrived: Date; guest: string} | {note: string; room: number};`,
+		Example: `import {createJsonSchemaFn} from '@mionjs/run-types';
+type Visit = {at: Date; guest: string} | {at: string; room: number};
+export const visitSchema = createJsonSchemaFn<Visit>();`,
+		NestedExample: `import {createJsonSchemaFn} from '@mionjs/run-types';
+type Visit = {at: Date; guest: string} | {at: string; room: number};
+interface Hotel { visits: Map<string, {last: Visit}> }
+export const hotelSchema = createJsonSchemaFn<Hotel>();`,
 	})
 
 	// data-only-types-non-data is one code for every family: the resolver judges the site's type, not an emitted function.

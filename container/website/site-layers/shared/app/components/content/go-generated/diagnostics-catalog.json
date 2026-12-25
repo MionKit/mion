@@ -24,7 +24,7 @@
     {
       "key": "serialization",
       "label": "Serialization",
-      "description": "From the JSON families, plus members that can never be data."
+      "description": "From the JSON families and createJsonSchemaFn, plus members that can never be data."
     },
     {
       "key": "unknown-keys",
@@ -923,6 +923,15 @@
       "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
       "fix": null,
       "example": null
+    },
+    {
+      "code": "json-schema-rule-left-out",
+      "subsystem": "serialization",
+      "level": "warning",
+      "headline": "The JSON Schema document leaves out a rule of {where}: {rule}. A value it accepts can still fail validation.",
+      "summary": "JSON Schema has no way to say this rule, so another tool that checks values with the document lets some wrong ones through. The usual causes are an object rule like `closed` or `propertyNames` on an array, a union of objects where a `Date` and a `string` share a property name, a tuple with items after the rest item, and a type that is not data, like a symbol. Everything else in the document is still checked. Validate the value with `createValidateFn` too, or change the type.",
+      "fix": "// each member its own property names\ntype Visit = {arrived: Date; guest: string} | {note: string; room: number};",
+      "example": "import {createJsonSchemaFn} from '@mionjs/run-types';\ntype Visit = {at: Date; guest: string} | {at: string; room: number};\nexport const visitSchema = createJsonSchemaFn<Visit>();"
     },
     {
       "code": "unknown-keys-function-shared",
