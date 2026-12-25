@@ -174,13 +174,22 @@ func (computer *Computer) commitCache(tsType *checker.Type, id string) string {
 }
 
 // maxIDLength is the longest id a parent embeds as text: copies double at every level of a type that repeats inside itself.
-const maxIDLength = 64 * 1024
+// A var only so a test can lower it.
+var maxIDLength = 64 * 1024
 
 func boundedID(id string) string {
 	if len(id) <= maxIDLength {
 		return id
 	}
 	return digestID(id)
+}
+
+// boundedText bounds an id composed outside Compute, as commitCache does. A template waits: its slot marks are no final text.
+func (computer *Computer) boundedText(id string) string {
+	if computer.templating != nil {
+		return groupOpenByte + id + groupCloseByte
+	}
+	return boundedID(id)
 }
 
 // digestID starts with a byte no spelled id starts with, so the two never collide.
@@ -1180,13 +1189,9 @@ func SyntheticUnionStructural(computer *Computer, members []*checker.Type) strin
 	return computer.syntheticUnionID(computer.childIDs(members))
 }
 
-// syntheticUnionID bounds its id like commitCache does, except in a template: its slot marks are no final text.
+// syntheticUnionID spells a union the walk builds itself.
 func (computer *Computer) syntheticUnionID(memberIDs []string) string {
-	id := collectionJoined(int(reflection.KindUnion), computer.sortedJoin(memberIDs), false)
-	if computer.templating != nil {
-		return id
-	}
-	return boundedID(id)
+	return computer.boundedText(collectionJoined(int(reflection.KindUnion), computer.sortedJoin(memberIDs), false))
 }
 
 // optionalChildID returns the structural id of an optional member's child with the redundant `undefined`
