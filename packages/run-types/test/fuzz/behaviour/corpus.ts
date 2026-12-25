@@ -95,14 +95,10 @@ export interface CorpusModule {
   mock: () => unknown;
 }
 
-/** At the default 12, a class with three fields of its own type gives `allInternal` a 59 MB function that crashes V8. **/
-const DATA_ONLY_DEPTH = 3;
-
 /** `mock.seed` is a literal so the compiler draws the samples of a string pattern from it, the same on both sides. **/
 export function renderCorpusModule(source: string): string {
-  return `import {${siteFactories(ALL_SITES).join(', ')}, getRunType, type DataOnly as ProjectedTo} from '@mionjs/run-types';
+  return `import {${siteFactories(ALL_SITES).join(', ')}, getRunType, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-type DataOnly<Type> = ProjectedTo<Type, ${DATA_ONLY_DEPTH}>;
 ${source}
 export const sites = [
 ${ALL_SITES.map((site) => `  () => ${renderSite(site)},`).join('\n')}

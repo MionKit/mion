@@ -71,14 +71,20 @@ class TypeCaller {
     this.record = record;
     this.fns = module.sites.map((build, at) => {
       const outcome = capture(build);
-      record(STATIC_STREAM, 0, ALL_SITES[at].id, encodeOutcome(outcome, new Map()));
+      // Never the function's name: it holds the type id, which is generated text.
+      record(
+        STATIC_STREAM,
+        0,
+        ALL_SITES[at].id,
+        'returned' in outcome ? typeof outcome.returned : encodeOutcome(outcome, new Map())
+      );
       return 'returned' in outcome ? (outcome.returned as AnyFn) : null;
     });
   }
 
-  static<T>(site: string, run: () => unknown): T | undefined {
+  static<T>(site: string, run: () => unknown, hiddenKeys?: readonly PropertyKey[]): T | undefined {
     const outcome = capture(run);
-    this.record(STATIC_STREAM, 0, site, encodeOutcome(outcome, new Map()));
+    this.record(STATIC_STREAM, 0, site, encodeOutcome(outcome, new Map(), hiddenKeys));
     return 'returned' in outcome ? (outcome.returned as T) : undefined;
   }
 
@@ -172,7 +178,7 @@ export function callType(type: CorpusType, module: CorpusModule, options: CallOp
     if (outcome && 'threw' in outcome) throw outcome.threw;
     return outcome?.returned;
   });
-  const runType = caller.static<RunType>('runType', () => module.runType());
+  const runType = caller.static<RunType>('runType', () => module.runType(), ['id']);
   const mock = caller.static<NonNullable<Subject['mock']>>('mock', () => module.mock());
   const subject: Subject = {id: type.id, gen: type.gen, runType, mock, ...options};
 

@@ -41,11 +41,13 @@ class ResultEncoder {
   readonly identities = new Map<object, number>();
   private readonly role: Role;
   private readonly inputs: Identities;
+  private readonly hiddenKeys: readonly PropertyKey[];
   private out = '';
 
-  constructor(role: Role, inputs: Identities = new Map()) {
+  constructor(role: Role, inputs: Identities = new Map(), hiddenKeys: readonly PropertyKey[] = []) {
     this.role = role;
     this.inputs = inputs;
+    this.hiddenKeys = hiddenKeys;
   }
 
   encode(value: unknown): string {
@@ -156,7 +158,7 @@ class ResultEncoder {
     this.ownKeys(err, ['stack', 'message']);
   }
 
-  private ownKeys(value: object, skipped: readonly PropertyKey[] = []): void {
+  private ownKeys(value: object, skipped: readonly PropertyKey[] = this.hiddenKeys): void {
     this.push('{');
     for (const key of Reflect.ownKeys(value)) {
       if (skipped.includes(key)) continue;
@@ -186,8 +188,8 @@ export function encodeInputAfter(value: unknown, before: Identities): string {
   return new ResultEncoder('after', before).encode(value);
 }
 
-/** An input object prints as its number: its content is in the input's own text. **/
-export function encodeOutcome(outcome: Outcome, inputs: Identities): string {
-  const encoder = new ResultEncoder('result', inputs);
+/** An input object prints as its number: its content is in the input's own text. `hiddenKeys` are left out at every level. **/
+export function encodeOutcome(outcome: Outcome, inputs: Identities, hiddenKeys?: readonly PropertyKey[]): string {
+  const encoder = new ResultEncoder('result', inputs, hiddenKeys);
   return 'threw' in outcome ? `threw ${encoder.encode(outcome.threw)}` : encoder.encode(outcome.returned);
 }
