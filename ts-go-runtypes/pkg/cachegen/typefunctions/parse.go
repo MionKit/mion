@@ -135,42 +135,58 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	return code
 }
 
-func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, item *codenode.Accessor) (expr *codenode.Node, noop bool, supported bool) {
-	if isNoopForValidate(resolved, ctx) {
-		return nil, true, true
+// parseMatch says which values a contains, patternProperties or propertyNames child accepts.
+type parseMatch int
+
+const (
+	matchTested parseMatch = iota
+	matchesAll
+	// matchesNone: the child holds no data, so nothing on the wire is one.
+	matchesNone
+)
+
+func parseMatchOf(ctx *EmitContext, resolved *reflection.RunType) parseMatch {
+	switch {
+	case isNoopForValidate(resolved, ctx):
+		return matchesAll
+	case !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx):
+		return matchesNone
 	}
-	if !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx) {
-		return nil, false, false
-	}
+	return matchTested
+}
+
+// parseValidateMatchExpr is the test of a matchTested child.
+func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, item *codenode.Accessor) *codenode.Node {
 	if inlined := tryInlineLeafValidateCheck(resolved, ctx, item); inlined != nil {
-		return inlined, false, true
+		return inlined
 	}
 	lookup := ctx.registerRTLookup(ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID)
-	return codenode.Group(lookup, "?.fn(", item, ") ?? true"), false, true
+	return codenode.Group(lookup, "?.fn(", item, ") ?? true")
 }
 
 func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) RTCode {
 	resolved := resolveParseContainsChild(ctx, containsCheck)
-	loop := containsLoop(ctx, rt, ctx.Accessor())
 	boundsFail := func(count *codenode.Node) *codenode.Node {
 		var fail codenode.Builder
 		fail.Add("if (", count, " < "+formats.FormatNumber(containsCheck.Min))
 		if containsCheck.Max >= 0 {
 			fail.Add(" || ", count, " > "+formats.FormatNumber(containsCheck.Max))
 		}
-		fail.Add(") ", throwInvalidAt(ctx, loop.expected, ctx.Accessor()))
+		fail.Add(") ", throwInvalidAt(ctx, containsExpected(rt), ctx.Accessor()))
 		return fail.Done()
 	}
-	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.item)
-	if noop {
+	switch parseMatchOf(ctx, resolved) {
+	case matchesAll:
 		return statements(boundsFail(containsCount(rt, ctx.Accessor())))
-	}
-	if !supported {
+	case matchesNone:
 		if noneFits(containsCheck) {
 			return RTCode{Type: CodeS}
 		}
 		return statements(boundsFail(textNode("0")))
+	case matchTested:
 	}
+	loop := containsLoop(ctx, rt, ctx.Accessor())
+	matchExpr := parseValidateMatchExpr(ctx, resolved, loop.item)
 	nVar := ctx.NextLocalVar("cn")
 	return statements("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr.Ungrouped(), ") "+nVar+"++;}", boundsFail(textNode(nVar)))
 }
@@ -180,17 +196,17 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 	if resolved == nil {
 		panic("parse: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
+	match := parseMatchOf(ctx, resolved)
+	if match == matchesAll {
+		return RTCode{Type: CodeS}
+	}
 	keyRegex := ctx.hoistRegex(patternProp.Source)
 	v := ctx.Accessor()
 	key := ctx.key("pk", v)
-	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, v.Index(key))
-	if noop {
-		return RTCode{Type: CodeS}
-	}
 	var sweep codeBuilder
 	sweep.add("for (const ", key, " in ", v, ") {if (", keyRegex, ".test(", key, ")")
-	if supported {
-		sweep.add(" && ", codenode.Not(matchExpr))
+	if match == matchTested {
+		sweep.add(" && ", codenode.Not(parseValidateMatchExpr(ctx, resolved, v.Index(key))))
 	}
 	sweep.add(") ", throwInvalidAt(ctx, "object", v.Index(key)), "}")
 	return sweep.done(CodeS)
@@ -198,17 +214,17 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 
 func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
 	resolved := resolveParsePropNamesChild(ctx, propNames)
-	v := ctx.Accessor()
-	key := ctx.key("pk", v)
-	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, key)
-	if noop {
+	match := parseMatchOf(ctx, resolved)
+	if match == matchesAll {
 		return RTCode{Type: CodeS}
 	}
+	v := ctx.Accessor()
+	key := ctx.key("pk", v)
 	throwBadKey := throwBadKeyAt(ctx, resolved, v.Index(key))
-	if !supported {
+	if match == matchesNone {
 		return statements("for (const ", key, " in ", v, ") {", throwBadKey, "}")
 	}
-	return statements("for (const ", key, " in ", v, ") {if (", codenode.Not(matchExpr), ") ", throwBadKey, "}")
+	return statements("for (const ", key, " in ", v, ") {if (", codenode.Not(parseValidateMatchExpr(ctx, resolved, key)), ") ", throwBadKey, "}")
 }
 
 // throwBadKeyAt reports a key refused by propertyNames at that key: the key is always a string, never its value.
@@ -347,6 +363,9 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	case reflection.SubKindMap:
 		return emitMapParse(rt, ctx, v, compileChild)
 	case reflection.SubKindNone:
+		if handlerOwnsWire(rt, ctx) {
+			return parseThroughClassHandler(rt, ctx, v)
+		}
 		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v, strategy, compileChild))
 	case reflection.SubKindNonSerializable:
 		return RTCode{Type: CodeNS}
@@ -355,36 +374,34 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	}
 }
 
+// failsClassValidator tests a value only a custom serializer vouches for with the class's own validator.
+func failsClassValidator(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	validateOp := "validate"
+	if ctx.ChecksUnknownKeys() {
+		validateOp = "validateStrict"
+	}
+	return codenode.Not(ctx.registerRTLookup(ctx.CrossFamilyVariantHash(validateOp)+"_"+rt.ID), "?.fn(", v, ") ?? true")
+}
+
+func parseThroughClassHandler(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
+	return statements(fullStopCode(scriptcClassRebuildCode(rt, v, RTCode{})).Node, "if (", failsClassValidator(rt, ctx, v), ") ", throwInvalidAt(ctx, "object", v))
+}
+
 // Mirrors classRestoreCode; custom serialize branch also validates.
 func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
 	}
-	registration, scriptcReg := scriptcClassReg(rt, ctx)
+	if _, ok := scriptcClassReg(rt, ctx); ok {
+		return scriptcClassRestoreCode(rt, ctx, v, structural)
+	}
 	className := registryClassName(rt, ctx)
-	if !scriptcReg && className == "" {
+	if className == "" {
 		return structural
 	}
-	if scriptcReg && !registration.HasSerialize {
-		return scriptcClassRestoreCode(rt, ctx, registration, v, structural)
-	}
-	validateOp := "validate"
-	if ctx.ChecksUnknownKeys() {
-		validateOp = "validateStrict"
-	}
-	lookup := ctx.registerRTLookup(ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID)
-	var body codeBuilder
-	throwUnlessValid := func() {
-		body.add(codenode.Not(lookup, "?.fn(", v, ") ?? true"), ") ", throwInvalidAt(ctx, "object", v))
-	}
-	if scriptcReg {
-		// The handler owns the wire: the structural decode is dropped.
-		body.code(fullStopCode(scriptcClassRebuildCode(rt, registration, v, RTCode{})))
-		body.text("if (")
-		throwUnlessValid()
-		return body.done(CodeS)
-	}
+	failsValidator := failsClassValidator(rt, ctx, v)
 	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
+	var body codeBuilder
 	body.node(refresh)
 	body.structuralUnlessSerialize(slot, structural)
 	body.ifNode(slot)
@@ -392,9 +409,7 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v *c
 	body.classRebuild(rt, ctx, slot, v)
 	body.text("if (")
 	body.node(slot)
-	body.text(".serialize && ")
-	throwUnlessValid()
-	body.text("}")
+	body.add(".serialize && ", failsValidator, ") ", throwInvalidAt(ctx, "object", v), "}")
 	return body.done(CodeS)
 }
 
@@ -605,66 +620,42 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 }
 
 func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v, result, key *codenode.Accessor, skip *codenode.Node, mutate bool) (RTCode, bool) {
-	type compiledSig struct {
-		keyGuard  *codenode.Node
-		local     *codenode.Accessor
-		childRT   RTCode
-		synthetic bool
-	}
-	var realGuarded []compiledSig
-	var realUnpatterned []compiledSig
-	var syntheticPatterned []compiledSig
-
 	accessor, target := v.Index(key), result.Index(key)
-	for _, sig := range signatures {
-		synthetic := isSyntheticPatternPropSig(sig)
-		keyGuard := indexSignatureKeyGuard(sig, ctx, key)
-		local, childRT, ok := compileParseChild(ctx, sig.Child, "el", accessor)
-		if !ok {
-			return RTCode{}, false
-		}
-		item := compiledSig{keyGuard: keyGuard, local: local, childRT: childRT, synthetic: synthetic}
-		switch {
-		case synthetic:
-			syntheticPatterned = append(syntheticPatterned, item)
-		case keyGuard == nil:
-			realUnpatterned = append(realUnpatterned, item)
-		default:
-			realGuarded = append(realGuarded, item)
-		}
-	}
-
+	rules := indexLoopRules{splitsPatterns: true}
 	var copied *codenode.Node
-	if !mutate {
+	if mutate {
+		rules.isIdle = func(sig *reflection.RunType) bool { return isNoopForParse(sig.Child, ctx) }
+	} else {
 		copied = codenode.Code(target, " = ", accessor, ";")
 	}
-	assign := func(item compiledSig) *codenode.Node {
-		if item.childRT.IsEmpty() {
-			return copied
+	type arm struct{ keyGuard, assigned *codenode.Node }
+	arms, ok := compileIndexLoopArms(signatures, ctx, rules, func(sig *reflection.RunType) (compiled arm, hasWork, ok bool) {
+		compiled = arm{keyGuard: indexSignatureKeyGuard(sig, ctx, key), assigned: copied}
+		local, childRT, ok := compileParseChild(ctx, sig.Child, "el", accessor)
+		if !ok || childRT.IsEmpty() {
+			return compiled, false, ok
 		}
 		var assigned codeBuilder
-		assigned.letChild(item.local, accessor, item.childRT)
-		assigned.add(target, " = ", item.local, ";")
-		return assigned.nodes.Done()
+		assigned.letChild(local, accessor, childRT)
+		assigned.add(target, " = ", local, ";")
+		compiled.assigned = assigned.nodes.Done()
+		return compiled, true, true
+	})
+	if !ok {
+		return RTCode{}, false
 	}
-
-	guarded, rest := realGuarded, copied
+	rest := copied
 	switch {
-	case len(realUnpatterned) > 0:
-		if realUnpatterned[0].childRT.IsEmpty() {
-			guarded = append(guarded, syntheticPatterned...)
-		}
-		rest = assign(realUnpatterned[0])
-	case len(realGuarded) > 0:
+	case arms.catchAll != nil:
+		rest = arms.catchAll.assigned
+	case arms.refusesRest:
 		rest = throwInvalidAt(ctx, "never", v)
-	default:
-		guarded = syntheticPatterned
 	}
 
 	var body codeBuilder
 	body.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key), skip)
-	for i, item := range guarded {
-		body.node(guardedArm(item.keyGuard, assign(item), rest == nil && i == len(guarded)-1))
+	for i, item := range arms.guarded {
+		body.node(guardedArm(item.keyGuard, item.assigned, rest == nil && i == len(arms.guarded)-1))
 	}
 	body.add(rest, "}")
 	return body.done(CodeS), true
@@ -673,8 +664,6 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 // guardedArm keeps a matched key from the code after it, when there is any.
 func guardedArm(keyGuard, assigned *codenode.Node, last bool) *codenode.Node {
 	switch {
-	case assigned == nil && last:
-		return nil
 	case assigned == nil:
 		return codenode.Code("if (", keyGuard.Ungrouped(), ") continue;")
 	case !last:

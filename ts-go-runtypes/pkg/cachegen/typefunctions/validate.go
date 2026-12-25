@@ -293,9 +293,8 @@ func structuralWrapperName(rt *reflection.RunType) string {
 // A Map's default iterator yields `[key, value]`, so its contains child is a TUPLE on the same loop variable.
 type containsIteration struct {
 	// head takes the loop's body: an item nothing reads is declared with a `_`.
-	head     func(body *codenode.Node) *codenode.Node
-	item     *codenode.Accessor
-	expected string
+	head func(body *codenode.Node) *codenode.Node
+	item *codenode.Accessor
 }
 
 // containsCount is how many items v holds.
@@ -310,21 +309,27 @@ func isSetOrMap(rt *reflection.RunType) bool {
 	return rt.Kind == reflection.KindClass && (rt.SubKind == reflection.SubKindSet || rt.SubKind == reflection.SubKindMap)
 }
 
+// containsExpected is the kind an error names for a value with the wrong count.
+func containsExpected(rt *reflection.RunType) string {
+	switch {
+	case !isSetOrMap(rt):
+		return "array"
+	case rt.SubKind == reflection.SubKindMap:
+		return "map"
+	}
+	return "set"
+}
+
 // containsLoop walks the items of v, a value of rt.
 func containsLoop(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accessor) containsIteration {
 	if isSetOrMap(rt) {
-		expected := "set"
-		if rt.SubKind == reflection.SubKindMap {
-			expected = "map"
-		}
 		item := ctx.element("ci", nil)
 		setIterableItemType(rt.SubKind == reflection.SubKindMap, iterableTypeArgs(iterableInnerTypes(rt, ctx), ctx), item, ctx)
 		return containsIteration{
 			head: func(body *codenode.Node) *codenode.Node {
 				return codenode.Code("for (const ", ctx.declared(item, body), " of ", v, ") ")
 			},
-			item:     item,
-			expected: expected,
+			item: item,
 		}
 	}
 	index := ctx.counter("ci")
@@ -332,8 +337,7 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accessor
 		head: func(*codenode.Node) *codenode.Node {
 			return codenode.Code("for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) ")
 		},
-		item:     v.Index(index),
-		expected: "array",
+		item: v.Index(index),
 	}
 }
 
@@ -346,7 +350,6 @@ func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int
 	if ctx.ResolveRef(patternProp.Value) == nil {
 		panic("validate: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
-	keyRegex := ctx.hoistRegex(patternProp.Source)
 	param := checkedParam(ctx, rt)
 	key := ctx.key("pk", param)
 	ctx.SetChildAccessor(param.Index(key))
@@ -355,9 +358,11 @@ func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int
 	if childRT.Type != CodeE {
 		panic("validate: patternProperties value child did not compile to a boolean expression")
 	}
-	if childRT.IsEmpty() {
+	switch childRT.Node.Value() {
+	case codenode.ValueEmpty, codenode.ValueTrue:
 		return RTCode{Node: codenode.True(), Type: CodeE}
 	}
+	keyRegex := ctx.hoistRegex(patternProp.Source)
 	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
 	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for (const ", key, " in ", param, ") {if (", keyRegex, ".test(", key, ") && ", codenode.Not(childRT.Node), ") return false;}return true"), ctx.Accessor()))
 }
@@ -769,6 +774,9 @@ func entriesValidate(ctx *EmitContext, v *codenode.Accessor, of collection) RTCo
 		printed = append(printed, childRT)
 		check.bind(&body, childRT.Node)
 		body.add("if (", codenode.Not(childRT.Node), ") return false;")
+		if refused {
+			break
+		}
 	}
 	switch {
 	case refused:

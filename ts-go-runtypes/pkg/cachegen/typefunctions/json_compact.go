@@ -85,6 +85,9 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		case reflection.SubKindUrl:
 			return expr(v, ".href")
 		case reflection.SubKindNone:
+			if handlerOwnsWire(rt, ctx) {
+				return classHandlerEncode(rt, v)
+			}
 			structural := emitObjectCompactForJson(rt, ctx, v)
 			return classSafeCloneCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:

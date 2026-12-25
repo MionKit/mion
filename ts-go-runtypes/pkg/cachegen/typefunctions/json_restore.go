@@ -79,6 +79,9 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		case reflection.SubKindUrl:
 			return restoreFromString(ctx, v, "new URL(")
 		case reflection.SubKindNone:
+			if handlerOwnsWire(rt, ctx) {
+				return scriptcClassRestoreCode(rt, ctx, v, RTCode{})
+			}
 			structural := emitObjectJsonChildren(rt, ctx, true)
 			return classRestoreCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:

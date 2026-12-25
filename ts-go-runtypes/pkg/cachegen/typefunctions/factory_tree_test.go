@@ -224,6 +224,7 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 
 // A line only dropped code named goes, even when a string the user wrote spells its name.
 func TestCompile_DropsALineOnlyAUserStringNames(t *testing.T) {
+	allowLeftOutLines(t)
 	walker := NewWalker(&reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: "re0"}, "val_lit", ValidateEmitter{})
 	context := &EmitContext{walker: walker}
 	if name := context.hoistRegex("^a").Src(); name != "re0" {

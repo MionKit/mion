@@ -101,6 +101,9 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		case reflection.SubKindUrl:
 			return expr(v, ".href")
 		case reflection.SubKindNone:
+			if handlerOwnsWire(rt, ctx) {
+				return classHandlerEncode(rt, v)
+			}
 			structural := objectPrepareForJsonCloneCode(rt, ctx, v)
 			return classSafeCloneCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
@@ -379,11 +382,15 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 		liveSigs = append(liveSigs, sig)
 	}
 	ordered := orderIndexSignatures(liveSigs, ctx)
+	isAbsent := func(sig *reflection.RunType) bool { return wireShapeOf(ctx.ResolveRef(sig.Child), ctx) == wireAbsent }
+	if last := len(ordered) - 1; last >= 0 && indexSignatureTier(ordered[last], ctx) == 2 && isAbsent(ordered[last]) {
+		ordered = append(slices.Clone(withoutIdleTail(ordered[:last], isAbsent)), ordered[last])
+	}
 	arms := make([]indexArm, 0, len(ordered))
 	key := ctx.key("k", v)
 	for _, sig := range ordered {
 		keyGuard := indexSignatureKeyGuard(sig, ctx, key)
-		if wireShapeOf(ctx.ResolveRef(sig.Child), ctx) == wireAbsent {
+		if isAbsent(sig) {
 			arms = append(arms, indexArm{keyGuard: keyGuard, absent: true})
 			continue
 		}
@@ -907,7 +914,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			return encodedCode(rt, expr("[-1, ", objLit.Node, "]"), ctx)
 		}
 		if ctx.Profile().TypedUnionArms() && layout.typedObjectArms(ctx) {
-			exclusion, _ := layout.atomicExclusion(v)
+			exclusion := layout.atomicExclusion(v)
 			discV, typeofV := v, v
 			if !v.IsName() {
 				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a `!`.
@@ -1162,10 +1169,8 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 		}
 		return ctx.walker.hoistOver(classCandidateReturn(name, code, ctx), accessor), true
 	}
+	codes := make([]RTCode, len(mp.Candidates))
 	transforms := false
-	// The discriminant value is stable across round-trip, so it gates the arms instead of re-validating the prop value.
-	useDisc := discAccessor != nil && mp.hasDiscDispatch()
-	var arms []RTCode
 	for i, cand := range mp.Candidates {
 		if cand.Resolved == nil {
 			continue
@@ -1174,24 +1179,33 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 		if !ok {
 			return RTCode{Type: CodeNS}, false
 		}
+		if mp.NeedsDiscriminator {
+			candCode = wrapped("["+strconv.Itoa(i)+", ", candCode, "]", CodeE)
+		}
+		transforms = transforms || !isIdentityOf(ctx, candCode, accessor)
+		codes[i] = candCode
+	}
+	if !transforms {
+		return identityExpr(accessor), true
+	}
+	// The discriminant value is stable across round-trip, so it gates the arms instead of re-validating the prop value.
+	useDisc := discAccessor != nil && mp.hasDiscDispatch()
+	var arms []RTCode
+	for i, cand := range mp.Candidates {
+		if cand.Resolved == nil {
+			continue
+		}
 		var guard *codenode.Node
 		if useDisc {
 			guard = discCandidateGuard(discAccessor, cand.DiscValues)
 		} else {
 			guard = mp.pickGuard(i, atomicStructuralGuard(cand.Resolved, ctx, accessor), fits, ctx)
 		}
-		if mp.NeedsDiscriminator {
-			candCode = wrapped("["+strconv.Itoa(i)+", ", candCode, "]", CodeE)
-		}
-		transforms = transforms || !isIdentityOf(ctx, candCode, accessor)
-		arm := ifCode(guard, "return ", candCode, ";")
 		if name := mp.nullableClassCandidate(i); name != "" {
-			arm = statements("if (", guard.Ungrouped(), ") {", classCandidateReturn(name, candCode, ctx).Node, "}")
+			arms = append(arms, statements("if (", guard.Ungrouped(), ") {", classCandidateReturn(name, codes[i], ctx).Node, "}"))
+			continue
 		}
-		arms = append(arms, arm)
-	}
-	if !transforms {
-		return identityExpr(accessor), true
+		arms = append(arms, ifCode(guard, "return ", codes[i], ";"))
 	}
 	// A positional slot cannot drop its key, so no candidate matching writes the placeholder.
 	if mp.Placeholder != "" {

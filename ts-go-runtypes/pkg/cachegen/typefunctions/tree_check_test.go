@@ -20,18 +20,9 @@ func TestMain(m *testing.M) {
 	frameDropHook = recordDroppedFrame
 	identityReadHook = recordIdentityRead
 	localHook = recordLocal
+	leftOutLineHook = refuseLeftOutLine
 	os.Exit(m.Run())
 }
-
-// prepareForJsonMutate and restoreFromJsonMutate stay out: a scriptc class with its own serializer drops the compiled
-// structural body.
-// The clone and compact families stay out: a scriptc class with its own serializer returns `X.ser(v)` or `X.des(v)`,
-// dropping the structural body.
-// The parse families stay out: a scriptc class with its own serializer drops the structural body, and the index loop
-// compiles, never writes, overlapping signatures past the first unpatterned one and pattern arms behind a non-empty one.
-var lostFrameFamilies = []string{"validate", "validateStrict", "validateUnionKeys",
-	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
-	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
 // poppedFrames is by function key: a check deletes its entry, a new walker replaces one whose walk built no factory.
 var poppedFrames = map[string]*poppedFrameRecord{}
@@ -66,6 +57,18 @@ func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
 	if lifetimeWatch != nil {
 		lifetimeWatch.watchNodes(walker.FnName+"'s frames", []*codenode.Node{frame}, []int{0})
 	}
+}
+
+// refuseLeftOutLine: a hoisted line the factory leaves out was built for nothing, and so was all it depends on.
+func refuseLeftOutLine(walker *Walker, line *codenode.Declaration) {
+	panic(fmt.Sprintf("tree check: %s: the hoisted line %s is in no code", walker.FnName, preview(printsOf(line.Node()).js)))
+}
+
+// allowLeftOutLines is for a test that hoists a line no code reads, on purpose.
+func allowLeftOutLines(t *testing.T) {
+	t.Helper()
+	leftOutLineHook = nil
+	t.Cleanup(func() { leftOutLineHook = refuseLeftOutLine })
 }
 
 func recordIdentityRead(walker *Walker, code *codenode.Node, accessor *codenode.Accessor) {
@@ -119,10 +122,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 
 // checkLostFrames finds a frame result pasted as text, which no print shows.
 func checkLostFrames(record *poppedFrameRecord, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
-	isChecked := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
-		return FamilyByKey(key).Emitter == record.walker.Emitter
-	})
-	if !isChecked {
+	if record == nil {
 		return
 	}
 	// A group counts through its inner node: a place that needs no parentheses prints that alone.

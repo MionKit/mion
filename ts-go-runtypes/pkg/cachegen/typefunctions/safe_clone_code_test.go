@@ -93,7 +93,7 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 		{indexArm{keyGuard: textNode("k0.startsWith('x_')"), key: codenode.Key("k0", nil), value: childCode("new Date(v[k0].getTime())")},
 			"if (k0.startsWith('x_')) {_r[k0] = new Date(v[k0].getTime());continue;}rest;",
 			"if (k0.startsWith('x_')) {_r[k0] = new Date(v[k0].getTime());}"},
-		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if (!isNaN(k0)) continue;rest;", ""},
+		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if (!isNaN(k0)) continue;rest;", "if (!isNaN(k0)) continue;"},
 	}
 	for _, tc := range arms {
 		for rest, want := range map[*codenode.Node]string{textNode("rest;"): tc.want, nil: tc.wantLast} {
@@ -294,8 +294,6 @@ func TestClassSafeCloneCode_ListsTheStructuralClone(t *testing.T) {
 		{name: "registry block", structural: block, structuralType: CodeRB, want: lookup + block, gluesChild: true},
 		{name: "registry expression", structural: "{a:v.a}", structuralType: CodeE, want: lookup + "return {a:v.a}", gluesChild: true},
 		{name: "registry empty", structuralType: CodeS, want: lookup + "return v"},
-		{name: "scriptc serialize", structural: "{a:v.a}", structuralType: CodeE, scriptc: true, registration: &ClassRegistration{HasSerialize: true},
-			want: "return " + ClassHandlerRef("acc") + ".ser(v)"},
 		{name: "scriptc no serialize", structural: "{a:v.a}", structuralType: CodeE, scriptc: true, registration: &ClassRegistration{},
 			want: "{a:v.a}", passesThrough: true},
 		{name: "not supported", structuralType: CodeNS, passesThrough: true},

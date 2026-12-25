@@ -191,17 +191,34 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		}
 		return jc, true
 	}
-	// The discriminant is stable across a round-trip, so it gates the arms instead of re-validating the prop value.
-	useDisc := discAccessor != nil && mp.hasDiscDispatch()
-	var arms []RTCode
+	bodies := make([]RTCode, len(mp.Candidates))
 	transforms := false
 	for i, cand := range mp.Candidates {
 		ctx.SetChildAccessor(accessor)
-		jc := ctx.CompileChild(cand.ChildRef, CodeS)
+		body := ctx.CompileChild(cand.ChildRef, CodeS)
 		ctx.SetChildAccessor(nil)
-		if jc.Type == CodeNS {
+		if body.Type == CodeNS {
 			return RTCode{}, false
 		}
+		if cand.Resolved == nil {
+			continue
+		}
+		if mp.NeedsDiscriminator {
+			body = statements(fullStopCode(body).Node, accessor, " = ["+strconv.Itoa(i)+", ", accessor, "]")
+		}
+		if name := mp.nullableClassCandidate(i); !body.IsEmpty() && name != "" {
+			body = statements(fullStopCode(body).Node, classNullThrow(name, accessor.Node()))
+		}
+		transforms = transforms || !body.IsEmpty()
+		bodies[i] = body
+	}
+	if !transforms {
+		return RTCode{Type: CodeS}, true
+	}
+	// The discriminant is stable across a round-trip, so it gates the arms instead of re-validating the prop value.
+	useDisc := discAccessor != nil && mp.hasDiscDispatch()
+	var arms []RTCode
+	for i, cand := range mp.Candidates {
 		if cand.Resolved == nil {
 			continue
 		}
@@ -215,19 +232,8 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.A
 				guard = mp.pickGuard(i, guard, fits, ctx)
 			}
 		}
-		body := jc
-		if mp.NeedsDiscriminator {
-			body = statements(fullStopCode(body).Node, accessor, " = ["+strconv.Itoa(i)+", ", accessor, "]")
-		}
-		if name := mp.nullableClassCandidate(i); !body.IsEmpty() && name != "" {
-			body = statements(fullStopCode(body).Node, classNullThrow(name, accessor.Node()))
-		}
-		transforms = transforms || !body.IsEmpty()
 		// An empty arm still ships: it shadows the later candidates' guards for this candidate's value.
-		arms = append(arms, ifCode(guard, "{", body, "}"))
-	}
-	if !transforms {
-		return RTCode{Type: CodeS}, true
+		arms = append(arms, ifCode(guard, "{", bodies[i], "}"))
 	}
 	return joinedCodes(arms, " else "), true
 }

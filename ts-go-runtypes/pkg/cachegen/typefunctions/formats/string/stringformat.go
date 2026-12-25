@@ -50,6 +50,10 @@ func (stringFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 	return stringConditions(ctx, params, v)
 }
 
+func (stringFormatEmitter) ChecksNothing(annotation *reflection.FormatAnnotation) bool {
+	return annotation == nil || formats.HasOnlyParams(annotation.Params, "transform")
+}
+
 // contentMediaTypeJSON is the one media type the parse check understands.
 // JSON Schema's `contentMediaType` is open-ended; anything else is accepted and ignored, since it describes the
 // payload rather than constraining the string.

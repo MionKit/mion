@@ -576,12 +576,11 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 // emitScriptcClass: no untyped Object.create (static-class-handlers), so a registered class rebuilds through its handler.
 // An unregistered one becomes the plain T_<id> object its JSON decoders also return.
 func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
-	registration, registered := scriptcClassReg(rt, ctx)
-	if registered && registration.HasSerialize {
+	if handlerOwnsWire(rt, ctx) {
 		return classDeserializeExpr(rt, RTCode{Node: classSerializeExpr(rt, v), Type: CodeE})
 	}
 	copied := emitter.emitObject(rt, ctx, v, false)
-	if !registered || copied.Type == CodeNS {
+	if _, registered := scriptcClassReg(rt, ctx); !registered || copied.Type == CodeNS {
 		return copied
 	}
 	if copied.Type == CodeRB {

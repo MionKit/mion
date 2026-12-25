@@ -58,6 +58,9 @@ func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *Emit
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
+			if handlerOwnsWire(rt, ctx) {
+				return scriptcClassRestoreCode(rt, ctx, v, RTCode{})
+			}
 			return classRestoreCode(rt, ctx, v, emitObjectRestoreFromJsonClone(rt, ctx, v))
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreClone(rt, ctx, v)

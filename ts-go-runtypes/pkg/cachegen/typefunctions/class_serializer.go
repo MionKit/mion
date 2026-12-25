@@ -82,6 +82,12 @@ func scriptcClassReg(rt *reflection.RunType, ctx *EmitContext) (ClassRegistratio
 	return ctx.ClassRegistration(rt.ID)
 }
 
+// handlerOwnsWire: a scriptc class's own `serialize` writes its JSON, so no code for its declared members ships.
+func handlerOwnsWire(rt *reflection.RunType, ctx *EmitContext) bool {
+	registration, ok := scriptcClassReg(rt, ctx)
+	return ok && registration.HasSerialize
+}
+
 // classHandler is a value: untyped output spells it too.
 func classHandler(rt *reflection.RunType) *codenode.Node {
 	return codenode.Named(codenode.TypeName{Module: codenode.ClassHandler, ID: rt.ID})
@@ -127,12 +133,6 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	if structural.Type == CodeNS {
 		return structural
 	}
-	if registration, ok := scriptcClassReg(rt, ctx); ok {
-		if !registration.HasSerialize {
-			return structural
-		}
-		return statements(v, " = ", classSerializeExpr(rt, v))
-	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
@@ -148,16 +148,14 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	return branch.done(CodeS)
 }
 
+func classHandlerEncode(rt *reflection.RunType, v *codenode.Accessor) RTCode {
+	return around("return ", classSerializeExpr(rt, v), "", CodeRB)
+}
+
 // classSafeCloneCode tries the registry's `serialize(v)` before the structural clone; anonymous classes skip it.
 func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
-	}
-	if registration, ok := scriptcClassReg(rt, ctx); ok {
-		if !registration.HasSerialize {
-			return structural
-		}
-		return around("return ", classSerializeExpr(rt, v), "", CodeRB)
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
@@ -188,8 +186,8 @@ func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acce
 	if structural.Type == CodeNS {
 		return structural
 	}
-	if registration, ok := scriptcClassReg(rt, ctx); ok {
-		return scriptcClassRestoreCode(rt, ctx, registration, v, structural)
+	if _, ok := scriptcClassReg(rt, ctx); ok {
+		return scriptcClassRestoreCode(rt, ctx, v, structural)
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
@@ -239,22 +237,21 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 	return writableKeyNames(rt, ctx, dedupSortStrings(names))
 }
 
-// scriptcClassRebuildCode: without serialize, the structural decode runs first to restore nested props.
-func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v *codenode.Accessor, structural RTCode) RTCode {
-	return scriptcClassStructuralThen(registration, structural, statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node))
+// scriptcClassRebuildCode runs structural first, the decode of the members; empty when the handler owns the wire.
+func scriptcClassRebuildCode(rt *reflection.RunType, v *codenode.Accessor, structural RTCode) RTCode {
+	return scriptcClassStructuralThen(structural, statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node))
 }
 
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
-func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v *codenode.Accessor, structural RTCode) RTCode {
+func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
-		return scriptcClassRebuildCode(rt, registration, v, structural)
+		return scriptcClassRebuildCode(rt, v, structural)
 	}
-	return scriptcClassStructuralThen(registration, structural, wrapped("return ", classDeserializeExpr(rt, expr(v)), ";", CodeRB))
+	return scriptcClassStructuralThen(structural, wrapped("return ", classDeserializeExpr(rt, expr(v)), ";", CodeRB))
 }
 
-// scriptcClassStructuralThen runs the structural decode first only when the class has no serialize of its own.
-func scriptcClassStructuralThen(registration ClassRegistration, structural, rebuild RTCode) RTCode {
-	if registration.HasSerialize || structural.IsEmpty() {
+func scriptcClassStructuralThen(structural, rebuild RTCode) RTCode {
+	if structural.IsEmpty() {
 		return rebuild
 	}
 	var code codeBuilder
