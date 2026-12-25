@@ -109,7 +109,8 @@ Added during the build (agreed with the coordinator):
 - `parse` and the JSON functions rebuild an object from its declared keys, except with the `mutate` strategy. A
   `minProperties` above the declared keys can then never be met: `createParseFn<TF.FormattedObject<{}, {minProperties: 1}>>`
   would refuse every value. The build refuses it, for those functions only, with `format-invalid-params`. One flag per
-  function family and one check where every node passes.
+  function family and one check where every node passes. Not on a class: its
+  registered serializer may add keys on restore, which the build cannot see.
 - The generator's guards for rules on `unknown` are gone: nothing makes such a node any more.
 - The mocks could not add keys to `{}`, so a formatted `{}` with `minProperties` could not be mocked. Now they add keys
   as they do for `object`.

@@ -38,6 +38,7 @@ func reportInvalidParams(rt *reflection.RunType, ctx *EmitContext) {
 
 // reportUnreachableMinimum is for the families that drop undeclared keys: their result can never hold enough keys.
 // A union reports its arms here, since merged arms never get a walk of their own.
+// Not a class: its registered serializer may add keys on restore, which the build cannot see.
 func reportUnreachableMinimum(rt *reflection.RunType, ctx *EmitContext) {
 	if rt.Kind == reflection.KindUnion {
 		for _, arm := range rt.Children {
