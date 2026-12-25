@@ -26,6 +26,13 @@ Once a scriptc release fixes one, set its `fixed: true`. Its capability then tur
 registry and contracts tests (`pkg/target/registry_test.go`,
 `packages/devtools/test/scriptc-workarounds-contracts.test.ts`) name the sites, pins and guide rows to drop.
 
+## Bug 15: also with no value of the union
+
+Seen in the `features/getRunType` + `features/jsonSchemaClosedness` pair, which share a binary. A
+`createJsonSchemaFn<{a: number} | Record<string, string>>()` call in the second crashed the binary at start-up,
+before any test, in `scr_dyn_typed_ref_materialize`. Either suite alone passed. The repro shows this smaller trigger.
+Once fixed, `jsonSchemaClosedness.test.ts` can take the bare index signature back.
+
 ## Bug 6: upstream fix ready
 
 Fix, not yet upstream: `mapBrandedCollectionIntersection` in scriptc's

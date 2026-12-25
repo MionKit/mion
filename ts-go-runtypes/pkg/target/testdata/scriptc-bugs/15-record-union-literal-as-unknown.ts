@@ -1,11 +1,12 @@
-// scriptc 0.5.1 bug 15: A `Record<string, number>` read as `unknown` segfaults once an object literal fills a record union.
+// scriptc 0.5.1 bug 15: A `Record<string, T>` read as `unknown` segfaults once a call uses a union of it and an object.
 //
-// The literal only has to reach a `Record<string, number> | {kind: 'x'}` parameter somewhere in the program. After that,
-// `typeof` on any `Record<string, number>` seen as `unknown` crashes the binary with a segmentation fault. Drop the
-// `take` call and it prints `object`, as Node does.
+// `Record<string, number> | {kind: 'x'}` only has to be the parameter or a type argument of one call in the program; no
+// value of it is needed. After that, `typeof` on any `Record<string, number>` seen as `unknown` crashes the binary with
+// a segmentation fault. The value type must match, and `{[key: string]: number}` crashes the same way. Drop the `take`
+// call and it prints `object`, as Node does. So does a member that also declares a key (`{b: number; [k: string]: number}`).
 
-function take(v: Record<string, number> | {kind: 'x'}): void {}
-take({x: 1});
+function take<T>(v?: T): void {}
+take<Record<string, number> | {kind: 'x'}>();
 const r: Record<string, number> = {a: 1};
 const u: unknown = r;
 console.log(typeof u); // node: object
