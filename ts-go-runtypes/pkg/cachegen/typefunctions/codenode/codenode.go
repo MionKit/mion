@@ -8,11 +8,10 @@ import (
 )
 
 // Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
-// No print is kept, a path leaf's aside: slots prints a body at most twice.
+// No print is kept: slots prints a body at most twice.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
-// One walker, one goroutine per tree, so a path leaf keeps its text unsynchronised.
 type Node struct {
-	// text is a leaf's: a value's is its JS spelling, a path's is what pathText keeps. "" on every other kind.
+	// text is a leaf's, the JS spelling of a value or a path. "" on every other kind.
 	text string
 	glue *glue
 	rare *rareFacts
@@ -103,6 +102,7 @@ type rareFacts struct {
 	// declaration is the one a declaration node prints and a reference names.
 	declaration *Declaration
 	typed       *typedCode
+	path        *pathFacts
 }
 
 func Text(text string) *Node {
