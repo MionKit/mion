@@ -151,7 +151,7 @@ func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, item
 
 func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) RTCode {
 	resolved := resolveParseContainsChild(ctx, containsCheck)
-	loop := containsLoop(ctx, rt)
+	loop := containsLoop(ctx, rt, ctx.Accessor())
 	boundsFail := func(count *codenode.Node) *codenode.Node {
 		var fail codenode.Builder
 		fail.Add("if (", count, " < "+formats.FormatNumber(containsCheck.Min))
@@ -163,7 +163,7 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 	}
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.item)
 	if noop {
-		return statements(boundsFail(loop.count))
+		return statements(boundsFail(containsCount(rt, ctx.Accessor())))
 	}
 	if !supported {
 		if noneFits(containsCheck) {
