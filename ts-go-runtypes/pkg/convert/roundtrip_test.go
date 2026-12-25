@@ -812,8 +812,8 @@ func TestChain_RulesOfAMappedOrEmptyObject(t *testing.T) {
 		"TF.FormattedObject<{}, {patternProperties: {'^a': number}}>":                            "RT.object({}, {patternProperties: {'^a': TF.number()}})",
 		"TF.FormattedObject<new () => string, {minProperties: 1}>":                               "RT.object({}, {minProperties: 1})",
 		"Partial<TF.FormattedObject<{a: string}, {minProperties: 1}>>":                           "RT.object({a: RT.optional(TF.string())}, {minProperties: 1})",
-		"Partial<TF.FormattedObject<{a: string; next?: Ruled}, {minProperties: 1}>>":             "RT.optional(RT.self())}, {minProperties: 1})",
-		"TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': Ruled}}>":           "{minProperties: 1, patternProperties: {'^a': RT.self()}}",
+		"Partial<TF.FormattedObject<{a: string; next?: Ruled}, {minProperties: 1}>>":             "RT.object({a: RT.optional(TF.string()), next: RT.optional(RT.self())}, {minProperties: 1})",
+		"TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': Ruled}}>":           "RT.object({}, {minProperties: 1, patternProperties: {'^a': RT.self()}})",
 		"{deep: TF.FormattedObject<{}, {maxProperties: 2; patternProperties: {'^a': number}}>}":  "{deep: RT.object({}, {maxProperties: 2, patternProperties: {'^a': TF.number()}})}",
 		"Readonly<TF.FormattedObject<Record<string, number>, {minProperties: 1}>> & {a: number}": "{minProperties: 1}",
 	} {

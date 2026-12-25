@@ -542,9 +542,6 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
-		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-			return wireRead{}, false
-		}
 		return identityRead(v), true
 
 	case reflection.KindString:

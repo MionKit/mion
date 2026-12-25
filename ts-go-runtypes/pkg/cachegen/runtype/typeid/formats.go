@@ -305,21 +305,18 @@ func PatternPropsFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	return specs, true
 }
 
-// IsKeyRuleMember reports a patternProperties or propertyNames sentinel member.
-func IsKeyRuleMember(typeChecker *checker.Checker, tsType *checker.Type) bool {
-	if _, ok := PatternPropsFromMember(typeChecker, tsType); ok {
-		return true
-	}
-	return PropNamesChildFromMember(typeChecker, tsType) != nil
-}
-
 // PropNamesChildFromMember returns the key-validating child of a propertyNames sentinel, nil when the
 // member is something else. Same optional-sentinel discipline as the other slots.
 func PropNamesChildFromMember(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
 	if tsType == nil || typeChecker == nil {
 		return nil
 	}
-	return sentinelValue(typeChecker, tsType, propNamesProp)
+	child := sentinelValue(typeChecker, tsType, propNamesProp)
+	// The slot holds the key type bare, so `{[K in keyof User]: boolean}` puts its own value type there: no rule on keys.
+	if child == nil || !typeChecker.IsTypeAssignableTo(child, typeChecker.GetStringType()) {
+		return nil
+	}
+	return child
 }
 
 // sentinelValue is what a type's own sentinel property holds, nil when it has none. The other properties do not matter.

@@ -614,10 +614,6 @@ func isNoopForValidate(rt *reflection.RunType, ctx *EmitContext) bool {
 	if rt == nil {
 		return false
 	}
-	// A contains-bearing unknown is a REAL check (the occurrence count), never the trivial `() => true`.
-	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-		return false
-	}
 	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown
 }
 
@@ -628,10 +624,6 @@ func isNoopForValidate(rt *reflection.RunType, ctx *EmitContext) bool {
 func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
-		return false
-	}
-	// Contains-bearing nodes push real errors.
-	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
 		return false
 	}
 	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown

@@ -659,6 +659,9 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		return RTCode{Node: callCode, Type: CodeE}
 	}
 	emitCtx := w.getEmitContext(w.accessor)
+	if w.options.dropsUndeclaredKeys {
+		reportUnreachableMinimum(rt, emitCtx)
+	}
 	var result RTCode
 	// Read per node: the loose fallback turns the typed option off for the subtree it renders plain.
 	switch typed := w.TypedInput(); {

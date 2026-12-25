@@ -71,7 +71,6 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		primaryID := computer.Compute(primary)
 		brandIDs := make([]string, 0, len(objectMembers))
 		var annotations []*reflection.FormatAnnotation
-		var formatKey string
 		for _, objectMember := range objectMembers {
 			// Same-family brands merge into canonical params: `A & B`, `B & A` and any param key order fold one key.
 			if annotation := FormatAnnotationFromType(computer.typeChecker, objectMember); annotation != nil {
@@ -86,23 +85,11 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 			brandIDs = append(brandIDs, computer.Compute(objectMember))
 		}
-		if merged, ok := MergeFormatAnnotations(annotations); ok {
-			if merged != nil {
-				formatKey = FormatAnnotationStructuralKey(merged)
-			}
-		} else {
-			// The serialize side fails the build on an unmergeable stack; the sorted keys keep this id stable in the meantime.
-			keys := make([]string, 0, len(annotations))
-			for _, annotation := range annotations {
-				keys = append(keys, FormatAnnotationStructuralKey(annotation))
-			}
-			formatKey = computer.sortedJoin(keys)
-		}
 		result := primaryID
 		if len(brandIDs) > 0 {
 			result += "&{" + computer.sortedJoin(brandIDs) + "}"
 		}
-		return result + formatKey
+		return result + computer.rulesKey(liftedRules{annotations: annotations})
 	}
 
 	if primary != nil {
@@ -143,10 +130,6 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			soleRest = restMembers[0]
 		}
 		rulesKey := computer.rulesKey(rules)
-		if restCount == 0 {
-			// Every member was a sentinel: TypeScript drops a `{}` beside another object.
-			return collectionJoined(int(reflection.KindObjectLiteral), "", false) + rulesKey
-		}
 		if restCount == 1 && (rulesKey != "" || haveTupleLabels) {
 			// The serialize side projects the base node itself here, never a merged objectLiteral, so hash the base as itself.
 			// Labels that do not cover a tuple base are a hand-rolled sentinel, ignored on both sides.
@@ -241,7 +224,7 @@ func (computer *Computer) rulesKey(rules liftedRules) string {
 		key += "pn{" + computer.sortedJoin(rules.propNamesIDs) + "}"
 	}
 	if merged, ok := MergeFormatAnnotations(rules.annotations); !ok {
-		// Keeps the id stable until the serialize side fails the build, as in the primitive branch above.
+		// The serialize side fails the build on an unmergeable stack; the sorted keys keep this id stable in the meantime.
 		keys := make([]string, 0, len(rules.annotations))
 		for _, annotation := range rules.annotations {
 			keys = append(keys, FormatAnnotationStructuralKey(annotation))

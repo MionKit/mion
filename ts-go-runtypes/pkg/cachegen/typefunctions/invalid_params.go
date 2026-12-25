@@ -11,6 +11,8 @@ const (
 		"class, array or tuple: a Map, Set, Date, URL or Temporal type has no data keys"
 	collectionRulesRefused = "collection rules (`minItems`, `maxItems`, `uniqueItems`, `contains`) need an array, tuple, Set or Map: " +
 		"a class or interface that extends one is checked by its members, not as a collection"
+	unreachableMinimum = "`minProperties` asks for more keys than the type declares, and this function drops undeclared keys, so no value can pass: " +
+		"use `object`, an index signature or the `mutate` strategy"
 )
 
 // InvalidParams lists a node's contradicting params and the rules its type never checks.
@@ -31,6 +33,37 @@ func InvalidParams(rt *reflection.RunType) []string {
 func reportInvalidParams(rt *reflection.RunType, ctx *EmitContext) {
 	for _, message := range InvalidParams(rt) {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
+	}
+}
+
+// reportUnreachableMinimum is for the families that drop undeclared keys: their result can never hold enough keys.
+// A union reports its arms here, since merged arms never get a walk of their own.
+func reportUnreachableMinimum(rt *reflection.RunType, ctx *EmitContext) {
+	if rt.Kind == reflection.KindUnion {
+		for _, arm := range rt.Children {
+			if arm = ctx.ResolveRef(arm); arm != nil && arm.Kind != reflection.KindUnion {
+				reportUnreachableMinimum(arm, ctx)
+			}
+		}
+		return
+	}
+	if rt.Kind != reflection.KindObjectLiteral || rt.FormatAnnotation == nil {
+		return
+	}
+	minimum, found := formats.ReadNumberParam(rt.FormatAnnotation.Params, "minProperties")
+	object := wireObjectOf(rt, ctx, wireKeyed)
+	if !found || object.HasIndex() {
+		return
+	}
+	kept := 0
+	for _, member := range object.Members {
+		// A required roleAbsent key comes back holding `undefined`.
+		if member.Role == roleProp || member.Role == roleAbsent {
+			kept++
+		}
+	}
+	if float64(kept) < minimum {
+		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, unreachableMinimum)
 	}
 }
 

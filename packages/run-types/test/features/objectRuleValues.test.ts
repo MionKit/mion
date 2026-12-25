@@ -1,4 +1,4 @@
-// Covers class, array and tuple; the build errors for other types are pinned by refused_rules_test.go.
+// Covers class, array, tuple, mapped type, interface and `{}`; the build errors for other types are pinned by refused_rules_test.go.
 
 import {describe, expect, it} from 'vitest';
 import {createGetValidationErrorsFn, createJsonEncoderFn, createParseFn, createValidateFn} from '@mionjs/run-types';
@@ -365,5 +365,196 @@ describe('object rules on a class, an array and a tuple', () => {
     expect(() => parse([pair[0], {d: 1}])).toThrow();
     expect(parse(pair)).toEqual({d: 1, e: 2});
     expect(parse(crate)).toEqual({c: true});
+  });
+});
+
+type ReadonlyMin = Readonly<TF.FormattedObject<{a?: number; b?: number}, {minProperties: 1}>>;
+type PartialMin = Partial<TF.FormattedObject<{a: number; b: number}, {minProperties: 1}>>;
+type OmitMin = Omit<TF.FormattedObject<{a?: number; b?: number; c: number}, {minProperties: 1}>, 'c'>;
+type PartialPattern = Partial<TF.FormattedObject<{a: unknown; b: unknown}, {patternProperties: {'^a': number}}>>;
+type PartialNames = Partial<TF.FormattedObject<{a: number; long: number}, {propertyNames: TF.String<{maxLength: 1}>}>>;
+type EmptyBoth = TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': number}}>;
+interface ExtendedMin extends TF.FormattedObject<{a?: number}, {minProperties: 1}> {
+  b?: number;
+}
+type EmptyMin = TF.FormattedObject<{}, {minProperties: 1}>;
+type NamedUser = TF.FormattedObject<{a: string}, {propertyNames: TF.String<{maxLength: 1}>}>;
+type TouchedUser = {[K in keyof NamedUser]: boolean};
+
+describe('object rules on a mapped type, an interface and {}', () => {
+  it('keeps the rules (static)', () => {
+    expectRule(
+      createValidateFn<ReadonlyMin>(),
+      createGetValidationErrorsFn<ReadonlyMin>(),
+      createParseFn<ReadonlyMin>(),
+      {a: 1},
+      {},
+      'formattedObject'
+    );
+    expectRule(
+      createValidateFn<PartialMin>(),
+      createGetValidationErrorsFn<PartialMin>(),
+      createParseFn<PartialMin>(),
+      {b: 1},
+      {},
+      'formattedObject'
+    );
+    expectRule(
+      createValidateFn<OmitMin>(),
+      createGetValidationErrorsFn<OmitMin>(),
+      createParseFn<OmitMin>(),
+      {b: 1},
+      {},
+      'formattedObject'
+    );
+    expectRule(
+      createValidateFn<PartialPattern>(),
+      createGetValidationErrorsFn<PartialPattern>(),
+      createParseFn<PartialPattern>(),
+      {a: 1, b: 'x'},
+      {a: 'x'},
+      'patternProperties'
+    );
+    expectRule(
+      createValidateFn<PartialNames>(),
+      createGetValidationErrorsFn<PartialNames>(),
+      createParseFn<PartialNames>(),
+      {a: 1},
+      {long: 1},
+      'propertyNames'
+    );
+    expectRule(
+      createValidateFn<EmptyBoth>(),
+      createGetValidationErrorsFn<EmptyBoth>(),
+      createParseFn<EmptyBoth>(),
+      {a: 1},
+      {},
+      'formattedObject'
+    );
+    expectRule(
+      createValidateFn<EmptyBoth>(),
+      createGetValidationErrorsFn<EmptyBoth>(),
+      createParseFn<EmptyBoth>(),
+      {a: 1},
+      {a: 'x'},
+      'patternProperties'
+    );
+    expectRule(
+      createValidateFn<ExtendedMin>(),
+      createGetValidationErrorsFn<ExtendedMin>(),
+      createParseFn<ExtendedMin>(),
+      {b: 1},
+      {},
+      'formattedObject'
+    );
+  });
+
+  it('keeps the rules (value)', () => {
+    const readonlyMin: ReadonlyMin = {a: 1};
+    expectRule(
+      createValidateFn(readonlyMin),
+      createGetValidationErrorsFn(readonlyMin),
+      createParseFn(readonlyMin),
+      {a: 1},
+      {},
+      'formattedObject'
+    );
+    const partialMin: PartialMin = {a: 1};
+    expectRule(
+      createValidateFn(partialMin),
+      createGetValidationErrorsFn(partialMin),
+      createParseFn(partialMin),
+      {b: 1},
+      {},
+      'formattedObject'
+    );
+    const omitMin: OmitMin = {a: 1};
+    expectRule(
+      createValidateFn(omitMin),
+      createGetValidationErrorsFn(omitMin),
+      createParseFn(omitMin),
+      {b: 1},
+      {},
+      'formattedObject'
+    );
+    const partialPattern: PartialPattern = {a: 1};
+    expectRule(
+      createValidateFn(partialPattern),
+      createGetValidationErrorsFn(partialPattern),
+      createParseFn(partialPattern),
+      {a: 1, b: 'x'},
+      {a: 'x'},
+      'patternProperties'
+    );
+    const partialNames: PartialNames = {a: 1};
+    expectRule(
+      createValidateFn(partialNames),
+      createGetValidationErrorsFn(partialNames),
+      createParseFn(partialNames),
+      {a: 1},
+      {long: 1},
+      'propertyNames'
+    );
+    const emptyBoth = {a: 1} as EmptyBoth;
+    expectRule(
+      createValidateFn(emptyBoth),
+      createGetValidationErrorsFn(emptyBoth),
+      createParseFn(emptyBoth),
+      {a: 1},
+      {},
+      'formattedObject'
+    );
+    expectRule(
+      createValidateFn(emptyBoth),
+      createGetValidationErrorsFn(emptyBoth),
+      createParseFn(emptyBoth),
+      {a: 1},
+      {a: 'x'},
+      'patternProperties'
+    );
+    const extendedMin: ExtendedMin = {a: 1};
+    expectRule(
+      createValidateFn(extendedMin),
+      createGetValidationErrorsFn(extendedMin),
+      createParseFn(extendedMin),
+      {b: 1},
+      {},
+      'formattedObject'
+    );
+  });
+
+  // The default parse drops undeclared keys, so the build refuses it here: refused_rules_test.go.
+  it('a {} that needs a key (static)', () => {
+    expectRule(
+      createValidateFn<EmptyMin>(),
+      createGetValidationErrorsFn<EmptyMin>(),
+      createParseFn<EmptyMin>(undefined, {strategy: 'mutate'}),
+      {x: 1},
+      {},
+      'formattedObject'
+    );
+  });
+
+  it('a {} that needs a key (value)', () => {
+    const emptyMin = {x: 1} as EmptyMin;
+    expectRule(
+      createValidateFn(emptyMin),
+      createGetValidationErrorsFn(emptyMin),
+      createParseFn(emptyMin, {strategy: 'mutate'}),
+      {x: 1},
+      {},
+      'formattedObject'
+    );
+  });
+
+  it('a mapped type that replaces the values leaves no rule on the keys (static)', () => {
+    expect(createValidateFn<TouchedUser>()({a: true})).toBe(true);
+    expect(createValidateFn<TouchedUser>()({a: 'x'})).toBe(false);
+  });
+
+  it('a mapped type that replaces the values leaves no rule on the keys (value)', () => {
+    const touched = {a: true} as TouchedUser;
+    expect(createValidateFn(touched)({a: true})).toBe(true);
+    expect(createValidateFn(touched)({a: 'x'})).toBe(false);
   });
 });

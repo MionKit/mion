@@ -18,6 +18,10 @@ type LinkedWritten = TF.FormattedObject<{a: number; next?: LinkedWritten}, {minP
 type LinkedPartial = Partial<TF.FormattedObject<{a: number; next?: LinkedPartial}, {minProperties: 1}>>;
 type LinkedPartialWritten = TF.FormattedObject<{a?: number; next?: LinkedPartialWritten}, {minProperties: 1}>;
 type LinkedPlain = {a: number; next?: LinkedPlain};
+type EmptyLoop = TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': EmptyLoopMapped}}>;
+type EmptyLoopMapped = Readonly<TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': EmptyLoop}}>>;
+type EmptyLoopWritten = TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': EmptyLoopWritten}}>;
+interface Set extends TF.FormattedObject<{a: string}, {minProperties: 1}> {}
 type EveryRule = {minProperties: 1; patternProperties: {'^a': number}; propertyNames: TF.String<{maxLength: 3}>};
 `
 
@@ -36,6 +40,8 @@ var ownRulesRows = []struct{ typeText, written, plain string }{
 	{"Extended", "TF.FormattedObject<{a: number; b: number}, {minProperties: 1}>", "{a: number; b: number}"},
 	{"LinkedExtended", "LinkedWritten", "LinkedPlain"},
 	{"LinkedPartial", "LinkedPartialWritten", "LinkedPlain"},
+	{"EmptyLoop", "EmptyLoopWritten", "{}"},
+	{"Set & {b: string}", "TF.FormattedObject<{a: string; b: string}, {minProperties: 1}>", "{a: string; b: string}"},
 	{"TF.FormattedObject<{}, {minProperties: 1}>", "Readonly<TF.FormattedObject<{}, {minProperties: 1}>>", "{}"},
 	{"TF.FormattedObject<{}, {patternProperties: {'^a': number}}>", "Readonly<TF.FormattedObject<{}, {patternProperties: {'^a': number}}>>", "{}"},
 	{"TF.FormattedObject<{}, EveryRule>", "Readonly<TF.FormattedObject<{}, EveryRule>>", "{}"},
@@ -103,16 +109,37 @@ func TestOwnRules_KeptOneLevelDeeper_Value(t *testing.T) {
 	checkOwnRules(t, "{deep: X}", "declare const value: X;\ngetRunTypeId(value);\n")
 }
 
-// The node is projected once per id, so a session must see each spelling first.
+var ownRulesCalls = map[string]string{"static": "getRunTypeId<X>();\n", "value": "declare const value: X;\ngetRunTypeId(value);\n"}
+
+// The node is projected once per id, so a session must see each spelling first, in both call shapes.
 func TestOwnRules_SameNodeWhicheverSpellingComesFirst(t *testing.T) {
 	for _, row := range ownRulesRows {
-		rules := map[string]string{}
+		seen := map[string]string{}
 		for _, typeText := range []string{row.typeText, row.written} {
-			_, node := resolveInline(t, ownRulesDecls+"getRunTypeId<"+typeText+">();\n")
-			rules[typeText] = rulesOf(node)
+			for shape, call := range ownRulesCalls {
+				_, node := resolveInline(t, ownRulesDecls+strings.ReplaceAll(call, "X", typeText))
+				seen[node.ID+" "+rulesOf(node)] = shape + " " + typeText
+			}
 		}
-		if rules[row.typeText] != rules[row.written] {
-			t.Errorf("%s: rules %q, written by hand %q", row.typeText, rules[row.typeText], rules[row.written])
+		if len(seen) != 1 {
+			t.Errorf("%s: want one id and one set of rules, got %v", row.typeText, seen)
+		}
+	}
+}
+
+// Rows whose keys hold no rule: node and id are the plain type's, whichever comes first.
+func TestOwnRules_NothingToLift(t *testing.T) {
+	for typeText, plain := range map[string]string{
+		"TF.FormattedObject<Map<string, number>, {patternProperties: {}}>":                                    "Map<string, number>",
+		"{[K in keyof TF.FormattedObject<{a: string}, {propertyNames: TF.String<{maxLength: 3}>}>]: boolean}": "{a: boolean}",
+	} {
+		_, want := resolveInline(t, ownRulesDecls+"getRunTypeId<"+plain+">();\n")
+		for shape, call := range ownRulesCalls {
+			_, node := resolveInline(t, ownRulesDecls+strings.ReplaceAll(call, "X", typeText))
+			if node.ID != want.ID || node.Kind != want.Kind || node.SubKind != want.SubKind || rulesOf(node) != "" {
+				t.Errorf("%s (%s): id %s kind %d/%d rules %q, want %s's id %s kind %d/%d", typeText, shape,
+					node.ID, node.Kind, node.SubKind, rulesOf(node), plain, want.ID, want.Kind, want.SubKind)
+			}
 		}
 	}
 }
