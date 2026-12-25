@@ -30,6 +30,7 @@ describe('pattern flags that remember the last match', () => {
   it('`y` matches at the start, on every call', () => {
     const validate = createValidateFn<AtStart>();
     const errors = createGetValidationErrorsFn<AtStart>();
+    const parse = createParseFn<AtStart>();
     for (let call = 0; call < 3; call++) {
       expect(validate('abx')).toBe(true);
       expect(validate('cdx')).toBe(true);
@@ -37,14 +38,22 @@ describe('pattern flags that remember the last match', () => {
       expect(validate('xcd')).toBe(false);
       expect(errors('ab')).toEqual([]);
       expect(errors('xab')).toHaveLength(1);
+      expect(parse('abx')).toBe('abx');
+      expect(() => parse('xab')).toThrow();
     }
   });
 
   it('`y` beside `m` still means the start of the text, not of a line', () => {
     const validate = createValidateFn<AtStartOfText>();
+    const errors = createGetValidationErrorsFn<AtStartOfText>();
+    const parse = createParseFn<AtStartOfText>();
     for (let call = 0; call < 3; call++) {
       expect(validate('AB\nx')).toBe(true);
       expect(validate('x\nab')).toBe(false);
+      expect(errors('AB\nx')).toEqual([]);
+      expect(errors('x\nab')).toHaveLength(1);
+      expect(parse('AB\nx')).toBe('AB\nx');
+      expect(() => parse('x\nab')).toThrow();
     }
   });
 

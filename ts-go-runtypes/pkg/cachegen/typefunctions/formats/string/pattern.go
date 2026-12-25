@@ -156,8 +156,7 @@ func validateSamples(ctx formats.EmitContext, source, flags string, samples []st
 		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, source, "no JS engine configured")
 		return
 	}
-	testedSource, testedFlags := statelessPattern(source, flags)
-	verdict, err := engine.TestPattern(testedSource, testedFlags, samples)
+	verdict, err := engine.TestPattern(source, flags, samples)
 	if err != nil {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, source, err.Error())
 		return

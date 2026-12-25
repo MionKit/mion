@@ -71,11 +71,6 @@ function runJob(job: SidecarJob): SidecarResult {
   return {id: job.id, error: `unknown op ${JSON.stringify(job.op)}`};
 }
 
-// Strip g/y: `.test` advances lastIndex, the same guard registerFormatPattern applies.
-function statelessFlags(flags: string | undefined): string {
-  return (flags ?? '').replace(/[gy]/g, '');
-}
-
 // A backtracking pattern wedges this single-threaded runner: the resolver times out, kills the
 // child and drops pattern checks for the rest of the build.
 // The guard cannot live here, this module is shared with the browser hook, whose contract is a
@@ -103,9 +98,12 @@ let matchRetriesLeft = MATCH_RETRIES_PER_BATCH;
 
 // The one place a sample is judged; hosts that cannot bound a match never time out, so they see one call.
 function boundedMatch(tester: RegExp, sample: string): boolean | typeof MATCH_TIMED_OUT {
+  // `g`/`y` make `.test` start where the last match ended.
+  tester.lastIndex = 0;
   const first = matchSample(tester, sample, MATCH_BUDGET_MS);
   if (first !== MATCH_TIMED_OUT || matchRetriesLeft <= 0) return first;
   matchRetriesLeft--;
+  tester.lastIndex = 0;
   return matchSample(tester, sample, MATCH_RETRY_BUDGET_MS);
 }
 
@@ -172,7 +170,7 @@ function expandOneProperty(escape: string, inClass: boolean): string {
 function runValidate(job: SidecarJob): SidecarResult {
   let tester: RegExp;
   try {
-    tester = new RegExp(job.source, statelessFlags(job.flags));
+    tester = new RegExp(job.source, job.flags);
   } catch (err) {
     return {id: job.id, compileError: errorMessage(err)};
   }
@@ -200,7 +198,7 @@ function mulberry32(seed: number): () => number {
 // fail the pattern it was generated from. Each attempt draws a NEW value from the seeded stream, so
 // generateError only after the whole budget (count x patternSampleRetries, computed Go-side).
 function runGenerate(job: SidecarJob): SidecarResult {
-  const flags = statelessFlags(job.flags);
+  const flags = job.flags ?? '';
   let tester: RegExp;
   try {
     tester = new RegExp(job.source, flags);
