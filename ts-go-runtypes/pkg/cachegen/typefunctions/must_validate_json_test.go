@@ -1,9 +1,15 @@
 package typefunctions
 
 import (
-	"regexp"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/scanner"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -31,73 +37,163 @@ var jsonDecodeFamilies = []string{
 	"parseCompact", "parseCompactUnionKeys",
 }
 
-// transformCalls capture the wire variable a constructor is called on.
-var transformCalls = []*regexp.Regexp{
-	regexp.MustCompile(`new Date\((\w+)\)`),
-	regexp.MustCompile(`new URL\((\w+)\)`),
-	regexp.MustCompile(`BigInt\((\w+)\)`),
-	regexp.MustCompile(`Temporal\.\w+\.from\((\w+)\)`),
-	regexp.MustCompile(`new Map\((\w+)\)`),
-	regexp.MustCompile(`new Set\((\w+)\)`),
-	regexp.MustCompile(`Symbol\((\w+)\.substring\(`),
-	// the union envelope unwrap assigns a variable from its own second slot
-	regexp.MustCompile(`(\S+) = (\S+)\[1\];`),
+// wireTransform is one conversion of a wire value, or the unwrap `x = x[1]` of a union envelope.
+type wireTransform struct {
+	text      string
+	isGuarded bool
 }
 
-// guardedBefore reports whether a wire-shape check on `name` precedes offset
-// `at` in the body.
-func guardedBefore(body string, at int, name string) bool {
-	before := body[:at]
-	for _, guard := range []string{
-		"typeof " + name + " ===",
-		"typeof " + name + " !==",
-		"Array.isArray(" + name + ")",
-		".test(" + name + ")",
+// wireTransforms parses a rendered module, so no answer hangs on how the code is spaced.
+// A guard counts for what follows it in its own function.
+func wireTransforms(module string) []wireTransform {
+	file := parsePrint(module, core.ScriptKindTS)
+	var transforms []wireTransform
+	guarded := map[string]bool{}
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if value := transformedValue(node); value != "" {
+			text := scanner.GetSourceTextOfNodeFromSourceFile(file, node, false)
+			transforms = append(transforms, wireTransform{text: text, isGuarded: guarded[value]})
+		}
+		if ast.IsFunctionLike(node) {
+			outer := guarded
+			guarded = maps.Clone(outer)
+			node.ForEachChild(visit)
+			guarded = outer
+			return false
+		}
+		node.ForEachChild(visit)
+		if value := guardedValue(node); value != "" {
+			guarded[value] = true
+		}
+		return false
+	}
+	file.AsNode().ForEachChild(visit)
+	return transforms
+}
+
+// transformedValue is the wire value node converts, "" for any other node.
+func transformedValue(node *ast.Node) string {
+	switch node.Kind {
+	case ast.KindBinaryExpression:
+		// A tuple member read is `const x1 = x[1]`, no assignment.
+		assignment := node.AsBinaryExpression()
+		value := valuePath(assignment.Left)
+		if assignment.OperatorToken.Kind == ast.KindEqualsToken && value != "" && valuePath(assignment.Right) == value+"[1]" {
+			return value
+		}
+	case ast.KindNewExpression:
+		switch valuePath(node.Expression()) {
+		case "Date", "URL", "Map", "Set":
+			return onlyArgument(node)
+		}
+	case ast.KindCallExpression:
+		callee := valuePath(node.Expression())
+		if callee == "BigInt" || strings.HasPrefix(callee, "Temporal.") && strings.HasSuffix(callee, ".from") {
+			return onlyArgument(node)
+		}
+		if callee == "Symbol" && len(node.Arguments()) == 1 && ast.IsCallExpression(node.Arguments()[0]) {
+			value, isPart := strings.CutSuffix(valuePath(node.Arguments()[0].Expression()), ".substring")
+			if isPart {
+				return value
+			}
+		}
+	}
+	return ""
+}
+
+func onlyArgument(call *ast.Node) string {
+	if arguments := call.Arguments(); len(arguments) == 1 {
+		return valuePath(arguments[0])
+	}
+	return ""
+}
+
+// guardedValue is the value node checks: a `typeof` comparison, an `Array.isArray` or a `.test`.
+func guardedValue(node *ast.Node) string {
+	switch node.Kind {
+	case ast.KindBinaryExpression:
+		comparison := node.AsBinaryExpression()
+		operator := comparison.OperatorToken.Kind
+		if (operator == ast.KindEqualsEqualsEqualsToken || operator == ast.KindExclamationEqualsEqualsToken) && ast.IsTypeOfExpression(comparison.Left) {
+			return valuePath(comparison.Left.Expression())
+		}
+	case ast.KindCallExpression:
+		callee := valuePath(node.Expression())
+		if callee == "Array.isArray" || strings.HasSuffix(callee, ".test") {
+			return onlyArgument(node)
+		}
+	}
+	return ""
+}
+
+// valuePath spells a name and the members read off it, casts aside; "" for any other expression.
+func valuePath(node *ast.Node) string {
+	node = ast.SkipOuterExpressions(node, ast.OEKParentheses|ast.OEKAssertions)
+	switch node.Kind {
+	case ast.KindIdentifier:
+		return node.Text()
+	case ast.KindPropertyAccessExpression:
+		if owner := valuePath(node.Expression()); owner != "" {
+			return owner + "." + node.Name().Text()
+		}
+	case ast.KindElementAccessExpression:
+		key := node.AsElementAccessExpression().ArgumentExpression
+		owner := valuePath(node.Expression())
+		if owner == "" {
+			return ""
+		}
+		if ast.IsStringLiteralLike(key) {
+			return owner + "[" + strconv.Quote(key.Text()) + "]"
+		}
+		if key.Kind == ast.KindNumericLiteral || key.Kind == ast.KindIdentifier {
+			return owner + "[" + key.Text() + "]"
+		}
+	}
+	return ""
+}
+
+// unguardedCalls lists every conversion of a value nothing checked before.
+func unguardedCalls(module string) []string {
+	var unguarded []string
+	for _, transform := range wireTransforms(module) {
+		if !transform.isGuarded {
+			unguarded = append(unguarded, transform.text)
+		}
+	}
+	return unguarded
+}
+
+func TestWireTransforms_ReadsTheProgramNotItsSpacing(t *testing.T) {
+	for _, row := range []struct {
+		body      string
+		found     int
+		unguarded []string
+	}{
+		{"v = new Date( v )", 1, []string{"new Date( v )"}},
+		{"v=new Date(v)", 1, []string{"new Date(v)"}},
+		{"v = typeof v === 'string' ? new Date(v) : v", 1, nil},
+		{"v=typeof v==='string'?new Date(v):v", 1, nil},
+		{"if(typeof v!=='string')throw 1;return BigInt(v as string)", 1, nil},
+		{"if(typeof v==='string')v.a=BigInt(v.a)", 1, []string{"BigInt(v.a)"}},
+		{"if(Array.isArray(v)&&v.length===2){v=v[1]}", 1, nil},
+		{"v = v[1];", 1, []string{"v = v[1]"}},
+		{"v=v[1]", 1, []string{"v=v[1]"}},
+		{"const v1 = v[1];w = v[1]", 0, nil},
+		{"if(re0.test(v))v=Temporal.PlainDate.from(v)", 1, nil},
+		{"return new Set(v)", 1, []string{"new Set(v)"}},
+		{"return new Map(v.map(f))", 0, nil},
+		{"return Symbol(v.substring(7))", 1, []string{"Symbol(v.substring(7))"}},
 	} {
-		if strings.Contains(before, guard) {
-			return true
+		// A check in one function says nothing of the same name in the next.
+		module := "function other(v){return typeof v==='string'}function f(v){" + row.body + "}"
+		if found := len(wireTransforms(module)); found != row.found {
+			t.Errorf("%s: %d conversions, want %d", row.body, found, row.found)
+		}
+		if got := unguardedCalls(module); !slices.Equal(got, row.unguarded) {
+			t.Errorf("%s: unguarded %q, want %q", row.body, got, row.unguarded)
 		}
 	}
-	return false
-}
-
-// unguardedCalls lists every transform call in body whose variable carries no
-// guard before it.
-func unguardedCalls(body string) []string {
-	var out []string
-	for _, call := range transformCalls {
-		for _, match := range call.FindAllStringSubmatchIndex(body, -1) {
-			if !isTransform(body, match) {
-				continue
-			}
-			name := body[match[2]:match[3]]
-			if !guardedBefore(body, match[0], name) {
-				out = append(out, body[match[0]:match[1]])
-			}
-		}
-	}
-	return out
-}
-
-// isTransform drops the one pattern that can also match a plain read: the
-// envelope unwrap is `x = x[1]`, a tuple member read is `const x1 = x[1]`.
-func isTransform(body string, match []int) bool {
-	if len(match) < 6 {
-		return true
-	}
-	return body[match[2]:match[3]] == body[match[4]:match[5]]
-}
-
-func countCalls(body string) int {
-	total := 0
-	for _, call := range transformCalls {
-		for _, match := range call.FindAllStringSubmatchIndex(body, -1) {
-			if isTransform(body, match) {
-				total++
-			}
-		}
-	}
-	return total
 }
 
 func mkTemporal(subKind reflection.ReflectionSubKind) *reflection.RunType {
@@ -185,6 +281,9 @@ var typedWireDecodeFamilies = []string{
 
 func TestMustValidateJson_EveryFlaggedArmIsGuarded(t *testing.T) {
 	for id, dump := range flaggedDumps() {
+		if len(wireTransforms(renderModule(t, dump, "restoreFromJsonMutate"))) == 0 {
+			t.Errorf("%s: the check finds no conversion to look at", id)
+		}
 		for _, fam := range jsonDecodeFamilies {
 			body := renderModule(t, dump, fam)
 			if bad := unguardedCalls(body); len(bad) > 0 {
@@ -213,14 +312,14 @@ func TestMustValidateJson_ATransformOnlyAppearsUnderAFlaggedKind(t *testing.T) {
 	for _, dump := range unflagged {
 		for _, fam := range jsonDecodeFamilies {
 			body := renderModule(t, dump, fam)
-			if n := countCalls(body); n > 0 {
+			if n := len(wireTransforms(body)); n > 0 {
 				root := dump.RunTypes[len(dump.RunTypes)-1]
 				t.Errorf("[%s %s] renders %d wire transform(s) but MustValidateJson does not flag it:\n%s", fam, root.ID, n, body)
 			}
 		}
 		for _, fam := range typedWireDecodeFamilies {
 			body := renderTypedWireModule(t, dump, fam)
-			if n := countCalls(body); n > 0 {
+			if n := len(wireTransforms(body)); n > 0 {
 				root := dump.RunTypes[len(dump.RunTypes)-1]
 				t.Errorf("[%s+typedInput %s] renders %d wire transform(s) but MustValidateJson does not flag it:\n%s", fam, root.ID, n, body)
 			}
