@@ -14,8 +14,8 @@ created: 2026-12-24
 medium: two converter fixes, one JSON Schema document fix, one typed-module fix, two fuzz oracle fixes, one CI lane
 widened, one test-setup fix, one data refresh.
 
-Final: medium, with nine fixes more than planned: the JSON Schema documents, five in the typed functions, the `URL`
-oracle, the ids of types that refer to themselves, the download retry.
+Final: medium, with ten fixes more than planned: the JSON Schema documents, five in the typed functions, the `URL`
+oracle, the ids of types that refer to themselves, the Windows path, the download retry.
 
 ## Problem
 
@@ -48,15 +48,16 @@ A third gate run found two more:
 10. Typed-emit soak, seed `3236139858`: the oracle calls two equal modules different.
 11. Hostile request soak, gate seed `0x98559a7`: one kind of attack never fired.
 
-A fourth gate run found three more:
+A fourth gate run, the first to reach the end to end jobs, found four more:
 
 12. Convert soak, gate seed `0xa451fd8`: a type's id moves when it is converted to builders.
 13. Typed-emit soak, scriptc target, seed `2166861301`: a module with a tuple in a tuple's rest does not type-check.
 14. Typed-emit soak, scriptc target, seed `3785786686`: nor does one with a tagged union whose members share a key.
+15. End to end on Windows: every build stops at start with `fileName should be normalized and absolute`.
 
 A longer local soak found one more:
 
-15. Typed-emit soak, scriptc target, seed `1857628881`: a batch of params with an object slot does not type-check.
+16. Typed-emit soak, scriptc target, seed `1857628881`: a batch of params with an object slot does not type-check.
 
 ## Context
 
@@ -87,7 +88,9 @@ Root causes, each reproduced:
     came back as `B[]`.
 14. The product is wrong: each member of a tagged union has its own arm, but the shared key was encoded with the code of
     every member, so the arm read fields its own type lacks.
-15. The product is wrong: a slot of a batch may hold `null`, and the helper that writes the slot reads it with no null
+15. The product is wrong: reading the tsconfig and the configs it extends passed on the Windows path with its
+    backslashes. Windows is only tested in the gate, and last passed before that code was added.
+16. The product is wrong: a slot of a batch may hold `null`, and the helper that writes the slot reads it with no null
     check in sight.
 
 Why default PR CI missed them. Lane selection is right:
@@ -152,6 +155,7 @@ Decisions (coordinator):
 - **Typed union arms**: an arm encodes a shared key only as its own member declares it, and leaves out a key that member
   holds only as `void`.
 - **Typed batch slots**: a read of a slot that was checked for `null` asserts it, as optional slots do.
+- **Windows paths**: the tsconfig path is written with forward slashes before it is read.
 - **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
   test run finishing beside it deletes files it still imports.
