@@ -3,10 +3,13 @@
 
 import {describe, expect, it} from 'vitest';
 import {
+  type CircularPath,
+  CircularReferenceError,
   createGetValidationErrorsFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
   createJsonParseFn,
+  createParseFn,
   createValidateFn,
 } from '@mionjs/run-types';
 
@@ -80,6 +83,16 @@ interface TreeSheets {
 
 const numbers = (first: number, second: number): NumberSheets => ({first: byColumn(1, first), second: byColumn(1, second)});
 
+function loopPath(parse: (value: unknown) => unknown, value: unknown): CircularPath {
+  try {
+    parse(value);
+  } catch (error) {
+    if (error instanceof CircularReferenceError) return error.path;
+    throw error;
+  }
+  return [];
+}
+
 describe('a large type used twice', () => {
   it('checks both uses', () => {
     const wrong = numbers(1, NaN);
@@ -134,5 +147,27 @@ describe('a large type used twice', () => {
     expect(errors({first: byColumn(shared), second: byColumn(shared, loop)})).toEqual([
       {path: ['second', 'd7', 'next', 'next'], expected: 'circular'},
     ]);
+  });
+
+  it('finds data that holds itself in both uses, read in either layout', () => {
+    const loop: RepeatedTree = {next: null};
+    loop.next = loop;
+    const plain: RepeatedTree = {next: null};
+    const compactLoop: unknown[] = [];
+    compactLoop.push(compactLoop);
+    const compactPlain: unknown[] = [null];
+    const right: TreeSheets = {first: byColumn(plain), second: byColumn(plain)};
+
+    const parse = createParseFn<TreeSheets>(undefined, {rejectCircularRefs: true});
+    expect(parse(right)).toEqual(right);
+    expect(loopPath(parse, {first: byColumn(plain, loop), second: byColumn(plain)})).toEqual(['first', 'd7', 'next']);
+    expect(loopPath(parse, {first: byColumn(plain), second: byColumn(plain, loop)})).toEqual(['second', 'd7', 'next']);
+
+    const parseCompact = createParseFn<TreeSheets>(undefined, {strategy: 'compact', rejectCircularRefs: true});
+    const columns = Object.values(byColumn(compactPlain));
+    const looped = Object.values(byColumn(compactPlain, compactLoop));
+    expect(parseCompact([columns, columns])).toEqual(right);
+    expect(loopPath(parseCompact, [looped, columns])).toEqual([0, 37, 0]);
+    expect(loopPath(parseCompact, [columns, looped])).toEqual([1, 37, 0]);
   });
 });
