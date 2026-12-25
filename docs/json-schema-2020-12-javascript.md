@@ -147,7 +147,7 @@ The last row uses `pattern` rather than `format` on purpose. `Temporal.ZonedDate
 | Rule | `jsType` | Wire schema | Decodes to |
 | --- | --- | --- | --- |
 | `JS-MAP` | `Map` | `{"type": "array", "items": {"type": "array", "prefixItems": [K, V], "items": false, "minItems": 2}}` | `Map<K, V>` |
-| `JS-SET` | `Set` | `{"type": "array", "items": V, "uniqueItems": true}`, `uniqueItems` only when `V` holds no objects | `Set<V>` |
+| `JS-SET` | `Set` | `{"type": "array", "items": V, "uniqueItems": true}`, `uniqueItems` only when `V` holds just primitives | `Set<V>` |
 
 The type arguments are read out of the wire schema itself: a `Map`'s key and value are `prefixItems[0]` and `prefixItems[1]`, a `Set`'s item is `items`. There is no separate argument list, because the wire schema already had to say the same thing to be honest about the JSON.
 

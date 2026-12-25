@@ -36,10 +36,11 @@ const visitSchemaDoc = createJsonSchemaFn<Visit>();
 // warning json-schema-rule-left-out
 //   The JSON Schema document leaves out a rule of the type:
 //   which properties go together in each member of the union.
+//   The document accepts values that break it.
 // end-left-out
 
 // start-closedness
-// clone and direct send no extra keys, so every object with declared properties is closed
+// clone sends no extra keys, so every object with declared properties is closed
 orderSchemaDoc({libraryOptions: {encoderStrategy: 'clone'}});
 // {type: 'object', properties: {...}, required: [...], additionalProperties: false}
 
