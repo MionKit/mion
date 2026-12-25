@@ -583,8 +583,8 @@ const (
 	// types (alias or interface) and circular types stay external as dedupe-worthy shared entries. Date/Temporal
 	// builtins always inline (atomic single-expression emits). The zero value behaves identically.
 	InlineModeDefault InlineMode = "default"
-	// InlineModeAllInternal — EVERYTHING except circular types inlines, names ignored: one function per
-	// call-site type per family.
+	// InlineModeAllInternal — EVERYTHING inlines, names ignored, except circular types and a large type used more
+	// than once: one function per call-site type per family.
 	InlineModeAllInternal InlineMode = "allInternal"
 )
 

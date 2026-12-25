@@ -3,9 +3,9 @@
 // their parents — no per-child cache entry; the child's statement block
 // hoists to a per-factory context fn. NAMED types (alias or interface) and
 // circular types keep the external dependency-call path as dedupe-worthy
-// shared entries. `inlineMode: 'allInternal'` is name-blind — everything
-// except circular inlines. This file also MATERIALIZES the inlined factory
-// to prove it validates correctly at runtime.
+// shared entries. `inlineMode: 'allInternal'` is name-blind — everything inlines
+// except circular types and a large type used more than once. This file also
+// MATERIALIZES the inlined factory to prove it validates correctly at runtime.
 
 import {describe, expect, it} from 'vitest';
 import path from 'node:path';
@@ -146,4 +146,78 @@ export const isRoot = createValidateFn<DataOnly<Root>>();
       expect(rootTuple, 'root entry typeName slot stamps the composed DataOnly label').toContain("'DataOnly<Root>'");
     });
   });
+
+  // Each source uses its types twice at every level, so written out in full they double per level.
+  const repeated: Record<string, string> = {
+    'a class with 2 fields of itself': `import {createValidateFn, type DataOnly} from '@mionjs/run-types';
+declare class C {a: C | null; b: C | null; n: number}
+type Root = DataOnly<C>;`,
+    'a depth limited type of the user': `import {createValidateFn} from '@mionjs/run-types';
+type Below = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+type Deep<T, D extends number = 12> = D extends 0 ? T : T extends object ? {[K in keyof T]: Deep<T[K], Below[D]>} : T;
+declare class C {a: C | null; b: C | null; n: number}
+type Root = Deep<C>;`,
+    'a chain of interfaces': `import {createValidateFn} from '@mionjs/run-types';
+interface L0 {n: number}
+${Array.from({length: 12}, (_unused, level) => `interface L${level + 1} {a: L${level}; b: L${level}}`).join('\n')}
+type Root = L12;`,
+    'interfaces that all hold each other': `import {createValidateFn} from '@mionjs/run-types';
+${Array.from({length: 12}, (_unused, self) => `interface M${self} {n: number; a?: M${(self + 1) % 12} | null; b?: M${(self + 2) % 12} | null; ${Array.from({length: 12}, (_ignored, other) => `r${other}?: M${other};`).join(' ')}}`).join('\n')}
+type Root = M0;`,
+  };
+
+  // Every level holds the level below in `a` and `b`; the last one is the leaf.
+  function nested(depth: number, leaf: unknown): unknown {
+    let value = leaf;
+    for (let level = 0; level < depth; level++) value = {a: value, b: value, n: level};
+    return value;
+  }
+
+  type Validator = (value: unknown) => boolean;
+
+  async function answers(inlineMode: 'default' | 'allInternal', source: string): Promise<Record<string, boolean>[]> {
+    const code = `${source}
+declare const value: Root;
+export const isRoot = createValidateFn<Root>();
+export const isRootOfValue = createValidateFn(value);
+`;
+    return withClient(inlineMode, {'repeated.ts': code}, async (client) => {
+      const scan = await client.scanFiles(['repeated.ts'], {includeEntryModules: true});
+      expect(scan.sites, 'the static and the value-first call').toHaveLength(2);
+      const tuples = evalEntryModules(scan.entryModules!);
+      const linked: Record<string, {fn?: Validator}> = {};
+      const getRT = (key: string) => {
+        if (linked[key]) return linked[key];
+        const entry: {fn?: Validator} = (linked[key] = {});
+        const tuple = tuples[key];
+        const createRTFn = tuple[tuple.length - 1] as (utl: unknown) => Validator;
+        entry.fn = createRTFn({getRT});
+        return entry;
+      };
+      const leaves: Record<string, unknown> = {
+        empty: {},
+        number: {n: 1},
+        text: {n: 'x'},
+        ends: {a: null, b: null, n: 1},
+        none: null,
+      };
+      return scan.sites.map((site) => {
+        const isRoot = getRT(`${site.fnId}_${site.id}`).fn!;
+        const result: Record<string, boolean> = {};
+        for (const [name, leaf] of Object.entries(leaves)) {
+          for (let depth = 0; depth < 14; depth++) result[`${name} at ${depth}`] = isRoot(nested(depth, leaf));
+        }
+        return result;
+      });
+    });
+  }
+
+  for (const [name, source] of Object.entries(repeated)) {
+    register(`${name} gives the same answers in both modes`, async () => {
+      const [staticForm, valueForm] = await answers('default', source);
+      expect(new Set(Object.values(staticForm)), 'accepted and refused values').toEqual(new Set([true, false]));
+      expect(valueForm).toEqual(staticForm);
+      expect(await answers('allInternal', source)).toEqual([staticForm, staticForm]);
+    });
+  }
 });

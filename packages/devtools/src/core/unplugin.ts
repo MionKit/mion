@@ -116,8 +116,8 @@ export interface PluginOptions {
   //                   inline into their parents (statement bodies hoist to per-factory context fns); NAMED
   //                   types (alias/interface) and circular types stay external as dedupe-worthy shared
   //                   entries. Date/Temporal builtins always inline (atomic emits).
-  //   'allInternal' — name-blind: everything except circular types inlines, at the cost of duplicating
-  //                   shapes shared across roots.
+  //   'allInternal' — name-blind: everything inlines except circular types and a large type used more than
+  //                   once, at the cost of duplicating shapes shared across roots.
   inlineMode?: 'default' | 'allInternal';
   // How the per-file rewrite crosses the wire. Host-level: it must never fold into a disk-cache
   // fingerprint, the artifacts are identical either way.
