@@ -50,6 +50,93 @@ export const CIRCULAR_GUARD = {
     expectValid: false,
   },
 
+  // `book?: Book | null` is a union with no type of its own in the program, so nothing else tells it is met twice.
+  cycle_not_through_root: {
+    title: 'Cycle that never goes back to the root type',
+    description: 'Models linked by `?: X | null`, with `author.book.shop.book = author.book`.',
+    validate: () => {
+      interface Author {
+        id: string;
+        book?: Book | null;
+        shop?: Shop | null;
+      }
+      interface Book {
+        id: string;
+        author?: Author | null;
+        shop?: Shop | null;
+      }
+      interface Shop {
+        id: string;
+        author?: Author | null;
+        book?: Book | null;
+      }
+      return createValidateFn<Author>(undefined, {rejectCircularRefs: true});
+    },
+    validateReflect: () => {
+      interface Author {
+        id: string;
+        book?: Book | null;
+        shop?: Shop | null;
+      }
+      interface Book {
+        id: string;
+        author?: Author | null;
+        shop?: Shop | null;
+      }
+      interface Shop {
+        id: string;
+        author?: Author | null;
+        book?: Book | null;
+      }
+      const inference: Author = {id: 'author'};
+      return createValidateFn(inference, {rejectCircularRefs: true});
+    },
+    getValidationErrors: () => {
+      interface Author {
+        id: string;
+        book?: Book | null;
+        shop?: Shop | null;
+      }
+      interface Book {
+        id: string;
+        author?: Author | null;
+        shop?: Shop | null;
+      }
+      interface Shop {
+        id: string;
+        author?: Author | null;
+        book?: Book | null;
+      }
+      return createGetValidationErrorsFn<Author>(undefined, {rejectCircularRefs: true});
+    },
+    getValidationErrorsReflect: () => {
+      interface Author {
+        id: string;
+        book?: Book | null;
+        shop?: Shop | null;
+      }
+      interface Book {
+        id: string;
+        author?: Author | null;
+        shop?: Shop | null;
+      }
+      interface Shop {
+        id: string;
+        author?: Author | null;
+        book?: Book | null;
+      }
+      const inference: Author = {id: 'author'};
+      return createGetValidationErrorsFn(inference, {rejectCircularRefs: true});
+    },
+    getValue: () => {
+      const shop: {id: string; book?: unknown} = {id: 'shop'};
+      const book = {id: 'book', shop};
+      shop.book = book;
+      return {id: 'author', book};
+    },
+    expectValid: false,
+  },
+
   cycle_array_element: {
     title: 'Cycle through an array element',
     description: 'Recursive `{label; children: Node[]}` with `t.children.push(t)`.',
