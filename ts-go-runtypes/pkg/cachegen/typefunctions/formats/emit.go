@@ -6,6 +6,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
 // errorKeyHook sees every error key FormatErrCallWith writes; only tests set it, so production pays one nil check.
@@ -110,6 +111,16 @@ func HoistCall(ctx EmitContext, prefix, key string, param codenode.Param, arg an
 		return nil
 	}
 	return codenode.Atom(function, "(", arg, ")")
+}
+
+// HoistRegex compiles a pattern once per factory, for every site that tests it.
+func HoistRegex(ctx EmitContext, source, flags string) *codenode.Node {
+	code := "new RegExp(" + jsquote.Double(source)
+	if flags != "" {
+		code += ", " + jsquote.Double(flags)
+	}
+	code += ")"
+	return Hoist(ctx, "re", code, func() *codenode.Node { return codenode.Text(code) })
 }
 
 // ParamsKey is the hoist key of a line built from params alone; empty when they cannot be spelled.

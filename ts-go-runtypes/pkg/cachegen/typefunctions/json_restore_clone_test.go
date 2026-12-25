@@ -82,7 +82,7 @@ func TestRestoreFromJsonClone_PatternKeysAreCopiedNotDropped(t *testing.T) {
 			t.Errorf("both pattern arms must hoist their regex; got:\n%s", entry)
 		}
 	}
-	if !strings.Contains(entry, "if (reIdx1.test(k0)) {r0[k0] = v[k0]; continue;}r0[k0] = v[k0];}") {
+	if !strings.Contains(entry, "if (re1.test(k0)) {r0[k0] = v[k0]; continue;}r0[k0] = v[k0];}") {
 		t.Errorf("a key matching no pattern must still be copied after the last arm; got:\n%s", entry)
 	}
 	if !strings.Contains(entry, "if (k0 === 'm') continue;") {

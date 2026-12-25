@@ -226,7 +226,7 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 func TestCompile_DropsALineOnlyAUserStringNames(t *testing.T) {
 	walker := NewWalker(&reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: "re0"}, "val_lit", ValidateEmitter{})
 	context := &EmitContext{walker: walker}
-	if name := context.hoistRegex("re", `"^a"`).Src(); name != "re0" {
+	if name := context.hoistRegex("^a").Src(); name != "re0" {
 		t.Fatalf("the unused line is %q, want re0, the text the literal spells", name)
 	}
 	compiled := compileText(walker)

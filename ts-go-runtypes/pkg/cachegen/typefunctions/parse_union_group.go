@@ -679,7 +679,7 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.A
 		if !regexOK {
 			return typeofCheck(v, "string"), true, false
 		}
-		return codenode.Code(typeofCheck(v, "string"), " && ", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test(", v, ")"), true, false
+		return codenode.Code(typeofCheck(v, "string"), " && ", ctx.hoistRegex(regex), ".test(", v, ")"), true, false
 	case reflection.KindNever,
 		reflection.KindAny,
 		reflection.KindUnknown,

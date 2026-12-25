@@ -89,7 +89,7 @@ func TestOverlappingPatternAndStringIndexSignatures(t *testing.T) {
 			t.Errorf("[%s] want one narrowest-first for-in loop, got %d:\n%s", fam, got, out)
 		}
 		out := familyEntry(t, runTypes, fam, "obj")
-		if !strings.Contains(out, "reIdx0.test(k0)") {
+		if !strings.Contains(out, "re0.test(k0)") {
 			t.Errorf("[%s] must guard the narrower pattern signature:\n%s", fam, out)
 		}
 	}

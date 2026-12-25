@@ -180,7 +180,7 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 	if resolved == nil {
 		panic("parse: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
-	keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
+	keyRegex := ctx.hoistRegex(patternProp.Source)
 	v := ctx.Accessor()
 	key := ctx.key("pk", v)
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, v.Index(key))
@@ -956,7 +956,7 @@ func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 	if !ok {
 		return statements(throwUnlessKind(ctx, "string", jsonString, v))
 	}
-	return statements(throwUnlessKind(ctx, "string", jsonString, v), "if (!", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test(", v, ")) ", throwInvalidAt(ctx, "templateLiteral", v))
+	return statements(throwUnlessKind(ctx, "string", jsonString, v), "if (!", ctx.hoistRegex(regex), ".test(", v, ")) ", throwInvalidAt(ctx, "templateLiteral", v))
 }
 
 // strictWireKeyAssertion skips the key count when JSON may have dropped a required key, leaving the count short.

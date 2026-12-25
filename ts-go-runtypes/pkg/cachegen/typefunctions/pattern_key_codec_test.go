@@ -37,19 +37,19 @@ func TestPatternKey_EncodersCopyANonMatchingKey(t *testing.T) {
 	// pattern arm first, then the untouched copy.
 	for _, family := range []string{"prepareForJsonClone", "compactForJson"} {
 		entry := familyEntry(t, fixture, family, "rec")
-		if !strings.Contains(entry, "if (reIdx0.test(k0)) {_r[k0] = v[k0];continue;}_r[k0] = v[k0];}") {
+		if !strings.Contains(entry, "if (re0.test(k0)) {_r[k0] = v[k0];continue;}_r[k0] = v[k0];}") {
 			t.Errorf("[%s] a key matching no pattern must be copied after the pattern arm; got:\n%s", family, entry)
 		}
 	}
 	for _, id := range []string{"rec", "idx"} {
 		entry := familyEntry(t, fixture, "removeUnknownKeys", id)
-		if !strings.Contains(entry, "if (reIdx0.test(k0)) {_r[k0] = v[k0];}}return _r}") {
+		if !strings.Contains(entry, "if (re0.test(k0)) {_r[k0] = v[k0];}}return _r}") {
 			t.Errorf("[removeUnknownKeys/%s] a key matching no pattern must be dropped, not shared by reference; got:\n%s", id, entry)
 		}
 	}
 	// A bare pattern signature at the root copies it too.
 	root := familyEntry(t, fixture, "prepareForJsonClone", "idx")
-	if !strings.Contains(root, "if (!reIdx0.test(k0)) {_r[k0] = v[k0]; continue;}") {
+	if !strings.Contains(root, "if (!re0.test(k0)) {_r[k0] = v[k0]; continue;}") {
 		t.Errorf("[prepareForJsonClone] the root pattern sweep must copy a non-matching key; got:\n%s", root)
 	}
 }
@@ -67,7 +67,7 @@ func TestPatternKey_DecodersLeaveANonMatchingKeyAlone(t *testing.T) {
 			t.Errorf("[%s] a key matching no pattern must be left as is; got:\n%s", family, entry)
 		}
 		// restoreFromJsonMutate has no value rebuild here; its loop only checks unsafe keys.
-		if family != "restoreFromJsonMutate" && !strings.Contains(entry, "if (reIdx0.test(k0)) {") {
+		if family != "restoreFromJsonMutate" && !strings.Contains(entry, "if (re0.test(k0)) {") {
 			t.Errorf("[%s] value restore must be gated by the pattern guard; got:\n%s", family, entry)
 		}
 	}

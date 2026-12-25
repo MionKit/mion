@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -121,9 +120,6 @@ func ownValueTest(name string, parent, accessor *codenode.Accessor) *codenode.No
 func propertyIsEnumerableGuard(v *codenode.Accessor, name string) *codenode.Node {
 	return codenode.Atom("Object.prototype.propertyIsEnumerable.call(", v, ", "+quoteJS(name)+")")
 }
-
-// quoteJSDouble is jsquote.Double: regex sources are dense with backslashes, double quotes keep them readable.
-func quoteJSDouble(s string) string { return jsquote.Double(s) }
 
 // positionStr is the tuple element's index; a nil Position (read as 0) cannot happen in a well-formed cache entry.
 func positionStr(rt *reflection.RunType) string {
