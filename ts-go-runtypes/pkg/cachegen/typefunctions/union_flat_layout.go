@@ -41,10 +41,6 @@ type FlatLayout struct {
 	DiscIsSafeName bool
 	// DiscValues holds rendered JS discriminant literals, parallel to ObjectMembers.
 	DiscValues []string
-	// AtomicsExtraProof is true iff no atomic member can hide an undeclared key anywhere in its subtree.
-	// An array is an ATOMIC member, so `{a: string}[] | number` has no ObjectMembers at all: without this the
-	// object inside the array is never compiled and its undeclared keys ride straight through.
-	AtomicsExtraProof bool
 	// PositionalMerged, set only for the compact form, sends the merged object as ONE array over MergedProps.
 	PositionalMerged bool
 }
@@ -193,8 +189,6 @@ func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report
 		}
 		layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, OriginalIndex: i})
 	}
-
-	layout.AtomicsExtraProof = !kindsOnly && layout.everyAtomicExtraProof(ctx)
 
 	// discValueByMember is parallel to layout.ObjectMembers and feeds per-candidate DiscValues into buildMergedProps.
 	discName, discIsSafe, discValueByMember, discOK := detectFlatDiscriminant(layout.ObjectMembers, ctx)
@@ -390,11 +384,13 @@ func (layout FlatLayout) classMayWriteNull(m FlatAtomic) bool {
 // extra-proof: JSON preserves the shape and the decoder is identity, so the JSON encoders collapse to a
 // straight pass-through instead of a per-member validate-and-return-unchanged chain.
 // Literal members are JSON-identity, so this covers `'a' | 'b' | 'c'`, `true | false`, `'a' | 2 | string`.
-func (layout FlatLayout) atomicOnlyJsonIdentity() bool {
-	return len(layout.ObjectMembers) == 0 && layout.RoundTripsRaw && layout.AtomicsExtraProof
-}
-
-func (layout FlatLayout) everyAtomicExtraProof(ctx *EmitContext) bool {
+//
+// An array is an atomic member, so `{a: string}[] | number` has no object members at all: without the extra-proof half
+// the object inside the array is never compiled and its undeclared keys ride straight through.
+func (layout FlatLayout) atomicOnlyJsonIdentity(ctx *EmitContext) bool {
+	if len(layout.ObjectMembers) > 0 || !layout.RoundTripsRaw {
+		return false
+	}
 	for _, member := range layout.AtomicMembers {
 		if !atomicMemberExtraProof(member.Resolved, ctx) {
 			return false

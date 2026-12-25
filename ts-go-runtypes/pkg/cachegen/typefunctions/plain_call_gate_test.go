@@ -107,9 +107,41 @@ func TestEncoderOnlyCheck(t *testing.T) {
 				nodes[node.ID] = node
 			}
 			if got := NewEncoderOnlyCheck(nodes, false)(nodes["root"]); got != tc.want {
-				t.Fatalf("EncoderOnly = %v, want %v", got, tc.want)
+				t.Fatalf("NewEncoderOnlyCheck = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestEncoderOnlyCheck_SharedByRoots: one check answers every root as a check of its own does, in any order, and lays a
+// union out once whatever the number of roots that hold it.
+func TestEncoderOnlyCheck_SharedByRoots(t *testing.T) {
+	nodes, unions := linkedModels(4)
+	for _, node := range []*reflection.RunType{
+		{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+			{Kind: reflection.KindTupleMember, Child: makeRef("num")}, {Kind: reflection.KindTupleMember, Child: makeRef("str")},
+		}},
+		{ID: "tagged", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("pair"), makeRef("date"), makeRef("str")}},
+		{ID: "left", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{lifetimeProperty("", "v", "tagged", false), lifetimeProperty("", "m", "U0", false)}},
+		{ID: "right", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{lifetimeProperty("", "v", "tagged", true)}},
+	} {
+		nodes[node.ID] = node
+	}
+	want := map[string]bool{"left": true, "right": true, "tagged": true, unions[0]: false}
+	for _, order := range orders([]string{"left", "right", "tagged", unions[0]}) {
+		check := NewEncoderOnlyCheck(nodes, false)
+		for _, root := range order {
+			if got := check(nodes[root]); got != want[root] {
+				t.Errorf("asked in order %v: %s = %v, want %v", order, root, got, want[root])
+			}
+		}
+	}
+	check := NewEncoderOnlyCheck(nodes, false)
+	check(nodes["left"])
+	// The answer about a union is kept, so a member that changes afterwards is not read again.
+	nodes["tagged"].Children = []*reflection.RunType{makeRef("str")}
+	if !check(nodes["right"]) {
+		t.Error("the shared union was laid out again for the second root")
 	}
 }
 

@@ -187,7 +187,7 @@ func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) j
 
 // unionKindsOf is the kinds a union writes. They depend on the unions its merged props hold, which may lead back to it.
 func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
-	return ctx.unionKindsTable().read(wireObjectKey{rt, form}, ctx)
+	return ctx.walker.unionKinds.read(wireObjectKey{rt, form}, ctx)
 }
 
 // unionKindsTable works out the kinds of unions that hold each other together, each such group once: laying one out
@@ -205,21 +205,10 @@ type unionKindsEntry struct {
 	// kinds is what the union reads as: none until its group settles, then final.
 	kinds   jsonKinds
 	settled bool
-	// order is when the union was met, oldest the earliest unsettled union it leads to: equal for a group's first.
-	order, oldest int
+	// oldest is the place in unsettled of the earliest union it leads to: its own for a group's first.
+	oldest int
 	// readsGroup: it read a union of its own group, maybe itself, so its first kinds are a guess.
 	readsGroup bool
-}
-
-func (ctx *EmitContext) unionKindsTable() *unionKindsTable {
-	table := &ctx.unionKinds
-	if ctx.walker != nil {
-		table = &ctx.walker.unionKinds
-	}
-	if table.unions == nil {
-		table.unions = map[wireObjectKey]*unionKindsEntry{}
-	}
-	return table
 }
 
 func (table *unionKindsTable) read(key wireObjectKey, ctx *EmitContext) jsonKinds {
@@ -237,16 +226,19 @@ func (table *unionKindsTable) read(key wireObjectKey, ctx *EmitContext) jsonKind
 // add lays the union out once to meet every union it reads (Tarjan's strongly connected components), and settles the
 // group when the union is the first of it.
 func (table *unionKindsTable) add(key wireObjectKey, ctx *EmitContext) *unionKindsEntry {
-	union := &unionKindsEntry{key: key, order: len(table.unions), oldest: len(table.unions)}
-	table.unions[key] = union
 	first := len(table.unsettled)
+	union := &unionKindsEntry{key: key, oldest: first}
+	if table.unions == nil {
+		table.unions = map[wireObjectKey]*unionKindsEntry{}
+	}
+	table.unions[key] = union
 	table.unsettled = append(table.unsettled, union)
 
 	outerReader := table.reader
 	table.reader = union
 	kinds := union.layoutKinds(ctx)
 	table.reader = nil
-	if union.oldest == union.order {
+	if union.oldest == first {
 		group := table.unsettled[first:]
 		if union.readsGroup {
 			settleUnionKinds(group, ctx)

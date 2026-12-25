@@ -39,23 +39,19 @@ func unionLeaves() map[string]*reflection.RunType {
 	return nodes
 }
 
-func unionProp(name, child string, optional bool) *reflection.RunType {
-	return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(child)}
-}
-
 // linkedModels: `interface M0 {id: string; r1: M1 | null; r2: M2 | null}`, every model linked to all the others.
 func linkedModels(count int) (nodes map[string]*reflection.RunType, unions []string) {
 	nodes = unionLeaves()
 	for i := range count {
 		model, union := "M"+strconv.Itoa(i), "U"+strconv.Itoa(i)
-		props := []*reflection.RunType{unionProp("id", "str", false)}
+		props := []*reflection.RunType{lifetimeProperty("", "id", "str", false)}
 		for j := range count {
 			if j != i {
-				props = append(props, unionProp("r"+strconv.Itoa(j), "U"+strconv.Itoa(j), false))
+				props = append(props, lifetimeProperty("", "r"+strconv.Itoa(j), "U"+strconv.Itoa(j), false))
 			}
 		}
-		nodes[model] = &reflection.RunType{ID: model, Kind: reflection.KindObjectLiteral, IsCircular: true, Children: props}
-		nodes[union] = &reflection.RunType{ID: union, Kind: reflection.KindUnion, IsCircular: true, Children: []*reflection.RunType{makeRef(model), makeRef("null")}}
+		nodes[model] = &reflection.RunType{ID: model, Kind: reflection.KindObjectLiteral, Children: props}
+		nodes[union] = &reflection.RunType{ID: union, Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef(model), makeRef("null")}}
 		unions = append(unions, union)
 	}
 	return nodes, unions
@@ -68,14 +64,14 @@ func linkedByOneProp(count int) (nodes map[string]*reflection.RunType, unions []
 	children := []*reflection.RunType{}
 	for i := range count {
 		object, union := "O"+strconv.Itoa(i), "U"+strconv.Itoa(i)
-		nodes[object] = &reflection.RunType{ID: object, Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{unionProp("v", union, true)}}
+		nodes[object] = &reflection.RunType{ID: object, Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{lifetimeProperty("", "v", union, true)}}
 		children = append(children, makeRef(object))
 		unions = append(unions, union)
 	}
-	nodes["last"] = &reflection.RunType{ID: "last", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{unionProp("v", "any", true)}}
+	nodes["last"] = &reflection.RunType{ID: "last", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{lifetimeProperty("", "v", "any", true)}}
 	children = append(children, makeRef("last"), makeRef("num"), makeRef("bool"), makeRef("null"))
 	for _, union := range unions {
-		nodes[union] = &reflection.RunType{ID: union, Kind: reflection.KindUnion, IsCircular: true, Children: children}
+		nodes[union] = &reflection.RunType{ID: union, Kind: reflection.KindUnion, Children: children}
 	}
 	return nodes, unions
 }
@@ -105,22 +101,52 @@ func TestUnionLayout_LinkedUnionsSteps(t *testing.T) {
 	}
 }
 
-// TestCompactObjectUnion_LinkedModelsSteps: the question has a walker of its own, which shares the memo of the one asking.
-func TestCompactObjectUnion_LinkedModelsSteps(t *testing.T) {
+// TestLayoutProbes_LinkedModelsSteps: each question has a walker of its own, which shares the memo of the one asking.
+func TestLayoutProbes_LinkedModelsSteps(t *testing.T) {
+	for name, ask := range map[string]func(walker *Walker, union *reflection.RunType){
+		"compactObjectUnion":       func(walker *Walker, union *reflection.RunType) { walker.compactObjectUnion(union) },
+		"typedUnionArmsRoot":       func(walker *Walker, _ *reflection.RunType) { walker.typedUnionArmsRoot() },
+		"typedUnionArmsDecodeRoot": func(walker *Walker, _ *reflection.RunType) { walker.typedUnionArmsDecodeRoot() },
+	} {
+		nodes, unions := linkedModels(12)
+		steps := 0
+		walker := stepCtx(nodes, &steps).walker
+		walker.FamilyTag, walker.Profile = "cj", scriptcProfile()
+		for range 2 {
+			steps = 0
+			for _, union := range unions {
+				walker.RootType = nodes[union]
+				ask(walker, nodes[union])
+			}
+		}
+		if steps == 0 || steps > 120_000 {
+			t.Errorf("%s: asking again takes %d steps, want 1 to 120000", name, steps)
+		}
+	}
+}
+
+// TestWireTypePrinters_LinkedModelsSteps: a type printer asks for the layouts of the encoder it describes, and keeps the
+// answers for one text.
+func TestWireTypePrinters_LinkedModelsSteps(t *testing.T) {
 	nodes, unions := linkedModels(12)
 	steps := 0
-	walker := stepCtx(nodes, &steps).walker
-	walker.FamilyTag = "cj"
-	for range 2 {
-		steps = 0
-		for _, union := range unions {
-			if !walker.compactObjectUnion(nodes[union]) {
-				t.Fatalf("%s merges an object member", union)
+	resolve := func(id string) *reflection.RunType {
+		steps++
+		return nodes[id]
+	}
+	for _, union := range unions {
+		for _, id := range []string{union, nodes[union].Children[0].ID} {
+			for _, printer := range []interface {
+				Text(node *reflection.RunType) (string, []string, error)
+			}{NewCloneWireTypePrinter(resolve, RenderOpts{}, ""), NewCompactWireTypePrinter(resolve, RenderOpts{}, "")} {
+				if _, _, err := printer.Text(nodes[id]); err != nil {
+					t.Fatalf("%s: %v", id, err)
+				}
 			}
 		}
 	}
-	if steps > 120_000 {
-		t.Errorf("asking again takes %d steps, want at most 120000", steps)
+	if steps == 0 || steps > 320_000 {
+		t.Errorf("printing every type takes %d steps, want 1 to 320000", steps)
 	}
 }
 
@@ -141,7 +167,7 @@ func randomLinkedUnions(random *rand.Rand) (nodes map[string]*reflection.RunType
 			if random.Intn(2) == 0 {
 				child = unions[random.Intn(len(unions))]
 			}
-			node.Children = append(node.Children, unionProp(name, child, random.Intn(5) > 0))
+			node.Children = append(node.Children, lifetimeProperty("", name, child, random.Intn(5) > 0))
 		}
 		nodes[node.ID] = node
 		return makeRef(node.ID)
@@ -241,5 +267,34 @@ func TestAtomicExtraProof_SharedTuplesSteps(t *testing.T) {
 	}
 	if maxSteps := 5 * depth; steps > maxSteps {
 		t.Errorf("%d steps, want at most %d", steps, maxSteps)
+	}
+}
+
+// Every kind has a row: whether a member of that kind, holding only a string, can hide no undeclared key.
+func TestAtomicExtraProof_EveryKindHasARow(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	rows := map[reflection.ReflectionKind]bool{
+		reflection.KindNever: false, reflection.KindAny: true, reflection.KindUnknown: true, reflection.KindVoid: false,
+		reflection.KindObject: true, reflection.KindString: true, reflection.KindNumber: true, reflection.KindBoolean: true,
+		reflection.KindSymbol: false, reflection.KindBigInt: false, reflection.KindNull: true, reflection.KindUndefined: false,
+		reflection.KindRegexp: false, reflection.KindLiteral: true, reflection.KindTemplateLiteral: true,
+		reflection.KindProperty: false, reflection.KindMethod: false, reflection.KindFunction: false,
+		reflection.KindParameter: false, reflection.KindPromise: false, reflection.KindClass: false,
+		reflection.KindTypeParameter: false, reflection.KindEnum: true, reflection.KindUnion: true,
+		reflection.KindIntersection: false, reflection.KindArray: true, reflection.KindTuple: true,
+		reflection.KindTupleMember: true, reflection.KindEnumMember: false, reflection.KindRest: false,
+		reflection.KindObjectLiteral: false, reflection.KindIndexSignature: false, reflection.KindPropertySignature: false,
+		reflection.KindMethodSignature: false, reflection.KindInfer: false, reflection.KindCallSignature: false,
+	}
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		want, ok := rows[kind]
+		if !ok {
+			t.Errorf("kind %d has no row: say whether it can hide an undeclared key", kind)
+		}
+		node := &reflection.RunType{ID: "n", Kind: kind, Child: str, TypeName: "User"}
+		ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"str": str, "n": node}, facts: NewFactsTable()}}
+		if got := atomicMemberExtraProof(node, ctx); got != want {
+			t.Errorf("kind %d: extra proof %v, want %v", kind, got, want)
+		}
 	}
 }

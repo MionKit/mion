@@ -52,7 +52,9 @@ import "encoding/json"
 // v32 adds TypeNames: a v31 entry's module would import none of the types its text names.
 // v33 adds run-types types to TypeNames: a v32 entry's module would import none of them.
 // v34 moves a large type that repeats out of the body: a v33 entry holds each copy and differs from a cold walk.
-const FormatVersion = 34
+// v35 writes some linked unions bare instead of as a pair, or the other way round, and gives a circular union a function of
+// its own: a v34 entry differs from a cold walk.
+const FormatVersion = 35
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

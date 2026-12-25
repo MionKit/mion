@@ -827,7 +827,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	if layout.atomicOnlyJsonIdentity() {
+	if layout.atomicOnlyJsonIdentity(ctx) {
 		return RTCode{Type: CodeS}
 	}
 

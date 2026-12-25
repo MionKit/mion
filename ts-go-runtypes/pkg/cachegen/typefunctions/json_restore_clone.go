@@ -482,7 +482,7 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 		return RTCode{Type: CodeS}
 	}
 	// Nothing to unwrap and no object shape to rebuild.
-	if layout.atomicOnlyJsonIdentity() {
+	if layout.atomicOnlyJsonIdentity(ctx) {
 		return RTCode{Type: CodeS}
 	}
 	return unionRestoreCode(ctx, v, layout, emitMergedPropsRebuild, true)
