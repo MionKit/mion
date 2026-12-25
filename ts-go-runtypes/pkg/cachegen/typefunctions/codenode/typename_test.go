@@ -16,9 +16,6 @@ func TestNamed_PrintsItsModulesPrefix(t *testing.T) {
 		if _, got := PrintAs(node, TS); !slices.Equal(got, []TypeName{name}) {
 			t.Errorf("module %d is read back as %v", module, got)
 		}
-		if other := Named(TypeName{Module: module, ID: "ac"}); !SameBuild(node, Named(name)) || SameBuild(node, other) {
-			t.Errorf("module %d: two names are the same build only when they print the same", module)
-		}
 	}
 	if Named(TypeName{Module: WireType}) != nil {
 		t.Error("a name with no id is a node")

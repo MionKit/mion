@@ -131,7 +131,9 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	if len(rt.Contains) > 0 {
 		emitContainsContradictions(rt, ctx)
 		for _, containsCheck := range rt.Contains {
-			after(emitParseContainsCheck(ctx, rt, containsCheck))
+			if check := emitParseContainsCheck(ctx, rt, containsCheck); !check.IsEmpty() {
+				after(check)
+			}
 		}
 	}
 	for _, patternProp := range rt.PatternProps {
@@ -178,6 +180,9 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 		return statements(boundsFail(loop.count))
 	}
 	if !supported {
+		if noneFits(containsCheck) {
+			return RTCode{Type: CodeS}
+		}
 		return statements(boundsFail(textNode("0")))
 	}
 	nVar := ctx.NextLocalVar("cn")
@@ -233,7 +238,18 @@ func throwUnlessType(ctx *EmitContext, typeName string, v *codenode.Accessor) *c
 	return codenode.Code("if (typeof ", v, " !== '"+typeName+"') ", throwInvalidAt(ctx, typeName, v))
 }
 
+// throwUnlessKind is throwUnlessType, nil when v's kind is known; never for a constructor's argument.
+func throwUnlessKind(ctx *EmitContext, typeName string, kind jsonKinds, v *codenode.Accessor) *codenode.Node {
+	if ctx.isProven(v, kind) {
+		return nil
+	}
+	return throwUnlessType(ctx, typeName, v)
+}
+
 func throwUnlessArray(ctx *EmitContext, expected string, v *codenode.Accessor) *codenode.Node {
+	if ctx.isProven(v, jsonArray) {
+		return nil
+	}
 	return codenode.Code("if (!", isArray(v), ") ", throwInvalidAt(ctx, expected, v))
 }
 
@@ -250,10 +266,10 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 		return RTCode{Type: CodeS}
 
 	case reflection.KindString:
-		return statements(throwUnlessType(ctx, "string", v))
+		return statements(throwUnlessKind(ctx, "string", jsonString, v))
 
 	case reflection.KindBoolean:
-		return statements(throwUnlessType(ctx, "boolean", v))
+		return statements(throwUnlessKind(ctx, "boolean", jsonBoolean, v))
 
 	case reflection.KindNull:
 		return statements("if (", v, " !== null) ", throwInvalidAt(ctx, "null", v))
@@ -319,11 +335,12 @@ func emitNumberParse(ctx *EmitContext, v *codenode.Accessor) RTCode {
 	switch ctx.NumberMode() {
 	case constants.NumberModeTypeof:
 		// typeof accepts NaN and ±Infinity.
-		return statements(throwUnlessType(ctx, "number", v))
+		return statements(throwUnlessKind(ctx, "number", jsonNumber, v))
 	case constants.NumberModeNotNaN:
-		return statements(throwUnlessType(ctx, "number", v), "if (Number.isNaN(", v, ")) ", throwInvalidAt(ctx, "number", v))
+		return statements(throwUnlessKind(ctx, "number", jsonNumber, v), "if (Number.isNaN(", v, ")) ", throwInvalidAt(ctx, "number", v))
 	}
-	return statements(throwUnlessType(ctx, "number", v), "if (!Number.isFinite(", v, ")) ", throwInvalidAt(ctx, "number", v))
+	// isFinite is false for every non-number, and the error is the same.
+	return statements("if (!Number.isFinite(", v, ")) ", throwInvalidAt(ctx, "number", v))
 }
 
 func emitBigIntParse(ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -513,11 +530,13 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	}
 	var body, reqPrologue, optWrites codeBuilder
 
-	guard := unknownKeysObjectGuard(v)
+	guard := objectUnproven(ctx, v)
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasRealIndexSig, hasArrayProofRequiredProp) {
-		guard = codenode.Code(guard, " && Object.prototype.toString.call(", v, ") === '[object Object]'")
+		guard = allOf(guard, codenode.Code("Object.prototype.toString.call(", v, ") === '[object Object]'"))
 	}
-	body.add("if (!(", guard, ")) ", throwInvalidAt(ctx, "object", v))
+	if guard != nil {
+		body.add("if (!(", guard, ")) ", throwInvalidAt(ctx, "object", v))
+	}
 
 	singlePass := !mutate && canTypeRestoreObject(rt, ctx)
 	if !singlePass {
@@ -542,6 +561,15 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	for _, slot := range slots {
 		accessor := v.Member(slot.name, slot.isSafeName)
 		target := result.Member(slot.name, slot.isSafeName)
+		if tag := ctx.provenTag(v, slot.name, slot.childRef); tag != nil && !slot.optional {
+			if singlePass {
+				reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", expr(tag), "", CodeE))
+			} else {
+				// Kept in mutate: it makes an inherited key its own.
+				body.add(target, " = ", tag, ";")
+			}
+			continue
+		}
 		item, childRT, ok := compileChild(ctx, slot.childRef, "el", accessor)
 		if !ok {
 			return RTCode{Type: CodeNS}
@@ -678,6 +706,7 @@ func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix strin
 		return nil, RTCode{}, true
 	}
 	local := ctx.element(prefix, read)
+	defer ctx.provingCopy(local, read)()
 	ctx.SetChildAccessor(local)
 	rtCode := ctx.CompileChild(child, CodeS)
 	ctx.SetChildAccessor(nil)
@@ -940,9 +969,9 @@ func emitEnumParse(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accesso
 func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	regex, ok := buildTemplateLiteralRegex(rt)
 	if !ok {
-		return statements(throwUnlessType(ctx, "string", v))
+		return statements(throwUnlessKind(ctx, "string", jsonString, v))
 	}
-	return statements(throwUnlessType(ctx, "string", v), "if (!", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test(", v, ")) ", throwInvalidAt(ctx, "templateLiteral", v))
+	return statements(throwUnlessKind(ctx, "string", jsonString, v), "if (!", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test(", v, ")) ", throwInvalidAt(ctx, "templateLiteral", v))
 }
 
 // strictWireKeyAssertion skips the key count when JSON may have dropped a required key, leaving the count short.

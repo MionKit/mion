@@ -298,7 +298,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *cod
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	var reqEntries []RTCode
 	var restore, optWrites codeBuilder
-	restore.add("if (", restoreObjectGuard(v), ") {")
+	restore.add("if (", restoreObjectGuard(ctx, v), ") {")
 	for _, slot := range slots {
 		if absentFromKeyedWire(slot, ctx) {
 			continue

@@ -71,13 +71,13 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindClass:
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-			return restoreFromString(v, info.Builtin+".from(")
+			return restoreFromString(ctx, v, info.Builtin+".from(")
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return restoreFromString(v, "new Date(")
+			return restoreFromString(ctx, v, "new Date(")
 		case reflection.SubKindUrl:
-			return restoreFromString(v, "new URL(")
+			return restoreFromString(ctx, v, "new URL(")
 		case reflection.SubKindNone:
 			structural := emitObjectJsonChildren(rt, ctx, true)
 			return classRestoreCode(rt, ctx, v, structural)
@@ -192,6 +192,13 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *co
 // emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest
 // item; a non-array is left for validation.
 func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
+	tuple := wireTupleOf(rt, ctx)
+	guard := tupleDecodable(ctx, tuple, v)
+	if tuple.Reshaped() {
+		guard = arrayUnproven(ctx, v)
+	}
+	// Every part sits under the tuple's own guard.
+	defer ctx.proving(proven{at: v, kinds: jsonArray})()
 	var parts []RTCode
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
@@ -202,17 +209,12 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 			parts = append(parts, childRT)
 		}
 	}
-	tuple := wireTupleOf(rt, ctx)
 	if !tuple.Reshaped() {
 		// its JSON is its value, so validation refuses another length
 		if len(parts) == 0 {
 			return RTCode{Type: CodeS}
 		}
-		guard := tupleDecodable(tuple, v)
-		if allGuarded(ctx, parts, guard) {
-			return joinStatementCodes(parts...)
-		}
-		return guardedCode(guard, joinStatementCodes(parts...), CodeS)
+		return underGuard(guard, joinStatementCodes(parts...))
 	}
 	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
 	if tuple.RestIndex >= 0 {
@@ -221,25 +223,16 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 	var body codeBuilder
 	body.throwTupleWireError(tuple.FixedLengthFails(v), ctx)
 	body.code(joinStatementCodes(parts...))
-	return guardedCode(isArray(v), body.done(CodeS), CodeS)
+	return underGuard(guard, body.done(CodeS))
 }
 
-// allGuarded reports parts each already a block under guard (a rest loop's own array check): wrapping would repeat it.
-func allGuarded(ctx *EmitContext, parts []RTCode, guard *codenode.Node) bool {
-	for _, part := range parts {
-		if !isGuardedBy(ctx, part, guard) {
-			return false
-		}
-	}
-	return true
-}
-
-// tupleDecodable gates a tuple decode; a value it rejects is left untouched for validate to refuse.
-func tupleDecodable(tuple wireTupleModel, v *codenode.Accessor) *codenode.Node {
+// tupleDecodable gates a tuple decode; a value it rejects is left untouched for validate to refuse. Nil when nothing is
+// left to test.
+func tupleDecodable(ctx *EmitContext, tuple wireTupleModel, v *codenode.Accessor) *codenode.Node {
 	if tuple.Tail() > 0 {
-		return codenode.Code("Array.isArray(", v, ") && !(", tuple.LengthFails(v), ")")
+		return allOf(arrayUnproven(ctx, v), codenode.Code("!(", tuple.LengthFails(v), ")"))
 	}
-	return isArray(v)
+	return arrayUnproven(ctx, v)
 }
 
 // throwTupleWireError is no parse error: a serialization error makes a client lacking fixed-length metadata resend.
@@ -331,13 +324,26 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 			joinStatementCodes(childCodes...).Node,
 			"} if ("+okVar+") {", v, " = new Map(", v, ")}",
 		)
-		return guardedCode(isArray(v), body, CodeS)
+		return whenArray(ctx, v, body)
 	}
 	if len(childCodes) == 0 {
-		return statements(v, " = Array.isArray(", v, ") ? new Set(", v, ") : ", v)
+		return setFromArray(ctx, v)
 	}
 	body := statements(countLoop(index, lengthOf(v), joinStatementCodes(childCodes...)).Node, " ", v, " = new Set(", v, ")")
-	return guardedCode(isArray(v), body, CodeS)
+	return whenArray(ctx, v, body)
+}
+
+// setFromArray restores a Set whose items are read as they are.
+func setFromArray(ctx *EmitContext, v *codenode.Accessor) RTCode {
+	set := statements(v, " = new Set(", v, ")")
+	if ctx.isProven(v, jsonArray) {
+		return set
+	}
+	if !v.IsName() {
+		// The write to itself makes a missing or inherited key an own one.
+		return statements(v, " = Array.isArray(", v, ") ? new Set(", v, ") : ", v)
+	}
+	return ifCode(isArray(v), "", set, "")
 }
 
 // EmitDependencyCall captures the return, as explained on PrepareForJsonEmitter.EmitDependencyCall.
@@ -351,6 +357,9 @@ func (RestoreFromJsonEmitter) Finalize(root codenode.Value, input *codenode.Acce
 }
 
 // restoreFromString: `new URL` and Temporal's `from` throw on a bad string, as a decoder may on bad input.
-func restoreFromString(v *codenode.Accessor, open string) RTCode {
+func restoreFromString(ctx *EmitContext, v *codenode.Accessor, open string) RTCode {
+	if ctx.isProven(v, jsonString) {
+		return expr(v, " = "+open, v, ")")
+	}
 	return expr(v, " = typeof ", v, " === 'string' ? "+open, v, ") : ", v)
 }

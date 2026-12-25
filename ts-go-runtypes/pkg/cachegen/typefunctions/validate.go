@@ -215,8 +215,11 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 	return base
 }
 
-// andSplice drops a base that checks nothing.
+// andSplice drops a side that checks nothing.
 func andSplice(base, check RTCode) RTCode {
+	if check.Node.Value() == codenode.ValueTrue {
+		return base
+	}
 	if value := base.Node.Value(); value == codenode.ValueEmpty || value == codenode.ValueTrue {
 		return check
 	}
@@ -242,12 +245,21 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *
 	if childRT.Type != CodeE {
 		panic("validate: contains child did not compile to a boolean expression — dropping it would silently weaken validation")
 	}
-	if childRT.IsEmpty() {
+	switch childRT.Node.Value() {
+	case codenode.ValueEmpty, codenode.ValueTrue:
 		return RTCode{Node: boundsOver(loop.count), Type: CodeE}
+	case codenode.ValueFalse:
+		dropFrame(ctx, childRT)
+		return RTCode{Node: codenode.Constant(noneFits(containsCheck)), Type: CodeE}
 	}
 	nVar := ctx.NextLocalVar("cn")
 	return expr("((() => {let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node,
 		") "+nVar+"++;}return ", boundsOver(textNode(nVar)), ";})())")
+}
+
+// noneFits reports that a value none of whose items pass check still meets its bounds.
+func noneFits(check *reflection.ContainsCheck) bool {
+	return check.Min <= 0
 }
 
 // containsContradictions reports the `contains` param combinations that are PROVABLY EMPTY, under the same format-invalid-params code the
@@ -363,10 +375,14 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 		return RTCode{Type: CodeE}
 	}
 	object := codenode.Argument("o")
+	refuse := codenode.Code("{if (!(", childRT.Node, ")) return false;}")
+	if childRT.Node.Value() == codenode.ValueFalse {
+		dropFrame(ctx, childRT)
+		refuse = textNode("return false;")
+	}
 	sweep := ctx.HoistConst("pnFn", codenode.Function(codenode.FunctionCode{
 		Params: []codenode.Param{formats.AnyParam(ctx, object)},
-		Body: codenode.Code("for (const ", ctx.declared(key, childRT.Node), " in ", object, ") {if (!(", childRT.Node,
-			")) return false;}return true"),
+		Body:   codenode.Code("for (const ", ctx.declared(key, childRT.Node), " in ", object, ") ", refuse, "return true"),
 	}))
 	return expr(sweep, "(", ctx.Accessor(), ")")
 }
@@ -441,10 +457,10 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 			return expr("(", v, " instanceof "+info.Builtin+")")
 		}
 		if rt.SubKind == reflection.SubKindMap {
-			return emitMapValidate(rt, ctx, v)
+			return entriesValidate(ctx, v, mapEntries(rt, ctx))
 		}
 		if rt.SubKind == reflection.SubKindSet {
-			return emitSetValidate(rt, ctx, v)
+			return entriesValidate(ctx, v, setEntries(rt, ctx))
 		}
 		if rt.SubKind == reflection.SubKindNonSerializable {
 			// CodeNS makes the renderer emit a throw-factory, so the throw surfaces when createValidateFn() is called.
@@ -709,79 +725,93 @@ func unionNeedsAnyCast(children []*reflection.RunType, ctx *EmitContext) bool {
 	return nonNullish > 1 && hasComplex
 }
 
-// emitMapValidate reaches K and V through the serializer's KindParameter wrappers (SubKindMapKey / SubKindMapValue).
-func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
+// collection is a Map or Set as a check iterates it.
+type collection struct {
+	class, iterator string
+	entry           *codenode.Accessor
+	checks          []entryCheck
+}
+
+// mapEntries reaches K and V through the serializer's KindParameter wrappers (SubKindMapKey / SubKindMapValue).
+func mapEntries(rt *reflection.RunType, ctx *EmitContext) collection {
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
 	entry := ctx.element("entry", nil)
-	var body codeBuilder
-	if keyType != nil {
-		key := ctx.element("k", entry.At(0))
-		setTypeLocal(keyType, key, ctx)
-		ctx.SetChildAccessor(key)
-		keyRT := ctx.CompileChild(keyType, CodeE)
-		ctx.SetChildAccessor(nil)
-		if keyRT.Type == CodeNS {
-			return RTCode{Type: CodeNS}
-		}
-		// A `never` key's check does not read it, so a `const` would be dead.
-		if codenode.ReadsLocal(keyRT.Node, key) {
-			body.add("const ", key, " = ", entry.At(0), ";\n")
-		}
-		if !keyRT.IsEmpty() {
-			resVar := ctx.NextLocalVar("rk")
-			body.text("const ", resVar, " = ")
-			body.code(keyRT)
-			body.text(";\nif (!(", resVar, ")) return false;\n")
-		}
-	}
-	if valueType != nil {
-		value := ctx.element("val", entry.At(1))
-		setTypeLocal(valueType, value, ctx)
-		ctx.SetChildAccessor(value)
-		valRT := ctx.CompileChild(valueType, CodeE)
-		ctx.SetChildAccessor(nil)
-		if valRT.Type == CodeNS {
-			return RTCode{Type: CodeNS}
-		}
-		if codenode.ReadsLocal(valRT.Node, value) {
-			body.add("const ", value, " = ", entry.At(1), ";\n")
-		}
-		if !valRT.IsEmpty() {
-			resVar := ctx.NextLocalVar("rv")
-			body.text("const ", resVar, " = ")
-			body.code(valRT)
-			body.text(";\nif (!(", resVar, ")) return false;\n")
-		}
-	}
-	return entriesLoop(ctx, v, "Map", ".entries()", entry, body.done(CodeS).Node)
+	return collection{"Map", ".entries()", entry, []entryCheck{
+		{of: keyType, local: ctx.element("k", entry.At(0)), read: entry.At(0), failed: "mapKey"},
+		{of: valueType, local: ctx.element("val", entry.At(1)), read: entry.At(1), failed: "mapValue"},
+	}}
 }
 
-// entriesLoop expects body to return false on a bad entry.
-func entriesLoop(ctx *EmitContext, v *codenode.Accessor, class, iterator string, entry *codenode.Accessor, body *codenode.Node) RTCode {
-	return RTCode{Node: codenode.Code("if (!(", v, " instanceof "+class+")) return false;\nfor (const ", ctx.declared(entry, body),
-		" of ", v, iterator+") {\n", body, "}\nreturn true"), Type: CodeRB}
-}
-
-// emitSetValidate reaches the item type through one wrapper (SubKindSetItem), as emitMapValidate does.
-func emitSetValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
-	itemType := setItemType(rt, ctx)
+func setEntries(rt *reflection.RunType, ctx *EmitContext) collection {
 	item := ctx.element("item", nil)
+	return collection{"Set", ".values()", item, []entryCheck{{of: setItemType(rt, ctx), local: item, failed: "setKey"}}}
+}
+
+// entryCheck is one checked part of an iterated entry; the check reads local, which is read's value.
+type entryCheck struct {
+	of          *reflection.RunType
+	local, read *codenode.Accessor
+	// failed names the part in an error's path.
+	failed string
+}
+
+// compile is nil for a part with no type.
+func (check entryCheck) compile(ctx *EmitContext, expected CodeType) RTCode {
+	if check.of == nil {
+		return RTCode{Type: expected}
+	}
+	ctx.SetChildAccessor(check.local)
+	defer ctx.SetChildAccessor(nil)
+	return ctx.CompileChild(check.of, expected)
+}
+
+// bind declares the local that code reads.
+func (check entryCheck) bind(body *codeBuilder, code *codenode.Node, closing string) {
+	if check.read != nil && codenode.ReadsLocal(code, check.local) {
+		body.add("const ", check.local, " = ", check.read, closing)
+	}
+}
+
+// entriesValidate loops over the entries, unless no entry can fail or every entry does.
+func entriesValidate(ctx *EmitContext, v *codenode.Accessor, of collection) RTCode {
 	var body codeBuilder
-	if itemType != nil {
-		ctx.SetChildAccessor(item)
-		itemRT := ctx.CompileChild(itemType, CodeE)
-		ctx.SetChildAccessor(nil)
-		if itemRT.Type == CodeNS {
+	var printed []RTCode
+	refused := false
+	for _, check := range of.checks {
+		if check.of != nil && check.read != nil {
+			setTypeLocal(check.of, check.local, ctx)
+		}
+		childRT := check.compile(ctx, CodeE)
+		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		if !itemRT.IsEmpty() {
-			resVar := ctx.NextLocalVar("ri")
-			body.text("const ", resVar, " = ")
-			body.code(itemRT)
-			body.text(";\nif (!(", resVar, ")) return false;\n")
+		value := childRT.Node.Value()
+		if value == codenode.ValueEmpty || value == codenode.ValueTrue {
+			continue
 		}
+		// A check that runs before the refused one may throw, so it keeps the loop.
+		refused = refused || len(printed) == 0 && value == codenode.ValueFalse
+		printed = append(printed, childRT)
+		check.bind(&body, childRT.Node, ";\n")
+		body.add("if (!(", childRT.Node, ")) return false;\n")
 	}
-	return entriesLoop(ctx, v, "Set", ".values()", item, body.done(CodeS).Node)
+	switch {
+	case refused:
+		for _, childRT := range printed {
+			dropFrame(ctx, childRT)
+		}
+		return expr("(", instanceOf(v, of.class), " && ", v, ".size === 0)")
+	case len(printed) == 0:
+		return expr("(", realCollection(v, of.class), ")")
+	}
+	loop := body.done(CodeS).Node
+	return RTCode{Node: codenode.Code("if (!(", instanceOf(v, of.class), ")) return false;\nfor (const ", ctx.declared(of.entry, loop),
+		" of ", v, of.iterator+") {\n", loop, "}\nreturn true"), Type: CodeRB}
+}
+
+// realCollection reads `size`, which throws on an object that only has the class as its prototype, as a loop does.
+func realCollection(v *codenode.Accessor, class string) *codenode.Node {
+	return codenode.Code(instanceOf(v, class), " && ", v, ".size >= 0")
 }
 
 // mapKeyValueTypes reaches through the synthetic KindParameter wrappers in Map.Arguments — [0] the key (SubKindMapKey),
@@ -1262,7 +1292,7 @@ func jsLiteralFromAny(value any) (string, error) {
 // Finalize's isNoop lets the renderer skip the factory; consumers then default to `() => true`.
 func (ValidateEmitter) Finalize(root codenode.Value, _ *codenode.Accessor) (*codenode.Node, bool) {
 	switch root {
-	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueReturnsTrue:
+	case codenode.ValueEmpty, codenode.ValueReturnsTrue:
 		return codenode.Return(codenode.True(), nil), true
 	}
 	return nil, false

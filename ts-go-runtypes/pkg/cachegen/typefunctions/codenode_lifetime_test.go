@@ -58,7 +58,7 @@ var validateAnys = []string{"((dtp: any) => ", domainAnys}
 
 const (
 	domainAnys  = "pos: any, name: any;"
-	unreadEntry = "for (const _entry"
+	unreadEntry = "for (const _pk"
 )
 
 // lifetimeRows covers every registry family.
@@ -391,12 +391,12 @@ func deepValidateDump() protocol.Dump {
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pName"),
 			makeRef("pKids")}},
 		// The bodies that write their own `any` and `_`.
-		{ID: "any", Kind: reflection.KindAny},
-		collectionOf("anyMap", reflection.SubKindMap, makeRef("any"), makeRef("any")),
+		{ID: "never", Kind: reflection.KindNever},
+		{ID: "noKeys", Kind: reflection.KindObjectLiteral, SchemaChecks: reflection.SchemaChecks{PropNames: []*reflection.RunType{makeRef("never")}}},
 		formattedString("domain", "domain", map[string]any{"names": map[string]any{"maxLength": 5.0}, "tld": map[string]any{"maxLength": 3.0}}),
 		formattedString("stamp", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "date": map[string]any{"format": "ISO"},
 			"time": map[string]any{"format": "ISO"}, "splitChar": "T"}),
-		lifetimeProperty("pAnyMap", "anyMap", "anyMap", false),
+		lifetimeProperty("pNoKeys", "noKeys", "noKeys", false),
 		lifetimeProperty("pDomain", "domain", "domain", false),
 		lifetimeProperty("pStamp", "stamp", "stamp", false),
 		lifetimeProperty("pLit", "lit", "lit", false),
@@ -413,7 +413,7 @@ func deepValidateDump() protocol.Dump {
 		lifetimeProperty("pUniqueMap", "uniqueMap", "uniqueMap", false),
 		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pLit"), makeRef("pTpl"), makeRef("pObj"), makeRef("pArr"), makeRef("pMap"),
 			makeRef("pSet"), makeRef("pTup"), makeRef("pUni"), makeRef("pRec"), makeRef("pTree"), makeRef("pUniqueArr"), makeRef("pUniqueMap"),
-			makeRef("pAnyMap"), makeRef("pDomain"), makeRef("pStamp")}},
+			makeRef("pNoKeys"), makeRef("pDomain"), makeRef("pStamp")}},
 		// An intersection left unresolved is a kind validate refuses: the walk latches unsupported there.
 		{ID: "odd", Kind: reflection.KindIntersection},
 		lifetimeProperty("pOdd", "odd", "odd", false),

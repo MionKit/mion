@@ -24,8 +24,6 @@ type Node struct {
 	module TypeModule
 	// reached is Reached's mark, false outside it.
 	reached bool
-	// guarded says rare.guardOrHead is a guard, not a head.
-	guarded bool
 }
 
 // Kind is what a walk over the tree reads to know where a node leads.
@@ -97,8 +95,8 @@ const (
 
 // rareFacts sit behind one pointer, nil on most nodes.
 type rareFacts struct {
-	// guardOrHead is a guarded node's condition, else all the node prints before its closing `return true`.
-	guardOrHead *Node
+	// head is all the node prints before its closing `return true`.
+	head *Node
 	// declaration is the one a declaration node prints and a reference names; a function's own name has none.
 	declaration *Declaration
 	typed       *typedCode
@@ -135,11 +133,11 @@ func False() *Node {
 	return node
 }
 
-// Guarded is the block `if (condition) {body}`.
-func Guarded(condition, body *Node) *Node {
-	node := Code("if (", condition, ") {", body, "}")
-	node.rare, node.guarded = &rareFacts{guardOrHead: condition}, true
-	return node
+func Constant(holds bool) *Node {
+	if holds {
+		return True()
+	}
+	return False()
 }
 
 // Return is `return child`; input is the function's input.
@@ -160,7 +158,7 @@ func ReturnTrueBlock(head *Node) *Node {
 	if head == nil {
 		node.value = ValueReturnsTrue
 	} else {
-		node.rare = &rareFacts{guardOrHead: head}
+		node.rare = &rareFacts{head: head}
 	}
 	return node
 }
@@ -179,56 +177,12 @@ func (node *Node) Value() Value {
 	return node.value
 }
 
-// Guard is the condition of the `if (…) {…}` block the node is, else nil.
-func (node *Node) Guard() *Node {
-	if node == nil || !node.guarded {
-		return nil
-	}
-	return node.rare.guardOrHead
-}
-
-// SameBuild reports two nodes built the same way from the same texts and accessors, so they print the same.
-// Nothing is printed: false says nothing about their prints.
-func SameBuild(one, other *Node) bool {
-	if one == other {
-		return true
-	}
-	if one == nil || other == nil || one.kind != other.kind {
-		return false
-	}
-	switch one.kind {
-	case KindText, KindReference, KindTypeName:
-		return one.text == other.text
-	case KindAccessor:
-		// The text is JS alone, so casts and `!` are compared by step.
-		isTyped := one.accessor.typed || other.accessor.typed
-		return one.text == other.text && (!isTyped || one.accessor.same(other.accessor))
-	case KindPath:
-		return one.accessor.same(other.accessor)
-	case KindGlue:
-		if one.glue.last != other.glue.last || len(one.glue.pieces) != len(other.glue.pieces) {
-			return false
-		}
-		for i, piece := range one.glue.pieces {
-			if piece.text != other.glue.pieces[i].text || !SameBuild(piece.child, other.glue.pieces[i].child) {
-				return false
-			}
-		}
-		return true
-	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments:
-		return one.rare.typed.same(other.rare.typed)
-	case KindDeclaration, KindFunction:
-		return false
-	}
-	panic("unreachable")
-}
-
 // Head is all a ReturnTrueBlock prints before its `return true`, else nil.
 func (node *Node) Head() *Node {
-	if node == nil || node.rare == nil || node.guarded {
+	if node == nil || node.rare == nil {
 		return nil
 	}
-	return node.rare.guardOrHead
+	return node.rare.head
 }
 
 func (node *Node) Src() string {

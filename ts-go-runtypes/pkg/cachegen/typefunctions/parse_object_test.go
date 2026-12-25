@@ -232,7 +232,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 			"Object.prototype.toString.call(v) === '[object Object]'",
 			"for (const k0 in v)",
 			unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
-			"typeof el0 !== 'number'",
+			"if (!Number.isFinite(el0)) throw",
 			"r0[k0] = el0;",
 			"v = r0;",
 		} {
@@ -270,7 +270,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 		for _, want := range []string{
 			"reIdx0.test(k0)",
 			"new Date(el0)",
-			"typeof el1 !== 'number'",
+			"if (!Number.isFinite(el1)) throw",
 			"r0[k0] = el1;",
 		} {
 			if !strings.Contains(code, want) {

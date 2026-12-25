@@ -61,18 +61,11 @@ func isIdentityOf(ctx *EmitContext, code RTCode, accessor *codenode.Accessor) bo
 	return code.Node.Spells(accessor)
 }
 
-// guardedCode is the block `if (condition) {body}`.
-func guardedCode(condition *codenode.Node, body RTCode, codeType CodeType) RTCode {
-	return RTCode{Node: codenode.Guarded(condition, body.Node), Type: codeType}
-}
-
-// isGuardedBy reports that code is the block `if (condition) {…}` and nothing more.
-func isGuardedBy(ctx *EmitContext, code RTCode, condition *codenode.Node) bool {
-	if guardReadHook != nil && ctx.walker != nil {
-		guardReadHook(ctx.walker, code.Node, condition)
+// dropFrame tells the tree check that the caller answers for child without printing it.
+func dropFrame(ctx *EmitContext, child RTCode) {
+	if frameDropHook != nil && ctx.walker != nil {
+		frameDropHook(ctx.walker, child.Node)
 	}
-	guard := code.Node.Guard()
-	return guard != nil && codenode.SameBuild(guard, condition)
 }
 
 // returnTrueHead is a return block without its closing `return true`, for a parent that returns later.

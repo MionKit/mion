@@ -225,8 +225,3 @@ func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
 	}
 	return function.Body != nil && visit(function.Body)
 }
-
-func (typed *typedCode) same(other *typedCode) bool {
-	return typed.function == nil && other.function == nil && typed.form == other.form && typed.optional == other.optional &&
-		sameType(typed.of, other.of) && SameBuild(typed.child, other.child)
-}

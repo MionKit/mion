@@ -147,6 +147,8 @@ type Walker struct {
 	ctxPool []*EmitContext
 	// disableNoopElision is test-only: the predicate↔emit agreement harness compiles its ground truth without the noop gate.
 	disableNoopElision bool
+	// proof is what the parents of the node being compiled have tested (EmitContext.proving).
+	proof proven
 }
 
 // factKind enumerates the memoized canonical-node predicates.
@@ -465,16 +467,17 @@ func (w *Walker) dropNodes() {
 	w.utlLeaf = nil
 	w.nameLeaf = nil
 	w.accessor = nil
+	w.proof = proven{}
 }
 
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
 
-// guardReadHook lets the tree check test each guard read against the print; nil in production.
-var guardReadHook func(walker *Walker, code, condition *codenode.Node)
-
 // headReadHook lets the tree check test each return true head read against the print; nil in production.
 var headReadHook func(walker *Walker, block *codenode.Node)
+
+// frameDropHook lets the tree check see each frame result a parent answered for without printing; nil in production.
+var frameDropHook func(walker *Walker, frame *codenode.Node)
 
 // localHook lets the tree check know every accessor local the walk allocates; nil in production.
 var localHook func(walker *Walker, local *codenode.Accessor)
@@ -544,6 +547,12 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 		return RTCode{Type: expectedCType}
 	}
 	w.pushStack(rt)
+	// An expression child may be hoisted into a function printed before its parent's tests.
+	proof := w.proof
+	if expectedCType != CodeS {
+		w.proof = proven{}
+	}
+	defer func() { w.proof = proof }()
 	var jc RTCode
 	if w.refusesAllSkipped(rt) {
 		jc = RTCode{Type: CodeNS}

@@ -186,9 +186,6 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		if got := len(node.Children()); got != row.children {
 			t.Errorf("kind %d lists %d children, want %d", kind, got, row.children)
 		}
-		if got, want := SameBuild(node, row.build(Const("name", Text("1")))), kind != KindDeclaration && kind != KindFunction; got != want {
-			t.Errorf("kind %d built twice compares as %v, want %v", kind, got, want)
-		}
 		if got := localNames(LocalsRead(node, []*Accessor{rowElement, rowCounter})); !slices.Equal(got, row.reads) {
 			t.Errorf("kind %d reads %v, want %v", kind, got, row.reads)
 		}
