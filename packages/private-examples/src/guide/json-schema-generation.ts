@@ -29,6 +29,15 @@ orderSchemaDoc({libraryOptions: {portable: true}});
 // {type: 'string', pattern: '^-?[0-9]+$'}
 // end-portable
 
+// start-left-out
+type Visit = {at: Date; guest: string} | {at: string; room: number};
+
+const visitSchemaDoc = createJsonSchemaFn<Visit>();
+// warning json-schema-rule-left-out
+//   The JSON Schema document leaves out a rule of the type:
+//   which properties go together in each member of the union.
+// end-left-out
+
 // start-closedness
 // clone and direct send no extra keys, so every object with declared properties is closed
 orderSchemaDoc({libraryOptions: {encoderStrategy: 'clone'}});
