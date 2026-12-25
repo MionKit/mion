@@ -77,7 +77,7 @@ const VALUE_POSITION_KEYS = new Set(['const', 'enum', 'default', 'examples', 'rt
 // Keys holding a map from a name to a schema, where a name like `const` is no keyword.
 const NAME_MAP_KEYS = new Set(['properties', 'patternProperties', '$defs']);
 
-/** Rebuilds one schema node with its subschemas mapped, `null` for a value that is no node. **/
+/** Answers `null` for a value that is no schema node. **/
 // oxfmt-ignore
 function mapSubschemas(value: unknown, mapOne: (child: unknown) => unknown, dropped?: Set<string>): Record<string, unknown> | null { // scriptc-allow SC6107
   if (value === null || typeof value !== 'object') return null;
@@ -99,7 +99,7 @@ function mapSubschemas(value: unknown, mapOne: (child: unknown) => unknown, drop
 
 type SchemaNode = Record<string, unknown>;
 
-/** What the clone encoder writes past the declared keys of a node, read by `closeNode`. **/
+/** What the clone encoder writes past the declared keys of a node. **/
 type ClosePlan = {
   root: SchemaNode;
   /** Nodes left open: another schema checks the same value, or the encoder keeps every key. **/
@@ -108,7 +108,7 @@ type ClosePlan = {
   siblingKeys: Map<unknown, string[]>;
 };
 
-/** Reads one node and what it holds. `shared`: another schema checks the same value, so neither can refuse a key. **/
+/** `shared`: another schema checks the same value, so neither can refuse a key. **/
 // oxfmt-ignore
 function planNode(value: unknown, shared: boolean, plan: ClosePlan): void { // scriptc-allow SC6107
   if (Array.isArray(value)) {
@@ -191,8 +191,7 @@ function followRef(arm: SchemaNode, root: SchemaNode): SchemaNode { // scriptc-a
   return defs[arm.$ref.slice('#/$defs/'.length)];
 }
 
-/** Closes a KEYED object node over the keys the clone encoder writes. One with an index signature, key patterns or no
- *  `properties` is left alone. **/
+/** Closes a node over the keys the clone encoder writes. No `properties` stays open: closing it refuses every key. **/
 // oxfmt-ignore
 function closeNode(value: unknown, plan: ClosePlan): unknown { // scriptc-allow SC6107
   if (Array.isArray(value)) return value.map((item) => closeNode(item, plan));
@@ -213,7 +212,7 @@ function closeDeclaredObjects(doc: Record<string, unknown>): Record<string, unkn
   return closeNode(doc, plan) as Record<string, unknown>;
 }
 
-/** Deep-strips the dialect keywords, returning plain 2020-12. A node left empty reads as `{}`, any value. **/
+/** Returns plain 2020-12. A node left empty reads as `{}`, any value. **/
 // oxfmt-ignore
 export function stripDialect(value: unknown): unknown { // scriptc-allow SC6107
   if (Array.isArray(value)) return value.map(stripDialect);
@@ -225,8 +224,7 @@ export function buildJsonSchemaConverter(docFn: JsonSchemaDocFn): StandardJSONSc
   const read = (options?: StandardJSONSchemaOptions): Record<string, unknown> => {
     assertTarget(options);
     let doc = docFn();
-    // The stamp runs BEFORE the portable strip: additionalProperties is standard vocabulary, so a
-    // portable closed document keeps it.
+    // Closed BEFORE the portable strip, which removes the `jsType` and `tsIndexes` the closing reads.
     const strategy = encoderStrategyOf(options);
     if (strategy === 'clone') {
       doc = closeDeclaredObjects(doc);

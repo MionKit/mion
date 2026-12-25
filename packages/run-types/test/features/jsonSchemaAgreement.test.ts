@@ -1,5 +1,4 @@
-// A JSON Schema document read by a standard validator (Ajv) against the type's own validator: the document accepts all
-// the encoder writes, and refuses what the validator refuses when it says the type in full.
+// Read by Ajv, a document accepts all the encoder writes; one saying the whole type refuses all the validator refuses.
 
 import {describe, expect, test} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonSchemaFn, createValidateFn} from '@mionjs/run-types';
@@ -289,8 +288,7 @@ describe('a format name', () => {
   });
 });
 
-/** Fails on a document Ajv cannot compile, or one that refuses a valid sample the validator takes back from JSON;
- *  answers how many samples it compared. **/
+/** Compiles every document, and answers how many samples it compared: those the validator takes back from JSON. **/
 function checkValidSamples(suiteCase: AssertableCase): number {
   const schema = (suiteCase.standardSchema as () => unknown)() as StandardJSONSchemaV1;
   const doc = schema['~standard'].jsonSchema.input() as Doc;

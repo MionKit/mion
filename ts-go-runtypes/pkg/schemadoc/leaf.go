@@ -231,8 +231,7 @@ func PrintFormatParams(params map[string]any, bigintValues bool) (string, bool) 
 func ParamValueText(value any, bigintValues bool) (string, bool) {
 	switch typed := value.(type) {
 	case string:
-		// A bigint-family param arrives as its `485n` literal string and prints back verbatim as the
-		// literal the authoring surface requires; the suffix is appended only if absent.
+		// A bigint-family param arrives as its `485n` literal, the text the authoring surface requires.
 		if bigintValues {
 			if strings.HasSuffix(typed, "n") {
 				return typed, true

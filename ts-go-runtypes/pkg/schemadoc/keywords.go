@@ -77,11 +77,8 @@ func PrintBigintParamsAsDigits(params map[string]any) (string, bool) {
 	return "{" + strings.Join(parts, ", ") + "}", true
 }
 
-// FormatWireParts spells the WIRE half of a format family, the half a plain 2020-12 validator reads:
-// base JSON type plus the standard `format` where the family maps onto a registered one. Deliberately
-// NO `jsType`, even where the base is not a JSON type: CORE-PRECEDENCE reads jsType BEFORE rtFormat, so
-// a node carrying both resolves to the bare JS type and drops its brand (`TF.BigInt<{min: 0n}>` came
-// back as plain `bigint`), and the family name is the complete answer on its own.
+// FormatWireParts spells the half of a format family a plain 2020-12 validator reads. NO `jsType` on purpose:
+// CORE-PRECEDENCE reads it BEFORE rtFormat, so `TF.BigInt<{min: 0n}>` would come back as plain `bigint`.
 func FormatWireParts(family FormatFamily, annotation *reflection.FormatAnnotation) string {
 	switch family.Base {
 	case "number":
@@ -111,11 +108,8 @@ func FormatWireParts(family FormatFamily, annotation *reflection.FormatAnnotatio
 	return "type: 'string'"
 }
 
-// StandardParamKeywords projects the params that HAVE an exact standard 2020-12 keyword onto it: a
-// keyword whose meaning differs even slightly would make a plain validator enforce something the type
-// does not say. Skipped: the bigint family (its bounds are digit strings, and `minimum` on a string
-// means nothing) and every non-validating param. `pattern` IS mirrored, under the rule in
-// patternWireSource; dropping it broke CORE-INERT, the rewritten schema accepting what the input rejected.
+// StandardParamKeywords maps only params with an exact 2020-12 keyword: a near one would enforce what the type does not.
+// `minimum` means nothing on a bigint's digit string. Without `pattern` the document accepts too much (CORE-INERT).
 func StandardParamKeywords(params map[string]any, family FormatFamily) string {
 	if family.BigintParams {
 		return ""
@@ -198,9 +192,7 @@ func patternWireSource(param any) (string, bool) {
 	}
 }
 
-// standardFormatName maps a format family onto the registered 2020-12 `format` describing the SAME wire
-// shape, "" when the registry has no word for it. Only exact matches: claiming a format a validator
-// would enforce differently is worse than saying nothing.
+// standardFormatName claims only a `format` that means the same: one enforced differently is worse than none.
 func standardFormatName(annotation *reflection.FormatAnnotation) string {
 	params := annotation.Params
 	switch annotation.Name {
@@ -270,7 +262,7 @@ func hasISOLayout(params map[string]any, isoLayout string) bool {
 	return !hasLayout || layout == "ISO" || layout == isoLayout
 }
 
-// presetFormats lists, by `format`, the patterns of string-patterns.ts that mean it; any other pattern gets no `format`.
+// presetFormats lists, by `format`, the patterns of string-patterns.ts that mean it.
 // `email` and `uri` are a little stricter than these: a validator may refuse `ä@b.co` or `https://a.b/{id}`.
 var presetFormats = map[string][]string{
 	"email": {

@@ -420,8 +420,7 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
   });
 
   rule('TS-WIRE-HALF', 'a ts keyword never travels alone: the numeric key constrains the JSON too', () => {
-    // The numeric key really does constrain the JSON object's (string) keys,
-    // so patternProperties has to say so beside tsIndexes.
+    // JSON keys are strings, so patternProperties must say the number key beside tsIndexes.
     const doc = createJsonSchemaFn<Numeric>()();
     const [pattern] = Object.keys(doc.patternProperties as Doc);
     expect(doc).toMatchObject({patternProperties: {[pattern]: {type: 'string'}}, additionalProperties: false});

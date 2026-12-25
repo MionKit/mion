@@ -262,8 +262,7 @@ func TestRender_FunctionParamsAreATuple(t *testing.T) {
 	}
 }
 
-// Without the fixedTuples wire a tuple is short: required slots, then optional ones, then the rest as `items`. An
-// optional or rest param has no spelling.
+// Without fixedTuples the rest item is `items`, and a function with an optional or rest param has no spelling.
 func TestRender_ShortTuple(t *testing.T) {
 	num := &reflection.RunType{Kind: reflection.KindNumber}
 	str := &reflection.RunType{Kind: reflection.KindString}
@@ -328,7 +327,7 @@ type docCase struct {
 	want string
 }
 
-// expectQuietDocs renders each case and expects its text and no warning.
+// expectQuietDocs also fails on any warning.
 func expectQuietDocs(t *testing.T, cases []docCase) {
 	t.Helper()
 	for _, tc := range cases {

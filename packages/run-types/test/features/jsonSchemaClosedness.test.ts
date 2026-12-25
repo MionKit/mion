@@ -1,5 +1,5 @@
-// `libraryOptions.encoderStrategy` sets `additionalProperties`: `clone` closes every keyed object node, `mutate` leaves
-// it open, `compact` refuses (positional arrays). No separate option exists, so the document cannot contradict the codec.
+// Only `libraryOptions.encoderStrategy` closes a document, so it cannot contradict the codec: `clone` closes keyed
+// objects, `mutate` leaves them open, `compact` refuses (positional arrays).
 
 import {describe, expect, it} from 'vitest';
 import {createJsonSchemaFn, createStandardSchema} from '@mionjs/run-types';
