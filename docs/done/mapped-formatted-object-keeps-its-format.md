@@ -101,23 +101,37 @@ Docs: none, because it restores the documented behavior.
 - `Readonly<TF.FormattedArray<…>>` and its Set / Map twins become an object listing the collection's methods. The rule
   cannot be checked there, so the build refuses it with the existing `format-invalid-params`.
 - Disk cache format bumped: a recursive formatted type now has an id that an older build gave to another type.
+- A `propertyNames` slot that no longer holds a string type is no rule: `{[K in keyof User]: boolean}` writes its own
+  value type there.
 
-Found while testing:
+Added during the build (agreed with the coordinator):
 
-- `parse` drops undeclared keys before it counts, on every object. So `TF.FormattedObject<{}, {minProperties: 1}>`
-  validates `{x: 1}` but `parse` refuses it. Same as a declared shape, left as is.
+- `parse` and the JSON functions rebuild an object from its declared keys, except with the `mutate` strategy. A
+  `minProperties` above the declared keys can then never be met: `createParseFn<TF.FormattedObject<{}, {minProperties: 1}>>`
+  would refuse every value. The build refuses it, for those functions only, with `format-invalid-params`. One flag per
+  function family and one check where every node passes.
+- The generator's guards for rules on `unknown` are gone: nothing makes such a node any more.
 - The mocks could not add keys to `{}`, so a formatted `{}` with `minProperties` could not be mocked. Now they add keys
   as they do for `object`.
+- The fuzz fixtures took `DataOnly` and the formats from two copies of the package. The copies do not share their rule
+  keys, so `DataOnly` took a formatted array apart unseen. Now both come from the built package.
 
 ## Release note
 
-Breaking: `Readonly` / `Partial` of a formatted array, Set or Map now fails the build with `format-invalid-params`.
-Before, the type built and the rule was silently ignored.
+These built before, with the rule silently ignored, and now fail with `format-invalid-params`:
 
-```ts
-type Before = Readonly<TF.FormattedArray<string[], {minItems: 1}>>; // now: format-invalid-params
-type After = TF.FormattedArray<readonly string[], {minItems: 1}>;
-```
+- A mapped type (`Readonly`, `Partial`, `Omit`, …) of a formatted array, Set or Map, or an interface extending one.
 
-Object rules are now checked on `Readonly`, `Partial`, `Omit`, an extending interface and a `{}` base. Values that
-break them passed before and fail now.
+  ```ts
+  type Before = Readonly<TF.FormattedArray<string[], {minItems: 1}>>;
+  type After = TF.FormattedArray<readonly string[], {minItems: 1}>;
+  ```
+
+- Object rules that contradict each other (`minProperties` above `maxProperties`) on a mapped type, an extending
+  interface or a `{}` base.
+- A `minProperties` above the number of declared keys, in `parse` and the JSON functions with the `clone` and `compact`
+  strategies. They drop undeclared keys, so no value could pass. Fix: use `object` as the base, add an index signature,
+  or use the `mutate` strategy.
+
+These build as before, and the rules are now checked: object rules on `Readonly`, `Partial`, `Omit`, an extending
+interface and a `{}` base. A `{}` with two kinds of rule also refuses a value that is not an object.
