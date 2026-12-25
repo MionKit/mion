@@ -189,14 +189,6 @@ func boundedID(id string) string {
 	return digestID(id)
 }
 
-// boundedText bounds an id composed outside Compute, as commitCache does. A template waits: its slot marks are no final text.
-func (computer *Computer) boundedText(id string) string {
-	if computer.templating != nil {
-		return groupOpenByte + id + groupCloseByte
-	}
-	return boundedID(id)
-}
-
 // digestID starts with a byte no spelled id starts with, so the two never collide.
 func digestID(spelling string) string {
 	digest := sha256.Sum256([]byte(spelling))
@@ -682,9 +674,8 @@ func (computer *Computer) memberID(symbol *ast.Symbol, asClass bool) string {
 	}
 	// Past the method form: a getter of a function is a method, and a method cannot spell `readonly`.
 	readonly = readonly || IsGetterOnly(symbol)
-	// The `optional` bit says undefined: resolve the child without it, as serializer's ResolveOptionalChild does,
+	// The `optional` bit says undefined: resolve the child without it, as serialize.go's serializeOptionalChild does,
 	// or a recursive optional property's back-edge differs between the type-first and value-first paths.
-	// Keep the if/else: walking the raw wrapper too pollutes the pointer cache with depths inflated by the union frame.
 	var child string
 	if optional {
 		child = computer.optionalChildID(propertyType)
@@ -1117,106 +1108,18 @@ func (computer *Computer) childIDs(types []*checker.Type) []string {
 	return out
 }
 
-// OptionalChild is the resolved shape of an optional member's child type once the redundant `undefined` is
-// removed. Exactly one field is set: Type when the child resolves to a single checker type (the common
-// case — `T | undefined` → T), Members when the survivors form a genuine multi-member union with no single
-// checker type to hand back (notably `T | null | undefined`, which must keep `null`) and the caller
-// synthesizes a union node / structural id from them.
-type OptionalChild struct {
-	Type    *checker.Type
-	Members []*checker.Type
-}
-
-// ResolveOptionalChild strips the redundant `undefined` an optional member's type carries (the member's
-// `optional` bit already signals absence), restores a de-normalized boolean (`true | false`) back to the
-// `boolean` atomic, and PRESERVES every other member — including `null`, so `x?: string | null` stays
-// `string | null` and the `null | undefined` shape of `x?: null` collapses to the lone `null`. It never
-// returns a type that still carries `undefined`.
-// A `getTypeWithFacts(t, checker.TypeFactsNEUndefined)` shim export would collapse this whole function to
-// a single checker call — exactly what the checker uses for optional-property narrowing — but the tsgolint
-// shim does not expose that method today.
-func ResolveOptionalChild(typeChecker *checker.Checker, childType *checker.Type) OptionalChild {
+// OptionalChildType is the type of an optional member without the `undefined` its optional bit already says: the type
+// TypeScript would give the member were it required. An `undefined`-only optional is left alone.
+func OptionalChildType(typeChecker *checker.Checker, childType *checker.Type) *checker.Type {
 	if childType == nil || childType.Flags()&checker.TypeFlagsUnion == 0 {
-		return OptionalChild{Type: childType}
+		return childType
 	}
-	parts := childType.Distributed()
-	survivors := make([]*checker.Type, 0, len(parts))
-	hasUndefined := false
-	hasNull := false
-	for _, part := range parts {
-		if part.Flags()&checker.TypeFlagsUndefined != 0 {
-			hasUndefined = true
-			continue
-		}
-		if part.Flags()&checker.TypeFlagsNull != 0 {
-			hasNull = true
-		}
-		survivors = append(survivors, part)
-	}
-	// No `undefined` to strip, or nothing survives (an `undefined`-only optional) — leave the type untouched.
-	if !hasUndefined || len(survivors) == 0 {
-		return OptionalChild{Type: childType}
-	}
-	if len(survivors) == 1 {
-		return OptionalChild{Type: survivors[0]}
-	}
-	// No `null` present: GetNonNullableType strips exactly `undefined` here (there is no null to lose) and
-	// re-normalizes `true | false` back to the boolean atomic.
-	if !hasNull {
-		return OptionalChild{Type: checker.Checker_GetNonNullableType(typeChecker, childType)}
-	}
-	// `null` present: keep it, collapse a `{true, false}` pair back to boolean, and synthesize a union from
-	// the survivors (no single checker type expresses `T | null` without a constructor the shim doesn't have).
-	members := collapseBooleanPair(typeChecker, survivors)
-	if len(members) == 1 {
-		return OptionalChild{Type: members[0]}
-	}
-	return OptionalChild{Members: members}
+	return checkerFilterType(typeChecker, childType, func(part *checker.Type) bool { return part.Flags()&checker.TypeFlagsUndefined == 0 })
 }
 
-// collapseBooleanPair replaces a `{true, false}` boolean-literal pair among the members with the single
-// `boolean` atomic. A union holds at most one of each boolean literal, so exactly two means the whole
-// boolean.
-func collapseBooleanPair(typeChecker *checker.Checker, members []*checker.Type) []*checker.Type {
-	boolLiterals := 0
-	for _, member := range members {
-		if member.Flags()&checker.TypeFlagsBooleanLiteral != 0 {
-			boolLiterals++
-		}
-	}
-	if boolLiterals != 2 {
-		return members
-	}
-	out := make([]*checker.Type, 0, len(members)-1)
-	for _, member := range members {
-		if member.Flags()&checker.TypeFlagsBooleanLiteral != 0 {
-			continue
-		}
-		out = append(out, member)
-	}
-	return append(out, checker.Checker_booleanType(typeChecker))
-}
-
-// SyntheticUnionStructural returns the id of a union built from a member list (an optional child that keeps `null` after
-// `undefined` is stripped); it must equal the id of the real union with the same members.
-func SyntheticUnionStructural(computer *Computer, members []*checker.Type) string {
-	return computer.syntheticUnionID(computer.childIDs(members))
-}
-
-// syntheticUnionID spells a union the walk builds itself.
-func (computer *Computer) syntheticUnionID(memberIDs []string) string {
-	return computer.boundedText(collectionJoined(int(reflection.KindUnion), computer.sortedJoin(memberIDs), false))
-}
-
-// optionalChildID returns the structural id of an optional member's child with the redundant `undefined`
-// stripped. Mirrors serialize.go's serializeOptionalChild so the structural id and the projected node
-// agree on the child's shape (the recursion-safety contract described on memberID).
+// optionalChildID is the id side's twin of serialize.go's serializeOptionalChild.
 func (computer *Computer) optionalChildID(childType *checker.Type) string {
-	child := ResolveOptionalChild(computer.typeChecker, childType)
-	if child.Members == nil {
-		return computer.Compute(child.Type)
-	}
-	return SyntheticUnionStructural(computer, child.Members)
+	return computer.Compute(OptionalChildType(computer.typeChecker, childType))
 }
 
 // helpers — pure functions, no Computer state

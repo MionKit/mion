@@ -46,7 +46,8 @@ Read before changing what counts as data or what enters a structural type id.
 
 - "Are these two types one type?" → `EqualTypes` ([equaltypes.go](equaltypes.go)), on the id side and in the projection.
   Never compare two `Compute` texts or two node ids: inside a cycle the answer would follow the walk order.
-- An id composed outside `Compute` → wrap it in `boundedText`. Else a long one differs from the written type's id.
+- A type the walk needs (an optional child, a merged slot) comes from the checker ([checker_shim.go](checker_shim.go)),
+  never an id or a node put together by hand: those miss the override and the cycle step of the written type.
 
 ## Readonly is part of the type id, though no type function reads it
 

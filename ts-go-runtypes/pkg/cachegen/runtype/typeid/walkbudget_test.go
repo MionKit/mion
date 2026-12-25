@@ -158,8 +158,7 @@ export type LongGroup = {field: `+half+`; other: {field: `+half+`; back?: LongGr
 	}
 }
 
-// An optional member drops its `undefined`, so its union is put together by hand. It must get the id of the same union
-// written out, past the length limit too.
+// An optional member's union, less its `undefined`, gets the id of the same union written out, past the length limit too.
 func TestWalkBudget_LongUnionOfAnOptionalMember(t *testing.T) {
 	arm := func(letter string) string { return "{" + letter + ": '" + strings.Repeat(letter, 40_000) + "'}" }
 	response, root := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ntype Either = "+arm("a")+" | "+arm("b")+` | null;

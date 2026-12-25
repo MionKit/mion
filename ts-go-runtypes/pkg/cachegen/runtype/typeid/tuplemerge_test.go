@@ -154,8 +154,7 @@ func TestTupleMerge_ContendedSlotFoldsItsAnnotations(t *testing.T) {
 // TestTupleMerge_ContendedUnionSlotFoldsArmwise — the shape a TYPE-LESS JSON
 // Schema keyword produces: each side is the six-kind union and only the number
 // arm differs. Arms pair up, the branded pair folds, and the identical arms
-// pass through. The tuple slot is also an OPAQUE optional here (its union keeps
-// `null` after `undefined` is stripped), which used to fail the merge outright.
+// pass through. The tuple slot is optional too, so its union drops `undefined` and keeps `null`.
 func TestTupleMerge_ContendedUnionSlotFoldsArmwise(t *testing.T) {
 	unions := foldBrands + `type U3 = string | Min3 | boolean | null | unknown[] | Record<string, unknown>;
 type U5 = string | Min5 | boolean | null | unknown[] | Record<string, unknown>;
