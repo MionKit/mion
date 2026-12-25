@@ -113,11 +113,15 @@ async function callFunctions(corpus, variant, side, detail) {
   writeFileSync(jobPath, JSON.stringify(job));
   const {code, signal, log} = await spawnLogged(process.execPath, [`--max-old-space-size=${HEAP_MB}`, RUNNER, jobPath], {timeout: RUN_TIMEOUT});
   if (code !== 0) {
-    const at = existsSync(current) ? readFileSync(current, 'utf8') : 'the start';
-    throw sideError(side, `running ${variant} ended with ${signal ?? `exit code ${code}`} at ${at}\n${tail(log)}`);
+    const end = log.includes('heap out of memory') ? `used more than ${HEAP_MB} MB of memory` : `ended with ${signal ?? `exit code ${code}`}`;
+    throw sideError(side, `running ${variant} ${end} at ${existsSync(current) ? describeType(corpus, readFileSync(current, 'utf8')) : 'the start'}\n${tail(log)}`);
   }
   return parseDigests(readFileSync(digests, 'utf8'));
 }
+
+const replayCommand = (seed, types, id) => `One type again: pnpm miondevx core behaviour-compare --seed ${seed} --types ${types} --type ${id}`;
+
+const describeType = (corpus, id) => `${id}\n${corpus.kept.find((type) => type.id === id).source}\n${corpus.replay(id)}`;
 
 // ── one variant ─────────────────────────────────────────────────────────────
 
@@ -202,7 +206,7 @@ export async function compareBehaviour({base, head, accepted = false, ...options
   const sides = base ? [base, head] : [head, {...head, name: 'again'}];
   // Not under node_modules: Node runs no TypeScript there.
   return inTempDir(keep, async (dir) => {
-    const corpus = {...prepareCorpus(dir, {seed, types, only}), keep};
+    const corpus = {...prepareCorpus(dir, {seed, types, only}), keep, replay: (id) => replayCommand(seed, types, id)};
     const refused = corpus.refused ? ` (${corpus.refused} more refused by TypeScript)` : '';
     console.log(`   ${corpus.ids.length} types${refused}, seed ${seed}${keep ? `, kept in ${dir}` : ''}`);
     const shared = {found: new Map(), explained: new Set()};
@@ -339,7 +343,7 @@ async function main(argv) {
   if (differences.length) {
     writeFileSync(REPORT, `${line}\n\n${describeDifferences(differences, names)}`);
     console.log(`\n${describeDifferences(differences, names, SHOWN)}`);
-    console.log(`One type again: pnpm miondevx core behaviour-compare --seed ${values.seed} --types ${values.types} --type ${differences[0].type}`);
+    console.log(replayCommand(values.seed, values.types, differences[0].type));
     console.log(`${line}. Full report: ${relative(REPO_ROOT, REPORT)}`);
   } else {
     console.log(line);

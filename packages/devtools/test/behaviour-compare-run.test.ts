@@ -174,6 +174,13 @@ describe('behaviour-compare when a side does not work', () => {
     await expect(check({head, accepted: true, findBase: noBase})).rejects.toThrow(planted);
   }, 60_000);
 
+  it('a function that takes all memory names its type, and how to run that type again', async () => {
+    const grow = wrapAll('const kept = []; for (;;) kept.push(new Array(1e6).fill(input));');
+    const run = compareWith(grow);
+    await expect(run).rejects.toThrow(/head: running functions used more than \d+ MB of memory at template\ntype T = /);
+    await expect(run).rejects.toThrow(`--types 1 --type ${TARGET}`);
+  }, 60_000);
+
   it('a base module that does not run is a difference with its reason', async () => {
     const {exitCode, differences} = await check({findBase: () => ({name: 'base', bin: HEAD_BIN, edit: breakModule})});
     expect(exitCode).toBe(1);
