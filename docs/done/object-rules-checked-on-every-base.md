@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-25
 ---
 
@@ -11,6 +12,7 @@ created: 2026-12-25
 ## Size
 
 complex: one format family, but it crosses the generator and the mock runtime, and some types stop building.
+Final: as sized.
 
 ## Intent
 
@@ -31,7 +33,8 @@ createValidateFn<TF.FormattedObject<string[], {minProperties: 1}>>()([]);      /
   a `URL` and a Temporal type.
 - `patternProperties` and `propertyNames` take another road and are checked on every base. On a `URL` they read the
   getters of the platform class (`href`, `origin`, …) as keys, which no author means.
-- Collection rules (`FormattedArray`) on a class that extends `Array` were not checked: look at them too.
+- Collection rules on a class that extends `Array`, `Map` or `Set` were not checked: look at them too. The exception is
+  `contains`: validate checked it on an `Array` subclass, and found no item at all in a `Map` or `Set` subclass.
 
 ## Direction
 
@@ -41,6 +44,8 @@ createValidateFn<TF.FormattedObject<string[], {minProperties: 1}>>()([]);      /
   params" build error instead of dropping it.
 - Validate, get validation errors and mocking must agree. The JSON Schema document warns that it leaves these rules
   out: once a base is checked or refused, that warning must still be true for it.
+  - On an array or tuple the document prints `minProperties` / `maxProperties`, which JSON Schema ignores there. The
+    validator now checks them, so the document accepts more. The work on what documents leave out covers it.
 
 ## Tests
 
@@ -63,14 +68,36 @@ createValidateFn<TF.FormattedObject<string[], {minProperties: 1}>>()([]);      /
 2. Check: the object rules run on classes, arrays and tuples, with the walk `object` already uses. The validation
    errors of a class run its key rules: their guard asked for a `Date`.
 3. Refuse: one function lists every wrong param of a node, a rule on a type that takes none included. Validate,
-   validation errors, parse and a mock-only site all report it.
+   validation errors, parse, a mock-only site and a JSON Schema site all report it.
    - Object rules, key rules included: refused on `Map`, `Set`, `Date`, `URL` and Temporal types.
    - Collection rules, `contains` included: refused on a class or interface that extends `Array`, `Map` or `Set`. It is
      checked by its members, so the value is never seen as a collection.
    - A type that is not data already has its own error.
 4. Mock: arrays and tuples draw within `minProperties` / `maxProperties`, and follow `patternProperties` and
    `propertyNames`, as does `object`.
-5. Disk cache version bump: same ids, other code.
+   - A key's value fits every matching pattern and its declared type. On an object shape the pattern alone was used.
+   - `maxProperties` drops absent optional keys first: one holding `undefined` counted, so the mock always threw.
+   - A pattern whose value is `never` means no such key. `closed` drops the optional keys it does not list.
+   - `contains` puts its items on the indexes the key rules allow.
+   - A required slot or property no value can fill throws "Cannot mock …", and a union then tries its next member.
+5. Disk cache version bump: other code for the same ids, and a new id for a builtin class with a format and a key rule.
 
 Decisions: subclasses of `Map` / `Set` refuse every collection rule, for one simple rule. A formatted `{}` stays in its
-own todo. Breaking change: types that built now fail, so the release note lists them.
+own todo.
+
+## Release note
+
+These built before and now fail with `format-invalid-params`. Most were never checked. `patternProperties` and
+`propertyNames` read the platform class's own getters, and `contains` worked in validate on a class extending `Array`.
+
+- `minProperties`, `maxProperties`, `patternProperties`, `propertyNames` or `closed` on a `Map`, `Set`, `Date`, `URL`
+  or Temporal type. Fix: remove the rule, or use `FormattedMap` / `FormattedSet` with `minItems` / `maxItems`.
+- `minItems`, `maxItems`, `uniqueItems` or `contains` on a class or interface that extends `Array`, `Map` or `Set`.
+  Fix: put the rule on the plain `Array`, `Map` or `Set`.
+- A rule that contradicts itself (`minItems` above `maxItems`), on a site that only asks for validation errors or a JSON
+  Schema document. For `contains` bounds, also on a site that only asks for mock data. Other sites already failed.
+
+These build as before, and the rule is now checked: `minProperties`, `maxProperties` and `closed` on a class, an array
+or a tuple. A class reports its `patternProperties` and `propertyNames` errors.
+
+Mock data follows the same rules, so it passes its own validator on every type that takes them.
