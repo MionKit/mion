@@ -1,7 +1,7 @@
 // Unions of models that link to each other: they compile, and what one writes the other reads back.
 
 import {describe, expect, it} from 'vitest';
-import {createJsonDecoderFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 
 interface User {
   id: string;
@@ -44,6 +44,23 @@ interface File {
   note: Note | null;
 }
 
+// Optional and nullable: the union has no type of its own in the program, so nothing else tells it is met twice.
+interface Author {
+  id: string;
+  book?: Book | null;
+  shop?: Shop | null;
+}
+interface Book {
+  id: string;
+  author?: Author | null;
+  shop?: Shop | null;
+}
+interface Shop {
+  id: string;
+  author?: Author | null;
+  book?: Book | null;
+}
+
 const createdAt = new Date('2026-01-02T03:04:05.000Z');
 const file: File = {id: 'file', createdAt, user: null, team: null, post: null, note: null};
 const post: Post = {id: 'post', createdAt, user: null, team: null, note: null, file};
@@ -80,5 +97,15 @@ describe('unions of types that link to each other', () => {
     const decodeLeaf = createJsonDecoderFn<Leaf>(undefined, {strategy: 'compact'});
     expect(treeValues.map((value) => decodeTree(encodeTree(value)!))).toEqual(treeValues);
     expect(leafValues.map((value) => decodeLeaf(encodeLeaf(value)!))).toEqual(leafValues);
+  });
+
+  it('rejectCircularRefs finds a loop that never goes back to the root type', () => {
+    const book: Book = {id: 'book'};
+    book.shop = {id: 'shop', book};
+    const author: Author = {id: 'author', book};
+    expect(createValidateFn<Author>(undefined, {rejectCircularRefs: true})(author)).toBe(false);
+    expect(createValidateFn(author, {rejectCircularRefs: true})(author)).toBe(false);
+    expect(createValidateFn<Author>(undefined, {rejectCircularRefs: true})({id: 'author', book: {id: 'book'}})).toBe(true);
+    expect(() => createJsonEncoderFn<Author>(undefined, {rejectCircularRefs: true})(author)).toThrow(/circular/i);
   });
 });

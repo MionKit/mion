@@ -301,24 +301,19 @@ func (cache *Cache) serializeFoldedSlot(fold *typeid.SlotFold) *reflection.RunTy
 		return cache.Serialize(fold.Base)
 	}
 	structural := fold.Structural(cache.idComputer)
+	if len(fold.Arms) > 0 {
+		return cache.internUnion(structural, func(node *reflection.RunType) {
+			for _, arm := range fold.Arms {
+				node.Children = append(node.Children, cache.serializeFoldedSlot(arm))
+			}
+		})
+	}
 	if id, ok := cache.byStructural[structural]; ok {
 		return reflection.NewRef(id)
 	}
 	id := cache.uniqueDict(structural, cache.opts.hashLength())
 	cache.intern(structural, id)
 	node := &reflection.RunType{ID: id}
-	if len(fold.Arms) > 0 {
-		node.Kind = reflection.KindUnion
-		// Reserve the slot before projecting arms, as serializeSyntheticUnion does, so a cycling arm sees the id.
-		cache.putNode(id, node)
-		for _, arm := range fold.Arms {
-			node.Children = append(node.Children, cache.serializeFoldedSlot(arm))
-		}
-		cache.finalizeUnion(node)
-		reflection.PopulateFamily(node, cache.resolveNode)
-		cache.nodes[id] = node
-		return reflection.NewRef(id)
-	}
 	cache.projectPrimitiveInto(fold.Base, node)
 	node.FormatAnnotation = fold.Annotation
 	reflection.PopulateFamily(node, cache.resolveNode)
