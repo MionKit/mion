@@ -1,7 +1,6 @@
-// TE5 wrong-shape rule: a JSON parser given valid wire with one spot turned into another JSON kind either returns or
-// throws the parse error at that spot or one of its parents, never another error.
-// Two exceptions: text put where a URL fits is the right kind, so `new URL` refuses it with its own error; and a
-// fixed-length tuple whose rest list is no list throws the wire form error, which makes an outdated client resend.
+// TE5 wrong-shape rule: given valid wire with one spot turned into another JSON kind, a JSON parser either returns or
+// throws the parse error at or above that spot. Two exceptions: text where a URL fits is the right kind, so `new URL`
+// throws its own error; a fixed-length tuple whose rest is no list throws a plain one, so an outdated client resends.
 
 import {isParseValidationError} from '@mionjs/run-types';
 
@@ -35,7 +34,7 @@ function isUrlRefusal(err: unknown): boolean {
 
 const TUPLE_WIRE_ERROR = '[mion] Can not json decode tuple: not its fixed-length wire form';
 
-/** Turns one rng-picked spot of a JSON document into another JSON kind; `lastList` when it was a list closing a list, as a rest list does. **/
+/** `lastList`: the changed spot was a list ending its parent list, where a fixed-length tuple keeps its rest list. **/
 export function mutateWireKind(wire: string, rng: () => number): {wire: string; path: string; lastList: boolean} | null {
   const root: unknown = JSON.parse(wire);
   const spots: Segment[][] = [];
@@ -62,7 +61,7 @@ function isAtOrAbove(errorPath: string, mutatedPath: string): boolean {
   return next === '.' || next === '[';
 }
 
-/** Null when `parse(wire)` returned, or threw the parse error at or above `mutatedPath` or one of the two exceptions. **/
+/** Null when `parse(wire)` keeps the rule in the file header, else what broke it. **/
 export function wrongShapeViolation(
   parse: (wire: string) => unknown,
   wire: string,
