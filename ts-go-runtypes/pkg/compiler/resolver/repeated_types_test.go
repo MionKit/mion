@@ -31,6 +31,9 @@ declare class C {a: C; b: C}
 `, "Deep<C>"},
 	{"chain of interfaces", chainedInterfaces("L", 24, "v: number; w: string"), "L24"},
 	{"interfaces that all hold each other", strings.Join(linkedInterfaces("M", 12, "last: string"), ""), "M1"},
+	{"union member", chainedInterfaces("L", 24, "v: number; w: string"), "L24 | {x: string}"},
+	{"union members that differ in a format", "import type {String} from '@mionjs/run-types/formats';\n" +
+		chainedInterfaces("A", 24, "v: number; w: String<{minLength: 3}>") + chainedInterfaces("B", 24, "v: number; w: String<{maxLength: 9}>"), "A24 | B24"},
 }
 
 // repeatedTypeCalls is one call of every generated family and of each option that selects another function.

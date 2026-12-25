@@ -51,7 +51,8 @@ import "encoding/json"
 // placeholder replays a stale body.
 // v32 adds TypeNames: a v31 entry's module would import none of the types its text names.
 // v33 adds run-types types to TypeNames: a v32 entry's module would import none of them.
-const FormatVersion = 33
+// v34 moves a large type that repeats out of the body: a v33 entry holds each copy and differs from a cold walk.
+const FormatVersion = 34
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
