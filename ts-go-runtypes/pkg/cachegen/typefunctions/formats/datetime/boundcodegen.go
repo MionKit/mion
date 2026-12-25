@@ -64,13 +64,12 @@ func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind,
 		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(", split, "+1),'ISO')")
 }
 
+type boundOp struct{ key, op string }
+
 // boundOps is the ordered set of bound params and the operator the value must satisfy to PASS; gt/lt are the
 // exclusive twins of min/max, mirroring the numeric format family.
 // Surviving bounds AND together, at most one per edge: validateMinMax rejects min with gt, and max with lt.
-var boundOps = []struct {
-	key string
-	op  string
-}{
+var boundOps = []boundOp{
 	{"min", ">="},
 	{"max", "<="},
 	{"gt", ">"},
@@ -78,7 +77,7 @@ var boundOps = []struct {
 }
 
 // boundErrorKeys: ops are the bounds the format's errors check loops over.
-func boundErrorKeys(ops []struct{ key, op string }, extra ...string) []string {
+func boundErrorKeys(ops []boundOp, extra ...string) []string {
 	for _, bound := range ops {
 		extra = append(extra, bound.key)
 	}
@@ -87,8 +86,8 @@ func boundErrorKeys(ops []struct{ key, op string }, extra ...string) []string {
 
 // renderedBound is a bound the format names, ready to compare: key as the params spell it, limit as code.
 type renderedBound struct {
-	key, op string
-	limit   *codenode.Node
+	boundOp
+	limit *codenode.Node
 }
 
 // renderBounds leaves out a bound nobody can parse: format-invalid-params reports it.
@@ -96,7 +95,7 @@ func renderBounds(ctx formats.EmitContext, params map[string]any, kind boundKind
 	var bounds []renderedBound
 	for _, bound := range boundOps {
 		if limit := boundExpr(ctx, params, bound.key, kind, layout); limit != nil {
-			bounds = append(bounds, renderedBound{key: bound.key, op: bound.op, limit: limit})
+			bounds = append(bounds, renderedBound{bound, limit})
 		}
 	}
 	return bounds
@@ -152,7 +151,7 @@ func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitConte
 		return
 	}
 	key := valueKeyExpr(ctx, v, kind, layout, split)
-	if ctx != nil && len(bounds) > 1 {
+	if len(bounds) > 1 {
 		local := codenode.Text(ctx.NextLocalVar("bKey"))
 		statements.Add("const ", local, " = ", key)
 		key = local

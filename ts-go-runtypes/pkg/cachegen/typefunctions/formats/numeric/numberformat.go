@@ -53,10 +53,6 @@ func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 	return checks.Done()
 }
 
-func (numberFormatEmitter) ChecksNothing(annotation *reflection.FormatAnnotation) bool {
-	return annotation == nil || formats.HasOnlyParams(annotation.Params, "float", "isCurrency")
-}
-
 // EmitValidationErrorsCheck keeps EmitValidateCheck's order; `float` never produces an error.
 func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {

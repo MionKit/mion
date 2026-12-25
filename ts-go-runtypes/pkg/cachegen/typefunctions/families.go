@@ -26,7 +26,8 @@ type FamilyOptions struct {
 	wireSkeleton, compactWireSkeleton bool
 	// The walk a `{typedInput: true}` variant renders instead of EmitVisitor.
 	typedWire typedWireWalk
-	// The family writes or reads JSON, which a scriptc class's own `serialize` takes over (handlerOwnsWire).
+	// The family only writes or reads JSON, which a scriptc class's own `serialize` takes over (handlerOwnsWire).
+	// Not parse: it also checks the class's members.
 	carriesJson bool
 	// The typed body the family writes, which its TS annotations and loose-body checks follow.
 	typedBody typedBodyForm
@@ -63,7 +64,7 @@ func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, dropsUndeclaredKeys: emitter.strategy != parseStrategyMutate, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, carriesJson: true, typedWire: typedWireParse}
+	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, dropsUndeclaredKeys: emitter.strategy != parseStrategyMutate, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
 }
 func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{carriesJson: true} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {

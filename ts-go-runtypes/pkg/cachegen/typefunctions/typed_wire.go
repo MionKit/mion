@@ -1125,11 +1125,7 @@ func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitConte
 // emitTypedWireIndexLoopCode mirrors emitIndexSigRebuildLoop and emitIndexSigParseLoop.
 // A wire key named after the prototype is refused, a declared key skipped.
 func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitContext, v, result, key *codenode.Accessor, skip *codenode.Node, parse bool) (RTCode, bool) {
-	type arm struct {
-		guard *codenode.Node
-		code  RTCode
-	}
-	arms, ok := compileIndexLoopArms(signatures, ctx, indexLoopRules{splitsPatterns: parse}, func(sig *reflection.RunType) (compiled arm, hasWork, ok bool) {
+	arms, ok := compileIndexLoopArms(signatures, ctx, indexLoopRules{splitsPatterns: parse}, func(sig *reflection.RunType) (compiled indexLoopArm, hasWork, ok bool) {
 		local := ctx.element("el", v.Index(key))
 		bindWireLocal(sig.Child, local, ctx)
 		var read wireRead
@@ -1146,7 +1142,7 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 			write.add("const ", local, " = ", wireIndexRead(v, sig, ctx, key), ";")
 		}
 		write.writeRead(read, codenode.Code(result.Index(indexKey(sig, ctx, key)), " = "), sig.Child, ";", ctx)
-		compiled = arm{guard: indexSignatureKeyGuard(sig, ctx, key), code: write.done(CodeS)}
+		compiled = indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: write.done(CodeS).Node}
 		return compiled, read.prologue != nil || !isIdentityOf(ctx, read.value, local), true
 	})
 	if !ok {
@@ -1156,11 +1152,11 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 	body.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key), skip)
 	for _, item := range arms.guarded {
 		body.ifNode(item.guard)
-		body.add("{", item.code.Node, " continue;}")
+		body.add("{", item.code, " continue;}")
 	}
 	switch {
 	case arms.catchAll != nil:
-		body.code(arms.catchAll.code)
+		body.node(arms.catchAll.code)
 	case arms.refusesRest && (parse || ctx.Profile().DataOnlyValues()):
 		// A data-only record has no slot for the key, and dropping it would hide it from validation.
 		body.node(throwInvalidAt(ctx, "never", v))

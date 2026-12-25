@@ -77,10 +77,7 @@ func (e temporalFormatEmitter) ValidateParams(annotation *reflection.FormatAnnot
 
 // temporalBoundOps maps each bound param to the sign the static `compare` result must satisfy to PASS.
 // Surviving bounds AND together, at most one per edge (see ValidateParams).
-var temporalBoundOps = []struct {
-	key string
-	op  string
-}{
+var temporalBoundOps = []boundOp{
 	{"min", ">="},
 	{"max", "<="},
 	{"gt", ">"},

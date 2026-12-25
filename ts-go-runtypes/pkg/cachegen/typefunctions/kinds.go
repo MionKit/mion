@@ -175,16 +175,9 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 	if len(sigs) <= 1 {
 		return sigs
 	}
-	var stringValueIDs map[string]bool
-	for _, sig := range sigs {
-		if indexSignatureTier(sig, ctx) == 2 {
-			if valueID := indexSigValueID(sig, ctx); valueID != "" {
-				if stringValueIDs == nil {
-					stringValueIDs = map[string]bool{}
-				}
-				stringValueIDs[valueID] = true
-			}
-		}
+	catchAllValue := ""
+	if first := slices.IndexFunc(sigs, func(sig *reflection.RunType) bool { return indexSignatureTier(sig, ctx) == 2 }); first >= 0 {
+		catchAllValue = indexSigValueID(sigs[first], ctx)
 	}
 	var buckets [3][]*reflection.RunType
 	var seenNum map[string]bool
@@ -194,7 +187,7 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 		switch tier {
 		case 1:
 			if valueID != "" {
-				if stringValueIDs[valueID] || seenNum[valueID] {
+				if valueID == catchAllValue || seenNum[valueID] {
 					continue
 				}
 				if seenNum == nil {
@@ -216,10 +209,13 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 	return ordered
 }
 
+// indexLoopArm's guard is nil for a catch-all.
+type indexLoopArm struct{ guard, code *codenode.Node }
+
 // indexLoopArms is what one index loop writes: a key runs the first guarded arm that takes it, else the catch-all.
-type indexLoopArms[Arm any] struct {
-	guarded  []Arm
-	catchAll *Arm
+type indexLoopArms struct {
+	guarded  []indexLoopArm
+	catchAll *indexLoopArm
 	// refusesRest: every key needs one of the type's own guarded signatures, and there is no catch-all.
 	refusesRest bool
 }
@@ -241,8 +237,8 @@ func withoutIdleTail(signatures []*reflection.RunType, isIdle func(sig *reflecti
 }
 
 // compileIndexLoopArms compiles only the signatures the loop writes; false for one with no emit.
-func compileIndexLoopArms[Arm any](signatures []*reflection.RunType, ctx *EmitContext, rules indexLoopRules, compile func(sig *reflection.RunType) (arm Arm, hasWork, ok bool)) (indexLoopArms[Arm], bool) {
-	var arms indexLoopArms[Arm]
+func compileIndexLoopArms(signatures []*reflection.RunType, ctx *EmitContext, rules indexLoopRules, compile func(sig *reflection.RunType) (arm indexLoopArm, hasWork, ok bool)) (indexLoopArms, bool) {
+	var arms indexLoopArms
 	var guarded, patterns []*reflection.RunType
 	var catchAll *reflection.RunType
 	for _, sig := range signatures {

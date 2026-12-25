@@ -141,7 +141,7 @@ type checkedMatch int
 const (
 	matchTested checkedMatch = iota
 	matchesAll
-	// matchesNone: the child holds no data, so nothing on the wire is one.
+	// matchesNone: the child is no data, or an enum with no member.
 	matchesNone
 )
 
@@ -149,7 +149,7 @@ func checkedMatchOf(ctx *EmitContext, resolved *reflection.RunType) checkedMatch
 	switch {
 	case isNoopForValidate(resolved, ctx):
 		return matchesAll
-	case !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx):
+	case !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx) || resolved.Kind == reflection.KindEnum && len(resolved.Values) == 0:
 		return matchesNone
 	}
 	return matchTested
@@ -183,7 +183,6 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 			return RTCode{Type: CodeS}
 		}
 		return statements(boundsFail(textNode("0")))
-	case matchTested:
 	}
 	loop := containsLoop(ctx, rt, ctx.Accessor())
 	matchExpr := parseValidateMatchExpr(ctx, resolved, loop.item)
@@ -364,7 +363,7 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 		return emitMapParse(rt, ctx, v, compileChild)
 	case reflection.SubKindNone:
 		if handlerOwnsWire(rt, ctx) {
-			return parseThroughClassHandler(rt, ctx, v)
+			return statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node, ";if (", failsClassValidator(rt, ctx, v), ") ", throwInvalidAt(ctx, "object", v))
 		}
 		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v, strategy, compileChild))
 	case reflection.SubKindNonSerializable:
@@ -381,10 +380,6 @@ func failsClassValidator(rt *reflection.RunType, ctx *EmitContext, v *codenode.A
 		validateOp = "validateStrict"
 	}
 	return codenode.Not(ctx.registerRTLookup(ctx.CrossFamilyVariantHash(validateOp)+"_"+rt.ID), "?.fn(", v, ") ?? true")
-}
-
-func parseThroughClassHandler(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
-	return statements(fullStopCode(scriptcClassRebuildCode(rt, v, RTCode{})).Node, "if (", failsClassValidator(rt, ctx, v), ") ", throwInvalidAt(ctx, "object", v))
 }
 
 // Mirrors classRestoreCode; custom serialize branch also validates.
@@ -628,9 +623,8 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	} else {
 		copied = codenode.Code(target, " = ", accessor, ";")
 	}
-	type arm struct{ keyGuard, assigned *codenode.Node }
-	arms, ok := compileIndexLoopArms(signatures, ctx, rules, func(sig *reflection.RunType) (compiled arm, hasWork, ok bool) {
-		compiled = arm{keyGuard: indexSignatureKeyGuard(sig, ctx, key), assigned: copied}
+	arms, ok := compileIndexLoopArms(signatures, ctx, rules, func(sig *reflection.RunType) (compiled indexLoopArm, hasWork, ok bool) {
+		compiled = indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: copied}
 		local, childRT, ok := compileParseChild(ctx, sig.Child, "el", accessor)
 		if !ok || childRT.IsEmpty() {
 			return compiled, false, ok
@@ -638,7 +632,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		var assigned codeBuilder
 		assigned.letChild(local, accessor, childRT)
 		assigned.add(target, " = ", local, ";")
-		compiled.assigned = assigned.nodes.Done()
+		compiled.code = assigned.nodes.Done()
 		return compiled, true, true
 	})
 	if !ok {
@@ -647,7 +641,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	rest := copied
 	switch {
 	case arms.catchAll != nil:
-		rest = arms.catchAll.assigned
+		rest = arms.catchAll.code
 	case arms.refusesRest:
 		rest = throwInvalidAt(ctx, "never", v)
 	}
@@ -655,7 +649,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	var body codeBuilder
 	body.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key), skip)
 	for i, item := range arms.guarded {
-		body.node(guardedArm(item.keyGuard, item.assigned, rest == nil && i == len(arms.guarded)-1))
+		body.node(guardedArm(item.guard, item.code, rest == nil && i == len(arms.guarded)-1))
 	}
 	body.add(rest, "}")
 	return body.done(CodeS), true

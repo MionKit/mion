@@ -381,13 +381,18 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 		}
 		liveSigs = append(liveSigs, sig)
 	}
+	result := codenode.Element("_r", nil)
 	ordered := orderIndexSignatures(liveSigs, ctx)
 	isAbsent := func(sig *reflection.RunType) bool { return wireShapeOf(ctx.ResolveRef(sig.Child), ctx) == wireAbsent }
-	if last := len(ordered) - 1; last >= 0 && indexSignatureTier(ordered[last], ctx) == 2 && isAbsent(ordered[last]) {
-		ordered = append(slices.Clone(withoutIdleTail(ordered[:last], isAbsent)), ordered[last])
-	}
 	arms := make([]indexArm, 0, len(ordered))
 	key := ctx.key("k", v)
+	raw := rawKeyCopy(result, v, key, ctx)
+	if len(ordered) > 0 && indexSignatureTier(ordered[len(ordered)-1], ctx) == 2 {
+		raw = nil
+	}
+	if raw == nil {
+		ordered = withoutIdleTail(ordered, isAbsent)
+	}
 	for _, sig := range ordered {
 		keyGuard := indexSignatureKeyGuard(sig, ctx, key)
 		if isAbsent(sig) {
@@ -401,11 +406,10 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 		arms = append(arms, indexArm{keyGuard: keyGuard, key: indexKey(sig, ctx, key), value: value})
 	}
 	var builder codeBuilder
-	result := codenode.Element("_r", nil)
 	builder.add("const ", result, indexedCopyStart(rt, props, ctx), ";")
 	if len(arms) > 0 {
 		builder.node(indexWalkOpen(v, key, skipNames))
-		builder.add(indexArmsCode(result, arms, rawKeyCopy(result, v, key, ctx)), "}")
+		builder.add(indexArmsCode(result, arms, raw), "}")
 	}
 	writePropAssignmentsCode(&builder, result, props, true)
 	builder.add("return ", result)
@@ -914,7 +918,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			return encodedCode(rt, expr("[-1, ", objLit.Node, "]"), ctx)
 		}
 		if ctx.Profile().TypedUnionArms() && layout.typedObjectArms(ctx) {
-			exclusion := layout.atomicExclusion(v)
+			exclusion := layout.atomicExclusion(ctx, v)
 			discV, typeofV := v, v
 			if !v.IsName() {
 				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a `!`.

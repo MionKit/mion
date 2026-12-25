@@ -33,7 +33,7 @@ func hasPostConstraintCheck(rt *reflection.RunType, ctx *EmitContext) bool {
 			return true
 		}
 		emitter, ok := formats.LookupForRunType(node)
-		return ok && !formats.ChecksNothing(emitter, node.FormatAnnotation)
+		return ok && emitter.EmitValidateCheck(node.FormatAnnotation, codenode.Argument("v"), formats.NewScratchEmitContext()) != nil
 	})
 }
 
@@ -301,24 +301,11 @@ func (walk *baseShapeWalk) baseShapeKeyTuple(rt *reflection.RunType) string {
 }
 
 func baseShapeKeyUnion(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt.ID == "" {
-		return ""
-	}
-	var refTable map[string]*reflection.RunType
-	if ctx != nil && ctx.walker != nil {
-		refTable = ctx.walker.RefTable
-	}
 	tag := parseFamilyTag(ctx)
-	blocked := false
-	reflection.WalkGraph(rt, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		if hasParsePostConstraints(node, ctx) || node.NotSupported || node.IsCircular || overrideHashForTag(node, tag) != "" ||
-			(node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone && userClassName(node) != "") {
-			blocked = true
-			return reflection.WalkStop
-		}
-		return reflection.WalkContinue
-	})
-	if blocked {
+	if rt.ID == "" || anyNodeOf(rt, ctx, func(node *reflection.RunType, ctx *EmitContext) bool {
+		return hasParsePostConstraints(node, ctx) || node.NotSupported || node.IsCircular || overrideHashForTag(node, tag) != "" ||
+			(node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone && userClassName(node) != "")
+	}) {
 		return ""
 	}
 	return "union:" + rt.ID
@@ -362,10 +349,6 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 		}
 	}
 
-	if neverMeetsPostConstraints(rt, ctx) {
-		reportInvalidParamsWithin(rt, ctx)
-		return codenode.False(), true
-	}
 	reportInvalidParams(rt, ctx)
 	var checks predicates
 	checks.add(codenode.Group(parseFormatCheck(rt, ctx, target)))
@@ -382,78 +365,6 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 	}
 	checks.add(childPred)
 	return checks.done(), true
-}
-
-// neverMeetsPostConstraints reports a value of rt always holding a list or collection that needs an item no data can be.
-func neverMeetsPostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil || !hasAnyParsePostConstraints(rt, ctx) {
-		return false
-	}
-	return slices.ContainsFunc(rt.Contains, func(check *reflection.ContainsCheck) bool {
-		return !noneFits(check) && checkedMatchOf(ctx, resolveParseContainsChild(ctx, check)) == matchesNone
-	}) || slices.ContainsFunc(requiredPartsVisitor(rt, ctx), func(part *reflection.RunType) bool {
-		return neverMeetsPostConstraints(part, ctx)
-	})
-}
-
-// requiredPartsVisitor lists the types every value of rt holds one of.
-func requiredPartsVisitor(rt *reflection.RunType, ctx *EmitContext) (parts []*reflection.RunType) {
-	switch rt.Kind {
-	case reflection.KindObjectLiteral, reflection.KindClass:
-		if rt.SubKind != reflection.SubKindNone {
-			return nil
-		}
-		for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
-			if !slot.optional {
-				parts = append(parts, slot.childRef)
-			}
-		}
-		return parts
-	case reflection.KindTuple:
-		for _, member := range tupleMembers(rt, ctx) {
-			if !member.Optional && !isRestTupleMember(member) {
-				parts = append(parts, member.Child)
-			}
-		}
-		return parts
-	case reflection.KindNever,
-		reflection.KindAny,
-		reflection.KindUnknown,
-		reflection.KindVoid,
-		reflection.KindObject,
-		reflection.KindString,
-		reflection.KindNumber,
-		reflection.KindBoolean,
-		reflection.KindSymbol,
-		reflection.KindBigInt,
-		reflection.KindNull,
-		reflection.KindUndefined,
-		reflection.KindRegexp,
-		reflection.KindLiteral,
-		reflection.KindTemplateLiteral,
-		reflection.KindProperty,
-		reflection.KindMethod,
-		reflection.KindFunction,
-		reflection.KindParameter,
-		reflection.KindPromise,
-		reflection.KindTypeParameter,
-		reflection.KindEnum,
-		reflection.KindUnion,
-		reflection.KindIntersection,
-		reflection.KindArray,
-		reflection.KindTupleMember,
-		reflection.KindEnumMember,
-		reflection.KindRest,
-		reflection.KindIndexSignature,
-		reflection.KindPropertySignature,
-		reflection.KindMethodSignature,
-		reflection.KindInfer,
-		reflection.KindCallSignature,
-		reflection.KindRef:
-		return nil
-	}
-	panic("unreachable")
 }
 
 // predicates joins checks with `&&`: one that fails for every value answers for all.
@@ -718,7 +629,6 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, positi
 		return boundsOK(containsCount(rt, target))
 	case matchesNone:
 		return codenode.Constant(noneFits(containsCheck))
-	case matchTested:
 	}
 	param := ctx.element("x", target)
 	loop := containsLoop(ctx, rt, param)
@@ -753,7 +663,7 @@ func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType
 func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitContext, target *codenode.Accessor) (pred *codenode.Node, unconstrained bool) {
 	if slices.ContainsFunc(members, func(member *reflection.RunType) bool { return !hasPostConstraintCheck(member, ctx) }) {
 		for _, member := range members {
-			reportInvalidParamsWithin(member, ctx)
+			reportWithin(member, ctx, reportUnbuiltCheck)
 		}
 		return nil, true
 	}
@@ -778,14 +688,6 @@ func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitConte
 		pred = codenode.False()
 	}
 	return pred, false
-}
-
-// reportInvalidParamsWithin reports for the checks of rt no predicate is built for.
-func reportInvalidParamsWithin(rt *reflection.RunType, ctx *EmitContext) {
-	reflection.WalkGraphResolved(rt, ctx.ResolveRef, func(node *reflection.RunType) reflection.WalkAction {
-		reportInvalidParams(node, ctx)
-		return reflection.WalkContinue
-	})
 }
 
 // wireGuard builds the test of one value; asking for it builds nothing.

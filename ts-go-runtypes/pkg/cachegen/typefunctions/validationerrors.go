@@ -102,12 +102,13 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			appendCheck(check.done(CodeS))
 		}
 		for _, propNames := range rt.PropNames {
-			if ctx.ResolveRef(propNames) == nil {
+			resolved := ctx.ResolveRef(propNames)
+			if resolved == nil {
 				panic("validationErrors: unresolvable propertyNames child")
 			}
 			key := ctx.key("pk", ctx.Accessor())
 			errArg := ctx.ArgName("εrr")
-			if acceptsNothing(ctx, ctx.ResolveRef(propNames)) {
+			if checkedMatchOf(ctx, resolved) == matchesNone {
 				appendCheck(statements("for (const ", ctx.declared(key, nil), " in ", ctx.Accessor(), ") {",
 					formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "propertyNames", "propertyNames", "true"), ";break;}"))
 				continue
@@ -128,21 +129,22 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	}
 	if base.Type == CodeS && rt != nil && len(rt.Contains) > 0 {
 		for _, containsCheck := range rt.Contains {
-			if ctx.ResolveRef(containsCheck.Child) == nil {
+			resolved := ctx.ResolveRef(containsCheck.Child)
+			if resolved == nil {
 				panic("validationErrors: unresolvable contains child — dropping it would silently weaken validation")
 			}
-			loop := containsLoop(ctx, rt, ctx.Accessor())
-			childRT := RTCode{Type: CodeNS}
-			if !acceptsNothing(ctx, ctx.ResolveRef(containsCheck.Child)) {
-				ctx.SetChildAccessor(loop.item)
-				childRT = ctx.CompileChild(containsCheck.Child, CodeS)
-				ctx.SetChildAccessor(nil)
-			}
-			if childRT.Type == CodeNS {
+			if checkedMatchOf(ctx, resolved) == matchesNone {
 				if !noneFits(containsCheck) {
 					appendCheck(RTCode{Node: formats.FormatErrCall(ctx, ctx.pathArgument(), "er", containsExpected(rt), "contains", "minContains", formats.FormatNumber(containsCheck.Min)), Type: CodeS})
 				}
 				continue
+			}
+			loop := containsLoop(ctx, rt, ctx.Accessor())
+			ctx.SetChildAccessor(loop.item)
+			childRT := ctx.CompileChild(containsCheck.Child, CodeS)
+			ctx.SetChildAccessor(nil)
+			if childRT.Type == CodeNS {
+				panic("validationErrors: contains child did not compile — dropping it would silently weaken validation")
 			}
 			nVar := ctx.NextLocalVar("cn")
 			var check codeBuilder
@@ -165,11 +167,6 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 		}
 	}
 	return base
-}
-
-// acceptsNothing reports a contains or propertyNames child that takes no data.
-func acceptsNothing(ctx *EmitContext, rt *reflection.RunType) bool {
-	return rt.Kind == reflection.KindNever || rt.Kind == reflection.KindEnum && len(rt.Values) == 0 || checkedMatchOf(ctx, rt) == matchesNone
 }
 
 // droppedErrors shadows the error list in its block; its nameless first error tells newRunTypeErr to keep only one more.

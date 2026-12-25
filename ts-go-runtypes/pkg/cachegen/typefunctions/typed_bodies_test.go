@@ -163,6 +163,8 @@ func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
 }
 
 func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
+	// A union member that needs an item no data can be is a build error, so its other checks may be built for nothing.
+	allowLeftOutLines(t)
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	big := &reflection.RunType{ID: "b1", Kind: reflection.KindBigInt}

@@ -718,7 +718,7 @@ func TestScriptcClassReg_KeyedOnClass_Reflect(t *testing.T) {
 	assertKeyedOnClass(t, reflectUse("Point"))
 }
 
-// A class with nothing but methods: only the validator needs a member of it.
+// A class with nothing but methods: only the validator, and so parse, needs a member of it.
 const handledMethodsOnly = `export class Money { run() { return 1; } }
 registerClassSerializer<Money, {c: number}>(Money, {serialize: () => ({c: 1}), deserialize: () => new Money()});
 `
@@ -727,44 +727,70 @@ const handledWithPromise = `export class Money { cents = 0; later: Promise<strin
 registerClassSerializer<Money, {c: number}>(Money, {serialize: () => ({c: 1}), deserialize: () => new Money()});
 `
 
-func assertHandledClassRefusals(t *testing.T, use string) {
+// assertHandledClassFindings: json and parse are the calls of each kind, and Money is the class.
+func assertHandledClassFindings(t *testing.T, json, parse string) {
 	t.Helper()
 	imports := `import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {createJsonDecoderFn, createJsonEncoderFn, createParseFn, getRunTypeId} from '@mionjs/run-types';
 `
-	jsonRoots := []string{diagnostics.CodePJSAllSkippedRoot, diagnostics.CodeRJAllSkippedRoot}
+	scriptc, js := constants.TargetScriptc, constants.TargetJS
+	encodeRoot, restoreRoot, onlyData := diagnostics.CodePJSAllSkippedRoot, diagnostics.CodeRJAllSkippedRoot, diagnostics.CodeOnlyDataTypesNonData
+	encodeDrop, restoreDrop := diagnostics.CodePJSNonSerializablePropDrop, diagnostics.CodeRJNonSerializablePropDrop
 	for _, row := range []struct {
-		name, class string
-		target      constants.Target
-		onlyData    bool
-		want        []string
+		name, class, use string
+		target           constants.Target
+		onlyData         bool
+		want             []string
 	}{
-		{"scriptc builds the handler call", handledMethodsOnly, constants.TargetScriptc, false, []string{diagnostics.CodeVLAllSkippedRoot}},
-		{"plain JS needs the members", handledMethodsOnly, constants.TargetJS, false, jsonRoots},
-		{"scriptc, a promise member", handledWithPromise, constants.TargetScriptc, false, nil},
-		{"plain JS, a promise member", handledWithPromise, constants.TargetJS, false, nil},
-		{"scriptc, only data types", handledMethodsOnly, constants.TargetScriptc, true, []string{diagnostics.CodeOnlyDataTypesNonData, diagnostics.CodeVLAllSkippedRoot}},
-		{"plain JS, only data types", handledMethodsOnly, constants.TargetJS, true, append([]string{diagnostics.CodeOnlyDataTypesNonData}, jsonRoots...)},
+		{"scriptc JSON builds the handler call", handledMethodsOnly, json, scriptc, false, nil},
+		{"plain JS JSON needs the members", handledMethodsOnly, json, js, false, []string{encodeRoot, restoreRoot}},
+		{"scriptc parse", handledMethodsOnly, parse, scriptc, false, []string{restoreRoot}},
+		{"plain JS parse", handledMethodsOnly, parse, js, false, []string{restoreRoot}},
+		{"scriptc JSON, a promise member", handledWithPromise, json, scriptc, false, nil},
+		{"plain JS JSON, a promise member", handledWithPromise, json, js, false, []string{encodeDrop, restoreDrop}},
+		{"scriptc JSON, only data types", handledMethodsOnly, json, scriptc, true, []string{onlyData}},
+		{"plain JS JSON, only data types", handledMethodsOnly, json, js, true, []string{onlyData, encodeRoot, restoreRoot}},
 	} {
-		resp := scanFilesWith(t, map[string]string{"entry.ts": imports + row.class + use}, row.target, func(opts *resolver.Options) { opts.OnlyDataTypes = row.onlyData })
-		var errors []string
+		resp := scanFilesWith(t, map[string]string{"entry.ts": imports + row.class + row.use}, row.target, func(opts *resolver.Options) { opts.OnlyDataTypes = row.onlyData })
+		var found []string
 		for _, diagnostic := range resp.Diagnostics {
-			if diagnostic.Severity == diagnostics.SeverityError && !slices.Contains(errors, diagnostic.Code) {
-				errors = append(errors, diagnostic.Code)
+			if !slices.Contains(found, diagnostic.Code) {
+				found = append(found, diagnostic.Code)
 			}
 		}
-		slices.Sort(errors)
+		slices.Sort(found)
 		slices.Sort(row.want)
-		if !slices.Equal(errors, row.want) {
-			t.Errorf("%s: want the errors %v, got %v", row.name, row.want, errors)
+		if !slices.Equal(found, row.want) {
+			t.Errorf("%s: want %v, got %v", row.name, row.want, found)
 		}
 	}
 }
 
 func TestHandledClass_RefusedOnlyForTheCodeItShips_Static(t *testing.T) {
-	assertHandledClassRefusals(t, "export const parse = createParseFn<Money>();\nexport const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\n"+staticUse("Money"))
+	assertHandledClassFindings(t, "export const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\n"+staticUse("Money"),
+		"export const parse = createParseFn<Money>();\n"+staticUse("Money"))
 }
 
 func TestHandledClass_RefusedOnlyForTheCodeItShips_Reflect(t *testing.T) {
-	assertHandledClassRefusals(t, reflectUse("Money")+"export const parse = createParseFn(instance);\nexport const enc = createJsonEncoderFn(instance);\nexport const dec = createJsonDecoderFn(instance);\n")
+	assertHandledClassFindings(t, reflectUse("Money")+"export const enc = createJsonEncoderFn(instance);\nexport const dec = createJsonDecoderFn(instance);\n",
+		reflectUse("Money")+"export const parse = createParseFn(instance);\n")
+}
+
+// A list of such a class builds; a property or union arm of one is dropped as non-data, since its type holds none.
+func TestHandledClass_NoDataMemberInsideAnother(t *testing.T) {
+	imports := "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nimport {createJsonEncoderFn} from '@mionjs/run-types';\n"
+	for typeText, want := range map[string]string{
+		"Money[]":                    "",
+		"{id: string; money: Money}": diagnostics.CodePJSNonSerializablePropDrop,
+		"string | Money":             diagnostics.CodePJSUnionMemberDropped,
+	} {
+		resp := scanFilesWithTarget(t, map[string]string{"entry.ts": imports + handledMethodsOnly + "export const enc = createJsonEncoderFn<" + typeText + ">();\n"}, constants.TargetScriptc)
+		var found []string
+		for _, diagnostic := range resp.Diagnostics {
+			found = append(found, diagnostic.Code)
+		}
+		if strings.Join(found, " ") != want {
+			t.Errorf("%s: want %q, got %v", typeText, want, found)
+		}
+	}
 }
