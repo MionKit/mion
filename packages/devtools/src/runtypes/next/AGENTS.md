@@ -37,11 +37,12 @@ Each was a real failure before it was a rule. Tests cite them by number: keep th
 2. **Connections accepted BEFORE `buildStart` finishes**, each request waits on a readiness promise.
    - Handler attached afterwards → connections during startup dropped silently (EventEmitter discards events
      with no listener) → worker hangs forever.
-3. **`setSources` must receive the WHOLE overlay.** Lives in the shared `rtHotUpdate` leaf
+3. **`setSources` must keep the whole project** (`keepProject`). Lives in the shared `rtHotUpdate` leaf
    ([`src/core/unplugin.ts`](../../core/unplugin.ts)), but this adapter makes it load bearing.
-   - `setSources` REPLACES the overlay, rebuilds the Program against exactly what it gets.
-   - Pushing only edited files collapses the Program → next `generate()` deletes every other entry's module
+   - Without the flag, `setSources` rebuilds the Program from exactly the files it gets.
+   - Edited files alone collapse the Program → next `generate()` deletes every other entry's module
      from disk (measured: 62 modules → 2 on one two-file edit, then ~180 unresolvable imports).
+   - With it, the Program = the tsconfig's files + every text uploaded since the resolver started.
    - Vite survives by re-transforming lazily. Turbopack resolves the whole graph eagerly and fails.
 4. **Broker watches the source tree itself.** Turbopack gives loaders no update callback.
    - Absorbing edits one loader call at a time regenerates the module set once PER FILE; a file resolved

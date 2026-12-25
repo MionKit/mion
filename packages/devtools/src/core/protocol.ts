@@ -288,6 +288,8 @@ export interface Request {
   files?: string[];
   // setSources only — { relpath: source-text }.
   sources?: Record<string, string>;
+  // setSources only: lay `sources` over the tsconfig's own files; unset, they are the whole program.
+  keepProject?: boolean;
   // scanFiles only: the response includes a runTypes slice covering the request's files.
   includeRunTypes?: boolean;
   // scanFiles only: the response carries the per-entry virtual module map scoped to the request's files.
