@@ -20,11 +20,21 @@ describe('runJobs', () => {
     expect(result).toEqual({id: 2});
   });
 
-  it('strips g and y flags so .test never carries lastIndex between samples', () => {
-    // With `g` intact the second identical sample would start matching at
-    // lastIndex and fail; the strip keeps .test stateless.
-    const [result] = runJobs([{id: 3, op: 'validate', source: 'ab', flags: 'g', samples: ['ab', 'ab', 'ab']}]);
-    expect(result).toEqual({id: 3});
+  it('judges every sample from its start, whatever the flags', () => {
+    const [anywhere, atStart, repeated] = runJobs([
+      {id: 3, op: 'validate', source: 'ab', flags: 'g', samples: ['ab', 'xab', 'ab']},
+      {id: 4, op: 'validate', source: 'ab', flags: 'y', samples: ['ab', 'xab', 'abx']},
+      {id: 5, op: 'validate', source: 'ab', flags: 'gg', samples: []},
+    ]);
+    expect(anywhere).toEqual({id: 3});
+    expect(atStart).toEqual({id: 4, offenders: ['xab']});
+    expect(repeated.compileError).toMatch(/invalid flags/i);
+  });
+
+  it('generates only values a `y` pattern matches at the start', () => {
+    const [result] = runJobs([{id: 6, op: 'generate', source: '(?!a)[ab]+', flags: 'y', count: 5, maxAttempts: 100, seed: 1}]);
+    expect(result.values).toHaveLength(5);
+    for (const value of result.values!) expect(value).toMatch(/^b/);
   });
 
   it('reports a compileError for invalid regex syntax', () => {

@@ -790,9 +790,6 @@ function runJob(job) {
 		error: `unknown op ${JSON.stringify(job.op)}`
 	};
 }
-function statelessFlags(flags) {
-	return (flags ?? "").replace(/[gy]/g, "");
-}
 var MATCH_TIMED_OUT = Symbol("match-timed-out");
 var MATCH_RETRY_BUDGET_MS = 2e3;
 var matchSample = (tester, sample) => tester.test(sample);
@@ -801,9 +798,11 @@ function setPatternMatcher(matcher) {
 }
 var matchRetriesLeft = 2;
 function boundedMatch(tester, sample) {
+	tester.lastIndex = 0;
 	const first = matchSample(tester, sample, 250);
 	if (first !== MATCH_TIMED_OUT || matchRetriesLeft <= 0) return first;
 	matchRetriesLeft--;
+	tester.lastIndex = 0;
 	return matchSample(tester, sample, MATCH_RETRY_BUDGET_MS);
 }
 function runawayMessage(sample) {
@@ -854,7 +853,7 @@ function expandOneProperty(escape, inClass) {
 function runValidate(job) {
 	let tester;
 	try {
-		tester = new RegExp(job.source, statelessFlags(job.flags));
+		tester = new RegExp(job.source, job.flags);
 	} catch (err) {
 		return {
 			id: job.id,
@@ -885,7 +884,7 @@ function mulberry32(seed) {
 	};
 }
 function runGenerate(job) {
-	const flags = statelessFlags(job.flags);
+	const flags = job.flags ?? "";
 	let tester;
 	try {
 		tester = new RegExp(job.source, flags);

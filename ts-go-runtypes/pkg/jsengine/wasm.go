@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"syscall/js"
 )
 
@@ -36,19 +35,14 @@ func (engine *hostEngine) TestPattern(source, flags string, samples []string) (T
 		}
 		// A broken hook must never make validation worse than having no hook at all.
 	}
-	// Strip g/y: `.test` advances lastIndex on global/sticky regexes, the guard the sidecar and registerFormatPattern also apply.
-	stripped := strings.Map(func(r rune) rune {
-		if r == 'g' || r == 'y' {
-			return -1
-		}
-		return r
-	}, flags)
-	regExp, compileError := compileHostRegExp(source, stripped)
+	regExp, compileError := compileHostRegExp(source, flags)
 	if compileError != "" {
 		return TestResult{CompileError: compileError}, nil
 	}
 	var offenders []string
 	for _, sample := range samples {
+		// `g`/`y` make `.test` start where the last match ended.
+		regExp.Set("lastIndex", 0)
 		if !regExp.Call("test", sample).Bool() {
 			offenders = append(offenders, sample)
 		}

@@ -252,6 +252,30 @@ export const _ = createValidateFn<TypeFormat<string, 'stringFormat', {
 	}
 }
 
+// The engine judges the user's own source and flags, so `y` asks for a match at the start and a broken source stays broken.
+func TestFormatSamples_StickyPattern(t *testing.T) {
+	for _, row := range []struct{ name, pattern, code, quoted string }{
+		{"sample matching further on", `pattern: {source: 'ab'; flags: 'y'}; mockSamples: ['abx', 'xab']`, diagnostics.CodeFMTSampleMismatch, "xab"},
+		{"samples matching at the start", `pattern: {source: 'ab|cd'; flags: 'gy'}; mockSamples: ['abx', 'cd', 'abx']`, "", ""},
+		{"no samples", `pattern: {source: '(?!a)[ab]+'; flags: 'y'}`, "", ""},
+		{"source that closes a group it never opened", `pattern: {source: 'a)|(b'; flags: 'y'}; mockSamples: ['b']`, diagnostics.CodeFMTInvalidParams, "/a)|(b/"},
+	} {
+		code := "import {createValidateFn} from '@mionjs/run-types';\n" + typeFormatBrandDecl +
+			"export const _ = createValidateFn<TypeFormat<string, 'stringFormat', {" + row.pattern + "}>>();\n"
+		response := setupInline(t, map[string]string{"a.ts": code}).Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+		if response.Error != "" {
+			t.Fatalf("%s: scanFiles: %s", row.name, response.Error)
+		}
+		found := false
+		for _, diagnostic := range response.Diagnostics {
+			found = found || diagnostic.Code == row.code && strings.Contains(strings.Join(diagnostic.Args, " "), row.quoted)
+		}
+		if found != (row.code != "") || row.code == "" && len(response.Diagnostics) > 0 {
+			t.Errorf("%s: want %q naming %q, got %+v", row.name, row.code, row.quoted, response.Diagnostics)
+		}
+	}
+}
+
 // TestFormatSamples_NoRuntimeFormatNoJsRuntime — when the engine cannot run and the
 // project HAS patterns, every pattern-bearing site fails closed with the
 // missing-runtime format-no-js-runtime (never a silent skip; the allowUncheckedPatterns
