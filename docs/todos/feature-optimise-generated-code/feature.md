@@ -46,7 +46,7 @@ delete it from the list with a reason. Suggested order: the cases that make late
 
 0. Same behaviour, old vs new: base and head generated functions run on the same values must give the same
    results; the safety net of every later part. `complex`. done (#905).
-1. Names first: loop counters, locals and hoisted functions named before the code that uses them. `complex`. done (#PRNUM).
+1. Names first: loop counters, locals and hoisted functions named before the code that uses them. `complex`. done (#908).
 2. Checks and loops that do nothing or run twice. `complex`. open. `part-2-checks-and-loops.md`
 3. Fewer bytes: extra `;`, newlines, parentheses, locals read once, longer spellings. `complex`. open.
    `part-3-fewer-bytes.md`
