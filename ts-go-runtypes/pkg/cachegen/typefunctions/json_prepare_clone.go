@@ -642,7 +642,7 @@ func arrayPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
-	return expr(v, ".map(", itemFunction(item, ctx.valueType(resolvedChild), elem.Node, ctx), ")")
+	return expr(v, ".map(", itemFunction(item, ctx.valueType(resolvedChild), nil, elem.Node, ctx), ")")
 }
 
 // tuplePrepareForJsonCloneCode writes the fixedTuples wire at full length, the rest items as one array in the last slot.
@@ -709,7 +709,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 			}
 			itemType := ctx.valueType(ctx.ResolveRef(member.Child))
 			slice := codenode.Cast(model.RestSlice(v, member), itemType.Array(), codenode.InParens)
-			slots = append(slots, expr("...", slice, ".map(", itemFunction(item, itemType, elem.Node, ctx), ")"))
+			slots = append(slots, expr("...", slice, ".map(", itemFunction(item, itemType, ctx.walker.ts().name(wireNameOf(member.Child, ctx)), elem.Node, ctx), ")"))
 			continue
 		}
 		accessor := model.Item(member, v, ctx)
@@ -767,7 +767,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 		orNull := codenode.Code(item, " === null ? null : ", elem.Node)
 		elem = expr(codenode.Cast(orNull, nullOrWire(member.Child, ctx), codenode.GroupsChild))
 	}
-	return expr(slice, ".map(", itemFunction(item, itemType, elem.Node, ctx), ")"), true
+	return expr(slice, ".map(", itemFunction(item, itemType, nil, elem.Node, ctx), ")"), true
 }
 
 // A BatchNull slot also writes `null`.
