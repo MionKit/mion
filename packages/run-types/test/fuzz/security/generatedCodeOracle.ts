@@ -38,10 +38,12 @@
 //               subclass instance is also `instanceof` its base, so a union
 //               would encode a FatalError under its base's arm.
 //   GC-TERSE    body strings are never minified, so the body has no empty
-//               statement, raw newline or parentheses inside parentheses.
+//               statement, raw newline, parentheses inside parentheses,
+//               space the parser does not need or `;` right before a `}`.
 //
 // Every check but GC-PARSE and GC-TEXT asks the parsed body, never its text,
-// so a rule holds however the emitters space their code.
+// so a rule holds however the emitters space their code. GC-TERSE's space rule
+// takes the literals from the parse, so quoted text is never judged.
 //
 // Erasable TypeScript only: the secgen lane's runner imports this file
 // alongside the other security oracles.
@@ -132,7 +134,7 @@ export function checkGeneratedCode(body: EmittedBody, markers: readonly string[]
   for (const problem of identityProblems(nodes)) push('GC-IDENTITY', problem);
 
   // GC-TERSE
-  const waste = wastefulSyntax(source);
+  const waste = wastefulSyntax(source) ?? wastefulSpacing(source.text, literalSpans(nodes, source));
   if (waste) push('GC-TERSE', waste);
 
   return out;
@@ -299,6 +301,45 @@ function wastefulSyntax(source: ts.SourceFile): string | undefined {
   };
   return ts.forEachChild(source, visit);
 }
+
+function wastefulSpacing(text: string, literals: readonly [start: number, end: number][]): string | undefined {
+  const literalEnds = new Map(literals);
+  for (let at = 0; at < text.length; at++) {
+    const literalEnd = literalEnds.get(at);
+    if (literalEnd !== undefined && literalEnd > at) {
+      at = literalEnd - 1;
+      continue;
+    }
+    const near = text.slice(Math.max(0, at - 20), at + 20);
+    if (text[at] === ';' && text[at + 1] === '}') return `a \`;\` right before a \`}\`: ${near}`;
+    if (/\s/.test(text[at]) && !needsGap(text, at)) return `a space the parser does not need: ${near}`;
+  }
+  return undefined;
+}
+
+/** These take or follow an expression, and a template beside one cannot know it starts or ends with a bracket or a quote. **/
+const EXPRESSION_KEYWORDS = new Set('return typeof in of instanceof new throw case void delete else do'.split(' '));
+const WORD_OPERATORS = new Set(['in', 'of', 'instanceof']);
+
+/** Without the space the parser reads another token, or a template beside a child could not know. The resolver's tree check has the same rule. **/
+function needsGap(text: string, at: number): boolean {
+  const left = text[at - 1];
+  const right = text[at + 1];
+  if (!left || !right) return false;
+  let from = at;
+  while (from > 0 && WORD_CHARACTER.test(text[from - 1])) from--;
+  let to = at + 1;
+  while (to < text.length && WORD_CHARACTER.test(text[to])) to++;
+  const word = text.slice(from, at);
+  const next = text.slice(at + 1, to);
+  if (word && next) return true;
+  if (EXPRESSION_KEYWORDS.has(word) || WORD_OPERATORS.has(next)) return true;
+  if (left === right) return left === '+' || left === '-' || left === '/';
+  if (right === '.') return /^\d/.test(word);
+  return left === '<' && text.startsWith('!--', at + 1);
+}
+
+const WORD_CHARACTER = /[\w$\u0080-\uffff]/;
 
 /** Every constructor an emitted body may name on the right of `instanceof`.
  *  Mirrors the Go emitters: Date / RegExp / URL from the atomic leaf checks, Map /

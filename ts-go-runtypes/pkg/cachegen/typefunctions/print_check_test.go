@@ -36,6 +36,7 @@ func checkPrints(root *codenode.Node, typed bool, fail func(*codenode.Node, stri
 		if ts != js {
 			fail(root, "the untyped tree prints a type: "+firstDifference(ts, js))
 		}
+		checkSpacing(jsFile, func(problem string) { fail(root, "the JS print "+problem) })
 		return nil
 	}
 	if at := programDifference(tsFile, tsFile.AsNode(), jsFile, jsFile.AsNode()); at != "" {
@@ -44,6 +45,8 @@ func checkPrints(root *codenode.Node, typed bool, fail func(*codenode.Node, stri
 	if spelled := typeNamesIn(tsFile.AsNode()); !slices.Equal(names, spelled) {
 		fail(root, fmt.Sprintf("the TS print gives the type names %v, but spells %v", names, spelled))
 	}
+	checkSpacing(jsFile, func(problem string) { fail(root, "the JS print "+problem) })
+	checkSpacing(tsFile, func(problem string) { fail(root, "the TS print "+problem) })
 	return tsFile
 }
 
