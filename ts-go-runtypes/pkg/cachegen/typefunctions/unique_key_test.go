@@ -169,12 +169,12 @@ func TestTypedUniqueItems_UnkeyableSetAndMapCopyForThePureFn(t *testing.T) {
 		name, pureFn, want string
 		dump               protocol.Dump
 	}{
-		{"set", purefnids.UniqueSetMembers, "((src: T_root) => {const copy = new Set<unknown>();for (const member of src) copy.add(member);return copy;})(v)",
+		{"set", purefnids.UniqueSetMembers, "= function(src: T_root){const copy = new Set<unknown>();for (const member of src) copy.add(member);return copy}",
 			uniqueItemDump(setOf("unk", setAnnotation), unknownItem)},
-		{"map", purefnids.UniqueMapEntries, "((src: T_root) => {const copy = new Map<unknown, unknown>();for (const [key, value] of src) copy.set(key, value);return copy;})(v)",
+		{"map", purefnids.UniqueMapEntries, "= function(src: T_root){const copy = new Map<unknown, unknown>();for (const [key, value] of src) copy.set(key, value);return copy}",
 			uniqueItemDump(mapOf("unk", "unk", mapAnnotation), unknownItem)},
 	} {
-		if rendered := renderUnique(t, "validate", true, tc.dump); !strings.Contains(rendered, tc.want) || !strings.Contains(rendered, tc.pureFn) {
+		if rendered := renderUnique(t, "validate", true, tc.dump); !strings.Contains(rendered, tc.want) || !strings.Contains(rendered, "(asUnknown0(v))") || !strings.Contains(rendered, tc.pureFn) {
 			t.Errorf("%s: want the pure fn called with %q in:\n%s", tc.name, tc.want, rendered)
 		}
 		if rendered := renderUnique(t, "validate", false, tc.dump); strings.Contains(rendered, "const copy") {

@@ -169,3 +169,40 @@ func TestValidateChecks_AreHoistedAndShared(t *testing.T) {
 		}
 	}
 }
+
+// A format check with locals of its own is one function per params, whatever holds the value.
+func TestFormatChecks_AreHoistedAndShared(t *testing.T) {
+	small, large := map[string]any{"maxLength": 5.0}, map[string]any{"maxLength": 9.0}
+	domainOf := func(names map[string]any) map[string]any { return map[string]any{"names": names, "tld": small} }
+	emailOf := func(domain map[string]any) map[string]any {
+		return map[string]any{"localPart": small, "domain": domain}
+	}
+	json := func(encoding string) map[string]any {
+		return map[string]any{"contentMediaType": "application/json", "contentEncoding": encoding}
+	}
+	dateTime := func(splitChar string) map[string]any {
+		return map[string]any{"splitChar": splitChar, "min": "2020-01-01" + splitChar + "00:00:00Z"}
+	}
+	lower := func(part string) map[string]any {
+		return map[string]any{part: map[string]any{"transform": map[string]any{"lowercase": true}}}
+	}
+	pair := func(format string, first, second map[string]any) *reflection.RunType {
+		return objectOf("o1", prop("p1", "a", false, formattedString("f1", format, first)), prop("p2", "b", false, formattedString("f2", format, second)))
+	}
+	equal := func(format string, params map[string]any) *reflection.RunType { return pair(format, params, params) }
+	expectHoisted(t, []hoistRow{
+		{"JSON", equal("stringFormat", json("")), "validate", map[string]int{"=> {": 0, "= function(": 1, "okJson0(": 2}},
+		{"JSON, both lanes", equal("stringFormat", json("")), "validationErrors", map[string]int{"=> {": 0, "= function(": 1, "okJson0(": 2}},
+		{"JSON, another encoding", pair("stringFormat", json(""), json("base64")), "validate", map[string]int{"JSON.parse(s)": 1, "JSON.parse(atob(s))": 1}},
+		{"domain", equal("domain", domainOf(small)), "validate", map[string]int{"=> {": 0, "= function(": 1, "okDomain0(": 2}},
+		{"domain, other params", pair("domain", domainOf(small), domainOf(large)), "validate", map[string]int{"okDomain0(": 1, "okDomain1(": 1}},
+		{"email", equal("email", emailOf(small)), "validate", map[string]int{"=> {": 0, "= function(": 1, "okEmail0(": 2}},
+		{"email with a domain of parts", equal("email", emailOf(domainOf(small))), "validate", map[string]int{"=> {": 0, "= function(": 2, "okDomain0(domain)": 1, "okEmail0(": 2}},
+		{"email, other params", pair("email", emailOf(domainOf(small)), emailOf(domainOf(large))), "validate", map[string]int{"okDomain0(": 1, "okDomain1(": 1, "okEmail0(": 1, "okEmail1(": 1}},
+		{"date-time", equal("dateTime", dateTime("T")), "validate", map[string]int{"=> ": 0, "= function(": 2, "new RegExp(": 1, "okDateTime0(": 2, "dtKey0(": 2}},
+		{"date-time, another separator", pair("dateTime", dateTime("T"), dateTime(" ")), "validate", map[string]int{"okDateTime0(": 1, "okDateTime1(": 1, "dtKey1(": 1, ".indexOf(\" \")": 2}},
+		{"date-time errors", equal("dateTime", dateTime("T")), "validationErrors", map[string]int{"new RegExp(": 1, ".search(re0)": 2}},
+		{"email transform", equal("email", lower("domain")), "formatTransform", map[string]int{"=> {": 0, "= function(": 1, "toEmail0(": 2}},
+		{"email transform, other part", pair("email", lower("domain"), lower("localPart")), "formatTransform", map[string]int{"toEmail0(": 1, "toEmail1(": 1}},
+	})
+}

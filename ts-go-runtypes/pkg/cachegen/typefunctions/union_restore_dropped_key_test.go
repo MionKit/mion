@@ -81,9 +81,6 @@ func TestUnionRestore_WritesBackADroppedRequiredAnyKey(t *testing.T) {
 	validates := func(id, v string) string {
 		return "(typeof " + v + " === 'object' && " + v + " !== null && (" + operations.PlainHash("validate") + "_" + id + "?.fn(" + v + ") ?? true))"
 	}
-	parses := func(family, id string) string {
-		return "((w0) => {try {" + operations.PlainHash(family) + "_" + id + "?.fn(w0);return true;} catch (e0) {if (!utl.isInvalid(e0)) throw e0;return false;}})(v)"
-	}
 	clone, mutate, compact := RestoreFromJsonCloneEmitter{}, RestoreFromJsonEmitter{}, CompactFromJsonEmitter{}
 	for _, tc := range []struct {
 		name, tag, id string
@@ -115,10 +112,10 @@ func TestUnionRestore_WritesBackADroppedRequiredAnyKey(t *testing.T) {
 		{"compact paired", "cjr", "paired", compact, false,
 			"else if (!(Array.isArray(v[0]) && v[0][0] === 1 && typeof v[2] === 'number') && !(typeof v[3] === 'boolean')) r0.held = undefined;", ""},
 		{"mutate arrays", "rj", "lists", mutate, false,
-			"if (" + validates("helds", "v") + " || (!" + validates("plains", "v") + " && " + parses("parseClone", "helds") + ")) {", ""},
+			"if (" + validates("helds", "v") + " || (!" + validates("plains", "v") + " && fits0(v))) {", ""},
 		{"clone array props", "rjs", "listProps", clone, false, "else if (!" + validates("plains", "v.n") + ") r0.held = undefined;", ""},
-		{"mutate record beside an object", "rj", "records", mutate, false, "(!(typeof v.b === 'number') && " + parses("parseClone", "record") + ")", ""},
-		{"compact record beside an object", "cjr", "records", compact, false, "(!(typeof v.b === 'number') && " + parses("parseCompact", "record") + ")", ""},
+		{"mutate record beside an object", "rj", "records", mutate, false, "(!(typeof v.b === 'number') && fits0(v))", ""},
+		{"compact record beside an object", "cjr", "records", compact, false, "(!(typeof v.b === 'number') && fits0(v))", ""},
 		{"mutate optional item", "rj", "optionalItem", mutate, false, "", "undefined"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,6 +137,25 @@ func TestUnionRestoreNoop_CountsOnlyDroppedKeys(t *testing.T) {
 		walker.RefTable, walker.FamilyTag = types, "rj"
 		if got := isNoopForRestoreJson(types[id], &EmitContext{walker: walker}); got != want {
 			t.Errorf("%s: noop = %v, want %v", id, got, want)
+		}
+	}
+}
+
+// A raw value is tried against its parser by one function per type.
+func TestRawValueFits_IsHoisted(t *testing.T) {
+	types := droppedKeyTypes()
+	for _, row := range []struct {
+		id, tag string
+		emitter Emitter
+		parser  string
+	}{
+		{"lists", "rj", RestoreFromJsonEmitter{}, operations.PlainHash("parseClone") + "_helds"},
+		{"records", "cjr", CompactFromJsonEmitter{}, operations.PlainHash("parseCompact") + "_record"},
+	} {
+		text := restoreBody(types, row.id, row.tag, row.emitter, false).all().js
+		want := "const fits0 = function(w){try {" + row.parser + "?.fn(w);return true;} catch (e) {if (!utl.isInvalid(e)) throw e;return false;}}"
+		if strings.Count(text, want) != 1 || strings.Contains(text, "=> {") {
+			t.Errorf("%s: want one %q and no other function in:\n%s", row.id, want, text)
 		}
 	}
 }

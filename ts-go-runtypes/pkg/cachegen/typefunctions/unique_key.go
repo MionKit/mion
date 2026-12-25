@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -47,12 +48,16 @@ func (ctx *EmitContext) UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Nod
 		return v.Node()
 	}
 	unknown := ctx.walker.ts().only(typeUnknown)
-	srcType := typedTargetAnn(ctx.formatNode, ctx)
+	source := codenode.Argument("src")
+	copyWith := func(body *codenode.Node) *codenode.Node {
+		param := codenode.Param{Local: source, Type: ctx.valueType(ctx.formatNode)}
+		return formats.HoistCall(ctx, "asUnknown", ctx.formatNode.ID, param, v, func() *codenode.Node { return body })
+	}
 	switch ctx.formatNode.SubKind {
 	case reflection.SubKindSet:
-		return codenode.Atom("((src", srcType, ") => {const copy = new Set", codenode.TypeArguments(unknown), "();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
+		return copyWith(codenode.Code("const copy = new Set", codenode.TypeArguments(unknown), "();for (const member of ", source, ") copy.add(member);return copy"))
 	case reflection.SubKindMap:
-		return codenode.Atom("((src", srcType, ") => {const copy = new Map", codenode.TypeArguments(unknown, unknown), "();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
+		return copyWith(codenode.Code("const copy = new Map", codenode.TypeArguments(unknown, unknown), "();for (const [key, value] of ", source, ") copy.set(key, value);return copy"))
 	}
 	return v.Node()
 }

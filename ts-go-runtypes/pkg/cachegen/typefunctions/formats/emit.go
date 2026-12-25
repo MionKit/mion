@@ -68,19 +68,20 @@ func AnyAnnotation(ctx EmitContext) *codenode.Node {
 	return codenode.Annotation(ctx.AnyType(), false)
 }
 
-// StringAnnotation is `: string` after a name in typed output.
-func StringAnnotation(ctx EmitContext) *codenode.Node {
-	if ctx == nil || ctx.AnyType() == nil {
-		return nil
-	}
-	return codenode.Annotation(codenode.WordType("string"), false)
-}
-
 // AnyParam is a hoisted function's parameter, `: any` in typed output.
 func AnyParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
 	param := codenode.Param{Local: local}
 	if ctx != nil {
 		param.Type = ctx.AnyType()
+	}
+	return param
+}
+
+// StringParam is AnyParam with `: string`.
+func StringParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
+	param := AnyParam(ctx, local)
+	if param.Type != nil {
+		param.Type = codenode.WordType("string")
 	}
 	return param
 }

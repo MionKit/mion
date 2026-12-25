@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -162,10 +163,10 @@ func rawValueFits(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 	if ctx.wireForm() == wireCompact {
 		operation = "parseCompact"
 	}
-	parse := ctx.registerRTLookup(ctx.CrossFamilyVariantHash(operation) + "_" + rt.ID)
-	wire, err := ctx.NextLocalVar("w"), ctx.NextLocalVar("e")
-	return codenode.Atom("(("+wire, codenode.Annotation(ctx.AnyType(), false), ") => {try {", parse, "?.fn("+wire+");return true;} catch ("+err+") {",
-		"if (!", ctx.utl(), ".isInvalid("+err+")) throw "+err+";return false;}})(", v, ")")
+	parser, wire := ctx.CrossFamilyVariantHash(operation)+"_"+rt.ID, codenode.Argument("w")
+	return formats.HoistCall(ctx, "fits", parser, formats.AnyParam(ctx, wire), v, func() *codenode.Node {
+		return codenode.Code("try {", ctx.registerRTLookup(parser), "?.fn(", wire, ");return true;} catch (e) {if (!", ctx.utl(), ".isInvalid(e)) throw e;return false;}")
+	})
 }
 
 // rawArmGuard picks raw member rt by its validator, or by its parser once others, of its JSON kind, refuse the value.

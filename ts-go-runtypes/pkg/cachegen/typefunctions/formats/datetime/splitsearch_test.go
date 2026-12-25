@@ -95,9 +95,10 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 			annotation := dateTimeAnnotation(params)
 			want := splitSearch(newSplitStubCtx(), checkedValue, splitChar).Src()
 
-			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, newSplitStubCtx()).Src()
-			if !strings.Contains(validate, want) {
-				t.Fatalf("validate lane = %q, want it to locate the separator with %q", validate, want)
+			ctx := newSplitStubCtx()
+			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp = "+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
+			if validate != "okDateTime0(v)" || !strings.Contains(ctx.items["okDateTime0"], inValidate) {
+				t.Fatalf("validate lane = %q with %q, want it to locate the separator with %q", validate, ctx.items["okDateTime0"], inValidate)
 			}
 			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
 			if !strings.Contains(errors, "const dtSplit="+want+";") {
@@ -120,9 +121,10 @@ func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 			annotation := dateTimeAnnotation(params)
 			want := splitSearch(newSplitStubCtx(), checkedValue, splitChar).Src()
 
-			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, newSplitStubCtx()).Src()
-			if strings.Count(validate, want) != 2 {
-				t.Fatalf("validate lane = %q, want the structural check AND the bound key to split with %q", validate, want)
+			ctx := newSplitStubCtx()
+			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp = "+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
+			if !strings.Contains(validate, "okDateTime0(v) && (dtKey0(v) >= ") || !strings.Contains(ctx.items["okDateTime0"], inValidate) || !strings.Contains(ctx.items["dtKey0"], inValidate) {
+				t.Fatalf("validate lane = %q with %v, want the structural check AND the bound key to split with %q", validate, ctx.items, inValidate)
 			}
 			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
 			if strings.Count(errors, want) != 1 || !strings.Contains(errors, "v.substring(0,dtSplit),'ISO')") {

@@ -199,50 +199,64 @@ func hasAllowedValues(params map[string]any) bool {
 	return ok
 }
 
-// domainValidateExprFor is an IIFE: arrow-scoped locals cannot collide across sibling or nested domain checks.
+// domainValidateExprFor calls a function, so its locals cannot collide with a sibling's or the email check's.
 func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
 
-	whole, name, tld := domainParts(v)
-	rootConds := stringConditions(ctx, params, whole)
-	nameConds := stringConditions(ctx, namesParams, name)
-	tldConds := stringConditions(ctx, tldParams, tld)
+	whole := codenode.Argument("s")
+	return formats.HoistCall(ctx, "okDomain", formats.ParamsKey(params), formats.AnyParam(ctx, whole), v, func() *codenode.Node {
+		name, tld := domainParts(whole)
+		rootConds := stringConditions(ctx, params, whole)
+		nameConds := stringConditions(ctx, namesParams, name)
+		tldConds := stringConditions(ctx, tldParams, tld)
 
-	var b codenode.Builder
-	b.Add("((s", formats.AnyAnnotation(ctx), ") => {")
-	if rootConds != nil {
-		b.Add("if (", codenode.Not(rootConds), ") return false;")
-	}
-	b.Add("let count = 1, start = 0, pos", formats.AnyAnnotation(ctx), ", name", formats.AnyAnnotation(ctx), ";")
-	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
-	b.Text("name = s.substring(start, pos);")
-	if !hasAllowedValues(namesParams) {
-		b.Text("if (name.startsWith('-') || name.endsWith('-')) return false;")
-	}
-	if nameConds != nil {
-		b.Add("if (", codenode.Not(nameConds), ") return false;")
-	}
-	b.Text("start = pos + 1; count++;")
-	b.Text("}")
-	if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
-		b.Text("if (count > " + formats.FormatNumber(maxParts) + ") return false;")
-	}
-	if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
-		b.Text("if (count < " + formats.FormatNumber(minParts) + ") return false;")
-	}
-	b.Text("const tld = s.substring(start);")
-	if tldConds != nil {
-		b.Add("if (", codenode.Not(tldConds), ") return false;")
-	}
-	b.Text("return true;")
-	return codenode.Atom(b.Done(), "})(", v, ")")
+		var b codenode.Builder
+		if rootConds != nil {
+			b.Add("if (", codenode.Not(rootConds), ") return false;")
+		}
+		b.Add("let count = 1, ", domainNameLoop(ctx, whole, name))
+		if !hasAllowedValues(namesParams) {
+			b.Add(hyphenEdge(name), "return false;")
+		}
+		if nameConds != nil {
+			b.Add("if (", codenode.Not(nameConds), ") return false;")
+		}
+		b.Text("start = pos + 1; count++;")
+		b.Text("}")
+		if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
+			b.Text("if (count > " + formats.FormatNumber(maxParts) + ") return false;")
+		}
+		if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
+			b.Text("if (count < " + formats.FormatNumber(minParts) + ") return false;")
+		}
+		b.Node(domainTld(whole, tld))
+		if tldConds != nil {
+			b.Add("if (", codenode.Not(tldConds), ") return false;")
+		}
+		b.Text("return true")
+		return b.Done()
+	})
 }
 
-// domainParts is the locals both decomposition blocks split v into.
-func domainParts(v *codenode.Accessor) (whole, name, tld *codenode.Accessor) {
-	whole = codenode.Element("s", v)
-	return whole, codenode.Element("name", whole), codenode.Element("tld", whole)
+// domainParts is the locals both decomposition blocks split whole into.
+func domainParts(whole *codenode.Accessor) (name, tld *codenode.Accessor) {
+	return codenode.Element("name", whole), codenode.Element("tld", whole)
+}
+
+// domainNameLoop is the head of the loop over the labels before the last, name in turn, after `let count = <n>, `.
+func domainNameLoop(ctx formats.EmitContext, whole, name *codenode.Accessor) *codenode.Node {
+	return codenode.Code("start = 0, pos", formats.AnyAnnotation(ctx), ", ", name, formats.AnyAnnotation(ctx), ";while ((pos = ", whole,
+		".indexOf('.', start)) !== -1) {", name, " = ", whole, ".substring(start, pos);")
+}
+
+func hyphenEdge(name *codenode.Accessor) *codenode.Node {
+	return codenode.Code("if (", name, ".startsWith('-') || ", name, ".endsWith('-')) ")
+}
+
+// domainTld declares tld, the last label, once the name loop is over.
+func domainTld(whole, tld *codenode.Accessor) *codenode.Node {
+	return codenode.Code("const ", tld, " = ", whole, ".substring(start);")
 }
 
 // domainErrorsBlockFor accumulates rather than returning early, so every failing label or bound is reported.
@@ -252,20 +266,18 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
 
-	whole, name, tld := domainParts(v)
+	whole := codenode.Element("s", v)
+	name, tld := domainParts(whole)
 	rootErrs := stringErrorStatements(ctx, params, whole, path, errorsArr, "domain", rootErrorType)
 	nameErrs := stringErrorStatements(ctx, namesParams, name, path, errorsArr, "domain", jsquote.Double("label"))
 	tldErrs := stringErrorStatements(ctx, tldParams, tld, path, errorsArr, "domain", jsquote.Double("tld"))
 
 	var b codenode.Builder
-	b.Add("{const s = ", v, ";")
+	b.Add("{const ", whole, " = ", v, ";")
 	b.Node(rootErrs.FullStop())
-	b.Add("let count = 0, start = 0, pos", formats.AnyAnnotation(ctx), ", name", formats.AnyAnnotation(ctx), ";")
-	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
-	b.Text("name = s.substring(start, pos);")
+	b.Add("let count = 0, ", domainNameLoop(ctx, whole, name))
 	if !hasAllowedValues(namesParams) {
-		b.Add("if (name.startsWith('-') || name.endsWith('-')) ",
-			formatErrWithType(ctx, path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
+		b.Add(hyphenEdge(name), formatErrWithType(ctx, path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
 	}
 	b.Node(nameErrs.FullStop())
 	b.Text("start = pos + 1; count++;")
@@ -279,7 +291,7 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 		b.Add("if (count < "+formats.FormatNumber(minParts)+") ",
 			formatErrWithType(ctx, path, errorsArr, "domain", "minParts", formats.FormatNumber(minParts), rootErrorType), ";")
 	}
-	b.Text("const tld = s.substring(start);")
+	b.Node(domainTld(whole, tld))
 	b.Node(tldErrs.FullStop())
 	b.Text("}")
 	return b.Done()
