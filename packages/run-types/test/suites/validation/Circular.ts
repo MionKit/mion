@@ -5,6 +5,19 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
 
+interface Original {
+  v: string;
+  next?: Original;
+  other?: Original;
+}
+/** Original again, where one property points at Original itself. */
+interface PartialCopy {
+  v: string;
+  next?: PartialCopy;
+  other?: Original;
+}
+type MergedWithCopy = [Original] & [PartialCopy];
+
 export const CIRCULAR = {
   object_full_mion_shape: {
     title: 'Self-referential object',
@@ -1428,6 +1441,58 @@ export const CIRCULAR = {
         {path: ['ciChild'], expected: 'objectLiteral'},
         {path: ['ciDate'], expected: 'objectLiteral'},
       ],
+    ],
+  },
+  merged_with_a_partial_copy: {
+    title: 'Tuples merged over a type and its partial copy',
+    description:
+      'Two tuples whose slots are one self-referential type written twice, the second copy pointing back at the first. The merge is that tuple.',
+    validate: () => createValidateFn<MergedWithCopy>(),
+    standardSchema: () => createStandardSchema<MergedWithCopy>(),
+    validateDataOnly: () => createValidateFn<DataOnly<MergedWithCopy>>(),
+    validateSchema: () => {
+      const linked = RT.circular(RT.object({v: TF.string(), next: RT.optional(RT.self()), other: RT.optional(RT.self())}));
+      return createValidateFn(RT.tuple({required: [linked]}));
+    },
+    deserializeValidate: () => deserializeValidate<MergedWithCopy>(),
+    validateReflect: () => {
+      const v: MergedWithCopy = [{v: 'a'}];
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: MergedWithCopy = [{v: 'a'}];
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<MergedWithCopy>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<MergedWithCopy>>(),
+    getValidationErrorsSchema: () => {
+      const linked = RT.circular(RT.object({v: TF.string(), next: RT.optional(RT.self()), other: RT.optional(RT.self())}));
+      return createGetValidationErrorsFn(RT.tuple({required: [linked]}));
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<MergedWithCopy>(),
+    getValidationErrorsReflect: () => {
+      const v: MergedWithCopy = [{v: 'a'}];
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: MergedWithCopy = [{v: 'a'}];
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<MergedWithCopy>(),
+    mockTypeReflect: () => {
+      const v: MergedWithCopy = [{v: 'a'}];
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [[{v: 'a'}], [{v: 'a', next: {v: 'b'}, other: {v: 'c', next: {v: 'd'}}}]],
+      invalid: [[{v: 'a', next: {v: 1}}], [{v: 'a', other: {v: 'b', other: {}}}], [], [null], null],
+    }),
+    getExpectedErrors: () => [
+      [{path: [0, 'next', 'v'], expected: 'string'}],
+      [{path: [0, 'other', 'other', 'v'], expected: 'string'}],
+      [{path: [0], expected: 'objectLiteral'}],
+      [{path: [0], expected: 'objectLiteral'}],
+      [{path: [], expected: 'tuple'}],
     ],
   },
 } as const satisfies Record<string, ValidationCase>;

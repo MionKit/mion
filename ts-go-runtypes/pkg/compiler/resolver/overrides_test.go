@@ -405,7 +405,8 @@ export const isB = createValidateFn<B>();
 
 const leastNumber = "type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n"
 
-var optionalPositions = []struct {
+// overridePositions hold the overridden type behind a `?`, in a merged tuple or as a copy of it.
+var overridePositions = []struct {
 	name, source, overridden, typeName string
 	kind                               reflection.ReflectionKind // of the node that holds the overridden type
 }{
@@ -420,11 +421,12 @@ var optionalPositions = []struct {
 	{"property of a cycle", "interface A {next?: A | null}\n", "A | null", "A", reflection.KindPropertySignature},
 	{"parameter of a cycle", "interface A {run: (a?: A | null) => void}\n", "A | null", "A", reflection.KindParameter},
 	{"tuple slot of a cycle", "interface A {next: [(A | null)?]}\n", "A | null", "A", reflection.KindTupleMember},
+	{"copy that refers to the original", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "A", "B[]", reflection.KindArray},
 	{"folded slot of a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Least<5>]}\n", "A | Least<5>", "A", reflection.KindTupleMember},
 }
 
 func requireOverrideAt(t *testing.T, call func(typeName string) string) {
-	for _, position := range optionalPositions {
+	for _, position := range overridePositions {
 		t.Run(position.name, func(t *testing.T) {
 			session := setupInline(t, map[string]string{"runtypes.d.ts": overrideDTS, "call.ts": position.source +
 				"import {getRunTypeId, overrideValidate} from '@mionjs/run-types';\n" +
@@ -453,12 +455,11 @@ func requireOverrideAt(t *testing.T, call func(typeName string) string) {
 	}
 }
 
-// A `?` adds `undefined` to the type, and the override must still find it.
-func TestOverride_AppliesToOptionalPositions(t *testing.T) {
+func TestOverride_AppliesToEveryPosition(t *testing.T) {
 	requireOverrideAt(t, func(typeName string) string { return "getRunTypeId<" + typeName + ">();\n" })
 }
 
-func TestOverride_AppliesToOptionalPositions_Reflection(t *testing.T) {
+func TestOverride_AppliesToEveryPosition_Reflection(t *testing.T) {
 	requireOverrideAt(t, func(typeName string) string { return "getRunTypeId(null as unknown as " + typeName + ");\n" })
 }
 

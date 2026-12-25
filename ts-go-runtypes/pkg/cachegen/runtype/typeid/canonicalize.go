@@ -29,13 +29,12 @@ package typeid
 //     composes as its dispatch base, so an entry container OUTSIDE the pointer-SCC remaps to the block's
 //     canonical id at its own cacheable pop. Without it the motivating Record case still diverges: rooted
 //     emission fixes the knot, the alias map fixes the container.
-//
-// Known narrower residual (diverges today too, unreachable by the fuzz lane's two-sided fixtures): a later
-// walk's cluster that pointer-references a member of a PREVIOUSLY closed, bisimilar-overlapping cluster
-// embeds that member's finished id as an opaque leaf, so rotated hand-written partial duplications of one
-// cycle can still spell differently. A session-level block registry would close it; deliberately not built.
+//  6. COPIES — a cluster that points into a finished one may be a copy of it (`interface B {n: B; m: A}` for
+//     `interface A {n: A; m: A}`). Templates mark a finished block's id as an exit slot, so both clusters can be refined
+//     together, and a copy takes the ids of its original.
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,6 +59,31 @@ func slotMark(index int) string {
 // clusterState marks a template-extraction re-walk: Compute resolves any child in slotOf to a placeholder.
 type clusterState struct {
 	slotOf map[*checker.Type]int
+	// exits are the finished blocks' ids met so far: exit i is slot len(slotOf)+i.
+	exits []string
+}
+
+func (state *clusterState) exitMark(id string) string {
+	exit := slices.Index(state.exits, id)
+	if exit < 0 {
+		exit = len(state.exits)
+		state.exits = append(state.exits, id)
+	}
+	return slotMark(len(state.slotOf) + exit)
+}
+
+// finishedCluster is what a later cluster is compared with; templates and results hold one entry per block.
+type finishedCluster struct {
+	// templates have blocks as slots.
+	templates []string
+	// shapes are the templates with every slot alike.
+	shapes  map[string]bool
+	results []canonResult
+}
+
+type finishedBlock struct {
+	cluster *finishedCluster
+	block   int
 }
 
 // aliasEntry carries a canonical block's two spellings: `final` (override suffixes folded — what the
@@ -136,12 +160,12 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 	templates := make([]string, len(members))
 	kinds := make([]reflection.ReflectionKind, len(members))
 	saved := computer.templating
-	computer.templating = &clusterState{slotOf: slotOf}
+	state := &clusterState{slotOf: slotOf}
+	computer.templating = state
 	for i, member := range members {
 		computer.pushFrame(member)
 		templates[i] = computer.dispatch(member)
 		computer.popFrame()
-		kinds[i] = computer.tokenKind(member, templates[i])
 		if computer.depthExceeded {
 			break
 		}
@@ -151,24 +175,23 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 		return canonResult{final: rawBase, pure: rawBase}
 	}
 
-	blocks := make([]int, len(members))
-	labels := make([]string, len(members))
-	relabel := func(labelOf func(slot int) string) {
-		for i, template := range templates {
-			labels[i] = computer.resolveTemplate(template, labelOf, true)
+	if results := computer.copiedResults(templates, state.exits); results != nil {
+		for i, member := range members {
+			computer.cache[member] = results[i].final
 		}
+		return results[0]
 	}
-	relabel(func(int) string { return slotByte + "S" + slotByte })
-	blocks = assignOrdinals(labels)
-	for round := 0; round <= len(members); round++ {
-		relabel(func(slot int) string { return slotByte + strconv.Itoa(blocks[slot]) + slotByte })
-		next := assignOrdinals(labels)
-		if samePartition(blocks, next) {
-			blocks = next
-			break
-		}
-		blocks = next
+	for i, member := range members {
+		templates[i] = computer.resolveTemplate(templates[i], func(slot int) string {
+			if slot < len(members) {
+				return slotMark(slot)
+			}
+			return state.exits[slot-len(members)]
+		}, true)
+		kinds[i] = computer.tokenKind(member, templates[i])
 	}
+
+	blocks := computer.refine(templates)
 	representative := make(map[int]int, len(members))
 	for i, block := range blocks {
 		if _, ok := representative[block]; !ok {
@@ -271,7 +294,92 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 			computer.alias[spelling] = aliasEntry{final: finalOf[block], pure: pureOf[block]}
 		}
 	}
-	return canonResult{final: finalOf[blocks[0]], pure: pureOf[blocks[0]]}
+	finished := &finishedCluster{
+		templates: make([]string, len(representative)),
+		shapes:    make(map[string]bool, len(representative)),
+		results:   make([]canonResult, len(representative)),
+	}
+	if computer.finished == nil {
+		computer.finished = make(map[string]finishedBlock, len(representative))
+	}
+	for block, index := range representative {
+		finished.templates[block] = computer.resolveTemplate(templates[index], func(slot int) string { return slotMark(blocks[slot]) }, true)
+		finished.shapes[computer.resolveTemplate(templates[index], anySlot, true)] = true
+		finished.results[block] = canonResult{final: finalOf[block], pure: pureOf[block]}
+		if _, exists := computer.finished[finalOf[block]]; !exists {
+			computer.finished[finalOf[block]] = finishedBlock{cluster: finished, block: block}
+		}
+	}
+	return finished.results[blocks[0]]
+}
+
+func anySlot(int) string { return slotByte + "S" + slotByte }
+
+// refine returns the block of each template. Every slot must be an index into templates.
+func (computer *Computer) refine(templates []string) []int {
+	labels := make([]string, len(templates))
+	relabel := func(labelOf func(slot int) string) {
+		for i, template := range templates {
+			labels[i] = computer.resolveTemplate(template, labelOf, true)
+		}
+	}
+	relabel(anySlot)
+	blocks := assignOrdinals(labels)
+	for round := 0; round <= len(templates); round++ {
+		relabel(func(slot int) string { return slotMark(blocks[slot]) })
+		next := assignOrdinals(labels)
+		stable := samePartition(blocks, next)
+		blocks = next
+		if stable {
+			break
+		}
+	}
+	return blocks
+}
+
+// copiedResults returns the ids of the finished blocks a cluster copies, one per template, or nil when it is no copy.
+// It is one whole or not at all, as each of its types reaches all the others, and then only of a cluster it points into.
+func (computer *Computer) copiedResults(templates []string, exits []string) []canonResult {
+	size := len(templates)
+	compared := map[*finishedCluster]bool{}
+	for _, exit := range exits {
+		original := computer.finished[exit].cluster
+		if compared[original] {
+			continue
+		}
+		compared[original] = true
+		// The original's blocks follow the cluster's own types.
+		both := make([]string, 0, size+len(original.templates))
+		for _, template := range templates {
+			both = append(both, computer.resolveTemplate(template, func(slot int) string {
+				if slot < size {
+					return slotMark(slot)
+				}
+				if target := computer.finished[exits[slot-size]]; target.cluster == original {
+					return slotMark(size + target.block)
+				}
+				return exits[slot-size]
+			}, true))
+		}
+		// Skips the refinement of a big original no type here looks like.
+		if !original.shapes[computer.resolveTemplate(both[0], anySlot, true)] {
+			continue
+		}
+		for _, template := range original.templates {
+			both = append(both, computer.resolveTemplate(template, func(slot int) string { return slotMark(size + slot) }, true))
+		}
+		blocks := computer.refine(both)
+		results := make([]canonResult, 0, size)
+		for _, block := range blocks[:size] {
+			if match := slices.Index(blocks[size:], block); match >= 0 {
+				results = append(results, original.results[match])
+			}
+		}
+		if len(results) == size {
+			return results
+		}
+	}
+	return nil
 }
 
 // tokenKind is the kind a cycle token spells. `{a: A} & {b: B}` and `interface L extends Array<L> {x: string}` have a
