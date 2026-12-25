@@ -28,15 +28,15 @@ Final size: as estimated. What differed:
 
 ### Measured
 
-Against main at b6cf44c5b (part 3 merged). The run-types `code` output, 8,468 modules: 311 changed, 235 smaller and 76
-larger, 546 bytes less in all. The larger ones hold a hoisted check nothing else shares, 9 to 55 bytes more than inline
-and 55 to 125 for a date-time. No function built per call is left at the listed sites (84 before), and no equal regex
-line (15 before).
+Against main at a6810eea9. The run-types `code` output, 8,594 modules: 319 changed, 242 smaller and 77 larger, 558
+bytes less in all. The larger ones hold a hoisted check nothing else shares, 9 to 56 bytes more than inline
+and 55 to 125 for a date-time. No function built per call is left at the listed sites (87 before), and no equal regex
+line (16 before).
 
 | What changed in a module                  | Modules |
 | ----------------------------------------- | ------- |
-| only a hoisted regex's name               | 131     |
-| a function hoisted                        | 75      |
+| only a hoisted regex's name               | 137     |
+| a function hoisted                        | 77      |
 | `, ""` dropped from `new RegExp("…", "")` | 73      |
 | equal date durations share one line       | 11      |
 | the `g` or `y` flag of a pattern          | 9       |
@@ -46,17 +46,17 @@ line (15 before).
 The same types answer the same on both sides (behaviour-compare). The compiler itself allocates as before and takes
 the same time (`BenchmarkRender`, 2.17 MB and 19,792 allocations per render on both sides).
 
-Validate, before and after, nanoseconds and bytes allocated per call, best of 7 runs in node:
+Validate, before and after, nanoseconds and bytes allocated per call, the middle value of 7 runs in node:
 
 | Check                      | Optimised     | Baseline compiler only | Allocated, optimised |
 | -------------------------- | ------------- | ---------------------- | -------------------- |
-| `contains`                 | 15 → 6 ns     | 368 → 336 ns           | 97 → 1 B             |
-| `patternProperties`, two   | 59 → 56 ns    | 213 → 172 ns           | 153 → 1 B            |
-| date-time                  | 36 → 36 ns    | 141 → 94 ns            | 89 → 33 B            |
-| date-time with a bound     | 70 → 59 ns    | 274 → 189 ns           | 177 → 65 B           |
-| email with parts           | 23 → 18 ns    | 95 → 84 ns             | 57 → 1 B             |
-| domain with parts          | 124 → 117 ns  | 465 → 450 ns           | 129 → 73 B           |
-| JSON content               | 122 → 117 ns  | 163 → 153 ns           | 89 → 33 B            |
+| `contains`                 | 15 → 6 ns     | 356 → 316 ns           | 97 → 1 B             |
+| `patternProperties`, two   | 70 → 52 ns    | 203 → 170 ns           | 153 → 1 B            |
+| date-time                  | 35 → 31 ns    | 134 → 109 ns           | 89 → 33 B            |
+| date-time with a bound     | 70 → 62 ns    | 248 → 207 ns           | 177 → 65 B           |
+| email with parts           | 23 → 17 ns    | 94 → 85 ns             | 57 → 1 B             |
+| domain with parts          | 119 → 117 ns  | 455 → 425 ns           | 129 → 73 B           |
+| JSON content               | 112 → 105 ns  | 158 → 147 ns           | 89 → 33 B            |
 
 ## Problem
 
