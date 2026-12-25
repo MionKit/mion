@@ -145,7 +145,9 @@ check fails and prints that value, both results and the seed to replay it.
   types (`--type`) skips those two counts. A missing row on either side is a difference.
 - **A walk around a cycle fills the call stack** and builds garbage all the way, up to gigabytes on Node's default
   stack. Solution: the runner gets a small stack and a heap limit. How far such a walk got depends on the size of the
-  code, so on a cyclic value the input is not looked at after an engine error.
+  code, so on a cyclic value the input is not looked at after an engine error. A list of validation errors keeps one
+  path per error, so it still took over 1 GB (measured: 123 of 123 such calls ended in the same `RangeError`): on a
+  cyclic value only its `rejectCircularRefs` form is called.
 - **The base binary runs against head's runtime and head's package.** Each side's built code imports the run-types
   runtime of this checkout, and both binaries read head's shipped pure function index. Effect: a runtime helper
   changed together with an emitter would show as a difference (fact 9: no part does so). For part 3 it is a bonus:

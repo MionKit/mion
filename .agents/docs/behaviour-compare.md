@@ -10,6 +10,7 @@ what a generated function does, or when the CI job `same behaviour as the base` 
 - An answer = the result, the error (class, message, path), what the call did to its input (values, key order, which
   object is shared or new). A plain engine `TypeError` or stack overflow counts by class only: its text is V8's.
 - Values: mocks, broken and hidden data, hostile JSON texts, one object at two places, cycles, the side's own JSON.
+  A cycle skips the error lists without `rejectCircularRefs`: they always fill the stack, and memory before it.
 - Both sides run on the head's run-types source, so a runtime change alone is never found here.
 - Runs every emit mode and option Node can run (`--list`), not scriptc.
 - `SAME` (exit 0), `DIFFERENT` (exit 1): type, function, variants, first value, both answers, and the command that runs
