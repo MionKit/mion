@@ -78,7 +78,7 @@ type sigParam struct {
 	rest     bool
 }
 
-// anyRest are the further parameters of a lookup that types only the first.
+// anyRest are the further parameters of an errors lookup.
 var anyRest = []sigParam{{name: "rest", row: rowAnyList, rest: true}}
 
 // tsSignature is one family's typed fn shape.
@@ -92,7 +92,7 @@ type tsSignature struct {
 	innerArgs []rowType
 	// result is the outer fn type's return type.
 	result rowType
-	// loose: the any-typed body cannot meet a precise result (`never` rejects even `any`), so it returns `any` and is cast.
+	// loose: the any-typed body cannot meet a precise result (`never` rejects even `any`), so it returns `any`.
 	loose bool
 	// ctxFnResult is what a hoisted ctxFn returns, noRow for no annotation.
 	ctxFnResult rowType
@@ -240,20 +240,6 @@ func (sig tsSignature) innerResult() rowType {
 	return sig.result
 }
 
-func closureTypes(typed bool, tag string, refs typeRefs, typedInput bool) ClosureTypes {
-	if !typed {
-		return ClosureTypes{}
-	}
-	types := ClosureTypes{Utl: typeRTUtils}
-	if sig, ok := signatureForVariant(tag, typedInput); ok {
-		types.Result = sig.fnType(refs)
-		if sig.loose {
-			types.ReturnCast = types.Result
-		}
-	}
-	return types
-}
-
 // keyFamily decodes a `<fnHash>_<typeId>` cache key, empty for any other key.
 func keyFamily(key string) (tag, typeID string, typedInput bool) {
 	if len(key) <= operations.FnHashLen+1 || key[operations.FnHashLen] != '_' {
@@ -286,7 +272,7 @@ func lookupSignature(key string) (tsSignature, bool) {
 	tag, _, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
 	if looseLookupTags[tag] {
-		sig.param, sig.input, sig.more = "v", rowAny, anyRest
+		sig.param, sig.input, sig.more = "v", rowAny, nil
 	} else if typedOutput.UntypedErrorCollectors() && errorCollectorTags[tag] {
 		sig.more = anyRest
 	}

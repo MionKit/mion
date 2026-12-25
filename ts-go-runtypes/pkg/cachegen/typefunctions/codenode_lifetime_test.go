@@ -53,9 +53,9 @@ type lifetimeRow struct {
 var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
-// domainAnys and unreadEntry are the `any`s and the `_` a validate or errors body writes itself.
+// domainTypes and unreadEntry are the types and the `_` a validate or errors body writes itself.
 const (
-	domainAnys  = "pos:any,name:any;"
+	domainTypes = "pos:number,name:string;"
 	unreadEntry = "for(const _pk"
 )
 
@@ -64,7 +64,7 @@ var lifetimeRows = []lifetimeRow{
 	{
 		familyKeys: []string{"validate", "validateStrict", "validateUnionKeys"},
 		variants: []lifetimeVariant{
-			{name: "plain", ctxWants: []string{unreadEntry, domainAnys}},
+			{name: "plain", ctxWants: []string{unreadEntry, domainTypes}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}, wants: []string{"(v.uni as any)."}},
 			{name: "rejectCircularRefs", rejectCircular: true},
@@ -80,7 +80,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
 		variants: []lifetimeVariant{
 			// The literal and template literal arms wrap validate's nodes.
-			{name: "plain", wants: []string{"if(!(v.lit==='a'))", "re0.test(v.tpl)))", unreadEntry, domainAnys}},
+			{name: "plain", wants: []string{"if(!(v.lit==='a'))", "re0.test(v.tpl)))", unreadEntry, domainTypes}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},

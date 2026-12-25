@@ -1553,7 +1553,7 @@ func TestTypedWire_ParseDependencyMemberKeepsItsCall(t *testing.T) {
 	refs := map[string]*reflection.RunType{"rec": rec, "root": root}
 	walker := newTypedWireTestWalker(root, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
 	compiled := compileText(walker)
-	if js := compiled.inner.js; !strings.Contains(js, "const r0={a:ctxFn0(v)};") {
+	if js := compiled.inner.js; !strings.Contains(js, "return {a:ctxFn0(v)}") {
 		t.Errorf("a must parse through its hoisted dependency call:\n%s", js)
 	}
 	if !strings.Contains(compiled.lines.js, "{try{return rec.fn(v.a)}") {

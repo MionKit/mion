@@ -63,7 +63,7 @@ func jsonParseCheck(ctx formats.EmitContext, params map[string]any, v *codenode.
 	if encoding, _ := params["contentEncoding"].(string); encoding == "base64" {
 		decoded, key = codenode.Wrap("atob(", decoded, ")"), encoding
 	}
-	return formats.HoistCall(ctx, "okJson", key, formats.AnyParam(ctx, text), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, "okJson", key, formats.Param(ctx, text, formats.TypeString), v, func() *codenode.Node {
 		return codenode.Code("try{JSON.parse(", decoded, ");return true}catch{return false}")
 	})
 }

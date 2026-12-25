@@ -783,7 +783,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 func trimTupleFn(ctx *EmitContext) *codenode.Node {
 	tuple, length := codenode.Argument("tuple"), codenode.Argument("length")
 	return ctx.hoist("trimTuple", codenode.Function(codenode.FunctionCode{
-		Params: []codenode.Param{formats.AnyParam(ctx, tuple), formats.AnyParam(ctx, length)},
+		Params: []codenode.Param{{Local: tuple, Type: ctx.AnyType()}, formats.Param(ctx, length, formats.TypeNumber)},
 		Body:   codenode.Code("while(", tuple, ".length>", length, ")", tuple, ".pop();return ", tuple),
 	}))
 }

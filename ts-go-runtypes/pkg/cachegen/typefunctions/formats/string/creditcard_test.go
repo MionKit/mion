@@ -69,7 +69,7 @@ func (c *cardStubCtx) PatternGenFailure(_, _ string) formats.PatternGenFailure {
 	return formats.PatternGenFailure{}
 }
 
-func (*cardStubCtx) AnyType() *codenode.TSType { return nil }
+func (*cardStubCtx) EmitsTypes() bool { return false }
 
 func (c *cardStubCtx) NextLocalVar(prefix string) string {
 	name := prefix + strconv.Itoa(c.counters[prefix])

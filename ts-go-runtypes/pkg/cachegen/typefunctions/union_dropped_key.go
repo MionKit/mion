@@ -164,7 +164,7 @@ func rawValueFits(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 		operation = "parseCompact"
 	}
 	parser, wire := ctx.CrossFamilyVariantHash(operation)+"_"+rt.ID, codenode.Argument("w")
-	return formats.HoistCall(ctx, "fits", parser, formats.AnyParam(ctx, wire), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, "fits", parser, codenode.Param{Local: wire, Type: ctx.AnyType()}, v, func() *codenode.Node {
 		return codenode.Code("try{", ctx.registerRTLookup(parser), "?.fn(", wire, ");return true}catch(e){if(!", ctx.utl(), ".isInvalid(e))throw e;return false}")
 	})
 }

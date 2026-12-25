@@ -68,8 +68,8 @@ func TestRestore_RequiredAnyInheritedNameReadsOwnKey(t *testing.T) {
 		{"clone ordinary name", "rjs", "named", "const r0={held:v.held,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"compact ordinary name", "cjr", "named", "const r0={held:v.held,a:v.a};", CompactFromJsonEmitter{}, false},
 		{"clone union", "rjs", "both", "r0.constructor=" + ownConstructorRead + ";", RestoreFromJsonCloneEmitter{}, false},
-		{"typed clone", "rjs", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, true},
-		{"typed compact", "cjr", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, true},
+		{"typed clone", "rjs", "obj", "return {constructor:" + ownConstructorRead + ",a:v.a}", RestoreFromJsonCloneEmitter{}, true},
+		{"typed compact", "cjr", "obj", "return {constructor:" + ownConstructorRead + ",a:v.a}", CompactFromJsonEmitter{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			types := inheritedNamesTypes()
@@ -125,7 +125,7 @@ func TestCompact_RequiredInheritedNameIsAPlainSlot(t *testing.T) {
 		t.Errorf("the writer must not test or mark the slot:\n%s", js)
 	}
 	for tag, emitter := range map[string]Emitter{"cjr": CompactFromJsonEmitter{}, "prc": ParseEmitter{strategy: parseStrategyCompact}} {
-		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "T_req={toString:v[0],a:v[1]}") || strings.Contains(ts, ":any") {
+		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "):T_req{") || !strings.Contains(ts, "return {toString:v[0],a:v[1]}") || strings.Contains(ts, ":any") {
 			t.Errorf("%s: the typed reader must build T_req:\n%s", tag, ts)
 		}
 	}

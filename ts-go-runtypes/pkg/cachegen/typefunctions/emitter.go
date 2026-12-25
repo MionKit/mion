@@ -502,9 +502,12 @@ func (ctx *EmitContext) AnyType() *codenode.TSType {
 	return ctx.walker.ts().only(typeAny)
 }
 
+// EmitsTypes reports typed output.
+func (ctx *EmitContext) EmitsTypes() bool { return bool(ctx.walker.ts()) }
+
 // nonNull asserts a read TypeScript may type as undefined, in typed output, once.
 func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
-	return v.NonNull(bool(ctx.walker.ts()))
+	return v.NonNull(ctx.EmitsTypes())
 }
 
 // formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.

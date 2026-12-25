@@ -172,16 +172,16 @@ func TestJsonSchemaDoc_ObjectUnionRendersEachMember(t *testing.T) {
 	}
 }
 
-// TestJsc_TypedFactorySignature: in emitMode ts the schema fn takes no argument and returns JsonSchemaDoc, while its
-// body returns `any` (scriptc throws building the literal as the recursive JsonSchemaDoc union).
+// TestJsc_TypedFactorySignature: in emitMode ts the schema fn takes no argument and its body returns `any` (scriptc
+// throws building the literal as the recursive JsonSchemaDoc union).
 func TestJsc_TypedFactorySignature(t *testing.T) {
+	name := jscKey("ord1")
 	got := joinEntries(t, FamilyByKey("jsonSchema").Collect(jsonSchemaDump(), RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, nil))
-	for _, want := range []string{"RTUtils):()=>JsonSchemaDoc", "():any{", "as unknown as ()=>JsonSchemaDoc}"} {
+	for _, want := range []string{"(_utl){", "():any{", "}return " + name + "}"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("typed jsc entry lacks %q:\n%s", want, got)
 		}
 	}
-	name := jscKey("ord1")
 	if entry, want := extractInitLine(renderJscToString(t, jsonSchemaDump()), name), "function "+name+"(){"; !strings.Contains(entry, want) {
 		t.Errorf("untyped jsc entry lacks %q:\n%s", want, entry)
 	}

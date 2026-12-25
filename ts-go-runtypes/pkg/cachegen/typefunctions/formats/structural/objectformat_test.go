@@ -67,7 +67,7 @@ func (c *stubCtx) PatternGenFailure(_, _ string) formats.PatternGenFailure {
 	return formats.PatternGenFailure{}
 }
 
-func (*stubCtx) AnyType() *codenode.TSType { return nil }
+func (*stubCtx) EmitsTypes() bool { return false }
 
 func (c *stubCtx) NextLocalVar(prefix string) string {
 	name := prefix + strconv.Itoa(c.counters[prefix])

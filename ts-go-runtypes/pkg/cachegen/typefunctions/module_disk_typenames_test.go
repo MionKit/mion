@@ -15,9 +15,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// restoreEntry renders obj1's decoder, which names its value type when typed.
-func restoreEntry(root string, mode constants.EmitMode) ([]codenode.TypeName, string) {
-	for _, entry := range FamilyByKey("restoreFromJsonClone").Collect(strictDump(), RenderOpts{Store: diskcache.New(root, "fp1"), Lookup: nodeRefLookup(), EmitMode: mode}, nil) {
+// diskEntry renders obj1's entry of a family: a typed decoder names its value type, a typed errors fn run-types' names.
+func diskEntry(root, familyKey string, mode constants.EmitMode) ([]codenode.TypeName, string) {
+	for _, entry := range FamilyByKey(familyKey).Collect(strictDump(), RenderOpts{Store: diskcache.New(root, "fp1"), Lookup: nodeRefLookup(), EmitMode: mode}, nil) {
 		if KeyTypeID(entry.Key) == "obj1" {
 			return entry.TypeNames, entry.ArgsText()
 		}
@@ -26,15 +26,15 @@ func restoreEntry(root string, mode constants.EmitMode) ([]codenode.TypeName, st
 }
 
 func TestDiskCache_TypeNamesReplayAsWritten(t *testing.T) {
-	want := []codenode.TypeName{codenode.RTUtils, {Module: codenode.ValueType, ID: "obj1"}}
+	want := []codenode.TypeName{{Module: codenode.ValueType, ID: "obj1"}}
 	root := t.TempDir()
 	for _, pass := range []string{"cold", "warm"} {
-		names, _ := restoreEntry(root, constants.EmitTS)
+		names, _ := diskEntry(root, "restoreFromJsonClone", constants.EmitTS)
 		if !slices.Equal(names, want) {
 			t.Errorf("%s: the decoder names %v, want %v", pass, names, want)
 		}
 	}
-	if names, _ := restoreEntry(t.TempDir(), constants.EmitCode); len(names) != 0 {
+	if names, _ := diskEntry(t.TempDir(), "restoreFromJsonClone", constants.EmitCode); len(names) != 0 {
 		t.Errorf("untyped code names %v, want no type", names)
 	}
 }
@@ -76,13 +76,14 @@ func TestDiskCache_EveryEntryNamesTheSameTypesWarm(t *testing.T) {
 	}
 	named := map[string]bool{}
 	for key, names := range cold {
-		if slices.Contains(names, codenode.RTUtils) {
+		if len(names) > 0 {
 			named[tagOf[key]] = true
 		}
 	}
 	for _, tag := range tags {
-		if !named[tag] {
-			t.Errorf("no %s entry names RTUtils: %v", tag, cold)
+		// A schema builder returns `any`.
+		if named[tag] == (tag == "jsc") {
+			t.Errorf("a %s entry names types = %v: %v", tag, named[tag], cold)
 		}
 	}
 }
@@ -90,26 +91,28 @@ func TestDiskCache_EveryEntryNamesTheSameTypesWarm(t *testing.T) {
 // TestDiskCache_TypeNameRecordEdited: an untrusted record is a miss, so no name ever points at another type.
 func TestDiskCache_TypeNameRecordEdited(t *testing.T) {
 	const marker = "/* planted */"
+	const decoder, errorsFn = "restoreFromJsonClone", "validationErrors"
 	for name, row := range map[string]struct {
-		edit func(entry *diskcache.RTEntry)
-		hits bool
+		familyKey string
+		edit      func(entry *diskcache.RTEntry)
+		hits      bool
 	}{
-		"unchanged":            {func(*diskcache.RTEntry) {}, true},
-		"node refs reordered":  {func(entry *diskcache.RTEntry) { slices.Reverse(entry.NodeRefs) }, true},
-		"a prefix of no kind":  {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = "X_" }, false},
-		"a class data prefix":  {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = constants.ClassDataRefPrefix }, false},
-		"a class handler":      {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = constants.ClassHandlerRefPrefix }, false},
-		"a hash never read":    {func(entry *diskcache.RTEntry) { entry.TypeNames[1].ID = "other" }, false},
-		"an empty hash":        {func(entry *diskcache.RTEntry) { entry.TypeNames[1].ID = "" }, false},
-		"no run-types name":    {func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "RTUtil" }, false},
-		"an empty name":        {func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "" }, false},
-		"a hash as a name":     {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = "" }, false},
-		"its node ref dropped": {func(entry *diskcache.RTEntry) { entry.NodeRefs = nil }, false},
+		"unchanged":            {decoder, func(*diskcache.RTEntry) {}, true},
+		"node refs reordered":  {decoder, func(entry *diskcache.RTEntry) { slices.Reverse(entry.NodeRefs) }, true},
+		"a prefix of no kind":  {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = "X_" }, false},
+		"a class data prefix":  {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = constants.ClassDataRefPrefix }, false},
+		"a class handler":      {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = constants.ClassHandlerRefPrefix }, false},
+		"a hash never read":    {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "other" }, false},
+		"an empty hash":        {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "" }, false},
+		"no run-types name":    {errorsFn, func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "RTUtil" }, false},
+		"an empty name":        {errorsFn, func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "" }, false},
+		"a hash as a name":     {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = "" }, false},
+		"its node ref dropped": {decoder, func(entry *diskcache.RTEntry) { entry.NodeRefs = nil }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			cold, text := restoreEntry(root, constants.EmitTS)
-			cachePath := filepath.Join(root, "fp1", "obj1", FamilyByKey("restoreFromJsonClone").Settings.Tag+".json")
+			cold, text := diskEntry(root, row.familyKey, constants.EmitTS)
+			cachePath := filepath.Join(root, "fp1", "obj1", FamilyByKey(row.familyKey).Settings.Tag+".json")
 			raw, err := os.ReadFile(cachePath)
 			if err != nil {
 				t.Fatal(err)
@@ -124,7 +127,7 @@ func TestDiskCache_TypeNameRecordEdited(t *testing.T) {
 			if err := os.WriteFile(cachePath, raw, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			names, warmText := restoreEntry(root, constants.EmitTS)
+			names, warmText := diskEntry(root, row.familyKey, constants.EmitTS)
 			if !slices.Equal(names, cold) {
 				t.Errorf("names %v, want the cold build's %v", names, cold)
 			}

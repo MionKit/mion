@@ -187,7 +187,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	refs := placeholderRefs(runType, &EmitContext{walker: &Walker{FixedTuples: typed && opts.FixedTuples, RefTable: refTable}})
 	utl := newUtl()
 	lines, innerFn := jsonCompositeBody(utl, composite, refs, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
-	closure := newFactory(entryKey, utl, lines, innerFn.Node, closureTypes(typed, tag, refs, false))
+	closure := newFactory(entryKey, utl, lines, innerFn.Node, typed)
 	codeArg, createRTFnArg, typeNames := closure.slots(opts.EmitMode)
 	args := []string{
 		quoteJS(entryKey),
@@ -288,7 +288,7 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 			// scriptc refuses to read a void-typed call's result; a void root's primitives return undefined.
 			lookup.result = rowUndefined
 		} else if !hasWire && (primOp == "prepareForJsonClone" || primOp == "compactForJson") && !wrapRoot {
-			lookup.input, lookup.more, lookup.result = rowAny, anyRest, rowUnknown
+			lookup.input, lookup.more, lookup.result = rowAny, nil, rowUnknown
 		}
 		return declare(name, codenode.Wrap("", rtLookup(utl, typed, lookup, refs, key), ".fn"))
 	}

@@ -120,7 +120,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 	split := codenode.Text("dtp")
 	if len(bounds) > 1 {
 		value, key := codenode.Argument("s"), formats.ParamsKey(map[string]any{"kind": kind, "layout": layout, "params": params})
-		checks.Item("", formats.HoistCall(ctx, "inBounds", key, formats.AnyParam(ctx, value), v, func() *codenode.Node {
+		checks.Item("", formats.HoistCall(ctx, "inBounds", key, formats.Param(ctx, value, formats.TypeString), v, func() *codenode.Node {
 			inRange := codenode.List{Separator: "&&"}
 			addBoundChecks(&inRange, bounds, codenode.Text("key"))
 			var body codenode.Builder
@@ -135,7 +135,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 	var key *codenode.Node
 	if kind == dateTimeKind {
 		value := codenode.Argument("s")
-		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout), formats.AnyParam(ctx, value), v, func() *codenode.Node {
+		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout), formats.Param(ctx, value, formats.TypeString), v, func() *codenode.Node {
 			return codenode.Code("const ", split, "=", splitSearch(ctx, value, layout), ";return ", valueKeyExpr(ctx, value, kind, layout, split))
 		})
 	} else {

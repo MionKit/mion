@@ -147,7 +147,24 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 
 // restoredObject declares result; with no annotation, the literal's cast types it.
 func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
-	literal, of := codenode.Wrap("{", commaCodes(entries).Node, "}"), ctx.AnyType()
+	literal, of, _ := restoredLiteral(entries, rt, ctx, records)
+	return codenode.Code("const ", result, codenode.Annotation(of, false), "=", literal, ";")
+}
+
+// readRestored reads the object a typed wire body builds. isDone: no write, check or class handler follows, so the root
+// function returns the literal, its own result type typing it. A hoisted function has no result type to do so.
+func readRestored(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, isDone bool) (declared *codenode.Node, value RTCode) {
+	if _, registered := scriptcClassReg(rt, ctx); isDone && !registered && ctx.IsRoot() {
+		if literal, _, isOwnType := restoredLiteral(entries, rt, ctx, true); isOwnType {
+			return nil, RTCode{Node: literal, Type: CodeE}
+		}
+	}
+	return restoredObject(result, entries, rt, ctx, true), identityExpr(result)
+}
+
+// restoredLiteral is the object and its annotation, `any` unless it is written as its own type.
+func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) (literal *codenode.Node, of *codenode.TSType, isOwnType bool) {
+	literal, of = codenode.Wrap("{", commaCodes(entries).Node, "}"), ctx.AnyType()
 	if canTypeRestoreShape(rt, ctx, records) {
 		own := ctx.valueType(rt)
 		if _, registered := scriptcClassReg(rt, ctx); registered {
@@ -156,10 +173,10 @@ func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.
 		}
 		cast, annotation := inheritedCast(literal, own, rt, ctx)
 		if annotation == nil || !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-			literal, of = cast, annotation
+			return cast, annotation, true
 		}
 	}
-	return codenode.Code("const ", result, codenode.Annotation(of, false), "=", literal, ";")
+	return literal, of, false
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

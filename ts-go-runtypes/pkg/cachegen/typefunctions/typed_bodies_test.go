@@ -132,7 +132,7 @@ func TestContainsAndPropertyNames_CountOnlyWhatCanPass(t *testing.T) {
 	})
 }
 
-func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
+func TestHoistedHelpers_WriteTheirTypesAndUnderscore(t *testing.T) {
 	str, big := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "b1", Kind: reflection.KindBigInt}
 	checked := func(params map[string]any) *reflection.RunType {
 		object := objectOf("o1", prop("", "a", false, str))
@@ -149,14 +149,14 @@ func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
 	patterned := objectOf("o3", &reflection.RunType{ID: "x1", Kind: reflection.KindIndexSignature, Index: str, Child: big})
 	patterned.PatternProps = []*reflection.PatternPropCheck{{Source: "^x_", Value: str}}
 	expectTypedBodies(t, []typedBodyRow{
-		{"counting walk", counted, "validate", "function(o:any){let n=0;for(const _k in o){n++}", "function(o){let n=0;for(const k in o){n++}"},
-		{"closed walk", closed, "validate", "function(o:any){for(const k in o){if(!(k==='a'))", "function(o){for(const k in o){if(!(k==='a'))"},
-		{"closed to every key", empty, "validate", "function(o:any){for(const _k in o)return false;return true}", "function(o){for(const k in o)return false;return true}"},
-		{"count alone", counted, "validationErrors", "function(o:any){let n=0;for(const _k in o)n++;return n}", "function(o){let n=0;for(const k in o)n++;return n}"},
+		{"counting walk", counted, "validate", "function(o:object){let n=0;for(const _k in o){n++}", "function(o){let n=0;for(const k in o){n++}"},
+		{"closed walk", closed, "validate", "function(o:object){for(const k in o){if(!(k==='a'))", "function(o){for(const k in o){if(!(k==='a'))"},
+		{"closed to every key", empty, "validate", "function(o:object){for(const _k in o)return false;return true}", "function(o){for(const k in o)return false;return true}"},
+		{"count alone", counted, "validationErrors", "function(o:object){let n=0;for(const _k in o)n++;return n}", "function(o){let n=0;for(const k in o)n++;return n}"},
 		{"count for two bounds", twoBounds, "validationErrors", "const cnt0=cntObj0(v);if(cnt0<1)", "const cnt0=cntObj0(v);if(cnt0<1)"},
-		{"closed alone", closed, "validationErrors", "function(o:any){for(const k in o){", "function(o){for(const k in o){"},
-		{"property names", named, "validate", "=function(o:any){for(const pk0 in o){", "=function(o){for(const pk0 in o){"},
-		{"tuple trim", short, "prepareForJsonClone", "function(tuple:any,length:any){while(tuple.length>length)tuple.pop();return tuple}",
+		{"closed alone", closed, "validationErrors", "function(o:object){for(const k in o){", "function(o){for(const k in o){"},
+		{"property names", named, "validate", "=function(o:object){for(const pk0 in o){", "=function(o){for(const pk0 in o){"},
+		{"tuple trim", short, "prepareForJsonClone", "function(tuple:any,length:number){while(tuple.length>length)tuple.pop();return tuple}",
 			"function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}"},
 		{"sibling patterns", patterned, "validate", "=(k:any)=>re0.test(k)", "=(k)=>re0.test(k)"},
 	})
@@ -246,7 +246,7 @@ func TestCompact_WritesItsAnyAndUnderscore(t *testing.T) {
 	})
 }
 
-func TestFormatChecks_WriteTheirAny(t *testing.T) {
+func TestFormatChecks_NameTheirTypes(t *testing.T) {
 	json := formattedString("f1", "stringFormat", map[string]any{"contentMediaType": "application/json"})
 	domain := formattedString("f2", "domain", map[string]any{"names": map[string]any{"maxLength": 5.0}, "tld": map[string]any{"maxLength": 3.0}})
 	email := formattedString("f3", "email", map[string]any{"localPart": map[string]any{"maxLength": 5.0}, "domain": map[string]any{"maxLength": 9.0}})
@@ -255,20 +255,20 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 	dates := formattedString("f5", "date", map[string]any{"format": "ISO", "min": "2020-01-01", "max": "2030-01-01"})
 	dateTimes := formattedString("f6", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "max": "2030-01-01T00:00:00Z"})
 	expectTypedBodies(t, []typedBodyRow{
-		{"JSON content", json, "validate", "=function(s:any){try{", "=function(s){try{"},
-		{"JSON content", json, "validationErrors", "=function(s:any){try{", "=function(s){try{"},
-		{"domain", domain, "validate", "=function(s:any){let count=1,start=0,pos:any,name:any;", "=function(s){let count=1,start=0,pos,name;"},
-		{"domain", domain, "validationErrors", "let count=0,start=0,pos:any,name:any;", "let count=0,start=0,pos,name;"},
-		{"email", email, "validate", "=function(e:any){const atPos", "=function(e){const atPos"},
-		{"date-time split", dateTime, "validate", "=function(s:any){const dtp=s.search(re0);return dtp!==-1&&", "=function(s){const dtp=s.search(re0);return dtp!==-1&&"},
+		{"JSON content", json, "validate", "=function(s:string){try{", "=function(s){try{"},
+		{"JSON content", json, "validationErrors", "=function(s:string){try{", "=function(s){try{"},
+		{"domain", domain, "validate", "=function(s:string){let count=1,start=0,pos:number,name:string;", "=function(s){let count=1,start=0,pos,name;"},
+		{"domain", domain, "validationErrors", "let count=0,start=0,pos:number,name:string;", "let count=0,start=0,pos,name;"},
+		{"email", email, "validate", "=function(e:string){const atPos", "=function(e){const atPos"},
+		{"date-time split", dateTime, "validate", "=function(s:string){const dtp=s.search(re0);return dtp!==-1&&", "=function(s){const dtp=s.search(re0);return dtp!==-1&&"},
 		sameBody("date-time bound", dateTime, "validate", "(okDateTime0(v)&&(dtKey0(v)>="),
-		{"date-time bound", dateTime, "validate", "const dtKey0=function(s:any){const dtp=s.search(re0);return ", "const dtKey0=function(s){const dtp=s.search(re0);return "},
+		{"date-time bound", dateTime, "validate", "const dtKey0=function(s:string){const dtp=s.search(re0);return ", "const dtKey0=function(s){const dtp=s.search(re0);return "},
 		{"date-time bound", dateTime, "validationErrors", "(v.substring(0,dtSplit),'ISO')+", "(v.substring(0,dtSplit),'ISO')+"},
-		{"date bounds", dates, "validate", "=function(s:any){const key=eglb1lzTW9(s,\"ISO\");return (key>=", "=function(s){const key=eglb1lzTW9(s,\"ISO\");return (key>="},
+		{"date bounds", dates, "validate", "=function(s:string){const key=eglb1lzTW9(s,\"ISO\");return (key>=", "=function(s){const key=eglb1lzTW9(s,\"ISO\");return (key>="},
 		{"date bounds", dates, "validationErrors", "const bKey0=eglb1lzTW9(v,\"ISO\");if(!(bKey0>=", "const bKey0=eglb1lzTW9(v,\"ISO\");if(!(bKey0>="},
 		sameBody("bounds nobody can parse", formattedString("f7", "date", map[string]any{"format": "ISO", "min": "2020-13-01", "max": "2020-13-31"}), "validate",
 			"{return typeof v==='string'&&_3RndhrueRD(v)}"),
-		{"date-time bounds", dateTimes, "validate", "=function(s:any){const dtp=s.search(re0);const key=", "=function(s){const dtp=s.search(re0);const key="},
+		{"date-time bounds", dateTimes, "validate", "=function(s:string){const dtp=s.search(re0);const key=", "=function(s){const dtp=s.search(re0);const key="},
 	})
 }
 
