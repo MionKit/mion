@@ -267,8 +267,17 @@ const GENERATE_SCRIPT = `${PREPARE} \\
 // does not reliably write the container's output back to the host (CI produced an
 // empty host .output that broke the artifact upload + the Cloudflare deploy, though
 // it worked on the macOS podman-machine VM). `podman cp` copies deterministically
-// and maps ownership to the host user. The container is NAMED + non-`--rm` so cp can
-// read it afterwards; the mem bump keeps the client build off the ~2GB default heap.
+// and maps ownership to the host user. The mem bump keeps the client build off the ~2GB default heap.
+// The container idles, the build runs in it by exec, and cp reads it while it runs: once it stops, podman unmounts its
+// disk in the background, and a cp meeting that finds no /app/.output. The sleep outlives any build and ends a stray.
+export function buildInContainer(engine, {cname, runFlags, image, script, staging}) {
+  const quiet = {stdio: ['inherit', 'ignore', 'inherit']};
+  const started = engine(['run', '-d', '--init', '--name', cname, ...runFlags, '-w', '/app', image, 'sleep', '7200'], quiet);
+  if (started !== 0) return {code: started, copied: false};
+  const code = engine(['exec', '-w', '/app', cname, 'sh', '-c', script]);
+  return {code, copied: code === 0 && engine(['cp', `${cname}:/app/.output`, staging]) === 0};
+}
+
 function buildAndCopyOut(cfg, cname, script) {
   const margs = mountArgs(cfg, {build: true});
   const nargs = netArgs(cfg);
@@ -278,28 +287,27 @@ function buildAndCopyOut(cfg, cname, script) {
   // copy as `<parent>/.output`. Stage it in an empty parent beside the target, then
   // rename the result into place.
   const staging = join(cfg.site.siteDir, '.output-staging');
-  const engine = (args) => run(cfg.engine, args);
+  // Use the plain `podman cp <dir> <parent>` form: the `<dir>/.` CONTENTS form silently
+  // copied nothing under CI's rootless podman 4.9.3 (worked on the macOS VM's 5.8.3).
+  rmSync(staging, {recursive: true, force: true});
+  mkdirSync(staging, {recursive: true});
   rmContainer(cfg, cname); // drop any stale container from an ungraceful prior exit
-  const code = engine(['run', '--init', '--name', cname, ...nargs, ...margs, ...eargs, '-e', 'NODE_ENV=production', '-e', 'NODE_OPTIONS=--max-old-space-size=6144', '-w', '/app', cfg.image, 'sh', '-c', script]);
+  const runFlags = [...nargs, ...margs, ...eargs, '-e', 'NODE_ENV=production', '-e', 'NODE_OPTIONS=--max-old-space-size=6144'];
+  const {code, copied} = buildInContainer((args, opts) => run(cfg.engine, args, opts), {cname, runFlags, image: cfg.image, script, staging});
   if (code === 0) {
-    // Copy the whole /app/.output dir into the staging parent. Use the plain
-    // `podman cp <dir> <parent>` form: the `<dir>/.` CONTENTS form silently
-    // copied nothing under CI's rootless podman 4.9.3 (worked on the macOS VM's 5.8.3).
-    rmSync(hostOut, {recursive: true, force: true});
-    rmSync(staging, {recursive: true, force: true});
-    mkdirSync(staging, {recursive: true});
-    if (engine(['cp', `${cname}:/app/.output`, staging]) !== 0) {
+    if (!copied) {
       rmContainer(cfg, cname);
       die('site: podman cp of /app/.output to the host failed');
     }
+    rmSync(hostOut, {recursive: true, force: true});
     renameSync(join(staging, '.output'), hostOut);
-    rmSync(staging, {recursive: true, force: true});
     const files = existsSync(hostOut) ? globSync('**/*', {cwd: hostOut}).length : 0;
     if (files > 0) note(`copied build output -> ${hostOut} (${files} entries)`);
     // Warn (don't die): the build itself succeeded, which is what the gate checks. An
     // empty extraction still fails the DEPLOY's Cloudflare upload downstream, loudly.
     else warn(`podman cp left ${hostOut} EMPTY - rootless container->host extraction failed (the build succeeded)`);
   }
+  rmSync(staging, {recursive: true, force: true});
   rmContainer(cfg, cname);
   if (code !== 0) die('', code);
 }

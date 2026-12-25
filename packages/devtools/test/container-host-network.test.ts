@@ -8,6 +8,8 @@ import {fileURLToPath} from 'node:url';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {agentRunArgs, devServerRunArgs, envArgs, probeEnv, serverPorts} from '../../../scripts/website/site.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
+import {buildInContainer} from '../../../scripts/website/site.mjs';
+// @ts-expect-error — a plain .mjs repo script, no types.
 import {loadSite} from '../../../scripts/website/site-config.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {startRegistry} from '../../../scripts/container/image.mjs';
@@ -63,6 +65,40 @@ describe('website smoke server port', () => {
     expect(args.slice(args.indexOf('-p'), args.indexOf('-p') + 2)).toEqual(['-p', '4000:3000']);
     expect(args.slice(-2)).toEqual(['--port', '3000']);
     expect(probeEnv(listen, '/')).toContain('MION_PROBE_PORT=3000');
+  });
+});
+
+describe('website build', () => {
+  const build = (failing?: string) => {
+    const calls: string[][] = [];
+    const engine = (args: string[]) => {
+      calls.push(args);
+      return args[0] === failing ? 3 : 0;
+    };
+    const result = buildInContainer(engine, {
+      cname: 'site-build',
+      runFlags: ['-e', 'NODE_ENV=production'],
+      image: 'tsrt-website:dev',
+      script: 'nuxt build',
+      staging: '/out',
+    });
+    return {result, verbs: calls.map((args) => args[0]), calls};
+  };
+
+  it('copies the output out of a container that still runs', () => {
+    const {result, verbs, calls} = build();
+    expect(verbs).toEqual(['run', 'exec', 'cp']);
+    expect(calls[0]).toContain('-d');
+    expect(calls[0]).not.toContain('nuxt build');
+    expect(calls[1]?.at(-1)).toBe('nuxt build');
+    expect(calls[2]).toEqual(['cp', 'site-build:/app/.output', '/out']);
+    expect(result).toEqual({code: 0, copied: true});
+  });
+
+  it('reports a failed start, build or copy, and copies nothing after a failed build', () => {
+    expect(build('run')).toMatchObject({result: {code: 3, copied: false}, verbs: ['run']});
+    expect(build('exec')).toMatchObject({result: {code: 3, copied: false}, verbs: ['run', 'exec']});
+    expect(build('cp').result).toEqual({code: 0, copied: false});
   });
 });
 
