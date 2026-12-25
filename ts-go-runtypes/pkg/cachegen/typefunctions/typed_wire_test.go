@@ -461,7 +461,7 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		// A slot that cannot hold null takes the batch `null` placeholder, in the signature and in its cast.
 		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{
 			"function pjs_ftup(v: [null | T_ftup[0], null | T_ftup[1]]): [null | W_ftup[0], null | W_ftup[1]]{",
-			"(v[1] === null ? null : v[1].toISOString()) as null | W_dat",
+			"(v[1] === null ? null : v[1]!.toISOString()) as null | W_dat",
 		}},
 		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{
 			"(v: [null | T_stup[0], (null | T_stup[1])?, ...(null | T_stup[2])[]]): [null | W_stup[0], null | W_stup[1], (null | W_stup[2][number])[]]{",
