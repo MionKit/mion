@@ -27,10 +27,7 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // EmitVisitor has no kind switch: it renders the whole document at the root and never enters a child frame.
 func (JsonSchemaDocEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
-	reflection.WalkGraphResolved(rt, ctx.ResolveRef, func(node *reflection.RunType) reflection.WalkAction {
-		reportInvalidParams(node, ctx)
-		return reflection.WalkContinue
-	})
+	reportWithin(rt, ctx, reportInvalidParams)
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
 	for _, warning := range doc.Warnings {
 		ctx.EmitDiagnostic(diagnostics.CodeJsonSchemaRuleLeftOut, warning.Where, warning.Rule)

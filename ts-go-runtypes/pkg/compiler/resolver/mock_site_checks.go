@@ -38,7 +38,7 @@ func (sess *Session) mockSiteFormatDiagnostics(sites []protocol.Site) []diagnost
 		if !isMockOnlySite(site) || root == nil {
 			continue
 		}
-		recorder := &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, seen: map[string]bool{}}
+		recorder := &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, refTable: refTable, seen: map[string]bool{}}
 		reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
 			recorder.check(node)
 			return reflection.WalkContinue
@@ -69,12 +69,15 @@ func isMockOnlySite(site protocol.Site) bool {
 type formatProblemRecorder struct {
 	*formats.ScratchEmitContext
 	sess     *Session
+	refTable map[string]*reflection.RunType
 	findings []diskcache.CachedDiagnostic
 	seen     map[string]bool
 }
 
 func (recorder *formatProblemRecorder) check(node *reflection.RunType) {
-	for _, message := range typefunctions.InvalidParams(node) {
+	for _, message := range typefunctions.InvalidParams(node, func(ref *reflection.RunType) *reflection.RunType {
+		return reflection.ResolveRef(ref, recorder.refTable)
+	}) {
 		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
 	}
 	if emitter, ok := formats.LookupForRunType(node); ok {
