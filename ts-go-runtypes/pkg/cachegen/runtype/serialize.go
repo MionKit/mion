@@ -269,8 +269,17 @@ func (cache *Cache) serializeOptionalChild(childType *checker.Type) *reflection.
 // serializeSyntheticUnion projects a union from an explicit member list: an optional child keeping `null` after
 // `undefined` is stripped. Its id matches typeid.SyntheticUnionStructural, so it dedups against a real union.
 func (cache *Cache) serializeSyntheticUnion(members []*checker.Type) *reflection.RunType {
-	structural := typeid.SyntheticUnionStructural(cache.idComputer, members)
+	return cache.internUnion(typeid.SyntheticUnionStructural(cache.idComputer, members), func(node *reflection.RunType) {
+		for _, member := range members {
+			node.Children = append(node.Children, cache.Serialize(member))
+		}
+	})
+}
+
+// internUnion projects a union that has no checker type of its own, once per structural id; addMembers fills its children.
+func (cache *Cache) internUnion(structural string, addMembers func(node *reflection.RunType)) *reflection.RunType {
 	if id, ok := cache.byStructural[structural]; ok {
+		cache.flagIfOpen(id)
 		return reflection.NewRef(id)
 	}
 	id := cache.uniqueDict(structural, cache.opts.hashLength())
@@ -278,14 +287,22 @@ func (cache *Cache) serializeSyntheticUnion(members []*checker.Type) *reflection
 	node := &reflection.RunType{ID: id, Kind: reflection.KindUnion}
 	// Reserve the slot before projecting members so a member that cycles back sees the id.
 	cache.putNode(id, node)
-	for _, member := range members {
-		node.Children = append(node.Children, cache.Serialize(member))
-	}
+	cache.inProgress[id] = true
+	addMembers(node)
+	delete(cache.inProgress, id)
+	node.IsCircular = cache.circularIDs[id]
 	cache.finalizeUnion(node)
 	// Re-stamp Family/NotSupported: the reserve above stamped a childless node.
 	reflection.PopulateFamily(node, cache.resolveNode)
 	cache.nodes[id] = node
 	return reflection.NewRef(id)
+}
+
+// flagIfOpen flags a type met again while it is still being projected as circular.
+func (cache *Cache) flagIfOpen(id string) {
+	if cache.inProgress[id] {
+		cache.circularIDs[id] = true
+	}
 }
 
 // DepthExceeded reports whether the most recent walk hit typeid.maxWalkDepth; the resolver reads it to raise marker-self-instantiating-generic/marker-type-too-deep.
@@ -526,9 +543,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 		return cache.internEmpty(reflection.KindUnknown, "nilType")
 	}
 	if id, ok := cache.byPtr[tsType]; ok {
-		if cache.inProgress[id] {
-			cache.circularIDs[id] = true
-		}
+		cache.flagIfOpen(id)
 		return id
 	}
 
@@ -545,9 +560,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	}
 	if id, ok := cache.byStructural[structural]; ok {
 		cache.byPtr[tsType] = id
-		if cache.inProgress[id] {
-			cache.circularIDs[id] = true
-		}
+		cache.flagIfOpen(id)
 		// The incoming type is NOT projected on this path, so its declared pool would otherwise never be looked at.
 		cache.reconcileSamples(id, tsType)
 		// Same for decl files: two files declaring one shape share an id and editing EITHER must invalidate,
