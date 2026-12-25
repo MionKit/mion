@@ -260,6 +260,9 @@ func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type
 			containsIDs = append(containsIDs, containsIDKey(computer.Compute(childType), minCount, maxCount))
 			continue
 		}
+		if IsKeyRuleMember(computer.typeChecker, member) {
+			return nil, "", false // the object merge keeps key rules
+		}
 		if IsBuiltinClassMember(member) {
 			if classMember != nil {
 				return nil, "", false // two builtin classes — ambiguous

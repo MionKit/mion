@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -73,16 +74,12 @@ type formatProblemRecorder struct {
 }
 
 func (recorder *formatProblemRecorder) check(node *reflection.RunType) {
-	emitter, ok := formats.LookupForRunType(node)
-	if !ok {
-		return
+	for _, message := range typefunctions.InvalidParams(node) {
+		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
 	}
-	if validator, ok := emitter.(formats.ParamValidator); ok {
-		for _, message := range validator.ValidateParams(node.FormatAnnotation) {
-			recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
-		}
+	if emitter, ok := formats.LookupForRunType(node); ok {
+		emitter.EmitValidateCheck(node.FormatAnnotation, codenode.Argument("v"), recorder)
 	}
-	emitter.EmitValidateCheck(node.FormatAnnotation, codenode.Argument("v"), recorder)
 }
 
 func (recorder *formatProblemRecorder) EmitDiagnostic(code string, args ...string) {

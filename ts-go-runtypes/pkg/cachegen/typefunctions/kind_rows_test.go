@@ -40,7 +40,7 @@ func TestBaseKindGuard_EveryKindHasARow(t *testing.T) {
 		reflection.KindString:        "typeof v === 'string'",
 		reflection.KindNumber:        numberBaseCheck("", codenode.Argument("v")).Src(),
 		reflection.KindBigInt:        "typeof v === 'bigint'",
-		reflection.KindClass:         "v instanceof Date && !isNaN(v.getTime())",
+		reflection.KindClass:         "(typeof v === 'object' && v !== null)",
 		reflection.KindArray:         "Array.isArray(v)",
 		reflection.KindTuple:         "Array.isArray(v)",
 		reflection.KindObjectLiteral: "typeof v === 'object' && v !== null",

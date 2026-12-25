@@ -1,7 +1,7 @@
 package structural
 
-// formattedObject, key-count bounds and closedness for JSON objects. One emitter registered under BOTH base
-// kinds a JSON object projects as: objectLiteral, which covers records too, and the bare `object` keyword.
+// formattedObject, key-count bounds and closedness. One emitter registered under every base kind that has data keys:
+// objectLiteral (records too), the bare `object` keyword, a user class, and array / tuple, whose keys are the indexes.
 
 import (
 	"strings"
@@ -26,6 +26,9 @@ type formattedObjectEmitter struct {
 func init() {
 	formats.Register(formattedObjectEmitter{kind: reflection.KindObjectLiteral})
 	formats.Register(formattedObjectEmitter{kind: reflection.KindObject})
+	formats.Register(formattedObjectEmitter{kind: reflection.KindClass})
+	formats.Register(formattedObjectEmitter{kind: reflection.KindArray})
+	formats.Register(formattedObjectEmitter{kind: reflection.KindTuple})
 }
 
 func (formattedObjectEmitter) Name() string {
@@ -34,6 +37,13 @@ func (formattedObjectEmitter) Name() string {
 
 func (emitter formattedObjectEmitter) Kind() reflection.ReflectionKind {
 	return emitter.kind
+}
+
+func (emitter formattedObjectEmitter) expected() string {
+	if emitter.kind == reflection.KindArray || emitter.kind == reflection.KindTuple {
+		return "array"
+	}
+	return "object"
 }
 
 func (formattedObjectEmitter) ErrorKeys() []string {
@@ -210,7 +220,7 @@ func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnn
 	return objectWalkCall(ctx, annotation.Params, v)
 }
 
-func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
@@ -229,13 +239,13 @@ func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.F
 		countCall = count
 	}
 	if hasMin {
-		statements.Add("if (", countCall, " < "+formats.FormatNumber(minValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
+		statements.Add("if (", countCall, " < "+formats.FormatNumber(minValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
 	}
 	if hasMax {
-		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
+		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
 	if _, ok := readClosedKeys(params); ok {
-		statements.Add("if (!(", closedWalkCall(ctx, params, v), ")) ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "closed", "true"))
+		statements.Add("if (!(", closedWalkCall(ctx, params, v), ")) ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "closed", "true"))
 	}
 	return statements.Done()
 }

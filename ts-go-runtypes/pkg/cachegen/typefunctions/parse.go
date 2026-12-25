@@ -8,7 +8,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -88,18 +87,7 @@ func parseFormatCheck(rt *reflection.RunType, ctx *EmitContext, target *codenode
 	if !ok {
 		return nil
 	}
-	if validator, ok := emitter.(formats.ParamValidator); ok {
-		for _, msg := range validator.ValidateParams(rt.FormatAnnotation) {
-			ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-		}
-	}
 	return ctx.formatValidateCheck(rt, emitter, target)
-}
-
-func emitContainsContradictions(rt *reflection.RunType, ctx *EmitContext) {
-	for _, msg := range containsContradictions(rt) {
-		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-	}
 }
 
 func resolveParseContainsChild(ctx *EmitContext, containsCheck *reflection.ContainsCheck) *reflection.RunType {
@@ -120,6 +108,7 @@ func resolveParsePropNamesChild(ctx *EmitContext, propNames *reflection.RunType)
 
 // applyParsePostConstraints glues each check after a full stop; a base with no check comes back as is.
 func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
+	reportInvalidParams(rt, ctx)
 	if base.Type != CodeS {
 		return base
 	}
@@ -128,12 +117,9 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	if check := parseFormatCheck(rt, ctx, ctx.Accessor()); check != nil {
 		after(statements("if (!(", check, ")) ", throwInvalidAt(ctx, rt.FormatAnnotation.Name, ctx.Accessor())))
 	}
-	if len(rt.Contains) > 0 {
-		emitContainsContradictions(rt, ctx)
-		for _, containsCheck := range rt.Contains {
-			if check := emitParseContainsCheck(ctx, rt, containsCheck); !check.IsEmpty() {
-				after(check)
-			}
+	for _, containsCheck := range rt.Contains {
+		if check := emitParseContainsCheck(ctx, rt, containsCheck); !check.IsEmpty() {
+			after(check)
 		}
 	}
 	for _, patternProp := range rt.PatternProps {

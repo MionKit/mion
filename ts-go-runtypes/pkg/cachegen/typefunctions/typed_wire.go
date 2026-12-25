@@ -495,6 +495,7 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	if !needsPost {
 		return read, true
 	}
+	reportInvalidParams(rt, ctx)
 	var post codeBuilder
 	post.node(read.prologue)
 	target := read.value.Node.Accessor()
@@ -510,11 +511,8 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 			post.add("if (!(", check, ")) ", throwInvalidAt(ctx, rt.FormatAnnotation.Name, target))
 		}
 	}
-	if len(rt.Contains) > 0 {
-		emitContainsContradictions(rt, ctx)
-		for _, containsCheck := range rt.Contains {
-			post.code(emitParseContainsCheck(ctx, rt, containsCheck))
-		}
+	for _, containsCheck := range rt.Contains {
+		post.code(emitParseContainsCheck(ctx, rt, containsCheck))
 	}
 	for _, patternProp := range rt.PatternProps {
 		post.code(emitParsePatternPropCheck(ctx, patternProp))

@@ -339,6 +339,9 @@ func splitBuiltinClassBrand(typeChecker *checker.Checker, objectMembers []*check
 			containsSpecs = append(containsSpecs, containsSpec{child: childType, minCount: minCount, maxCount: maxCount})
 			continue
 		}
+		if typeid.IsKeyRuleMember(typeChecker, member) {
+			return nil, nil, nil // the object merge keeps key rules
+		}
 		if typeid.IsBuiltinClassMember(member) {
 			if classMember != nil {
 				return nil, nil, nil // two builtin classes — ambiguous

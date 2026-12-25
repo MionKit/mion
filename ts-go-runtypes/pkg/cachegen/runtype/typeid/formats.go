@@ -309,6 +309,14 @@ func PatternPropsFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	return specs, true
 }
 
+// IsKeyRuleMember reports a patternProperties or propertyNames sentinel member.
+func IsKeyRuleMember(typeChecker *checker.Checker, tsType *checker.Type) bool {
+	if _, ok := PatternPropsFromMember(typeChecker, tsType); ok {
+		return true
+	}
+	return PropNamesChildFromMember(typeChecker, tsType) != nil
+}
+
 // PropNamesChildFromMember returns the key-validating child of a propertyNames sentinel, nil when the
 // member is something else. Same optional-sentinel discipline as the other slots.
 func PropNamesChildFromMember(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
