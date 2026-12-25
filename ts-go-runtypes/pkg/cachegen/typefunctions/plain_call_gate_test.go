@@ -6,7 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TestEncoderOnly: only a tagged union with a member a plain array could be gates a root, wherever it sits.
+// TestEncoderOnlyCheck: only a tagged union with a member a plain array could be gates a root, wherever it sits.
 func TestEncoderOnlyCheck(t *testing.T) {
 	item := func(pos int, id string, optional bool) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos, Optional: optional, Child: makeRef(id)}
@@ -113,8 +113,7 @@ func TestEncoderOnlyCheck(t *testing.T) {
 	}
 }
 
-// TestEncoderOnlyCheck_SharedByRoots: one check answers every root as a check of its own does, in any order, and lays a
-// union out once whatever the number of roots that hold it.
+// TestEncoderOnlyCheck_SharedByRoots: a shared check answers as one per root would, and lays each union out once.
 func TestEncoderOnlyCheck_SharedByRoots(t *testing.T) {
 	nodes, unions := linkedModels(4)
 	for _, node := range []*reflection.RunType{
@@ -138,7 +137,7 @@ func TestEncoderOnlyCheck_SharedByRoots(t *testing.T) {
 	}
 	check := NewEncoderOnlyCheck(nodes, false)
 	check(nodes["left"])
-	// The answer about a union is kept, so a member that changes afterwards is not read again.
+	// The kept answer must not see this change.
 	nodes["tagged"].Children = []*reflection.RunType{makeRef("str")}
 	if !check(nodes["right"]) {
 		t.Error("the shared union was laid out again for the second root")

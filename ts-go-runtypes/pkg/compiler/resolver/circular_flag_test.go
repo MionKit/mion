@@ -7,8 +7,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TestCircularFlag_EveryLoopHasOne: a loop with no type flagged circular is written inline on every path, and
-// rejectCircularRefs never sees a value that goes round it.
+// TestCircularFlag_EveryLoopHasOne: a loop with no flagged type is written inline on every path,
+// and rejectCircularRefs never sees a value that goes round it.
 func TestCircularFlag_EveryLoopHasOne(t *testing.T) {
 	for name, types := range map[string]string{
 		"optional": `interface A {b?: B; c?: C}
@@ -57,7 +57,7 @@ func TestCircularFlag_EveryLoopHasOne(t *testing.T) {
 	}
 }
 
-// unflaggedLoop names a type on a loop with no circular type in it, "" when every loop has one.
+// unflaggedLoop names a type on a loop with no circular type, "" when there is none.
 func unflaggedLoop(nodes map[string]*reflection.RunType) string {
 	loop := ""
 	for _, start := range nodes {

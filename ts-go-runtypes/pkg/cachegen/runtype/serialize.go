@@ -276,7 +276,7 @@ func (cache *Cache) serializeSyntheticUnion(members []*checker.Type) *reflection
 	})
 }
 
-// internUnion projects a union that has no checker type of its own, once per structural id; addMembers fills its children.
+// internUnion projects a union with no checker type of its own, once per structural id.
 func (cache *Cache) internUnion(structural string, addMembers func(node *reflection.RunType)) *reflection.RunType {
 	if id, ok := cache.byStructural[structural]; ok {
 		cache.flagIfOpen(id)
@@ -298,7 +298,7 @@ func (cache *Cache) internUnion(structural string, addMembers func(node *reflect
 	return reflection.NewRef(id)
 }
 
-// flagIfOpen flags a type met again while it is still being projected as circular.
+// flagIfOpen flags as circular a type met again while still being projected.
 func (cache *Cache) flagIfOpen(id string) {
 	if cache.inProgress[id] {
 		cache.circularIDs[id] = true

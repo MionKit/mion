@@ -146,7 +146,7 @@ func newUniqueKeyGen(ctx *EmitContext) *uniqueKeyGen {
 	return &uniqueKeyGen{ctx: ctx, visiting: map[string]bool{}, repeats: reflection.NewRepeatTracker(nil)}
 }
 
-// key is the walk's front door: it resolves refs and refuses a node already on the path, or a large one the key already holds.
+// key refuses a node already on the path, or a large one the key already holds.
 func (gen *uniqueKeyGen) key(rt *reflection.RunType, value *codenode.Accessor) (uniqueKey, bool) {
 	rt = gen.ctx.ResolveRef(rt)
 	if rt == nil || (rt.ID != "" && gen.visiting[rt.ID]) || gen.repeats.MustRefer(rt.ID) {

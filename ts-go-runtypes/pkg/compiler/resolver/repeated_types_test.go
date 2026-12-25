@@ -43,12 +43,12 @@ declare class C {a: C; b: C}
 	{"unique items", chainedInterfaces("L", 24, "v: number"), "TF.FormattedArray<L24[], {uniqueItems: true}>"},
 }
 
-// linkedModels declares M1 to M<count>, each linked to all the others.
+// linkedModels declares M1..M<count>, all linked to each other.
 func linkedModels(count int, link string) string {
 	return strings.Join(testfixtures.LinkedInterfaces("M", count, link, func(int) string { return "id: string" }), "")
 }
 
-// chainedModels declares L1 to L<count>, each one step above the last.
+// chainedModels declares L0..L<count>, each built on the last.
 func chainedModels(count int, step string) string {
 	out := "interface L0 {at: Date}\n"
 	for level := 1; level <= count; level++ {

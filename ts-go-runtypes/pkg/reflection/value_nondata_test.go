@@ -172,7 +172,7 @@ func TestValueNonData_SharedTypeReadOnce(t *testing.T) {
 	}
 }
 
-// linkedTuples: `type T0 = [string, T1 | null, T2 | null]`, every tuple linked to all the others.
+// linkedTuples(3): `type T0 = [string, T1 | null, T2 | null]`, and so on.
 func linkedTuples(count int) map[string]*RunType {
 	nodes := map[string]*RunType{"str": {ID: "str", Kind: KindString}, "null": {ID: "null", Kind: KindNull}}
 	for i := range count {
@@ -188,7 +188,7 @@ func linkedTuples(count int) map[string]*RunType {
 	return nodes
 }
 
-// Tuples that link to each other are each read once, not once per path through the group.
+// Linked tuples are each read once, not once per path through the group.
 func TestValueNonData_LinkedTuplesSteps(t *testing.T) {
 	const count = 20
 	nodes, steps := linkedTuples(count), 0
@@ -207,8 +207,7 @@ func TestValueNonData_LinkedTuplesSteps(t *testing.T) {
 	}
 }
 
-// A cycle's guess that turns out wrong is walked again: `type A = [B, symbol]; type B = [A]`, asked from a union that
-// reads B's first, with A still a guess.
+// A wrong guess is walked again: in `type A = [B, symbol]; type B = [A]`, B is first read while A is still a guess.
 func TestValueNonData_WrongGuessWalksAgain(t *testing.T) {
 	symbol := &RunType{Kind: KindSymbol}
 	slot := func(child *RunType) *RunType { return &RunType{Kind: KindTupleMember, Child: child} }

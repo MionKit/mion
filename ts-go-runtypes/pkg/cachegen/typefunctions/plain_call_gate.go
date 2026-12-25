@@ -2,9 +2,9 @@ package typefunctions
 
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 
-// NewEncoderOnlyCheck reports whether a root nests a tagged union with a member whose plain JSON can be `[number, x]`:
+// NewEncoderOnlyCheck tests whether a root nests a tagged union with a member whose plain JSON can be `[number, x]`:
 // sent without the encoder, `[0, "x"]` for `[number, string] | Date | string` reads as an index pair, the wrong member.
-// Every root asks the same check, so a union many of them hold is laid out once.
+// One check serves every root, so a union they share is laid out once.
 func NewEncoderOnlyCheck(nodes map[string]*reflection.RunType, fixedTuples bool) func(root *reflection.RunType) bool {
 	ctx := &EmitContext{walker: &Walker{RefTable: nodes, FixedTuples: fixedTuples, facts: NewFactsTable()}}
 	pairLike := map[*reflection.RunType]bool{}

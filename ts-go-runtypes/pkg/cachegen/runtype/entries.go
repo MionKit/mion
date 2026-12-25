@@ -384,7 +384,7 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 type rootFacts struct {
 	// jsonMax is the compact-JSON maximum (cachegen/jsonsize, slot 21), 0 when unbounded or off (a hole).
 	jsonMax int
-	// encoderOnly adds the "encoderOnly" flag (typefunctions.NewEncoderOnlyCheck): the router refuses a call sent without the rows.
+	// encoderOnly (typefunctions.NewEncoderOnlyCheck) makes the router refuse a call sent without the rows.
 	encoderOnly bool
 }
 
