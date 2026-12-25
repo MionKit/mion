@@ -123,7 +123,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			if ctx.ResolveRef(containsCheck.Child) == nil {
 				panic("validationErrors: unresolvable contains child — dropping it would silently weaken validation")
 			}
-			loop := containsLoop(ctx, rt)
+			loop := containsLoop(ctx, rt, ctx.Accessor())
 			childRT := RTCode{Type: CodeNS}
 			if !acceptsNothing(ctx.ResolveRef(containsCheck.Child)) {
 				ctx.SetChildAccessor(loop.item)
@@ -141,7 +141,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			switch {
 			case childRT.IsEmpty():
 				// any/unknown child matches every item.
-				check.add("const "+nVar+" = ", loop.count, ";")
+				check.add("const "+nVar+" = ", containsCount(rt, ctx.Accessor()), ";")
 			default:
 				errArg := ctx.ArgName("εrr")
 				check.add("let "+nVar+" = 0;{", droppedErrors(ctx), loop.head(childRT.Node), "{{", childRT.Node)

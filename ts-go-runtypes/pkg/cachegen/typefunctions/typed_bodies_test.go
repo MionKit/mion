@@ -104,7 +104,7 @@ func TestContainsAndPropertyNames_CountOnlyWhatCanPass(t *testing.T) {
 	expectTypedBodies(t, []typedBodyRow{
 		{"contains never", containing(never), "validate", "(v) && false}", "(v) && false}"},
 		{"contains any", containing(anything), "validate", "(v) && (v.size >= 1)}", "(v) && (v.size >= 1)}"},
-		{"contains read", containing(str), "validate", "for (const ci0 of v) {if (", "for (const ci0 of v) {if ("},
+		sameBody("contains read", containing(str), "validate", "for (const ci0 of x0) {if ("),
 		{"contains never", containing(never), "validationErrors", "if (v instanceof Set) {nRT(pth,er,'set',undefined,{name:'contains',formatPath:['minContains'],val:1})}",
 			"if (v instanceof Set) {nRT(pth,er,'set',undefined,{name:'contains',formatPath:['minContains'],val:1})}"},
 		{"contains read", containing(str), "validationErrors", "for (const ci0 of v) {", "for (const ci0 of v) {"},

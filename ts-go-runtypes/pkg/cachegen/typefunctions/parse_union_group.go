@@ -592,17 +592,10 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, contai
 		return bounds.Done()
 	}
 	param := ctx.element("x", target)
-	saved := ctx.accessor
-	ctx.accessor = param
-	loop := containsLoop(ctx, rt)
-	ctx.accessor = saved
-
+	loop := containsLoop(ctx, rt, param)
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.item)
 	if noop {
-		ctx.accessor = target
-		directLoop := containsLoop(ctx, rt)
-		ctx.accessor = saved
-		return boundsOK(directLoop.count)
+		return boundsOK(containsCount(rt, target))
 	}
 	if !supported {
 		return codenode.Constant(noneFits(containsCheck))

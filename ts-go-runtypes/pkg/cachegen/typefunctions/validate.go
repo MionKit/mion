@@ -169,8 +169,8 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 			panic("validate: contains on a base that did not reduce to a boolean expression (kind " +
 				strconv.Itoa(int(rt.Kind)) + ") — dropping it would silently weaken validation")
 		}
-		for _, containsCheck := range rt.Contains {
-			base = andSplice(base, emitContainsCount(ctx, rt, containsCheck))
+		for position := range rt.Contains {
+			base = andSplice(base, emitContainsCount(ctx, rt, position))
 		}
 	}
 	if rt != nil && (len(rt.PatternProps) > 0 || len(rt.PropNames) > 0) {
@@ -185,8 +185,8 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 			panic("validate: patternProperties/propertyNames on a base that did not reduce to a boolean expression (kind " +
 				strconv.Itoa(int(rt.Kind)) + ") — dropping them would silently weaken validation")
 		}
-		for _, patternProp := range rt.PatternProps {
-			base = andSplice(base, emitPatternPropCheck(ctx, patternProp))
+		for position := range rt.PatternProps {
+			base = andSplice(base, emitPatternPropCheck(ctx, rt, position))
 		}
 		for _, propNames := range rt.PropNames {
 			if check := emitPropNamesCheck(ctx, propNames); !check.IsEmpty() {
@@ -208,8 +208,32 @@ func andSplice(base, check RTCode) RTCode {
 	return andChain([]RTCode{base, check})
 }
 
-// emitContainsCount counts the items matching one ContainsCheck's child; a negative Max means unbounded.
-func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) RTCode {
+// checkKey names one check of rt, for the function it hoists; empty when rt has no id.
+func checkKey(rt *reflection.RunType, check string, position int) string {
+	if rt.ID == "" {
+		return ""
+	}
+	return check + strconv.Itoa(position) + ":" + rt.ID
+}
+
+// checkedParam is the parameter a hoisted check of rt reads its value from.
+func checkedParam(ctx *EmitContext, rt *reflection.RunType) *codenode.Accessor {
+	param := ctx.element("x", ctx.Accessor())
+	setTypeLocal(rt, param, ctx)
+	return param
+}
+
+// hoistCheck hoists body, a check of the value in param, and calls it on the value checked here.
+func hoistCheck(ctx *EmitContext, key string, param *codenode.Accessor, body *codenode.Node) RTCode {
+	return expr(ctx.walker.createSharedFn(key, RTCode{Node: body, Type: CodeRB}, []codenode.Param{{Local: param}}, []*codenode.Accessor{ctx.Accessor()}))
+}
+
+// emitContainsCount counts the items matching the child of rt's check at position; a negative Max means unbounded.
+func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, position int) RTCode {
+	containsCheck, key := rt.Contains[position], checkKey(rt, "contains", position)
+	if call := ctx.walker.sharedCall(key, ctx.Accessor()); call != nil {
+		return expr(call)
+	}
 	boundsOver := func(count *codenode.Node) *codenode.Node {
 		atLeast := " >= " + formats.FormatNumber(containsCheck.Min)
 		if containsCheck.Max < 0 {
@@ -220,7 +244,8 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *
 	if ctx.ResolveRef(containsCheck.Child) == nil {
 		panic("validate: unresolvable contains child — dropping it would silently weaken validation")
 	}
-	loop := containsLoop(ctx, rt)
+	param := checkedParam(ctx, rt)
+	loop := containsLoop(ctx, rt, param)
 	ctx.SetChildAccessor(loop.item)
 	childRT := ctx.CompileChild(containsCheck.Child, CodeE)
 	ctx.SetChildAccessor(nil)
@@ -229,14 +254,14 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *
 	}
 	switch childRT.Node.Value() {
 	case codenode.ValueEmpty, codenode.ValueTrue:
-		return RTCode{Node: boundsOver(loop.count), Type: CodeE}
+		return RTCode{Node: boundsOver(containsCount(rt, ctx.Accessor())), Type: CodeE}
 	case codenode.ValueFalse:
 		dropFrame(ctx, childRT)
 		return RTCode{Node: codenode.Constant(noneFits(containsCheck)), Type: CodeE}
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return expr(codenode.Atom("(() => {let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node.Ungrouped(),
-		") "+nVar+"++;}return ", boundsOver(textNode(nVar)).Ungrouped(), ";})()"))
+	return hoistCheck(ctx, key, param, codenode.Code("let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node.Ungrouped(),
+		") "+nVar+"++;}return ", boundsOver(textNode(nVar)).Ungrouped()))
 }
 
 // noneFits reports that a value none of whose items pass check still meets its bounds.
@@ -282,15 +307,25 @@ func structuralWrapperName(rt *reflection.RunType) string {
 type containsIteration struct {
 	// head takes the loop's body: an item nothing reads is declared with a `_`.
 	head     func(body *codenode.Node) *codenode.Node
-	count    *codenode.Node
 	item     *codenode.Accessor
 	expected string
 }
 
-func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
-	v := ctx.Accessor()
-	if rt != nil && rt.Kind == reflection.KindClass &&
-		(rt.SubKind == reflection.SubKindSet || rt.SubKind == reflection.SubKindMap) {
+// containsCount is how many items v holds.
+func containsCount(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
+	if isSetOrMap(rt) {
+		return codenode.Wrap("", v.Node(), ".size")
+	}
+	return lengthOf(v)
+}
+
+func isSetOrMap(rt *reflection.RunType) bool {
+	return rt != nil && rt.Kind == reflection.KindClass && (rt.SubKind == reflection.SubKindSet || rt.SubKind == reflection.SubKindMap)
+}
+
+// containsLoop walks the items of v, a value of rt.
+func containsLoop(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accessor) containsIteration {
+	if isSetOrMap(rt) {
 		expected := "set"
 		if rt.SubKind == reflection.SubKindMap {
 			expected = "map"
@@ -302,7 +337,6 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
 				return codenode.Code("for (const ", ctx.declared(item, body), " of ", v, ") ")
 			},
 			item:     item,
-			count:    codenode.Wrap("", v.Node(), ".size"),
 			expected: expected,
 		}
 	}
@@ -312,19 +346,23 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
 			return codenode.Code("for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) ")
 		},
 		item:     v.Index(index),
-		count:    lengthOf(v),
 		expected: "array",
 	}
 }
 
 // emitPatternPropCheck compiles the value child against a walker-allocated key, so a hoisted child still sees it.
-func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) RTCode {
+func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int) RTCode {
+	patternProp, shareKey := rt.PatternProps[position], checkKey(rt, "pattern", position)
+	if call := ctx.walker.sharedCall(shareKey, ctx.Accessor()); call != nil {
+		return expr(call)
+	}
 	if ctx.ResolveRef(patternProp.Value) == nil {
 		panic("validate: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
 	keyRegex := ctx.hoistRegex(patternProp.Source)
-	key := ctx.key("pk", ctx.Accessor())
-	ctx.SetChildAccessor(ctx.Accessor().Index(key))
+	param := checkedParam(ctx, rt)
+	key := ctx.key("pk", param)
+	ctx.SetChildAccessor(param.Index(key))
 	childRT := ctx.CompileChild(patternProp.Value, CodeE)
 	ctx.SetChildAccessor(nil)
 	if childRT.Type != CodeE {
@@ -334,8 +372,7 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 		return RTCode{Node: codenode.True(), Type: CodeE}
 	}
 	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
-	// An IIFE, not a prologue function: the value child reads `v[<key>]`, so it closes over v.
-	return expr(codenode.Atom("(() => {for (const ", key, " in ", ctx.Accessor(), ") {if (", keyRegex, ".test(", key, ") && ", codenode.Not(childRT.Node), ") return false;}return true;})()"))
+	return hoistCheck(ctx, shareKey, param, codenode.Code("for (const ", key, " in ", param, ") {if (", keyRegex, ".test(", key, ") && ", codenode.Not(childRT.Node), ") return false;}return true"))
 }
 
 // emitPropNamesCheck compiles the child against the KEY, never `v[key]`, so the whole sweep hoists into the prologue.

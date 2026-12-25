@@ -94,10 +94,10 @@ func containsMapDump() protocol.Dump {
 // kind word.
 func TestCollectionFormat_ContainsIteratesAMapWithForOf(t *testing.T) {
 	validate := renderToString(t, containsMapDump())
-	if !strings.Contains(validate, "for (const ci0 of v) {") {
-		t.Errorf("validate: expected the pair walk `for (const ci0 of v)` in:\n%s", validate)
+	if !strings.Contains(validate, "for (const ci0 of x0) {") {
+		t.Errorf("validate: expected the pair walk `for (const ci0 of x0)` in:\n%s", validate)
 	}
-	if strings.Contains(validate, "v.length") || strings.Contains(validate, "v[ci0]") {
+	if strings.Contains(validate, "x0.length") || strings.Contains(validate, "x0[ci0]") {
 		t.Errorf("validate: a Map must not be indexed:\n%s", validate)
 	}
 	errors := renderErrorsToString(t, containsMapDump())
@@ -117,14 +117,14 @@ func TestCollectionFormat_ContainsIteratesAMapWithForOf(t *testing.T) {
 func TestCollectionFormat_ContainsIteratesASetWithForOf(t *testing.T) {
 	validate := renderToString(t, containsSetDump())
 	for _, fragment := range []string{
-		"for (const ci0 of v) {if (Number.isFinite(ci0)) cn0++;}",
-		"return cn0 >= 1 && cn0 <= 2;",
+		"for (const ci0 of x0) {if (Number.isFinite(ci0)) cn0++;}",
+		"return cn0 >= 1 && cn0 <= 2}",
 	} {
 		if !strings.Contains(validate, fragment) {
 			t.Errorf("validate: expected fragment %q in:\n%s", fragment, validate)
 		}
 	}
-	if strings.Contains(validate, "v.length") || strings.Contains(validate, "v[ci0]") {
+	if strings.Contains(validate, "x0.length") || strings.Contains(validate, "x0[ci0]") {
 		t.Errorf("validate: a Set must not be indexed:\n%s", validate)
 	}
 	errors := renderErrorsToString(t, containsSetDump())

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -122,4 +123,49 @@ func TestHoistRegex_OneLinePerSourceAndFlags(t *testing.T) {
 			hoistRow{"one source, other flags", otherFlags, family, map[string]int{`new RegExp("^a")`: 1, `new RegExp("^a", "i")`: 1}})
 	}
 	expectHoisted(t, rows)
+}
+
+func counting(node *reflection.RunType, checks ...*reflection.ContainsCheck) *reflection.RunType {
+	node.Contains = checks
+	return node
+}
+
+// contains and patternProperties are functions of the value they check, so an equal check is the same function anywhere.
+func TestValidateChecks_AreHoistedAndShared(t *testing.T) {
+	str, num := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}
+	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	arrayOf := func(id string, child *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: child}
+	}
+	one := func(child *reflection.RunType) *reflection.ContainsCheck {
+		return &reflection.ContainsCheck{Child: child, Min: 1, Max: -1}
+	}
+	array := counting(arrayOf("a1", str), one(num))
+	twice := objectOf("o1", prop("p1", "a", false, array), prop("p2", "b", false, array))
+	set, pairs := counting(collectionOf("e1", reflection.SubKindSet, str), one(num)), counting(collectionOf("m1", reflection.SubKindMap, str, str), one(num))
+	twoChecks := counting(arrayOf("a2", str), one(num), one(date))
+	nested := counting(arrayOf("a3", str), one(arrayOf("a4", num)))
+	patterned := patternProps(objectOf("o2", prop("p3", "c", false, str)), &reflection.PatternPropCheck{Source: "^x_", Value: num}, &reflection.PatternPropCheck{Source: "^y_", Value: num})
+	inArray := arrayOf("a5", patterned)
+	patternTwice := objectOf("o3", prop("p4", "a", false, patterned), prop("p5", "b", false, patterned))
+	expectHoisted(t, []hoistRow{
+		{"array", array, "validate", map[string]int{"=> {": 0, "let cn0 = 0;for (let ci0 = 0; ci0 < x0.length; ci0++) {if (Number.isFinite(x0[ci0])) cn0++;}return cn0 >= 1}": 1}},
+		{"array in an array", arrayOf("a6", array), "validate", map[string]int{"=> {": 0, "x0[ci0]": 1, "ctxFn1(v[i0])": 1}},
+		{"Set", set, "validate", map[string]int{"=> {": 0, "for (const ci0 of x0)": 1}},
+		{"Map", pairs, "validate", map[string]int{"=> {": 0, "for (const ci0 of x0)": 1}},
+		{"two checks", twoChecks, "validate", map[string]int{"let cn0": 1, "let cn1": 1}},
+		{"a child with a loop of its own", nested, "validate", map[string]int{"=> {": 0, "if (ctxFn1(x0,ci0)) cn0++": 1}},
+		{"one type twice", twice, "validate", map[string]int{"let cn": 1, "ctxFn1(v.a)": 1, "ctxFn1(v.b)": 1}},
+		{"patterns", patterned, "validate", map[string]int{"=> {": 0, "for (const pk0 in x0) {if (re0.test(pk0) && !Number.isFinite(x0[pk0])) return false;}return true}": 1, "in x1": 1}},
+		{"patterns in an array", inArray, "validate", map[string]int{"=> {": 0, "in x0": 1, "in x1": 1}},
+		{"patterns twice", patternTwice, "validate", map[string]int{"in x0": 1, "in x1": 1, "in x2": 0, "ctxFn0(v.a)": 1, "ctxFn0(v.b)": 1, "ctxFn1(v.a)": 1, "ctxFn1(v.b)": 1}},
+	})
+	for _, row := range []struct {
+		root *reflection.RunType
+		want string
+	}{{array, "function(x0: T_a1): boolean{"}, {set, "function(x0: T_e1): boolean{"}, {patterned, "function(x0: T_o2): boolean{"}} {
+		if got := typedBody(row.root, "validate", true, constants.TypedInputOption).ts; !strings.Contains(got, row.want) {
+			t.Errorf("typed input: no %q in:\n%s", row.want, got)
+		}
+	}
 }
