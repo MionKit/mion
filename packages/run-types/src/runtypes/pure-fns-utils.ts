@@ -236,6 +236,11 @@ export const newRunTypeErr = registerPureFnFactory(function () {
     accessPath?: Segment[],
     format?: TypeFormatError
   ): void {
+    // A nameless first error marks a list that is thrown away (contains, patternProperties, propertyNames): one is enough.
+    if (εrr.length > 0 && εrr[0].expected === '') {
+      if (εrr.length === 1) εrr.push(εrr[0]);
+      return;
+    }
     // Every error copies a path as long as its depth: unstopped, a deep or cyclic value fills the heap before the stack.
     if (pλth.length > 100 && pλth.length * εrr.length > 1000000)
       throw new RangeError('Too many validation errors in a value nested this deep');
