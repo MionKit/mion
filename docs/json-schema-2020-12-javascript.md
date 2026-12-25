@@ -169,7 +169,7 @@ the resolved schema in place reads better and is wrong: `Promise<Set<null>>`
 would put `jsType: "Promise"` onto a node already carrying `jsType: "Set"`, and
 two annotations cannot share a node.
 
-`undefined` and `void` are not "no wire form": they encode as JSON `null`, in an object member and in an array slot alike. Only at the top level of a document does the encoder produce the JavaScript value `undefined`, because a bare `undefined` is not a JSON document at all, and a schema is not a document position.
+`undefined` and `void` are not "no wire form": an array slot holding one is the JSON `null`. An object member holding one is left out of the JSON or written as `null`, so a member whose type admits `undefined` is never `required`. Only at the top level of a document does the encoder produce the JavaScript value `undefined`, because a bare `undefined` is not a JSON document at all, and a schema is not a document position.
 
 This is why they need a `jsType` rather than being written as plain `{"type": "null"}`: on the wire the three are indistinguishable, and only the annotation says which one the decoded value is.
 
