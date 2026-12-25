@@ -143,10 +143,7 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 	if !isBrandedPrimitive(resolved) {
 		return value
 	}
-	if accessor := value.Node.Accessor(); accessor != nil && accessor.IsDirectRead() {
-		return asTypeOfCode(resolved, value, ctx)
-	}
-	return RTCode{Node: codenode.Cast(value.Node, ctx.valueType(resolved), codenode.InParens), Type: value.Type}
+	return asTypeOfCode(resolved, value, ctx)
 }
 
 // emitTypedWireLooseFallbackCode points the walker and its frame at an any local, so child dep calls assign back to it.

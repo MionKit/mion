@@ -185,7 +185,7 @@ func (node *Node) isAtom() bool {
 		return true
 	case KindAccessor:
 		at := node.accessor.printed()
-		return at.step != StepCast || at.cast.isAtom()
+		return at.step != StepCast || at.form&InParens != 0
 	case KindCast:
 		return node.rare.typed.form&InParens != 0 && node.rare.typed.child.isAtom()
 	case KindNonNull:
@@ -329,7 +329,7 @@ func (out *printer) nodeVisitor(node *Node) {
 		if out.mode == JS {
 			out.write(node.text)
 		} else {
-			out.stepVisitor(node.accessor)
+			out.stepVisitor(node.accessor, false)
 		}
 		return
 	case KindPath:

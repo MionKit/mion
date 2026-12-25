@@ -169,10 +169,10 @@ func TestSignatureText_PlaceholderTuple(t *testing.T) {
 		return placeholderRefs(rt, &EmitContext{walker: &Walker{FixedTuples: true, RefTable: refTable}})
 	}
 	refs := refsFor(tuple)
-	const input = "[T_tup[0],(null|T_tup[1])?,...(null|T_tup[2])[]]"
+	const input = "[T_tup[0],(T_tup[1]|null)?,...(T_tup[2]|null)[]]"
 	for tag, want := range map[string]string{
-		"pjs":  "(v:" + input + ")=>[W_tup[0],null|W_tup[1],(null|W_tup[2][number])[]]",
-		"cj":   "(v:" + input + ")=>[C_tup[0],null|C_tup[1],(null|C_tup[2][number])[]]",
+		"pjs":  "(v:" + input + ")=>[W_tup[0],W_tup[1]|null,(W_tup[2][number]|null)[]]",
+		"cj":   "(v:" + input + ")=>[C_tup[0],C_tup[1]|null,(C_tup[2][number]|null)[]]",
 		"pj":   "(v:" + input + ")=>unknown",
 		"jeCL": "(v:" + input + ")=>string|undefined",
 		"jeMU": "(v:" + input + ")=>string|undefined",
@@ -183,7 +183,7 @@ func TestSignatureText_PlaceholderTuple(t *testing.T) {
 			t.Errorf("%s = %q, want %q", tag, got, want)
 		}
 	}
-	if got := fnTypeText("pjs", refsFor(nullable), false); got != "(v:[null|T_nbl[0],(T_nbl[1])?,...(T_nbl[2])[]])=>[null|W_nbl[0],W_nbl[1],W_nbl[2]]" {
+	if got := fnTypeText("pjs", refsFor(nullable), false); got != "(v:[T_nbl[0]|null,(T_nbl[1])?,...(T_nbl[2])[]])=>[W_nbl[0]|null,W_nbl[1],W_nbl[2]]" {
 		t.Errorf("slots that take null already = %q", got)
 	}
 }

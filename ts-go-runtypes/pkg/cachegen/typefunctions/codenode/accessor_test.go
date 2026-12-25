@@ -3,6 +3,7 @@ package codenode
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"testing"
 	"unsafe"
 )
@@ -50,6 +51,7 @@ var accessorRows = []struct {
 	// The value put in is not spelled.
 	{StepReplaced, func() *Accessor { return Element("src0", nil).Replaced("a", Element("sw0", nil).At(1)) }, "src0", []string{"src0"}, ""},
 	{StepCast, func() *Accessor { return Element("el0", nil).As(WordType("T"), InParens) }, "el0", []string{"el0"}, "(el0 as T)"},
+	{StepCast, func() *Accessor { return Element("el0", nil).As(WordType("T"), 0) }, "el0", []string{"el0"}, "el0 as T"},
 	{StepNonNull, func() *Accessor { return Element("el0", nil).Index(Counter("i0", 0)).NonNull(true) }, "el0[i0]", []string{"el0", "i0"}, "el0[i0]!"},
 	// A step after a cast keeps it in the TypeScript print.
 	{StepMember, func() *Accessor { return castElement().Member("a", true).Member("a b", false) }, "el0.a['a b']", []string{"el0"}, "(el0 as T).a['a b']"},
@@ -58,7 +60,19 @@ var accessorRows = []struct {
 	{StepIndex, func() *Accessor { return castElement().Index(Counter("i0", 0)) }, "el0[i0]", []string{"el0", "i0"}, "(el0 as T)[i0]"},
 	{StepUnwrap, func() *Accessor { return castElement().Unwrapped() }, "el0", []string{"el0"}, "(el0 as T)"},
 	{StepReplaced, func() *Accessor { return castElement().Replaced("a", nil) }, "el0", []string{"el0"}, "(el0 as T)"},
+	// A step read off a bare cast puts it in parentheses.
+	{StepMember, func() *Accessor { return bareCast().Member("a", true) }, "el0.a", []string{"el0"}, "(el0 as T).a"},
+	{StepPosition, func() *Accessor { return bareCast().At(1) }, "el0[1]", []string{"el0"}, "(el0 as T)[1]"},
+	{StepFromEnd, func() *Accessor { return bareCast().FromEnd(1) }, "el0[el0.length-1]", []string{"el0"}, "(el0 as T)[(el0 as T).length-1]"},
+	{StepIndex, func() *Accessor { return bareCast().Index(Counter("i0", 0)) }, "el0[i0]", []string{"el0", "i0"}, "(el0 as T)[i0]"},
+	{StepUnwrap, func() *Accessor { return bareCast().Unwrapped() }, "el0", []string{"el0"}, "el0 as T"},
+	{StepMember, func() *Accessor { return bareCast().Unwrapped().Member("a", true) }, "el0.a", []string{"el0"}, "(el0 as T).a"},
+	{StepReplaced, func() *Accessor { return bareCast().Replaced("a", nil) }, "el0", []string{"el0"}, "el0 as T"},
+	{StepNonNull, func() *Accessor { return bareCast().NonNull(true) }, "el0", []string{"el0"}, "(el0 as T)!"},
+	{StepCast, func() *Accessor { return bareCast().As(WordType("U"), 0) }, "el0", []string{"el0"}, "el0 as T as U"},
 }
+
+func bareCast() *Accessor { return Element("el0", nil).As(WordType("T"), 0) }
 
 func castElement() *Accessor { return Element("el0", nil).As(WordType("T"), InParens) }
 
@@ -102,6 +116,10 @@ func TestAccessor_IsOneAllocationAndItsText(t *testing.T) {
 	if allocs := testing.AllocsPerRun(100, func() { kept = base.Index(counter) }); allocs != 2 {
 		t.Errorf("an accessor allocates %v times, want 2", allocs)
 	}
+	cast := WordType("T")
+	if allocs := testing.AllocsPerRun(100, func() { kept = base.As(cast, 0) }); allocs != 1 {
+		t.Errorf("a cast value allocates %v times, want 1", allocs)
+	}
 	if kept.As(nil, InParens) != kept || kept.NonNull(false) != kept {
 		t.Error("a cast to no type or an untyped assertion is a new accessor")
 	}
@@ -113,43 +131,42 @@ func TestAccessor_AnswersFromItsSteps(t *testing.T) {
 	field, item := v.Member("a", true), v.Index(counter)
 	seen := map[Step]bool{}
 	for _, row := range []struct {
-		accessor                         *Accessor
-		isName, isDirectRead, inBrackets bool
+		accessor       *Accessor
+		isName, isItem bool
 	}{
-		{v, true, true, false},
-		{counter, true, true, false},
-		{key, true, true, false},
-		{Element("el0", item.NonNull(true)), true, true, false},
-		{field, false, true, false},
-		{item.Member("a", true), false, true, false},
-		{v.Member("a b", false), false, true, true},
-		{v.Member("(a) as b!", false), false, true, true},
-		{v.Member("a]b", false), false, false, true},
-		{v.Member("[", false).Member("a", true), false, false, false},
-		{v.At(0), false, true, true},
-		{item, false, true, true},
-		{v.Index(key.As(WordType("T"), 0)), false, true, true},
-		{v.FromEnd(1), false, true, true},
-		{field.FromEnd(1), false, true, true},
-		{v.At(0).FromEnd(1), false, false, true},
-		{item.Member("a", true).FromEnd(1).Member("b", true), false, false, false},
-		{item.Unwrapped().FromEnd(1), false, false, true},
-		{v.Unwrapped(), true, true, false},
-		{field.Unwrapped(), false, true, false},
-		{item.Unwrapped(), false, true, true},
-		{field.NonNull(true).Unwrapped(), false, false, false},
-		{v.Replaced("a", item), true, true, false},
-		{item.Replaced("a", v), false, true, true},
-		{v.As(WordType("T"), InParens), false, false, false},
-		{item.As(WordType("T"), InParens).Member("a", true), false, false, false},
-		{item.NonNull(true), false, false, false},
-		{item.NonNull(true).Member("a", true), false, false, false},
+		{v, true, false},
+		{counter, true, false},
+		{key, true, false},
+		{Element("el0", item.NonNull(true)), true, false},
+		{field, false, false},
+		{item.Member("a", true), false, false},
+		{v.Member("a b", false), false, false},
+		{v.Member("(a) as b!", false), false, false},
+		{v.Member("a]b", false), false, false},
+		{v.Member("[", false).Member("a", true), false, false},
+		{v.At(0), false, true},
+		{item, false, true},
+		{v.Index(key.As(WordType("T"), 0)), false, true},
+		{v.FromEnd(1), false, true},
+		{field.FromEnd(1), false, true},
+		{v.At(0).FromEnd(1), false, true},
+		{item.Member("a", true).FromEnd(1).Member("b", true), false, false},
+		{item.Unwrapped().FromEnd(1), false, true},
+		{v.Unwrapped(), true, false},
+		{field.Unwrapped(), false, false},
+		{item.Unwrapped(), false, true},
+		{field.NonNull(true).Unwrapped(), false, false},
+		{v.Replaced("a", item), true, false},
+		{item.Replaced("a", v), false, true},
+		{v.As(WordType("T"), InParens), false, false},
+		{item.As(WordType("T"), InParens).Member("a", true), false, false},
+		{item.NonNull(true), false, false},
+		{item.NonNull(true).Member("a", true), false, false},
 	} {
 		accessor := row.accessor
 		seen[accessor.Step()] = true
-		if accessor.IsName() != row.isName || accessor.IsDirectRead() != row.isDirectRead || accessor.InBrackets() != row.inBrackets {
-			t.Errorf("%q: name %v, direct read %v, in brackets %v; want %v, %v, %v", accessor.Text(),
-				accessor.IsName(), accessor.IsDirectRead(), accessor.InBrackets(), row.isName, row.isDirectRead, row.inBrackets)
+		if accessor.IsName() != row.isName || accessor.IsItem() != row.isItem {
+			t.Errorf("%q: name %v, item %v; want %v, %v", accessor.Text(), accessor.IsName(), accessor.IsItem(), row.isName, row.isItem)
 		}
 	}
 	for step := range stepCount {
@@ -196,8 +213,12 @@ func TestNonNull_AssertsOnce(t *testing.T) {
 		if accessor.Step() == StepNonNull {
 			continue
 		}
-		asserted := accessor.NonNull(true)
-		if got, want := printTS(asserted.Node()), cmp.Or(row.ts, row.text)+"!"; got != want || asserted.Text() != row.text {
+		asserted, want := accessor.NonNull(true), cmp.Or(row.ts, row.text)
+		if accessor.printed().step == StepCast && !strings.HasPrefix(want, "(") {
+			want = "(" + want + ")"
+		}
+		want += "!"
+		if got := printTS(asserted.Node()); got != want || asserted.Text() != row.text {
 			t.Errorf("%q asserted is %q, want %q", asserted.Text(), got, want)
 		}
 	}

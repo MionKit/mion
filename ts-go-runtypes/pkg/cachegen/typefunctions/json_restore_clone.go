@@ -154,11 +154,9 @@ func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.
 			// Its handler builds the instance, so this is its data shape.
 			own = ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
 		}
-		if hasOptionalInheritedProp(rt, ctx) {
-			literal, of = codenode.Cast(literal, own, codenode.ThroughUnknown), nil
-		}
-		if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-			of = own
+		cast, annotation := inheritedCast(literal, own, rt, ctx)
+		if annotation == nil || !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+			literal, of = cast, annotation
 		}
 	}
 	return codenode.Code("const ", result, codenode.Annotation(of, false), "=", literal, ";")

@@ -84,7 +84,7 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		}, "v.a", "v.a as T_b1"},
 		{"brandValue, expression", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return brandValue(branded, expr("f(", v, ")"), ctx).Node
-		}, "f(v)", "(f(v) as T_b1)"},
+		}, "f(v)", "f(v) as T_b1"},
 		{"emitTypedWireLooseFallbackCode", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			read, _ := emitTypedWireLooseFallbackCode(v, ctx, func(tmp *codenode.Accessor) RTCode {
 				return RTCode{Node: codenode.Code(tmp, "=1"), Type: CodeS}
@@ -99,15 +99,21 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 			_, prologue := narrowObjectMember(ctx, v, FlatObject{Resolved: named}, FlatLayout{HasDiscriminant: true, ObjectMembers: make([]FlatObject, 2)})
 			return prologue
 		}, "const om0=v;", "const om0:W_o1=v;"},
-		{"nullOrWire", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-			return codenode.Cast(v.Node(), nullOrWire(named, ctx), 0)
-		}, "v", "v as null|W_o1"},
-		{"cloneObjectInitCast", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
-			return cloneObjectInitCast(textNode("{a:1}"), inherited, ctx)
-		}, "{a:1}", "{a:1} as unknown as T_i1"},
-		{"cloneObjectInitCast, no inherited name", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
-			return cloneObjectInitCast(textNode("{a:1}"), named, ctx)
-		}, "{a:1}", "{a:1}"},
+		{"nullOrItsWire", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return nullOrItsWire(v, expr("f(", v, ")"), named, ctx).Node
+		}, "v===null?null:f(v)", "(v===null?null:f(v)) as W_o1|null"},
+		{"copyStart, inherited name", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
+			return copyStart(textNode("{a:1}"), inherited, ctx)
+		}, "={a:1}", "={a:1} as unknown as T_i1"},
+		{"copyStart", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
+			return copyStart(textNode("{a:1}"), named, ctx)
+		}, "={a:1}", ":T_o1={a:1}"},
+		{"depValExpr, item", typedInput, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return ctx.depValExpr(v.Index(key)).Node()
+		}, "v[k0]", "v[k0]!"},
+		{"depValExpr, quoted member", typedInput, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return ctx.depValExpr(v.Member("a b", false)).Node()
+		}, "v['a b']", "v['a b']"},
 	}
 	for _, row := range rows {
 		for _, typed := range []bool{false, true} {
@@ -215,7 +221,7 @@ func TestRestoredObject_WritesItsOwnType(t *testing.T) {
 		{"its own type", objectOf("o1"), false, "const r0:T_o1={a:1};"},
 		{"an index signature in one pass", objectOf("o1", index), false, "const r0:any={a:1};"},
 		{"an index signature", objectOf("o1", index), true, "const r0:T_o1={a:1};"},
-		{"an optional inherited name", objectOf("o1", inherited), false, "const r0:T_o1={a:1} as unknown as T_o1;"},
+		{"an optional inherited name", objectOf("o1", inherited), false, "const r0={a:1} as unknown as T_o1;"},
 		{"pattern keys", loose(objectOf("o1")), true, "const r0:any={a:1};"},
 		{"pattern keys and an optional inherited name", loose(objectOf("o1", inherited)), true, "const r0={a:1} as unknown as T_o1;"},
 		{"a registered class", class, false, "const r0:D_c1={a:1};"},

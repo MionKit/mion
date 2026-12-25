@@ -274,16 +274,16 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctorWalker.FamilyTag = "ruk"
 	ctorWalker.Typed = true
 	ctorFnDecl := compileText(ctorWalker).inner
-	if got := ctorFnDecl.ts; !strings.Contains(got, "_r:T_obj3={ok:v.ok} as unknown as T_obj3") {
-		t.Errorf("object with optional constructor prop must type _r with init cast, got:\n%s", got)
+	if got := ctorFnDecl.ts; !strings.Contains(got, "const _r={ok:v.ok} as unknown as T_obj3") {
+		t.Errorf("object with optional constructor prop must type _r by its cast alone, got:\n%s", got)
 	}
 
 	restoreWalker := NewWalker(withCtor, "rjs_"+withCtor.ID, RestoreFromJsonCloneEmitter{})
 	restoreWalker.FamilyTag = "rjs"
 	restoreWalker.Typed = true
 	restoreDecl := compileText(restoreWalker).inner
-	if got := restoreDecl.ts; !strings.Contains(got, ":T_obj3={ok:v.ok} as unknown as T_obj3") {
-		t.Errorf("restore clone with optional constructor prop must type r with init cast, got:\n%s", got)
+	if got := restoreDecl.ts; !strings.Contains(got, "const r0={ok:v.ok} as unknown as T_obj3") {
+		t.Errorf("restore clone with optional constructor prop must type r0 by its cast alone, got:\n%s", got)
 	}
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
@@ -373,7 +373,7 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
 	nullRestPrint := printsOf(nullRest.Node)
-	if got := nullRestPrint.ts; got != "(v.slice(1) as (null|T_dt1)[]).map(function(e0:null|T_dt1){return (e0===null?null:e0.toISOString()) as null|W_dt1})" {
+	if got := nullRestPrint.ts; got != "(v.slice(1) as (T_dt1|null)[]).map(function(e0:T_dt1|null){return (e0===null?null:e0.toISOString()) as W_dt1|null})" {
 		t.Errorf("skipNull=true must type the rest element and cast the placeholder to its wire, got:\n%s", got)
 	}
 	if got := nullRestPrint.js; got != "v.slice(1).map(function(e0){return e0===null?null:e0.toISOString()})" {
@@ -405,7 +405,7 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 		t.Fatalf("expected non-noop jeCL entry, got %+v", entry)
 	}
 	body := entry.Args[6]
-	if !strings.Contains(body, "=>[(null|W_tup1[0][number])[]]>") || !strings.Contains(body, "(v:[...(null|T_tup1[0])[]]):string|undefined") {
+	if !strings.Contains(body, "=>[(W_tup1[0][number]|null)[]]>") || !strings.Contains(body, "(v:[...(T_tup1[0]|null)[]]):string|undefined") {
 		t.Errorf("fixedTuples root tuple jeCL must read its typed wire, placeholders included, got:\n%s", body)
 	}
 }
@@ -459,7 +459,7 @@ func TestPlaceholderRefs_OnlyNullFreeRootTupleSlots(t *testing.T) {
 
 	got := refsFor(mixed, true)
 	input, wire, compact := typeText(got.input), typeText(got.wire), typeText(got.compact)
-	if input != "[T_mix[0],null|T_mix[1]]" || wire != "[W_mix[0],null|W_mix[1]]" || compact != "[C_mix[0],null|C_mix[1]]" {
+	if input != "[T_mix[0],T_mix[1]|null]" || wire != "[W_mix[0],W_mix[1]|null]" || compact != "[C_mix[0],C_mix[1]|null]" {
 		t.Errorf("mixed tuple: input %q, wire %q, compact %q", input, wire, compact)
 	}
 	if fn := fnTypeText("val", got, false); fn != "(v:unknown)=>v is T_mix" {

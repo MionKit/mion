@@ -64,7 +64,7 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// placeholderRefs adds `null |` to each BatchNull slot (wireTupleSlot) in a fixedTuples root tuple's encoder types,
+// placeholderRefs adds `| null` to each BatchNull slot (wireTupleSlot) in a fixedTuples root tuple's encoder types,
 // so a typed encoder takes the batch placeholder as is.
 func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	refs := refsOf(rt.ID)
@@ -87,7 +87,7 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	for i, slot := range tuple.Slots {
 		orNull := func(of *codenode.TSType) *codenode.TSType {
 			if slot.BatchNull {
-				return codenode.UnionType(typeNull, of)
+				return codenode.UnionType(of, typeNull)
 			}
 			return of
 		}

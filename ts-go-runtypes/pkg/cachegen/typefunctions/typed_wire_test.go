@@ -462,12 +462,12 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0:T_ftup=[el0,ctxFn0(el1)];"}},
 		// A slot that cannot hold null takes the batch `null` placeholder, in the signature and in its cast.
 		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{
-			"function pjs_ftup(v:[null|T_ftup[0],null|T_ftup[1]]):[null|W_ftup[0],null|W_ftup[1]]{",
-			"(v[1]===null?null:v[1]!.toISOString()) as null|W_dat",
+			"function pjs_ftup(v:[T_ftup[0]|null,T_ftup[1]|null]):[W_ftup[0]|null,W_ftup[1]|null]{",
+			"(v[1]===null?null:v[1]!.toISOString()) as W_dat|null",
 		}},
 		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{
-			"(v:[null|T_stup[0],(null|T_stup[1])?,...(null|T_stup[2])[]]):[null|W_stup[0],null|W_stup[1],(null|W_stup[2][number])[]]{",
-			"(v.slice(2) as (null|T_dat)[]).map(function(e0:null|T_dat)",
+			"(v:[T_stup[0]|null,(T_stup[1]|null)?,...(T_stup[2]|null)[]]):[W_stup[0]|null,W_stup[1]|null,(W_stup[2][number]|null)[]]{",
+			"(v.slice(2) as (T_dat|null)[]).map(function(e0:T_dat|null)",
 		}},
 		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v:T_ptup):T_ptup{return v.slice() as T_ptup}"}},
 	} {
@@ -797,7 +797,7 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 			"if(idx0===1){if(v.length!==2)throw utl.invalid('union','$',utl.kindOf(v));const el1=v[1];if(typeof el1!=='string')",
 		}},
 		{"up", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
-			"function(obj0:Extract<W_up,[-1,object]>[1]){", "const r0:T_holds={node:ctxFn1(obj0)};",
+			"function(obj0:Extract<W_up,[-1,unknown]>[1]){", "const r0:T_holds={node:ctxFn1(obj0)};",
 		}},
 		{"uc", "rjs", RestoreFromJsonCloneEmitter{}, []string{
 			"if(!Array.isArray(v))throw utl.invalid('union','$',utl.kindOf(v));const idx0=v[0];if(idx0===0){if(v.length!==2)throw utl.invalid('union','$',utl.kindOf(v));",

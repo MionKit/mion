@@ -159,7 +159,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 		}
 		if len(layout.ObjectMembers) > 0 {
 			obj := ctx.element("obj", wire.At(1))
-			ctx.walker.setLocalType(obj.Text(), codenode.GenericType("Extract", wireTypeOf(rt, ctx), typeObjectWirePair).At(1))
+			ctx.walker.setLocalType(obj.Text(), codenode.GenericType("Extract", wireTypeOf(rt, ctx), typeObjectPair).At(1))
 			arms, ok := objectArms(obj)
 			if !ok {
 				return wireRead{}, false

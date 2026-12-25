@@ -373,7 +373,7 @@ func TestTypedWire_WritesItsWireAndDataTypes(t *testing.T) {
 			"const res0=v.a;if(typeof res0!=='string')throw ", "const res0=v.a;if(typeof res0!=='string')throw "},
 		{"literal bigint", literalBig, "restoreFromJsonClone", "return BigInt(v) as T_l1;", "return BigInt(v);"},
 		{"array item copied as it is", unchecked, "parseClone", "a0[i0]=v[i0] as W_a2", "a0[i0]=v[i0]"},
-		{"branded Map", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "m0.set(me0[0] as T_b1,(ctxFn0(me0,e0) as T_b2))", "m0.set(me0[0],ctxFn0(me0,e0))"},
+		{"branded Map", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "m0.set(me0[0] as T_b1,ctxFn0(me0,e0) as T_b2)", "m0.set(me0[0],ctxFn0(me0,e0))"},
 		{"hoisted Map entry", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "function(me0:W_m1[number],e0:number)", "function(me0,e0)"},
 		{"branded bigint", brandedBig, "restoreFromJsonClone", "return BigInt(v) as T_b2;", "return BigInt(v);"},
 		{"optional branded slot", optional(brandedStr), "parseClone", "o0=el1 as T_b1", "o0=el1"},

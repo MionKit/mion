@@ -46,7 +46,7 @@ func TestMapChecks_BindOnlyWhatTheCheckReads(t *testing.T) {
 	}
 }
 
-func TestBrandValue_CastsAReadBareAndTheRestInParens(t *testing.T) {
+func TestBrandValue_CastsEveryValueBare(t *testing.T) {
 	brand := &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}}
 	ctx, v, counter, key := factContext(refTableOf(brand))
 	owner := &reflection.RunType{ID: "own", Kind: reflection.KindObjectLiteral}
@@ -58,17 +58,17 @@ func TestBrandValue_CastsAReadBareAndTheRestInParens(t *testing.T) {
 	}{
 		{"argument", v.Node(), "v as T_brand"},
 		{"quoted key", quoted.Node(), "v['a b'] as T_brand"},
-		{"quoted key holding ]", v.Member("a]b", false).Node(), "(v['a]b'] as T_brand)"},
+		{"quoted key holding ]", v.Member("a]b", false).Node(), "v['a]b'] as T_brand"},
 		{"item", v.Index(counter).Node(), "v[i0] as T_brand"},
 		{"last item", v.FromEnd(1).Node(), "v[v.length-1] as T_brand"},
-		{"last item of an item", v.At(0).FromEnd(1).Node(), "(v[0][v[0].length-1] as T_brand)"},
-		{"asserted", asserted.Node(), "(v[k0]! as T_brand)"},
-		{"member of a cast", castTS(owner, v, ctx).Member("a", true).Node(), "((v as T_own).a as T_brand)"},
+		{"last item of an item", v.At(0).FromEnd(1).Node(), "v[0][v[0].length-1] as T_brand"},
+		{"asserted", asserted.Node(), "v[k0]! as T_brand"},
+		{"member of a cast", castTS(owner, v, ctx).Member("a", true).Node(), "(v as T_own).a as T_brand"},
 		{"unwrapped", field.Unwrapped().Node(), "v.a as T_brand"},
-		{"unwrapped, asserted", asserted.Unwrapped().Node(), "(v[k0]! as T_brand)"},
-		{"unwrapped, last item of an item", v.At(0).Unwrapped().FromEnd(1).Node(), "(v[0][v[0].length-1] as T_brand)"},
+		{"unwrapped, asserted", asserted.Unwrapped().Node(), "v[k0]! as T_brand"},
+		{"unwrapped, last item of an item", v.At(0).Unwrapped().FromEnd(1).Node(), "v[0][v[0].length-1] as T_brand"},
 		{"member replaced", field.Replaced("b", v.At(1)).Node(), "v.a as T_brand"},
-		{"call", codenode.Code("ctxFn0(", v, ")"), "(ctxFn0(v) as T_brand)"},
+		{"call", codenode.Code("ctxFn0(", v, ")"), "ctxFn0(v) as T_brand"},
 	} {
 		if got := printsOf(brandValue(makeRef("brand"), RTCode{Node: row.value, Type: CodeE}, ctx).Node).ts; got != row.want {
 			t.Errorf("%s: got %s, want %s", row.name, got, row.want)
