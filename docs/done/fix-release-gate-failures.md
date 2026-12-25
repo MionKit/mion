@@ -144,7 +144,7 @@ Decisions (coordinator):
 - An empty key list has its type, both call shapes.
 - 14 models that all refer to each other, and a 24 level chain: twins written in another order share an id, a changed
   leaf changes it, both call shapes. An override on one model reaches the ids of the others.
-- Seventeen pairs of one type written two ways, with the length limit moved from 0 up: same id and same nodes, both call
+- Nineteen pairs of one type written two ways, with the length limit moved from 0 up: same id and same nodes, both call
   shapes. A walk refused as too deep leaves nothing behind for the next type. An id clash names a member of a long type.
 - Random types that refer to each other, each spelled three ways and entered from several types at four length limits:
   one id per type, a new one after a change. 12 seeds in the suite, over 100 run once by hand.

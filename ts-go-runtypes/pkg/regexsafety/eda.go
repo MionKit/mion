@@ -5,6 +5,8 @@ package regexsafety
 // The walk runs on the product of the automaton with itself, a PAIR of states stepping on the same character: a pair whose halves
 // have drifted apart, sitting on a cycle back through a pair where they agree, is the proof.
 
+import "github.com/mionkit/mion/ts-go-runtypes/pkg/loops"
+
 const (
 	// edaStateLimit and edaSCCLimit keep the walk's cost bounded: the product of a loop with n states has n*n pairs.
 	edaStateLimit = 1500
@@ -92,7 +94,7 @@ func findExponential(auto *nfa, harmless map[[2]int]bool) (span [2]int, ok bool)
 		}
 	}
 	budget := edaWorkBudget
-	for _, component := range stronglyConnected(base) {
+	for _, component := range loops.Find(base) {
 		if len(component) > edaSCCLimit {
 			continue
 		}
@@ -145,7 +147,7 @@ func scanComponent(component []int, flat [][]flatMove, harmless map[[2]int]bool,
 			}
 		}
 	}
-	for _, productComponent := range stronglyConnected(adjacency) {
+	for _, productComponent := range loops.Find(adjacency) {
 		member := make(map[int]bool, len(productComponent))
 		for _, pair := range productComponent {
 			member[pair] = true
@@ -174,75 +176,4 @@ func scanComponent(component []int, flat [][]flatMove, harmless map[[2]int]bool,
 		}
 	}
 	return 0, false
-}
-
-// stronglyConnected is Tarjan's over adjacency lists, iterative on purpose: the recursion depth would follow the pattern's length.
-func stronglyConnected(adjacency [][]int) [][]int {
-	count := len(adjacency)
-	index := make([]int, count)
-	low := make([]int, count)
-	onStack := make([]bool, count)
-	for node := range index {
-		index[node] = -1
-	}
-	var stack []int
-	var components [][]int
-	next := 0
-
-	type frame struct {
-		node int
-		edge int
-	}
-	for root := 0; root < count; root++ {
-		if index[root] != -1 {
-			continue
-		}
-		callStack := []frame{{root, 0}}
-		index[root], low[root] = next, next
-		next++
-		stack = append(stack, root)
-		onStack[root] = true
-		for len(callStack) > 0 {
-			top := &callStack[len(callStack)-1]
-			if top.edge < len(adjacency[top.node]) {
-				child := adjacency[top.node][top.edge]
-				top.edge++
-				if index[child] == -1 {
-					index[child], low[child] = next, next
-					next++
-					stack = append(stack, child)
-					onStack[child] = true
-					callStack = append(callStack, frame{child, 0})
-					continue
-				}
-				if onStack[child] && index[child] < low[top.node] {
-					low[top.node] = index[child]
-				}
-				continue
-			}
-			node := top.node
-			callStack = callStack[:len(callStack)-1]
-			if len(callStack) > 0 {
-				parent := callStack[len(callStack)-1].node
-				if low[node] < low[parent] {
-					low[parent] = low[node]
-				}
-			}
-			if low[node] != index[node] {
-				continue
-			}
-			var component []int
-			for {
-				member := stack[len(stack)-1]
-				stack = stack[:len(stack)-1]
-				onStack[member] = false
-				component = append(component, member)
-				if member == node {
-					break
-				}
-			}
-			components = append(components, component)
-		}
-	}
-	return components
 }
