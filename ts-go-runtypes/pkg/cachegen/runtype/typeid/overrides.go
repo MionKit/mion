@@ -58,14 +58,10 @@ func (computer *Computer) OverridesForBaseKey(baseKey string) map[string]string 
 	return computer.overrides[baseKey]
 }
 
-// BaseStructuralKey returns tsType's structural key with children's override suffixes folded but WITHOUT
-// tsType's OWN suffix — the key the override map is keyed by, and the key the serialize pass looks a node's
-// overrides up with. It recomputes via dispatch rather than reading tsType's own cache entry (which holds
-// the FINAL, self-folded key, from which the base cannot be safely recovered because a child's `|cfn:`
-// suffix is embedded in this node's base); children ARE served from the cache as their final keys.
-// Cyclic targets key by the block's PURE canonical emission (suffix-free) and an entry container remaps
-// through the alias table's pure spelling, so the fold pass and the stamp pass stay entry-point-independent
-// exactly like the hashed ids. Acyclic keys are byte-identical to the pre-canonicalization spelling.
+// BaseStructuralKey returns tsType's structural key WITHOUT its OWN override suffix (children's are folded): the key of
+// the override map. Recomputed, since a cached FINAL key cannot be split: a child's `|cfn:` suffix is embedded in it.
+// Cyclic targets use the block's PURE emission and entry containers the alias table's pure spelling, so the fold and
+// stamp passes agree whatever the entry point.
 func (computer *Computer) BaseStructuralKey(tsType *checker.Type) string {
 	if tsType == nil {
 		return strconv.Itoa(int(reflection.KindNever))
@@ -73,8 +69,7 @@ func (computer *Computer) BaseStructuralKey(tsType *checker.Type) string {
 	if index := computer.stackIndex(tsType); index >= 0 {
 		return computer.cycleRef(tsType, index)
 	}
-	// Same frame discipline as Compute; the result is deliberately never cached — the
-	// base key omits this node's own override suffix, so an entry here would shadow the final key.
+	// Never cached: the base key omits this node's own override suffix, so an entry here would shadow the final key.
 	computer.pushFrame(tsType)
 	base := computer.dispatch(tsType)
 	frame := computer.popFrame()

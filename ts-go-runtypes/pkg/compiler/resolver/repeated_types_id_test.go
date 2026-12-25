@@ -22,7 +22,7 @@ func chainedInterfaces(prefix string, depth int, leaf string) string {
 	return source.String()
 }
 
-// linkedInterfaces declares interfaces <prefix>1..<prefix><count> that each hold every other one. last is the last one's own field.
+// linkedInterfaces declares <prefix>1..<prefix><count>, each holding every other one. last is the last one's own field.
 func linkedInterfaces(prefix string, count int, last string) []string {
 	return testfixtures.LinkedInterfaces(prefix, count, func(self int) string {
 		if self == count {

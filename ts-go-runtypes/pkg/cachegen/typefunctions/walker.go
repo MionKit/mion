@@ -43,8 +43,7 @@ type Walker struct {
 	RTFnHash string
 	// InnerPrefix namespaces childIDs to match the factory keys; the renderer sets it after NewWalker.
 	InnerPrefix string
-	// VariantPrefix is InnerPrefix with this walker's own options: a type that only its size moves out of the body
-	// must keep them, as it does when written inline.
+	// VariantPrefix is InnerPrefix with this walker's own options: a type moved out only for its size must keep them.
 	VariantPrefix string
 	// OverrideOpKey is this family's op key: a child overridden for it is dependency-called to reach its cfn redirect.
 	// Empty for a family that is not publicly overridable, and for unit-test walkers.
@@ -406,10 +405,8 @@ func (w *Walker) UpdateDependencies(childHash string, childIsNoop bool) {
 	w.RTDependencies = append(w.RTDependencies, childHash)
 }
 
-// recordCrossFamilyDep records childID as a cross-family lookup edge, deduped, only when childID's
-// family-tag prefix differs from this walker's own InnerPrefix and VariantPrefix. registerRTLookup is the single choke point
-// both same-family dep calls and cross-family lookups funnel through, so this prefix gate is what separates
-// the two. InnerPrefix=="" (hand-constructed unit-test walkers) records nothing.
+// recordCrossFamilyDep records childID as a cross-family lookup edge, deduped. registerRTLookup funnels same-family dep
+// calls here too, so the prefix gate separates the two; a unit-test walker (InnerPrefix "") records nothing.
 func (w *Walker) recordCrossFamilyDep(childID string) {
 	ownVariant := w.VariantPrefix != "" && strings.HasPrefix(childID, w.VariantPrefix)
 	if w.InnerPrefix == "" || ownVariant || strings.HasPrefix(childID, w.InnerPrefix) {
@@ -603,8 +600,8 @@ func (w *Walker) resolveRef(rt *reflection.RunType) *reflection.RunType {
 	return w.RefTable[rt.ID]
 }
 
-// shouldDependOnChild keeps root inline so the factory has a body, and forces cycles and overrides external.
-// inlineWouldCycle catches unflagged wrapper cycles (e.g. U | undefined); root overrides redirect in renderEntry.
+// shouldDependOnChild keeps root inline so the factory has a body; root overrides redirect in renderEntry.
+// inlineWouldCycle catches unflagged wrapper cycles (e.g. U | undefined).
 func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, overrideChild bool) {
 	w.inlineCtx.RT = rt
 	overrideChild = len(w.Stack) > 1 && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""

@@ -44,9 +44,8 @@ export interface ResolverClientOptions {
   // Forwarded as --module-mode, how cache entries group into virtual modules: 'default' (runtype bundle + per-entry
   // fn modules), 'allSingle' (per-family bundles) or 'allModules' (per-node runtype modules too).
   moduleMode?: string;
-  // Forwarded as --inline-mode, the child-inlining policy: 'default' (unnamed non-circular compounds inline into
-  // their parents, named and circular types stay external) or 'allInternal' (names ignored: all but circular
-  // types and a large type used more than once).
+  // Forwarded as --inline-mode: 'default' inlines unnamed compounds only, 'allInternal' ignores names. In both, circular
+  // types and a large type one function would write twice stay external.
   inlineMode?: 'default' | 'allInternal';
   // Forwarded as --single-threaded / --no-single-threaded: one checker, serial scan/render. The lint session sets it
   // true, since per-file interactive scans gain little from the pool and a light child keeps an editor/CI host running

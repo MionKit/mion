@@ -91,7 +91,7 @@ type Options struct {
 	// dynamic-code construction yet read `.code` (WorkerD, sandboxed iframes, CSP without `unsafe-eval`).
 	// The vitest configs set EmitBoth so the suite covers the inline-factory and the new-Function path on every case.
 	EmitMode constants.EmitMode
-	// InlineMode (--inline-mode): default inlines unnamed non-circular compounds; allInternal inlines all but circular and large repeated types.
+	// InlineMode is --inline-mode; the policies are on constants.InlineMode.
 	InlineMode constants.InlineMode
 	// ModuleMode selects how cache entries group into virtual modules; validated at the CLI boundary, unknown values
 	// behave as default.

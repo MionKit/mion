@@ -75,7 +75,7 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 func (builder *circSkeletonBuilder) build(root *reflection.RunType, shared map[string]bool) *CircularSkeleton {
 	builder.index = map[string]int{}
 	builder.repeats = reflection.NewRepeatTracker(shared)
-	// Node 0 is always root; the other nodes are sorted for deterministic indices.
+	// Sorted for deterministic indices; node 0 is always root.
 	builder.index[root.ID] = 0
 	others := make([]string, 0, len(builder.circular)+len(shared))
 	for _, ids := range []map[string]bool{builder.circular, shared} {

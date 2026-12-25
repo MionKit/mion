@@ -77,10 +77,7 @@ type RenderOpts struct {
 	ProvenanceSites map[string][]diagnostics.Site
 	// RootedSites keeps the sites that NAME the id, the only ones a walk reports at; ReportReachedFindings covers the rest.
 	RootedSites map[string][]diagnostics.Site
-	// InlineMode selects the child-inlining policy: default inlines UNNAMED
-	// non-circular compounds and keeps named types external, allInternal inlines
-	// everything but circular types and a large type used more than once. Folded
-	// into the disk fingerprint, so the two modes never share cache entries.
+	// InlineMode is folded into the disk fingerprint, so the two modes never share cache entries.
 	InlineMode constants.InlineMode
 	// EmitMode selects what each fn entry ships: EmitCode (body string, factory
 	// rebuilt via `new Function` on first lookup), EmitFunctions (live factory,

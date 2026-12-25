@@ -45,9 +45,8 @@ type SlotFold struct {
 	Arms       []*SlotFold
 }
 
-// Structural is the fold's structural key. Each form reuses the formula the collapse already uses for its
-// shape (a single base wearing format sentinels, a synthetic union), so a folded slot's id is byte-equal
-// to the equivalent hand-written spelling's.
+// Structural reuses the collapse's own formula for each form, so a folded slot's id is byte-equal to the equivalent
+// hand-written spelling's.
 func (fold *SlotFold) Structural(computer *Computer) string {
 	if len(fold.Arms) > 0 {
 		ids := make([]string, 0, len(fold.Arms))
