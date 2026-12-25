@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -11,8 +12,11 @@ created: 2026-12-24
 ## Size
 
 `complex`: one PR in the Go emitters of the type functions (validate, validation errors, the JSON decoders, parse,
-the date and time formats), about 16 small cases plus one new piece of shared state: what a parent has already proved
+the date and time formats), about 14 small cases plus one new piece of shared state: what a parent has already proved
 about the value its child works on. The new state is the abstraction the owner sees in the plan.
+
+Final size: as estimated. What differed: four writes that look like nothing stay (see "Dropped while building"), and
+the compiled output cache got a new version number.
 
 Type `chore`: every case keeps behaviour and only removes work.
 
@@ -89,24 +93,15 @@ block. New instance found: a Date member of a union restores as
 Gain: 28 bytes and one `typeof` per Date member, more for an array member. Taken; solved by the proven-state design,
 which replaces the same-build compare.
 
-**C. The mutate restore of a required `any` key with an inherited name** (umbrella 5b1a, "a required `any` key with
-an inherited name reads `(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)`").
-Today `v.constructor = (<own-key test> ? v.constructor : undefined);` writes the key back to itself when it is there.
-Print `if (!(<own-key test>)) v.constructor = undefined;`, as the mutate parse already does. Gain: 12 bytes and no
-self-write. The clone forms (parse clone, parse compact) must read the key, so they keep the ternary: one test per key
-there already. Taken, as an optimisation only: the wrong clone and compact read of the same key is fixed by its own
-fix PR before this part (Preconditions).
-
 **D. `if (true)` for a union member that takes every JSON kind** (umbrella 5b1a, "`jsonKindsGuard` writes
-`if (true)`"). No real type was found that reaches it: an `any` or `unknown` member shares every kind with the other
-members, which turns on the `[index, value]` form instead. It stays reachable in principle (a recursive union whose
-kinds never settle reads as every kind). Taken at no cost: a guard on a constant folds (true prints the body alone,
-false prints nothing), which case N needs anyway.
+`if (true)`"). Not built: no type reaches it. An `any` or `unknown` member shares every kind with the other members,
+which turns on the `[index, value]` form instead.
 
 **E. A Set with nothing to restore assigns the value to itself** (umbrella 5b1b, "a Set with nothing to restore").
 `v = Array.isArray(v) ? new Set(v) : v` in the mutate, clone and compact restores of `Set<number>`. Print
 `if (Array.isArray(v)) v = new Set(v)`, the form the Set of Dates already uses. Gain: 1 byte and no self-assignment
-per decode. Taken (also fits part 3; it is work that does nothing, so it is here).
+per decode. Taken for the argument and for locals (the clone and compact restores); a key keeps today's form (see
+"Dropped while building").
 
 **F. Parse tests a number twice with one error** (umbrella 5b1b). In the default number mode parse prints
 `if (typeof v !== 'number') throw utl.invalid('number',…);if (!Number.isFinite(v)) throw utl.invalid('number',…);`.
@@ -125,34 +120,38 @@ Taken.
 
 **I. Parse reads and tests the tag again** (umbrella 5b1b, "parse reads `el0.kind` again after the switch on it
 matched the literal"). Each arm prints `let el1 = el0.kind;if (el1 !== 'a') throw …;` then writes `kind:el1` (clone)
-or `el0.kind = el1;` (mutate). The switch matched `'a'` with `===`, so the test is answered: write the literal in the
-clone, write nothing in the mutate. Gain: about 90 bytes per arm. Taken, with H.
+or `el0.kind = el1;` (mutate). The switch matched `'a'` with `===`, so the test is answered: both write the literal.
+Gain: about 90 bytes per arm. A tag of `0` keeps its read: `case 0` matches `-0` too. Taken, with H.
 
 **J, K, M. Validate of a Map or Set tests constants, binds each test to a name, and loops when nothing can fail**
 (umbrella 5a2 "validate of a Map writes `const rk0 = true;`", 5a2 "validate of a Map binds each check to a name",
 7a "validate of a Map or a Set nothing can fail still loops"). A key, value or item of `any` / `unknown` compiles to
 the constant `true`, which the emitter treats as a check because it is not empty. Each check is also bound to a
 local and tested once. Print `if (!(<check>)) return false;` with no local; skip a constant true; with no check left,
-no loop: `Map<any, any>` validate becomes `return v instanceof Map` (177 bytes down to 23, and no pass over the
-entries). `Map<string, number>`: 168 bytes down to 134. K also fits part 3 (a local read once); it rewrites the same
+no loop: `Map<any, any>` validate becomes `return (v instanceof Map && v.size >= 0)`. The `size` read throws the same
+`TypeError` as `.entries()` on a fake Map (`Object.create(Map.prototype)`), which passes `instanceof`. A `never` key
+or item prints `v.size === 0`; a `never` value keeps the loop, as the key's check runs first and may throw. Accepted: a
+subclass that overrides `size` or its iterator can answer differently, as the check now asks `size`. `Map<string, number>`: 168 bytes down to 134. K also fits part 3 (a local read once); it rewrites the same
 lines as J, so it is here. The newlines these lines are joined with stay for part 3.
 
 **L. Validation errors of a Map or Set with nothing to check loops only to count** (umbrella 5a2). `Map<any, any>` and
 `Set<any>` print `else {let i0 = 0; for (const entry0 of v.entries()) {i0++;}}`. The counter only feeds error paths,
-and there are none. Print the "not a Map" error alone. Gain: 60 bytes and a pass over the entries. Taken.
+and there are none. Print the "not a Map" error alone, with the same `size` read. Gain: 45 bytes and a pass
+over the entries. Taken.
 
 **N. Checks no value can pass still loop** (umbrella 7f, "a check no value can pass still loops"). A `contains` or
 `propertyNames` check whose child is `never`, refused (a symbol), or a `closed: []` object format compiles to a
 constant. Found on main, in more families than the entry names:
-- parse (grouped union predicates): `for (const _el4 of x2) {if (!((0 >= 1))) return false;} return true;` and
-  `for (const _pk0 in x0) {return false;} return true;`;
+- parse (grouped union predicates): `for (const _el4 of x2) {if (!((0 >= 1))) return false;} return true;` (its
+  property names check, `for (const _pk0 in x0) {return false;} return true;`, already had the target form);
 - validate: `for (…) {if (false) cn0++;}return (cn0 >= 1)`, `for (const _pk0 in o) {if (!(false)) return false;}`, the
   same for `closed: []`;
 - validation errors: per item, push an error then pop it (`{nRT(pth,er,'never');}if (er.length === em0) cn0++;else
   er.length = em0;`), only to learn the count stays 0 or a key exists.
 Fold the constant at build time: a count over a check that never passes is 0, so `0 >= min` is known; "every item
 fails" is "the collection is empty": `.length === 0` for an array, `.size === 0` for a Set or Map, one `for…in` that
-returns at once for an object (no allocation, unlike `Object.keys`). The errors lane writes the min-count error
+returns at once for an object (no allocation, unlike `Object.keys`). A `contains` every item passes counts them all:
+`v.length >= min`. Parse keeps `if (0 < 1) throw …;`: TypeScript refuses the `return v` after a throw with no test. The errors lane writes the min-count error
 without the loop, and the property-names error from the emptiness test. Gain: rare types (JSON Schema
 `contains: false`, `propertyNames: false`, closed empty objects), so mostly bytes; an array or Set check goes from a
 loop to one read. Taken.
@@ -181,10 +180,19 @@ call for `date` and `time`, one search, two substrings and two parser calls for 
 `dateTime` code. Taken. Seam with part 4: part 4 hoists the per-call `dateTime` key closure; whichever lands second
 keeps the one key computation per value.
 
-**New case found while planning: parse mutate writes back a value it did not change.** For each property of a
-primitive kind, parse mutate prints `let el1 = v.a;<checks on el1>v.a = el1;`: the checks only throw, so `el1` is
-still `v.a`. Skip the write-back when the child only checks. Gain: 10 bytes and one store per primitive property per
-parse. Taken (same kind of waste, same emitters).
+### Dropped while building: a write that looks like nothing
+
+A key written back to itself does something the owner's rule (same behaviour) keeps:
+
+- **Parse mutate writes back a value it only checked** (`v.a = el1;`). An inherited key becomes an own one: a value
+  whose prototype holds `a` comes back with own keys `["a"]`, and `[]` without the write. A getter on the prototype with
+  no setter throws a `TypeError`, and passes without the write.
+- **C. The mutate restore of a required `any` key with an inherited name** (umbrella 5b1a),
+  `v.constructor = (<own-key test> ? v.constructor : undefined);`. On a frozen object the write throws, and
+  `if (!(<own-key test>)) v.constructor = undefined;` does not.
+- **E for a key of the mutate restore**, `v.s = Array.isArray(v.s) ? new Set(v.s) : v.s`. The write brings a missing key
+  back as `undefined`; `behaviour-compare` found it.
+- **I in mutate**: the store of the tag stays, for the same inherited key. It writes the literal: `el0.kind = 'a';`.
 
 ## Blockers
 
@@ -197,15 +205,15 @@ code back.
 **2. The security check reads the guard by name.** The Go MustValidateJson test and the JS `GC-GUARD` oracle accept a
 constructor call only after a test spelled on the same name. Parse arms bind locals (`let el0 = v`), so a proof on
 `v` carried to `el0` would drop `typeof el0 === 'string'` before `new Date(el0)`, and both checks would fail. Solution:
-a proof crosses a local binding for every test except the guard that protects a constructor call; that guard is dropped
-only when the parent's test is on the very same name (the restore cases A, B and E all are). Rejected: teach the
+a proof crosses a local binding, but only parse binds such locals, and parse's constructors (`new Date`, `BigInt`, …)
+never ask what is proved. The restores, whose constructors do ask, always test the very same name (cases A, B and E). Rejected: teach the
 oracles to follow aliases. They are text checks on purpose, and the security net gets weaker.
 
 **3. A proof must not leak.** A proof holds only while the value is not reassigned. The `[index, value]` union form
 reassigns its value (`v.a = v.a[1]`) before compiling the member; a rebuilt clone ends with `v = r0`. Solution: a proof
-is pushed right around the one child compile it covers and popped after, the way the child accessor is set today. A
+is set around the child compiles it covers and put back after, never past a write to the value. A
 parent that reassigns before compiling a child sets no proof for it. A hoisted child function takes its value as a
-parameter with its own name, so no outer proof matches it (it keeps its test: safe). Proofs are not part of any memo:
+parameter, spelled the same as the outer value, so a child compiled as an expression sees no proof at all. Proofs are not part of any memo:
 the walker memoizes only kind sets and wire models, not compiled code; the build session re-checks this.
 
 **4. TypeScript narrowing.** Dropping a test can remove a narrowing the typed print relies on. Parse values are `any`
@@ -214,34 +222,35 @@ suites and the scriptc suites prove it; a site that fails typecheck keeps its te
 
 **5. The tree check test reads guards.** A test hook checks every same-build guard read against the print. With the
 compare gone, the hook, the node's guard field and the block constructor that records it go too, unless something
-else reads them (on main only the compare does). A removed thing leaves no trace.
+else reads them (on main only the compare does). A removed thing leaves no trace. The tree check also reports a compiled
+child that is never printed, which constant folding does on purpose, so the emitter declares it (`dropFrame`).
 
 Checked and not blocking: website pages show no output these cases change (one validate example of a plain object
-stays the same); the numberMode variants are separate renders (F touches only the default mode); the disk cache
-stores rendered text, so a new output is a new cache entry through the usual hash.
+stays the same); the numberMode variants are separate renders (F touches only the default mode). The disk cache keys its
+entries by the resolver build, not by their text, so `FormatVersion` moved to 36, as its own rule asks.
 
 ## Design
 
 ### End state
 
-- **Proven state.** The emit context holds a small scoped list: for an accessor, what the parent has proved about the
-  value it reads. Two kinds of proof are enough: "its JSON kind is one of these" (the existing JSON kind set: string,
-  number, boolean, null, array, object; a "plain object" proof is the object kind) and "it equals this literal". A
-  parent pushes a proof around the child compile it guards and pops it after. Lookups compare accessors by the
-  existing same-build compare of accessor nodes, never by printed text. Name it apart from the walker's existing facts
+- **Proven state.** The walker holds one scoped proof: for an accessor, what the parent has proved about the value it
+  reads. One is enough, as a child asks only about its own value. Two kinds of proof are enough: "its JSON kind is one of these" (the existing JSON kind set: string,
+  number, boolean, null, array, object; a "plain object" proof is the object kind) and "its tag key equals this
+  literal". A parent sets a proof around the child compiles it guards and puts the outer one back after. Lookups compare the steps of
+  accessors, never printed text: a pair's unwrapped value prints like the pair and is another value. Name it apart from the walker's existing facts
   memo.
 - **Who proves.** The tuple restore (its array guard, written before its children compile; it then always wraps once),
-  the flat union restore and decode (each arm's kind test), the parse union (the plain-object guard, the tag `switch`
-  per `case`, the built object of a try arm). A binding of a local to a read carries the read's proofs to the local,
-  except a constructor's guard (Blocker 2).
+  the flat union restore and decode (each arm's kind test, and each kind of a key its members share), the parse union
+  (the plain-object guard, the tag `switch` per `case`, the built object of a try arm, the kind test of an atomic arm).
+  A binding of a local to a read carries the read's proof to the local (parse only, Blocker 2).
 - **Who asks.** Every emitter that writes a kind test before acting: the array, Set and Map restores, the Date and
-  other text restores (the ternary becomes a plain conversion), the object and literal parses, the number parse. A
-  literal proof also answers the presence test of that key and gives the clone its value to write (case I).
-- **Constant folding.** A guard on a known constant folds: true prints its body alone, false prints nothing. A count
-  over a check that is constantly false is 0; "every item fails" becomes an emptiness test (case N).
+  other text restores (the ternary becomes a plain conversion), the object, array and string parses, and the number
+  parse in its `typeof` and `notNaN` modes. The object parse takes the tag's literal from the proof, to write it (case I).
+- **Constant folding.** A count over a check that is constantly false is 0; "every item fails" becomes an emptiness
+  test (case N).
 - The same-build guard compare, its test hook and the node guard fact go (Blocker 5).
-- The per-case changes C, E, F, J/K/M, L, Q, R, S and the mutate write-back are local to their emitter and need no
-  proof.
+- The per-case changes F, J/K/M, L, Q, R and S are local to their emitter and need no proof. E also drops its test when
+  the parent made it.
 
 ### Rejected options
 
@@ -255,8 +264,8 @@ stores rendered text, so a new output is a new cache entry through the usual has
 
 ### Stages, each leaving the tree green
 
-1. The local cases with no shared state: F, C, E, J/K/M, L, Q, R, S, the mutate write-back. One commit per case.
-2. Constant folding of guards and counts: D and N.
+1. The local cases with no shared state: F, E, J/K/M, L, Q, R, S.
+2. Constant folding of counts: N.
 3. The proven state, then its users one family at a time: tuple and union restores (A, B), then the parse union (H,
    I). Remove the same-build compare, its hook and the guard fact last.
 4. Output-compare run, the diff explained per case in the PR, with size and speed before and after on the types it
@@ -269,7 +278,8 @@ stores rendered text, so a new output is a new cache entry through the usual has
 - Go, proven state: a proof does not leak to a sibling (a union with a Date member and an array member drops only the
   guard its own arm proved); the `[index, value]` union form keeps its member's guard; a hoisted child keeps its test; a
   constructor's guard on a bound local stays (Blocker 2).
-- Go: the MustValidateJson test and the tree check pass unchanged in what they assert.
+- Go: the MustValidateJson test passes unchanged in what it asserts. The tree check no longer reads guards, and accepts a
+  child its parent declares folded (Blocker 5).
 - Go, formats: the format error-key match test passes unchanged (R keeps every bound's own error key).
 - JS, run-types: the date, time and dateTime format tests with `min` and `max` still refuse each bound with its own
   error; parse of `'x'`, `NaN`, `Infinity` as a number gives the same error as before;
@@ -294,7 +304,7 @@ decoder body against the guard rule, which is the contract this part can break.
 
 - Part 1 (names first) merged, by the umbrella's order. No case here needs its work.
 - The restore fix PR merged: the clone and compact restores read a required `any` key with an inherited name
-  (`constructor`) through the own-key test, as the mutate restore does. Case C builds on that read.
+  (`constructor`) through the own-key test, as the mutate restore does.
 
 ## Out of scope
 
@@ -319,7 +329,8 @@ decoder body against the guard rule, which is the contract this part can break.
 
 ## Done when
 
-- Every case above prints its new form, each with its Go row.
+- Every taken case above prints its new form, each with its Go row.
+- `pnpm miondevx core behaviour-compare` answers `SAME`.
 - The same-build guard compare, its hook and the node guard fact are gone.
 - Every Go and JS suite passes, the `GC-GUARD` oracle and the MustValidateJson test included; the scriptc suites pass
   with no pinned count raised; the `pre-publish-e2e` lane is green.
