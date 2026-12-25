@@ -383,9 +383,10 @@ export function dataOnlyView(value: unknown, type: RunType, dataOnly: RunType, r
 }
 
 function stripDropped(value: unknown, type: RunType | undefined, dataOnly: RunType | undefined, resolve: Resolve, depth: number) {
-  const typeNode = deref(type, resolve);
-  const dataOnlyNode = deref(dataOnly, resolve);
-  if (!typeNode || !dataOnlyNode || depth >= DATA_ONLY_DEPTH || value === null || typeof value !== 'object') return;
+  if (depth >= DATA_ONLY_DEPTH || value === null || typeof value !== 'object') return;
+  const typeNode = armOf(value, deref(type, resolve), resolve);
+  const dataOnlyNode = typeNode && sameArm(typeNode, deref(dataOnly, resolve), resolve);
+  if (!typeNode || !dataOnlyNode) return;
   const recurse = (child: unknown, typeChild: RunType | undefined, dataOnlyChild: RunType | undefined) =>
     stripDropped(child, typeChild, dataOnlyChild, resolve, depth + 1);
   if (Array.isArray(value)) {
@@ -412,7 +413,6 @@ function stripDropped(value: unknown, type: RunType | undefined, dataOnly: RunTy
       }
     return;
   }
-  // Unions cannot pair their members, so their values are left as drawn.
   if (!isObjectShape(typeNode) || !isObjectShape(dataOnlyNode)) return;
   const record = value as Record<string, unknown>;
   const declared = keptMembers(typeNode, resolve, false);
@@ -432,6 +432,42 @@ function stripDropped(value: unknown, type: RunType | undefined, dataOnly: RunTy
     if (!other) continue;
     for (const key of Object.keys(record)) if (!declared.named.has(key)) recurse(record[key], index.child, other.child);
   }
+}
+
+/** The one union arm a value fits, by its container kind, required names and literals. Undefined when several do: left as drawn. **/
+function armOf(value: object, node: RunType | undefined, resolve: Resolve): RunType | undefined {
+  if (node?.kind !== RunTypeKind.union) return node;
+  return onlyArm(node, resolve, (arm) => {
+    if (Array.isArray(value)) return arm.kind === RunTypeKind.array || arm.kind === RunTypeKind.tuple;
+    if (value instanceof Map) return arm.subKind === RunTypeSubKind.map;
+    if (value instanceof Set) return arm.subKind === RunTypeSubKind.set;
+    if (!isObjectShape(arm)) return false;
+    const record = value as Record<string, unknown>;
+    return [...keptMembers(arm, resolve, false).named].every(([name, member]) => {
+      if (!Object.hasOwn(record, name)) return Boolean(member.optional);
+      const child = deref(member.child, resolve);
+      return child?.kind !== RunTypeKind.literal || child.literal === record[name];
+    });
+  });
+}
+
+/** The arm DataOnly<T> made of T's arm: the same kept names and literals. A union it left one arm of is that arm. **/
+function sameArm(typeArm: RunType, dataOnly: RunType | undefined, resolve: Resolve): RunType | undefined {
+  if (dataOnly?.kind !== RunTypeKind.union) return dataOnly;
+  const spell = (arm: RunType, goDropsNonData: boolean) =>
+    [...keptMembers(arm, resolve, goDropsNonData).named]
+      .map(([name, member]) => `${JSON.stringify(name)}:${String(deref(member.child, resolve)?.literal)}`)
+      .sort()
+      .join();
+  return onlyArm(dataOnly, resolve, (arm) => {
+    if (!isObjectShape(typeArm)) return arm.kind === typeArm.kind && arm.subKind === typeArm.subKind;
+    return isObjectShape(arm) && spell(arm, false) === spell(typeArm, true);
+  });
+}
+
+function onlyArm(union: RunType, resolve: Resolve, matches: (arm: RunType) => boolean): RunType | undefined {
+  const arms = (union.children ?? []).flatMap((arm) => deref(arm, resolve) ?? []).filter(matches);
+  return arms.length === 1 ? arms[0] : undefined;
 }
 
 /** A native class both sides keep whole, told apart by its SubKind. **/

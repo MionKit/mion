@@ -4,7 +4,8 @@
 // non-data member (2649564061, 3811392738) or a whole all-optional type (360858409). An O12 false positive: the
 // oracle's value copy flattened a DataView (3065189181), and a D4 one: a dropped member left in the mock faced
 // DataOnly<T>'s number index signature (982099663), the same with a function-typed member (4151093482, 2456381542)
-// and inside a Map value (339162220, 16959456). Another: the oracle never looked inside a class (237635564, 1362570400).
+// and inside a Map value (339162220, 16959456) or a union arm (1160126161). Another: the oracle never looked inside a
+// class (237635564, 1362570400).
 
 import {describe, expect, it} from 'vitest';
 import {getRunType, type RunType} from '@mionjs/run-types';
@@ -16,7 +17,7 @@ import {NONDATA_GEN_OPTIONS, type GeneratedType, type TypeShape} from '../core/t
 
 const PINNED_SEEDS = [
   1680075118, 3063578975, 1528970412, 4181522326, 2357953336, 360858409, 2649564061, 3811392738, 3065189181, 982099663,
-  3823141169, 4151093482, 2456381542, 339162220, 16959456, 237635564, 1362570400,
+  3823141169, 4151093482, 2456381542, 339162220, 16959456, 237635564, 1362570400, 1160126161,
 ];
 
 const withSymbol: GeneratedType = {
@@ -81,6 +82,18 @@ const functionInMapValue: GeneratedType = {
 
 const prop = (name: string, shape: TypeShape) => ({name, optional: false, readonly: false, method: false, shape});
 
+// Shrunk 1160126161: only one arm drops a member beside its index signature.
+const functionInUnionArm: GeneratedType = {
+  decls: [],
+  root: {
+    kind: 'union',
+    members: [
+      {kind: 'object', props: [prop('tag', {kind: 'literal', value: 'a'}), prop('held', functionBesideIndex.root)]},
+      {kind: 'object', props: [prop('tag', {kind: 'literal', value: 'b'}), prop('held', {kind: 'number'})]},
+    ],
+  },
+};
+
 /** `{p0: C0}` over `class C0 {p0: bigint; p1: <shape>}`: without the bigint the oracle passes unfixed. **/
 const heldInClass = (shape: TypeShape): GeneratedType => ({
   decls: [{kind: 'class', name: 'C0', props: [prop('p0', {kind: 'bigint'}), prop('p1', shape)]}],
@@ -114,6 +127,7 @@ describe('fuzz / diagnostics lane regressions', () => {
     ['a function-typed member', functionBesideIndex, {p0: () => new Date(), 0: null, 1: null}],
     ['a function-typed member and a symbol key', functionBesideSymbolIndex, {p1: () => Symbol(), p2: 1n, 0: 'a'}],
     ['a function-typed member in a Map value', functionInMapValue, new Map([['k', {p0: () => new Date(), 0: null}]])],
+    ['a function-typed member in a union arm', functionInUnionArm, {tag: 'a', held: {p0: () => new Date(), 0: null}}],
   ])(
     'DataOnly<T> accepts what the serializer makes of a value carrying %s',
     async (_label, gen, value) => {

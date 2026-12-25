@@ -157,6 +157,25 @@ describe('dataOnlyOracle', () => {
     expect([...(setView as Set<unknown>)]).toEqual([{x: 'a'}]);
   });
 
+  it('view: follows the one union arm the value fits, and leaves a value several arms fit', () => {
+    const str = node(RunTypeKind.string);
+    const regexp = node(RunTypeKind.class, {subKind: RunTypeSubKind.nonSerializable, notSupported: true});
+    const union = (...children: RunType[]) => node(RunTypeKind.union, {children});
+    const tag = (literal: string) => prop('kind', node(RunTypeKind.literal, {literal}));
+    const type = union(object(tag('a'), prop('re', regexp)), object(tag('b'), prop('re', str)), node(RunTypeKind.null));
+    const dataOnly = union(node(RunTypeKind.null), object(tag('b'), prop('re', str)), object(tag('a')));
+    expect(dataOnlyView({kind: 'a', re: /a/}, type, dataOnly, noRefs)).toEqual({kind: 'a'});
+    expect(dataOnlyView({kind: 'b', re: 'x'}, type, dataOnly, noRefs)).toEqual({kind: 'b', re: 'x'});
+    expect(dataOnlyView({kind: 'c', re: /a/}, type, dataOnly, noRefs)).toEqual({kind: 'c', re: /a/});
+    const one = union(object(tag('a'), prop('re', regexp)), regexp);
+    expect(dataOnlyView({kind: 'a', re: /a/}, one, object(tag('a')), noRefs)).toEqual({kind: 'a'});
+    const alike = union(
+      object(prop('x', str), prop('re', regexp, {optional: true})),
+      object(prop('x', node(RunTypeKind.number)))
+    );
+    expect(dataOnlyView({x: 'a', re: /a/}, alike, alike, noRefs)).toEqual({x: 'a', re: /a/});
+  });
+
   it('members: fires when DataOnly<T> keeps a method', () => {
     const fn = node(RunTypeKind.methodSignature, {name: 'fn'});
     expect(memberMismatchVisitor(object(fn), object(fn), noRefs)).toEqual(['$.fn is a method DataOnly<T> keeps']);
