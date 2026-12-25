@@ -78,16 +78,15 @@ Tiny example, the last plain build and its reason:
   and 5 should have removed every one of these findings.
 - **Why `scriptcTargetWire` builds plain**: its whole-value expects boxed in the runner. Part 6 typed the runner's
   registration and `expect<T>` (its structural compare possibly left on `unknown` under bug 7, a registered bug).
-- **`JS_ONLY_FILES`** (23 entries) are never built natively. Some reasons are Node-only APIs (`vi.spyOn`, fake timers,
+- **`JS_ONLY_FILES`** (24 entries) are never built natively. Some reasons are Node-only APIs (`vi.spyOn`, fake timers,
   `node:fs`, subprocesses) and stay. Others are scriptc refusals parts have since removed or may have:
   `wireTypesEveryNodeJs` ("the scriptc target refuses `any`, `unknown`, a method, a record of `undefined`, a template
   key index and the mutate strategy; the binary refuses a serialized class through `PrepareForJsonFn`": parts 3a, 3d
   moved rows out of it; the mutate rows stay, since target scriptc keeps refusing mutate (owner, 2026-12-25), so the
   reason keeps "the mutate strategy" as the owner's exception), `classRebuild` (the rebuilt instance copied into the
   decoder's data-only return), `nonDataMembersSkipped` (symbols, functions, `Map<string, symbol>` samples),
-  `uniqueItemsMockCallables`, `mockPromiseTimer` (a mock of `never` is a never-returning stub natively),
-  `fullStackVerdicts` (filling the call stack ends a binary). Under the owner rule a file kept off the lane needs a
-  reason that is not a choice.
+  `uniqueItemsMockCallables`, `mockPromiseTimer` (a mock of `never` is a never-returning stub natively).
+  Under the owner rule a file kept off the lane needs a reason that is not a choice.
 - **The guide page today** (`06.native-scriptc.md`): "The strict build does not pass yet for most programs";
   "For a flat object type, `createJsonEncoderFn` and `{typedInput: true}` validators pass the strict build" (part 5
   edits the `typedInput` part); "Built without `--strict` (running `scriptc build` yourself), typed output passes

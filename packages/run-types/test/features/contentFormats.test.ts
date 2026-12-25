@@ -39,6 +39,20 @@ describe('contentMediaType application/json (jsonContent)', () => {
 
   it('jsonContentBase64 type-first and value-first converge (base64-then-JSON)', () => {
     expect(getRunTypeId(TF.jsonContentBase64())).toBe(getRunTypeId<TF.JsonContentBase64>());
+    const isJsonB64 = createValidateFn(TF.jsonContentBase64());
+    expect(isJsonB64(btoa('{"a":1}'))).toBe(true);
+    expect(isJsonB64(btoa('not json'))).toBe(false);
+    expect(isJsonB64('%')).toBe(false);
+  });
+});
+
+describe('regexString', () => {
+  it('answers false for text that is no regex, type-first and value-first', () => {
+    for (const isRegex of [createValidateFn<TF.RegexString>(), createValidateFn(TF.regexString())]) {
+      expect(isRegex('a+')).toBe(true);
+      expect(isRegex('(')).toBe(false);
+      expect(isRegex('(?i)a')).toBe(false);
+    }
   });
 });
 

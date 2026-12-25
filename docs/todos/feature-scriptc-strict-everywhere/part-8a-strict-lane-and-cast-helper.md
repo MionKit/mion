@@ -111,7 +111,7 @@ pins to zero.
   counts) and one has `plainBuild: true` (`features/scriptcTargetWire`: "its whole-value expects box, so a strict pin
   would grow with each case"). Six fixed-tuples suites and ten strict suites are also in the main list, so they build
   twice; `features/tupleFixedLengthWire` and the five wire types suites are only in their own list. Distinct suites:
-  242. Every file under `test/suites/` and `test/features/` must be in a list or in `JS_ONLY_FILES` (23 files, each
+  242. Every file under `test/suites/` and `test/features/` must be in a list or in `JS_ONLY_FILES` (24 files, each
   with a reason): a full run fails on an uncovered file.
 - **Copy.** Each suite's test file and every test file it reaches are copied, `vitest` imports point at the native
   runner (`test/util/nativeRunner.ts`), and cases are cut or flagged from their metadata, read on the AST: a case
