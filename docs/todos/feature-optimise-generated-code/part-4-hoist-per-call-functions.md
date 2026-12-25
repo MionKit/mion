@@ -60,11 +60,10 @@ hoisted once, and the body reads `… && ppFn0(v)`.
   `new RegExp("<source>")`. When the body is done, only the lines the body reaches are kept (`Reached`); the rest are
   dropped from the output, though they were built.
 - **Hoisted functions.** `createFnInContext(body, params, args)` hoists `const ctxFnN = function(<params>){<body>}`
-  and returns the call `ctxFnN(<args>)`. In typed output it types the function (`typeCtxFn`), and in a family whose
-  calls may grow path parameters later (`prefixesDepPath`, the errors families) it registers each call node
-  (`MayGrow`). Two callers use it:
+  and returns the call `ctxFnN(<args>)`. In typed output it types the function (`typeCtxFn`). Two
+  callers use it:
   - the walker's tier-3 wrap (`wrapAsCtxFn` → `hoistOver`): a statement-shaped child under an expression parent is
-    hoisted with the family's arguments plus every local its accessor spells as parameters, body text unchanged;
+    hoisted with the arguments and locals its body reads from outside as parameters, body text unchanged;
   - parse's grouped union predicates (`hoistBoolPredicateFn`): the body is built over a fresh element local (`x0`),
     the call passes the value. Such a body does not depend on where it is called.
 - **The format packages** cannot import the walker. They get a small `EmitContext` interface, whose `HoistConst`
@@ -157,9 +156,6 @@ test suites). Counts were taken by searching that folder for the shapes above; a
 - **Order of hoisted lines.** A shared line keeps the place of its first registration; a later site only gets a new
   reference to it. Anything that uses a line is registered after it (it needs the reference first), so no line can
   read one declared below it. No blocker; a test pins it.
-- **Calls that may grow.** In a family whose hoisted calls may gain path parameters later (`MayGrow`), every call node
-  of a shared function must be registered, not only the first. The functions shared here read no path, so none grows
-  today; the rule keeps it right if one does.
 - **Hoisting on a guess.** The date-time bound's value key is built before the bounds are read (part 5's case); after
   this part it hoists a function there too. A line no body reaches is dropped from the output, so the output is
   right; the wasted build is part 5's. The share key's build is lazy (the line is built only on its first use), which
@@ -180,7 +176,7 @@ patterns predicate are built once per factory, not per call; the class handler m
   returns the line already declared under that key, else builds the line (the build is a function, run on the first
   use only) and declares it under a fresh name. Name-keyed hoisting (`hoist`, `hoistOnce`) stays for lines looked up
   by name. `createFnInContext` takes an optional key: on a hit it builds only a new call node to the existing
-  function (and registers it with `MayGrow` when the family needs that).
+  function.
 - **One regex line per pattern.** Every regex a factory hoists goes through one helper keyed by source and flags:
   the patternProperties key regex (validate, validationErrors, parse), the index key regex, the sibling patterns'
   skip regexes, the template literal regex, the closed-object patterns, the format pattern (`reFmt`, with its
@@ -234,8 +230,7 @@ patterns predicate are built once per factory, not per call; the class handler m
 ## Tests
 
 - **Go, the share key**: a key hit returns the first line and does not run the build again; lines keep the place of
-  their first registration; a keyed hoisted function's second call is a new call node to the same function; in a
-  `MayGrow` family both calls are registered.
+  their first registration; a keyed hoisted function's second call is a new call node to the same function.
 - **Go, per site** (the walker's `compileText` rows, untyped and typed): the record with a pattern beside its index
   signature has one `^x_` regex line in validate, validationErrors and parseClone; an index key regex equal to a
   pattern shares; two properties with the same format pattern share one `reFmt`; same source with other flags does
@@ -272,7 +267,7 @@ No new fuzz test: every check keeps its meaning. The existing format and validat
 - A hoisted function taking every local its accessor holds (`hoistOver`): part 1.
 - Lines hoisted on a guess and dropped (index arm behind a catch-all, a class's key list, the date-time value key
   before its bounds): part 5.
-- Types of the new hoisted parameters: this part gives them `?: any` (as the object walks have today); part 6 types
+- Types of the new hoisted parameters: this part gives them `: any`; part 6 types
   them, with the `let start = 0, pos: any, name: any` of the domain body now inside its hoisted function.
 - The uniqueItems key callbacks and the other arrows left (8a "every arrow is glued from pieces"), as arrow
   constructs: part 7.

@@ -34,6 +34,8 @@ no walk over the tree sees what they hold:
   on its own (about ten separate prints) and its run-types type names are recorded by hand in a list beside the text.
 - **A hoisted line with two names.** The class serializer slot is `let cs_x, cs_x_ep = -1`: one declaration holding two
   names, so the declaration node carries a second reference that every walk and the printer must know about.
+- **Two locals written as text.** `okVar` (the errors families) and `cyR` (their circular check, parse and the JSON
+  composite) are declared and read in text, so nothing can ask whether a function reads them.
 - **Two near-equal Map and Set encoders.** The plain clone (prepareForJson) and the compact encoder (compactForJson)
   each have their own function for a Map or a Set. Both end in the same copy loop; they differ only in how they learn
   that the entries copy as they are.
@@ -54,9 +56,9 @@ annotation node, text, a reference, text, an accessor. After: one function const
   reference (a use of a declared name), accessor (a value of the walked input, like `v.a[i0]`), path (an error path),
   type name, and the TypeScript-only constructs: annotation, cast, `!`, unread `_`, type arguments, function.
 - The **function construct** prints `function Name(params): Result{body}`, with `return ` before an expression body.
-  A parameter is an accessor leaf plus a type, an optional flag, a default and an `Unread` flag (a TypeScript-only `_`).
+  A parameter is an accessor leaf plus a type, a default and an `Unread` flag (a TypeScript-only `_`).
   Walks visit a function's parameters and body: who reads a local (`ReadsLocal`), which hoisted lines are reached
-  (`Reached`), which loop counters an error path needs (`PassPathLocals`), the `_` decision (`MarkUnread`).
+  (`Reached`). A path leaf holds the locals it reads.
 - A **declaration** prints `const name = value`, or `let name, second = value` when built as a pair (`LetPair`). The
   pair has one caller: the class serializer's slot and the epoch it was read at.
 - The tree is printed as JS and as TypeScript. `PrintAs` measures, then prints into one allocation, and gives the type
@@ -64,9 +66,9 @@ annotation node, text, a reference, text, an accessor. After: one function const
 - **The factory slots** of an entry: in emit mode `code` the body as a JS string; `functions` the factory as JS;
   `both` both of those; `ts` the body as a JS string plus the factory as TypeScript. In `both` the body is printed on
   its own, then again inside the factory print.
-- **`_` on unread parameters.** After the body is built, each hoisted function and the inner function get `MarkUnread`:
-  a parameter nothing in the body reads gets a TypeScript-only `_` (`noUnusedParameters`). The walker passes the
-  errors families' `pth` and `er` as "assumed read". Since the move to nodes no parser decides `_`; the tree check
+- **`_` on unread parameters.** `codenode.Function` gives a parameter nothing in the body reads a TypeScript-only `_`
+  (`noUnusedParameters`) when the function is built. The walker passes the
+  errors families' `pth` and `er` as read (`CountsRead`). Since the move to nodes no parser decides `_`; the tree check
   parses every typed factory and fails when a parameter's `_` disagrees with its reads.
 - **The tree check** (Go tests only) also fails when a node's own text spells a local or an argument
   (`checkSpelledLocals`), except `pth` and `er`, listed as text arguments.
@@ -142,7 +144,7 @@ annotation node, text, a reference, text, an accessor. After: one function const
 ## Blockers
 
 - **Parameters spelled as text in a body.** A construct parameter is an argument leaf, so a body that spells it in
-  fixed text (`e.lastIndexOf('@')`) reads it without `ReadsLocal` knowing, and `MarkUnread` would write `_e` on a read
+  fixed text (`e.lastIndexOf('@')`) reads it without `ReadsLocal` knowing, and the construct would write `_e` on a read
   parameter. Solution: each spelling is the parameter's leaf; the tree check's spelled-locals rule fails on any one
   left. The format arrows (email, domain, datetime, about 15 spellings) are part 4's sites, so part 4 does this for
   them when it hoists them; this part holds every arrow it converts to the same rule. Rejected: marking parameters
@@ -158,12 +160,11 @@ annotation node, text, a reference, text, an accessor. After: one function const
 - **The end fact.** Checked, no blocker: a block-bodied arrow ends with `}` (end fact brace, as the function construct
   today); an expression body ends as its body ends. The tree check holds the fact to the print. An inline arrow is
   never the end of a statement, and hoisted lines are joined with `;`.
-- **Where `_` is decided.** Part 1 may move the `_` decision from the pass after `Compile` to the moment a function is
-  built. This part only removes the "assumed read" input, wherever that decision lives then. An inline arrow is marked
-  right after it is built (no error path is added to an inline arrow later: only hoisted functions grow parameters).
-- **The `noop` body `return er`.** The validationErrors finalizer returns text `return er` and gets no context.
-  Solution: the walker hands the finalizer the accessor it returns (the walker already finds it for the closing
-  `return`), so the noop body is built from the list's leaf.
+- **Where `_` is decided.** `codenode.Function` decides it from the body it is given; the arrow and method forms go
+  through the same step. This part only removes `CountsRead`.
+- **The `noop` body `return er`.** The validationErrors finalizer returns text `return er`. `Finalize` gets the
+  walked value, not the list. Solution: the walker hands it the accessor it returns, so the noop body is built from the
+  list's leaf.
 - **A `let` with no value.** The slot `let cs_x` has no initial value, and a declaration always has one, which every
   walk visits. Solution: a declaration may be a `let` and may have no value; walks over a declaration skip a missing
   value (the path pass, `Reached`, `ReadsLocal`, the lifetime and tree checks). Its type stays on the slot name (`any`
@@ -212,12 +213,11 @@ in the `h/` builder, as today, and the factory slots keep their print count or l
 - **A parameter is an accessor leaf or an array pattern of leaves.** Every walk over a function (`anyChild`, so
   `Children`, `Reached`, `ReadsLocal`, the path pass, the tree check) sees the pattern's leaves.
 - **Every arrow in a factory is the construct.** Its parameters are argument leaves; its body spells them only through
-  those leaves. Inline arrows in typed output get `MarkUnread` when built; hoisted ones get it with the other hoisted
-  lines. The hand-made `_` of the unique key callbacks goes (`ctx.declared` stays for loop heads).
+  those leaves. The construct decides their `_` when built, as it does for every function. The hand-made `_` of the unique key callbacks goes (`ctx.declared` stays for loop heads).
 - **`pth` and `er` are values everywhere.** The emitters reach them as the walker's argument leaves (the path one
   exists, a twin for the list is added), push/pop, slice, concat, the circular guard, the noop return and the errors
   call are built from them. The format interface takes the list as a node, not a string, and `FormatErrCall` glues it.
-  `ArgName` and `ArgSpec.Key` go (they had no other reader). `MarkUnread` loses its "assumed read" input; the tree
+  `ArgName` and `ArgSpec.Key` go (they had no other reader). `CountsRead` goes; the tree
   check loses its text-arguments exception.
 - **A declaration holds one name.** `const` or `let`, a value or (for `let`) none. The epoch slot is two lines; the
   pair, its second reference and `LetPair` go.
@@ -241,9 +241,10 @@ in the `h/` builder, as today, and the factory slots keep their print count or l
 3. **Arrows.** Move every remaining arrow to the construct: the redirect, the sibling patterns predicate, then the
    unique key callbacks part 4 left inline.
 4. **Errors arguments.** The list leaf beside the path leaf; every text site built from them; the format interface
-   takes a node; `ArgName`, `ArgSpec.Key`, the assumed-read input and the tree check exception go.
+   takes a node; `ArgName`, `ArgSpec.Key`, `CountsRead` and the tree check exception go.
 5. **Small model cuts.** The epoch slot as two lines and the pair gone; one Map and Set encoder; mode `both` from one
-   print; the format context required, the text fallback and the other nil branches gone, tests on the stub.
+   print; the format context required, the text fallback and the other nil branches gone, tests on the stub. `okVar` and
+   `cyR` as value leaves.
 6. **`h/` module.** One tree, one print, the three output changes above; the resolver keeps taking text and names
    from the builder as today.
 7. **Proof.** Go suite, JS suites, scriptc suites (full and `--fixed-tuples`), output-compare full run after the final
@@ -253,7 +254,7 @@ in the `h/` builder, as today, and the factory slots keep their print count or l
 
 - Go, codenode: each form prints as expected in JS and TypeScript (expression and block arrow bodies, typed and
   untyped parameters, an optional parameter, an unread one with its `_`, an array pattern with its type, a method);
-  the end fact of each; `MarkUnread` over an arrow; `ReadsLocal` sees a read inside an arrow and inside a pattern; a
+  the end fact of each; the `_` of an arrow; `ReadsLocal` sees a read inside an arrow and inside a pattern; a
   `let` with no value prints `let name: T` and every walk passes it; the span of a node equals its own print, in a
   tree where it sits deep.
 - Go, tree check: the text-arguments exception is deleted, so a text spelling of `pth` or `er` fails the check; break
@@ -293,7 +294,6 @@ None new: the output barely moves, and the generated-code oracle and the scriptc
   rewrite's `(() => {}) as any` replacement. Nobody: neither is part of a factory tree.
 - Hoisting per-call arrows, and the parameter spellings inside them: part 4. Types of arrow parameters, of the epoch
   slot and of the `h/` handler slots: part 6.
-- Other locals still written as text (`okVar`, `cyR`) and the inner function's name as text: part 1.
 - The pure fn module's two type spellings: part 6.
 - The pure fn typed text and the entry module renderer as nodes: dropped from the umbrella with the reason above.
 
@@ -307,7 +307,7 @@ None new: the output barely moves, and the generated-code oracle and the scriptc
 ## Done when
 
 - No factory code glues an arrow from text; every arrow is the function construct.
-- No emitter writes `pth` or `er` as text; `ArgName`, `ArgSpec.Key`, the assumed-read input and the tree check's
+- No emitter writes `pth` or `er` as text; `ArgName`, `ArgSpec.Key`, `CountsRead` and the tree check's
   text-arguments exception are gone.
 - No declaration holds two names; `LetPair` and the second reference are gone.
 - One Map and Set encoder serves the clone and compact families.
