@@ -68,7 +68,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 		}
 	}
-	// patternProperties / propertyNames drop each key's child errors, then add one canonical error if any key failed.
+	// patternProperties / propertyNames report one error per failed check, never a failed key's own errors.
 	if base.Type == CodeS && rt != nil && (len(rt.PatternProps) > 0 || len(rt.PropNames) > 0) {
 		for _, patternProp := range rt.PatternProps {
 			if ctx.ResolveRef(patternProp.Value) == nil {
@@ -146,9 +146,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	return base
 }
 
-// droppedErrors hides the error list, inside its block, behind one that newRunTypeErr knows is thrown away by its nameless
-// first error: it keeps one error at most and never throws, as a valid value may drop any number of them.
-// It carries its type: scriptc copies an untyped array when it is passed on, and its errors would be lost.
+// droppedErrors shadows the error list in its block; its nameless first error tells newRunTypeErr to keep only one more.
+// A valid value may drop any number of errors, so none may count toward the limit.
+// Typed: scriptc passes on a copy of an untyped array, losing its errors.
 func droppedErrors(ctx *EmitContext) *codenode.Node {
 	typed := codenode.Annotation(ctx.walker.ts().only(rowErrorList.fixed), false)
 	return codenode.Code("const "+ctx.ArgName("εrr"), typed, " = [{path:[],expected:''}];")

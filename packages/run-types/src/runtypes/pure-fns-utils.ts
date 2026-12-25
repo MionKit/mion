@@ -236,7 +236,7 @@ export const newRunTypeErr = registerPureFnFactory(function () {
     accessPath?: Segment[],
     format?: TypeFormatError
   ): void {
-    // A nameless first error marks a list that is thrown away (contains, patternProperties, propertyNames): one is enough.
+    // A nameless first error marks a list thrown away later (contains, patternProperties, propertyNames): one is enough.
     if (εrr.length > 0 && εrr[0].expected === '') {
       if (εrr.length === 1) εrr.push(εrr[0]);
       return;
