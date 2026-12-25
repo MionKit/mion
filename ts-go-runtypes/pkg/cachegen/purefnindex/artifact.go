@@ -55,8 +55,7 @@ type ArtifactIndexRow struct {
 	Sig         string               `json:"sig,omitempty"`
 	TypeImports []ArtifactTypeImport `json:"typeImports,omitempty"`
 	// RunTypesNames are the run-types types TypedCode and Sig spell, for the consumer's module to import.
-	// Written on every row with either, even empty: a missing list is an older compiler's, its types not importable.
-	RunTypesNames []string `json:"runTypesNames,omitzero"`
+	RunTypesNames []string `json:"runTypesNames,omitempty"`
 }
 
 // ArtifactTypeImport is `import type * as <alias> from '<spec>'`, spec a public entry of a package.
@@ -94,12 +93,8 @@ func consumerReaches(packageName, public string) bool {
 	return false
 }
 
-// artifactTypeNames is never nil for a row with types, see ArtifactIndexRow.RunTypesNames.
 func artifactTypeNames(entry purefunctions.Entry, sig string) []string {
-	if entry.TypedCode == "" && sig == "" {
-		return nil
-	}
-	runTypesNames := []string{}
+	var runTypesNames []string
 	for _, name := range entry.TypedCodeNames {
 		runTypesNames = append(runTypesNames, name.ID)
 	}
@@ -112,11 +107,8 @@ func artifactTypeNames(entry purefunctions.Entry, sig string) []string {
 	return slices.Compact(runTypesNames)
 }
 
-// typed is empty when the row lacks the RunTypesNames list or names a type this compiler does not know.
+// typed is empty when the row names a type this compiler does not know.
 func (row ArtifactIndexRow) typed() typedRow {
-	if row.RunTypesNames == nil {
-		return typedRow{}
-	}
 	var names []codenode.TypeName
 	for _, spelled := range row.RunTypesNames {
 		name, known := entrymodules.RuntimeTypeName(spelled)

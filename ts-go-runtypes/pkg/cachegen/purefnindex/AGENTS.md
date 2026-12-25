@@ -38,7 +38,7 @@ Serves the pure fns an INSTALLED package ships, marker package's built-ins inclu
   Consumer's pure fn cannot be built → package must be built with mion (or ship its sources).
 - File this compiler cannot use → warning `purefn-artifact-unreadable`, naming the file.
   Cases: index of a newer `format`, not an index, listed module missing, module holding no tuple for its id,
-  typed build whose rows have types from another mion version (no `runTypesNames`, or an unknown one) and no `src`.
+  typed build whose rows have types from another mion version (`runTypesNames` holds an unknown one) and no `src`.
 - Typed build whose package `src` fails to type its rows → runtime error `purefn-src-untyped`, rows served untyped.
 - Two artifact dirs of one package disagree on an id → error `purefn-artifact-conflict`.
   Cases: different body when demanded, different name in the index.
