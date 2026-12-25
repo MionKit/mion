@@ -86,12 +86,7 @@ export const isEcmaRegex = registerPureFnFactory(function () {
     try {
       new RegExp(value, 'u');
       return true;
-    } catch (err) {
-      // By text, not class: V8 reports a full stack while parsing as a SyntaxError, JSC a bad pattern as a RangeError.
-      // No regex here: it would overflow again. JSC ends the text with a dot.
-      const message = err instanceof Error ? err.message : ''; // scriptc-allow SC6107
-      if (message.endsWith('Maximum call stack size exceeded') || message.endsWith('Maximum call stack size exceeded.'))
-        throw new RangeError('Maximum call stack size exceeded');
+    } catch {
       return false;
     }
   };

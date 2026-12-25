@@ -333,7 +333,7 @@ const WORD_CHARACTER = /[\w$\u0080-\uffff]/;
 
 /** Every constructor an emitted body may name on the right of `instanceof`.
  *  Mirrors the Go emitters: Date / RegExp / URL from the atomic leaf checks, Map /
- *  Set from the iterable arms, the errors a `catch` tells apart, and the Temporal classes from the subkind
+ *  Set from the iterable arms, and the Temporal classes from the subkind
  *  table (derived, so a new Temporal type is allowed the day it is added
  *  rather than tripping this rule). **/
 const BUILTIN_CONSTRUCTORS = new Set<string>([
@@ -343,7 +343,6 @@ const BUILTIN_CONSTRUCTORS = new Set<string>([
   'Map',
   'Set',
   'TypeError',
-  'RangeError',
   ...Object.keys(RunTypeSubKind)
     .filter((name) => name.startsWith('temporal'))
     .map((name) => `Temporal.${name.slice('temporal'.length)}`),

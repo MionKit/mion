@@ -129,10 +129,6 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
     expect(oracles('function f(v){if(!(v instanceof Set))return false;return true}')).toEqual([]);
     expect(oracles('function f(v){return v instanceof Temporal.PlainDate}')).toEqual([]);
     expect(oracles('function f(v){return v instanceof Temporal.ZonedDateTime}')).toEqual([]);
-    // the JSON text check passes a full stack on instead of answering false
-    expect(
-      oracles('function f(v){try{JSON.parse(v);return true}catch(e){if(e instanceof RangeError)throw e;return false}}')
-    ).toEqual([]);
   });
 
   it('GC-IDENTITY fires on a constructor compare that is not the registry lookup', () => {

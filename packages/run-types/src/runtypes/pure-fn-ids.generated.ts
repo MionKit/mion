@@ -14,7 +14,6 @@ export const RUN_TYPES_PURE_FN_ID_PREFIX = '_rt:';
 
 export const relativeNowKeyId = '_rt:-3fkAID_79';
 export const isIPV4Id = '_rt:0yJQ37XnmN';
-export const isEcmaRegexId = '_rt:2dVM2FXRPa';
 export const isTimeString_mmssId = '_rt:2xtQHAMu-y';
 export const isDateString_YMDId = '_rt:3RndhrueRD';
 export const punycodeEncodeId = '_rt:5oCqd7YyfA';
@@ -31,6 +30,7 @@ export const isTimeString_ISOId = '_rt:OCJ1B0-ZCA';
 export const isTimeString_ISO_TZId = '_rt:OXVO2EpSFv';
 export const uniqueMapEntriesId = '_rt:PGSqEKDx2T';
 export const matchesCardNetworkId = '_rt:PZzwu-J2YB';
+export const isEcmaRegexId = '_rt:Qd_9GJQlOC';
 export const isDateString_MDYId = '_rt:T48n0wyjPx';
 export const luhnSumId = '_rt:VJiknJ2exR';
 export const codePointLengthId = '_rt:Z2sc5xQPKB';
