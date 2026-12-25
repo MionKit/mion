@@ -164,6 +164,7 @@ func TestReadsLocal_WalksToTheLeaves(t *testing.T) {
 		{"text spelling it", Text("'el1'"), false},
 		{"what it holds", v.Index(i1).Node(), false},
 		{"the path to it", Path(el1), false},
+		{"a value it was put into", v.Replaced("a", el1).Node(), false},
 		{"a function that reads its own", hoisted.Reference(), false},
 		{"that function's line", hoisted.Node(), true},
 	} {

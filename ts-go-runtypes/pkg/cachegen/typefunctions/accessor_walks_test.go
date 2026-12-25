@@ -43,6 +43,9 @@ func walkShapeNodes() []*reflection.RunType {
 		lifetimeProperty("pUBig", "u", "big", false), lifetimeProperty("pUDate", "u", "date", false),
 		node("withBig", reflection.KindObjectLiteral, "pUBig"), node("withDate", reflection.KindObjectLiteral, "pUDate"),
 		node("mergedPair", reflection.KindUnion, "withBig", "withDate"),
+		&reflection.RunType{ID: "mergedPairs", Kind: reflection.KindArray, Child: makeRef("mergedPair")},
+		&reflection.RunType{ID: "mpt1", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("mergedPair")},
+		node("restPairs", reflection.KindTuple, "rt0", "mpt1"),
 		&reflection.RunType{ID: "lx", Kind: reflection.KindLiteral, Literal: "x"},
 		keyed,
 		lifetimeProperty("pWhen", "when", "date", false), &reflection.RunType{ID: "nodes", Kind: reflection.KindArray, Child: makeRef("node")}, lifetimeProperty("pNext", "next", "nodes", true), named,
@@ -104,7 +107,9 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"const sub0 = p0[0]; p0 = p0[1];", "utl.invalid('union','$.u[0]',utl.kindOf(sub0))", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
 		{familyKey: "restoreFromJsonClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
 		{familyKey: "restoreFromJsonClone", id: "dates", typed: true, wants: []string{
-			"function(el0: W_date,i0: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(el0,i0);"}},
+			"function(el0: W_date,i0: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(el0,i0);", "'$['+i0+']'"}},
+		{familyKey: "restoreFromJsonClone", id: "mergedPairs", wants: []string{"let i0 = 0;", "'$['+i0+'].u[0]'"}},
+		{familyKey: "restoreFromJsonClone", id: "restPairs", wants: []string{"let i0 = 1;", "'$['+i0+'].u[0]'"}},
 		{familyKey: "restoreFromJsonClone", id: "optRest", typed: true, wants: []string{
 			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(el1);}",
 			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(el2,i0));}",
