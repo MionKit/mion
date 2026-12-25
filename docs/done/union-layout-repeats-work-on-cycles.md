@@ -3,7 +3,7 @@ type: fix
 spec: full-plan
 size: medium
 final-size: complex
-status: ready
+status: done
 created: 2026-12-25
 ---
 
@@ -11,8 +11,11 @@ created: 2026-12-25
 
 ## Size
 
-`complex`: one algorithm in the shared union layout, four smaller fixes of the same kind, and their tests. The wire
-changes for one rare shape of union, where main wrote data it could not read back.
+medium: one algorithm in the shared union layout and its tests.
+
+Final: `complex`. The wire changes for one rare shape of union, where main wrote data it could not read back. The search
+for walks of the same kind found several more to fix, and the new tests found three older bugs: a crash in
+`rejectCircularRefs` and two type errors in the TypeScript output.
 
 ## Problem
 
@@ -59,16 +62,16 @@ None.
 
 ## Design
 
-**Unions that hold each other are settled as one group.** A union's kinds are asked once per build of one function. The
-first question collects the unions its merged props ask about, and the ones those ask about, and splits them into groups
-that lead back to each other. Each group starts from "no kinds" and goes in rounds: every union is laid out with the
-kinds of the round before, until a round changes nothing. A group that goes round in circles (8 rounds plus one per
-union) then only adds kinds, which always ends. Reading a kind that is never written is safe.
+**Unions that hold each other are settled as one group.** A union's kinds are worked out once per walker, which builds
+one function. The first question collects the unions its merged props ask about, and the ones those ask about, and splits
+them into groups that lead back to each other. Each group starts from "no kinds" and goes in rounds: every union is laid
+out with the kinds of the round before, until a round changes nothing. A group that goes round in circles (8 rounds plus
+one per union) then only adds kinds, which always ends. Reading a kind that is never written is safe.
 
 - The answer no longer depends on which union is asked first, nor on the type ids. A server type with methods and its
   `DataOnly` twin on the client have different ids and must still agree.
 - A merged prop with one candidate type, or with a discriminant that names the member, never needs a pair, so the unions
-  it holds are not asked. An ordinary `Model | null` group has no such question at all.
+  it holds are not asked while kinds are worked out. An ordinary `Model | null` group has no such question at all.
 
 **The two smaller walks remember what they finished.** The undeclared-keys check stops at the first "no", so every type
 that finished stays "yes". The plain-data check reads each type once, and walks again only while a guess about a loop was
@@ -76,21 +79,34 @@ wrong.
 
 **The encoder-only check** is made once per build and shared by all its types, so its answers are kept.
 
-**The typed body probes** of the scriptc and TypeScript output share the memo of the walker that asks.
+**The typed body probes** of the scriptc and TypeScript output share the yes/no answers about each type of the walker that
+asks. Each still works out the kinds for itself. The printers of the wire types keep those answers for one text.
+
+**The scriptc `uniqueItems` check** wrote the key of an item in place along every path: 5.8 MB for `L14[]`, where each `L`
+holds the one below twice. It calls the shared function for such an item now, as it already did for items it cannot key.
 
 **`rejectCircularRefs` finds every loop.** A union with no type of its own in the program (`b?: B | null`) was never
 flagged circular. When a loop went back to such a union and not to the root type, no type in it was flagged, so the check
 passed a cyclic value on and the validator or encoder ran out of stack. It is flagged now, by the same code for both
-places that make such a union.
+places that make such a union. Such a union is now a function of its own instead of being written in place, and
+`printdecl` prints it as a named alias, as `b: B | null` already did.
+
+**The TypeScript output of linked models type checks.** The first linked models in the scriptc suites
+met two older gaps:
+
+- A union arm that moves to a function of its own lost what its guard proved, so `v.file.id` failed on a `File | null`. It
+  reads through the type of the member now, as the other members do: `(v.file as T_File).id`.
+- A guard on a list narrowed the value to `any[]`, which the wire type of another union refused. It uses the helper that
+  already prevents that (`untypedKindsGuard`).
 
 ## The wire
 
-Same for every type of the behaviour corpus, the fixtures and the benchmark code. It changes for unions where all of this
-holds:
+The behaviour corpus, the fixtures and the benchmark code write the same bytes. It changes only for compact, and only for
+unions where all of this holds:
 
 - several object members share an optional prop, with different types, one of them a union that leads back
 - no discriminant names the member
-- number, boolean and null are members too, so no value is left to stand for "absent"
+- the types of that prop can together be a number, a boolean and null, so no value is left to stand for "absent"
 
 There main laid out the same union in two ways, depending on which union was asked first, and could lose data:
 
@@ -107,14 +123,18 @@ one. 40,000 ordinary random groups show no difference.
 ## Tests
 
 - Step counts, never time: every union of a group of 2 to 20 linked models, both wire forms, and the contrived worst case
-  where the kinds of each union decide all the others. Also shared tuples, linked tuples, and the typed body probes.
+  where the kinds of each union decide all the others. Also shared tuples, linked tuples, the three typed
+  body probes and the wire type printers.
+- One encoder-only check asked about several roots, in every order.
 - Random groups (the fuzz test): each is asked in every order in one shared build and gives the same layouts, and no prop
-  is written bare when two of its types share a JSON kind. A wrong guess in the plain-data check is walked again.
+  is written bare when two of its types share a JSON kind and are read back differently, unless a discriminant names the
+  member. The exact JSON of one linked pair is pinned, so a pair is never written without need. A wrong guess in the
+  plain-data check is walked again.
 - `circular_flag_test.go`: every loop has a flagged type, with both `getRunTypeId` call shapes.
-- `repeated_types_test.go`: linked models and chains through unions stay small in every function, both inline modes, js
-  and scriptc, both call shapes.
-- `linkedUnions.test.ts`: linked models round trip in the three JSON strategies, `Tree` keeps its dates, and
-  `rejectCircularRefs` finds the loop.
+- `repeated_types_test.go`: linked models, chains through unions and unique items stay small in every function,
+  both inline modes, js and scriptc, both call shapes.
+- `linkedUnions.test.ts`: linked models round trip in the three JSON strategies and `Tree` keeps its dates, in JS and in a
+  scriptc binary. The two `CircularGuard` tables have a loop that never goes back to the root.
 
 ## Docs
 
@@ -123,7 +143,7 @@ None, because no public option or message changes.
 ## Out of scope
 
 - The size of generated code and JSON Schema for types that repeat, and the type id computation: built in the fix this
-  one sits on. Only the test rows for unions are added here.
+  one sits on.
 
 ## Limits
 
