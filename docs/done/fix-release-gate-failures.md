@@ -14,7 +14,7 @@ created: 2026-12-24
 medium: two converter fixes, one JSON Schema document fix, one typed-module fix, two fuzz oracle fixes, one CI lane
 widened, one test-setup fix, one data refresh.
 
-Final: medium, with eight fixes more than planned: the JSON Schema documents, four in the typed functions, the `URL`
+Final: medium, with nine fixes more than planned: the JSON Schema documents, five in the typed functions, the `URL`
 oracle, the ids of types that refer to themselves, the download retry.
 
 ## Problem
@@ -54,6 +54,10 @@ A fourth gate run found three more:
 13. Typed-emit soak, scriptc target, seed `2166861301`: a module with a tuple in a tuple's rest does not type-check.
 14. Typed-emit soak, scriptc target, seed `3785786686`: nor does one with a tagged union whose members share a key.
 
+A longer local soak found one more:
+
+15. Typed-emit soak, scriptc target, seed `1857628881`: a batch of params with an object slot does not type-check.
+
 ## Context
 
 Root causes, each reproduced:
@@ -83,6 +87,8 @@ Root causes, each reproduced:
     came back as `B[]`.
 14. The product is wrong: each member of a tagged union has its own arm, but the shared key was encoded with the code of
     every member, so the arm read fields its own type lacks.
+15. The product is wrong: a slot of a batch may hold `null`, and the helper that writes the slot reads it with no null
+    check in sight.
 
 Why default PR CI missed them. Lane selection is right:
 
@@ -145,6 +151,7 @@ Decisions (coordinator):
 - **Typed rest items**: the item function names its result type. The JavaScript is unchanged.
 - **Typed union arms**: an arm encodes a shared key only as its own member declares it, and leaves out a key that member
   holds only as `void`.
+- **Typed batch slots**: a read of a slot that was checked for `null` asserts it, as optional slots do.
 - **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
   test run finishing beside it deletes files it still imports.
@@ -170,7 +177,7 @@ Decisions (coordinator):
 - Two overrides on two types that refer to each other, in either order.
 - A step count: 8 such models need under 100 steps, where every path took 14000.
 - A union arm reads only its own member's fields. Rest items name their result type.
-- All ten fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
+- All eleven fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
 - A required param after an untyped one, both call shapes.
 - The two converted suites that failed, on every PR.
 
