@@ -349,21 +349,23 @@ func (computer *Computer) copiedResults(templates []string, exits []string) []ca
 		}
 		compared[original] = true
 		// The original's blocks follow the cluster's own types.
-		both := make([]string, 0, size+len(original.templates))
-		for _, template := range templates {
-			both = append(both, computer.resolveTemplate(template, func(slot int) string {
-				if slot < size {
-					return slotMark(slot)
-				}
-				if target := computer.finished[exits[slot-size]]; target.cluster == original {
-					return slotMark(size + target.block)
-				}
-				return exits[slot-size]
-			}, true))
+		slotOf := func(slot int) string {
+			if slot < size {
+				return slotMark(slot)
+			}
+			if target := computer.finished[exits[slot-size]]; target.cluster == original {
+				return slotMark(size + target.block)
+			}
+			return exits[slot-size]
 		}
+		both := make([]string, 0, size+len(original.templates))
+		both = append(both, computer.resolveTemplate(templates[0], slotOf, true))
 		// Skips the refinement of a big original no type here looks like.
 		if !original.shapes[computer.resolveTemplate(both[0], anySlot, true)] {
 			continue
+		}
+		for _, template := range templates[1:] {
+			both = append(both, computer.resolveTemplate(template, slotOf, true))
 		}
 		for _, template := range original.templates {
 			both = append(both, computer.resolveTemplate(template, func(slot int) string { return slotMark(size + slot) }, true))

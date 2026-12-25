@@ -238,6 +238,21 @@ interface B2 {next: B; self: A2}
 	{"folded slot of a copy", leastNumber + `interface A {t: [A | Least<3>] & [A | Least<5>]}
 interface B {t: [B | Least<3>] & [A | Least<5>]}
 `, "A", "B"},
+	{"copy that refers to two loops", `interface D {d: D}
+interface A {d: D; m: A; n: A}
+interface B {d: D; m: A; n: B}
+`, "A", "B"},
+	{"merge over a tuple with a property", `type P = [string];
+interface Pair extends P {x: string}
+type Both = P & {x: string};
+`, "[Pair] & [Both]", "[Pair]"},
+	{"merge over a tuple with a contains check", "type Two = [string, number] & {__rtContains?: {rt$child: string; rt$min: 1}};\n",
+		"[Two] & [[string, unknown] & [unknown, number] & {__rtContains?: {rt$child: string; rt$min: 1}}]", "[Two]"},
+	{"merge over an open tail of never", `interface P1 {t: [string, ...[A][]] & [string, ...never[]]}
+interface P2 {t: never}
+interface A {m: [P1] & [P2]}
+interface S {m: [{t: never}]}
+`, "A", "S"},
 	{"signature", wideObject("P", 90), "{run(a: P, b: P): P}", "{run: (a: P, b: P) => P}"},
 	{"rest tuple with an optional element", wideObject("P", 90), "(...args: [a: P, b?: P | null]) => void", "(a: P, b?: P | null) => void"},
 	{"Map", wideObject("P", 90), "Map<P, P[]>", "Map<P, Array<P>>"},
