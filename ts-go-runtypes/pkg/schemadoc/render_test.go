@@ -135,9 +135,9 @@ func TestRender_UserClassRendersStructurally(t *testing.T) {
 }
 
 func TestRender_EnumSpellsItsValueList(t *testing.T) {
-	enum := &reflection.RunType{Kind: reflection.KindEnum, Values: []any{float64(2), "green"}}
+	enum := &reflection.RunType{Kind: reflection.KindEnum, Values: []any{int64(2), float64(1.5), "green"}}
 	doc := renderDoc(enum, nil)
-	expected := "{enum: ['green', 2]}"
+	expected := "{enum: ['green', 1.5, 2]}"
 	if doc.Source != expected {
 		t.Errorf("enum document mismatch:\n--- got ---\n%s\n--- want ---\n%s", doc.Source, expected)
 	}
@@ -309,7 +309,7 @@ func TestRender_ObjectAndTupleKeepTheirParams(t *testing.T) {
 		want        string
 		warnings    int
 	}{
-		{"bare object", bareObject, true, "{type: ['object', 'array'], jsType: 'object', minProperties: 2, propertyNames: {type: 'string'}}", 0},
+		{"bare object", bareObject, true, "{type: ['object', 'array'], jsType: 'object', minItems: 2, minProperties: 2, propertyNames: {type: 'string'}}", 0},
 		{"fixed tuple", pair, true, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
 		{"padded tuple", loose, true, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}", 1},
 		{"short tuple", loose, false, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
@@ -318,5 +318,128 @@ func TestRender_ObjectAndTupleKeepTheirParams(t *testing.T) {
 		if doc.Source != tc.want || len(doc.Warnings) != tc.warnings {
 			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
 		}
+	}
+}
+
+// objectNode is an object literal with a formattedObject bag, nil for none.
+func objectNode(params map[string]any, members ...*reflection.RunType) *reflection.RunType {
+	node := &reflection.RunType{Kind: reflection.KindObjectLiteral, Children: members}
+	if params != nil {
+		node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: params}
+	}
+	return node
+}
+
+func indexSignature(key, value *reflection.RunType) *reflection.RunType {
+	return &reflection.RunType{Kind: reflection.KindIndexSignature, Index: key, Child: value}
+}
+
+func templateNode(kind reflection.ReflectionKind, texts ...any) *reflection.RunType {
+	return &reflection.RunType{Kind: reflection.KindTemplateLiteral, Literal: map[string]any{"templateLiteral": map[string]any{
+		"texts": texts, "placeholders": []any{map[string]any{"kind": int(kind)}},
+	}}}
+}
+
+func TestRender_IndexKeysCloseTheObject(t *testing.T) {
+	num := &reflection.RunType{Kind: reflection.KindNumber, ID: "num"}
+	str := &reflection.RunType{Kind: reflection.KindString, ID: "str"}
+	flag := &reflection.RunType{Kind: reflection.KindBoolean, ID: "bool"}
+	symbol := &reflection.RunType{Kind: reflection.KindSymbol}
+	route := templateNode(reflection.KindString, "a", "")
+	number := QuoteSingle(numberKeyPattern)
+	patterned := objectNode(nil, indexSignature(route, num))
+	patterned.PatternProps = []*reflection.PatternPropCheck{{Source: "b$", Value: flag}}
+	for _, tc := range []struct {
+		name string
+		node *reflection.RunType
+		want string
+	}{
+		{"string key", objectNode(nil, indexSignature(str, num)), "{type: 'object', additionalProperties: {type: 'number'}}"},
+		{"number key", objectNode(nil, indexSignature(num, str)),
+			"{type: 'object', additionalProperties: false, tsIndexes: [{key: {type: 'number'}, value: {type: 'string'}}], patternProperties: {" + number + ": {type: 'string'}}}"},
+		{"template key beside a prop", objectNode(nil, property("id", false, str), indexSignature(route, num)),
+			"{type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false, tsIndexes: [{key: {type: 'string', pattern: '^a[\\\\s\\\\S]*$', tsTemplate: {texts: ['a', ''], placeholders: [{type: 'string'}]}}, value: {type: 'number'}}], patternProperties: {'^a[\\\\s\\\\S]*$': {type: 'number'}}}"},
+		{"number and string keys", objectNode(nil, indexSignature(num, num), indexSignature(str, flag)),
+			"{type: 'object', additionalProperties: {type: 'boolean'}, tsIndexes: [{key: {type: 'number'}, value: {type: 'number'}}, {key: {type: 'string'}, value: {type: 'boolean'}}], patternProperties: {" + number + ": {type: 'number'}}}"},
+		{"number key of the string key's value", objectNode(nil, indexSignature(num, num), indexSignature(str, num)),
+			"{type: 'object', additionalProperties: {type: 'number'}, tsIndexes: [{key: {type: 'number'}, value: {type: 'number'}}, {key: {type: 'string'}, value: {type: 'number'}}]}"},
+		{"a pattern key is no index key", patterned,
+			"{type: 'object', additionalProperties: false, tsIndexes: [{key: {type: 'string', pattern: '^a[\\\\s\\\\S]*$', tsTemplate: {texts: ['a', ''], placeholders: [{type: 'string'}]}}, value: {type: 'number'}}], patternProperties: {'b$': {type: 'boolean'}, '^(?![\\\\s\\\\S]*(?:b$))a[\\\\s\\\\S]*$': {type: 'number'}}}"},
+		{"symbol key and non-data value", objectNode(nil, indexSignature(symbol, num), indexSignature(str, symbol)), "{type: 'object'}"},
+	} {
+		if doc := renderDoc(tc.node, nil); doc.Source != tc.want || len(doc.Warnings) != 0 {
+			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
+		}
+	}
+}
+
+func TestRender_ClosedKeysAndStackedChecks(t *testing.T) {
+	num := &reflection.RunType{Kind: reflection.KindNumber}
+	str := &reflection.RunType{Kind: reflection.KindString}
+	patterned := func(params map[string]any) *reflection.RunType {
+		node := objectNode(params, property("id", false, str))
+		node.PatternProps = []*reflection.PatternPropCheck{{Source: "^x-", Value: num}}
+		return node
+	}
+	stacked := &reflection.RunType{Kind: reflection.KindArray, Child: num, SchemaChecks: reflection.SchemaChecks{
+		Contains: []*reflection.ContainsCheck{{Child: num, Min: 1, Max: -1}, {Child: str, Min: 0, Max: 2}}}}
+	names := objectNode(nil)
+	names.PropNames = []*reflection.RunType{str, {Kind: reflection.KindLiteral, Literal: "a"}}
+	const id = "{type: 'object', properties: {id: {type: 'string'}}, required: ['id']"
+	for _, tc := range []struct {
+		name string
+		node *reflection.RunType
+		want string
+	}{
+		{"declared keys", objectNode(map[string]any{"closed": []any{"id"}}, property("id", false, str)), id + ", additionalProperties: false}"},
+		{"declared keys and patterns", patterned(map[string]any{"closed": []any{"id"}, "closedPatterns": []any{"^x-"}}),
+			id + ", patternProperties: {'^x-': {type: 'number'}}, additionalProperties: false}"},
+		{"other keys", objectNode(map[string]any{"closed": []any{"id", "extra"}}, property("id", false, str)), id + ", propertyNames: {enum: ['id', 'extra']}}"},
+		{"other patterns", patterned(map[string]any{"closed": []any{"id"}, "closedPatterns": []any{"^y-"}}),
+			id + ", patternProperties: {'^x-': {type: 'number'}}, propertyNames: {anyOf: [{enum: ['id']}, {pattern: '^y-'}]}}"},
+		{"no key at all", objectNode(map[string]any{"closed": []any{}}, property("id", true, str)), "{type: 'object', properties: {id: {type: 'string'}}, propertyNames: false}"},
+		{"closed record", objectNode(map[string]any{"closed": []any{"a"}}, indexSignature(str, num)),
+			"{type: 'object', additionalProperties: {type: 'number'}, propertyNames: {enum: ['a']}}"},
+		{"stacked contains", stacked, "{type: 'array', items: {type: 'number'}, contains: {type: 'number'}, allOf: [{contains: {type: 'string'}, minContains: 0, maxContains: 2}]}"},
+		{"stacked propertyNames", names, "{type: 'object', propertyNames: {allOf: [{type: 'string'}, {const: 'a'}]}}"},
+	} {
+		if doc := renderDoc(tc.node, nil); doc.Source != tc.want || len(doc.Warnings) != 0 {
+			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
+		}
+	}
+}
+
+// What the validator skips and no encoder writes is not in the document, a member whose schema checks nothing apart.
+func TestRender_NonDataLeavesTheDocument(t *testing.T) {
+	str := &reflection.RunType{Kind: reflection.KindString}
+	symbol := &reflection.RunType{Kind: reflection.KindSymbol}
+	regexp := &reflection.RunType{Kind: reflection.KindRegexp}
+	unsafe := property("__proto__", false, str)
+	static := property("count", false, str)
+	static.IsStatic = true
+	members := objectNode(nil, property("a", false, str), property("tag", false, symbol), property("re", false, regexp),
+		property("tags", false, &reflection.RunType{Kind: reflection.KindArray, Child: symbol}),
+		property("none", false, &reflection.RunType{Kind: reflection.KindNever}), unsafe, static)
+	union := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{str, symbol, regexp}}
+	for _, tc := range []struct {
+		name string
+		node *reflection.RunType
+		want string
+	}{
+		{"members", members, "{type: 'object', properties: {a: {type: 'string'}, tag: {jsType: 'symbol'}}, required: ['a']}"},
+		{"union arms", union, "{type: 'string'}"},
+	} {
+		if doc := renderDoc(tc.node, nil); doc.Source != tc.want || len(doc.Warnings) != 0 {
+			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
+		}
+	}
+}
+
+func TestRender_MetadataKeepsTheBaseKeywords(t *testing.T) {
+	brand := objectNode(nil, property("brand", false, &reflection.RunType{Kind: reflection.KindLiteral, Literal: "Id"}))
+	node := &reflection.RunType{Kind: reflection.KindString, TypeMeta: []*reflection.RunType{brand}}
+	want := "{type: 'string', tsMeta: [{type: 'object', properties: {brand: {const: 'Id'}}, required: ['brand']}]}"
+	if doc := renderDoc(node, nil); doc.Source != want {
+		t.Errorf("--- got ---\n%s\n--- want ---\n%s", doc.Source, want)
 	}
 }

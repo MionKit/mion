@@ -210,18 +210,8 @@ func StandardFormatName(name string) string {
 	return ""
 }
 
-// WireKeyPattern is the `propertyNames` pattern an index-signature KEY implies: JSON keys are always
-// strings, so a numeric key IS a constraint on those strings.
-func WireKeyPattern(key *reflection.RunType) string {
-	if key == nil {
-		return ""
-	}
-	if key.Kind == reflection.KindNumber {
-		// A numeric index accepts the canonical decimal integers `String(n)` produces.
-		return `^(?:0|[1-9][0-9]*)$`
-	}
-	return ""
-}
+// numberKeyPattern is every key `String(n)` writes for a finite number: `-1`, `1.5`, `1e+21`, never `01` or `-0`.
+const numberKeyPattern = `^(?:0|-?(?:[1-9][0-9]*(?:\.[0-9]*[1-9])?|0\.[0-9]*[1-9])(?:e(?:\+[1-9][0-9]+|-[1-9][0-9]*))?)$`
 
 // TemplateWirePattern derives the standard `pattern` for a template literal type: the literal chunks,
 // anchored and escaped, with every placeholder a wildcard. The wildcards are ON PURPOSE: a regex
