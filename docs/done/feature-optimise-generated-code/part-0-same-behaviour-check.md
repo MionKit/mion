@@ -145,8 +145,8 @@ check fails and prints that value, both results and the seed to replay it.
   types (`--type`) skips those two counts. A missing row on either side is a difference.
 - **A walk around a cycle fills the call stack** and builds garbage all the way, up to gigabytes on Node's default
   stack: a list of validation errors keeps one path per error. When the stack fills is engine timing, and a check that
-  catches it (`TF.RegexString`) reads as `false`, so head against head differed on one seed of the first six. Solution: a cyclic
-  value goes only to the functions built with `rejectCircularRefs`, which answer it.
+  catches it (`TF.RegexString`) reads as `false`, so head against head differed on one seed of the first six.
+  Solution: a cyclic value goes only to the functions built with `rejectCircularRefs`, which answer it.
 - **The base binary runs against head's runtime and head's package.** Each side's built code imports the run-types
   runtime of this checkout, and both binaries read head's shipped pure function index. Effect: a runtime helper
   changed together with an emitter would show as a difference (fact 9: no part does so). For part 3 it is a bonus:

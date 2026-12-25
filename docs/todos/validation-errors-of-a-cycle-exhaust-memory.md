@@ -33,8 +33,8 @@ getErrors(cyclicValueWithAWrongField);
   stack and heap on a 15 GB machine, the system killed the process after 7 seconds. No `RangeError` was ever thrown.
 - Over 800 random types, 123 held a cyclic value: all five forms without `rejectCircularRefs` always ended in a full
   stack. `rejectCircularRefs: true` answers at once. Every other function stays under 15 MB on the same values.
-- Seen on the side: `createValidateFn` answers a cycle with a `RangeError` or with `false`, at random. A `TF.RegexString`
-  field checks its text in a `try`, which catches the full stack when it fills there.
+- Seen on the side: `createValidateFn` answers a cycle with a `RangeError` or with `false`, at random. A
+  `TF.RegexString` field checks its text in a `try`, which catches the full stack when it fills there.
 - JSON text cannot hold a cycle, so a remote caller cannot trigger it. Values built in code can.
 
 ## Direction
