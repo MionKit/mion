@@ -1,13 +1,6 @@
-// In-process TypeScript validity check for the fuzz lanes. Generated types are
-// fed through the resolver (tsgo), which is lenient and will still produce a
-// RunType for a type that does NOT actually compile — so a "bug" found on an
-// invalid type is a FALSE POSITIVE, not a pipeline bug. This typechecks the
-// generated type's DECLARATIONS in isolation (no mion marker imports /
-// call sites — only the `type`/`interface` defs decide validity) with the
-// repo's own `typescript` package, the same compiler the project trusts.
-//
-// The virtual file is anchored at the REAL package root, so the format
-// preamble's `@mionjs/run-types/formats` import resolves to the package itself.
+// The resolver (tsgo) gives a RunType even to a generated type that does not compile, so a bug found on one is a false
+// positive. This checks the declarations alone, with the repo's own `typescript`. The virtual file sits at the real
+// package root, so the preamble's `@mionjs/run-types/formats` import resolves to the package itself.
 import * as ts from 'typescript';
 import path from 'node:path';
 import {renderGenerated, type GeneratedType} from '../core/typeGen.ts';
@@ -21,8 +14,7 @@ const OPTIONS: ts.CompilerOptions = {
   types: ['node'],
   module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler,
-  // Only the generated source's own diagnostics decide validity; skipping the
-  // lib + declaration checks keeps this fast and focused.
+  // For speed: only the generated source's own diagnostics decide validity.
   skipLibCheck: true,
 };
 
