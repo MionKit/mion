@@ -457,7 +457,7 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		rt      *reflection.RunType
 		want    []string
 	}{
-		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0: T_ftup = [el0,ctxFn0(v,el1)];"}},
+		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0: T_ftup = [el0,ctxFn0(el1)];"}},
 		// A slot that cannot hold null takes the batch `null` placeholder, in the signature and in its cast.
 		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{
 			"function pjs_ftup(v: [null | T_ftup[0], null | T_ftup[1]]): [null | W_ftup[0], null | W_ftup[1]]{",
@@ -518,7 +518,7 @@ func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
 		{"pjs", PrepareForJsonCloneEmitter{}, mixed, []string{"const _r: W_mix = {a:v.a.toISOString()};", "_r[k0] = v[k0]!.toISOString();"}, []string{"_r[k0] = v[k0].toISOString();"}},
 		{"pjs", PrepareForJsonCloneEmitter{}, byNumber, []string{"_r[k0 as `${number}`] = v[k0 as `${number}`]!.toISOString();"}, []string{"_r[k0] = v[k0].toISOString();"}},
 		{"ruk", RemoveUnknownKeysEmitter{}, strRec, []string{"function ruk_srec(v: T_srec): T_srec{const _r: T_srec = {a:v.a};", "_r[k0] = v[k0]!;"}, []string{"const _r = {a:v.a};", "_r[k0] = v[k0];"}},
-		{"rjs", RestoreFromJsonCloneEmitter{}, mixed, []string{"const r0: T_mix = {a:ctxFn0(v)};", "function(_v: W_mix,el0: W_dat,k0?: string)", "const el0 = v[k0]!;r0[k0] = ctxFn1(v,el0,k0);"}, nil},
+		{"rjs", RestoreFromJsonCloneEmitter{}, mixed, []string{"const r0: T_mix = {a:ctxFn0(v)};", "function(el0: W_dat,k0: string)", "const el0 = v[k0]!;r0[k0] = ctxFn1(el0,k0);"}, nil},
 		{"prs", ParseEmitter{strategy: parseStrategyClone}, byNumber, []string{"const r0: T_byn = {};", "const el0 = v[k0 as `${number}`]!;", "r0[k0 as `${number}`] = d0;"}, []string{"const el0 = v[k0];", "r0[k0] = d0;"}},
 	} {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
@@ -791,9 +791,9 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 		}},
 		{"ud", "rjs", RestoreFromJsonCloneEmitter{}, []string{
 			"if (typeof v === 'string') return v;",
-			"const ctxFn0 = function(_v: W_ud,om0: W_ma){",
+			"const ctxFn0 = function(om0: W_ma){",
 			"if (obj0.k === 'a') {const om0: W_ma = obj0;",
-			"const r0: T_ma = {k:om0.k,x:ctxFn0(v,om0)};return r0;",
+			"const r0: T_ma = {k:om0.k,x:ctxFn0(om0)};return r0;",
 			"utl.invalid('string','$.x',",
 		}},
 		{"uc", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
@@ -801,7 +801,7 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 			"if (v[0] === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];if (typeof el1 !== 'string')",
 		}},
 		{"up", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
-			"function(_v: W_up,obj0: Extract<W_up, [-1, object]>[1]){", "const r0: T_holds = {node:ctxFn1(v,obj0)};",
+			"function(obj0: Extract<W_up, [-1, object]>[1]){", "const r0: T_holds = {node:ctxFn1(obj0)};",
 		}},
 		{"uc", "rjs", RestoreFromJsonCloneEmitter{}, []string{
 			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",

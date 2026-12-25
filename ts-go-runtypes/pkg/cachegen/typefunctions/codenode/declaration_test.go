@@ -121,10 +121,8 @@ type kindRow struct {
 	text, ts string
 	children int
 	reaches  int
-	// readsLocal is ReadsLocal's answer for el0; pathLocals and calls are what pathReads collects.
-	readsLocal bool
-	pathLocals []string
-	calls      int
+	// reads is what LocalsRead keeps of el0, spelled in code, and i0, in a path.
+	reads []string
 	// names is what a TS print names.
 	names []TypeName
 }
@@ -132,11 +130,11 @@ type kindRow struct {
 // kindRows: a new kind fails the test until every walk and this table know it.
 var kindRows = map[Kind]kindRow{
 	KindText:        {build: func(*Declaration) *Node { return Text("x") }, text: "x"},
-	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1, calls: 1},
+	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1},
 	KindDeclaration: {build: func(declaration *Declaration) *Node { return declaration.Node() }, text: "const name = 1", children: 1, reaches: 1},
-	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1, calls: 1},
-	KindAccessor:    {build: func(*Declaration) *Node { return Element("el0", nil).Member("a", true).Node() }, text: "el0.a", readsLocal: true},
-	KindPath:        {build: func(*Declaration) *Node { return Path(Argument("v").Index(Counter("i0", 0))) }, text: "'$['+i0+']'", pathLocals: []string{"i0"}},
+	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1},
+	KindAccessor:    {build: func(*Declaration) *Node { return rowElement.Member("a", true).Node() }, text: "el0.a", reads: []string{"el0"}},
+	KindPath:        {build: func(*Declaration) *Node { return Path(Argument("v").Index(rowCounter)) }, text: "'$['+i0+']'", reads: []string{"i0"}},
 	KindTypeName:    {build: func(*Declaration) *Node { return Named(TypeName{WireType, "ab"}) }, text: "W_ab", names: []TypeName{{WireType, "ab"}}},
 	KindAnnotation: {build: func(*Declaration) *Node { return Annotation(typeA, true) },
 		ts: "?: T_a", names: []TypeName{{ValueType, "a"}}},
@@ -144,28 +142,30 @@ var kindRows = map[Kind]kindRow{
 		return Cast(readsEverything(declaration), typeA, InParens|ThroughUnknown)
 	},
 		text: "name(el0,'$['+i0+']')", ts: "(name(el0,'$['+i0+']') as unknown as T_a)",
-		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1, names: []TypeName{{ValueType, "a"}}},
+		children: 1, reaches: 1, reads: []string{"el0", "i0"}, names: []TypeName{{ValueType, "a"}}},
 	KindNonNull: {build: func(declaration *Declaration) *Node { return NonNull(readsEverything(declaration)) },
 		text: "name(el0,'$['+i0+']')", ts: "name(el0,'$['+i0+']')!",
-		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1},
+		children: 1, reaches: 1, reads: []string{"el0", "i0"}},
 	KindUnread: {build: func(declaration *Declaration) *Node { return Unread(readsEverything(declaration)) },
 		text: "name(el0,'$['+i0+']')", ts: "_name(el0,'$['+i0+']')",
-		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1},
+		children: 1, reaches: 1, reads: []string{"el0", "i0"}},
 	KindTypeArguments: {build: func(*Declaration) *Node { return TypeArguments(typeA, NameType(TypeName{WireType, "b"})) },
 		ts: "<T_a, W_b>", names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 	KindFunction: {build: func(declaration *Declaration) *Node {
 		return Function(FunctionCode{Name: "fn", Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
-			Params: []Param{{Local: Argument("v"), Type: typeA, Unread: true}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]"}, {Local: Argument("w"), Optional: true, Type: typeA}}})
+			Params: []Param{{Local: Argument("v"), Type: typeA}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]", CountsRead: true}, {Local: Argument("w"), Optional: true, Type: typeA, CountsRead: true}}})
 	},
 		text:     "function fn(v,el1=[],w){return name(el0,'$['+i0+']')}",
 		ts:       "function fn(_v: T_a,el1: any=[],w?: T_a): W_b{return name(el0,'$['+i0+']')}",
-		children: 4, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
+		children: 4, reaches: 1, reads: []string{"el0", "i0"}, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 }
+
+var rowElement, rowCounter = Element("el0", nil), Counter("i0", 0)
 
 var typeA = NameType(TypeName{ValueType, "a"})
 
 func readsEverything(declaration *Declaration) *Node {
-	return Code(declaration.Reference(), "(", Element("el0", nil), ",", Path(Argument("v").Index(Counter("i0", 0))), ")")
+	return Code(declaration.Reference(), "(", rowElement, ",", Path(Argument("v").Index(rowCounter)), ")")
 }
 
 func TestKindWalks_KnowEveryKind(t *testing.T) {
@@ -189,13 +189,8 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		if got, want := SameBuild(node, row.build(Const("name", Text("1")))), kind != KindDeclaration && kind != KindFunction; got != want {
 			t.Errorf("kind %d built twice compares as %v, want %v", kind, got, want)
 		}
-		if got := ReadsLocal(node, Element("el0", nil)); got != row.readsLocal {
-			t.Errorf("kind %d reads el0 = %v, want %v", kind, got, row.readsLocal)
-		}
-		var reads pathReads
-		reads.nodeVisitor(node)
-		if got := localNames(reads.locals); !slices.Equal(got, row.pathLocals) || len(reads.calls) != row.calls {
-			t.Errorf("kind %d's paths read %v and it calls %d lines, want %v and %d", kind, got, len(reads.calls), row.pathLocals, row.calls)
+		if got := localNames(LocalsRead(node, []*Accessor{rowElement, rowCounter})); !slices.Equal(got, row.reads) {
+			t.Errorf("kind %d reads %v, want %v", kind, got, row.reads)
 		}
 		parent := Wrap("<", node, ">")
 		for mode, want := range []string{row.text, cmp.Or(row.ts, row.text)} {

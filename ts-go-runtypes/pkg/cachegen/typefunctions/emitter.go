@@ -52,7 +52,7 @@ type Emitter interface {
 	//   validate: empty / constant true / `return true` → ("return true", true)
 	//   validationErrors: empty → ("return er", true)
 	//   prepareForJson et al: empty / `return v` → ("return v", true)
-	Finalize(root codenode.Value) (noopBody *codenode.Node, isNoop bool)
+	Finalize(root codenode.Value, input *codenode.Accessor) (noopBody *codenode.Node, isNoop bool)
 
 	// IsNoopType: is rt's entry the family identity? Decided on the type graph, never the emitted text (noop_types.go).
 	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
@@ -79,9 +79,8 @@ type Emitter interface {
 }
 
 // returnsInputNoop is Finalize for the families whose noop returns their input.
-func returnsInputNoop(root codenode.Value) (*codenode.Node, bool) {
+func returnsInputNoop(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
 	if root == codenode.ValueEmpty || root == codenode.ValueReturnsInput {
-		input := codenode.Argument("v")
 		return codenode.Return(input.Node(), input), true
 	}
 	return nil, false

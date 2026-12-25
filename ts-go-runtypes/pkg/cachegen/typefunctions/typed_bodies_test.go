@@ -300,12 +300,12 @@ func TestTypedWire_WritesItsWireAndDataTypes(t *testing.T) {
 	literalBig := &reflection.RunType{ID: "l1", Kind: reflection.KindLiteral, Literal: "5", Flags: []string{"bigint"}}
 	unchecked := &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: &reflection.RunType{ID: "a2", Kind: reflection.KindAny}}
 	rows := []typedBodyRow{
-		{"hoisted Map key", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(_v: W_m1,mk0: W_m1[number][0],i0?: number)", "function(v,mk0,i0)"},
-		{"hoisted Map value", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(_v: W_m1,mv0: W_m1[number][1],i0?: number)", "function(v,mv0,i0)"},
+		{"hoisted Map key", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(mk0: W_m1[number][0],i0: number)", "function(mk0,i0)"},
+		{"hoisted Map value", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(mv0: W_m1[number][1],i0: number)", "function(mv0,i0)"},
 		{"literal bigint", literalBig, "restoreFromJsonClone", "return BigInt(v) as T_l1;", "return BigInt(v);"},
 		{"array item copied as it is", unchecked, "parseClone", "a0[i0] = v[i0] as W_a2;", "a0[i0] = v[i0];"},
-		{"branded Map", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "m0.set(me0[0] as T_b1,(ctxFn0(v,me0,e0) as T_b2));", "m0.set(me0[0],ctxFn0(v,me0,e0));"},
-		{"hoisted Map entry", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "function(_v: W_m1,me0: W_m1[number],e0?: number)", "function(v,me0,e0)"},
+		{"branded Map", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "m0.set(me0[0] as T_b1,(ctxFn0(me0,e0) as T_b2));", "m0.set(me0[0],ctxFn0(me0,e0));"},
+		{"hoisted Map entry", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "function(me0: W_m1[number],e0: number)", "function(me0,e0)"},
 		{"branded bigint", brandedBig, "restoreFromJsonClone", "return BigInt(v) as T_b2;", "return BigInt(v);"},
 		{"optional branded slot", optional(brandedStr), "parseClone", "o0 = el1 as T_b1;", "o0 = el1;"},
 	}

@@ -1,6 +1,7 @@
 package codenode
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -317,11 +318,11 @@ func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	panic("unreachable")
 }
 
-// spellsLocal goes by name, as AppendLocals does, but sees the arguments too.
+// spellsLocal: every place that spells a local shares its accessor, so two locals of one name are told apart.
 func (accessor *Accessor) spellsLocal(local *Accessor) bool {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
-		return accessor.node.text == local.node.text
+		return accessor == local
 	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepParens, StepCast, StepNonNull:
 		return accessor.base.spellsLocal(local)
 	case StepIndex:
@@ -331,10 +332,8 @@ func (accessor *Accessor) spellsLocal(local *Accessor) bool {
 }
 
 func appendNew(into []*Accessor, local *Accessor) []*Accessor {
-	for _, known := range into {
-		if known.node.text == local.node.text {
-			return into
-		}
+	if slices.Contains(into, local) {
+		return into
 	}
 	return append(into, local)
 }

@@ -1260,7 +1260,7 @@ func jsLiteralFromAny(value any) (string, error) {
 }
 
 // Finalize's isNoop lets the renderer skip the factory; consumers then default to `() => true`.
-func (ValidateEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
+func (ValidateEmitter) Finalize(root codenode.Value, _ *codenode.Accessor) (*codenode.Node, bool) {
 	switch root {
 	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueReturnsTrue:
 		return codenode.Return(codenode.True(), nil), true

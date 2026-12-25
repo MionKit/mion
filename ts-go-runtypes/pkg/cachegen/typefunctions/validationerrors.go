@@ -376,7 +376,7 @@ func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childI
 }
 
 // Finalize marks an empty body as the noop `return er`; otherwise the walker has already appended `return er`.
-func (ValidationErrorsEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
+func (ValidationErrorsEmitter) Finalize(root codenode.Value, _ *codenode.Accessor) (*codenode.Node, bool) {
 	if root == codenode.ValueEmpty {
 		return textNode("return er"), true
 	}

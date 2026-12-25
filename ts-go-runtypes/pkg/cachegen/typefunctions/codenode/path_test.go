@@ -173,45 +173,26 @@ func TestReadsLocal_WalksToTheLeaves(t *testing.T) {
 	}
 }
 
-// hoist is what the walker builds for a hoisted function: its line and its one call.
-func hoist(name, params, args string, body *Node) (*Declaration, *Node) {
-	line := Const(name, Function(FunctionCode{Params: []Param{{Local: Element(params, nil)}}, Body: body}))
-	call := Code(line.Reference(), "(", Element(args, nil), ")")
-	line.MayGrow(call)
-	return line, call
-}
-
-func typeNamed(local *Accessor) *TSType { return NameType(TypeName{ValueType, local.Text()}) }
-
-func TestPassPathLocals_ThreadsThroughNestedCallers(t *testing.T) {
-	v, i0, i1 := Argument("v"), Counter("i0", 0), Counter("i1", 0)
+func TestLocalsRead_KeepsTheAskedOrder(t *testing.T) {
+	v, i0, k0 := Argument("v"), Counter("i0", 0), Key("k0", nil)
 	item := Element("el0", v.Index(i0))
-	reader, readerCall := hoist("ctxFn0", "el0", "v[0]", Code("throw ", Path(item.Index(i1)), ";", item))
-	caller, callerCall := hoist("ctxFn1", "v", "v", Code("throw ", Path(v.Index(i1)), ";return ", readerCall))
-	body := Code("for (let ", i0, " = 0;;) {", callerCall, "}")
-	PassPathLocals([]*Declaration{reader, caller}, typeNamed)
+	asked := []*Accessor{v, item, i0, k0}
 	for _, row := range []struct {
+		name string
 		node *Node
-		want string
+		want []string
 	}{
-		{reader.Node(), "const ctxFn0 = function(el0,i0?: T_i0,i1?: T_i1){throw '$['+i0+']['+i1+']';el0}"},
-		// Its own path comes first, then what the function it calls needs.
-		{caller.Node(), "const ctxFn1 = function(v,i1?: T_i1,i0?: T_i0){throw '$['+i1+']';return ctxFn0(v[0],i0,i1)}"},
-		{body, "for (let i0 = 0;;) {ctxFn1(v,i1,i0)}"},
+		{"nothing", nil, nil},
+		{"text", Text("v"), nil},
+		{"a path and code", Code("throw ", Path(item.Member("a", true)), ";", item), []string{"el0", "i0"}},
+		{"a key a path reads", Path(v.Index(k0)), []string{"k0"}},
+		{"what a path reads the length of", Path(v.FromEnd(1)), []string{"v"}},
+		{"all of them", Code(k0, i0, item, v), []string{"v", "el0", "i0", "k0"}},
+		{"a call's arguments", Code(Const("ctxFn0", Text("1")).Reference(), "(", i0, ")"), []string{"i0"}},
+		{"other locals of those names", Code(Argument("v"), Counter("i0", 0)), nil},
 	} {
-		if got, _ := PrintAs(row.node, TS); got != row.want {
-			t.Errorf("printed %s\nwant    %s", got, row.want)
+		if got := localNames(LocalsRead(row.node, asked)); !slices.Equal(got, row.want) {
+			t.Errorf("%s: reads %v, want %v", row.name, got, row.want)
 		}
-	}
-}
-
-func TestPassPathLocals_LeavesOutWhatTheFunctionDeclares(t *testing.T) {
-	v := Argument("v")
-	key := Key("k0", v)
-	line, call := hoist("ctxFn0", "v", "v", Code("for (const ", key, " in v) throw ", Path(v.Index(key)), ";"))
-	plain := Const("re0", Text("/a/"))
-	PassPathLocals([]*Declaration{plain, line}, typeNamed)
-	if got := line.Node().Src() + ";" + call.Src(); got != "const ctxFn0 = function(v){for (const k0 in v) throw '$.'+k0;};ctxFn0(v)" {
-		t.Errorf("printed %s", got)
 	}
 }

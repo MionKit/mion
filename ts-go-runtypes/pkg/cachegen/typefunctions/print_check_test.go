@@ -284,6 +284,8 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, "("), "the typed print does not parse"},
 	} {
 		inner := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{row.param}, Body: row.body})
+		// Function never builds a wrong `_`.
+		inner.FunctionCode().Params[0].Unread = row.param.Unread
 		expectTreeCheckPanicFor(t, "broken", newFactory("broken", newUtl(), nil, inner, ClosureTypes{Utl: typeRTUtils}).declaration(), row.want)
 	}
 }

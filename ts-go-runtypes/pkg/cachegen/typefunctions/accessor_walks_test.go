@@ -85,7 +85,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		never          string
 	}{
 		{familyKey: "prepareForJsonClone", id: "holdsMap", wants: []string{
-			"function(_v: T_holdsMap,e0?: any){const _r: W_holdsDate={};if (e0[1].d !== undefined) _r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(v,e0)])"}},
+			"function(e0: any){const _r: W_holdsDate={};if (e0[1].d !== undefined) _r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(e0)])"}},
 		{familyKey: "prepareForJsonClone", id: "numRec", typed: true, wants: []string{
 			"_r[k0 as '${number}'] = v[k0 as '${number}']!.toISOString(); continue;",
 			"(_r as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
@@ -104,20 +104,19 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"const sub0 = p0[0]; p0 = p0[1];", "utl.invalid('union','$.u[0]',utl.kindOf(sub0))", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
 		{familyKey: "restoreFromJsonClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
 		{familyKey: "restoreFromJsonClone", id: "dates", typed: true, wants: []string{
-			"function(_v: W_dates,el0: W_date,i0?: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(v,el0,i0);"}},
+			"function(el0: W_date,i0: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(el0,i0);"}},
 		{familyKey: "restoreFromJsonClone", id: "optRest", typed: true, wants: []string{
-			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(v,el1);}",
-			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}",
-			// It counts from 1, so its parameter stays any.
-			",i0?: any)"}, never: "if (v.length"},
+			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(el1);}",
+			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(el2,i0));}",
+			",i0: number)"}, never: "if (v.length"},
 		// Only the path reads v: its length is the element's index.
 		{familyKey: "restoreFromJsonClone", id: "suffixed", typed: true, wants: []string{
-			"function(v?: any,el2?: any)", "'$['+(v.length - 1)+']'"}},
+			"function(v: any,el2: any)", "'$['+(v.length - 1)+']'"}},
 		{familyKey: "restoreFromJsonClone", id: "numRec", typed: true, wants: []string{
-			"const el0 = v[k0 as '${number}']!;r0[k0 as '${number}'] = ctxFn0(v,el0,k0); continue;",
+			"const el0 = v[k0 as '${number}']!;r0[k0 as '${number}'] = ctxFn0(el0,k0); continue;",
 			"(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
 		{familyKey: "restoreFromJsonClone", id: "shapes", typed: true, scriptc: true, wants: []string{
-			"const om0: W_kindA = v;", "{kind:om0.kind,x:ctxFn0(v,om0)}"}},
+			"const om0: W_kindA = v;", "{kind:om0.kind,x:ctxFn0(om0)}"}},
 		{familyKey: "restoreFromJsonClone", id: "oneShape", typed: true, scriptc: true, wants: []string{
 			"const obj0: Exclude<W_oneShape, string | number | boolean | null> = v;", "const el0 = obj0.d!;"}},
 		{familyKey: "restoreFromJsonClone", id: "acc", typed: true, wants: []string{"let u0: any = v;"}},
@@ -211,9 +210,9 @@ func TestCtxFnParams_TypedByWhatTheLocalIs(t *testing.T) {
 	for _, row := range []struct{ name, familyKey, id, want string }{
 		{"a counter", "validate", "recs", "(v: T_recs,i0: number)"},
 		{"a for-in key", "validate", "byString", "(v: T_byString,k0: string)"},
-		{"a symbol, no for-in key", "removeUnknownKeys", "bySymbol", ",s0)"},
-		{"a Set's item", "validate", "set", ",ci0: T_rec)"},
-		{"a Map's entry", "validate", "map", ",ci0: [T_str, T_rec])"},
+		{"a symbol, no for-in key", "removeUnknownKeys", "bySymbol", "(v: any,s0: any)"},
+		{"a Set's item", "validate", "set", "(ci0: T_rec)"},
+		{"a Map's entry", "validate", "map", "(ci0: [T_str, T_rec])"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			spec := FamilyByKey(row.familyKey)

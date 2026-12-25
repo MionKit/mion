@@ -57,7 +57,7 @@ func TestParsePaths_UnionThrowNamesItsProperty(t *testing.T) {
 func TestParsePaths_HoistedFnTakesItsCallersIndex(t *testing.T) {
 	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(nestedContainersDump(), RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)},
 		[]ExtraRoot{typedVariantRoot("root")}))
-	for _, want := range []string{"function(_v: W_map,me0: W_map[number],e0?: number)", "ctxFn0(v,me0,e0)", "'$['+e0+'][1]'"} {
+	for _, want := range []string{"function(me0: W_map[number],e0: number)", "ctxFn0(me0,e0)", "'$['+e0+'][1]'"} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("missing %s in:\n%s", want, rendered)
 		}

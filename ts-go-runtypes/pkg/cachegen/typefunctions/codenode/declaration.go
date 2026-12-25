@@ -11,8 +11,6 @@ type Declaration struct {
 	// of is the TS-only type of name, nil where TypeScript infers it.
 	of    *TSType
 	facts rareFacts
-	// call is a hoisted function's one call, whose arguments PassPathLocals may extend; nil for a line it leaves alone.
-	call *Node
 }
 
 // Const is `const name = value`.
@@ -40,11 +38,6 @@ func (declaration *Declaration) newReference(name string) Node {
 func (declaration *Declaration) Typed(of *TSType) *Declaration {
 	declaration.of = of
 	return declaration
-}
-
-// MayGrow hands over the one call of a hoisted function.
-func (declaration *Declaration) MayGrow(call *Node) {
-	declaration.call = call
 }
 
 // Node prints the line, without its closing `;`.

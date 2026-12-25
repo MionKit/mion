@@ -120,7 +120,7 @@ func TestHeaders_WriteTheirAnyAndUnderscore(t *testing.T) {
 		{"validate", never, []string{"function validate(_v: any): _v is T_n1{return false}"}},
 		{"parseClone", str, []string{"function g_parseClone(utl: RTUtils)", "function parseClone(v: any): any{"}},
 		{"validationErrors", str, []string{"function validationErrors(v: any,pth: RTValidationErrorPathSegment[]=[],er: RTValidationError[]=[])"}},
-		{"removeUnknownKeys", holder, []string{"const ctxFn0 = function(_v?: any,e0?: any): any{"}},
+		{"removeUnknownKeys", holder, []string{"const ctxFn0 = function(e0: any): any{"}},
 	} {
 		walker := NewWalker(row.root, row.familyKey, FamilyByKey(row.familyKey).Emitter)
 		walker.Typed, walker.FamilyTag = true, FamilyByKey(row.familyKey).Settings.Tag

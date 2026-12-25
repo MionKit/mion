@@ -78,12 +78,13 @@ func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 		if got, want := printTS(accessor.Node()), cmp.Or(row.ts, row.text); got != want {
 			t.Errorf("printed %q in TypeScript, want %q", got, want)
 		}
-		if got := localNames(accessor.AppendLocals(nil)); !slices.Equal(got, row.locals) {
+		locals := accessor.AppendLocals(nil)
+		if got := localNames(locals); !slices.Equal(got, row.locals) {
 			t.Errorf("%q spells the locals %v, want %v", row.text, got, row.locals)
 		}
-		for _, name := range []string{"v", "i0", "i1", "k0", "el0", "me0", "src0", "sw0"} {
-			if got, want := ReadsLocal(accessor.Node(), Element(name, nil)), slices.Contains(row.locals, name); got != want {
-				t.Errorf("%q reads %s = %v, want %v", row.text, name, got, want)
+		for _, local := range locals {
+			if sameName := Element(local.Text(), nil); !ReadsLocal(accessor.Node(), local) || ReadsLocal(accessor.Node(), sameName) {
+				t.Errorf("%q: want a read of its %s and none of another local of that name", row.text, local.Text())
 			}
 		}
 		if accessor.Node().Accessor() != accessor || accessor.Node().kind != KindAccessor {
