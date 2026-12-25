@@ -170,12 +170,21 @@ func TestFormattedObject_BoundsShareTheClosedWalk(t *testing.T) {
 
 // A bare `additionalProperties: false` with no `properties` admits only `{}`.
 func TestFormattedObject_NoAllowedKeysRejectsEveryKey(t *testing.T) {
-	ctx := newStubCtx()
-	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": []any{}}), checkedValue, ctx)
-
-	if !strings.Contains(ctx.items["okObj0"], "if (!(false)) return false") {
-		t.Errorf("every key must be additional; got %q", ctx.items["okObj0"])
+	for _, row := range []struct {
+		params map[string]any
+		empty  string
+	}{
+		{map[string]any{}, "true"},
+		{map[string]any{"minProperties": 1.0}, "false"},
+		{map[string]any{"minProperties": 0.0, "maxProperties": 0.0}, "true"},
+		{map[string]any{"maxProperties": -1.0}, "false"},
+	} {
+		ctx := newStubCtx()
+		row.params["closed"] = []any{}
+		formattedObjectEmitter{kind: reflection.KindObjectLiteral}.EmitValidateCheck(objAnnotation(row.params), checkedValue, ctx)
+		if want := "for (const k in o) return false;return " + row.empty; !strings.Contains(ctx.items["okObj0"], want) {
+			t.Errorf("%v: want %q, got %q", row.params, want, ctx.items["okObj0"])
+		}
 	}
 }
 

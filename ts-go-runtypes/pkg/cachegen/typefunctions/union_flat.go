@@ -306,7 +306,7 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 			return RTCode{Type: CodeNS}
 		}
 		if !body.IsEmpty() {
-			bare = append(bare, ifCode(layout.wireObjectGuard(v, rebuildRaw), "{", body, "}"))
+			bare = append(bare, ifCode(layout.wireObjectGuard(ctx, v, rebuildRaw), "{", body, "}"))
 		}
 	}
 
@@ -318,18 +318,20 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 		if raw && !rebuildRaw && !dropsKey && !(hasObjectArm && sharesObjectKind) {
 			continue
 		}
+		// A raw member that is not told apart by its kind alone sits under the encoder's own guard, which proves nothing.
+		byKind := !raw || dropsKey && !sharesObjectKind && !layout.rawAtomicKindShared(m)
+		end := func() {}
+		if byKind {
+			end = ctx.proving(proven{at: v, kinds: m.Arm.kinds})
+		}
 		code := ctx.CompileChild(m.Ref, CodeS)
+		end()
 		if code.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		if raw {
+		if !byKind {
 			// rjs: a raw member still rebuilds inside, picked by the encoder's guard since raw members may share a JSON kind.
 			// An empty one still ships beside a member of its kind, to keep the encoder's order (`unknown[]` before `{x}[]`).
-			if !sharesObjectKind && !layout.rawAtomicKindShared(m) && dropsKey {
-				// The encoder's guard refuses a member whose key JSON dropped, and the kind alone names it.
-				bare = append(bare, ifCode(untypedKindsGuard(ctx, m.Arm.kinds, v), "{", fullStopCode(code), "}"))
-				continue
-			}
 			if !code.IsEmpty() || sharesObjectKind || layout.rawAtomicKindShared(m) {
 				shadows = append(shadows, ifCode(layout.rawArmGuard(m, ctx, v), "{", fullStopCode(code), "}"))
 			}
@@ -338,12 +340,7 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 		if code.IsEmpty() {
 			continue
 		}
-		if isGuardedBy(ctx, code, jsonKindsGuard(m.Arm.kinds, v)) {
-			// The member's restore already opens on its kind's guard (an array rebuild): no second copy.
-			bare = append(bare, code)
-		} else {
-			bare = append(bare, ifCode(untypedKindsGuard(ctx, m.Arm.kinds, v), "{", fullStopCode(code), "}"))
-		}
+		bare = append(bare, ifCode(untypedKindsGuard(ctx, m.Arm.kinds, v), "{", fullStopCode(code), "}"))
 	}
 	return joinedCodes(append(shadows, bare...), " else ")
 }
@@ -364,7 +361,7 @@ func pairedUnionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		}
 		// Leave wrong-shaped payloads untouched for validation.
 		if !body.IsEmpty() {
-			body = ifCode(layout.wireObjectGuard(inner, rebuildRaw), "{", body, "}")
+			body = ifCode(layout.wireObjectGuard(ctx, inner, rebuildRaw), "{", body, "}")
 		}
 		arms = append(arms, pairedArm{index: -1, body: body})
 	}
@@ -392,12 +389,12 @@ func pairedUnionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 }
 
 // wireObjectGuard tests that v is the merged object as the wire holds it.
-func (layout FlatLayout) wireObjectGuard(v *codenode.Accessor, rebuildRaw bool) *codenode.Node {
+func (layout FlatLayout) wireObjectGuard(ctx *EmitContext, v *codenode.Accessor, rebuildRaw bool) *codenode.Node {
 	switch {
 	case layout.PositionalMerged:
 		return isArray(v)
 	case rebuildRaw:
-		return restoreObjectGuard(v)
+		return restoreObjectGuard(ctx, v)
 	}
 	return unknownKeysObjectGuard(v)
 }
@@ -456,16 +453,22 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, v *codenode.Accessor, la
 		if cand.Arm.class == decodeRaw && !rebuildRaw && !restoresDroppedKey(cand.Resolved, ctx) {
 			continue
 		}
+		sharesRawKind := cand.Arm.class == decodeRaw && mp.rawKindShared(i)
+		end := func() {}
+		if !useDisc && !sharesRawKind {
+			end = ctx.proving(proven{at: accessor, kinds: cand.Arm.kinds})
+		}
 		ctx.SetChildAccessor(accessor)
 		jc := ctx.CompileChild(cand.ChildRef, CodeS)
 		ctx.SetChildAccessor(nil)
+		end()
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}
 		body := fullStopCode(jc)
 		switch {
 		case cand.Resolved == nil:
-		case !useDisc && cand.Arm.class == decodeRaw && mp.rawKindShared(i):
+		case !useDisc && sharesRawKind:
 			// Two raw candidates share a JSON kind: validate in the encoder's order, an empty body included
 			// (`object` must win before `{x: string}` drops its extra keys); none passing keeps the value.
 			guard := mp.rawArmGuard(i, ctx, accessor)

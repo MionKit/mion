@@ -172,5 +172,5 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v *cod
 		childRT = statements("if (", item, " !== null) {", childRT.Node, "}")
 	}
 	// Array.isArray first: the bound reads `.length`, so `{"length": 1e9}` would loop a billion times.
-	return guardedCode(isArray(v), countLoop(index, end, childRT), CodeS)
+	return whenArray(ctx, v, countLoop(index, end, childRT))
 }

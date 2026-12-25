@@ -37,6 +37,7 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 		return compileParseChild(ctx, member.Ref, prefix, src)
 	}
 	local := ctx.element(prefix, src)
+	defer ctx.provingCopy(local, src)()
 	saved := ctx.accessor
 	ctx.accessor = local
 	base := emitKeyedObjectParse(member.Resolved, ctx, local, false, compileParseChild)
@@ -196,6 +197,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v *codenode.Accessor, layout 
 
 	if len(layout.ObjectMembers) == 1 {
 		member := layout.ObjectMembers[0]
+		defer ctx.proving(proven{at: src, kinds: jsonObject})()
 		local, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", src, strategy)
 		if !ok {
 			return RTCode{}, false
@@ -282,12 +284,14 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 	return strings.Join(checks, " && ")
 }
 
-// Non-empty breakLabel embeds the switch in an outer union block; default falls through.
+// src is known to be an object. Non-empty breakLabel embeds the switch in an outer union block; default falls through.
 func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, breakLabel string, strategy parseStrategy) (RTCode, bool) {
 	var body codeBuilder
 	body.add("switch (", layout.discAccessor(src), ") {")
 	for i, member := range layout.ObjectMembers {
+		end := ctx.proving(proven{at: src, kinds: jsonObject, tag: layout.DiscName, tagValue: layout.DiscValues[i]})
 		local, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", src, strategy)
+		end()
 		if !ok {
 			return RTCode{}, false
 		}
@@ -460,43 +464,13 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	return guard, ok
 }
 
-// memberWirePreGuard guards a member decoded from another JSON kind (Date from a string) by that kind.
-func memberWirePreGuard(member FlatAtomic, v *codenode.Accessor) *codenode.Node {
-	if member.Arm.class == decodeRaw {
-		return atomicWirePreGuard(member.Resolved, v)
-	}
-	if guard := jsonKindsGuard(member.Arm.kinds, v); guard.Value() != codenode.ValueTrue {
-		return guard
-	}
-	return nil
-}
-
-// Cheap wire-type pre-filter so non-matching values skip try/catch.
-func atomicWirePreGuard(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
-	if rt == nil {
+// wirePreGuard is a member's cheap pre-filter, so non-matching values skip try/catch; nil when it would filter nothing.
+func wirePreGuard(kinds jsonKinds, v *codenode.Accessor) *codenode.Node {
+	switch kinds {
+	case 0, jsonEveryKind:
 		return nil
-	}
-	switch rt.Kind {
-	case reflection.KindString, reflection.KindTemplateLiteral:
-		return typeofCheck(v, "string")
-	case reflection.KindNumber:
-		return typeofCheck(v, "number")
-	case reflection.KindBoolean:
-		return typeofCheck(v, "boolean")
-	case reflection.KindNull:
-		return codenode.Wrap("", v.Node(), " === null")
-	case reflection.KindArray, reflection.KindTuple:
-		return isArray(v)
-	case reflection.KindObjectLiteral, reflection.KindClass, reflection.KindIndexSignature:
+	case jsonObject:
 		return unknownKeysObjectGuard(v)
-	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
-		reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined, reflection.KindRegexp,
-		reflection.KindLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
-		reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum,
-		reflection.KindUnion, reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember,
-		reflection.KindRest, reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
-		reflection.KindCallSignature, reflection.KindRef:
-		return nil
 	}
-	panic("unreachable")
+	return jsonKindsGuard(kinds, v)
 }

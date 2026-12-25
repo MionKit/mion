@@ -173,7 +173,7 @@ func TestParsePaths_ValuesTheCodeRebuildsKeepTheirPath(t *testing.T) {
 		{name: "object beside scalars", familyKey: "parseClone", id: "strOrInner", typed: true, scriptc: true, wants: []string{
 			"Exclude<W_strOrInner, string | number | boolean | null> = v;", "utl.invalid('string','$.big',utl.kindOf(obj0.big!))"}},
 		{name: "compact union member rebuilt from its slots", familyKey: "parseCompact", id: "uDisc", wants: []string{
-			"let el0 = src0;", "utl.invalid('object','$',utl.kindOf(el0))", "let el1 = el0.k;if (el1 !== 'a') throw utl.invalid('literal','$[0]',"}},
+			"let el0 = src0;", "let el1 = el0.date;if (typeof el1 !== 'string') throw utl.invalid('string','$[1]',"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			dump := parseDump()

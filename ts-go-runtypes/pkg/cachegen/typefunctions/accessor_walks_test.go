@@ -126,7 +126,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"const obj0: Exclude<W_oneShape, string | number | boolean | null> = v;", "const el0 = obj0.d!;"}},
 		{familyKey: "restoreFromJsonClone", id: "acc", typed: true, wants: []string{"let u0: any = v;"}},
 		{familyKey: "parseClone", id: "holdsPair", wants: []string{
-			"let el1 = el0[1];if (typeof el1 !== 'number') throw utl.invalid('number','$.u[1]',utl.kindOf(el1));",
+			"let el1 = el0[1];if (!Number.isFinite(el1)) throw utl.invalid('number','$.u[1]',utl.kindOf(el1));",
 			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$.u[0]',utl.kindOf(idx0));"}},
 		{familyKey: "parseClone", id: "mergedPair", wants: []string{
 			"const sw0 = v.u;", "throw utl.invalid('union','$.u[0]',utl.kindOf(sw0[0]));sub0 = sw0[0];src0.u = sw0[1];",

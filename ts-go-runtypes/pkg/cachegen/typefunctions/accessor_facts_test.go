@@ -16,27 +16,31 @@ func factContext(refTable map[string]*reflection.RunType) (ctx *EmitContext, v, 
 	return ctx, v, ctx.counter("i"), ctx.key("k", v)
 }
 
-// TestMapChecks_BindOnlyWhatTheCheckReads: a check that never reads its key or value leaves no dead `const`.
+// TestMapChecks_BindOnlyWhatTheCheckReads: a check that reads no key or value leaves no dead `const`, and a key that no
+// value passes leaves no loop. A key's check may throw, so it runs before a value is refused.
 func TestMapChecks_BindOnlyWhatTheCheckReads(t *testing.T) {
-	refTable := refTableOf(&reflection.RunType{ID: "str", Kind: reflection.KindString}, &reflection.RunType{ID: "nev", Kind: reflection.KindNever})
+	refTable := refTableOf(&reflection.RunType{ID: "str", Kind: reflection.KindString}, &reflection.RunType{ID: "nev", Kind: reflection.KindNever},
+		&reflection.RunType{ID: "any", Kind: reflection.KindAny})
 	for _, row := range []struct {
 		name, familyKey, key, value string
 		want                        string
 	}{
-		{"never key", "validate", "nev", "str",
-			"{\nconst rk0 = false;\nif (!(rk0)) return false;\nconst val0 = entry0[1];\nconst rv0 = typeof val0 === 'string';\nif (!(rv0)) return false;\n}"},
-		{"never value", "validate", "str", "nev",
-			"{\nconst k0 = entry0[0];\nconst rk0 = typeof k0 === 'string';\nif (!(rk0)) return false;\nconst rv0 = false;\nif (!(rv0)) return false;\n}"},
+		{"never key", "validate", "nev", "str", "{return (v instanceof Map && v.size === 0)}"},
+		{"never value", "validate", "str", "nev", "if (!(typeof k0 === 'string')) return false;\nif (!(false)) return false;\n}"},
+		{"any key", "validate", "any", "str",
+			"for (const entry0 of v.entries()) {\nconst val0 = entry0[1];\nif (!(typeof val0 === 'string')) return false;\n}"},
+		{"any value", "validate", "str", "any",
+			"for (const entry0 of v.entries()) {\nconst k0 = entry0[0];\nif (!(typeof k0 === 'string')) return false;\n}"},
 		{"never key", "validationErrors", "nev", "str",
-			"{nRT(pth,er,'never',[{key:i0,failed:'mapKey'}]);const val0 = entry0[1];if (typeof val0 !== 'string') nRT(pth,er,'string',[{key:i0,failed:'mapValue'}]);i0++;}"},
+			"for (const entry0 of v.entries()) {nRT(pth,er,'never',[{key:i0,failed:'mapKey'}]);const val0 = entry0[1];if (typeof val0 !== 'string') nRT(pth,er,'string',[{key:i0,failed:'mapValue'}]);i0++;}"},
 		{"never value", "validationErrors", "str", "nev",
-			"{const k0 = entry0[0];if (typeof k0 !== 'string') nRT(pth,er,'string',[{key:i0,failed:'mapKey'}]);nRT(pth,er,'never',[{key:i0,failed:'mapValue'}]);i0++;}"},
+			"for (const entry0 of v.entries()) {const k0 = entry0[0];if (typeof k0 !== 'string') nRT(pth,er,'string',[{key:i0,failed:'mapKey'}]);nRT(pth,er,'never',[{key:i0,failed:'mapValue'}]);i0++;}"},
 	} {
 		t.Run(row.familyKey+"/"+row.name, func(t *testing.T) {
 			walker := NewWalker(mapOf(row.key, row.value, nil), "f_map", FamilyByKey(row.familyKey).Emitter)
 			walker.RefTable = refTable
-			if code := compileText(walker).inner; !strings.Contains(code.js, "for (const entry0 of v.entries()) "+row.want) {
-				t.Errorf("want the loop body %q in:\n%s", row.want, code)
+			if code := compileText(walker).inner; !strings.Contains(code.js, row.want) {
+				t.Errorf("want %q in:\n%s", row.want, code)
 			}
 		})
 	}

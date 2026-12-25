@@ -119,6 +119,7 @@ func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codeno
 		local, parsed, ok = compileUnionObjectMemberParse(ctx, first, "el", merge.src, strategy)
 	} else {
 		local = ctx.element("el", merge.src)
+		defer ctx.provingCopy(local, merge.src)()
 		parsed = compileGroupBase(first.Resolved, ctx, local, strategy, true)
 		ok = parsed.Type != CodeNS
 	}

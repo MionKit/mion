@@ -54,7 +54,8 @@ import "encoding/json"
 // v34 moves a large type that repeats out of the body: a v33 entry holds each copy and differs from a cold walk.
 // v35 writes some linked unions bare instead of as a pair, or the other way round, and gives a circular union a function of
 // its own: a v34 entry differs from a cold walk.
-const FormatVersion = 35
+// v36 tests each value once and leaves out loops whose answer is known: a v35 entry differs from a cold walk.
+const FormatVersion = 36
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

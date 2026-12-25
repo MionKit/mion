@@ -106,10 +106,9 @@ func TestParseEmitter_NumberModes(t *testing.T) {
 		{
 			name: "isFinite default",
 			want: []string{
-				"typeof v !== 'number'",
-				"!Number.isFinite(v)",
-				"utl.invalid('number',",
+				"if (!Number.isFinite(v)) throw utl.invalid('number',",
 			},
+			notWant: []string{"typeof"},
 		},
 		{
 			name:    "notNaN",

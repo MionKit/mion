@@ -16,6 +16,11 @@ type typedBodyRow struct {
 	ts, js string
 }
 
+// sameBody is a row whose text holds no type.
+func sameBody(name string, rt *reflection.RunType, familyKey, want string) typedBodyRow {
+	return typedBodyRow{name, rt, familyKey, want, want}
+}
+
 func expectTypedBodies(t *testing.T, rows []typedBodyRow, options ...string) {
 	t.Helper()
 	for _, row := range rows {
@@ -57,40 +62,57 @@ func formattedString(id, name string, params map[string]any) *reflection.RunType
 	return &reflection.RunType{ID: id, Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: name, Params: params}}
 }
 
-func TestValidateLoops_NameAnUnreadVariableWithAnUnderscore(t *testing.T) {
+func TestValidateLoops_RunOnlyWhenAnEntryCanFail(t *testing.T) {
 	anything, str := &reflection.RunType{ID: "a1", Kind: reflection.KindAny}, &reflection.RunType{ID: "s1", Kind: reflection.KindString}
-	unreadMap, readMap := collectionOf("m1", reflection.SubKindMap, anything, anything), collectionOf("m2", reflection.SubKindMap, anything, str)
-	unreadSet, readSet := collectionOf("e1", reflection.SubKindSet, anything), collectionOf("e2", reflection.SubKindSet, str)
-	var rows []typedBodyRow
-	for _, familyKey := range []string{"validate", "validationErrors"} {
-		rows = append(rows,
-			typedBodyRow{familyKey + " unread Map", unreadMap, familyKey, "for (const _entry0 of v.entries()) {", "for (const entry0 of v.entries()) {"},
-			typedBodyRow{familyKey + " read Map", readMap, familyKey, "for (const entry0 of v.entries()) {", "for (const entry0 of v.entries()) {"},
-			typedBodyRow{familyKey + " unread Set", unreadSet, familyKey, "for (const _item0 of v.values()) {", "for (const item0 of v.values()) {"},
-			typedBodyRow{familyKey + " read Set", readSet, familyKey, "for (const item0 of v.values()) {", "for (const item0 of v.values()) {"})
-	}
-	expectTypedBodies(t, rows)
+	never := &reflection.RunType{ID: "n1", Kind: reflection.KindNever}
+	freeMap, readMap := collectionOf("m1", reflection.SubKindMap, anything, anything), collectionOf("m2", reflection.SubKindMap, anything, str)
+	freeSet, readSet := collectionOf("e1", reflection.SubKindSet, anything), collectionOf("e2", reflection.SubKindSet, str)
+	emptySet := collectionOf("e3", reflection.SubKindSet, never)
+	expectTypedBodies(t, []typedBodyRow{
+		sameBody("free Map", freeMap, "validate", "{return (v instanceof Map && v.size >= 0)}"),
+		sameBody("free Set", freeSet, "validate", "{return (v instanceof Set && v.size >= 0)}"),
+		sameBody("empty Set", emptySet, "validate", "{return (v instanceof Set && v.size === 0)}"),
+		sameBody("read Map", readMap, "validate", "for (const entry0 of v.entries()) {\nconst val0 = entry0[1];\nif (!(typeof val0 === 'string')) return false;\n}"),
+		sameBody("read Set", readSet, "validate", "for (const item0 of v.values()) {\nif (!(typeof item0 === 'string')) return false;\n}"),
+		sameBody("free Map", freeMap, "validationErrors", "{if (!(v instanceof Map && v.size >= 0)) nRT(pth,er,'map'); return er}"),
+		sameBody("free Set", freeSet, "validationErrors", "{if (!(v instanceof Set && v.size >= 0)) nRT(pth,er,'set'); return er}"),
+		sameBody("read Map", readMap, "validationErrors", "for (const entry0 of v.entries()) {"),
+		sameBody("read Set", readSet, "validationErrors", "for (const item0 of v.values()) {"),
+		{"empty Set", emptySet, "validationErrors", "for (const _item0 of v.values()) {", "for (const item0 of v.values()) {"},
+	})
 }
 
-func TestContainsAndPropertyNames_NameAnUnreadVariableWithAnUnderscore(t *testing.T) {
-	never, str := &reflection.RunType{ID: "n1", Kind: reflection.KindNever}, &reflection.RunType{ID: "s1", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 5.0}}}
-	containing := func(child *reflection.RunType) *reflection.RunType {
+func TestContainsAndPropertyNames_CountOnlyWhatCanPass(t *testing.T) {
+	never, anything := &reflection.RunType{ID: "n1", Kind: reflection.KindNever}, &reflection.RunType{ID: "a1", Kind: reflection.KindAny}
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 5.0}}}
+	counting := func(child *reflection.RunType, min, max float64) *reflection.RunType {
 		set := collectionOf("e1", reflection.SubKindSet, str)
-		set.Contains = []*reflection.ContainsCheck{{Child: child, Min: 1, Max: -1}}
+		set.Contains = []*reflection.ContainsCheck{{Child: child, Min: min, Max: max}}
 		return set
 	}
+	containing := func(child *reflection.RunType) *reflection.RunType { return counting(child, 1, -1) }
+	emptyEnum := &reflection.RunType{ID: "e2", Kind: reflection.KindEnum}
 	named := func(names *reflection.RunType) *reflection.RunType {
 		return &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral, SchemaChecks: reflection.SchemaChecks{PropNames: []*reflection.RunType{names}},
 			Children: []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: str}}}
 	}
 	expectTypedBodies(t, []typedBodyRow{
-		{"contains never", containing(never), "validate", "for (const _ci0 of v) {if (false)", "for (const ci0 of v) {if (false)"},
+		{"contains never", containing(never), "validate", "(v) && false)}", "(v) && false)}"},
+		{"contains any", containing(anything), "validate", "(v) && (v.size >= 1))}", "(v) && (v.size >= 1))}"},
 		{"contains read", containing(str), "validate", "for (const ci0 of v) {if (", "for (const ci0 of v) {if ("},
-		{"contains never", containing(never), "validationErrors", "for (const _ci0 of v) {", "for (const ci0 of v) {"},
+		{"contains never", containing(never), "validationErrors", "if (v instanceof Set) {nRT(pth,er,'set',undefined,{name:'contains',formatPath:['minContains'],val:1})}",
+			"if (v instanceof Set) {nRT(pth,er,'set',undefined,{name:'contains',formatPath:['minContains'],val:1})}"},
 		{"contains read", containing(str), "validationErrors", "for (const ci0 of v) {", "for (const ci0 of v) {"},
-		{"propertyNames never", named(never), "validate", "for (const _pk0 in o) {if (!(false))", "for (const pk0 in o) {if (!(false))"},
+		sameBody("at least 0 of never", counting(never, 0, -1), "validate", "{return ctxFn0(v)}"),
+		sameBody("at least 0 of never", counting(never, 0, -1), "validationErrors", "i0++;}} return er}"),
+		sameBody("at least 0 of never", counting(never, 0, -1), "parseClone", "v = s0; return v}"),
+		sameBody("1 to 2 of never", counting(never, 1, 2), "validationErrors", "formatPath:['minContains'],val:1})} return er}"),
+		sameBody("1 to 2 of never", counting(never, 1, 2), "parseClone", "v = s0;if (0 < 1 || 0 > 2) throw "),
+		sameBody("contains no enum value", containing(emptyEnum), "validationErrors", "i0++;}};if (v instanceof Set) {nRT("),
+		{"propertyNames never", named(never), "validate", "for (const _pk0 in o) return false;return true", "for (const pk0 in o) return false;return true"},
 		{"propertyNames read", named(str), "validate", "for (const pk0 in o) {", "for (const pk0 in o) {"},
-		{"propertyNames never", named(never), "validationErrors", "for (const _pk0 in v) {", "for (const pk0 in v) {"},
+		{"propertyNames never", named(never), "validationErrors", "for (const _pk0 in v) {nRT(pth,er,'object',undefined,{name:'propertyNames',formatPath:['propertyNames'],val:true});break;}",
+			"for (const pk0 in v) {nRT(pth,er,'object',undefined,{name:'propertyNames',formatPath:['propertyNames'],val:true});break;}"},
 		{"propertyNames read", named(str), "validationErrors", "for (const pk0 in v) {", "for (const pk0 in v) {"},
 	})
 }
@@ -103,7 +125,7 @@ func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
 		return object
 	}
 	counted, closed := checked(map[string]any{"minProperties": 1.0}), checked(map[string]any{"closed": []any{"a"}})
-	empty := checked(map[string]any{"closed": []any{}})
+	empty, twoBounds := checked(map[string]any{"closed": []any{}}), checked(map[string]any{"minProperties": 1.0, "maxProperties": 3.0})
 	named := objectOf("o2", prop("", "a", false, str))
 	named.PropNames = []*reflection.RunType{formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0})}
 	position := 0
@@ -114,8 +136,9 @@ func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
 	expectTypedBodies(t, []typedBodyRow{
 		{"counting walk", counted, "validate", "function(o: any){let n = 0;for (const _k in o) {n++;}", "function(o){let n = 0;for (const k in o) {n++;}"},
 		{"closed walk", closed, "validate", "function(o: any){for (const k in o) {if (!(k === 'a'))", "function(o){for (const k in o) {if (!(k === 'a'))"},
-		{"closed to every key", empty, "validate", "function(o: any){for (const _k in o) {if (!(false))", "function(o){for (const k in o) {if (!(false))"},
+		{"closed to every key", empty, "validate", "function(o: any){for (const _k in o) return false;return true}", "function(o){for (const k in o) return false;return true}"},
 		{"count alone", counted, "validationErrors", "function(o: any){let n = 0;for (const _k in o) n++;return n}", "function(o){let n = 0;for (const k in o) n++;return n}"},
+		{"count for two bounds", twoBounds, "validationErrors", "const cnt0 = cntObj0(v);if (cnt0 < 1) ", "const cnt0 = cntObj0(v);if (cnt0 < 1) "},
 		{"closed alone", closed, "validationErrors", "function(o: any){for (const k in o) {", "function(o){for (const k in o) {"},
 		{"property names", named, "validate", "= function(o: any){for (const pk0 in o) {", "= function(o){for (const pk0 in o) {"},
 		{"tuple trim", short, "prepareForJsonClone", "function(tuple: any,length: any){while(tuple.length>length)tuple.pop();return tuple}",
@@ -131,9 +154,7 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 	// Validate refuses a symbol, so a check on one is a constant that reads no item.
 	refused, short, shorter := &reflection.RunType{ID: "y1", Kind: reflection.KindSymbol},
 		formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0}), formattedString("f2", "stringFormat", map[string]any{"maxLength": 3.0})
-	union := func(members ...*reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{ID: "u1", Kind: reflection.KindUnion, Children: members}
-	}
+	union := func(members ...*reflection.RunType) *reflection.RunType { return unionOf("u1", members...) }
 	containing := func(id string, child *reflection.RunType) *reflection.RunType {
 		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: str,
 			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: child, Min: 1, Max: -1}}}}
@@ -150,6 +171,15 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 	setContaining := func(child *reflection.RunType) *reflection.RunType {
 		return collectionOf("e1", reflection.SubKindSet, containing("c1", child))
 	}
+	none, optional := containing("c1", refused), prop("", "a", true, containing("c1", refused))
+	optionals := union(objectOf("o1", optional), objectOf("o2", optional))
+	optionals.Children[0].PropNames, optionals.Children[1].PropNames = []*reflection.RunType{short}, []*reflection.RunType{shorter}
+	member := func(position int, optional bool, child *reflection.RunType, flags ...string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Position: &position, Optional: optional, Child: child, Flags: flags}
+	}
+	tupleOf := func(members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: "t2", Kind: reflection.KindTuple, Children: members}
+	}
 	mapContaining := func(child *reflection.RunType) *reflection.RunType {
 		return collectionOf("m1", reflection.SubKindMap, str, containing("c1", child))
 	}
@@ -162,15 +192,23 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 		{"array", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "parseClone",
 			"const r0: unknown[] = new Array(v.length as number);", "const r0 = new Array(v.length);"},
 		{"tuple", tuple, "parseClone", "const r0: unknown[] = new Array(v.length as number);", "const r0 = new Array(v.length);"},
+		{"tag", taggedUnion("a", "b"), "parseClone", "kind:'a' as any,", "{kind:'a',"},
+		{"tag", taggedUnion("a", "b"), "parseMutate", "el0.kind = 'a' as any;", "el0.kind = 'a';"},
 		{"merged slots", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "b", false, str))), "parseCompact", "const src0: any = {};", "const src0 = {};"},
 		{"merged keys", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "a", false, big))), "parseClone", "const src0: any = {...v};", "const src0 = {...v};"},
 		{"try arm", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "a", false, str))), "parseClone", "try {let el0: any = src0;", "try {let el0 = src0;"},
 		{"names refused", union(named("o1", refused, str), named("o2", short, str)), "parseClone",
 			"function(x0: any): any{for (const _pk0 in x0) {return false;}", "function(x0){for (const pk0 in x0) {return false;}"},
 		{"names read", grouped(str), "parseClone", "function(x0: any): any{for (const pk0 in x0) {if", "function(x0){for (const pk0 in x0) {if"},
-		{"Set refused", grouped(setContaining(refused)), "parseClone", "for (const _el4 of x2) {if (!((0 >= 1)))", "for (const el4 of x2) {if (!((0 >= 1)))"},
+		{"Set refused", grouped(setContaining(refused)), "parseClone", ".size === 0", ".size === 0"},
 		{"Set read", grouped(setContaining(short)), "parseClone", "for (const el4 of x2) {if (!((ctxFn1(el4))))", "for (const el4 of x2) {if (!((ctxFn1(el4))))"},
-		{"Map refused", grouped(mapContaining(refused)), "parseClone", "for (const _e1 of x2) {if (!(((0 >= 1))))", "for (const e1 of x2) {if (!(((0 >= 1))))"},
+		sameBody("required refused", grouped(none), "parseClone", "if (!(false)) throw "),
+		sameBody("optional refused", optionals, "parseClone", " && !(el0.a !== undefined)) || "),
+		sameBody("array refused", grouped(&reflection.RunType{ID: "a2", Kind: reflection.KindArray, Child: none}), "parseClone", " && (el0.a.length === 0)) || "),
+		sameBody("optional item refused", grouped(tupleOf(member(0, false, str), member(1, true, none))), "parseClone", "(1 >= el0.a.length || el0.a[1] === undefined)"),
+		sameBody("rest refused", grouped(tupleOf(member(0, false, str), member(1, false, none, "rest"))), "parseClone", "(el0.a.length <= 1)"),
+		sameBody("middle rest refused", grouped(tupleOf(member(0, false, str), member(1, false, none, "rest"), member(2, false, str))), "parseClone", "(el0.a.length - 1 <= 1)"),
+		{"Map refused", grouped(mapContaining(refused)), "parseClone", ".size === 0", ".size === 0"},
 		{"Map read", grouped(mapContaining(short)), "parseClone", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))"},
 	})
 }
@@ -210,9 +248,8 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 		{"date-time bound", dateTime, "validationErrors", "(v.substring(0,dtSplit),'ISO') + ", "(v.substring(0,dtSplit),'ISO') + "},
 		{"date bounds", dates, "validate", "= function(s: any){const key = eglb1lzTW9(s,\"ISO\");return (key >= ", "= function(s){const key = eglb1lzTW9(s,\"ISO\");return (key >= "},
 		{"date bounds", dates, "validationErrors", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= ", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= "},
-		{"bounds nobody can parse", formattedString("f7", "date", map[string]any{"format": "ISO", "min": "2020-13-01", "max": "2020-13-31"}), "validate",
-			"{return (typeof v === 'string' && (_3RndhrueRD(v)))}",
-			"{return (typeof v === 'string' && (_3RndhrueRD(v)))}"},
+		sameBody("bounds nobody can parse", formattedString("f7", "date", map[string]any{"format": "ISO", "min": "2020-13-01", "max": "2020-13-31"}), "validate",
+			"{return (typeof v === 'string' && (_3RndhrueRD(v)))}"),
 		{"date-time bounds", dateTimes, "validate", "= function(s: any){const dtp = s.search(/[Tt]/);const key = ", "= function(s){const dtp = s.search(/[Tt]/);const key = "},
 	})
 }

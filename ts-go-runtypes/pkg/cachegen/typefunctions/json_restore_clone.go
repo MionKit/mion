@@ -170,9 +170,9 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 
 // restoreObjectGuard leaves Date/Map/Set/RegExp inputs for validate, and still accepts cross-realm plain objects
 // and objects with an own `constructor` key.
-func restoreObjectGuard(v *codenode.Accessor) *codenode.Node {
-	return codenode.Code(unknownKeysObjectGuard(v), " && !(", v, " instanceof Date) && !(", v, " instanceof Map) && !(",
-		v, " instanceof Set) && !(", v, " instanceof RegExp)")
+func restoreObjectGuard(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	return allOf(objectUnproven(ctx, v), codenode.Code("!(", v, " instanceof Date) && !(", v, " instanceof Map) && !(",
+		v, " instanceof Set) && !(", v, " instanceof RegExp)"))
 }
 
 // emitObjectRebuildFromJson rebuilds v into a fresh local, never mutating the input.
@@ -205,7 +205,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 	}
 
 	var restore codeBuilder
-	restore.add("if (", restoreObjectGuard(v), ") {", reqPrologue.done(CodeS).Node,
+	restore.add("if (", restoreObjectGuard(ctx, v), ") {", reqPrologue.done(CodeS).Node,
 		restoredObject(result, reqEntries, rt, ctx, false))
 
 	if signatures := liveIndexSignatures(rt, ctx); len(signatures) > 0 {
@@ -240,8 +240,8 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	var body codeBuilder
 	body.letChild(item, v.Index(index), childRT)
 	body.add(result.Index(index), " = ", item, ";")
-	return guardedCode(isArray(v), statements("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = ", newListLike(ctx, v), ";",
-		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
+	return whenArray(ctx, v, statements("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = ", newListLike(ctx, v), ";",
+		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"))
 }
 
 func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -269,8 +269,8 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		result := ctx.element("m", v)
 		body := statements("if (!Array.isArray(", item, ") || ", item, ".length !== 2) {"+okVar+" = false; break;}",
 			keyRead.prologue, valRead.prologue, result, ".set(", keyRead.value.Node, ",", valRead.value.Node, ");")
-		return guardedCode(isArray(v), statements("let "+okVar+" = true;const ", result, " = new Map();",
-			countLoop(index, lengthOf(v), body).Node, "if ("+okVar+") {", v, " = ", result, ";}"), CodeS)
+		return whenArray(ctx, v, statements("let "+okVar+" = true;const ", result, " = new Map();",
+			countLoop(index, lengthOf(v), body).Node, "if ("+okVar+") {", v, " = ", result, ";}"))
 	}
 	itemRead := identityRead(item)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
@@ -281,13 +281,13 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		}
 	}
 	if itemRead.prologue == nil {
-		return statements(v, " = Array.isArray(", v, ") ? new Set(", v, ") : ", v)
+		return setFromArray(ctx, v)
 	}
 	result := ctx.element("s", v)
 	var body codeBuilder
 	body.writeRead(itemRead, codenode.Code(result, ".add("), nil, ");", ctx)
-	return guardedCode(isArray(v), statements("const ", result, " = new Set();",
-		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
+	return whenArray(ctx, v, statements("const ", result, " = new Set();",
+		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"))
 }
 
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -407,7 +407,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		body.code(countLoop(index, lengthOf(v), statements(result, ".push(", v.Index(index), ");")))
 	}
 	body.add(v, " = ", result, ";")
-	return guardedCode(tupleDecodable(tuple, v), body.done(CodeS), CodeS)
+	return underGuard(tupleDecodable(ctx, tuple, v), body.done(CodeS))
 }
 
 // liveIndexSignatures filters out symbol-keyed and function-valued sigs: they emit no arm and admit no wire key.

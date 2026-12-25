@@ -77,13 +77,13 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindClass:
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-			return restoreFromString(v, info.Builtin+".from(")
+			return restoreFromString(ctx, v, info.Builtin+".from(")
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return restoreFromString(v, "new Date(")
+			return restoreFromString(ctx, v, "new Date(")
 		case reflection.SubKindUrl:
-			return restoreFromString(v, "new URL(")
+			return restoreFromString(ctx, v, "new URL(")
 		case reflection.SubKindNone:
 			structural := emitObjectCompactFromJson(rt, ctx, v)
 			return classRestoreCode(rt, ctx, v, structural)
@@ -160,5 +160,5 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
 	restore.add(reqPrologues.done(CodeS).Node, "const ", result, codenode.Annotation(ctx.AnyType(), false), " = {", joinedCodes(reqEntries, ",").Node, "};",
 		optWrites.done(CodeS).Node, v, " = ", result, ";")
-	return guardedCode(isArray(v), restore.done(CodeS), CodeS)
+	return whenArray(ctx, v, restore.done(CodeS))
 }

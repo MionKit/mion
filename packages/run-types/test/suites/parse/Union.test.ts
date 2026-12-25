@@ -275,7 +275,8 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       assertParseMatchesOracle(parse, oracle, input);
     }
     expectValidationError(parse, {kind: 'a', x: Number.NaN}, 'number');
-    expectValidationError(parse, {kind: 'c'}, 'union');
+    const noMember: unknown[] = [{kind: 'c'}, {x: 1}, [], 'a', null];
+    for (const input of noMember) expectValidationError(parse, input, 'union');
   });
 
   it('discriminated bare object union (reflection)', () => {
@@ -561,6 +562,8 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
     assertParseMatchesOracle(parse, oracleMutate, {c: 'unknown'});
     expectValidationError(parse, {c: 'unknown'}, 'union');
+    const notObjects: unknown[] = [[], 'a', 42, null];
+    for (const input of notObjects) expectValidationError(parse, input, 'union');
   });
 
   it('weak all-optional object union rejects disjoint objects (reflection)', () => {
@@ -576,6 +579,8 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
     assertParseMatchesOracle(parse, oracleMutate, {c: 'unknown'});
     expectValidationError(parse, {c: 'unknown'}, 'union');
+    const notObjects: unknown[] = [[], 'a', 42, null];
+    for (const input of notObjects) expectValidationError(parse, input, 'union');
   });
 
   it('mixed atomic + discriminated object union falls through on unknown discriminant (static)', () => {

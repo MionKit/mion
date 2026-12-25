@@ -144,6 +144,15 @@ describe('parse phase 1: number & numberMode variants (paired static and reflect
     }
   });
 
+  it('refuses every non-finite value as a number (static and reflection)', () => {
+    const sample: number = 1;
+    for (const parse of [createParseFn<number>(), createParseFn(sample)]) {
+      for (const input of ['x', '42', Number.NaN, Number.POSITIVE_INFINITY, null]) {
+        expectValidationError(parse, input, 'number');
+      }
+    }
+  });
+
   it('number numberMode: notNaN (static)', () => {
     const parse = createParseFn<number>(undefined, {numberMode: 'notNaN'});
     const oracle = createReferenceParse<number>(

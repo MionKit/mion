@@ -133,6 +133,10 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 	if hasClosed {
 		allowed = keyAllowTest(ctx, params, keys, key)
 	}
+	if allowed.Value() == codenode.ValueFalse {
+		empty := (!hasMin || minValue <= 0) && (!hasMax || maxValue >= 0)
+		return codenode.Code(keyLoop(ctx, key, object, nil), "return false;return ", codenode.Constant(empty))
+	}
 	var body codenode.Builder
 	if needCount {
 		body.Text("let n = 0;")
@@ -193,12 +197,10 @@ func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node
 }
 
 // closedWalkCall hoists the allowed-key sweep alone, for the errors lane's closedness statement.
-func closedWalkCall(ctx formats.EmitContext, params map[string]any, keys []string, v *codenode.Accessor) *codenode.Node {
+func closedWalkCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	key := codenode.Key("k", object)
-	allowed := keyAllowTest(ctx, params, keys, key)
-	body := codenode.Code(keyLoop(ctx, key, object, allowed), "{if (!(", allowed, ")) return false;}return true")
-	return hoistedWalkCall(ctx, "ckObj", object, body, v)
+	closed := map[string]any{"closed": params["closed"], "closedPatterns": params["closedPatterns"]}
+	return hoistedWalkCall(ctx, "ckObj", object, objectWalkBody(ctx, closed, object), v)
 }
 
 func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
@@ -221,14 +223,19 @@ func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.F
 	if hasMin || hasMax {
 		countCall = countWalkCall(ctx, v)
 	}
+	if hasMin && hasMax && ctx != nil {
+		count := codenode.Text(ctx.NextLocalVar("cnt"))
+		statements.Add("const ", count, " = ", countCall)
+		countCall = count
+	}
 	if hasMin {
 		statements.Add("if (", countCall, " < "+formats.FormatNumber(minValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
 	}
 	if hasMax {
 		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
-	if keys, ok := readClosedKeys(params); ok {
-		statements.Add("if (!(", closedWalkCall(ctx, params, keys, v), ")) ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "closed", "true"))
+	if _, ok := readClosedKeys(params); ok {
+		statements.Add("if (!(", closedWalkCall(ctx, params, v), ")) ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "closed", "true"))
 	}
 	return statements.Done()
 }

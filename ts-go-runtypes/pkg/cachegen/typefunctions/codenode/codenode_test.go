@@ -88,57 +88,11 @@ func TestDone_ANodePrintingOnlyItsChildIsTheChild(t *testing.T) {
 	}
 }
 
-func TestGuard_OnlyTheGuardedBlockItself(t *testing.T) {
-	condition := Wrap("Array.isArray(", Argument("v").Node(), ")")
-	block := Guarded(condition, Text("a;"))
-	if block.Guard() != condition || block.Src() != "if (Array.isArray(v)) {a;}" {
-		t.Fatalf("Guarded = %q, guard %q", block.Src(), block.Guard().Src())
-	}
-	if head := block.Head(); head != nil {
-		t.Errorf("a guarded block has the head %q", head.Src())
-	}
-	if node := Wrap("", block, ""); node.Guard() != condition {
-		t.Errorf("an empty wrap is the block, got guard %q", node.Guard().Src())
-	}
-	for _, node := range []*Node{Wrap("", block, ";"), Wrap("x;", block, "")} {
-		if guard := node.Guard(); guard != nil {
-			t.Errorf("%q is more than the block, got guard %q", node.Src(), guard.Src())
-		}
-	}
-	if guard := Guarded(condition, nil).Guard(); guard != condition {
-		t.Errorf("an empty body keeps its guard: got %q", guard.Src())
-	}
-}
-
-// Two conditions built apart answer without a print; the same print from other pieces does not count.
-func TestSameBuild_ComparesPieces(t *testing.T) {
-	arrayTest := func(accessor *Accessor) *Node {
-		return Code("Array.isArray(", accessor, ") && !(", Wrap("", accessor.Node(), ".length < 2"), ")")
-	}
-	one, other := arrayTest(Argument("v").Member("a", true)), arrayTest(Argument("v").Member("a", true))
-	if !SameBuild(one, other) {
-		t.Error("two conditions built alike must compare equal")
-	}
-	for name, different := range map[string]*Node{
-		"another accessor": arrayTest(Argument("v").Member("b", true)),
-		"no node":          nil,
-		"plain text":       Text("Array.isArray(v.a) && !(v.a.length < 2)"),
-		"a longer tail":    Code("Array.isArray(", Argument("v").Member("a", true), ") && !(", Wrap("", Argument("v.a").Node(), ".length < 2"), ") "),
-	} {
-		if SameBuild(one, different) {
-			t.Errorf("%s: compared equal", name)
-		}
-	}
-}
-
 func TestReturnTrueBlock_KeepsItsHead(t *testing.T) {
-	head := Guarded(Text("g"), Text("a;"))
+	head := Text("if (g) {a;}")
 	block := ReturnTrueBlock(head)
 	if block.Head() != head || block.Src() != "if (g) {a;}return true" {
 		t.Fatalf("ReturnTrueBlock = %q, head %v", block.Src(), block.Head())
-	}
-	if guard := block.Guard(); guard != nil {
-		t.Errorf("the block is more than its head's guarded block, got guard %q", guard.Src())
 	}
 }
 
