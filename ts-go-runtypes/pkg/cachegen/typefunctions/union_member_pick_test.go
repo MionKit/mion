@@ -7,7 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 )
 
-// An any key of one union member takes no value of a member whose own type for that key reads back another way.
+// Written as the any key, the Date would read back as text.
 func TestUnionEncode_PicksTheMemberThatAcceptsTheObject(t *testing.T) {
 	types := droppedKeyTypes()
 	validates := func(id string) string { return operations.PlainHash("validate") + "_" + id + "?.fn(v)" }

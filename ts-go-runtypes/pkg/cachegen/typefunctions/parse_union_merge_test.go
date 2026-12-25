@@ -31,7 +31,6 @@ func laterKeyTypes() map[string]*reflection.RunType {
 	return types
 }
 
-// A key only a later fitting member declares is added to the value the first one gives.
 func TestParseUnion_KeepsTheKeysOfALaterMember(t *testing.T) {
 	types := laterKeyTypes()
 	probe := func(id string) string { return operations.PlainHash("parseClone") + "_" + id + "?.fn(v);" }
@@ -70,7 +69,7 @@ func TestParseUnion_KeepsTheKeysOfALaterMember(t *testing.T) {
 	}
 }
 
-// Nothing to add: the members share no wire, or the parser refuses the undeclared key first.
+// A parser that refuses undeclared keys has none to add: a fitting member declares them all.
 func TestParseUnion_FirstMemberWinsWithNoKeyToAdd(t *testing.T) {
 	types := laterKeyTypes()
 	strategies := []parseStrategy{parseStrategyClone, parseStrategyMutate, parseStrategyCompact}
