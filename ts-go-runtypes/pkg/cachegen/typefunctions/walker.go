@@ -850,7 +850,7 @@ func (w *Walker) compactObjectUnion(node *reflection.RunType) bool {
 	if familyWireForm(w.FamilyTag) != wireCompact || node.Kind != reflection.KindUnion {
 		return false
 	}
-	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, facts: w.facts, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
 	return len(wireUnionOf(node, probe, wireCompact).ObjectMembers) > 0
 }
 
@@ -860,7 +860,7 @@ func (w *Walker) typedUnionArmsRoot() bool {
 		return false
 	}
 	// A bare walker: the probe must not report the layout's diagnostics a second time.
-	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, FamilyTag: w.FamilyTag}}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, facts: w.facts, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, FamilyTag: w.FamilyTag}}
 	return wireUnionOf(w.RootType, probe, familyWireForm(w.FamilyTag)).typedObjectArms(probe)
 }
 
@@ -869,7 +869,7 @@ func (w *Walker) typedUnionArmsDecodeRoot() bool {
 	if !w.Profile.TypedUnionArms() {
 		return false
 	}
-	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, VariantOptions: w.VariantOptions, FamilyTag: w.FamilyTag}}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, facts: w.facts, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, VariantOptions: w.VariantOptions, FamilyTag: w.FamilyTag}}
 	_, ok := typedWireUnionLayout(w.RootType, probe)
 	return ok
 }

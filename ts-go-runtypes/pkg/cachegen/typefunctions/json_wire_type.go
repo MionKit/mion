@@ -36,7 +36,7 @@ func newWireEmit(resolve func(id string) *reflection.RunType, opts RenderOpts) *
 		}
 		return resolve(rt.ID)
 	}
-	return &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, derefFn: deref}}
+	return &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, facts: NewFactsTable(), derefFn: deref}}
 }
 
 // Text prints node's wire type and the ids of the nested modules it names.
