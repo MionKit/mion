@@ -141,7 +141,7 @@ func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
 // TestTypedEmitSoak_RestTupleCopyIsCast: TS reads a rest tuple copy in an object literal as an array, so it is cast.
 func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = {a: string; p: [k0: Date, ...k1: URL[]]};\n")
-	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+: T_\w+\)\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
+	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+: T_\w+\): T_\w+\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
 		t.Errorf("the copied rest tuple must be cast to its T_<id>:\n%s", rendered)
 	}
 }
@@ -149,7 +149,7 @@ func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 // TestTypedEmitSoak_RootRestTupleCopyIsNotCast: the root returns `any`, and scriptc refuses a cast to a rest tuple.
 func TestTypedEmitSoak_RootRestTupleCopyIsNotCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = [k0: string, ...k1: Date[]];\n")
-	if !regexp.MustCompile(`return \[v\[0\],[^\n]*\.map\(function\(e\d+: T_\w+\)\{return new Date\(e\d+\.getTime\(\)\)\}\)\]\}`).MatchString(rendered) {
+	if !regexp.MustCompile(`return \[v\[0\],[^\n]*\.map\(function\(e\d+: T_\w+\): T_\w+\{return new Date\(e\d+\.getTime\(\)\)\}\)\]\}`).MatchString(rendered) {
 		t.Errorf("the root rest tuple copy must not be cast:\n%s", rendered)
 	}
 }

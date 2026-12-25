@@ -93,7 +93,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"_r[k0 as '${number}'] = v[k0 as '${number}']!.toISOString(); continue;",
 			"(_r as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
 		{familyKey: "prepareForJsonClone", id: "suffixed", wants: []string{
-			"...(v.slice(1, -1) as T_str[]).map(function(e0: T_str){return e0}),(v[(v.length - 1)] as T_date).toISOString()"}},
+			"...(v.slice(1, -1) as T_str[]).map(function(e0: T_str): W_str{return e0}),(v[(v.length - 1)] as T_date).toISOString()"}},
 		{familyKey: "prepareForJsonClone", id: "shapes", scriptc: true, wants: []string{
 			"if ((typeof v === 'object' && v !== null && v.kind === 'a'))"}},
 		// A cast read never narrows, so its tag read takes a `!`; an optional member already has one.
