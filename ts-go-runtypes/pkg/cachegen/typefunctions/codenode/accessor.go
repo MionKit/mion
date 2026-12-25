@@ -175,6 +175,14 @@ func (accessor *Accessor) NonNull(typed bool) *Accessor {
 	return asserted
 }
 
+// Unasserted is the value without its own `!`.
+func (accessor *Accessor) Unasserted() *Accessor {
+	if accessor.step == StepNonNull {
+		return accessor.base
+	}
+	return accessor
+}
+
 func (accessor *Accessor) spelled(mode Mode) string {
 	if mode == JS || !accessor.typed {
 		return accessor.node.text
@@ -300,6 +308,19 @@ func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
 		return accessor.base.isDirectRead(true)
 	case StepPosition, StepIndex, StepUnwrap, StepReplaced:
 		return accessor.base.isDirectRead(insideBrackets)
+	}
+	panic("unreachable")
+}
+
+// ReadsThroughCast reports a cast on the way from the local to the value: TypeScript narrows no such read.
+func (accessor *Accessor) ReadsThroughCast() bool {
+	switch accessor.step {
+	case StepArgument, StepCounter, StepKey, StepElement:
+		return false
+	case StepCast:
+		return true
+	case StepMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap, StepReplaced, StepParens, StepNonNull:
+		return accessor.base.ReadsThroughCast()
 	}
 	panic("unreachable")
 }

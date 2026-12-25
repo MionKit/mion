@@ -175,17 +175,46 @@ func safeChildCode(childRef *reflection.RunType, accessor *codenode.Accessor, ct
 	return childRT, true
 }
 
-// safeMemberCode adds `!` to a guarded member's TS accessor: a hoisted ctx fn loses the caller's presence check.
+// safeMemberCode clones a member its parent reads behind a presence check when guarded.
 func safeMemberCode(childRef *reflection.RunType, accessor *codenode.Accessor, guarded bool, ctx *EmitContext) (RTCode, bool) {
+	compile := func(read *codenode.Accessor) (RTCode, bool) { return safeChildCode(childRef, read, ctx) }
 	if !guarded || ctx.walker == nil {
-		return safeChildCode(childRef, accessor, ctx)
+		return compile(accessor)
 	}
-	narrowed := ctx.nonNull(accessor)
-	code, ok := safeChildCode(childRef, narrowed, ctx)
-	if ok && isIdentityOf(ctx, code, narrowed) {
+	return presentCode(childRef, accessor, compile, ctx)
+}
+
+// presentCode compiles a value read behind a presence check TS loses in a hoisted ctx fn and past a cast.
+// scriptc throws on `!` past a `null`: a nullable value is read bare, as its own guards narrow it, or copied by a cast.
+func presentCode(childRef *reflection.RunType, accessor *codenode.Accessor, compile func(*codenode.Accessor) (RTCode, bool), ctx *EmitContext) (RTCode, bool) {
+	if accessor.ReadsThroughCast() {
+		return assertedCode(childRef, accessor, compile, ctx)
+	}
+	read := accessor
+	if child := ctx.ResolveRef(childRef); child == nil || !acceptsNull(child, ctx) {
+		read = ctx.nonNull(accessor)
+	}
+	code, ok := compile(read)
+	if ok && isIdentityOf(ctx, code, read) {
 		return identityExpr(accessor), true
 	}
 	return code, ok
+}
+
+// assertedCode compiles a value TS never narrows: read with `!`, but copied by a cast when it may be `null`.
+func assertedCode(childRef *reflection.RunType, accessor *codenode.Accessor, compile func(*codenode.Accessor) (RTCode, bool), ctx *EmitContext) (RTCode, bool) {
+	read := ctx.nonNull(accessor)
+	code, ok := compile(read)
+	if child := ctx.ResolveRef(childRef); ok && child != nil && acceptsNull(child, ctx) && isIdentityOf(ctx, code, read) {
+		return identityExpr(accessor.As(ctx.valueType(child), 0)), true
+	}
+	return code, ok
+}
+
+// safeIndexValueCode clones the value under a key the for-in walk yielded.
+func safeIndexValueCode(sig *reflection.RunType, v, key *codenode.Accessor, ctx *EmitContext) (RTCode, bool) {
+	compile := func(read *codenode.Accessor) (RTCode, bool) { return safeChildCode(sig.Child, read, ctx) }
+	return assertedCode(sig.Child, v.Index(indexKey(sig, ctx, key)), compile, ctx)
 }
 
 // safePropEmit is one declared property's clone plus what its parent object needs to write it.
@@ -359,7 +388,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 			arms = append(arms, indexArm{keyGuard: keyGuard, absent: true})
 			continue
 		}
-		value, ok := safeChildCode(sig.Child, indexRead(v, sig, ctx, key), ctx)
+		value, ok := safeIndexValueCode(sig, v, key, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
@@ -795,7 +824,7 @@ func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitCont
 	}
 	key := ctx.key("k", v)
 	keyGuard := indexSignatureKeyGuard(rt, ctx, key)
-	clone, ok := safeChildCode(rt.Child, indexRead(v, rt, ctx, key), ctx)
+	clone, ok := safeIndexValueCode(rt, v, key, ctx)
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
@@ -837,6 +866,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	retByIndex := make(map[int]RTCode, len(layout.AtomicMembers))
 	for _, m := range layout.AtomicMembers {
 		var member RTCode
+		copied := false
 		if m.Resolved != nil && m.Resolved.Kind == reflection.KindNull {
 			member = textExpr("null")
 		} else {
@@ -850,8 +880,12 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
+			copied = !isIdentityOf(ctx, member, memberV)
 		}
 		result := member
+		if copied && !layout.NeedsDiscriminator && isCollection(m.Resolved) {
+			result = encodedCode(m.Resolved, member, ctx)
+		}
 		if layout.NeedsDiscriminator {
 			result = encodedCode(rt, expr("["+strconv.Itoa(m.OriginalIndex)+",", member.Node, "]"), ctx)
 		}
@@ -953,12 +987,16 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, a
 			optional = !memberRequiresProp(layout.ObjectMembers[arm].Resolved, mp.Name, ctx)
 		}
 		accessor := vObj.Member(mp.Name, mp.IsSafeName)
-		valueAccessor := accessor
-		if optional && (arm >= 0 || layout.castsOnlyObject(ctx)) {
-			// A cast member read never narrows, even behind its presence guard.
-			valueAccessor = ctx.nonNull(accessor)
+		compile := func(read *codenode.Accessor) (RTCode, bool) {
+			return emitMergedPropPrepareSafe(mp, only, read, discAccessor, layout.valueTest(vObj, ctx), ctx)
 		}
-		propCode, ok := emitMergedPropPrepareSafe(mp, only, valueAccessor, discAccessor, layout.valueTest(vObj, ctx), ctx)
+		var propCode RTCode
+		if optional && (arm >= 0 || layout.castsOnlyObject(ctx)) {
+			// With no arm there is one object member, so one candidate.
+			propCode, ok = presentCode(mp.Candidates[max(only, 0)].ChildRef, accessor, compile, ctx)
+		} else {
+			propCode, ok = compile(accessor)
+		}
 		if !ok {
 			return RTCode{Type: CodeNS}, false, false
 		}

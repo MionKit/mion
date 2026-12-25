@@ -301,12 +301,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 				continue
 			}
 		}
-		childAccessor := accessor
-		if resolved.Optional {
-			// The write is guarded, but a hoisted child body reads the member where TS lost that narrowing.
-			childAccessor = ctx.nonNull(accessor)
-		}
-		code, ok := safeChildCode(resolved.Child, childAccessor, ctx)
+		code, ok := safeMemberCode(resolved.Child, accessor, resolved.Optional, ctx)
 		if !ok {
 			// Never absorbed: dropping the property would hand back a copy missing a declared member.
 			return RTCode{Type: CodeNS}
@@ -366,17 +361,17 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	var arms []indexArm
 	// No ctx.key: symbols come from a list, and a for-in key is typed `string`.
 	key, symbolKey := ctx.key("k", v), ctx.element("s", nil)
-	compileSigCode := func(sig *reflection.RunType, accessor *codenode.Accessor) (RTCode, bool) {
+	compileSigCode := func(sig *reflection.RunType, key *codenode.Accessor) (RTCode, bool) {
 		if slot, opaque := sharedValueSlot(ctx.ResolveRef(sig.Child), ctx); opaque {
 			if !emitter.shareOrRefuse(slot, "index signature values", sig, ctx) {
 				return RTCode{Type: CodeNS}, false
 			}
-			return identityExpr(accessor), true
+			return identityExpr(indexRead(v, sig, ctx, key)), true
 		}
-		return safeChildCode(sig.Child, accessor, ctx)
+		return safeIndexValueCode(sig, v, key, ctx)
 	}
 	for _, sig := range ordered {
-		value, ok := compileSigCode(sig, indexRead(v, sig, ctx, key))
+		value, ok := compileSigCode(sig, key)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
@@ -385,7 +380,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	var symbolValue RTCode
 	if symbolSig != nil {
 		var ok bool
-		symbolValue, ok = compileSigCode(symbolSig, indexRead(v, symbolSig, ctx, symbolKey))
+		symbolValue, ok = compileSigCode(symbolSig, symbolKey)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
@@ -458,10 +453,8 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		return asTypeOfCode(rt, expr(v, ".slice()"), ctx)
 	}
 	var parts []RTCode
-	hasRest := false
 	anyTransform := false
 	hasOptional := false
-	hasNever := false
 	tuple := wireTupleOf(rt, ctx)
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
@@ -477,7 +470,6 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			if !isIdentityOf(ctx, elem, item) {
 				anyTransform = true
 			}
-			hasRest = true
 			itemType := ctx.valueType(ctx.ResolveRef(resolved.Child))
 			slice := codenode.Cast(tuple.RestSlice(v, resolved), itemType.Array(), codenode.InParens)
 			parts = append(parts, expr("...", slice, ".map(", itemFunction(item, itemType, itemType, elem.Node, ctx), ")"))
@@ -485,16 +477,23 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		}
 		idx := tuple.Index(resolved, v).Src()
 		accessor := tuple.Item(resolved, v, ctx)
-		childAccessor := accessor
-		if resolved.Optional {
-			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
-			childAccessor = ctx.nonNull(accessor)
+		shared := false
+		compile := func(read *codenode.Accessor) (RTCode, bool) {
+			code, ok := emitter.elementCode(resolved.Child, read, "tuple element "+idx, ctx)
+			shared = ok && isIdentityOf(ctx, code, read)
+			return code, ok
 		}
-		elem, ok := emitter.elementCode(resolved.Child, childAccessor, "tuple element "+idx, ctx)
+		var elem RTCode
+		var ok bool
+		if resolved.Optional {
+			elem, ok = presentCode(resolved.Child, accessor, compile, ctx)
+		} else {
+			elem, ok = compile(accessor)
+		}
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if !isIdentityOf(ctx, elem, childAccessor) {
+		if !shared {
 			anyTransform = true
 			if resolved.Optional {
 				elem = expr("(", accessor, " === undefined ? undefined : ", elem.Node, ")")
@@ -504,9 +503,6 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		}
 		if resolved.Optional {
 			hasOptional = true
-		}
-		if child := ctx.ResolveRef(resolved.Child); child != nil && child.Kind == reflection.KindNever {
-			hasNever = true
 		}
 		parts = append(parts, elem)
 	}
@@ -522,8 +518,8 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
 		return asTypeOfCode(rt, expr(literal.Node, ".slice(0, ", v, ".length)"), ctx)
 	}
-	if (hasNever || hasRest) && !ctx.IsRoot() {
-		// TS reads a spread literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
+	if !ctx.IsRoot() {
+		// TS reads a literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
 		// The root returns `any`, so it needs no cast, and scriptc refuses a cast to a rest tuple.
 		return asTypeOfCode(rt, literal, ctx)
 	}
@@ -546,6 +542,13 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		return RTCode{Type: CodeNS}
 	}
 	v := ctx.Accessor()
+	var body codeBuilder
+	if !v.IsName() {
+		// TS narrows a local whatever its read was, and scriptc throws on a `!` past a `null`.
+		local := ctx.element("u", v)
+		body.add("const ", local, " = ", v.Unasserted().As(ctx.valueType(rt), 0), ";")
+		v = local
+	}
 	var clauses []RTCode
 	for _, m := range layout.AtomicMembers {
 		if m.Resolved == nil {
@@ -569,7 +572,9 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 	if len(clauses) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	return RTCode{Node: codenode.Code(joinedCodes(clauses, " ").Node, " return ", v), Type: CodeRB}
+	body.code(joinedCodes(clauses, " "))
+	body.add(" return ", v)
+	return body.done(CodeRB)
 }
 
 // emitScriptcClass: no untyped Object.create (static-class-handlers), so a registered class rebuilds through its handler.
