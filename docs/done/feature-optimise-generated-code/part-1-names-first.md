@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -14,6 +15,8 @@ created: 2026-12-24
 package). It changes when a hoisted function learns its parameters (from "at the end of the build, patched in" to "when
 the function is built"), which touches the node package, the walker and three loop emitters, and it changes the
 generated output of every hoisted function that takes a value it never reads.
+
+Final size: as estimated. What differed: `Finalize` had to take the walked value, and a rare node grew by 8 bytes.
 
 ## Problem
 
@@ -75,13 +78,13 @@ const ctxFn0 = function(mk0: W_m1[number][0],i0: number){…'$['+i0+'][0]'…};
 - **"Is it read"** (`codenode.ReadsLocal`, and the accessor's own check) compares local names, not values.
 - **Names of hoisted lines** are reference nodes: a `const` declaration owns its name, every use shares it, and the walk
   that keeps reached lines follows them. The inner function is a named function construct whose name is a plain string
-  (`FunctionCode.Name`); the walker, the JSON composite, the override redirect and the typed delegate all build their
+  (`FunctionCode.Name`); the walker, the JSON composite and the typed delegate build their
   factory through one builder (`newFactory`) that writes `return <name>` as text, and the dependency call writes a
   self-call as text (`emitDepCall`).
 - **The JSON schema family** renders the whole document at its root and never calls a dependency; its signature is
   `() => JsonSchemaDoc`, but its inner function takes the family's one argument.
 
-### Facts measured (re-check each on the merged main)
+### Facts measured (on main at 41916c1; the merged main gave 9,192 factories, 5,398 hoisted functions, the same 1,040 unread)
 
 Go suite = every test of the type functions package, each factory's typed print counted once (a scratch test file added
 through Go's `-overlay` flag that wraps the factory tree hook and counts on the printed text; nothing in the tree
@@ -191,7 +194,8 @@ Dropped, with the reason (the umbrella deletes it):
   function is built at the end. Solution: the walker makes the inner function's name first, as a reference node it
   owns (the same shape a hoisted line's name has), hands it to every self-call, and the function construct and the
   factory's `return` print that same reference. The factory builder takes the name node, not a string; its other
-  callers (JSON composite, override redirect, typed delegate) make theirs the same way. The reached-lines walk skips a
+  callers (JSON composite, typed delegate) make theirs the same way. The override redirect returns an arrow, with no
+  inner name. The reached-lines walk skips a
   reference to the inner function (it is no hoisted line), so it must tell the two apart: the inner name is not a
   declaration's. Rejected: make the inner function a `const <name> = function(…)` hoisted line (the output form and
   the cache key's stack-trace name would change for nothing).
@@ -216,7 +220,8 @@ in and how a pure function id is made do not change (umbrella limits); no docs p
   the read walk. Printing reads a field and changes nothing.
 - **Hoisting**: one place builds a hoisted function. It reads the built body once, collecting the locals it reads (code,
   paths, inner calls' arguments), keeps those from outside (as defined in Blockers), in a fixed order, types them by the
-  one rule, and builds the function and its call complete. No call grows later; the "may grow" hand-over and the splice
+  one rule, and builds the function and its call complete. Parse's grouped union checks pass their one fresh local
+  themselves, through the same builder. No call grows later; the "may grow" hand-over and the splice
   into a built call go.
 - **End of build**: keeps the reached hoisted lines and builds the inner function; no parameter pass, no unread pass.
   The inner function and the factory decide their `_` when built.
@@ -224,6 +229,10 @@ in and how a pure function id is made do not change (umbrella limits); no docs p
 - **Inner function name** is a reference made before its body; self-calls and the factory's `return` share it. Every
   name in a factory is then a node.
 - **Inner function parameters** follow the family's signature: the JSON schema function takes none.
+- **A function that returns its input as it is** gets the walker's own argument (`Emitter.Finalize` takes it): a
+  second accessor named `v` would not count as a read.
+- **`?` on `any`** goes from every helper and callback parameter. The public arrow of an override keeps
+  `pth?: any, er?: any`: its callers leave them out, and it has no default to fill them.
 - Gone: `PassPathLocals`, the path-reads walk, the call hand-over, the built-call splice, the parameter append on a built
   function, `addedParamType`'s quirk, the walker's unread pass over hoisted functions, the cached path text.
 
