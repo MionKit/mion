@@ -28,17 +28,19 @@ Final size: as estimated. What differed:
 
 ### Measured
 
-The run-types `code` output, 8,317 modules both builds have: 273 changed, 217 smaller and 56 larger, 779 bytes less in
-all. The larger ones hold a hoisted check nothing else shares, 9 to 45 bytes more than inline and 55 to 125 for a
-date-time. No function built per call is left at the listed sites (62 before), and no equal regex line (11 before).
+Against main at b6cf44c5b (part 3 merged). The run-types `code` output, 8,468 modules: 311 changed, 235 smaller and 76
+larger, 546 bytes less in all. The larger ones hold a hoisted check nothing else shares, 9 to 55 bytes more than inline
+and 55 to 125 for a date-time. No function built per call is left at the listed sites (84 before), and no equal regex
+line (15 before).
 
 | What changed in a module                  | Modules |
 | ----------------------------------------- | ------- |
-| only a hoisted regex's name               | 123     |
+| only a hoisted regex's name               | 131     |
+| a function hoisted                        | 75      |
 | `, ""` dropped from `new RegExp("…", "")` | 73      |
-| a function hoisted                        | 56      |
 | equal date durations share one line       | 11      |
-| equal regexes share one line              | 6       |
+| the `g` or `y` flag of a pattern          | 9       |
+| equal regexes share one line              | 8       |
 | the date-time split regex hoisted alone   | 4       |
 
 The same types answer the same on both sides (behaviour-compare). The compiler itself allocates as before and takes

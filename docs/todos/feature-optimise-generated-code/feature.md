@@ -51,8 +51,7 @@ delete it from the list with a reason. Suggested order: the cases that make late
 3. Fewer bytes: extra `;`, newlines, parentheses, locals read once, longer spellings. `complex`. done (#917).
 3b. Drop unneeded spaces: no space and no `;` the parser does not need, after part 3. `complex`. open.
    `part-3b-drop-unneeded-spaces.md`
-4. Functions built per call hoisted once, equal hoisted lines shared. `complex`. open.
-   `part-4-hoist-per-call-functions.md`
+4. Functions built per call hoisted once, equal hoisted lines shared. `complex`. done (#PR).
 5. Work compiled and then dropped is never compiled. `complex`. open. `part-5-never-compile-dropped-work.md`
 6. Types said once: one cast, known types in the format helpers. `complex`. open. `part-6-types-said-once.md`
 7. Nodes in place of what is left as text. `complex`. open. `part-7-nodes-for-text.md`
