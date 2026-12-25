@@ -147,7 +147,7 @@ The last row uses `pattern` rather than `format` on purpose. `Temporal.ZonedDate
 | Rule | `jsType` | Wire schema | Decodes to |
 | --- | --- | --- | --- |
 | `JS-MAP` | `Map` | `{"type": "array", "items": {"type": "array", "prefixItems": [K, V], "items": false, "minItems": 2}}` | `Map<K, V>` |
-| `JS-SET` | `Set` | `{"type": "array", "items": V, "uniqueItems": true}` | `Set<V>` |
+| `JS-SET` | `Set` | `{"type": "array", "items": V, "uniqueItems": true}`, `uniqueItems` only when `V` holds no objects | `Set<V>` |
 
 The type arguments are read out of the wire schema itself: a `Map`'s key and value are `prefixItems[0]` and `prefixItems[1]`, a `Set`'s item is `items`. There is no separate argument list, because the wire schema already had to say the same thing to be honest about the JSON.
 
@@ -293,7 +293,7 @@ The list MUST cover every slot or it is ignored whole. A partial list would prod
 
 ## `tsTuple`
 
-**`TS-TUPLE`** — a tuple travels at a fixed length, one `prefixItems` entry per slot. A missing optional item is written as a marker, the first of `0`, `null`, `false` its slot can never hold, and the rest items as one array in the rest slot. `optional` lists the optional slots, `rest` the rest slot.
+**`TS-TUPLE`** — a tuple travels at a fixed length, one `prefixItems` entry per slot. A missing optional item is written as a marker, the first of `0`, `null`, `false` its slot can never hold, and the rest items as one array in the rest slot. `optional` lists the optional slots, `rest` the rest slot. Without `fixedTuples` the array is only as long as the items sent: `minItems` counts the required ones, an optional slot also accepts `null`, and the rest type is `items`.
 
 ```json
 {"type": "array", "prefixItems": [{"type": "number"}, {"anyOf": [{"type": "string"}, {"const": 0}]},
