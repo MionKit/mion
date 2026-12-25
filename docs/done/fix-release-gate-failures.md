@@ -14,7 +14,7 @@ created: 2026-12-24
 medium: two converter fixes, one JSON Schema document fix, one typed-module fix, two fuzz oracle fixes, one CI lane
 widened, one test-setup fix, one data refresh.
 
-Final: medium, with six fixes more than planned: the JSON Schema documents, two in the typed functions, the `URL`
+Final: medium, with eight fixes more than planned: the JSON Schema documents, four in the typed functions, the `URL`
 oracle, the ids of types that refer to themselves, the download retry.
 
 ## Problem
@@ -48,9 +48,11 @@ A third gate run found two more:
 10. Typed-emit soak, seed `3236139858`: the oracle calls two equal modules different.
 11. Hostile request soak, gate seed `0x98559a7`: one kind of attack never fired.
 
-A fourth gate run found one more:
+A fourth gate run found three more:
 
 12. Convert soak, gate seed `0xa451fd8`: a type's id moves when it is converted to builders.
+13. Typed-emit soak, scriptc target, seed `2166861301`: a module with a tuple in a tuple's rest does not type-check.
+14. Typed-emit soak, scriptc target, seed `3785786686`: nor does one with a tagged union whose members share a key.
 
 ## Context
 
@@ -77,6 +79,10 @@ Root causes, each reproduced:
 11. The test is wrong: 60 random draws miss one of 7 kinds in about 1 run of 200.
 12. The product is wrong, and it is older. In a recursive builder, a tuple with a `rest` that the recursion runs through
     became a plain array, so `[N0?, ...string[]]` accepted a string in the first slot.
+13. The product is wrong: the rest items are spread into the literal, where TypeScript expects no type, so a `[B]` item
+    came back as `B[]`.
+14. The product is wrong: each member of a tagged union has its own arm, but the shared key was encoded with the code of
+    every member, so the arm read fields its own type lacks.
 
 Why default PR CI missed them. Lane selection is right:
 
@@ -136,6 +142,9 @@ Decisions (coordinator):
 - **Recursive builders**: a tuple keeps its slots. Labels and format rules are taken off the tuple, its slots are
   filled in, and they go back on. This replaces the code that rebuilt a labelled tuple slot by slot, which also dropped
   `null` from an optional slot.
+- **Typed rest items**: the item function names its result type. The JavaScript is unchanged.
+- **Typed union arms**: an arm encodes a shared key only as its own member declares it, and leaves out a key that member
+  holds only as `void`.
 - **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
   test run finishing beside it deletes files it still imports.
@@ -160,7 +169,8 @@ Decisions (coordinator):
 - Cycles whose merges compare equal types, each type asked for first once: same ids, and `never` keeps its own node.
 - Two overrides on two types that refer to each other, in either order.
 - A step count: 8 such models need under 100 steps, where every path took 14000.
-- All eight fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
+- A union arm reads only its own member's fields. Rest items name their result type.
+- All ten fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
 - A required param after an untyped one, both call shapes.
 - The two converted suites that failed, on every PR.
 
