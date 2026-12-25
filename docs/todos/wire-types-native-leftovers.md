@@ -1,11 +1,16 @@
 ---
 type: fix
 spec: guidelines
+size: small
 status: blocked
 created: 2026-12-14
 ---
 
 # Wire types: the rows still Node-only or loose under scriptc
+
+## Size
+
+small: move rows into their native suites and lower pins as each blocker goes; tests only.
 
 ## Why
 
@@ -24,11 +29,9 @@ its blocker is gone.
    Cause: scriptc bug 21 (`recursive-tuple-through-array` in `ts-go-runtypes/pkg/target/scriptc_workarounds.json`,
    repro `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/21-recursive-tuple-through-array.ts`). Fix: once scriptc
    fixes it, drop the pin.
-3. The class's native round trip: the `class with its own serialize handler` row runs on Node only. Under scriptc
-   `PrepareForJsonFn<Money>` returns `JSONShape<Money>`, the declared props, while the value is what `serialize`
-   returns, so the binary throws a `TypeError`. The JSON string functions hold it natively today
-   (`wireTypesClasses.test.ts`). Fix: once `serialize`'s wire type reaches the factory's return type, run the row in
-   `features/wireTypesClasses`.
+3. The class's native round trip (the `class with its own serialize handler` row, Node only) moved into the scriptc
+   strict feature's collections-and-classes part, which brings `serialize`'s wire type into the factory's return type
+   and runs the row natively. Not this todo's work any more.
 
 ## Done when
 

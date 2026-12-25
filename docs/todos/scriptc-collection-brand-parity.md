@@ -1,11 +1,16 @@
 ---
 type: fix
 spec: guidelines
+size: small
 status: blocked
 created: 2026-12-12
 ---
 
 # One collection metadata encoding on every target
+
+## Size
+
+small: once the scriptc release lands: bump the pin, delete the scriptc-only brand files, one guide row.
 
 ## Intent
 
