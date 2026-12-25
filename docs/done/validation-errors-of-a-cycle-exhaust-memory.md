@@ -54,8 +54,8 @@ value still returns a list that grows with the square of its depth.
 - The answer of a value below the limit must not change: `behaviour-compare` has to say `SAME`.
 - A value over the limit, with or without a cycle, answers a `RangeError` where a list came back (or the process died).
   The router answers it with `request-nesting-too-deep`.
-- `contains`, `patternProperties` and `propertyNames` list the errors of an item, then drop them. The limit counts them,
-  so a valid value over 100 levels deep, with thousands of errors in one such item, throws too.
+- A valid value never throws. `contains`, `patternProperties` and `propertyNames` list the errors of an item, then drop
+  them: those never count toward the limit.
 - The check gives cyclic values only to `rejectCircularRefs` functions, so it does not guard this fix: its own tests do.
 
 ## Docs
@@ -77,6 +77,8 @@ this change touched, review its report against the code, and commit it as its ow
 ## Plan: limit the error list by depth (approved 2026-12-25)
 
 - **Limit**: `newRunTypeErr` throws a `RangeError` once `path.length > 100 && path.length * errors.length > 1_000_000`.
+- **Dropped errors** (asked after the PR opened): the three checks that try an item hand it a list of its own, marked by
+  a nameless first error. The helper keeps one error at most in such a list and never throws for it.
 - **Format errors**: go through the same helper, with one optional argument for the `format` detail. Same objects, same
   key order.
 - **A full stack is never a verdict**: the regex check and the JSON text check of `contentMediaType` throw a

@@ -16,6 +16,18 @@ interface DeepRows {
   rows: number[];
   next?: DeepRows;
 }
+interface DeepPicks {
+  picks: TF.FormattedArray<unknown[], {contains: number[]}>;
+  next?: DeepPicks;
+}
+interface DeepKeyed {
+  keyed: TF.FormattedObject<Record<string, unknown>, {patternProperties: {'^a': number[]}}>;
+  next?: DeepKeyed;
+}
+interface DeepNames {
+  names: TF.FormattedObject<Record<string, unknown>, {propertyNames: TF.String<{maxLength: 3}>}>;
+  next?: DeepNames;
+}
 const TOO_MANY = /Too many validation errors in a value nested this deep/;
 
 function chain(fields: object, depth: number, value?: unknown): unknown {
@@ -80,5 +92,39 @@ describe('errors of a deep value', () => {
 
   it('says nothing about a deep value with no errors', () => {
     expect(createGetValidationErrorsFn<DeepLink>()(chain({count: 1}, 2000))).toEqual([]);
+  });
+
+  // One item holds 20,000 errors, another one passes: `contains` drops the first list.
+  const picks = {picks: [Array(20_000).fill('x'), [1]]};
+
+  it('never throws for a valid value, whatever `contains` drops (static)', () => {
+    const value = chain({picks: [[1]]}, 500, picks);
+    expect(createGetValidationErrorsFn<DeepPicks>()(value)).toEqual([]);
+  });
+
+  it('never throws for a valid value, whatever `contains` drops (reflection)', () => {
+    const link: DeepPicks = {picks: [[1]] as DeepPicks['picks']};
+    expect(createGetValidationErrorsFn(link)(chain({picks: [[1]]}, 500, picks))).toEqual([]);
+  });
+
+  it('never throws for a valid value with a few dropped errors at every level', () => {
+    const value = chain({picks: ['x', ['x', 'x'], [1]]}, 1500);
+    expect(createGetValidationErrorsFn<DeepPicks>()(value)).toEqual([]);
+  });
+
+  it('reports one error for dropped ones, however many', () => {
+    const at = (field: string) => [...Array(500).fill('next'), field];
+    const noPick = chain({picks: [[1]]}, 500, {picks: [Array(20_000).fill('x')]});
+    expect(createGetValidationErrorsFn<DeepPicks>()(noPick)).toEqual([
+      {expected: 'array', path: at('picks'), format: {name: 'contains', formatPath: ['minContains'], val: 1}},
+    ]);
+    const badKeyed = chain({keyed: {}}, 500, {keyed: {a: Array(20_000).fill('x')}});
+    expect(createGetValidationErrorsFn<DeepKeyed>()(badKeyed)).toEqual([
+      {expected: 'object', path: at('keyed'), format: {name: 'patternProperties', formatPath: ['pattern'], val: '^a'}},
+    ]);
+    const badNames = chain({names: {}}, 500, {names: Object.fromEntries(Array.from({length: 5_000}, (_, i) => [`long${i}`, i]))});
+    expect(createGetValidationErrorsFn<DeepNames>()(badNames)).toEqual([
+      {expected: 'object', path: at('names'), format: {name: 'propertyNames', formatPath: ['propertyNames'], val: true}},
+    ]);
   });
 });

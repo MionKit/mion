@@ -27,8 +27,8 @@ func TestBaseKindGuard_ClassSubKinds(t *testing.T) {
 	}
 }
 
-// TestValidationErrors_StructuralProbesMarkAndTruncate avoids scratch `[]` IIFEs (scriptc copies them to RTValidationError[]).
-func TestValidationErrors_StructuralProbesMarkAndTruncate(t *testing.T) {
+// The errors of a tried item go to a list newRunTypeErr knows is dropped, typed because scriptc copies an untyped one.
+func TestValidationErrors_StructuralProbesDropTheirErrors(t *testing.T) {
 	numNode := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	strNode := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	unknownNode := &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}
@@ -77,11 +77,8 @@ func TestValidationErrors_StructuralProbesMarkAndTruncate(t *testing.T) {
 			if compiled.unsupported {
 				t.Fatalf("%s: unexpected unsupported", tc.name)
 			}
-			if strings.Contains(compiled.inner.js, "((er,pth)=>") {
-				t.Errorf("%s: emitted scratch IIFE closure in %s", tc.name, compiled.inner)
-			}
-			if !strings.Contains(compiled.inner.js, "const em0 = er.length;") || !strings.Contains(compiled.inner.js, "er.length = em0") {
-				t.Errorf("%s: expected er.length mark/truncate in %s", tc.name, compiled.inner)
+			if want := "{const er = [{path:[],expected:''}];for ("; !strings.Contains(compiled.inner.js, want) {
+				t.Errorf("%s: want %q in %s", tc.name, want, compiled.inner.js)
 			}
 		})
 	}

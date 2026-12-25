@@ -68,7 +68,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 		}
 	}
-	// patternProperties / propertyNames roll back each key's child errors, then add one canonical error if any key failed.
+	// patternProperties / propertyNames drop each key's child errors, then add one canonical error if any key failed.
 	if base.Type == CodeS && rt != nil && (len(rt.PatternProps) > 0 || len(rt.PropNames) > 0) {
 		for _, patternProp := range rt.PatternProps {
 			if ctx.ResolveRef(patternProp.Value) == nil {
@@ -83,12 +83,11 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				continue
 			}
 			okVar := ctx.NextLocalVar("pok")
-			markVar := ctx.NextLocalVar("em")
 			errArg := ctx.ArgName("εrr")
 			var check codeBuilder
-			check.add("let "+okVar+" = true;for (const ", key, " in ", ctx.Accessor(), ") {if (!", keyRegex,
-				".test(", key, ")) continue;const "+markVar+" = "+errArg+".length;{", childRT.Node)
-			check.add("}if ("+errArg+".length > "+markVar+") {"+errArg+".length = "+markVar+";"+okVar+" = false;}}if (!"+okVar+") ",
+			check.add("let "+okVar+" = true;{", droppedErrors(ctx), "for (const ", key, " in ", ctx.Accessor(), ") {if (!", keyRegex,
+				".test(", key, ")) continue;{", childRT.Node)
+			check.add("}if ("+errArg+".length > 1) {"+okVar+" = false;break;}}}if (!"+okVar+") ",
 				formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source)))
 			appendCheck(check.done(CodeS))
 		}
@@ -102,12 +101,11 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			ctx.SetChildAccessor(nil)
 			if childRT.Type != CodeNS && !childRT.IsEmpty() {
 				okVar := ctx.NextLocalVar("pok")
-				markVar := ctx.NextLocalVar("em")
 				errArg := ctx.ArgName("εrr")
 				var check codeBuilder
-				check.add("let "+okVar+" = true;for (const ", ctx.declared(key, childRT.Node), " in ", ctx.Accessor(),
-					") {const "+markVar+" = "+errArg+".length;{", childRT.Node)
-				check.add("}if ("+errArg+".length > "+markVar+") {"+errArg+".length = "+markVar+";"+okVar+" = false;}}if (!"+okVar+") ",
+				check.add("let "+okVar+" = true;{", droppedErrors(ctx), "for (const ", ctx.declared(key, childRT.Node), " in ", ctx.Accessor(),
+					") {{", childRT.Node)
+				check.add("}if ("+errArg+".length > 1) {"+okVar+" = false;break;}}}if (!"+okVar+") ",
 					formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "propertyNames", "propertyNames", "true"))
 				appendCheck(check.done(CodeS))
 			}
@@ -132,10 +130,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				// any/unknown child matches every item.
 				check.add("const "+nVar+" = ", loop.count, ";")
 			default:
-				markVar := ctx.NextLocalVar("em")
 				errArg := ctx.ArgName("εrr")
-				check.add("let "+nVar+" = 0;", loop.head(childRT.Node), "{const "+markVar+" = "+errArg+".length;{", childRT.Node)
-				check.text("}if (", errArg, ".length === ", markVar, ") ", nVar, "++;else ", errArg, ".length = ", markVar, ";}")
+				check.add("let "+nVar+" = 0;{", droppedErrors(ctx), loop.head(childRT.Node), "{{", childRT.Node)
+				check.text("}if (", errArg, ".length === 1) ", nVar, "++;else ", errArg, ".length = 1;}}")
 			}
 			check.add("if ("+nVar+" < "+formats.FormatNumber(containsCheck.Min)+") ",
 				formats.FormatErrCall(ctx, ctx.pathArgument(), "er", loop.expected, "contains", "minContains", formats.FormatNumber(containsCheck.Min)))
@@ -147,6 +144,14 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 		}
 	}
 	return base
+}
+
+// droppedErrors hides the error list, inside its block, behind one that newRunTypeErr knows is thrown away by its nameless
+// first error: it keeps one error at most and never throws, as a valid value may drop any number of them.
+// It carries its type: scriptc copies an untyped array when it is passed on, and its errors would be lost.
+func droppedErrors(ctx *EmitContext) *codenode.Node {
+	typed := codenode.Annotation(ctx.walker.ts().only(rowErrorList.fixed), false)
+	return codenode.Code("const "+ctx.ArgName("εrr"), typed, " = [{path:[],expected:''}];")
 }
 
 // wrapFormatCheckPath: a format error's path is `pth` alone (formats.FormatErrCall), so an unpushed segment is lost.
