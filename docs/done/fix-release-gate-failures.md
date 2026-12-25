@@ -48,6 +48,10 @@ A third gate run found two more:
 10. Typed-emit soak, seed `3236139858`: the oracle calls two equal modules different.
 11. Hostile request soak, gate seed `0x98559a7`: one kind of attack never fired.
 
+A fourth gate run found one more:
+
+12. Convert soak, gate seed `0xa451fd8`: a type's id moves when it is converted to builders.
+
 ## Context
 
 Root causes, each reproduced:
@@ -71,6 +75,8 @@ Root causes, each reproduced:
 9. Our download scripts gave up on the first failed answer.
 10. The oracle is wrong: it found leftover cast parens with a text pattern, which the property name `');f();('` broke.
 11. The test is wrong: 60 random draws miss one of 7 kinds in about 1 run of 200.
+12. The product is wrong, and it is older. In a recursive builder, a tuple with a `rest` that the recursion runs through
+    became a plain array, so `[N0?, ...string[]]` accepted a string in the first slot.
 
 Why default PR CI missed them. Lane selection is right:
 
@@ -127,6 +133,9 @@ Decisions (coordinator):
   `');f();('` broke. It parses the code now.
 - **Hostile request lane**: the test wants every kind of attack to fire, but drew 60 at random, so about 1 run in 200
   missed one. It draws 300.
+- **Recursive builders**: a tuple keeps its slots. Labels and format rules are taken off the tuple, its slots are
+  filled in, and they go back on. This replaces the code that rebuilt a labelled tuple slot by slot, which also dropped
+  `null` from an optional slot.
 - **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
   test run finishing beside it deletes files it still imports.
