@@ -55,7 +55,7 @@ decisions. What differs from the text below:
 - The parse path pass writes its result as one text leaf (`'$.arr['+i0+']'`) that spells locals on purpose: the
   spelling check skips that leaf only, and still checks the tree from before the pass. 5b2 removes the skip.
 - The parse families cannot join `lostFrameFamilies`: they drop compiled code in two places
-  ([the todo](../../todos/parse-compile-only-written-arms.md)), and dropping it earlier renumbers locals, so the output
+  ([the todo](../parse-compile-only-written-arms.md)), and dropping it earlier renumbers locals, so the output
   changes.
 - Memory is measured here too (the coordinator's request), with 5b1a's method.
 
@@ -435,7 +435,7 @@ Shipped as designed, except:
 - **Two throw builders.** `throwInvalidAt` takes a fixed label, `throwInvalid` one that is code, so it lists the value
   it reads (`typeof idx0 === 'number' ? 'union' : 'number'`).
 - **`lostFrameFamilies` still lists 12 families.** The parse families join once parse compiles only what it writes
-  ([the todo](../../todos/parse-compile-only-written-arms.md)).
+  ([the todo](../parse-compile-only-written-arms.md)).
 
 Found on the way:
 

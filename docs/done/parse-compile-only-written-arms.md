@@ -2,11 +2,16 @@
 type: chore
 spec: guidelines
 size: medium
-status: ready
+final-size: small
+status: done
 created: 2026-12-21
 ---
 
 # Parse compiles only the arms it writes
+
+Shipped inside part 5 of the generated code clean-up
+([spec](feature-optimise-generated-code/part-5-never-compile-dropped-work.md)): its sites 3 and 4, and the tree check
+over every family. A shadowed arm no longer refuses its type.
 
 ## Size
 

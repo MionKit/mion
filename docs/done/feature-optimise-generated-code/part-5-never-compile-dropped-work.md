@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -12,7 +13,20 @@ created: 2026-12-24
 
 `complex`: one PR in the Go resolver's emitters (the type function walker, the JSON, parse and typed-wire emitters, the
 date format package, the tree check), about seven build sites plus one rule for the dependency lists. It also carries
-one behaviour change the owner decided (Refusal rule): a type is refused only for code it ships. No JS package change.
+one behaviour change the owner decided (Refusal rule): a type is refused only for code it ships. No JS package source
+changes, only tests.
+
+Final size: as estimated. What differed from the plan:
+
+- **More sites.** A `Map` or `Set` array form in the unknown key check, an index signature behind the first catch-all in
+  every family (not only parse), index arms at the end of a loop that do nothing, a `contains` or key pattern whose
+  type holds no data.
+- **Asking first beat the old dependency lists.** The dependency rule is the guard; every site also asks first, and no
+  corpus entry has a left-out line any more.
+- **A crash was found and fixed.** `contains` or `patternProperties` naming a `symbol` stopped the build with a Go
+  panic. It now builds a check nothing passes, and reports `format-invalid-params` (section "A rule that names no data").
+- **Parse still refuses a handled class with no data member.** Parse runs the class's own validator after the handler,
+  and that validator cannot be built. Only encode and decode ship the handler call alone.
 
 ## Problem
 
@@ -174,6 +188,24 @@ question (its lines, dependencies and findings left out by the dependency rule),
 check through an explicit "question only" frame, and site 3 would keep compiling never-written signatures for their
 support answer alone: the build work stays, for a refusal of code nobody ships.
 
+Shipped:
+
+- Encode and decode of a handled class with only non-data members build under scriptc, and run. Plain JS refuses them.
+- Parse refuses such a class on both targets, with its own code (`json-restore-all-members-skipped-root`).
+- Inside another type: `Money[]` builds; `{id: string; money: Money}` drops `money` with a warning, and
+  `string | Money` drops the arm, as before. That rule looks at the type, which holds no data, not at the handler.
+- `Map<never, symbol>`: validate builds (it only accepts an empty map), validationErrors refuses. Each family refuses
+  only what it cannot build.
+
+## A rule that names no data
+
+`TF.FormattedArray<unknown[], {contains: symbol}>` and `{patternProperties: {'^x': symbol}}` crashed the build. No JSON
+value can match them, so the check answers `false` (or `true` for `minContains: 0`), and each call site gets a
+`format-invalid-params` error that names the rule. `never` gets no error: it is the way to write that on purpose.
+`propertyNames` only takes string types, so it cannot hold one.
+
+This is a second behaviour change: such a type was a crash, and is now a build error that can be downgraded.
+
 ## Design
 
 ### End state
@@ -183,7 +215,8 @@ support answer alone: the build work stays, for a refusal of code nobody ships.
     alias. All four callers (validate and errors checks, both nativeDate calls).
   - Site 2: compile every candidate's code first; build the guards only when a candidate transforms. All three merged
     property emitters (clone, compact, mutate).
-  - Site 3: sort the signatures by a question that builds nothing (synthetic pattern, has a key pattern or a numeric
+  - Site 3 (as built: `orderIndexSignatures` drops every signature behind the first catch-all, for all families; an
+    arm that does nothing at the end of a loop is left out; an empty loop is not written): sort the signatures by a question that builds nothing (synthetic pattern, has a key pattern or a numeric
     key test, catch-all), using the same rules the key guard uses today. Then compile and build guards for: every
     guarded signature, the first catch-all, and the synthetic pattern arms only when site 3's rule writes them (the
     first catch-all is compiled first, to know whether its code is empty). Same rule in the plain and the typed loop, keeping the typed loop's
@@ -192,7 +225,8 @@ support answer alone: the build work stays, for a refusal of code nobody ships.
     before the structural body is compiled; when yes, the arm returns the handler body alone. The class helpers keep
     taking the structural body for every other path. Rejected: passing the structural build as a function to the
     helpers (a closure per class arm, and the order hides in the helper).
-  - Site 5: ask "has any post-constraint" per member first; one member with none makes the group unconstrained, with
+  - Site 5 (as built: the format question asks the format's own emitter on a throwaway context, and a member that is
+    not built still gets its errors reported): ask "has any post-constraint" per member first; one member with none makes the group unconstrained, with
     no predicate built and its contradictions still reported.
   - Site 6: split the match question (noop, supported) from building the match; build the parameter and its loop only
     for a real match, the value's loop only for a noop, nothing for an unsupported child.
@@ -234,6 +268,7 @@ dependency rule does not cover them (Limits).
     Plus the refusal rule pinned with the real resolver: with only non-data members, scriptc builds it; plain JS still
     refuses it.
   - an index signature the parse loop never writes, holding an unsupported value, no longer refuses the parse.
+  - a rule that names a type that is not data: false, and its error (Go for the report, a JS feature test for the answer).
   - a grouped union with one unconstrained member: no predicate line, its `contains` contradiction still reported.
   - a contains check on a grouped arm whose item needs no check, and one whose item cannot be checked: no loop over
     the parameter.
@@ -286,7 +321,7 @@ date-time split arrow it builds); no other case needs an earlier part.
 - Every Go and JS suite passes; the scriptc suites pass with no pinned count raised; the heavy e2e lane is green.
 - The PR shows allocations before and after for the scriptc class (6-property class, 7 families) and explains its
   output-compare diff.
-- `docs/todos/parse-compile-only-written-arms.md` asks for sites 3 and 4 and the tree check on the parse families: it
+- The older todo "Parse compiles only the arms it writes" asks for sites 3 and 4 and the tree check on the parse families: it
   is closed by the same PR.
 - The umbrella's part 5 line is ticked and the entries this part took are deleted there.
 - The simplify-comments pass ran on every touched source file, committed on its own (no page touched, so no
