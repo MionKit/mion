@@ -38,12 +38,15 @@
 //               `instanceof` against a user class is the one that matters: a
 //               subclass instance is also `instanceof` its base, so a union
 //               would encode a FatalError under its base's arm.
+//   GC-TERSE    the body carries no byte that only repeats another one: no
+//               empty statement, no raw newline, no parentheses directly
+//               inside parentheses. Body strings are never minified.
 //
 // Erasable TypeScript only: the secgen lane's runner imports this file
 // alongside the other security oracles.
 
-// The ONE import, and it is a generated const object with no dependencies of
-// its own: GC-IDENTITY derives its Temporal allowlist from the shipped subkind
+import ts from 'typescript';
+// A generated const object with no dependencies of its own: GC-IDENTITY derives its Temporal allowlist from the shipped subkind
 // table instead of restating the names (the "real types, never copies" rule).
 import {RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
@@ -55,7 +58,8 @@ export type GeneratedCodeOracleId =
   | 'GC-REGEXP'
   | 'GC-ACCESS'
   | 'GC-GUARD'
-  | 'GC-IDENTITY';
+  | 'GC-IDENTITY'
+  | 'GC-TERSE';
 
 export interface EmittedBody {
   /** The cache key (`<fnHash>_<typeId>`) or the entry-module basename. **/
@@ -175,7 +179,24 @@ export function checkGeneratedCode(body: EmittedBody, markers: readonly string[]
   if (/\bconstructor\s*\.\s*name\b/.test(residue))
     push('GC-IDENTITY', 'constructor.name is not an identity check — two classes can share a name and a name can be rewritten');
 
+  // GC-TERSE
+  const waste = wastefulSyntax(code);
+  if (waste) push('GC-TERSE', waste);
+
   return out;
+}
+
+function wastefulSyntax(code: string): string | undefined {
+  // Wrapped, since a body returns its function at the top level.
+  const source = ts.createSourceFile('body.js', `function body(utl){${code}}`, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  if (source.getLineStarts().length > 1) return 'a newline';
+  const visit = (node: ts.Node): string | undefined => {
+    if (ts.isEmptyStatement(node)) return `an empty statement before "${source.text.slice(node.end, node.end + 40)}"`;
+    if (ts.isParenthesizedExpression(node) && ts.isParenthesizedExpression(node.expression))
+      return `parentheses inside parentheses: ${source.text.slice(node.pos, node.end)}`;
+    return ts.forEachChild(node, visit);
+  };
+  return ts.forEachChild(source, visit);
 }
 
 /** Every constructor an emitted body may name on the right of `instanceof`.
