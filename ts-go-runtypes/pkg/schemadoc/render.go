@@ -6,8 +6,8 @@ package schemadoc
 // document is descriptive, one-way output, so an unspellable corner DEGRADES to its closest honest
 // under-constraint (usually `{}`) with a Warning instead of failing the build. Notable spellings:
 //
-//   - references: no declaration table. A back-edge to the ROOT renders `{$ref: '#'}`, any other renders
-//     `{$ref: '#/$defs/<id>'}` and the cycling node's body is appended to the root's `$defs`;
+//   - references: no declaration table. A back-edge to the ROOT renders `{$ref: '#'}`, any other, and a
+//     large type that repeats, renders `{$ref: '#/$defs/<id>'}` with its body appended to the root's `$defs`;
 //   - user classes render STRUCTURALLY (nominal identity is a validator concern, not a document one);
 //   - enums render as their value list;
 //   - method / call-signature members DROP, the same projection DataOnly applies.
@@ -97,7 +97,15 @@ type WireHooks struct {
 // RenderDocumentWire renders root's JSON-Schema; deref maps `{kind: ref, id}` sentinels to nodes (identity once wired).
 // The jsc cache emitter passes the REAL FlatLayout and markers.
 func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks) Document {
-	renderState := &docRenderer{deref: deref, layoutFor: hooks.UnionLayout, fixedTuples: hooks.FixedTuples, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
+	document, repeated := renderDocument(root, deref, hooks, nil)
+	if len(repeated) > 0 {
+		document, _ = renderDocument(root, deref, hooks, repeated)
+	}
+	return document
+}
+
+func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks, shared map[string]bool) (Document, map[string]bool) {
+	renderState := &docRenderer{repeats: reflection.NewRepeatTracker(shared), deref: deref, layoutFor: hooks.UnionLayout, fixedTuples: hooks.FixedTuples, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
 	resolvedRoot := renderState.resolve(root)
 	if resolvedRoot != nil {
 		renderState.rootID = resolvedRoot.ID
@@ -137,7 +145,7 @@ func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType
 			body = body[:len(body)-1] + ", " + defsClause + "}"
 		}
 	}
-	return Document{Source: body, Warnings: renderState.warnings}
+	return Document{Source: body, Warnings: renderState.warnings}, renderState.repeats.Repeated
 }
 
 type docRenderer struct {
@@ -149,6 +157,7 @@ type docRenderer struct {
 	walking     map[string]bool
 	defs        map[string]*reflection.RunType
 	warnings    []Warning
+	repeats     *reflection.RepeatTracker
 }
 
 func (r *docRenderer) resolve(node *reflection.RunType) *reflection.RunType {
@@ -174,21 +183,26 @@ func (r *docRenderer) expr(node *reflection.RunType) string {
 	if node == nil {
 		return r.degrade("an unresolved reference rendered as {} (any value)")
 	}
+	mark := r.repeats.Open()
 	if node.ID != "" {
 		if node.ID == r.rootID && len(r.walking) > 0 {
 			return "{$ref: '#'}"
 		}
-		if r.walking[node.ID] {
+		if r.walking[node.ID] || (len(r.walking) > 0 && r.repeats.MustRefer(node.ID)) {
 			r.defs[node.ID] = node
 			return fmt.Sprintf("{$ref: '#/$defs/%s'}", node.ID)
 		}
 		r.walking[node.ID] = true
 		defer delete(r.walking, node.ID)
 	}
+	text := ""
 	if len(node.TypeMeta) > 0 {
-		return r.metaText(node)
+		text = r.metaText(node)
+	} else {
+		text = r.docVisitor(node)
 	}
-	return r.docVisitor(node)
+	r.repeats.Close(node.ID, mark)
+	return text
 }
 
 // metaText renders a metadata intersection as the tsMeta keyword: the printer's spelling, no portable gate.
