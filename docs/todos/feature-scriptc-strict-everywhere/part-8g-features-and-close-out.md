@@ -33,7 +33,7 @@ Tiny example, the last plain build and its reason:
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1 to 7b and pieces 8a to 8f merge first. Part 9 (benchmarks) follows part 8;
+- Blocked like the whole feature; parts 1a to 7d and pieces 8a to 8f merge first. Part 9 (benchmarks) follows part 8;
   part 10 (the guide page's gotchas list) comes last.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a suite whose subject is untyped input, pinned with its reason. Pins only
@@ -51,7 +51,8 @@ Tiny example, the last plain build and its reason:
   `jsonSchemaOutput.proto`, `jsonMaxBytesOnRow`, `familyMetaCoverage`, `injectTypeFnArgs-arity`,
   `marker-call-position`, `nestedMarkerCalls`, `external-module`, `getRTFunctionRecovery`, `serializationNoop`,
   `bundleRelations`, `scriptcStrictFastPath`, `inlineFactoryCalls`, `scriptcTargetWire`, `wireTypesEveryNode`,
-  `writtenAnyUnknown`, and the typed-input test part 5 folded under a new name.
+  `writtenAnyUnknown` (cut from the native build whole by 8a, owner 2026-12-25: it still runs on Node, nothing to
+  type here), and the typed-input test part 5 folded under a new name.
 - Strict pins today: `scriptcStrictFastPath` `{SC6107: 7}` ("the shared `checkUnknowns` key scan (for-in over
   `object`) and the native runner"); `inlineFactoryCalls` `{SC6001: 5, SC6101: 3, SC6107: 159}` (#813 took it from
   SC6001 6 and SC6107 167); `bundleRelations` `{SC6001: 6, SC6107: 6}`; `wireTypesEveryNode` `{SC6101: 5, SC6107: 64}`
@@ -80,11 +81,13 @@ Tiny example, the last plain build and its reason:
 - **`JS_ONLY_FILES`** (23 entries) are never built natively. Some reasons are Node-only APIs (`vi.spyOn`, fake timers,
   `node:fs`, subprocesses) and stay. Others are scriptc refusals parts have since removed or may have:
   `wireTypesEveryNodeJs` ("the scriptc target refuses `any`, `unknown`, a method, a record of `undefined`, a template
-  key index and the mutate strategy; the binary refuses a serialized class through `PrepareForJsonFn`": parts 3a, 3d,
-  3g moved rows out of it), `classRebuild` (the rebuilt instance copied into the decoder's data-only return),
-  `nonDataMembersSkipped` (symbols, functions, `Map<string, symbol>` samples), `uniqueItemsMockCallables`,
-  `mockPromiseTimer` (a mock of `never` is a never-returning stub natively), `fullStackVerdicts` (filling the call
-  stack ends a binary). Under the owner rule a file kept off the lane needs a reason that is not a choice.
+  key index and the mutate strategy; the binary refuses a serialized class through `PrepareForJsonFn`": parts 3a, 3d
+  moved rows out of it; the mutate rows stay, since target scriptc keeps refusing mutate (owner, 2026-12-25), so the
+  reason keeps "the mutate strategy" as the owner's exception), `classRebuild` (the rebuilt instance copied into the
+  decoder's data-only return), `nonDataMembersSkipped` (symbols, functions, `Map<string, symbol>` samples),
+  `uniqueItemsMockCallables`, `mockPromiseTimer` (a mock of `never` is a never-returning stub natively),
+  `fullStackVerdicts` (filling the call stack ends a binary). Under the owner rule a file kept off the lane needs a
+  reason that is not a choice.
 - **The guide page today** (`06.native-scriptc.md`): "The strict build does not pass yet for most programs";
   "For a flat object type, `createJsonEncoderFn` and `{typedInput: true}` validators pass the strict build" (part 5
   edits the `typedInput` part); "Built without `--strict` (running `scriptc build` yourself), typed output passes
@@ -94,9 +97,10 @@ Tiny example, the last plain build and its reason:
 
 ### What the prerequisites will likely change (re-check here first)
 
-- Parts 4, 5 (the factory family findings), 6 (runner, line-1 mark), 7b (library). Optimise feature: counts move; the
-  JSON schema and compiled function data features read generated output that the optimisation changed. Visitor
-  contract test: nothing in the harness to label.
+- Parts 4, 5 (the factory family findings), 6 (runner, line-1 mark), 7b1 (runtime library), 7b2 (generic wrappers), 7c
+  (built-in helpers), 7d (pure function modules). Optimise feature: counts move; the JSON schema and compiled function
+  data features read generated output that the optimisation changed. Visitor contract test: nothing in the harness to
+  label.
 - 8a: the batch groups (their pins should be empty now: generated code is clean, the runner and library typed) and
   the cast budget test (its map should list only this piece's files).
 

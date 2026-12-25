@@ -144,7 +144,8 @@ true; search by name if they moved.
   `createRTFn` / `createPureFn`, two dependency lists) and two factory slot constants; there is one cache per kind.
 - The earlier direction said: typing the entry shapes is easier once both kinds share one layout, so do it after that
   work or together with it.
-- This plan: do not wait, do not merge them (owner to confirm, see Blockers). The typed design below works on member
+- This plan: do not wait, do not merge them (owner, 2026-12-25, 6a: part 6 goes on its own, neither waits for nor
+  absorbs the one-layout work). The typed design below works on member
   names through one function per kind, so the layout work later renames members inside those functions, a change its
   own plan already lists. If the layout work has landed when this part starts, type the shared layout instead: one
   builder for both function kinds. Together in one PR: rejected, it adds the Go writer, the disk cache format and the
@@ -222,15 +223,21 @@ true; search by name if they moved.
    change.
 7. **The family noops take `unknown`.** They are the identity fallbacks of an `any` / `unknown` root, which the scriptc
    target refuses at build time, so they never run there but still compile. Solution: give each the narrowest
-   signature that still fits the noop slot (the JSON parse noop takes `string`). A noop that cannot be typed is a bug
-   entry.
+   signature that still fits the noop slot (the JSON parse noop takes `string`). A noop that cannot be typed is left
+   out of the scriptc build through the run-types package's scriptc import condition, like the collection brand file:
+   the owner's rule for code that never runs under scriptc (2026-12-25, set for part 7b1's `new Function` rebuild and
+   runtime class registry; not an exception). A noop scriptc cannot even leave out is a bug entry. The noops do run in
+   the plain lane passes (main and fixed-tuples, built without `--target scriptc`), so a variant needs the per-pass
+   lane rule first: the lane's link step resolves runtime variants to their `source` arm in passes without `--target
+   scriptc` (`#collection-brand` stays as today). Whoever adds the first runtime variant (part 6 or 7b1) adds the lane
+   rule; the other reuses it; part 8a deletes it with the plain passes.
 8. **The runner compares values of any shape.** Deep equality, subset match and property paths walk values whose
    type the runner cannot know. A closed type for "any test value" is a recursive union with `Map` and `Set` arms,
    which scriptc does not compile (bug 7). Solution: the runner's registration (`describe`, `it`, `it.each`,
    `it.skip`, `afterEach`) and every matcher that does not walk a structure become typed: `expect<T>(actual: T)`,
    scalar matchers read `actual` through `T`. The structural compare stays one module over `unknown`, its marks
-   naming bug 7, **only if** stage 1 shows it does not trigger the class method effect (owner to confirm, see the
-   question below). If it does trigger it, that is a scriptc bug (an untyped walk making unrelated class methods
+   naming bug 7, **only if** stage 1 shows it does not trigger the class method effect (owner, 2026-12-25, 6b:
+   allowed, test only). If it does trigger it, that is a scriptc bug (an untyped walk making unrelated class methods
    dynamic) with its own entry and repro, and the workaround follows from the isolated trigger. If function object
    properties are the trigger, the runner exports plain functions and the lane's copy rewrites `it.each(` style
    member calls to them through the AST (never text replace), since test files keep vitest's spelling. Rejected:
@@ -241,11 +248,15 @@ true; search by name if they moved.
    `const NAME: T[] = [...];`. Keep every key array in one of those forms. (That test reads TS source with a regex,
    against the repo's AST rule; reported separately when this part was planned.)
 
-Owner questions, open at planning (2026-12-25):
+Owner decisions (2026-12-25), both as recommended at planning:
 
-- Order against the one-layout work: recommended, this part does not wait for it and does not absorb it.
-- The runner's structural compare on `unknown` under bug 7: recommended, allowed, provided stage 1 shows it does not
-  make other classes' methods dynamic.
+- 6a, order against the one-layout work: this part goes on its own; it does not wait for it and does not absorb it.
+- 6b, the runner's structural compare (`isDeepEqual`, behind `toEqual`, in scriptc test binaries only, never shipped)
+  stays untyped, test only, its marks naming bug 7, provided stage 1 shows it does not make other code in the binary
+  (other classes' methods) dynamic; if it spreads, the spread is a scriptc bug with its own entry and repro, and its
+  workaround follows from the isolated trigger. The owner first asked where this compare is used in serialisation:
+  nowhere in shipped code, only in the native test runner's matchers (checked 2026-12-25: the native runner under the
+  run-types tests is the only file naming it).
 
 ## Design
 
@@ -328,20 +339,23 @@ holes.
 
 ## Out of scope
 
-- Generated function bodies and their inputs: parts 1 to 5.
+- Generated function bodies and their inputs: parts 1a to 5.
 - The mock walkers, `MockOptions` and the mocking helpers: part 7. This part only calls `MockRandom` in its suite.
 - Typing how each test suite calls `expect` (typed inputs, the one cast helper): part 8.
 - The one-layout work, the one-registry work, the public register call and the real-import output: their own flat
   todos.
-- The rest of the run-types library's `scriptc-allow` marks outside the entry path (the runtime utilities' registry
-  lookups, the `createX` option handling, the pure function helpers, the standard schema and JSON schema document
-  code): no part owns them yet; raised with the umbrella owner when this part was planned (2026-12-25).
+- The rest of the run-types library's `scriptc-allow` marks outside the entry path (owner split, 2026-12-25): the
+  runtime utilities' registry lookups, the `createX` option handling, the class registry beyond its entry slot, the
+  standard schema and JSON schema document code, the string format pure functions: part 7b1. The built-in helpers
+  generated code calls (unique items, canonical JSON, the key scan, the cycle walker): part 7c. Pure function modules
+  writing `any` for an author's type: part 7d.
 - RunType's own open members (`literal`, `defaultVal`, `values`, `typeMeta`, …): this part only passes them through.
   If stage 1 shows the pass-through alone dynamic, type them here; otherwise part 7, whose walkers read them.
 
 ## Limits
 
-- The runner's structural compare may stay on `unknown` under bug 7 (blocker 8). Test-only; users see nothing.
+- The runner's structural compare may stay on `unknown` under bug 7 (blocker 8; owner, 2026-12-25). Test-only; users
+  see nothing.
 - A value-first `_value?: T` slot may stay dynamic if scriptc refuses a generic implementation signature; it then
   names its bug entry. A user who calls a marker with a sample value pays that one dynamic call.
 

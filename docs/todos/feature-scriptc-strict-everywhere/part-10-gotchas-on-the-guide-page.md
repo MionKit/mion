@@ -19,15 +19,19 @@ the repo rule applies: fixed in the same PR, and the plan check resizes the part
 
 The scriptc guide page is the one place a user reads what behaves differently under `--target scriptc`. Its
 "Compiler Limits" section and the sections around it were written piece by piece, by each scriptc PR, so today some
-gotchas are missing and others will be wrong once parts 1 to 9 land. A user should never meet a scriptc gotcha the
+gotchas are missing and others will be wrong once parts 1a to 9 land. A user should never meet a scriptc gotcha the
 page does not name, and never read a limit that no longer exists.
 
 Tiny example of each kind, measured on main on 2026-12-25:
 
 - Missing: under scriptc, `createRemoveUnknownKeysFn` leaves function and symbol members out of its copy instead of
   copying them. The page says nothing about it (search the page for "symbol": 0 hits).
-- Soon wrong: the "Compile Checks" table says `strategy: 'mutate'` stops the build. Part 3g gives mutate a typed
-  form, so after it that row is false, and so is the same sentence on the configuration page's `target` row.
+- Soon wrong: the "Native Fast Path" table's "Typed boundaries" row says validate and parse take `unknown` by
+  default, so the strict build reports them. Part 5 makes typed input the only form, so after it that row is false.
+- Stays true: the "Compile Checks" row saying `strategy: 'mutate'` stops the build, and the same clause on the
+  configuration page's `target` row. The owner keeps that refusal (2026-12-25); part 3g widens it to the router's
+  `parser` and may reword its text. Superseded: this todo first used that row as its "soon wrong" example, when part
+  3g planned to give mutate a typed form under scriptc.
 
 ## Context
 
@@ -37,15 +41,21 @@ Tiny example of each kind, measured on main on 2026-12-25:
   be on the guide page, so a user never meets one undocumented. Run it after the typing work in flight has merged,
   so it catches theirs too.
 - Tidy-up (owner, 2026-12-25): this is part 10 of the scriptc umbrella and runs after every other part, though it is
-  docs only. Its findings depend on what parts 1 to 9 removed, so it cannot run earlier or in parallel.
+  docs only. Its findings depend on what parts 1a to 9 removed, so it cannot run earlier or in parallel.
 - Umbrella owner rules this audit enforces on the page: nothing stays on the dynamic tier by choice (2026-12-15), so
   no line on the page may say a limit is kept "by design" unless it is a scriptc design limit (code scriptc has no
   lowering for, like `new Function`). The only allowed exception is a real scriptc bug with a registry entry and a
-  repro. Only a root the user typed `any` / `unknown` stays refused.
+  repro (the owner's note of 2026-12-25 adds an external spec forcing `unknown` and an exception the owner listed).
+  Only a root the user typed `any` / `unknown` stays refused, and `strategy: 'mutate'` (owner exception, 2026-12-25:
+  every mutate pick fails `mion compile` under target scriptc).
+- 10a (owner, 2026-12-25): the guide lists only scriptc bugs a user meets through mion. Blockers, "Which scriptc bugs
+  belong on mion's page".
 - Node-side behaviour changes found on the way go on the matching format page, never on the scriptc page
   (the original example: `uniqueItems` comparing `Date` / `Map` / `Set` by value). Checked 2026-12-25: that one is
   already on the collections format page, section "Comparing Entries" ("`uniqueItems` compares data by value, the
-  way it travels as JSON"). Nothing to do for it, it stays as the model.
+  way it travels as JSON"). Nothing to do for it, it stays as the model. Part 7c changes that rule on every target
+  (owner, 2026-12-25: uniqueness is defined by the type; undeclared keys never make two entries different) and
+  updates the same section; this part checks the section matches what 7c shipped.
 - Three dynamic-tier cases the original filing asked to list (each one now a line to check, see Design):
   - An object union with no discriminant runs dynamic, with the `scriptc-union-not-discriminated` warning: no single
     member type fits the merged record. On the page today (2026-12-25) in two places: the note under "Compile
@@ -120,6 +130,11 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
   narrowed, "mion never converts it"), 20 (`typeof` over a cast read matching several arms), 30 (one computed-key
   write anywhere makes every class method call dynamic), 31 (an `as const` list of 11+ items read by a variable
   index returns the wrong item). Plus the three unnumbered ones.
+- **Re-count before classifying.** The census above is of 2026-12-25 and changes before this part runs: part 7b1
+  resolves `typed-entry-copy` and part 7c resolves `own-key-test-on-element` and `untyped-list-length` (each gets a bug
+  number and repro, or goes), part 7c removes `typed-unique-items` with its capability (unique items keyed by type),
+  and parts 5, 6, 7b1 and 7c add or delete entries from their probes. Re-count every group (capability-only,
+  numbered, unnumbered, with `guide`) from the registry on main, and classify that list, not this one.
 - The scriptc pin is `"scriptc": "0.5.1"` in the root `package.json`. The page, its table header and the
   configuration page all say `scriptc 0.5.1`.
 
@@ -131,7 +146,7 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
   about 7,500 lines on 2026-12-25). The ones the original filing named on purpose: the typed pure functions, typed
   `uniqueItems`, class serializer registration, wrong-shape JSON and typed-inner (no loose fallback) specs. Useful
   sections: "What shipped", "Shipped", "Deviations", "Limits", "Left", "Status", "Resolution".
-- The part todos 1 to 9 of this feature, by then in the done folder of this feature, and any flat scriptc follow-up
+- The part todos 1a to 9 of this feature, by then in the done folder of this feature, and any flat scriptc follow-up
   of the umbrella that merged before this part.
 - The registry above.
 - The skip reasons the scriptc suites keep: `noCompileReason` per suite and the per-case `no-run` / `no-compile`
@@ -142,7 +157,7 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
 
 ### Gotchas found while planning, not on the page today (2026-12-25)
 
-Each is a line for the audit to check, not a decided page edit: parts 1 to 9 may remove some.
+Each is a line for the audit to check, not a decided page edit: parts 1a to 9 may remove some.
 
 - `createRemoveUnknownKeysFn` copies under scriptc leave function and symbol members out (from the typed-inner
   spec's deviations).
@@ -176,8 +191,13 @@ existing bug 1 row.
   changes scriptc behaviour shows in the registry or the diagnostics.
 - **Parts 3a to 5** each remove their own limits from the page in their own PR (umbrella Docs). This part does not
   trust that: it re-checks every line.
-- **Part 4** makes a node that still cannot be typed fail the build with a marker naming the scriptc bug: a new
-  diagnostic, to be on the page ("Compile Checks" or "scriptc Build Errors") with its catalog link.
+- **Part 4** makes a node that still cannot be typed fail the build with a marker naming the scriptc bug, only if such
+  a gap is left (owner, 2026-12-25): then a new diagnostic, to be on the page ("Compile Checks" or "scriptc Build
+  Errors") with its catalog link. Part 4 also refuses, under target scriptc, a class registration stating an `any` /
+  `unknown` wire (owner, 2026-12-25): the "Generated Typed Output" `W_<id>` sentence and "Compile Checks" change.
+- **Part 3g** keeps the mutate refusal and widens it to every pick (a call's `strategy`, a router's or route's
+  `parser`): the "Compile Checks" row and the configuration `target` clause stay true; check their wording against
+  the diagnostic's catalog text after part 3g.
 - **Part 5** changes "Typed boundaries", "Converting Untrusted Input" and its `typedInput` note.
 - **Parts 8 and 9** put every suite and benchmark shard on the strict build; the skip reasons and pins left are
   then the full list of real limits. Part 9 owns the benchmark numbers and pages; this part checks only the limit
@@ -189,7 +209,7 @@ existing bug 1 row.
 ## Blockers
 
 - **Order.** The page content depends on what every other part removed. Solution: this part builds last, after
-  parts 1 to 9 and the two prerequisite features are merged (owner, 2026-12-25). Rejected: running it early as a
+  parts 1a to 9 and the two prerequisite features are merged (owner, 2026-12-25). Rejected: running it early as a
   docs PR, every typing part would make it stale again.
 - **The waiting table cannot change on the page alone.** The contract test pins each row to a registry `guide`.
   Solution: every added, reworded or dropped row changes the entry's `guide` in the same commit. Rejected: loosening
@@ -198,12 +218,13 @@ existing bug 1 row.
   the fix. Solution: one more assertion in the same contract test, an entry with `fixed: true` has no `guide`; the
   audit drops the matching rows. Rejected: a new registry field recording "user can hit it" per entry, the `why`
   line already says how a user meets it, and a field adds a decision nobody reads.
-- **Which scriptc bugs belong on mion's page (owner decision, open).** Several entries (5, 8, 30, 31, the three
-  unnumbered ones) can be met in a user's own hand-written code, not through mion. Recommendation: list a scriptc bug
-  only when a user meets it through mion (generated code, a mion function, or a type passed to mion), the rule the
-  registry's `guide` comment already states; bugs met only in hand-written code are scriptc's to document. Bug 10
-  (template-keyed record) stays, since it is a type the user passes to mion. Ask the owner before building whether
-  silent wrong results in plain code (bug 31, `untyped-list-length`) should be an exception.
+- **Which scriptc bugs belong on mion's page (owner decision, 10a, 2026-12-25).** Several entries (5, 8, 30, 31, the
+  three unnumbered ones) can be met in a user's own hand-written code, not through mion. Decided as recommended: list
+  a scriptc bug only when a user meets it through mion (generated code, a mion function, or a type passed to mion),
+  the rule the registry's `guide` comment already states; bugs met only in hand-written code are scriptc's to
+  document. Bug 10 (template-keyed record) stays, since it is a type the user passes to mion. No exception for silent
+  wrong results in plain code: the owner was asked with bug 31 (an `as const` list of 11+ items returning the wrong
+  item) as the example and chose "only through mion", so bug 31 and `untyped-list-length` stay off the page.
 - **A page line needs proof, not a reading.** Solution: each line is checked with one of, in this order: the
   registry entry (still there, not `fixed`), part 2's gap list, a suite skip reason or strict pin, or a tiny probe
   built with `mion compile --target scriptc` and `--scriptc-entry` (the strict build) on a bootstrapped host. The
@@ -239,9 +260,8 @@ existing bug 1 row.
 
 ### Stages
 
-1. **Re-check.** Read the umbrella, the done part todos 1 to 9 and the prerequisites' done parts. Diff the files
-   listed under "What the prerequisites and earlier parts change". Confirm the owner answer on which scriptc bugs
-   the page lists.
+1. **Re-check.** Read the umbrella, the done part todos 1a to 9 and the prerequisites' done parts. Diff the files
+   listed under "What the prerequisites and earlier parts change". The page lists only bugs met through mion (10a).
 2. **Collect.** Build the audit sheet from every source under "Where gotchas come from": one line per gotcha, its
    source, its claim, the check to run. Seed it with the three dynamic cases, the planning list above, every page
    line and every registry entry.
@@ -286,7 +306,7 @@ None: a docs audit has no random input.
 
 ## Out of scope
 
-- Typing anything or removing a limit in code: parts 1 to 9. A real bug found here is fixed in this PR (repo rule).
+- Typing anything or removing a limit in code: parts 1a to 9. A real bug found here is fixed in this PR (repo rule).
 - Benchmark numbers and benchmark page refresh: part 9.
 - Filing scriptc bugs upstream, the class union member index parity, the collection brand parity, the wire type
   leftovers and router batch `inputFrom`: the flat follow-ups listed in the umbrella. Their limits stay on the page
@@ -296,7 +316,7 @@ None: a docs audit has no random input.
 
 - The page describes scriptc at the pinned version. A later scriptc release that fixes a bug needs the registry
   entry set `fixed`; the new assertion then forces the row out, but nothing finds the fix by itself.
-- Gotchas met only in hand-written code are not listed if the owner keeps the recommended rule.
+- Gotchas met only in hand-written code are not listed (owner, 2026-12-25).
 
 ## Done when
 

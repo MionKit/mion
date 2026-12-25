@@ -33,7 +33,7 @@ Tiny example, a pin comment that cannot stay:
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1 to 7b and pieces 8a, 8b merge first. 8d, 8e, 8f, 8g follow.
+- Blocked like the whole feature; parts 1a to 7d and pieces 8a, 8b merge first. 8d, 8e, 8f, 8g follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15): no "by design". Only exceptions: a registry-listed
   scriptc bug with a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go
   down; no row moved to non-strict or skipped. Rest-not-last tuples are in scope (owner, 2026-12-15; typed by part
@@ -69,7 +69,7 @@ Tiny example, a pin comment that cannot stay:
   (`new Array(v.length)` over an `any` takes the length as the first item), `own-key-test-on-element`. A recursive
   tuple through an array (bug 21) is 8d's (`wireTypesTree`).
 - Unique items: the `typed-unique-items` capability (the unique items pure functions take `unknown` items and run
-  dynamic; typed validators check uniqueness inline) loses its typed-input half in part 5; parts 1 to 3g type the
+  dynamic; typed validators check uniqueness inline) loses its typed-input half in part 5; parts 1a to 3g type the
   built-in pure function helpers that take `unknown` items. So by this piece no unique items helper should box; a
   finding left is a gap fixed here or a registry bug.
 - 8a's native rule covers wrong-kind items (a number in a `string[]`, a short tuple): the guide page already records
@@ -89,8 +89,9 @@ a design choice). Fails in scriptc: the skip names its registry bug and version 
 with a minimal repro, delegated upstream).
 
 **2. "By design" pins.** `uniqueItemsFallback`'s 12 and the unique items suites' runner and error class findings.
-Solution: re-measure after parts 5 to 7b; type what is left (helpers taking index signature or class items through the
-contract part 1 set, the error class through 7b's library work if it was missed, as a related finding); the pin comment
+Solution: re-measure after parts 5 to 7d; type what is left (helpers taking index signature or class items through the
+contract part 1b set and part 7c's typed unique items, the error class through 7b1's library work if it was missed, as a
+related finding); the pin comment
 names only registry bugs. Rejected: keeping "by design" (banned, 2026-12-15).
 
 **3. Typed tuple samples.** Optional and rest slots must be typed `T`; a short or long tuple is a wrong shape and goes

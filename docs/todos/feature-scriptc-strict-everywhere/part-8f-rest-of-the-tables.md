@@ -33,7 +33,7 @@ Tiny example, a pin cause that parts 5 and 6 should have removed and this piece 
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1 to 7b and pieces 8a to 8e merge first. 8g follows.
+- Blocked like the whole feature; parts 1a to 7d and pieces 8a to 8e merge first. 8g follows.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go down; no row moved to
   non-strict or skipped. Test-local classes are in scope (owner, 2026-12-15; typed by part 3f). Typing changes
@@ -42,7 +42,8 @@ Tiny example, a pin cause that parts 5 and 6 should have removed and this piece 
 - Part 9 relies on part 8 for typed serialization fixtures: this piece types `Iterables`, `Functions`, `ExtraParams`,
   `Others` and `Realworld` (the group the strict bench shard times today).
 - Mocking internals (`MockOptions`, the walkers, `MockRandom`) are part 7's; library leftovers (including the cycle
-  walker) part 7b's; the native runner part 6's. This piece types the suites that call them.
+  walker) parts 7b1 (runtime library) and 7c (the cycle walker and the other built-in helpers); the native runner part
+  6's. This piece types the suites that call them.
 
 ### The suites of this piece (counted 2026-12-25)
 
@@ -103,8 +104,8 @@ Tiny example, a pin cause that parts 5 and 6 should have removed and this piece 
 
 ### What the prerequisites will likely change (re-check here first)
 
-- Parts 3f, 3g, 4, 5, 6, 7, 7b and 8a (`RunType<T>`, the native rule). Optimise feature: the class handler module is
-  built from nodes (its part 7), counts move. Visitor contract test: nothing in the harness to label.
+- Parts 3f, 3g, 4, 5, 6, 7, 7b1, 7b2, 7c, 7d and 8a (`RunType<T>`, the native rule). Optimise feature: the class handler
+  module is built from nodes (its part 7), counts move. Visitor contract test: nothing in the harness to label.
 - 8b: the typed case form and the shim this piece deletes.
 
 ## Blockers
@@ -162,7 +163,8 @@ None: no runtime behaviour change.
 
 ## Out of scope
 
-- Mocking internals: part 7. Library and cycle walker: part 7b. Runner: part 6. Remaining feature files,
+- Mocking internals: part 7. Runtime library: part 7b1. Cycle walker and the other built-in helpers: part 7c. Pure
+  function modules: part 7d. Runner: part 6. Remaining feature files,
   `inlineFactoryCalls`, `plainBuild`, the guide page: 8g. Benchmarks: part 9.
 
 ## Limits

@@ -17,8 +17,8 @@ are part 3c, a separate PR.
 
 ## Problem
 
-After parts 1 (contract), 2 (coverage test) and 3a (atomic, arrays, tuples), plain object shapes still leave `any` in
-generated bodies or put the whole walk on scriptc's dynamic tier:
+After parts 1a and 1b (printers, contract), 2 (coverage test) and 3a (atomic, arrays, tuples), plain object shapes still
+leave `any` in generated bodies or put the whole walk on scriptc's dynamic tier:
 
 - **Formatted objects decode untyped.** `TF.FormattedObject<{a: Date; b: number}, {minProperties: 1}>`: the clone,
   compact and parse decoders build `const r0: any = {…}`. Recorded three times before: the umbrella's known gaps ("the
@@ -54,16 +54,16 @@ function Tkkg_x(v: W_x): T_x { …; const r0: any = {a: ctxFn0(v), b: v.b}; …;
 - Pins only go down; a part that finds new findings types them in the same PR or stops and asks.
 - Typing changes annotations and casts only: the JS behaviour, the wire and the errors stay the same on Node.
 - Fix with a general pattern (original part 3 text): each per-kind part gives its kinds a typed form through the
-  contract (part 1) and removes their predicates from the loose path; part 4 deletes the loose path.
+  contract (part 1b) and removes their predicates from the loose path; part 4 deletes the loose path.
 - scriptc workarounds read a `Profile` capability, never the target or the emit mode.
 - Umbrella known gaps: "The empty object type `{}`: scriptc 0.5.1 flags a typed `const o: W = {}` where `W` includes
   `{}`. Confirm with scriptc whether it is a bug; if by design, the contract gives `{}` a fixed type."
 
-### Assumption: every typed build (open owner question, recommended yes)
+### Decided: every typed build (owner, 2026-12-25)
 
 Part 4 deletes the loose gate on every typed build, so this part types its kinds on the plain typed build too. Cost
 here: the optional / non-enumerable predicate of the removeUnknownKeys gate and the keyed-write-order copy exist only
-on the plain typed build. If the owner says no, both drop out.
+on the plain typed build. Superseded by the decision: "if the owner says no, both drop out".
 
 ### How it works today (main, 2026-12-25)
 
@@ -154,20 +154,21 @@ planning host, so every scriptc answer is a stage-1 gate.
 - **Optimisation parts 3 to 5:** bytes and dropped work; part 7: the format context is always given, arrows are
   constructs. Look at: the sibling patterns predicate (part 3c's) and the format helpers.
 - **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1, 2, 3a:** the contract's mutable view (3a), the gap reasons "index signature / optional / non-enumerable
-  member in a value copy (the optional / non-enumerable half), optional inherited member cast, empty object `{}`,
-  formatted object decoder, readonly property written in place, keyed-write-order copy (bug 17)".
+- **Parts 1a, 1b, 2, 3a:** the contract's mutable view (3a, printed by part 1a's printers), the gap reasons (1b) "index
+  signature / optional / non-enumerable member in a value copy (the optional / non-enumerable half), optional inherited
+  member cast, empty object `{}`, formatted object decoder, readonly property written in place, keyed-write-order copy
+  (bug 17)".
 
 ## Blockers
 
 - **Is `{}` a scriptc bug or by design?** Owner direction: confirm with scriptc; if a bug, a registry entry with repro;
-  if by design, `{}` gets a fixed type. Solution: stage 1 asks (an upstream report through the delegate-finding flow
-  if it is a bug). Either way the typed form is the same while scriptc ships 0.5.1: `T_` and `W_` print an empty
-  object member as `Record<string, never>`, through the printers' `PrintVisitor` (part 1's one printer per output),
-  never by text replacement. Bug 15 risk: probe `Record<string, never> | Date[]` with a literal argument first; if it
-  segfaults, the union rows keep their own binary as `features/compactWireForm` does, never a dynamic fallback.
-  User-visible: code passing a value typed `{}` to a typed function may need a cast; say it in the docs. Rejected:
-  printing `object` (admits any object, and `object` is not a struct scriptc lays out).
+  if by design, `{}` gets a fixed type. Solution: stage 1 asks (an upstream report through the delegate-finding flow if
+  it is a bug). Either way the typed form is the same while scriptc ships 0.5.1: `T_` and `W_` print an empty object
+  member as `Record<string, never>`, through the printers' `PrintVisitor` (part 1a's one printer per output, answering
+  type nodes), never by text replacement. Bug 15 risk: probe `Record<string, never> | Date[]` with a literal argument
+  first; if it segfaults, the union rows keep their own binary as `features/compactWireForm` does, never a dynamic
+  fallback. User-visible: code passing a value typed `{}` to a typed function may need a cast; say it in the docs.
+  Rejected: printing `object` (admits any object, and `object` is not a struct scriptc lays out).
 - **The formatted object refusal may be stale.** `T_` no longer prints brands. Solution: drop the format / brand-meta
   refusal of `canTypeRestoreShape` and annotate `T_x` (the brand-free print), then build the formatted object rows
   under strict scriptc. If scriptc still runs it dynamic, find the real cause with `scriptc coverage

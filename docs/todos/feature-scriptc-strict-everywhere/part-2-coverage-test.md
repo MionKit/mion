@@ -51,8 +51,9 @@ lists the cell (profile, row `string`, family `validate`, reason "untrusted inpu
   a pinned list of today's gaps; each later part shrinks the list."
 - Umbrella done-when: "The coverage test passes with an empty gap list, or only gaps naming a listed scriptc bug with
   a repro."
-- Seam: part 1 (audit and contract) comes before; parts 3a to 3g shrink the list per kind; part 4 deletes the loose
-  path and needs the list holding only input gaps (marked for part 5) or bug-named gaps.
+- Seam: parts 1a (printers answer type nodes) and 1b (audit and contract) come before; parts 3a to 3g shrink the list
+  per kind; part 4 deletes the loose path and needs the list holding only input gaps (marked for part 5) or bug-named
+  gaps.
 
 ### Owner rules this part enforces
 
@@ -111,18 +112,19 @@ lists the cell (profile, row `string`, family `validate`, reason "untrusted inpu
   question). A user's empty object prints `{}`, which scriptc runs dynamic (umbrella probe: `const o: {} = {}` gives
   SC6107, `Record<string, never>` is static), owned by part 3b.
 
-### What part 1 hands this part
+### What parts 1a and 1b hand this part
 
-- A closed list of type positions: outer parameter and result (the entry's fn type and each dependency lookup's),
-  inner parameter and result, hoisted function parameter and result, local, literal (object, list, `new Array`),
-  dependency call, cast, hoisted constant (skeleton, class slot).
+- From part 1b: a closed list of type positions: outer parameter and result (the entry's fn type and each dependency
+  lookup's), inner parameter and result, hoisted function parameter and result, local, literal (object, list, `new
+  Array`), dependency call, cast, hoisted constant (skeleton, class slot).
 - **A gap type node**: every `any` / `unknown` the generator invents becomes a gap node holding one reason from a
   closed list, printing exactly today's text. Only the contract builds it; a Go source check forbids emitters to build
   the words. Each reason names its owner (a part) or a scriptc registry id (bugs 1, 3, 11, 13, 14, 17 today).
 - User-typed `any` / `unknown` is answered with the plain word and no reason: not a gap.
-- Three body type visitors (`T`, `W`, `C`) with labels and row tests, and an agreement test with the module printers.
-- Part 1 states this part reads the gap nodes "through the tree check hook". If part 1 settled another carrier for the
-  reason, read that: the rule is the reason comes from the tree, never from printed text.
+- From part 1a: the type printers answer type nodes, each with its row tests (1a widened the shared printer interface,
+  so there are no separate body type visitors and no agreement test with the module printers).
+- Part 1b states this part reads the gap nodes "through the tree check hook". If part 1b settled another carrier for
+  the reason, read that: the rule is the reason comes from the tree, never from printed text.
 
 ### Measured today (2026-12-25, main `8f30590`)
 
@@ -173,13 +175,14 @@ nodes counted by enclosing construct. Measuring only: the shipped test reads nod
 - **Visitor contract test:** every Go kind switch carries `//mion:visitor <RowTest>` or `//mion:kind-subset`, every
   `..._EveryKindHasARow` test must be named by a visitor label, and every function named `...Visitor` needs a label.
   Look at: the test's name, the new walk's labels (Design, "Fit with the visitor contract test").
-- **Part 1:** the gap node, its reasons and owners, the position list. Look at: the walk's carrier of the reason, the
+- **Parts 1a and 1b:** the gap node, its reasons and owners, the position list (1b); the printers' type node answers
+  and their row tests (1a). Look at: the walk's carrier of the reason, the
   reason list as the row checklist, which reasons name a bug.
 
 ## Blockers
 
-- **Blocked on two features and part 1.** Solution: build after the optimisation feature, the visitor contract test
-  feature and part 1 merge; stage 1 re-checks this todo against main (list above).
+- **Blocked on two features and parts 1a and 1b.** Solution: build after the optimisation feature, the visitor contract
+  test feature and parts 1a and 1b merge; stage 1 re-checks this todo against main (list above).
 - **The node package hides the types.** Annotation, cast, type argument and declaration types are private, and an
   accessor's cast sits inside the leaf. Solution: one exported read-only walk in the code node package that visits
   every type a tree writes, with the construct holding it and the enclosing function, descending into accessor casts
@@ -188,12 +191,12 @@ nodes counted by enclosing construct. Measuring only: the shipped test reads nod
   looked into). Rejected: a test-only export (Go's `export_test.go` only reaches the package's own tests); copying the
   print and parsing it (below).
 - **User-typed `any` / `unknown` is not a gap.** Solution: count gap nodes only. A plain word is allowed only in a row
-  whose type holds a user `any` / `unknown`; anywhere else it is a contract leak and fails (part 1's source check
+  whose type holds a user `any` / `unknown`; anywhere else it is a contract leak and fails (part 1b's source check
   should make it impossible; this is the tree-level backstop). Declarations of types that hold a user `any` /
   `unknown` are skipped.
 - **Positions and reasons.** Keying cells by position would churn (part 6 removes header positions, part 7 turns
   annotations into parameters). Solution: a cell is (profile, row, family variant, reason); the failure message also
-  prints where each gap sits (construct and enclosing function). Every position in part 1's list is walked:
+  prints where each gap sits (construct and enclosing function). Every position in part 1b's list is walked:
   signature, inner function, inlined functions, locals and literals (through their annotation or cast), dependency
   calls, casts, hoisted constants.
 - **A big list.** At kind roots alone 318 of 519 scriptc factories hold a gap; one line per cell would be hundreds of
@@ -207,7 +210,9 @@ nodes counted by enclosing construct. Measuring only: the shipped test reads nod
 - **A bug reason must be honest.** Solution: an entry naming a bug passes only when the registry entry has `bug` set,
   is not `fixed`, has a Profile capability (a bug with none cannot be what makes Go write a type), applies to that
   profile, and the cell rendered with `Profile.WithFixed(id)` loses that gap. Entries naming a design limit (`bug: 0`,
-  such as `data-only-values` or `mutate-typed-structs`) fail: not an exception under the owner rule.
+  such as `data-only-values`) fail: not an exception under the owner rule. `mutate-typed-structs` is no gap entry
+  either: it is the refusal the owner kept (2026-12-25), so the scriptc profile has no mutate cells at all (End
+  state 3).
 - **Hand-built rows may differ from what the reflector writes.** The package cannot reflect TS source (the resolver
   imports the type functions, so an internal test importing it is a cycle; an external test cannot reach the private
   hook). Solution: rows are hand-built dumps, copying the field sets the package's existing per-shape dumps use; every
@@ -221,10 +226,11 @@ nodes counted by enclosing construct. Measuring only: the shipped test reads nod
 - **New rows may trip existing checks** (tree check, diagnostics). Each is a finding of this task: fixed in this PR,
   own commit, own test (repo rule). Measured at the kind roots: none once rows render through a site.
 - **The plain typed profile.** It has more gaps than scriptc (above), and deleting the loose gate (part 4) means typing
-  it too. Part 4 asks the owner to confirm the plain typed build is in scope for parts 3a to 3g. Solution: the matrix
-  covers all three profiles; if the owner says no, the two plain typed profiles leave the matrix, nothing else changes.
+  it too. Decided (owner, 2026-12-25): parts 3a to 3g type their kinds on every typed build. Solution: the matrix
+  covers all three profiles. Superseded by that decision: "if the owner says no, the two plain typed profiles leave the
+  matrix".
 - **Order of parts 4 and 5.** Part 4 runs first and must leave the untrusted input gaps. Solution: the input gaps carry
-  part 1's input reason, so part 4's precondition reads mechanically from the list: only input-reason and bug-named
+  part 1b's input reason, so part 4's precondition reads mechanically from the list: only input-reason and bug-named
   entries left.
 
 None other found. Checked: no emitter, printer, wire, cache or marker API change; no JS change; a test-only cost of a
@@ -269,7 +275,10 @@ second or two.
 3. **Family variants and profiles.** Read from the registries, so a new family or variant joins by itself: every
    family, every typed-input variant the signature table has, every JSON composite tag, the override redirect per
    family tag; under each of the three profiles (scriptc with fixed tuples, plain typed, plain typed with fixed
-   tuples). A new family, variant or kind lands typed, or its PR stops and asks: the list never grows.
+   tuples). One cut: the mutate families under the scriptc profile. Target scriptc refuses every mutate pick (owner
+   exception, 2026-12-25), so those cells are never rendered; the matrix reads the cut from the profile's
+   `RefusesMutateStrategy` capability and the operations table's "mutates" test, never from a hand list. A new
+   family, variant or kind lands typed, or its PR stops and asks: the list never grows.
 4. **The matrix test** (type functions package). Renders every row × variant × profile with the hook capturing every
    factory tree (the tree check still runs: it is cheap), walks each tree, collects the set of cells (profile, row,
    variant, reason) holding a gap, and compares it with the gap list both ways. Name it without the
@@ -277,7 +286,7 @@ second or two.
    message names each cell, the reason, where the gap sits, and the entry to add, shrink or delete.
 5. **The gap list** (a hand-edited Go table beside the test, never generated). Entry: family group or tags, row group
    or rows, reason, profiles, and for a bug entry the registry id. The test also checks: every entry names a known
-   group, row, tag and reason; every reason in part 1's closed list is reached by at least one cell today (the reason
+   group, row, tag and reason; every reason in part 1b's closed list is reached by at least one cell today (the reason
    list is the row checklist: a reason no row reaches means a missing row); a bug entry passes the honesty checks above.
    Group names say kinds and signatures ("unions", "validators"), never a part or a todo (repo rule: no file names a
    todo); the part each group maps to lives in the todos.
@@ -285,7 +294,7 @@ second or two.
    `ClassWires` / `ClassRegistrations`). For every row, build the type modules and parse each declaration's type text
    with the TypeScript parser (a test oracle reading generated code goes through the AST, as the tree check does);
    count `any` / `unknown` keyword nodes and empty object type literals, skipping declarations of types holding a
-   user `any` / `unknown`. Its own small list, same rules (today: the class wire fallback, `{}`). If part 1 or a later
+   user `any` / `unknown`. Its own small list, same rules (today: the class wire fallback, `{}`). If part 1a or a later
    part makes declarations nodes, read those instead.
 7. **Self-tests.** The comparison is a pure function (measured cells, list, registry → problems), tested with rows like
    the tree check's own tests: an unlisted gap, a listed cell with no gap, a bug entry whose fixed render keeps the gap,
@@ -306,17 +315,18 @@ second or two.
   and get whatever label and row test the contract gave the package's existing walks of the same kinds (the print and
   mark walks, the type printer walk): if those carry `//mion:visitor`, so do these, each with a row test, one row per
   kind.
-- Part 1's three body type visitors keep their own row tests; this test is the end to end proof that emitters write
-  what those visitors answer.
+- Part 1a's printers keep their row tests (1a widened the shared printer; no separate body visitors, no agreement
+  test); this test is the end to end proof that emitters write what those printers answer.
 
 ### Who empties which entries
 
-Following part 1's reason owners: arrays and tuples, part 3a; object shapes, 3b; index signatures, 3c; object unions
+Following part 1b's reason owners: arrays and tuples, part 3a; object shapes, 3b; index signatures, 3c; object unions
 (recursive ones included), 3d; union arms (recursive arms included), 3e; collections and classes (with the class wire
-declaration), 3f; mutate, 3g; loose signatures, return casts, the override redirect and leftover loose fallbacks, part 4;
-untrusted input (validator and error collector inputs, plain restores and parses, the typed delegate's input, hoisted
-functions inheriting it), part 5; bug-named entries stay while the registry entry is open. Each part's PR deletes its
-entries; part 4 ends with only input and bug entries; part 5 with only bug entries.
+declaration), 3f; mutate (plain typed profiles only), 3g; loose signatures, return casts, the override redirect and
+leftover loose fallbacks, part 4; untrusted input (validator and error collector inputs, plain restores and parses,
+the typed delegate's input, hoisted functions inheriting it), part 5; bug-named entries stay while the registry entry
+is open. Each part's PR deletes its entries; part 4 ends with only input and bug entries; part 5 with only bug
+entries.
 
 ### Options rejected
 
@@ -331,12 +341,13 @@ entries; part 4 ends with only input and bug entries; part 5 with only bug entri
 - **Checking inside the global tree check hook for every test's factories.** Other tests build arbitrary shapes, so
   gaps could not be tied to a row and family, and every test would need pins.
 - **Allowing "legitimate" `unknown` positions** (a raw key copy's `Record<string, unknown>`, the stringify helper's
-  `(x: unknown) => string`): the owner rule admits only a real scriptc bug.
+  `(x: unknown) => string`): the owner rule admits only a real scriptc bug, an external spec forcing `unknown` or an
+  exception the owner listed (owner note, 2026-12-25), and these are none of them.
 
 ### Stages
 
-1. **Spec check.** On main after the prerequisites and part 1: re-check the list above, read part 1's gap carrier,
-   reason list and position list; re-run the kind root measurement.
+1. **Spec check.** On main after the prerequisites and parts 1a and 1b: re-check the list above, read part 1b's gap
+   carrier, reason list and position list; re-run the kind root measurement.
 2. **The walk** with its unit tests. No caller yet.
 3. **The rows** in the shared fixtures; the non-data agreement test reads its per-kind table from there, unchanged.
 4. **The matrix test with an empty list.** Run it; group what it prints into entries; check each bug candidate with its
@@ -370,12 +381,14 @@ outside those reasons): part 4.
 
 ## Out of scope
 
-- The audit, the contract, the gap node and its reasons: part 1.
+- The audit, the contract, the gap node and its reasons: part 1b. The printers answering type nodes: part 1a.
 - Typing any kind: parts 3a to 3g. Deleting the loose path and any refusal diagnostic: part 4. Untrusted input:
   part 5.
 - Types that flow in from the run-types library (`RTUtils` methods returning `unknown` or `(...args: any[]) => any`):
-  part 6 for the entry path; the runtime utilities' other signatures have no part yet (raised with the owner when part
-  6 was planned). Mocking: part 7. The strict builds of every suite and benchmark: parts 8 and 9.
+  part 6 for the entry path; the runtime library's other signatures, part 7b1; the built-in helpers generated code
+  calls (the cycle walker, unique items, canonical JSON, the key scan), part 7c; pure function modules writing `any`
+  for an author's type, part 7d (owner split, 2026-12-25). Mocking: part 7. The strict builds of every suite and
+  benchmark: parts 8 and 9.
 
 ## Limits
 
@@ -386,14 +399,14 @@ outside those reasons): part 4.
 - A shape no row holds is not covered. A strict build finding with no row gets a row in the PR that finds it, typed in
   the same PR or the owner is asked.
 - Pure function modules (the author's signatures) and the typed entry wrapper (run-types' own `FnTypeEntry`) are not
-  kind × family output; part 1's audit lists them.
+  kind × family output; part 1b's audit lists them.
 
 ## Done when
 
 - The matrix test runs every reflection kind (a missing row fails), every family variant from the registries and the
   three typed profiles, reading gap reasons from the nodes, never from printed text.
 - Its gap list holds exactly today's gaps, both ways; every bug entry names an open registry bug with its repro and
-  capability, and loses its gap when rendered with that entry fixed; every reason of part 1's list is reached by a row.
+  capability, and loses its gap when rendered with that entry fixed; every reason of part 1b's list is reached by a row.
 - Every shape of the umbrella's evidence shows its measured gap in its family, listed in the PR.
 - The declarations check passes with its list (class wire fallback, `{}`).
 - The self-tests fail on each broken input they plant.

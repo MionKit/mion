@@ -13,11 +13,12 @@ created: 2026-12-25
 `complex`: one Go PR in the union layout, the union arms of every JSON family, parse, the validator's union arm and
 the scriptc capability registry. It widens the typed union arms capability from scope `scriptc` to scope `typed` (the
 plain typed build then emits member-by-member union code: same JS behaviour and wire, different generated text), and
-adds one new emitted piece, the typed member guard. Owner-visible: the scope change (open owner question below).
+adds one new emitted piece, the typed member guard. Owner-visible: the scope change (decided by the owner,
+2026-12-25, with the every-typed-build rule below).
 
 ## Problem
 
-After parts 1 to 3d, unions still leave these gaps:
+After parts 1a to 3d, unions still leave these gaps:
 
 - **On the plain typed build (`emitMode: 'ts'`) every root union walk is loose**, even `string | number | boolean`:
   typed union arms (`TypedUnionArms`) are a scriptc-only capability. The router corpus measure: the plain typed build
@@ -55,13 +56,14 @@ After parts 1 to 3d, unions still leave these gaps:
 - Fix with a general pattern (original part 3 text); scriptc workarounds read a `Profile` capability, never the target
   or the emit mode.
 
-### Assumption: every typed build (open owner question, recommended yes)
+### Decided: every typed build (owner, 2026-12-25)
 
 Part 4 deletes the loose gate on every typed build, so it assumes the per-kind parts type their kinds on the plain
 typed build too. This part carries most of that cost: widening `TypedUnionArms` to scope `typed` is the single change
-that moves most of the 451 loose factories of the plain typed build. If the owner says no, this part keeps the scope
-at `scriptc`, the plain typed build keeps its union walks loose, and part 4 must keep a gate for it. Recommendation:
-yes (one code path for every typed build, the loose path deleted).
+that moves most of the 451 loose factories of the plain typed build. The owner said yes (2026-12-25), as recommended
+(one code path for every typed build, the loose path deleted). Superseded by the decision: the fallback "this part
+keeps the scope at `scriptc`, the plain typed build keeps its union walks loose, and part 4 must keep a gate for
+it".
 
 ### How it works today (main, 2026-12-25)
 
@@ -161,7 +163,7 @@ today's in brackets.
   validator arms reuse this part's typed member guard. So the guard is described below without the variant name, and
   must not depend on `ctx.TypedInput()` or `signatureForVariant`'s `typedInput` flag.
 - **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1 to 3d:** gap reasons "root union without typed arms", "`(v as any)` reads", "flat union restore `(v as
+- **Parts 1a to 3d:** gap reasons "root union without typed arms", "`(v as any)` reads", "flat union restore `(v as
   unknown)`", "parse union locals", "grouped union predicate", "union dropped key probe", "proven tag cast",
   "typed-input union child read"; part 3d's typed object arms for undiscriminated and compact object unions.
 
@@ -267,7 +269,7 @@ the ts-emit project too (the scope widening).
 - Object union forms (merged records, pairs, compact object unions, parse unwrap): part 3d.
 - The recursive index signature validator (val 2) and the recursive array validator (val 1) of the seed table, and
   their hoisted `ctxFn0(v: any): any`: part 4 (unsigned hoisted functions) and part 5 (validator inputs).
-- The circular guard encoder and the circular skeleton constant `const cyP: any`: part 4 (planned there; part 1's
+- The circular guard encoder and the circular skeleton constant `const cyP: any`: part 4 (planned there; part 1b's
   table listed the skeleton under recursive kinds).
 - The generated restore entry's `(v: unknown)` cast (+2 per colliding union row): part 5 (typed entry input).
 - The Map keyed by a union's hoisted key entry `e0?: any` (clone and compact encoders, 2 in the seed table; the

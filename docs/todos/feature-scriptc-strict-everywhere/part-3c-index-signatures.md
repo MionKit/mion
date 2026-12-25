@@ -17,8 +17,8 @@ printed type change, and whether bug 11 keeps an exception.
 
 ## Problem
 
-After parts 1 (contract), 2 (coverage test), 3a and 3b, objects with keys the type does not name still put whole walks
-on the loose path:
+After parts 1a and 1b (printers, contract), 2 (coverage test), 3a and 3b, objects with keys the type does not name still
+put whole walks on the loose path:
 
 - **Index signature next to a declared prop of another type** (`{id: Date; [key: string]: Date | number}`): its clone
   and compact encoders and decoders (4 families, 10 untyped functions in the wire types suites) are loose. This is
@@ -58,12 +58,12 @@ for (const k in src) { if (k === 'a') continue; out[k] = src[k]!; } // SC1090
   removes their predicates from the loose path.
 - scriptc workarounds read a `Profile` capability, never the target or the emit mode.
 
-### Assumption: every typed build (open owner question, recommended yes)
+### Decided: every typed build (owner, 2026-12-25)
 
 Part 4 deletes the loose gate on every typed build, so this part types index signatures on the plain typed build too.
 Cost here: the raw key copy and the index signature predicate of the removeUnknownKeys gate exist only there (scriptc
 has `DataOnlyValues`), and the `patternProperties` object without a declared index signature only holds pattern keys
-on the plain typed build (below). If the owner says no, those three drop out.
+on the plain typed build (below). Superseded by the decision: "if the owner says no, those three drop out".
 
 ### How it works today (main, 2026-12-25)
 
@@ -116,8 +116,8 @@ Probe recipe: as in part 3a (`mion-bin/mion compile --target scriptc --gen-dir g
   If its key is still `any` afterwards, this part types it `string` (the key of a `for…in` walk is a string).
 - **Optimisation part 6:** a restored object returned at once becomes `return {…}`; keyed objects keep their local.
 - **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1 to 3b:** the gap reasons "patternProperties object", "mixed index signature (bug 11)", "index signature
-  in a value copy", "raw key copy" (part 1 lists the raw key copy with object shapes; it lands here, next to the index
+- **Parts 1a to 3b:** the gap reasons "patternProperties object", "mixed index signature (bug 11)", "index signature
+  in a value copy", "raw key copy" (part 1b lists the raw key copy with object shapes; it lands here, next to the index
   signature walk it belongs to).
 
 ## Blockers

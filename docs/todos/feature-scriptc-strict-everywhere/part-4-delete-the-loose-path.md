@@ -11,10 +11,11 @@ created: 2026-12-25
 ## Size
 
 `complex`: one PR in the Go resolver's type function generator (the walker, the signature table, the typed wire
-decoders, the JSON composite), the scriptc workaround registry and its capabilities, possibly one diagnostic, the
-scriptc suite pins and the native scriptc docs page. Mostly deletion: by the time it starts, parts 3a to 3g gave every
-node kind its typed form, so what is left is the mechanism that chose the untyped body and the few `any` sites no node
-kind owns. A new diagnostic or a level change is an owner decision, so it is `complex`, not `medium`.
+decoders, the JSON composite), the scriptc workaround registry and its capabilities, the class wire refusal under
+scriptc (owner, 2026-12-25) and possibly one new diagnostic, the scriptc suite pins and the native scriptc docs page.
+Mostly deletion: by the time it starts, parts 3a to 3g gave every node kind its typed form, so what is left is the
+mechanism that chose the untyped body and the few `any` sites no node kind owns. A new diagnostic or a level change is
+an owner decision, so it is `complex`, not `medium`.
 
 ## Problem
 
@@ -51,6 +52,10 @@ rows, and the emitters have no `any` word to write.
 - Pins only go down: no strict scriptc pin raised, no suite or row moved to non-strict, no strict row skipped. New
   findings are typed in the same PR, or the part stops and asks.
 - Only a root the user typed `any` / `unknown` has no static form and stays refused (`marker-scriptc-any-or-unknown`).
+  `strategy: 'mutate'` also stays refused under scriptc, an exception the owner listed (2026-12-25): every mutate pick
+  fails the build (part 3g).
+- Overall note (owner, 2026-12-25): the goal stays no untyped / slow path; fix almost all types; exceptions are
+  exceptions (a registered scriptc bug with a repro, an external spec forcing `unknown`, or one the owner listed).
 - Generated code has no `any` or `unknown`, inputs included. Untrusted input still gets full structural checks.
 - Typing changes annotations and casts only: the JS behaviour, the wire and the errors stay the same on Node.
 - scriptc workarounds read a `Profile` capability, never the target or the emit mode. Node types follow the same rule.
@@ -128,13 +133,15 @@ Names are search keys in `ts-go-runtypes/pkg/cachegen/typefunctions/`; verify th
   (`recursive-json-union-literal`), `LooseMixedIndexSignatures` (`mixed-index-signature-write`, scope all),
   `LooseReorderedKeyedWrites` (`keyed-write-order`), `UntypedOptionalRestTuples` (`optional-rest-tuple-value`),
   `UntypedSpreadTupleDecode` (`spread-tuple-parse-unchecked`, scope all), `UntypedErrorCollectors`
-  (`typed-array-copied-into-untyped-call`). And two refusals parts 3g and the owner rule cover:
-  `RefusesMutateStrategy` (part 3g gives mutate a typed form) and `RefusesDynamicRoots` (stays).
+  (`typed-array-copied-into-untyped-call`). And two refusals the owner keeps, both staying:
+  `RefusesMutateStrategy` (owner, 2026-12-25: mutate stays refused under scriptc, wherever it is picked; part 3g
+  widens the check and types mutate on the plain typed build) and `RefusesDynamicRoots`. Superseded: "part 3g gives
+  mutate a typed form" under scriptc and deletes the refusal (the first part 3g plan).
 - **Diagnostics tied to the loose path:** `scriptc-union-not-discriminated` (warning: an undiscriminated object union's
   JSON functions stay untyped; part 3d types them) and `marker-scriptc-class-wire-any` (warning: a class whose
   registration states a `W` that is `any`, `unknown` or unreadable gets the wire type `any` under scriptc).
 
-### Measured facts (2026-12-24 / 2026-12-25; re-check, parts 1 to 3g and the prerequisites move them)
+### Measured facts (2026-12-24 / 2026-12-25; re-check, parts 1a to 3g and the prerequisites move them)
 
 Router corpus (the realistic app corpus of the comparison tool), measured by the generated code optimisation work on
 2026-12-24 and handed to this feature. Re-check:
@@ -178,7 +185,7 @@ file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/
   5 (never compile dropped work) may drop the probe walkers the gate builds and calls to never-written children.
 - **Visitor contract test:** every switch on a kind in the type functions carries a visitor or kind-subset label and a
   row test. Deleting a predicate deletes its label; a switch this part adds needs both, or the contract test fails.
-- **Parts 1 to 3g:** part 1's contract is what every position reads its type from; part 2's coverage test lists the
+- **Parts 1a to 3g:** part 1b's contract is what every position reads its type from; part 2's coverage test lists the
   gaps; 3a to 3g remove each gate reason. This part assumes all of that merged.
 
 ## Blockers
@@ -194,9 +201,10 @@ file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/
   build needs a typed form on the plain typed build too. Solution: parts 3a to 3g give their kinds a typed form on every
   typed build; where a scriptc-only capability shapes the form and keeps the JS behaviour and the wire the same on Node
   (typed union arms), the form becomes the typed one for every typed build; where it changes the wire
-  (`data-only-values` has `shapesWire`), the plain typed build needs its own typed form. Open for the owner (asked in
-  the report): confirm the plain typed build is in scope for 3a to 3g. Rejected: a gate kept for the plain typed build
-  only (a capability would then answer "go loose", which is what this part removes).
+  (`data-only-values` has `shapesWire`), the plain typed build needs its own typed form. Decided (owner, 2026-12-25):
+  the plain typed build is in scope for 3a to 3g (every typed build). Mutate is typed only there: scriptc refuses it.
+  Rejected: a gate kept for the plain typed build only (a capability would then answer "go loose", which is what this
+  part removes).
 - **Input positions are part 5's.** Validators, validation errors, plain JSON restore and parse families take
   untrusted input typed `unknown` outside and `any` inside, and their hoisted functions inherit `any` (the 66
   `v?: any`). Typing them is part 5's subject (typed inputs by default, untrusted input keeps structural checks).
@@ -231,7 +239,9 @@ file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/
   breaking identity. Solution: probe with the pinned scriptc a typed root passed to the guard; if identity holds, type
   the input and the skeleton constant (the cycle finder's skeleton parameter type). If it is copied, that is a scriptc
   bug: add a registry entry with a minimal repro and the version, and under target scriptc an armed encoder gets the
-  refusal below. Rejected: keeping the `any` input (a silent `any`).
+  refusal below. Rejected: keeping the `any` input (a silent `any`). Part 7c later deletes `cyP` (it generates the
+  cycle walk per type), so the skeleton constant's type here only has to hold until then: type it, never widen the
+  plan around it.
 - **"Fails the build with a marker" needs a real trigger.** A new diagnostic needs an `Example` and a `NestedExample`
   that trigger it in a real scan (the add-diagnostic checklist). If no position is left whose only typed form hits a
   listed scriptc bug, there is nothing to report and no example to write. Solution: at the start, after the measures,
@@ -240,13 +250,18 @@ file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/
   state). Some → one new error-level diagnostic under the `scriptc-` area, raised through the walker so it reaches every
   call site that runs the function, naming the bug id, the scriptc version and the repro, and the function is not
   built under target scriptc (other typed builds print the typed form, which TypeScript accepts: the bug is scriptc's).
-  Open for the owner (asked in the report). Rejected: refusing on every typed build (breaks TypeScript-only users for a
-  scriptc bug); a warning (the strict build fails anyway, later and less clearly).
+  Decided (owner, 2026-12-25, 4a): the new scriptc refusal error is added only if a gap tied to a listed scriptc bug is
+  still left at this part; none left, no new diagnostic. Rejected: refusing on every typed build (breaks
+  TypeScript-only users for a scriptc bug); a warning (the strict build fails anyway, later and less clearly).
 - **A class wire stated `any`.** `marker-scriptc-class-wire-any` warns and prints the wire as `any`. A `W` stated
   `any` / `unknown` is the user's own dynamic type, like a root the user typed `any`; an unreadable `W` is a generator
-  gap (part 3f's class serializer wire types). Solution, if the owner agrees: a stated `any` / `unknown` `W` is refused
-  under target scriptc like a dynamic root (the same code, level raised to an error, its text saying the site is
-  refused); an unreadable `W` has a typed form from part 3f or is a bug this part fixes. Open for the owner.
+  gap (part 3f's class serializer wire types). Decided (owner, 2026-12-25, 4b): a class whose registration states a
+  user-written `any` / `unknown` wire is refused under target scriptc like a user `any` root (an error, its text
+  saying the site is refused, nothing built for it); plain builds keep the warning. Today the scan raises the warning
+  only on profiles with static class handlers (scriptc), so re-check at stage 1 where a plain build could raise it and
+  keep it a warning there; under scriptc the level becomes an error (same code if the catalog allows one code at two
+  levels by profile, else a refusal code of its own: decide with the add-diagnostic checklist). An unreadable `W` has
+  a typed form from part 3f or is a bug this part fixes.
 - **A removed thing leaves no trace.** The removed capabilities, the signature rows, the gate and possibly
   `scriptc-union-not-discriminated` (if part 3d typed every undiscriminated union, it can no longer fire) disappear from
   code, tests, docs, the diagnostic catalog and the registry's capability field, with no shim. Registry entries with
@@ -261,7 +276,7 @@ run-types type change.
 ### End state
 
 1. **No gate.** The walker has no "take the loose body" predicate and no loose frame. The inner function's parameters,
-   its result and its hoisted functions read their types from part 1's contract, always. A hoisted function parameter
+   its result and its hoisted functions read their types from part 1b's contract, always. A hoisted function parameter
    or result with no type from the contract is a Go error in tests, never an `any` default.
 2. **No loose fallback.** Typed-input decoders have a typed form for every node; there is no plain-variant subtree over
    an `any` local, and the walker never turns the typed-input option off mid-walk.
@@ -279,12 +294,12 @@ run-types type change.
    fixed or avoided by the typed form everywhere) or becomes the typed workaround form, with a new name if its meaning
    changed.
 7. **A node with no typed form under target scriptc** is either a Go test failure (a generator gap) or, only for a
-   listed scriptc bug, the refusal diagnostic of the Blockers, decided by the owner.
+   listed scriptc bug, the refusal diagnostic of the Blockers (owner, 2026-12-25: only if such a gap is left).
 8. **Pins** of the strict scriptc suites are at the measured value, lower or equal to before, never raised.
 
 ### Stages (each leaves the tree working)
 
-1. **Re-check and measure.** Check this todo against main (the prerequisites and parts 1 to 3g landed). Run part 2's
+1. **Re-check and measure.** Check this todo against main (the prerequisites and parts 1a to 3g landed). Run part 2's
    coverage test, list every gap with its reason; read the gate's reasons on both typed profiles; re-measure the router
    corpus counts above; run the strict suites row by row where a count moved. Re-run the repros of the bugs this part
    touches (`recursive-json-union-literal`, `keyed-write-order`, `typed-array-copied-into-untyped-call`,
@@ -295,11 +310,12 @@ run-types type change.
    proven tag, never-written child lookup, no-wire JSON composite roots (gone once every kind
    has a wire type; delete the `hasWire` false branches after checking the coverage test proves it).
 4. **Delete the mechanism**: the gate and its probes, the loose frame, the loose fallback, the loose signature flag and
-   rows, the return cast field, the mutate lookup table, the `any` defaults in hoisted function typing, and the `any`
+   rows, the return cast field, the mutate lookup table (part 3g typed the lookups on the plain typed build; scriptc
+   never builds mutate), the `any` defaults in hoisted function typing, and the `any`
    word type from the emitters (only the input row stays). Delete or rename the capabilities, update the registry and
    its test, and remove `scriptc-union-not-discriminated` if nothing can raise it.
-5. **The refusal**, only if stage 1 found a bug-named gap and the owner agreed: the diagnostic, its examples, the
-   catalog regeneration. The class wire refusal, if the owner agreed.
+5. **The refusal**, only if stage 1 found a bug-named gap (owner, 2026-12-25): the diagnostic, its examples, the
+   catalog regeneration. The class wire refusal under target scriptc (owner, 2026-12-25).
 6. **Pins and proof**: the strict suites full and fixed tuples, every pin lowered to the measured value; the Go
    suite; the JS suites; the same-behaviour check of the optimisation feature (base and head generated functions give
    the same results); output-compare diff explained (TypeScript-only changes, plus the JS of removed fallback locals).
@@ -313,7 +329,8 @@ run-types type change.
   already asserts exactly that.
 - Go, each non-kind site: its typed form prints the expected type, one row per site, on both typed profiles.
 - Refusal (if added): the diagnostic examples tests trigger it at the root and one level deeper, and a call site test
-  shows it reaches every call that runs the function. Class wire refusal (if agreed): its examples updated.
+  shows it reaches every call that runs the function. Class wire refusal (decided): its examples updated, a scan test
+  per profile (an error under scriptc, the warning or nothing on a plain build).
 - JS: the run-types suites pass on Node unchanged (JS behaviour identical); the same-behaviour check passes.
 - scriptc: `pnpm miondevx core scriptc-suites --strict` full and `--fixed-tuples`, no pin raised, the loose-fed pins
   lowered. Marker API untouched, so no `getRunTypeId` pair is needed.
@@ -329,7 +346,8 @@ The native scriptc page (`container/website/content/02.runtypes/02.guide/06.nati
   signatures, optional or rest tuples, keyed write order) to its typed workaround or remove it when the bug is fixed.
 - "Compile Checks": remove the `scriptc-union-not-discriminated` paragraph if the code goes; add the refusal row if
   it is added.
-- "Generated Typed Output": the `W_<id>` row's class wire `any` sentence, per the owner's answer.
+- "Generated Typed Output": the `W_<id>` row's class wire `any` sentence: under target scriptc such a class is
+  refused (owner, 2026-12-25); "Compile Checks" gains its row.
 - "Native Fast Path": nothing falls back to `any` any more, say so in one line if the section still implies it.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
@@ -347,15 +365,18 @@ reasons.
 
 - Input positions (validators, validation errors, plain restore and parse taking untrusted input, their hoisted
   functions, the plain error collector lookups, the remaining `unknown` outer parameters): part 5.
-- The class handler module's register id `unknown` and any typed library code (entry walker, native test runner):
-  part 6 if it is library side; the generated `_id` parameter is taken by part 3f.
+- The class handler module's register id `unknown` and the entry walker and native test runner: part 6; the rest of
+  the run-types library (runtime utilities, class registry beyond its entry slot, schema helpers): part 7b1; the
+  built-in helpers generated code calls (the cycle walker that the guard encoder's skeleton feeds, unique items,
+  canonical JSON, the key scan): part 7c. The generated `_id` parameter is taken by part 3f.
 - Mocking walkers: part 7. Test suites and harness casts: part 8. Benchmarks: part 9. The guide page's gotchas list:
   part 10.
 - scriptc bugs that refuse a type outright, not an `any` (`recursive-union-set-map-arm`,
   `recursive-tuple-through-array`, `template-keyed-record`): they surface as scriptc's own errors, not a loose path.
   Filing them upstream is a flat follow-up of the umbrella.
 - Pure function typed modules write `any` where an author's type names something mion cannot copy: user-authored
-  bodies, not the type functions' loose path. No part owns it yet (reported to the supervisor).
+  bodies, not the type functions' loose path. Part 7d (owner, 2026-12-25: copy what the checker prints structurally,
+  else refuse under scriptc with an error naming the type).
 
 ## Limits
 
@@ -363,6 +384,8 @@ reasons.
   hoisted functions; on scriptc they run on the dynamic tier as today.
 - A listed scriptc bug with no typed workaround leaves its function refused under target scriptc (if the refusal is
   added): the user sees an error naming the bug instead of a slow function.
+- A class whose registration states an `any` / `unknown` wire cannot be built under target scriptc (owner, 2026-12-25);
+  plain builds keep printing `any` with the warning.
 - A plain typed build's output fed straight to scriptc (no `target: 'scriptc'`) gets scriptc's own error at a bug
   position instead of mion's refusal.
 
@@ -374,7 +397,9 @@ reasons.
   repro.
 - No capability answers "go loose"; the registry and its test agree.
 - A node that cannot be typed under target scriptc fails in Go tests (a generator gap) or fails the build with the
-  refusal naming the scriptc bug (if the owner agreed to add it); never a silent `any`.
+  refusal naming the scriptc bug (only if such a gap is left, owner 2026-12-25); never a silent `any`.
+- Under target scriptc a class registration stating an `any` / `unknown` wire is refused; plain builds keep the
+  warning.
 - The strict scriptc suites (full and fixed tuples) pass with every pin at the measured value, none raised; Go and JS
   suites and the same-behaviour check pass; the PR shows the router corpus counts before and after.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
