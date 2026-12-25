@@ -59,7 +59,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 - [reflection/](pkg/reflection/): canonical RunType reflection model every stage shares
   (kinds, subkinds, families, schema checks, temporal registry, ref-slot walking).
 - [protocol/](pkg/protocol/): Go ⇄ JS wire envelope (ops, Request/Response, scan sites, Site demand).
-- Auxiliary, small, no cross-package state: `constants`, `jsquote`, `testfixtures` (F1..F17 fixtures), `textpos`.
+- Auxiliary, small, no cross-package state: `constants`, `jsquote`, `loops`, `testfixtures` (F1..F17), `textpos`.
 
 ## Extension points
 

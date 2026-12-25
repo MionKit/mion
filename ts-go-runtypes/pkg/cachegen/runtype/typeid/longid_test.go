@@ -163,6 +163,15 @@ type Wrap<T> = {a: {b: {c: {d: {e: {f: {g: T}}}}}}};
 	}
 }
 
+const leastNumber = "type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n"
+
+// C and D are one type: both merges are never, as E and F differ.
+const differing = `interface E {k: string}
+interface F {k: number}
+interface C {m?: [E] & [F]}
+interface D {m?: [F] & [E]}
+`
+
 // longTwins are pairs of one type written two ways, where only one of the two is walked as a type of its own.
 var longTwins = []struct{ name, source, left, right string }{
 	{"optional union keeping null", wideObject("P", 90) + wideObject("Q", 90),
@@ -171,7 +180,7 @@ var longTwins = []struct{ name, source, left, right string }{
 		"P & Q", "Both"},
 	{"tuple merge", wideObject("P", 90), "[P, unknown] & [unknown, P]", "[P, P]"},
 	{"folded tuple slot", longLiterals("L", 200) +
-		"type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n",
+		leastNumber,
 		"[L | Least<3>] & [L | Least<5>]", "[L | Least<5>]"},
 	{"duplicated members of a cycle", `interface Self {own: string; left: Left; right: Right}
 interface Left {pad: Self[]; back?: Self | null}
@@ -200,6 +209,10 @@ interface Y {m: [R] & [string]}
 interface R {t: [X] & [Y]}
 interface S {t: [{m: never}]}
 `, "R", "S"},
+	{"types that are one because two others differ", differing, "[C] & [D]", "[C]"},
+	{"the same types inside another merge", differing + leastNumber + `interface A {t: [C | Least<3> | E] & [D | Least<5> | F]}
+interface B {t: [C | Least<3> | E] & [C | Least<5> | F]}
+`, "[A] & [B]", "[B]"},
 	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface N {next: L}\ntype M = M[] & {x: string};\n", "L", "M"},
 	{"signature", wideObject("P", 90), "{run(a: P, b: P): P}", "{run: (a: P, b: P) => P}"},
 	{"Map", wideObject("P", 90), "Map<P, P[]>", "Map<P, Array<P>>"},
