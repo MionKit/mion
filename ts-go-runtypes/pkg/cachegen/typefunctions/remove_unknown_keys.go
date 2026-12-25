@@ -636,7 +636,8 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		write = ".set("
 	}
 	// A Map entry is its key and value parts, a Set entry its one part.
-	builder.add("for (const ", entry, " of ", v, ") ", result, write, commaCodes(entryParts).Node, ");return ", result, ";")
+	parts := commaCodes(entryParts).Node
+	builder.add("for (const ", ctx.declared(entry, parts), " of ", v, ") ", result, write, parts, ");return ", result, ";")
 	return builder.done(CodeRB)
 }
 
