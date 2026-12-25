@@ -279,8 +279,8 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 	return canonResult{final: finalOf[blocks[0]], pure: pureOf[blocks[0]]}
 }
 
-// tokenKind is a member's kind as a cycle token spells it. `{a: A} & {b: B}` and `interface L extends Array<L> {x: string}`
-// have the text of a plain object, so the kind follows the text: the checker's kind would tell equal types apart.
+// tokenKind is the kind a cycle token spells. `{a: A} & {b: B}` and `interface L extends Array<L> {x: string}` have a
+// plain object's text, so the kind follows the text: the checker's kind would tell equal types apart.
 func (computer *Computer) tokenKind(member *checker.Type, template string) reflection.ReflectionKind {
 	kind := KindOf(computer.typeChecker, member)
 	digits := len(template) - len(strings.TrimLeft(template, "0123456789"))

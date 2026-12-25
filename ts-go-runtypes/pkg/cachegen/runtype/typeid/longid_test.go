@@ -34,7 +34,7 @@ func siteIDs(t *testing.T, declarations string, call func(string) string, typeNa
 	return ids
 }
 
-// modelMesh is size models that each refer to every other one; reversed turns the order of everything in it around.
+// modelMesh is size models that each refer to every other one; reversed flips every order in it.
 func modelMesh(prefix string, size int, lastField string, reversed bool) string {
 	order := make([]int, size)
 	for i := range size {
@@ -61,7 +61,7 @@ func modelMesh(prefix string, size int, lastField string, reversed bool) string 
 	return source.String()
 }
 
-// levelChain is depth types that each hold the next one three times and never come back; reversed turns the members around.
+// levelChain is depth types that each hold the next one three times and never come back; reversed flips the members.
 func levelChain(prefix string, depth int, lastField string, reversed bool) string {
 	var source strings.Builder
 	for level := range depth {
@@ -333,7 +333,7 @@ interface Y {a: A; p: P2}
 type U = [X] & [Y];
 type T = [A, U] & [B, unknown];
 `, []string{"A", "B", "X", "Y", "U", "T"}},
-	// Equal only if they differ: any answer will do, as long as it is the same one everywhere.
+	// Any answer will do, as long as it is the same one everywhere.
 	{"two types that are equal only if they differ", `interface P {m: [P] & [Q]}
 interface Q {m: [P] & [string]}
 interface O {p: P}
@@ -362,7 +362,6 @@ func TestLongID_TheFirstTypeWalkedDoesNotMatter(t *testing.T) {
 						alone[i] = ids[0]
 						checkNodes(t, nodes, ids[1], entry.source)
 					}
-					// Each type asked first once, the others after it.
 					for first := range entry.types {
 						code := entry.source
 						for i := range entry.types {
@@ -384,7 +383,7 @@ func TestLongID_TheFirstTypeWalkedDoesNotMatter(t *testing.T) {
 }
 
 // randomCycle spells a random graph of types that all reach each other. With two copies every type is written twice and
-// a reference picks either; shuffled turns what has no order around; written spells each merge's result, not the merge;
+// a reference picks either; shuffled reorders what has no order; written spells each merge's result, not the merge;
 // changed gives one property another type.
 type randomCycle struct {
 	shape, spelling   *rand.Rand
