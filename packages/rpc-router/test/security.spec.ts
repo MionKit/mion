@@ -10,12 +10,13 @@
 // dispatchRoute in process. Every assertion here is a contract the sechttp fuzz lane also checks.
 
 import {describe, it, expect, beforeEach} from 'vitest';
-import {createMionRouter, resetRouter, getAllExecutablesIds, setPlatformConfig} from '../src/router.ts';
+import {createMionRouter, resetRouter, getAllExecutablesIds, getRouteExecutable, setPlatformConfig} from '../src/router.ts';
 import {dispatchRoute} from '../src/dispatch.ts';
 import {headersFromRecord} from '../src/lib/headers.ts';
 import {decodeQueryBody} from '../src/lib/queryBody.ts';
 import {HeadersSubset, MION_BATCH_PATH, MION_ROUTES, RpcError, StatusCodes, toBase64Url, type AnyRpcError} from '@mionjs/core';
 import {registerBatches, getBatch} from '../src/batches.ts';
+import type * as TF from '@mionjs/run-types/formats';
 
 const mion = createMionRouter();
 
@@ -168,6 +169,21 @@ describe('security: request body', () => {
       const error = thrownErrors(await dispatch(`/${id}`, links(300)))[id];
       expect(error.type).toBe('validation-error');
       expect((error.errorData as {typeErrors: unknown[]}).typeErrors).toHaveLength(602);
+    }
+  });
+
+  it('a transform that runs out of stack is the same typed error, not a skipped transform', async () => {
+    type Padded = TF.Transform<TF.String<{maxLength: 5}>, {trim: true}>;
+    mion.initRoutes({trimmed: mion.route((ctx, text: Padded): string => text, {sanitizeParams: true})});
+    const transform = getRouteExecutable('trimmed')!.paramsJitFns.formatTransform!;
+    const original = transform.fn;
+    const fillStack = (): unknown => [fillStack()];
+    transform.fn = fillStack as typeof transform.fn;
+    try {
+      const response = await dispatch('/trimmed', '{"trimmed":["a"]}');
+      expect(thrownErrors(response)['trimmed'].type).toBe('request-nesting-too-deep');
+    } finally {
+      transform.fn = original;
     }
   });
 
