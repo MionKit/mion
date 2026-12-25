@@ -116,7 +116,7 @@ Tests:
 - Every pair above in `longTwins`, the tuple merge, optional `boolean | null` against the written one.
 - Depth 64 builds and 65 is refused, for the three spellings of a chain.
 - Two ids for the two function types, one for the rest spelling. A folded slot in the random cycles test.
-- A Vitest override case on an optional property.
+- A Vitest override case on an optional property. The scriptc build takes the tuple cases by type only.
 
 ### What shipped
 
