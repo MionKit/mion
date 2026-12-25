@@ -81,6 +81,9 @@ Measured in the strict `--target scriptc` output of the wire types suites; use a
   clone and compact encoders, decoders, member guards and merged-prop restores take `v: any`. A typed form needs no
   per-member validate: the encoder reads the union as one object with every member's fields optional and returns the
   merged wire type; the decoder takes that wire type and returns the union.
+- Two object unions that hold each other (`type Shelf = {v: Box} | {v: Date}; type Box = {v: Shelf} | {v: Date} | number`):
+  16 SC6107 findings, all from the untyped union code above. The row runs under Node only
+  (`wireTypesEveryNodeJs.rows.ts`): move it to `wireTypesUnions.rows.ts` once its functions are typed.
 - Sub-wrapped union props and merged props that sub-wrap (`{v: string} | {v: Date}`): `typedObjectArms` excludes
   `NeedsSubWrap`.
 - Formatted objects (`TF.FormattedObject`): the decoder through the brand runs dynamic.
