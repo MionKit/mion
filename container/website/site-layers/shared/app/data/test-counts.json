@@ -1,11 +1,11 @@
 {
   "frontEnd": {
-    "tests": 24148,
-    "files": 705,
+    "tests": 24137,
+    "files": 704,
     "projects": {
       "@mionjs/go-be-sidecar": 32,
       "bin-uws": 8,
-      "client": 461,
+      "client": 460,
       "client-bundled": 41,
       "client-fixed-tuples": 18,
       "core": 128,
@@ -27,9 +27,9 @@
       "playground": 77,
       "router": 651,
       "router-fixed-tuples": 231,
-      "runtypes": 9868,
+      "runtypes": 9863,
       "runtypes-fixed-tuples": 112,
-      "runtypes-ts": 9224,
+      "runtypes-ts": 9219,
       "test-router-fuzz": 11,
       "test-router-fuzz-fixed-tuples": 11,
       "type-budget": 163
