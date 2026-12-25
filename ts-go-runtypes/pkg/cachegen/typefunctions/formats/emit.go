@@ -58,12 +58,12 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-// AnyAnnotation is `: any` after a name, `?: any` after an optional one, in typed output.
-func AnyAnnotation(ctx EmitContext, optional bool) *codenode.Node {
+// AnyAnnotation is `: any` after a name, in typed output.
+func AnyAnnotation(ctx EmitContext) *codenode.Node {
 	if ctx == nil {
 		return nil
 	}
-	return codenode.Annotation(ctx.AnyType(), optional)
+	return codenode.Annotation(ctx.AnyType(), false)
 }
 
 // StringAnnotation is `: string` after a name in typed output.
@@ -74,9 +74,9 @@ func StringAnnotation(ctx EmitContext) *codenode.Node {
 	return codenode.Annotation(codenode.WordType("string"), false)
 }
 
-// AnyParam is a hoisted function's parameter, `?: any` in typed output.
+// AnyParam is a hoisted function's parameter, `: any` in typed output.
 func AnyParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
-	param := codenode.Param{Local: local, Optional: true}
+	param := codenode.Param{Local: local}
 	if ctx != nil {
 		param.Type = ctx.AnyType()
 	}

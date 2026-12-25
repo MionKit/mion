@@ -63,7 +63,7 @@ func jsonParseCheck(ctx formats.EmitContext, params map[string]any, v *codenode.
 	if encoding, _ := params["contentEncoding"].(string); encoding == "base64" {
 		decoded = "atob(s)"
 	}
-	return codenode.Code("((s", formats.AnyAnnotation(ctx, true), ") => {try {JSON.parse("+decoded+");return true;} catch (e) {if (e instanceof RangeError) throw e;return false;}})(", v, ")")
+	return codenode.Code("((s", formats.AnyAnnotation(ctx), ") => {try {JSON.parse("+decoded+");return true;} catch (e) {if (e instanceof RangeError) throw e;return false;}})(", v, ")")
 }
 
 // wantsJSONContent reports whether the params ask for the JSON parse check.

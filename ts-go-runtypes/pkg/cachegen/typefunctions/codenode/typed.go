@@ -35,10 +35,9 @@ type FunctionCode struct {
 }
 
 type Param struct {
-	Local    *Accessor
-	Type     *TSType
-	Default  string
-	Optional bool
+	Local   *Accessor
+	Type    *TSType
+	Default string
 	// CountsRead says the body reads it, so nobody looks.
 	CountsRead bool
 	// Unread writes a TS-only `_` before the name; Function sets it.
@@ -189,7 +188,7 @@ func (out *printer) function(function *FunctionCode) {
 			out.tsText("_")
 		}
 		out.child(&param.Local.node)
-		out.annotation(param.Type, param.Optional)
+		out.annotation(param.Type, false)
 		if param.Default != "" {
 			out.write("=")
 			out.write(param.Default)

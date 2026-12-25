@@ -70,6 +70,7 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 	untyped := tsOnly(typed).only(typeAny)
 	for index, name := range []string{"v", "pth", "er"}[:len(sig.innerArgs)] {
 		param := codenode.Argument(name)
+		// Callers leave the path and the list out: this arrow is the public function, with no `pth=[]` to fill them.
 		params.Add(param, codenode.Annotation(untyped, index > 0))
 		args.Add(param)
 	}

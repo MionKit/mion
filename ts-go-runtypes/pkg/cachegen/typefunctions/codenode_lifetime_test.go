@@ -54,7 +54,7 @@ var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnio
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
 // validateAnys and unreadEntry are the `any`s and the `_` a validate body writes itself.
-var validateAnys = []string{"((dtp?: any) => ", "pos: any, name: any;"}
+var validateAnys = []string{"((dtp: any) => ", "pos: any, name: any;"}
 
 const unreadEntry = "for (const _entry"
 
@@ -249,7 +249,7 @@ var unknownKeysRootIDs = []string{"root", "partial", "rec", "acc", "accCopy", "u
 
 var unknownKeysVariants = []lifetimeVariant{
 	{name: "plain", wants: []string{"Object.create(Object.getPrototypeOf(v))", "for (const s0 of Object.getOwnPropertySymbols(v))",
-		"const _r: any = {}", ".map(function(e0?: any){return "}},
+		"const _r: any = {}", ".map(function(e0: any){return "}},
 	{name: "ts", ts: true},
 	{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"__rtcs_acc.des(__rtcs_acc.ser(v))", "__rtcs_accCopy.des(ctxFn"}},
 }

@@ -56,7 +56,7 @@ func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind,
 		return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ","+strconv.Quote(layout)+")")
 	}
 	// dateTime: layout here is the splitChar, and the static bake defaults the nested layouts to ISO too.
-	return codenode.Code("((dtp", formats.AnyAnnotation(ctx, true), ") => ", pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,dtp),'ISO') + ",
+	return codenode.Code("((dtp", formats.AnyAnnotation(ctx), ") => ", pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,dtp),'ISO') + ",
 		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(dtp+1),'ISO'))(", v, splitSearch(layout)+")")
 }
 
