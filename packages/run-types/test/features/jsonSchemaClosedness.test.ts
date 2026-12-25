@@ -46,6 +46,24 @@ describe('jsonSchema closedness — additionalProperties derives from the encode
     expect(doc.additionalProperties).toEqual({type: 'number'});
   });
 
+  it('a union member takes the keys of the other members, which the encoder writes too', () => {
+    const doc = createJsonSchemaFn<{a: number} | {b: number}>()(CLONE);
+    expect(doc.anyOf).toEqual([
+      {type: 'object', properties: {a: {type: 'number'}}, required: ['a'], propertyNames: {enum: ['a', 'b']}},
+      {type: 'object', properties: {b: {type: 'number'}}, required: ['b'], propertyNames: {enum: ['a', 'b']}},
+    ]);
+  });
+
+  it('a union member stays open beside one that keeps every key', () => {
+    const doc = createJsonSchemaFn<{a: number} | Record<string, string>>()(CLONE);
+    expect(doc.anyOf).toEqual(
+      expect.arrayContaining([
+        {type: 'object', properties: {a: {type: 'number'}}, required: ['a']},
+        {type: 'object', additionalProperties: {type: 'string'}},
+      ])
+    );
+  });
+
   it('the bare object keyword stays open — closing it would mean "no keys at all"', () => {
     const doc = createJsonSchemaFn<Mixed>()(CLONE);
     const properties = doc.properties as Record<string, Record<string, unknown>>;
