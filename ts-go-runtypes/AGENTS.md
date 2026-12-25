@@ -48,9 +48,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 - ⚠️ [third_party/](third_party/): `oxc-project/tsgolint` submodule (nests `microsoft/typescript-go`). OFF-LIMITS.
   - Never edit anything under it, tsgolint's `patches/` included. An approved change = a file in [patches/](patches/).
   - `git submodule update` discards local edits. `.gitmodules` `ignore = dirty` hides them from `git status`.
-  - Bumping the pinned revision = separate intentional commit on the submodule pointer.
-  - Bump checklist: checker methods linked by name in [checker_shim.go](pkg/cachegen/runtype/typeid/checker_shim.go).
-    Renamed → the link fails. New signature → `TestCheckerShimMatchesChecker` fails. Fix that file.
+  - Pin bump = separate intentional commit on the submodule pointer. Link or shim test fails → `checker_shim.go`.
   - Change seems required → STOP, surface it. [Patching tsgolint](../SETUP.md#patching-tsgolints-typescript-go).
 - [compiler/](pkg/compiler/): source transformers (program, marker, builders, comptimeargs, resolver,
   sourcerewrite, entrymodules, importpath, batchcompile).
