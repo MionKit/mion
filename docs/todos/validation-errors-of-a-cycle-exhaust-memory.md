@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-25
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-25
 ## Size
 
 `medium`: the emitted error function or its runtime helper, their tests, and one docs line.
+
+Final: `medium`. The router, the client and the behaviour check came on top, each a few lines and its own commit.
 
 ## Intent
 
@@ -35,24 +38,30 @@ getErrors(cyclicValueWithAWrongField);
   stack. `rejectCircularRefs: true` answers at once. Every other function stays under 15 MB on the same values.
 - Seen on the side: `createValidateFn` answers a cycle with a `RangeError` or with `false`, at random. A
   `TF.RegexString` field checks its text in a `try`, which catches the full stack when it fills there.
-- JSON text cannot hold a cycle, so a remote caller cannot trigger it. Values built in code can.
+- JSON text cannot hold a cycle, but a remote caller did not need one: a deep value grows the list the same way. On a
+  route with `parseFailFast: false` and four required fields, a 17 KB body took 233 MB and a 52 KB body 1.1 GB.
 
 ## Direction
 
-Open: decide with the owner. Two ways seen, neither tried:
+Limit the list where its memory comes from: every error copies a path as long as its depth. The helper that builds an
+error refuses one more when the path is over 100 long and path length times list length is over one million.
 
-- Cap the depth or the number of errors an error list collects, and stop with a clear error.
-- Keep the path as a linked list and copy it only when the list is returned: memory then grows with the depth, not its
-  square, and the walk ends in the documented `RangeError`.
+Rejected: keeping the path as a linked list and copying it when the list is returned. It only helps a cycle, a deep
+value still returns a list that grows with the square of its depth.
 
 ## Limits
 
-- The answer for a value without a cycle must not change: `behaviour-compare` has to say `SAME`.
+- The answer of a value below the limit must not change: `behaviour-compare` has to say `SAME`.
+- A value over the limit, with or without a cycle, answers a `RangeError` where a list came back (or the process died).
+  The router answers it with `request-nesting-too-deep`.
+- `contains`, `patternProperties` and `propertyNames` list the errors of an item, then drop them. The limit counts them,
+  so a valid value over 100 levels deep, with thousands of errors in one such item, throws too.
 - The check gives cyclic values only to `rejectCircularRefs` functions, so it does not guard this fix: its own tests do.
 
 ## Docs
 
-The validation guide lists `rejectCircularRefs` but does not say what happens without it: add it.
+- The validation guide lists `rejectCircularRefs` but does not say what happens without it: add it, and the limit.
+- The router's validation page: one line on `request-nesting-too-deep`.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
@@ -60,6 +69,27 @@ this change touched, review its report against the code, and commit it as its ow
 ## Done when
 
 - A test calls all five forms on a cyclic value in a process with a small heap, and gets an error it can catch.
+- The router answers a small, very deep body with `request-nesting-too-deep`.
 - `behaviour-compare` says `SAME`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: limit the error list by depth (approved 2026-12-25)
+
+- **Limit**: `newRunTypeErr` throws a `RangeError` once `path.length > 100 && path.length * errors.length > 1_000_000`.
+- **Format errors**: go through the same helper, with one optional argument for the `format` detail. Same objects, same
+  key order.
+- **A full stack is never a verdict**: the regex check and the JSON text check of `contentMediaType` throw a
+  `RangeError` instead of answering `false`. The regex check reads the message: V8 reports a stack that fills while it
+  reads a new pattern as a `SyntaxError`, and Bun reports a pattern that is too complex as a `RangeError`. Rebuilding a
+  class passes a full stack on too. Every other function was checked on the same cyclic values: a `RangeError` each time.
+- **Router**: listing errors answers `request-nesting-too-deep` past the limit, and so does a transform that fills the
+  stack. Own commit: a badly written `Temporal` value, also a `RangeError`, answers `serialization-error`.
+- **Client**: rebuilding the errors of a refused call spread the list into call arguments, which throws on a huge list
+  and answered `unexpected-parse-error`. Own commit.
+- **Behaviour check**: both helpers changed, so their ids moved and the base binary asked for functions the head no
+  longer ships: every type differed. The base is now built with the head's ids. Own commit.
+- **Tests**: a child process with a small heap, the limit from both sides, cyclic values in `validate`, the router's
+  answers, the emitted format call.
+- **Docs**: both validation pages.
+- **Fuzzing**: none, it is a fix.
