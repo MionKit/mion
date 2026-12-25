@@ -272,7 +272,7 @@ func lookupSignature(key string) (tsSignature, bool) {
 	tag, _, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
 	if looseLookupTags[tag] {
-		sig.param, sig.input, sig.more = "v", rowAny, nil
+		sig.param, sig.input = "v", rowAny
 	} else if typedOutput.UntypedErrorCollectors() && errorCollectorTags[tag] {
 		sig.more = anyRest
 	}

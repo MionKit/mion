@@ -142,7 +142,7 @@ func (path *pathWriter) stepVisitor(at *Accessor) {
 	case StepFromEnd:
 		path.stepVisitor(at.base)
 		path.text("[")
-		path.read("("+fromEnd(at.base.spelledToRead(path.mode), int(at.position))+")", at.base)
+		path.read("("+fromEnd(at.base.spelled(path.mode), int(at.position))+")", at.base)
 		path.text("]")
 		return
 	case StepUnwrap:

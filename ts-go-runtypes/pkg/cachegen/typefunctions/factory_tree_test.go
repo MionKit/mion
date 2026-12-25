@@ -54,7 +54,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		return func() { buildRedirectEntry(tag+"_s1", tag, str, "app:cfn1", RenderOpts{EmitMode: mode}) }
 	}
 	built := func(lines []*codenode.Node, inner *codenode.Node, typed bool) func() {
-		return func() { newFactory("k1", newUtl(), lines, inner, typed).slots(constants.EmitBoth) }
+		return func() { newFactory("k1", newUtl(), lines, inner).slots(emitModeOf(typed)) }
 	}
 	line := func(name, value string) *codenode.Node { return codenode.Const(name, textNode(value)).Node() }
 	v := codenode.Argument("v")
@@ -79,9 +79,9 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 			"function g_rj_s1(utl){const tf=utl.getRT('rjT_s1').fn;function rj_s1(v){let w;try{w=v}" +
 				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e)}return tf(w)}return rj_s1}", false},
 		{"redirect, one argument", redirect("val", constants.EmitBoth),
-			"function g_val_s1(utl){const f=utl.usePureFn('app:cfn1');return ((v)=>f(v))}", false},
+			"function g_val_s1(utl){const f=utl.usePureFn('app:cfn1');return(v)=>f(v)}", false},
 		{"redirect, three arguments", redirect("verr", constants.EmitTS),
-			"function g_verr_s1(utl){const f=utl.usePureFn('app:cfn1' as PureFnId);return ((v:any,pth?:any,er?:any):any=>f(v,pth,er))}", true},
+			"function g_verr_s1(utl){const f=utl.usePureFn('app:cfn1' as PureFnId);return(v:any,pth?:any,er?:any):any=>f(v,pth,er)}", true},
 		{"armed composite", armedComposite,
 			"function g_E23P_node(utl){const pjFn=utl.getRT('AwYs_node').fn;const fc=utl.getPureFn('_rt:lnd0vugawp');" +
 				"const cyP={c:[1],e:[[{p:[['k','next']],t:0}]]};function E23P_node(v){const cyR=fc(v,cyP);" +
@@ -192,7 +192,7 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 				walker.CircularSkeleton = buildCircularSkeleton(walker.RootType, walker.RefTable, false, false)
 			}
 			compiled := walker.Compile()
-			root := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.Typed).declaration()
+			root := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner).declaration(walker.Typed)
 			root.Src()
 			nodes, _ := walkTree(root)
 			for _, part := range append(slices.Clone(compiled.declarations), compiled.inner) {
@@ -262,7 +262,7 @@ func TestCompile_DependencyCallReferencesItsLookup(t *testing.T) {
 			walker.RefTable = refTable
 			walker.VariantOptions = map[string]bool{constants.TypedInputOption: row.typedInput}
 			compiled := walker.Compile()
-			root := newFactory(fnName, compiled.utl, compiled.declarations, compiled.inner, false).declaration()
+			root := newFactory(fnName, compiled.utl, compiled.declarations, compiled.inner).declaration(false)
 			nodes, _ := walkTree(root)
 			for _, node := range nodes {
 				if node.Src() == fnName {

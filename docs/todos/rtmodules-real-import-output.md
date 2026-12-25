@@ -170,8 +170,8 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
      that has one. This keeps the throw at `createX` time.
    - `entryCode` needs no change, since `ts` always ships `code`.
 
-9. **Leave no trace of the typed factory.** Remove `closureTypes`' `Utl` and `Result` use for `ts`
-   (`tssignature.go`), the `(utl: RTUtils)` expectations in `resolver/typed_emit_test.go:228-275` and
+9. **Leave no trace of the typed factory.** Remove the typed `utl` lookups for `ts`
+   (`tssignature.go`), the factory expectations in `resolver/typed_emit_test.go:228-275` and
    `entrymodules/typed_test.go:14-40`, and the example in the configuration page.
 
 ## Tests

@@ -781,5 +781,43 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   ],
 };
 
+// An encoder with an untyped body names no wire type, so no module prints it. An object that holds the row's type does.
+type HeldWires = {
+  dateIndex: DateIndex;
+  maybeNode: MaybeNode;
+  bagOrCounts: BagOrCounts;
+  bagsOrTexts: BagsOrTexts;
+  coin: Coin;
+  price: Price;
+  stamp: Stamp;
+  tockPropOrTexts: TockPropOrTexts;
+  tocksOrTexts: TocksOrTexts;
+  bigOrBool: BigOrBool;
+  looseUnion: LooseUnion;
+  maybeColor: MaybeColor;
+  objectOrNull: ObjectOrNull;
+  shapeUnion: ShapeUnion;
+  subWrapUnion: SubWrapUnion;
+  stampInUnion: StampInUnion;
+  bigOrString: BigOrString;
+  tupleBesideStamp: TupleBesideStamp;
+  tagTupleBesideStamp: TagTupleBesideStamp;
+  stampTupleOrString: StampTupleOrString;
+  stampTuples: StampTuples;
+  tupleCandidates: TupleCandidates;
+  recursiveStampProp: RecursiveStampProp;
+  nullableNextOrStamp: NullableNextOrStamp;
+  emptyOrStamps: EmptyOrStamps;
+  templateIndex: TemplateIndex;
+  unknownPropUnion: UnknownPropUnion;
+  urlOrString: UrlOrString;
+  absentKeyIndex: AbsentKeyIndex;
+  restTuple: RestTuple;
+};
+export const heldWireEncoders = [
+  createPrepareForJsonFn<HeldWires>(),
+  createPrepareForJsonFn<HeldWires>(undefined, {strategy: 'compact'}),
+];
+
 /** Every rows table, the Node-only one included. **/
 export const allWireRows: WireRow[] = [...wireRows, ...treeRows, ...classRows, ...unionRows, ...otherRows, ...looseWireRows];

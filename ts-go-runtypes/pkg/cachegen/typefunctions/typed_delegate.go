@@ -48,7 +48,7 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 		Name: codenode.FunctionName(innerName), Params: []codenode.Param{{Local: v, Type: ts.only(typeUnknown)}}, Result: ts.name(valueName(runType.ID)),
 		Body: checkedWireBody(utl, wire, v.As(wire, 0).Node(), typedFn.Reference()),
 	})
-	delegate := newFactory(innerName, utl, []*codenode.Node{typedFn.Node()}, innerFn, typed)
+	delegate := newFactory(innerName, utl, []*codenode.Node{typedFn.Node()}, innerFn)
 	codeArg, createRTFnArg, typeNames := delegate.slots(opts.EmitMode)
 	deps := []string{typedKey}
 	args := []string{

@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -783,7 +782,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 func trimTupleFn(ctx *EmitContext) *codenode.Node {
 	tuple, length := codenode.Argument("tuple"), codenode.Argument("length")
 	return ctx.hoist("trimTuple", codenode.Function(codenode.FunctionCode{
-		Params: []codenode.Param{{Local: tuple, Type: ctx.AnyType()}, formats.Param(ctx, length, formats.TypeNumber)},
+		Params: []codenode.Param{{Local: tuple, Type: ctx.AnyType()}, {Local: length, Type: ctx.walker.ts().only(typeNumber)}},
 		Body:   codenode.Code("while(", tuple, ".length>", length, ")", tuple, ".pop();return ", tuple),
 	}))
 }

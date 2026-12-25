@@ -148,18 +148,23 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 // restoredObject declares result; with no annotation, the literal's cast types it.
 func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
 	literal, of, _ := restoredLiteral(entries, rt, ctx, records)
+	return declaredObject(result, literal, of)
+}
+
+func declaredObject(result *codenode.Accessor, literal *codenode.Node, of *codenode.TSType) *codenode.Node {
 	return codenode.Code("const ", result, codenode.Annotation(of, false), "=", literal, ";")
 }
 
-// readRestored reads the object a typed wire body builds. isDone: no write, check or class handler follows, so the root
-// function returns the literal, its own result type typing it. A hoisted function has no result type to do so.
+// readRestored reads the object a typed wire body builds. isDone: no write or key check follows, so the root function
+// returns the literal, its own result type typing it. A hoisted function has no result type to do so.
 func readRestored(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, isDone bool) (declared *codenode.Node, value RTCode) {
-	if _, registered := scriptcClassReg(rt, ctx); isDone && !registered && ctx.IsRoot() {
-		if literal, _, isOwnType := restoredLiteral(entries, rt, ctx, true); isOwnType {
-			return nil, RTCode{Node: literal, Type: CodeE}
-		}
+	literal, of, isOwnType := restoredLiteral(entries, rt, ctx, true)
+	_, registered := scriptcClassReg(rt, ctx)
+	isChecked := ctx.walker.options.typedWire == typedWireParse && hasParsePostConstraints(rt, ctx)
+	if isDone && isOwnType && !registered && !isChecked && ctx.IsRoot() {
+		return nil, RTCode{Node: literal, Type: CodeE}
 	}
-	return restoredObject(result, entries, rt, ctx, true), identityExpr(result)
+	return declaredObject(result, literal, of), identityExpr(result)
 }
 
 // restoredLiteral is the object and its annotation, `any` unless it is written as its own type.
@@ -172,7 +177,7 @@ func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext,
 			own = ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
 		}
 		cast, annotation := inheritedCast(literal, own, rt, ctx)
-		if annotation == nil || !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+		if hasOptionalInheritedProp(rt, ctx) || !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
 			return cast, annotation, true
 		}
 	}

@@ -288,7 +288,7 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 		inner := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{row.param}, Body: row.body})
 		// Function never builds a wrong `_`.
 		inner.FunctionCode().Params[0].Unread = row.param.Unread
-		expectTreeCheckPanicFor(t, "broken", newFactory("broken", newUtl(), nil, inner, true).declaration(), row.want)
+		expectTreeCheckPanicFor(t, "broken", newFactory("broken", newUtl(), nil, inner).declaration(true), row.want)
 	}
 }
 
@@ -305,7 +305,7 @@ func TestSharedSites_WriteEachTypeAsANode(t *testing.T) {
 		"pure fn fetch":  pureFnFetch(newUtl(), true, purefnids.FindCycle),
 		"hoisted":        hoisted,
 		"inner function": compiled.inner,
-		"factory":        newFactory("val_s1", compiled.utl, nil, compiled.inner, true).declaration(),
+		"factory":        newFactory("val_s1", compiled.utl, nil, compiled.inner).declaration(true),
 	} {
 		checkPrints(site, true, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", name, problem) })
 		if printed := printsOf(site); printed.ts == printed.js {
@@ -318,7 +318,7 @@ func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
 	factoryOf := func(argument *codenode.TSType, body *codenode.Node) *codenode.Node {
 		function := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: v, Type: argument}}, Body: body})
-		return newFactory("broken", newUtl(), nil, function, argument != nil).declaration()
+		return newFactory("broken", newUtl(), nil, function).declaration(argument != nil)
 	}
 	for _, spec := range Families {
 		frameRecordFor(&Walker{FnName: "broken", Typed: true, Emitter: spec.Emitter})

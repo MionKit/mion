@@ -173,7 +173,7 @@ func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *co
 
 func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	return formats.HoistCall(ctx, prefix, formats.ParamsKey(params), formats.Param(ctx, object, formats.TypeObject), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, prefix, formats.ParamsKey(params), formats.Param(ctx, object, "object"), v, func() *codenode.Node {
 		return objectWalkBody(ctx, params, object)
 	})
 }
@@ -182,7 +182,7 @@ func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]an
 // `for…in` allocates nothing, where `Object.keys(v).length` builds an array.
 func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	return formats.HoistCall(ctx, "cntObj", "count", formats.Param(ctx, object, formats.TypeObject), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, "cntObj", "count", formats.Param(ctx, object, "object"), v, func() *codenode.Node {
 		return codenode.Code("let n=0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
 	})
 }

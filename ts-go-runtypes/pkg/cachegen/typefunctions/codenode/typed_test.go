@@ -140,6 +140,7 @@ func TestPrintAs_WritesAPathInItsMode(t *testing.T) {
 		js, ts string
 	}{
 		{cast.FromEnd(1), "'$['+i0+']['+(el0.length-1)+']'", "'$['+i0+']['+((el0 as any).length-1)+']'"},
+		{local.As(WordType("any"), 0).FromEnd(1), "'$['+i0+']['+(el0.length-1)+']'", "'$['+i0+']['+((el0 as any).length-1)+']'"},
 		{cast.Member("a", true), "'$['+i0+'].a'", "'$['+i0+'].a'"},
 		{local.FromEnd(1), "'$['+i0+']['+(el0.length-1)+']'", "'$['+i0+']['+(el0.length-1)+']'"},
 	} {

@@ -205,7 +205,7 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *co
 	tldParams, _ := params["tld"].(map[string]any)
 
 	whole := codenode.Argument("s")
-	return formats.HoistCall(ctx, "okDomain", formats.ParamsKey(params), formats.Param(ctx, whole, formats.TypeString), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, "okDomain", formats.ParamsKey(params), formats.Param(ctx, whole, "string"), v, func() *codenode.Node {
 		name, tld := domainParts(whole)
 		rootConds := stringConditions(ctx, params, whole)
 		nameConds := stringConditions(ctx, namesParams, name)
@@ -246,7 +246,7 @@ func domainParts(whole *codenode.Accessor) (name, tld *codenode.Accessor) {
 
 // domainNameLoop is the head of the loop over the labels before the last, name in turn, after `let count = <n>, `.
 func domainNameLoop(ctx formats.EmitContext, whole, name *codenode.Accessor) *codenode.Node {
-	return codenode.Code("start=0,pos", formats.Annotation(ctx, formats.TypeNumber), ",", name, formats.Annotation(ctx, formats.TypeString), ";while((pos=", whole,
+	return codenode.Code("start=0,pos", formats.Annotation(ctx, "number"), ",", name, formats.Annotation(ctx, "string"), ";while((pos=", whole,
 		".indexOf('.',start))!==-1){", name, "=", whole, ".substring(start,pos);")
 }
 

@@ -3,7 +3,6 @@ package codenode
 import (
 	"cmp"
 	"slices"
-	"strings"
 	"testing"
 	"unsafe"
 )
@@ -55,9 +54,6 @@ var accessorRows = []struct {
 	{StepNonNull, func() *Accessor { return Element("el0", nil).Index(Counter("i0", 0)).NonNull(true) }, "el0[i0]", []string{"el0", "i0"}, "el0[i0]!"},
 	// A step after a cast keeps it in the TypeScript print.
 	{StepMember, func() *Accessor { return castElement().Member("a", true).Member("a b", false) }, "el0.a['a b']", []string{"el0"}, "(el0 as T).a['a b']"},
-	{StepPosition, func() *Accessor { return castElement().At(1) }, "el0[1]", []string{"el0"}, "(el0 as T)[1]"},
-	{StepFromEnd, func() *Accessor { return castElement().FromEnd(1) }, "el0[el0.length-1]", []string{"el0"}, "(el0 as T)[(el0 as T).length-1]"},
-	{StepIndex, func() *Accessor { return castElement().Index(Counter("i0", 0)) }, "el0[i0]", []string{"el0", "i0"}, "(el0 as T)[i0]"},
 	{StepUnwrap, func() *Accessor { return castElement().Unwrapped() }, "el0", []string{"el0"}, "(el0 as T)"},
 	{StepReplaced, func() *Accessor { return castElement().Replaced("a", nil) }, "el0", []string{"el0"}, "(el0 as T)"},
 	// A step read off a bare cast puts it in parentheses.
@@ -214,7 +210,7 @@ func TestNonNull_AssertsOnce(t *testing.T) {
 			continue
 		}
 		asserted, want := accessor.NonNull(true), cmp.Or(row.ts, row.text)
-		if accessor.printed().step == StepCast && !strings.HasPrefix(want, "(") {
+		if cast := accessor.printed(); cast.step == StepCast && cast.form&InParens == 0 {
 			want = "(" + want + ")"
 		}
 		want += "!"

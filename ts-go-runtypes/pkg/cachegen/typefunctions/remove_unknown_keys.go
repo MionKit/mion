@@ -642,7 +642,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 
 // iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, nil when untyped or a slot has no named type.
 func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) []*codenode.TSType {
-	if !ctx.walker.ts() {
+	if !ctx.EmitsTypes() {
 		return nil
 	}
 	args := make([]*codenode.TSType, 0, len(innerTypes))

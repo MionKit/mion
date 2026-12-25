@@ -35,11 +35,11 @@ type FunctionCode struct {
 }
 
 type Param struct {
-	Local *Accessor
-	Type  *TSType
+	Local   *Accessor
+	Type    *TSType
+	Default string
 	// TypedByContext says TypeScript knows the type from where the function stands, so the TS print writes none.
 	TypedByContext bool
-	Default        string
 	// CountsRead says the body reads it, so nobody looks.
 	CountsRead bool
 	// Unread writes a TS-only `_` before the name; Function sets it.
