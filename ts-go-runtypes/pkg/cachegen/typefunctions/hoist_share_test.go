@@ -114,12 +114,15 @@ func TestHoistRegex_OneLinePerSourceAndFlags(t *testing.T) {
 	}
 	same := objectOf("o3", prop("p1", "a", false, matching("f1", "")), prop("p2", "b", false, matching("f2", "")))
 	otherFlags := objectOf("o4", prop("p1", "a", false, matching("f1", "")), prop("p2", "b", false, matching("f2", "i")))
+	stateful := objectOf("o5", prop("p1", "a", false, matching("f1", "")), prop("p2", "b", false, matching("f2", "g")), prop("p3", "c", false, matching("f3", "iy")), prop("p4", "d", false, matching("f4", "mgy")))
 	var rows []hoistRow
 	for _, family := range []string{"validate", "validationErrors", "parseClone"} {
 		rows = append(rows,
 			hoistRow{"pattern beside an index signature", beside, family, map[string]int{"new RegExp(": 1, `= new RegExp("^x_")`: 1}},
 			hoistRow{"pattern equal to the index key's", asKey, family, map[string]int{"new RegExp(": 1}},
 			hoistRow{"two properties of one pattern", same, family, map[string]int{"new RegExp(": 1, "re0.test(": 2}},
+			hoistRow{"flags that remember the last match", stateful, family, map[string]int{"new RegExp(": 3, `new RegExp("^a")`: 1, "re0.test(": 2,
+				`new RegExp("^(?:^a)", "i")`: 1, `new RegExp("(?<![\\s\\S])(?:^a)", "m")`: 1}},
 			hoistRow{"one source, other flags", otherFlags, family, map[string]int{`new RegExp("^a")`: 1, `new RegExp("^a", "i")`: 1}})
 	}
 	expectHoisted(t, rows)
