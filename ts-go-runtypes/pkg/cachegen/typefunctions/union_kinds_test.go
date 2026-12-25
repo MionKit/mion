@@ -105,6 +105,25 @@ func TestUnionLayout_LinkedUnionsSteps(t *testing.T) {
 	}
 }
 
+// TestCompactObjectUnion_LinkedModelsSteps: the question has a walker of its own, which shares the memo of the one asking.
+func TestCompactObjectUnion_LinkedModelsSteps(t *testing.T) {
+	nodes, unions := linkedModels(12)
+	steps := 0
+	walker := stepCtx(nodes, &steps).walker
+	walker.FamilyTag = "cj"
+	for range 2 {
+		steps = 0
+		for _, union := range unions {
+			if !walker.compactObjectUnion(nodes[union]) {
+				t.Fatalf("%s merges an object member", union)
+			}
+		}
+	}
+	if steps > 120_000 {
+		t.Errorf("asking again takes %d steps, want at most 120000", steps)
+	}
+}
+
 // randomLinkedUnions links up to 4 unions of small objects at random. Most props are optional and most unions hold
 // number, boolean and null, so no absent marker is free and the kinds of one union decide those of another.
 func randomLinkedUnions(random *rand.Rand) (nodes map[string]*reflection.RunType, unions []string) {
