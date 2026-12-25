@@ -35,6 +35,9 @@ type Computer struct {
 	pending []*checker.Type
 	// templating, when non-nil, makes Compute return slot placeholders for in-cluster children (canonicalize.go).
 	templating *clusterState
+	// equal holds the answers of EqualTypes; question is set on a computer that is working one out.
+	equal    map[typePair]bool
+	question *equality
 	// alias maps a block's COMPOSITION SPELLING (canonicalize.go, ALIAS) to its canonical ids, so an entry container
 	// OUTSIDE the pointer-SCC (the interned `Array<N0>` under `Record<string, N0[]>`) takes its bisimilar block's id.
 	alias map[string]aliasEntry

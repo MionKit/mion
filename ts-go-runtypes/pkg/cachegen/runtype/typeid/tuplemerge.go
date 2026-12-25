@@ -6,7 +6,7 @@ package typeid
 // surfaced two tuples as a junk objectLiteral whose validator was a NOOP — the one forbidden outcome.
 //
 // The merge is deliberately BOUNDED: a slot pair resolves when either side is unknown/any (pick the other)
-// or both sides are the same type (by the caller's id-equality on the undefined-STRIPPED slot types). The
+// or both sides are the same type (by EqualTypes on the undefined-STRIPPED slot types). The
 // picks carry the RAW slot types so each caller runs its own optional-child resolution, exactly like the
 // plain tuple projections, and the merged id CONVERGES with the equivalent hand-written tuple.
 // Sides that genuinely disagree get ONE more chance: when every contender is the same primitive base
@@ -356,8 +356,8 @@ func arrayElementType(typeChecker *checker.Checker, tsType *checker.Type) *check
 	return typeArguments[0]
 }
 
-// MergeTupleIntersection resolves an intersection of tuple types into one slot list. equalTypes is the
-// caller's structural identity (id equality on its own side), so both halves stay twins by construction.
+// MergeTupleIntersection resolves an intersection of tuple types into one slot list. Both halves
+// pass Computer.EqualTypes, so they stay twins by construction.
 func MergeTupleIntersection(
 	typeChecker *checker.Checker,
 	tuples []*checker.Type,
