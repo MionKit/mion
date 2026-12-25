@@ -339,3 +339,17 @@ func TestScan_NamedCyclePastCap_EmitsMarkerTypeTooDeep(t *testing.T) {
 func TestScan_NamedCyclePastCap_ValueFirst_EmitsMarkerTypeTooDeep(t *testing.T) {
 	requireDepthBackstop(t, longCycle(66, "getRunTypeId(v)"))
 }
+
+// Every call that uses a refused type is reported, in both forms: the second one must not get the placeholder's id.
+func TestScan_EachCallOfATooDeepTypeIsRefused(t *testing.T) {
+	session := setupInline(t, map[string]string{"a.ts": sentinelSharedSpine("D50", "D50") + `declare const value: D50;
+export const reflected = getRunTypeId(value);
+`})
+	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}})
+	if resp.Error != "" {
+		t.Fatalf("scan: %s", resp.Error)
+	}
+	if got := countCode(resp.Diagnostics, diagnostics.CodeStructuralIdDepthExceeded); got != 3 || len(resp.Sites) != 0 {
+		t.Errorf("want 3 refused calls and no site, got %v, %v", resp.Diagnostics, resp.Sites)
+	}
+}

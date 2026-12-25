@@ -44,6 +44,9 @@ type Cache struct {
 	// Same *checker.Type seen twice → same wire id, no re-walk.
 	byPtr map[*checker.Type]string
 
+	// The culprit (see depthCulprit) of each type past the depth cap: every site of one must be refused, not only the first.
+	tooDeep map[*checker.Type]string
+
 	// Where dedup happens: same structural id, whatever the pointer identity, → same wire id.
 	byStructural map[string]string
 
@@ -111,6 +114,7 @@ func NewCache(typeChecker *checker.Checker, opts Options) *Cache {
 	return &Cache{
 		opts:         opts,
 		byPtr:        make(map[*checker.Type]string),
+		tooDeep:      make(map[*checker.Type]string),
 		byStructural: make(map[string]string),
 		byID:         make(map[string]string),
 		nodes:        make(map[string]*reflection.RunType),
@@ -165,6 +169,7 @@ func (cache *Cache) NodesView() map[string]*reflection.RunType { return cache.no
 // Clear drops every interned type and resets the hash dictionary. Not safe to call concurrently: the cache is not thread-safe.
 func (cache *Cache) Clear() {
 	cache.byPtr = make(map[*checker.Type]string)
+	cache.tooDeep = make(map[*checker.Type]string)
 	cache.byStructural = make(map[string]string)
 	cache.byID = make(map[string]string)
 	cache.nodes = make(map[string]*reflection.RunType)
@@ -210,6 +215,7 @@ func (cache *Cache) Rebind(typeChecker *checker.Checker) {
 	// Dead after a swap: these hold pointers into the previous Program's checker state.
 	cache.foreignComputers = nil
 	cache.byPtr = make(map[*checker.Type]string)
+	cache.tooDeep = make(map[*checker.Type]string)
 	cache.typeByID = make(map[string]*checker.Type)
 	// Every per-file key belongs to the previous Program's source files, so the next scanFiles starts from empty.
 	cache.fileTypeIDs = make(map[string]map[string]struct{})
@@ -526,16 +532,16 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 		return id
 	}
 
+	if _, ok := cache.tooDeep[tsType]; ok {
+		return cache.refuseTooDeep(tsType)
+	}
+
 	cache.idComputer.ResetDepthExceeded()
 	structural := cache.idComputer.Compute(tsType)
 	if cache.idComputer.DepthExceeded() {
 		// Latch the cap and its cause for the resolver and DON'T project a truncated node.
-		// Over-deep types all collapse onto the shared benign placeholder; the build fails on the diagnostic anyway.
-		cache.depthExceeded = true
-		cache.depthCulprit = cache.idComputer.DepthCulprit()
-		id := cache.internEmpty(reflection.KindUnknown, "depthExceeded")
-		cache.byPtr[tsType] = id
-		return id
+		cache.tooDeep[tsType] = cache.idComputer.DepthCulprit()
+		return cache.refuseTooDeep(tsType)
 	}
 	if id, ok := cache.byStructural[structural]; ok {
 		cache.byPtr[tsType] = id
@@ -577,6 +583,13 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	reflection.PopulateFamily(node, cache.resolveNode)
 	cache.nodes[id] = node
 	return id
+}
+
+// refuseTooDeep latches the refusal and returns the placeholder every over-deep type shares; the build fails on the diagnostic anyway.
+func (cache *Cache) refuseTooDeep(tsType *checker.Type) string {
+	cache.depthExceeded = true
+	cache.depthCulprit = cache.tooDeep[tsType]
+	return cache.internEmpty(reflection.KindUnknown, "depthExceeded")
 }
 
 // stampOverrides copies the `overrideX<T>(pureFn)` families targeting tsType onto the node so the type-fn emitter
