@@ -61,7 +61,7 @@ func allowedValuesErrorStatement(ctx formats.EmitContext, params map[string]any,
 		return nil
 	}
 	return codenode.Code("if (!(", condition, ")) ",
-		formatErrWithType(path, errorsArr, "domain", "allowedValues", messageLiteral(params, "allowedValues"), ""))
+		formatErrWithType(ctx, path, errorsArr, "domain", "allowedValues", messageLiteral(params, "allowedValues"), ""))
 }
 
 func joinConditions(parts ...*codenode.Node) *codenode.Node { return codenode.Join(parts, " && ") }
@@ -168,7 +168,7 @@ func idnaCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.A
 func idnaErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	mode := ctx.NextLocalVar("dnMode")
 	init := modeWithinLength(ctx, params, v, idnaCall(ctx, params, v))
-	errCall := formats.FormatErrCallWith(path, errorsArr, "string", "domain", "idna",
+	errCall := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "domain", "idna",
 		jsBool(idnaAllowsUnicode(params)), formats.FormatErrorTypeProp(mode))
 	return codenode.Code("{const "+mode+"=", init, ";if ("+mode+"!=='') ", errCall, ";}")
 }
@@ -269,7 +269,7 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 	b.Text("name = s.substring(start, pos);")
 	if !hasAllowedValues(namesParams) {
 		b.Add("if (name.startsWith('-') || name.endsWith('-')) ",
-			formatErrWithType(path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
+			formatErrWithType(ctx, path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
 	}
 	if nameErrs != nil {
 		b.Node(nameErrs)
@@ -280,11 +280,11 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 	b.Text("count++;")
 	if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
 		b.Add("if (count > "+formats.FormatNumber(maxParts)+") ",
-			formatErrWithType(path, errorsArr, "domain", "maxParts", formats.FormatNumber(maxParts), rootErrorType), ";")
+			formatErrWithType(ctx, path, errorsArr, "domain", "maxParts", formats.FormatNumber(maxParts), rootErrorType), ";")
 	}
 	if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
 		b.Add("if (count < "+formats.FormatNumber(minParts)+") ",
-			formatErrWithType(path, errorsArr, "domain", "minParts", formats.FormatNumber(minParts), rootErrorType), ";")
+			formatErrWithType(ctx, path, errorsArr, "domain", "minParts", formats.FormatNumber(minParts), rootErrorType), ";")
 	}
 	b.Text("const tld = s.substring(start);")
 	if tldErrs != nil {

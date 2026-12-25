@@ -142,7 +142,7 @@ func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
 			statements.Add("if (!", e.boundCompare(ctx, v, value, bound.op), ") ",
-				formats.FormatErrCall(path, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
+				formats.FormatErrCall(ctx, path, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
 		}
 	}
 	return statements.Done()

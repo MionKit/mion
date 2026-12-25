@@ -23,7 +23,7 @@ func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID string,
 func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID string, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) *codenode.Node {
 	statements := codenode.List{Separator: ";"}
 	statements.Add("if (!(", pureFnAlias(ctx, fnID), "(", v, "))) ",
-		formats.FormatErrCall(path, errorsArr, "string", fmtName, "format", strconv.Quote(layout)))
+		formats.FormatErrCall(ctx, path, errorsArr, "string", fmtName, "format", strconv.Quote(layout)))
 	boundTypeErrorChecks(&statements, ctx, params, v, path, errorsArr, fmtName, kind, layout)
 	return statements.Done()
 }

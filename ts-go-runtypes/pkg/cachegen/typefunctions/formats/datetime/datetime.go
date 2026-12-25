@@ -143,7 +143,7 @@ func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAn
 	}
 	split := strconv.Quote(splitChar)
 	errFor := func(paramName string) *codenode.Node {
-		return formats.FormatErrCall(path, errorsArr, "string", "dateTime", paramName, split)
+		return formats.FormatErrCall(ctx, path, errorsArr, "string", "dateTime", paramName, split)
 	}
 	statements := codenode.List{Separator: ";"}
 	statements.Add("const dtSplit=", v, splitSearch(splitChar)+";if (dtSplit===-1) ", errFor("splitChar"),

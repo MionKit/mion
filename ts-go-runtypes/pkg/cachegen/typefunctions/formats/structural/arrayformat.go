@@ -78,14 +78,14 @@ func addLengthConditions(conditions *codenode.List, params map[string]any, lengt
 }
 
 // addLengthErrors is the errors twin of addLengthConditions.
-func addLengthErrors(statements *codenode.List, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
+func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
 		statements.Add("if (", length, " < "+formats.FormatNumber(value)+") ",
-			formats.FormatErrCall(path, errorsArr, expected, fmtName, "minItems", formats.FormatNumber(value)))
+			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "minItems", formats.FormatNumber(value)))
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxItems"); ok {
 		statements.Add("if (", length, " > "+formats.FormatNumber(value)+") ",
-			formats.FormatErrCall(path, errorsArr, expected, fmtName, "maxItems", formats.FormatNumber(value)))
+			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "maxItems", formats.FormatNumber(value)))
 	}
 }
 
@@ -121,10 +121,10 @@ func collectionErrorsCheck(annotation *reflection.FormatAnnotation, v, length *c
 	}
 	params := annotation.Params
 	statements := codenode.List{Separator: ";"}
-	addLengthErrors(&statements, params, length, path, errorsArr, expected, fmtName)
+	addLengthErrors(&statements, ctx, params, length, path, errorsArr, expected, fmtName)
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
 		statements.Add("if (!(", uniqueItemsCheck(ctx, v, pureFnID), ")) ",
-			formats.FormatErrCall(path, errorsArr, expected, fmtName, "uniqueItems", "true"))
+			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "uniqueItems", "true"))
 	}
 	return statements.Done()
 }

@@ -20,7 +20,7 @@ import {
 // parameter, so a hand-rolled local shape with a plain `string` parameter is silently not tracked.
 import type {RTUtils} from './rtUtils.ts';
 // The real error types: scriptc copies an array whose element type differs, so `_err` would push into a copy.
-import type {RTValidationError, RTValidationErrorPathSegment as Segment} from '../createRTFunctions.ts';
+import type {RTValidationError, RTValidationErrorPathSegment as Segment, TypeFormatError} from '../createRTFunctions.ts';
 
 // Slim local alias for the RT utils surface.
 type StrNumber = string | number;
@@ -229,10 +229,19 @@ export const uniqueMapEntries = registerPureFnFactory(function (utl: RTUtils) {
 }, uniqueMapEntriesId);
 
 export const newRunTypeErr = registerPureFnFactory(function () {
-  return function _err(pλth: readonly Segment[], εrr: RTValidationError[], expected: string, accessPath?: Segment[]): void {
+  return function _err(
+    pλth: readonly Segment[],
+    εrr: RTValidationError[],
+    expected: string,
+    accessPath?: Segment[],
+    format?: TypeFormatError
+  ): void {
+    // Every error copies a path as long as its depth: unstopped, a deep or cyclic value fills the heap before the stack.
+    if (pλth.length > 100 && pλth.length * εrr.length > 1000000)
+      throw new RangeError('Too many validation errors in a value nested this deep');
     // accessPath is a fresh literal per call site evaluation, so it can be handed over when pλth adds nothing; pλth never can.
     const path = accessPath === undefined ? pλth.slice() : pλth.length === 0 ? accessPath : pλth.concat(accessPath);
-    const runTypeErr: RTValidationError = {expected, path};
+    const runTypeErr: RTValidationError = format === undefined ? {expected, path} : {expected, path, format};
     εrr.push(runTypeErr);
   };
 }, newRunTypeErrId);

@@ -69,7 +69,7 @@ func emailRfcCheckExpr(ctx formats.EmitContext, params map[string]any, v *codeno
 func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	mode := ctx.NextLocalVar("emMode")
 	init := modeWithinLength(ctx, params, v, emailRfcCall(ctx, params, v))
-	errCall := formats.FormatErrCallWith(path, errorsArr, "string", "email", "emailRfc",
+	errCall := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "email", "emailRfc",
 		strconv.Quote(params["emailRfc"].(string)), formats.FormatErrorTypeProp(mode))
 	return codenode.Code("{const "+mode+"=", init, ";if ("+mode+"!=='') ", errCall, ";}")
 }
@@ -160,7 +160,7 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 	}
 	b.Text(emailAtPos)
 	b.Add("if (atPos === -1) ",
-		formatErrWithType(path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
+		formatErrWithType(ctx, path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
 	b.Text("else {")
 	b.Text(emailHalves)
 	if localPartErrs != nil {

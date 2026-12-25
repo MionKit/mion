@@ -82,7 +82,7 @@ func TestNativeUrl_ValidateChecksHref(t *testing.T) {
 func TestNativeUrl_ValidationErrorsReportUrl(t *testing.T) {
 	response := scanNativeUrl(t, `{maxLength: 20}`)
 	source := familyEntrySources(response, "validationErrors")
-	for _, want := range []string{"instanceof URL", "expected:\\'URL\\'", "name:\\'nativeUrl\\'", ".href.length > 20"} {
+	for _, want := range []string{"instanceof URL", "nRT(pth,er,\\'URL\\',undefined,{name:\\'nativeUrl\\'", ".href.length > 20"} {
 		if !strings.Contains(source, want) {
 			t.Fatalf("validationErrors missing %q:\n%s", want, source)
 		}

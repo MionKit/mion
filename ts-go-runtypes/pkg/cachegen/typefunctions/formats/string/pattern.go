@@ -103,7 +103,7 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 	addLengthErrors(&statements, ctx, annotation.Params, v, path, errorsArr, expected, name, "")
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
 		statements.Add("if (!(", emitPatternTest(ctx, source, flags, v), ")) ",
-			formats.FormatErrCall(path, errorsArr, expected, name, "pattern", "'pattern'"))
+			formats.FormatErrCall(ctx, path, errorsArr, expected, name, "pattern", "'pattern'"))
 	} else {
 		reportUnrecoveredPattern(ctx, annotation.Params)
 	}

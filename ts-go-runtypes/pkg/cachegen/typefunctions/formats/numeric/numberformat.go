@@ -54,7 +54,7 @@ func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 }
 
 // EmitValidationErrorsCheck keeps EmitValidateCheck's order; `float` never produces an error.
-func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, _ formats.EmitContext) *codenode.Node {
+func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -65,7 +65,7 @@ func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 		extra = ",isCurrency:true"
 	}
 	errCall := func(paramName, paramValLiteral string) *codenode.Node {
-		return formats.FormatErrCallWith(path, errorsArr, "number", numberFormatName, paramName, paramValLiteral, extra)
+		return formats.FormatErrCallWith(ctx, path, errorsArr, "number", numberFormatName, paramName, paramValLiteral, extra)
 	}
 	statements := codenode.List{Separator: ";"}
 	if value, ok := formats.ReadBoolParam(params, "integer"); ok && value {

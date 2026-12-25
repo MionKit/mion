@@ -22,6 +22,7 @@ const mion = createMionRouter();
 type Tree = {children: Tree[]};
 type DatedNode = {date: Date; child?: DatedNode};
 type User = {name: string; surname: string};
+type Link = {a: string; b: string; next?: Link};
 
 /** Phrases an engine error carries that must never reach a client. */
 const ENGINE_TEXT = [
@@ -152,6 +153,22 @@ describe('security: request body', () => {
     const response = await dispatch('/echoDated', `{"echoDated":[${body}]}`);
     const error = thrownErrors(response)['echoDated'];
     expect(error.type).toBe('request-nesting-too-deep');
+  });
+
+  // A stack this deep is fine to walk: what grows is the list, one copied path per error.
+  it('a request whose error list would fill the memory is the same typed error', async () => {
+    const listAll = mion.route((ctx, link: Link): string => link.a, {parseFailFast: false});
+    // `mutate` decodes and validates in two steps
+    const listAllMutate = mion.route((ctx, link: Link): string => link.a, {parseFailFast: false, parser: 'mutate'});
+    mion.initRoutes({listAll, listAllMutate});
+    for (const id of ['listAll', 'listAllMutate']) {
+      const links = (depth: number) => `{"${id}":[${'{"next":'.repeat(depth)}{}${'}'.repeat(depth)}]}`;
+      const tooDeep = await dispatch(`/${id}`, links(1500));
+      expect(thrownErrors(tooDeep)[id].type).toBe('request-nesting-too-deep');
+      const error = thrownErrors(await dispatch(`/${id}`, links(300)))[id];
+      expect(error.type).toBe('validation-error');
+      expect((error.errorData as {typeErrors: unknown[]}).typeErrors).toHaveLength(602);
+    }
   });
 
   it('a badly written Temporal value is a wrong value, not a deep one', async () => {

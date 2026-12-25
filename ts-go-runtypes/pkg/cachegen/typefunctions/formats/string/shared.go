@@ -12,17 +12,17 @@ import (
 
 // formatErrWithType is FormatErrCall plus an OPTIONAL `errorType`, "" leaving it off.
 // The composite formats (domain / email) use it to say WHICH PART of the value failed.
-func formatErrWithType(path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
-	return formatErrAs("string", path, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr)
+func formatErrWithType(ctx formats.EmitContext, path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
+	return formatErrAs(ctx, "string", path, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr)
 }
 
 // formatErrAs is formatErrWithType for a host that is not a string (the nativeUrl format checks a URL's href).
-func formatErrAs(expected string, path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
+func formatErrAs(ctx formats.EmitContext, expected string, path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
 	extra := ""
 	if errorTypeExpr != "" {
 		extra = formats.FormatErrorTypeProp(errorTypeExpr)
 	}
-	return formats.FormatErrCallWith(path, errorsArr, expected, fmtName, paramName, paramValLiteral, extra)
+	return formats.FormatErrCallWith(ctx, path, errorsArr, expected, fmtName, paramName, paramValLiteral, extra)
 }
 
 // regexpEscape escapes the precise set the char-class / value-set regex sources need, so a literal char matches

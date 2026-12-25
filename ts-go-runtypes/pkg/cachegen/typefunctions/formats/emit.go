@@ -3,26 +3,27 @@ package formats
 import (
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
 // errorKeyHook sees every error key the push writer writes; only tests set it, so production pays one nil check.
 var errorKeyHook func(key string)
 
-// FormatErrCall pushes a nested RTValidationError: a bare `{name, formatPath, val}` is invisible to consumers reading
-// `.path` / `.format`. Inlined rather than a pure fn: a handful of bytes, no shared logic.
-// paramValLiteral is already-rendered JS; path is copied so each pushed error owns its array.
-func FormatErrCall(path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral string) *codenode.Node {
-	return FormatErrCallWith(path, errorsArr, expected, fmtName, paramName, paramValLiteral, "")
+// FormatErrCall records a nested RTValidationError: a bare `{name, formatPath, val}` is invisible to consumers reading
+// `.path` / `.format`. Through NewRunTypeErr, which copies the path and stops a deep list before it fills the heap.
+// paramValLiteral is already-rendered JS.
+func FormatErrCall(ctx EmitContext, path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral string) *codenode.Node {
+	return FormatErrCallWith(ctx, path, errorsArr, expected, fmtName, paramName, paramValLiteral, "")
 }
 
 // FormatErrCallWith is FormatErrCall plus extraFormatProps, spliced verbatim: "" or starting with a comma.
-func FormatErrCallWith(path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) *codenode.Node {
+func FormatErrCallWith(ctx EmitContext, path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) *codenode.Node {
 	if errorKeyHook != nil {
 		errorKeyHook(paramName)
 	}
-	return codenode.Wrap(errorsArr+".push({expected:'"+expected+"',path:", path, ".slice(),"+
-		"format:{name:'"+fmtName+"',formatPath:['"+paramName+"'],val:"+paramValLiteral+extraFormatProps+"}})")
+	return codenode.Code(PureFnAlias(ctx, purefnids.NewRunTypeErr), "(", path, ","+errorsArr+",'"+expected+"',undefined,"+
+		"{name:'"+fmtName+"',formatPath:['"+paramName+"'],val:"+paramValLiteral+extraFormatProps+"})")
 }
 
 // FormatErrorTypeProp renders the optional `errorType` property: WHICH way the format failed, for a format with more than one way.

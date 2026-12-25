@@ -222,13 +222,13 @@ func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.F
 		countCall = countWalkCall(ctx, v)
 	}
 	if hasMin {
-		statements.Add("if (", countCall, " < "+formats.FormatNumber(minValue)+") ", formats.FormatErrCall(path, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
+		statements.Add("if (", countCall, " < "+formats.FormatNumber(minValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
 	}
 	if hasMax {
-		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(path, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
+		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
 	if keys, ok := readClosedKeys(params); ok {
-		statements.Add("if (!(", closedWalkCall(ctx, params, keys, v), ")) ", formats.FormatErrCall(path, errorsArr, "object", formattedObjectName, "closed", "true"))
+		statements.Add("if (!(", closedWalkCall(ctx, params, keys, v), ")) ", formats.FormatErrCall(ctx, path, errorsArr, "object", formattedObjectName, "closed", "true"))
 	}
 	return statements.Done()
 }

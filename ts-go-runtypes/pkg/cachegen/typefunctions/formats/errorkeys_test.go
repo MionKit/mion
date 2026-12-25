@@ -3,6 +3,7 @@ package formats_test
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -12,13 +13,17 @@ import (
 )
 
 // pushedKeys returns the keys one errors check pushes. Not parallel: one global hook.
+// An error pushed inline would skip the limit that keeps a deep list small.
 func pushedKeys(t *testing.T, emitter formats.Emitter, params map[string]any) []string {
 	t.Helper()
 	seen := map[string]bool{}
 	restore := formats.SetErrorKeyHook(func(key string) { seen[key] = true })
 	defer restore()
 	annotation := &reflection.FormatAnnotation{Name: emitter.Name(), Params: params}
-	emitter.EmitValidationErrorsCheck(annotation, codenode.Argument("v"), codenode.Argument("pth").Node(), "er", formats.NewScratchEmitContext())
+	check := emitter.EmitValidationErrorsCheck(annotation, codenode.Argument("v"), codenode.Argument("pth").Node(), "er", formats.NewScratchEmitContext())
+	if check != nil && strings.Contains(check.Src(), "er.push(") {
+		t.Errorf("format %q pushes an error inline: %s", emitter.Name(), check.Src())
+	}
 	return formats.ErrorKeyList(slices.Collect(maps.Keys(seen))...)
 }
 

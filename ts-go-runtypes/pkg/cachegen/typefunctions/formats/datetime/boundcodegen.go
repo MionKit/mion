@@ -116,6 +116,6 @@ func boundTypeErrorChecksFromKey(statements *codenode.List, ctx formats.EmitCont
 		}
 		boundVal, _ := stringParam(params, bound.key)
 		statements.Add("if (!", boundCompare(valueKey, bound.op, expr), ") ",
-			formats.FormatErrCall(path, errorsArr, expected, fmtName, bound.key, strconv.Quote(boundVal)))
+			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, bound.key, strconv.Quote(boundVal)))
 	}
 }
