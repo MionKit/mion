@@ -46,6 +46,9 @@ Read before changing what counts as data or what enters a structural type id.
 
 - "Are these two types one type?" → `EqualTypes` ([equaltypes.go](equaltypes.go)), on the id side and in the projection.
   Never compare two `Compute` texts or two node ids: inside a cycle the answer would follow the walk order.
+- A copy of a self-referencing type gets the original's id, also when only part of it is copied (`copiedResults` in
+  [canonicalize.go](canonicalize.go)): `interface B {n: B; m: A}` is `interface A {n: A; m: A}`.
+- A walk past its first pass embeds a finished cycle as a slot, not as text: text cannot be compared again.
 - A type the walk needs (an optional child, a merged slot) comes from the checker ([checker_shim.go](checker_shim.go)),
   never an id or a node put together by hand: those miss the override and the cycle step of the written type.
 

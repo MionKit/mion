@@ -41,6 +41,8 @@ type Computer struct {
 	asker    *question
 	// alias maps a composition spelling (canonicalize.go, ALIAS) to canonical ids, for a container outside the pointer-SCC.
 	alias map[string]aliasEntry
+	// finished maps a cyclic type's id to its block, for a later cluster that copies it (canonicalize.go).
+	finished map[string]finishedBlock
 	// depthExceeded latches past maxWalkDepth or maxWalkOps: a sentinel and a diagnostic, not a fatal stack overflow.
 	depthExceeded bool
 	// depthCulprit is the self-instantiating generic dominating the overflowing path, or "" when no single named type does.
@@ -125,6 +127,9 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 		return computer.cycleRef(tsType, index)
 	}
 	if cached, ok := computer.cache[tsType]; ok {
+		if _, cyclic := computer.finished[cached]; cyclic && computer.templating != nil {
+			return computer.templating.exitMark(cached)
+		}
 		return cached
 	}
 	if visit, ok := computer.openVisits[tsType]; ok {

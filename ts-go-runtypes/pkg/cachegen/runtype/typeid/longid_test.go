@@ -222,6 +222,19 @@ interface B {t: [C | Least<3> | E] & [C | Least<5> | F]}
 	{"required slot from an optional one keeping null", "", "[(string | null)?] & [unknown]", "[string | null]"},
 	{"folded slot with a whole boolean", leastNumber, "[boolean | Least<3> | null] & [(boolean | Least<5> | null)?]", "[boolean | Least<5> | null]"},
 	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface N {next: L}\ntype M = M[] & {x: string};\n", "L", "M"},
+	{"copy that refers to the original", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "A", "B"},
+	{"merge with a copy", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "[A] & [B]", "[A]"},
+	{"original that merges itself with its copy", "interface A {t: [A] & [B]; u: A}\ninterface B {t: [B]; u: B}\n", "A", "B"},
+	{"original that merges its copy with itself", "interface A {t: [B] & [A]; u: A}\ninterface B {t: [B]; u: B}\n", "A", "B"},
+	{"copy of a copy", "interface A {l: A; m: A; n: A}\ninterface B {l: B; m: A; n: A}\ninterface C {l: C; m: A; n: B}\n", "A", "C"},
+	{"copy of two types", `interface A {next: A2; s: string}
+interface A2 {next: A; self: A2}
+interface B {next: B2; s: string}
+interface B2 {next: B; self: A2}
+`, "A", "B"},
+	{"copy that refers to the original inside an object", "interface A {n: A; m: {x: A}}\ninterface B {n: B; m: {x: A}}\n", "{a: A}", "{a: B}"},
+	{"first turn of the original written out in a copy", "interface A {n: A; m: {x: A}}\ninterface B {n: {n: B; m: {x: B}}; m: {x: A}}\n", "A", "B"},
+	{"copy past the length limit", cycleOfThree("N", "N") + "interface M extends NOwn {a: M; b: NB & {n: M}; c: NC & {n: N}}\n", "N", "M"},
 	{"signature", wideObject("P", 90), "{run(a: P, b: P): P}", "{run: (a: P, b: P) => P}"},
 	{"rest tuple with an optional element", wideObject("P", 90), "(...args: [a: P, b?: P | null]) => void", "(a: P, b?: P | null) => void"},
 	{"Map", wideObject("P", 90), "Map<P, P[]>", "Map<P, Array<P>>"},
@@ -242,6 +255,25 @@ func wideObjectOf(name, prefix string, size int) string {
 func cycleOfThree(name string, member string) string {
 	return wideObjectOf(name+"Own", "own", 140) + wideObjectOf(name+"B", "second", 140) + wideObjectOf(name+"C", "third", 140) +
 		fmt.Sprintf("interface %[1]s extends %[1]sOwn {a: %[2]s; b: %[1]sB & {n: %[1]s}; c: %[1]sC & {n: %[1]s}}\n", name, member)
+}
+
+// TestLongID_ANearCopyKeepsItsOwnID: B points into the loop of A and differs from it in one place.
+func TestLongID_ANearCopyKeepsItsOwnID(t *testing.T) {
+	const original = "interface A {n: A; m: A2}\ninterface A2 {n: A2; m: A}\n"
+	for name, source := range map[string]string{
+		"other property name":          original + "interface B {n: B; o: A2}\n",
+		"other property type":          original + "interface B {n: B; m: A2; o: string}\n",
+		"optional property":            original + "interface B {n?: B; m: A2}\n",
+		"same shape, other type below": "interface A {n: A; m: A2}\ninterface A2 {n: A; m: A2; s: string}\ninterface B {n: B; m: A}\n",
+	} {
+		for shape, call := range longIDCallShapes {
+			t.Run(name+" "+shape, func(t *testing.T) {
+				if ids := siteIDs(t, source, call, "A", "A2", "B"); slices.Contains(ids[:2], ids[2]) {
+					t.Errorf("B shares an id with A or A2: %v", ids)
+				}
+			})
+		}
+	}
 }
 
 func longLiterals(name string, size int) string {
@@ -412,6 +444,12 @@ interface Y {a: A; p: P2}
 type U = [X] & [Y];
 type T = [A, U] & [B, unknown];
 `, []string{"A", "B", "X", "Y", "U", "T"}},
+	{"copies that refer to the original", `interface A {l: A; m: A2; n: A}
+interface A2 {t: [A] & [B]; u: A2}
+interface B {l: B; m: B2; n: A}
+interface B2 {t: [B] & [A]; u: A2}
+interface C {l: B; m: B2; n: C}
+`, []string{"A", "A2", "B", "B2", "C"}},
 	// Any answer will do, as long as it is the same one everywhere.
 	{"two types that are equal only if they differ", `interface P {m: [P] & [Q]}
 interface Q {m: [P] & [string]}
