@@ -182,51 +182,51 @@ func TestWrapAsCtxFn_TakesWhatItsBodyReads(t *testing.T) {
 	for _, row := range []struct {
 		name, familyKey string
 		// at is where the walk stands; body is compiled there.
-		at   func(w *Walker) *codenode.Accessor
-		body func(w *Walker) *codenode.Node
+		at   func(walker *Walker) *codenode.Accessor
+		body func(walker *Walker) *codenode.Node
 		call string
 		want string
 	}{
-		{"the input and a counter", "validate", itemMember, func(w *Walker) *codenode.Node {
-			return codenode.Code("return !!", w.accessor, ";")
+		{"the input and a counter", "validate", itemMember, func(walker *Walker) *codenode.Node {
+			return codenode.Code("return !!", walker.accessor, ";")
 		}, "ctxFn0(v,i0)", "function(v,i0){return !!v[i0].name;}"},
 		{"nothing", "validate", itemMember, func(*Walker) *codenode.Node { return textNode("return true;") }, "ctxFn0()", "function(){return true;}"},
-		{"a member that has a counter's name", "validate", func(w *Walker) *codenode.Accessor {
-			w.nextLocalVar("i")
-			return w.argument(0).Member("i0", true)
-		}, func(w *Walker) *codenode.Node { return codenode.Code("return !!", w.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v.i0;}"},
-		{"a quoted key that ends in a counter's name", "validate", func(w *Walker) *codenode.Accessor {
-			w.nextLocalVar("i")
-			return w.argument(0).Member("q-i0", false)
-		}, func(w *Walker) *codenode.Node { return codenode.Code("return !!", w.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v['q-i0'];}"},
-		{"a counter of its own", "validate", itemMember, func(w *Walker) *codenode.Node {
-			own := codenode.Counter(w.nextLocalVar("i"), 0)
-			return codenode.Code("for (let ", own, " = 0;;) f(", w.accessor.Index(own), ");")
+		{"a member that has a counter's name", "validate", func(walker *Walker) *codenode.Accessor {
+			walker.nextLocalVar("i")
+			return walker.argument(0).Member("i0", true)
+		}, func(walker *Walker) *codenode.Node { return codenode.Code("return !!", walker.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v.i0;}"},
+		{"a quoted key that ends in a counter's name", "validate", func(walker *Walker) *codenode.Accessor {
+			walker.nextLocalVar("i")
+			return walker.argument(0).Member("q-i0", false)
+		}, func(walker *Walker) *codenode.Node { return codenode.Code("return !!", walker.accessor, ";") }, "ctxFn0(v)", "function(v){return !!v['q-i0'];}"},
+		{"a counter of its own", "validate", itemMember, func(walker *Walker) *codenode.Node {
+			own := codenode.Counter(walker.nextLocalVar("i"), 0)
+			return codenode.Code("for (let ", own, " = 0;;) f(", walker.accessor.Index(own), ");")
 		}, "ctxFn0(v,i0)", "function(v,i0){for (let i1 = 0;;) f(v[i0].name[i1]);}"},
-		{"an item, and its index for the error path alone", "restoreFromJsonClone", namedItem, func(w *Walker) *codenode.Node {
-			return codenode.Code("throw bad(", codenode.Path(w.accessor), ",", w.accessor, ");")
+		{"an item, and its index for the error path alone", "restoreFromJsonClone", namedItem, func(walker *Walker) *codenode.Node {
+			return codenode.Code("throw bad(", codenode.Path(walker.accessor), ",", walker.accessor, ");")
 		}, "ctxFn0(el0,i0)", "function(el0,i0){throw bad('$['+i0+']',el0);}"},
-		{"an index one of its own calls passes on", "restoreFromJsonClone", namedItem, func(w *Walker) *codenode.Node {
-			inner := w.wrapAsCtxFn(RTCode{Node: codenode.Code("throw bad(", codenode.Path(w.accessor), ");"), Type: CodeRB})
+		{"an index one of its own calls passes on", "restoreFromJsonClone", namedItem, func(walker *Walker) *codenode.Node {
+			inner := walker.wrapAsCtxFn(RTCode{Node: codenode.Code("throw bad(", codenode.Path(walker.accessor), ");"), Type: CodeRB})
 			return codenode.Code("return ", inner.Node, ";")
 		}, "ctxFn1(i0)", "function(i0){return ctxFn0(i0);}"},
-		{"an error path family's path and list, always", "validationErrors", itemMember, func(w *Walker) *codenode.Node {
+		{"an error path family's path and list, always", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
 			return textNode("er.push(pth);")
 		}, "ctxFn0(pth,er)", "function(pth,er){er.push(pth);}"},
-		{"a value, then the path and list, then a counter", "validationErrors", itemMember, func(w *Walker) *codenode.Node {
-			return codenode.Code("if (", w.accessor, ") er.push(pth);")
+		{"a value, then the path and list, then a counter", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
+			return codenode.Code("if (", walker.accessor, ") er.push(pth);")
 		}, "ctxFn0(v,pth,er,i0)", "function(v,pth,er,i0){if (v[i0].name) er.push(pth);}"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			spec := FamilyByKey(row.familyKey)
-			w := NewWalker(&reflection.RunType{ID: "root", Kind: reflection.KindString}, "root", spec.Emitter)
-			w.FamilyTag = spec.Settings.Tag
-			w.accessor = row.at(w)
-			out := w.wrapAsCtxFn(RTCode{Node: row.body(w), Type: CodeRB})
+			walker := NewWalker(&reflection.RunType{ID: "root", Kind: reflection.KindString}, "root", spec.Emitter)
+			walker.FamilyTag = spec.Settings.Tag
+			walker.accessor = row.at(walker)
+			out := walker.wrapAsCtxFn(RTCode{Node: row.body(walker), Type: CodeRB})
 			if out.Type != CodeE || out.Node.Src() != row.call {
 				t.Errorf("the call is %q (%s), want %q", out.Node.Src(), out.Type, row.call)
 			}
-			if lines := declaredLines(w).js; !strings.Contains(lines, row.want) {
+			if lines := declaredLines(walker).js; !strings.Contains(lines, row.want) {
 				t.Errorf("no %q in:\n%s", row.want, lines)
 			}
 		})
@@ -234,14 +234,14 @@ func TestWrapAsCtxFn_TakesWhatItsBodyReads(t *testing.T) {
 }
 
 // itemMember is `v[i0].name`.
-func itemMember(w *Walker) *codenode.Accessor {
-	return w.argument(0).Index(codenode.Counter(w.nextLocalVar("i"), 0)).Member("name", true)
+func itemMember(walker *Walker) *codenode.Accessor {
+	return walker.argument(0).Index(codenode.Counter(walker.nextLocalVar("i"), 0)).Member("name", true)
 }
 
 // namedItem is `el0`, which holds `v[i0]`.
-func namedItem(w *Walker) *codenode.Accessor {
-	index := codenode.Counter(w.nextLocalVar("i"), 0)
-	return codenode.Element(w.nextLocalVar("el"), w.argument(0).Index(index))
+func namedItem(walker *Walker) *codenode.Accessor {
+	index := codenode.Counter(walker.nextLocalVar("i"), 0)
+	return codenode.Element(walker.nextLocalVar("el"), walker.argument(0).Index(index))
 }
 
 func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {

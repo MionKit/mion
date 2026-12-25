@@ -181,4 +181,8 @@ func TestJsc_TypedFactorySignature(t *testing.T) {
 			t.Errorf("typed jsc entry lacks %q:\n%s", want, got)
 		}
 	}
+	name := jscKey("ord1")
+	if entry, want := extractInitLine(renderJscToString(t, jsonSchemaDump()), name), "function "+name+"(){"; !strings.Contains(entry, want) {
+		t.Errorf("untyped jsc entry lacks %q:\n%s", want, entry)
+	}
 }
