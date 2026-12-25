@@ -72,8 +72,8 @@ for some node kind. Close those per kind, then delete the loose path.
   already based on type and not runtime values?"). Listed as a behaviour change in its PR and on the collections
   format page.
 - **Types on every typed build** (owner, 2026-12-25): each typed form lands on every typed build (emit mode `ts` and
-  target scriptc), not only scriptc. Part 7d keeps its own decided exception: plain builds' pure function modules
-  unchanged.
+  target scriptc), not only scriptc. Pure function modules too (owner, 2026-12-25): copies and class / enum imports on
+  every typed build; only refusals are scriptc-only.
 - **No time limit on code generation** (owner, 2026-12-25): render time is a warning signal only; any abnormal time
   is investigated and explained in the PR, never a stop rule.
 
@@ -96,7 +96,7 @@ Anything not on this list is typed. Each exception is pinned with its reason whe
 6. **User-written `any` / `unknown` refused under scriptc**: a run type root the user typed `any` / `unknown`
    (`marker-scriptc-any-or-unknown`), a class registration whose stated wire is `any` / `unknown` (part 4, 4b), and
    an explicitly written `any` / `unknown` or an untyped parameter in a user pure function (part 7d; built-in pure
-   functions exempt). Plain builds keep today's warning or output.
+   functions exempt). Plain builds keep today's warning or output for these cases.
 7. **Test cases whose subject is untyped input** (2026-12-15), pinned with their reason: test cases with a
    user-written `any` / `unknown` type and the four `deserialize` validation forms that rebuild functions from text
    (`new Function`) are left out of the native test build and still run on Node (part 8a).

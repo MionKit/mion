@@ -505,7 +505,7 @@ restore / parse bodies, which the base against head check covers.
 - Call sites and tests cast `as any` where they start from untyped data; mion's own callers map scriptc's shape error.
 - The strict pins are down to the measured values, none raised.
 - Blockers 10 and 11 recorded: the root tuple check's answer and the list of kinds whose `JSONShape<T>` differs from
-  `W_x`, kept as a test; every interim `as any` listed in the PR for part 5b.
+  `W_x`, kept as a test; every interim `as any` listed in the PR for part 5b (allowed by the owner, 2026-12-25: temporary, listed, removed by 5b, no pin rise).
 - Docs updated, the `!` commit carries the release note, `final-size` written.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
