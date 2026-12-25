@@ -676,6 +676,14 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.A
 	panic("unreachable")
 }
 
+// compileGroupBase parses the shape a group shares, without the checks its members differ by.
+func compileGroupBase(rep *reflection.RunType, ctx *EmitContext, local *codenode.Accessor, strategy parseStrategy, unionObjectRoot bool) RTCode {
+	if unionObjectRoot && strategy == parseStrategyCompact {
+		return emitKeyedObjectParse(rep, ctx, local, false, compileParseBaseChild(strategy))
+	}
+	return emitParseBase(rep, ctx, local, strategy)
+}
+
 func emitGroupedTryBlock(
 	ctx *EmitContext,
 	v, src *codenode.Accessor,
@@ -689,10 +697,7 @@ func emitGroupedTryBlock(
 	hasMoreArms bool,
 ) (RTCode, bool) {
 	compileBase := func(local *codenode.Accessor, baseStrategy parseStrategy) RTCode {
-		if unionObjectRoot && baseStrategy == parseStrategyCompact {
-			return emitKeyedObjectParse(rep, ctx, local, false, compileParseBaseChild(baseStrategy))
-		}
-		return emitParseBase(rep, ctx, local, baseStrategy)
+		return compileGroupBase(rep, ctx, local, baseStrategy, unionObjectRoot)
 	}
 
 	probeMutate := strategy == parseStrategyMutate && hasMoreArms && canMutateInPlace(rep)
@@ -888,61 +893,74 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 	return arms.done(CodeS), true
 }
 
-func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
-	compactMode := strategy == parseStrategyCompact
-	keys := make([]string, len(members))
-	groupable := make([]bool, len(members))
+// objectMemberRuns splits the object members into arms: contiguous members of one base shape, to keep the arm order.
+func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks []string, compactMode bool) [][]int {
+	var runs [][]int
+	last, lastGroupable := "", false
+	for i, member := range members {
+		key, groupable := baseShapeKey(member.Resolved, ctx, compactMode, true)
+		if subChecks[i] != "" {
+			key = fmt.Sprintf("%s|sub:%s", key, subChecks[i])
+		}
+		if i > 0 && groupable && lastGroupable && key == last {
+			runs[len(runs)-1] = append(runs[len(runs)-1], i)
+		} else {
+			runs = append(runs, []int{i})
+		}
+		last, lastGroupable = key, groupable
+	}
+	return runs
+}
+
+func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
+	members := layout.ObjectMembers
 	subChecks := make([]string, len(members))
 	for i, member := range members {
 		subChecks[i] = memberSubWrapCheck(member.Resolved, subSlots, ctx)
-		key, ok := baseShapeKey(member.Resolved, ctx, compactMode, true)
-		if ok {
-			if subChecks[i] != "" {
-				key = fmt.Sprintf("%s|sub:%s", key, subChecks[i])
-			}
-			keys[i] = key
-			groupable[i] = true
+	}
+	runs := objectMemberRuns(ctx, members, subChecks, strategy == parseStrategyCompact)
+	if laterKeys := layout.laterKeys(checkMemberKeys, ctx); laterKeys != nil {
+		merge := newUnionMerge(ctx, layout, src, laterKeys, runs)
+		if strategy == parseStrategyMutate {
+			return merge.emitArmsInPlace(v, subSlots, label)
 		}
+		return merge.emitArms(v, subSlots, label, strategy)
 	}
 
 	var body codeBuilder
-	for i := 0; i < len(members); {
-		// Contiguous runs only, to preserve arm-selection order.
-		end := i + 1
-		if groupable[i] {
-			for end < len(members) && groupable[end] && keys[end] == keys[i] {
-				end++
-			}
-		}
-
-		if end-i >= 2 {
-			rep := members[i].Resolved
-			groupRTs := make([]*reflection.RunType, end-i)
-			for k := i; k < end; k++ {
-				groupRTs[k-i] = members[k].Resolved
-			}
-			guard := allOf(textNode(subChecks[i]), looseCheckGate(rep, ctx, src))
-			if block, ok := emitGroupedTryBlock(ctx, v, src, rep, groupRTs, strategy, true, checkMemberKeys, guard, label, end < len(members)); ok {
-				body.code(block)
-				i = end
-				continue
-			}
-		}
-
+	emitSingle := func(i int) bool {
 		member := members[i]
 		local, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", src, strategy)
 		if !ok {
-			return RTCode{}, false
+			return false
 		}
 		guard := allOf(textNode(subChecks[i]), looseCheckGate(member.Resolved, ctx, src))
 		probeMutate := strategy == parseStrategyMutate && i < len(members)-1
 		tryBlock := emitParseUnionTryArm(ctx, v, src, local, childRT, member.Resolved, "", checkMemberKeys, label, probeMutate)
 		if guard != nil {
-			body.code(ifCode(guard, "{", tryBlock, "}"))
-		} else {
-			body.code(tryBlock)
+			tryBlock = ifCode(guard, "{", tryBlock, "}")
 		}
-		i++
+		body.code(tryBlock)
+		return true
+	}
+	for _, run := range runs {
+		if len(run) >= 2 {
+			rep := members[run[0]].Resolved
+			groupRTs := make([]*reflection.RunType, len(run))
+			for k, member := range run {
+				groupRTs[k] = members[member].Resolved
+			}
+			guard := allOf(textNode(subChecks[run[0]]), looseCheckGate(rep, ctx, src))
+			if block, ok := emitGroupedTryBlock(ctx, v, src, rep, groupRTs, strategy, true, checkMemberKeys, guard, label, run[len(run)-1] < len(members)-1); ok {
+				body.code(block)
+				continue
+			}
+		}
+		for _, member := range run {
+			if !emitSingle(member) {
+				return RTCode{}, false
+			}
+		}
 	}
 	return body.done(CodeS), true
 }

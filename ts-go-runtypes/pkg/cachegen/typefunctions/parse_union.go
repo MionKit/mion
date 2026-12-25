@@ -217,7 +217,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v *codenode.Accessor, layout 
 		return body.done(CodeS), true
 	}
 
-	tryCode, ok := emitTryObjectMembersParse(ctx, v, src, layout.ObjectMembers, subSlots, checkMemberKeys, strategy)
+	tryCode, ok := emitTryObjectMembersParse(ctx, v, src, layout, subSlots, checkMemberKeys, strategy)
 	if !ok {
 		return RTCode{}, false
 	}
@@ -373,9 +373,9 @@ func emitParseUnionTryArm(ctx *EmitContext, v, src, local *codenode.Accessor, ch
 	return block.done(CodeS)
 }
 
-func emitTryObjectMembersParse(ctx *EmitContext, v, src *codenode.Accessor, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, strategy parseStrategy) (RTCode, bool) {
+func emitTryObjectMembersParse(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, strategy parseStrategy) (RTCode, bool) {
 	label := ctx.NextLocalVar("u")
-	arms, ok := emitTryObjectMemberArms(ctx, v, src, members, subSlots, checkMemberKeys, label, strategy)
+	arms, ok := emitTryObjectMemberArms(ctx, v, src, layout, subSlots, checkMemberKeys, label, strategy)
 	if !ok {
 		return RTCode{}, false
 	}
@@ -425,7 +425,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout F
 			}
 			body.code(discCode)
 		} else {
-			objArms, ok := emitTryObjectMemberArms(ctx, v, src, layout.ObjectMembers, subSlots, checkMemberKeys, label, strategy)
+			objArms, ok := emitTryObjectMemberArms(ctx, v, src, layout, subSlots, checkMemberKeys, label, strategy)
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
