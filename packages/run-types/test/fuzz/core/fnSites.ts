@@ -17,7 +17,7 @@ export interface FnSite {
   options?: string;
   /** Built over `DataOnly<T>` instead of `T`. **/
   dataOnly?: true;
-  /** Answers a value that holds itself. Any other function fills the stack on one. **/
+  /** Any other function fills the stack on a value that holds itself. **/
   rejectsCycles?: true;
 }
 
