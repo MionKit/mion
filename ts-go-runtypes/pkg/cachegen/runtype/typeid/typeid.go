@@ -35,7 +35,7 @@ type Computer struct {
 	pending []*checker.Type
 	// templating, when non-nil, makes Compute return slot placeholders for in-cluster children (canonicalize.go).
 	templating *clusterState
-	// equality holds the answers of EqualTypes; asker is set on a computer working out the ids of one question.
+	// equality holds the answers of EqualTypes; asker is set only on the worker of compare (equaltypes.go).
 	equality *equality
 	asker    *question
 	// alias maps a block's COMPOSITION SPELLING (canonicalize.go, ALIAS) to its canonical ids, so an entry container

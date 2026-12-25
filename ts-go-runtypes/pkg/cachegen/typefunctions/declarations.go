@@ -47,7 +47,7 @@ func (ctx *EmitContext) hoistOnce(name, value string) *codenode.Node {
 	return ctx.hoist(name, textNode(value))
 }
 
-// hoistKeyList is hoistOnce for a list of keys, typed: TypeScript refuses an empty untyped list read in a nested function.
+// hoistKeyList types the list: TypeScript refuses an empty untyped one read in a nested function.
 func (ctx *EmitContext) hoistKeyList(name string, keys []string) *codenode.Node {
 	declaration := codenode.Const(name, textNode(arrayToJSLiteral(keys))).Typed(ctx.walker.ts().only(typeString.Array()))
 	return ctx.walker.declarations.add(declaration).Reference()

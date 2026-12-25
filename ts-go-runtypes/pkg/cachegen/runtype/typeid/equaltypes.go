@@ -8,15 +8,15 @@ import (
 )
 
 // A tuple merge asks if two slot types are one type (tuplemerge.go), and inside a cycle the answer decides the very ids
-// it is about. So a question is answered from its two types alone: the ids are computed as if every question met on the
-// way holds, and an answer is final only once every question it rests on is. Questions that rest on each other are
-// settled together: all hold, or those whose ids differ do not and the rest are computed again.
-// So two types that are one only if another pair of the same loop differs are called different.
-// The id side and the projection ask the same function, so they cannot merge differently.
+// it compares. So a question is answered from its two types alone: ids are computed as if every question met on the way
+// holds, and an answer is final only once every question it rests on is. Questions that rest on each other settle
+// together: all hold, or those whose ids differ do not and the rest are computed again. So two types that are one only
+// if another pair of the same loop differs are called different. The id side and the projection both ask EqualTypes,
+// so they cannot merge differently.
 
 type typePair struct{ left, right *checker.Type }
 
-// question is one pair being compared. restsOn: the open questions its two ids asked about.
+// question is one pair being compared; restsOn lists the open questions its ids asked about.
 type question struct {
 	typePair
 	stale   bool
@@ -90,7 +90,7 @@ func (computer *Computer) EqualTypes(left, right *checker.Type) bool {
 	}
 }
 
-// compare works out if the ids of one question differ; false when a type is too deep for an id.
+// compare sets asked.differs; false when a type is too deep for an id.
 func (computer *Computer) compare(asked *question) bool {
 	// A computer of its own: its cached ids rest on what is assumed now.
 	worker := New(computer.typeChecker).SetEnvironment(computer.environment)

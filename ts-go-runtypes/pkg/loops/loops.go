@@ -1,8 +1,8 @@
 // Package loops finds the loops of a directed graph.
 package loops
 
-// Find groups the nodes that reach each other (Tarjan): adjacency holds the nodes each node points at, and a group comes
-// after every group it points at. Iterative on purpose: the recursion depth would follow the input's length.
+// Find groups the nodes that reach each other (Tarjan); a group comes after every group it points at.
+// Iterative on purpose: the recursion depth would follow the input's length.
 func Find(adjacency [][]int) [][]int {
 	count := len(adjacency)
 	index := make([]int, count)
