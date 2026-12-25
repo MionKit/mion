@@ -15,7 +15,6 @@ var (
 	typeString        = codenode.WordType("string")
 	typeNumber        = codenode.WordType("number")
 	typeBoolean       = codenode.WordType("boolean")
-	typeRTUtils       = codenode.NameType(codenode.RTUtils)
 	typePureFnId      = codenode.NameType(codenode.PureFnId)
 	typeObjectOrNull  = codenode.UnionType(codenode.WordType("object"), typeNull)
 	typeUnknownRecord = codenode.GenericType("Record", typeString, typeUnknown)

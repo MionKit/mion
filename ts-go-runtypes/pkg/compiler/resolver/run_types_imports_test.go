@@ -43,8 +43,9 @@ func expectEveryModuleImportsItsNames(t *testing.T, use string) {
 				}
 			}
 			for _, runTypes := range entrymodules.RuntimeTypeNames() {
-				// No build ships an entry per type or misses a module: entrymodules' own tests render those two.
-				if !seen[runTypes.ID] && !slices.Contains([]string{"RunTypeEntry", "MissingEntry"}, runTypes.ID) {
+				// No build ships an entry per type or misses a module, and a schema builder returns `any`
+				// (recursive-json-union-literal): entrymodules' own tests render those three.
+				if !seen[runTypes.ID] && !slices.Contains([]string{"RunTypeEntry", "MissingEntry", "JsonSchemaDoc"}, runTypes.ID) {
 					t.Errorf("no module spells %s", runTypes.ID)
 				}
 			}

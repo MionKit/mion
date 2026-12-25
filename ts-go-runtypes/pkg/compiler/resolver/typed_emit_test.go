@@ -248,11 +248,11 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 			t.Errorf("module %q missing in ts mode", name)
 			continue
 		}
-		if strings.Contains(bothModule, "RTUtils") {
+		if strings.Contains(bothModule, ":any") {
 			t.Errorf("both-mode module %q carries a type annotation:\n%s", name, bothModule)
 		}
 		compareExport(t, name, bothModule, typedModule)
-		if strings.Contains(typedModule, "(utl:RTUtils)") {
+		if strings.Contains(typedModule, "(v:any)") {
 			typedFactories++
 		}
 	}
@@ -267,22 +267,25 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 	}
 }
 
-// TestTypedEmit_FactoryCarriesFamilySignatures: each family's factory states its fn type over the root's type ref.
-func TestTypedEmit_FactoryCarriesFamilySignatures(t *testing.T) {
+// TestTypedEmit_FunctionsCarryFamilySignatures: each family's function and lookups state their types over the root's
+// type ref, and its factory none.
+func TestTypedEmit_FunctionsCarryFamilySignatures(t *testing.T) {
 	typed := typedEmitModules(t, constants.EmitTS)
 	all := strings.Join(sortedModuleBodies(typed), "\n")
 	for _, want := range []string{
-		"(utl:RTUtils):(v:unknown)=>v is T_",
-		"(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[]",
+		"(_utl){function ",
+		"(v:any):v is T_",
 		"(v:any,pth:RTValidationErrorPathSegment[]=[],er:RTValidationError[]=[]):RTValidationError[]",
-		"(utl:RTUtils):(v:T_",
-		"(utl:RTUtils):(s:string)=>T_",
+		"(s:string):T_",
 		"utl.getRT<(v:unknown)=>v is T_",
 		"')!",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no typed module contains %q", want)
 		}
+	}
+	if header := regexp.MustCompile(`function g_\w+\(_?utl(:|\):)`).FindString(all); header != "" {
+		t.Errorf("a factory header names a type: %s", header)
 	}
 }
 
@@ -434,9 +437,9 @@ func nonDataEntryModules(t *testing.T, source string) string {
 	return all.String()
 }
 
-// TestTypedEmit_NoDeadBindingsAndLooseCast: found by the typed-emit fuzz lane. A Map check that never reads its key
-// (a `never` key) binds no key local, and a transform family casts its any-typed inner fn to the precise fn type.
-func TestTypedEmit_NoDeadBindingsAndLooseCast(t *testing.T) {
+// TestTypedEmit_NoDeadBindingsOrLooseCast: found by the typed-emit fuzz lane. A Map check that never reads its key
+// (a `never` key) binds no key local, and a transform family returns its any-typed inner fn with no cast.
+func TestTypedEmit_NoDeadBindingsOrLooseCast(t *testing.T) {
 	const source = `import {createValidateFn, createGetValidationErrorsFn, createRemoveUnknownKeysFn, createParseFn} from '@mionjs/run-types';
 export const isNeverMap = createValidateFn<Map<never, string>>();
 export const neverMapErrors = createGetValidationErrorsFn<Map<never, string>>();
@@ -459,11 +462,8 @@ export const parse = createParseFn<{a: number}>();
 	if !regexp.MustCompile(`const val\d+=`).MatchString(all) {
 		t.Errorf("the string value is read, so its local stays:\n%s", all)
 	}
-	if !strings.Contains(all, " as unknown as (v:unknown)=>T_") {
-		t.Errorf("no loose family factory casts its inner fn:\n%s", all)
-	}
-	if strings.Contains(all, " as unknown as (v:T_") {
-		t.Errorf("typed ruk family must not emit loose cast:\n%s", all)
+	if !strings.Contains(all, "(v:any):any{") || strings.Contains(all, " as unknown as (") {
+		t.Errorf("the loose parse must return its inner fn with no cast:\n%s", all)
 	}
 }
 

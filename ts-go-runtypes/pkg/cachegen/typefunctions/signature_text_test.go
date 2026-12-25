@@ -31,7 +31,7 @@ func lookupTypeText(key string) string {
 	return typeText(sig.fnType(refsOf(KeyTypeID(key))))
 }
 
-// signatureText is every type text a family writes for its root, less a factory or lookup text that repeats another.
+// signatureText is every type text a family writes for its root, less a lookup text that repeats another.
 func signatureText(tag, key string, typedInput bool) string {
 	refs := refsOf("abc1234")
 	parts := []string{fnTypeText(tag, refs, typedInput)}
@@ -40,15 +40,7 @@ func signatureText(tag, key string, typedInput bool) string {
 	for _, argType := range sig.innerArgs {
 		args = append(args, printsOf(codenode.Annotation(refs.typeOf(argType), false)).ts)
 	}
-	types := closureTypes(true, tag, refs, typedInput)
-	if factoryType := ": " + typeText(types.Utl) + ": " + typeText(types.Result); factoryType != ": RTUtils: "+parts[0] {
-		parts = append(parts, "factory"+factoryType)
-	}
 	parts = append(parts, "takes "+strings.Join(args, ", "), "returns "+typeText(refs.typeOf(sig.innerResult())))
-	if types.ReturnCast != nil {
-		cast := printsOf(codenode.Cast(textNode("inner"), types.ReturnCast, codenode.ThroughUnknown)).ts
-		parts = append(parts, "cast"+strings.TrimPrefix(cast, "inner"))
-	}
 	lookupSig, _ := lookupSignature(key)
 	lookup, neverWire := lookupTypeText(key), typeText(lookupSig.neverWire().fnType(refs))
 	if lookup != parts[0] {
@@ -66,8 +58,7 @@ func TestSignatureRows_SpellNamesAsNames(t *testing.T) {
 	for tag := range familySignatures {
 		for _, typedInput := range []bool{false, true} {
 			sig, _ := signatureForVariant(tag, typedInput)
-			types := closureTypes(true, tag, refsOf("ab"), typedInput)
-			rows := []*codenode.TSType{types.Utl, types.Result, types.ReturnCast}
+			rows := []*codenode.TSType{sig.fnType(refsOf("ab"))}
 			for _, argType := range sig.innerArgs {
 				rows = append(rows, refsOf("ab").typeOf(argType))
 			}
@@ -85,7 +76,7 @@ func TestSignatureRows_SpellNamesAsNames(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []codenode.TypeName{codenode.RTUtils, codenode.RTValidationError, codenode.RTValidationErrorPathSegment, codenode.JsonSchemaDoc} {
+	for _, name := range []codenode.TypeName{codenode.RTValidationError, codenode.RTValidationErrorPathSegment, codenode.JsonSchemaDoc} {
 		if !seen[name] {
 			t.Errorf("no row names %s", name.ID)
 		}
@@ -189,42 +180,42 @@ func TestSignatureText_PlaceholderTuple(t *testing.T) {
 }
 
 const signatureTexts = `cj|(v:T_abc1234)=>C_abc1234 | takes :T_abc1234 | returns C_abc1234
-cjr|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+cjr|(v:unknown)=>T_abc1234 | takes :any | returns any
 cjr|I|(v:C_abc1234)=>T_abc1234 | takes :C_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
 csr|(v:T_abc1234)=>string|null | takes :T_abc1234 | returns string|null
 fmt|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
 jdCL|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
 jdCO|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
-jdMU|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
+jdMU|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
 jeCL|(v:T_abc1234)=>string|undefined | takes :T_abc1234 | returns string|undefined
 jeCO|(v:T_abc1234)=>string|undefined | takes :T_abc1234 | returns string|undefined
-jeMU|(v:T_abc1234)=>string|undefined | takes :any | returns any | cast as unknown as (v:T_abc1234)=>string|undefined | lookup (v:any,...rest:any[])=>string|undefined
+jeMU|(v:T_abc1234)=>string|undefined | takes :any | returns any | lookup (v:any)=>string|undefined
 jpCL|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
 jpCLS|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
 jpCLU|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
 jpCO|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
 jpCOU|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
-jpMU|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
-jpMUS|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
-jpMUU|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
-jsc|()=>JsonSchemaDoc | takes  | returns any | cast as unknown as ()=>JsonSchemaDoc
-pj|(v:T_abc1234)=>unknown | takes :any | returns unknown | lookup (v:any,...rest:any[])=>unknown
+jpMU|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
+jpMUS|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
+jpMUU|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
+jsc|()=>JsonSchemaDoc | takes  | returns any
+pj|(v:T_abc1234)=>unknown | takes :any | returns unknown | lookup (v:any)=>unknown
 pjs|(v:T_abc1234)=>W_abc1234 | takes :T_abc1234 | returns W_abc1234
-prc|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
-prck|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prc|(v:unknown)=>T_abc1234 | takes :any | returns any
+prck|(v:unknown)=>T_abc1234 | takes :any | returns any
 prck|I|(v:C_abc1234)=>T_abc1234 | takes :C_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
 prc|I|(v:C_abc1234)=>T_abc1234 | takes :C_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
-prm|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
-prmk|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
-prmt|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
-prs|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
-prst|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prm|(v:unknown)=>T_abc1234 | takes :any | returns any
+prmk|(v:unknown)=>T_abc1234 | takes :any | returns any
+prmt|(v:unknown)=>T_abc1234 | takes :any | returns any
+prs|(v:unknown)=>T_abc1234 | takes :any | returns any
+prst|(v:unknown)=>T_abc1234 | takes :any | returns any
 prst|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
 prs|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
-pruk|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+pruk|(v:unknown)=>T_abc1234 | takes :any | returns any
 pruk|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
-rj|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
-rjs|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+rj|(v:unknown)=>T_abc1234 | takes :any | returns any
+rjs|(v:unknown)=>T_abc1234 | takes :any | returns any
 rjs|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
 ruk|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
 rukr|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234

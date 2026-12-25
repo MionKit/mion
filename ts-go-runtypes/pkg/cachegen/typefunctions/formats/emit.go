@@ -60,21 +60,29 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-// AnyAnnotation is `: any` after a name, in typed output.
-func AnyAnnotation(ctx EmitContext) *codenode.Node {
-	if ctx == nil {
+var (
+	TypeString = codenode.WordType("string")
+	TypeNumber = codenode.WordType("number")
+	TypeObject = codenode.WordType("object")
+)
+
+// EmitsTypes is ctx.EmitsTypes, false without a context.
+func EmitsTypes(ctx EmitContext) bool { return ctx != nil && ctx.EmitsTypes() }
+
+// Annotation is `: <of>` after a name, in typed output.
+func Annotation(ctx EmitContext, of *codenode.TSType) *codenode.Node {
+	if !EmitsTypes(ctx) {
 		return nil
 	}
-	return codenode.Annotation(ctx.AnyType(), false)
+	return codenode.Annotation(of, false)
 }
 
-// AnyParam is a hoisted function's parameter, `: any` in typed output.
-func AnyParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
-	param := codenode.Param{Local: local}
-	if ctx != nil {
-		param.Type = ctx.AnyType()
+// Param is a hoisted function's parameter, `: <of>` in typed output.
+func Param(ctx EmitContext, local *codenode.Accessor, of *codenode.TSType) codenode.Param {
+	if !EmitsTypes(ctx) {
+		of = nil
 	}
-	return param
+	return codenode.Param{Local: local, Type: of}
 }
 
 // Hoist is ctx.Hoist; without a context (direct emitter tests only) the value stays inline.

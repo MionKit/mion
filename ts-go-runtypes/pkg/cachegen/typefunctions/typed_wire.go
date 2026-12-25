@@ -331,7 +331,9 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *cod
 		}
 		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, value, ctx)))
 	}
-	restore.node(restoredObject(result, reqEntries, rt, ctx, true))
+	writes := optWrites.done(CodeS).Node
+	declared, value := readRestored(result, reqEntries, rt, ctx, len(signatures) == 0 && writes == nil)
+	restore.node(declared)
 	if len(signatures) > 0 {
 		key := ctx.key("k", v)
 		loop, ok := emitTypedWireIndexLoopCode(signatures, ctx, v, result, key, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), key), false)
@@ -340,7 +342,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *cod
 		}
 		restore.code(loop)
 	}
-	restore.add(optWrites.done(CodeS).Node, "return ", typedClassResultCode(rt, ctx, expr(result)).Node, "}", throwInvalidAt(ctx, "object", v))
+	restore.add(writes, "return ", typedClassResultCode(rt, ctx, value).Node, "}", throwInvalidAt(ctx, "object", v))
 	return restore.done(CodeRB)
 }
 
@@ -502,9 +504,13 @@ func nameFormatted(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accesso
 	return codenode.Code("const ", named, "=", v, ";"), named
 }
 
+// hasParsePostChecks: rt's format and JSON Schema checks read the parsed value.
+func hasParsePostChecks(rt *reflection.RunType) bool {
+	return rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0
+}
+
 func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, read wireRead) (wireRead, bool) {
-	needsPost := rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0
-	if !needsPost {
+	if !hasParsePostChecks(rt) {
 		return read, true
 	}
 	reportInvalidParams(rt, ctx)
@@ -991,7 +997,9 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, read.value, ctx)))
 	}
 
-	body.node(restoredObject(result, reqEntries, rt, ctx, true))
+	writes, checksKeys := optWrites.done(CodeS).Node, emitsUnknownKeyCheck(rt, ctx, nil)
+	declared, value := readRestored(result, reqEntries, rt, ctx, len(signatures) == 0 && writes == nil && !checksKeys && !hasParsePostChecks(rt))
+	body.node(declared)
 	if len(signatures) > 0 {
 		key := ctx.key("k", v)
 		loop, ok := emitTypedWireIndexLoopCode(signatures, ctx, v, result, key, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), key), true)
@@ -1000,12 +1008,12 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 		}
 		body.code(loop)
 	}
-	body.code(optWrites.done(CodeS))
+	body.node(writes)
 
-	if emitsUnknownKeyCheck(rt, ctx, nil) {
+	if checksKeys {
 		body.add("if(", codenode.Not(unionMemberKeyAssertionOn(rt, ctx, v, strictWireKeyAssertion)), ")", throwInvalidAt(ctx, "never", v))
 	}
-	return checkedRead(body.nodes.Done(), identityExpr(result))
+	return checkedRead(body.nodes.Done(), value)
 }
 
 func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {

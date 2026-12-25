@@ -1004,18 +1004,6 @@ func (w *Walker) returnsRegisteredClass() bool {
 	return ok && sig.loose && typedSig.innerResult() == rowValue
 }
 
-func (w *Walker) ClosureTypes() ClosureTypes {
-	if w.RootType == nil || !w.Typed {
-		return ClosureTypes{}
-	}
-	refs := w.sigRefs()
-	types := closureTypes(true, w.FamilyTag, refs, w.TypedInput())
-	if w.useLooseInner() {
-		types.ReturnCast = types.Result
-	}
-	return types
-}
-
 // sigRefs fills the root's signature, with the batch placeholder slots of a fixedTuples root tuple.
 func (w *Walker) sigRefs() typeRefs {
 	if w.RootType == nil {

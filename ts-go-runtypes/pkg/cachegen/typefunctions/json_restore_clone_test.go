@@ -141,10 +141,61 @@ func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
 		[]ExtraRoot{typedVariantRoot("obj")}))
 	for _, want := range []string{
 		"const ctxFn0=function(v){if(typeof v.d==='string')return new Date(v.d);throw utl.invalid('string','$.d',utl.kindOf(v.d))}",
-		guard + "const r0={d:ctxFn0(v)};return r0}throw utl.invalid('object','$',utl.kindOf(v))",
+		guard + "return {d:ctxFn0(v)}}throw utl.invalid('object','$',utl.kindOf(v))",
 	} {
 		if !strings.Contains(typed, want) {
 			t.Errorf("typed restore: want %q in:\n%s", want, typed)
+		}
+	}
+}
+
+// TestRestoredObject_ReturnedWhereNothingFollows: a root typed wire body returns the object it builds, unless a write,
+// a check or a parent's literal still needs it by name. The JS and the TS decide alike.
+func TestRestoredObject_ReturnedWhereNothingFollows(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	refs := map[string]*reflection.RunType{"str": str}
+	add := func(id string, members ...*reflection.RunType) *reflection.RunType {
+		refs[id] = objectOf(id, members...)
+		return refs[id]
+	}
+	required, optional := lifetimeProperty("pA", "a", "str", false), lifetimeProperty("pB", "b", "str", true)
+	index := &reflection.RunType{ID: "idx", Kind: reflection.KindIndexSignature, Index: str, Child: str}
+	add("inner", required)
+	add("parent", lifetimeProperty("pO", "o", "inner", false))
+	names := add("names", required)
+	names.PropNames = []*reflection.RunType{str}
+	add("withOptional", required, optional)
+	add("withIndex", required, index)
+	add("withInherited", required, lifetimeProperty("pT", "toString", "str", true))
+	const local, literal = "return r0", "return {a:"
+	compact := ParseEmitter{strategy: parseStrategyCompact}
+	for _, row := range []struct {
+		id, tag string
+		emitter Emitter
+		want    string
+	}{
+		{"inner", "rjs", RestoreFromJsonCloneEmitter{}, literal},
+		{"inner", "cjr", CompactFromJsonEmitter{}, literal},
+		{"inner", "prs", ParseEmitter{}, literal},
+		{"inner", "prc", compact, literal},
+		{"parent", "prs", ParseEmitter{}, "return {o:r1}"},
+		{"names", "prs", ParseEmitter{}, local},
+		{"names", "prc", compact, local},
+		{"inner", "prst", ParseEmitter{keyCheck: keyCheckAll}, local},
+		{"withOptional", "rjs", RestoreFromJsonCloneEmitter{}, local},
+		{"withOptional", "cjr", CompactFromJsonEmitter{}, local},
+		{"withOptional", "prs", ParseEmitter{}, local},
+		{"withOptional", "prc", compact, local},
+		{"withIndex", "rjs", RestoreFromJsonCloneEmitter{}, local},
+		{"withIndex", "prs", ParseEmitter{}, local},
+		{"withInherited", "prs", ParseEmitter{}, local},
+	} {
+		inner := compileText(newTypedWireTestWalker(refs[row.id], row.tag, row.emitter, refs)).inner
+		if !strings.Contains(inner.js, row.want) || !strings.Contains(inner.ts, row.want) {
+			t.Errorf("%s of %s: no %q in:\n%s\n%s", row.tag, row.id, row.want, inner.js, inner.ts)
+		}
+		if row.want == literal && strings.Contains(inner.js, "r0") {
+			t.Errorf("%s of %s names the object it returns:\n%s", row.tag, row.id, inner.js)
 		}
 	}
 }

@@ -152,9 +152,6 @@ createGetValidationErrorsFn<Order>(undefined, {typedInput: true});
 	if valEntry == "" {
 		t.Fatalf("missing typedInput validate entry %s_%s", valTypedHash, orderID)
 	}
-	if !strings.Contains(valEntry, "(v:T_"+orderID+")=>boolean") {
-		t.Errorf("expected typed outer validate signature, got:\n%s", valEntry)
-	}
 	if !strings.Contains(valEntry, "function "+valTypedHash+"_"+orderID+"(v:T_"+orderID+"):boolean") {
 		t.Errorf("expected typed inner validate signature, got:\n%s", valEntry)
 	}
@@ -169,10 +166,7 @@ createGetValidationErrorsFn<Order>(undefined, {typedInput: true});
 	if verrEntry == "" {
 		t.Fatalf("missing typedInput validationErrors entry %s_%s", verrTypedHash, orderID)
 	}
-	if !strings.Contains(verrEntry, "(v:T_"+orderID+",pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[]") {
-		t.Errorf("expected typed outer validationErrors signature, got:\n%s", verrEntry)
-	}
-	if !strings.Contains(verrEntry, "function "+verrTypedHash+"_"+orderID+"(v:T_"+orderID+",") {
+	if !strings.Contains(verrEntry, "function "+verrTypedHash+"_"+orderID+"(v:T_"+orderID+",pth:RTValidationErrorPathSegment[]=[],er:RTValidationError[]=[]):RTValidationError[]") {
 		t.Errorf("expected typed inner validationErrors signature, got:\n%s", verrEntry)
 	}
 }

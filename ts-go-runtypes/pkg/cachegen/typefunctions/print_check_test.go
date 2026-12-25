@@ -180,7 +180,7 @@ func TestCheckPrints_FailsOnATypeTheTreeDoesNotHold(t *testing.T) {
 
 func isTypedFactory(root *codenode.Node) bool {
 	factory := root.FunctionCode()
-	return factory != nil && factory.Params[0].Type != nil
+	return factory != nil && factory.Params[0].TypedByContext
 }
 
 // checkBindings asks the typed print, not the nodes, so it sees text and arrows too.
@@ -206,11 +206,12 @@ func checkBindings(sourceFile *ast.SourceFile, fail func(problem string)) {
 		}
 		if node.Body() != nil {
 			read := namesReadIn(node.Body())
-			for _, param := range node.Parameters() {
+			for i, param := range node.Parameters() {
 				if ast.IsBindingPattern(param.Name()) {
 					continue
 				}
-				if param.Type() == nil {
+				// The factory's utl is typed by the entry it stands in.
+				if param.Type() == nil && (node.Parent != sourceFile.AsNode() || i > 0) {
 					fail("the parameter " + strings.TrimPrefix(param.Name().Text(), "_") + " has no type")
 				}
 				checkUnread("parameter", param.Name(), read)
@@ -287,7 +288,7 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 		inner := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{row.param}, Body: row.body})
 		// Function never builds a wrong `_`.
 		inner.FunctionCode().Params[0].Unread = row.param.Unread
-		expectTreeCheckPanicFor(t, "broken", newFactory("broken", newUtl(), nil, inner, ClosureTypes{Utl: typeRTUtils}).declaration(), row.want)
+		expectTreeCheckPanicFor(t, "broken", newFactory("broken", newUtl(), nil, inner, true).declaration(), row.want)
 	}
 }
 
@@ -304,7 +305,7 @@ func TestSharedSites_WriteEachTypeAsANode(t *testing.T) {
 		"pure fn fetch":  pureFnFetch(newUtl(), true, purefnids.FindCycle),
 		"hoisted":        hoisted,
 		"inner function": compiled.inner,
-		"factory":        newFactory("val_s1", compiled.utl, nil, compiled.inner, closureTypes(true, "rj", refsOf("s1"), false)).declaration(),
+		"factory":        newFactory("val_s1", compiled.utl, nil, compiled.inner, true).declaration(),
 	} {
 		checkPrints(site, true, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", name, problem) })
 		if printed := printsOf(site); printed.ts == printed.js {
@@ -315,13 +316,13 @@ func TestSharedSites_WriteEachTypeAsANode(t *testing.T) {
 
 func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
-	factoryOf := func(argument, utl *codenode.TSType, body *codenode.Node) *codenode.Node {
+	factoryOf := func(argument *codenode.TSType, body *codenode.Node) *codenode.Node {
 		function := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: v, Type: argument}}, Body: body})
-		return newFactory("broken", newUtl(), nil, function, ClosureTypes{Utl: utl}).declaration()
+		return newFactory("broken", newUtl(), nil, function, argument != nil).declaration()
 	}
 	for _, spec := range Families {
 		frameRecordFor(&Walker{FnName: "broken", Typed: true, Emitter: spec.Emitter})
-		checkFactoryTree("broken", factoryOf(typeAny, typeRTUtils,
+		checkFactoryTree("broken", factoryOf(typeAny,
 			codenode.Code("const r0", codenode.Annotation(typeAny, false), "={a:", v.As(typeAny, 0), "};return r0")))
 		for _, body := range []*codenode.Node{
 			codenode.Code("const r0:any={a:", v, "};return r0"),
@@ -329,9 +330,9 @@ func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 			codenode.Code("return ", v, "!"),
 		} {
 			frameRecordFor(&Walker{FnName: "broken", Typed: true, Emitter: spec.Emitter})
-			expectTreeCheckPanicFor(t, "broken", factoryOf(typeAny, typeRTUtils, body), "the JS print is not plain JavaScript")
+			expectTreeCheckPanicFor(t, "broken", factoryOf(typeAny, body), "the JS print is not plain JavaScript")
 		}
 		frameRecordFor(&Walker{FnName: "broken", Emitter: spec.Emitter})
-		expectTreeCheckPanicFor(t, "broken", factoryOf(nil, nil, codenode.Code("return ", v.NonNull(true))), "the untyped tree prints a type")
+		expectTreeCheckPanicFor(t, "broken", factoryOf(nil, codenode.Code("return ", v.NonNull(true))), "the untyped tree prints a type")
 	}
 }

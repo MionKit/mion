@@ -702,7 +702,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		}
 		return entryRender{args: args, isNoop: true, findings: walker.findings, elided: walker.elidedDependencies}
 	}
-	closure := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.ClosureTypes())
+	closure := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.Typed)
 	// `code` lets a consumer holding only serialized data rebuild the fn via `new Function('utl', code)`.
 	// A dep-less EmitCode entry ends at `code`; in EmitFunctions the factory blocks the trim, so defaults become holes.
 	codeArg, createRTFnArg, typeNames := closure.slots(opts.EmitMode)

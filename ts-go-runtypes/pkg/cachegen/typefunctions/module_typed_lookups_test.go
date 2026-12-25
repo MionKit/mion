@@ -116,7 +116,7 @@ func TestRenderFormatTransform_ReadonlyStaysLoose(t *testing.T) {
 			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("p")}}}},
 	} {
 		rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(protocol.Dump{RunTypes: tc.nodes}, opts, []ExtraRoot{{ID: "root"}}))
-		if !strings.Contains(rendered, "(v:any):any") || !strings.Contains(rendered, "as unknown as (v:T_root)=>T_root") {
+		if !strings.Contains(rendered, "(v:any):any") {
 			t.Errorf("%s: format body must stay loose:\n%s", tc.name, rendered)
 		}
 	}
@@ -168,10 +168,6 @@ func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
 			rendered := joinEntries(t, FamilyByKey(family).Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
 			if !strings.Contains(rendered, "(v:unknown):T_root{let w:W_root;try{w=v as W_root}") {
 				t.Errorf("plain entry must keep (v: unknown) and cast once into W_root:\n%s", rendered)
-			}
-			plainStart := strings.Index(rendered, "(v:unknown)=>T_root{")
-			if plainStart < 0 || strings.Contains(rendered[plainStart:], "as unknown as") {
-				t.Errorf("the plain entry needs no return cast:\n%s", rendered)
 			}
 			if plainWireLookup.MatchString(rendered) {
 				t.Errorf("no lookup may name a plain (v: unknown) child:\n%s", rendered)

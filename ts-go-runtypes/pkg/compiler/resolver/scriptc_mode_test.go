@@ -293,7 +293,7 @@ func assertScriptcWire(t *testing.T, resp protocol.Response) {
 			t.Errorf("no module contains %q", want)
 		}
 	}
-	if strings.Contains(all, "getRT<(v:any,...rest:any[])=>any>") {
+	if strings.Contains(all, "getRT<(v:any)=>any>") {
 		t.Errorf("a void or non-data root should not look its primitive up as any:\n%s", all)
 	}
 	if found := diagsWithCode(resp.Diagnostics, diagnostics.CodeWireTypeUnprintable); len(found) != 0 {

@@ -74,14 +74,12 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 		params.Add(param, codenode.Annotation(untyped, index > 0))
 		args.Add(param)
 	}
-	types := closureTypes(typed, tag, refsOf(runType.ID), false)
 	utl := newUtl()
 	fetch := codenode.Const("f", codenode.Code(utl, ".usePureFn(", pureFnId(typed, cfnKey), ")"))
 	var body codenode.Builder
 	body.Node(fetch.Node())
-	call := codenode.Code("((", params.Done(), ")", codenode.Annotation(untyped, false), "=>", fetch.Reference(), "(", args.Done(), "))")
-	body.Add(";return ", codenode.Cast(call, types.Result, codenode.ThroughUnknown))
-	redirect := factory{key: entryKey, utl: utl, body: body.Done(), types: types}
+	body.Add(";return ((", params.Done(), ")", codenode.Annotation(untyped, false), "=>", fetch.Reference(), "(", args.Done(), "))")
+	redirect := factory{key: entryKey, utl: utl, body: body.Done(), typed: typed}
 	codeArg, createRTFnArg, typeNames := redirect.slots(opts.EmitMode)
 	entryArgs := holeifyArgs([]string{
 		quoteJS(entryKey),

@@ -39,7 +39,7 @@ func compileText(walker *Walker) compiledText {
 	if compiled.isUnsupported {
 		return compiledText{unsupported: true}
 	}
-	newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.ClosureTypes()).slots(constants.EmitBoth)
+	newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.Typed).slots(constants.EmitBoth)
 	return compiledText{lines: printsOf(codenode.Join(compiled.declarations, ";\n")), inner: printsOf(compiled.inner), noop: compiled.isNoop}
 }
 

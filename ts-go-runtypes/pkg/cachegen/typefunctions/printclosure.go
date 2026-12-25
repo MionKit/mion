@@ -14,13 +14,13 @@ type factory struct {
 	utl *codenode.Accessor
 	// body is what `RTCompiledFnData.code` stores for the consumer's `new Function('utl', body)` reconstruction.
 	body  *codenode.Node
-	types ClosureTypes
+	typed bool
 }
 
 // newFactory declares the inner fn: hoisted context fns self-call it, and a named expression binds only inside itself.
 // No `'use strict'` per factory: a copy would inflate every entry.
 // inner is named by key, so stack traces show the cache key.
-func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inner *codenode.Node, types ClosureTypes) factory {
+func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inner *codenode.Node, typed bool) factory {
 	name := inner.FunctionCode().Name
 	var body codenode.Builder
 	if len(lines) > 0 {
@@ -28,17 +28,14 @@ func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inne
 		body.Text(";")
 	}
 	body.Node(inner)
-	if types.ReturnCast == nil {
-		body.Add("return ", name)
-	} else {
-		body.Add("return ", codenode.Cast(name, types.ReturnCast, codenode.ThroughUnknown))
-	}
-	return factory{key: key, utl: utl, body: body.Done(), types: types}
+	body.Add("return ", name)
+	return factory{key: key, utl: utl, body: body.Done(), typed: typed}
 }
 
+// declaration writes no type: the entry's own type, FnTypeEntry, types utl, and nothing reads the result's.
 func (fn factory) declaration() *codenode.Node {
 	return codenode.Function(codenode.FunctionCode{
-		Name: codenode.FunctionName("g_" + fn.key), Params: []codenode.Param{{Local: fn.utl, Type: fn.types.Utl}}, Result: fn.types.Result, Body: fn.body,
+		Name: codenode.FunctionName("g_" + fn.key), Params: []codenode.Param{{Local: fn.utl, TypedByContext: fn.typed}}, Body: fn.body,
 	})
 }
 
@@ -66,10 +63,3 @@ func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string,
 
 // factoryTreeHook sees each entry's factory tree, its body alone in emitMode code, before its drop; nil in production.
 var factoryTreeHook func(key string, root *codenode.Node)
-
-// ClosureTypes are all nil in untyped output; ReturnCast is what the inner fn is cast to, nil when it needs no cast.
-type ClosureTypes struct {
-	Utl        *codenode.TSType
-	Result     *codenode.TSType
-	ReturnCast *codenode.TSType
-}

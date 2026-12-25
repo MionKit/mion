@@ -50,8 +50,8 @@ type EmitContext interface {
 	// NextLocalVar returns a fresh, collision-free local identifier.
 	NextLocalVar(prefix string) string
 
-	// AnyType is `any` in typed output, nil in untyped; it goes away once the formats write real types.
-	AnyType() *codenode.TSType
+	// EmitsTypes reports typed output, where every parameter and local names its type.
+	EmitsTypes() bool
 }
 
 // TypedUniqueItems is an OPTIONAL EmitContext capability: the scriptc typed uniqueItems check, or nil to keep the pure fn,

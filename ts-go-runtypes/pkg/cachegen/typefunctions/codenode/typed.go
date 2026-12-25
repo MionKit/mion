@@ -35,9 +35,11 @@ type FunctionCode struct {
 }
 
 type Param struct {
-	Local   *Accessor
-	Type    *TSType
-	Default string
+	Local *Accessor
+	Type  *TSType
+	// TypedByContext says TypeScript knows the type from where the function stands, so the TS print writes none.
+	TypedByContext bool
+	Default        string
 	// CountsRead says the body reads it, so nobody looks.
 	CountsRead bool
 	// Unread writes a TS-only `_` before the name; Function sets it.
@@ -111,11 +113,11 @@ func TypeArguments(types ...*TSType) *Node {
 	return newTyped(KindTypeArguments, typedCode{of: arguments})
 }
 
-// Function gives each typed parameter its body never reads a TS-only `_`, in a `name is T` result too.
+// Function gives each parameter of typed output its body never reads a TS-only `_`, in a `name is T` result too.
 func Function(function FunctionCode) *Node {
 	for i := range function.Params {
 		param := &function.Params[i]
-		param.Unread = param.Type != nil && !param.CountsRead && !ReadsLocal(function.Body, param.Local)
+		param.Unread = (param.Type != nil || param.TypedByContext) && !param.CountsRead && !ReadsLocal(function.Body, param.Local)
 		if result := function.Result; param.Unread && result != nil && result.kind == TSPredicate && result.text == param.Local.node.text {
 			function.Result = PredicateType("_"+result.text, result.inner)
 		}

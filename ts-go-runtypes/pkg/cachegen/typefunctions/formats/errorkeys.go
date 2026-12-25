@@ -34,7 +34,7 @@ func (ctx *ScratchEmitContext) Hoist(prefix, _ string, build func() *codenode.No
 	return codenode.Text(ctx.NextLocalVar(prefix))
 }
 
-func (*ScratchEmitContext) AnyType() *codenode.TSType { return nil }
+func (*ScratchEmitContext) EmitsTypes() bool { return false }
 
 func (ctx *ScratchEmitContext) NextLocalVar(prefix string) string {
 	ctx.counters[prefix]++

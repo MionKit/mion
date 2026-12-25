@@ -168,13 +168,12 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 
 // keyLoop is the head of a loop over object's keys, whose body reads key only in reader.
 func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *codenode.Node) *codenode.Node {
-	typed := ctx != nil && ctx.AnyType() != nil
-	return codenode.Code("for(const ", codenode.Declared(key, reader, typed), " in ", object, ")")
+	return codenode.Code("for(const ", codenode.Declared(key, reader, formats.EmitsTypes(ctx)), " in ", object, ")")
 }
 
 func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	return formats.HoistCall(ctx, prefix, formats.ParamsKey(params), formats.AnyParam(ctx, object), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, prefix, formats.ParamsKey(params), formats.Param(ctx, object, formats.TypeObject), v, func() *codenode.Node {
 		return objectWalkBody(ctx, params, object)
 	})
 }
@@ -183,7 +182,7 @@ func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]an
 // `for…in` allocates nothing, where `Object.keys(v).length` builds an array.
 func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	return formats.HoistCall(ctx, "cntObj", "count", formats.AnyParam(ctx, object), v, func() *codenode.Node {
+	return formats.HoistCall(ctx, "cntObj", "count", formats.Param(ctx, object, formats.TypeObject), v, func() *codenode.Node {
 		return codenode.Code("let n=0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
 	})
 }

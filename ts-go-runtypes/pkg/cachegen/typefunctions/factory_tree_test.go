@@ -53,13 +53,12 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 	redirect := func(tag string, mode constants.EmitMode) func() {
 		return func() { buildRedirectEntry(tag+"_s1", tag, str, "app:cfn1", RenderOpts{EmitMode: mode}) }
 	}
-	built := func(lines []*codenode.Node, inner *codenode.Node, types ClosureTypes) func() {
-		return func() { newFactory("k1", newUtl(), lines, inner, types).slots(constants.EmitBoth) }
+	built := func(lines []*codenode.Node, inner *codenode.Node, typed bool) func() {
+		return func() { newFactory("k1", newUtl(), lines, inner, typed).slots(constants.EmitBoth) }
 	}
 	line := func(name, value string) *codenode.Node { return codenode.Const(name, textNode(value)).Node() }
 	v := codenode.Argument("v")
 	typedInner := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("k1"), Params: []codenode.Param{{Local: v, Type: typeAny}}, Body: codenode.Return(v.Node(), v)})
-	errorsFn := ":(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[]"
 	armedComposite := func() {
 		next := &reflection.RunType{ID: "pNext", Kind: reflection.KindProperty, Name: "next", IsSafeName: true, Optional: true, Child: makeRef("node")}
 		node := &reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral, IsCircular: true, Children: []*reflection.RunType{makeRef("pNext")}}
@@ -72,19 +71,17 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		want   string
 		typed  bool
 	}{
-		{"no hoisted line", built(nil, codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("k1"), Params: []codenode.Param{{Local: v}}, Body: codenode.Return(v.Node(), v)}), ClosureTypes{}),
+		{"no hoisted line", built(nil, codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("k1"), Params: []codenode.Param{{Local: v}}, Body: codenode.Return(v.Node(), v)}), false),
 			"function g_k1(utl){function k1(v){return v}return k1}", false},
-		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, typedInner,
-			ClosureTypes{Utl: codenode.WordType("U"), Result: codenode.WordType("R"), ReturnCast: codenode.WordType("C")}),
-			"function g_k1(_utl:U):R{const a=1;const b=2;function k1(v:any){return v}return k1 as unknown as C}", true},
+		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, typedInner, true),
+			"function g_k1(_utl){const a=1;const b=2;function k1(v:any){return v}return k1}", true},
 		{"delegate", delegate(constants.EmitBoth),
 			"function g_rj_s1(utl){const tf=utl.getRT('rjT_s1').fn;function rj_s1(v){let w;try{w=v}" +
 				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e)}return tf(w)}return rj_s1}", false},
 		{"redirect, one argument", redirect("val", constants.EmitBoth),
 			"function g_val_s1(utl){const f=utl.usePureFn('app:cfn1');return ((v)=>f(v))}", false},
 		{"redirect, three arguments", redirect("verr", constants.EmitTS),
-			"function g_verr_s1(utl:RTUtils)" + errorsFn + "{const f=utl.usePureFn('app:cfn1' as PureFnId);" +
-				"return ((v:any,pth?:any,er?:any):any=>f(v,pth,er)) as unknown as " + strings.TrimPrefix(errorsFn, ":") + "}", true},
+			"function g_verr_s1(utl){const f=utl.usePureFn('app:cfn1' as PureFnId);return ((v:any,pth?:any,er?:any):any=>f(v,pth,er))}", true},
 		{"armed composite", armedComposite,
 			"function g_E23P_node(utl){const pjFn=utl.getRT('AwYs_node').fn;const fc=utl.getPureFn('_rt:lnd0vugawp');" +
 				"const cyP={c:[1],e:[[{p:[['k','next']],t:0}]]};function E23P_node(v){const cyR=fc(v,cyP);" +
@@ -116,9 +113,9 @@ func TestHeaders_WriteTheirAnyAndUnderscore(t *testing.T) {
 		root      *reflection.RunType
 		want      []string
 	}{
-		{"validate", str, []string{"function g_validate(_utl:RTUtils)", "function validate(v:any):v is T_s1{"}},
+		{"validate", str, []string{"function g_validate(_utl){", "function validate(v:any):v is T_s1{"}},
 		{"validate", never, []string{"function validate(_v:any):_v is T_n1{return false}"}},
-		{"parseClone", str, []string{"function g_parseClone(utl:RTUtils)", "function parseClone(v:any):any{"}},
+		{"parseClone", str, []string{"function g_parseClone(utl){", "function parseClone(v:any):any{"}},
 		{"validationErrors", str, []string{"function validationErrors(v:any,pth:RTValidationErrorPathSegment[]=[],er:RTValidationError[]=[])"}},
 		{"removeUnknownKeys", holder, []string{"const ctxFn0=function(e0:any):any{"}},
 	} {
@@ -195,7 +192,7 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 				walker.CircularSkeleton = buildCircularSkeleton(walker.RootType, walker.RefTable, false, false)
 			}
 			compiled := walker.Compile()
-			root := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.ClosureTypes()).declaration()
+			root := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.Typed).declaration()
 			root.Src()
 			nodes, _ := walkTree(root)
 			for _, part := range append(slices.Clone(compiled.declarations), compiled.inner) {
@@ -265,7 +262,7 @@ func TestCompile_DependencyCallReferencesItsLookup(t *testing.T) {
 			walker.RefTable = refTable
 			walker.VariantOptions = map[string]bool{constants.TypedInputOption: row.typedInput}
 			compiled := walker.Compile()
-			root := newFactory(fnName, compiled.utl, compiled.declarations, compiled.inner, ClosureTypes{}).declaration()
+			root := newFactory(fnName, compiled.utl, compiled.declarations, compiled.inner, false).declaration()
 			nodes, _ := walkTree(root)
 			for _, node := range nodes {
 				if node.Src() == fnName {
