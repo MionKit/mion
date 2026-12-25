@@ -13,7 +13,7 @@ created: 2026-12-25
 
 `medium`: the emitted error function or its runtime helper, their tests, and one docs line.
 
-Final: `medium`. The router, the client and the behaviour check came on top, each a few lines and its own commit.
+Final: `medium`. The router and the behaviour check came on top, each a few lines and its own commit.
 
 ## Intent
 
@@ -81,17 +81,13 @@ this change touched, review its report against the code, and commit it as its ow
   a nameless first error. The helper keeps one error at most in such a list and never throws for it.
 - **Format errors**: go through the same helper, with one optional argument for the `format` detail. Same objects, same
   key order.
-- **A full stack is never a verdict**: the regex check and the JSON text check of `contentMediaType` throw a
-  `RangeError` instead of answering `false`. The regex check reads the message: V8 reports a stack that fills while it
-  reads a new pattern as a `SyntaxError`, and Bun reports a pattern that is too complex as a `RangeError`. Rebuilding a
-  class passes a full stack on too. Every other function was checked on the same cyclic values: a `RangeError` each time.
+- **Only the error list reports depth** (owner): `validate` answers true or false. Its regex check and its JSON text
+  check answer `false` whatever they catch, a full stack included.
 - **Router**: listing errors answers `request-nesting-too-deep` past the limit, and so does a transform that fills the
   stack. Own commit: a badly written `Temporal` value, also a `RangeError`, answers `serialization-error`.
-- **Client**: rebuilding the errors of a refused call spread the list into call arguments, which throws on a huge list
-  and answered `unexpected-parse-error`. Own commit.
-- **Behaviour check**: both helpers changed, so their ids moved and the base binary asked for functions the head no
+- **Behaviour check**: the helper changed, so its id moved and the base binary asked for functions the head no
   longer ships: every type differed. The base is now built with the head's ids. Own commit.
-- **Tests**: a child process with a small heap, the limit from both sides, cyclic values in `validate`, the router's
-  answers, the emitted format call.
+- **Tests**: a child process with a small heap, the limit from both sides, the router's answers, the
+  emitted format call.
 - **Docs**: both validation pages.
 - **Fuzzing**: none, it is a fix.
