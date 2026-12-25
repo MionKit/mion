@@ -99,10 +99,10 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 	if annotation == nil {
 		return nil
 	}
-	statements := codenode.List{Separator: ";"}
+	statements := codenode.Statements{}
 	addLengthErrors(&statements, ctx, annotation.Params, v, path, errorsArr, expected, name, "")
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
-		statements.Add("if (!(", emitPatternTest(ctx, source, flags, v), ")) ",
+		statements.Add("if (", codenode.Not(emitPatternTest(ctx, source, flags, v)), ") ",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, name, "pattern", "'pattern'"))
 	} else {
 		reportUnrecoveredPattern(ctx, annotation.Params)
@@ -113,7 +113,7 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 // emitPatternTest hoists the RegExp, so it compiles once per factory, not per validator call.
 func emitPatternTest(ctx formats.EmitContext, source, flags string, v *codenode.Accessor) *codenode.Node {
 	regex := ctx.HoistConst("reFmt", codenode.Text("new RegExp("+jsquote.Double(source)+", "+jsquote.Double(flags)+")"))
-	return codenode.Code(regex, ".test(", v, ")")
+	return codenode.Atom(regex, ".test(", v, ")")
 }
 
 // validatePatternSafety rejects a pattern a crafted input can make backtrack exponentially: the emitted

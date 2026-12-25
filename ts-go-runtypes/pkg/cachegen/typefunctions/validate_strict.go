@@ -60,5 +60,5 @@ func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) *codenod
 
 // noUnknownKeyScan always has a name to compare with: emitsUnknownKeyCheck rejects a shape that declares none.
 func noUnknownKeyScan(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	return codenode.Wrap("!(", callCheckUnknownPropertiesForHas(rt, ctx, false), ")")
+	return codenode.Not(callCheckUnknownPropertiesForHas(rt, ctx, false))
 }

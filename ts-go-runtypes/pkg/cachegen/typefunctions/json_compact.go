@@ -175,12 +175,8 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 		return objectPrepareForJsonCloneCode(rt, ctx, v)
 	}
 
-	var array codeBuilder
-	array.text("[")
-	for i, slot := range collectCompactDeclaredSlots(rt, ctx) {
-		if i > 0 {
-			array.text(",")
-		}
+	var items []RTCode
+	for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
 		accessor := v.Member(slot.name, slot.isSafeName)
 		code, ok := safeMemberCode(slot.childRef, accessor, slot.optional, ctx)
 		if !ok {
@@ -190,18 +186,14 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 		case slot.nonEnumerable:
 			// A guarded (lib-global-inherited / `@nonEnumerable`) property counts only when own-enumerable (`JSON.stringify`
 			// semantics), else it takes the placeholder the decoder maps back to absent.
-			array.add("(!", propertyIsEnumerableGuard(v, slot.name), " || ", accessor, " === undefined ? "+slot.placeholder+" : ")
+			code = expr(codenode.Group("!", propertyIsEnumerableGuard(v, slot.name), " || ", accessor, " === undefined ? "+slot.placeholder+" : ", code.Node))
 		case slot.optional:
 			// Absent optional takes the placeholder compactFromJson maps back to absent, keeping positions aligned.
-			array.add("(", accessor, " === undefined ? "+slot.placeholder+" : ")
+			code = expr(codenode.Group(accessor, " === undefined ? "+slot.placeholder+" : ", code.Node))
 		}
-		array.code(code)
-		if slot.optional {
-			array.text(")")
-		}
+		items = append(items, code)
 	}
-	array.text("]")
-	return array.done(CodeE)
+	return wrapped("[", commaCodes(items), "]", CodeE)
 }
 
 // emitNativeIterableCompactForJson lacks emitNativeIterablePrepareForJsonClone's JSON-compatible fast path:

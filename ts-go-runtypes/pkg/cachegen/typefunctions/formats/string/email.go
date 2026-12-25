@@ -54,7 +54,7 @@ func emailRfcAllowsUnicode(params map[string]any) bool {
 
 // emailRfcCall returns the failure MODE, so "valid" is the empty string.
 func emailRfcCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
-	return codenode.Code(formats.PureFnAlias(ctx, purefnids.IsEmailAddress), "(", v, ",{idn:"+jsBool(emailRfcAllowsUnicode(params))+"})")
+	return codenode.Atom(formats.PureFnAlias(ctx, purefnids.IsEmailAddress), "(", v, ",{idn:"+jsBool(emailRfcAllowsUnicode(params))+"})")
 }
 
 func emailRfcCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
@@ -106,26 +106,19 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 	var b codenode.Builder
 	b.Add("((e", formats.AnyAnnotation(ctx), ") => {")
 	if rootConds != nil {
-		b.Text("if (!(")
-		b.Node(rootConds)
-		b.Text(")) return false;")
+		b.Add("if (", codenode.Not(rootConds), ") return false;")
 	}
 	b.Text(emailAtPos)
 	b.Text("if (atPos === -1) return false;")
 	b.Text(emailHalves)
 	if localPartConds != nil {
-		b.Text("if (!(")
-		b.Node(localPartConds)
-		b.Text(")) return false;")
+		b.Add("if (", codenode.Not(localPartConds), ") return false;")
 	}
 	if domainConds != nil {
-		b.Text("if (!(")
-		b.Node(domainConds)
-		b.Text(")) return false;")
+		b.Add("if (", codenode.Not(domainConds), ") return false;")
 	}
 	b.Text("return true;")
-	b.Add("})(", v, ")")
-	return b.Done()
+	return codenode.Atom(b.Done(), "})(", v, ")")
 }
 
 // The local names here must match emailParts.
@@ -154,23 +147,14 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 
 	var b codenode.Builder
 	b.Add("{const e = ", v, ";")
-	if rootErrs != nil {
-		b.Node(rootErrs)
-		b.Text(";")
-	}
+	b.Node(rootErrs.FullStop())
 	b.Text(emailAtPos)
 	b.Add("if (atPos === -1) ",
 		formatErrWithType(ctx, path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
 	b.Text("else {")
 	b.Text(emailHalves)
-	if localPartErrs != nil {
-		b.Node(localPartErrs)
-		b.Text(";")
-	}
-	if domainErrs != nil {
-		b.Node(domainErrs)
-		b.Text(";")
-	}
+	b.Node(localPartErrs.FullStop())
+	b.Node(domainErrs.FullStop())
 	b.Text("}")
 	b.Text("}")
 	return b.Done()
@@ -202,7 +186,7 @@ func emailPartsTransform(ctx formats.EmitContext, params map[string]any, whole *
 	if newDomain == nil {
 		newDomain = domain.Node()
 	}
-	return codenode.Code("((e", formats.StringAnnotation(ctx), ") => {",
+	return codenode.Atom("((e", formats.StringAnnotation(ctx), ") => {",
 		emailAtPos+"if (atPos === -1) return e;"+emailHalves+"return ", newLocalPart, " + '@' + ", newDomain, ";})(", whole, ")")
 }
 

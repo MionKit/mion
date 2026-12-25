@@ -278,7 +278,7 @@ func (ctx *EmitContext) AccessPath(extra *codenode.Node) (*codenode.Node, int) {
 			joined.Text(",")
 		}
 		count++
-		joined.Node(segment)
+		joined.Node(segment.Ungrouped())
 	}
 	for i := range ctx.walker.Stack {
 		add(ctx.walker.Stack[i].segment)
@@ -321,15 +321,11 @@ func rtLookup(utl *codenode.Accessor, typed bool, sig tsSignature, refs typeRefs
 
 // emitDepCall calls child childID's precompiled factory; a self-recursive call names the inner function directly.
 func (ctx *EmitContext) emitDepCall(childID string, args ...any) *codenode.Node {
-	var call codenode.Builder
-	if childID == ctx.walker.RTFnHash {
-		call.Add(ctx.walker.fnName(), "(")
-	} else {
-		call.Add(ctx.registerRTLookup(childID), ".fn(")
+	callee := ctx.walker.fnName()
+	if childID != ctx.walker.RTFnHash {
+		callee = codenode.Code(ctx.registerRTLookup(childID), ".fn")
 	}
-	call.Add(args...)
-	call.Text(")")
-	return call.Done()
+	return codenode.Atom(callee, "(", codenode.Code(args...), ")")
 }
 
 // emitDepAssign is `v = <call>(v)`, for the families whose child may return a new value.
@@ -339,7 +335,7 @@ func (ctx *EmitContext) emitDepAssign(childID string) *codenode.Node {
 }
 
 // emitPathTrackedDepCall pushes the pending path segments around the call, so the child's errors get the path prefix.
-// A comma-expression fits an expression or a statement slot.
+// A comma expression is one statement, so it fits after an `if`.
 func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
 	pthArg := ctx.ArgName("pλth")
 	call := ctx.emitDepCall(childID, ctx.depValExpr(ctx.Accessor()), ","+pthArg+","+ctx.ArgName("εrr"))
@@ -347,7 +343,7 @@ func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
 	if length == 0 {
 		return call
 	}
-	return codenode.Code("("+pthArg+".push(", path, "),", call, ","+popPath(pthArg, length, ",")+")")
+	return codenode.Code(pthArg+".push(", path, "),", call, ","+popPath(pthArg, length, ","))
 }
 
 // popPath unwinds count segments with one pop() each, joined by sep: splice(-N) would allocate the removed items on every call.
@@ -514,7 +510,7 @@ func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
 // formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.
 func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) *codenode.Accessor {
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
-		return ctx.Accessor().As(ctx.walker.ts().only(typeString), 0).Parens()
+		return ctx.Accessor().As(ctx.walker.ts().only(typeString), codenode.InParens)
 	}
 	return ctx.Accessor()
 }

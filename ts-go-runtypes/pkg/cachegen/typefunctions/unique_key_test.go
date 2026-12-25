@@ -127,8 +127,8 @@ func TestTypedUniqueItems_AtomicItems(t *testing.T) {
 	}{
 		{"array", uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("str"), FormatAnnotation: uniqueAnnotation}, str),
 			"(new Set(v).size === v.length)"},
-		{"set", uniqueItemDump(setOf("str", setAnnotation), str), "(true)"},
-		{"map", uniqueItemDump(mapOf("str", "str", mapAnnotation), str), "(true)"},
+		{"set", uniqueItemDump(setOf("str", setAnnotation), str), "&& true}"},
+		{"map", uniqueItemDump(mapOf("str", "str", mapAnnotation), str), "&& true}"},
 	} {
 		if rendered := renderUnique(t, "validate", true, tc.dump); !strings.Contains(rendered, tc.want) {
 			t.Errorf("%s: want %q in:\n%s", tc.name, tc.want, rendered)

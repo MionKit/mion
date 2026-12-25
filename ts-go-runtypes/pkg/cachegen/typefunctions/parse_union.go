@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -122,7 +121,7 @@ func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string
 		return nil
 	}
 	throwUnless := func(assertion *codenode.Node) *codenode.Node {
-		return codenode.Code("if (!(", assertion, ")) ", throwInvalidAt(ctx, "union", src))
+		return codenode.Code("if (", codenode.Not(assertion), ") ", throwInvalidAt(ctx, "union", src))
 	}
 	checkSrc := throwUnless(unionMemberKeyAssertionOn(resolved, ctx, src, strictWireKeyAssertion))
 	if className == "" {
@@ -131,7 +130,6 @@ func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string
 	slot, refresh := classSerializerLookup(ctx, resolved.ID, className)
 	var check codeBuilder
 	check.node(refresh)
-	check.text(";")
 	check.whenSerializes(slot)
 	check.text("{")
 	check.node(throwUnless(unionMemberKeyAssertionOn(resolved, ctx, parsed, strictObjectKeyAssertion)))
@@ -191,7 +189,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v *codenode.Accessor, layout 
 	if layout.PositionalMerged {
 		body.add("if (!Array.isArray(", obj, ") || ", obj, ".length !== "+strconv.Itoa(len(layout.MergedProps))+") ", throwInvalidAt(ctx, "object", obj))
 	} else {
-		body.add("if (!(", unknownKeysObjectGuard(obj), ")) ", throwInvalidAt(ctx, "object", obj))
+		body.add("if (", codenode.Not(unknownKeysObjectGuard(obj)), ") ", throwInvalidAt(ctx, "object", obj))
 	}
 	body.node(unwrap)
 
@@ -261,9 +259,9 @@ func emitKeyedSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLay
 }
 
 // Checks each declared sub-wrapped prop used member's candidate index: -1 absent, -2 written bare.
-func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot, ctx *EmitContext) string {
+func memberSubWrapChecks(member *reflection.RunType, subSlots []parseSubWrapSlot, ctx *EmitContext) []string {
 	if len(subSlots) == 0 {
-		return ""
+		return nil
 	}
 	propChildID := make(map[string]string)
 	for _, prop := range wireObjectOf(member, ctx, wireKeyed).Props() {
@@ -279,9 +277,18 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 		if !ok {
 			continue
 		}
-		checks = append(checks, "("+slot.subVar+" === -1 || "+slot.subVar+" === "+strconv.Itoa(expectedIdx)+")")
+		checks = append(checks, slot.subVar+" === -1 || "+slot.subVar+" === "+strconv.Itoa(expectedIdx))
 	}
-	return strings.Join(checks, " && ")
+	return checks
+}
+
+// allGrouped holds when every check does, nil for none.
+func allGrouped(checks []string) *codenode.Node {
+	grouped := codenode.List{Separator: " && "}
+	for _, check := range checks {
+		grouped.Add(codenode.Group(check))
+	}
+	return grouped.Done()
 }
 
 // src is known to be an object. Non-empty breakLabel embeds the switch in an outer union block; default falls through.
@@ -296,8 +303,8 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, src *codenode.Acce
 			return RTCode{}, false
 		}
 		body.text("case " + layout.DiscValues[i] + ": {")
-		if subCheck := memberSubWrapCheck(member.Resolved, subSlots, ctx); subCheck != "" {
-			body.add("if (!("+subCheck+")) ", throwInvalidAt(ctx, "union", v))
+		if subCheck := allGrouped(memberSubWrapChecks(member.Resolved, subSlots, ctx)); subCheck != nil {
+			body.add("if (", codenode.Not(subCheck), ") ", throwInvalidAt(ctx, "union", v))
 		}
 		body.letChild(local, src, childRT)
 		if checkMemberKeys {
@@ -393,7 +400,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout F
 		if layout.PositionalMerged {
 			guard.add("if (!Array.isArray(", v, ") || ", v, ".length !== "+strconv.Itoa(len(layout.MergedProps))+") ", throwInvalidAt(ctx, "union", v))
 		} else {
-			guard.add("if (!(", unknownKeysObjectGuard(v), ")) ", throwInvalidAt(ctx, "union", v))
+			guard.add("if (", codenode.Not(unknownKeysObjectGuard(v)), ") ", throwInvalidAt(ctx, "union", v))
 		}
 		guard.node(unwrap)
 		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, src, layout, subSlots, checkMemberKeys, "", strategy)

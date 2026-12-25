@@ -157,7 +157,7 @@ const accessorClass = `export class Profile { first = ''; get label(): string { 
 
 func assertAccessorNotAssigned(t *testing.T, response protocol.Response) {
 	t.Helper()
-	if strings.Contains(allEntrySources(response), "'label'") {
+	if sources := allEntrySources(response); strings.Contains(sources, "'label'") || strings.Contains(sources, "_r.label") {
 		t.Errorf("the accessor must not be assigned on the copy:\n%s", allEntrySources(response))
 	}
 	expectCode(t, response, diagnostics.CodeRUKMethodDropped)
@@ -179,12 +179,12 @@ const fieldClass = `export class Widget { id = 1; onChange = (): number => 1; }`
 
 func TestRemoveUnknownKeys_FunctionFieldShared_Static(t *testing.T) {
 	response := rukStatic(t, fieldClass, "Widget", "")
-	expectSource(t, response, "] = v.onChange;")
+	expectSource(t, response, "_r.onChange = v.onChange;")
 	expectCode(t, response, diagnostics.CodeRUKFunctionPropDropped)
 }
 
 func TestRemoveUnknownKeys_FunctionFieldShared_Value(t *testing.T) {
-	expectSource(t, rukValue(t, fieldClass, "Widget", ""), "] = v.onChange;")
+	expectSource(t, rukValue(t, fieldClass, "Widget", ""), "_r.onChange = v.onChange;")
 }
 
 func TestRemoveUnknownKeys_FunctionFieldShared_Nested(t *testing.T) {

@@ -38,11 +38,11 @@ func (mp FlatMergedProp) pickGuard(i int, accepts *codenode.Node, fits memberTes
 			if test == nil {
 				test = codenode.True()
 			}
-			tests.Item("(", test, ")")
+			tests.Add(codenode.Group(test))
 		}
 		return tests.Done()
 	}
-	return codenode.Code("(", accepts, " && (", anyFits(mp.Candidates[i].Members), " || !(", anyFits(later), ")))")
+	return codenode.Group(accepts, " && (", anyFits(mp.Candidates[i].Members), " || ", codenode.Not(anyFits(later)), ")")
 }
 
 // mayTakeValueOf: candidate i may accept a value of candidate j and write or read it another way.

@@ -51,10 +51,10 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 // split is where a dateTime separates its halves, read by that kind alone.
 func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind, layout string, split *codenode.Node) *codenode.Node {
 	if kind == timeKind {
-		return codenode.Code(pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ","+strconv.Quote(layout)+")")
+		return codenode.Atom(pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ","+strconv.Quote(layout)+")")
 	}
 	if kind == dateKind {
-		return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ","+strconv.Quote(layout)+")")
+		return codenode.Atom(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ","+strconv.Quote(layout)+")")
 	}
 	// dateTime: layout here is the splitChar, and the static bake defaults the nested layouts to ISO too.
 	return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,", split, "),'ISO') + ",
@@ -100,13 +100,13 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 		body.Add("const key = ", valueKeyExpr(ctx, value, kind, layout, split), ";return ", inRange)
 		function := codenode.Function(codenode.FunctionCode{Params: []codenode.Param{formats.AnyParam(ctx, value)}, Body: body.Done()})
 		if inBounds := formats.HoistConst(ctx, "inBounds", function); inBounds != nil {
-			checks.Add(inBounds, "(", v, ")")
+			checks.Add(codenode.Atom(inBounds, "(", v, ")"))
 			return
 		}
 	}
 	key := valueKeyExpr(ctx, v, kind, layout, split)
 	if kind == dateTimeKind {
-		key = codenode.Code("((", split, formats.AnyAnnotation(ctx), ") => ", key, ")(", v, splitSearch(layout)+")")
+		key = codenode.Atom("((", split, formats.AnyAnnotation(ctx), ") => ", key, ")(", v, splitSearch(layout)+")")
 	}
 	boundValidateChecksFromKey(checks, ctx, params, key, kind, layout)
 }
@@ -122,7 +122,7 @@ func hasTwoBounds(params map[string]any) bool {
 }
 
 func boundCompare(valueKey *codenode.Node, op string, bound *codenode.Node) *codenode.Node {
-	return codenode.Code("(", valueKey, " "+op+" ", bound, ")")
+	return codenode.Group(valueKey, " "+op+" ", bound)
 }
 
 // boundValidateChecksFromKey takes the value key ready made: native Date passes getTime().
@@ -135,7 +135,7 @@ func boundValidateChecksFromKey(checks *codenode.List, ctx formats.EmitContext, 
 }
 
 // boundTypeErrorChecks pushes one error per failed bound, the bound's key in its formatPath.
-func boundTypeErrorChecks(statements *codenode.List, ctx formats.EmitContext, params map[string]any, key, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) {
+func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, key, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) {
 	if ctx != nil && hasTwoBounds(params) {
 		local := codenode.Text(ctx.NextLocalVar("bKey"))
 		statements.Add("const ", local, " = ", key)
@@ -145,14 +145,14 @@ func boundTypeErrorChecks(statements *codenode.List, ctx formats.EmitContext, pa
 }
 
 // boundTypeErrorChecksFromKey takes the value key ready made: native Date passes getTime().
-func boundTypeErrorChecksFromKey(statements *codenode.List, ctx formats.EmitContext, params map[string]any, valueKey, path *codenode.Node, errorsArr, expected, fmtName string, kind boundKind, layout string) {
+func boundTypeErrorChecksFromKey(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, valueKey, path *codenode.Node, errorsArr, expected, fmtName string, kind boundKind, layout string) {
 	for _, bound := range boundOps {
 		expr := boundExpr(ctx, params, bound.key, kind, layout)
 		if expr == nil {
 			continue
 		}
 		boundVal, _ := stringParam(params, bound.key)
-		statements.Add("if (!", boundCompare(valueKey, bound.op, expr), ") ",
+		statements.Add("if (", codenode.Not(boundCompare(valueKey, bound.op, expr)), ") ",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, bound.key, strconv.Quote(boundVal)))
 	}
 }

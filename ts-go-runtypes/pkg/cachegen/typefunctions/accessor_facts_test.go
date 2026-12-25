@@ -25,12 +25,12 @@ func TestMapChecks_BindOnlyWhatTheCheckReads(t *testing.T) {
 		name, familyKey, key, value string
 		want                        string
 	}{
-		{"never key", "validate", "nev", "str", "{return (v instanceof Map && v.size === 0)}"},
-		{"never value", "validate", "str", "nev", "if (!(typeof k0 === 'string')) return false;\nif (!(false)) return false;\n}"},
+		{"never key", "validate", "nev", "str", "{return v instanceof Map && v.size === 0}"},
+		{"never value", "validate", "str", "nev", "if (!(typeof k0 === 'string')) return false;if (!false) return false;}"},
 		{"any key", "validate", "any", "str",
-			"for (const entry0 of v.entries()) {\nconst val0 = entry0[1];\nif (!(typeof val0 === 'string')) return false;\n}"},
+			"for (const entry0 of v.entries()) {const val0 = entry0[1];if (!(typeof val0 === 'string')) return false;}"},
 		{"any value", "validate", "str", "any",
-			"for (const entry0 of v.entries()) {\nconst k0 = entry0[0];\nif (!(typeof k0 === 'string')) return false;\n}"},
+			"for (const entry0 of v.entries()) {const k0 = entry0[0];if (!(typeof k0 === 'string')) return false;}"},
 		{"never key", "validationErrors", "nev", "str",
 			"for (const entry0 of v.entries()) {nRT(pth,er,'never',[{key:i0,failed:'mapKey'}]);const val0 = entry0[1];if (typeof val0 !== 'string') nRT(pth,er,'string',[{key:i0,failed:'mapValue'}]);i0++;}"},
 		{"never value", "validationErrors", "str", "nev",
@@ -60,13 +60,13 @@ func TestBrandValue_CastsAReadBareAndTheRestInParens(t *testing.T) {
 		{"quoted key", quoted.Node(), "v['a b'] as T_brand"},
 		{"quoted key holding ]", v.Member("a]b", false).Node(), "(v['a]b'] as T_brand)"},
 		{"item", v.Index(counter).Node(), "v[i0] as T_brand"},
-		{"last item", v.FromEnd(1).Node(), "v[(v.length - 1)] as T_brand"},
-		{"last item of an item", v.At(0).FromEnd(1).Node(), "(v[0][(v[0].length - 1)] as T_brand)"},
+		{"last item", v.FromEnd(1).Node(), "v[v.length - 1] as T_brand"},
+		{"last item of an item", v.At(0).FromEnd(1).Node(), "(v[0][v[0].length - 1] as T_brand)"},
 		{"asserted", asserted.Node(), "(v[k0]! as T_brand)"},
 		{"member of a cast", castTS(owner, v, ctx).Member("a", true).Node(), "((v as T_own).a as T_brand)"},
 		{"unwrapped", field.Unwrapped().Node(), "v.a as T_brand"},
 		{"unwrapped, asserted", asserted.Unwrapped().Node(), "(v[k0]! as T_brand)"},
-		{"unwrapped, last item of an item", v.At(0).Unwrapped().FromEnd(1).Node(), "(v[0][(v[0].length - 1)] as T_brand)"},
+		{"unwrapped, last item of an item", v.At(0).Unwrapped().FromEnd(1).Node(), "(v[0][v[0].length - 1] as T_brand)"},
 		{"member replaced", field.Replaced("b", v.At(1)).Node(), "v.a as T_brand"},
 		{"call", codenode.Code("ctxFn0(", v, ")"), "(ctxFn0(v) as T_brand)"},
 	} {

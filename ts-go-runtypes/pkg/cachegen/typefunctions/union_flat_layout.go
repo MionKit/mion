@@ -333,10 +333,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 		}
 		arms = append(arms, atomicDispatchArm{Member: m, Guard: atomicStructuralGuard(m.Resolved, ctx, v)})
 	}
-	if len(lookups) == 0 {
-		return RTCode{Type: CodeS}, arms
-	}
-	return endStatementCode(joinStatementCodes(lookups...)), arms
+	return joinStatementCodes(lookups...), arms
 }
 
 // classNullCheck throws on a class serializer's null in a bare union, where it would read back as the null member.
@@ -731,7 +728,7 @@ func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) (*codenode.Node, 
 		case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
 			terms.Add("!", isArray(v))
 		case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
-			terms.Add("!(", v, " instanceof "+rt.ClassRef.Builtin+")")
+			terms.Add(codenode.Not(v, " instanceof "+rt.ClassRef.Builtin))
 		default:
 			return nil, false
 		}

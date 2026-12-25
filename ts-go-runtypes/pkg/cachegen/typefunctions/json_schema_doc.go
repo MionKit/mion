@@ -36,7 +36,7 @@ func (JsonSchemaDocEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 		return reflection.WalkContinue
 	})
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
-	return RTCode{Node: textNode("return (" + doc.Source + ");"), Type: CodeRB}
+	return RTCode{Node: textNode("return " + doc.Source + ";"), Type: CodeRB}
 }
 
 func (JsonSchemaDocEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {

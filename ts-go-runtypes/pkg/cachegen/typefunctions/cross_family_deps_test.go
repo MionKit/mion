@@ -167,10 +167,10 @@ func TestCrossFamilyDeps_CaptureIsByteIdentical(t *testing.T) {
 	itBig := valKey("big")
 	itDat := valKey("dat")
 	wantBody := "function " + pjUni + "(v){if (typeof v === 'object' && v !== null) " +
-		"{if ((typeof v.a === 'object' && v.a !== null && (" + itBig + "?.fn(v.a) ?? true))) " +
+		"{if (typeof v.a === 'object' && v.a !== null && (" + itBig + "?.fn(v.a) ?? true)) " +
 		"{v.a = " + pjBig + ".fn(v.a);v.a = [0, v.a]} " +
-		"else if ((typeof v.a === 'object' && v.a !== null && (" + itDat + "?.fn(v.a) ?? true))) " +
-		"{v.a = [1, v.a]};} else { throw new Error(fuEncErr) } return v}"
+		"else if (typeof v.a === 'object' && v.a !== null && (" + itDat + "?.fn(v.a) ?? true)) " +
+		"{v.a = [1, v.a]}} else { throw new Error(fuEncErr) }return v}"
 	if !strings.Contains(out, wantBody) {
 		t.Errorf("expected the union validator body unchanged after capture:\nwant substring:\n%s\ngot module:\n%s", wantBody, out)
 	}

@@ -50,5 +50,5 @@ func objectGuardOf(typeofValue, value *codenode.Accessor, inner *codenode.Node) 
 	if inner != nil {
 		notNull = " !== null && "
 	}
-	return codenode.Code("(typeof ", typeofValue, " === 'object' && ", value, notNull, inner, ")")
+	return codenode.Group("typeof ", typeofValue, " === 'object' && ", value, notNull, inner)
 }

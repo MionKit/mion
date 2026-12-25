@@ -32,7 +32,11 @@ func (uuidEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v 
 		// No-op on an unrecognised version so the base-kind validator still runs; ValidateParams reports it.
 		return nil
 	}
-	return codenode.Code(formats.PureFnAlias(ctx, purefnids.IsUUID), "(", v, ",{version:"+strconv.Quote(version)+"})")
+	return uuidCall(ctx, version, v)
+}
+
+func uuidCall(ctx formats.EmitContext, version string, v *codenode.Accessor) *codenode.Node {
+	return codenode.Atom(formats.PureFnAlias(ctx, purefnids.IsUUID), "(", v, ",{version:"+strconv.Quote(version)+"})")
 }
 
 // EmitValidationErrorsCheck carries the `version` param, so a consumer sees which param drove the failure.
@@ -44,7 +48,7 @@ func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if !ok {
 		return nil
 	}
-	return codenode.Code("if (!(", formats.PureFnAlias(ctx, purefnids.IsUUID), "(", v, ",{version:"+strconv.Quote(version)+"}))) ",
+	return codenode.Code("if (", codenode.Not(uuidCall(ctx, version, v)), ") ",
 		formats.FormatErrCall(ctx, path, errorsArr, "string", "uuid", "version", strconv.Quote(version)))
 }
 

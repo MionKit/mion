@@ -74,8 +74,8 @@ func TestLetPair_EachReferencePrintsItsOwnName(t *testing.T) {
 }
 
 func TestConst_EndFactIsItsValues(t *testing.T) {
-	if got := Const("fn", Text("function(){}")).Node().End(); got != EndBrace {
-		t.Errorf("end = %d, want brace", got)
+	if !Const("fn", Text("function(){}")).Node().Ended() {
+		t.Error("a const does not end as its value, a brace")
 	}
 }
 
@@ -121,6 +121,7 @@ type kindRow struct {
 	text, ts string
 	children int
 	reaches  int
+	atom     bool
 	// reads is what LocalsRead keeps of el0, spelled in code, and i0, in a path.
 	reads []string
 	// names is what a TS print names.
@@ -132,8 +133,8 @@ var kindRows = map[Kind]kindRow{
 	KindText:        {build: func(*Declaration) *Node { return Text("x") }, text: "x"},
 	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1},
 	KindDeclaration: {build: func(declaration *Declaration) *Node { return declaration.Node() }, text: "const name = 1", children: 1, reaches: 1},
-	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1},
-	KindAccessor:    {build: func(*Declaration) *Node { return rowElement.Member("a", true).Node() }, text: "el0.a", reads: []string{"el0"}},
+	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1, atom: true},
+	KindAccessor:    {build: func(*Declaration) *Node { return rowElement.Member("a", true).Node() }, text: "el0.a", atom: true, reads: []string{"el0"}},
 	KindPath:        {build: func(*Declaration) *Node { return Path(Argument("v").Index(rowCounter)) }, text: "'$['+i0+']'", reads: []string{"i0"}},
 	KindTypeName:    {build: func(*Declaration) *Node { return Named(TypeName{WireType, "ab"}) }, text: "W_ab", names: []TypeName{{WireType, "ab"}}},
 	KindAnnotation: {build: func(*Declaration) *Node { return Annotation(typeA, true) },
@@ -179,6 +180,9 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		node := row.build(declaration)
 		if node.kind != kind {
 			t.Errorf("row %d builds kind %d", kind, node.kind)
+		}
+		if got := node.isAtom(); got != row.atom {
+			t.Errorf("kind %d is an atom = %v, want %v", kind, got, row.atom)
 		}
 		if got := len(Reached([]*Declaration{declaration}, node)); got != row.reaches {
 			t.Errorf("kind %d reaches %d declarations, want %d", kind, got, row.reaches)

@@ -107,9 +107,9 @@ func classSerializerLookup(ctx *EmitContext, typeID string, className string) (s
 func epochSlotLookup(ctx *EmitContext, prefix, typeID, className string) (slot, refresh *codenode.Node) {
 	slot, epoch := ctx.hoistEpochSlot(prefix + sanitizeIdent(typeID))
 	var lookup codenode.Builder
-	lookup.Add("if (", epoch, " !== ", ctx.utl(), ".csEpoch()) { ",
-		slot, " = ", ctx.utl(), ".getClassSerializer("+quoteJS(typeID)+", "+quoteJS(className)+"); ",
-		epoch, " = ", ctx.utl(), ".csEpoch(); }")
+	lookup.Add("if (", epoch, " !== ", ctx.utl(), ".csEpoch()) {",
+		slot, " = ", ctx.utl(), ".getClassSerializer("+quoteJS(typeID)+", "+quoteJS(className)+");",
+		epoch, " = ", ctx.utl(), ".csEpoch()}")
 	return slot, lookup.Done()
 }
 
@@ -140,7 +140,6 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
 	var branch codeBuilder
 	branch.node(refresh)
-	branch.text(";")
 	branch.whenSerializes(slot)
 	branch.add("{", v, " = ", slot, ".serialize(", v, ")}")
 	if !structural.IsEmpty() {
@@ -167,7 +166,6 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
 	var wrap codeBuilder
 	wrap.node(refresh)
-	wrap.text(";")
 	wrap.whenSerializes(slot)
 	wrap.add("return ", slot, ".serialize(", v, "); ")
 	// Normalise to a self-returning statement so the whole thing is one CodeRB block; an empty clone is the identity.
@@ -200,7 +198,6 @@ func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acce
 	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
 	var restore codeBuilder
 	restore.node(refresh)
-	restore.text(";")
 	restore.structuralUnlessSerialize(slot, structural)
 	restore.ifNode(slot)
 	restore.text("{")

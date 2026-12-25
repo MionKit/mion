@@ -126,7 +126,7 @@ func Function(function FunctionCode) *Node {
 	}{function: function}
 	construct.typed.function = &construct.function
 	construct.facts.typed = &construct.typed
-	construct.node = Node{kind: KindFunction, rare: &construct.facts, end: EndBrace}
+	construct.node = Node{kind: KindFunction, rare: &construct.facts, ended: true}
 	return &construct.node
 }
 

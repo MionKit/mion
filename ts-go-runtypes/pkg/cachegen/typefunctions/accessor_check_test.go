@@ -42,11 +42,9 @@ func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 	case codenode.StepIndex:
 		return base + "[" + printsOf(accessor.Item().Node()).in(mode) + "]"
 	case codenode.StepFromEnd:
-		return base + "[(" + base + ".length - " + strconv.Itoa(accessor.Position()) + ")]"
+		return base + "[" + base + ".length - " + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepUnwrap, codenode.StepReplaced:
 		return base
-	case codenode.StepParens:
-		return "(" + base + ")"
 	case codenode.StepNonNull:
 		if mode == codenode.TS {
 			return base + "!"

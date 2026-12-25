@@ -50,7 +50,7 @@ func EmitStringTransformAfter(params map[string]any, v *codenode.Accessor, prefi
 		calls += ".toUpperCase()"
 	}
 	if value, _ := ReadBoolParam(transform, "capitalize"); value {
-		return codenode.Code("(", v, calls+".charAt(0).toUpperCase() + ", v, calls+".slice(1))")
+		return codenode.Group(v, calls+".charAt(0).toUpperCase() + ", v, calls+".slice(1)")
 	}
 	if calls == "" {
 		return nil

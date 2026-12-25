@@ -17,11 +17,13 @@ type Node struct {
 	rare *rareFacts
 	// accessor is the one an accessor leaf spells, or a path leaf names.
 	accessor *Accessor
-	end      End
-	value    Value
-	kind     Kind
+	// ended: the last printed byte is `;` or `}`.
+	ended bool
+	value Value
+	kind  Kind
 	// module is a type name leaf's.
-	module TypeModule
+	module   TypeModule
+	grouping grouping
 	// reached is Reached's mark, false outside it.
 	reached bool
 }
@@ -70,15 +72,6 @@ type piece struct {
 	child *Node
 }
 
-// End is the class of a node's last printed byte.
-type End uint8
-
-const (
-	EndOther End = iota
-	EndSemicolon
-	EndBrace
-)
-
 // Value is what a whole node is known to print; only its constructors set it.
 type Value uint8
 
@@ -91,6 +84,17 @@ const (
 	ValueReturnsTrue
 	// ValueReturnsInput prints `return ` and the function's input.
 	ValueReturnsInput
+)
+
+// grouping is what Group reads: does a node need parentheses beside an operator?
+type grouping uint8
+
+const (
+	groupingUnknown grouping = iota
+	// groupingAtom binds tighter than any operator.
+	groupingAtom
+	// groupingGroup is Group's own parentheses.
+	groupingGroup
 )
 
 // rareFacts sit behind one pointer, nil on most nodes.
@@ -107,29 +111,24 @@ func Text(text string) *Node {
 	if text == "" {
 		return nil
 	}
-	return &Node{text: text, end: endOf(text)}
+	return &Node{text: text, ended: endsStatement(text)}
 }
 
-// endOf reads the last byte of text a builder was handed, never a child's print: the one text check behind the facts.
-func endOf(text string) End {
-	switch text[len(text)-1] {
-	case ';':
-		return EndSemicolon
-	case '}':
-		return EndBrace
-	}
-	return EndOther
+// endsStatement reads the last byte of text a builder was handed, never a child's print: the one text check behind the facts.
+func endsStatement(text string) bool {
+	last := text[len(text)-1]
+	return last == ';' || last == '}'
 }
 
 func True() *Node {
 	node := Text("true")
-	node.value = ValueTrue
+	node.value, node.grouping = ValueTrue, groupingAtom
 	return node
 }
 
 func False() *Node {
 	node := Text("false")
-	node.value = ValueFalse
+	node.value, node.grouping = ValueFalse, groupingAtom
 	return node
 }
 
@@ -140,8 +139,68 @@ func Constant(holds bool) *Node {
 	return False()
 }
 
+// Atom is Code no operator beside it can split: a call, a literal, a name.
+// Parentheses that must stay, as a comma expression's, are part of an atom.
+func Atom(parts ...any) *Node {
+	node := Code(parts...)
+	if node == nil || slices.ContainsFunc(parts, func(part any) bool { _, isText := part.(string); return !isText && nodeOf(part) == node }) {
+		return node
+	}
+	node.grouping = groupingAtom
+	return node
+}
+
+// Group is Code in parentheses, or Code alone when it is an atom or a group already.
+func Group(parts ...any) *Node {
+	node := Code(parts...)
+	if node == nil || node.grouping == groupingGroup || node.isAtom() {
+		return node
+	}
+	group := Wrap("(", node, ")")
+	group.grouping = groupingGroup
+	return group
+}
+
+// Not is `!atom` or `!(code)`.
+func Not(parts ...any) *Node {
+	node := Group(parts...)
+	if node == nil {
+		return nil
+	}
+	return Atom("!", node)
+}
+
+// Ungrouped is node without Group's parentheses, for a place that needs none: a condition, an argument, a result.
+func (node *Node) Ungrouped() *Node {
+	if node == nil || node.grouping != groupingGroup {
+		return node
+	}
+	return node.glue.pieces[0].child
+}
+
+// isAtom holds in both prints.
+func (node *Node) isAtom() bool {
+	switch node.kind {
+	case KindReference:
+		return true
+	case KindAccessor:
+		at := node.accessor.printed()
+		return at.step != StepCast || at.cast.isAtom()
+	case KindCast:
+		return node.rare.typed.form&InParens != 0 && node.rare.typed.child.isAtom()
+	case KindNonNull:
+		return node.rare.typed.child.isAtom()
+	case KindText, KindGlue:
+		return node.grouping == groupingAtom
+	case KindDeclaration, KindPath, KindTypeName, KindAnnotation, KindUnread, KindTypeArguments, KindFunction:
+		return false
+	}
+	panic("unreachable")
+}
+
 // Return is `return child`; input is the function's input.
 func Return(child *Node, input *Accessor) *Node {
+	child = child.Ungrouped()
 	node := Wrap("return ", child, "")
 	switch {
 	case child.Value() == ValueTrue:
@@ -163,12 +222,7 @@ func ReturnTrueBlock(head *Node) *Node {
 	return node
 }
 
-func (node *Node) End() End {
-	if node == nil {
-		return EndOther
-	}
-	return node.end
-}
+func (node *Node) Ended() bool { return node != nil && node.ended }
 
 func (node *Node) Value() Value {
 	if node == nil {
@@ -478,11 +532,11 @@ type gluedNode struct {
 }
 
 func (glued *gluedNode) finish() *Node {
-	end := glued.glue.pieces[len(glued.glue.pieces)-1].child.end
+	ended := glued.glue.pieces[len(glued.glue.pieces)-1].child.ended
 	if glued.glue.last != "" {
-		end = endOf(glued.glue.last)
+		ended = endsStatement(glued.glue.last)
 	}
-	glued.node = Node{kind: KindGlue, glue: &glued.glue, end: end}
+	glued.node = Node{kind: KindGlue, glue: &glued.glue, ended: ended}
 	return &glued.node
 }
 
@@ -563,4 +617,33 @@ func (list *List) separate() {
 
 func (list *List) Done() *Node {
 	return list.builder.Done()
+}
+
+// Statements ends each statement but the last, see FullStop. It is spent once Done runs.
+type Statements struct {
+	builder Builder
+	last    *Node
+}
+
+func (statements *Statements) Add(parts ...any) {
+	statement := Code(parts...)
+	if statement == nil {
+		return
+	}
+	statements.builder.Node(statements.last.FullStop())
+	statements.last = statement
+}
+
+func (statements *Statements) Done() *Node {
+	statements.builder.Node(statements.last)
+	return statements.builder.Done()
+}
+
+// FullStop is statement ready for another after it: `;` is added unless it ends in `;` or `}`.
+// A statement ending in the `}` of an expression must bring its own `;`.
+func (node *Node) FullStop() *Node {
+	if node == nil || node.ended {
+		return node
+	}
+	return Wrap("", node, ";")
 }

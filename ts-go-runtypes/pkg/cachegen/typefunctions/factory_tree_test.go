@@ -76,7 +76,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 			"function g_k1(utl){function k1(v){return v}return k1}", false},
 		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, typedInner,
 			ClosureTypes{Utl: codenode.WordType("U"), Result: codenode.WordType("R"), ReturnCast: codenode.WordType("C")}),
-			"function g_k1(_utl: U): R{const a = 1;\nconst b = 2;function k1(v: any){return v}return k1 as unknown as C}", true},
+			"function g_k1(_utl: U): R{const a = 1;const b = 2;function k1(v: any){return v}return k1 as unknown as C}", true},
 		{"delegate", delegate(constants.EmitBoth),
 			"function g_rj_s1(utl){const tf = utl.getRT('rjT_s1').fn;function rj_s1(v){let w;try{w = v;}" +
 				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return tf(w);}return rj_s1}", false},
@@ -86,7 +86,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 			"function g_verr_s1(utl: RTUtils)" + errorsFn + "{const f = utl.usePureFn('app:cfn1' as PureFnId);" +
 				"return ((v: any, pth?: any, er?: any): any => f(v, pth, er)) as unknown as " + strings.TrimPrefix(errorsFn, ": ") + "}", true},
 		{"armed composite", armedComposite,
-			"function g_E23P_node(utl){const pjFn = utl.getRT('AwYs_node').fn;\nconst fc = utl.getPureFn('_rt:lnd0vugawp');\n" +
+			"function g_E23P_node(utl){const pjFn = utl.getRT('AwYs_node').fn;const fc = utl.getPureFn('_rt:lnd0vugawp');" +
 				"const cyP = {c:[1],e:[[{p:[['k','next']],t:0}]]};function E23P_node(v){const cyR=fc(v,cyP);" +
 				"if(cyR)throw utl.circularError(cyR);return JSON.stringify(pjFn(v));}return E23P_node}", false},
 	} {
@@ -251,7 +251,7 @@ func TestCompile_DependencyCallReferencesItsLookup(t *testing.T) {
 	}{
 		{familyKey: "validate", want: "node.fn(v.a)", selfWant: "self(v.next)"},
 		{familyKey: "prepareForJsonMutate", want: "v.a = node.fn(v.a)", selfWant: "v.next = self(v.next)"},
-		{familyKey: "validationErrors", want: "(pth.push('a'),node.fn(v.a,pth,er),pth.pop())", selfWant: "(pth.push('next'),self(v.next,pth,er),pth.pop())"},
+		{familyKey: "validationErrors", want: "{pth.push('a'),node.fn(v.a,pth,er),pth.pop()}", selfWant: "{pth.push('next'),self(v.next,pth,er),pth.pop()}"},
 		{familyKey: "parseMutate", want: "try{el0 = node.fn(el0);}catch(", selfWant: "try{el0 = self(el0);}catch("},
 		{familyKey: "parseMutate", typedInput: true, want: "try{return node.fn(v.a);}catch(", selfWant: "try{return self(el0);}catch("},
 	} {

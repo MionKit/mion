@@ -523,8 +523,8 @@ func TestParseEmitter_RequiredAnyKeyMissingWritesUndefined(t *testing.T) {
 		strategy parseStrategy
 		want     []string
 	}{
-		{parseStrategyClone, []string{"meta:v.meta,", "constructor:(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)"}},
-		{parseStrategyMutate, []string{"if (!('meta' in v)) v.meta = undefined;", "if (!(Object.prototype.propertyIsEnumerable.call(v, 'constructor'))) v.constructor = undefined;"}},
+		{parseStrategyClone, []string{"meta:v.meta,", "constructor:Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined"}},
+		{parseStrategyMutate, []string{"if (!('meta' in v)) v.meta = undefined;", "if (!Object.prototype.propertyIsEnumerable.call(v, 'constructor')) v.constructor = undefined;"}},
 	}
 	for _, tc := range cases {
 		walker := NewWalker(obj, "prs_obj", ParseEmitter{strategy: tc.strategy})

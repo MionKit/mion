@@ -997,7 +997,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 		case CodeE:
 			return RTCode{Node: codenode.Return(child.Node, w.argument(0)), Type: childCT}
 		case CodeS:
-			return statements(child.Node, fullStop(child)+" return ", w.returned())
+			return statements(child.Node.FullStop(), "return ", w.returned())
 		case CodeRB:
 			return child
 		}
@@ -1040,17 +1040,11 @@ func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []
 		w.typeCtxFn(&function)
 	}
 	declared := w.declarations.add(codenode.Const(name, codenode.Function(function)))
-	var call codenode.Builder
-	call.Node(declared.Reference())
-	call.Text("(")
-	for i, arg := range args {
-		if i > 0 {
-			call.Text(",")
-		}
+	call := codenode.List{Separator: ","}
+	for _, arg := range args {
 		call.Add(arg)
 	}
-	call.Text(")")
-	return call.Done()
+	return codenode.Atom(declared.Reference(), "(", call.Done(), ")")
 }
 
 // typeCtxFn types loop variables by kind; a root whose signature types its input types the rest, else `any`.
@@ -1092,7 +1086,7 @@ func localKindType(local *codenode.Accessor) *codenode.TSType {
 	case codenode.StepKey:
 		return typeString
 	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepPosition, codenode.StepIndex,
-		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepParens, codenode.StepCast, codenode.StepNonNull:
+		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepCast, codenode.StepNonNull:
 		return nil
 	}
 	panic("unreachable")

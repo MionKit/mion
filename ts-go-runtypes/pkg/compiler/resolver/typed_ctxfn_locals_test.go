@@ -121,13 +121,16 @@ func assertCtxFnLocalsTyped(t *testing.T, calls string) {
 		t.Errorf("typed context fns take untyped locals: %v", reads.untyped)
 	}
 	for _, want := range []string{
-		"me0: W_[number]", "mk0: W_[number][0]", "mv0: W_[number][1]", "obj0: Extract<W_, [-1, object]>[1]", "val0: T_", "k0: T_",
+		"me0: W_[number]", "obj0: Extract<W_, [-1, object]>[1]", "val0: T_", "k0: T_",
 	} {
 		if !reads.params[want] {
 			t.Errorf("no context fn takes %s, got %v", want, slices.Sorted(maps.Keys(reads.params)))
 		}
 	}
-	if want := "(v[i0] as T_)"; !reads.items[want] {
+	for _, want := range []string{"(v[i0] as T_)", "me0[0]", "me0[1]"} {
+		if reads.items[want] {
+			continue
+		}
 		t.Errorf("no call passes %s, got %v", want, slices.Sorted(maps.Keys(reads.items)))
 	}
 }

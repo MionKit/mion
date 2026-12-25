@@ -21,13 +21,13 @@ func TestParsePaths_TypedThrowSitesCarryPathAndGot(t *testing.T) {
 	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(nestedContainersDump(), opts, []ExtraRoot{typedVariantRoot("root")}))
 	for _, want := range []string{
 		"utl.invalid('object','$',utl.kindOf(v))",
-		"utl.invalid('string','$.obj.name',utl.kindOf(v.obj.name))",
+		"utl.invalid('string','$.obj.name',utl.kindOf(res0))",
 		"utl.invalid('array','$.arr',utl.kindOf(v.arr))",
 		"utl.invalid('object','$.arr['+i0+']',utl.kindOf(el0))",
 		"utl.invalid('array','$.tup',utl.kindOf(v.tup))",
 		"utl.invalid('string','$.tup['+i1+']',utl.kindOf(el2))",
 		"utl.invalid('tuple','$['+i0+']',utl.kindOf(me0))",
-		"utl.invalid('string','$['+i0+'][1].name',utl.kindOf(mv0.name))",
+		"utl.invalid('string','$['+i0+'][1].name',utl.kindOf(res0))",
 		"utl.invalid('object','$['+i0+']',utl.kindOf(el0))",
 		"utl.atPath(de0,'$.map')",
 		"utl.atPath(de1,'$.set')",

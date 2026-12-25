@@ -153,12 +153,12 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 			continue
 		}
 		reqPrologues.node(read.prologue)
-		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", read.value, "", CodeE))
+		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, read.value))
 	}
 
 	var restore codeBuilder
 	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
-	restore.add(reqPrologues.done(CodeS).Node, "const ", result, codenode.Annotation(ctx.AnyType(), false), " = {", joinedCodes(reqEntries, ",").Node, "};",
+	restore.add(reqPrologues.done(CodeS).Node, "const ", result, codenode.Annotation(ctx.AnyType(), false), " = {", commaCodes(reqEntries).Node, "};",
 		optWrites.done(CodeS).Node, v, " = ", result, ";")
 	return whenArray(ctx, v, restore.done(CodeS))
 }

@@ -19,9 +19,9 @@ func numberBaseCheck(numberMode string, v *codenode.Accessor) *codenode.Node {
 	case constants.NumberModeTypeof:
 		return typeofCheck(v, "number")
 	case constants.NumberModeNotNaN:
-		return codenode.Code("(typeof ", v, " === 'number' && !Number.isNaN(", v, "))")
+		return codenode.Group("typeof ", v, " === 'number' && !Number.isNaN(", v, ")")
 	default:
-		return codenode.Wrap("Number.isFinite(", v.Node(), ")")
+		return codenode.Atom("Number.isFinite(", v, ")")
 	}
 }
 
@@ -34,7 +34,7 @@ func instanceOf(v *codenode.Accessor, className string) *codenode.Node {
 }
 
 func isArray(v *codenode.Accessor) *codenode.Node {
-	return codenode.Wrap("Array.isArray(", v.Node(), ")")
+	return codenode.Atom("Array.isArray(", v, ")")
 }
 
 // ValidateEmitter implements the `validate` rt function: a boolean validator per RunType.
@@ -154,7 +154,7 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 					panic("validate: format check on a base that did not reduce to a boolean expression (kind " +
 						strconv.Itoa(int(rt.Kind)) + ") — dropping it would silently weaken validation")
 				}
-				base = andChain([]RTCode{base, wrapped("(", RTCode{Node: check}, ")", CodeE)})
+				base = andChain([]RTCode{base, expr(codenode.Group(check))})
 			}
 		}
 	}
@@ -214,9 +214,9 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *
 	boundsOver := func(count *codenode.Node) *codenode.Node {
 		atLeast := " >= " + formats.FormatNumber(containsCheck.Min)
 		if containsCheck.Max < 0 {
-			return codenode.Wrap("(", count, atLeast+")")
+			return codenode.Group(count, atLeast)
 		}
-		return codenode.Code("(", count, atLeast+" && ", count, " <= "+formats.FormatNumber(containsCheck.Max)+")")
+		return codenode.Group(count, atLeast+" && ", count, " <= "+formats.FormatNumber(containsCheck.Max))
 	}
 	if ctx.ResolveRef(containsCheck.Child) == nil {
 		panic("validate: unresolvable contains child — dropping it would silently weaken validation")
@@ -236,8 +236,8 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *
 		return RTCode{Node: codenode.Constant(noneFits(containsCheck)), Type: CodeE}
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return expr("((() => {let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node,
-		") "+nVar+"++;}return ", boundsOver(textNode(nVar)), ";})())")
+	return expr(codenode.Atom("(() => {let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node.Ungrouped(),
+		") "+nVar+"++;}return ", boundsOver(textNode(nVar)).Ungrouped(), ";})()"))
 }
 
 // noneFits reports that a value none of whose items pass check still meets its bounds.
@@ -337,8 +337,7 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 	}
 	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
 	// An IIFE, not a prologue function: the value child reads `v[<key>]`, so it closes over v.
-	return expr("((() => {for (const ", key, " in ", ctx.Accessor(), ") {if (", keyRegex, ".test(", key, ") && !(",
-		childRT.Node, ")) return false;}return true;})())")
+	return expr(codenode.Atom("(() => {for (const ", key, " in ", ctx.Accessor(), ") {if (", keyRegex, ".test(", key, ") && ", codenode.Not(childRT.Node), ") return false;}return true;})()"))
 }
 
 // emitPropNamesCheck compiles the child against the KEY, never `v[key]`, so the whole sweep hoists into the prologue.
@@ -357,7 +356,7 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 		return RTCode{Type: CodeE}
 	}
 	object := codenode.Argument("o")
-	refuse := codenode.Code("{if (!(", childRT.Node, ")) return false;}")
+	refuse := codenode.Code("{if (", codenode.Not(childRT.Node), ") return false;}")
 	if childRT.Node.Value() == codenode.ValueFalse {
 		dropFrame(ctx, childRT)
 		refuse = textNode("return false;")
@@ -366,7 +365,7 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 		Params: []codenode.Param{formats.AnyParam(ctx, object)},
 		Body:   codenode.Code("for (const ", ctx.declared(key, childRT.Node), " in ", object, ") ", refuse, "return true"),
 	}))
-	return expr(sweep, "(", ctx.Accessor(), ")")
+	return expr(codenode.Atom(sweep, "(", ctx.Accessor(), ")"))
 }
 
 // JS strings are single-quoted to keep the JSON envelope's escape budget small.
@@ -428,15 +427,15 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		if rt.SubKind == reflection.SubKindDate {
 			// Rejects Invalid Date (`new Date('xx')`, whose getTime() is NaN).
 			// The entry carries every Date prototype method as a Child; this leaf emit IGNORES them, as every other rt fn does.
-			return expr("(", v, " instanceof Date && !isNaN(", ctx.depValExpr(v), ".getTime()))")
+			return expr(codenode.Group(v, " instanceof Date && !isNaN(", ctx.depValExpr(v), ".getTime())"))
 		}
 		if rt.SubKind == reflection.SubKindUrl {
 			// A URL cannot be built invalid (its constructor throws), so instanceof suffices.
-			return expr("(", v, " instanceof URL)")
+			return expr(codenode.Group(v, " instanceof URL"))
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 			// Temporal types are always valid once constructed (`from` throws instead), so a bare instanceof suffices.
-			return expr("(", v, " instanceof "+info.Builtin+")")
+			return expr(codenode.Group(v, " instanceof "+info.Builtin))
 		}
 		if rt.SubKind == reflection.SubKindMap {
 			return entriesValidate(ctx, v, mapEntries(rt, ctx))
@@ -463,7 +462,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		if len(rt.Values) == 0 {
 			return RTCode{Node: codenode.False(), Type: CodeE}
 		}
-		return expr("(", enumCheck(rt, v), ")")
+		return expr(codenode.Group(enumCheck(rt, v)))
 
 	case reflection.KindLiteral:
 		return emitLiteral(rt, v)
@@ -475,21 +474,21 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 			return RTCode{Type: CodeE}
 		}
 		index := ctx.counter("i")
-		resVar := ctx.NextLocalVar("res")
 		ctx.SetChildAccessor(v.Index(index))
 		childRT := ctx.CompileChild(rt.Child, CodeE)
 		ctx.SetChildAccessor(nil)
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		if childRT.IsEmpty() {
+		switch childRT.Node.Value() {
+		case codenode.ValueEmpty, codenode.ValueTrue:
 			return RTCode{Node: isArray(v), Type: CodeE}
+		case codenode.ValueFalse:
+			dropFrame(ctx, childRT)
+			return expr(codenode.Group(isArray(v), " && ", v, ".length === 0"))
 		}
-		var body codeBuilder
-		body.add("if (!Array.isArray(", v, ")) return false;\nfor (let ", index, " = 0; ", index, " < ", v, ".length; ", index,
-			"++) {\nconst ", resVar, " = ", childRT.Node)
-		body.text(";\nif (!(", resVar, ")) return false;\n}\nreturn true")
-		return body.done(CodeRB)
+		return RTCode{Node: codenode.Code("if (!Array.isArray(", v, ")) return false;for (let ", index, " = 0; ", index, " < ", v, ".length; ", index,
+			"++) {if (", codenode.Not(childRT.Node), ") return false;}return true"), Type: CodeRB}
 
 	case reflection.KindObjectLiteral:
 		return emitObjectValidate(rt, ctx, v)
@@ -533,9 +532,9 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		return expr("Array.isArray(", v, ") && ", v, ".length === 0")
 	}
 	var body codeBuilder
-	body.add("if (!Array.isArray(", v, ")) return false;\n")
+	body.add("if (!Array.isArray(", v, ")) return false;")
 	if lengthFails := wireTupleOf(rt, ctx).LengthFails(v); lengthFails != nil {
-		body.add("if (", lengthFails, ") return false;\n")
+		body.add("if (", lengthFails, ") return false;")
 	}
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
@@ -549,19 +548,12 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 			// The walker already latched IsUnsupported.
 			return RTCode{Type: CodeNS}
 		}
-		if childRT.IsEmpty() {
-			continue
-		}
-		if childRT.Type == CodeRB {
+		if childRT.Type == CodeRB && !childRT.IsEmpty() {
 			// The rest loop joins without its closing `return true`, so it flows into the outer return instead of short-circuiting.
 			body.code(returnTrueHead(ctx, childRT))
-			body.text("\n")
 			continue
 		}
-		resVar := ctx.NextLocalVar("r")
-		body.text("const ", resVar, " = ")
-		body.code(childRT)
-		body.text(";\nif (!(", resVar, ")) return false;\n")
+		body.node(refuseUnless(childRT))
 	}
 	body.text("return true")
 	return body.done(CodeRB)
@@ -580,7 +572,6 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.
 	if isRestTupleMember(rt) {
 		index := ctx.counterFrom("i", positionOf(rt))
-		resVar := ctx.NextLocalVar("r")
 		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
 		item := v.Index(index)
 		if ctx.TypedInput() {
@@ -592,12 +583,13 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		if childRT.IsEmpty() {
-			// Non-validatable element type: any length passes.
+		refuse := refuseUnless(childRT)
+		if refuse == nil {
+			// Any item passes, so any length does.
 			return RTCode{Type: CodeE}
 		}
 		head := codenode.Code("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", parentTuple(ctx).RestEnd(v), "; ", index,
-			"++) {\nconst "+resVar+" = ", childRT.Node, ";\nif (!("+resVar+")) return false;\n}\n")
+			"++) {", refuse, "}")
 		return RTCode{Node: codenode.ReturnTrueBlock(head), Type: CodeRB}
 	}
 	accessor := parentTuple(ctx).Read(rt, v)
@@ -610,10 +602,10 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
-	if rt.Optional {
-		return expr("(", accessor, " === undefined || (", childRT.Node, "))")
+	if rt.Optional && childRT.Node.Value() != codenode.ValueTrue {
+		return expr(accessor, " === undefined || ", childRT.Node)
 	}
-	return wrapped("(", childRT, ")", CodeE)
+	return childRT
 }
 
 // emitUnionValidate puts the object arms behind one shared null guard, so a null input cannot crash a property access.
@@ -627,11 +619,10 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 	// Multi-member typedInput unions cannot narrow `v` to each arm's properties or child dep.
 	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
 	if castUnionAccessor {
-		ctx.SetChildAccessor(v.As(ctx.AnyType(), 0).Parens())
+		ctx.SetChildAccessor(v.As(ctx.AnyType(), codenode.InParens))
 		defer ctx.SetChildAccessor(nil)
 	}
-	var simpleChecks []RTCode
-	var objectChecks []RTCode
+	checks, objectChecks := codenode.List{Separator: " || "}, codenode.List{Separator: " || "}
 	for _, child := range children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {
@@ -647,7 +638,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		}
 		childCode := childRT
 		if gate := looseCheckGate(resolved, ctx, v); gate != nil {
-			childCode = expr("(", childCode.Node, " && ", gate, ")")
+			childCode = expr(codenode.Group(childCode.Node, " && ", gate))
 		}
 		// LAST in the arm: the key count is only sound once every declared property was verified present.
 		if checkMemberKeys {
@@ -656,38 +647,19 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 			}
 		}
 		if isObjectLikeKind(resolved.Kind) {
-			objectChecks = append(objectChecks, childCode)
+			objectChecks.Add(childCode.Node)
 		} else {
-			simpleChecks = append(simpleChecks, childCode)
+			checks.Add(childCode.Node)
 		}
 	}
-	if len(simpleChecks) == 0 && len(objectChecks) == 0 {
-		return RTCode{Node: codenode.False(), Type: CodeE}
-	}
-	var chain codeBuilder
-	chain.text("(")
-	for i, check := range simpleChecks {
-		if i > 0 {
-			chain.text(" || ")
-		}
-		chain.code(check)
-	}
-	if len(objectChecks) > 0 {
+	if objects := objectChecks.Done(); objects != nil {
 		// emitObjectValidate drops its own `typeof` object term under a union, since this shared guard already rejects null.
-		if len(simpleChecks) > 0 {
-			chain.text(" || ")
-		}
-		chain.add("(typeof ", v, " === 'object' && ", v, " !== null && (")
-		for i, check := range objectChecks {
-			if i > 0 {
-				chain.text(" || ")
-			}
-			chain.code(check)
-		}
-		chain.text("))")
+		checks.Add(objectGuard(v, codenode.Group(objects)))
 	}
-	chain.text(")")
-	return chain.done(CodeE)
+	if chain := checks.Done(); chain != nil {
+		return expr(codenode.Group(chain))
+	}
+	return RTCode{Node: codenode.False(), Type: CodeE}
 }
 
 // unionNeedsAnyCast is true when TS cannot narrow union arms under typedInput.
@@ -748,9 +720,9 @@ func (check entryCheck) compile(ctx *EmitContext, expected CodeType) RTCode {
 }
 
 // bind declares local when code reads it.
-func (check entryCheck) bind(body *codeBuilder, code *codenode.Node, closing string) {
+func (check entryCheck) bind(body *codeBuilder, code *codenode.Node) {
 	if check.read != nil && codenode.ReadsLocal(code, check.local) {
-		body.add("const ", check.local, " = ", check.read, closing)
+		body.add("const ", check.local, " = ", check.read, ";")
 	}
 }
 
@@ -774,21 +746,21 @@ func entriesValidate(ctx *EmitContext, v *codenode.Accessor, of collection) RTCo
 		// A check that runs before the refused one may throw, so it keeps the loop.
 		refused = refused || len(printed) == 0 && value == codenode.ValueFalse
 		printed = append(printed, childRT)
-		check.bind(&body, childRT.Node, ";\n")
-		body.add("if (!(", childRT.Node, ")) return false;\n")
+		check.bind(&body, childRT.Node)
+		body.add("if (", codenode.Not(childRT.Node), ") return false;")
 	}
 	switch {
 	case refused:
 		for _, childRT := range printed {
 			dropFrame(ctx, childRT)
 		}
-		return expr("(", instanceOf(v, of.class), " && ", v, ".size === 0)")
+		return expr(codenode.Group(instanceOf(v, of.class), " && ", v, ".size === 0"))
 	case len(printed) == 0:
-		return expr("(", realCollection(v, of.class), ")")
+		return expr(codenode.Group(realCollection(v, of.class)))
 	}
 	loop := body.done(CodeS).Node
-	return RTCode{Node: codenode.Code("if (!(", instanceOf(v, of.class), ")) return false;\nfor (const ", ctx.declared(of.entry, loop),
-		" of ", v, of.iterator+") {\n", loop, "}\nreturn true"), Type: CodeRB}
+	return RTCode{Node: codenode.Code("if (", codenode.Not(instanceOf(v, of.class)), ") return false;for (const ", ctx.declared(of.entry, loop),
+		" of ", v, of.iterator+") {", loop, "}return true"), Type: CodeRB}
 }
 
 // realCollection reads `size`, which throws on an object that only has the class as its prototype, as a loop does.
@@ -842,7 +814,7 @@ func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v *co
 		// Malformed literal payload — degrade to a typeof-string check rather than panicking inside the renderer.
 		return RTCode{Node: typeofCheck(v, "string"), Type: CodeE}
 	}
-	return expr("(typeof ", v, " === 'string' && ", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test(", v, "))")
+	return expr(codenode.Group("typeof ", v, " === 'string' && ", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test(", v, ")"))
 }
 
 // buildTemplateLiteralRegex rebuilds the anchored regex from rt.Literal's `{templateLiteral: {texts, placeholders}}` wire shape.
@@ -1006,7 +978,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	// a for-in over a Map / Set / Date / empty array finds no own string key, so an index signature checks nothing.
 	// In a union a Map would then match an earlier `Record` candidate and be encoded as `{}`.
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasIndexSig, hasArrayProofRequiredProp) {
-		guard := expr("(!Array.isArray(", v, ") && Object.prototype.toString.call(", v, ") === '[object Object]')")
+		guard := expr(codenode.Group("!Array.isArray(", v, ") && Object.prototype.toString.call(", v, ") === '[object Object]'"))
 		// Insert AFTER the typeof guard so null / non-objects still short-circuit first.
 		parts = append(parts[:1], append([]RTCode{guard}, parts[1:]...)...)
 	}
@@ -1024,21 +996,11 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 }
 
 func andChain(parts []RTCode) RTCode {
-	var chain codeBuilder
-	chain.text("(")
-	first := true
-	for _, part := range parts {
-		if part.IsEmpty() {
-			continue
-		}
-		if !first {
-			chain.text(" && ")
-		}
-		first = false
-		chain.code(part)
+	checks := make([]*codenode.Node, len(parts))
+	for i, part := range parts {
+		checks[i] = part.Node
 	}
-	chain.text(")")
-	return chain.done(CodeE)
+	return expr(codenode.Group(allOf(checks...)))
 }
 
 // memberIsOptional answers the `areAllChildrenOptional` question for a child of an object literal / class.
@@ -1090,11 +1052,11 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 		if rt.Optional {
 			return RTCode{Type: CodeE}
 		}
-		return expr("(", namedPropertyInTest(rt.Name, v), ")")
+		return expr(codenode.Group(namedPropertyInTest(rt.Name, v)))
 	}
 	if rt.Optional {
 		// The `!` on an element is the own-key-test-on-element workaround.
-		return expr("(", propertyAbsenceTest(rt, ctx.depValExpr(v), accessor), " || ", childRT.Node, ")")
+		return expr(codenode.Group(propertyAbsenceTest(rt, ctx.depValExpr(v), accessor), " || ", childRT.Node))
 	}
 	return childRT
 }
@@ -1153,47 +1115,39 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 		body.node(skip)
 		body.text(" ")
 	}
-	if len(arms) == 1 && arms[0].guard == nil {
-		body.text("if (!(")
-		body.code(arms[0].code)
-		body.text(")) return false; ")
-	} else {
-		hasCatchAll := false
-		for i, arm := range arms {
-			if arm.guard != nil {
-				if i > 0 {
-					body.text("else ")
-				}
-				body.ifNode(arm.guard)
-				body.text("{ ")
-				if !arm.code.IsEmpty() {
-					body.text("if (!(")
-					body.code(arm.code)
-					body.text(")) return false; ")
-				}
-				body.text("} ")
-				continue
+	hasCatchAll := false
+	for i, arm := range arms {
+		if arm.guard != nil {
+			if i > 0 {
+				body.text("else ")
 			}
-			hasCatchAll = true
-			if !arm.code.IsEmpty() {
-				if i == 0 {
-					body.text("if (!(")
-					body.code(arm.code)
-					body.text(")) return false; ")
-				} else {
-					body.text("else { if (!(")
-					body.code(arm.code)
-					body.text(")) return false; } ")
-				}
-			}
-			break
+			body.ifNode(arm.guard)
+			body.text("{ ")
+			body.node(refuseUnless(arm.code))
+			body.text("} ")
+			continue
 		}
-		if !hasCatchAll {
-			body.text("else return false; ")
+		hasCatchAll = true
+		if refuse := refuseUnless(arm.code); refuse != nil && i > 0 {
+			body.add("else { ", refuse, "} ")
+		} else {
+			body.node(refuse)
 		}
+		break
+	}
+	if !hasCatchAll {
+		body.text("else return false; ")
 	}
 	body.text("} return true")
 	return body.done(CodeRB)
+}
+
+// refuseUnless is nil for a check that always holds.
+func refuseUnless(check RTCode) *codenode.Node {
+	if check.IsEmpty() || check.Node.Value() == codenode.ValueTrue {
+		return nil
+	}
+	return codenode.Code("if (", codenode.Not(check.Node), ") return false;")
 }
 
 // EmitDependencyCall drops the `.fn` indirection on a self-recursive call.

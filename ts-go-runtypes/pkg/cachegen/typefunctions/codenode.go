@@ -33,9 +33,7 @@ func (builder *codeBuilder) node(child *codenode.Node) {
 }
 
 func (builder *codeBuilder) ifNode(guard *codenode.Node) {
-	builder.text("if (")
-	builder.node(guard)
-	builder.text(") ")
+	builder.add("if (", guard.Ungrouped(), ") ")
 }
 
 // letChild binds local to read, then child works on it in place.
@@ -125,28 +123,13 @@ func lengthOf(v *codenode.Accessor) *codenode.Node {
 	return codenode.Wrap("", v.Node(), ".length")
 }
 
-// joinStatementCodes never writes `;;`.
+// joinStatementCodes writes no empty statement, see codenode.Statements.
 func joinStatementCodes(parts ...RTCode) RTCode {
-	kept := make([]RTCode, 0, len(parts))
+	var statements codenode.Statements
 	for _, part := range parts {
-		if !part.IsEmpty() {
-			kept = append(kept, part)
-		}
+		statements.Add(part.Node)
 	}
-	switch len(kept) {
-	case 0:
-		return RTCode{Type: CodeS}
-	case 1:
-		kept[0].Type = CodeS
-		return kept[0]
-	}
-	var join codeBuilder
-	for _, part := range kept[:len(kept)-1] {
-		join.code(part)
-		join.text(missingEnd(part))
-	}
-	join.code(kept[len(kept)-1])
-	return join.done(CodeS)
+	return RTCode{Node: statements.Done(), Type: CodeS}
 }
 
 // joinedCodes is strings.Join over code results.
@@ -161,35 +144,16 @@ func joinedCodes(parts []RTCode, separator string) RTCode {
 	return join.done(CodeS)
 }
 
-// endStatementCode, unlike fullStopCode, also adds `;` after `}`.
-func endStatementCode(child RTCode) RTCode {
-	return withEnd(child, missingEnd(child))
+// commaCodes joins array items, object entries or arguments.
+func commaCodes(parts []RTCode) RTCode {
+	items := codenode.List{Separator: ","}
+	for _, part := range parts {
+		items.Add(part.Node.Ungrouped())
+	}
+	return expr(items.Done())
 }
 
-// fullStopCode ends a snippet with `;` unless it already ends in `;` or `}`, so the next statement can follow it.
+// fullStopCode is codenode.Node.FullStop.
 func fullStopCode(child RTCode) RTCode {
-	return withEnd(child, fullStop(child))
-}
-
-// missingEnd, unlike fullStop, is also `;` after `}`, and for no child.
-func missingEnd(child RTCode) string {
-	if child.Node.End() == codenode.EndSemicolon {
-		return ""
-	}
-	return ";"
-}
-
-// fullStop is the `;` a statement needs before the next one: none after `;` or `}`, none for no child.
-func fullStop(child RTCode) string {
-	if child.IsEmpty() || child.Node.End() != codenode.EndOther {
-		return ""
-	}
-	return ";"
-}
-
-func withEnd(child RTCode, end string) RTCode {
-	if end == "" {
-		return child
-	}
-	return wrapped("", child, end, child.Type)
+	return RTCode{Node: child.Node.FullStop(), Type: child.Type}
 }

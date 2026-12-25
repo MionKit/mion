@@ -49,9 +49,9 @@ func TestAccessorShapes_AreListedValues(t *testing.T) {
 	}{
 		{"validate", "quoted", "v['a b']", codenode.StepMember},
 		{"restoreFromJsonMutate", "quoted", "v['a b']", codenode.StepMember},
-		{"validate", "suffixed", "v[(v.length - 1)]", codenode.StepFromEnd},
-		{"validationErrors", "suffixed", "v[(v.length - 1)]", codenode.StepFromEnd},
-		{"restoreFromJsonMutate", "suffixed", "v[(v.length - 1)]", codenode.StepFromEnd},
+		{"validate", "suffixed", "v[v.length - 1]", codenode.StepFromEnd},
+		{"validationErrors", "suffixed", "v[v.length - 1]", codenode.StepFromEnd},
+		{"restoreFromJsonMutate", "suffixed", "v[v.length - 1]", codenode.StepFromEnd},
 		{"restoreFromJsonMutate", "holdsPair", "v.u", codenode.StepUnwrap},
 		{"prepareForJsonMutate", "withGetter", "v.secret", codenode.StepMember},
 		{"prepareForJsonMutate", "map", "e0[1]", codenode.StepPosition},

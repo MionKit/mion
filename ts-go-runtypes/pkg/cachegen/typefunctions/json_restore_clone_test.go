@@ -53,7 +53,7 @@ func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 	}
 	// The dropped method's key is skipped by the sweep, every other key is copied.
 	dropped := rjsEntry(t, append(append([]*reflection.RunType{}, shared...), rebuilt["dropped declared sibling"]), "obj")
-	if !strings.Contains(dropped, "if (k0 === 'm') continue;r0[k0] = v[k0]; continue;") {
+	if !strings.Contains(dropped, "if (k0 === 'm') continue;r0[k0] = v[k0];}") {
 		t.Errorf("a dropped declared sibling must be skipped and every other key copied; got:\n%s", dropped)
 	}
 
@@ -135,7 +135,7 @@ func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
 	guard := "if (typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && " +
 		"!(v instanceof Map) && !(v instanceof Set) && !(v instanceof RegExp)) {"
 	plain := rjsEntry(t, nodes, "obj")
-	if want := guard + "let p0 = v.d;p0 = typeof p0 === 'string' ? new Date(p0) : p0;const r0 = {d:p0};v = r0;} return v"; !strings.Contains(plain, want) {
+	if want := guard + "let p0 = v.d;p0 = typeof p0 === 'string' ? new Date(p0) : p0;const r0 = {d:p0};v = r0;}return v"; !strings.Contains(plain, want) {
 		t.Errorf("plain restore: want %q in:\n%s", want, plain)
 	}
 	typed := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitBoth},

@@ -136,7 +136,7 @@ func callCheckUnknownPropertiesForHas(rt *reflection.RunType, ctx *EmitContext, 
 	if returnKeys {
 		fnID, end = purefnids.GetUnknownKeysFromArray, ", "+strconv.Itoa(ctx.MaxUnknownKeys())+")"
 	}
-	return codenode.Code(ctx.UsePureFn(fnID), "(", ctx.Accessor(), ", ", keysCtx.keys, end)
+	return codenode.Atom(ctx.UsePureFn(fnID), "(", ctx.Accessor(), ", ", keysCtx.keys, end)
 }
 
 // countFastPathN returns N and whether `countEnumKeys(v) === N` is sound; it registers nothing in the closure prologue.
@@ -189,8 +189,8 @@ func emitCountKeys(ctx *EmitContext, v *codenode.Accessor, n int) *codenode.Node
 // emitStrictKeyCount lets a plain object answer from the count alone, as key names cost far more. A class prop can hide
 // from the count, so anything else reads the names in `scan`.
 func emitStrictKeyCount(ctx *EmitContext, v *codenode.Accessor, keyCount int, scan *codenode.Node) *codenode.Node {
-	return codenode.Code("(", emitPlainObject(v), " ? ", ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ") === ",
-		strconv.Itoa(keyCount), " : ", scan, ")")
+	return codenode.Group(emitPlainObject(v), " ? ", ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ") === ",
+		strconv.Itoa(keyCount), " : ", scan)
 }
 
 // emitPlainObject makes a key count exact: a class prop can hide from it on the prototype.
@@ -322,7 +322,7 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 	tests := codenode.List{Separator: " || "}
 	for position, source := range sources {
 		regex := ctx.hoistOnce(siblingPatternRegexConst(idxSig, position), "new RegExp("+jsquote.Double(source)+")")
-		tests.Add(regex, ".test(", key, ")")
+		tests.Add(codenode.Atom(regex, ".test(", key, ")"))
 	}
 	ctx.hoist(predicateName, codenode.Code("(", key, codenode.Annotation(ctx.AnyType(), false), ") => ", tests.Done()))
 }

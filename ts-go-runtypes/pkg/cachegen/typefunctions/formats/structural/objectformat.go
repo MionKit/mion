@@ -155,7 +155,7 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 		body.Text("n++;")
 	}
 	if hasClosed {
-		body.Add("if (!(", allowed, ")) return false;")
+		body.Add("if (", codenode.Not(allowed), ") return false;")
 	}
 	body.Text("}")
 	if !needCount {
@@ -183,9 +183,9 @@ func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *co
 func hoistedWalkCall(ctx formats.EmitContext, prefix string, object *codenode.Accessor, body *codenode.Node, v *codenode.Accessor) *codenode.Node {
 	function := codenode.Function(codenode.FunctionCode{Params: []codenode.Param{formats.AnyParam(ctx, object)}, Body: body})
 	if fn := formats.HoistConst(ctx, prefix, function); fn != nil {
-		return codenode.Code(fn, "(", v, ")")
+		return codenode.Atom(fn, "(", v, ")")
 	}
-	return codenode.Code("((", object, ") => {", body, "})(", v, ")")
+	return codenode.Atom("((", object, ") => {", body, "})(", v, ")")
 }
 
 func objectWalkCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
@@ -224,7 +224,7 @@ func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *refl
 		return nil
 	}
 	params := annotation.Params
-	statements := codenode.List{Separator: ";"}
+	statements := codenode.Statements{}
 	minValue, hasMin := formats.ReadNumberParam(params, "minProperties")
 	maxValue, hasMax := formats.ReadNumberParam(params, "maxProperties")
 	// One hoisted count fn shared by both bounds, or the prologue would carry two identical functions.
@@ -244,7 +244,7 @@ func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *refl
 		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
 	if _, ok := readClosedKeys(params); ok {
-		statements.Add("if (!(", closedWalkCall(ctx, params, v), ")) ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "closed", "true"))
+		statements.Add("if (", codenode.Not(closedWalkCall(ctx, params, v)), ") ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "closed", "true"))
 	}
 	return statements.Done()
 }

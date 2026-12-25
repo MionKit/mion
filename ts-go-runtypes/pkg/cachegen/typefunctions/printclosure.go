@@ -24,7 +24,7 @@ func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inne
 	name := inner.FunctionCode().Name
 	var body codenode.Builder
 	if len(lines) > 0 {
-		body.Node(codenode.Join(lines, ";\n"))
+		body.Node(codenode.Join(lines, ";"))
 		body.Text(";")
 	}
 	body.Node(inner)

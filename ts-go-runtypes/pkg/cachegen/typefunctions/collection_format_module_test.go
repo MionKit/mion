@@ -118,7 +118,7 @@ func TestCollectionFormat_ContainsIteratesASetWithForOf(t *testing.T) {
 	validate := renderToString(t, containsSetDump())
 	for _, fragment := range []string{
 		"for (const ci0 of v) {if (Number.isFinite(ci0)) cn0++;}",
-		"return (cn0 >= 1 && cn0 <= 2);",
+		"return cn0 >= 1 && cn0 <= 2;",
 	} {
 		if !strings.Contains(validate, fragment) {
 			t.Errorf("validate: expected fragment %q in:\n%s", fragment, validate)

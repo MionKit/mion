@@ -90,12 +90,12 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		{familyKey: "prepareForJsonClone", id: "holdsMap", wants: []string{
 			"function(e0: any){const _r: W_holdsDate={};if (e0[1].d !== undefined) _r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(e0)])"}},
 		{familyKey: "prepareForJsonClone", id: "numRec", typed: true, wants: []string{
-			"_r[k0 as '${number}'] = v[k0 as '${number}']!.toISOString(); continue;",
+			"_r[k0 as '${number}'] = v[k0 as '${number}']!.toISOString();continue;",
 			"(_r as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
 		{familyKey: "prepareForJsonClone", id: "suffixed", wants: []string{
-			"...(v.slice(1, -1) as T_str[]).map(function(e0: T_str): W_str{return e0}),(v[(v.length - 1)] as T_date).toISOString()"}},
+			"...(v.slice(1, -1) as T_str[]).map(function(e0: T_str): W_str{return e0}),(v[v.length - 1] as T_date).toISOString()"}},
 		{familyKey: "prepareForJsonClone", id: "shapes", scriptc: true, wants: []string{
-			"if ((typeof v === 'object' && v !== null && v.kind === 'a'))"}},
+			"if (typeof v === 'object' && v !== null && v.kind === 'a')"}},
 		// A cast read never narrows, so its tag read takes a `!`; an optional member already has one.
 		{familyKey: "prepareForJsonClone", id: "nestedShapes", scriptc: true, wants: []string{
 			"(typeof ((v as T_mustShape).must as object | null) === 'object' && (v as T_mustShape).must !== null && (v as T_mustShape).must!.kind === 'a')",
@@ -135,14 +135,14 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		{familyKey: "parseClone", id: "brands", typed: true, wants: []string{
 			"{a:v.a as T_brand,'a b':v['a b'] as T_brand,'a]b':(v['a]b'] as T_brand)}"}},
 		// The check reads the value several times, so anything but a name gets a local.
-		{familyKey: "parseClone", id: "holdsShort", typed: true, wants: []string{"const res0 = v.a;if (!((res0.length <= 5 ||"}},
-		{familyKey: "parseClone", id: "shorts", typed: true, wants: []string{"utl.kindOf(el0));if (!((el0.length <= 5 ||"}},
+		{familyKey: "parseClone", id: "holdsShort", typed: true, wants: []string{"const res0 = v.a;if (typeof res0 !== 'string') throw utl.invalid('string','$.a',utl.kindOf(res0));if (!(res0.length <= 5 ||"}},
+		{familyKey: "parseClone", id: "shorts", typed: true, wants: []string{"utl.kindOf(el0));if (!(el0.length <= 5 ||"}},
 		{familyKey: "parseMutate", id: "mergedPair", wants: []string{"'$.u[1]'"}},
 		{familyKey: "parseClone", id: "keyed", wants: []string{"throw utl.invalid('string','$.'+pk0,'string');"}},
 		{familyKey: "parseClone", id: "node", wants: []string{"try{el2 = w_node(el2);}catch(de0){throw utl.atPath(de0,'$.next['+i0+']');}"}},
 		{familyKey: "parseClone", id: "hasEither", typed: true, wants: []string{
 			"const ctxFn0 = function(x0: any): any{let cn0 = 0;for (let ci0 = 0; ci0 < x0.length; ci0++) {if (x0[ci0] === 1) cn0++;}",
-			"(ctxFn0(el0))"}},
+			"ctxFn0(el0)"}},
 		{familyKey: "parseClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
 		{familyKey: "parseClone", id: "dates", typed: true, wants: []string{
 			"const el0 = v[i0] as W_date;if (typeof el0 !== 'string') throw utl.invalid('string','$['+i0+']',utl.kindOf(el0));"}},

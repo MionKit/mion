@@ -44,7 +44,7 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		}, "v", "v"},
 		{"formatValExpr", typedInput, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return ctx.formatValExpr(formatted).Node()
-		}, "(v)", "(v as string)"},
+		}, "v", "(v as string)"},
 		{"indexKey", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return v.Index(indexKey(numberKeyed, ctx, key)).Node()
 		}, "v[k0]", "v[k0 as `${number}`]"},

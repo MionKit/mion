@@ -65,6 +65,15 @@ type unionMerge struct {
 	fits []string
 }
 
+// anyOf holds when one of the flags does.
+func anyOf(flags []string) *codenode.Node {
+	some := codenode.List{Separator: " || "}
+	for _, flag := range flags {
+		some.Add(codenode.Atom(flag))
+	}
+	return some.Done()
+}
+
 func newUnionMerge(ctx *EmitContext, layout FlatLayout, src *codenode.Accessor, laterKeys, runs [][]int) unionMerge {
 	merge := unionMerge{ctx: ctx, layout: layout, src: src, laterKeys: laterKeys, runs: runs}
 	for range runs {
@@ -80,7 +89,7 @@ func (merge unionMerge) settles(run int) *codenode.Node {
 		checks.Item("!"+earlier, nil, "")
 	}
 	for _, key := range merge.laterKeys[merge.runs[run][0]] {
-		checks.Item("!(", namedPropertyInTest(merge.layout.MergedProps[key].Name, merge.src), ")")
+		checks.Add(codenode.Not(namedPropertyInTest(merge.layout.MergedProps[key].Name, merge.src)))
 	}
 	return checks.Done()
 }
@@ -103,7 +112,7 @@ func (merge unionMerge) addKeys(run int, write func(mp FlatMergedProp) *codenode
 		}
 		written := write(mp)
 		if written != nil && len(owners) > 0 {
-			out.text("if (!(" + strings.Join(owners, " || ") + ")) ")
+			out.add("if (", codenode.Not(anyOf(owners)), ") ")
 		}
 		out.node(written)
 	}
@@ -138,7 +147,7 @@ func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codeno
 			return nil, nil, false
 		}
 		if !unconstrained {
-			out.add("if (!(", check, ")) ", throwInvalidAt(ctx, "union", merge.src))
+			out.add("if (", codenode.Not(check), ") ", throwInvalidAt(ctx, "union", merge.src))
 		}
 	}
 	return local, out.done(CodeS).Node, true
@@ -149,7 +158,7 @@ func (merge unionMerge) tryArm(run int, subSlots []parseSubWrapSlot, body *coden
 	ctx, resolved := merge.ctx, merge.layout.ObjectMembers[merge.runs[run][0]].Resolved
 	errVar := ctx.NextLocalVar("e")
 	arm := statements("try {", body, "} catch ("+errVar+") {if (!", ctx.utl(), ".isInvalid("+errVar+")) throw "+errVar+";}")
-	if guard := allOf(textNode(memberSubWrapCheck(resolved, subSlots, ctx)), looseCheckGate(resolved, ctx, merge.src)); guard != nil {
+	if guard := allOf(allGrouped(memberSubWrapChecks(resolved, subSlots, ctx)), looseCheckGate(resolved, ctx, merge.src)); guard != nil {
 		return ifCode(guard, "{", arm, "}")
 	}
 	return arm
@@ -254,7 +263,7 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 			return RTCode{}, false
 		}
 		if keys != nil {
-			added.add("if ("+merge.fits[run]+" && ("+strings.Join(merge.fits[:run], " || ")+")) {", keys, "}")
+			added.add("if ("+merge.fits[run]+" && ", codenode.Group(anyOf(merge.fits[:run])), ") {", keys, "}")
 		}
 	}
 	out.add("}", rewrites.done(CodeS).Node, added.done(CodeS).Node)

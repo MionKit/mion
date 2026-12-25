@@ -180,7 +180,7 @@ func TestFunction_MarksWhatItsBodyNeverReads(t *testing.T) {
 		if got := printTS(function); got != row.want {
 			t.Errorf("%s: printed %q, want %q", row.name, got, row.want)
 		}
-		if function.End() != EndBrace {
+		if !function.Ended() {
 			t.Errorf("%s: a function does not end in a brace", row.name)
 		}
 	}

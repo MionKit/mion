@@ -31,7 +31,7 @@ func hiddenAccessors(rt *reflection.RunType, ctx *EmitContext) []*reflection.Run
 	return members
 }
 
-// emitAccessorCopy emits `v = {...v, id: v.id}`: a mutate encode writes a copy listing the accessors, never the instance.
+// emitAccessorCopy emits `v = {...v,id:v.id};`: a mutate encode writes a copy listing the accessors, never the instance.
 // Undeclared keys stay, as mutate promises.
 func emitAccessorCopy(members []*reflection.RunType, v *codenode.Accessor) *codenode.Node {
 	var copied codenode.Builder
@@ -40,7 +40,7 @@ func emitAccessorCopy(members []*reflection.RunType, v *codenode.Accessor) *code
 		copied.Text(",", jsonObjectKeyLiteral(member.Name, member.IsSafeName), ":")
 		copied.Add(v.Member(member.Name, member.IsSafeName))
 	}
-	copied.Text("}")
+	copied.Text("};")
 	return copied.Done()
 }
 
@@ -78,7 +78,7 @@ func propertyPresenceTest(rt *reflection.RunType, parent, accessor *codenode.Acc
 // propertyAbsenceTest is the negation of propertyPresenceTest, for the optional arms written "absent OR valid".
 func propertyAbsenceTest(rt *reflection.RunType, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isEnumerabilityGuarded(rt) {
-		return codenode.Wrap("!", propertyIsEnumerableGuard(parent, rt.Name), "")
+		return codenode.Not(propertyIsEnumerableGuard(parent, rt.Name))
 	}
 	return codenode.Wrap("", accessor.Node(), " === undefined")
 }
@@ -103,7 +103,7 @@ func namedPropertyInTest(name string, parent *codenode.Accessor) *codenode.Node 
 // requiredAnyRead: a required any / unknown key JSON dropped reads undefined, never an Object.prototype member.
 func requiredAnyRead(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
-		return codenode.Code("(", propertyIsEnumerableGuard(parent, name), " ? ", accessor, " : undefined)")
+		return codenode.Group(propertyIsEnumerableGuard(parent, name), " ? ", accessor, " : undefined")
 	}
 	return accessor.Node()
 }
@@ -119,7 +119,7 @@ func ownValueTest(name string, parent, accessor *codenode.Accessor) *codenode.No
 
 // propertyIsEnumerableGuard skips a non-enumerable property (an error's name/message/stack), as `JSON.stringify` does.
 func propertyIsEnumerableGuard(v *codenode.Accessor, name string) *codenode.Node {
-	return codenode.Wrap("Object.prototype.propertyIsEnumerable.call(", v.Node(), ", "+quoteJS(name)+")")
+	return codenode.Atom("Object.prototype.propertyIsEnumerable.call(", v, ", "+quoteJS(name)+")")
 }
 
 // quoteJSDouble is jsquote.Double: regex sources are dense with backslashes, double quotes keep them readable.

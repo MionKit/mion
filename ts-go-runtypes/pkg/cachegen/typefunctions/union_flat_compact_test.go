@@ -93,7 +93,7 @@ func TestCompactForJsonModule_NestedObjectUnionGoesPositional(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildNestedObjectUnionFixture()}
 
 	compact := unionEntry(t, renderModuleDefault(t, dump, "compactForJson"), "compactForJson")
-	if !strings.Contains(compact, "return [(v.a !== undefined ? v.a : 0),(v.b !== undefined ? [v.b.c] : 0)];") {
+	if !strings.Contains(compact, "return [v.a !== undefined ? v.a : 0,v.b !== undefined ? [v.b.c] : 0];") {
 		t.Errorf("compact encode must write the merged object positionally; got:\n%s", compact)
 	}
 	if strings.Contains(compact, "[-1, ") {
@@ -299,7 +299,7 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	dated := buildRecordDateUnionFixture()
 	for _, family := range []string{"prepareForJsonClone", "compactForJson"} {
 		got := entry(dated, family)
-		if !strings.Contains(got, "_r[k1] = v[k1];") || !strings.Contains(got, "_r['a'] = v.a.toISOString();") || !strings.Contains(got, "return [-1, ctxFn1(v)]") {
+		if !strings.Contains(got, "_r[k1] = v[k1];") || !strings.Contains(got, "_r.a = v.a.toISOString();") || !strings.Contains(got, "return [-1, ctxFn1(v)]") {
 			t.Errorf("[%s] the object member must copy every own key and rewrite only the Date, got:\n%s", family, got)
 		}
 	}
@@ -376,11 +376,11 @@ func paymentMethodFixture() protocol.Dump {
 
 func TestCompactPositional_PaymentMethodEncode(t *testing.T) {
 	got := compactUnionEntry(t, paymentMethodFixture(), "compactForJson")
-	want := "if ((typeof v === 'object' && v !== null)) return [v.type,(v.lastFourDigits !== undefined ? v.lastFourDigits : 0)," +
-		"(v.expiryMonth !== undefined ? v.expiryMonth : null),(v.expiryYear !== undefined ? v.expiryYear : null)," +
-		"(v.brand !== undefined ? v.brand : 0),(v.bankName !== undefined ? v.bankName : 0)," +
-		"(v.accountLastFour !== undefined ? v.accountLastFour : 0),(v.routingNumber !== undefined ? v.routingNumber : 0)," +
-		"(v.email !== undefined ? v.email : 0)];"
+	want := "if (typeof v === 'object' && v !== null) return [v.type,v.lastFourDigits !== undefined ? v.lastFourDigits : 0," +
+		"v.expiryMonth !== undefined ? v.expiryMonth : null,v.expiryYear !== undefined ? v.expiryYear : null," +
+		"v.brand !== undefined ? v.brand : 0,v.bankName !== undefined ? v.bankName : 0," +
+		"v.accountLastFour !== undefined ? v.accountLastFour : 0,v.routingNumber !== undefined ? v.routingNumber : 0," +
+		"v.email !== undefined ? v.email : 0];"
 	if !strings.Contains(got, want) {
 		t.Errorf("PaymentMethod must encode as one positional array:\nwant %s\ngot:\n%s", want, got)
 	}
@@ -408,7 +408,7 @@ func TestCompactPositional_StrippedCandidateWritesPlaceholder(t *testing.T) {
 	memberA := fixture.object("oa", [2]string{"k", fixture.literal("la", "a")}, [2]string{"f", date})
 	memberB := fixture.object("ob", [2]string{"k", fixture.literal("lb", "b")}, [2]string{"f", fn})
 	got := compactUnionEntry(t, fixture.union(memberA, memberB), "compactForJson")
-	if !strings.Contains(got, "(v.f !== undefined && (((typeof v.f === 'object'") || !strings.Contains(got, "v.f.toISOString() : 0)") {
+	if !strings.Contains(got, ",v.f !== undefined && (typeof v.f === 'object'") || !strings.Contains(got, "v.f.toISOString() : 0]") {
 		t.Errorf("a stripped candidate must guard the surviving codec and fall back to the placeholder; got:\n%s", got)
 	}
 }
@@ -439,7 +439,7 @@ func TestCompactPositional_ConstructorProp(t *testing.T) {
 	memberA := fixture.object("oa", [2]string{"constructor?", str})
 	memberB := fixture.object("ob", [2]string{"n", num})
 	got := compactUnionEntry(t, fixture.union(memberA, memberB), "compactForJson")
-	if !strings.Contains(got, "(Object.prototype.propertyIsEnumerable.call(v, 'constructor') && v.constructor !== undefined ? v.constructor : 0)") {
+	if !strings.Contains(got, "[Object.prototype.propertyIsEnumerable.call(v, 'constructor') && v.constructor !== undefined ? v.constructor : 0,") {
 		t.Errorf("the constructor slot must test own-enumerability; got:\n%s", got)
 	}
 }

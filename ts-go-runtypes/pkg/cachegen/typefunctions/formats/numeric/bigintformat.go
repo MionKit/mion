@@ -43,7 +43,7 @@ func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 		}
 	}
 	if literal, ok := bigIntLiteral(annotation.Params, "multipleOf"); ok {
-		checks.Add("(", v, " % "+literal+" === 0n)")
+		checks.Add(codenode.Group(v, " % "+literal+" === 0n"))
 	}
 	return checks.Done()
 }
@@ -63,14 +63,14 @@ func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	}
 	params := annotation.Params
 	reportMalformedBigIntParams(params, ctx)
-	statements := codenode.List{Separator: ";"}
+	statements := codenode.Statements{}
 	for _, bound := range numericBounds {
 		if literal, ok := bigIntLiteral(params, bound.key); ok {
 			statements.Add("if (", v, bound.fails+literal+") ", formats.FormatErrCall(ctx, path, errorsArr, "bigint", bigintFormatName, bound.key, literal))
 		}
 	}
 	if literal, ok := bigIntLiteral(params, "multipleOf"); ok {
-		statements.Add("if ((", v, " % "+literal+" !== 0n)) ", formats.FormatErrCall(ctx, path, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
+		statements.Add("if (", v, " % "+literal+" !== 0n) ", formats.FormatErrCall(ctx, path, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
 	}
 	return statements.Done()
 }

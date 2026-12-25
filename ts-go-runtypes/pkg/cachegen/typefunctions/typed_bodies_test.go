@@ -69,13 +69,13 @@ func TestValidateLoops_RunOnlyWhenAnEntryCanFail(t *testing.T) {
 	freeSet, readSet := collectionOf("e1", reflection.SubKindSet, anything), collectionOf("e2", reflection.SubKindSet, str)
 	emptySet := collectionOf("e3", reflection.SubKindSet, never)
 	expectTypedBodies(t, []typedBodyRow{
-		sameBody("free Map", freeMap, "validate", "{return (v instanceof Map && v.size >= 0)}"),
-		sameBody("free Set", freeSet, "validate", "{return (v instanceof Set && v.size >= 0)}"),
-		sameBody("empty Set", emptySet, "validate", "{return (v instanceof Set && v.size === 0)}"),
-		sameBody("read Map", readMap, "validate", "for (const entry0 of v.entries()) {\nconst val0 = entry0[1];\nif (!(typeof val0 === 'string')) return false;\n}"),
-		sameBody("read Set", readSet, "validate", "for (const item0 of v.values()) {\nif (!(typeof item0 === 'string')) return false;\n}"),
-		sameBody("free Map", freeMap, "validationErrors", "{if (!(v instanceof Map && v.size >= 0)) nRT(pth,er,'map'); return er}"),
-		sameBody("free Set", freeSet, "validationErrors", "{if (!(v instanceof Set && v.size >= 0)) nRT(pth,er,'set'); return er}"),
+		sameBody("free Map", freeMap, "validate", "{return v instanceof Map && v.size >= 0}"),
+		sameBody("free Set", freeSet, "validate", "{return v instanceof Set && v.size >= 0}"),
+		sameBody("empty Set", emptySet, "validate", "{return v instanceof Set && v.size === 0}"),
+		sameBody("read Map", readMap, "validate", "for (const entry0 of v.entries()) {const val0 = entry0[1];if (!(typeof val0 === 'string')) return false;}"),
+		sameBody("read Set", readSet, "validate", "for (const item0 of v.values()) {if (!(typeof item0 === 'string')) return false;}"),
+		sameBody("free Map", freeMap, "validationErrors", "{if (!(v instanceof Map && v.size >= 0)) nRT(pth,er,'map');return er}"),
+		sameBody("free Set", freeSet, "validationErrors", "{if (!(v instanceof Set && v.size >= 0)) nRT(pth,er,'set');return er}"),
 		sameBody("read Map", readMap, "validationErrors", "for (const entry0 of v.entries()) {"),
 		sameBody("read Set", readSet, "validationErrors", "for (const item0 of v.values()) {"),
 		{"empty Set", emptySet, "validationErrors", "for (const _item0 of v.values()) {", "for (const item0 of v.values()) {"},
@@ -97,18 +97,18 @@ func TestContainsAndPropertyNames_CountOnlyWhatCanPass(t *testing.T) {
 			Children: []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: str}}}
 	}
 	expectTypedBodies(t, []typedBodyRow{
-		{"contains never", containing(never), "validate", "(v) && false)}", "(v) && false)}"},
-		{"contains any", containing(anything), "validate", "(v) && (v.size >= 1))}", "(v) && (v.size >= 1))}"},
+		{"contains never", containing(never), "validate", "(v) && false}", "(v) && false}"},
+		{"contains any", containing(anything), "validate", "(v) && (v.size >= 1)}", "(v) && (v.size >= 1)}"},
 		{"contains read", containing(str), "validate", "for (const ci0 of v) {if (", "for (const ci0 of v) {if ("},
 		{"contains never", containing(never), "validationErrors", "if (v instanceof Set) {nRT(pth,er,'set',undefined,{name:'contains',formatPath:['minContains'],val:1})}",
 			"if (v instanceof Set) {nRT(pth,er,'set',undefined,{name:'contains',formatPath:['minContains'],val:1})}"},
 		{"contains read", containing(str), "validationErrors", "for (const ci0 of v) {", "for (const ci0 of v) {"},
 		sameBody("at least 0 of never", counting(never, 0, -1), "validate", "{return ctxFn0(v)}"),
-		sameBody("at least 0 of never", counting(never, 0, -1), "validationErrors", "i0++;}} return er}"),
-		sameBody("at least 0 of never", counting(never, 0, -1), "parseClone", "v = s0; return v}"),
-		sameBody("1 to 2 of never", counting(never, 1, 2), "validationErrors", "formatPath:['minContains'],val:1})} return er}"),
+		sameBody("at least 0 of never", counting(never, 0, -1), "validationErrors", "i0++;}}return er}"),
+		sameBody("at least 0 of never", counting(never, 0, -1), "parseClone", "v = s0;return v}"),
+		sameBody("1 to 2 of never", counting(never, 1, 2), "validationErrors", "formatPath:['minContains'],val:1})}return er}"),
 		sameBody("1 to 2 of never", counting(never, 1, 2), "parseClone", "v = s0;if (0 < 1 || 0 > 2) throw "),
-		sameBody("contains no enum value", containing(emptyEnum), "validationErrors", "i0++;}};if (v instanceof Set) {nRT("),
+		sameBody("contains no enum value", containing(emptyEnum), "validationErrors", "i0++;}}if (v instanceof Set) {nRT("),
 		{"propertyNames never", named(never), "validate", "for (const _pk0 in o) return false;return true", "for (const pk0 in o) return false;return true"},
 		{"propertyNames read", named(str), "validate", "for (const pk0 in o) {", "for (const pk0 in o) {"},
 		{"propertyNames never", named(never), "validationErrors", "for (const _pk0 in v) {nRT(pth,er,'object',undefined,{name:'propertyNames',formatPath:['propertyNames'],val:true});break;}",
@@ -201,15 +201,15 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 			"function(x0: any): any{for (const _pk0 in x0) {return false;}", "function(x0){for (const pk0 in x0) {return false;}"},
 		{"names read", grouped(str), "parseClone", "function(x0: any): any{for (const pk0 in x0) {if", "function(x0){for (const pk0 in x0) {if"},
 		{"Set refused", grouped(setContaining(refused)), "parseClone", ".size === 0", ".size === 0"},
-		{"Set read", grouped(setContaining(short)), "parseClone", "for (const el4 of x2) {if (!((ctxFn1(el4))))", "for (const el4 of x2) {if (!((ctxFn1(el4))))"},
-		sameBody("required refused", grouped(none), "parseClone", "if (!(false)) throw "),
+		{"Set read", grouped(setContaining(short)), "parseClone", "for (const el4 of x2) {if (!ctxFn1(el4))", "for (const el4 of x2) {if (!ctxFn1(el4))"},
+		sameBody("required refused", grouped(none), "parseClone", "if (!false) throw "),
 		sameBody("optional refused", optionals, "parseClone", " && !(el0.a !== undefined)) || "),
 		sameBody("array refused", grouped(&reflection.RunType{ID: "a2", Kind: reflection.KindArray, Child: none}), "parseClone", " && (el0.a.length === 0)) || "),
 		sameBody("optional item refused", grouped(tupleOf(member(0, false, str), member(1, true, none))), "parseClone", "(1 >= el0.a.length || el0.a[1] === undefined)"),
 		sameBody("rest refused", grouped(tupleOf(member(0, false, str), member(1, false, none, "rest"))), "parseClone", "(el0.a.length <= 1)"),
 		sameBody("middle rest refused", grouped(tupleOf(member(0, false, str), member(1, false, none, "rest"), member(2, false, str))), "parseClone", "(el0.a.length - 1 <= 1)"),
 		{"Map refused", grouped(mapContaining(refused)), "parseClone", ".size === 0", ".size === 0"},
-		{"Map read", grouped(mapContaining(short)), "parseClone", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))"},
+		{"Map read", grouped(mapContaining(short)), "parseClone", "for (const e1 of x2) {if (!ctxFn1(e1[1]))", "for (const e1 of x2) {if (!ctxFn1(e1[1]))"},
 	})
 }
 
@@ -249,7 +249,7 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 		{"date bounds", dates, "validate", "= function(s: any){const key = eglb1lzTW9(s,\"ISO\");return (key >= ", "= function(s){const key = eglb1lzTW9(s,\"ISO\");return (key >= "},
 		{"date bounds", dates, "validationErrors", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= ", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= "},
 		sameBody("bounds nobody can parse", formattedString("f7", "date", map[string]any{"format": "ISO", "min": "2020-13-01", "max": "2020-13-31"}), "validate",
-			"{return (typeof v === 'string' && (_3RndhrueRD(v)))}"),
+			"{return typeof v === 'string' && _3RndhrueRD(v)}"),
 		{"date-time bounds", dateTimes, "validate", "= function(s: any){const dtp = s.search(/[Tt]/);const key = ", "= function(s){const dtp = s.search(/[Tt]/);const key = "},
 	})
 }
@@ -306,10 +306,10 @@ func TestPrepareClone_WritesItsAnyAndUnderscore(t *testing.T) {
 	expectTypedBodies(t, []typedBodyRow{
 		{"unnamed array item", array(unnamedDate), "prepareForJsonClone", "v.map(function(e0: any){return e0.toISOString()})", "v.map(function(e0){return e0.toISOString()})"},
 		{"array item", array(date), "prepareForJsonClone", "v.map(function(e0: T_d1){return ", "v.map(function(e0){return "},
-		{"unread array item", array(undefined), "prepareForJsonClone", "v.map(function(_e0: T_u1){return null})", "v.map(function(e0){return null})"},
+		{"unread array item", array(undefined), "prepareForJsonClone", "v.map(function(){return null})", "v.map(function(){return null})"},
 		{"unnamed rest item", tuple(unnamedDate), "prepareForJsonClone", "...v.slice(0).map(function(e0: any){return ", "...v.slice(0).map(function(e0){return "},
 		{"rest item", tuple(date), "prepareForJsonClone", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1): W_d1{return ", "...v.slice(0).map(function(e0){return "},
-		{"unread rest item", tuple(undefined), "prepareForJsonClone", "map(function(_e0: T_u1): W_u1{return null})", "map(function(e0){return null})"},
+		{"unread rest item", tuple(undefined), "prepareForJsonClone", "map(function(): W_u1{return null})", "map(function(){return null})"},
 		{"unread Set item", collectionOf("e1", reflection.SubKindSet, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push(null)", "for (const e0 of v) a0.push(null)"},
 		{"unread Map entry", collectionOf("m1", reflection.SubKindMap, undefined, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push([null,null])", "for (const e0 of v) a0.push([null,null])"},
 		{"unnamed Set", objectOf("o4", prop("", "a", false, collectionOf("", reflection.SubKindSet, date))), "prepareForJsonClone", "const a0: any[] = [];", "const a0 = [];"},
@@ -344,9 +344,15 @@ func TestTypedWire_WritesItsWireAndDataTypes(t *testing.T) {
 	node.Children = append(node.Children, &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "next", IsSafeName: true, Optional: true, Child: node})
 	literalBig := &reflection.RunType{ID: "l1", Kind: reflection.KindLiteral, Literal: "5", Flags: []string{"bigint"}}
 	unchecked := &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: &reflection.RunType{ID: "a2", Kind: reflection.KindAny}}
+	anything, short := &reflection.RunType{ID: "a2", Kind: reflection.KindAny}, formattedString("f1", "stringFormat", map[string]any{"maxLength": 5})
 	rows := []typedBodyRow{
-		{"hoisted Map key", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(mk0: W_m1[number][0],i0: number)", "function(mk0,i0)"},
-		{"hoisted Map value", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(mv0: W_m1[number][1],i0: number)", "function(mv0,i0)"},
+		{"hoisted Map key", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(me0: W_m1[number],i0: number){try{return o2.fn(me0[0]);}", "function(me0,i0){try{return o2.fn(me0[0]);}"},
+		{"hoisted Map value", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "function(me0: W_m1[number],i0: number){try{return o2.fn(me0[1]);}", "function(me0,i0){try{return o2.fn(me0[1]);}"},
+		{"Map entry read in place", collectionOf("m1", reflection.SubKindMap, node, node), "parseClone", "m0.set(ctxFn0(me0,i0),ctxFn1(me0,i0));", "m0.set(ctxFn0(me0,i0),ctxFn1(me0,i0));"},
+		{"checked Map key", collectionOf("m1", reflection.SubKindMap, str, node), "parseClone", "const mk0 = me0[0];if (typeof mk0 !== 'string') throw ", "const mk0 = me0[0];if (typeof mk0 !== 'string') throw "},
+		{"untouched Map value", collectionOf("m1", reflection.SubKindMap, str, anything), "parseClone", "m0.set(mk0,me0[1]);", "m0.set(mk0,me0[1]);"},
+		{"formatted value named once", objectOf("o3", &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: short}), "parseClone",
+			"const res0 = v.a;if (typeof res0 !== 'string') throw ", "const res0 = v.a;if (typeof res0 !== 'string') throw "},
 		{"literal bigint", literalBig, "restoreFromJsonClone", "return BigInt(v) as T_l1;", "return BigInt(v);"},
 		{"array item copied as it is", unchecked, "parseClone", "a0[i0] = v[i0] as W_a2;", "a0[i0] = v[i0];"},
 		{"branded Map", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "m0.set(me0[0] as T_b1,(ctxFn0(me0,e0) as T_b2));", "m0.set(me0[0],ctxFn0(me0,e0));"},
