@@ -123,14 +123,11 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 	// Builtin-class × brand: `FormatDate<P>` lowers to `Date & {brand}`, two object members and no primitive,
 	// so without this branch the object×object merge below would lose BOTH the Date class identity
 	// (SubKindDate, classType wiring) AND the format brand.
-	if classMember, annotation, containsSpecs := splitBuiltinClassBrand(cache.typeChecker, objectMembers); classMember != nil && (annotation != nil || len(containsSpecs) > 0) {
+	if classMember, rules := cache.splitBuiltinClassBrand(objectMembers); classMember != nil {
 		// The standalone class projector keeps SubKind / ClassRef / classType wiring identical, the brand
 		// lifting on top; a `contains` slot on a Set base rides the class node as it rides an array node below.
 		cache.projectClass(classMember, node)
-		node.FormatAnnotation = annotation
-		for _, spec := range containsSpecs {
-			node.Contains = append(node.Contains, &reflection.ContainsCheck{Child: cache.Serialize(spec.child), Min: spec.minCount, Max: spec.maxCount})
-		}
+		node.FormatAnnotation, node.Contains = rules.FormatAnnotation, rules.Contains
 		return
 	}
 
@@ -178,11 +175,6 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			}
 			panic("mion: conflicting format annotations on one intersection (" + strings.Join(names, " & ") +
 				") — merging across format families is not supported yet; spell the constraints in one brand")
-		}
-		if restCount == 0 {
-			// Every member was a sentinel: TypeScript drops a `{}` beside another object.
-			node.Kind = reflection.KindObjectLiteral
-			return
 		}
 		if restCount == 1 && haveTupleLabels && checker.IsTupleType(soleRest) &&
 			len(tupleLabels) == len(cache.typeChecker.GetTypeArguments(soleRest)) {
@@ -332,39 +324,36 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 	}
 }
 
-// containsSpec is one `__rtContains` sentinel member read off a builtin-class intersection, before its child is serialized.
-type containsSpec struct {
-	child              *checker.Type
-	minCount, maxCount float64
-}
-
-// splitBuiltinClassBrand matches `Builtin & {brand}`: one builtin class, up to one TypeFormat, any `__rtContains`.
-// A nil annotation means contains slots only; a nil class member sends the caller to the normal object merge.
-func splitBuiltinClassBrand(typeChecker *checker.Checker, objectMembers []*checker.Type) (*checker.Type, *reflection.FormatAnnotation, []containsSpec) {
+// splitBuiltinClassBrand matches `Builtin & {brand}`: one builtin class, up to one TypeFormat, any `__rtContains`, returned
+// on a scratch node. A nil class member sends the caller to the normal object merge. Twin of typeid's splitBuiltinClassBrandID.
+func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*checker.Type, *reflection.RunType) {
 	var classMember *checker.Type
-	var annotation *reflection.FormatAnnotation
-	var containsSpecs []containsSpec
+	rules := &reflection.RunType{}
+	hasRules := false
 	for _, member := range objectMembers {
-		if found := typeid.FormatAnnotationFromType(typeChecker, member); found != nil {
-			if annotation != nil {
-				return nil, nil, nil // two brands — not the shape we handle
+		carries, annotation := cache.liftRules(member, rules)
+		if annotation != nil {
+			if rules.FormatAnnotation != nil {
+				return nil, nil // two brands — not the shape we handle
 			}
-			annotation = found
+			rules.FormatAnnotation = annotation
 		}
-		if childType, minCount, maxCount, ok := typeid.ContainsSpecFromMember(typeChecker, member); ok {
-			containsSpecs = append(containsSpecs, containsSpec{child: childType, minCount: minCount, maxCount: maxCount})
-		}
-		if typeid.IsKeyRuleMember(typeChecker, member) {
-			return nil, nil, nil // the object merge keeps key rules
+		if carries {
+			hasRules = true
+			continue
 		}
 		if typeid.IsBuiltinClassMember(member) {
 			if classMember != nil {
-				return nil, nil, nil // two builtin classes — ambiguous
+				return nil, nil // two builtin classes — ambiguous
 			}
 			classMember = member
 		}
 	}
-	return classMember, annotation, containsSpecs
+	// The object merge keeps key rules.
+	if !hasRules || len(rules.PatternProps) > 0 || len(rules.PropNames) > 0 {
+		return nil, nil
+	}
+	return classMember, rules
 }
 
 func isLiteralFlags(flags checker.TypeFlags) bool {

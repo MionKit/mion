@@ -246,9 +246,6 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 	v := ctx.Accessor()
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
-		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-			return RTCode{Type: CodeNS}
-		}
 		return RTCode{Type: CodeS}
 
 	case reflection.KindString:

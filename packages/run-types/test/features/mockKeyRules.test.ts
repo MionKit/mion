@@ -253,3 +253,38 @@ describe('a mock hook under patternProperties', () => {
     );
   });
 });
+
+type PartialCounted = Partial<TF.FormattedObject<{a: number; b: number}, {minProperties: 1}>>;
+type EmptyCounted = TF.FormattedObject<{}, {minProperties: 6; maxProperties: 7}>;
+type EmptyNamed = TF.FormattedObject<{}, {minProperties: 2; propertyNames: TF.String<{maxLength: 1}>}>;
+type EmptyClosed = TF.FormattedObject<{}, {closed: ['a']}>;
+type EmptyPattern = TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': number}}>;
+interface ExtendedCounted extends TF.FormattedObject<{a?: number}, {minProperties: 1}> {
+  b?: number;
+}
+
+describe('mocks under rules on a mapped type, an interface and {}', () => {
+  it('pass their own validator (static)', () => {
+    expectSound(createMockDataFn<PartialCounted>(), createValidateFn<PartialCounted>());
+    expectSound(createMockDataFn<EmptyCounted>(), createValidateFn<EmptyCounted>());
+    expectSound(createMockDataFn<EmptyNamed>(), createValidateFn<EmptyNamed>());
+    expectSound(createMockDataFn<EmptyClosed>(), createValidateFn<EmptyClosed>());
+    expectSound(createMockDataFn<EmptyPattern>(), createValidateFn<EmptyPattern>());
+    expectSound(createMockDataFn<ExtendedCounted>(), createValidateFn<ExtendedCounted>());
+  });
+
+  it('pass their own validator (value)', () => {
+    const partialCounted = {a: 1} as PartialCounted;
+    const emptyCounted = {a: 1} as EmptyCounted;
+    const emptyNamed = {a: 1} as EmptyNamed;
+    const emptyClosed = {a: 1} as EmptyClosed;
+    const emptyPattern = {a: 1} as EmptyPattern;
+    const extendedCounted = {a: 1} as ExtendedCounted;
+    expectSound(createMockDataFn(partialCounted), createValidateFn(partialCounted));
+    expectSound(createMockDataFn(emptyCounted), createValidateFn(emptyCounted));
+    expectSound(createMockDataFn(emptyNamed), createValidateFn(emptyNamed));
+    expectSound(createMockDataFn(emptyClosed), createValidateFn(emptyClosed));
+    expectSound(createMockDataFn(emptyPattern), createValidateFn(emptyPattern));
+    expectSound(createMockDataFn(extendedCounted), createValidateFn(extendedCounted));
+  });
+});

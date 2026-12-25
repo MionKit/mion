@@ -81,14 +81,8 @@ func (walk *baseShapeWalk) countedKey(rt *reflection.RunType) string {
 func (walk *baseShapeWalk) baseShapeKeyVisitor(rt *reflection.RunType) string {
 	switch rt.Kind {
 	case reflection.KindAny:
-		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-			return ""
-		}
 		return "any"
 	case reflection.KindUnknown:
-		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-			return ""
-		}
 		return "unknown"
 	case reflection.KindVoid:
 		return "void"

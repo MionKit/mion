@@ -14,7 +14,7 @@ import (
 // Every rule on every type that can carry it is checked or refused, whichever function the site asks for.
 // The values refused on a class, array or tuple: packages/run-types/test/features/objectRuleValues.test.ts.
 
-const ruleDecls = `import {createValidateFn, createGetValidationErrorsFn, createParseFn, createJsonSchemaFn, getRunTypeId} from '@mionjs/run-types';
+const ruleDecls = `import {createValidateFn, createGetValidationErrorsFn, createParseFn, createJsonParseFn, createJsonEncoderFn, createJsonDecoderFn, createJsonSchemaFn, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as TF from '@mionjs/run-types/formats';
 class RuleBox { a = 1; b = 2 }
@@ -141,8 +141,8 @@ func TestRules_CheckedOrRefusedOnEveryBase_Value(t *testing.T) {
 }
 
 // One rule per row: the depth is what changes here.
-func nestedRuleRows() []ruleRow {
-	rows := slices.Clone(ruleRows)
+func oneRulePerRow(allRows []ruleRow) []ruleRow {
+	rows := slices.Clone(allRows)
 	for index := range rows {
 		rows[index].rules = rows[index].rules[:1]
 	}
@@ -153,20 +153,20 @@ var ruleNestings = []string{"{deep: X}", "(X)[]", "X | string", "Map<string, X>"
 
 func TestRules_CheckedOrRefusedOneLevelDeeper_Static(t *testing.T) {
 	for _, wrap := range ruleNestings {
-		checkRuleRows(t, nestedRuleRows(), wrap, staticRuleCall)
+		checkRuleRows(t, oneRulePerRow(ruleRows), wrap, staticRuleCall)
 	}
 }
 
 func TestRules_CheckedOrRefusedOneLevelDeeper_Value(t *testing.T) {
 	for _, wrap := range ruleNestings {
-		checkRuleRows(t, nestedRuleRows(), wrap, valueRuleCall)
+		checkRuleRows(t, oneRulePerRow(ruleRows), wrap, valueRuleCall)
 	}
 }
 
-// A mapped type turns a collection into an object of its methods, so no collection rule can run.
+// A mapped type or an extending interface turns a collection into an object of its methods, so no collection rule can run.
 var mappedRuleRows = []ruleRow{
 	{"FormattedObject", "RuleShape", objectRules, false},
-	{"FormattedObject", "{}", objectRules, false},
+	{"FormattedObject", "{}", objectRules[1:], false}, // minProperties: TestRules_MinimumOverTheDeclaredKeys
 	{"FormattedObject", "Record<string, number>", objectRules, false},
 	{"FormattedObject", "RuleBox", objectRules, false},
 	{"FormattedArray", "number[]", collectionRules, true},
@@ -175,12 +175,79 @@ var mappedRuleRows = []ruleRow{
 	{"FormattedMap", "Map<string, number>", mapRules, true},
 }
 
+func checkMappedRuleRows(t *testing.T, call func(factory, typeText string, index int) string) {
+	t.Helper()
+	checkRuleRows(t, mappedRuleRows, "Readonly<X>", call)
+	for _, wrap := range []string{"Partial<X>", "{deep: Readonly<X>}", "Readonly<X>[]"} {
+		checkRuleRows(t, oneRulePerRow(mappedRuleRows), wrap, call)
+	}
+	checkRuleRows(t, oneRulePerRow(mappedRuleRows), "X", func(factory, typeText string, index int) string {
+		name := fmt.Sprintf("Extending%d", index)
+		return fmt.Sprintf("interface %s extends %s {} ", name, typeText) + call(factory, name, index)
+	})
+}
+
 func TestRules_CheckedOrRefusedOnAMappedBase_Static(t *testing.T) {
-	checkRuleRows(t, mappedRuleRows, "Readonly<X>", staticRuleCall)
+	checkMappedRuleRows(t, staticRuleCall)
 }
 
 func TestRules_CheckedOrRefusedOnAMappedBase_Value(t *testing.T) {
-	checkRuleRows(t, mappedRuleRows, "Readonly<X>", valueRuleCall)
+	checkMappedRuleRows(t, valueRuleCall)
+}
+
+// The functions that drop undeclared keys can never return enough of them; the others see the whole value.
+func checkMinimumOverTheDeclaredKeys(t *testing.T, call func(factory, typeText string, index int) string) {
+	t.Helper()
+	dropping := []string{"createParseFn", "createJsonParseFn", "createJsonEncoderFn", "createJsonDecoderFn"}
+	keeping := []string{"createValidateFn", "createGetValidationErrorsFn", "createMockDataFn", "createJsonSchemaFn"}
+	var calls []string
+	var refused []bool
+	add := func(factories []string, wrap, rules string, want bool) {
+		for _, factory := range factories {
+			calls = append(calls, call(factory, strings.ReplaceAll(wrap, "X", "TF.FormattedObject<"+rules+">"), len(calls)))
+			refused = append(refused, want)
+		}
+	}
+	for _, wrap := range []string{"X", "Readonly<X>", "{deep: X}", "{deep?: X}", "(X)[]", "[X]", "X | string", "X | {id: string}", "X | [number]", "Map<string, X>", "Record<string, X>"} {
+		add(dropping, wrap, "{}, {minProperties: 1}", true)
+		add(keeping, wrap, "{}, {minProperties: 1}", false)
+	}
+	add(dropping, "X", "{a: number; b?: number}, {minProperties: 3}", true)
+	for _, enoughKeys := range []string{
+		"{a: number; b?: number}, {minProperties: 2}",
+		"object, {minProperties: 1}",
+		"Record<string, number>, {minProperties: 1}",
+		"{}, {minProperties: 1; patternProperties: {'^a': number}}",
+		"{}, {maxProperties: 1}",
+	} {
+		add(dropping, "X", enoughKeys, false)
+	}
+	reported := refusedRuleLines(t, calls)
+	for index, line := range calls {
+		if found := strings.HasPrefix(reported[index], "`minProperties` asks for more keys"); found != refused[index] {
+			t.Errorf("%s: refused %v, want %v (%q)", line, found, refused[index], reported[index])
+		}
+	}
+}
+
+func TestRules_MinimumOverTheDeclaredKeys_Static(t *testing.T) {
+	checkMinimumOverTheDeclaredKeys(t, staticRuleCall)
+}
+
+func TestRules_MinimumOverTheDeclaredKeys_Value(t *testing.T) {
+	checkMinimumOverTheDeclaredKeys(t, valueRuleCall)
+}
+
+func TestRules_MinimumOverTheDeclaredKeys_MutateKeepsThem(t *testing.T) {
+	var calls []string
+	for _, factory := range []string{"createParseFn", "createJsonParseFn", "createJsonEncoderFn", "createJsonDecoderFn"} {
+		calls = append(calls,
+			fmt.Sprintf("%s<TF.FormattedObject<{}, {minProperties: 1}>>(undefined, {strategy: 'mutate'});", factory),
+			fmt.Sprintf("%s({a: 1} as TF.FormattedObject<{}, {minProperties: 1}>, {strategy: 'mutate'});", factory))
+	}
+	if reported := refusedRuleLines(t, calls); len(reported) > 0 {
+		t.Errorf("mutate keeps every key, got %v", reported)
+	}
 }
 
 func checkContradictions(t *testing.T, call func(factory, typeText string, index int) string) {

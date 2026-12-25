@@ -20,6 +20,8 @@ type FamilyOptions struct {
 	keepsNestedNonData bool
 	// Throws with a path: parse, JSON restores (union index, tuple length), typed clone.
 	prefixesDepPath bool
+	// An object is rebuilt from its declared keys (clone and compact strategies): any other key is gone.
+	dropsUndeclaredKeys bool
 	// The circular guard's skeleton follows the JSON wire shape (parse), compact positional for the compact strategy.
 	wireSkeleton, compactWireSkeleton bool
 	// The walk a `{typedInput: true}` variant renders instead of EmitVisitor.
@@ -59,23 +61,23 @@ func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
+	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, dropsUndeclaredKeys: emitter.strategy != parseStrategyMutate, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
 }
 func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{prefixesDepPath: true}
 }
 func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{typedBody: typedBodyWire}
+	return FamilyOptions{dropsUndeclaredKeys: true, typedBody: typedBodyWire}
 }
 func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
+	return FamilyOptions{dropsUndeclaredKeys: true, prefixesDepPath: true, typedWire: typedWireRestore}
 }
 func (CompactForJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{typedBody: typedBodyWire}
+	return FamilyOptions{dropsUndeclaredKeys: true, typedBody: typedBodyWire}
 }
 func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
+	return FamilyOptions{dropsUndeclaredKeys: true, prefixesDepPath: true, typedWire: typedWireRestore}
 }
 
 // removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.
