@@ -1,16 +1,9 @@
 package schemadoc
 
-// The runtime JSON-Schema document renderer: walks a reflection.RunType graph and renders ONE
-// self-contained document as JS object-literal source, the body the `jsc` cache family emits, served
-// through the StandardJSONSchemaV1 converter and pinned by the corpus golden in pkg/convert. The
-// document is descriptive, one-way output, so a rule JSON Schema cannot say is left out with a Warning,
-// never a build failure, and never a document stricter than the type except the ones the guide lists. Notable spellings:
-//
-//   - references: no declaration table. A back-edge to the ROOT renders `{$ref: '#'}`, any other, and a
-//     large type that repeats, renders `{$ref: '#/$defs/<id>'}` with its body appended to the root's `$defs`;
-//   - user classes render STRUCTURALLY (nominal identity is a validator concern, not a document one);
-//   - enums render as their value list;
-//   - method / call-signature members DROP, the same projection DataOnly applies.
+// Renders a RunType graph as one self-contained JSON Schema document: JS object-literal source, the body of the `jsc`
+// cache family, served through the StandardJSONSchemaV1 converter and pinned by the corpus golden in pkg/convert.
+// A rule JSON Schema cannot say is left out with a Warning, never a build failure; a document stricter than the type
+// is a bug, except the ones the guide lists. `$defs` holds each cycle not on the root and each large type that repeats.
 
 import (
 	"fmt"
@@ -37,10 +30,8 @@ type Document struct {
 	Warnings []Warning
 }
 
-// UnionWireLayout is the renderer's view of a union's WIRE layout, a projection of the JSON serializer's
-// FlatLayout (cachegen/typefunctions, union_flat_layout.go) provided by the caller so the document
-// describes the exact pairs the encoder writes. With no pair (hasDiscriminator) the natural spelling (enum / anyOf /
-// oneOf) is the wire truth.
+// UnionWireLayout projects the JSON serializer's FlatLayout (cachegen/typefunctions, union_flat_layout.go), so the
+// document describes the exact pairs the encoder writes. With no pair the natural spelling (enum / anyOf) is the wire.
 type UnionWireLayout struct {
 	// NeedsDiscriminator: every member travels as `[index, value]`, the merged object as `[-1, object]`.
 	NeedsDiscriminator bool
@@ -120,7 +111,7 @@ func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *r
 		renderState.rootID = resolvedRoot.ID
 	}
 	body := renderState.expr(root)
-	// A def body may register more defs; bounded because each renders once and the node set is finite.
+	// A def body may register more defs; the loop ends because each renders once.
 	rendered := map[string]string{}
 	// The defs a validator reads go first: only their bodies can show that a def met in a quiet part is read too.
 	for _, quiet := range []int{0, 1} {
@@ -158,7 +149,6 @@ func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *r
 	return Document{Source: body, Warnings: renderState.warnings}, renderState.repeats.Repeated
 }
 
-// withKeyword adds a keyword to a rendered schema.
 func withKeyword(schema, keyword string) string {
 	if schema == "{}" {
 		return "{" + keyword + "}"
@@ -192,7 +182,6 @@ func (r *docRenderer) resolve(node *reflection.RunType) *reflection.RunType {
 	return node
 }
 
-// leaveOut records a rule the document cannot say.
 func (r *docRenderer) leaveOut(format string, args ...any) {
 	warning := Warning{Where: r.where, Rule: fmt.Sprintf(format, args...)}
 	if r.quiet == 0 && !slices.Contains(r.warnings, warning) {
@@ -200,7 +189,7 @@ func (r *docRenderer) leaveOut(format string, args ...any) {
 	}
 }
 
-// anyValue records a rule the document cannot say and renders the schema every value fits.
+// anyValue renders the schema every value fits.
 func (r *docRenderer) anyValue(format string, args ...any) string {
 	r.leaveOut(format, args...)
 	return "{}"
@@ -216,7 +205,7 @@ func (r *docRenderer) quietly(node *reflection.RunType) string {
 	return r.expr(node)
 }
 
-// propertyText renders a property's child, its warnings naming the property.
+// propertyText names the property in the warnings of render.
 func (r *docRenderer) propertyText(name string, render func() string) string {
 	outer := r.where
 	r.where = fmt.Sprintf("property `%s`", name)
@@ -224,7 +213,7 @@ func (r *docRenderer) propertyText(name string, render func() string) string {
 	return render()
 }
 
-// expr renders one node. Total: every node renders something.
+// expr is total: every node renders something.
 func (r *docRenderer) expr(node *reflection.RunType) string {
 	node = r.resolve(node)
 	if node == nil {
@@ -255,7 +244,7 @@ func (r *docRenderer) expr(node *reflection.RunType) string {
 	return text
 }
 
-// metaText renders a metadata intersection: the base's own keywords, the metadata beside them under tsMeta.
+// metaText renders a metadata intersection as its base's keywords plus tsMeta.
 func (r *docRenderer) metaText(node *reflection.RunType) string {
 	baseNode := *node
 	baseNode.TypeMeta = nil
@@ -346,7 +335,7 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	panic("unreachable")
 }
 
-// formatText renders a leaf format; one the document cannot spell keeps its base type.
+// formatText keeps the base type of a format the document cannot spell.
 func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflection.FormatAnnotation) string {
 	baseText := func(rule string) string {
 		r.leaveOut("%s", rule)
@@ -377,7 +366,7 @@ func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflectio
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
-// classText renders class kinds: natives keep their dialect spellings (printer parity), a user class structural.
+// classText spells natives as the convert printer does; a user class's nominal identity is left to the validator.
 func (r *docRenderer) classText(node *reflection.RunType) string {
 	switch node.SubKind {
 	case reflection.SubKindDate:
@@ -425,7 +414,6 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 	return r.objectText(node)
 }
 
-// enumText renders an enum as its value list.
 func (r *docRenderer) enumText(node *reflection.RunType) string {
 	if len(node.Values) == 0 {
 		return "{not: {}}"
@@ -442,7 +430,6 @@ func (r *docRenderer) enumText(node *reflection.RunType) string {
 }
 
 // unionText spells the serializer's arms once anything travels as an `[index, value]` pair: what the decoder reads.
-// A raw union and the layout-less convert-parity path keep oneOf (exclusive brand), a plain-literal enum, or anyOf.
 func (r *docRenderer) unionText(node *reflection.RunType) string {
 	if r.layoutFor != nil {
 		if wire := r.layoutFor(node); wire != nil && wire.hasDiscriminator() {
@@ -452,8 +439,7 @@ func (r *docRenderer) unionText(node *reflection.RunType) string {
 	return r.unionNaturalText(node)
 }
 
-// unionEnvelopeText: every member is its `[index, value]` pair when the union needs the discriminator. Arm order is
-// wire order, NOT text-sorted. The object members are one merged object once a prop's candidates are pairs.
+// unionEnvelopeText keeps arms in wire order, NOT text-sorted; a prop written as pairs merges the objects into one.
 func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 	envelope := func(indexText, payload string) string {
 		return fmt.Sprintf("{type: 'array', prefixItems: [{const: %s}, %s], minItems: 2, items: false}", indexText, payload)
@@ -520,9 +506,8 @@ func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 	return fmt.Sprintf("{anyOf: [%s], jsType: 'union'}", strings.Join(arms, ", "))
 }
 
-// mergedPropText renders one merged-object property's wire: one candidate, an anyOf across them, or the
-// nested `[subIndex, value]` envelopes. Candidate slice positions ARE the sub-indexes, stripped ones nil.
-// Stricter than the type on purpose: a key only a sibling declares must hold the sibling's type.
+// mergedPropText is stricter than the type on purpose: a key only a sibling declares must hold the sibling's type.
+// Candidate slice positions ARE the sub-indexes, stripped ones nil.
 func (r *docRenderer) mergedPropText(prop UnionWireProp, envelope func(string, string) string) string {
 	var arms []string
 	for subIndex, candidate := range prop.Candidates {
@@ -581,7 +566,7 @@ func (r *docRenderer) unionNaturalText(node *reflection.RunType) string {
 	return fmt.Sprintf("{anyOf: [%s]}", strings.Join(SortArms(r.exprs(armRefs)), ", "))
 }
 
-// wireArms drops the union arms no encoder writes and the validator skips; a union of only those keeps them all.
+// wireArms drops the union arms no encoder writes and the validator skips.
 func (r *docRenderer) wireArms(armRefs []*reflection.RunType) []*reflection.RunType {
 	kept := make([]*reflection.RunType, 0, len(armRefs))
 	for _, armRef := range armRefs {
@@ -599,7 +584,7 @@ func (r *docRenderer) isData(node *reflection.RunType) bool {
 	return reflection.ValueNonData(node, r.resolve) == reflection.Data
 }
 
-// keepObjectMember says whether an object member is spelled, warning when a member is dropped as unspellable.
+// keepObjectMember warns when it drops a member as unspellable.
 func (r *docRenderer) keepObjectMember(member *reflection.RunType) bool {
 	switch member.Kind {
 	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
@@ -620,7 +605,7 @@ func (r *docRenderer) keepObjectMember(member *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// objectText renders an object shape (or a user class's structural wire). A property no encoder writes checks nothing.
+// objectText also renders a user class's structural wire. A property no encoder writes checks nothing.
 func (r *docRenderer) objectText(node *reflection.RunType) string {
 	node = r.keepRules(node, objectRules, "an object")
 	var indexes []indexPair
@@ -764,7 +749,7 @@ func holdsOnlyPrimitivesVisitor(node *reflection.RunType, check *reflection.Chec
 	panic("unreachable")
 }
 
-// sameWire says whether a value both types take is written the same way for both: a union pair tells them apart.
+// sameWire says whether a value both types take is written the same way for both: a union's index or a tuple's marker belongs to one type.
 func (r *docRenderer) sameWire(left, right *reflection.RunType) bool {
 	left, right = r.resolve(left), r.resolve(right)
 	if left != nil && right != nil && left.ID != "" && left.ID == right.ID {
@@ -802,7 +787,6 @@ func isAnnotationOnly(node *reflection.RunType) bool {
 
 type indexPair struct{ key, value *reflection.RunType }
 
-// keyRules is what an object says about its keys.
 type keyRules struct {
 	// declared are the printed properties.
 	declared []string
@@ -879,7 +863,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	return rules
 }
 
-// exemptNames keeps a key pattern off the declared names it matches, "" when it matches none.
+// exemptNames keeps a key pattern off the declared names it matches.
 func exemptNames(names []string, source string) string {
 	var matched []string
 	for _, name := range names {
@@ -940,7 +924,7 @@ var (
 	objectRules     = setOf("minProperties", "maxProperties", "closed", "patternProperties", "propertyNames")
 )
 
-// structuralRuleNames lists the rules on a node, sorted, a param that is the standard's own default left out.
+// structuralRuleNames leaves out a param that is the standard's own default.
 func structuralRuleNames(node *reflection.RunType) []string {
 	params := StructuralAnnotationParams(node)
 	defaulted := DefaultedStructuralParams(params)
@@ -963,7 +947,7 @@ func structuralRuleNames(node *reflection.RunType) []string {
 	return names
 }
 
-// keepRules returns node with the rules in kept alone, warning about each other one: JSON Schema has no such rule on host.
+// keepRules warns about each rule it drops: the document has no way to say it on host.
 func (r *docRenderer) keepRules(node *reflection.RunType, kept map[string]bool, host string) *reflection.RunType {
 	reduced := *node
 	params := map[string]any{}
@@ -1008,7 +992,7 @@ func (r *docRenderer) collectionBag(node *reflection.RunType, printedKey string)
 	return out + RTFormatParamsSuffix(DefaultedStructuralParams(params))
 }
 
-// structuralParts renders the structural params and checks as their standard keywords, merged with the index key rules.
+// structuralParts merges the node's own checks with the index key rules.
 func (r *docRenderer) structuralParts(node *reflection.RunType, params map[string]any, keys keyRules) []string {
 	var parts []string
 	names := make([]string, 0, len(params))
@@ -1179,7 +1163,6 @@ func sameNames(left, right []string) bool {
 	return slices.Equal(slices.Compact(left), slices.Compact(right))
 }
 
-// tupleText renders a tuple as its fixedTuples wire form (see tupleSlotsText), else as shortTupleText.
 func (r *docRenderer) tupleText(node *reflection.RunType) string {
 	node = r.keepRules(node, collectionRules, "a tuple")
 	if !r.fixedTuples {
@@ -1208,10 +1191,8 @@ func (r *docRenderer) tupleBag(node *reflection.RunType, required int) (minItems
 	return minItems, r.collectionBag(node, "minItems")
 }
 
-// tupleSlotsText renders tuple members or function params as their fixed-length JSON array.
-// tsTuple marks the optional and rest slots so a reader can rebuild the TypeScript tuple.
+// tupleSlotsText: tsTuple marks the optional and rest slots so a reader can rebuild the TypeScript tuple.
 // restIsArray: a rest parameter's child is the whole array, a rest tuple member's the element.
-// payload is the node whose structural params print, an empty one for none.
 func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray bool, payload *reflection.RunType) string {
 	prefixParts := make([]string, 0, len(members))
 	labels := make([]string, 0, len(members))
@@ -1288,7 +1269,6 @@ func (r *docRenderer) absentMarker(child *reflection.RunType) string {
 	return r.markerFor(child)
 }
 
-// shortTupleText renders a tuple as prefixItems / minItems / items, plus tsLabels when every slot is named.
 func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
 	var leading []string
 	var rest *reflection.RunType
@@ -1352,8 +1332,6 @@ func (r *docRenderer) exprs(nodes []*reflection.RunType) []string {
 	return texts
 }
 
-// templateText renders a template literal as pattern + tsTemplate, degrading to the anchored pattern
-// alone when a placeholder has no schema spelling.
 func (r *docRenderer) templateText(node *reflection.RunType) string {
 	texts, placeholders, ok := TemplateParts(node)
 	if !ok {

@@ -1,5 +1,4 @@
-// A tuple's JSON Schema document read by a standard validator (Ajv) against what the encoder writes, in both tuple wires:
-// this file runs with fixedTuples off and on.
+// Runs with fixedTuples off and on, so Ajv reads the documents of both tuple wires.
 
 import {describe, expect, test} from 'vitest';
 import {createJsonEncoderFn, createJsonSchemaFn} from '@mionjs/run-types';

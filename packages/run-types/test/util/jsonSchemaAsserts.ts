@@ -11,7 +11,6 @@ export const ajv = new Ajv2020({strict: false, multipleOfPrecision: 12});
 
 export type Doc = Record<string, unknown>;
 
-/** Every wire value gets one verdict, from the document and from decoding then validating. **/
 export function expectSameVerdicts(
   doc: Doc,
   decode: (json: string) => unknown,

@@ -6,7 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// expectKindRows runs a check over a bare node of every kind: a dropped label panics, a flipped row fails.
+// expectKindRows: a kind missing from the switch panics, a wrong row fails.
 func expectKindRows(t *testing.T, yes []reflection.ReflectionKind, check func(*reflection.RunType) bool) {
 	t.Helper()
 	rows := map[reflection.ReflectionKind]bool{}
