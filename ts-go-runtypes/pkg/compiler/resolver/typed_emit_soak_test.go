@@ -5,6 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
+	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -75,14 +80,24 @@ func TestTypedEmitSoak_BrandedOptionalMemberCast(t *testing.T) {
 	rendered := typedSoakModules(t, `export type Branded = number & {brand: string};
 export type T = Map<string, {m?: Branded; s: Set<void>}>;
 `)
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/entry.ts", Path: tspath.Path("/entry.ts")}, rendered, core.ScriptKindTS)
 	casts := 0
-	for _, typed := range strings.Split(rendered, "createRTFn:")[1:] {
-		typed, _, _ = strings.Cut(typed, "\n")
-		if write := regexp.MustCompile(`\br\d+\.m=[\w$.\[\]]+[;}]`).FindString(typed); write != "" {
-			t.Errorf("optional branded member written without its cast: %s", write)
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		// `_r` is an encoder's wire result, whose member is no T_<id>.
+		if ast.IsAssignmentExpression(node, true) && ast.IsPropertyAccessExpression(node.AsBinaryExpression().Left) {
+			target, value := node.AsBinaryExpression().Left, node.AsBinaryExpression().Right
+			if target.Name().Text() == "m" && scanner.GetTextOfNode(target.Expression()) != "_r" {
+				if ast.IsAsExpression(value) && strings.HasPrefix(scanner.GetTextOfNode(value.Type()), "T_") {
+					casts++
+				} else {
+					t.Errorf("optional branded member written without its cast: %s", scanner.GetTextOfNode(node))
+				}
+			}
 		}
-		casts += len(regexp.MustCompile(`\br\d+\.m=[\w$.\[\]]+ as T_\w+`).FindAllString(typed, -1))
+		return node.ForEachChild(visit)
 	}
+	sourceFile.AsNode().ForEachChild(visit)
 	if casts == 0 {
 		t.Fatalf("no optional branded member write rendered:\n%s", rendered)
 	}

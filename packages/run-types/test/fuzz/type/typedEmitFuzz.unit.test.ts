@@ -49,6 +49,11 @@ describe('typed-emit lane rules', () => {
     expect(stripParityViolation('rt/x', both.replace(/"mockSamples":\[[^\]]*\],/, ''), both)).toMatch(/differs/);
     // The blank stops at the pool's end: a changed source after it still fires.
     expect(stripParityViolation('rt/x', pool(['a@b.cd']).replace('{2,}', '{3,}'), both)).toMatch(/differs/);
+    expect(stripParityViolation('rt/x', both.replace(/"mockSamples":\[[^\]]*\]/, '"mockSamples":null'), both)).toMatch(/differs/);
+    // The same pool inside a code string, which else is the same byte for byte.
+    const code = (samples: string) => `export const a=['const p={"mockSamples":[${samples}],"flags":"u"};return p'];`;
+    expect(stripParityViolation('rt/x', code('"a@b.cd"'), code('"x@y.zw","q@r.st"'))).toBeNull();
+    expect(stripParityViolation('rt/x', code('"a@b.cd"').replace('p=', 'p = '), code('"x@y.zw"'))).toMatch(/differs/);
   });
 
   it('TE1 ignores the parens a stripped cast leaves on a bare identifier, never a call argument', () => {
@@ -112,7 +117,8 @@ describe('typed-emit lane rules', () => {
     const typed =
       'export function f<T>(v: T, _w?: any): any { if (typeof v !== "string") return (v as any)[0]!.a; return (_k: T): T => _k }';
     const twin = both.replace('(v)', '(v,w)').replace('(k)', 'k');
-    for (const spelled of [typed, typed.replace(/ ([!=]==|=>|\{|\}) /g, '$1').replace(/: /g, ':')]) {
+    const tight = 'export function f<T>(v:T,_w?:any):any{if(typeof v!=="string")return(v as any)[0]!.a;return(_k:T):T=>_k}';
+    for (const spelled of [typed, tight]) {
       expect(stripParityViolation('rt/x', spelled, twin)).toBeNull();
       for (const [from, to] of [
         ['[0]', '[1]'],
@@ -135,6 +141,7 @@ describe('typed-emit lane rules', () => {
       ['const x: any=1', 'let x=1'],
       ['f((a?.b as any).c)', 'f(a?.b.c)'],
       ["import {a} from './b.ts'", "import {a} from './c.js'"],
+      ["import {type a,b} from './b.ts'", "import {a,b} from './b.js'"],
       ['f();g()', 'f()'],
       ['f(', 'f('],
     ] as const)

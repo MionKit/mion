@@ -4,6 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -1365,16 +1368,32 @@ func TestTypedWire_NullableReadsNeverAssertPastNull(t *testing.T) {
 				t.Errorf("%s %s: expected %q:\n%s", row.tag, row.root, want, code.ts)
 			}
 		}
-		asserts := strings.ReplaceAll(code.ts, "!==", " !==")
-		for _, lack := range row.lack {
-			if strings.Contains(asserts, lack) {
-				t.Errorf("%s %s: must not write %q:\n%s", row.tag, row.root, lack, code.ts)
+		for _, assert := range nonNullReads(code.ts) {
+			for _, lack := range row.lack {
+				if strings.HasSuffix(assert, lack) {
+					t.Errorf("%s %s: must not write %q:\n%s", row.tag, row.root, lack, code.ts)
+				}
 			}
 		}
-		if strings.Contains(code.js, " as ") || strings.Contains(code.js, "!.") || strings.Contains(code.js, "!;") {
+		if strings.Contains(code.js, " as ") || len(nonNullReads(code.js)) > 0 {
 			t.Errorf("%s %s: the plain JS holds types:\n%s", row.tag, row.root, code.js)
 		}
 	}
+}
+
+// nonNullReads lists every `x!` of a print, spelled as it is there.
+func nonNullReads(print string) []string {
+	file := parsePrint(print, core.ScriptKindTS)
+	var reads []string
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if ast.IsNonNullExpression(node) {
+			reads = append(reads, scanner.GetSourceTextOfNodeFromSourceFile(file, node, false))
+		}
+		return node.ForEachChild(visit)
+	}
+	file.AsNode().ForEachChild(visit)
+	return reads
 }
 
 // A batch root slot may hold `null`, and a hoisted helper loses the slot's null check.

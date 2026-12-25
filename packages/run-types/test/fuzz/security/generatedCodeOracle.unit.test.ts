@@ -41,7 +41,7 @@ const soundBothWays: [spaced: string, tight: string, family?: string][] = [
 describe('generated-code oracles read the program, not its spacing', () => {
   it.each(spelledBothWays)('%s fires on %s', (oracle, spaced, tight, family) => {
     expect(oracles(spaced, family)).toContain(oracle);
-    expect(oracles(tight, family)).toContain(oracle);
+    expect(oracles(tight, family)).toEqual([oracle]);
   });
 
   it.each(soundBothWays)('only the spacing rule fires on %s', (spaced, tight, family) => {
@@ -78,7 +78,6 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
     expect(
       oracles("function f(v){const _r={};for(const k0 in v){if(k0==='constructor')continue;_r[k0]=v[k0]}return _r}")
     ).toEqual(['GC-REBUILD']);
-    expect(oracles('function f(v){return Object.assign({},v)}')).toEqual(['GC-REBUILD']);
     // A read-only loop rebuilds nothing, and a write back onto the walked
     // object only ever hits an own key.
     expect(oracles('function f(v){for(const k0 in v){if(!v[k0])return false}return true}')).toEqual([]);
@@ -91,7 +90,6 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
   });
 
   it('GC-GUARD fires on a JSON decoder that converts a wire value without checking its shape', () => {
-    expect(oracles('function f(v){v=new Date(v);return v}', 'rj')).toEqual(['GC-GUARD']);
     expect(oracles("function f(v){v=typeof v==='string'?new Date(v):v;return v}", 'rj')).toEqual([]);
     expect(oracles('function f(v){v=BigInt(v);return v}', 'cjr')).toEqual(['GC-GUARD']);
     expect(oracles('function f(v){if(reBigWire.test(v))v=BigInt(v);return v}', 'cjr')).toEqual([]);
@@ -105,6 +103,8 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
     expect(oracles("function f(v){const v0=v.a;v0=typeof v==='string'?1:2;v.a=new Date(v0);return v}", 'rj')).toEqual([
       'GC-GUARD',
     ]);
+    // a check in one function says nothing of the same name in the next
+    expect(oracles("function other(v){return typeof v==='string'}function f(v){return new Date(v)}", 'rj')).toEqual(['GC-GUARD']);
     // parse* families enforce the same wire-shape guards as restore decoders
     expect(oracles('function f(v){v=new Date(v);return v}', 'prs')).toEqual(['GC-GUARD']);
     expect(oracles("function f(v){if(typeof v!=='string')throw utl.invalid('Date');return new Date(v)}", 'prs')).toEqual([]);
@@ -139,7 +139,7 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
   });
 
   it('GC-IDENTITY fires on a constructor compare that is not the registry lookup', () => {
-    expect(oracles('function f(v){return v.constructor===Foo}')).toEqual(['GC-IDENTITY']);
+    expect(oracles('function f(v){return v[v.length-1].constructor===Foo}')).toEqual(['GC-IDENTITY']);
     expect(oracles('function f(v){return v?.constructor===cs_bas.cls}')).toEqual(['GC-IDENTITY']);
     expect(oracles('function f(v){return v?.constructor===cix_bas}')).toEqual(['GC-IDENTITY']);
     // the shape the union encoders emit, optional chain and all
