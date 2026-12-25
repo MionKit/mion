@@ -87,6 +87,16 @@ func TestValidateLoops_RunOnlyWhenAnEntryCanFail(t *testing.T) {
 	})
 }
 
+func TestRemoveUnknownKeysLoops_NameAnUnreadVariableWithAnUnderscore(t *testing.T) {
+	empty, kept := objectOf("o1"), objectOf("o2", &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: &reflection.RunType{ID: "s1", Kind: reflection.KindString}})
+	expectTypedBodies(t, []typedBodyRow{
+		{"unread Set", collectionOf("e1", reflection.SubKindSet, empty), "removeUnknownKeys", "for (const _e0 of v) ", "for (const e0 of v) "},
+		{"read Set", collectionOf("e2", reflection.SubKindSet, kept), "removeUnknownKeys", "for (const e0 of v) ", "for (const e0 of v) "},
+		{"unread Map", collectionOf("m1", reflection.SubKindMap, empty, empty), "removeUnknownKeys", "for (const _e0 of v) ", "for (const e0 of v) "},
+		{"Map read by its value", collectionOf("m2", reflection.SubKindMap, empty, kept), "removeUnknownKeys", "for (const e0 of v) ", "for (const e0 of v) "},
+	})
+}
+
 func TestContainsAndPropertyNames_CountOnlyWhatCanPass(t *testing.T) {
 	never, anything := &reflection.RunType{ID: "n1", Kind: reflection.KindNever}, &reflection.RunType{ID: "a1", Kind: reflection.KindAny}
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 5.0}}}
