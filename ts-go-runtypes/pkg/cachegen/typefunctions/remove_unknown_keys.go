@@ -444,7 +444,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 	return expr(v, ".map(", itemFunction(item, nil, nil, elem.Node, ctx), ")")
 }
 
-// itemFunction takes a result type for a spread `.map`: TS reads no tuple type from the literal around a spread.
+// itemFunction needs result in a spread `.map`: TS would infer an array there, not a tuple.
 func itemFunction(item *codenode.Accessor, of, result *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
 	if of == nil {
 		of = ctx.AnyType()

@@ -1229,7 +1229,7 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	}
 }
 
-// TS refuses a sibling's fields on a member's own type, so each arm encodes the key as its own member declares it.
+// TS refuses a sibling's fields on a member's own type.
 func TestTypedWire_UnionArmEncodesOnlyItsOwnMembersKey(t *testing.T) {
 	prop := func(name, ref string) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(ref)}
@@ -1273,7 +1273,7 @@ func TestTypedWire_UnionArmEncodesOnlyItsOwnMembersKey(t *testing.T) {
 	}
 }
 
-// TS reads a spread `.map` with no expected type: only the item function's result keeps a tuple a tuple.
+// TS gives a spread `.map` no expected type: only the item function's result type keeps a tuple.
 func TestTypedWire_RestItemsKeepTheirTupleType(t *testing.T) {
 	member := func(ref string, position int) *reflection.RunType {
 		at := position

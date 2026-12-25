@@ -395,15 +395,14 @@ type SubstituteInto<T, P extends [unknown]> =
  *  THROUGH, so `keyof` on an array (which instantiates the whole `Array<T>` interface) is paid only there. **/
 type CarryOnto<Base, Source, P extends [unknown]> = HasCarried<Source> extends true ? Base & CarrySlots<Source, P> : Base;
 
-/** Tuples the cycle runs through. The homomorphic map keeps optional slots, the rest and `readonly`, but folds a
- *  sentinel INTO the tuple, so a carrier is taken off first and put back after. **/
+/** The map keeps optional, rest and `readonly` slots but folds a sentinel INTO the tuple, so carriers come off first. **/
 type SubstituteTuple<T extends readonly unknown[], P extends [unknown]> =
   HasCarried<T> extends true ? SubstituteSlots<BareTuple<T>, P> & CarrySlots<T, P> : SubstituteSlots<T, P>;
 
 type SubstituteSlots<T, P extends [unknown]> = {[K in keyof T]: SubstituteSelf<T[K], P>};
 
-/** The tuple of `tuple & carriers`: `infer` drops every member of the intersection written identically on both sides, so
- *  each part repeats how its carrier is declared. StripMetaUnbrandTuple in stripRunTypeMeta.ts does the same. **/
+/** `infer` drops only the members spelled identically on both sides, so each part repeats its carrier's declaration.
+ *  Same mechanism as StripMetaUnbrandTuple in stripRunTypeMeta.ts. **/
 type BareTuple<T> = T extends (infer Bare) &
   CarrierPart<T, typeof __rtFormatName | typeof __rtFormatParams> &
   CarrierPart<T, typeof __rtContains> &
