@@ -18,7 +18,6 @@ interface DeepRows {
 }
 const TOO_MANY = /Too many validation errors in a value nested this deep/;
 
-/** `depth` copies of `fields`, each one under the `next` of the one before, around `value`. **/
 function chain(fields: object, depth: number, value?: unknown): unknown {
   for (let i = 0; i < depth; i++) value = {...fields, next: value};
   return value;

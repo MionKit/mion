@@ -57,7 +57,7 @@ const contentMediaTypeJSON = "application/json"
 
 // jsonParseCheck decodes a declared base64 encoding first: per 2020-12, contentMediaType describes the DECODED content.
 // `atob` throws on malformed base64, so the decode doubles as the encoding check.
-// A RangeError is the full stack of a cyclic value, never bad text: answering false there would depend on engine timing.
+// A RangeError is the full stack of a deep value, never bad text: `false` would be a wrong verdict.
 func jsonParseCheck(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	decoded := "s"
 	if encoding, _ := params["contentEncoding"].(string); encoding == "base64" {
