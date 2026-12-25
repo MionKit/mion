@@ -48,6 +48,25 @@ Tiny example, `{a: string, [k: string]: …}` with `patternProperties: {'^x_': M
 After: `const ppFn0 = function(x0){for (const pk0 in x0) {if (reKey0.test(pk0) && !(…x0[pk0]…)) return false;}return true};`
 hoisted once, and the body reads `… && ppFn0(v)`.
 
+## Todo check (2026-12-25, main at 8f30590 plus part 3)
+
+Same scope and size. What moved since the plan, and what it changes:
+
+- Part 1 decides a hoisted function's parameters, and their `_`, when the function is built. `markUnread` is gone; the
+  Blocker that names it stands: a parameter spelled as text is one nobody sees read.
+- Part 2 gave two date bounds one hoisted function (`inBounds`). Left here: the shape check, the key of a single bound,
+  and a share key plus the hoisted split regex for `inBounds`.
+- Part 3 rewrote the same lines (`codenode.Atom`, `Not`, `Statements`); this part builds on its output.
+- Two more sites build a function per call and are taken: the email transform with parts,
+  `((e) => {…return localPart.toUpperCase() + '@' + …})(v)`, and the union encoder's test of a raw value,
+  `((w0) => {try {prs_x?.fn(w0);return true;} catch (e0) {…}})(v)`.
+- Every format hoist takes a share key, so `HoistConst` is replaced by one keyed method.
+- A pattern with the `g` or `y` flag: `.test()` on a hoisted regex remembers its position, so one value passes on one
+  call and fails on the next. A bug of main that sharing a regex would spread: fixed here.
+- Counts redone with the TypeScript parser on the run-types `code` output, in sites: contains 21, patternProperties 6,
+  JSON content 6, email parts 5, domain parts 3, date-time split 8, email transform 3, raw value test 10, `/[Tt]/`
+  literals 15, extra equal regex lines 11 in 10 modules.
+
 ## Context
 
 ### How it works today
