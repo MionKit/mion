@@ -206,3 +206,42 @@ func TestFormatChecks_AreHoistedAndShared(t *testing.T) {
 		{"email transform, other part", pair("email", lower("domain"), lower("localPart")), "formatTransform", map[string]int{"toEmail0(": 1, "toEmail1(": 1}},
 	})
 }
+
+// The members of a grouped union that check one property alike call one function for it.
+func TestGroupedPredicates_ShareEqualChecks(t *testing.T) {
+	limited := func(id, bound string, length float64) *reflection.RunType {
+		return formattedString(id, "stringFormat", map[string]any{bound: length})
+	}
+	short, other, num := limited("f1", "maxLength", 5), limited("f4", "maxLength", 7), &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	grouped := func(first, second *reflection.RunType) *reflection.RunType {
+		return unionOf("u1", objectOf("o1", prop("p1", "a", false, first), prop("p2", "b", false, limited("f2", "maxLength", 3))),
+			objectOf("o2", prop("p3", "a", false, second), prop("p4", "b", false, limited("f3", "minLength", 1))))
+	}
+	array := func(id string, child *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: child}
+	}
+	first, rest := 0, 1
+	tuple := &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &first, Child: num}, {Kind: reflection.KindTupleMember, Position: &rest, Child: short, Flags: []string{"rest"}}}}
+	containing := array("a4", str)
+	containing.Contains = []*reflection.ContainsCheck{{Child: short, Min: 1, Max: -1}}
+	named := objectOf("o3", prop("p5", "c", false, num))
+	named.PropNames = []*reflection.RunType{short}
+	twice := func(child *reflection.RunType) *reflection.RunType { return grouped(child, child) }
+	var rows []hoistRow
+	for _, family := range []string{"parseClone", "parseMutate"} {
+		one := map[string]int{"= function(": 1, "ctxFn0(": 2}
+		rows = append(rows,
+			hoistRow{"array", twice(array("a1", short)), family, one},
+			hoistRow{"arrays of one item type", grouped(array("a1", short), array("a2", short)), family, one},
+			hoistRow{"arrays of two item types", grouped(array("a1", short), array("a3", other)), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 1}},
+			hoistRow{"array of arrays", twice(array("a5", array("a1", short))), family, map[string]int{"= function(": 2, "ctxFn0(": 1, "ctxFn1(": 2}},
+			hoistRow{"Set", twice(collectionOf("e1", reflection.SubKindSet, short)), family, one},
+			hoistRow{"Map", twice(collectionOf("m1", reflection.SubKindMap, short, num)), family, one},
+			hoistRow{"tuple rest", twice(tuple), family, one},
+			hoistRow{"contains", twice(containing), family, one},
+			hoistRow{"property names", twice(named), family, one})
+	}
+	expectHoisted(t, rows)
+}
