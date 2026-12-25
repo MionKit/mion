@@ -24,6 +24,6 @@ func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID string, v
 	statements := codenode.List{Separator: ";"}
 	statements.Add("if (!(", pureFnAlias(ctx, fnID), "(", v, "))) ",
 		formats.FormatErrCall(ctx, path, errorsArr, "string", fmtName, "format", strconv.Quote(layout)))
-	boundTypeErrorChecks(&statements, ctx, params, v, path, errorsArr, fmtName, kind, layout)
+	boundTypeErrorChecks(&statements, ctx, params, valueKeyExpr(ctx, v, kind, layout, nil), path, errorsArr, fmtName, kind, layout)
 	return statements.Done()
 }

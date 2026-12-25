@@ -42,6 +42,10 @@ describe('dateTime splitChar — validate and getValidationErrors agree (O4)', (
     expect(errors('1964-06-19t08:30:06z')).toEqual([
       {expected: 'string', path: [], format: {name: 'dateTime', formatPath: ['max'], val: '1963-12-31T23:59:59'}},
     ]);
+    expect(validate('1962-06-19t08:30:06z')).toBe(false);
+    expect(errors('1962-06-19t08:30:06z')).toEqual([
+      {expected: 'string', path: [], format: {name: 'dateTime', formatPath: ['min'], val: '1963-01-01T00:00:00'}},
+    ]);
   });
 
   test('a bound literal written with a lowercase separator is accepted', () => {
