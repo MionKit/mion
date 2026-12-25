@@ -39,13 +39,12 @@ Every validator agrees this accepts `"2026-08-10T09:00:00Z"` and rejects `42`. A
 **`CORE-PRECEDENCE`** — because the extension keywords sit beside the standard
 ones rather than replacing them, a schema can carry several at once and the
 order they are read in has to be stated. A reader recovering a type takes the
-FIRST of these that applies:
+FIRST of these that applies, then adds the objects of a `tsMeta` beside it:
 
-1. `tsMeta`, whose `base` is then read by these same rules
-2. `jsType`
-3. `rtFormat`
-4. `tsFunction`, `tsTemplate`
-5. the standard 2020-12 translation
+1. `jsType`
+2. `rtFormat`
+3. `tsFunction`, `tsTemplate`
+4. the standard 2020-12 translation
 
 The consequence worth spelling out: **when `jsType` is present, the wire
 constraint keywords are descriptive only.** `{"type": "string", "format":
@@ -94,7 +93,7 @@ That last row is the important one.
 | `tsIndexes` | `additionalProperties` | index signatures whose key is not a plain string |
 | `tsTemplate` | `pattern` | the parts of a template literal type |
 | `tsFunction` | nothing standard | a function signature |
-| `tsMeta` | nothing standard | a `base & {…}` metadata intersection |
+| `tsMeta` | nothing standard | the `{…}` side of a `base & {…}` metadata intersection |
 
 One companion keyword rides beside a row rather than standing on its own:
 `jsResolved` carries the resolved value's schema of a `jsType: "Promise"` and
@@ -180,9 +179,9 @@ the kind outright rather than inventing a placeholder.
 
 It still gets `{"jsType": "symbol"}`, with no wire keywords beside it — the same
 position `tsFunction` is in. The annotation is not describing an encoding,
-because there is none; it is recording which TypeScript type this was, so the
-schema can convert back to it. Dropping the member instead would change the
-type's identity, which is the one thing conversion may never do.
+because there is none; it is recording which TypeScript type this was. A member
+holding one keeps its schema but is never `required`, and a union arm is left
+out, since it would accept every value.
 
 ### The two broad types
 
@@ -324,15 +323,15 @@ This is **not** the standard `readOnly` keyword, which is an annotation about wr
 **`TS-INDEXES`** — index signatures whose key `additionalProperties` cannot describe, one entry per signature.
 
 ```json
-{"type": "object", "propertyNames": {"pattern": "^(?:0|[1-9][0-9]*)$"},
+{"type": "object", "patternProperties": {"…": {"type": "string"}}, "additionalProperties": false,
  "tsIndexes": [{"key": {"type": "number"}, "value": {"type": "string"}}]}
 ```
 
-Decodes to `{[key: number]: string}`.
+Decodes to `{[key: number]: string}`. The pattern matches every string `String(n)` writes for a finite number: `"12"`, `"-1"`, `"1.5"`, never `"01"`.
 
-`additionalProperties` speaks about string keys only, and about all of them at once. It stays the right keyword for `{[key: string]: V}`. `tsIndexes` covers numeric keys, symbol keys, pattern keys (a `key` schema carrying `tsTemplate`), and shapes with more than one signature.
+`additionalProperties` speaks about string keys only, and about all of them at once. It stays the right keyword for `{[key: string]: V}`. `tsIndexes` covers numeric keys, pattern keys (a `key` schema carrying `tsTemplate`), and shapes with more than one signature. A symbol key never reaches the JSON, so it is left out.
 
-Per `TS-WIRE-HALF`, the wire half is not optional: JSON object keys are always strings, so a numeric or pattern key really does constrain the JSON and MUST also be written with `propertyNames` or `patternProperties`.
+Per `TS-WIRE-HALF`, the wire half is not optional: JSON object keys are always strings, so a numeric or pattern key really does constrain the JSON and MUST also be written with `patternProperties`. `additionalProperties` then says what the other keys hold: the string signature's value, or `false` without one.
 
 ---
 
@@ -373,17 +372,16 @@ Functions have no wire form at all, so there is no `type` beside it and nothing 
 
 ## `tsMeta`
 
-**`TS-META`** — a `base & {…}` metadata intersection: the base schema beside the metadata objects conjoined onto it.
+**`TS-META`** — a `base & {…}` metadata intersection: the metadata objects, beside the base's own schema.
 
 ```json
-{"tsMeta": {
-  "base": {"type": "string"},
-  "meta": [{"type": "object", "properties": {"__brand": {"const": "UserId"}}, "required": ["__brand"], "tsReadonly": ["__brand"]}]}}
+{"type": "string",
+ "tsMeta": [{"type": "object", "properties": {"__brand": {"const": "UserId"}}, "required": ["__brand"], "tsReadonly": ["__brand"]}]}
 ```
 
 Decodes to `string & {readonly __brand: 'UserId'}`, the usual way a nominal brand is written in TypeScript.
 
-The base is nested under the keyword rather than sitting beside it because a base may itself carry a `jsType` or `rtFormat`, and those are read first.
+The base's keywords stay where they would be without the metadata, so a standard validator still checks them.
 
 Only the base describes the wire. The metadata objects are phantom: they exist in the type and never in the JSON, which is why the wire contract of a `tsMeta` schema is exactly the wire contract of its base.
 

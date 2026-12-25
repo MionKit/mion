@@ -14,6 +14,7 @@ package schemadoc
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -92,6 +93,8 @@ type WireHooks struct {
 	FixedTuples bool
 	// AbsentMarker is read only with FixedTuples.
 	AbsentMarker AbsentMarkerFn
+	// TemplateKeyPattern is the validator's regex for a template literal index key; nil, the wildcard pattern.
+	TemplateKeyPattern func(key *reflection.RunType) string
 }
 
 // RenderDocumentWire renders root's JSON-Schema; deref maps `{kind: ref, id}` sentinels to nodes (identity once wired).
@@ -105,7 +108,7 @@ func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType
 }
 
 func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks, shared map[string]bool) (Document, map[string]bool) {
-	renderState := &docRenderer{repeats: reflection.NewRepeatTracker(shared), deref: deref, layoutFor: hooks.UnionLayout, fixedTuples: hooks.FixedTuples, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
+	renderState := &docRenderer{repeats: reflection.NewRepeatTracker(shared), deref: deref, layoutFor: hooks.UnionLayout, fixedTuples: hooks.FixedTuples, markerFor: hooks.AbsentMarker, templateKeyPattern: hooks.TemplateKeyPattern, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
 	resolvedRoot := renderState.resolve(root)
 	if resolvedRoot != nil {
 		renderState.rootID = resolvedRoot.ID
@@ -149,15 +152,16 @@ func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *r
 }
 
 type docRenderer struct {
-	deref       func(*reflection.RunType) *reflection.RunType
-	layoutFor   UnionLayoutFn
-	fixedTuples bool
-	markerFor   AbsentMarkerFn
-	rootID      string
-	walking     map[string]bool
-	defs        map[string]*reflection.RunType
-	warnings    []Warning
-	repeats     *reflection.RepeatTracker
+	deref              func(*reflection.RunType) *reflection.RunType
+	layoutFor          UnionLayoutFn
+	fixedTuples        bool
+	markerFor          AbsentMarkerFn
+	templateKeyPattern func(*reflection.RunType) string
+	rootID             string
+	walking            map[string]bool
+	defs               map[string]*reflection.RunType
+	warnings           []Warning
+	repeats            *reflection.RepeatTracker
 }
 
 func (r *docRenderer) resolve(node *reflection.RunType) *reflection.RunType {
@@ -205,7 +209,7 @@ func (r *docRenderer) expr(node *reflection.RunType) string {
 	return text
 }
 
-// metaText renders a metadata intersection as the tsMeta keyword: the printer's spelling, no portable gate.
+// metaText renders a metadata intersection: the base's own keywords, the metadata beside them under tsMeta.
 func (r *docRenderer) metaText(node *reflection.RunType) string {
 	baseNode := *node
 	baseNode.TypeMeta = nil
@@ -213,13 +217,16 @@ func (r *docRenderer) metaText(node *reflection.RunType) string {
 	baseText := r.docVisitor(&baseNode)
 	metaTexts := make([]string, 0, len(node.TypeMeta))
 	for _, metaRef := range node.TypeMeta {
-		meta := r.resolve(metaRef)
-		if meta == nil {
+		if r.resolve(metaRef) == nil {
 			return r.degrade("a metadata intersection with an unresolved member rendered as {}")
 		}
 		metaTexts = append(metaTexts, r.expr(metaRef))
 	}
-	return fmt.Sprintf("{tsMeta: {base: %s, meta: [%s]}}", baseText, strings.Join(metaTexts, ", "))
+	metaKeyword := fmt.Sprintf("tsMeta: [%s]}", strings.Join(metaTexts, ", "))
+	if baseText == "{}" {
+		return "{" + metaKeyword
+	}
+	return strings.TrimSuffix(baseText, "}") + ", " + metaKeyword
 }
 
 func (r *docRenderer) docVisitor(node *reflection.RunType) string {
@@ -285,7 +292,7 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 		childText := r.expr(node.Child)
 		defaulted := DefaultedStructuralParams(StructuralAnnotationParams(node))
 		if HasStructuralPayload(node) {
-			parts := r.structuralParts(node, StructuralAnnotationParams(node))
+			parts := r.structuralParts(node, StructuralAnnotationParams(node), keyRules{})
 			return fmt.Sprintf("{type: 'array', items: %s, %s%s}", childText, strings.Join(parts, ", "), RTFormatParamsSuffix(defaulted))
 		}
 		return fmt.Sprintf("{type: 'array', items: %s%s}", childText, RTFormatParamsSuffix(defaulted))
@@ -309,7 +316,7 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	case reflection.KindFunction, reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature:
 		return r.functionText(node)
 	case reflection.KindObject:
-		return fmt.Sprintf("{type: ['object', 'array'], jsType: 'object'%s}", r.collectionBag(node, ""))
+		return r.objectKeywordText(node)
 	case reflection.KindProperty, reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
 		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
 		reflection.KindPropertySignature, reflection.KindInfer, reflection.KindRef:
@@ -470,9 +477,10 @@ func (r *docRenderer) mergedPropText(prop UnionWireProp, envelope func(string, s
 
 // unionNaturalText is the raw-union / layout-less spelling.
 func (r *docRenderer) unionNaturalText(node *reflection.RunType) string {
+	armRefs := r.wireArms(node.Children)
 	allPlainLiterals := true
 	var literalParts []string
-	for _, armRef := range node.Children {
+	for _, armRef := range armRefs {
 		arm := r.resolve(armRef)
 		if arm == nil || arm.FormatAnnotation != nil || IsBigIntLiteral(arm) {
 			allPlainLiterals = false
@@ -498,11 +506,32 @@ func (r *docRenderer) unionNaturalText(node *reflection.RunType) string {
 	if allPlainLiterals {
 		return fmt.Sprintf("{enum: [%s]}", strings.Join(SortArms(literalParts), ", "))
 	}
-	arms := make([]string, 0, len(node.Children))
-	for _, armRef := range node.Children {
+	if len(armRefs) == 1 {
+		return r.expr(armRefs[0])
+	}
+	arms := make([]string, 0, len(armRefs))
+	for _, armRef := range armRefs {
 		arms = append(arms, r.expr(armRef))
 	}
 	return fmt.Sprintf("{anyOf: [%s]}", strings.Join(SortArms(arms), ", "))
+}
+
+// wireArms drops the union arms no encoder writes and the validator skips; a union of only those keeps them all.
+func (r *docRenderer) wireArms(armRefs []*reflection.RunType) []*reflection.RunType {
+	kept := make([]*reflection.RunType, 0, len(armRefs))
+	for _, armRef := range armRefs {
+		if r.isData(armRef) {
+			kept = append(kept, armRef)
+		}
+	}
+	if len(kept) == 0 {
+		return armRefs
+	}
+	return kept
+}
+
+func (r *docRenderer) isData(node *reflection.RunType) bool {
+	return reflection.ValueNonData(node, r.resolve) == reflection.Data
 }
 
 // keepObjectMember says whether an object member is spelled, warning when a member is dropped as unspellable.
@@ -526,11 +555,8 @@ func (r *docRenderer) keepObjectMember(member *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// objectText renders an object shape (or a user class's structural wire). Method / call-signature and
-// symbol-keyed members drop, never reaching the wire; non-string index signatures ride tsIndexes.
+// objectText renders an object shape (or a user class's structural wire). A member no encoder writes is left out.
 func (r *docRenderer) objectText(node *reflection.RunType) string {
-	defaulted := DefaultedStructuralParams(StructuralAnnotationParams(node))
-	type indexPair struct{ key, value *reflection.RunType }
 	var indexes []indexPair
 	var propertyParts, requiredParts, readonlyParts []string
 	for _, memberRef := range node.Children {
@@ -538,62 +564,42 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 		if member == nil {
 			return r.degrade("an object with an unresolved member rendered as {}")
 		}
+		if member.IsStatic {
+			continue
+		}
 		if member.Kind == reflection.KindIndexSignature {
 			indexKey := r.resolve(member.Index)
 			indexValue := r.resolve(member.Child)
 			if indexKey == nil || indexValue == nil {
 				return r.degrade("an index signature with an unresolved side rendered as {}")
 			}
-			indexes = append(indexes, indexPair{key: indexKey, value: indexValue})
+			if indexKey.Kind != reflection.KindSymbol && r.isData(indexValue) {
+				indexes = append(indexes, indexPair{key: indexKey, value: indexValue})
+			}
 			continue
 		}
-		if !r.keepObjectMember(member) {
+		if !r.keepObjectMember(member) || reflection.IsSymbolKeyedName(member.Name) || reflection.IsUnsafePropertyName(member.Name) {
 			continue
-		}
-		if reflection.IsSymbolKeyedName(member.Name) {
-			continue // symbol-keyed — never on the wire
 		}
 		child := r.resolve(member.Child)
 		if child == nil {
 			return r.degrade("an object member with an unresolved child rendered as {}")
 		}
-		if IsRegExpNode(child) {
-			continue // not data — dropped from the wire like a method
+		written := r.isData(child)
+		if !written && !isAnnotationOnly(child) {
+			continue
 		}
 		key := member.Name
 		if !member.IsSafeName {
 			key = QuoteSingle(member.Name)
 		}
 		propertyParts = append(propertyParts, fmt.Sprintf("%s: %s", key, r.expr(member.Child)))
-		if !member.Optional {
+		if written && !member.Optional {
 			requiredParts = append(requiredParts, QuoteSingle(member.Name))
 		}
 		if member.Readonly {
 			readonlyParts = append(readonlyParts, QuoteSingle(member.Name))
 		}
-	}
-	tsIndexesText := ""
-	additionalText := ""
-	if len(indexes) > 1 || (len(indexes) == 1 && indexes[0].key.Kind != reflection.KindString) {
-		pairs := make([]string, 0, len(indexes))
-		patterns := make([]string, 0, len(indexes))
-		for _, index := range indexes {
-			pairs = append(pairs, fmt.Sprintf("{key: %s, value: %s}", r.expr(index.key), r.expr(index.value)))
-			if pattern := WireKeyPattern(index.key); pattern != "" {
-				patterns = append(patterns, pattern)
-			}
-		}
-		tsIndexesText = fmt.Sprintf("tsIndexes: [%s]", strings.Join(pairs, ", "))
-		if len(patterns) == 1 {
-			tsIndexesText = fmt.Sprintf("propertyNames: {pattern: %s}, %s", QuoteSingle(patterns[0]), tsIndexesText)
-		}
-	} else if len(indexes) == 1 {
-		valueText := r.expr(indexes[0].value)
-		if len(propertyParts) == 0 {
-			schemaBag := r.structuralBag(node, tsIndexesText)
-			return fmt.Sprintf("{type: 'object', additionalProperties: %s%s%s}", valueText, schemaBag, RTFormatParamsSuffix(defaulted))
-		}
-		additionalText = fmt.Sprintf(", additionalProperties: %s", valueText)
 	}
 	out := "{type: 'object'"
 	if len(propertyParts) > 0 {
@@ -605,7 +611,107 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 	if len(readonlyParts) > 0 {
 		out += fmt.Sprintf(", tsReadonly: [%s]", strings.Join(readonlyParts, ", "))
 	}
-	return out + additionalText + r.structuralBag(node, tsIndexesText) + RTFormatParamsSuffix(defaulted) + "}"
+	keys := r.indexKeyRules(node, indexes)
+	if keys.additional != "" {
+		out += ", additionalProperties: " + keys.additional
+	}
+	if keys.tsIndexes != "" {
+		out += ", " + keys.tsIndexes
+	}
+	params := StructuralAnnotationParams(node)
+	if parts := r.structuralParts(node, params, keys); len(parts) > 0 {
+		out += ", " + strings.Join(parts, ", ")
+	}
+	return out + RTFormatParamsSuffix(DefaultedStructuralParams(params)) + "}"
+}
+
+// isAnnotationOnly: a value no encoder writes whose schema constrains nothing, kept to record the type.
+func isAnnotationOnly(node *reflection.RunType) bool {
+	return node.Kind == reflection.KindSymbol || node.Kind == reflection.KindPromise || node.Kind == reflection.KindFunction
+}
+
+type indexPair struct{ key, value *reflection.RunType }
+
+// keyRules is what an object's index signatures say about its undeclared keys.
+type keyRules struct {
+	// additional is the `additionalProperties` text, "" when the object is open.
+	additional string
+	// patterns are `patternProperties` entries.
+	patterns  []string
+	tsIndexes string
+}
+
+// indexKeyRules: a string signature takes every key the narrower ones leave; without one those keys are refused.
+func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPair) keyRules {
+	var rules keyRules
+	if len(indexes) == 0 {
+		return rules
+	}
+	var catchAll *reflection.RunType
+	for _, index := range indexes {
+		if index.key.Kind == reflection.KindString {
+			catchAll = index.value
+		}
+	}
+	rules.additional = "false"
+	if catchAll != nil {
+		rules.additional = r.expr(catchAll)
+	}
+	if len(indexes) == 1 && catchAll != nil {
+		return rules
+	}
+	// A key `patternProperties` matches is not an index key, as in the validator.
+	exempt := ""
+	for _, check := range node.PatternProps {
+		exempt += fmt.Sprintf(`(?![\s\S]*(?:%s))`, check.Source)
+	}
+	pairs := make([]string, 0, len(indexes))
+	for _, index := range indexes {
+		pairs = append(pairs, fmt.Sprintf("{key: %s, value: %s}", r.expr(index.key), r.expr(index.value)))
+		if index.key.Kind == reflection.KindString || catchAll != nil && index.value.ID != "" && index.value.ID == catchAll.ID {
+			continue
+		}
+		pattern := strings.TrimPrefix(r.keyPattern(index.key), "^")
+		rules.patterns = append(rules.patterns, fmt.Sprintf("%s: %s", QuoteSingle("^"+exempt+pattern), r.expr(index.value)))
+	}
+	rules.tsIndexes = fmt.Sprintf("tsIndexes: [%s]", strings.Join(pairs, ", "))
+	return rules
+}
+
+// keyPattern is the anchored regex of a number or template literal index key.
+func (r *docRenderer) keyPattern(key *reflection.RunType) string {
+	if key.Kind == reflection.KindNumber {
+		return numberKeyPattern
+	}
+	if r.templateKeyPattern != nil {
+		if pattern := r.templateKeyPattern(key); pattern != "" {
+			return pattern
+		}
+	}
+	texts, _, ok := TemplateParts(key)
+	if !ok {
+		return "^" // every key
+	}
+	return TemplateWirePattern(texts)
+}
+
+// objectKeywordText renders the bare `object`, whose count rules read keys on an object and items on an array.
+func (r *docRenderer) objectKeywordText(node *reflection.RunType) string {
+	params := map[string]any{}
+	for key, value := range StructuralAnnotationParams(node) {
+		params[key] = value
+		switch key {
+		case "minProperties":
+			params["minItems"] = value
+		case "maxProperties":
+			params["maxItems"] = value
+		}
+	}
+	out := "{type: ['object', 'array'], jsType: 'object'"
+	if parts := r.structuralParts(node, params, keyRules{}); len(parts) > 0 {
+		out += ", " + strings.Join(parts, ", ")
+	}
+	return out + RTFormatParamsSuffix(DefaultedStructuralParams(StructuralAnnotationParams(node))) + "}"
 }
 
 // collectionBag is leading-comma text; printedKey is one the shape already prints (a Set's `uniqueItems`), "" for none.
@@ -621,109 +727,136 @@ func (r *docRenderer) collectionBag(node *reflection.RunType, printedKey string)
 		params[key] = value
 	}
 	out := ""
-	if parts := r.structuralParts(node, params); len(parts) > 0 {
+	if parts := r.structuralParts(node, params, keyRules{}); len(parts) > 0 {
 		out = ", " + strings.Join(parts, ", ")
 	}
 	return out + RTFormatParamsSuffix(DefaultedStructuralParams(params))
 }
 
-// structuralBag renders the leading-comma bag of tsIndexes + structural parts the object spelling appends.
-func (r *docRenderer) structuralBag(node *reflection.RunType, tsIndexesText string) string {
-	schemaBag := ""
-	if HasStructuralPayload(node) {
-		parts := r.structuralParts(node, StructuralAnnotationParams(node))
-		if len(parts) > 0 {
-			schemaBag = ", " + strings.Join(parts, ", ")
-		}
-	}
-	if tsIndexesText != "" {
-		schemaBag = ", " + tsIndexesText + schemaBag
-	}
-	return schemaBag
-}
-
-// structuralParts mirrors the printer's schema-target structural rendering, but degrades: an
-// unrenderable corner drops with a warning.
-func (r *docRenderer) structuralParts(node *reflection.RunType, params map[string]any) []string {
+// structuralParts renders the structural params and checks as their standard keywords, merged with the index key rules.
+func (r *docRenderer) structuralParts(node *reflection.RunType, params map[string]any, keys keyRules) []string {
 	var parts []string
-	keys := make([]string, 0, len(params))
-	for key := range params {
-		keys = append(keys, key)
+	names := make([]string, 0, len(params))
+	for name := range params {
+		names = append(names, name)
 	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		if key == "closed" || key == "closedPatterns" {
+	sort.Strings(names)
+	for _, name := range names {
+		if name == "closed" || name == "closedPatterns" || name == "additionalOwn" {
 			continue
 		}
-		valueText, ok := ParamValueText(params[key], false)
+		valueText, ok := ParamValueText(params[name], false)
 		if !ok {
-			r.warn("structural param %q carries an unrenderable value and was dropped", key)
+			r.warn("structural param %q carries an unrenderable value and was dropped", name)
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s: %s", key, valueText))
+		parts = append(parts, fmt.Sprintf("%s: %s", name, valueText))
 	}
-	if len(node.Contains) > 1 {
-		r.warn("stacked contains checks render only the first")
-	}
-	if len(node.Contains) >= 1 {
-		check := node.Contains[0]
-		parts = append(parts, fmt.Sprintf("contains: %s", r.expr(check.Child)))
+	var stacked []string
+	for i, check := range node.Contains {
+		text := fmt.Sprintf("contains: %s", r.expr(check.Child))
 		if check.Min != 1 {
-			parts = append(parts, fmt.Sprintf("minContains: %s", strconv.FormatFloat(check.Min, 'g', -1, 64)))
+			text += fmt.Sprintf(", minContains: %s", strconv.FormatFloat(check.Min, 'g', -1, 64))
 		}
 		if check.Max >= 0 {
-			parts = append(parts, fmt.Sprintf("maxContains: %s", strconv.FormatFloat(check.Max, 'g', -1, 64)))
+			text += fmt.Sprintf(", maxContains: %s", strconv.FormatFloat(check.Max, 'g', -1, 64))
+		}
+		if i == 0 {
+			parts = append(parts, text)
+		} else {
+			stacked = append(stacked, "{"+text+"}")
 		}
 	}
-	if len(node.PatternProps) > 0 {
-		patternParts := make([]string, 0, len(node.PatternProps))
-		for _, patternCheck := range node.PatternProps {
-			patternParts = append(patternParts, fmt.Sprintf("%s: %s", QuoteSingle(patternCheck.Source), r.expr(patternCheck.Value)))
-		}
-		parts = append(parts, fmt.Sprintf("patternProperties: {%s}", strings.Join(patternParts, ", ")))
+	if len(stacked) > 0 {
+		parts = append(parts, fmt.Sprintf("allOf: [%s]", strings.Join(stacked, ", ")))
 	}
-	if len(node.PropNames) > 1 {
-		r.warn("stacked propertyNames checks render only the first")
+	patterns := make([]string, 0, len(node.PatternProps)+len(keys.patterns))
+	for _, check := range node.PatternProps {
+		patterns = append(patterns, fmt.Sprintf("%s: %s", QuoteSingle(check.Source), r.expr(check.Value)))
 	}
-	if len(node.PropNames) >= 1 {
-		parts = append(parts, fmt.Sprintf("propertyNames: %s", r.expr(node.PropNames[0])))
+	if patterns = append(patterns, keys.patterns...); len(patterns) > 0 {
+		parts = append(parts, fmt.Sprintf("patternProperties: {%s}", strings.Join(patterns, ", ")))
 	}
-	parts = r.closedParts(node, params, parts)
+	keyChecks := make([]string, 0, len(node.PropNames)+1)
+	for _, propNames := range node.PropNames {
+		keyChecks = append(keyChecks, r.expr(propNames))
+	}
+	closed, allowedNames := r.closedText(node, params, keys)
+	if allowedNames != "" {
+		keyChecks = append(keyChecks, allowedNames)
+	}
+	switch len(keyChecks) {
+	case 0:
+	case 1:
+		parts = append(parts, "propertyNames: "+keyChecks[0])
+	default:
+		parts = append(parts, fmt.Sprintf("propertyNames: {allOf: [%s]}", strings.Join(keyChecks, ", ")))
+	}
+	if closed {
+		parts = append(parts, "additionalProperties: false")
+	}
 	return parts
 }
 
-// closedParts renders `additionalProperties: false` only when the closed list is exactly the declared
-// member set; anything else degrades, so the document says less, never something wrong.
-func (r *docRenderer) closedParts(node *reflection.RunType, params map[string]any, parts []string) []string {
-	closedValue, hasClosed := params["closed"]
-	_, hasClosedPatterns := params["closedPatterns"]
-	if hasClosedPatterns {
-		r.warn("pattern-scoped closedness has no document spelling; the document under-constrains")
-		return parts
+// closedText: a closed list naming exactly the declared keys and patterns closes the object, any other lists its names.
+func (r *docRenderer) closedText(node *reflection.RunType, params map[string]any, keys keyRules) (closed bool, allowedNames string) {
+	closedNames, isClosed := stringList(params["closed"])
+	if !isClosed {
+		return false, ""
 	}
-	if !hasClosed {
-		return parts
-	}
-	closedList, _ := closedValue.([]any)
-	declaredKeys := map[string]bool{}
+	closedPatterns, _ := stringList(params["closedPatterns"])
+	declaredNames := make([]string, 0, len(node.Children))
 	for _, memberRef := range node.Children {
-		member := r.resolve(memberRef)
-		if member != nil {
-			declaredKeys[member.Name] = true
+		if member := r.resolve(memberRef); member != nil && member.Kind != reflection.KindIndexSignature {
+			declaredNames = append(declaredNames, member.Name)
 		}
 	}
-	if len(closedList) != len(declaredKeys) {
-		r.warn("closedness with a non-declared key list has no document spelling; the document under-constrains")
-		return parts
+	declaredPatterns := make([]string, 0, len(node.PatternProps))
+	for _, check := range node.PatternProps {
+		declaredPatterns = append(declaredPatterns, check.Source)
 	}
-	for _, key := range closedList {
-		keyName, _ := key.(string)
-		if !declaredKeys[keyName] {
-			r.warn("closedness with a non-declared key list has no document spelling; the document under-constrains")
-			return parts
+	if keys.additional == "" && sameNames(closedNames, declaredNames) && sameNames(closedPatterns, declaredPatterns) {
+		return true, ""
+	}
+	allowed := make([]string, 0, len(closedPatterns)+1)
+	if len(closedNames) > 0 {
+		quoted := make([]string, 0, len(closedNames))
+		for _, name := range closedNames {
+			quoted = append(quoted, QuoteSingle(name))
+		}
+		allowed = append(allowed, fmt.Sprintf("{enum: [%s]}", strings.Join(quoted, ", ")))
+	}
+	for _, pattern := range closedPatterns {
+		allowed = append(allowed, fmt.Sprintf("{pattern: %s}", QuoteSingle(pattern)))
+	}
+	switch len(allowed) {
+	case 0:
+		return false, "false"
+	case 1:
+		return false, allowed[0]
+	}
+	return false, fmt.Sprintf("{anyOf: [%s]}", strings.Join(allowed, ", "))
+}
+
+func stringList(value any) ([]string, bool) {
+	list, ok := value.([]any)
+	if !ok {
+		return nil, false
+	}
+	names := make([]string, 0, len(list))
+	for _, item := range list {
+		if name, isString := item.(string); isString {
+			names = append(names, name)
 		}
 	}
-	return append(parts, "additionalProperties: false")
+	return names, true
+}
+
+func sameNames(left, right []string) bool {
+	left, right = slices.Clone(left), slices.Clone(right)
+	slices.Sort(left)
+	slices.Sort(right)
+	return slices.Equal(slices.Compact(left), slices.Compact(right))
 }
 
 // tupleText renders a tuple as its fixedTuples wire form (see tupleSlotsText), else as shortTupleText.
@@ -897,8 +1030,7 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 	for _, placeholder := range placeholders {
 		placeholderText, placeholderOK := TemplateSpanSchemaText(placeholder)
 		if !placeholderOK {
-			// The anchored pattern still describes the string honestly; only exact recovery is lost.
-			r.warn("a template-literal placeholder has no schema spelling; the document keeps the pattern only")
+			// Only the exact recovery is lost, the pattern still checks the string.
 			return fmt.Sprintf("{type: 'string', pattern: %s}", QuoteSingle(TemplateWirePattern(texts)))
 		}
 		placeholderTexts = append(placeholderTexts, placeholderText)

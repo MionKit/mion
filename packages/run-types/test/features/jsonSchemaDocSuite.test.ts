@@ -86,7 +86,12 @@ describe('createJsonSchemaFn<T> — golden documents', () => {
   test('params on a bare object or a tuple reach the document, static and reflection form', () => {
     type Filled = TF.FormattedObject<object, {minProperties: 1}>;
     type Pair = TF.FormattedArray<[number, number], {uniqueItems: true}>;
-    expect(createJsonSchemaFn<Filled>()()).toEqual({type: ['object', 'array'], jsType: 'object', minProperties: 1});
+    expect(createJsonSchemaFn<Filled>()()).toEqual({
+      type: ['object', 'array'],
+      jsType: 'object',
+      minItems: 1,
+      minProperties: 1,
+    });
     expect(createJsonSchemaFn<Pair>()()).toEqual({
       type: 'array',
       prefixItems: [{type: 'number'}, {type: 'number'}],

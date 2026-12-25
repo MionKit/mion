@@ -72,7 +72,7 @@ function encoderStrategyOf(options?: StandardJSONSchemaOptions): JsonEncoderStra
 }
 
 // Keys whose values are JSON DATA, not subschemas: the closedness walk must not descend into them, as a
-// literal value could coincidentally look like an object schema. `tsMeta` is NOT here, its halves are real schemas.
+// literal value could coincidentally look like an object schema. `tsMeta` is NOT here, it holds real schemas.
 const VALUE_POSITION_KEYS = new Set(['const', 'enum', 'default', 'examples', 'rtFormatParams']);
 
 /** Deep-stamps `additionalProperties: false` onto every KEYED object node. Records (whose
@@ -99,17 +99,12 @@ export function closeDeclaredObjects(value: unknown): unknown { // scriptc-allow
   return out;
 }
 
-/** Deep-strips the dialect keywords, returning plain 2020-12. A `tsMeta` node collapses to its stripped
- *  base (the metadata halves are annotation-only), and a node left empty reads as `{}`, any value. **/
+/** Deep-strips the dialect keywords, returning plain 2020-12. A node left empty reads as `{}`, any value. **/
 // oxfmt-ignore
 export function stripDialect(value: unknown): unknown { // scriptc-allow SC6107
   if (Array.isArray(value)) return value.map(stripDialect);
   if (value === null || typeof value !== 'object') return value;
   const node = value as Record<string, unknown>;
-  const meta = node.tsMeta;
-  if (meta !== null && typeof meta === 'object' && 'base' in (meta as object)) {
-    return stripDialect((meta as {base: unknown}).base);
-  }
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(node)) {
     if (DIALECT_KEY_SET.has(key)) continue;

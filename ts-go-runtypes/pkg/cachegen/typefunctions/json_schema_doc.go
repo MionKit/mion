@@ -52,6 +52,10 @@ func wireHooksForContext(ctx *EmitContext) schemadoc.WireHooks {
 		AbsentMarker: func(child *reflection.RunType) string {
 			return absentMarkerOf(child, ctx)
 		},
+		TemplateKeyPattern: func(key *reflection.RunType) string {
+			pattern, _ := buildTemplateLiteralRegex(key)
+			return pattern
+		},
 	}
 }
 

@@ -404,29 +404,29 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
     );
   });
 
-  rule('TS-META', 'a metadata intersection nests its base under tsMeta', () => {
+  rule('TS-META', 'a metadata intersection keeps its base keywords, the metadata beside them', () => {
     expect(createJsonSchemaFn<UserId>()()).toEqual({
-      tsMeta: {
-        base: {type: 'string'},
-        meta: [
-          {
-            type: 'object',
-            properties: {__brand: {const: 'UserId'}},
-            required: ['__brand'],
-            tsReadonly: ['__brand'],
-          },
-        ],
-      },
+      type: 'string',
+      tsMeta: [
+        {
+          type: 'object',
+          properties: {__brand: {const: 'UserId'}},
+          required: ['__brand'],
+          tsReadonly: ['__brand'],
+        },
+      ],
     });
   });
 
   rule('TS-WIRE-HALF', 'a ts keyword never travels alone: the numeric key constrains the JSON too', () => {
     // The numeric key really does constrain the JSON object's (string) keys,
-    // so propertyNames has to say so beside tsIndexes.
-    expect(createJsonSchemaFn<Numeric>()()).toMatchObject({
-      type: 'object',
-      propertyNames: {pattern: '^(?:0|[1-9][0-9]*)$'},
-    });
+    // so patternProperties has to say so beside tsIndexes.
+    const doc = createJsonSchemaFn<Numeric>()();
+    const [pattern] = Object.keys(doc.patternProperties as Doc);
+    expect(doc).toMatchObject({patternProperties: {[pattern]: {type: 'string'}}, additionalProperties: false});
+    const isKey = (key: string) => new RegExp(pattern, 'u').test(key);
+    for (const key of ['0', '12', '-1', '1.5', '-0.25', '1e+21', '1.5e-7']) expect(isKey(key), key).toBe(true);
+    for (const key of ['', 'a', '01', '-0', '1.50', '1.', '.5', '+1', 'NaN', 'Infinity']) expect(isKey(key), key).toBe(false);
   });
 
   rule('TS-DROPPABLE', 'removing every ts keyword leaves a schema validating the same JSON', () => {

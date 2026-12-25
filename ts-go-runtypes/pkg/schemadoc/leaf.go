@@ -244,6 +244,8 @@ func ParamValueText(value any, bigintValues bool) (string, bool) {
 		return strconv.FormatFloat(typed, 'g', -1, 64), true
 	case int:
 		return strconv.Itoa(typed), true
+	case int64:
+		return strconv.FormatInt(typed, 10), true
 	case bool:
 		return strconv.FormatBool(typed), true
 	case nil:
