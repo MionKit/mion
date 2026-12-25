@@ -3,7 +3,7 @@ type: fix
 spec: guidelines
 size: complex
 final-size: complex
-status: ready
+status: done
 created: 2026-12-24
 ---
 
@@ -62,7 +62,8 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## Done when
 
-- Every rule a document leaves out gives a build warning, tests above passing.
+- Every rule a document leaves out gives a build warning, tests above passing. Rules kept in mion's own keywords are the
+  exception: the guide lists them.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
 
@@ -77,30 +78,42 @@ A sweep compared each document (read by Ajv) with the validator over the validat
      every number a key can spell (`-1`, `1.5`, `1e+21`);
    - `closedPatterns` that match the pattern keys print `additionalProperties: false`; stacked `contains` and
      `propertyNames` print through `allOf`;
-   - union arms and properties the validator skips leave the document.
+   - union arms the validator skips leave the document, and a property it skips checks nothing (a symbol, function or
+     Promise property keeps its annotation).
 2. **Warn for the rest**: one warning at the call site, `json-schema-rule-left-out`, naming where and which rule.
-   Cases: key rules on `object` (its arrays), object rules on an array or tuple, collection rules on Date, URL, Temporal,
-   Promise, function, Map and Set, merged object unions, padded or rest tuple slots, a closed key list that is not the
-   declared one, a format with no words.
+   Cases: key rules on `object` (its arrays), object rules on an array, tuple, Date, URL, Temporal, Map or Set,
+   collection rules on an object, merged object unions, padded or rest tuple slots, checks over values sent as pairs, a
+   type with no JSON form, a format with no words. A closed key list that is not the declared one prints as
+   `propertyNames`.
 3. **Never refuse a good value**: own commits for date/time/url formats that claim a stricter standard format,
    `v: string | undefined` listed as required, `prefixItems: []` and `enum: []` (both invalid schemas).
 
 Decisions:
 
 - Rules kept only in mion's own keywords (Date bounds, uuid version, bigint bounds) give no warning. The guide lists them.
-- The validator skips object rules on classes, arrays, Map, Set and the like. That is a validator bug with its own todo.
-  Here the document only warns.
+- The validator skips object rules on classes, arrays, Map, Set and the like. That is a validator bug, fixed on its own.
+  Here the document prints the rule on a class and warns on the others.
 - Docs: a "What a Document Cannot Say" section in the JSON Schemas guide, and the dialect spec.
 
 ## What shipped beyond the plan
 
-- `integer`, `length` and `ipv4` / `ipv6` have standard words, so they are printed: `type: 'integer'`,
-  `minLength` + `maxLength`, `format`.
+- More rules have standard words, so they are printed: `integer` as `type: 'integer'`, `length` as `minLength` +
+  `maxLength`, and the formats `ipv4`, `ipv6`, `regex`, `idn-email`, `idn-hostname`. A `multipleOf` with a
+  `multipleOfTolerance` leaves its keyword out.
+- `email`, `hostname` and `uri` are printed only for mion's own patterns, never for a custom one.
 - A branded type prints its base type beside `tsMeta`, so a plain validator checks it.
 - A closed document (`encoderStrategy: 'clone'`) accepts a union of objects with the keys of every member, because the
-  encoder writes them all. It uses `propertyNames`, not `additionalProperties`, in a union.
+  encoder writes them all. A member that lacks some of those keys lists them in `propertyNames`, one that has them all
+  gets `additionalProperties: false`, and one beside a member that keeps every key stays open. Schemas that check the same
+  value (`contains`, `allOf`, `patternProperties`) stay open too.
 - A tuple with items after its rest item prints the items before it and the smallest length, and warns.
+- Default tuples: an optional item also accepts `null`, which the encoder writes for a missing one before another item.
+- A `Set` asks for unique items only when it holds primitives: two equal objects are two items of a `Set`.
 - `jsonSchemaAgreement.test.ts` compares documents with the validator and the encoder through Ajv, and sweeps the
-  samples of the validation and format suites. Ajv is a root dev dependency.
-- Kept on purpose: `TF.Email` and `TF.StringUrl` still print `email` / `uri`, though both accept non-ASCII characters
-  a strict `format` check may refuse. The names help tools more than the rare refusal costs. The guide says so.
+  samples of the validation and format suites. `jsonSchemaTupleAgreement.test.ts` does it for tuples in both tuple modes.
+  Ajv is a root dev dependency.
+- Kept on purpose, each a little stricter than the type, and listed in the guide:
+  - `TF.Email` and `TF.StringUrl` still print `email` / `uri`, though both accept a few values a strict `format` check
+    refuses (`ñ@example.com`, `https://example.com/{id}`). The names help tools more than the rare refusal costs.
+  - A fractional `multipleOf`, which mion checks with a tolerance and a standard validator may not.
+  - In a union sent as pairs, an undeclared key named like another member's property must hold that property's type.
