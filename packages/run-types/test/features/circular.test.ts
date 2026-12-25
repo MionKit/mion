@@ -76,6 +76,29 @@ describe('circular() — recursive schemas without types', () => {
     expect(createValidateFn(Ct)).toBe(createValidateFn<CircularArrayProp>());
   });
 
+  it('cycle through a tuple with a rest keeps every slot in its place', () => {
+    const Plain = circular(object({kids: tuple({optional: [self()], rest: TF.string()})}));
+    interface PlainT {
+      kids: [PlainT?, ...string[]];
+    }
+    const isPlain = createValidateFn(Plain);
+    expect(isPlain({kids: [{kids: []}, 'a', 'b']})).toBe(true);
+    expect(isPlain({kids: ['a'] as unknown as [PlainT]})).toBe(false);
+    expect(isPlain).toBe(createValidateFn<PlainT>());
+    const sample: PlainT = {kids: []};
+    expect(isPlain).toBe(createValidateFn(sample));
+
+    const Labeled = circular(object({kids: tuple({required: [slot('name', TF.string())], rest: slot('kids', self())})}));
+    interface LabeledT {
+      kids: [name: string, ...kids: LabeledT[]];
+    }
+    const isLabeled = createValidateFn(Labeled);
+    expect(isLabeled({kids: ['a', {kids: ['b']}]})).toBe(true);
+    expect(isLabeled({kids: [{kids: ['b']}] as unknown as [string]})).toBe(false);
+    expect(isLabeled).toBe(createValidateFn<LabeledT>());
+    expect(getRunTypeId(Labeled)).toBe(getRunTypeId<LabeledT>());
+  });
+
   it('mutual recursion via direct cross-references converges', () => {
     const icd = circular(object({name: TF.string(), embedded: object({hello: TF.string(), child: optional(self())})}));
     const root = circular(object({isRoot: literal(true), ciChild: icd, ciSelf: optional(self())}));

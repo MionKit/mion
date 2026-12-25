@@ -108,7 +108,7 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type _01 = Expect<Equal<Tree['name'], string>>;
       type _02 = Expect<Equal<Tree['children'], Tree[]>>;
       `,
-      1993
+      2003
     );
   });
 
@@ -122,7 +122,40 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type Mutable = Recursive<{children: Self[]}>;
       type _03 = Expect<Equal<Mutable['children'], Mutable[]>>;
       `,
-      5420
+      5441
+    );
+  });
+
+  it('recursion through a tuple with a rest keeps every slot', () => {
+    check(
+      `
+      type A = Recursive<{p: [string, Self?, ...number[]]}>;
+      type _01 = Expect<Equal<A['p'], [string, A?, ...number[]]>>;
+      type B = Recursive<{p: readonly [string, ...Self[]]}>;
+      type _02 = Expect<Equal<B['p'], readonly [string, ...B[]]>>;
+      type C = Recursive<{p: [Self | null, (Self | null)?]}>;
+      type _03 = Expect<Equal<C['p'], [C | null, (C | null)?]>>;
+      `,
+      10792
+    );
+  });
+
+  it('recursion through a tuple that carries labels or a format keeps both', () => {
+    check(
+      `
+      type Labels<L> = {readonly [__rtLabels]?: L};
+      type Format = {readonly [__rtFormatName]?: 'formattedArray'; readonly [__rtFormatParams]?: {minItems: 1}};
+      type Contains<C> = {readonly [__rtContains]?: {readonly rt$child: C}};
+      type A = Recursive<{p: [Self?, ...string[]] & Labels<readonly ['a', 'b']>}>;
+      type _01 = Expect<Equal<A['p'], [A?, ...string[]] & Labels<readonly ['a', 'b']>>>;
+      type B = Recursive<{p: [string, (Self | null)?] & Labels<readonly ['a', 'b']>}>;
+      type _02 = Expect<Equal<B['p'], [string, (B | null)?] & Labels<readonly ['a', 'b']>>>;
+      type C = Recursive<{p: [string, ...Self[]] & Labels<readonly ['a', 'b']> & Format & Contains<Self>}>;
+      type _03 = Expect<Equal<C['p'][0], string>>;
+      type _04 = Expect<Equal<C['p'] extends [string, ...C[]] ? true : false, true>>;
+      type _05 = Expect<Equal<C['p'][typeof __rtContains], Contains<C>[typeof __rtContains]>>;
+      `,
+      19237
     );
   });
 
@@ -134,7 +167,7 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type S = Recursive<{id: string; kids: Set<Self>}>;
       type _02 = Expect<Equal<S['kids'], Set<S>>>;
       `,
-      1303
+      1308
     );
   });
 
@@ -145,7 +178,7 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type _01 = Expect<Equal<D['a']['b']['c'], D>>;
       type _02 = Expect<Equal<D['x'], string>>;
       `,
-      753
+      764
     );
   });
 
@@ -155,7 +188,7 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type F = Recursive<{x: number; run: (next: Self) => Self}>;
       type _01 = Expect<Equal<F['run'], (next: F) => F>>;
       `,
-      518
+      522
     );
   });
 
@@ -176,7 +209,7 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type P = Recursive<{a: string; b: number; c: {d: boolean}; when: Date}>;
       type _01 = Expect<Equal<P, {a: string; b: number; c: {d: boolean}; when: Date}>>;
       `,
-      285
+      290
     );
   });
 
@@ -260,18 +293,18 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type _01 = Expect<Equal<Out, Body>>;              // returned verbatim
       type _02 = Expect<Equal<Out${pathTo(24)}, Self>>; // the Self is still there
       `,
-      1933
+      2014
     );
   });
 
-  // The same nest costs 7x (1933 → 14441) once the walk finds the `Self` and rebuilds all 23 levels.
+  // The same nest costs 7x (2014 → 14522) once the walk finds the `Self` and rebuilds all 23 levels.
   it('one level shallower still ties the knot', () => {
     check(
       `
       type Out = Recursive<${nest(23, 'Self')}>;
       type _01 = Expect<Equal<Out${pathTo(23)}, Out>>;
       `,
-      14441
+      14522
     );
   });
 
@@ -284,7 +317,7 @@ describe('SubstituteSelf / Recursive — recursive-schema correctness + budget',
       type _02 = Expect<Equal<Outer['next'], Outer | undefined>>;
       type _03 = Expect<Equal<NonNullable<Outer['child']['next']>['v'], string>>;
       `,
-      2969
+      3050
     );
   });
 });
