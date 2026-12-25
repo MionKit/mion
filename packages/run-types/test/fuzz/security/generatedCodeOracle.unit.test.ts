@@ -3,10 +3,52 @@
 // scan means the checks looked, not that they were blind.
 
 import {describe, expect, it} from 'vitest';
-import {checkGeneratedCode, stripLiterals, INJECT_MARKER, type EmittedBody} from './generatedCodeOracle.ts';
+import {checkGeneratedCode, INJECT_MARKER, type EmittedBody} from './generatedCodeOracle.ts';
 
 const body = (code: string, family = 'val'): EmittedBody => ({key: 'k', family, code});
 const oracles = (code: string, family?: string): string[] => checkGeneratedCode(body(code, family)).map((v) => v.oracle);
+
+// One body per moved check: `spaced` with every space a reader would write, `tight` with none.
+const spelledBothWays: [oracle: string, spaced: string, tight: string, family?: string][] = [
+  ['GC-INJECT', `function f(v) { return ${INJECT_MARKER} === v }`, `function f(v){return ${INJECT_MARKER}===v}`],
+  [
+    'GC-REBUILD',
+    'function f(v) { const o = {}; for (const k in v) { o[k] = v[k] } return o }',
+    'function f(v){const o={};for(const k in v)o[k]=v[k];return o}',
+  ],
+  ['GC-REBUILD', 'function f(v) { return Object . assign ( {}, v ) }', 'function f(v){return Object.assign({},v)}'],
+  ['GC-REGEXP', "function f(v) { return new RegExp( 'a' + v ) }", "function f(v){return new RegExp('a'+v)}"],
+  ['GC-IDENTITY', 'function f(v) { return v instanceof Foo }', 'function f(v){return(v)instanceof Foo}'],
+  ['GC-IDENTITY', 'function f(v) { return v.constructor === Foo }', 'function f(v){return v.constructor===Foo}'],
+  ['GC-IDENTITY', "function f(v) { return v . constructor . name === 'F' }", "function f(v){return v.constructor.name==='F'}"],
+  ['GC-GUARD', 'function f(v) { v = new Date( v ); return v }', 'function f(v){v=new Date(v);return v}', 'rj'],
+  ['GC-GUARD', 'function f(v) { v = v[ 1 ]; return v }', 'function f(v){v=v[1];return v}', 'rj'],
+];
+
+const soundBothWays: [spaced: string, tight: string, family?: string][] = [
+  [
+    "function f(v) { const o = {}; for (const k in v) { if (k === '__proto__') continue; o[k] = v[k] } return o }",
+    "function f(v){const o={};for(const k in v){if(k==='__proto__')continue;o[k]=v[k]}return o}",
+  ],
+  [
+    "function f(v) { if (typeof v === 'string') v = new Date( v ); return v }",
+    "function f(v){if(typeof v==='string')v=new Date(v);return v}",
+    'rj',
+  ],
+  ['function f(v) { return cix_a && v?.constructor === cix_a.cls }', 'function f(v){return cix_a&&v?.constructor===cix_a.cls}'],
+];
+
+describe('generated-code oracles read the program, not its spacing', () => {
+  it.each(spelledBothWays)('%s fires on %s', (oracle, spaced, tight, family) => {
+    expect(oracles(spaced, family)).toContain(oracle);
+    expect(oracles(tight, family)).toContain(oracle);
+  });
+
+  it.each(soundBothWays)('nothing fires on %s', (spaced, tight, family) => {
+    expect(oracles(spaced, family)).toEqual([]);
+    expect(oracles(tight, family)).toEqual([]);
+  });
+});
 
 describe('generated-code oracles fire on broken bodies (negative controls)', () => {
   it('GC-PARSE fires on text that is not a program, and stops there', () => {
@@ -68,13 +110,17 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
     // parse* families enforce the same wire-shape guards as restore decoders
     expect(oracles('function f(v){v = new Date(v);return v}', 'prs')).toEqual(['GC-GUARD']);
     expect(oracles("function f(v){if (typeof v !== 'string') throw utl.invalid('Date');return new Date(v)}", 'prs')).toEqual([]);
+    // a member read is a wire value too
+    expect(oracles('function f(v){v.a = new Date(v.a);return v}', 'rj')).toEqual(['GC-GUARD']);
+    expect(oracles("function f(v){if (typeof v.a === 'string') v.a = new Date(v.a);return v}", 'rj')).toEqual([]);
     // the same text is not a JSON decoder's problem in another family
     expect(oracles('function f(v){v = new Date(v);return v}', 'ruk')).toEqual([]);
   });
 
-  it('GC-ACCESS fires when a property access spells a quote or a digit after the dot', () => {
+  it('GC-PARSE fires on a property access that spells a digit or a quote, never on a decimal number', () => {
     expect(oracles('function f(v){return v.9lead}')).toEqual(['GC-PARSE']);
-    expect(oracles("function f(v){return v['9lead'] && v.ok}")).toEqual([]);
+    expect(oracles("function f(v){return v.'lead'}")).toEqual(['GC-PARSE']);
+    expect(oracles("function f(v){return v['9lead'] && v.ok > 1.5}")).toEqual([]);
   });
 
   it('GC-IDENTITY fires on instanceof against a user class', () => {
@@ -123,10 +169,5 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
     expect(oracles('function f(v){if ((v)) return 1}')).toEqual([]);
     expect(oracles('function f(v){return v.a && (v.b || v.c)}')).toEqual([]);
     expect(oracles("function f(v){return v === '((;;\\n'}")).toEqual([]);
-  });
-
-  it('stripLiterals blanks strings, templates and regex literals but keeps the program text', () => {
-    const stripped = stripLiterals("const a = 'x\\'y'; const b = \"q\"; const c = /a\\/b[/]c/gi.test(d); e = f / g;");
-    expect(stripped).toContain('const a = \'    \'; const b = " "; const c = /        /gi.test(d); e = f / g;');
   });
 });
