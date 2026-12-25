@@ -450,12 +450,37 @@ func (w *Walker) Compile() compiledFn {
 		isNoop = false
 	}
 	reached := codenode.Reached(w.declarations.ordered, body)
+	w.dropLeftOutDependencies(reached)
 	lines := make([]*codenode.Node, len(reached))
 	for i, declaration := range reached {
 		lines[i] = declaration.Node()
 	}
 	inner := codenode.Function(codenode.FunctionCode{Name: w.fnName(), Params: w.innerParams(), Result: w.innerResultType(), Body: body})
 	return compiledFn{inner: inner, utl: w.utl(), declarations: lines, isNoop: isNoop}
+}
+
+// dropLeftOutDependencies drops each dependency whose hoisted lookup no kept code reads. One with no line stays: a
+// self-call has none.
+func (w *Walker) dropLeftOutDependencies(reached []*codenode.Declaration) {
+	if len(reached) == len(w.declarations.ordered) {
+		return
+	}
+	leftOut := make(map[string]bool, len(w.declarations.ordered)-len(reached))
+	kept := reached
+	for _, declaration := range w.declarations.ordered {
+		if len(kept) > 0 && kept[0] == declaration {
+			kept = kept[1:]
+			continue
+		}
+		leftOut[declaration.Name()] = true
+		if leftOutLineHook != nil {
+			leftOutLineHook(w, declaration)
+		}
+	}
+	isLeftOut := func(childID string) bool { return leftOut[childID] }
+	w.RTDependencies = slices.DeleteFunc(w.RTDependencies, isLeftOut)
+	w.CrossFamilyDeps = slices.DeleteFunc(w.CrossFamilyDeps, isLeftOut)
+	w.PureFnDependencies = slices.DeleteFunc(w.PureFnDependencies, func(dep protocol.PureFnDep) bool { return leftOut[pureFnAliasFor(dep.ID)] })
 }
 
 // dropNodes frees what the walk built and nothing prints, even while the walker lives on.
@@ -478,6 +503,9 @@ var headReadHook func(walker *Walker, block *codenode.Node)
 
 // frameDropHook lets the tree check see each frame result a parent answered for without printing; nil in production.
 var frameDropHook func(walker *Walker, frame *codenode.Node)
+
+// leftOutLineHook lets the tree check know each hoisted line no code reads; nil in production.
+var leftOutLineHook func(walker *Walker, line *codenode.Declaration)
 
 // localHook lets the tree check know every accessor local the walk allocates; nil in production.
 var localHook func(walker *Walker, local *codenode.Accessor)
@@ -587,6 +615,13 @@ func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
 	// removeUnknownKeys keeps what holds non-data inside, so it never refuses an all-skipped node.
 	if w.options.keepsNestedNonData || reflection.ValueNonData(rt, w.resolveRef) != reflection.NonDataAllSkipped {
 		return false
+	}
+	if w.options.carriesJson {
+		ctx := w.getEmitContext(w.accessor)
+		defer w.putEmitContext(ctx)
+		if handlerOwnsWire(rt, ctx) {
+			return false
+		}
 	}
 	return w.Emitter.DiagCodeForLeaf(rt, w.resolveRef) != ""
 }

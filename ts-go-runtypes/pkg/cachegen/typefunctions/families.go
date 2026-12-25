@@ -26,6 +26,8 @@ type FamilyOptions struct {
 	wireSkeleton, compactWireSkeleton bool
 	// The walk a `{typedInput: true}` variant renders instead of EmitVisitor.
 	typedWire typedWireWalk
+	// The family writes or reads JSON, which a scriptc class's own `serialize` takes over (handlerOwnsWire).
+	carriesJson bool
 	// The typed body the family writes, which its TS annotations and loose-body checks follow.
 	typedBody typedBodyForm
 }
@@ -61,23 +63,23 @@ func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, dropsUndeclaredKeys: emitter.strategy != parseStrategyMutate, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
+	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, dropsUndeclaredKeys: emitter.strategy != parseStrategyMutate, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, carriesJson: true, typedWire: typedWireParse}
 }
-func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{carriesJson: true} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true}
+	return FamilyOptions{carriesJson: true, prefixesDepPath: true}
 }
 func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{dropsUndeclaredKeys: true, typedBody: typedBodyWire}
+	return FamilyOptions{carriesJson: true, dropsUndeclaredKeys: true, typedBody: typedBodyWire}
 }
 func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{dropsUndeclaredKeys: true, prefixesDepPath: true, typedWire: typedWireRestore}
+	return FamilyOptions{carriesJson: true, dropsUndeclaredKeys: true, prefixesDepPath: true, typedWire: typedWireRestore}
 }
 func (CompactForJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{dropsUndeclaredKeys: true, typedBody: typedBodyWire}
+	return FamilyOptions{carriesJson: true, dropsUndeclaredKeys: true, typedBody: typedBodyWire}
 }
 func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{dropsUndeclaredKeys: true, prefixesDepPath: true, typedWire: typedWireRestore}
+	return FamilyOptions{carriesJson: true, dropsUndeclaredKeys: true, prefixesDepPath: true, typedWire: typedWireRestore}
 }
 
 // removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.

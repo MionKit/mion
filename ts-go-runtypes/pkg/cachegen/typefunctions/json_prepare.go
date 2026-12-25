@@ -88,6 +88,9 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		case reflection.SubKindUrl:
 			return RTCode{Type: CodeS}
 		case reflection.SubKindNone:
+			if handlerOwnsWire(rt, ctx) {
+				return statements(v, " = ", classSerializeExpr(rt, v))
+			}
 			structural := emitObjectJsonPrepare(rt, ctx, v)
 			return wrapPrepareWithClassSerializer(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:

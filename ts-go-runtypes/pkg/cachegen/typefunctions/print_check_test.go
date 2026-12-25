@@ -291,6 +291,7 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 }
 
 func TestSharedSites_WriteEachTypeAsANode(t *testing.T) {
+	allowLeftOutLines(t)
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	walker := NewWalker(str, "val_s1", FamilyByKey("validate").Emitter)
 	walker.Typed, walker.FamilyTag = true, "val"

@@ -933,13 +933,16 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 		if gotGroupable != tc.wantGroupable {
 			t.Errorf("kind %d: baseShapeKey ok=%v, want %v", kind, gotGroupable, tc.wantGroupable)
 		}
+		if tc.wantGroupable && !tc.wantPredAccept {
+			t.Errorf("kind %d: a groupable kind needs a predicate", kind)
+		}
 		_, gotPredAccept := emitPostConstraintPredicate(tc.rt, ctx, codenode.Argument("v"))
 		if gotPredAccept != tc.wantPredAccept {
 			t.Errorf("kind %d: emitPostConstraintPredicate ok=%v, want %v", kind, gotPredAccept, tc.wantPredAccept)
 		}
-		_, gotWireGuard, gotDisjoint := directBaseWireGuard(tc.rt, ctx, codenode.Argument("v"))
-		if gotWireGuard != tc.wantWireGuard || gotDisjoint != tc.wantDisjoint {
-			t.Errorf("kind %d: directBaseWireGuard ok=%v disjoint=%v, want ok=%v disjoint=%v", kind, gotWireGuard, gotDisjoint, tc.wantWireGuard, tc.wantDisjoint)
+		guard, gotDisjoint := directBaseWireGuard(tc.rt)
+		if gotWireGuard := guard != nil; gotWireGuard != tc.wantWireGuard || gotDisjoint != tc.wantDisjoint {
+			t.Errorf("kind %d: directBaseWireGuard ok=%v disjoint=%v, want ok=%v disjoint=%v", kind, guard != nil, gotDisjoint, tc.wantWireGuard, tc.wantDisjoint)
 		}
 	}
 }

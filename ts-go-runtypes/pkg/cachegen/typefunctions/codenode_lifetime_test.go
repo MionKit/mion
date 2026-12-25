@@ -225,7 +225,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
 			// A class with its own serializer reads the wire through it, then validates the instance.
-			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7 = __rtcs_acc.des(el7);if (!(", "el10 = __rtcs_accCopy.des(el10);"}},
+			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7 = __rtcs_acc.des(el7);if (!(", "el8 = __rtcs_accCopy.des(el8);"}},
 			// Typed input reads the wire straight through the class's own serializer.
 			{name: "typedInputScriptc", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
 				wants: []string{"__rtcs_acc.des(v.acc);"}, compactWants: []string{"__rtcs_acc.des(v[5]);"}},
@@ -848,10 +848,6 @@ var parseUnionShapes = []string{"paired", "uDiscEnv", "uDisc", "uDiscMixed", "uT
 const unionMemberDepth = 5
 
 func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
-	// The parse families' other lost frames (typed input, scriptc serializers, index signatures) are not in these shapes.
-	savedLostFrameFamilies := lostFrameFamilies
-	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
-	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range parseDump().RunTypes {
 		refTable[node.ID] = node
@@ -890,9 +886,6 @@ var typedParseShapes = []struct {
 }
 
 func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
-	savedLostFrameFamilies := lostFrameFamilies
-	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
-	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range parseDump().RunTypes {
 		refTable[node.ID] = node
@@ -953,12 +946,6 @@ var jsonCloneShapes = []struct {
 }
 
 func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
-	// A scriptc class with its own serializer drops its structural body on purpose; no shape here holds one.
-	// Mutate stays out of the lost-frame check: its trims join a child as finished text.
-	savedLostFrameFamilies := lostFrameFamilies
-	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "restoreFromJsonClone", "prepareForJsonClone",
-		"compactForJson", "compactFromJson")
-	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range restoreCloneDump().RunTypes {
 		refTable[node.ID] = node

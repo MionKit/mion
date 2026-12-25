@@ -5,6 +5,7 @@
 package formats
 
 import (
+	"slices"
 	"sort"
 	"sync"
 
@@ -86,6 +87,28 @@ type Emitter interface {
 // diagnostic per returned message.
 type ParamValidator interface {
 	ValidateParams(annotation *reflection.FormatAnnotation) []string
+}
+
+// Uncheckable is an OPTIONAL Emitter capability: whether annotation leaves EmitValidateCheck nothing to test.
+// The answer may miss a case, never claim one: a wrong yes drops a check.
+type Uncheckable interface {
+	ChecksNothing(annotation *reflection.FormatAnnotation) bool
+}
+
+// ChecksNothing asks emitter; one without the capability always checks.
+func ChecksNothing(emitter Emitter, annotation *reflection.FormatAnnotation) bool {
+	uncheckable, ok := emitter.(Uncheckable)
+	return ok && uncheckable.ChecksNothing(annotation)
+}
+
+// HasOnlyParams reports that params names nothing but keys.
+func HasOnlyParams(params map[string]any, keys ...string) bool {
+	for key := range params {
+		if !slices.Contains(keys, key) {
+			return false
+		}
+	}
+	return true
 }
 
 // FormatTransformer is an OPTIONAL Emitter capability: a format that doesn't implement it is identity.

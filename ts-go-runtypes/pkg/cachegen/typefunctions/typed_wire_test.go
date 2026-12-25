@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -670,19 +669,14 @@ func TestTypedWire_ScriptcRegisteredClassRootReturnsTheInstance(t *testing.T) {
 	}}
 	registrations := map[string]ClassRegistration{"rg": {}, "sr": {HasSerialize: true, HasDeserialize: true}}
 	for _, tc := range []struct {
-		tag, lostFrameKey, classID, want string
-		emitter                          Emitter
+		tag, classID, want string
+		emitter            Emitter
 	}{
-		{"prs", "parseClone", "rg", "el1 = BigInt(el1);const r0 = {px:el0,pb:el1};v = r0;return __rtcs_rg.des(v);}", ParseEmitter{strategy: parseStrategyClone}},
-		{"rjs", "restoreFromJsonClone", "rg", "p1 = typeof p1 === 'string' && reBigWire.test(p1) ? BigInt(p1) : p1;const r0 = {px:v.px,pb:p1};v = r0;}return __rtcs_rg.des(v);}", RestoreFromJsonCloneEmitter{}},
-		{"rjs", "", "sr", "(v){return __rtcs_sr.des(v);}", RestoreFromJsonCloneEmitter{}},
+		{"prs", "rg", "el1 = BigInt(el1);const r0 = {px:el0,pb:el1};v = r0;return __rtcs_rg.des(v);}", ParseEmitter{strategy: parseStrategyClone}},
+		{"rjs", "rg", "p1 = typeof p1 === 'string' && reBigWire.test(p1) ? BigInt(p1) : p1;const r0 = {px:v.px,pb:p1};v = r0;}return __rtcs_rg.des(v);}", RestoreFromJsonCloneEmitter{}},
+		{"rjs", "sr", "(v){return __rtcs_sr.des(v);}", RestoreFromJsonCloneEmitter{}},
 	} {
 		t.Run(tc.tag+"/"+tc.classID, func(t *testing.T) {
-			if tc.lostFrameKey != "" {
-				savedLostFrameFamilies := lostFrameFamilies
-				lostFrameFamilies = append(slices.Clone(lostFrameFamilies), tc.lostFrameKey)
-				t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
-			}
 			class := *reg
 			class.ID = tc.classID
 			walker := newTypedWireTestWalker(&class, tc.tag, tc.emitter, map[string]*reflection.RunType{"num": num, "big": big, tc.classID: &class})

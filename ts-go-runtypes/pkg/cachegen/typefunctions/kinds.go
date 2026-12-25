@@ -169,7 +169,8 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *coden
 	return nil
 }
 
-// orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.
+// orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat,
+// and every catch-all after the first, which no key reaches.
 func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if len(sigs) <= 1 {
 		return sigs
@@ -187,7 +188,6 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 	}
 	var buckets [3][]*reflection.RunType
 	var seenNum map[string]bool
-	var seenStr map[string]bool
 	for _, sig := range sigs {
 		tier := indexSignatureTier(sig, ctx)
 		valueID := indexSigValueID(sig, ctx)
@@ -203,14 +203,8 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 				seenNum[valueID] = true
 			}
 		case 2:
-			if valueID != "" {
-				if seenStr[valueID] {
-					continue
-				}
-				if seenStr == nil {
-					seenStr = map[string]bool{}
-				}
-				seenStr[valueID] = true
+			if len(buckets[tier]) > 0 {
+				continue
 			}
 		}
 		buckets[tier] = append(buckets[tier], sig)
@@ -220,6 +214,80 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 	ordered = append(ordered, buckets[1]...)
 	ordered = append(ordered, buckets[2]...)
 	return ordered
+}
+
+// indexLoopArms is what one index loop writes: a key runs the first guarded arm that takes it, else the catch-all.
+type indexLoopArms[Arm any] struct {
+	guarded  []Arm
+	catchAll *Arm
+	// refusesRest: every key needs one of the type's own guarded signatures, and there is no catch-all.
+	refusesRest bool
+}
+
+// indexLoopRules is how one index loop reads signatures in orderIndexSignatures order.
+type indexLoopRules struct {
+	// splitsPatterns: a patternProperties arm runs only where the type's own signatures leave the key as it is.
+	splitsPatterns bool
+	// isIdle reports a signature whose arm writes nothing; nil when every arm writes.
+	isIdle func(sig *reflection.RunType) bool
+}
+
+// withoutIdleTail drops the last signatures whose arm writes nothing, for a loop that writes nothing for the rest.
+func withoutIdleTail(signatures []*reflection.RunType, isIdle func(sig *reflection.RunType) bool) []*reflection.RunType {
+	for len(signatures) > 0 && isIdle != nil && isIdle(signatures[len(signatures)-1]) {
+		signatures = signatures[:len(signatures)-1]
+	}
+	return signatures
+}
+
+// compileIndexLoopArms compiles only the signatures the loop writes; false for one with no emit.
+func compileIndexLoopArms[Arm any](signatures []*reflection.RunType, ctx *EmitContext, rules indexLoopRules, compile func(sig *reflection.RunType) (arm Arm, hasWork, ok bool)) (indexLoopArms[Arm], bool) {
+	var arms indexLoopArms[Arm]
+	var guarded, patterns []*reflection.RunType
+	var catchAll *reflection.RunType
+	for _, sig := range signatures {
+		switch {
+		case rules.splitsPatterns && isSyntheticPatternPropSig(sig):
+			patterns = append(patterns, sig)
+		case indexSignatureTier(sig, ctx) == 2:
+			catchAll = sig
+		default:
+			guarded = append(guarded, sig)
+		}
+	}
+	arms.refusesRest = catchAll == nil && len(guarded) > 0
+	if !arms.refusesRest && (catchAll == nil || rules.isIdle != nil && rules.isIdle(catchAll)) {
+		if patterns = withoutIdleTail(patterns, rules.isIdle); len(patterns) == 0 {
+			guarded = withoutIdleTail(guarded, rules.isIdle)
+		}
+	}
+	addGuarded := func(signatures []*reflection.RunType) bool {
+		for _, sig := range signatures {
+			arm, _, ok := compile(sig)
+			if !ok {
+				return false
+			}
+			arms.guarded = append(arms.guarded, arm)
+		}
+		return true
+	}
+	if !addGuarded(guarded) {
+		return arms, false
+	}
+	if catchAll != nil {
+		arm, hasWork, ok := compile(catchAll)
+		if !ok {
+			return arms, false
+		}
+		arms.catchAll = &arm
+		if hasWork {
+			return arms, true
+		}
+	}
+	if arms.refusesRest {
+		return arms, true
+	}
+	return arms, addGuarded(patterns)
 }
 
 // indexKey casts a number-keyed record's for-in string key to a numeric key type in TS only.

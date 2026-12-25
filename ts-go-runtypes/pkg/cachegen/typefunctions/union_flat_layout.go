@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -694,8 +695,8 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 	if len(layout.ObjectMembers) > 1 && !layout.HasDiscriminant {
 		return false
 	}
-	// There is no value before the walk starts: only whether a test exists counts.
-	if _, ok := layout.atomicExclusion(codenode.Argument("v")); !ok {
+	// Without its own test, a member's `(v as T_m)` cast throws under scriptc on a sibling.
+	if layout.HasDiscriminant && slices.ContainsFunc(layout.AtomicMembers, func(atomic FlatAtomic) bool { return atomic.objectTest() == objectTestNone }) {
 		return false
 	}
 	for _, mp := range layout.MergedProps {
@@ -714,26 +715,47 @@ func (layout FlatLayout) memberDiscTest(v *codenode.Accessor, i int) *codenode.N
 	return codenode.Wrap("", layout.discAccessor(v).Node(), " === "+layout.DiscValues[i])
 }
 
+// objectTest is how an atomic member's value is told from an object member's.
+type objectTest int
+
+const (
+	objectTestNone objectTest = iota
+	// objectTestUnneeded: the value never passes the object guard.
+	objectTestUnneeded
+	objectTestArray
+	objectTestBuiltin
+)
+
+func (atomic FlatAtomic) objectTest() objectTest {
+	rt := atomic.Resolved
+	switch {
+	case rt == nil || !isObjectLikeKind(rt.Kind):
+		return objectTestUnneeded
+	case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
+		return objectTestArray
+	case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
+		return objectTestBuiltin
+	}
+	return objectTestNone
+}
+
 // atomicExclusion rules out atomic members passing the object guard, since TS refuses `v.kind` on `Date | {kind}`.
-// Nil when there is none; false when a member has no such test: a `(v as T_m)` cast throws under scriptc on a sibling.
-func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) (*codenode.Node, bool) {
+// Nil when there is none; typedObjectArms refuses a layout with a member that has no test.
+func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) *codenode.Node {
 	if !layout.HasDiscriminant {
-		return nil, true
+		return nil
 	}
 	terms := codenode.List{Separator: " && "}
 	for _, atomic := range layout.AtomicMembers {
-		rt := atomic.Resolved
-		switch {
-		case rt == nil || !isObjectLikeKind(rt.Kind):
-		case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
+		switch atomic.objectTest() {
+		case objectTestArray:
 			terms.Add("!", isArray(v))
-		case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
-			terms.Add(codenode.Not(v, " instanceof "+rt.ClassRef.Builtin))
-		default:
-			return nil, false
+		case objectTestBuiltin:
+			terms.Add(codenode.Not(v, " instanceof "+atomic.Resolved.ClassRef.Builtin))
+		case objectTestNone, objectTestUnneeded:
 		}
 	}
-	return terms.Done(), true
+	return terms.Done()
 }
 
 func memberRequiresProp(rt *reflection.RunType, name string, ctx *EmitContext) bool {

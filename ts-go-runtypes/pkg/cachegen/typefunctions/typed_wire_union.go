@@ -30,7 +30,7 @@ func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout,
 		return layout, true
 	}
 	for _, member := range layout.AtomicMembers {
-		if _, direct := typedRawArmGuard(member, ctx, codenode.Argument("v")); direct {
+		if _, direct := typedRawArmGuard(member, ctx); direct {
 			continue
 		}
 		// Read by its JSON kind: no other bare member may share it, and an object or array is not told apart.
@@ -42,11 +42,11 @@ func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout,
 }
 
 // typedRawArmGuard is a raw member's own value test, direct when the arm returns the wire as is.
-func typedRawArmGuard(member FlatAtomic, ctx *EmitContext, wire *codenode.Accessor) (*codenode.Node, bool) {
+func typedRawArmGuard(member FlatAtomic, ctx *EmitContext) (wireGuard, bool) {
 	if member.Arm.class != decodeRaw {
 		return nil, false
 	}
-	guard, ok := directWireMatchGuard(member.Resolved, ctx, wire)
+	guard, ok := directWireMatchGuard(member.Resolved, ctx)
 	return guard, ok && guard != nil
 }
 
@@ -62,8 +62,8 @@ func bareKindShared(layout FlatLayout, member FlatAtomic) bool {
 
 // typedBareArmGuard tests a bare member's wire: its own value test when it has a direct one, else its JSON kind.
 func typedBareArmGuard(member FlatAtomic, ctx *EmitContext, wire *codenode.Accessor) *codenode.Node {
-	if guard, direct := typedRawArmGuard(member, ctx, wire); direct {
-		return guard
+	if guard, direct := typedRawArmGuard(member, ctx); direct {
+		return guard(ctx, wire)
 	}
 	return jsonKindsGuard(member.Arm.kinds, wire)
 }
@@ -171,7 +171,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 	}
 	for _, member := range layout.AtomicMembers {
 		guard := typedBareArmGuard(member, ctx, wire)
-		if _, direct := typedRawArmGuard(member, ctx, wire); direct {
+		if _, direct := typedRawArmGuard(member, ctx); direct {
 			body.ifNode(guard)
 			body.text("{")
 			body.writeRead(wireRead{value: rawArmValue(member, wire)}, setResult, member.Ref, "; break "+label+";}", ctx)

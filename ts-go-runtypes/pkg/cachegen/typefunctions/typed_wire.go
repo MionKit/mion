@@ -264,7 +264,7 @@ func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v *codeno
 }
 
 func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
-	if registration, ok := scriptcClassReg(rt, ctx); ok && registration.HasSerialize {
+	if handlerOwnsWire(rt, ctx) {
 		return wrapped("return ", classDeserializeExpr(rt, expr(v)), ";", CodeRB)
 	}
 	if registryClassName(rt, ctx) == "" {
@@ -894,24 +894,19 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	case reflection.SubKindMap:
 		return emitTypedWireMapParse(rt, ctx, v)
 	case reflection.SubKindNone:
-		registration, registered := scriptcClassReg(rt, ctx)
-		if registered && !registration.HasSerialize {
+		if handlerOwnsWire(rt, ctx) {
+			// The handler builds the instance from its own wire form; the validator then checks it, as off-typed.
+			instance := ctx.element("c", v)
+			return checkedRead(codenode.Code("const ", instance, " = ", classDeserializeExpr(rt, expr(v)).Node, ";if (", failsClassValidator(rt, ctx, instance), ") ", throwInvalidAt(ctx, "object", v)),
+				identityExpr(instance))
+		}
+		if _, registered := scriptcClassReg(rt, ctx); registered {
 			read, ok := emitTypedWireObjectParse(rt, ctx, v)
 			if !ok {
 				return wireRead{}, false
 			}
 			read.value = typedClassResultCode(rt, ctx, read.value)
 			return read, true
-		}
-		if registered {
-			// The handler builds the instance from its own wire form; the validator then checks it, as off-typed.
-			instance := ctx.element("c", v)
-			validateOp := "validate"
-			if ctx.ChecksUnknownKeys() {
-				validateOp = "validateStrict"
-			}
-			return checkedRead(codenode.Code("const ", instance, " = ", classDeserializeExpr(rt, expr(v)).Node, ";if (", codenode.Not(ctx.registerRTLookup(ctx.CrossFamilyVariantHash(validateOp)+"_"+rt.ID), "?.fn(", instance, ") ?? true"), ") ", throwInvalidAt(ctx, "object", v)),
-				identityExpr(instance))
 		}
 		if registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallbackCode(v, ctx, func(tmp *codenode.Accessor) RTCode {
@@ -1133,59 +1128,43 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 	type arm struct {
 		guard *codenode.Node
 		code  RTCode
-		noop  bool
 	}
-	var guarded, catchAll, synthetic []arm
-	for _, sig := range signatures {
+	arms, ok := compileIndexLoopArms(signatures, ctx, indexLoopRules{splitsPatterns: parse}, func(sig *reflection.RunType) (compiled arm, hasWork, ok bool) {
 		local := ctx.element("el", v.Index(key))
 		bindWireLocal(sig.Child, local, ctx)
 		var read wireRead
-		var ok bool
 		if parse {
 			read, ok = compileTypedWireParseChild(ctx, sig.Child, local)
 		} else {
 			read.value, ok = safeChildCode(sig.Child, local, ctx)
 		}
 		if !ok {
-			return RTCode{}, false
+			return compiled, false, false
 		}
 		var write codeBuilder
 		if read.spellsLocal(local) {
 			write.add("const ", local, " = ", wireIndexRead(v, sig, ctx, key), ";")
 		}
 		write.writeRead(read, codenode.Code(result.Index(indexKey(sig, ctx, key)), " = "), sig.Child, ";", ctx)
-		item := arm{guard: indexSignatureKeyGuard(sig, ctx, key), code: write.done(CodeS), noop: read.prologue == nil && isIdentityOf(ctx, read.value, local)}
-		switch {
-		case parse && isSyntheticPatternPropSig(sig):
-			synthetic = append(synthetic, item)
-		case item.guard == nil:
-			catchAll = append(catchAll, item)
-		default:
-			guarded = append(guarded, item)
-		}
+		compiled = arm{guard: indexSignatureKeyGuard(sig, ctx, key), code: write.done(CodeS)}
+		return compiled, read.prologue != nil || !isIdentityOf(ctx, read.value, local), true
+	})
+	if !ok {
+		return RTCode{}, false
 	}
 	var body codeBuilder
-	writeGuarded := func(items []arm) {
-		for _, item := range items {
-			body.ifNode(item.guard)
-			body.add("{", item.code.Node, " continue;}")
-		}
-	}
 	body.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key), skip)
+	for _, item := range arms.guarded {
+		body.ifNode(item.guard)
+		body.add("{", item.code.Node, " continue;}")
+	}
 	switch {
-	case len(catchAll) > 0:
-		writeGuarded(guarded)
-		if catchAll[0].noop {
-			writeGuarded(synthetic)
-		}
-		body.code(catchAll[0].code)
-	case len(guarded) > 0 && (parse || ctx.Profile().DataOnlyValues()):
+	case arms.catchAll != nil:
+		body.code(arms.catchAll.code)
+	case arms.refusesRest && (parse || ctx.Profile().DataOnlyValues()):
 		// A data-only record has no slot for the key, and dropping it would hide it from validation.
-		writeGuarded(guarded)
 		body.node(throwInvalidAt(ctx, "never", v))
 	default:
-		writeGuarded(guarded)
-		writeGuarded(synthetic)
 		body.node(rawKeyCopy(result, v, key, ctx))
 	}
 	body.text("}")

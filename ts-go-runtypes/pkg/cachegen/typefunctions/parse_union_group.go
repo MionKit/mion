@@ -20,6 +20,24 @@ func parseFamilyTag(ctx *EmitContext) string {
 }
 
 func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
+	return anyNodeOf(rt, ctx, hasParsePostConstraints)
+}
+
+// hasPostConstraintCheck is hasAnyParsePostConstraints less the formats with nothing to test.
+func hasPostConstraintCheck(rt *reflection.RunType, ctx *EmitContext) bool {
+	return anyNodeOf(rt, ctx, func(node *reflection.RunType, ctx *EmitContext) bool {
+		if !hasParsePostConstraints(node, ctx) {
+			return false
+		}
+		if len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0 {
+			return true
+		}
+		emitter, ok := formats.LookupForRunType(node)
+		return ok && !formats.ChecksNothing(emitter, node.FormatAnnotation)
+	})
+}
+
+func anyNodeOf(rt *reflection.RunType, ctx *EmitContext, test func(node *reflection.RunType, ctx *EmitContext) bool) bool {
 	if rt == nil {
 		return false
 	}
@@ -29,7 +47,7 @@ func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 	}
 	found := false
 	reflection.WalkGraph(rt, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		if hasParsePostConstraints(node) {
+		if test(node, ctx) {
 			found = true
 			return reflection.WalkStop
 		}
@@ -293,7 +311,7 @@ func baseShapeKeyUnion(rt *reflection.RunType, ctx *EmitContext) string {
 	tag := parseFamilyTag(ctx)
 	blocked := false
 	reflection.WalkGraph(rt, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		if hasParsePostConstraints(node) || node.NotSupported || node.IsCircular || overrideHashForTag(node, tag) != "" ||
+		if hasParsePostConstraints(node, ctx) || node.NotSupported || node.IsCircular || overrideHashForTag(node, tag) != "" ||
 			(node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone && userClassName(node) != "") {
 			blocked = true
 			return reflection.WalkStop
@@ -344,6 +362,10 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 		}
 	}
 
+	if neverMeetsPostConstraints(rt, ctx) {
+		reportInvalidParamsWithin(rt, ctx)
+		return codenode.False(), true
+	}
 	reportInvalidParams(rt, ctx)
 	var checks predicates
 	checks.add(codenode.Group(parseFormatCheck(rt, ctx, target)))
@@ -360,6 +382,78 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 	}
 	checks.add(childPred)
 	return checks.done(), true
+}
+
+// neverMeetsPostConstraints reports a value of rt always holding a list or collection that needs an item no data can be.
+func neverMeetsPostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
+	rt = ctx.ResolveRef(rt)
+	if rt == nil || !hasAnyParsePostConstraints(rt, ctx) {
+		return false
+	}
+	return slices.ContainsFunc(rt.Contains, func(check *reflection.ContainsCheck) bool {
+		return !noneFits(check) && parseMatchOf(ctx, resolveParseContainsChild(ctx, check)) == matchesNone
+	}) || slices.ContainsFunc(requiredPartsVisitor(rt, ctx), func(part *reflection.RunType) bool {
+		return neverMeetsPostConstraints(part, ctx)
+	})
+}
+
+// requiredPartsVisitor lists the types every value of rt holds one of.
+func requiredPartsVisitor(rt *reflection.RunType, ctx *EmitContext) (parts []*reflection.RunType) {
+	switch rt.Kind {
+	case reflection.KindObjectLiteral, reflection.KindClass:
+		if rt.SubKind != reflection.SubKindNone {
+			return nil
+		}
+		for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
+			if !slot.optional {
+				parts = append(parts, slot.childRef)
+			}
+		}
+		return parts
+	case reflection.KindTuple:
+		for _, member := range tupleMembers(rt, ctx) {
+			if !member.Optional && !isRestTupleMember(member) {
+				parts = append(parts, member.Child)
+			}
+		}
+		return parts
+	case reflection.KindNever,
+		reflection.KindAny,
+		reflection.KindUnknown,
+		reflection.KindVoid,
+		reflection.KindObject,
+		reflection.KindString,
+		reflection.KindNumber,
+		reflection.KindBoolean,
+		reflection.KindSymbol,
+		reflection.KindBigInt,
+		reflection.KindNull,
+		reflection.KindUndefined,
+		reflection.KindRegexp,
+		reflection.KindLiteral,
+		reflection.KindTemplateLiteral,
+		reflection.KindProperty,
+		reflection.KindMethod,
+		reflection.KindFunction,
+		reflection.KindParameter,
+		reflection.KindPromise,
+		reflection.KindTypeParameter,
+		reflection.KindEnum,
+		reflection.KindUnion,
+		reflection.KindIntersection,
+		reflection.KindArray,
+		reflection.KindTupleMember,
+		reflection.KindEnumMember,
+		reflection.KindRest,
+		reflection.KindIndexSignature,
+		reflection.KindPropertySignature,
+		reflection.KindMethodSignature,
+		reflection.KindInfer,
+		reflection.KindCallSignature,
+		reflection.KindRef:
+		return nil
+	}
+	panic("unreachable")
 }
 
 // predicates joins checks with `&&`: one that fails for every value answers for all.
@@ -619,15 +713,16 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, positi
 		}
 		return bounds.Done()
 	}
+	switch parseMatchOf(ctx, resolved) {
+	case matchesAll:
+		return boundsOK(containsCount(rt, target))
+	case matchesNone:
+		return codenode.Constant(noneFits(containsCheck))
+	case matchTested:
+	}
 	param := ctx.element("x", target)
 	loop := containsLoop(ctx, rt, param)
-	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.item)
-	if noop {
-		return boundsOK(containsCount(rt, target))
-	}
-	if !supported {
-		return codenode.Constant(noneFits(containsCheck))
-	}
+	matchExpr := parseValidateMatchExpr(ctx, resolved, loop.item)
 	nVar := ctx.NextLocalVar("cn")
 	return hoistBoolPredicateFn(ctx, key, param, codenode.Code("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr.Ungrouped(), ") "+nVar+"++;} return ", boundsOK(textNode(nVar)), ";"), target)
 }
@@ -637,25 +732,36 @@ func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType
 	if call := ctx.walker.sharedCall(hoistKey, target); call != nil {
 		return call
 	}
-	key := ctx.key("pk", target)
-	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, key)
-	if noop {
+	match := parseMatchOf(ctx, resolved)
+	if match == matchesAll {
 		return nil
+	}
+	key := ctx.key("pk", target)
+	var matchExpr *codenode.Node
+	if match == matchTested {
+		matchExpr = parseValidateMatchExpr(ctx, resolved, key)
 	}
 	param := ctx.element("x", target)
 	loop := codenode.Code("for (const ", ctx.declared(key, matchExpr), " in ", param, ")")
-	if !supported {
+	if match == matchesNone {
 		return hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code(loop, " {return false;} return true;"), target)
 	}
 	return hoistEveryFn(ctx, hoistKey, param, loop, matchExpr, nil, target)
 }
 
-func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitContext, target *codenode.Accessor) (pred *codenode.Node, unconstrained bool, ok bool) {
+// emitGroupedPostConstraintPred is nil, true when one member adds no check: the shared base shape then answers for all.
+func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitContext, target *codenode.Accessor) (pred *codenode.Node, unconstrained bool) {
+	if slices.ContainsFunc(members, func(member *reflection.RunType) bool { return !hasPostConstraintCheck(member, ctx) }) {
+		for _, member := range members {
+			reportInvalidParamsWithin(member, ctx)
+		}
+		return nil, true
+	}
 	preds := codenode.List{Separator: " || "}
 	for _, member := range members {
-		armPred, armOK := emitPostConstraintPredicate(member, ctx, target)
-		if !armOK {
-			return nil, false, false
+		armPred, ok := emitPostConstraintPredicate(member, ctx, target)
+		if !ok {
+			panic("parse: a member with a base shape key has no post-constraint predicate")
 		}
 		switch armPred.Value() {
 		case codenode.ValueEmpty:
@@ -666,44 +772,70 @@ func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitConte
 		}
 	}
 	if unconstrained {
-		return nil, true, true
+		return nil, true
 	}
 	if pred = preds.Done(); pred == nil {
 		pred = codenode.False()
 	}
-	return pred, false, true
+	return pred, false
 }
 
-// Pure wire-type guard for JSON-natural scalars; scalarDisjoint marks kinds with disjoint typeof domains.
-func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (guard *codenode.Node, ok bool, scalarDisjoint bool) {
+// reportInvalidParamsWithin reports for the checks of rt no predicate is built for.
+func reportInvalidParamsWithin(rt *reflection.RunType, ctx *EmitContext) {
+	reflection.WalkGraphResolved(rt, ctx.ResolveRef, func(node *reflection.RunType) reflection.WalkAction {
+		reportInvalidParams(node, ctx)
+		return reflection.WalkContinue
+	})
+}
+
+// wireGuard builds the test of one value; asking for it builds nothing.
+type wireGuard func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node
+
+func typeofWireGuard(typeName string) wireGuard {
+	return func(_ *EmitContext, v *codenode.Accessor) *codenode.Node { return typeofCheck(v, typeName) }
+}
+
+func equalWireGuard(literal string) wireGuard {
+	return func(_ *EmitContext, v *codenode.Accessor) *codenode.Node {
+		return codenode.Wrap("", v.Node(), " === "+literal)
+	}
+}
+
+// directBaseWireGuard is the pure wire-type guard of a JSON-natural scalar, nil for any other type; scalarDisjoint marks
+// kinds with disjoint typeof domains.
+func directBaseWireGuard(rt *reflection.RunType) (guard wireGuard, scalarDisjoint bool) {
 	if rt == nil {
-		return nil, false, false
+		return nil, false
 	}
 	switch rt.Kind {
 	case reflection.KindString:
-		return typeofCheck(v, "string"), true, true
+		return typeofWireGuard("string"), true
 	case reflection.KindBoolean:
-		return typeofCheck(v, "boolean"), true, true
+		return typeofWireGuard("boolean"), true
 	case reflection.KindNull:
-		return codenode.Wrap("", v.Node(), " === null"), true, true
+		return equalWireGuard("null"), true
 	case reflection.KindNumber:
-		return numberBaseCheck(ctx.NumberMode(), v), true, true
+		return func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return numberBaseCheck(ctx.NumberMode(), v)
+		}, true
 	case reflection.KindLiteral:
 		if lit, litOK := plainLiteralJS(rt); litOK {
-			return codenode.Wrap("", v.Node(), " === "+lit), true, false
+			return equalWireGuard(lit), false
 		}
-		return nil, false, false
+		return nil, false
 	case reflection.KindEnum:
 		if len(rt.Values) == 0 {
-			return nil, false, false
+			return nil, false
 		}
-		return codenode.Group(enumCheck(rt, v)), true, false
+		return func(_ *EmitContext, v *codenode.Accessor) *codenode.Node { return codenode.Group(enumCheck(rt, v)) }, false
 	case reflection.KindTemplateLiteral:
 		regex, regexOK := buildTemplateLiteralRegex(rt)
 		if !regexOK {
-			return typeofCheck(v, "string"), true, false
+			return typeofWireGuard("string"), false
 		}
-		return codenode.Code(typeofCheck(v, "string"), " && ", ctx.hoistRegex(regex), ".test(", v, ")"), true, false
+		return func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return codenode.Code(typeofCheck(v, "string"), " && ", ctx.hoistRegex(regex), ".test(", v, ")")
+		}, false
 	case reflection.KindNever,
 		reflection.KindAny,
 		reflection.KindUnknown,
@@ -734,7 +866,7 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.A
 		reflection.KindInfer,
 		reflection.KindRef,
 		reflection.KindCallSignature:
-		return nil, false, false
+		return nil, false
 	}
 	panic("unreachable")
 }
@@ -771,10 +903,7 @@ func emitGroupedTryBlock(
 		if probeRT.Type == CodeNS {
 			return RTCode{}, false
 		}
-		pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, probe)
-		if !predOK {
-			return RTCode{}, false
-		}
+		pred, unconstrained := emitGroupedPostConstraintPred(groupRTs, ctx, probe)
 		local := ctx.element("el", src)
 		mutateRT := compileBase(local, parseStrategyMutate)
 		if mutateRT.Type == CodeNS {
@@ -804,10 +933,7 @@ func emitGroupedTryBlock(
 	if baseRT.Type == CodeNS {
 		return RTCode{}, false
 	}
-	pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, local)
-	if !predOK {
-		return RTCode{}, false
-	}
+	pred, unconstrained := emitGroupedPostConstraintPred(groupRTs, ctx, local)
 
 	var inner codeBuilder
 	inner.letChild(local, src, baseRT)
@@ -848,7 +974,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 			continue
 		}
 		member := members[i]
-		baseGuard, hasBaseGuard, scalarDisjoint := directBaseWireGuard(member.Resolved, ctx, v)
+		baseGuard, scalarDisjoint := directBaseWireGuard(member.Resolved)
 
 		var groupIdxs []int
 		if groupable[i] {
@@ -883,25 +1009,23 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 			for idx, memberIdx := range groupIdxs {
 				groupRTs[idx] = members[memberIdx].Resolved
 			}
-			if hasBaseGuard {
-				pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, v)
-				if predOK {
-					for _, memberIdx := range groupIdxs {
-						consumed[memberIdx] = true
-					}
-					if pred.Value() == codenode.ValueFalse {
-						continue
-					}
-					arms.ifNode(baseGuard)
-					if unconstrained {
-						arms.text("break " + label + ";")
-					} else {
-						arms.text("{")
-						arms.ifNode(pred)
-						arms.text("break " + label + ";}")
-					}
+			if baseGuard != nil {
+				for _, memberIdx := range groupIdxs {
+					consumed[memberIdx] = true
+				}
+				pred, unconstrained := emitGroupedPostConstraintPred(groupRTs, ctx, v)
+				if pred.Value() == codenode.ValueFalse {
 					continue
 				}
+				arms.ifNode(baseGuard(ctx, v))
+				if unconstrained {
+					arms.text("break " + label + ";")
+				} else {
+					arms.text("{")
+					arms.ifNode(pred)
+					arms.text("break " + label + ";}")
+				}
+				continue
 			}
 
 			remainingArms := hasObjectMembers
@@ -926,10 +1050,9 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 		}
 
 		consumed[i] = true
-		directGuard, canSkipTry := directWireMatchGuard(member.Resolved, ctx, v)
-		if canSkipTry {
+		if directGuard, canSkipTry := directWireMatchGuard(member.Resolved, ctx); canSkipTry {
 			if directGuard != nil {
-				arms.ifNode(directGuard)
+				arms.ifNode(directGuard(ctx, v))
 			}
 			arms.text("break " + label + ";")
 			continue

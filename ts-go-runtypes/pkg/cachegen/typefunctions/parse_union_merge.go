@@ -141,11 +141,7 @@ func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codeno
 		for _, member := range members {
 			resolved = append(resolved, merge.layout.ObjectMembers[member].Resolved)
 		}
-		check, unconstrained, checked := emitGroupedPostConstraintPred(resolved, ctx, local)
-		if !checked {
-			return nil, nil, false
-		}
-		if !unconstrained {
+		if check, unconstrained := emitGroupedPostConstraintPred(resolved, ctx, local); !unconstrained {
 			out.add("if (", codenode.Not(check), ") ", throwInvalidAt(ctx, "union", merge.src))
 		}
 	}

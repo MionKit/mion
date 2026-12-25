@@ -63,7 +63,8 @@ import "encoding/json"
 // v42 hoists the functions a check built per call, one line for equal ones: a v41 entry differs from a cold walk.
 // v43 keeps the rules of a mapped or empty formatted object, and gives a recursive formatted type the id a formatted copy
 // of a plain recursive type had: a v42 entry under that id misses the rules one level down.
-const FormatVersion = 43
+// v44 drops the imports, tests and loops no kept code uses: a v43 entry still ships them.
+const FormatVersion = 44
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

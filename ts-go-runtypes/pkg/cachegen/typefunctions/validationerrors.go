@@ -76,7 +76,6 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			if ctx.ResolveRef(patternProp.Value) == nil {
 				panic("validationErrors: unresolvable patternProperties value child")
 			}
-			keyRegex := ctx.hoistRegex(patternProp.Source)
 			key := ctx.key("pk", ctx.Accessor())
 			ctx.SetChildAccessor(ctx.Accessor().Index(key))
 			childRT := ctx.CompileChild(patternProp.Value, CodeS)
@@ -84,6 +83,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			if childRT.Type == CodeNS || childRT.IsEmpty() {
 				continue
 			}
+			keyRegex := ctx.hoistRegex(patternProp.Source)
 			okVar := ctx.NextLocalVar("pok")
 			errArg := ctx.ArgName("εrr")
 			var check codeBuilder
@@ -132,7 +132,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 			if childRT.Type == CodeNS {
 				if !noneFits(containsCheck) {
-					appendCheck(RTCode{Node: formats.FormatErrCall(ctx, ctx.pathArgument(), "er", loop.expected, "contains", "minContains", formats.FormatNumber(containsCheck.Min)), Type: CodeS})
+					appendCheck(RTCode{Node: formats.FormatErrCall(ctx, ctx.pathArgument(), "er", containsExpected(rt), "contains", "minContains", formats.FormatNumber(containsCheck.Min)), Type: CodeS})
 				}
 				continue
 			}
@@ -148,10 +148,10 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				check.text("}if (", errArg, ".length === 1) ", nVar, "++;else ", errArg, ".length = 1;}}")
 			}
 			check.add("if ("+nVar+" < "+formats.FormatNumber(containsCheck.Min)+") ",
-				formats.FormatErrCall(ctx, ctx.pathArgument(), "er", loop.expected, "contains", "minContains", formats.FormatNumber(containsCheck.Min)))
+				formats.FormatErrCall(ctx, ctx.pathArgument(), "er", containsExpected(rt), "contains", "minContains", formats.FormatNumber(containsCheck.Min)))
 			if containsCheck.Max >= 0 {
 				check.add(";if ("+nVar+" > "+formats.FormatNumber(containsCheck.Max)+") ",
-					formats.FormatErrCall(ctx, ctx.pathArgument(), "er", loop.expected, "contains", "maxContains", formats.FormatNumber(containsCheck.Max)))
+					formats.FormatErrCall(ctx, ctx.pathArgument(), "er", containsExpected(rt), "contains", "maxContains", formats.FormatNumber(containsCheck.Max)))
 			}
 			appendCheck(check.done(CodeS))
 		}

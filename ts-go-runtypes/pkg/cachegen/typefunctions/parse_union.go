@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -449,13 +450,14 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout F
 	return body.done(CodeS)
 }
 
-func hasParsePostConstraints(rt *reflection.RunType) bool {
-	return rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0
+func hasParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
+	return rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 ||
+		slices.ContainsFunc(rt.PropNames, func(names *reflection.RunType) bool { return !isNoopForValidate(names, ctx) })
 }
 
 // Full guard for JSON-identity atomics that need no try/catch or clone.
-func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (*codenode.Node, bool) {
-	if rt == nil || hasParsePostConstraints(rt) {
+func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext) (wireGuard, bool) {
+	if rt == nil || hasParsePostConstraints(rt, ctx) {
 		return nil, false
 	}
 	if rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown {
@@ -467,8 +469,8 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	if rt.Kind == reflection.KindTemplateLiteral {
 		return nil, false
 	}
-	guard, ok, _ := directBaseWireGuard(rt, ctx, v)
-	return guard, ok
+	guard, _ := directBaseWireGuard(rt)
+	return guard, guard != nil
 }
 
 // wirePreGuard is a member's cheap pre-filter, so non-matching values skip try/catch; nil when it would filter nothing.
