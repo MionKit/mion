@@ -340,33 +340,6 @@ func TestNullableClassCandidate_OnlyNamedUserClasses(t *testing.T) {
 	}
 }
 
-// TestUnionMayReachItself: only a union whose ref closure holds a flagged circular node takes the fixpoint path,
-// through a walker that has a ref table or only a resolver.
-func TestUnionMayReachItself(t *testing.T) {
-	prop := func(child string) []*reflection.RunType {
-		return []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef(child)}}
-	}
-	nodes := map[string]*reflection.RunType{
-		"dat":  {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
-		"oDat": {ID: "oDat", Kind: reflection.KindObjectLiteral, Children: prop("dat")},
-		"oRec": {ID: "oRec", Kind: reflection.KindObjectLiteral, Children: prop("rec")},
-		"rec":  {ID: "rec", Kind: reflection.KindUnion, IsCircular: true, Children: []*reflection.RunType{makeRef("oRec"), makeRef("oDat")}},
-		"oIn":  {ID: "oIn", Kind: reflection.KindObjectLiteral, Children: prop("rec")},
-		"uses": {ID: "uses", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("oIn"), makeRef("oDat")}},
-		"flat": {ID: "flat", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("oDat"), makeRef("dat")}},
-	}
-	want := map[string]bool{"rec": true, "uses": true, "flat": false}
-	byTable := &EmitContext{walker: &Walker{RefTable: nodes}}
-	byResolver := &EmitContext{walker: &Walker{derefFn: func(rt *reflection.RunType) *reflection.RunType { return nodes[rt.ID] }}}
-	for id, reaches := range want {
-		for name, ctx := range map[string]*EmitContext{"table": byTable, "resolver": byResolver} {
-			if got := unionMayReachItself(nodes[id], ctx); got != reaches {
-				t.Errorf("%s via %s: got %v, want %v", id, name, got, reaches)
-			}
-		}
-	}
-}
-
 // recursiveArrayUnionShapes builds `T | number` for `T = T[]`, `T = T[][]`, `T = [T, number?]`; the root union is last.
 func recursiveArrayUnionShapes() map[string][]*reflection.RunType {
 	union := func() *reflection.RunType {

@@ -18,7 +18,7 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
 - A `WalkGraph` callback that switches on kind is a visitor instead.
 - A kind-aware check over a graph is a visitor entered through `CheckWalk` ([checkwalk.go](checkwalk.go)): it resolves
   refs, guards cycles, asks the pre-answers (non-data, memo). Exception: `jsonKindsVisitor` (typefunctions): no guard;
-  recursion ends in `unionKindsInProgress`.
+  recursion ends in `unionKindsOf`.
 - Three exceptions, each a visitor because it mirrors per-kind cases elsewhere:
   - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's
     arms), entered through `CheckWalk`;

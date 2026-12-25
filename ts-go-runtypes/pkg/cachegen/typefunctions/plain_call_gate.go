@@ -2,23 +2,35 @@ package typefunctions
 
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 
-// EncoderOnly reports whether root nests a tagged union with a member whose plain JSON can be `[number, x]`:
+// NewEncoderOnlyCheck reports whether a root nests a tagged union with a member whose plain JSON can be `[number, x]`:
 // sent without the encoder, `[0, "x"]` for `[number, string] | Date | string` reads as an index pair, the wrong member.
-func EncoderOnly(root *reflection.RunType, nodes map[string]*reflection.RunType, fixedTuples bool) bool {
-	ctx := &EmitContext{walker: &Walker{RefTable: nodes, FixedTuples: fixedTuples}}
-	found := false
-	reflection.WalkGraph(root, nodes, func(rt *reflection.RunType) reflection.WalkAction {
-		if valueNonData(rt, ctx) != reflection.Data {
-			return reflection.WalkSkipChildren
+// Every root asks the same check, so a union many of them hold is laid out once.
+func NewEncoderOnlyCheck(nodes map[string]*reflection.RunType, fixedTuples bool) func(root *reflection.RunType) bool {
+	ctx := &EmitContext{walker: &Walker{RefTable: nodes, FixedTuples: fixedTuples, facts: NewFactsTable()}}
+	pairLike := map[*reflection.RunType]bool{}
+	unionPairLike := func(union *reflection.RunType) bool {
+		answer, known := pairLike[union]
+		if !known {
+			answer = taggedPairLike(buildFlatLayoutForm(union, ctx, wireKeyed, false), ctx) ||
+				taggedPairLike(buildFlatLayoutForm(union, ctx, wireCompact, false), ctx)
+			pairLike[union] = answer
 		}
-		if rt.Kind == reflection.KindUnion && (taggedPairLike(buildFlatLayoutForm(rt, ctx, wireKeyed, false), ctx) ||
-			taggedPairLike(buildFlatLayoutForm(rt, ctx, wireCompact, false), ctx)) {
-			found = true
-			return reflection.WalkStop
-		}
-		return reflection.WalkContinue
-	})
-	return found
+		return answer
+	}
+	return func(root *reflection.RunType) bool {
+		found := false
+		reflection.WalkGraph(root, nodes, func(rt *reflection.RunType) reflection.WalkAction {
+			if valueNonData(rt, ctx) != reflection.Data {
+				return reflection.WalkSkipChildren
+			}
+			if rt.Kind == reflection.KindUnion && unionPairLike(rt) {
+				found = true
+				return reflection.WalkStop
+			}
+			return reflection.WalkContinue
+		})
+		return found
+	}
 }
 
 // taggedPairLike: a tagged layout has a member that can read as a pair, or a tagged merged prop has such a candidate.

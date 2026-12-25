@@ -384,13 +384,14 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 type rootFacts struct {
 	// jsonMax is the compact-JSON maximum (cachegen/jsonsize, slot 21), 0 when unbounded or off (a hole).
 	jsonMax int
-	// encoderOnly adds the "encoderOnly" flag (typefunctions.EncoderOnly): the router refuses a call sent without the rows.
+	// encoderOnly adds the "encoderOnly" flag (typefunctions.NewEncoderOnlyCheck): the router refuses a call sent without the rows.
 	encoderOnly bool
 }
 
 // rootRowFacts computes the rootFacts of every root, keyed by id; a root with none is absent.
 func rootRowFacts(roots []string, nodes map[string]*reflection.RunType, opts RowOptions) map[string]rootFacts {
 	out := make(map[string]rootFacts, len(roots))
+	encoderOnly := typefunctions.NewEncoderOnlyCheck(nodes, opts.FixedTuples)
 	for _, root := range roots {
 		node := nodes[root]
 		if node == nil {
@@ -402,7 +403,7 @@ func rootRowFacts(roots []string, nodes map[string]*reflection.RunType, opts Row
 				facts.jsonMax = result.Bytes
 			}
 		}
-		facts.encoderOnly = typefunctions.EncoderOnly(node, nodes, opts.FixedTuples)
+		facts.encoderOnly = encoderOnly(node)
 		if facts != (rootFacts{}) {
 			out[root] = facts
 		}

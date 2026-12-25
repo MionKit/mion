@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"math"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -144,7 +143,7 @@ const (
 
 // jsonKindsVisitor maps rt's wire shape to the JSON kinds it can write in the given form.
 // A named user class can be any kind but null: a registration the build can't see writes what its serialize returns.
-// No guard; recursion ends in unionKindsInProgress.
+// No guard; recursion ends in unionKindsOf.
 func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
@@ -170,12 +169,6 @@ func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) j
 	case wireAnyValue:
 		return jsonEveryKind
 	case wireUnion:
-		// A union met again inside its own layout reads the kinds assumed for it (buildFlatLayoutForm's fixpoint).
-		if assumption := ctx.unionKindsInProgress[unionLayoutKey(rt, form)]; assumption != nil {
-			ctx.unionKindsOuterRead = min(ctx.unionKindsOuterRead, assumption.depth)
-			assumption.read = true
-			return assumption.kinds
-		}
 		return unionKindsOf(rt, ctx, form)
 	case wireMember:
 		return jsonKindsVisitor(rt.Child, ctx, form)
@@ -192,43 +185,108 @@ func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) j
 	panic("unreachable")
 }
 
-// unionKindsOf memoizes a union's kinds per walk. A union that may reach itself memoizes only a result that read no
-// union laid out outside it (those read an assumption that may still move); without that, nested recursive unions
-// are laid out again per merged prop at every level.
+// unionKindsOf is the kinds a union writes. They depend on the unions its merged props hold, which may lead back to it.
 func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
-	if ctx.walker == nil {
-		return buildFlatLayoutForm(rt, ctx, form, false).WireKinds
-	}
-	key := wireObjectKey{rt, form}
-	if kinds, ok := ctx.walker.unionKinds[key]; ok {
-		return kinds
-	}
-	if !unionMayReachItself(rt, ctx) {
-		kinds := buildFlatLayoutForm(rt, ctx, form, false).WireKinds
-		ctx.walker.memoUnionKinds(key, kinds)
-		return kinds
-	}
-	depth, outerRead := len(ctx.unionKindsInProgress), ctx.unionKindsOuterRead
-	ctx.unionKindsOuterRead = math.MaxInt
-	kinds := buildFlatLayoutForm(rt, ctx, form, false).WireKinds
-	ownReadsOnly := ctx.unionKindsOuterRead >= depth
-	ctx.unionKindsOuterRead = min(outerRead, ctx.unionKindsOuterRead)
-	if ownReadsOnly {
-		ctx.walker.memoUnionKinds(key, kinds)
-	}
-	return kinds
+	return ctx.unionKindsTable().read(wireObjectKey{rt, form}, ctx)
 }
 
-func (w *Walker) memoUnionKinds(key wireObjectKey, kinds jsonKinds) {
-	if w.unionKinds == nil {
-		w.unionKinds = map[wireObjectKey]jsonKinds{}
-	}
-	w.unionKinds[key] = kinds
+// unionKindsTable works out the kinds of unions that hold each other together, each such group once: laying one out
+// from inside the other would follow every path through the group. So the answer never depends on who asks first.
+type unionKindsTable struct {
+	unions map[wireObjectKey]*unionKindsEntry
+	// unsettled is every union whose group is not complete yet, in the order met.
+	unsettled []*unionKindsEntry
+	// reader is the union being laid out for the first time, nil outside of it.
+	reader *unionKindsEntry
 }
 
-// unionLayoutKey names a union layout being built, so the same union met inside it reads as every kind.
-func unionLayoutKey(rt *reflection.RunType, form wireForm) string {
-	return rt.ID + ":" + strconv.Itoa(int(form))
+type unionKindsEntry struct {
+	key wireObjectKey
+	// kinds is what the union reads as: none until its group settles, then final.
+	kinds   jsonKinds
+	settled bool
+	// order is when the union was met, oldest the earliest unsettled union it leads to: equal for a group's first.
+	order, oldest int
+	// readsGroup: it read a union of its own group, maybe itself, so its first kinds are a guess.
+	readsGroup bool
+}
+
+func (ctx *EmitContext) unionKindsTable() *unionKindsTable {
+	table := &ctx.unionKinds
+	if ctx.walker != nil {
+		table = &ctx.walker.unionKinds
+	}
+	if table.unions == nil {
+		table.unions = map[wireObjectKey]*unionKindsEntry{}
+	}
+	return table
+}
+
+func (table *unionKindsTable) read(key wireObjectKey, ctx *EmitContext) jsonKinds {
+	union := table.unions[key]
+	if union == nil {
+		union = table.add(key, ctx)
+	}
+	if table.reader != nil && !union.settled {
+		table.reader.readsGroup = true
+		table.reader.oldest = min(table.reader.oldest, union.oldest)
+	}
+	return union.kinds
+}
+
+// add lays the union out once to meet every union it reads (Tarjan's strongly connected components), and settles the
+// group when the union is the first of it.
+func (table *unionKindsTable) add(key wireObjectKey, ctx *EmitContext) *unionKindsEntry {
+	union := &unionKindsEntry{key: key, order: len(table.unions), oldest: len(table.unions)}
+	table.unions[key] = union
+	first := len(table.unsettled)
+	table.unsettled = append(table.unsettled, union)
+
+	outerReader := table.reader
+	table.reader = union
+	kinds := union.layoutKinds(ctx)
+	table.reader = nil
+	if union.oldest == union.order {
+		group := table.unsettled[first:]
+		if union.readsGroup {
+			settleUnionKinds(group, ctx)
+		} else {
+			union.kinds = kinds
+		}
+		for _, member := range group {
+			member.settled = true
+		}
+		table.unsettled = table.unsettled[:first]
+	}
+	table.reader = outerReader
+	return union
+}
+
+func (union *unionKindsEntry) layoutKinds(ctx *EmitContext) jsonKinds {
+	return layoutUnion(union.key.node, ctx, union.key.form, false, true).WireKinds
+}
+
+// minUnionKindsRounds is the rounds a group gets on top of one per union, the longest way a kind can travel in it.
+const minUnionKindsRounds = 8
+
+// settleUnionKinds starts the whole group from no kinds and lays every union out again until each writes the kinds the
+// others read of it. All read the kinds of the round before, so neither ids nor who asked first decide. A group that
+// goes round in circles then only adds kinds, which ends: reading a kind that is never written is safe.
+func settleUnionKinds(group []*unionKindsEntry, ctx *EmitContext) {
+	written := make([]jsonKinds, len(group))
+	for round, settled := 0, false; !settled; round++ {
+		for i, union := range group {
+			written[i] = union.layoutKinds(ctx)
+			if round >= minUnionKindsRounds+len(group) {
+				written[i] |= union.kinds
+			}
+		}
+		settled = true
+		for i, union := range group {
+			settled = settled && union.kinds == written[i]
+			union.kinds = written[i]
+		}
+	}
 }
 
 // rawJsonKinds is the kind of a value JSON writes as is; bare `object` is any object, an array included.

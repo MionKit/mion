@@ -24,7 +24,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 - Each node enters through its front door (resolves refs, guards cycles, may pre-answer the whole subtree, e.g.
   non-data): `typefunctions.Walker` (runs `EmitVisitor`, then the family's `EmitConstraints`: format, contains, key
   patterns), `typeprint.Print`, `reflection.CheckWalk` (checks; `jsonKindsVisitor` is the exception: no guard;
-  recursion ends in `unionKindsInProgress`). No kind test before the switch.
+  recursion ends in `unionKindsOf`). No kind test before the switch.
 - A variant (strict, bare, fixed tuples) → an option field read inside a `case`. Another output → its own
   visitor. Never a type test on the emitter, never a nil-field check.
 - Kind-blind graph question → `reflection.WalkGraph` / `EachRefSlot` callback; one switching on kind = a visitor.

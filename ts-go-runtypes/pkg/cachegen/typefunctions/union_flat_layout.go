@@ -146,75 +146,14 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 	return buildFlatLayoutForm(rt, ctx, wireKeyed, true)
 }
 
-// buildFlatLayoutForm computes the whole layout in one pass, recomputed on each call: the work is bounded and
-// shared state would complicate the emitter pipeline. report=false keeps a predicate from repeating the drop diagnostics.
+// buildFlatLayoutForm computes the whole layout, again on each call: the work is bounded and shared state would
+// complicate the emitter pipeline. report=false keeps a predicate from repeating the drop diagnostics.
 func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm, report bool) FlatLayout {
-	key := unionLayoutKey(rt, form)
-	if ctx.unionKindsInProgress[key] != nil || !unionMayReachItself(rt, ctx) {
-		return buildFlatLayoutOnce(rt, ctx, form, report)
-	}
-	if ctx.unionKindsInProgress == nil {
-		ctx.unionKindsInProgress = map[string]*unionKindsAssumption{}
-	}
-	assumption := &unionKindsAssumption{depth: len(ctx.unionKindsInProgress)}
-	ctx.unionKindsInProgress[key] = assumption
-	defer delete(ctx.unionKindsInProgress, key)
-	// A recursive union starts from no kinds and re-lays out until the kinds it reads of itself are the kinds it
-	// writes; one that never settles reads as every kind.
-	// Only the first pass reports: the drop diagnostics do not depend on the assumption.
-	for pass := range maxUnionKindsPasses {
-		assumption.read = false
-		layout := buildFlatLayoutOnce(rt, ctx, form, report && pass == 0)
-		if !assumption.read || layout.WireKinds == assumption.kinds {
-			return layout
-		}
-		assumption.kinds = layout.WireKinds
-	}
-	assumption.kinds = jsonEveryKind
-	return buildFlatLayoutOnce(rt, ctx, form, false)
+	return layoutUnion(rt, ctx, form, report, false)
 }
 
-// unionMayReachItself: the union's ref closure holds a circular node. Every cycle has one (the serializer flags the
-// target of each back-edge), so a union without one never meets itself while laid out.
-func unionMayReachItself(rt *reflection.RunType, ctx *EmitContext) bool {
-	if ctx.walker != nil {
-		if reaches, ok := ctx.walker.reachesCircular[rt]; ok {
-			return reaches
-		}
-	}
-	resolve := func(ref *reflection.RunType) *reflection.RunType { return nil }
-	if ctx.walker != nil {
-		resolve = ctx.ResolveRef
-	}
-	reaches := false
-	reflection.WalkGraphResolved(rt, resolve, func(node *reflection.RunType) reflection.WalkAction {
-		if node.IsCircular {
-			reaches = true
-			return reflection.WalkStop
-		}
-		return reflection.WalkContinue
-	})
-	if ctx.walker != nil {
-		if ctx.walker.reachesCircular == nil {
-			ctx.walker.reachesCircular = map[*reflection.RunType]bool{}
-		}
-		ctx.walker.reachesCircular[rt] = reaches
-	}
-	return reaches
-}
-
-// unionKindsAssumption is the kinds a union being laid out reads of itself, whether it read them, and how many
-// unions were already being laid out around it.
-type unionKindsAssumption struct {
-	kinds jsonKinds
-	read  bool
-	depth int
-}
-
-// maxUnionKindsPasses bounds the fixpoint: each pass moves the assumption, among at most 2^6 kind sets.
-const maxUnionKindsPasses = 8
-
-func buildFlatLayoutOnce(rt *reflection.RunType, ctx *EmitContext, form wireForm, report bool) FlatLayout {
+// layoutUnion builds the layout; kindsOnly leaves out what WireKinds does not depend on.
+func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report, kindsOnly bool) FlatLayout {
 	layout := FlatLayout{}
 	// DataOnly-strip members so `Date | symbol` lays out as `Date`; an all-stripped union keeps its members
 	// and falls through to the alwaysThrow path (union_strip.go). Surviving refs stay gap-free so
@@ -255,13 +194,7 @@ func buildFlatLayoutOnce(rt *reflection.RunType, ctx *EmitContext, form wireForm
 		layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, OriginalIndex: i})
 	}
 
-	layout.AtomicsExtraProof = true
-	for _, member := range layout.AtomicMembers {
-		if !atomicMemberExtraProof(member.Resolved, ctx) {
-			layout.AtomicsExtraProof = false
-			break
-		}
-	}
+	layout.AtomicsExtraProof = !kindsOnly && layout.everyAtomicExtraProof(ctx)
 
 	// discValueByMember is parallel to layout.ObjectMembers and feeds per-candidate DiscValues into buildMergedProps.
 	discName, discIsSafe, discValueByMember, discOK := detectFlatDiscriminant(layout.ObjectMembers, ctx)
@@ -277,15 +210,16 @@ func buildFlatLayoutOnce(rt *reflection.RunType, ctx *EmitContext, form wireForm
 	// A prop's candidates take the union rule among themselves; the discriminant already names each one's member.
 	for i := range layout.MergedProps {
 		mp := &layout.MergedProps[i]
+		takesUnionRule := len(mp.Candidates) > 1 && !layout.HasDiscriminant
+		if kindsOnly && !takesUnionRule {
+			continue
+		}
 		arms := make([]unionArm, len(mp.Candidates))
 		for k, cand := range mp.Candidates {
 			arms[k] = unionArm{kinds: jsonKindsVisitor(cand.ChildRef, ctx, form), class: decodeClassOf(cand.ChildRef, ctx, form)}
 			mp.Candidates[k].Arm = arms[k]
 		}
-		if len(mp.Candidates) < 2 || layout.HasDiscriminant {
-			continue
-		}
-		mp.NeedsDiscriminator = needsDiscriminator(arms)
+		mp.NeedsDiscriminator = takesUnionRule && needsDiscriminator(arms)
 	}
 
 	if form == wireCompact {
@@ -460,6 +394,15 @@ func (layout FlatLayout) atomicOnlyJsonIdentity() bool {
 	return len(layout.ObjectMembers) == 0 && layout.RoundTripsRaw && layout.AtomicsExtraProof
 }
 
+func (layout FlatLayout) everyAtomicExtraProof(ctx *EmitContext) bool {
+	for _, member := range layout.AtomicMembers {
+		if !atomicMemberExtraProof(member.Resolved, ctx) {
+			return false
+		}
+	}
+	return true
+}
+
 // atomicMemberExtraProof is isExtraProof plus `any`, `unknown` and bare `object`, reached through any array
 // or tuple nesting. Nothing in them is declared, so a strip walk has nothing to remove and the arm would
 // compile a dispatch chain that does no work (`any[] | number` emitted a `.map` that strips nothing).
@@ -470,19 +413,31 @@ func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool
 }
 
 // atomicExtraProofWalk answers false on a cycle like `type T = T[]`, which keeps the dispatch: the safe answer.
-// The guard is path-scoped, so a repeated sibling (`[string[], string[]]`) still answers true.
+// The guard is path-scoped, so a repeated sibling (`[string[], string[]]`) still answers true. Any false ends the
+// walk, so a node read to its end is proven and never read again.
 type atomicExtraProofWalk struct {
-	ctx   *EmitContext
-	check reflection.CheckWalk[bool]
+	ctx    *EmitContext
+	check  reflection.CheckWalk[bool]
+	proven map[*reflection.RunType]bool
 }
 
 func newAtomicExtraProofWalk(ctx *EmitContext) *atomicExtraProofWalk {
-	walk := &atomicExtraProofWalk{ctx: ctx}
+	walk := &atomicExtraProofWalk{ctx: ctx, proven: map[*reflection.RunType]bool{}}
 	walk.check = reflection.CheckWalk[bool]{
-		Resolve: ctx.ResolveRef, Visitor: walk.atomicExtraProofVisitor,
+		Resolve: ctx.ResolveRef, Visitor: walk.prove, Known: walk.known,
 		OnNil: false, OnReentry: false, KeepSeen: false,
 	}
 	return walk
+}
+
+func (walk *atomicExtraProofWalk) known(resolved *reflection.RunType) (bool, bool) {
+	return true, walk.proven[resolved]
+}
+
+func (walk *atomicExtraProofWalk) prove(resolved *reflection.RunType) bool {
+	extraProof := walk.atomicExtraProofVisitor(resolved)
+	walk.proven[resolved] = extraProof
+	return extraProof
 }
 
 func (walk *atomicExtraProofWalk) atomicExtraProofVisitor(resolved *reflection.RunType) bool {
