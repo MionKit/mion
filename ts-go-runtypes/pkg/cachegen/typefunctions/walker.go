@@ -1034,17 +1034,33 @@ func (w *Walker) returned() *codenode.Accessor {
 // Created once per factory, not a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
+	return w.createSharedFn("", body, params, args)
+}
+
+// createSharedFn is createFnInContext for a function sharedCall finds by key: key names all the body depends on.
+func (w *Walker) createSharedFn(key string, body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
 	function := codenode.FunctionCode{Params: params, Body: body.Node, Returns: body.Type != CodeRB}
 	if w.Typed {
 		w.typeCtxFn(&function)
 	}
-	declared := w.declarations.add(codenode.Const(name, codenode.Function(function)))
+	return callOf(w.declarations.addShared(shareKey("ctxFn", key), codenode.Const(name, codenode.Function(function))), args)
+}
+
+// sharedCall calls the function createSharedFn hoisted under key, nil when there is none yet.
+func (w *Walker) sharedCall(key string, args ...*codenode.Accessor) *codenode.Node {
+	if known := w.declarations.shared(shareKey("ctxFn", key)); known != nil {
+		return callOf(known, args)
+	}
+	return nil
+}
+
+func callOf(function *codenode.Declaration, args []*codenode.Accessor) *codenode.Node {
 	call := codenode.List{Separator: ","}
 	for _, arg := range args {
 		call.Add(arg)
 	}
-	return codenode.Atom(declared.Reference(), "(", call.Done(), ")")
+	return codenode.Atom(function.Reference(), "(", call.Done(), ")")
 }
 
 // typeCtxFn types loop variables by kind; a root whose signature types its input types the rest, else `any`.

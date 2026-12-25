@@ -22,19 +22,30 @@ var (
 
 // splitStubCtx is a minimal formats.EmitContext whose UsePureFn returns the id, the alias these expectations spell.
 type splitStubCtx struct {
+	shared   map[string]string
 	items    map[string]string
 	counters map[string]int
 }
 
 func newSplitStubCtx() *splitStubCtx {
-	return &splitStubCtx{items: map[string]string{}, counters: map[string]int{}}
+	return &splitStubCtx{items: map[string]string{}, shared: map[string]string{}, counters: map[string]int{}}
 }
 
 func (c *splitStubCtx) AddPureFnDependency(_ string)       {}
 func (c *splitStubCtx) UsePureFn(id string) *codenode.Node { return codenode.Text(id) }
-func (c *splitStubCtx) HoistConst(prefix string, value *codenode.Node) *codenode.Node {
+func (c *splitStubCtx) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
+	if name, known := c.shared[prefix+key]; known {
+		return codenode.Text(name)
+	}
+	value := build()
+	if value == nil {
+		return nil
+	}
 	name := c.NextLocalVar(prefix)
 	c.items[name] = "const " + name + " = " + value.Src()
+	if key != "" {
+		c.shared[prefix+key] = name
+	}
 	return codenode.Text(name)
 }
 func (c *splitStubCtx) EmitDiagnostic(_ string, _ ...string) {}

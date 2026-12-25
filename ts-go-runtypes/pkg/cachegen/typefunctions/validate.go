@@ -345,27 +345,26 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 	if ctx.ResolveRef(propNames) == nil {
 		panic("validate: unresolvable propertyNames child — dropping it would silently weaken validation")
 	}
-	key := ctx.key("pk", ctx.Accessor())
-	ctx.SetChildAccessor(key)
-	childRT := ctx.CompileChild(propNames, CodeE)
-	ctx.SetChildAccessor(nil)
-	if childRT.Type != CodeE {
-		panic("validate: propertyNames child did not compile to a boolean expression")
-	}
-	if childRT.IsEmpty() {
-		return RTCode{Type: CodeE}
-	}
 	object := codenode.Argument("o")
-	refuse := codenode.Code("{if (", codenode.Not(childRT.Node), ") return false;}")
-	if childRT.Node.Value() == codenode.ValueFalse {
-		dropFrame(ctx, childRT)
-		refuse = textNode("return false;")
-	}
-	sweep := ctx.HoistConst("pnFn", codenode.Function(codenode.FunctionCode{
-		Params: []codenode.Param{formats.AnyParam(ctx, object)},
-		Body:   codenode.Code("for (const ", ctx.declared(key, childRT.Node), " in ", object, ") ", refuse, "return true"),
-	}))
-	return expr(codenode.Atom(sweep, "(", ctx.Accessor(), ")"))
+	sweep := formats.HoistCall(ctx, "pnFn", ctx.ResolveRef(propNames).ID, formats.AnyParam(ctx, object), ctx.Accessor(), func() *codenode.Node {
+		key := ctx.key("pk", object)
+		ctx.SetChildAccessor(key)
+		childRT := ctx.CompileChild(propNames, CodeE)
+		ctx.SetChildAccessor(nil)
+		if childRT.Type != CodeE {
+			panic("validate: propertyNames child did not compile to a boolean expression")
+		}
+		if childRT.IsEmpty() {
+			return nil
+		}
+		refuse := codenode.Code("{if (", codenode.Not(childRT.Node), ") return false;}")
+		if childRT.Node.Value() == codenode.ValueFalse {
+			dropFrame(ctx, childRT)
+			refuse = textNode("return false;")
+		}
+		return codenode.Code("for (const ", ctx.declared(key, childRT.Node), " in ", object, ") ", refuse, "return true")
+	})
+	return RTCode{Node: sweep, Type: CodeE}
 }
 
 // JS strings are single-quoted to keep the JSON envelope's escape budget small.

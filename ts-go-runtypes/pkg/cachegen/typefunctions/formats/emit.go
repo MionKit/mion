@@ -1,6 +1,7 @@
 package formats
 
 import (
+	"encoding/json"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
@@ -83,10 +84,39 @@ func AnyParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
 	return param
 }
 
-// HoistConst runs init once per factory, not per call; nil = no context (direct emitter tests only), build inline.
-func HoistConst(ctx EmitContext, prefix string, init *codenode.Node) *codenode.Node {
+// Hoist is ctx.Hoist; without a context (direct emitter tests only) the value stays inline.
+func Hoist(ctx EmitContext, prefix, key string, build func() *codenode.Node) *codenode.Node {
 	if ctx == nil {
+		return build()
+	}
+	return ctx.Hoist(prefix, key, build)
+}
+
+// HoistCall calls a function hoisted once per key with arg; without a context it is called in place. A nil body calls nothing.
+func HoistCall(ctx EmitContext, prefix, key string, param codenode.Param, arg any, body func() *codenode.Node) *codenode.Node {
+	if ctx == nil {
+		if inline := body(); inline != nil {
+			return codenode.Atom("((", param.Local, ") => {", inline, "})(", arg, ")")
+		}
 		return nil
 	}
-	return ctx.HoistConst(prefix, init)
+	function := ctx.Hoist(prefix, key, func() *codenode.Node {
+		if hoisted := body(); hoisted != nil {
+			return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{param}, Body: hoisted})
+		}
+		return nil
+	})
+	if function == nil {
+		return nil
+	}
+	return codenode.Atom(function, "(", arg, ")")
+}
+
+// ParamsKey is the hoist key of a line built from params alone; empty when they cannot be spelled.
+func ParamsKey(params map[string]any) string {
+	key, err := json.Marshal(params)
+	if err != nil {
+		return ""
+	}
+	return string(key)
 }

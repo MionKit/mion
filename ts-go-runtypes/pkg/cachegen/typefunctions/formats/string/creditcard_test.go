@@ -21,13 +21,14 @@ var (
 // records every pure fn the emitted body reaches for, which is what these tests
 // are actually about.
 type cardStubCtx struct {
+	shared   map[string]string
 	items    map[string]string
 	counters map[string]int
 	pureFns  []string
 }
 
 func newCardStubCtx() *cardStubCtx {
-	return &cardStubCtx{items: map[string]string{}, counters: map[string]int{}}
+	return &cardStubCtx{items: map[string]string{}, shared: map[string]string{}, counters: map[string]int{}}
 }
 
 func (c *cardStubCtx) AddPureFnDependency(_ string) {}
@@ -47,9 +48,19 @@ func pureFnNameOf(id string) string {
 	return id
 }
 
-func (c *cardStubCtx) HoistConst(prefix string, value *codenode.Node) *codenode.Node {
+func (c *cardStubCtx) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
+	if name, known := c.shared[prefix+key]; known {
+		return codenode.Text(name)
+	}
+	value := build()
+	if value == nil {
+		return nil
+	}
 	name := c.NextLocalVar(prefix)
 	c.items[name] = "const " + name + " = " + value.Src()
+	if key != "" {
+		c.shared[prefix+key] = name
+	}
 	return codenode.Text(name)
 }
 

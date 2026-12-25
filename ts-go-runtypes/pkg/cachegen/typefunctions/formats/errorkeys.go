@@ -27,7 +27,10 @@ func (*ScratchEmitContext) PatternGenFailure(_, _ string) PatternGenFailure {
 	return PatternGenFailure{}
 }
 
-func (ctx *ScratchEmitContext) HoistConst(prefix string, _ *codenode.Node) *codenode.Node {
+func (ctx *ScratchEmitContext) Hoist(prefix, _ string, build func() *codenode.Node) *codenode.Node {
+	if build() == nil {
+		return nil
+	}
 	return codenode.Text(ctx.NextLocalVar(prefix))
 }
 

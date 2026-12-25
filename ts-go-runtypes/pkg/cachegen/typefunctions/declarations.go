@@ -6,6 +6,8 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codeno
 type declarations struct {
 	ordered []*codenode.Declaration
 	byName  map[string]*codenode.Declaration
+	// byKey finds a line by what it is built from, for sites that need the same one.
+	byKey map[string]*codenode.Declaration
 }
 
 // add keeps the first line declared under a name.
@@ -24,6 +26,31 @@ func (declared *declarations) add(declaration *codenode.Declaration) *codenode.D
 
 func (declared *declarations) get(name string) *codenode.Declaration {
 	return declared.byName[name]
+}
+
+// addShared is add for a line later uses of key find with shared. An empty key shares nothing.
+func (declared *declarations) addShared(key string, declaration *codenode.Declaration) *codenode.Declaration {
+	declaration = declared.add(declaration)
+	if key == "" {
+		return declaration
+	}
+	if declared.byKey == nil {
+		declared.byKey = map[string]*codenode.Declaration{}
+	}
+	declared.byKey[key] = declaration
+	return declaration
+}
+
+func (declared *declarations) shared(key string) *codenode.Declaration {
+	return declared.byKey[key]
+}
+
+// shareKey keeps the lines of two prefixes apart; an empty key stays empty.
+func shareKey(prefix, key string) string {
+	if key == "" {
+		return ""
+	}
+	return prefix + ":" + key
 }
 
 // hoisted is nil when no line is declared under name.
@@ -53,14 +80,22 @@ func (ctx *EmitContext) hoistKeyList(name string, keys []string) *codenode.Node 
 	return ctx.walker.declarations.add(declaration).Reference()
 }
 
-// HoistConst is hoist under a fresh name.
-func (ctx *EmitContext) HoistConst(prefix string, value *codenode.Node) *codenode.Node {
-	return ctx.hoist(ctx.NextLocalVar(prefix), value)
+// Hoist is formats.EmitContext's: hoist under a fresh name, once per key.
+func (ctx *EmitContext) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
+	declared, shared := &ctx.walker.declarations, shareKey(prefix, key)
+	if known := declared.shared(shared); known != nil {
+		return known.Reference()
+	}
+	value := build()
+	if value == nil {
+		return nil
+	}
+	return declared.addShared(shared, codenode.Const(ctx.NextLocalVar(prefix), value)).Reference()
 }
 
 // hoistRegex compiles a pattern once per factory; quotedSource is its JS string literal.
 func (ctx *EmitContext) hoistRegex(prefix, quotedSource string) *codenode.Node {
-	return ctx.HoistConst(prefix, textNode("new RegExp("+quotedSource+")"))
+	return ctx.Hoist(prefix, "", func() *codenode.Node { return textNode("new RegExp(" + quotedSource + ")") })
 }
 
 // hoistEpochSlot declares a class serializer's slot, `let name, name_ep = -1`; second is the epoch it was read at.

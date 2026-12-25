@@ -21,6 +21,7 @@ var (
 // the prologue items the emitter hoists so the tests can assert on them, and
 // hands out collision-free local names the way the walker does.
 type stubCtx struct {
+	shared   map[string]string
 	items    map[string]string
 	order    []string
 	counters map[string]int
@@ -28,7 +29,7 @@ type stubCtx struct {
 }
 
 func newStubCtx() *stubCtx {
-	return &stubCtx{items: map[string]string{}, counters: map[string]int{}}
+	return &stubCtx{items: map[string]string{}, shared: map[string]string{}, counters: map[string]int{}}
 }
 
 func (c *stubCtx) AddPureFnDependency(_ string) {}
@@ -44,10 +45,20 @@ func (c *stubCtx) UsePureFn(id string) *codenode.Node {
 	return codenode.Text(id)
 }
 
-func (c *stubCtx) HoistConst(prefix string, value *codenode.Node) *codenode.Node {
+func (c *stubCtx) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
+	if name, known := c.shared[prefix+key]; known {
+		return codenode.Text(name)
+	}
+	value := build()
+	if value == nil {
+		return nil
+	}
 	name := c.NextLocalVar(prefix)
 	c.order = append(c.order, name)
 	c.items[name] = "const " + name + " = " + value.Src()
+	if key != "" {
+		c.shared[prefix+key] = name
+	}
 	return codenode.Text(name)
 }
 
