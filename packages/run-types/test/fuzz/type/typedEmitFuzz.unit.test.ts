@@ -41,16 +41,16 @@ describe('typed-emit lane rules', () => {
   });
 
   it('TE1 ignores the per-build pool of a sample-less pattern but still fires when the pool is dropped', () => {
-    // The shape release gate run 39249346902 diverged on: each build draws its own email pool.
+    // Each build draws its own email pool: release gate run 39249346902 diverged on it.
     const pool = (samples: string[]) =>
       `function ini(rtu){c('yZr').formatAnnotation = {"name":"stringFormat","params":{"pattern":{"flags":"u","mockSamples":${JSON.stringify(samples)},"source":"^[a-z0-9.]+@[a-z0-9-]+[.][a-z]{2,}$"}}};}\n`;
     const both = pool(['ek459ah4d1@ix501a.dngfw', 'a\\"b@c.de']);
     expect(stripParityViolation('rt/x', pool(['nftjo@4la.fyqmeghtzeu']), both)).toBeNull();
     expect(stripParityViolation('rt/x', both.replace(/"mockSamples":\[[^\]]*\],/, ''), both)).toMatch(/differs/);
-    // The blank stops at the pool's end: a changed source after it still fires.
+    // `{2,}` sits after the pool, where a change still fires.
     expect(stripParityViolation('rt/x', pool(['a@b.cd']).replace('{2,}', '{3,}'), both)).toMatch(/differs/);
     expect(stripParityViolation('rt/x', both.replace(/"mockSamples":\[[^\]]*\]/, '"mockSamples":null'), both)).toMatch(/differs/);
-    // The same pool inside a code string, which else is the same byte for byte.
+    // Outside its pools a code string must match byte for byte.
     const code = (samples: string) => `export const a=['const p={"mockSamples":[${samples}],"flags":"u"};return p'];`;
     expect(stripParityViolation('rt/x', code('"a@b.cd"'), code('"x@y.zw","q@r.st"'))).toBeNull();
     expect(stripParityViolation('rt/x', code('"a@b.cd"').replace('p=', 'p = '), code('"x@y.zw"'))).toMatch(/differs/);

@@ -17,8 +17,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// checkPrints: the JS print is plain JavaScript, and the TS one is the same program plus types.
-// It gives the TS print's syntax tree, nil for a broken print or an untyped tree.
+// checkPrints gives the TS print's syntax tree, nil for a broken print or an untyped tree.
 func checkPrints(root *codenode.Node, typed bool, fail func(*codenode.Node, string)) *ast.SourceFile {
 	js, _ := codenode.PrintAs(root, codenode.JS)
 	ts, names := codenode.PrintAs(root, codenode.TS)

@@ -8,7 +8,7 @@ import {checkGeneratedCode, INJECT_MARKER, type EmittedBody} from './generatedCo
 const body = (code: string, family = 'val'): EmittedBody => ({key: 'k', family, code});
 const oracles = (code: string, family?: string): string[] => checkGeneratedCode(body(code, family)).map((v) => v.oracle);
 
-// One body per moved check: `spaced` with every space a reader would write, `tight` with none.
+// `spaced` has every space a reader would write, `tight` only those the parser needs.
 const spelledBothWays: [oracle: string, spaced: string, tight: string, family?: string][] = [
   ['GC-INJECT', `function f(v) { return ${INJECT_MARKER} === v }`, `function f(v){return ${INJECT_MARKER}===v}`],
   [
@@ -73,13 +73,11 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
     expect(oracles("function f(v){const _r={};for(const k0 in v){if(k0==='__proto__')continue;_r[k0]=v[k0]}return _r}")).toEqual(
       []
     );
-    // `prototype` and `constructor` are plain own keys, so a loop that guards
-    // those and not `__proto__` leaves the one real hazard unguarded.
+    // `prototype` and `constructor` are plain own keys: only `__proto__` is a hazard.
     expect(
       oracles("function f(v){const _r={};for(const k0 in v){if(k0==='constructor')continue;_r[k0]=v[k0]}return _r}")
     ).toEqual(['GC-REBUILD']);
-    // A read-only loop rebuilds nothing, and a write back onto the walked
-    // object only ever hits an own key.
+    // A write back onto the walked object only ever hits an own key.
     expect(oracles('function f(v){for(const k0 in v){if(!v[k0])return false}return true}')).toEqual([]);
     expect(oracles('function f(v){for(const k0 in v){v[k0]=undefined}return v}')).toEqual([]);
   });
@@ -124,8 +122,7 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
   it('GC-IDENTITY fires on instanceof against a user class', () => {
     expect(oracles('function f(v){return v instanceof MyClass}')).toEqual(['GC-IDENTITY']);
     expect(oracles('function f(v){return v instanceof cix_bas.cls}')).toEqual(['GC-IDENTITY']);
-    // the built-ins the emitters really write, including a nested accessor on
-    // the left and a dotted Temporal constructor on the right
+    // the built-ins the emitters really write, incl. a nested accessor and a dotted Temporal constructor
     expect(oracles('function f(v){return v instanceof Date&&!isNaN(v.getTime())}')).toEqual([]);
     expect(oracles('function f(v){return v.f2 instanceof RegExp}')).toEqual([]);
     expect(oracles('function f(v){if(!(v instanceof Map))return false;return true}')).toEqual([]);
@@ -150,8 +147,7 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
 
   it('GC-IDENTITY fires on constructor.name, and not on the name inside a literal', () => {
     expect(oracles("function f(v){return v.constructor.name==='Foo'}")).toEqual(['GC-IDENTITY']);
-    // a declared-name skip spells 'constructor' inside a string literal, and the
-    // loop still carries the `__proto__` guard so GC-REBUILD stays quiet too
+    // a declared-name skip spells 'constructor' in a literal; the `__proto__` guard keeps GC-REBUILD quiet
     expect(
       oracles(
         "function f(v){const _r={};for(const k0 in v){if(k0==='__proto__'||k0==='prototype'||k0==='constructor')continue;_r[k0]=v[k0]}return _r}"

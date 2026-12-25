@@ -163,8 +163,7 @@ func checkChildPrints(nodes []*codenode.Node, prints map[*codenode.Node]printedT
 	}
 }
 
-// childPrintProblem: own is from OwnPieces, one piece longer than children. A child before a `}` loses its closing `;`,
-// and one ending in `!` stays apart from a `=`.
+// childPrintProblem: own is from OwnPieces, one piece longer than children.
 func childPrintProblem(printed string, own, children []string) string {
 	if len(own) != len(children)+1 {
 		return fmt.Sprintf("prints %d children, but lists %d", len(own)-1, len(children))

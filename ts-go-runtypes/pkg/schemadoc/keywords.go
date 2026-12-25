@@ -37,7 +37,7 @@ func DefaultedStructuralParams(params map[string]any) map[string]any {
 	return out
 }
 
-// RTFormatParamsSuffix renders the rtFormatParams keyword for a defaulted param set, "" when empty.
+// RTFormatParamsSuffix renders a defaulted param set's keyword, "" when empty or unprintable.
 func RTFormatParamsSuffix(params map[string]any) string {
 	if len(params) == 0 {
 		return ""

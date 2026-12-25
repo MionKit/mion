@@ -43,8 +43,7 @@ type wireTransform struct {
 	isGuarded bool
 }
 
-// wireTransforms parses a rendered module, so no answer hangs on how the code is spaced.
-// A guard counts for what follows it in its own function.
+// wireTransforms counts a guard for what follows it in its own function.
 func wireTransforms(module string) []wireTransform {
 	file := parsePrint(module, core.ScriptKindTS)
 	var transforms []wireTransform
@@ -109,7 +108,7 @@ func onlyArgument(call *ast.Node) string {
 	return ""
 }
 
-// guardedValue is the value node checks: a `typeof` comparison, an `Array.isArray` or a `.test`.
+// guardedValue is the value whose wire shape node checks.
 func guardedValue(node *ast.Node) string {
 	switch node.Kind {
 	case ast.KindBinaryExpression:
@@ -153,7 +152,6 @@ func valuePath(node *ast.Node) string {
 	return ""
 }
 
-// unguardedCalls lists every conversion of a value nothing checked before.
 func unguardedCalls(module string) []string {
 	var unguarded []string
 	for _, transform := range wireTransforms(module) {

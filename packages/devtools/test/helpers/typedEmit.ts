@@ -67,7 +67,7 @@ function syntaxError(source: ts.SourceFile): string | undefined {
   );
 }
 
-/** One side of a comparison; every node is read with its own file. **/
+/** A node's text can only be read with its own file. **/
 interface Side {
   source: ts.SourceFile;
   node: ts.Node | undefined;
@@ -76,8 +76,7 @@ interface Side {
 const at = (side: Side, node: ts.Node | undefined): Side => ({source: side.source, node});
 const textOf = ({source, node}: Side): string => node?.getText(source) ?? '';
 
-// The parentheses of `(v as T).a` stay behind when the cast goes, so both sides are read without any:
-// what a real one groups shows in the shape of the tree.
+// The parentheses of `(v as T).a` outlive its cast; what real ones group shows in the shape of the tree.
 function unwrapped(node: ts.Node | undefined): ts.Node | undefined {
   return node && ts.isParenthesizedExpression(node) ? unwrapped(node.expression) : node;
 }
@@ -96,14 +95,14 @@ function operatorOf(node: ts.Node): number {
   return node.flags & ts.NodeFlags.OptionalChain;
 }
 
-/** An unread name's `_`, a `.ts` file for a `.js` one; every other token is the same text. **/
+/** Typed output puts `_` before an unread name; a code string may differ in its pools. **/
 function sameToken(typed: ts.Node, typedText: string, both: ts.Node, bothText: string): boolean {
   if (typedText === bothText) return true;
   if (ts.isIdentifier(typed)) return typedText === `_${bothText}`;
   return ts.isStringLiteral(typed) && ts.isStringLiteral(both) && withoutPools(typed.text) === withoutPools(both.text);
 }
 
-/** A pattern's own samples, which every build draws anew. **/
+/** Every build draws a pattern's samples anew. **/
 const isPool = (node: ts.Node): boolean =>
   ts.isPropertyAssignment(node) &&
   (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
@@ -126,7 +125,6 @@ function withoutPools(code: string): string {
   return out + source.text.slice(from);
 }
 
-/** The first place two programs differ, types aside; undefined when nowhere. **/
 function difference(typed: Side, both: Side): [typed: Side, both: Side] | undefined {
   const [left, right] = [unwrapped(typed.node), unwrapped(both.node)];
   const here: [Side, Side] = [at(typed, left), at(both, right)];
@@ -157,7 +155,7 @@ function listDifference(
   return undefined;
 }
 
-/** What an entry ships: a tuple's holes and an `undefined` are left out, so a tuple and an object of one entry match. **/
+/** Holes and `undefined` are left out, so a tuple and an object of one entry match. **/
 function entryValues(node: ts.Node | undefined): ts.Node[] | undefined {
   if (!node || (!ts.isArrayLiteralExpression(node) && !ts.isObjectLiteralExpression(node))) return undefined;
   const items: ts.Node[] = ts.isArrayLiteralExpression(node)
@@ -185,7 +183,7 @@ function statementDifference(typed: Side, both: Side): [Side, Side] | undefined 
   );
 }
 
-/** Null when the typed module minus its types is the program the emitMode 'both' module is. **/
+/** Null when the typed module minus its types is the emitMode 'both' program. **/
 export function stripParityViolation(name: string, typedModule: string, bothModule: string): string | null {
   const both = parse('both.js', bothModule, ts.ScriptKind.JS);
   const broken = syntaxError(parse('typed.ts', typedModule, ts.ScriptKind.TS)) ?? syntaxError(both);

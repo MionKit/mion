@@ -94,7 +94,6 @@ export function checkGeneratedCode(body: EmittedBody, markers: readonly string[]
   };
   const {code} = body;
 
-  // GC-PARSE
   try {
     // oxlint-disable-next-line typescript/no-implied-eval
     new Function('utl', `'use strict'; ${code}`);
@@ -103,7 +102,6 @@ export function checkGeneratedCode(body: EmittedBody, markers: readonly string[]
     return out; // nothing else is meaningful on text that is not a program
   }
 
-  // GC-TEXT
   for (let i = 0; i < code.length; i++) {
     const c = code.charCodeAt(i);
     if ((c < 0x20 && c !== 0x0a && c !== 0x0d && c !== 0x09) || c === 0x7f || c === 0x2028 || c === 0x2029) {
@@ -133,14 +131,12 @@ export function checkGeneratedCode(body: EmittedBody, markers: readonly string[]
 
   for (const problem of identityProblems(nodes)) push('GC-IDENTITY', problem);
 
-  // GC-TERSE
   const waste = wastefulSyntax(source) ?? wastefulSpacing(source.text, literalSpans(nodes, source));
   if (waste) push('GC-TERSE', waste);
 
   return out;
 }
 
-/** Every node of the body, in source order. **/
 function allNodes(source: ts.SourceFile): ts.Node[] {
   const nodes: ts.Node[] = [];
   const visit = (node: ts.Node): void => {
@@ -151,7 +147,7 @@ function allNodes(source: ts.SourceFile): ts.Node[] {
   return nodes;
 }
 
-/** Where the string, template and regex literals sit, quotes included and a template's `${}` code left out. **/
+/** Quotes count as part of a literal, a template's `${}` code does not. **/
 function literalSpans(nodes: readonly ts.Node[], source: ts.SourceFile): [start: number, end: number][] {
   return nodes
     .filter((node) => ts.isStringLiteral(node) || ts.isRegularExpressionLiteral(node) || ts.isTemplateLiteralToken(node))
@@ -164,7 +160,7 @@ function isOutsideLiterals(text: string, literals: readonly [start: number, end:
   return false;
 }
 
-/** The value an expression reads, spelled one way however the code is: `v`, `v.a`, `v[k0]`, `v["a b"]`; else undefined. **/
+/** The value read, spelled the same however the code spaces or quotes it: `v.a`, `v[k0]`, `v["a b"]`. **/
 function pathOf(node: ts.Node | undefined): string | undefined {
   if (!node) return undefined;
   if (ts.isIdentifier(node)) return node.text;
@@ -179,7 +175,6 @@ function pathOf(node: ts.Node | undefined): string | undefined {
 
 const join = (path: string | undefined, step: string): string | undefined => (path === undefined ? undefined : path + step);
 
-/** Both sides of a `===` or `!==`. **/
 function comparedSides(node: ts.Node): [left: ts.Expression, right: ts.Expression] | undefined {
   if (!ts.isBinaryExpression(node)) return undefined;
   const operator = node.operatorToken.kind;
@@ -199,10 +194,7 @@ function unsafeRebuilds(nodes: readonly ts.Node[]): string[] {
     if (!ts.isForInStatement(node) || !ts.isVariableDeclarationList(node.initializer)) continue;
     const key = pathOf(node.initializer.declarations[0]?.name);
     const walked = pathOf(node.expression);
-    // A write back onto the object being walked is safe: `for…in` only yields
-    // an own `__proto__` key (Object.prototype's is not enumerable), and
-    // assigning an own key never reaches the setter. A write onto any OTHER
-    // object (a fresh `{}`, a clone) does, so that loop must carry the guard.
+    // `for…in` yields only an own `__proto__`, and writing it back onto the walked object never reaches the setter.
     const targets = new Set<string>();
     const guarded = new Set<string>();
     const visit = (inner: ts.Node): void => {
@@ -221,9 +213,9 @@ function unsafeRebuilds(nodes: readonly ts.Node[]): string[] {
   return problems;
 }
 
-/** The wire value a node turns into something else, undefined for any other node. **/
+/** The wire value a node converts. **/
 function transformedValue(node: ts.Node): string | undefined {
-  // the union envelope unwrap assigns a value from its own second slot (a tuple member READ is `const x1 = x[1]`)
+  // `x = x[1]` unwraps a union envelope; a tuple member read is `const x1 = x[1]`
   if (isAssignment(node)) {
     const path = pathOf(node.left);
     return path !== undefined && pathOf(node.right) === `${path}[1]` ? path : undefined;
@@ -239,7 +231,7 @@ function transformedValue(node: ts.Node): string | undefined {
   return argument.expression.name.text === 'substring' ? pathOf(argument.expression.expression) : undefined;
 }
 
-/** The value a node checks the wire shape of (the same predicate as the Go test). **/
+/** Same predicate as `guardedValue` in the Go must_validate_json_test.go. **/
 function guardedValue(node: ts.Node): string | undefined {
   const [left] = comparedSides(node) ?? [];
   if (left && ts.isTypeOfExpression(left)) return pathOf(left.expression);
@@ -315,11 +307,11 @@ function wastefulSpacing(text: string, literals: readonly [start: number, end: n
   return undefined;
 }
 
-/** These take or follow an expression, and a template beside one cannot know it starts or ends with a bracket or a quote. **/
+/** These keep their space: a template cannot know the expression beside one starts or ends with a bracket or a quote. **/
 const EXPRESSION_KEYWORDS = new Set('return typeof in of instanceof new throw case void delete else do'.split(' '));
 const WORD_OPERATORS = new Set(['in', 'of', 'instanceof']);
 
-/** Without the space the parser reads another token, or a template beside a child could not know. The resolver's tree check has the same rule. **/
+/** Without the space the parser could read another token. Mirrors `needsGap` in the Go spacing_check_test.go. **/
 function needsGap(text: string, at: number): boolean {
   const left = text[at - 1];
   const right = text[at + 1];

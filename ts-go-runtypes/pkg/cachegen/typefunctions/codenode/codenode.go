@@ -380,7 +380,7 @@ func (out *printer) nodeVisitor(node *Node) {
 	panic("unreachable")
 }
 
-// glued drops a child's closing `;` where the text after it starts with `}`; closes says the caller writes that `}`.
+// glued: closes says the caller writes a `}` right after, which makes the last `;` useless.
 func (out *printer) glued(glue *glue, closes bool) {
 	for i, piece := range glue.pieces {
 		out.write(piece.text)
@@ -484,7 +484,7 @@ type Builder struct {
 	pieces  []piece
 }
 
-// pendingText copies nothing while it holds one part, the usual case. A part starting with `}` drops the `;` before it.
+// pendingText copies nothing while it holds one part, the usual case.
 type pendingText struct {
 	only   string
 	joined strings.Builder
