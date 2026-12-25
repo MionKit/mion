@@ -1,11 +1,16 @@
 ---
 type: chore
 spec: guidelines
+size: medium
 status: ready
 created: 2026-12-11
 ---
 
 # scriptc 0.5.1: report twenty-three compiler bugs upstream
+
+## Size
+
+medium: one entry per bug in the workaround registry, each a repro run and an upstream issue; no code change.
 
 ## Why
 

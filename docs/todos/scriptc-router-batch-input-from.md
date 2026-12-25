@@ -1,11 +1,16 @@
 ---
 type: feature
 spec: guidelines
+size: complex
 status: blocked
 created: 2026-12-10
 ---
 
 # `scriptc` RPC Router: Batch `inputFrom` Wire Shape
+
+## Size
+
+complex: crosses the router and the generated parse code, and changes the batch wire shape of mapped slots.
 
 ## Status
 
