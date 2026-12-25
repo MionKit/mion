@@ -141,29 +141,25 @@ func TestCast_WritesItsForm(t *testing.T) {
 	}
 }
 
-// A path that spells a cast differs by mode, so it keeps no text; any other is written once.
+// A path is written when it is built; one that spells a cast has a TypeScript text of its own.
 func TestPrintAs_WritesAPathInItsMode(t *testing.T) {
 	local := Element("el0", Argument("v").Index(Counter("i0", 0)))
 	cast := local.As(WordType("any"), InParens)
 	for _, row := range []struct {
 		at     *Accessor
 		js, ts string
-		isKept bool
 	}{
-		{cast.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+((el0 as any).length - 1)+']'", false},
-		{cast.Member("a", true), "'$['+i0+'].a'", "'$['+i0+'].a'", true},
-		{local.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+(el0.length - 1)+']'", true},
+		{cast.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+((el0 as any).length - 1)+']'"},
+		{cast.Member("a", true), "'$['+i0+'].a'", "'$['+i0+'].a'"},
+		{local.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+(el0.length - 1)+']'"},
 	} {
-		// Both orders: the first print must not decide the second.
-		for _, modes := range [][]Mode{{JS, TS}, {TS, JS}} {
-			path := Path(row.at)
-			for _, mode := range modes {
-				if got, _ := PrintAs(path, mode); got != []string{row.js, row.ts}[mode] {
-					t.Errorf("mode %d prints %q, want %q and %q", mode, got, row.js, row.ts)
-				}
-			}
-			if isKept := path.text != ""; isKept != row.isKept {
-				t.Errorf("%s: the path's text is kept = %v, want %v", row.ts, isKept, row.isKept)
+		path := Path(row.at)
+		if path.text != row.js {
+			t.Errorf("%s: before any print the path's text is %q", row.js, path.text)
+		}
+		for mode, want := range []string{row.js, row.ts} {
+			if got, _ := PrintAs(path, Mode(mode)); got != want {
+				t.Errorf("mode %d prints %q, want %q", mode, got, want)
 			}
 		}
 	}

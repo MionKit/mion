@@ -11,8 +11,8 @@ func TestNode_StaysInItsSizeClass(t *testing.T) {
 	if size := unsafe.Sizeof(Node{}); size != 48 {
 		t.Errorf("Node is %d bytes, want 48", size)
 	}
-	if size := unsafe.Sizeof(rareFacts{}); size != 24 {
-		t.Errorf("rareFacts is %d bytes, want 24", size)
+	if size := unsafe.Sizeof(rareFacts{}); size != 32 {
+		t.Errorf("rareFacts is %d bytes, want 32", size)
 	}
 	if size := unsafe.Sizeof(TSType{}); size != 56 {
 		t.Errorf("TSType is %d bytes, want 56", size)

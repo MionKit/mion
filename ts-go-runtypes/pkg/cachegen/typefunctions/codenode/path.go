@@ -9,9 +9,29 @@ import (
 )
 
 // Path is a leaf spelling where a parse error's value sits, as scriptc spells it: `'$.arr['+i0+'].name'`.
-// Written on the first print: some loops name their counter only after the code inside them is built.
+// Written here, so every value between at and the root must already say what it holds.
 func Path(at *Accessor) *Node {
-	return &Node{kind: KindPath, accessor: at}
+	path := &Node{kind: KindPath, accessor: at}
+	written := writePath(at, JS)
+	path.text = written.code.String()
+	if len(written.locals) == 0 {
+		return path
+	}
+	facts := &pathFacts{locals: written.locals}
+	if written.typed {
+		typed := writePath(at, TS)
+		facts.ts = typed.code.String()
+	}
+	path.rare = &rareFacts{path: facts}
+	return path
+}
+
+// pathFacts are nil for a path that reads no local.
+type pathFacts struct {
+	// locals are what the path reads, arguments too, left to right.
+	locals []*Accessor
+	// ts is the TS print of a path that spells a cast or a `!`, else "".
+	ts string
 }
 
 // PathOf is the value a path leaf names, else nil.
@@ -22,35 +42,27 @@ func (node *Node) PathOf() *Accessor {
 	return node.accessor
 }
 
-// pathText is kept once written, unless typed: that one differs by mode.
-func (node *Node) pathText(mode Mode) string {
-	if node.text != "" {
-		return node.text
-	}
-	path := pathWriter{mode: mode}
-	path.stepVisitor(node.accessor)
+func writePath(at *Accessor, mode Mode) *pathWriter {
+	path := &pathWriter{mode: mode}
+	path.stepVisitor(at)
 	if path.fixed.Len() > 0 || path.code.Len() == 0 {
 		path.quote()
 	}
-	text := path.code.String()
-	if !path.typed {
-		node.text = text
-	}
-	return text
+	return path
 }
 
-// AppendPathLocals adds to into, left to right, each new local the path to accessor reads.
+func (node *Node) pathText(mode Mode) string {
+	if mode == TS && node.rare != nil && node.rare.path.ts != "" {
+		return node.rare.path.ts
+	}
+	return node.text
+}
+
+// AppendPathLocals adds to into, left to right, each new local the path to accessor reads, arguments too.
 func (accessor *Accessor) AppendPathLocals(into []*Accessor) []*Accessor {
 	path := pathWriter{onlyReads: true, locals: into}
 	path.stepVisitor(accessor)
 	return path.locals
-}
-
-// pathSpellsLocal sees an argument too: `$[(v.length - 1)]` reads v.
-func (accessor *Accessor) pathSpellsLocal(local *Accessor) bool {
-	path := pathWriter{onlyReads: true, wanted: local}
-	path.stepVisitor(accessor)
-	return path.found
 }
 
 type pathWriter struct {
@@ -60,10 +72,8 @@ type pathWriter struct {
 	mode  Mode
 	// typed: the path spells a cast or a `!`.
 	typed bool
-	// onlyReads writes no text: it asks whether the path reads wanted, or with none gathers the locals it reads.
+	// onlyReads writes no text.
 	onlyReads bool
-	wanted    *Accessor
-	found     bool
 	locals    []*Accessor
 }
 
@@ -86,12 +96,8 @@ func (path *pathWriter) quote() {
 
 // read adds code that reads spelled.
 func (path *pathWriter) read(code string, spelled *Accessor) {
-	if path.onlyReads && path.wanted != nil {
-		path.found = path.found || spelled.spellsLocal(path.wanted)
-		return
-	}
+	path.locals = spelled.AppendLocals(path.locals)
 	if path.onlyReads {
-		path.locals = spelled.AppendLocals(path.locals)
 		return
 	}
 	path.typed = path.typed || spelled.typed
@@ -263,7 +269,8 @@ func readsLocal(node *Node, local *Accessor, inPaths bool) bool {
 	case KindCast, KindNonNull, KindUnread, KindFunction:
 		return node.rare.typed.anyChild(func(child *Node) bool { return readsLocal(child, local, inPaths) })
 	case KindPath:
-		return inPaths && node.accessor.pathSpellsLocal(local)
+		return inPaths && node.rare != nil &&
+			slices.ContainsFunc(node.rare.path.locals, func(read *Accessor) bool { return read.spellsLocal(local) })
 	case KindAccessor:
 		return node.accessor.spellsLocal(local)
 	case KindGlue:

@@ -303,13 +303,11 @@ func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
 	panic("unreachable")
 }
 
-// AppendLocals adds the locals the accessor spells, left to right.
+// AppendLocals adds the locals the accessor spells, arguments too, left to right.
 // A local is its own only read, never what it was taken from.
 func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	switch accessor.step {
-	case StepArgument:
-		return into
-	case StepCounter, StepKey, StepElement:
+	case StepArgument, StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
 	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepParens, StepCast, StepNonNull:
 		return accessor.base.AppendLocals(into)
