@@ -25,7 +25,7 @@ getRunTypeId<Tags>() ===
 // end-array
 
 // start-contains
-// `contains` takes a type in a type, and a run-type in a builder
+// `contains` takes a type here, a run-type in the builder
 type WithAdminId = TF.FormattedArray<
   string[],
   {contains: TF.UUID; minContains: 2}
@@ -45,8 +45,6 @@ hasTwoIdsBuilt(['plain', '9f1b8c2e-3d4a-4b5c-8d6e-1f2a3b4c5d6e']); // false, onl
 // end-contains
 
 // start-object
-// Objects work the same way: the shape is the type, and everything else about
-// the keys is an option.
 interface Settings {
   theme: string;
   locale?: string;
