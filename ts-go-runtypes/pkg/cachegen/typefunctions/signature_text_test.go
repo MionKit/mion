@@ -38,7 +38,7 @@ func signatureText(tag, key string, typedInput bool) string {
 	sig, _ := signatureForVariant(tag, typedInput)
 	var args []string
 	for _, argType := range sig.innerArgs {
-		args = append(args, printsOf(codenode.Annotation(refs.typeOf(argType), sig.optionalArgs)).ts)
+		args = append(args, printsOf(codenode.Annotation(refs.typeOf(argType), false)).ts)
 	}
 	types := closureTypes(true, tag, refs, typedInput)
 	if factoryType := ": " + typeText(types.Utl) + ": " + typeText(types.Result); factoryType != ": RTUtils: "+parts[0] {
@@ -207,7 +207,7 @@ jpCOU | (s: string) => T_abc1234 | takes : string | returns T_abc1234
 jpMU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
 jpMUS | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
 jpMUU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
-jsc | () => JsonSchemaDoc | takes ?: undefined | returns any | cast as unknown as () => JsonSchemaDoc
+jsc | () => JsonSchemaDoc | takes  | returns any | cast as unknown as () => JsonSchemaDoc
 pj | (v: T_abc1234) => unknown | takes : any | returns unknown | lookup (v: any, ...rest: any[]) => unknown
 pjs | (v: T_abc1234) => W_abc1234 | takes : T_abc1234 | returns W_abc1234
 prc | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234

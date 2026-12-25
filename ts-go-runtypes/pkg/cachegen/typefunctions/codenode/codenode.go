@@ -37,7 +37,7 @@ const (
 	KindGlue
 	// KindDeclaration is a hoisted line; its one child is the value.
 	KindDeclaration
-	// KindReference is a leaf spelling a name its declaration introduces.
+	// KindReference is a leaf spelling a name its declaration, or a function, introduces.
 	KindReference
 	// KindAccessor is a leaf spelling a value of the walked input.
 	KindAccessor
@@ -99,7 +99,7 @@ const (
 type rareFacts struct {
 	// guardOrHead is a guarded node's condition, else all the node prints before its closing `return true`.
 	guardOrHead *Node
-	// declaration is the one a declaration node prints and a reference names.
+	// declaration is the one a declaration node prints and a reference names; a function's own name has none.
 	declaration *Declaration
 	typed       *typedCode
 	path        *pathFacts

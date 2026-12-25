@@ -25,7 +25,8 @@ const (
 
 // FunctionCode is `function Name(Params): Result{Body}`.
 type FunctionCode struct {
-	Name   string
+	// Name is a FunctionName, nil for a hoisted or inline function.
+	Name   *Node
 	Params []Param
 	Result *TSType
 	Body   *Node
@@ -175,9 +176,9 @@ func (out *printer) cast(cast *typedCode) {
 
 func (out *printer) function(function *FunctionCode) {
 	out.write("function")
-	if function.Name != "" {
+	if function.Name != nil {
 		out.write(" ")
-		out.write(function.Name)
+		out.child(function.Name)
 	}
 	out.write("(")
 	for i, param := range function.Params {
@@ -214,6 +215,9 @@ func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
 	function := typed.function
 	if function == nil {
 		return false
+	}
+	if function.Name != nil && visit(function.Name) {
+		return true
 	}
 	for _, param := range function.Params {
 		if visit(&param.Local.node) {

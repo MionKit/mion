@@ -324,11 +324,11 @@ func rtLookup(utl *codenode.Accessor, typed bool, sig tsSignature, refs typeRefs
 	return codenode.NonNull(codenode.Code(utl, ".getRT", codenode.TypeArguments(sig.fnType(refs)), "("+quoteJS(key)+")"))
 }
 
-// emitDepCall calls child childID's precompiled factory; a self-recursive call names the inner declaration directly.
+// emitDepCall calls child childID's precompiled factory; a self-recursive call names the inner function directly.
 func (ctx *EmitContext) emitDepCall(childID string, args ...any) *codenode.Node {
 	var call codenode.Builder
 	if childID == ctx.walker.RTFnHash {
-		call.Text(ctx.walker.FnName, "(")
+		call.Add(ctx.walker.fnName(), "(")
 	} else {
 		call.Add(ctx.registerRTLookup(childID), ".fn(")
 	}

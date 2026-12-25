@@ -11,7 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// TestTsSignature_EveryFamilyHasARow: every emitted family tag types its fn, with one inner arg type per emitter arg, and
+// TestTsSignature_EveryFamilyHasARow: every emitted family tag types its fn, with one inner arg type per emitter arg its body reads, and
 // no row names a tag nothing emits.
 func TestTsSignature_EveryFamilyHasARow(t *testing.T) {
 	emitted := map[string]int{}
@@ -28,6 +28,8 @@ func TestTsSignature_EveryFamilyHasARow(t *testing.T) {
 		}
 		emitted[tag] = 1
 	}
+	// Its body is a constant document.
+	emitted[FamilyByKey("jsonSchema").Settings.Tag] = 0
 	for tag, argCount := range emitted {
 		sig, ok := signatureFor(tag)
 		if !ok {

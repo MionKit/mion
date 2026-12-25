@@ -74,6 +74,8 @@ type Walker struct {
 	arguments []*codenode.Accessor
 	// utlLeaf is the factory's parameter, built on first use and dropped with the walk's nodes.
 	utlLeaf *codenode.Accessor
+	// nameLeaf is the inner function's name, as utlLeaf is kept.
+	nameLeaf *codenode.Node
 	// Stack is the live traversal stack, root first.
 	Stack []StackItem
 	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
@@ -343,6 +345,14 @@ func (w *Walker) utl() *codenode.Accessor {
 	return w.utlLeaf
 }
 
+// fnName is the inner function's name: every call to itself is this leaf, never text.
+func (w *Walker) fnName() *codenode.Node {
+	if w.nameLeaf == nil {
+		w.nameLeaf = codenode.FunctionName(w.FnName)
+	}
+	return w.nameLeaf
+}
+
 // setChildAccessor persists on the caller's frame until the next call.
 func (w *Walker) setChildAccessor(child *codenode.Accessor) {
 	if len(w.Stack) == 0 {
@@ -438,7 +448,7 @@ func (w *Walker) Compile() compiledFn {
 	for i, declaration := range reached {
 		lines[i] = declaration.Node()
 	}
-	inner := codenode.Function(codenode.FunctionCode{Name: w.FnName, Params: w.innerParams(), Result: w.innerResultType(), Body: body})
+	inner := codenode.Function(codenode.FunctionCode{Name: w.fnName(), Params: w.innerParams(), Result: w.innerResultType(), Body: body})
 	return compiledFn{inner: inner, utl: w.utl(), declarations: lines, isNoop: isNoop}
 }
 
@@ -449,6 +459,7 @@ func (w *Walker) dropNodes() {
 	w.localVarTypes = nil
 	w.arguments = nil
 	w.utlLeaf = nil
+	w.nameLeaf = nil
 	w.accessor = nil
 }
 
@@ -871,6 +882,10 @@ func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
 
 func (w *Walker) innerParams() []codenode.Param {
 	args := w.Emitter.Args()
+	sig, hasSignature := signatureForVariant(w.FamilyTag, w.TypedInput())
+	if hasSignature {
+		args = args[:len(sig.innerArgs)]
+	}
 	params := make([]codenode.Param, len(args))
 	for index, arg := range args {
 		// An errors family's path and list count as read: every body reads both, as text in about 100 places.
@@ -879,14 +894,13 @@ func (w *Walker) innerParams() []codenode.Param {
 	if !w.Typed {
 		return params
 	}
-	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
 	refs, loose := w.sigRefs(), w.useLooseInner()
 	for index := range params {
 		argType, _ := sig.innerArg(index)
 		if loose && index == 0 && argType != noRow {
 			argType = rowAny
 		}
-		params[index].Type, params[index].Optional = refs.typeOf(argType), sig.optionalArgs
+		params[index].Type = refs.typeOf(argType)
 	}
 	return params
 }

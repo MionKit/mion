@@ -130,7 +130,7 @@ func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, prints map[*co
 // textArguments are the errors families' path and list: their code spells both as text, so nothing asks who reads them.
 var textArguments = []string{"pth", "er"}
 
-// checkSpelledLocals: a node's own text never spells a local or argument, so a walk over the leaves finds every read.
+// checkSpelledLocals: a node's own text never spells a local, an argument or a function's own name, so a walk over the leaves finds every read.
 func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	locals := map[string]bool{newUtl().Text(): true}
 	if record != nil {
@@ -139,6 +139,9 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 		}
 	}
 	for _, node := range nodes {
+		if function := node.FunctionCode(); function != nil && function.Name != nil {
+			locals[function.Name.Src()] = true
+		}
 		if accessor := node.Accessor(); accessor != nil && accessor.Step() == codenode.StepArgument && !slices.Contains(textArguments, accessor.Text()) {
 			locals[accessor.Text()] = true
 		}
@@ -223,11 +226,12 @@ func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 func TestTreeCheck_FailsOnAParameterSpelledAsText(t *testing.T) {
 	v := codenode.Argument("v")
 	inner := func(body *codenode.Node) *codenode.Node {
-		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Local: v}}, Body: body})
+		function := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: v}}, Body: body})
 		return newFactory("broken", newUtl(), nil, function, ClosureTypes{}).declaration()
 	}
 	expectTreeCheckPanic(t, inner(codenode.Code("return [", v, ",v.a]")), "a text spells the local v")
 	expectTreeCheckPanic(t, inner(codenode.Code("return utl.kindOf(", v, ")")), "a text spells the local utl")
+	expectTreeCheckPanic(t, inner(codenode.Code("return broken(", v, ")")), "a text spells the local broken")
 }
 
 func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
@@ -238,8 +242,11 @@ func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 	}
 	lacks, has := hoist("ctxFn0", codenode.Element("el0", nil), throw), hoist("ctxFn0", index, throw)
 	passes := hoist("ctxFn1", v, codenode.Code(has.Reference(), "(", index, ")"))
+	broken := func(param *codenode.Accessor, body *codenode.Node) *codenode.Node {
+		return codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: param}}, Body: body})
+	}
 	loop := func(line *codenode.Declaration) *codenode.Node {
-		return codenode.Code("function broken(v){for (let ", index, " = 0;;) {", codenode.Code(line.Reference(), "(v)"), "}}")
+		return broken(v, codenode.Code("for (let ", index, " = 0;;) {", codenode.Code(line.Reference(), "(", v, ")"), "}"))
 	}
 	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("parseClone").Emitter}
 	for _, row := range []struct {
@@ -248,7 +255,7 @@ func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 		inner *codenode.Node
 	}{
 		{"a hoisted function's path", []*codenode.Node{lacks.Node()}, loop(lacks)},
-		{"the inner function's path", []*codenode.Node{lacks.Node()}, codenode.Code("function broken(", codenode.Element("el0", nil), "){", throw, "}")},
+		{"the inner function's path", []*codenode.Node{lacks.Node()}, broken(codenode.Element("el0", nil), throw)},
 		{"what a hoisted function passes on", []*codenode.Node{has.Node(), passes.Node()}, loop(passes)},
 	} {
 		t.Run(row.name, func(t *testing.T) {

@@ -283,7 +283,7 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("for (const [k, e] of ", v, ") {e()}"), "the loop variable k is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, "("), "the typed print does not parse"},
 	} {
-		inner := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{row.param}, Body: row.body})
+		inner := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{row.param}, Body: row.body})
 		// Function never builds a wrong `_`.
 		inner.FunctionCode().Params[0].Unread = row.param.Unread
 		expectTreeCheckPanicFor(t, "broken", newFactory("broken", newUtl(), nil, inner, ClosureTypes{Utl: typeRTUtils}).declaration(), row.want)
@@ -314,7 +314,7 @@ func TestSharedSites_WriteEachTypeAsANode(t *testing.T) {
 func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
 	factoryOf := func(argument, utl *codenode.TSType, body *codenode.Node) *codenode.Node {
-		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Local: v, Type: argument}}, Body: body})
+		function := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: v, Type: argument}}, Body: body})
 		return newFactory("broken", newUtl(), nil, function, ClosureTypes{Utl: utl}).declaration()
 	}
 	for _, spec := range Families {

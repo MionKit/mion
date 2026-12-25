@@ -292,7 +292,7 @@ func hasEdgeSpace(printed printedText) bool {
 // checkHoistedBodyEdges: a hoisted function lists its body as built, so a builder leaves no whitespace for it to trim.
 func checkHoistedBodyEdges(nodes []*codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
-		if function := node.FunctionCode(); function == nil || function.Name != "" {
+		if function := node.FunctionCode(); function == nil || function.Name != nil {
 			continue
 		}
 		for _, body := range node.Children() {

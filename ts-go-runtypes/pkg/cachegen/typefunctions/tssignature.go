@@ -88,10 +88,8 @@ type tsSignature struct {
 	input rowType
 	// more is its further parameters.
 	more []sigParam
-	// innerArgs types the inner declaration's parameters by position, matching the emitter's Args.
+	// innerArgs types the inner function's parameters, the first of the emitter's Args.
 	innerArgs []rowType
-	// optionalArgs makes the inner declaration's parameters optional.
-	optionalArgs bool
 	// result is the outer fn type's return type.
 	result rowType
 	// loose: the any-typed body cannot meet a precise result (`never` rejects even `any`), so it returns `any` and is cast.
@@ -120,11 +118,9 @@ var (
 	sigEncoderLoose  = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowAny}, result: rowStringOrUndefined, loose: true}
 	sigDecoder       = tsSignature{param: "s", input: rowString, innerArgs: []rowType{rowString}, result: rowValue}
 	sigDecoderLoose  = tsSignature{param: "s", input: rowString, innerArgs: []rowType{rowString}, result: rowValue, loose: true}
-	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
 	// recursive-json-union-literal keeps it loose.
-	sigJsonSchema = tsSignature{innerArgs: []rowType{rowUndefined}, optionalArgs: true, result: rowSchemaDoc,
-		loose: typedOutput.LooseJsonSchemaBuilder()}
-	sigClassName = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowStringOrNull}
+	sigJsonSchema = tsSignature{result: rowSchemaDoc, loose: typedOutput.LooseJsonSchemaBuilder()}
+	sigClassName  = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowStringOrNull}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
