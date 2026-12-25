@@ -331,11 +331,7 @@ function needsGap(text: string, at: number): boolean {
 
 const WORD_CHARACTER = /[\w$\u0080-\uffff]/;
 
-/** Every constructor an emitted body may name on the right of `instanceof`.
- *  Mirrors the Go emitters: Date / RegExp / URL from the atomic leaf checks, Map /
- *  Set from the iterable arms, and the Temporal classes from the subkind
- *  table (derived, so a new Temporal type is allowed the day it is added
- *  rather than tripping this rule). **/
+/** Mirrors the `instanceof` checks the Go emitters write; Temporal is derived, so a new type never trips this rule. **/
 const BUILTIN_CONSTRUCTORS = new Set<string>([
   'Date',
   'RegExp',

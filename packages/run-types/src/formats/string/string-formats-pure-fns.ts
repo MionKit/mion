@@ -78,9 +78,7 @@ export const codePointLength = registerPureFnFactory(function () {
 
 // ############### Regex pure fn ###############
 //
-// `format: 'regex'` asks whether the STRING is a usable ECMA-262 regular expression, which only the
-// engine can answer. Unicode mode is what rejects the constructs from other regex dialects that plain
-// mode would quietly accept as literals: `(?i)` / `(?ims)`, `(?#…)`, Python's named group spellings.
+// Unicode mode rejects other dialects' syntax that plain mode accepts as literals: `\A`, `\Z`, `a{,3}`.
 export const isEcmaRegex = registerPureFnFactory(function () {
   return function _is_ecma_regex(value: string): boolean {
     try {
