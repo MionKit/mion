@@ -73,17 +73,18 @@ func (computer *Computer) BaseStructuralKey(tsType *checker.Type) string {
 	if index := computer.stackIndex(tsType); index >= 0 {
 		return computer.cycleRef(tsType, index)
 	}
-	// Same frame discipline as Compute (all parallel slices); the result is deliberately never cached — the
+	// Same frame discipline as Compute; the result is deliberately never cached — the
 	// base key omits this node's own override suffix, so an entry here would shadow the final key.
 	computer.pushFrame(tsType)
 	base := computer.dispatch(tsType)
-	cacheable, wasTarget, mark := computer.popFrame()
-	if !cacheable {
-		computer.pending = append(computer.pending, tsType)
+	frame := computer.popFrame()
+	if !frame.cacheable() {
+		computer.addPending(tsType, frame.visit)
 		return base
 	}
-	if wasTarget && !computer.depthExceeded {
-		return computer.canonicalizeCluster(tsType, mark, base).pure
+	members := computer.takePending(frame.visit)
+	if frame.cycleTarget && !computer.depthExceeded {
+		return computer.canonicalizeCluster(tsType, members, base).pure
 	}
 	if entry, ok := computer.alias[base]; ok {
 		return entry.pure

@@ -17,9 +17,9 @@ package typeid
 //     found by SEPARATE walks reach identical fixpoints — the property that converges independent twins.
 //  3. EMISSION — each block's id is a deterministic unroll of the quotient rooted at that block: an
 //     on-stack target renders as the bare token `$<kind>_<relDepth>` (relDepth in the EMISSION stack, so
-//     walk-order independent), an off-stack target re-expands (bounded exactly like the raw unroll it
-//     replaces), runs sort after resolution. A function of (block, stack) only, so the representative
-//     choice cannot matter.
+//     walk-order independent), an off-stack target re-expands, runs sort after resolution. A function of
+//     (block, stack) only, so the representative choice cannot matter. Re-expansion follows every path of the
+//     cluster, so past maxClusterExpansions the id is a digest of the refined table instead.
 //  4. OVERRIDES — refinement and the PURE emission are suffix-free; a block's `overrideX` families are
 //     looked up by its pure emission, and the FINAL emission appends `OverrideStructuralKey(families)` at
 //     each block expansion site. Fold and stamp passes both route through cold BaseStructuralKey walks,
@@ -116,15 +116,16 @@ func (computer *Computer) sortedJoin(ids []string) string {
 	return strings.Join(ids, ",")
 }
 
-// canonicalizeCluster computes canonical ids for the SCC cluster rooted at root (members = pending[mark:],
-// the pointers popped uncacheable since the root was pushed, plus root itself), caches every member's final
+// maxClusterExpansions caps the blocks one emission may spell out: an unroll follows every path of the cluster.
+const maxClusterExpansions = 4096
+
+// canonicalizeCluster computes canonical ids for the SCC cluster rooted at root (interior = the pointers popped
+// uncacheable since the root was pushed; root itself joins them), caches every member's final
 // id, and registers the blocks' composition spellings in the alias map. rawBase is the root's discarded raw
 // unroll, returned only on a depth-cap abort (the cache layer discards and diagnoses that walk anyway).
-func (computer *Computer) canonicalizeCluster(root *checker.Type, mark int, rawBase string) canonResult {
-	segment := computer.pending[mark:]
-	computer.pending = computer.pending[:mark]
-	members := make([]*checker.Type, 0, len(segment)+1)
-	slotOf := make(map[*checker.Type]int, len(segment)+1)
+func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*checker.Type, rawBase string) canonResult {
+	members := make([]*checker.Type, 0, len(interior)+1)
+	slotOf := make(map[*checker.Type]int, len(interior)+1)
 	add := func(tsType *checker.Type) {
 		if _, ok := slotOf[tsType]; !ok {
 			slotOf[tsType] = len(members)
@@ -132,7 +133,7 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, mark int, rawB
 		}
 	}
 	add(root)
-	for _, tsType := range segment {
+	for _, tsType := range interior {
 		add(tsType)
 	}
 
@@ -182,16 +183,21 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, mark int, rawB
 		}
 	}
 
-	// Rooted emissions. pure = suffix-free (override key space); final folds
-	// each block's override families at its expansion sites.
-	emit := func(rootBlock int, suffixOf func(block int) string) string {
+	// Rooted emissions. ok is false past a limit, which counts structure alone: bisimilar clusters cross it together.
+	// Too deep latches here too, or a group would resolve or fail depending on the member read first.
+	emit := func(rootBlock int, suffixOf func(block int) string) (text string, ok bool) {
+		expansions := 0
+		ok = true
 		var emitBlock func(block int, stack []int) string
 		emitBlock = func(block int, stack []int) string {
-			if len(stack) >= maxWalkDepth {
-				if !computer.depthExceeded {
-					computer.depthExceeded = true
-				}
-				return depthSentinel
+			expansions++
+			ok = ok && expansions <= maxClusterExpansions
+			if ok && len(stack) >= maxWalkDepth {
+				computer.depthExceeded = true
+				ok = false
+			}
+			if !ok {
+				return ""
 			}
 			stack = append(stack, block)
 			text := computer.resolveTemplate(templates[representative[block]], func(slot int) string {
@@ -205,25 +211,55 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, mark int, rawB
 			}, false)
 			return text + suffixOf(block)
 		}
-		return emitBlock(rootBlock, nil)
+		text = emitBlock(rootBlock, nil)
+		return text, ok
 	}
-	pureOf := make(map[int]string, len(representative))
-	for block := range representative {
-		pureOf[block] = emit(block, func(int) string { return "" })
+	// digests names each block by its ordinal in the cluster's table: canonical like the ordinals, at one row per block.
+	digests := func(suffixOf func(block int) string) []string {
+		rows := make([]string, len(representative))
+		for block := range rows {
+			rows[block] = computer.resolveTemplate(templates[representative[block]], func(slot int) string { return slotMark(blocks[slot]) }, true) + suffixOf(block)
+		}
+		table := digestID(strings.Join(rows, runSepByte))
+		for block := range rows {
+			rows[block] = digestID(table + ":" + strconv.Itoa(block))
+		}
+		return rows
 	}
-	families := make(map[int]map[string]string, len(representative))
+
+	// pure = suffix-free (override key space); final folds each block's override families at its expansion sites.
+	noSuffix := func(int) string { return "" }
+	pureOf := make([]string, len(representative))
+	spelled := true
+	for block := range pureOf {
+		text, ok := emit(block, noSuffix)
+		if computer.depthExceeded {
+			return canonResult{final: rawBase, pure: rawBase}
+		}
+		if !ok {
+			// The whole cluster at once: every other emission would follow the same paths.
+			spelled = false
+			pureOf = digests(noSuffix)
+			break
+		}
+		pureOf[block] = text
+	}
+	families := make([]map[string]string, len(representative))
 	if len(computer.overrides) > 0 {
 		for block, pure := range pureOf {
 			families[block] = computer.overrides[pure]
 		}
 	}
 	suffixOf := func(block int) string { return OverrideStructuralKey(families[block]) }
-	finalOf := make(map[int]string, len(representative))
-	for block := range representative {
-		finalOf[block] = emit(block, suffixOf)
-	}
-	if computer.depthExceeded {
-		return canonResult{final: rawBase, pure: rawBase}
+	var finalOf []string
+	if spelled {
+		finalOf = make([]string, len(representative))
+		for block := range finalOf {
+			text, _ := emit(block, suffixOf)
+			finalOf[block] = boundedID(text)
+		}
+	} else {
+		finalOf = digests(suffixOf)
 	}
 
 	// Commit member ids and the blocks' composition spellings (the alias map is what converges entry
