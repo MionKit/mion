@@ -106,6 +106,14 @@ export function createMarkerProject(prefix: string): string {
   return dir;
 }
 
+// The hooks a test drives by hand on the unplugin factory's plugin.
+export interface TestPlugin {
+  buildStart?: (this: unknown) => Promise<void>;
+  buildEnd?: (this: unknown) => void;
+  transform?: (this: unknown, code: string, id: string) => Promise<{code?: string} | null>;
+  rtHotUpdate?: (ctx: unknown, updates: {file: string; content?: string}[]) => Promise<string[]>;
+}
+
 // Shape of the daemon-response capture attached to `task.meta.mionRunTypes`.
 // Read by `scripts/runtypes-logs-reporter.mjs` when `pnpm test:logs` runs.
 // `responses` is an array because a single test may call `evalCacheFor`

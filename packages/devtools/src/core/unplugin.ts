@@ -656,14 +656,20 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
 
   // Every text the resolver cannot read from disk (a drift, a Vue script, an edit), sent whole each time: a respawned
   // child starts from disk, so an upload never relies on an earlier one.
-  const uploadedSources = new Map<string, string>();
+  const uploadedSources = new Map<string, {content: string; onDisk: boolean}>();
 
   function uploadSource(rel: string, content: string): void {
-    uploadedSources.set(siteKey(rel), content);
+    uploadedSources.set(siteKey(rel), {content, onDisk: fs.existsSync(path.resolve(cwdAbs, rel))});
   }
 
   async function syncSources(): Promise<void> {
-    await resolver!.setSources(Object.fromEntries(uploadedSources), {keepProject: true});
+    const sources: Record<string, string> = {};
+    for (const [rel, {content, onDisk}] of uploadedSources) {
+      // Deleted since its upload; a Vue script was never on disk and stays.
+      if (onDisk && !fs.existsSync(path.resolve(cwdAbs, rel))) uploadedSources.delete(rel);
+      else sources[rel] = content;
+    }
+    await resolver!.setSources(sources, {keepProject: true});
   }
 
   // The SHARED incremental-update leaf: Vite's handleHotUpdate and the Next broker's watcher both call it,

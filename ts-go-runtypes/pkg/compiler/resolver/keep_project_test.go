@@ -2,6 +2,7 @@ package resolver_test
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,23 +84,36 @@ func TestSetSources_KeepProject(t *testing.T) {
 
 	t.Run("an uploaded text wins over the disk", func(t *testing.T) {
 		session, _ := keepProjectSession(t)
-		keepProjectUpload(t, session, true, map[string]string{"src/static.ts": strings.Replace(keepProjectStatic, "name", "renamed", 1)})
+		keepProjectUpload(t, session, true, map[string]string{"src/static.ts": `import {getRunTypeId} from '@mionjs/run-types';
+export const id = getRunTypeId<{renamed: string}>();
+`})
 		if keepProjectScanID(t, session, "src/static.ts") == keepProjectScanID(t, session, "src/reflect.ts") {
 			t.Fatal("the uploaded type differs from the one on disk, so the ids must differ")
 		}
 	})
 
-	t.Run("a file deleted since the tsconfig was read is skipped", func(t *testing.T) {
+	t.Run("a file created or deleted since the last upload is followed", func(t *testing.T) {
 		session, dir := keepProjectSession(t)
 		keepProjectUpload(t, session, true, nil)
 		if err := os.Remove(tspath.ResolvePath(dir, "src/removed.ts")); err != nil {
 			t.Fatal(err)
 		}
+		writeDisk(t, tspath.ResolvePath(dir, "src/created-static.ts"), keepProjectStatic)
+		writeDisk(t, tspath.ResolvePath(dir, "src/created-reflect.ts"), keepProjectReflect)
 		keepProjectUpload(t, session, true, map[string]string{"src/static.ts": keepProjectStatic})
 		assertNotInProgram(t, session, "src/removed.ts")
-		keepProjectScanID(t, session, "src/reflect.ts")
-		if resp := session.Dispatch(protocol.Request{Op: protocol.OpGenerate}); resp.Error != "" {
-			t.Fatalf("generate: %s", resp.Error)
+		if staticID, reflectID := keepProjectScanID(t, session, "src/created-static.ts"), keepProjectScanID(t, session, "src/created-reflect.ts"); staticID != reflectID {
+			t.Fatalf("both forms must share one id: static %s, reflection %s", staticID, reflectID)
+		}
+	})
+
+	t.Run("an upload never reorders the program", func(t *testing.T) {
+		session, _ := keepProjectSession(t)
+		keepProjectUpload(t, session, true, nil)
+		before := session.ProgramSourceFiles()
+		keepProjectUpload(t, session, true, map[string]string{"src/static.ts": "// drifted\n" + keepProjectStatic})
+		if after := session.ProgramSourceFiles(); !slices.Equal(before, after) {
+			t.Fatalf("program order changed:\nbefore %v\nafter  %v", before, after)
 		}
 	})
 
@@ -108,5 +122,8 @@ func TestSetSources_KeepProject(t *testing.T) {
 		keepProjectUpload(t, session, false, map[string]string{"src/static.ts": keepProjectStatic})
 		keepProjectScanID(t, session, "src/static.ts")
 		assertNotInProgram(t, session, "src/reflect.ts")
+		keepProjectUpload(t, session, false, map[string]string{"src/reflect.ts": keepProjectReflect})
+		keepProjectScanID(t, session, "src/reflect.ts")
+		assertNotInProgram(t, session, "src/static.ts")
 	})
 }
