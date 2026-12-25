@@ -52,7 +52,7 @@ skipUnlessBinary('disk RT cache (end-to-end)', () => {
     fs.rmSync(scratchRoot, {recursive: true, force: true});
   });
 
-  it('populates <cacheDir>/<fp>/<typeID>/it.json on first scan', async () => {
+  it('populates <cacheDir>/<fp>/<typeID>/val.json on first scan', async () => {
     const cacheDir = path.join(scratchRoot, 'populates');
     const client = spawnWithCache(cacheDir);
     try {
@@ -65,14 +65,10 @@ skipUnlessBinary('disk RT cache (end-to-end)', () => {
     } finally {
       client.close();
     }
-    // Find the single fingerprint subdir under the cache root.
     const fps = fs.readdirSync(cacheDir);
     expect(fps.length).toBe(1);
     const fpDir = path.join(cacheDir, fps[0]);
 
-    // At least one typeID directory should have an `it.json` for the
-    // string we resolved. Walk the tree; assert there's at least one
-    // `it.json` and its contents look like a RTEntry.
     const rtFiles: string[] = [];
     for (const typeId of fs.readdirSync(fpDir)) {
       const itPath = path.join(fpDir, typeId, 'val.json');
