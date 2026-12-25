@@ -5,8 +5,11 @@ import {describe, expect, test} from 'vitest';
 import {Ajv2020} from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonSchemaFn, createValidateFn} from '@mionjs/run-types';
+import type {StandardJSONSchemaV1} from '@mionjs/run-types';
 import * as TF from '@mionjs/run-types/formats';
 import * as RT from '@mionjs/run-types/builders';
+import {VALIDATION_SUITE} from '../suites/validation/index.ts';
+import {FORMAT_VALIDATION_SUITE} from '../suites/format-validation/index.ts';
 
 const ajv = new Ajv2020({strict: false, multipleOfPrecision: 12});
 (addFormats as unknown as (instance: Ajv2020) => void)(ajv);
@@ -155,3 +158,122 @@ describe('a document says what the validator checks', () => {
     expect(createJsonSchemaFn(marked)()).toEqual(createJsonSchemaFn<Marked>()());
   });
 });
+
+describe('a document accepts what the encoder writes', () => {
+  test('a key whose value may be undefined', () => {
+    type Loose = {a: string; b: string | undefined; c: unknown; d: undefined};
+    const loose: Loose = {a: 'x', b: undefined, c: undefined, d: undefined};
+    const doc = createJsonSchemaFn<Loose>()();
+    expect(doc.required).toEqual(['a']);
+    expect(createJsonSchemaFn(loose)()).toEqual(doc);
+    expectAcceptsEncoded(createJsonSchemaFn<Loose>(), createJsonEncoderFn<Loose>(), [
+      loose,
+      {a: 'x', b: 'y', c: 1, d: undefined},
+    ]);
+    type Merged = {a: Date; b: unknown} | {a: string; b: string};
+    const encodeMerged = createJsonEncoderFn<Merged>();
+    expectAcceptsEncoded(createJsonSchemaFn<Merged>(), encodeMerged, [{a: new Date(0), b: undefined}]);
+  });
+
+  test('a union of objects written with the keys of every member', () => {
+    type Either = {a: number} | {b: number};
+    const both: Either = {a: 1, b: 2};
+    expectAcceptsEncoded(createJsonSchemaFn<Either>(), createJsonEncoderFn<Either>(), [both, {a: 1}]);
+    const doc = createJsonSchemaFn<Either>()({libraryOptions: {encoderStrategy: 'clone'}});
+    expect(ajv.compile(doc)({a: 1, other: 2})).toBe(false);
+    expect(createJsonSchemaFn(both as Either)({libraryOptions: {encoderStrategy: 'clone'}})).toEqual(doc);
+    type Paired = Date | string | {a: number} | {b: number};
+    expectAcceptsEncoded(createJsonSchemaFn<Paired>(), createJsonEncoderFn<Paired>(), [{a: 1, b: 2}, new Date(0), 'x']);
+    type Tree = {v: number; next?: Tree | {w: number}};
+    const tree: Tree = {v: 1, next: {v: 1, w: 2}};
+    expectAcceptsEncoded(createJsonSchemaFn<Tree>(), createJsonEncoderFn<Tree>(), [tree]);
+  });
+
+  test('a union with a member that keeps every key', () => {
+    type Open = {a: number} | {[key: string]: string};
+    expectAcceptsEncoded(createJsonSchemaFn<Open>(), createJsonEncoderFn<Open>(), [{a: 1, z: 'q'} as unknown as Open]);
+    type OpenPaired = Date | string | {a: number} | {[key: string]: string};
+    const paired = {a: 1, z: 'q'} as unknown as OpenPaired;
+    expectAcceptsEncoded(createJsonSchemaFn<OpenPaired>(), createJsonEncoderFn<OpenPaired>(), [paired]);
+  });
+
+  test('keys beside a key pattern', () => {
+    const tagged = RT.object({a: TF.string()}, {patternProperties: {'^x_': TF.string()}} as const);
+    const value = {a: '1', x_1: 'a', b: 1};
+    expectAcceptsEncoded(createJsonSchemaFn(tagged), createJsonEncoderFn(tagged), [value]);
+  });
+
+  test('a property named like a keyword', () => {
+    type Keywords = {default: {a: 1}; jsType: string; const?: Date};
+    const keywords: Keywords = {default: {a: 1}, jsType: 'x'};
+    const toDoc = createJsonSchemaFn<Keywords>();
+    expectAcceptsEncoded(toDoc, createJsonEncoderFn<Keywords>(), [keywords]);
+    const doc = toDoc({libraryOptions: {encoderStrategy: 'clone', portable: true}});
+    expect(ajv.compile(doc)({default: {a: 1, extra: 1}, jsType: 'x'})).toBe(false);
+    expect(ajv.compile(doc)({default: {a: 1}, jsType: 1})).toBe(false);
+  });
+});
+
+describe('a format name', () => {
+  test.each([
+    [createJsonSchemaFn<TF.StringDate>()(), 'date'],
+    [createJsonSchemaFn<TF.StringDate<{format: 'DD-MM-YYYY'}>>()(), undefined],
+    [createJsonSchemaFn<TF.StringTime>()(), 'time'],
+    [createJsonSchemaFn<TF.StringTime<{format: 'HH:mm'}>>()(), undefined],
+    [createJsonSchemaFn<TF.StringDateTime>()(), 'date-time'],
+    [createJsonSchemaFn<TF.StringDateTime<{splitChar: ' '}>>()(), undefined],
+    [createJsonSchemaFn<TF.StringUrl>()(), 'uri'],
+    [createJsonSchemaFn<TF.Uri>()(), 'uri'],
+    [createJsonSchemaFn<TF.UriReference>()(), undefined],
+    [createJsonSchemaFn<TF.Iri>()(), undefined],
+    [createJsonSchemaFn<TF.UriTemplate>()(), undefined],
+    [createJsonSchemaFn<TF.Hostname>()(), 'hostname'],
+    [createJsonSchemaFn<TF.IdnHostname>()(), 'idn-hostname'],
+    [createJsonSchemaFn<TF.DomainUnicode>()(), undefined],
+    [createJsonSchemaFn<TF.EmailAddress>()(), 'email'],
+    [createJsonSchemaFn<TF.IdnEmail>()(), 'idn-email'],
+    [createJsonSchemaFn<TF.RegexString>()(), 'regex'],
+  ])('is claimed only when the type means it: %j', (doc, format) => {
+    expect(doc.format).toBe(format);
+  });
+});
+
+interface SuiteCase {
+  standardSchema?: unknown;
+  validate?: unknown;
+  getSamples?: () => {valid: unknown[]};
+  factoryThrows?: unknown;
+}
+
+/** Fails on a document Ajv cannot compile, or one that refuses a valid sample the validator takes back from JSON. **/
+function checkValidSamples(suiteCase: SuiteCase): void {
+  const schema = (suiteCase.standardSchema as () => StandardJSONSchemaV1)();
+  const doc = schema['~standard'].jsonSchema.input() as Doc;
+  const accepts = ajv.compile(doc);
+  // A JavaScript-only value needs its encoder, which the suite does not hand out.
+  if (JSON.stringify(doc).includes('jsType') || JSON.stringify(doc).includes('bigintFormat')) return;
+  const validate = (suiteCase.validate as () => (value: unknown) => boolean)();
+  for (const sample of suiteCase.getSamples!().valid) {
+    const text = JSON.stringify(sample);
+    if (text === undefined || !validate(JSON.parse(text))) continue;
+    expect(accepts(JSON.parse(text)), `${text} against ${JSON.stringify(doc)}`).toBe(true);
+  }
+}
+
+for (const [suiteName, suite] of Object.entries({VALIDATION_SUITE, FORMAT_VALIDATION_SUITE})) {
+  describe(`${suiteName}: a document accepts every valid sample`, () => {
+    for (const [groupName, group] of Object.entries(suite)) {
+      test(groupName, () => {
+        for (const [caseName, suiteCase] of Object.entries(group as Record<string, SuiteCase>)) {
+          if (typeof suiteCase.standardSchema !== 'function' || typeof suiteCase.validate !== 'function') continue;
+          if (suiteCase.factoryThrows) continue;
+          try {
+            checkValidSamples(suiteCase);
+          } catch (error) {
+            throw new Error(`${caseName}: ${(error as Error).message}`, {cause: error});
+          }
+        }
+      });
+    }
+  });
+}

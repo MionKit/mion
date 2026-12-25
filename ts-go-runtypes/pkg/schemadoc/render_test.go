@@ -443,3 +443,54 @@ func TestRender_MetadataKeepsTheBaseKeywords(t *testing.T) {
 		t.Errorf("--- got ---\n%s\n--- want ---\n%s", doc.Source, want)
 	}
 }
+
+func TestStandardFormatName_OnlyExactMeanings(t *testing.T) {
+	pattern := func(source string, samples ...any) map[string]any {
+		return map[string]any{"pattern": map[string]any{"source": source, "mockSamples": samples}}
+	}
+	cases := []struct {
+		name   string
+		params map[string]any
+		want   string
+	}{
+		{"date", nil, "date"},
+		{"date", map[string]any{"format": "YYYY-MM-DD"}, "date"},
+		{"date", map[string]any{"format": "MM-DD"}, ""},
+		{"time", map[string]any{"format": "HH:mm:ss[.mmm]TZ"}, "time"},
+		{"time", map[string]any{"format": "HH:mm:ss"}, ""},
+		{"dateTime", map[string]any{"date": map[string]any{"format": "ISO"}, "splitChar": "T"}, "date-time"},
+		{"dateTime", map[string]any{"time": map[string]any{"format": "HH:mm"}}, ""},
+		{"dateTime", map[string]any{"splitChar": " "}, ""},
+		{"url", pattern("^x", "https://a.b", "urn:isbn:1"), "uri"},
+		{"url", pattern("^x", "https://a.b", "/a"), ""},
+		{"url", pattern("^x", "https://a.b/ä"), ""},
+		{"url", pattern("^x", "http://a.b/{id}"), ""},
+		{"url", pattern("^x"), ""},
+		{"domain", pattern("^[a-z]+$"), "hostname"},
+		{"domain", pattern(`^[\p{L}]+$`), ""},
+		{"domain", map[string]any{"idna": "unicode"}, "idn-hostname"},
+		{"email", map[string]any{"emailRfc": "ascii"}, "email"},
+		{"email", map[string]any{"emailRfc": "unicode"}, "idn-email"},
+		{"stringFormat", map[string]any{"isRegex": true}, "regex"},
+		{"stringFormat", nil, ""},
+	}
+	for _, testCase := range cases {
+		annotation := &reflection.FormatAnnotation{Name: testCase.name, Params: testCase.params}
+		if got := StandardFormatName(annotation); got != testCase.want {
+			t.Errorf("%s %v: got %q, want %q", testCase.name, testCase.params, got, testCase.want)
+		}
+	}
+}
+
+func TestRender_NothingFitsNever(t *testing.T) {
+	never := &reflection.RunType{ID: "never", Kind: reflection.KindNever}
+	emptyEnum := &reflection.RunType{ID: "enum", Kind: reflection.KindEnum}
+	for _, node := range []*reflection.RunType{never, emptyEnum} {
+		if got := renderDoc(node, nil).Source; got != "{not: {}}" {
+			t.Errorf("kind %v: got %s", node.Kind, got)
+		}
+	}
+	if got := renderDoc(&reflection.RunType{ID: "tuple", Kind: reflection.KindTuple}, nil).Source; got != "{type: 'array', items: false}" {
+		t.Errorf("empty tuple: got %s", got)
+	}
+}

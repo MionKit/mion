@@ -264,7 +264,7 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	case reflection.KindUnknown:
 		return "{}"
 	case reflection.KindNever:
-		return "{enum: []}"
+		return "{not: {}}"
 	case reflection.KindAny:
 		return "{jsType: 'any'}"
 	case reflection.KindUndefined:
@@ -368,7 +368,7 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 // enumText renders an enum as its value list.
 func (r *docRenderer) enumText(node *reflection.RunType) string {
 	if len(node.Values) == 0 {
-		return "{enum: []}"
+		return "{not: {}}"
 	}
 	parts := make([]string, 0, len(node.Values))
 	for _, value := range node.Values {
@@ -432,7 +432,7 @@ func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 				key = QuoteSingle(prop.Name)
 			}
 			propertyParts = append(propertyParts, fmt.Sprintf("%s: %s", key, r.mergedPropText(prop, envelope)))
-			if prop.Required {
+			if prop.Required && !slices.ContainsFunc(prop.Candidates, r.admitsUndefined) {
 				requiredParts = append(requiredParts, QuoteSingle(prop.Name))
 			}
 		}
@@ -594,7 +594,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 			key = QuoteSingle(member.Name)
 		}
 		propertyParts = append(propertyParts, fmt.Sprintf("%s: %s", key, r.expr(member.Child)))
-		if written && !member.Optional {
+		if written && !member.Optional && !r.admitsUndefined(child) {
 			requiredParts = append(requiredParts, QuoteSingle(member.Name))
 		}
 		if member.Readonly {
@@ -623,6 +623,30 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 		out += ", " + strings.Join(parts, ", ")
 	}
 	return out + RTFormatParamsSuffix(DefaultedStructuralParams(params)) + "}"
+}
+
+// admitsUndefined: an `undefined` property may be missing from the JSON.
+func (r *docRenderer) admitsUndefined(node *reflection.RunType) bool {
+	node = r.resolve(node)
+	if node == nil {
+		return false
+	}
+	switch node.Kind {
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindUndefined, reflection.KindVoid:
+		return true
+	case reflection.KindUnion:
+		return slices.ContainsFunc(node.Children, r.admitsUndefined)
+	case reflection.KindNever, reflection.KindObject, reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
+		reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull, reflection.KindRegexp, reflection.KindLiteral,
+		reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return false
+	}
+	panic("unreachable")
 }
 
 // isAnnotationOnly: a value no encoder writes whose schema constrains nothing, kept to record the type.
@@ -929,7 +953,7 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 		payload = &reflection.RunType{}
 	}
 	minItems, bag := r.tupleBag(payload, len(members))
-	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]%s, items: false%s", strings.Join(prefixParts, ", "), minItems, bag)
+	out := fmt.Sprintf("{type: 'array'%s%s, items: false%s", prefixItemsText(prefixParts), minItems, bag)
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
@@ -948,6 +972,14 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 		out += fmt.Sprintf(", tsTuple: {%s}", strings.Join(shape, ", "))
 	}
 	return out + "}"
+}
+
+// prefixItemsText is leading-comma text, "" for no slot: JSON Schema refuses an empty prefixItems.
+func prefixItemsText(slots []string) string {
+	if len(slots) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", prefixItems: [%s]", strings.Join(slots, ", "))
 }
 
 func (r *docRenderer) absentMarker(child *reflection.RunType) string {
@@ -1004,7 +1036,7 @@ func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
 		itemsText = r.expr(rest)
 	}
 	minItems, bag := r.tupleBag(node, len(required))
-	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]%s, items: %s%s", strings.Join(prefixParts, ", "), minItems, itemsText, bag)
+	out := fmt.Sprintf("{type: 'array'%s%s, items: %s%s", prefixItemsText(prefixParts), minItems, itemsText, bag)
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
@@ -1082,7 +1114,7 @@ func (r *docRenderer) shortFunctionText(node *reflection.RunType) string {
 	if node.Return != nil {
 		returnText = r.expr(node.Return)
 	}
-	paramsText := fmt.Sprintf("{type: 'array', prefixItems: [%s]", strings.Join(prefixParts, ", "))
+	paramsText := "{type: 'array'" + prefixItemsText(prefixParts)
 	if requiredCount > 0 {
 		paramsText += fmt.Sprintf(", minItems: %d", requiredCount)
 	}

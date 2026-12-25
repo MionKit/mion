@@ -5,6 +5,7 @@ package schemadoc
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,7 +102,7 @@ func FormatWireParts(family FormatFamily, annotation *reflection.FormatAnnotatio
 	if annotation.Name == "nativeDate" {
 		return "type: 'string', format: 'date-time'"
 	}
-	if standard := StandardFormatName(annotation.Name); standard != "" {
+	if standard := StandardFormatName(annotation); standard != "" {
 		return fmt.Sprintf("type: 'string', format: %s", QuoteSingle(standard))
 	}
 	return "type: 'string'"
@@ -124,6 +125,9 @@ func StandardParamKeywords(params map[string]any, family FormatFamily) string {
 	}
 	keys := make([]string, 0, len(params))
 	for key := range params {
+		if key == "multipleOf" && params["multipleOfTolerance"] != nil {
+			continue // the standard keyword refuses the near misses the tolerance lets through
+		}
 		if _, ok := standard[key]; ok {
 			keys = append(keys, key)
 		}
@@ -190,24 +194,83 @@ func patternWireSource(param any) (string, bool) {
 // StandardFormatName maps a format family onto the registered 2020-12 `format` describing the SAME wire
 // shape, "" when the registry has no word for it. Only exact matches: claiming a format a validator
 // would enforce differently is worse than saying nothing.
-func StandardFormatName(name string) string {
-	switch name {
+func StandardFormatName(annotation *reflection.FormatAnnotation) string {
+	params := annotation.Params
+	switch annotation.Name {
+	case "stringFormat":
+		if params["isRegex"] == true {
+			return "regex"
+		}
 	case "email":
+		if params["emailRfc"] == "unicode" {
+			return "idn-email"
+		}
 		return "email"
 	case "uuid":
 		return "uuid"
 	case "domain":
+		if params["idna"] == "unicode" {
+			return "idn-hostname"
+		}
+		if matchesNonASCII(params["pattern"]) {
+			return ""
+		}
 		return "hostname"
-	case "url", "nativeUrl":
+	case "url":
+		if samplesAreURIs(params["pattern"]) {
+			return "uri"
+		}
+	case "nativeUrl":
 		return "uri"
 	case "date":
-		return "date"
+		if isISODate(params) {
+			return "date"
+		}
 	case "time":
-		return "time"
+		if isISOTime(params) {
+			return "time"
+		}
 	case "dateTime":
-		return "date-time"
+		date, _ := params["date"].(map[string]any)
+		time, _ := params["time"].(map[string]any)
+		splitChar, hasSplitChar := params["splitChar"]
+		if isISODate(date) && isISOTime(time) && (!hasSplitChar || splitChar == "T") {
+			return "date-time"
+		}
 	}
 	return ""
+}
+
+func isISODate(params map[string]any) bool {
+	layout, hasLayout := params["format"]
+	return !hasLayout || layout == "ISO" || layout == "YYYY-MM-DD"
+}
+
+func isISOTime(params map[string]any) bool {
+	layout, hasLayout := params["format"]
+	return !hasLayout || layout == "ISO" || layout == "HH:mm:ss[.mmm]TZ"
+}
+
+func matchesNonASCII(pattern any) bool {
+	bag, _ := pattern.(map[string]any)
+	source, _ := bag["source"].(string)
+	return strings.Contains(source, `\p{`)
+}
+
+// absoluteURI is an RFC 3986 URI with a scheme, in its ASCII characters.
+var absoluteURI = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:[!-~]*$`)
+
+// samplesAreURIs reads the pattern's own samples: the uri-reference, iri and uri-template patterns each hold one that is no URI.
+func samplesAreURIs(pattern any) bool {
+	bag, _ := pattern.(map[string]any)
+	samples, _ := bag["mockSamples"].([]any)
+	for _, sample := range samples {
+		text, isText := sample.(string)
+		if !isText || !absoluteURI.MatchString(text) || strings.ContainsAny(text, "{}") {
+			return false
+		}
+	}
+	return len(samples) > 0
 }
 
 // numberKeyPattern is every key `String(n)` writes for a finite number: `-1`, `1.5`, `1e+21`, never `01` or `-0`.
