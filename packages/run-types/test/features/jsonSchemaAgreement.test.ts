@@ -140,6 +140,21 @@ describe('a document says what the validator checks', () => {
     expectSameVerdicts(createJsonSchemaFn<Named>()(), createJsonDecoderFn<Named>(), createValidateFn<Named>(), namedWires);
   });
 
+  test('whole numbers and exact lengths', () => {
+    type Code = {count: TF.Number<{integer: true}>; key: TF.String<{length: 3}>};
+    const wires = {
+      good: [{count: 1, key: 'abc'}],
+      bad: [
+        {count: 1.5, key: 'abc'},
+        {count: 1, key: 'ab'},
+        {count: 1, key: 'abcd'},
+      ],
+    };
+    expectSameVerdicts(createJsonSchemaFn<Code>()(), createJsonDecoderFn<Code>(), createValidateFn<Code>(), wires);
+    const code = {count: 1, key: 'abc'} as unknown as Code;
+    expect(createJsonSchemaFn(code)()).toEqual(createJsonSchemaFn<Code>()());
+  });
+
   test('a branded type keeps its base check', () => {
     type UserId = string & {readonly __brand: 'UserId'};
     const wires = {good: ['a'], bad: [1, null]};
@@ -233,6 +248,9 @@ describe('a format name', () => {
     [createJsonSchemaFn<TF.EmailAddress>()(), 'email'],
     [createJsonSchemaFn<TF.IdnEmail>()(), 'idn-email'],
     [createJsonSchemaFn<TF.RegexString>()(), 'regex'],
+    [createJsonSchemaFn<TF.IPv4>()(), 'ipv4'],
+    [createJsonSchemaFn<TF.IPv6>()(), 'ipv6'],
+    [createJsonSchemaFn<TF.IPv4WithPort>()(), undefined],
   ])('is claimed only when the type means it: %j', (doc, format) => {
     expect(doc.format).toBe(format);
   });

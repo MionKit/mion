@@ -218,12 +218,14 @@ Both accept strings of at least three characters. They decode to different types
 | Parameter | Standard keyword |
 | --- | --- |
 | `minLength` / `maxLength` | `minLength` / `maxLength` |
+| `length` | `minLength` and `maxLength` |
 | `pattern` | `pattern` |
 | `min` / `max` | `minimum` / `maximum` |
 | `gt` / `lt` | `exclusiveMinimum` / `exclusiveMaximum` |
-| `multipleOf` | `multipleOf` |
+| `multipleOf` | `multipleOf`, unless `multipleOfTolerance` is set |
+| `integer` | `type: "integer"` |
 | `minItems` / `maxItems` / `uniqueItems` | same |
-| `minProperties` / `maxProperties` | same |
+| `minProperties` / `maxProperties` | same; on a bare `object`, which takes arrays too, also `minItems` / `maxItems` |
 
 **`RT-FORMAT-PARAMS`** — `rtFormatParams` carries **all** of the family's
 parameters, not only the ones the standard has no word for.
