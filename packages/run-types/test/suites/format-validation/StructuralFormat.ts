@@ -40,6 +40,22 @@ interface BranchB {
   b: string;
 }
 
+class StructuralBox {
+  constructor(
+    public a: string,
+    public b?: number
+  ) {}
+}
+class StructuralCrate {
+  a!: string;
+  c!: boolean;
+}
+type CountedBox = TF.FormattedObject<StructuralBox, {minProperties: 1; maxProperties: 2}>;
+type CountedList = TF.FormattedObject<string[], {minProperties: 1; maxProperties: 2}>;
+type CountedPair = TF.FormattedObject<[string, number?], {minProperties: 2}>;
+type PatternBox = TF.FormattedObject<StructuralBox, {patternProperties: {'^n': number}}>;
+type BoxOrCrate = TF.FormattedObject<StructuralBox, {maxProperties: 1}> | TF.FormattedObject<StructuralCrate, {maxProperties: 2}>;
+
 export const STRUCTURAL_FORMAT = {
   unique_items: {
     title: 'uniqueItems',
@@ -539,6 +555,195 @@ export const STRUCTURAL_FORMAT = {
     mockType: () => createMockDataFn<KeyCounted>(),
     getSamples: () => ({valid: [{a: 1}, {a: 1, b: 2}], invalid: [{}, {a: 1, b: 2, c: 3}, null]}),
     expectedFormatErrors: () => [{name: 'formattedObject'}, {name: 'formattedObject'}, null],
+  },
+
+  key_counts_class: {
+    title: 'minProperties / maxProperties on a class',
+    description: 'The key-count bounds on a class, whose instances are checked by their data keys.',
+    validate: () => createValidateFn<CountedBox>(),
+    standardSchema: () => createStandardSchema<CountedBox>(),
+    validateReflect: () => {
+      const v = new StructuralBox('x') as CountedBox;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<CountedBox>(),
+    deserializeValidateReflect: () => {
+      const v = new StructuralBox('x') as CountedBox;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v = new StructuralBox('x') as CountedBox;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<CountedBox>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v = new StructuralBox('x') as CountedBox;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v = new StructuralBox('x') as CountedBox;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<CountedBox>>(),
+    validateSchema: 'not-supported',
+    getValidationErrors: () => createGetValidationErrorsFn<CountedBox>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<CountedBox>>(),
+    getValidationErrorsSchema: 'not-supported',
+    mockType: () => createMockDataFn<CountedBox>(),
+    getSamples: () => ({valid: [{a: 'x'}, {a: 'x', b: 1}], invalid: [{a: 'x', b: 1, c: 2}, {a: 1}, null]}),
+    expectedFormatErrors: () => [{name: 'formattedObject', val: 2, formatPathTail: 'maxProperties'}, null, null],
+  },
+
+  key_counts_array: {
+    title: 'minProperties / maxProperties on an array',
+    description: 'The key-count bounds on an array, whose keys are its indexes.',
+    validate: () => createValidateFn<CountedList>(),
+    standardSchema: () => createStandardSchema<CountedList>(),
+    validateReflect: () => {
+      const v = ['a'] as CountedList;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<CountedList>(),
+    deserializeValidateReflect: () => {
+      const v = ['a'] as CountedList;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v = ['a'] as CountedList;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<CountedList>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v = ['a'] as CountedList;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v = ['a'] as CountedList;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<CountedList>>(),
+    validateSchema: 'not-supported',
+    getValidationErrors: () => createGetValidationErrorsFn<CountedList>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<CountedList>>(),
+    getValidationErrorsSchema: 'not-supported',
+    mockType: () => createMockDataFn<CountedList>(),
+    getSamples: () => ({valid: [['a'], ['a', 'b']], invalid: [[], ['a', 'b', 'c'], {}]}),
+    expectedFormatErrors: () => [
+      {name: 'formattedObject', val: 1, formatPathTail: 'minProperties'},
+      {name: 'formattedObject', val: 2, formatPathTail: 'maxProperties'},
+      null,
+    ],
+  },
+
+  key_counts_tuple: {
+    title: 'minProperties on a tuple',
+    description: 'A tuple counts the slots the value has, so the optional one is needed here.',
+    validate: () => createValidateFn<CountedPair>(),
+    standardSchema: () => createStandardSchema<CountedPair>(),
+    validateReflect: () => {
+      const v = ['a', 1] as CountedPair;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<CountedPair>(),
+    deserializeValidateReflect: () => {
+      const v = ['a', 1] as CountedPair;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v = ['a', 1] as CountedPair;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<CountedPair>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v = ['a', 1] as CountedPair;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v = ['a', 1] as CountedPair;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<CountedPair>>(),
+    validateSchema: 'not-supported',
+    getValidationErrors: () => createGetValidationErrorsFn<CountedPair>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<CountedPair>>(),
+    getValidationErrorsSchema: 'not-supported',
+    mockType: () => createMockDataFn<CountedPair>(),
+    getSamples: () => ({valid: [['a', 1]], invalid: [['a'], ['a', 'b'], null]}),
+    expectedFormatErrors: () => [{name: 'formattedObject', val: 2, formatPathTail: 'minProperties'}, null, null],
+  },
+
+  pattern_props_class: {
+    title: 'patternProperties on a class',
+    description: 'A key matching the pattern holds the given type, on a class as on an interface.',
+    validate: () => createValidateFn<PatternBox>(),
+    standardSchema: () => createStandardSchema<PatternBox>(),
+    validateReflect: () => {
+      const v = new StructuralBox('x') as PatternBox;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<PatternBox>(),
+    deserializeValidateReflect: () => {
+      const v = new StructuralBox('x') as PatternBox;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v = new StructuralBox('x') as PatternBox;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<PatternBox>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v = new StructuralBox('x') as PatternBox;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v = new StructuralBox('x') as PatternBox;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<PatternBox>>(),
+    validateSchema: 'not-supported',
+    getValidationErrors: () => createGetValidationErrorsFn<PatternBox>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<PatternBox>>(),
+    getValidationErrorsSchema: 'not-supported',
+    mockType: () => createMockDataFn<PatternBox>(),
+    getSamples: () => ({valid: [{a: 'x'}, {a: 'x', n: 1}], invalid: [{a: 'x', n: 'no'}, null]}),
+    expectedFormatErrors: () => [{name: 'patternProperties'}, null],
+  },
+
+  key_counts_class_union: {
+    title: 'maxProperties on the class members of a union',
+    description: 'Each member keeps its own bound: a value over it is refused, and the other member is still tried.',
+    validate: () => createValidateFn<BoxOrCrate>(),
+    standardSchema: () => createStandardSchema<BoxOrCrate>(),
+    validateReflect: () => {
+      const v = new StructuralBox('x') as BoxOrCrate;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<BoxOrCrate>(),
+    deserializeValidateReflect: () => {
+      const v = new StructuralBox('x') as BoxOrCrate;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v = new StructuralBox('x') as BoxOrCrate;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<BoxOrCrate>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v = new StructuralBox('x') as BoxOrCrate;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v = new StructuralBox('x') as BoxOrCrate;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<BoxOrCrate>>(),
+    validateSchema: 'not-supported',
+    getValidationErrors: () => createGetValidationErrorsFn<BoxOrCrate>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<BoxOrCrate>>(),
+    getValidationErrorsSchema: 'not-supported',
+    mockType: () => createMockDataFn<BoxOrCrate>(),
+    getSamples: () => ({valid: [{a: 'x'}, {a: 'x', c: true}], invalid: [{a: 'x', b: 1}, {a: 'x', c: true, d: 1}, null]}),
+    expectedFormatErrors: () => [null, null, null],
   },
 
   contains: {

@@ -1,0 +1,255 @@
+// Mock data under object rules and key rules, on every base that takes them: the mock passes its own validator or throws.
+
+import {describe, expect, it} from 'vitest';
+import {createValidateFn} from '@mionjs/run-types';
+import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
+// Type-only bindings erase the named import; a value import must register format mocks first (AGENTS.md).
+import '@mionjs/run-types/formats';
+import type * as TF from '@mionjs/run-types/formats';
+
+const DRAWS = 60;
+
+function expectSound(mock: () => unknown, isValid: (value: unknown) => boolean): void {
+  for (let i = 0; i < DRAWS; i++) expect(isValid(mock())).toBe(true);
+}
+
+class KeyRulesBox {
+  constructor(
+    public a: string,
+    public b?: number
+  ) {}
+}
+class KeyRulesDates {
+  constructor(public at: Date) {}
+}
+
+type CountedTuple = TF.FormattedObject<[string, number?, boolean?], {minProperties: 1; maxProperties: 2}>;
+type OneListedKey = TF.FormattedObject<KeyRulesBox, {closed: ['a']}>;
+type OneKeyClass = TF.FormattedObject<KeyRulesBox, {maxProperties: 1}>;
+type CountedObject = TF.FormattedObject<object, {minProperties: 6; maxProperties: 7}>;
+type ClosedArray = TF.FormattedObject<string[], {closed: ['0', '1']}>;
+
+describe('mocks under object rules', () => {
+  it('array, tuple, class and object (static)', () => {
+    expectSound(createMockDataFn<ClosedArray>(), createValidateFn<ClosedArray>());
+    expectSound(createMockDataFn<CountedTuple>(), createValidateFn<CountedTuple>());
+    expectSound(createMockDataFn<OneListedKey>(), createValidateFn<OneListedKey>());
+    expectSound(createMockDataFn<OneKeyClass>(), createValidateFn<OneKeyClass>());
+    expectSound(createMockDataFn<CountedObject>(), createValidateFn<CountedObject>());
+  });
+
+  it('array, tuple, class and object (value)', () => {
+    const list = ['a', 'b'] as ClosedArray;
+    const tuple = ['a'] as CountedTuple;
+    const box = new KeyRulesBox('x') as OneListedKey;
+    const oneKey = new KeyRulesBox('x') as OneKeyClass;
+    const bare = {a: 1} as CountedObject;
+    expectSound(createMockDataFn(list), createValidateFn(list));
+    expectSound(createMockDataFn(tuple), createValidateFn(tuple));
+    expectSound(createMockDataFn(box), createValidateFn(box));
+    expectSound(createMockDataFn(oneKey), createValidateFn(oneKey));
+    expectSound(createMockDataFn(bare), createValidateFn(bare));
+  });
+});
+
+type FirstIsNumber = {patternProperties: {'^0$': number}};
+type PatternArray = TF.FormattedObject<unknown[], FirstIsNumber>;
+type PatternTuple = TF.FormattedObject<[unknown, string], FirstIsNumber>;
+type PatternRestTuple = TF.FormattedObject<[string, ...unknown[]], {patternProperties: {'^1$': number}}>;
+type PatternObject = TF.FormattedObject<object, {patternProperties: {'^a': number}}>;
+type PatternClass = TF.FormattedObject<KeyRulesBox, {patternProperties: {'^a': unknown}}>;
+type PatternDates = TF.FormattedObject<KeyRulesDates, {patternProperties: {'^at$': Date}}>;
+type PatternRecord = TF.FormattedObject<Record<string, string>, {patternProperties: {'^a': unknown}}>;
+
+describe('mocks under patternProperties', () => {
+  it('array, tuple and object (static)', () => {
+    expectSound(createMockDataFn<PatternArray>(), createValidateFn<PatternArray>());
+    expectSound(createMockDataFn<PatternTuple>(), createValidateFn<PatternTuple>());
+    expectSound(createMockDataFn<PatternRestTuple>(), createValidateFn<PatternRestTuple>());
+    expectSound(createMockDataFn<PatternObject>(), createValidateFn<PatternObject>());
+  });
+
+  it('array, tuple and object (value)', () => {
+    const list = [1] as PatternArray;
+    const tuple = [1, 'a'] as PatternTuple;
+    const rest = ['a', 1] as PatternRestTuple;
+    const bare = {a: 1} as PatternObject;
+    expectSound(createMockDataFn(list), createValidateFn(list));
+    expectSound(createMockDataFn(tuple), createValidateFn(tuple));
+    expectSound(createMockDataFn(rest), createValidateFn(rest));
+    expectSound(createMockDataFn(bare), createValidateFn(bare));
+  });
+
+  it('a matching key keeps its declared type too (static)', () => {
+    expectSound(createMockDataFn<PatternClass>(), createValidateFn<PatternClass>());
+    expectSound(createMockDataFn<PatternDates>(), createValidateFn<PatternDates>());
+    expectSound(createMockDataFn<PatternRecord>(), createValidateFn<PatternRecord>());
+  });
+
+  it('a matching key keeps its declared type too (value)', () => {
+    const box = new KeyRulesBox('x') as PatternClass;
+    const dates = new KeyRulesDates(new Date(0)) as PatternDates;
+    const record = {a: 'x'} as PatternRecord;
+    expectSound(createMockDataFn(box), createValidateFn(box));
+    expectSound(createMockDataFn(dates), createValidateFn(dates));
+    expectSound(createMockDataFn(record), createValidateFn(record));
+  });
+});
+
+type OneCharKeys = {propertyNames: TF.String<{maxLength: 1}>};
+type NamedArray = TF.FormattedObject<string[], OneCharKeys>;
+type NamedTuple = TF.FormattedObject<[string, ...string[]], OneCharKeys>;
+type NamedObject = TF.FormattedObject<object, OneCharKeys>;
+type NamedOptional = TF.FormattedObject<{a: string; long?: number}, OneCharKeys>;
+
+describe('mocks under propertyNames', () => {
+  it('array, tuple, object and an optional property (static)', () => {
+    expectSound(createMockDataFn<NamedArray>(), createValidateFn<NamedArray>());
+    expectSound(createMockDataFn<NamedTuple>(), createValidateFn<NamedTuple>());
+    expectSound(createMockDataFn<NamedObject>(), createValidateFn<NamedObject>());
+    expectSound(createMockDataFn<NamedOptional>(), createValidateFn<NamedOptional>());
+  });
+
+  it('array, tuple, object and an optional property (value)', () => {
+    const list = ['a'] as NamedArray;
+    const tuple = ['a'] as NamedTuple;
+    const bare = {a: 1} as NamedObject;
+    const optional = {a: 'x'} as NamedOptional;
+    expectSound(createMockDataFn(list), createValidateFn(list));
+    expectSound(createMockDataFn(tuple), createValidateFn(tuple));
+    expectSound(createMockDataFn(bare), createValidateFn(bare));
+    expectSound(createMockDataFn(optional), createValidateFn(optional));
+  });
+});
+
+type NoIndexFits = {propertyNames: TF.String<{minLength: 2}>};
+type EmptyArrayOnly = TF.FormattedObject<string[], NoIndexFits>;
+type ImpossibleTuple = TF.FormattedObject<[string], NoIndexFits>;
+type ImpossibleSlot = TF.FormattedObject<[string], FirstIsNumber>;
+type ImpossibleName = TF.FormattedObject<{a: string}, NoIndexFits>;
+
+describe('mocks under key rules no value can meet', () => {
+  it('an array falls back to empty (static)', () => {
+    expect(createMockDataFn<EmptyArrayOnly>()()).toEqual([]);
+  });
+
+  it('an array falls back to empty (value)', () => {
+    const list = [] as unknown as EmptyArrayOnly;
+    expect(createMockDataFn(list)()).toEqual([]);
+  });
+
+  it('a required slot or property throws (static)', () => {
+    expect(() => createMockDataFn<ImpossibleTuple>()()).toThrow(/closed or propertyNames refuses/);
+    expect(() => createMockDataFn<ImpossibleSlot>()()).toThrow(/fits patternProperties and its own type/);
+    expect(() => createMockDataFn<ImpossibleName>()()).toThrow(/closed or propertyNames refuses/);
+  });
+
+  it('a required slot or property throws (value)', () => {
+    const tuple = ['a'] as unknown as ImpossibleTuple;
+    const slot = ['a'] as unknown as ImpossibleSlot;
+    const named = {a: 'x'} as unknown as ImpossibleName;
+    expect(() => createMockDataFn(tuple)()).toThrow(/closed or propertyNames refuses/);
+    expect(() => createMockDataFn(slot)()).toThrow(/fits patternProperties and its own type/);
+    expect(() => createMockDataFn(named)()).toThrow(/closed or propertyNames refuses/);
+  });
+});
+
+type Under<Pattern extends string, Value> = {patternProperties: {[K in Pattern]: Value}};
+type NoFourth = TF.FormattedObject<string[], Under<'^3$', never>>;
+type NoNames = TF.FormattedObject<object, {propertyNames: never}>;
+type NoNewNames = TF.FormattedObject<{a: string}, {closed: ['a']; patternProperties: {'^x': number}}>;
+type TemplateNames = TF.FormattedObject<{xa: string}, {propertyNames: `x${string}`}>;
+type NumericNames = TF.FormattedObject<string[], {propertyNames: `${number}`}>;
+type FormattedValue = TF.FormattedObject<{addr: TF.IP}, Under<'^a', string>>;
+type TwoPatterns = TF.FormattedObject<{ab: unknown}, {patternProperties: {'^a': unknown; b$: number}}>;
+type RuledInside = TF.FormattedObject<{list: PatternArray}, Under<'^l', unknown[]>>;
+type PlainSibling = TF.FormattedObject<[string], NoIndexFits> | number;
+
+describe('mocks under rarer key rules', () => {
+  it('pass their own validator (static)', () => {
+    expectSound(createMockDataFn<NoFourth>(), createValidateFn<NoFourth>());
+    expectSound(createMockDataFn<NoNames>(), createValidateFn<NoNames>());
+    expectSound(createMockDataFn<NoNewNames>(), createValidateFn<NoNewNames>());
+    expectSound(createMockDataFn<TemplateNames>(), createValidateFn<TemplateNames>());
+    expectSound(createMockDataFn<NumericNames>(), createValidateFn<NumericNames>());
+    expectSound(createMockDataFn<FormattedValue>(), createValidateFn<FormattedValue>());
+    expectSound(createMockDataFn<TwoPatterns>(), createValidateFn<TwoPatterns>());
+    expectSound(createMockDataFn<RuledInside>(), createValidateFn<RuledInside>());
+    expectSound(createMockDataFn<PlainSibling>(), createValidateFn<PlainSibling>());
+  });
+
+  it('pass their own validator (value)', () => {
+    const noFourth = ['a'] as unknown as NoFourth;
+    const noNames = {} as NoNames;
+    const noNewNames = {a: 'x'} as NoNewNames;
+    const templateNames = {xa: 'x'} as TemplateNames;
+    const numericNames = ['a'] as unknown as NumericNames;
+    const formattedValue = {addr: '1.1.1.1'} as FormattedValue;
+    const twoPatterns = {ab: 1} as TwoPatterns;
+    const ruledInside = {list: [1]} as unknown as RuledInside;
+    const plainSibling = 1 as PlainSibling;
+    expectSound(createMockDataFn(noFourth), createValidateFn(noFourth));
+    expectSound(createMockDataFn(noNames), createValidateFn(noNames));
+    expectSound(createMockDataFn(noNewNames), createValidateFn(noNewNames));
+    expectSound(createMockDataFn(templateNames), createValidateFn(templateNames));
+    expectSound(createMockDataFn(numericNames), createValidateFn(numericNames));
+    expectSound(createMockDataFn(formattedValue), createValidateFn(formattedValue));
+    expectSound(createMockDataFn(twoPatterns), createValidateFn(twoPatterns));
+    expectSound(createMockDataFn(ruledInside), createValidateFn(ruledInside));
+    expectSound(createMockDataFn(plainSibling), createValidateFn(plainSibling));
+  });
+});
+
+type WithNumber = TF.FormattedArray<unknown[], {contains: number}>;
+type NumberAfterText = TF.FormattedObject<WithNumber, Under<'^0$', string>>;
+type UniqueWithRule = TF.FormattedObject<
+  TF.FormattedArray<(1 | 2 | 'x')[], {uniqueItems: true; contains: 'x'}>,
+  Under<'^2$', number>
+>;
+
+describe('mocks under key rules beside contains and uniqueItems', () => {
+  it('put each value where the rules allow it (static)', () => {
+    expectSound(createMockDataFn<NumberAfterText>(), createValidateFn<NumberAfterText>());
+    expectSound(createMockDataFn<UniqueWithRule>(), createValidateFn<UniqueWithRule>());
+  });
+
+  it('put each value where the rules allow it (value)', () => {
+    const numberAfterText = ['a', 1] as unknown as NumberAfterText;
+    const uniqueWithRule = ['x', 1, 2] as unknown as UniqueWithRule;
+    expectSound(createMockDataFn(numberAfterText), createValidateFn(numberAfterText));
+    expectSound(createMockDataFn(uniqueWithRule), createValidateFn(uniqueWithRule));
+  });
+});
+
+type HookedRecord = TF.FormattedObject<{a: unknown; b?: unknown}, {patternProperties: {'^[ab]$': number}}>;
+
+const hookByStep: MockNodeHook<string> = {
+  root: '',
+  descend: (cursor, step) => (step.kind === 'property' ? String(step.name) : cursor + step.kind),
+  value: (cursor) => (cursor === 'a' || cursor === 'slotitem' ? {value: 5} : undefined),
+  present: () => false,
+};
+
+describe('a mock hook under patternProperties', () => {
+  it('still supplies the property and the item (static)', () => {
+    const record = createMockDataFn<HookedRecord>(undefined, {hook: hookByStep});
+    const rest = createMockDataFn<PatternRestTuple>(undefined, {hook: hookByStep});
+    expect(record()).toEqual({a: 5});
+    expectSound(
+      () => rest()[1] ?? 5,
+      (item) => item === 5
+    );
+  });
+
+  it('still supplies the property and the item (value)', () => {
+    const hookedRecord = {a: 1} as HookedRecord;
+    const hookedRest = ['a', 1] as PatternRestTuple;
+    const record = createMockDataFn(hookedRecord, {hook: hookByStep});
+    const rest = createMockDataFn(hookedRest, {hook: hookByStep});
+    expect(record()).toEqual({a: 5});
+    expectSound(
+      () => rest()[1] ?? 5,
+      (item) => item === 5
+    );
+  });
+});
