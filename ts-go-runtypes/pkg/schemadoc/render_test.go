@@ -1,6 +1,7 @@
 package schemadoc
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -55,6 +56,68 @@ func TestRender_NestedCycleRidesDefs(t *testing.T) {
 		"required: ['child'], $defs: {'nodeB': {type: 'object', properties: {back: {$ref: '#/$defs/nodeB'}}}}}"
 	if doc.Source != expected {
 		t.Errorf("nested cycle document mismatch:\n--- got ---\n%s\n--- want ---\n%s", doc.Source, expected)
+	}
+}
+
+// chainedNodes is <depth> objects that each hold the one below twice, over a leaf with the given number of properties.
+func chainedNodes(depth int, leafProperties int) (*reflection.RunType, map[string]*reflection.RunType) {
+	leaf := &reflection.RunType{Kind: reflection.KindObjectLiteral, ID: "node0"}
+	for index := range leafProperties {
+		leaf.Children = append(leaf.Children, property(fmt.Sprintf("field%d", index), false, &reflection.RunType{Kind: reflection.KindString}))
+	}
+	nodes := map[string]*reflection.RunType{leaf.ID: leaf}
+	last := leaf
+	for level := 1; level <= depth; level++ {
+		below := &reflection.RunType{Kind: reflection.KindRef, ID: last.ID}
+		last = &reflection.RunType{Kind: reflection.KindObjectLiteral, ID: fmt.Sprintf("node%d", level), Children: []*reflection.RunType{
+			property("a", false, below), property("b", false, below),
+		}}
+		nodes[last.ID] = last
+	}
+	return last, nodes
+}
+
+// An object is 1 node and each leaf field 1 more, so 32 fields are the first size over the limit of 32.
+func TestRender_LargeRepeatedTypeRidesDefs(t *testing.T) {
+	root, nodes := chainedNodes(1, 32)
+	doc := renderDoc(root, derefOver(nodes))
+	if want := "{type: 'object', properties: {a: {$ref: '#/$defs/node0'}, b: {$ref: '#/$defs/node0'}}, required: ['a', 'b'], $defs: {'node0': {"; !strings.HasPrefix(doc.Source, want) {
+		t.Errorf("every use of a large repeated type must be a $ref, got:\n%s", doc.Source)
+	}
+	if count := strings.Count(doc.Source, "field31: "); count != 1 {
+		t.Errorf("the large type must be written once, got %d", count)
+	}
+}
+
+func TestRender_SmallRepeatedTypeAndLargeSingleTypeStayInPlace(t *testing.T) {
+	small, smallNodes := chainedNodes(1, 31)
+	large, largeNodes := chainedNodes(1, 40)
+	large.Children = large.Children[:1]
+	for _, doc := range []Document{renderDoc(small, derefOver(smallNodes)), renderDoc(large, derefOver(largeNodes))} {
+		if strings.Contains(doc.Source, "$ref") || strings.Contains(doc.Source, "$defs") {
+			t.Errorf("want no $ref, got:\n%s", doc.Source)
+		}
+	}
+}
+
+// One leaf cannot double, however long its text.
+func TestRender_LongRepeatedLeafStaysInPlace(t *testing.T) {
+	leaf := &reflection.RunType{Kind: reflection.KindEnum, ID: "leaf"}
+	for index := range 500 {
+		leaf.Values = append(leaf.Values, float64(index))
+	}
+	root := &reflection.RunType{Kind: reflection.KindObjectLiteral, ID: "root", Children: []*reflection.RunType{
+		property("a", false, leaf), property("b", false, leaf),
+	}}
+	if doc := renderDoc(root, derefOver(nil)); strings.Contains(doc.Source, "$ref") {
+		t.Errorf("want no $ref, got:\n%s", doc.Source)
+	}
+}
+
+func TestRender_RepeatedTypeAtEveryLevelStaysSmall(t *testing.T) {
+	root, nodes := chainedNodes(40, 2)
+	if size := len(renderDoc(root, derefOver(nodes)).Source); size > 20_000 {
+		t.Errorf("40 levels of 2 uses each must not double per level, got %d characters", size)
 	}
 }
 
