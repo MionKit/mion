@@ -107,12 +107,19 @@ Decisions (coordinator):
 - **Ids of types that refer to themselves**: each type is walked once. An id text over 4096 characters between a
   type's brackets becomes a digest behind its first 60 bytes, so a parent holds a short id and an id clash error still
   names a member. A union or tuple the walk builds by hand gets the same text as the written one. For a cycle, the digest is over a table that spells each type once. Which form an id
-  takes depends on the type alone, so two spellings of one type still share an id. Shorter ids do not change.
+  takes depends on the type alone, so two spellings of one type still share an id. Shorter ids do not
+  change, except in a cycle holding an intersection: `{x: string} & {y: B}` now shares the id of `{x: string; y: B}`.
+  A tuple merge asks if two slot types are one type. Inside a cycle that answer followed the walk, so `[A] & [B]` of two
+  equal types could become `never`. One function now answers from the two types alone, for the id and the projection.
 - **Overrides on two types that refer to each other**: found on the way, older. The second one could be dropped, and the
   ids then followed the order they were written in. Each override key is now computed on its own.
-- **Downloads**: both scripts share one download that tries 5 times over 30 s. A real refusal, like a 404, still fails at
-  once.
+- **Downloads**: drizzle's test suites come from the file host that failed the gate, and now retry through the same helper
+  the uWebSockets.js download uses.
 - **Typed-emit oracle**: a `URL` refusing exactly the text the oracle wrote is not a crash. Any other throw still is.
+- **Typed-emit oracle, cast parens**: it found the parens a removed cast leaves with a text pattern, which a property named
+  `');f();('` broke. It parses the code now.
+- **Hostile request lane**: the test wants every kind of attack to fire, but drew 60 at random, so about 1 run in 200
+  missed one. It draws 300.
 - **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
   test run finishing beside it deletes files it still imports.
@@ -130,12 +137,14 @@ Decisions (coordinator):
 - An empty key list has its type, both call shapes.
 - 14 models that all refer to each other, and a 24 level chain: twins written in another order share an id, a changed
   leaf changes it, both call shapes. An override on one model reaches the ids of the others.
-- Eight pairs of one type written two ways, with the length limit moved from 0 up: same id and same nodes, both call
+- Seventeen pairs of one type written two ways, with the length limit moved from 0 up: same id and same nodes, both call
   shapes. A walk refused as too deep leaves nothing behind for the next type. An id clash names a member of a long type.
+- Random types that refer to each other, each spelled three ways and entered from several types at four length limits:
+  one id per type, a new one after a change. 12 seeds in the suite, over 100 run once by hand.
+- Cycles whose merges compare equal types, each type asked for first once: same ids, and `never` keeps its own node.
 - Two overrides on two types that refer to each other, in either order.
 - A step count: 8 such models need under 100 steps, where every path took 14000.
-- A download that recovers after a 503, a 429 or a dropped connection, one that never does, and a 404.
-- All seven fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
+- All eight fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
 - A required param after an untyped one, both call shapes.
 - The two converted suites that failed, on every PR.
 

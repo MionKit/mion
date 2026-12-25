@@ -2,6 +2,7 @@ package typeid_test
 
 import (
 	"fmt"
+	"math/rand"
 	"slices"
 	"strings"
 	"testing"
@@ -180,17 +181,45 @@ interface Side {back?: Twin | null; pad: Twin[]}
 `, "Self", "Twin"},
 	{"first turn of a cycle written out", wideObject("P", 90) + "interface Node extends P {next: Node; other?: Node | null}\n",
 		"Node", "P & {next: Node; other?: Node | null}"},
+	{"intersection inside a cycle", cycleOfThree("N", "{x: N} & {y: string}") + cycleOfThree("M", "{x: M; y: string}"), "N", "M"},
+	{"tuple merge inside a cycle", cycleOfThree("N", "[readonly N[]] & [N[]]") + cycleOfThree("M", "[M[]]"), "N", "M"},
+	{"merge to never inside a cycle", cycleOfThree("N", "[N] & [string]") + cycleOfThree("M", "never"), "N", "M"},
+	{"intersection that closes a cycle", "interface A {x: string; y: A}\ntype B = {x: string} & {y: B};\n", "A", "B"},
+	{"intersection and object in one cycle", "interface A {a: A; b: B}\ntype B = {a: A} & {b: B};\ninterface C {b: C; a: C}\n", "B", "C"},
+	{"merge of two equal types of a cycle", `interface A {t: T; v: string}
+interface B {t: T; v: string}
+type T = [A] & [B];
+interface C {t: [C]; v: string}
+`, "T", "[C]"},
+	{"merge with a type that closes its own cycle", `interface A {t: [A] & [B]; v: string}
+interface B {t: [B]; v: string}
+interface C {t: [C]; v: string}
+`, "A", "C"},
+	{"merge that is never on one side only", `interface X {m: never}
+interface Y {m: [R] & [string]}
+interface R {t: [X] & [Y]}
+interface S {t: [{m: never}]}
+`, "R", "S"},
+	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface N {next: L}\ntype M = M[] & {x: string};\n", "L", "M"},
 	{"signature", wideObject("P", 90), "{run(a: P, b: P): P}", "{run: (a: P, b: P) => P}"},
 	{"Map", wideObject("P", 90), "Map<P, P[]>", "Map<P, Array<P>>"},
 }
 
-func wideObject(name string, size int) string {
+func wideObject(name string, size int) string { return wideObjectOf(name, name, size) }
+
+func wideObjectOf(name, prefix string, size int) string {
 	var source strings.Builder
 	fmt.Fprintf(&source, "interface %s {", name)
 	for i := range size {
-		fmt.Fprintf(&source, "%sprop%d: string; ", name, i)
+		fmt.Fprintf(&source, "%sprop%d: string; ", prefix, i)
 	}
 	return source.String() + "}\n"
+}
+
+// cycleOfThree is a type and two it holds, each referring back to it; past the limit its digest covers all three.
+func cycleOfThree(name string, member string) string {
+	return wideObjectOf(name+"Own", "own", 140) + wideObjectOf(name+"B", "second", 140) + wideObjectOf(name+"C", "third", 140) +
+		fmt.Sprintf("interface %[1]s extends %[1]sOwn {a: %[2]s; b: %[1]sB & {n: %[1]s}; c: %[1]sC & {n: %[1]s}}\n", name, member)
 }
 
 func longLiterals(name string, size int) string {
@@ -259,5 +288,237 @@ func TestLongID_AnOptionalUnionIsTheSameNode(t *testing.T) {
 				t.Errorf("one union got %d nodes", unions)
 			}
 		})
+	}
+}
+
+// entryCases are cycles whose merges compare two equal types, so what a walk sees depends on where it starts.
+var entryCases = []struct {
+	name, source string
+	types        []string
+}{
+	{"a slot after the compared one", `interface A {t: T; v: string}
+interface B {t: T; v: string}
+type T = [A, W] & [B, unknown];
+interface S {w: W}
+interface W {s: S; a: A}
+interface A2 {v: string; t: T2}
+type T2 = [A2, W2];
+interface S2 {w: W2}
+interface W2 {a: A2; s: S2}
+`, []string{"A", "B", "T", "S", "W", "A2", "T2", "S2", "W2"}},
+	{"a branded number that owns the cycle", `interface A {t: T; v: string}
+interface B {t: T; v: string}
+type I = number & {owner: A};
+type T = [A, I] & [B, unknown];
+`, []string{"A", "B", "I", "T"}},
+	{"a merge inside a merge", `interface P1 {k: number}
+interface P2 {k: number}
+interface A {t: T; q: P1}
+interface B {t: T; q: P1}
+interface X {a: A; p: P1}
+interface Y {a: A; p: P2}
+type U = [X] & [Y];
+type T = [A, U] & [B, unknown];
+`, []string{"A", "B", "X", "Y", "U", "T"}},
+	// Equal only if they differ: any answer will do, as long as it is the same one everywhere.
+	{"two types that are equal only if they differ", `interface P {m: [P] & [Q]}
+interface Q {m: [P] & [string]}
+interface O {p: P}
+`, []string{"P", "Q", "O"}},
+}
+
+// checkNodes fails when `never`'s id holds a node of another kind: the id side and the projection merged differently.
+func checkNodes(t *testing.T, nodes map[string]*reflection.RunType, neverID, source string) {
+	t.Helper()
+	if nodes[neverID].Kind != reflection.KindNever {
+		t.Fatalf("the id of never holds kind %d\n%s", nodes[neverID].Kind, source)
+	}
+}
+
+const askNever = "getRunTypeId<never>();\n"
+
+func TestLongID_TheFirstTypeWalkedDoesNotMatter(t *testing.T) {
+	for _, entry := range entryCases {
+		for shape, call := range longIDCallShapes {
+			t.Run(entry.name+" "+shape, func(t *testing.T) {
+				for _, limit := range []int{0, 60, 4096} {
+					restore := typeid.SetMaxIDLengthForTest(limit)
+					alone := make([]string, len(entry.types))
+					for i, name := range entry.types {
+						ids, nodes := scanNodes(t, entry.source+call(name)+askNever)
+						alone[i] = ids[0]
+						checkNodes(t, nodes, ids[1], entry.source)
+					}
+					// Each type asked first once, the others after it.
+					for first := range entry.types {
+						code := entry.source
+						for i := range entry.types {
+							code += call(entry.types[(first+i)%len(entry.types)])
+						}
+						ids, nodes := scanNodes(t, code+askNever)
+						checkNodes(t, nodes, ids[len(ids)-1], entry.source)
+						for i := range entry.types {
+							if at := (first + i) % len(entry.types); ids[i] != alone[at] {
+								t.Errorf("limit %d: %s has id %s alone and %s after %s", limit, entry.types[at], alone[at], ids[i], entry.types[first])
+							}
+						}
+					}
+					restore()
+				}
+			})
+		}
+	}
+}
+
+// randomCycle spells a random graph of types that all reach each other. With two copies every type is written twice and
+// a reference picks either; shuffled turns what has no order around; written spells each merge's result, not the merge;
+// changed gives one property another type.
+type randomCycle struct {
+	shape, spelling   *rand.Rand
+	size, copies      int
+	name              string
+	shuffled, written bool
+	changed           int
+}
+
+func (cycle *randomCycle) source() string {
+	var out strings.Builder
+	seeds := make([]int64, cycle.size)
+	for i := range seeds {
+		seeds[i] = cycle.shape.Int63()
+	}
+	for copied := range cycle.copies {
+		for i, seed := range seeds {
+			cycle.shape = rand.New(rand.NewSource(seed))
+			leaf := "string"
+			if i == cycle.changed {
+				leaf = "bigint"
+			}
+			// One ring through both copies: a copy the other cannot reach may keep its own id, see canonicalize.go.
+			next := (copied*cycle.size + i + 1) % (cycle.copies * cycle.size)
+			fields := []string{fmt.Sprintf("leaf%d: %s", i, leaf), fmt.Sprintf("next: %s%d_%d", cycle.name, next%cycle.size, next/cycle.size)}
+			for field := range cycle.shape.Intn(4) {
+				fields = append(fields, fmt.Sprintf("f%d%s: %s", field, []string{"", "?"}[cycle.shape.Intn(2)], cycle.expression(2)))
+			}
+			fmt.Fprintf(&out, "type %s%d_%d = %s;\n", cycle.name, i, copied, cycle.object(fields))
+		}
+	}
+	return out.String()
+}
+
+func (cycle *randomCycle) ref(node int) string {
+	return fmt.Sprintf("%s%d_%d", cycle.name, node, cycle.spelling.Intn(cycle.copies))
+}
+
+func (cycle *randomCycle) object(fields []string) string {
+	if !cycle.shuffled {
+		return "{" + strings.Join(fields, "; ") + "}"
+	}
+	cycle.spelling.Shuffle(len(fields), func(i, j int) { fields[i], fields[j] = fields[j], fields[i] })
+	cut := cycle.spelling.Intn(len(fields))
+	if cut == 0 {
+		return "{" + strings.Join(fields, "; ") + "}"
+	}
+	return "{" + strings.Join(fields[:cut], "; ") + "} & {" + strings.Join(fields[cut:], "; ") + "}"
+}
+
+func (cycle *randomCycle) expression(depth int) string {
+	node, other := cycle.shape.Intn(cycle.size), cycle.shape.Intn(cycle.size)
+	kind := cycle.shape.Intn(9)
+	if depth == 0 {
+		kind = 0
+	}
+	switch kind {
+	case 0, 1:
+		return cycle.ref(node)
+	case 2:
+		return "(" + cycle.expression(depth-1) + ")[]"
+	case 3:
+		arms := []string{cycle.ref(node), "null", "number"}
+		if cycle.shuffled {
+			cycle.spelling.Shuffle(len(arms), func(i, j int) { arms[i], arms[j] = arms[j], arms[i] })
+		}
+		return "(" + strings.Join(arms, " | ") + ")"
+	case 4:
+		return "[" + cycle.expression(depth-1) + ", " + cycle.expression(depth-1) + "]"
+	case 5:
+		// The leaves keep any two nodes apart, so the first slot conflicts whenever the nodes are not the same.
+		second := cycle.expression(depth - 1)
+		if cycle.written && node != other {
+			// Not a plain never: TypeScript turns `f?: never` into undefined.
+			return "([string] & [{apart: number}])"
+		}
+		if cycle.written {
+			return "[" + cycle.ref(node) + ", " + second + "]"
+		}
+		return "([" + cycle.ref(node) + ", " + second + "] & [" + cycle.ref(other) + ", unknown])"
+	case 6:
+		if cycle.written {
+			return "[" + cycle.ref(node) + "[], " + cycle.ref(other) + "]"
+		}
+		return "([" + cycle.ref(node) + "[], unknown] & [readonly " + cycle.ref(node) + "[], " + cycle.ref(other) + "])"
+	case 7:
+		return "Map<string, " + cycle.expression(depth-1) + ">"
+	default:
+		return cycle.object([]string{"x: " + cycle.expression(depth-1), "y: " + cycle.expression(depth-1)})
+	}
+}
+
+// TestLongID_RandomCycles: a type has one id however it is spelled and whichever type the walk starts from.
+func TestLongID_RandomCycles(t *testing.T) {
+	for seed := range int64(randomCycleSeeds) {
+		// One subtest per seed, so its programs are freed before the next.
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			for i, limit := range []int{0, 60, 300, 4096} {
+				shape := []string{"static", "reflection"}[(int(seed)+i)%2]
+				checkRandomCycle(t, seed, limit, longIDCallShapes[shape])
+			}
+		})
+	}
+}
+
+const randomCycleSeeds = 12
+
+func checkRandomCycle(t *testing.T, seed int64, limit int, call func(string) string) {
+	defer typeid.SetMaxIDLengthForTest(limit)()
+	size := 1 + int(seed%5)
+	spell := func(cycle randomCycle) string {
+		cycle.shape, cycle.spelling = rand.New(rand.NewSource(seed)), rand.New(rand.NewSource(seed+1))
+		cycle.size = size
+		return cycle.source()
+	}
+	source := spell(randomCycle{name: "A", copies: 1, changed: -1}) +
+		spell(randomCycle{name: "B", copies: 2, changed: -1, shuffled: true, written: true}) +
+		spell(randomCycle{name: "C", copies: 2, changed: -1, shuffled: true}) +
+		spell(randomCycle{name: "D", copies: 1, changed: int(seed) % size})
+	// ids asks for every type in one program, starting from the given one.
+	ids := func(name string, first int) []string {
+		code := source
+		for i := range size {
+			code += call(fmt.Sprintf("%s%d_0", name, (first+i)%size))
+		}
+		found, nodes := scanNodes(t, code+askNever)
+		if len(found) != size+1 {
+			t.Fatalf("limit %d: %d ids for %d types\n%s", limit, len(found), size, source)
+		}
+		checkNodes(t, nodes, found[size], source)
+		out := make([]string, size)
+		for i := range size {
+			out[(first+i)%size] = found[i]
+		}
+		return out
+	}
+	plain := ids("A", 0)
+	for _, name := range []string{"A", "B", "C"} {
+		for _, first := range []int{int(seed) % size, size - 1} {
+			if same := ids(name, first); !slices.Equal(plain, same) {
+				t.Fatalf("limit %d: A from the first type %v, %s from type %d %v\n%s", limit, plain, name, first, same, source)
+			}
+		}
+	}
+	for i, changed := range ids("D", 0) {
+		if plain[i] == changed {
+			t.Fatalf("limit %d: type %d kept its id %s after a change\n%s", limit, i, changed, source)
+		}
 	}
 }

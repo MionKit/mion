@@ -219,9 +219,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		// a genuine conflict hashes as never (over-rejects, never silently under-validates). Twin of the
 		// serialize-side merge in runtype/intersection_collapse.go.
 		if restCount >= 2 && AllTupleOrArrayTypes(computer.typeChecker, restMembers) {
-			picks, ok := MergeTupleIntersection(computer.typeChecker, restMembers, func(a, b *checker.Type) bool {
-				return computer.Compute(a) == computer.Compute(b)
-			})
+			picks, ok := MergeTupleIntersection(computer.typeChecker, restMembers, computer.EqualTypes)
 			if !ok {
 				return strconv.Itoa(int(reflection.KindNever))
 			}

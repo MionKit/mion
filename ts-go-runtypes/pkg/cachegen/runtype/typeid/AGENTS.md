@@ -42,6 +42,12 @@ Read before changing what counts as data or what enters a structural type id.
 - `DataOnly<T>` cannot see where a class was declared → keeps their shape. Settled limit.
 - Go is the one source of truth. Never add a generated or fixed list to the TypeScript side.
 
+## One type gets one id
+
+- "Are these two types one type?" → `EqualTypes` ([equaltypes.go](equaltypes.go)), on the id side and in the projection.
+  Never compare two `Compute` texts or two node ids: inside a cycle the answer would follow the walk order.
+- An id composed outside `Compute` → wrap it in `boundedText`. Else a long one differs from the written type's id.
+
 ## Readonly is part of the type id, though no type function reads it
 
 - `readonly` on a property, index signature, tuple or array changes no generated code.

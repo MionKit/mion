@@ -146,10 +146,10 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 	saved := computer.templating
 	computer.templating = &clusterState{slotOf: slotOf}
 	for i, member := range members {
-		kinds[i] = KindOf(computer.typeChecker, member)
 		computer.pushFrame(member)
 		templates[i] = computer.dispatch(member)
 		computer.popFrame()
+		kinds[i] = computer.tokenKind(member, templates[i])
 		if computer.depthExceeded {
 			break
 		}
@@ -277,6 +277,18 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 		}
 	}
 	return canonResult{final: finalOf[blocks[0]], pure: pureOf[blocks[0]]}
+}
+
+// tokenKind is a member's kind as a cycle token spells it. `{a: A} & {b: B}` and `interface L extends Array<L> {x: string}`
+// have the text of a plain object, so the kind follows the text: the checker's kind would tell equal types apart.
+func (computer *Computer) tokenKind(member *checker.Type, template string) reflection.ReflectionKind {
+	kind := KindOf(computer.typeChecker, member)
+	digits := len(template) - len(strings.TrimLeft(template, "0123456789"))
+	number, err := strconv.Atoi(template[:digits])
+	if err == nil && (kind == reflection.KindIntersection || number == int(reflection.KindObjectLiteral)) {
+		return reflection.ReflectionKind(number)
+	}
+	return kind
 }
 
 // resolveTemplate walks a template string, replacing slot placeholders via resolveSlot and resolving

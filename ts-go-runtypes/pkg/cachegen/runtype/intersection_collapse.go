@@ -231,9 +231,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		// typeid twin, equals the hand-written equivalent. A genuine conflict projects never: over-rejecting,
 		// never the junk objectLiteral whose validator passed everything.
 		if restCount >= 2 && typeid.AllTupleOrArrayTypes(cache.typeChecker, restMembers) {
-			picks, ok := typeid.MergeTupleIntersection(cache.typeChecker, restMembers, func(a, b *checker.Type) bool {
-				return cache.Serialize(a).ID == cache.Serialize(b).ID
-			})
+			picks, ok := typeid.MergeTupleIntersection(cache.typeChecker, restMembers, cache.idComputer.EqualTypes)
 			if !ok {
 				node.Kind = reflection.KindNever
 				return
