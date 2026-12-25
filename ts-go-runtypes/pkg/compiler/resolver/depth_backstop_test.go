@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -286,11 +287,12 @@ func TestScan_DepthSentinelDoesNotPoisonALaterWalk(t *testing.T) {
 }
 
 // longCycle is a cycle of n distinct named types, `C0 -> C1 -> ... -> C(n-1) -> C0`, then `call` with C0.
-func longCycle(n int, call string) string {
+// link spells the property that names the next type.
+func longCycle(n int, link, call string) string {
 	var b strings.Builder
 	b.WriteString("import {getRunTypeId} from '@mionjs/run-types';\ndeclare const v: C0;\n")
 	for i := 0; i < n; i++ {
-		b.WriteString("type C" + strconv.Itoa(i) + " = {v: number; next: C" + strconv.Itoa((i+1)%n) + "};\n")
+		b.WriteString("type C" + strconv.Itoa(i) + " = {v: number; " + fmt.Sprintf(link, "C"+strconv.Itoa((i+1)%n)) + "};\n")
 	}
 	b.WriteString("export const s = " + call + ";\n")
 	return b.String()
@@ -312,13 +314,20 @@ func requireNoDepthBackstop(t *testing.T, source string) {
 	}
 }
 
-// Each named type in a cycle holds one walk frame (a `C | null` link would hold two): 60 types stay under the 64 cap.
+// cycleLinks: a union on the way is not a level, so each spelling takes a cycle to the same length.
+var cycleLinks = []string{"next: %s", "next: %s | null", "next?: %s | null"}
+
+// 63 types stay under the 64 cap.
 func TestScan_LongNamedCycle_NoDepthDiagnostics(t *testing.T) {
-	requireNoDepthBackstop(t, longCycle(60, "getRunTypeId<C0>()"))
+	for _, link := range cycleLinks {
+		t.Run(link, func(t *testing.T) { requireNoDepthBackstop(t, longCycle(63, link, "getRunTypeId<C0>()")) })
+	}
 }
 
 func TestScan_LongNamedCycle_ValueFirst_NoDepthDiagnostics(t *testing.T) {
-	requireNoDepthBackstop(t, longCycle(60, "getRunTypeId(v)"))
+	for _, link := range cycleLinks {
+		t.Run(link, func(t *testing.T) { requireNoDepthBackstop(t, longCycle(63, link, "getRunTypeId(v)")) })
+	}
 }
 
 // requireDepthBackstop scans source and wants exactly one marker-type-too-deep.
@@ -331,13 +340,17 @@ func requireDepthBackstop(t *testing.T, source string) {
 	requireSingle(t, resp.Diagnostics, diagnostics.CodeStructuralIdDepthExceeded, "")
 }
 
-// A cycle through 66 distinct named types passes the 64 cap: the documented limit.
+// A cycle through 65 distinct named types passes the 64 cap: the documented limit.
 func TestScan_NamedCyclePastCap_EmitsMarkerTypeTooDeep(t *testing.T) {
-	requireDepthBackstop(t, longCycle(66, "getRunTypeId<C0>()"))
+	for _, link := range cycleLinks {
+		t.Run(link, func(t *testing.T) { requireDepthBackstop(t, longCycle(65, link, "getRunTypeId<C0>()")) })
+	}
 }
 
 func TestScan_NamedCyclePastCap_ValueFirst_EmitsMarkerTypeTooDeep(t *testing.T) {
-	requireDepthBackstop(t, longCycle(66, "getRunTypeId(v)"))
+	for _, link := range cycleLinks {
+		t.Run(link, func(t *testing.T) { requireDepthBackstop(t, longCycle(65, link, "getRunTypeId(v)")) })
+	}
 }
 
 // Every call that uses a refused type is reported, in both forms: the second one must not get the placeholder's id.

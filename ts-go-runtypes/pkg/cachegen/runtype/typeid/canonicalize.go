@@ -186,14 +186,15 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 
 	// Rooted emissions. ok is false past a limit, which counts structure alone: bisimilar clusters cross it together.
 	// Too deep latches here too, or a group would resolve or fail depending on the member read first.
+	isUnion := func(block int) bool { return kinds[representative[block]] == reflection.KindUnion }
 	emit := func(rootBlock int, suffixOf func(block int) string) (text string, ok bool) {
 		expansions := 0
 		ok = true
-		var emitBlock func(block int, stack []int) string
-		emitBlock = func(block int, stack []int) string {
+		var emitBlock func(block int, stack []int, depth int) string
+		emitBlock = func(block int, stack []int, depth int) string {
 			expansions++
 			ok = ok && expansions <= maxClusterExpansions
-			if ok && len(stack) >= maxWalkDepth {
+			if ok && depth >= maxWalkDepth {
 				computer.depthExceeded = true
 				ok = false
 			}
@@ -201,6 +202,9 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 				return ""
 			}
 			stack = append(stack, block)
+			if !isUnion(block) {
+				depth++
+			}
 			text := computer.resolveTemplate(templates[representative[block]], func(slot int) string {
 				target := blocks[slot]
 				for i := len(stack) - 1; i >= 0; i-- {
@@ -208,11 +212,11 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 						return "$" + strconv.Itoa(int(kinds[representative[target]])) + "_" + strconv.Itoa(len(stack)-i)
 					}
 				}
-				return emitBlock(target, stack)
+				return emitBlock(target, stack, depth)
 			}, false)
 			return text + suffixOf(block)
 		}
-		text = emitBlock(rootBlock, nil)
+		text = emitBlock(rootBlock, nil, 0)
 		return text, ok
 	}
 	// digests names each block by its ordinal in the cluster's table: canonical like the ordinals, at one row per block.
