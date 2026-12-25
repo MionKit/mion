@@ -36,6 +36,8 @@ func ConfigChain(configPath string) []string {
 	if absolute, err := filepath.Abs(configPath); err == nil {
 		configPath = absolute
 	}
+	// tsgo panics on a Windows path's backslashes.
+	configPath = tspath.NormalizePath(configPath)
 	fileSystem := bundled.WrapFS(cachedvfs.From(osvfs.FS()))
 	directory := tspath.GetDirectoryPath(configPath)
 	host := compiler.NewCompilerHost(directory, fileSystem, bundled.LibPath(), nil, nil)
