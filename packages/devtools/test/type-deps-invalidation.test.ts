@@ -83,9 +83,7 @@ describe('@mionjs/devtools / type-dependency invalidation', () => {
       );
       const plugin = (Array.isArray(raw) ? raw[0] : raw) as TestPlugin;
 
-      // The bundler edges the plugin declares, captured through unplugin's
-      // universal `addWatchFile` — the one call that serves webpack, rspack,
-      // rollup, rolldown, esbuild, bun and vite's build watcher alike.
+      // unplugin's `addWatchFile` is the one call that declares a dependency edge to every bundler.
       const watched: string[] = [];
       const ctx = {
         warn: () => {},
@@ -105,8 +103,7 @@ describe('@mionjs/devtools / type-dependency invalidation', () => {
         const firstUses = await plugin.transform?.call(ctx, fs.readFileSync(uses, 'utf8'), uses);
         const firstId = injectedId(firstUses?.code);
 
-        // models.ts is declared as a dependency even though the import that
-        // named it was erased — this is the edge no bundler can see.
+        // The edge no bundler can see: the type-only import of models.ts is erased.
         expect(watched.map((file) => path.basename(file))).toContain('models.ts');
 
         watched.length = 0;
@@ -115,9 +112,7 @@ describe('@mionjs/devtools / type-dependency invalidation', () => {
         // A type declared in the reflecting file itself: no cross-file edge.
         expect(watched.map((file) => path.basename(file))).not.toContain('models.ts');
 
-        // Add a required property. The fn id is content-addressed on the type's
-        // structure, so the demanded module changes — and uses.ts, which nothing
-        // links to models.ts, is what must be re-transformed.
+        // The fn id follows the type's structure, so uses.ts goes stale though no bundler edge links it to models.ts.
         const edited = fs.readFileSync(models, 'utf8').replace('age: number', 'age: number; country: string');
         fs.writeFileSync(models, edited);
         const stale = await plugin.rtHotUpdate?.(ctx, [{file: models, content: edited}]);
@@ -125,15 +120,11 @@ describe('@mionjs/devtools / type-dependency invalidation', () => {
         expect(stale?.map((file) => path.basename(file))).toContain('uses.ts');
         expect(stale?.map((file) => path.basename(file))).not.toContain('unrelated.ts');
 
-        // Reported to the host too. A host whose site files are VIRTUAL (mion
-        // registers a Vue SFC's <script> as `Comp.vue.ts` while Vite serves
-        // `Comp.vue`) can only map them back itself, so the set is reported and
-        // not merely acted on.
+        // A host with virtual site files (a Vue `<script>` as `Comp.vue.ts`) maps them back itself, so it gets the set.
         expect(reported.length).toBe(1);
         expect(reported[0].map((file) => path.basename(file))).toContain('uses.ts');
 
-        // The acceptance bar: re-transforming without touching uses.ts yields a
-        // DIFFERENT id, and its generated module checks the new property.
+        // uses.ts is untouched, yet its id must change and its generated module must check the new property.
         const secondUses = await plugin.transform?.call(ctx, fs.readFileSync(uses, 'utf8'), uses);
         const secondId = injectedId(secondUses?.code);
         expect(secondId).not.toBe(firstId);
@@ -144,8 +135,7 @@ describe('@mionjs/devtools / type-dependency invalidation', () => {
           .join('\n');
         expect(generated).toContain('country');
 
-        // An unrelated file's rewrite is untouched by a type edit it does not
-        // depend on — precision, not just correctness.
+        // Precision, not just correctness: a type edit must not change a file that does not depend on it.
         const secondUnrelated = await plugin.transform?.call(ctx, fs.readFileSync(unrelated, 'utf8'), unrelated);
         expect(injectedId(secondUnrelated?.code)).toBe(firstUnrelatedId);
       } finally {
@@ -159,8 +149,7 @@ describe('@mionjs/devtools / type-dependency invalidation', () => {
   register(
     'an ambient .d.ts type is declared as a dependency',
     async () => {
-      // The case the Next adapter's invariant 7 was proven on: a type with no
-      // import edge at ALL, so nothing but the resolver can report it.
+      // The case behind the Next adapter's invariant 7: with no import edge at all, only the resolver can report the type.
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-type-deps-ambient-'));
       fs.mkdirSync(path.join(root, 'src'), {recursive: true});
       fs.writeFileSync(path.join(root, 'tsconfig.json'), TSCONFIG);
@@ -205,13 +194,8 @@ export const staticId = getRunTypeId<Ambient>();
   register(
     'never declares a virtual source as a bundler dependency',
     async () => {
-      // A host may register a source that exists NOWHERE on disk — mion hands the
-      // resolver a Vue SFC's <script> as `Comp.vue.ts`. A type declared inside that
-      // script is reported as a dep on the virtual path, and Vite's dev-mode
-      // addWatchFile records whatever it is given as an extra IMPORT of the module
-      // being transformed. Declaring one fails the request outright:
-      //   Failed to resolve import "/abs/Comp.vue.ts" from "Comp.vue". Does the file exist?
-      // Watching a path that cannot change on disk buys nothing, so it is filtered.
+      // A type declared in a Vue `<script>` is a dep on `Comp.vue.ts`, a path that exists nowhere on disk.
+      // Vite's dev addWatchFile records it as an import, so the request would fail with "Failed to resolve import".
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-type-deps-virtual-'));
       fs.mkdirSync(path.join(root, 'src'), {recursive: true});
       fs.writeFileSync(path.join(root, 'tsconfig.json'), TSCONFIG);
@@ -238,8 +222,7 @@ export const staticId = getRunTypeId<Ambient>();
         addWatchFile: (file: string) => watched.push(file),
       };
 
-      // The virtual script: registered under a path with no file behind it, and
-      // declaring the very type its own marker call reflects.
+      // No file is behind this path, and the script declares the very type its own marker call reflects.
       const virtualPath = path.join(root, 'src/Comp.vue.ts');
       const script = `import {getRunTypeId} from '@mionjs/run-types';
 interface Local { inVirtual: string }
@@ -251,7 +234,6 @@ export const staticId = getRunTypeId<Local>();
         await plugin.rtHotUpdate?.(ctx, [{file: virtualPath, content: script}]);
         const result = await plugin.transform?.call(ctx, script, virtualPath);
         expect(result?.code).toContain('__rt_');
-        // The dep on the virtual path itself must NOT reach the bundler.
         expect(watched).not.toContain(virtualPath);
         for (const file of watched) expect(fs.existsSync(file)).toBe(true);
       } finally {
