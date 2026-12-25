@@ -8,6 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
 // repeated_types_test.go covers types that use the same type more than once at every level. Written out in full they
@@ -39,21 +40,12 @@ declare class C {a: C; b: C}
 	{"models linked by a union of several objects", linkedModels(8, "r%[1]d?: M%[1]d | {v: number} | {v: string} | null"), "M1"},
 	{"chain of null links", chainedModels(16, "interface L%d {a: L%[2]d | null; b?: L%[2]d | null}"), "L16"},
 	{"chain of unions of objects", chainedModels(16, "type L%d = {a: L%[2]d; k: 1} | {a: string; b: L%[2]d}"), "L16"},
+	{"unique items", chainedInterfaces("L", 24, "v: number"), "TF.FormattedArray<L24[], {uniqueItems: true}>"},
 }
 
 // linkedModels declares M1 to M<count>, each linked to all the others.
 func linkedModels(count int, link string) string {
-	var out strings.Builder
-	for self := 1; self <= count; self++ {
-		fmt.Fprintf(&out, "interface M%d {id: string", self)
-		for other := 1; other <= count; other++ {
-			if other != self {
-				fmt.Fprintf(&out, "; "+link, other)
-			}
-		}
-		out.WriteString("}\n")
-	}
-	return out.String()
+	return strings.Join(testfixtures.LinkedInterfaces("M", count, link, func(int) string { return "id: string" }), "")
 }
 
 // chainedModels declares L1 to L<count>, each one step above the last.
@@ -115,6 +107,7 @@ func TestRepeatedTypes_GeneratedModulesStaySmall(t *testing.T) {
 					calls := repeatedTypeCalls(target)
 					resp := scanRepeated(t, `import * as rt from '@mionjs/run-types';
 import type {DataOnly} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
 `+tc.declares+"type Root = "+tc.typeName+";\ndeclare const value: Root;\nexport const built = [\n  rt."+strings.Join(calls, ",\n  rt.")+",\n];\n", target, mode)
 					if len(resp.Sites) != len(calls) {
 						t.Fatalf("want %d sites, got %d: %v", len(calls), len(resp.Sites), resp.Diagnostics)

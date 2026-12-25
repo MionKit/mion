@@ -24,7 +24,7 @@ func chainedInterfaces(prefix string, depth int, leaf string) string {
 
 // linkedInterfaces declares <prefix>1..<prefix><count>, each holding every other one. last is the last one's own field.
 func linkedInterfaces(prefix string, count int, last string) []string {
-	return testfixtures.LinkedInterfaces(prefix, count, func(self int) string {
+	return testfixtures.LinkedInterfaces(prefix, count, "r%[1]d?: "+prefix+"%[1]d", func(self int) string {
 		if self == count {
 			return last
 		}
@@ -163,7 +163,7 @@ func groupWithLeftAndRight(count int, left string, right string) string {
 	for index := range count {
 		fmt.Fprintf(&links, " r%[1]d?: M%[1]d;", index+1)
 	}
-	group := testfixtures.LinkedInterfaces("M", count, func(self int) string {
+	group := testfixtures.LinkedInterfaces("M", count, "r%[1]d?: M%[1]d", func(self int) string {
 		return fmt.Sprintf("left?: Left; right?: Right; n%d: string", self)
 	})
 	return strings.Join(group, "") + left + links.String() + "}\n" + right + links.String() + "}\n"

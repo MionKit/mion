@@ -69,7 +69,7 @@ func TestWalkBudget_OpsCapIsRestored(t *testing.T) {
 // linkedSource declares linked interfaces M1..M<count> and asks for the ids of typeName in both forms.
 func linkedSource(count int, typeName string) string {
 	return "import {getRunTypeId} from '@mionjs/run-types';\n" +
-		strings.Join(testfixtures.LinkedInterfaces("M", count, func(self int) string { return fmt.Sprintf("n%d: string", self) }), "") +
+		strings.Join(testfixtures.LinkedInterfaces("M", count, "r%[1]d?: M%[1]d", func(self int) string { return fmt.Sprintf("n%d: string", self) }), "") +
 		callsInBothForms(typeName)
 }
 

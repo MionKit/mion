@@ -134,6 +134,7 @@ func constantKey(key *codenode.Node) *codenode.Node {
 type uniqueKeyGen struct {
 	ctx      *EmitContext
 	visiting map[string]bool
+	repeats  *reflection.RepeatTracker
 }
 
 type uniqueKey struct {
@@ -142,16 +143,19 @@ type uniqueKey struct {
 }
 
 func newUniqueKeyGen(ctx *EmitContext) *uniqueKeyGen {
-	return &uniqueKeyGen{ctx: ctx, visiting: map[string]bool{}}
+	return &uniqueKeyGen{ctx: ctx, visiting: map[string]bool{}, repeats: reflection.NewRepeatTracker(nil)}
 }
 
-// key is the walk's front door: it resolves refs and refuses a node already on the path.
+// key is the walk's front door: it resolves refs and refuses a node already on the path, or a large one the key already holds.
 func (gen *uniqueKeyGen) key(rt *reflection.RunType, value *codenode.Accessor) (uniqueKey, bool) {
 	rt = gen.ctx.ResolveRef(rt)
-	if rt == nil || (rt.ID != "" && gen.visiting[rt.ID]) {
+	if rt == nil || (rt.ID != "" && gen.visiting[rt.ID]) || gen.repeats.MustRefer(rt.ID) {
 		return uniqueKey{}, false
 	}
-	return gen.uniqueKeyVisitor(rt, value)
+	mark := gen.repeats.Open()
+	key, ok := gen.uniqueKeyVisitor(rt, value)
+	gen.repeats.Close(rt.ID, mark)
+	return key, ok
 }
 
 func (gen *uniqueKeyGen) uniqueKeyVisitor(rt *reflection.RunType, value *codenode.Accessor) (uniqueKey, bool) {

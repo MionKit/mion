@@ -5,14 +5,15 @@ import (
 	"strings"
 )
 
-// LinkedInterfaces declares <prefix>1..<prefix><count>, one text each, all holding each other. fields gives each one's own fields.
-func LinkedInterfaces(prefix string, count int, fields func(self int) string) []string {
+// LinkedInterfaces declares <prefix>1..<prefix><count>, one text each, all holding each other. link formats one link
+// from the number of the linked one, fields gives each one's own fields.
+func LinkedInterfaces(prefix string, count int, link string, fields func(self int) string) []string {
 	declarations := make([]string, count)
 	for self := 1; self <= count; self++ {
 		var links strings.Builder
 		for other := 1; other <= count; other++ {
 			if other != self {
-				fmt.Fprintf(&links, " r%d?: %s%d;", other, prefix, other)
+				fmt.Fprintf(&links, " "+link+";", other)
 			}
 		}
 		declarations[self-1] = fmt.Sprintf("interface %s%d {%s;%s}\n", prefix, self, fields(self), links.String())
