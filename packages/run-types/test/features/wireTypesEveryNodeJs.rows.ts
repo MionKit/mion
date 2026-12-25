@@ -781,7 +781,7 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   ],
 };
 
-// An encoder with an untyped body names no wire type, so no module prints it. An object that holds the row's type does.
+// An encoder with an untyped body names no wire type, so no module prints it; an object holding the row's type does.
 type HeldWires = {
   dateIndex: DateIndex;
   maybeNode: MaybeNode;

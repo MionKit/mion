@@ -38,7 +38,7 @@ type Param struct {
 	Local   *Accessor
 	Type    *TSType
 	Default string
-	// TypedByContext says TypeScript knows the type from where the function stands, so the TS print writes none.
+	// TypedByContext: TypeScript infers the type from where the function stands, so none is printed.
 	TypedByContext bool
 	// CountsRead says the body reads it, so nobody looks.
 	CountsRead bool
@@ -113,7 +113,7 @@ func TypeArguments(types ...*TSType) *Node {
 	return newTyped(KindTypeArguments, typedCode{of: arguments})
 }
 
-// Function gives each parameter of typed output its body never reads a TS-only `_`, in a `name is T` result too.
+// Function gives a typed output's unread parameter a TS-only `_`, in a `name is T` result too.
 func Function(function FunctionCode) *Node {
 	for i := range function.Params {
 		param := &function.Params[i]

@@ -343,7 +343,7 @@ func copyStart(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext)
 	return codenode.Code(codenode.Annotation(of, false), "=", literal)
 }
 
-// inheritedCast is the literal and its annotation: one needing a cast to be its type takes the cast alone.
+// inheritedCast is the literal and its annotation; one that needs a cast gets no annotation.
 func inheritedCast(literal *codenode.Node, of *codenode.TSType, rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, *codenode.TSType) {
 	if of == nil || !hasOptionalInheritedProp(rt, ctx) {
 		return literal, of

@@ -144,8 +144,8 @@ func (accessor *Accessor) Replaced(name string, value *Accessor) *Accessor {
 	return replaced
 }
 
-// As is the value cast to a type, TS only. A step read off it puts the cast in parentheses.
-// InParens is for a value handed to code that may glue text around it, `typeof ` or `.length`.
+// As is the value cast to a type, TS only; a step read off it adds its own parentheses.
+// InParens is for code that may glue text around the value, `typeof ` or `.length`.
 func (accessor *Accessor) As(of *TSType, form CastForm) *Accessor {
 	if of == nil {
 		return accessor
