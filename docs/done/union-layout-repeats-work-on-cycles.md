@@ -116,9 +116,10 @@ type Leaf = {a?: Leaf} | number | {a?: Leaf; b?: Date[]} | null | boolean | {a?:
 // main, compact: the dates in `b` do not come back
 ```
 
-Of 40,000 random groups of that kind, 136 are laid out another way. In 84 of them main's layouts contradicted each other,
-and 14 of those lost data; the new way loses none. In the other 52 main was sound and the new layout is another sound
-one. 40,000 ordinary random groups show no difference.
+Of 20,000 random groups made of that shape, 177 are laid out another way in compact. In 120 of them main's layouts
+contradicted each other, and 22 of those lost data; the new way loses none. In the other 57 main was sound and the new
+layout is another sound one. Of 20,000 ordinary random groups 1 differs, and it has that shape too. The keyed formats are
+the same in all 40,000.
 
 ## Tests
 
