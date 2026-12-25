@@ -94,7 +94,7 @@ describe('errors of a deep value', () => {
     expect(createGetValidationErrorsFn<DeepLink>()(chain({count: 1}, 2000))).toEqual([]);
   });
 
-  // One item holds 20,000 errors, another one passes: `contains` drops the first list.
+  // `[1]` passes, so `contains` drops the other item's 20,000 errors.
   const picks = {picks: [Array(20_000).fill('x'), [1]]};
 
   it('never throws for a valid value, whatever `contains` drops (static)', () => {

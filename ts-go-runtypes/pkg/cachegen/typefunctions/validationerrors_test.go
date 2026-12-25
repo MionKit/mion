@@ -27,7 +27,7 @@ func TestBaseKindGuard_ClassSubKinds(t *testing.T) {
 	}
 }
 
-// The errors of a tried item go to a list newRunTypeErr knows is dropped, typed because scriptc copies an untyped one.
+// The nameless first error is how newRunTypeErr knows the list is dropped.
 func TestValidationErrors_StructuralProbesDropTheirErrors(t *testing.T) {
 	numNode := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	strNode := &reflection.RunType{ID: "str", Kind: reflection.KindString}
