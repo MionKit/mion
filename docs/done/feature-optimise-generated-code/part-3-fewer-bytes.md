@@ -19,7 +19,7 @@ stage 9 in its own.
 
 Final size: as estimated. What differed: the package's pure fn index needed no `compiler` field, constant checks of
 array and tuple items are dropped too, two small cases stay (see "Dropped while building"), and the compiled output
-cache got a new version number (38).
+cache got a new version number (39).
 
 ### Measured per stage
 
