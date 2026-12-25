@@ -54,7 +54,7 @@ func (fold *SlotFold) Structural(computer *Computer) string {
 		for _, arm := range fold.Arms {
 			ids = append(ids, arm.Structural(computer))
 		}
-		return collectionJoined(int(reflection.KindUnion), computer.sortedJoin(ids), false)
+		return computer.syntheticUnionID(ids)
 	}
 	if fold.Annotation == nil {
 		return computer.Compute(fold.Base)
