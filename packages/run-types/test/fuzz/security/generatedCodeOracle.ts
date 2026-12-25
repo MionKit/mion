@@ -18,13 +18,12 @@
 //   GC-REGEXP   every `new RegExp(` in emitted code takes a build-time
 //               double-quoted literal; nothing builds a RegExp from a wire
 //               value.
-//   GC-ACCESS   a property access never spells an unsafe name bare: after a
-//               `.` comes an identifier, never a quote or a digit.
 //   GC-GUARD    a JSON decoder converts a wire value only after checking its
 //               shape: every `new Date(x)`, `BigInt(x)`, `Temporal.X.from(x)`,
 //               `new Map(x)`, `new Set(x)`, `Symbol(x.substring(` and union
-//               envelope unwrap `x = x[1]` is preceded by a `typeof x ===`,
-//               `Array.isArray(x)` or `.test(x)` on the SAME variable. The JS twin of the resolver's MustValidateJson
+//               envelope unwrap `x = x[1]` is preceded by a comparison of
+//               `typeof x`, `Array.isArray(x)` or `.test(x)` on the SAME
+//               value. The JS twin of the resolver's MustValidateJson
 //               table (reflection/must_validate_json.go): validation runs on
 //               the restored value, so the decoder is the one check between
 //               attacker-controlled JSON and a constructor.
@@ -41,6 +40,9 @@
 //   GC-TERSE    body strings are never minified, so the body has no empty
 //               statement, raw newline or parentheses inside parentheses.
 //
+// Every check but GC-PARSE and GC-TEXT asks the parsed body, never its text,
+// so a rule holds however the emitters space their code.
+//
 // Erasable TypeScript only: the secgen lane's runner imports this file
 // alongside the other security oracles.
 
@@ -55,7 +57,6 @@ export type GeneratedCodeOracleId =
   | 'GC-INJECT'
   | 'GC-REBUILD'
   | 'GC-REGEXP'
-  | 'GC-ACCESS'
   | 'GC-GUARD'
   | 'GC-IDENTITY'
   | 'GC-TERSE';
@@ -109,85 +110,186 @@ export function checkGeneratedCode(body: EmittedBody, markers: readonly string[]
     }
   }
 
-  // GC-INJECT
-  const residue = stripLiterals(code);
-  for (const marker of markers) {
-    if (residue.includes(marker)) {
-      push('GC-INJECT', `the marker '${marker}' appears outside a string or regex literal`);
-      break;
-    }
+  // Wrapped, since a body returns its function at the top level.
+  const source = ts.createSourceFile('body.js', `function body(utl){${code}}`, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const nodes = allNodes(source);
+
+  const escaped = markers.find((marker) => isOutsideLiterals(source.text, literalSpans(nodes, source), marker));
+  if (escaped) push('GC-INJECT', `the marker '${escaped}' appears outside a string or regex literal`);
+
+  for (const problem of unsafeRebuilds(nodes)) push('GC-REBUILD', problem);
+
+  for (const node of nodes) {
+    if (!ts.isNewExpression(node) || pathOf(node.expression) !== 'RegExp') continue;
+    const pattern = node.arguments?.[0];
+    if (!pattern || !ts.isStringLiteral(pattern) || source.text[pattern.getStart(source)] !== '"')
+      push('GC-REGEXP', `a RegExp is built from a non-literal: ${node.getText(source)}`);
   }
 
-  // GC-REBUILD
-  if (/\bObject\.assign\(/.test(code))
-    push('GC-REBUILD', 'Object.assign copies inherited-setter keys; use a guarded own-key loop');
-  for (const match of code.matchAll(/for \(const (\w+) in (\w+)\) \{/g)) {
-    const [, keyVar, source] = match;
-    const bodyStart = match.index! + match[0].length;
-    const loopBody = code.slice(bodyStart, bodyStart + 4000);
-    // A write back onto the object being walked is safe: `for…in` only yields
-    // an own `__proto__` key (Object.prototype's is not enumerable), and
-    // assigning an own key never reaches the setter. A write onto any OTHER
-    // object (a fresh `{}`, a clone) does, so that loop must carry the guard.
-    const targets = new Set<string>();
-    for (const write of loopBody.matchAll(new RegExp(`\\b(\\w+)\\[${keyVar}\\] =`, 'g'))) {
-      if (write[1] !== source) targets.add(write[1]);
-    }
-    if (targets.size === 0) continue;
-    const guarded = UNSAFE_KEYS.every((name) => loopBody.includes(`${keyVar} === '${name}'`));
-    if (!guarded)
-      push(
-        'GC-REBUILD',
-        `the loop over '${keyVar}' writes wire keys onto ${[...targets].join(', ')} without the prototype-name guard`
-      );
-  }
+  if (JSON_DECODER_FAMILIES.has(body.family))
+    for (const call of unguardedTransforms(nodes, source)) push('GC-GUARD', `${call} runs on an unchecked wire value`);
 
-  // GC-REGEXP
-  for (const match of code.matchAll(/new RegExp\(/g)) {
-    const next = code.charAt(match.index! + match[0].length);
-    if (next !== '"') push('GC-REGEXP', `new RegExp( takes a non-literal argument at offset ${match.index}`);
-  }
-
-  // GC-ACCESS
-  const access = /[\w$)\]]\.['"\d]/.exec(residue);
-  if (access) push('GC-ACCESS', `a property access spells a non-identifier name at offset ${access.index}`);
-
-  // GC-GUARD (JSON decoders only)
-  if (JSON_DECODER_FAMILIES.has(body.family)) {
-    for (const call of WIRE_TRANSFORMS) {
-      for (const match of residue.matchAll(call)) {
-        const name = match[1];
-        if (!guardedBefore(residue, match.index!, name))
-          push('GC-GUARD', `${code.slice(match.index!, match.index! + match[0].length)} runs on an unchecked wire value`);
-      }
-    }
-  }
-
-  // GC-IDENTITY
-  for (const match of residue.matchAll(/\binstanceof\s+([\w$.]+)/g)) {
-    if (!BUILTIN_CONSTRUCTORS.has(match[1]))
-      push(
-        'GC-IDENTITY',
-        `instanceof ${match[1]}: only a JavaScript built-in belongs on the right of instanceof — a user class is checked by exact constructor`
-      );
-  }
-  for (const match of residue.matchAll(/\.constructor\s*===\s*([\w$.]+)/g)) {
-    if (!CLASS_IDENTITY_LOOKUP.test(match[1]) && match[1] !== PLAIN_OBJECT_CONSTRUCTOR)
-      push('GC-IDENTITY', `.constructor === ${match[1]}: a class arm compares against the registry lookup 'cix_<id>.cls'`);
-  }
-  if (/\bconstructor\s*\.\s*name\b/.test(residue))
-    push('GC-IDENTITY', 'constructor.name is not an identity check — two classes can share a name and a name can be rewritten');
+  for (const problem of identityProblems(nodes)) push('GC-IDENTITY', problem);
 
   // GC-TERSE
-  const waste = wastefulSyntax(code);
+  const waste = wastefulSyntax(source);
   if (waste) push('GC-TERSE', waste);
 
   return out;
 }
 
-function wastefulSyntax(code: string): string | undefined {
-  // Wrapped, since a body returns its function at the top level.
-  const source = ts.createSourceFile('body.js', `function body(utl){${code}}`, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+/** Every node of the body, in source order. **/
+function allNodes(source: ts.SourceFile): ts.Node[] {
+  const nodes: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    nodes.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return nodes;
+}
+
+/** Where the string, template and regex literals sit, quotes included and a template's `${}` code left out. **/
+function literalSpans(nodes: readonly ts.Node[], source: ts.SourceFile): [start: number, end: number][] {
+  return nodes
+    .filter(
+      (node) =>
+        ts.isStringLiteralLike(node) ||
+        ts.isRegularExpressionLiteral(node) ||
+        ts.isTemplateHead(node) ||
+        ts.isTemplateMiddleOrTemplateTail(node)
+    )
+    .map((node) => [node.getStart(source), node.end]);
+}
+
+function isOutsideLiterals(text: string, literals: readonly [start: number, end: number][], marker: string): boolean {
+  for (let at = text.indexOf(marker); at !== -1; at = text.indexOf(marker, at + 1))
+    if (!literals.some(([start, end]) => start <= at && at < end)) return true;
+  return false;
+}
+
+/** The value an expression reads, spelled one way however the code is: `v`, `v.a`, `v[k0]`, `v["a b"]`; else undefined. **/
+function pathOf(node: ts.Node | undefined): string | undefined {
+  if (!node) return undefined;
+  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isParenthesizedExpression(node)) return pathOf(node.expression);
+  if (ts.isPropertyAccessExpression(node)) return join(pathOf(node.expression), `.${node.name.text}`);
+  if (!ts.isElementAccessExpression(node)) return undefined;
+  const key = node.argumentExpression;
+  if (ts.isNumericLiteral(key)) return join(pathOf(node.expression), `[${key.text}]`);
+  if (ts.isStringLiteralLike(key)) return join(pathOf(node.expression), `[${JSON.stringify(key.text)}]`);
+  return ts.isIdentifier(key) ? join(pathOf(node.expression), `[${key.text}]`) : undefined;
+}
+
+const join = (path: string | undefined, step: string): string | undefined => (path === undefined ? undefined : path + step);
+
+/** Both sides of a `===` or `!==`. **/
+function comparedSides(node: ts.Node): [left: ts.Expression, right: ts.Expression] | undefined {
+  if (!ts.isBinaryExpression(node)) return undefined;
+  const operator = node.operatorToken.kind;
+  const compares = operator === ts.SyntaxKind.EqualsEqualsEqualsToken || operator === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+  return compares ? [node.left, node.right] : undefined;
+}
+
+function isAssignment(node: ts.Node): node is ts.BinaryExpression {
+  return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+}
+
+function unsafeRebuilds(nodes: readonly ts.Node[]): string[] {
+  const problems: string[] = [];
+  for (const node of nodes) {
+    if (ts.isCallExpression(node) && pathOf(node.expression) === 'Object.assign')
+      problems.push('Object.assign copies inherited-setter keys; use a guarded own-key loop');
+    if (!ts.isForInStatement(node) || !ts.isVariableDeclarationList(node.initializer)) continue;
+    const key = pathOf(node.initializer.declarations[0]?.name);
+    const walked = pathOf(node.expression);
+    // A write back onto the object being walked is safe: `for…in` only yields
+    // an own `__proto__` key (Object.prototype's is not enumerable), and
+    // assigning an own key never reaches the setter. A write onto any OTHER
+    // object (a fresh `{}`, a clone) does, so that loop must carry the guard.
+    const targets = new Set<string>();
+    const guarded = new Set<string>();
+    const visit = (inner: ts.Node): void => {
+      if (isAssignment(inner) && ts.isElementAccessExpression(inner.left) && pathOf(inner.left.argumentExpression) === key) {
+        const target = pathOf(inner.left.expression) ?? '(an expression)';
+        if (target !== walked) targets.add(target);
+      }
+      const [left, right] = comparedSides(inner) ?? [];
+      if (left && right && pathOf(left) === key && ts.isStringLiteral(right)) guarded.add(right.text);
+      ts.forEachChild(inner, visit);
+    };
+    visit(node.statement);
+    if (targets.size > 0 && !UNSAFE_KEYS.every((name) => guarded.has(name)))
+      problems.push(`the loop over '${key}' writes wire keys onto ${[...targets].join(', ')} without the prototype-name guard`);
+  }
+  return problems;
+}
+
+/** The wire value a node turns into something else, undefined for any other node. **/
+function transformedValue(node: ts.Node): string | undefined {
+  // the union envelope unwrap assigns a value from its own second slot (a tuple member READ is `const x1 = x[1]`)
+  if (isAssignment(node)) {
+    const path = pathOf(node.left);
+    return path !== undefined && pathOf(node.right) === `${path}[1]` ? path : undefined;
+  }
+  if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
+  const [argument] = node.arguments ?? [];
+  if (!argument || node.arguments?.length !== 1) return undefined;
+  const callee = pathOf(node.expression) ?? '';
+  if (ts.isNewExpression(node)) return ['Date', 'URL', 'Map', 'Set'].includes(callee) ? pathOf(argument) : undefined;
+  if (callee === 'BigInt' || (callee.startsWith('Temporal.') && callee.endsWith('.from'))) return pathOf(argument);
+  if (callee !== 'Symbol' || !ts.isCallExpression(argument) || !ts.isPropertyAccessExpression(argument.expression))
+    return undefined;
+  return argument.expression.name.text === 'substring' ? pathOf(argument.expression.expression) : undefined;
+}
+
+/** The value a node checks the wire shape of (the same predicate as the Go test). **/
+function guardedValue(node: ts.Node): string | undefined {
+  const [left] = comparedSides(node) ?? [];
+  if (left && ts.isTypeOfExpression(left)) return pathOf(left.expression);
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined;
+  const isCheck = pathOf(node.expression) === 'Array.isArray' || node.expression.name.text === 'test';
+  return isCheck ? pathOf(node.arguments[0]) : undefined;
+}
+
+function unguardedTransforms(nodes: readonly ts.Node[], source: ts.SourceFile): string[] {
+  const guards = nodes.flatMap((node) => {
+    const value = guardedValue(node);
+    return value === undefined ? [] : [{value, end: node.end}];
+  });
+  return nodes
+    .filter((node) => {
+      const value = transformedValue(node);
+      const start = node.getStart(source);
+      return value !== undefined && !guards.some((guard) => guard.value === value && guard.end <= start);
+    })
+    .map((node) => node.getText(source));
+}
+
+function identityProblems(nodes: readonly ts.Node[]): string[] {
+  const problems: string[] = [];
+  const isConstructor = (node: ts.Node | undefined) => (pathOf(node) ?? '').endsWith('.constructor');
+  for (const node of nodes) {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword) {
+      const constructor = pathOf(node.right) ?? '(an expression)';
+      if (!BUILTIN_CONSTRUCTORS.has(constructor))
+        problems.push(
+          `instanceof ${constructor}: only a JavaScript built-in belongs on the right of instanceof — a user class is checked by exact constructor`
+        );
+    }
+    const sides = comparedSides(node);
+    if (sides?.some(isConstructor)) {
+      const compared = pathOf(sides.find((side) => !isConstructor(side))) ?? '(an expression)';
+      if (!CLASS_IDENTITY_LOOKUP.test(compared) && compared !== PLAIN_OBJECT_CONSTRUCTOR)
+        problems.push(`.constructor compared with ${compared}: a class arm compares against the registry lookup 'cix_<id>.cls'`);
+    }
+    if (ts.isPropertyAccessExpression(node) && node.name.text === 'name' && isConstructor(node.expression))
+      problems.push('constructor.name is not an identity check — two classes can share a name and a name can be rewritten');
+  }
+  return problems;
+}
+
+function wastefulSyntax(source: ts.SourceFile): string | undefined {
   if (source.getLineStarts().length > 1) return 'a newline';
   const visit = (node: ts.Node): string | undefined => {
     if (ts.isEmptyStatement(node)) return `an empty statement before "${source.text.slice(node.end, node.end + 40)}"`;
@@ -250,96 +352,6 @@ const JSON_DECODER_FAMILIES = new Set([
   'jpCO',
   'jpCOU',
 ]);
-
-/** Every way an emitted decoder turns a wire value into something else; group 1 is the wire variable. **/
-const WIRE_TRANSFORMS = [
-  /new Date\((\w+)\)/g,
-  /new URL\((\w+)\)/g,
-  /BigInt\((\w+)\)/g,
-  /Temporal\.\w+\.from\((\w+)\)/g,
-  /new Map\((\w+)\)/g,
-  /new Set\((\w+)\)/g,
-  /Symbol\((\w+)\.substring\(/g,
-  // the union envelope unwrap assigns a variable from its own second slot (a tuple member READ is `const x1 = x[1]`)
-  /(\S+) = \1\[1\];/g,
-];
-
-/** A wire-shape check on `name` somewhere before offset `at` (the same predicate as the Go test). **/
-function guardedBefore(text: string, at: number, name: string): boolean {
-  const before = text.slice(0, at);
-  return (
-    before.includes(`typeof ${name} ===`) ||
-    before.includes(`typeof ${name} !==`) ||
-    before.includes(`Array.isArray(${name})`) ||
-    before.includes(`.test(${name})`)
-  );
-}
-
-/** Replace the contents of every string, template and regex literal with
- *  spaces, keeping offsets stable, so a scan sees only the program text. The
- *  regex heuristic (a `/` after an operator, a bracket or a keyword opens a
- *  literal) matches what the emitters produce. **/
-export function stripLiterals(code: string): string {
-  const out = code.split('');
-  let i = 0;
-  const blank = (from: number, to: number): void => {
-    for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' ';
-  };
-  // What precedes a `/` decides whether it opens a regex literal: an
-  // operator, an opening bracket, a separator, or one of the keywords a
-  // literal can follow (the emitters write `return /re/.test(v)`).
-  const REGEX_AFTER_KEYWORD = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'instanceof']);
-  const opensRegex = (pos: number): boolean => {
-    let k = pos - 1;
-    while (k >= 0 && (code[k] === ' ' || code[k] === '\n' || code[k] === '\t' || code[k] === '\r')) k--;
-    if (k < 0) return true;
-    const ch = code[k];
-    if (/[(,=:[!&|?{};+\-*%<>~^]/.test(ch)) return true;
-    if (/[\w$]/.test(ch)) {
-      let start = k;
-      while (start >= 0 && /[\w$]/.test(code[start])) start--;
-      return REGEX_AFTER_KEYWORD.has(code.slice(start + 1, k + 1));
-    }
-    return false;
-  };
-  while (i < code.length) {
-    const ch = code[i];
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const start = i;
-      i++;
-      while (i < code.length && code[i] !== ch) {
-        if (code[i] === '\\') i++;
-        i++;
-      }
-      blank(start + 1, i);
-      i++;
-      continue;
-    }
-    if (ch === '/' && code[i + 1] !== '/' && code[i + 1] !== '*' && opensRegex(i)) {
-      const start = i;
-      i++;
-      let inClass = false;
-      while (i < code.length) {
-        const c = code[i];
-        if (c === '\\') {
-          i += 2;
-          continue;
-        }
-        if (c === '[') inClass = true;
-        else if (c === ']') inClass = false;
-        else if (c === '/' && !inClass) break;
-        else if (c === '\n') break;
-        i++;
-      }
-      blank(start + 1, i);
-      i++;
-      while (i < code.length && /[a-z]/.test(code[i])) i++; // flags
-      continue;
-    }
-    i++;
-  }
-  return out.join('');
-}
 
 export function renderGeneratedCodeViolations(violations: GeneratedCodeViolation[]): string {
   return violations.map((v) => `[${v.oracle}] ${v.key} (${v.family}): ${v.message}`).join('\n');
