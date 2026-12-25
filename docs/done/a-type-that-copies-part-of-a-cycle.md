@@ -91,4 +91,8 @@ called different. That refuses too much, never too little, and is the same every
 
 ### What shipped
 
-As planned.
+As planned, with two changes to B from the review:
+- Only a merge of real tuples or arrays is written `?`. A tuple merged with an object, `[A] & {x: string}`, keeps its text.
+- A tuple and `never` are still told apart by the older check, which runs before the new one.
+
+The review also added a test for a copy that points into two loops.
