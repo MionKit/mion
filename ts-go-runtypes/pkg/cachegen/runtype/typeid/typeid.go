@@ -109,7 +109,7 @@ func (computer *Computer) ResetDepthExceeded() {
 	computer.walkOps = 0
 }
 
-// Compute returns the structural id of tsType. Safe to call repeatedly — results are cached.
+// Compute returns the structural id of tsType, cached.
 func (computer *Computer) Compute(tsType *checker.Type) string {
 	if tsType == nil {
 		return strconv.Itoa(int(reflection.KindNever))
@@ -363,8 +363,7 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 		return strconv.Itoa(int(kind)) + ":" + computer.lit(literalString(tsType, computer.typeChecker))
 	}
 
-	// Unique symbol literal — also a literal kind in the reflection model,
-	// but tsgo's flag is `UniqueESSymbol` not a `*Literal`.
+	// A literal kind in the reflection model, but not a `*Literal` flag in tsgo.
 	if flags&checker.TypeFlagsUniqueESSymbol != 0 {
 		return strconv.Itoa(int(kind)) + ":sym:" + computer.lit(UniqueSymbolName(computer.typeChecker, tsType))
 	}
@@ -378,14 +377,12 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 		return strconv.Itoa(int(kind))
 	}
 
-	// Enum — a bare `String(kind)` collapses every enum onto one id, so the typeName + sorted member values
-	// are appended to keep two declarations apart at the cache level. (The reference runtime gets away with
-	// the bare-kind id because each enum is handed a distinct Type object per declaration.)
+	// The bare kind would give every enum one id, so the name and the sorted member values go in too.
 	if flags&checker.TypeFlagsEnum != 0 || flags&checker.TypeFlagsEnumLike != 0 || flags&checker.TypeFlagsEnumLiteral != 0 {
 		return strconv.Itoa(int(reflection.KindEnum)) + ":" + computer.lit(enumDiscriminator(tsType, computer.typeChecker))
 	}
 
-	// Template literal — text pieces are quoted, so a piece spelling `|` cannot merge two patterns into one id.
+	// Text pieces are quoted, so a piece spelling `|` cannot merge two patterns into one id.
 	if flags&checker.TypeFlagsTemplateLiteral != 0 {
 		tpl := tsType.AsTemplateLiteralType()
 		if tpl != nil {
@@ -412,10 +409,8 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 	}
 
 	if flags&checker.TypeFlagsUnion != 0 {
-		// Sort member ids so union member ORDER doesn't affect the structural id (objects already sort in
-		// memberIDs). This converges a value-first `union([...])` with the written `A | B | …` even when tsgo
-		// computes the two in different member orders, and dedups `A | B` with `B | A`. Runtime member precedence
-		// is unaffected — it is driven by node.Children downstream (union_safeorder.go), not by this id.
+		// Sorted, as tsgo may order `union([...])` and the written `A | B` differently.
+		// Runtime member precedence comes from node.Children (union_safeorder.go), not from this id.
 		members := tsType.Distributed()
 		unionIDs := computer.childIDs(members)
 		return collectionJoined(int(kind), computer.sortedJoin(unionIDs), false)
@@ -424,7 +419,6 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 		return computer.collapsedIntersectionID(tsType)
 	}
 
-	// Object-flavoured: tuple / array / promise / function / class / objectLiteral.
 	if flags&checker.TypeFlagsObject != 0 {
 		return computer.objectID(tsType)
 	}
