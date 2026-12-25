@@ -55,93 +55,184 @@ export function stripTypeScript(code: string): string {
   return stripTypes(code);
 }
 
-const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
-
-// Differences by design, none of them logic: `.ts` file names, an unused parameter's `_`, a typed lone arrow parameter,
-// the parens a stripped `(v as T)` cast leaves around a name or member path (`(e0.f2).k`, `(v[k0]!.slice(3)).map`).
-// Plus one build difference: a sample-less pattern's generated mockSamples pool re-rolls every build.
-function normalize(code: string): string {
-  // The `_` prefix goes before whitespace does: a space still separates `const _x` into two tokens.
-  return code
-    .replace(MOCK_SAMPLES, '"mockSamples":[]')
-    .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
-    .replace(/\s+/g, '')
-    .replace(/\.ts'/g, ".js'")
-    .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>');
+function parse(name: string, code: string, kind: ts.ScriptKind): ts.SourceFile {
+  return ts.createSourceFile(name, code, ts.ScriptTarget.Latest, false, kind);
 }
 
-// The parens become spaces: one still separates `return (v).k` into two tokens.
-function dropCastParens(code: string): string {
-  const source = ts.createSourceFile('m.js', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  const parens = new Set<number>();
-  const visit = (node: ts.Node): void => {
-    if (ts.isParenthesizedExpression(node) && isMemberPath(node)) {
-      parens.add(node.getStart(source));
-      parens.add(node.end - 1);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  let out = '';
-  for (let at = 0; at < code.length; at++) out += parens.has(at) ? ' ' : code[at];
-  return out;
-}
-
-// A name, or a member, key or slice read off one: what the emitter casts.
-function isMemberPath(node: ts.Expression): boolean {
-  if (ts.isIdentifier(node)) return true;
-  if (ts.isParenthesizedExpression(node) || ts.isPropertyAccessExpression(node)) return isMemberPath(node.expression);
-  if (ts.isElementAccessExpression(node)) {
-    const key = node.argumentExpression;
-    return (ts.isIdentifier(key) || ts.isNumericLiteral(key) || ts.isStringLiteralLike(key)) && isMemberPath(node.expression);
-  }
+function syntaxError(source: ts.SourceFile): string | undefined {
+  const {parseDiagnostics} = source as unknown as {parseDiagnostics: ts.DiagnosticWithLocation[]};
+  const [first] = parseDiagnostics;
   return (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.arguments.every((argument) => ts.isNumericLiteral(argument)) &&
-    isMemberPath(node.expression)
+    first && `${ts.flattenDiagnosticMessageText(first.messageText, ' ')} at …${source.text.slice(first.start, first.start + 120)}`
   );
 }
 
-// Holes and `undefined` are dropped so a tuple and an object of one entry match; code strings stay byte for byte.
-function entryValues(node: ts.Node, source: ts.SourceFile): string {
-  if (ts.isArrayLiteralExpression(node) || ts.isObjectLiteralExpression(node)) {
-    const items: ts.Node[] = ts.isArrayLiteralExpression(node)
-      ? [...node.elements]
-      : node.properties.map((member) => (ts.isPropertyAssignment(member) ? member.initializer : member));
-    const shipped = items.filter((item) => !ts.isOmittedExpression(item) && item.getText(source) !== 'undefined');
-    return '[' + shipped.map((item) => entryValues(item, source)).join(',') + ']';
-  }
-  if (ts.isStringLiteral(node)) return node.getText(source).replace(MOCK_SAMPLES, '"mockSamples":[]');
-  return normalize(node.getText(source));
+/** One side of a comparison; every node is read with its own file. **/
+interface Side {
+  source: ts.SourceFile;
+  node: ts.Node | undefined;
 }
 
-function moduleShape(code: string): string[] {
-  const source = ts.createSourceFile('m.js', dropCastParens(code), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  return source.statements.map((statement) => {
-    const declaration = ts.isVariableStatement(statement) ? statement.declarationList.declarations[0] : undefined;
-    if (!declaration?.initializer || !/^export\s/.test(statement.getText(source))) return normalize(statement.getText(source));
-    return `export const ${declaration.name.getText(source)}=${entryValues(declaration.initializer, source)}`;
+const at = (side: Side, node: ts.Node | undefined): Side => ({source: side.source, node});
+const textOf = ({source, node}: Side): string => node?.getText(source) ?? '';
+
+// The parentheses of `(v as T).a` stay behind when the cast goes, so both sides are read without any:
+// what a real one groups shows in the shape of the tree.
+function unwrapped(node: ts.Node | undefined): ts.Node | undefined {
+  let inner = node;
+  while (
+    inner &&
+    (ts.isParenthesizedExpression(inner) ||
+      ts.isAsExpression(inner) ||
+      ts.isNonNullExpression(inner) ||
+      ts.isSatisfiesExpression(inner))
+  )
+    inner = inner.expression;
+  return inner;
+}
+
+function isTypeOnly(node: ts.Node): boolean {
+  if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isTypeParameterDeclaration(node)) return true;
+  if (ts.isImportDeclaration(node)) return node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword;
+  if (ts.isExportDeclaration(node)) return node.isTypeOnly;
+  // An overload has no body.
+  if (ts.isFunctionDeclaration(node) && !node.body) return true;
+  if (ts.canHaveModifiers(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))
+    return true;
+  return ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
+}
+
+function programChildren(node: ts.Node): ts.Node[] {
+  const children: ts.Node[] = [];
+  ts.forEachChild(node, (child) => {
+    const isOptionalMark = ts.isParameter(node) && child.kind === ts.SyntaxKind.QuestionToken;
+    if (!isTypeOnly(child) && !isOptionalMark) children.push(child);
   });
+  return children;
 }
 
-/** Null when the typed module minus its types ships what the emitMode 'both' module does. **/
+/** The part of a node that is neither its kind nor a child. **/
+function operatorOf(node: ts.Node): number {
+  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) return node.operator;
+  if (ts.isVariableDeclarationList(node)) return node.flags & ts.NodeFlags.BlockScoped;
+  // `(a?.b as T).c` throws where `a?.b.c` gives undefined.
+  return node.flags & ts.NodeFlags.OptionalChain;
+}
+
+/** An unread name's `_`, a `.ts` file for a `.js` one; every other token is the same text. **/
+function sameToken(typed: ts.Node, typedText: string, both: ts.Node, bothText: string): boolean {
+  if (typedText === bothText) return true;
+  if (ts.isIdentifier(typed)) return typedText === `_${bothText}`;
+  return ts.isStringLiteral(typed) && ts.isStringLiteral(both) && samePooledText(typed.text, both.text);
+}
+
+const isNamed = (node: ts.Node, name: string): boolean =>
+  ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && node.name.text === name;
+
+const POOL = 'mockSamples';
+
+/** A code string holding a pool, which every build draws anew, is compared as the program it is. **/
+function samePooledText(typed: string, both: string): boolean {
+  if (!typed.includes(POOL) || !both.includes(POOL)) return false;
+  const body = (code: string): Side => {
+    const source = parse('body.js', `function body(utl){${code}}`, ts.ScriptKind.JS);
+    return {source, node: source};
+  };
+  return difference(body(typed), body(both)) === undefined;
+}
+
+/** The first place two programs differ, types aside; undefined when nowhere. **/
+function difference(typed: Side, both: Side): [typed: Side, both: Side] | undefined {
+  const [left, right] = [unwrapped(typed.node), unwrapped(both.node)];
+  const here: [Side, Side] = [at(typed, left), at(both, right)];
+  if (!left || !right) return left === right ? undefined : here;
+  if (left.kind !== right.kind || operatorOf(left) !== operatorOf(right)) return here;
+  if (isNamed(left, POOL) && isNamed(right, POOL)) return undefined;
+  if (ts.isToken(left)) return sameToken(left, textOf(here[0]), right, textOf(here[1])) ? undefined : here;
+  if (ts.isImportDeclaration(left) && ts.isImportDeclaration(right)) return importDifference(here, left, right);
+  return listDifference(here, programChildren(left), programChildren(right), difference);
+}
+
+function importDifference(here: [Side, Side], left: ts.ImportDeclaration, right: ts.ImportDeclaration) {
+  const file = (specifier: ts.Expression) => (ts.isStringLiteral(specifier) ? specifier.text.replace(/\.ts$/, '.js') : '');
+  if (file(left.moduleSpecifier) !== file(right.moduleSpecifier)) return here;
+  return difference(at(here[0], left.importClause), at(here[1], right.importClause));
+}
+
+function listDifference(
+  [typed, both]: [Side, Side],
+  left: readonly ts.Node[],
+  right: readonly ts.Node[],
+  compare: typeof difference
+): [Side, Side] | undefined {
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const found =
+      left[i] && right[i] ? compare(at(typed, left[i]), at(both, right[i])) : [at(typed, left[i]), at(both, right[i])];
+    if (found) return found as [Side, Side];
+  }
+  return undefined;
+}
+
+/** What an entry ships: a tuple's holes and an `undefined` are left out, so a tuple and an object of one entry match. **/
+function entryValues(node: ts.Node | undefined): ts.Node[] | undefined {
+  if (!node || (!ts.isArrayLiteralExpression(node) && !ts.isObjectLiteralExpression(node))) return undefined;
+  const items: ts.Node[] = ts.isArrayLiteralExpression(node)
+    ? [...node.elements]
+    : node.properties.map((member) => (ts.isPropertyAssignment(member) ? member.initializer : member));
+  return items.filter((item) => !ts.isOmittedExpression(item) && !(ts.isIdentifier(item) && item.text === 'undefined'));
+}
+
+function entryDifference(typed: Side, both: Side): [Side, Side] | undefined {
+  const [left, right] = [entryValues(typed.node), entryValues(both.node)];
+  return left && right ? listDifference([typed, both], left, right, entryDifference) : difference(typed, both);
+}
+
+const exportedConst = (statement: ts.Node): ts.VariableDeclaration | undefined =>
+  ts.isVariableStatement(statement) && statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    ? statement.declarationList.declarations[0]
+    : undefined;
+
+function statementDifference(typed: Side, both: Side): [Side, Side] | undefined {
+  const [left, right] = [typed.node && exportedConst(typed.node), both.node && exportedConst(both.node)];
+  if (!left?.initializer || !right?.initializer) return difference(typed, both);
+  return (
+    difference(at(typed, left.name), at(both, right.name)) ??
+    entryDifference(at(typed, left.initializer), at(both, right.initializer))
+  );
+}
+
+/** Null when the typed module minus its types is the program the emitMode 'both' module is. **/
 export function stripParityViolation(name: string, typedModule: string, bothModule: string): string | null {
-  const typed = moduleShape(stripTypeScript(typedModule).replace(/^import type [^\n]*\n/gm, ''));
-  const both = moduleShape(bothModule);
-  const at = typed.findIndex((statement, index) => statement !== both[index]);
-  if (at === -1 && typed.length === both.length) return null;
-  const index = at === -1 ? typed.length : at;
-  const [left, right] = [typed[index] ?? '', both[index] ?? ''];
-  let char = 0;
-  while (char < left.length && left[char] === right[char]) char++;
-  return `${name}: stripped typed module differs from emitMode both in statement ${index} at ${char}\n  ts:   …${left.slice(char, char + 120)}\n  both: …${right.slice(char, char + 120)}`;
+  const typed = parse('typed.ts', typedModule, ts.ScriptKind.TS);
+  const both = parse('both.js', bothModule, ts.ScriptKind.JS);
+  const broken = syntaxError(typed) ?? syntaxError(both);
+  if (broken) return `${name}: does not parse, so it differs: ${broken}`;
+  const statements = (source: ts.SourceFile) => source.statements.filter((statement) => !isTypeOnly(statement));
+  const found = listDifference(
+    [
+      {source: typed, node: typed},
+      {source: both, node: both},
+    ],
+    statements(typed),
+    statements(both),
+    statementDifference
+  );
+  if (!found) return null;
+  const [left, right] = found.map(around);
+  return `${name}: typed module differs from emitMode both\n  ts:   ${left}\n  both: ${right}`;
 }
 
-/** Null when a type module strips to nothing but its doc comment: types cost no runtime byte. **/
+function around({source, node}: Side): string {
+  if (!node) return '(nothing)';
+  const start = node.getStart(source);
+  return `…${source.text.slice(Math.max(0, start - 40), start + 120)}`;
+}
+
+/** Null when a type module holds types and type imports alone: they cost no runtime byte. **/
 export function typeModuleViolation(name: string, typedModule: string): string | null {
-  const left = stripTypeScript(typedModule)
-    .replace(/\/\*\*.*?\*\//gs, '')
-    .trim();
-  return left === '' ? null : `${name}: a type module strips to runtime code: ${left.slice(0, 120)}`;
+  const source = parse('types.ts', typedModule, ts.ScriptKind.TS);
+  const broken = syntaxError(source);
+  if (broken) return `${name}: a type module does not parse: ${broken}`;
+  const code = source.statements.find((statement) => !isTypeOnly(statement));
+  return code ? `${name}: a type module holds runtime code: ${code.getText(source).slice(0, 120)}` : null;
 }
