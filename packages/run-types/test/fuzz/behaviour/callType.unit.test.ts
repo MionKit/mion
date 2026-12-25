@@ -39,4 +39,20 @@ describe('callType', () => {
     expect(withCycle.size).toBe(8);
     expect([...withTree].sort()).toEqual(ids.sort());
   });
+
+  it('records the same for a type that only got another id', () => {
+    const rowsWithId = (typeId: string): string[] => {
+      const rows: string[] = [];
+      const sites = ALL_SITES.map(() => () => Object.defineProperty(() => true, 'name', {value: `hash_${typeId}`}));
+      const runType = {...node(RunTypeKind.string, {}), id: typeId} as RunType;
+      const module = {sites, runType: () => runType, mock: () => () => 'text'};
+      callType({id: 'renamed', preset: 'fixed', source: ''}, module, {seed: 7, fixedTuples: false}, (...row) => {
+        rows.push(row.join(' '));
+      });
+      return rows;
+    };
+    const rows = rowsWithId('first');
+    expect(rows.length).toBeGreaterThan(ALL_SITES.length);
+    expect(rowsWithId('second')).toEqual(rows);
+  });
 });
