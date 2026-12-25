@@ -107,9 +107,45 @@ describe('typed-emit lane rules', () => {
     expect(stripParityViolation('Eq2V_a', call, both)).toMatch(/differs/);
   });
 
+  it('TE1 reads the two programs, not their spacing', () => {
+    const both = 'export function f(v){if(typeof v!=="string")return v[0].a;return (k)=>k}';
+    const typed =
+      'export function f<T>(v: T, _w?: any): any { if (typeof v !== "string") return (v as any)[0]!.a; return (_k: T): T => _k }';
+    const twin = both.replace('(v)', '(v,w)').replace('(k)', 'k');
+    for (const spelled of [typed, typed.replace(/ ([!=]==|=>|\{|\}) /g, '$1').replace(/: /g, ':')]) {
+      expect(stripParityViolation('rt/x', spelled, twin)).toBeNull();
+      for (const [from, to] of [
+        ['[0]', '[1]'],
+        ['!==', '==='],
+        ['"string"', '"number"'],
+        ['typeof v', 'typeof w'],
+      ] as const)
+        expect(stripParityViolation('rt/x', spelled, twin.replace(from, to)), `${from} to ${to}`).toMatch(/differs/);
+    }
+  });
+
+  it('TE1 leaves out what only TypeScript declares', () => {
+    const types = 'type A=string;interface B{a:A}declare function g(v:A):B;function f(v:A):B;';
+    expect(stripParityViolation('rt/x', `${types}function f(v:any):any{return g(v)}`, 'function f(v){return g(v)}')).toBeNull();
+  });
+
+  it('TE1 fires on another grouping, declaration, chain, import or statement count, and on a module that does not parse', () => {
+    for (const [typed, both] of [
+      ['f((a as any)*b+c)', 'f(a*(b+c))'],
+      ['const x: any=1', 'let x=1'],
+      ['f((a?.b as any).c)', 'f(a?.b.c)'],
+      ["import {a} from './b.ts'", "import {a} from './c.js'"],
+      ['f();g()', 'f()'],
+      ['f(', 'f('],
+    ] as const)
+      expect(stripParityViolation('rt/x', typed, both), typed).toMatch(/differs/);
+  });
+
   it('TE1 holds on a type module and fires on one that would run code', () => {
     expect(typeModuleViolation('t/a', "import type {T_b} from './b.ts';\n/** A */\nexport type T_a = {b: T_b};\n")).toBeNull();
-    expect(typeModuleViolation('t/a', 'export type T_a = string;\nexport const leaked = 1;\n')).toMatch(/runtime code/);
+    for (const leaked of ['export const leaked = 1;', 'export const leaked=1;', "import {leaked} from './b.ts';", 'leaked()'])
+      expect(typeModuleViolation('t/a', `export type T_a=string;\n${leaked}\n`), leaked).toMatch(/runtime code/);
+    expect(typeModuleViolation('t/a', 'export type T_a={b:string')).toMatch(/does not parse/);
   });
 
   it('TE3 passes typed code and fires on an implicit any and an unused type import', () => {
