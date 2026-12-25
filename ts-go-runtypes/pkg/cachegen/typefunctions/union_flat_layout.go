@@ -739,8 +739,8 @@ func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) (*codenode.Node, 
 	return terms.Done(), true
 }
 
-// memberPropDecl reports whether object member rt declares the data property name, and whether it is required.
-func memberPropDecl(rt *reflection.RunType, name string, ctx *EmitContext) (declared, required bool) {
+// memberRequiresProp reports whether object member rt declares the data property name as required.
+func memberRequiresProp(rt *reflection.RunType, name string, ctx *EmitContext) bool {
 	for _, propRef := range rt.Children {
 		prop := ctx.ResolveRef(propRef)
 		if prop == nil || prop.IsStatic || prop.Name != name {
@@ -749,9 +749,9 @@ func memberPropDecl(rt *reflection.RunType, name string, ctx *EmitContext) (decl
 		if prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
 			continue
 		}
-		return true, !prop.Optional
+		return !prop.Optional
 	}
-	return false, false
+	return false
 }
 
 // reportUndiscriminatedScriptcUnion: no member type fits an undiscriminated merged record, so JSON fns stay untyped.

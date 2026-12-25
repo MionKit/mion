@@ -885,8 +885,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			}
 			// Each member reads through its own T_<member>: an any view of the union is dynamic (typed-union-arms).
 			for i := range layout.ObjectMembers {
-				member := &layout.ObjectMembers[i]
-				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(member.Resolved, v, ctx), layout, member, rt, ctx)
+				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(layout.ObjectMembers[i].Resolved, v, ctx), layout, i, rt, ctx)
 				if !ok {
 					return RTCode{Type: CodeNS}
 				}
@@ -906,7 +905,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 				// The arm may move to a function of its own, where its guard narrows nothing.
 				vObj = castTS(layout.ObjectMembers[0].Resolved, v, ctx)
 			}
-			objLit, _, ok := mergedObjectPrepareLiteral(v, vObj, layout, nil, rt, ctx)
+			objLit, _, ok := mergedObjectPrepareLiteral(v, vObj, layout, -1, rt, ctx)
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
@@ -936,28 +935,30 @@ func encodedCode(rt *reflection.RunType, pair RTCode, ctx *EmitContext) RTCode {
 	return asWireCode(rt, pair, ctx)
 }
 
-// mergedObjectPrepareLiteral encodes the merged wire object; a member arm keeps merged order to write the same bytes.
+// mergedObjectPrepareLiteral encodes the merged wire object; arm is the object member a typed arm encodes, -1 for any,
+// and keeps merged order to write the same bytes.
 // enveloped reports that objLit already carries the `[-1, …]` envelope.
-func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, member *FlatObject, union *reflection.RunType, ctx *EmitContext) (objLit RTCode, enveloped, ok bool) {
+func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, arm int, union *reflection.RunType, ctx *EmitContext) (objLit RTCode, enveloped, ok bool) {
 	discAccessor := layout.discAccessor(vObj)
+	only := -1
 	var props []safePropEmit
 	var slots []RTCode
 	for _, mp := range layout.MergedProps {
 		optional := !mp.Required
-		if member != nil {
-			declared, required := memberPropDecl(member.Resolved, mp.Name, ctx)
-			if !declared {
+		if arm >= 0 {
+			// Skips a key the member lacks or holds only as `undefined`.
+			if only = mp.candidateOf(arm); only < 0 {
 				continue
 			}
-			optional = !required
+			optional = !memberRequiresProp(layout.ObjectMembers[arm].Resolved, mp.Name, ctx)
 		}
 		accessor := vObj.Member(mp.Name, mp.IsSafeName)
 		valueAccessor := accessor
-		if optional && (member != nil || layout.castsOnlyObject(ctx)) {
+		if optional && (arm >= 0 || layout.castsOnlyObject(ctx)) {
 			// A cast member read never narrows, even behind its presence guard.
 			valueAccessor = ctx.nonNull(accessor)
 		}
-		propCode, ok := emitMergedPropPrepareSafe(mp, valueAccessor, discAccessor, layout.valueTest(vObj, ctx), ctx)
+		propCode, ok := emitMergedPropPrepareSafe(mp, only, valueAccessor, discAccessor, layout.valueTest(vObj, ctx), ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}, false, false
 		}
@@ -966,7 +967,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 		if mp.HasStrippedCandidate {
 			optional = true
 			presenceGuard = mergedPropSurvivingGuard(mp, accessor, ctx)
-			if member == nil && !layout.PositionalMerged {
+			if arm < 0 && !layout.PositionalMerged {
 				presenceGuard = joinGuards(mergedPropDiscGuard(layout, mp, discAccessor), presenceGuard)
 			}
 		}
@@ -1007,7 +1008,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 		objLit = wrapped("[", joinedCodes(slots, ","), "]", CodeE)
 	case layout.hasIndexSignatureMember(ctx):
 		objLit = emitMergedObjectOpenClone(layout, vObj, props, ctx)
-	case member != nil:
+	case arm >= 0:
 		return memberArmAccumulator(v, layout, props, union, ctx), layout.NeedsDiscriminator, true
 	default:
 		var typedAs *reflection.RunType
@@ -1118,9 +1119,18 @@ func emitMergedObjectOpenClone(layout FlatLayout, v *codenode.Accessor, props []
 }
 
 // emitMergedPropPrepareSafe is emitMergedPropPrepare's clone analog and returns an EXPRESSION.
-func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codenode.Accessor, fits memberTest, ctx *EmitContext) (RTCode, bool) {
+// only is the candidate a typed member arm declares, -1 for a value of any member: TS refuses a sibling's fields there.
+func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccessor *codenode.Accessor, fits memberTest, ctx *EmitContext) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
 		return safeChildCode(mp.Candidates[0].ChildRef, accessor, ctx)
+	}
+	if only >= 0 {
+		code, ok := safeChildCode(mp.Candidates[only].ChildRef, accessor, ctx)
+		name := mp.nullableClassCandidate(only)
+		if !ok || name == "" {
+			return code, ok
+		}
+		return ctx.walker.hoistOver(classCandidateReturn(name, code, ctx), accessor), true
 	}
 	transforms := false
 	// The discriminant value is stable across round-trip, so it gates the arms instead of re-validating the prop value.
@@ -1146,8 +1156,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codeno
 		transforms = transforms || !isIdentityOf(ctx, candCode, accessor)
 		arm := ifCode(guard, "return ", candCode, ";")
 		if name := mp.nullableClassCandidate(i); name != "" {
-			resVar := ctx.NextLocalVar("cr")
-			arm = statements("if (", guard, ") {const "+resVar+" = ", candCode.Node, ";", classNullThrow(name, textNode(resVar)), "return "+resVar+";}")
+			arm = statements("if (", guard, ") {", classCandidateReturn(name, candCode, ctx).Node, "}")
 		}
 		arms = append(arms, arm)
 	}
@@ -1162,6 +1171,12 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codeno
 	body := joinedCodes(arms, " ")
 	body.Type = CodeRB
 	return ctx.walker.hoistOver(body, accessor), true
+}
+
+// classCandidateReturn returns a class serializer's value, or throws on its null (nullableClassCandidate).
+func classCandidateReturn(name string, code RTCode, ctx *EmitContext) RTCode {
+	result := ctx.NextLocalVar("cr")
+	return RTCode{Node: codenode.Code("const "+result+" = ", code.Node, ";", classNullThrow(name, textNode(result)), "return "+result+";"), Type: CodeRB}
 }
 
 func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
