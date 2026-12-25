@@ -1,9 +1,16 @@
 package resolver_test
 
 import (
-	"regexp"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
+	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/microsoft/typescript-go/shim/tspath"
 )
 
 // ctxFnLocalTypes declares types whose hoisted context fns take a walker local as a param.
@@ -56,29 +63,72 @@ export const isRow = createValidateFn(row, {typedInput: true});
 export const rowErrors = createGetValidationErrorsFn(row, {typedInput: true});
 `
 
-// ctxFnAnyParam is a context fn with a param that fell back to `any`.
-var ctxFnAnyParam = regexp.MustCompile(`const ctxFn\d+ = function\([^)]*: any[,)]`)
+// ctxFnReads is what the context fns of some modules take, and the array items any call passes, type ids cut.
+type ctxFnReads struct {
+	params, items map[string]bool
+	untyped       []string
+}
+
+func readCtxFns(modules map[string]string) ctxFnReads {
+	reads := ctxFnReads{params: map[string]bool{}, items: map[string]bool{}}
+	for _, text := range modules {
+		sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/entry.ts", Path: tspath.Path("/entry.ts")}, text, core.ScriptKindTS)
+		var visit ast.Visitor
+		visit = func(node *ast.Node) bool {
+			if ast.IsVariableDeclaration(node) && strings.HasPrefix(node.Name().Text(), "ctxFn") {
+				for _, param := range node.Initializer().Parameters() {
+					local := param.Name().Text()
+					if param.Type() == nil || param.Type().Kind == ast.KindAnyKeyword {
+						reads.untyped = append(reads.untyped, node.Name().Text()+" "+local)
+						continue
+					}
+					reads.params[local+": "+withoutTypeIDs(text, param.Type())] = true
+				}
+			}
+			if ast.IsCallExpression(node) && len(node.Arguments()) > 0 {
+				reads.items[withoutTypeIDs(text, node.Arguments()[0])] = true
+			}
+			return node.ForEachChild(visit)
+		}
+		sourceFile.AsNode().ForEachChild(visit)
+	}
+	return reads
+}
+
+// withoutTypeIDs is node's text with each `T_id` and `W_id` cut to its prefix.
+func withoutTypeIDs(text string, node *ast.Node) string {
+	var out strings.Builder
+	at := scanner.SkipTrivia(text, node.Pos())
+	var visit ast.Visitor
+	visit = func(child *ast.Node) bool {
+		if ast.IsIdentifier(child) && (strings.HasPrefix(child.Text(), "T_") || strings.HasPrefix(child.Text(), "W_")) {
+			start := scanner.SkipTrivia(text, child.Pos())
+			out.WriteString(text[at : start+len("T_")])
+			at = child.End()
+		}
+		return child.ForEachChild(visit)
+	}
+	visit(node)
+	out.WriteString(text[at:node.End()])
+	return out.String()
+}
 
 // assertCtxFnLocalsTyped checks every local is typed, so no typed fn lands on scriptc's dynamic tier.
 func assertCtxFnLocalsTyped(t *testing.T, calls string) {
 	t.Helper()
-	rendered := strings.Join(sortedModuleBodies(scriptcEntryModules(t, ctxFnLocalTypes+calls)), "\n")
-	if found := ctxFnAnyParam.FindAllString(rendered, -1); len(found) > 0 {
-		t.Errorf("typed context fns take untyped locals: %v", found)
+	reads := readCtxFns(scriptcEntryModules(t, ctxFnLocalTypes+calls))
+	if len(reads.untyped) > 0 {
+		t.Errorf("typed context fns take untyped locals: %v", reads.untyped)
 	}
-	for _, want := range []*regexp.Regexp{
-		regexp.MustCompile(`\(me0: (W_\w+)\[number\],`),
-		regexp.MustCompile(`\(mk0: (W_\w+)\[number\]\[0\],`),
-		regexp.MustCompile(`\(mv0: (W_\w+)\[number\]\[1\],`),
-		regexp.MustCompile(`\(obj0: Extract<W_\w+, \[-1, object\]>\[1\]\)`),
-		regexp.MustCompile(`\(val0: T_\w+\)`),
-		regexp.MustCompile(`\(k0: T_\w+\)`),
-		regexp.MustCompile(`\.fn\(\(v\[i0\] as T_\w+\)\)`),
-		regexp.MustCompile(`\(\(v\[i0\] as T_\w+\),`),
+	for _, want := range []string{
+		"me0: W_[number]", "mk0: W_[number][0]", "mv0: W_[number][1]", "obj0: Extract<W_, [-1, object]>[1]", "val0: T_", "k0: T_",
 	} {
-		if !want.MatchString(rendered) {
-			t.Errorf("missing %s in:\n%s", want, rendered)
+		if !reads.params[want] {
+			t.Errorf("no context fn takes %s, got %v", want, slices.Sorted(maps.Keys(reads.params)))
 		}
+	}
+	if want := "(v[i0] as T_)"; !reads.items[want] {
+		t.Errorf("no call passes %s, got %v", want, slices.Sorted(maps.Keys(reads.items)))
 	}
 }
 
