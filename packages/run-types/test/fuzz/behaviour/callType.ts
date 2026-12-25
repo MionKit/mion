@@ -41,6 +41,10 @@ const siteAt = (id: string): number => ALL_SITES.findIndex((site) => site.id ===
 const VALUE_SITES = sitesOf(({kind}) => VALUE_KINDS.has(kind));
 // Every layout runs the same check of a string format, so one layout is enough.
 const PUMP_SITES = VALUE_SITES.filter((at) => (ALL_SITES[at].strategy ?? 'clone') === 'clone');
+// Without the circular check an error list of a cycle always ends on a full stack, after up to a gigabyte of errors.
+const CYCLE_SITES = VALUE_SITES.filter(
+  (at) => ALL_SITES[at].factory !== 'createGetValidationErrorsFn' || ALL_SITES[at].id === 'errorsCircular'
+);
 const TREE_SITES = sitesOf(({kind}) => TREE_KINDS.has(kind));
 const TEXT_SITES = sitesOf(({kind}) => kind === 'decode');
 const readersOf = (wanted: JsonValueStrategy, kinds: readonly SiteKind[]): number[] =>
@@ -177,8 +181,10 @@ export function callType(type: CorpusType, module: CorpusModule, options: CallOp
   const subject: Subject = {id: type.id, gen: type.gen, runType, mock, ...options};
 
   const streams = valueStreams(subject);
-  for (const {name, count, build} of streams)
-    for (let index = 0; index < count; index++) caller.value(name, index, () => build(index), VALUE_SITES);
+  for (const {name, count, build} of streams) {
+    const sites = name === 'cycle' ? CYCLE_SITES : VALUE_SITES;
+    for (let index = 0; index < count; index++) caller.value(name, index, () => build(index), sites);
+  }
   const pump = pumpStream(subject);
   if (pump) for (let index = 0; index < pump.count; index++) caller.value(pump.name, index, () => pump.build(index), PUMP_SITES);
 
