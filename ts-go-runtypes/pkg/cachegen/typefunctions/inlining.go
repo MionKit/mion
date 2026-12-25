@@ -11,13 +11,11 @@ type InlineContext struct {
 	InlineAllInternal bool
 }
 
-// DefaultIsRTInlined is the shared default predicate every Emitter can delegate to. Externality is purely a
-// DEDUPE decision, now that statement blocks hoist to per-factory context fns (createFnInContext).
-// Circular types are external in both modes: they must self-invoke, so the parent issues a dependency call
-// (dispatch's walk-stack guard inlineWouldCycle catches the cycle re-entries the flag misses, as in an
-// anonymous wrapper union). Otherwise the name rule: an UNNAMED type is declared at a use site and unlikely
-// to be reused, a NAMED one is a dedupe-worthy shared entry. Date / Temporal are the carve-out, named but
-// emitting a single expression, so inlining them saves one entry per family on the commonest leaf types.
+// DefaultIsRTInlined is the shared default predicate every Emitter can delegate to. Externality is purely a DEDUPE
+// decision: an UNNAMED type is unlikely to be reused, a NAMED one is a dedupe-worthy shared entry. Date / Temporal are
+// named but inline: each emits a single expression, and they are the commonest leaf types.
+// Circular types are external in both modes, since they must self-invoke; dispatch's inlineWouldCycle catches the cycle
+// re-entries the flag misses, as in an anonymous wrapper union.
 // The Walker overrides an inline answer for a large type the same function already wrote (RepeatTracker).
 func DefaultIsRTInlined(ctx *InlineContext) bool {
 	if ctx == nil || ctx.RT == nil {

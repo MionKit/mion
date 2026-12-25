@@ -22,46 +22,34 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Computer is the stateful walker: results memoise on the *checker.Type pointer and stack is the live
-// recursion path used for cycle detection.
+// Computer is the stateful walker; results memoise on the *checker.Type pointer.
 type Computer struct {
 	typeChecker *checker.Checker
 	cache       map[*checker.Type]string
 	stack       []walkFrame
 	lastVisit   int
-	// openVisits is the visit of each pending type. Its cluster root's canonical emission replaces every raw text
-	// beneath it, so meeting it again returns a token: expanding it again would follow every path of the cluster.
+	// openVisits is the visit of each pending type. Meeting one again returns a token, or the walk would follow every path
+	// of the cluster; the cluster root's canonical emission replaces that raw text.
 	openVisits map[*checker.Type]int
-	// pending is every type popped with a dangling token, in pop order, until the pop of its SCC root takes it.
+	// pending is every type popped with a dangling token, in pop order, until its SCC root pops.
 	pending []*checker.Type
-	// templating, when non-nil, redirects Compute for in-cluster children to slot placeholders
-	// (canonicalize.go) — the template-extraction re-walk.
+	// templating, when non-nil, makes Compute return slot placeholders for in-cluster children (canonicalize.go).
 	templating *clusterState
-	// alias maps a block's COMPOSITION SPELLING (its template with every slot substituted by the target block's
-	// full canonical id — exactly what an acyclic parent pointing into the cluster composes as its dispatch
-	// base) to the block's canonical ids. An entry container that sits OUTSIDE the pointer-SCC (the interned
-	// `Array<N0>` under `Record<string, N0[]>`) is bisimilar to a cluster block but never triggers
-	// canonicalization itself; remapping it at its cacheable pop is what converges the two authoring forms.
+	// alias maps a block's COMPOSITION SPELLING (canonicalize.go, ALIAS) to its canonical ids, so an entry container
+	// OUTSIDE the pointer-SCC (the interned `Array<N0>` under `Record<string, N0[]>`) takes its bisimilar block's id.
 	alias map[string]aliasEntry
-	// depthExceeded latches when Compute hits maxWalkDepth: a type graph that instantiates a fresh
-	// *checker.Type per level (defeating the pointer cycle guard), or a genuinely unbounded one. The walk
-	// returns a deterministic sentinel instead of recursing to a fatal stack overflow, and the cache layer
-	// reads this flag to raise a diagnostic. Reset per top-level walk via ResetDepthExceeded.
+	// depthExceeded latches past maxWalkDepth or maxWalkOps: the walk returns a sentinel instead of a fatal stack overflow,
+	// and the cache layer raises a diagnostic. Reset per top-level walk via ResetDepthExceeded.
 	depthExceeded bool
-	// depthCulprit is the cause classified when depthExceeded latches: the name of the type whose
-	// instantiations dominate the overflowing path (a SELF-INSTANTIATING GENERIC), or ""
-	// when no single named type dominates (marker-type-too-deep).
+	// depthCulprit names the SELF-INSTANTIATING GENERIC that dominates the overflowing path, or "" when no single named
+	// type does (marker-type-too-deep).
 	depthCulprit string
-	// walkOps counts Compute's real expansions since the last ResetDepthExceeded. The depth cap alone cannot
-	// bound a graph that mints a fresh *checker.Type per member query at SHALLOW depth (tsgo's error-recovered
-	// parse of a truncated source): no pointer repeats, so every subtree re-expands per query — bounded depth,
-	// exponential time. maxWalkOps latches the same discard-and-diagnose path as the depth cap.
+	// walkOps counts expansions since the last ResetDepthExceeded: the depth cap cannot bound a SHALLOW graph that mints a
+	// fresh *checker.Type per member query (tsgo's error-recovered parse of a truncated source), which takes exponential time.
 	walkOps int
-	// overrides folds `overrideX<T>(pureFn)` registrations into the structural id. Keyed by a node's BASE
-	// structural key (children's overrides already folded, this node's own NOT yet) → family op key → cfn body
-	// hash. When a node's base key matches, OverrideStructuralKey's `|cfn:…` suffix is appended, so an
-	// overridden type hashes differently from its twin and the override propagates to every containing type.
-	// Nil = no folding (the plain id path; unit tests / the early override-collection pass).
+	// overrides folds `overrideX<T>(pureFn)` registrations into the id: BASE structural key (children's overrides folded,
+	// this node's own NOT yet) → family op key → cfn body hash. An overridden type and every type containing it hash unlike
+	// their twins. Nil = no folding (unit tests / the early override-collection pass).
 	overrides map[string]map[string]string
 	// Which declaration files the project loads (NotDataBuiltinOf).
 	environment Environment
@@ -122,22 +110,18 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	if tsType == nil {
 		return strconv.Itoa(int(reflection.KindNever))
 	}
-	// A latched walk is already doomed (its ids are discarded and the site diagnosed), so
-	// composing more text is waste, and on a fresh-type-minting graph EXPONENTIAL waste: unwind immediately.
+	// A latched walk is discarded and diagnosed anyway, and composing on is EXPONENTIAL on a fresh-type-minting graph.
 	if computer.depthExceeded {
 		return depthSentinel
 	}
-	// Template-extraction re-walk (canonicalize.go): ONE check here covers every child-resolution site in
-	// dispatch and its helpers.
+	// Checked here to cover every child-resolution site in dispatch and its helpers (canonicalize.go).
 	if st := computer.templating; st != nil {
 		if slot, ok := st.slotOf[tsType]; ok {
 			return slotMark(slot)
 		}
 	}
-	// Cycle BEFORE cache: a node can be both cached and on the live stack when a re-entrant walk
-	// (BaseStructuralKey at override-stamp time) pushes an already-cached node, and the cached FINAL id must
-	// not stand in for the back-edge or the re-entrant walk composes a different base key than the fold pass
-	// did. Ordinary walks write the cache only at pop, so the order costs nothing.
+	// Cycle BEFORE cache: BaseStructuralKey pushes already-cached nodes at override-stamp time, and a cached FINAL id in
+	// place of the back-edge would compose another base key than the fold pass did.
 	if index := computer.stackIndex(tsType); index >= 0 {
 		return computer.cycleRef(tsType, index)
 	}
@@ -147,13 +131,9 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	if visit, ok := computer.openVisits[tsType]; ok {
 		return computer.openRef(visit)
 	}
-	// Walk backstop: a graph that mints a FRESH *checker.Type on every member query (lib.esnext's
-	// IteratorObject family, a self-instantiating generic, a genuinely unbounded alias) never repeats a
-	// pointer, so neither the cache nor stackIndex ever fires. maxWalkDepth caps the live recursion (a deep
-	// spiral would overflow the Go stack, which is fatal and uncatchable); maxWalkOps caps total expansions,
-	// for a SHALLOW fresh-minting graph that re-expands every subtree per query instead. Both sit after the
-	// cheap cache/cycle returns and before the push. The flag is authoritative and the sentinel is never
-	// cached: once latched, the entry check above unwinds every remaining Compute immediately.
+	// Backstop for a graph that mints a FRESH *checker.Type per member query (lib.esnext's IteratorObject family, a
+	// self-instantiating generic, an unbounded alias), where no pointer repeats: maxWalkDepth stops a deep spiral from
+	// overflowing the Go stack (fatal, uncatchable), maxWalkOps a SHALLOW graph that re-expands every subtree per query.
 	computer.walkOps++
 	if len(computer.stack) >= maxWalkDepth || computer.walkOps >= maxWalkOps {
 		if !computer.depthExceeded {
@@ -166,34 +146,25 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	base := computer.dispatch(tsType)
 	frame := computer.popFrame()
 	if !frame.cacheable() {
-		// Cycle interior — this raw text is meaningful only at the current stack position and the SCC root's
-		// pop discards it. Record the pointer so the root's canonicalization includes it in the cluster. No
-		// override fold (doomed text).
+		// Cycle interior: this text is meaningful only at this stack position and the SCC root discards it, so no override fold.
 		computer.addPending(tsType, frame.visit)
 		return base
 	}
 	members := computer.takePending(frame.visit)
 	if frame.cycleTarget && !computer.depthExceeded {
-		// SCC root: the canonical cluster emission replaces the raw entry-dependent unroll, and
-		// canonicalizeCluster caches every member.
+		// SCC root: the canonical emission replaces the entry-dependent unroll, and canonicalizeCluster caches every member.
 		return computer.canonicalizeCluster(tsType, members, base).final
 	}
-	// Fold this node's own override suffix AFTER dispatch: `base` already carries the children's (composed
-	// via their Compute calls) and the override map is keyed by exactly this base key. The alias probe comes
-	// first: a node whose base equals a canonical block's composition spelling is bisimilar to that block (an
-	// entry container outside the pointer-SCC) and must take the block's id, or bisimilar roots diverge.
+	// The alias probe comes first: an entry container outside the pointer-SCC must take its bisimilar block's id.
+	// The own override suffix is added AFTER dispatch: the override map is keyed by this base, children's suffixes included.
 	if entry, ok := computer.alias[base]; ok {
 		return computer.commitCache(tsType, entry.final)
 	}
 	return computer.commitCache(tsType, base+computer.overrideSuffix(base))
 }
 
-// commitCache writes the pop-time pointer-cache entry and returns id, EXCEPT while the depth latch is set.
-// The sentinel is never cached, but an ANCESTOR of the frame that returned it composes it into its own
-// text, and the latch clears per top-level walk — so without this gate a later, non-latching walk could
-// cache-hit that ancestor and commit a `$depth`-poisoned string as a real id, with no diagnostic. Skipping
-// the write is a safe overapproximation: frames popped BEFORE the latch cannot hold the sentinel and only
-// lose a cache entry, and a walk that latches is discarded and diagnosed anyway (the depth diagnostics).
+// commitCache caches the bounded id, EXCEPT while the depth latch is set: an ANCESTOR composes the sentinel into its own
+// text, and a later walk would take that `$depth`-poisoned string from the cache as a real id, with no diagnostic.
 func (computer *Computer) commitCache(tsType *checker.Type, id string) string {
 	id = boundedID(id)
 	if !computer.depthExceeded {
@@ -234,13 +205,12 @@ type walkFrame struct {
 	visit int
 	// lowlink is the earliest visit a cycle token minted inside the frame reaches (its own when none).
 	lowlink int
-	// cycleTarget: some back-edge targets the frame. The lowlink alone cannot mark a direct self-loop's root, since
-	// the token's target IS the top frame and nothing lowers.
+	// cycleTarget: a back-edge targets the frame. The lowlink cannot tell: a direct self-loop's token lowers nothing.
 	cycleTarget bool
 }
 
-// cacheable is false when a token dangles ABOVE the frame: its text holds a relative depth baked at this position, so a
-// cache hit at another depth would be wrong. Cacheable and a cycleTarget is an SCC root, the canonicalization trigger.
+// cacheable is false when a token dangles ABOVE the frame: its relative depth would be wrong on a cache hit elsewhere.
+// Cacheable and a cycleTarget is an SCC root, the canonicalization trigger.
 func (frame walkFrame) cacheable() bool { return frame.lowlink >= frame.visit }
 
 func (computer *Computer) pushFrame(tsType *checker.Type) {
@@ -248,9 +218,8 @@ func (computer *Computer) pushFrame(tsType *checker.Type) {
 	computer.stack = append(computer.stack, walkFrame{tsType: tsType, visit: computer.lastVisit, lowlink: computer.lastVisit})
 }
 
-// popFrame closes the top frame. A still-dangling token propagates into the parent frame's lowlink; a frame whose
-// lowlink equals its own visit closes here and must NOT propagate, since poisoning the parent would needlessly
-// stop it caching.
+// popFrame propagates a still-dangling token into the parent frame. A cycle that closes here must NOT propagate, since
+// poisoning the parent would needlessly stop it caching.
 func (computer *Computer) popFrame() walkFrame {
 	top := len(computer.stack) - 1
 	frame := computer.stack[top]
@@ -288,12 +257,10 @@ func (computer *Computer) takePending(visit int) []*checker.Type {
 	return members
 }
 
-// classifySpiral names the depth cap's CAUSE: when instantiations of one named type dominate the
-// overflowing stack the graph is a SELF-INSTANTIATING GENERIC — every level is a fresh *checker.Type of
-// the same declaration, so the pointer cycle guard can never close — and the diagnostic names the type
-// rather than reporting "too deeply nested". Instantiations share their declaration's symbol, so frames
-// bucket by symbol pointer (alias symbol preferred: an alias instantiation's own symbol is the anonymous
-// literal). Runs once, at latch time, past the cap, so it cannot misclassify a working type.
+// classifySpiral names the type whose instantiations dominate the overflowing stack: a SELF-INSTANTIATING GENERIC, where
+// every level is a fresh *checker.Type of one declaration, so the pointer cycle guard never closes. Frames bucket by
+// symbol, alias symbol first, since an alias instantiation's own symbol is the anonymous literal.
+// Runs only past the cap, so it cannot misclassify a working type.
 func (computer *Computer) classifySpiral() string {
 	counts := map[*ast.Symbol]int{}
 	names := map[*ast.Symbol]string{}
@@ -355,19 +322,12 @@ func (computer *Computer) openRef(visit int) string {
 
 func (computer *Computer) cycleRef(tsType *checker.Type, index int) string {
 	kind := KindOf(computer.typeChecker, tsType)
-	// Depth RELATIVE to the cycle target, NOT the absolute stack index: the absolute position depends on where
-	// the walk first reaches the recursive type, so a type-first recursive type and an equivalent value-first
-	// `Recursive<Body>` used to get different back-edge tokens and thus different ids. Relative depth is a
-	// structural quantity, so the two authoring paths converge.
-	// The token is BARE — no structural anchor. Raw-walk text containing tokens never survives (the SCC root's
-	// pop replaces it with the canonical cluster emission, whose own tokens are relative to the canonical
-	// emission stack), and a token is always followed by a composition delimiter (`,` `}` `]` `?` `...` or
-	// end), never a digit, so `$30_2` cannot prefix-collide with `$30_21`.
+	// Depth RELATIVE to the target, NOT the absolute stack index, which depends on where the walk enters the cycle: a
+	// type-first recursive type and an equivalent value-first `Recursive<Body>` must get one id.
+	// The token is BARE: raw text holding one never survives the SCC root's pop, and a composition delimiter or the end
+	// always follows it, so `$30_2` cannot prefix-collide with `$30_21`.
 	relDepth := len(computer.stack) - index
-	// Every frame between the back-edge and its target composes a string meaningful only at its current stack
-	// position — record the escape on the top frame so popFrame keeps those out of the pointer cache, and mark
-	// the TARGET frame so its pop triggers canonicalization (the lowlink alone cannot mark a direct self-loop's
-	// root). Lives here, not in Compute, so BaseStructuralKey's cycle path registers both too.
+	// Lives here, not in Compute, so BaseStructuralKey's cycle path registers both too.
 	computer.lowerLink(computer.stack[index].visit)
 	computer.stack[index].cycleTarget = true
 	return "$" + strconv.Itoa(int(kind)) + "_" + strconv.Itoa(relDepth)
@@ -1214,14 +1174,13 @@ func collapseBooleanPair(typeChecker *checker.Checker, members []*checker.Type) 
 	return append(out, checker.Checker_booleanType(typeChecker))
 }
 
-// SyntheticUnionStructural returns the structural id of a union synthesized from an explicit member list —
-// an optional child that keeps `null` after `undefined` is stripped. Mirrors the union case in dispatch
-// (sorted member ids) so a synthesized union and a real one with the same members converge on one id.
+// SyntheticUnionStructural returns the id of a union built from a member list (an optional child that keeps `null` after
+// `undefined` is stripped); it must equal the id of the real union with the same members.
 func SyntheticUnionStructural(computer *Computer, members []*checker.Type) string {
 	return computer.syntheticUnionID(computer.childIDs(members))
 }
 
-// syntheticUnionID bounds its id like commitCache does for the real union. Not in a template: its slot marks are no final text.
+// syntheticUnionID bounds its id like commitCache does, except in a template: its slot marks are no final text.
 func (computer *Computer) syntheticUnionID(memberIDs []string) string {
 	id := collectionJoined(int(reflection.KindUnion), computer.sortedJoin(memberIDs), false)
 	if computer.templating != nil {

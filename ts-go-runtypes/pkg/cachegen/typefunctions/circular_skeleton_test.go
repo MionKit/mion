@@ -182,7 +182,7 @@ func chainOverCircular(depth int) (*reflection.RunType, map[string]*reflection.R
 	return refTable[fmt.Sprintf("level%d", depth)], refTable
 }
 
-// TestBuildCircularSkeleton_LargeRepeatedType: a type listed again per path to it doubles per level, so a large one is a node of its own.
+// A type listed again per path to it doubles per level, so a large one is a node of its own.
 func TestBuildCircularSkeleton_LargeRepeatedType(t *testing.T) {
 	small, smallTable := chainOverCircular(2)
 	if got, want := BuildCircularSkeleton(small, smallTable).JSLiteral(), `{c:[0,1],e:[[{p:[['k','a'],['k','a']],t:1},{p:[['k','a'],['k','b']],t:1},{p:[['k','b'],['k','a']],t:1},{p:[['k','b'],['k','b']],t:1}],[{p:[['k','next']],t:1}]]}`; got != want {

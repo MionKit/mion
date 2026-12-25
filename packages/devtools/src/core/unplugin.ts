@@ -111,13 +111,11 @@ export interface PluginOptions {
   //   'allModules' — per-entry fn modules AND per-node runtype modules. Escape hatch; measurably slower
   //                  on dense reflection graphs.
   moduleMode?: ModuleMode;
-  // Child-inlining policy:
-  //   'default'     — the name rule: UNNAMED compounds (arrays, tuples, object literals, unions, classes)
-  //                   inline into their parents (statement bodies hoist to per-factory context fns); NAMED
-  //                   types (alias/interface) and circular types stay external as dedupe-worthy shared
-  //                   entries. Date/Temporal builtins always inline (atomic emits).
-  //   'allInternal' — name-blind: everything inlines except circular types and a large type used more than
-  //                   once, at the cost of duplicating shapes shared across roots.
+  // Child-inlining policy. In both modes circular types, and a large type one function would write twice, stay external.
+  //   'default':     UNNAMED compounds (arrays, tuples, object literals, unions, classes) inline into their parents
+  //                  (statement bodies hoist to per-factory context fns); NAMED types (alias/interface) stay external
+  //                  as shared entries. Date/Temporal builtins always inline (atomic emits).
+  //   'allInternal': names ignored, everything else inlines, at the cost of duplicating shapes shared across roots.
   inlineMode?: 'default' | 'allInternal';
   // How the per-file rewrite crosses the wire. Host-level: it must never fold into a disk-cache
   // fingerprint, the artifacts are identical either way.

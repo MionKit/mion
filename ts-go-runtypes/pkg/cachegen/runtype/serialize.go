@@ -539,7 +539,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	cache.idComputer.ResetDepthExceeded()
 	structural := cache.idComputer.Compute(tsType)
 	if cache.idComputer.DepthExceeded() {
-		// Latch the cap and its cause for the resolver and DON'T project a truncated node.
+		// Never project a truncated node.
 		cache.tooDeep[tsType] = cache.idComputer.DepthCulprit()
 		return cache.refuseTooDeep(tsType)
 	}
@@ -585,7 +585,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	return id
 }
 
-// refuseTooDeep latches the refusal and returns the placeholder every over-deep type shares; the build fails on the diagnostic anyway.
+// refuseTooDeep latches the refusal; every over-deep type shares one placeholder, as the build fails on the diagnostic.
 func (cache *Cache) refuseTooDeep(tsType *checker.Type) string {
 	cache.depthExceeded = true
 	cache.depthCulprit = cache.tooDeep[tsType]

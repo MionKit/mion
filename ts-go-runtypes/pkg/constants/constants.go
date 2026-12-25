@@ -573,18 +573,16 @@ func (target Target) Valid() bool {
 
 func (target Target) IsScriptc() bool { return target == TargetScriptc }
 
-// InlineMode selects the child-inlining policy DefaultIsRTInlined applies to compound nodes; exposed as the
-// --inline-mode flag and the plugin's inlineMode option, validated Go-side and NOT mirrored to TS.
+// InlineMode selects the child-inlining policy, --inline-mode and the plugin's inlineMode; validated Go-side, NOT mirrored
+// to TS. In both modes circular types, and a large type one function would write twice, stay external.
 type InlineMode string
 
 const (
-	// InlineModeDefault — the name rule: UNNAMED compounds (arrays, tuples, object literals, unions, classes)
-	// inline into their parents, with statement bodies hoisted to context fns at expression slots, while NAMED
-	// types (alias or interface) and circular types stay external as dedupe-worthy shared entries. Date/Temporal
-	// builtins always inline (atomic single-expression emits). The zero value behaves identically.
+	// InlineModeDefault is the name rule: UNNAMED compounds (arrays, tuples, object literals, unions, classes) inline into
+	// their parents, with statement bodies hoisted to context fns at expression slots; NAMED types (alias or interface)
+	// stay external as shared entries. Date/Temporal builtins always inline (single-expression emits). Same as the zero value.
 	InlineModeDefault InlineMode = "default"
-	// InlineModeAllInternal — EVERYTHING inlines, names ignored, except circular types and a large type used more
-	// than once: one function per call-site type per family.
+	// InlineModeAllInternal ignores names, so everything else inlines: one function per call-site type per family.
 	InlineModeAllInternal InlineMode = "allInternal"
 )
 

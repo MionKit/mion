@@ -1,5 +1,5 @@
 // A large type used more than once gets a function of its own: what a call answers must not change with it.
-// `ByColumn` spells one type of 40 fields; written without a name, only its size makes it a function.
+// The type over `Column` has 40 fields and no name: only its size makes it a function.
 
 import {describe, expect, it} from 'vitest';
 import {

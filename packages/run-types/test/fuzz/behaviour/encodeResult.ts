@@ -188,7 +188,7 @@ export function encodeInputAfter(value: unknown, before: Identities): string {
   return new ResultEncoder('after', before).encode(value);
 }
 
-/** An input object prints as its number: its content is in the input's own text. `hiddenKeys` are left out at every level. **/
+/** An input object prints as its number: its text holds the content. `hiddenKeys` are left out at every level, except in errors. **/
 export function encodeOutcome(outcome: Outcome, inputs: Identities, hiddenKeys?: readonly PropertyKey[]): string {
   const encoder = new ResultEncoder('result', inputs, hiddenKeys);
   return 'threw' in outcome ? `threw ${encoder.encode(outcome.threw)}` : encoder.encode(outcome.returned);

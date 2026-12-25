@@ -1,11 +1,6 @@
-// Inlining policy, end to end. DEFAULT mode applies the name rule: UNNAMED
-// compounds (arrays, tuples, object literals, unions, classes) inline into
-// their parents — no per-child cache entry; the child's statement block
-// hoists to a per-factory context fn. NAMED types (alias or interface) and
-// circular types keep the external dependency-call path as dedupe-worthy
-// shared entries. `inlineMode: 'allInternal'` is name-blind — everything inlines
-// except circular types and a large type used more than once. This file also
-// MATERIALIZES the inlined factory to prove it validates correctly at runtime.
+// Inlining policy, end to end: the DEFAULT name rule (unnamed compounds inline, named types stay external) and the
+// name-blind `inlineMode: 'allInternal'`. In both, circular types and a large type one function would write twice stay
+// external. This file also MATERIALIZES the inlined factory to prove it validates correctly at runtime.
 
 import {describe, expect, it} from 'vitest';
 import path from 'node:path';
