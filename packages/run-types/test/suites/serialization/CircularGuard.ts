@@ -25,6 +25,35 @@ export const CIRCULAR_GUARD = {
     expectThrows: true,
   },
 
+  cycle_not_through_root: {
+    title: 'Cycle that never goes back to the root type',
+    jsonEncoder: () => {
+      interface Author {
+        id: string;
+        book?: Book | null;
+        shop?: Shop | null;
+      }
+      interface Book {
+        id: string;
+        author?: Author | null;
+        shop?: Shop | null;
+      }
+      interface Shop {
+        id: string;
+        author?: Author | null;
+        book?: Book | null;
+      }
+      return createJsonEncoderFn<Author>(undefined, {rejectCircularRefs: true});
+    },
+    getValue: () => {
+      const shop: {id: string; book?: unknown} = {id: 'shop'};
+      const book = {id: 'book', shop};
+      shop.book = book;
+      return {id: 'author', book};
+    },
+    expectThrows: true,
+  },
+
   cycle_array_element: {
     title: 'Cycle through an array element',
     jsonEncoder: () => {
