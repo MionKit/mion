@@ -226,8 +226,7 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 	return underGuard(guard, body.done(CodeS))
 }
 
-// tupleDecodable gates a tuple decode; a value it rejects is left untouched for validate to refuse. Nil when nothing is
-// left to test.
+// tupleDecodable gates a tuple decode, nil with nothing left to test; a value it rejects is left for validate to refuse.
 func tupleDecodable(ctx *EmitContext, tuple wireTupleModel, v *codenode.Accessor) *codenode.Node {
 	if tuple.Tail() > 0 {
 		return allOf(arrayUnproven(ctx, v), codenode.Code("!(", tuple.LengthFails(v), ")"))

@@ -318,7 +318,8 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 		if raw && !rebuildRaw && !dropsKey && !(hasObjectArm && sharesObjectKind) {
 			continue
 		}
-		// A raw member that is not told apart by its kind alone sits under the encoder's own guard, which proves nothing.
+		// The encoder's guard refuses a member whose key JSON dropped, so its kind picks it.
+		// Any other raw member sits under that guard, which proves nothing.
 		byKind := !raw || dropsKey && !sharesObjectKind && !layout.rawAtomicKindShared(m)
 		end := func() {}
 		if byKind {

@@ -5,7 +5,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// proven is what the code around a child has already tested on the value at reads, so the child need not test it again.
+// proven is what the code around a child has already tested on the value at reads.
 type proven struct {
 	at    *codenode.Accessor
 	kinds jsonKinds
@@ -24,8 +24,8 @@ func (ctx *EmitContext) proving(proof proven) (end func()) {
 	return func() { walker.proof = outer }
 }
 
-// provingCopy carries what is proven of read over to local, a new name for the same value. Parse alone copies: its
-// constructors never ask what is proven, as the MustValidateJson checks look for a test on the constructor's own name.
+// provingCopy carries what is proven of read over to local, a new name for the same value.
+// Only parse copies: its constructors never ask, as the MustValidateJson checks look for a test on the name they read.
 func (ctx *EmitContext) provingCopy(local, read *codenode.Accessor) (end func()) {
 	proof := ctx.provenOf(read)
 	proof.at = local

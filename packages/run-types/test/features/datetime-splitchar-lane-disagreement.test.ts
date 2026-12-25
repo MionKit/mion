@@ -32,7 +32,7 @@ describe('dateTime splitChar — validate and getValidationErrors agree (O4)', (
   });
 
   test('a bound splits the value the same way, so a lowercase separator still compares', () => {
-    // The min/max key splits the value too, and kept its own case-sensitive search.
+    // The min/max key splits the value too, so its search must ignore case.
     type Bounded = TF.StringDateTime<{min: '1963-01-01T00:00:00'; max: '1963-12-31T23:59:59'}>;
     const validate = createValidateFn<Bounded>();
     const errors = createGetValidationErrorsFn<Bounded>();

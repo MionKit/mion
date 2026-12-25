@@ -99,7 +99,7 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 	}
 }
 
-// valueKeyExpr splits too: a case-sensitive search there rejects a lowercase separator under any bound.
+// The bound key splits too: a case-sensitive search there would reject a lowercase separator.
 func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 	for _, splitChar := range []string{"T", "t", " ", "_"} {
 		t.Run(splitChar, func(t *testing.T) {
