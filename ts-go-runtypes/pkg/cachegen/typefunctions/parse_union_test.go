@@ -472,6 +472,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 	uObjAgeOpt := &reflection.RunType{ID: "uObjAgeOpt", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objAge18Opt"), makeRef("objAge21Opt")}}
 	uObjDateAge := &reflection.RunType{ID: "uObjDateAge", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objDate18"), makeRef("objDate21")}}
 	uObjMixed := &reflection.RunType{ID: "uObjMixed", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objAge18"), makeRef("objAge21"), makeRef("objName")}}
+	uObjDateMixed := &reflection.RunType{ID: "uObjDateMixed", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objDate18"), makeRef("objDate21"), makeRef("objName")}}
 	uObjOverride := &reflection.RunType{ID: "uObjOverride", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objAge18Ov"), makeRef("objAge21")}}
 	uObjDiffOpt := &reflection.RunType{ID: "uObjDiffOpt", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objAge18"), makeRef("objAge21Opt")}}
 	uObjPat := &reflection.RunType{ID: "uObjPat", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objPat18"), makeRef("objAge21")}}
@@ -485,7 +486,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		"objAge18Ov": objAge18Ov, "objDate18": objDate18, "objDate21": objDate21, "objName": objName, "objPat18": objPat18,
 		"uEmailUUID": uEmailUUID, "uNumFmt": uNumFmt, "uEmailNumUUID": uEmailNumUUID,
 		"uObjAge": uObjAge, "uObjAgeOpt": uObjAgeOpt, "uObjDateAge": uObjDateAge,
-		"uObjMixed": uObjMixed, "uObjOverride": uObjOverride, "uObjDiffOpt": uObjDiffOpt, "uObjPat": uObjPat,
+		"uObjMixed": uObjMixed, "uObjDateMixed": uObjDateMixed, "uObjOverride": uObjOverride, "uObjDiffOpt": uObjDiffOpt, "uObjPat": uObjPat,
 	}
 
 	t.Run("scalar TF.Email | TF.UUID emits one typeof guard and combined check without try/catch", func(t *testing.T) {
@@ -638,14 +639,14 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 	})
 
 	t.Run("parseMutate probes on clone then mutates srcVar in place when more arms follow", func(t *testing.T) {
-		code, unsupported := compileParseWithEmitter(t, uObjMixed, types, ParseEmitter{strategy: parseStrategyMutate})
+		code, unsupported := compileParseWithEmitter(t, uObjDateMixed, types, ParseEmitter{strategy: parseStrategyMutate})
 		if unsupported {
 			t.Fatal("expected supported")
 		}
 		if !strings.Contains(code, "const r0 = {};") {
 			t.Errorf("mixed mutate group must probe on a clone first:\n%s", code)
 		}
-		if !strings.Contains(code, "let el1 = v;") || !strings.Contains(code, "el1.age = ") {
+		if !strings.Contains(code, "let el3 = v;") || !strings.Contains(code, "el3.d = ") {
 			t.Errorf("mixed mutate group must mutate srcVar in place once probe passes:\n%s", code)
 		}
 	})
