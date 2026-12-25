@@ -60,13 +60,8 @@ func (equality *equality) outlinesDiffer(left, right *checker.Type) bool {
 	return differ && !outline.DepthExceeded()
 }
 
-// isMergeOutcome reports a tuple, never, or a merge of tuples.
-func isMergeOutcome(tsType *checker.Type) bool {
-	if tsType.Flags()&checker.TypeFlagsIntersection != 0 {
-		return slices.ContainsFunc(tsType.AsUnionOrIntersectionType().Types(), checker.IsTupleType)
-	}
-	return tsType.Flags()&checker.TypeFlagsNever != 0 || checker.IsTupleType(tsType)
-}
+// mergeOutline stands for a tuple, never, or a merge of tuples, whatever is added to it (contains checks, a format).
+const mergeOutline = "?"
 
 // EqualTypes reports whether two types get one id, whatever this computer walked before.
 func (computer *Computer) EqualTypes(left, right *checker.Type) bool {
@@ -78,6 +73,10 @@ func (computer *Computer) EqualTypes(left, right *checker.Type) bool {
 	}
 	if !isCompositeType(left) && !isCompositeType(right) {
 		return computer.Compute(left) == computer.Compute(right)
+	}
+	// Apart whatever is assumed, and the outline cannot tell a tuple from never.
+	if isCompositeType(left) != isCompositeType(right) && (left.Flags()|right.Flags())&checker.TypeFlagsObject != 0 {
+		return false
 	}
 	if computer.equality == nil {
 		outline := New(computer.typeChecker).SetEnvironment(computer.environment)

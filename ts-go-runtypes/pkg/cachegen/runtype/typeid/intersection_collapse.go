@@ -155,6 +155,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 			restMembers = append(restMembers, objectMember)
 		}
+		if computer.outlining && AllTupleOrArrayTypes(computer.typeChecker, restMembers) {
+			return mergeOutline
+		}
 		restCount := len(restMembers)
 		var soleRest *checker.Type
 		if restCount == 1 {

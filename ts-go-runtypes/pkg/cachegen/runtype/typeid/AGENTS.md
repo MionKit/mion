@@ -49,7 +49,7 @@ Read before changing what counts as data or what enters a structural type id.
 - A copy of a self-referencing type gets the original's id, also when only part of it is copied (`copiedResults` in
   [canonicalize.go](canonicalize.go)): `interface B {n: B; m: A}` is `interface A {n: A; m: A}`.
 - A walk past its first pass embeds a finished cycle as a slot, not as text: text cannot be compared again.
-- A new thing a tuple merge can give → `isMergeOutcome` too, or two equal types are told apart too early.
+- A new thing a tuple merge can give → `mergeOutline` too, or two equal types are told apart too early.
 - A type the walk needs (an optional child, a merged slot) comes from the checker ([checker_shim.go](checker_shim.go)),
   never an id or a node put together by hand: those miss the override and the cycle step of the written type.
 
