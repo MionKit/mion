@@ -84,92 +84,133 @@ function mapSubschemas(value: unknown, mapOne: (child: unknown) => unknown, drop
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
     if (dropped?.has(key)) continue;
-    if (VALUE_POSITION_KEYS.has(key)) out[key] = child;
-    else if (NAME_MAP_KEYS.has(key)) out[key] = mapNames(child as Record<string, unknown>, mapOne);
-    else out[key] = mapOne(child);
+    if (VALUE_POSITION_KEYS.has(key)) {
+      out[key] = child;
+    } else if (NAME_MAP_KEYS.has(key)) {
+      const schemas: Record<string, unknown> = {};
+      for (const [name, schema] of Object.entries(child as Record<string, unknown>)) schemas[name] = mapOne(schema);
+      out[key] = schemas;
+    } else {
+      out[key] = mapOne(child);
+    }
   }
   return out;
 }
 
-function mapNames(schemas: Record<string, unknown>, mapOne: (child: unknown) => unknown): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [name, schema] of Object.entries(schemas)) out[name] = mapOne(schema);
-  return out;
+type SchemaNode = Record<string, unknown>;
+
+/** What the clone encoder writes past the declared keys of a node, read by `closeNode`. **/
+type ClosePlan = {
+  root: SchemaNode;
+  /** Nodes left open: another schema checks the same value, or the encoder keeps every key. **/
+  open: Set<unknown>;
+  /** The keys the other members of its union add to a node. **/
+  siblingKeys: Map<unknown, string[]>;
+};
+
+/** Reads one node and what it holds. `shared`: another schema checks the same value, so neither can refuse a key. **/
+// oxfmt-ignore
+function planNode(value: unknown, shared: boolean, plan: ClosePlan): void { // scriptc-allow SC6107
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) planNode(value[i], shared, plan);
+    return;
+  }
+  if (value === null || typeof value !== 'object') return;
+  const node = value as SchemaNode;
+  if (shared) {
+    if (plan.open.has(node)) return;
+    plan.open.add(node);
+    if (typeof node.$ref === 'string') planNode(followRef(node, plan.root), true, plan);
+  }
+  if (Array.isArray(node.anyOf)) planUnion(node, plan);
+  for (const [key, child] of Object.entries(node)) {
+    if (VALUE_POSITION_KEYS.has(key)) continue;
+    const childShared = shared || key === 'contains' || key === 'allOf' || (key === 'patternProperties' && !isOneIndexSignature(node));
+    if (NAME_MAP_KEYS.has(key)) planNode(Object.values(child as SchemaNode), childShared, plan);
+    else planNode(child, childShared, plan);
+  }
 }
 
-/** The keys a union member's siblings add to it, `null` when a sibling keeps every key. **/
-type SiblingKeys = Map<unknown, string[] | null>; // scriptc-allow SC6107
+/** One index signature alone: its keys meet no other schema. **/
+// oxfmt-ignore
+function isOneIndexSignature(node: SchemaNode): boolean { // scriptc-allow SC6107
+  const indexes = node.tsIndexes as unknown[] | undefined;
+  return indexes?.length === 1 && Object.keys(node.patternProperties as SchemaNode).length === 1;
+}
 
 /** The clone encoder writes a union of objects with the keys of all its members, whichever one the value matches. **/
 // oxfmt-ignore
-function collectSiblingKeys(value: unknown, root: Record<string, unknown>, siblingKeys: SiblingKeys): void { // scriptc-allow SC6107
-  if (Array.isArray(value)) {
-    for (const item of value) collectSiblingKeys(item, root, siblingKeys);
-    return;
+function planUnion(node: SchemaNode, plan: ClosePlan): void { // scriptc-allow SC6107
+  const writesPairs = node.jsType === 'union';
+  const arms = node.anyOf as SchemaNode[];
+  const objects: SchemaNode[] = [];
+  let keepsEveryKey = false;
+  for (let i = 0; i < arms.length; i++) {
+    const arm = followRef(arms[i], plan.root);
+    const pair = writesPairs ? pairOf(arm) : undefined;
+    const payload = followRef(pair ? pair.payload : arm, plan.root);
+    if (keepsUndeclaredKeys(payload)) keepsEveryKey = true;
+    if (pair && pair.index !== MERGED_OBJECT_INDEX) continue;
+    const members = pair && Array.isArray(payload.anyOf) ? (payload.anyOf as SchemaNode[]) : [payload];
+    for (let j = 0; j < members.length; j++) {
+      const member = followRef(members[j], plan.root);
+      if (member.type !== 'object') continue;
+      if (keepsUndeclaredKeys(member)) keepsEveryKey = true;
+      objects.push(member);
+    }
   }
-  const node = mapSubschemas(value, (child) => {
-    collectSiblingKeys(child, root, siblingKeys);
-    return child;
-  });
-  if (!node || !Array.isArray(node.anyOf)) return;
-  const arms = node.anyOf.map((arm) => unwrapPair(followRef(arm, root)));
-  const members = arms.flatMap(({index, payload}) => {
-    if (index === undefined) return [payload];
-    return index === MERGED_OBJECT_INDEX ? ((payload.anyOf as Record<string, unknown>[] | undefined) ?? [payload]) : [];
-  });
-  const objects = members.map((member) => followRef(member, root)).filter((member) => member.type === 'object');
-  const keepsEveryKey = arms.some(({payload}) => keepsUndeclaredKeys(followRef(payload, root))) || objects.some(keepsUndeclaredKeys);
-  if (objects.length < 2 && !keepsEveryKey) return;
-  const keys = objects.flatMap((member) => Object.keys(member.properties ?? {}));
+  const keys: string[] = [];
+  for (const member of objects) keys.push(...Object.keys(member.properties ?? {}));
   for (const member of objects) {
-    const known = siblingKeys.get(member);
-    siblingKeys.set(member, keepsEveryKey || known === null ? null : [...(known ?? []), ...keys]);
+    if (keepsEveryKey) plan.open.add(member);
+    else plan.siblingKeys.set(member, [...(plan.siblingKeys.get(member) ?? []), ...keys]);
   }
 }
 
 // The index a pair-writing union gives its object members, written as one object.
 const MERGED_OBJECT_INDEX = -1;
 
-/** An `[index, value]` arm as its two halves, any other arm as the payload. **/
+/** The two halves of an `[index, value]` arm. **/
 // oxfmt-ignore
-function unwrapPair(arm: Record<string, unknown>): {index?: unknown; payload: Record<string, unknown>} { // scriptc-allow SC6107
-  const slots = arm.prefixItems as Record<string, unknown>[] | undefined;
-  if (slots?.length !== 2 || !('const' in slots[0])) return {payload: arm};
+function pairOf(arm: SchemaNode): {index: unknown; payload: SchemaNode} | undefined { // scriptc-allow SC6107
+  const slots = arm.prefixItems as SchemaNode[] | undefined;
+  if (slots?.length !== 2 || !('const' in slots[0])) return undefined;
   return {index: slots[0].const, payload: slots[1]};
 }
 
 // oxfmt-ignore
-function keepsUndeclaredKeys(member: Record<string, unknown>): boolean { // scriptc-allow SC6107
+function keepsUndeclaredKeys(member: SchemaNode): boolean { // scriptc-allow SC6107
   return 'patternProperties' in member || Boolean(member.additionalProperties);
 }
 
 // oxfmt-ignore
-function followRef(arm: Record<string, unknown>, root: Record<string, unknown>): Record<string, unknown> { // scriptc-allow SC6107
+function followRef(arm: SchemaNode, root: SchemaNode): SchemaNode { // scriptc-allow SC6107
   if (typeof arm.$ref !== 'string') return arm;
   if (arm.$ref === '#') return root;
-  const defs = root.$defs as Record<string, Record<string, unknown>>;
+  const defs = root.$defs as Record<string, SchemaNode>;
   return defs[arm.$ref.slice('#/$defs/'.length)];
 }
 
-/** Stamps every KEYED object node with the keys the clone encoder writes: `additionalProperties: false`, or the names
- *  the other members of its union add. A node with an index signature, key patterns or no `properties` is left alone. **/
-export function closeDeclaredObjects(doc: Record<string, unknown>): Record<string, unknown> {
-  const siblingKeys: SiblingKeys = new Map();
-  collectSiblingKeys(doc, doc, siblingKeys);
-  const close = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(close);
-    const out = mapSubschemas(value, close);
-    if (!out) return value;
-    if (out.type !== 'object' || !out.properties || 'additionalProperties' in out || 'patternProperties' in out) return out;
-    const extraKeys = siblingKeys.get(value);
-    if (extraKeys === null) return out;
-    const names = Object.keys(out.properties);
-    const allNames = [...new Set([...names, ...(extraKeys ?? [])])].sort();
-    if (allNames.length === names.length) return {...out, additionalProperties: false};
-    const allowed = {enum: allNames};
-    return {...out, propertyNames: 'propertyNames' in out ? {allOf: [out.propertyNames, allowed]} : allowed};
-  };
-  return close(doc) as Record<string, unknown>;
+/** Closes a KEYED object node over the keys the clone encoder writes. One with an index signature, key patterns or no
+ *  `properties` is left alone. **/
+// oxfmt-ignore
+function closeNode(value: unknown, plan: ClosePlan): unknown { // scriptc-allow SC6107
+  if (Array.isArray(value)) return value.map((item) => closeNode(item, plan));
+  const out = mapSubschemas(value, (child) => closeNode(child, plan));
+  if (!out) return value;
+  if (plan.open.has(value) || out.type !== 'object' || !out.properties) return out;
+  if ('additionalProperties' in out || 'patternProperties' in out) return out;
+  const names = Object.keys(out.properties);
+  const allNames = [...new Set([...names, ...(plan.siblingKeys.get(value) ?? [])])].sort();
+  if (allNames.length === names.length) return {...out, additionalProperties: false};
+  const allowed = {enum: allNames};
+  return {...out, propertyNames: 'propertyNames' in out ? {allOf: [out.propertyNames, allowed]} : allowed};
+}
+
+function closeDeclaredObjects(doc: Record<string, unknown>): Record<string, unknown> {
+  const plan: ClosePlan = {root: doc, open: new Set(), siblingKeys: new Map()};
+  planNode(doc, false, plan);
+  return closeNode(doc, plan) as Record<string, unknown>;
 }
 
 /** Deep-strips the dialect keywords, returning plain 2020-12. A node left empty reads as `{}`, any value. **/
