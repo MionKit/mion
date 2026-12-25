@@ -14,8 +14,8 @@ created: 2026-12-24
 medium: two converter fixes, one JSON Schema document fix, one typed-module fix, two fuzz oracle fixes, one CI lane
 widened, one test-setup fix, one data refresh.
 
-Final: medium, with five fixes more than planned: the JSON Schema documents, two in the typed functions, the `URL`
-oracle, the ids of types that refer to themselves.
+Final: medium, with six fixes more than planned: the JSON Schema documents, two in the typed functions, the `URL`
+oracle, the ids of types that refer to themselves, the download retry.
 
 ## Problem
 
@@ -35,11 +35,13 @@ A gate run on this branch found two more, in the typed-emit fuzz soak (seeds `59
    refuses.
 6. Reading a wrong value for a `URL` throws, and the oracle calls that a crash.
 
-A second gate run found two more:
+A second gate run found three more:
 
 7. Typed-emit soak, seeds `3240879017` and `3832495641`: a strict check over an object with no data key writes
    `const k = []`, which TypeScript refuses.
 8. Types soak, seed `1059719272`: the resolver does not answer within 10 s.
+9. Cross-compile stopped on one HTTP 503 from the host of the uWebSockets binaries. Two jobs of the first run failed the
+   same way.
 
 ## Context
 
@@ -57,11 +59,11 @@ Root causes, each reproduced:
 4. By design: the counts are checked at release only, and the release steps say to refresh them.
 5. The product is wrong: a param without a type became optional even with a required one after it.
 6. The oracle is wrong: it wrote the text `x` where a `URL` goes, and `new URL('x')` refuses it, as it should.
-
 7. The product is wrong: the empty list has no type, and a nested function reads it.
 8. The product is wrong. A type's id spelled every path through the type. `DataOnly<T>` over a class that names itself
    is 12 levels deep, so the text multiplied at each level. The same happened to models that all refer to each other:
    the walk took every path, so 8 of them took 1.5 s and 9 took 11 s.
+9. Our download scripts gave up on the first failed answer.
 
 Why default PR CI missed them. Lane selection is right:
 
@@ -102,9 +104,14 @@ Decisions (coordinator):
 - **Fuzz oracle**: one helper answers "is this a user class", treating a missing sub kind as yes.
 - **Typed functions**: a param is optional only when every param after it is.
 - **Typed key lists**: the list is written `const k: string[] = []` in typed output. The JavaScript is unchanged.
-- **Ids of types that refer to themselves**: each type is walked once. An id text over 4096 characters becomes a digest,
-  so a parent holds a short id. For a cycle, the digest is over a table that spells each type once. Which form an id
+- **Ids of types that refer to themselves**: each type is walked once. An id text over 4096 characters between a
+  type's brackets becomes a digest behind its first 60 bytes, so a parent holds a short id and an id clash error still
+  names a member. A union or tuple the walk builds by hand gets the same text as the written one. For a cycle, the digest is over a table that spells each type once. Which form an id
   takes depends on the type alone, so two spellings of one type still share an id. Shorter ids do not change.
+- **Overrides on two types that refer to each other**: found on the way, older. The second one could be dropped, and the
+  ids then followed the order they were written in. Each override key is now computed on its own.
+- **Downloads**: both scripts share one download that tries 5 times over 30 s. A real refusal, like a 404, still fails at
+  once.
 - **Typed-emit oracle**: a `URL` refusing exactly the text the oracle wrote is not a crash. Any other throw still is.
 - **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
@@ -123,7 +130,11 @@ Decisions (coordinator):
 - An empty key list has its type, both call shapes.
 - 14 models that all refer to each other, and a 24 level chain: twins written in another order share an id, a changed
   leaf changes it, both call shapes. An override on one model reaches the ids of the others.
+- Eight pairs of one type written two ways, with the length limit moved from 0 up: same id and same nodes, both call
+  shapes. A walk refused as too deep leaves nothing behind for the next type. An id clash names a member of a long type.
+- Two overrides on two types that refer to each other, in either order.
 - A step count: 8 such models need under 100 steps, where every path took 14000.
+- A download that recovers after a 503, a 429 or a dropped connection, one that never does, and a 404.
 - All seven fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
 - A required param after an untyped one, both call shapes.
 - The two converted suites that failed, on every PR.
