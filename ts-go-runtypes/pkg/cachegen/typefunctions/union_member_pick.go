@@ -32,7 +32,7 @@ func (mp FlatMergedProp) pickGuard(i int, accepts *codenode.Node, fits memberTes
 		return accepts
 	}
 	anyFits := func(members []int) *codenode.Node {
-		tests := codenode.List{Separator: " || "}
+		tests := codenode.List{Separator: "||"}
 		for _, member := range members {
 			test := fits(member)
 			if test == nil {
@@ -42,7 +42,7 @@ func (mp FlatMergedProp) pickGuard(i int, accepts *codenode.Node, fits memberTes
 		}
 		return tests.Done()
 	}
-	return codenode.Group(accepts, " && (", anyFits(mp.Candidates[i].Members), " || ", codenode.Not(anyFits(later)), ")")
+	return codenode.Group(accepts, "&&(", anyFits(mp.Candidates[i].Members), "||", codenode.Not(anyFits(later)), ")")
 }
 
 // mayTakeValueOf: candidate i may accept a value of candidate j and write or read it another way.

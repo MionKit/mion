@@ -86,10 +86,10 @@ func TestNativeDate_ValidateEmitsBoundCheck(t *testing.T) {
 // the inclusive `>=`/`<=` for min/max).
 func TestNativeDate_ValidateEmitsExclusiveBoundCheck(t *testing.T) {
 	source, _, _ := scanNativeDate(t, `{gt: '2020-01-01T00:00:00'; lt: '2020-12-31T00:00:00'}`)
-	if !strings.Contains(source, ".getTime() > ") {
+	if !strings.Contains(source, ".getTime()>") {
 		t.Fatalf("expected exclusive `> ` for gt in validate, got:\n%s", source)
 	}
-	if !strings.Contains(source, ".getTime() < ") {
+	if !strings.Contains(source, ".getTime()<") {
 		t.Fatalf("expected exclusive `< ` for lt in validate, got:\n%s", source)
 	}
 }

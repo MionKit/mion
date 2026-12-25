@@ -29,12 +29,12 @@ func TestTupleModel_MiddleRestReadsTheTailFromTheEnd(t *testing.T) {
 		{model.Index(members[0], v).Src(), "0"},
 		{model.Index(members[1], v).Src(), "1"},
 		{model.Read(members[1], v).Text(), "v[1]"},
-		{model.Read(members[2], v).Text(), "v[v.length - 2]"},
-		{model.Index(members[2], v).Src(), "v.length - 2"},
-		{model.Index(members[3], v).Src(), "v.length - 1"},
-		{model.RestEnd(v).Src(), "v.length - 2"},
-		{model.RestSlice(codenode.Argument("v"), members[1]).Src(), "v.slice(1, -2)"},
-		{model.LengthFails(v).Src(), "v.length < 3"},
+		{model.Read(members[2], v).Text(), "v[v.length-2]"},
+		{model.Index(members[2], v).Src(), "v.length-2"},
+		{model.Index(members[3], v).Src(), "v.length-1"},
+		{model.RestEnd(v).Src(), "v.length-2"},
+		{model.RestSlice(codenode.Argument("v"), members[1]).Src(), "v.slice(1,-2)"},
+		{model.LengthFails(v).Src(), "v.length<3"},
 	}
 	for index, testCase := range cases {
 		if testCase.got != testCase.want {
@@ -54,9 +54,9 @@ func TestTupleModel_TrailingRestKeepsDeclaredPositions(t *testing.T) {
 		{trailing.RestSlice(codenode.Argument("v"), trailingMembers[1]).Src(), "v.slice(1)"},
 		{trailing.LengthFails(v).Src(), ""},
 		{plain.Index(plainMembers[1], v).Src(), "1"},
-		{plain.LengthFails(v).Src(), "v.length > 2"},
-		{plain.FixedLengthFails(v).Src(), "v.length !== 2"},
-		{trailing.FixedLengthFails(v).Src(), "v.length !== 2 || !Array.isArray(v[1])"},
+		{plain.LengthFails(v).Src(), "v.length>2"},
+		{plain.FixedLengthFails(v).Src(), "v.length!==2"},
+		{trailing.FixedLengthFails(v).Src(), "v.length!==2||!Array.isArray(v[1])"},
 	}
 	for index, testCase := range cases {
 		if testCase.got != testCase.want {

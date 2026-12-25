@@ -66,7 +66,7 @@ type unionMerge struct {
 }
 
 func anyOf(flags []string) *codenode.Node {
-	some := codenode.List{Separator: " || "}
+	some := codenode.List{Separator: "||"}
 	for _, flag := range flags {
 		some.Add(codenode.Atom(flag))
 	}
@@ -83,7 +83,7 @@ func newUnionMerge(ctx *EmitContext, layout FlatLayout, src *codenode.Accessor, 
 
 // settles: the run fits first and the wire holds no key a later one may add. Nil when always.
 func (merge unionMerge) settles(run int) *codenode.Node {
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	for _, earlier := range merge.fits[:run] {
 		checks.Item("!"+earlier, nil, "")
 	}
@@ -111,7 +111,7 @@ func (merge unionMerge) addKeys(run int, write func(mp FlatMergedProp) *codenode
 		}
 		written := write(mp)
 		if written != nil && len(owners) > 0 {
-			out.add("if (", codenode.Not(anyOf(owners)), ") ")
+			out.add("if(", codenode.Not(anyOf(owners)), ")")
 		}
 		out.node(written)
 	}
@@ -135,14 +135,14 @@ func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codeno
 		return nil, nil, false
 	}
 	var out codeBuilder
-	out.add("let ", local, codenode.Annotation(ctx.AnyType(), false), " = ", merge.src, ";", fullStopCode(parsed).Node)
+	out.add("let ", local, codenode.Annotation(ctx.AnyType(), false), "=", merge.src, ";", fullStopCode(parsed).Node)
 	if len(members) > 1 && strategy != parseStrategyMutate {
 		var resolved []*reflection.RunType
 		for _, member := range members {
 			resolved = append(resolved, merge.layout.ObjectMembers[member].Resolved)
 		}
 		if check, unconstrained := emitGroupedPostConstraintPred(resolved, ctx, local); !unconstrained {
-			out.add("if (", codenode.Not(check), ") ", throwInvalidAt(ctx, "union", merge.src))
+			out.add("if(", codenode.Not(check), ")", throwInvalidAt(ctx, "union", merge.src))
 		}
 	}
 	return local, out.done(CodeS).Node, true
@@ -152,7 +152,7 @@ func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codeno
 func (merge unionMerge) tryArm(run int, subSlots []parseSubWrapSlot, body *codenode.Node) RTCode {
 	ctx, resolved := merge.ctx, merge.layout.ObjectMembers[merge.runs[run][0]].Resolved
 	errVar := ctx.NextLocalVar("e")
-	arm := statements("try {", body, "} catch ("+errVar+") {if (!", ctx.utl(), ".isInvalid("+errVar+")) throw "+errVar+";}")
+	arm := statements("try{", body, "}catch("+errVar+"){if(!", ctx.utl(), ".isInvalid("+errVar+"))throw "+errVar+"}")
 	if guard := allOf(allGrouped(memberSubWrapChecks(resolved, subSlots, ctx)), looseCheckGate(resolved, ctx, merge.src)); guard != nil {
 		return ifCode(guard, "{", arm, "}")
 	}
@@ -164,7 +164,7 @@ func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSl
 	ctx, kept := merge.ctx, merge.ctx.element("kept", merge.src)
 	var out codeBuilder
 	last := len(merge.runs) - 1
-	out.add("let ", kept, codenode.Annotation(ctx.AnyType(), false), ";let "+strings.Join(merge.fits[:last], " = false, ")+" = false;")
+	out.add("let ", kept, codenode.Annotation(ctx.AnyType(), false), ";let "+strings.Join(merge.fits[:last], "=false,")+"=false;")
 	for run := range merge.runs {
 		local, parsed, ok := merge.parseRun(run, strategy)
 		if !ok {
@@ -173,31 +173,31 @@ func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSl
 		var arm codeBuilder
 		arm.node(parsed)
 		if run < last {
-			arm.text(merge.fits[run] + " = true;")
+			arm.text(merge.fits[run] + "=true;")
 		}
 		settles := merge.settles(run)
 		if settles != nil {
 			arm.ifNode(settles)
 		}
-		arm.add("{", v, " = ", local, "; break "+label+";}")
+		arm.add("{", v, "=", local, ";break "+label+"}")
 		switch {
 		case settles == nil:
 		case run == 0:
-			arm.add(kept, " = ", local, ";")
+			arm.add(kept, "=", local, ";")
 		default:
 			// Copied first: the kept result may be the wire itself.
-			added := codenode.Code(kept, " = {...", kept, "};", merge.addKeys(run, func(mp FlatMergedProp) *codenode.Node {
-				return codenode.Code("if (", namedPropertyInTest(mp.Name, local), ") ",
-					kept.Member(mp.Name, mp.IsSafeName), " = ", local.Member(mp.Name, mp.IsSafeName), ";")
+			added := codenode.Code(kept, "={...", kept, "};", merge.addKeys(run, func(mp FlatMergedProp) *codenode.Node {
+				return codenode.Code("if(", namedPropertyInTest(mp.Name, local), ")",
+					kept.Member(mp.Name, mp.IsSafeName), "=", local.Member(mp.Name, mp.IsSafeName), ";")
 			}))
 			if len(merge.laterKeys[merge.runs[run][0]]) > 0 {
-				added = codenode.Code("if (", kept, " === undefined) ", kept, " = ", local, ";else {", added, "}")
+				added = codenode.Code("if(", kept, "===undefined)", kept, "=", local, ";else{", added, "}")
 			}
 			arm.node(added)
 		}
 		out.code(merge.tryArm(run, subSlots, arm.done(CodeS).Node))
 	}
-	out.add("if (", kept, " !== undefined) {", v, " = ", kept, "; break "+label+";}")
+	out.add("if(", kept, "!==undefined){", v, "=", kept, ";break "+label+"}")
 	return out.done(CodeS), true
 }
 
@@ -205,7 +205,7 @@ func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSl
 func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSubWrapSlot, label string) (RTCode, bool) {
 	ctx, src, tests := merge.ctx, merge.src, merge.ctx.NextLocalVar("t")
 	var out, rewrites, added codeBuilder
-	out.text("let " + strings.Join(merge.fits, " = false, ") + " = false;" + tests + ": {")
+	out.text("let " + strings.Join(merge.fits, "=false,") + "=false;" + tests + ":{")
 	for run, members := range merge.runs {
 		var test *codenode.Node
 		compileChild := compileParseChild
@@ -222,14 +222,14 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 		}
 		var arm codeBuilder
 		arm.node(test)
-		arm.text(merge.fits[run] + " = true;")
+		arm.text(merge.fits[run] + "=true;")
 		if settles := merge.settles(run); settles != nil {
 			arm.ifNode(settles)
 		}
 		arm.text("break " + tests + ";")
 		out.code(merge.tryArm(run, subSlots, arm.done(CodeS).Node))
 
-		first := codenode.List{Separator: " && "}
+		first := codenode.List{Separator: "&&"}
 		first.Add(merge.fits[run])
 		for _, earlier := range merge.fits[:run] {
 			first.Add("!" + earlier)
@@ -240,7 +240,7 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 			if !compiled {
 				return RTCode{}, false
 			}
-			rewrites.add("if (", first.Done(), ") {", rewrite, v, " = ", local, ";}")
+			rewrites.add("if(", first.Done(), "){", rewrite, v, "=", local, "}")
 		}
 		if run == 0 {
 			continue
@@ -252,17 +252,17 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 			}
 			el, child, compiled := compileChild(ctx, cand.ChildRef, "el", read)
 			ok = ok && compiled
-			return codenode.Code("if (", namedPropertyPresenceTest(mp.Name, src, read), ") {let ", el, " = ", read, ";", fullStopCode(child).Node, read, " = ", el, ";}")
+			return codenode.Code("if(", namedPropertyPresenceTest(mp.Name, src, read), "){let ", el, "=", read, ";", fullStopCode(child).Node, read, "=", el, "}")
 		})
 		if !ok {
 			return RTCode{}, false
 		}
 		if keys != nil {
-			added.add("if ("+merge.fits[run]+" && ", codenode.Group(anyOf(merge.fits[:run])), ") {", keys, "}")
+			added.add("if("+merge.fits[run]+"&&", codenode.Group(anyOf(merge.fits[:run])), "){", keys, "}")
 		}
 	}
 	out.add("}", rewrites.done(CodeS).Node, added.done(CodeS).Node)
-	out.text("if (" + strings.Join(merge.fits, " || ") + ") break " + label + ";")
+	out.text("if(" + strings.Join(merge.fits, "||") + ")break " + label + ";")
 	return out.done(CodeS), true
 }
 

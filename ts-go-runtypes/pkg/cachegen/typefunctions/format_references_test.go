@@ -43,7 +43,7 @@ func TestFormatChecks_ReferenceTheLinesTheyHoist(t *testing.T) {
 				return
 			}
 			helper := slices.IndexFunc(compiled.declarations, func(line *codenode.Node) bool {
-				return strings.HasPrefix(line.Src(), "const "+row.check[0]+" = ")
+				return strings.HasPrefix(line.Src(), "const "+row.check[0]+"=")
 			})
 			if helper < 0 || !slices.Equal(referencesIn(compiled.declarations[helper].Children()[0]), row.helper) {
 				t.Errorf("want the helper to name %v, lines: %s", row.helper, declaredLines(walker))

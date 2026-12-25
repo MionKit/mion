@@ -42,7 +42,7 @@ func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 	case codenode.StepIndex:
 		return base + "[" + printsOf(accessor.Item().Node()).in(mode) + "]"
 	case codenode.StepFromEnd:
-		return base + "[" + base + ".length - " + strconv.Itoa(accessor.Position()) + "]"
+		return base + "[" + base + ".length-" + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepUnwrap, codenode.StepReplaced:
 		return base
 	case codenode.StepNonNull:
@@ -213,7 +213,7 @@ func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 		if spelling == nil {
 			spelling = counter
 		}
-		return walker, codenode.Code("for (let ", spelling, " = 0;;) {x['i0'] = v.i0}")
+		return walker, codenode.Code("for(let ", spelling, "=0;;){x['i0']=v.i0}")
 	}
 	walker, listed := build(nil)
 	checkFactoryTree(walker.FnName, listed)
@@ -227,7 +227,7 @@ func TestTreeCheck_FailsOnAParameterSpelledAsText(t *testing.T) {
 		function := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: v}}, Body: body})
 		return newFactory("broken", newUtl(), nil, function, ClosureTypes{}).declaration()
 	}
-	expectTreeCheckPanic(t, inner(codenode.Code("return [", v, ",v.a]")), "a text spells the local v")
+	expectTreeCheckPanic(t, inner(codenode.Code("return[", v, ",v.a]")), "a text spells the local v")
 	expectTreeCheckPanic(t, inner(codenode.Code("return utl.kindOf(", v, ")")), "a text spells the local utl")
 	expectTreeCheckPanic(t, inner(codenode.Code("return broken(", v, ")")), "a text spells the local broken")
 }
@@ -244,7 +244,7 @@ func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 		return codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{{Local: param}}, Body: body})
 	}
 	loop := func(line *codenode.Declaration) *codenode.Node {
-		return broken(v, codenode.Code("for (let ", index, " = 0;;) {", codenode.Code(line.Reference(), "(", v, ")"), "}"))
+		return broken(v, codenode.Code("for(let ", index, "=0;;){", codenode.Code(line.Reference(), "(", v, ")"), "}"))
 	}
 	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("parseClone").Emitter}
 	for _, row := range []struct {

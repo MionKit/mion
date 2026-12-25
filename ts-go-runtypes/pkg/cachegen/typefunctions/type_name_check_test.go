@@ -39,22 +39,22 @@ func typeNameOf(name string) (codenode.TypeName, bool) {
 func TestTreeCheck_FailsOnATypeNameSpelledAsText(t *testing.T) {
 	v, walker := codenode.Argument("v"), &Walker{FnName: "broken", Typed: true, Emitter: FamilyByKey("validate").Emitter}
 	name := codenode.Named(valueName("ab"))
-	leaf := codenode.Code("let x", codenode.Annotation(codenode.NameType(valueName("ab")), false), " = ", v.As(codenode.NameType(valueName("ab")), codenode.InParens), " + 'T_cd'")
+	leaf := codenode.Code("let x", codenode.Annotation(codenode.NameType(valueName("ab")), false), "=", v.As(codenode.NameType(valueName("ab")), codenode.InParens), "+'T_cd'")
 	frameRecordFor(walker)
 	checkFactoryTree("broken", leaf)
 	for _, broken := range []*codenode.Node{
-		codenode.Code("let x: T_ab = ", v),
-		codenode.Code("let x = ", v.As(codenode.WordType("T_ab"), codenode.InParens)),
+		codenode.Code("let x:T_ab=", v),
+		codenode.Code("let x=", v.As(codenode.WordType("T_ab"), codenode.InParens)),
 	} {
 		expectTreeCheckPanic(t, broken, "a text spells the type name T_ab")
 	}
-	runTypes := codenode.Code("function g(utl", codenode.Annotation(typeRTUtils, false), "){return v.PureFnId === 'JsonSchemaDoc'}")
+	runTypes := codenode.Code("function g(utl", codenode.Annotation(typeRTUtils, false), "){return v.PureFnId==='JsonSchemaDoc'}")
 	frameRecordFor(walker)
 	checkFactoryTree("broken", runTypes)
 	for spelled, of := range map[string]*codenode.TSType{"T_ab": codenode.WordType("T_ab"), "RTUtils": codenode.GenericType("RTUtils", typeAny)} {
-		expectTreeCheckPanic(t, codenode.Code("let x", codenode.Annotation(of, false), " = ", v), "a text spells the type name "+spelled)
+		expectTreeCheckPanic(t, codenode.Code("let x", codenode.Annotation(of, false), "=", v), "a text spells the type name "+spelled)
 	}
 	// The same name on a neighbour does not record the one written as text.
-	expectTreeCheckPanic(t, codenode.Code("let x: T_ab & ", name), "a text spells the type name T_ab")
-	expectTreeCheckPanic(t, codenode.Code("function g(utl: RTUtils){", v, "}"), "a text spells the type name RTUtils")
+	expectTreeCheckPanic(t, codenode.Code("let x:T_ab&", name), "a text spells the type name T_ab")
+	expectTreeCheckPanic(t, codenode.Code("function g(utl:RTUtils){", v, "}"), "a text spells the type name RTUtils")
 }

@@ -19,7 +19,7 @@ func TestFormatTransform_RequiredTupleMember(t *testing.T) {
 	}}
 	got := joinEntries(t, FamilyByKey("formatTransform").Collect(dump, RenderOpts{EmitMode: constants.EmitBoth},
 		[]ExtraRoot{{ID: "tup"}}))
-	want := `init('mzca_tup','tuple','function mzca_tup(v){v[0] = v[0].toLowerCase();return v}return mzca_tup',,,,function g_mzca_tup(utl){function mzca_tup(v){v[0] = v[0].toLowerCase();return v}return mzca_tup});
+	want := `init('mzca_tup','tuple','function mzca_tup(v){v[0]=v[0].toLowerCase();return v}return mzca_tup',,,,function g_mzca_tup(utl){function mzca_tup(v){v[0]=v[0].toLowerCase();return v}return mzca_tup});
 `
 	if got != want {
 		t.Errorf("format transform output changed, got:\n%s", got)

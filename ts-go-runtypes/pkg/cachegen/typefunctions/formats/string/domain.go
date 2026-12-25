@@ -60,11 +60,11 @@ func allowedValuesErrorStatement(ctx formats.EmitContext, params map[string]any,
 	if condition == nil {
 		return nil
 	}
-	return codenode.Code("if (", codenode.Not(condition), ") ",
+	return codenode.Code("if(", codenode.Not(condition), ")",
 		formatErrWithType(ctx, path, errorsArr, "domain", "allowedValues", messageLiteral(params, "allowedValues"), ""))
 }
 
-func joinConditions(parts ...*codenode.Node) *codenode.Node { return codenode.Join(parts, " && ") }
+func joinConditions(parts ...*codenode.Node) *codenode.Node { return codenode.Join(parts, "&&") }
 func joinStatements(parts ...*codenode.Node) *codenode.Node {
 	var statements codenode.Statements
 	for _, part := range parts {
@@ -163,7 +163,7 @@ func idnaCall(ctx formats.EmitContext, params map[string]any, v *codenode.Access
 }
 
 func idnaCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
-	conditions := codenode.List{Separator: " && "}
+	conditions := codenode.List{Separator: "&&"}
 	addLengthConditions(&conditions, params, v, ctx)
 	conditions.Item("", idnaCall(ctx, params, v), "===''")
 	return conditions.Done()
@@ -176,18 +176,18 @@ func idnaErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode
 	init := modeWithinLength(ctx, params, v, idnaCall(ctx, params, v))
 	errCall := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "domain", "idna",
 		jsBool(idnaAllowsUnicode(params)), formats.FormatErrorTypeProp(mode))
-	return codenode.Code("{const "+mode+"=", init, ";if ("+mode+"!=='') ", errCall, ";}")
+	return codenode.Code("{const "+mode+"=", init, ";if("+mode+"!=='')", errCall, "}")
 }
 
 // modeWithinLength runs the mode call only within the length bounds; outside them the mode is 'length'.
 func modeWithinLength(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, modeCall *codenode.Node) *codenode.Node {
-	conditions := codenode.List{Separator: " && "}
+	conditions := codenode.List{Separator: "&&"}
 	addLengthConditions(&conditions, params, v, ctx)
 	bounds := conditions.Done()
 	if bounds == nil {
 		return modeCall
 	}
-	return codenode.Code(codenode.Group(bounds), " ? ", modeCall, " : 'length'")
+	return codenode.Code(codenode.Group(bounds), "?", modeCall, ":'length'")
 }
 
 // hasAllowedValues drives skipping the hyphen-edge label check: an explicit value set already pins the labels.
@@ -213,26 +213,26 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *co
 
 		var body codenode.Builder
 		if rootConds != nil {
-			body.Add("if (", codenode.Not(rootConds), ") return false;")
+			body.Add("if(", codenode.Not(rootConds), ")return false;")
 		}
-		body.Add("let count = 1, ", domainNameLoop(ctx, whole, name))
+		body.Add("let count=1,", domainNameLoop(ctx, whole, name))
 		if !hasAllowedValues(namesParams) {
 			body.Add(hyphenEdge(name), "return false;")
 		}
 		if nameConds != nil {
-			body.Add("if (", codenode.Not(nameConds), ") return false;")
+			body.Add("if(", codenode.Not(nameConds), ")return false;")
 		}
-		body.Text("start = pos + 1; count++;")
+		body.Text("start=pos+1;count++;")
 		body.Text("}")
 		if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
-			body.Text("if (count > " + formats.FormatNumber(maxParts) + ") return false;")
+			body.Text("if(count>" + formats.FormatNumber(maxParts) + ")return false;")
 		}
 		if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
-			body.Text("if (count < " + formats.FormatNumber(minParts) + ") return false;")
+			body.Text("if(count<" + formats.FormatNumber(minParts) + ")return false;")
 		}
 		body.Node(domainTld(whole, tld))
 		if tldConds != nil {
-			body.Add("if (", codenode.Not(tldConds), ") return false;")
+			body.Add("if(", codenode.Not(tldConds), ")return false;")
 		}
 		body.Text("return true")
 		return body.Done()
@@ -246,17 +246,17 @@ func domainParts(whole *codenode.Accessor) (name, tld *codenode.Accessor) {
 
 // domainNameLoop is the head of the loop over the labels before the last, name in turn, after `let count = <n>, `.
 func domainNameLoop(ctx formats.EmitContext, whole, name *codenode.Accessor) *codenode.Node {
-	return codenode.Code("start = 0, pos", formats.AnyAnnotation(ctx), ", ", name, formats.AnyAnnotation(ctx), ";while ((pos = ", whole,
-		".indexOf('.', start)) !== -1) {", name, " = ", whole, ".substring(start, pos);")
+	return codenode.Code("start=0,pos", formats.AnyAnnotation(ctx), ",", name, formats.AnyAnnotation(ctx), ";while((pos=", whole,
+		".indexOf('.',start))!==-1){", name, "=", whole, ".substring(start,pos);")
 }
 
 func hyphenEdge(name *codenode.Accessor) *codenode.Node {
-	return codenode.Code("if (", name, ".startsWith('-') || ", name, ".endsWith('-')) ")
+	return codenode.Code("if(", name, ".startsWith('-')||", name, ".endsWith('-'))")
 }
 
 // domainTld declares tld, the last label, once the name loop is over.
 func domainTld(whole, tld *codenode.Accessor) *codenode.Node {
-	return codenode.Code("const ", tld, " = ", whole, ".substring(start);")
+	return codenode.Code("const ", tld, "=", whole, ".substring(start);")
 }
 
 // domainErrorsBlockFor never returns early, so every failing label or bound is reported.
@@ -273,22 +273,22 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 	tldErrs := stringErrorStatements(ctx, tldParams, tld, path, errorsArr, "domain", jsquote.Double("tld"))
 
 	var body codenode.Builder
-	body.Add("{const ", whole, " = ", v, ";")
+	body.Add("{const ", whole, "=", v, ";")
 	body.Node(rootErrs.FullStop())
-	body.Add("let count = 0, ", domainNameLoop(ctx, whole, name))
+	body.Add("let count=0,", domainNameLoop(ctx, whole, name))
 	if !hasAllowedValues(namesParams) {
 		body.Add(hyphenEdge(name), formatErrWithType(ctx, path, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")), ";")
 	}
 	body.Node(nameErrs.FullStop())
-	body.Text("start = pos + 1; count++;")
+	body.Text("start=pos+1;count++;")
 	body.Text("}")
 	body.Text("count++;")
 	if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
-		body.Add("if (count > "+formats.FormatNumber(maxParts)+") ",
+		body.Add("if(count>"+formats.FormatNumber(maxParts)+")",
 			formatErrWithType(ctx, path, errorsArr, "domain", "maxParts", formats.FormatNumber(maxParts), rootErrorType), ";")
 	}
 	if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
-		body.Add("if (count < "+formats.FormatNumber(minParts)+") ",
+		body.Add("if(count<"+formats.FormatNumber(minParts)+")",
 			formatErrWithType(ctx, path, errorsArr, "domain", "minParts", formats.FormatNumber(minParts), rootErrorType), ";")
 	}
 	body.Node(domainTld(whole, tld))

@@ -41,7 +41,7 @@ func safeCloneProps() []safePropEmit {
 		{name: "first name", accessor: v.Member("first name", false), code: childCode("v['first name']")},
 		{name: "stack", isSafeName: true, optional: true, accessor: v.Member("stack", true), code: childCode("v.stack.slice()"),
 			ownGuard: propertyIsEnumerableGuard(v, "stack")},
-		{name: "tag", isSafeName: true, optional: true, accessor: v.Member("tag", true), code: childCode("new URL(v.tag.href)"), presenceGuard: textNode("v.k === 'a'")},
+		{name: "tag", isSafeName: true, optional: true, accessor: v.Member("tag", true), code: childCode("new URL(v.tag.href)"), presenceGuard: textNode("v.k==='a'")},
 		{name: "raw", isSafeName: true, accessor: v.Member("raw", true), code: childCode("v.raw"), dropUndefined: true},
 	}
 }
@@ -64,11 +64,11 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 		expectListsEvery(t, entryNodes[i], code)
 	}
 
-	optionalWrites := "if (Object.prototype.propertyIsEnumerable.call(v, 'stack') && v.stack !== undefined) _r.stack = v.stack.slice();" +
-		"if (v.tag !== undefined && (v.k === 'a')) _r.tag = new URL(v.tag.href);"
+	optionalWrites := "if(Object.prototype.propertyIsEnumerable.call(v,'stack')&&v.stack!==undefined)_r.stack=v.stack.slice();" +
+		"if(v.tag!==undefined&&(v.k==='a'))_r.tag=new URL(v.tag.href);"
 	wantWrites := map[bool]string{
 		true:  optionalWrites,
-		false: "_r.id = new Date(v.id.getTime());_r['first name'] = v['first name'];" + optionalWrites + "_r.raw = v.raw;",
+		false: "_r.id=new Date(v.id.getTime());_r['first name']=v['first name'];" + optionalWrites + "_r.raw=v.raw;",
 	}
 	for optionalOnly, want := range wantWrites {
 		props := safeCloneProps()
@@ -91,9 +91,9 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 		want, wantLast string
 	}{
 		{indexArm{keyGuard: textNode("k0.startsWith('x_')"), key: codenode.Key("k0", nil), value: childCode("new Date(v[k0].getTime())")},
-			"if (k0.startsWith('x_')) {_r[k0] = new Date(v[k0].getTime());continue;}rest;",
-			"if (k0.startsWith('x_')) {_r[k0] = new Date(v[k0].getTime());}"},
-		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if (!isNaN(k0)) continue;rest;", "if (!isNaN(k0)) continue;"},
+			"if(k0.startsWith('x_')){_r[k0]=new Date(v[k0].getTime());continue}rest;",
+			"if(k0.startsWith('x_')){_r[k0]=new Date(v[k0].getTime())}"},
+		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if(!isNaN(k0))continue;rest;", "if(!isNaN(k0))continue;"},
 	}
 	for _, tc := range arms {
 		for rest, want := range map[*codenode.Node]string{textNode("rest;"): tc.want, nil: tc.wantLast} {
@@ -110,8 +110,8 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 
 func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 	object := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral}
-	optionalWrites := "if (Object.prototype.propertyIsEnumerable.call(v, 'stack') && v.stack !== undefined) _r.stack=v.stack.slice();" +
-		"if (v.tag !== undefined && (v.k === 'a')) _r.tag=new URL(v.tag.href);"
+	optionalWrites := "if(Object.prototype.propertyIsEnumerable.call(v,'stack')&&v.stack!==undefined)_r.stack=v.stack.slice();" +
+		"if(v.tag!==undefined&&(v.k==='a'))_r.tag=new URL(v.tag.href);"
 	cases := []struct {
 		name     string
 		pick     []int
@@ -121,10 +121,10 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 	}{
 		{"all required", []int{0, 1}, CodeE, "{id:new Date(v.id.getTime()),'first name':v['first name']}"},
 		{"optional", []int{0, 1, 2, 3}, CodeRB, "const _r<ann>={id:new Date(v.id.getTime()),'first name':v['first name']};" + optionalWrites + "return _r;"},
-		{"dropUndefined", []int{0, 4}, CodeRB, "const _r<ann>={id:new Date(v.id.getTime()),raw:v.raw};if (_r.raw === undefined) delete _r.raw;return _r;"},
+		{"dropUndefined", []int{0, 4}, CodeRB, "const _r<ann>={id:new Date(v.id.getTime()),raw:v.raw};if(_r.raw===undefined)delete _r.raw;return _r;"},
 	}
 	for _, tc := range cases {
-		for typed, ann := range map[bool]string{false: "", true: ": T_obj"} {
+		for typed, ann := range map[bool]string{false: "", true: ":T_obj"} {
 			all := safeCloneProps()
 			props := make([]safePropEmit, len(tc.pick))
 			for i, pick := range tc.pick {
@@ -278,9 +278,9 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 // The registry branch glues the structural clone as a listed child.
 func TestClassSafeCloneCode_ListsTheStructuralClone(t *testing.T) {
 	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
-	lookup := "if (cs_acc_ep !== utl.csEpoch()) {cs_acc = utl.getClassSerializer('acc', 'Acc');cs_acc_ep = utl.csEpoch()}" +
-		"if (cs_acc && cs_acc.serialize) return cs_acc.serialize(v); "
-	block := "const _r={a:v.a};if (v.b !== undefined) _r.b=v.b;return _r;"
+	lookup := "if(cs_acc_ep!==utl.csEpoch()){cs_acc=utl.getClassSerializer('acc','Acc');cs_acc_ep=utl.csEpoch()}" +
+		"if(cs_acc&&cs_acc.serialize)return cs_acc.serialize(v);"
+	block := "const _r={a:v.a};if(v.b!==undefined)_r.b=v.b;return _r;"
 	cases := []struct {
 		name           string
 		structural     string

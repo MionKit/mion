@@ -43,9 +43,9 @@ func TestCollectionFormats_SizeBoundsReadSize(t *testing.T) {
 		params map[string]any
 		want   string
 	}{
-		{"min", map[string]any{"minItems": 1.0}, "v.size >= 1"},
-		{"max", map[string]any{"maxItems": 4.0}, "v.size <= 4"},
-		{"both", map[string]any{"minItems": 1.0, "maxItems": 4.0}, "v.size >= 1 && v.size <= 4"},
+		{"min", map[string]any{"minItems": 1.0}, "v.size>=1"},
+		{"max", map[string]any{"maxItems": 4.0}, "v.size<=4"},
+		{"both", map[string]any{"minItems": 1.0, "maxItems": 4.0}, "v.size>=1&&v.size<=4"},
 	}
 	for _, family := range []struct {
 		name       string
@@ -80,7 +80,7 @@ func TestCollectionFormats_UniqueItemsGoesThroughItsOwnPureFn(t *testing.T) {
 		emitter := lookupCollection(t, family.name)
 		got := emitter.EmitValidateCheck(family.annotation(map[string]any{"uniqueItems": true, "maxItems": 3.0}), checkedValue, ctx).Src()
 
-		if got != "v.size <= 3 && "+family.alias+"(v)" {
+		if got != "v.size<=3&&"+family.alias+"(v)" {
 			t.Fatalf("%s: check = %q, want the size bound and the %s alias", family.name, got, family.alias)
 		}
 		if len(ctx.pureFns) != 1 || ctx.pureFns[0] != family.pureFn {
@@ -100,17 +100,17 @@ func TestCollectionFormats_ErrorsLane(t *testing.T) {
 	ctx := newStubCtx()
 	got := lookupCollection(t, formattedSetName).EmitValidationErrorsCheck(
 		setAnnotation(map[string]any{"minItems": 1.0, "maxItems": 2.0, "uniqueItems": true}), checkedValue, errorPath, "er", ctx).Src()
-	want := "if (v.size < 1) newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['minItems'],val:1});" +
-		"if (v.size > 2) newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['maxItems'],val:2});" +
-		"if (!uniqueSetMembers(v)) newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['uniqueItems'],val:true})"
+	want := "if(v.size<1)newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['minItems'],val:1});" +
+		"if(v.size>2)newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['maxItems'],val:2});" +
+		"if(!uniqueSetMembers(v))newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['uniqueItems'],val:true})"
 	if got != want {
 		t.Errorf("set errors = %q\nwant %q", got, want)
 	}
 
 	got = lookupCollection(t, formattedMapName).EmitValidationErrorsCheck(
 		mapAnnotation(map[string]any{"maxItems": 2.0, "uniqueItems": true}), checkedValue, errorPath, "er", newStubCtx()).Src()
-	want = "if (v.size > 2) newRunTypeErr(pth,er,'map',undefined,{name:'formattedMap',formatPath:['maxItems'],val:2});" +
-		"if (!uniqueMapEntries(v)) newRunTypeErr(pth,er,'map',undefined,{name:'formattedMap',formatPath:['uniqueItems'],val:true})"
+	want = "if(v.size>2)newRunTypeErr(pth,er,'map',undefined,{name:'formattedMap',formatPath:['maxItems'],val:2});" +
+		"if(!uniqueMapEntries(v))newRunTypeErr(pth,er,'map',undefined,{name:'formattedMap',formatPath:['uniqueItems'],val:true})"
 	if got != want {
 		t.Errorf("map errors = %q\nwant %q", got, want)
 	}

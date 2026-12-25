@@ -89,7 +89,7 @@ func Hoist(ctx EmitContext, prefix, key string, build func() *codenode.Node) *co
 func HoistCall(ctx EmitContext, prefix, key string, param codenode.Param, arg any, body func() *codenode.Node) *codenode.Node {
 	if ctx == nil {
 		if inline := body(); inline != nil {
-			return codenode.Atom("((", param.Local, ") => {", inline, "})(", arg, ")")
+			return codenode.Atom("((", param.Local, ")=>{", inline, "})(", arg, ")")
 		}
 		return nil
 	}
@@ -109,7 +109,7 @@ func HoistCall(ctx EmitContext, prefix, key string, param codenode.Param, arg an
 func HoistRegex(ctx EmitContext, source, flags string) *codenode.Node {
 	code := "new RegExp(" + jsquote.Double(source)
 	if flags != "" {
-		code += ", " + jsquote.Double(flags)
+		code += "," + jsquote.Double(flags)
 	}
 	return HoistText(ctx, "re", code+")")
 }

@@ -28,9 +28,9 @@ func brandedSetDump() protocol.Dump {
 func TestCollectionFormat_ValidateSplicesAfterTheSetBody(t *testing.T) {
 	out := renderToString(t, brandedSetDump())
 	for _, fragment := range []string{
-		"instanceof Set)) return false;",
-		".values()) {",
-		"&& (v.size >= 1 && v.size <= 2 && ",
+		"instanceof Set))return false;",
+		".values()){",
+		"&&(v.size>=1&&v.size<=2&&",
 		"utl.getPureFn('" + purefnids.UniqueSetMembers + "')",
 	} {
 		if !strings.Contains(out, fragment) {
@@ -45,8 +45,8 @@ func TestCollectionFormat_ValidateSplicesAfterTheSetBody(t *testing.T) {
 func TestCollectionFormat_ErrorsGatedOnTheSetGuard(t *testing.T) {
 	out := renderErrorsToString(t, brandedSetDump())
 	for _, fragment := range []string{
-		"if (v instanceof Set) {if (v.size < 1) nRT(pth,er,'set',undefined,{name:'formattedSet',formatPath:['minItems'],val:1});",
-		"if (v.size > 2) nRT(pth,er,'set',undefined,{name:'formattedSet',formatPath:['maxItems'],val:2});",
+		"if(v instanceof Set){if(v.size<1)nRT(pth,er,'set',undefined,{name:'formattedSet',formatPath:['minItems'],val:1});",
+		"if(v.size>2)nRT(pth,er,'set',undefined,{name:'formattedSet',formatPath:['maxItems'],val:2});",
 		"nRT(pth,er,'set',undefined,{name:'formattedSet',formatPath:['uniqueItems'],val:true})}",
 	} {
 		if !strings.Contains(out, fragment) {
@@ -91,7 +91,7 @@ func containsMapDump() protocol.Dump {
 // TestCollectionFormat_ContainsIteratesAMapWithForOf: a Map is not indexable; iterating yields `[key, value]` entries.
 func TestCollectionFormat_ContainsIteratesAMapWithForOf(t *testing.T) {
 	validate := renderToString(t, containsMapDump())
-	if !strings.Contains(validate, "for (const ci0 of x0) {") {
+	if !strings.Contains(validate, "for(const ci0 of x0){") {
 		t.Errorf("validate: expected the pair walk `for (const ci0 of x0)` in:\n%s", validate)
 	}
 	if strings.Contains(validate, "x0.length") || strings.Contains(validate, "x0[ci0]") {
@@ -99,7 +99,7 @@ func TestCollectionFormat_ContainsIteratesAMapWithForOf(t *testing.T) {
 	}
 	errors := renderErrorsToString(t, containsMapDump())
 	for _, fragment := range []string{
-		"for (const ci0 of v) {",
+		"for(const ci0 of v){",
 		"nRT(pth,er,'map',undefined,{name:'contains',formatPath:['minContains'],val:1})",
 	} {
 		if !strings.Contains(errors, fragment) {
@@ -112,8 +112,8 @@ func TestCollectionFormat_ContainsIteratesAMapWithForOf(t *testing.T) {
 func TestCollectionFormat_ContainsIteratesASetWithForOf(t *testing.T) {
 	validate := renderToString(t, containsSetDump())
 	for _, fragment := range []string{
-		"for (const ci0 of x0) {if (Number.isFinite(ci0)) cn0++;}",
-		"return cn0 >= 1 && cn0 <= 2}",
+		"for(const ci0 of x0){if(Number.isFinite(ci0))cn0++}",
+		"return cn0>=1&&cn0<=2}",
 	} {
 		if !strings.Contains(validate, fragment) {
 			t.Errorf("validate: expected fragment %q in:\n%s", fragment, validate)
@@ -124,7 +124,7 @@ func TestCollectionFormat_ContainsIteratesASetWithForOf(t *testing.T) {
 	}
 	errors := renderErrorsToString(t, containsSetDump())
 	for _, fragment := range []string{
-		"for (const ci0 of v) {",
+		"for(const ci0 of v){",
 		"nRT(pth,er,'set',undefined,{name:'contains',formatPath:['minContains'],val:1})",
 		"nRT(pth,er,'set',undefined,{name:'contains',formatPath:['maxContains'],val:2})",
 	} {

@@ -29,9 +29,9 @@ var pathRows = []struct {
 	{"key behind a cast", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.As(WordType("T"), 0)) }, "'$.'+k0", []string{"k0"}},
 	{"key behind an assertion", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.NonNull(true)) }, "'$.'+k0", []string{"k0"}},
 	{"element", func(v, i0, _ *Accessor) *Accessor { return Element("el0", v.Index(i0)).Member("a", true) }, "'$['+i0+'].a'", []string{"i0"}},
-	{"from the end", func(v, _, _ *Accessor) *Accessor { return v.FromEnd(2) }, "'$['+(v.length - 2)+']'", []string{"v"}},
+	{"from the end", func(v, _, _ *Accessor) *Accessor { return v.FromEnd(2) }, "'$['+(v.length-2)+']'", []string{"v"}},
 	{"from the end of a local", func(v, i0, _ *Accessor) *Accessor { return Element("el0", v.Index(i0)).FromEnd(1).Member("a", true) },
-		"'$['+i0+']['+(el0.length - 1)+'].a'", []string{"i0", "el0"}},
+		"'$['+i0+']['+(el0.length-1)+'].a'", []string{"i0", "el0"}},
 	{"unwrapped", func(v, i0, _ *Accessor) *Accessor { return v.Index(i0).Unwrapped().Member("x", true) }, "'$['+i0+'][1].x'", []string{"i0"}},
 	{"unwrapped twice", func(v, _, _ *Accessor) *Accessor { return v.Member("f", true).Unwrapped().Unwrapped() }, "'$.f[1][1]'", nil},
 	{"cast and assertion", func(v, _, _ *Accessor) *Accessor {

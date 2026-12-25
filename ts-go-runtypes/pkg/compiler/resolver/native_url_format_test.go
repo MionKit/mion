@@ -71,7 +71,7 @@ func TestNativeUrl_BrandLiftedOntoUrlNode(t *testing.T) {
 func TestNativeUrl_ValidateChecksHref(t *testing.T) {
 	response := scanNativeUrl(t, `{maxLength: 20; minLength: 5}`)
 	source := familyEntrySources(response, "validate")
-	for _, want := range []string{"instanceof URL", ".href.length <= 20", ".href.length >= 5"} {
+	for _, want := range []string{"instanceof URL", ".href.length<=20", ".href.length>=5"} {
 		if !strings.Contains(source, want) {
 			t.Fatalf("validate missing %q:\n%s", want, source)
 		}
@@ -82,7 +82,7 @@ func TestNativeUrl_ValidateChecksHref(t *testing.T) {
 func TestNativeUrl_ValidationErrorsReportUrl(t *testing.T) {
 	response := scanNativeUrl(t, `{maxLength: 20}`)
 	source := familyEntrySources(response, "validationErrors")
-	for _, want := range []string{"instanceof URL", "nRT(pth,er,\\'URL\\',undefined,{name:\\'nativeUrl\\'", ".href.length > 20"} {
+	for _, want := range []string{"instanceof URL", "nRT(pth,er,\\'URL\\',undefined,{name:\\'nativeUrl\\'", ".href.length>20"} {
 		if !strings.Contains(source, want) {
 			t.Fatalf("validationErrors missing %q:\n%s", want, source)
 		}

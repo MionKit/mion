@@ -69,13 +69,13 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 		want string
 	}{
 		{name: "plainObject", tags: compositeTags, root: obj, want: "utl.getRT<"},
-		{name: "undefinedRootEnvelope", tags: compositeEncoderTags, root: undefinedRoot, want: "Fn(v)]);"},
-		{name: "noopPrimitivePassesThrough", tags: compositeEncoderTags, root: undefinedRoot, want: "JSON.stringify([v]);",
+		{name: "undefinedRootEnvelope", tags: compositeEncoderTags, root: undefinedRoot, want: "Fn(v)])"},
+		{name: "noopPrimitivePassesThrough", tags: compositeEncoderTags, root: undefinedRoot, want: "JSON.stringify([v])",
 			rendered: compositePrimitiveGraph("und1", compositeEncoderTags, func(entry *entrymodules.Entry) { entry.IsNoop = true })},
-		{name: "voidRootDecoder", tags: compositeDecoderTags, root: voidRoot, want: ") => undefined>(",
+		{name: "voidRootDecoder", tags: compositeDecoderTags, root: voidRoot, want: ")=>undefined>(",
 			rendered: compositePrimitiveGraph("vd1", compositeDecoderTags, func(*entrymodules.Entry) {})},
 		// The mutate strategies keep a loose signature, so only the typed ones answer `never`.
-		{name: "throwingRoot", tags: typedThrowTags, root: thrown, want: "=> never>(",
+		{name: "throwingRoot", tags: typedThrowTags, root: thrown, want: "=>never>(",
 			rendered: compositePrimitiveGraph("th1", typedThrowTags, func(entry *entrymodules.Entry) { entry.Throw = &diskcache.CachedDiagnostic{} })},
 		{name: "armedGuard", tags: compositeEncoderTags, root: node, refTable: refTableOf(pNext, node), rejectCircular: true,
 			want: "const cyR=fc(v,cyP);"},
@@ -83,7 +83,7 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 		// No encoder or decoder takes an option, so their primitives have no signature to look up by.
 		{name: "optionVariantNoLookupType", tags: append(append([]string{}, compositeEncoderTags...), compositeDecoderTags...), root: obj,
 			options: []string{"numberTypeof"}, want: "utl.getRT('"},
-		{name: "scriptcStringifyCast", tags: compositeEncoderTags, root: obj, scriptc: true, want: "as (x: unknown) => string)("},
+		{name: "scriptcStringifyCast", tags: compositeEncoderTags, root: obj, scriptc: true, want: "as (x:unknown)=>string)("},
 		{name: "spreadTupleNoWire", tags: append(append([]string{}, compositeDecoderTags...), compositeParseTags...), root: spread,
 			refTable: refTableOf(str, tmRest, spread), scriptc: true, want: "try{return "},
 	} {

@@ -40,7 +40,7 @@ func TestCallableInterface_FunctionLikeAtRoot(t *testing.T) {
 	}
 
 	// validate refuses it like a bare function at the root.
-	if out := renderModule(t, dump, "validate"); strings.Contains(out, "=== 'function'") || !strings.Contains(out, "_cal','objectLiteral',,,,,,'") {
+	if out := renderModule(t, dump, "validate"); strings.Contains(out, "==='function'") || !strings.Contains(out, "_cal','objectLiteral',,,,,,'") {
 		t.Errorf("validate of a root callable interface should alwaysThrow; got:\n%s", out)
 	}
 }

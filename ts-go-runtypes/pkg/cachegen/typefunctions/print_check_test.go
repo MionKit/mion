@@ -161,13 +161,13 @@ func TestCheckPrints_FailsOnATypeTheTreeDoesNotHold(t *testing.T) {
 		typed bool
 		want  string
 	}{
-		{codenode.Code("let x: any = ", v), true, "not plain JavaScript"},
+		{codenode.Code("let x:any=", v), true, "not plain JavaScript"},
 		{codenode.Code("f(", v, " as any)"), true, "not plain JavaScript"},
 		{codenode.Code("f(", v, "!)"), true, "not plain JavaScript"},
-		{codenode.Code("let x: any = ", v), false, "not plain JavaScript"},
-		{codenode.Code("let x", codenode.Annotation(typeAny, false), " = ", v), false, "the untyped tree prints a type"},
-		{codenode.Code("let x", codenode.Annotation(codenode.WordType("T_ab"), false), " = ", v), true, "gives the type names [], but spells [{0 ab}]"},
-		{codenode.Code("let x", codenode.Annotation(typeAny, false), " = (", v), true, "the typed print does not parse"},
+		{codenode.Code("let x:any=", v), false, "not plain JavaScript"},
+		{codenode.Code("let x", codenode.Annotation(typeAny, false), "=", v), false, "the untyped tree prints a type"},
+		{codenode.Code("let x", codenode.Annotation(codenode.WordType("T_ab"), false), "=", v), true, "gives the type names [], but spells [{0 ab}]"},
+		{codenode.Code("let x", codenode.Annotation(typeAny, false), "=(", v), true, "the typed print does not parse"},
 	} {
 		var problems []string
 		checkPrints(row.root, row.typed, func(_ *codenode.Node, problem string) { problems = append(problems, problem) })
@@ -270,17 +270,17 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 		body  *codenode.Node
 		want  string
 	}{
-		{codenode.Param{Local: v}, codenode.Code("return [", v, "]"), "the parameter v has no type"},
+		{codenode.Param{Local: v}, codenode.Code("return[", v, "]"), "the parameter v has no type"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Text("return 1"), "the parameter v is read = false, but its `_` says true"},
-		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [", v, "]"), "the parameter v is read = true, but its `_` says false"},
+		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return[", v, "]"), "the parameter v is read = true, but its `_` says false"},
 		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [`a${1}`,", v, "]"), "the parameter v is read = true, but its `_` says false"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map((e", codenode.Annotation(typeAny, false), ") => 1)"), "the parameter e is read = false, but its `_` says true"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map(e => e)"), "the parameter e has no type"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0 = {a:", v, "};return r0"), "the variable r0 has no type"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("let r0;r0 = ", v, ";return r0"), "the variable r0 has no type"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0 = [];r0.push(", v, ");return r0"), "the variable r0 has no type"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("for (const _e of ", v, ") {e()}"), "the loop variable e is read = true, but its `_` says false"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("for (const [k, e] of ", v, ") {e()}"), "the loop variable k is read = false, but its `_` says true"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map((e", codenode.Annotation(typeAny, false), ")=>1)"), "the parameter e is read = false, but its `_` says true"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map(e=>e)"), "the parameter e has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0={a:", v, "};return r0"), "the variable r0 has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("let r0;r0=", v, ";return r0"), "the variable r0 has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0=[];r0.push(", v, ");return r0"), "the variable r0 has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("for(const _e of ", v, "){e()}"), "the loop variable e is read = true, but its `_` says false"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("for(const[k,e]of ", v, "){e()}"), "the loop variable k is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, "("), "the typed print does not parse"},
 	} {
 		inner := codenode.Function(codenode.FunctionCode{Name: codenode.FunctionName("broken"), Params: []codenode.Param{row.param}, Body: row.body})
@@ -321,10 +321,10 @@ func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	for _, spec := range Families {
 		frameRecordFor(&Walker{FnName: "broken", Typed: true, Emitter: spec.Emitter})
 		checkFactoryTree("broken", factoryOf(typeAny, typeRTUtils,
-			codenode.Code("const r0", codenode.Annotation(typeAny, false), " = {a:", v.As(typeAny, 0), "};return r0")))
+			codenode.Code("const r0", codenode.Annotation(typeAny, false), "={a:", v.As(typeAny, 0), "};return r0")))
 		for _, body := range []*codenode.Node{
-			codenode.Code("const r0: any = {a:", v, "};return r0"),
-			codenode.Code("return (", v, " as any)"),
+			codenode.Code("const r0:any={a:", v, "};return r0"),
+			codenode.Code("return(", v, " as any)"),
 			codenode.Code("return ", v, "!"),
 		} {
 			frameRecordFor(&Walker{FnName: "broken", Typed: true, Emitter: spec.Emitter})

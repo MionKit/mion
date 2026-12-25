@@ -30,12 +30,12 @@ func count(t *testing.T, runTypes []*reflection.RunType, family, needle string) 
 func TestRepeatedIndexSignatureSweepsOnce(t *testing.T) {
 	runTypes := splitIndexSigObject("str")
 	for _, fam := range []string{"prepareForJsonClone", "compactForJson"} {
-		if got, out := count(t, runTypes, fam, "_r[k0] = "); got != 1 {
+		if got, out := count(t, runTypes, fam, "_r[k0]="); got != 1 {
 			t.Errorf("[%s] want one write per key, got %d:\n%s", fam, got, out)
 		}
 	}
 	for _, fam := range []string{"validate", "validationErrors"} {
-		if got, out := count(t, runTypes, fam, "for (const "); got != 1 {
+		if got, out := count(t, runTypes, fam, "for(const "); got != 1 {
 			t.Errorf("[%s] want one for-in sweep, got %d:\n%s", fam, got, out)
 		}
 	}
@@ -44,11 +44,11 @@ func TestRepeatedIndexSignatureSweepsOnce(t *testing.T) {
 func TestIndexSignaturesWithDifferentValuesBothSweep(t *testing.T) {
 	runTypes := splitIndexSigObject("big")
 	for _, fam := range []string{"validate", "validationErrors", "prepareForJsonMutate", "restoreFromJsonMutate", "prepareForJsonClone", "restoreFromJsonClone", "compactForJson", "compactFromJson", "removeUnknownKeys", "parseClone", "parseMutate", "parseCompact"} {
-		if got, out := count(t, runTypes, fam, "for (const "); got != 1 {
+		if got, out := count(t, runTypes, fam, "for(const "); got != 1 {
 			t.Errorf("[%s] want one narrowest-first for-in loop, got %d:\n%s", fam, got, out)
 		}
 		out := familyEntry(t, runTypes, fam, "obj")
-		if !strings.Contains(out, "Number.isFinite(+k0) && String(+k0) === k0") {
+		if !strings.Contains(out, "Number.isFinite(+k0)&&String(+k0)===k0") {
 			t.Errorf("[%s] must guard the narrower number signature:\n%s", fam, out)
 		}
 	}
@@ -85,7 +85,7 @@ func overlappingPatternObject() []*reflection.RunType {
 func TestOverlappingPatternAndStringIndexSignatures(t *testing.T) {
 	runTypes := overlappingPatternObject()
 	for _, fam := range []string{"validate", "validationErrors", "prepareForJsonMutate", "restoreFromJsonMutate", "prepareForJsonClone", "restoreFromJsonClone", "compactForJson", "compactFromJson", "removeUnknownKeys", "parseClone", "parseMutate", "parseCompact"} {
-		if got, out := count(t, runTypes, fam, "for (const "); got != 1 {
+		if got, out := count(t, runTypes, fam, "for(const "); got != 1 {
 			t.Errorf("[%s] want one narrowest-first for-in loop, got %d:\n%s", fam, got, out)
 		}
 		out := familyEntry(t, runTypes, fam, "obj")

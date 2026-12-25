@@ -51,7 +51,7 @@ func (layout FlatLayout) slot(i int, v *codenode.Accessor) (accessor *codenode.A
 	mp := layout.MergedProps[i]
 	if layout.PositionalMerged {
 		accessor = v.At(i)
-		return accessor, codenode.Code(accessor, " !== undefined && ", accessor, " !== "+mp.Placeholder)
+		return accessor, codenode.Code(accessor, "!==undefined&&", accessor, "!=="+mp.Placeholder)
 	}
 	accessor = v.Member(mp.Name, mp.IsSafeName)
 	return accessor, namedPropertyPresenceTest(mp.Name, v, accessor)
@@ -320,7 +320,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 			seen[slot] = true
 			lookups = append(lookups, RTCode{Node: refresh, Type: CodeS})
 		}
-		arms = append(arms, atomicDispatchArm{Member: m, Guard: codenode.Code(slot, " && ", v, "?.constructor === ", slot, ".cls")})
+		arms = append(arms, atomicDispatchArm{Member: m, Guard: codenode.Code(slot, "&&", v, "?.constructor===", slot, ".cls")})
 	}
 	for _, m := range layout.AtomicMembers {
 		if m.ClassName != "" {
@@ -346,7 +346,7 @@ func (layout FlatLayout) classNullCheck(m FlatAtomic, result *codenode.Node) *co
 }
 
 func classNullThrow(className string, result *codenode.Node) *codenode.Node {
-	return codenode.Wrap("if (", result, " === null) throw new Error("+quoteJS("The serializer registered for class "+className+
+	return codenode.Wrap("if(", result, "===null)throw new Error("+quoteJS("The serializer registered for class "+className+
 		" returned null in a union that also holds null or undefined, where it would read back as that member: return a non-null value.")+");")
 }
 
@@ -712,7 +712,7 @@ func (layout FlatLayout) memberDiscTest(v *codenode.Accessor, i int) *codenode.N
 	if !layout.HasDiscriminant || i >= len(layout.DiscValues) {
 		return nil
 	}
-	return codenode.Wrap("", layout.discAccessor(v).Node(), " === "+layout.DiscValues[i])
+	return codenode.Wrap("", layout.discAccessor(v).Node(), "==="+layout.DiscValues[i])
 }
 
 // objectTest tells an atomic member from an object one: nil and ok when the object guard already refuses its value.
@@ -737,7 +737,7 @@ func (layout FlatLayout) atomicExclusion(ctx *EmitContext, v *codenode.Accessor)
 	if !layout.HasDiscriminant {
 		return nil
 	}
-	terms := codenode.List{Separator: " && "}
+	terms := codenode.List{Separator: "&&"}
 	for _, atomic := range layout.AtomicMembers {
 		if test, _ := atomic.objectTest(); test != nil {
 			terms.Add("!", test(ctx, v))

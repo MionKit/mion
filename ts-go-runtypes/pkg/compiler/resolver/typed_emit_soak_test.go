@@ -52,7 +52,7 @@ func typedModulesWith(t *testing.T, source string, fixedTuples bool) string {
 	return strings.Join(sortedModuleBodies(resp.EntryModules), "\n")
 }
 
-var typedLiteral = regexp.MustCompile(`const r\d+: T_\w+ = \{[^}]*\}`)
+var typedLiteral = regexp.MustCompile(`const r\d+:T_\w+=\{[^}]*\}`)
 
 // TestTypedEmitSoak_BrandedMemberCastInTypedLiteral: a parsed `number & {brand}` member lands in a typed literal as its T_<id>.
 func TestTypedEmitSoak_BrandedMemberCastInTypedLiteral(t *testing.T) {
@@ -78,10 +78,10 @@ export type T = Map<string, {m?: Branded; s: Set<void>}>;
 	casts := 0
 	for _, typed := range strings.Split(rendered, "createRTFn:")[1:] {
 		typed, _, _ = strings.Cut(typed, "\n")
-		if write := regexp.MustCompile(`\.m = [\w$.\[\]]+;`).FindString(typed); write != "" {
+		if write := regexp.MustCompile(`\br\d+\.m=[\w$.\[\]]+[;}]`).FindString(typed); write != "" {
 			t.Errorf("optional branded member written without its cast: %s", write)
 		}
-		casts += len(regexp.MustCompile(`\.m = [\w$.\[\]]+ as T_\w+;`).FindAllString(typed, -1))
+		casts += len(regexp.MustCompile(`\br\d+\.m=[\w$.\[\]]+ as T_\w+`).FindAllString(typed, -1))
 	}
 	if casts == 0 {
 		t.Fatalf("no optional branded member write rendered:\n%s", rendered)
@@ -97,10 +97,10 @@ func TestTypedEmitSoak_NonDataMemberCtxFnParamsTyped(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rendered := typedSoakModules(t, types)
-			if !strings.Contains(rendered, "const ctxFn0 = function(") {
+			if !strings.Contains(rendered, "const ctxFn0=function(") {
 				t.Fatalf("no ctx fn rendered:\n%s", rendered)
 			}
-			if params := regexp.MustCompile(`function\([^)]*: unknown[^)]*\)`).FindString(rendered); params != "" {
+			if params := regexp.MustCompile(`function\([^)]*:unknown[^)]*\)`).FindString(rendered); params != "" {
 				t.Errorf("ctx fn param typed unknown, its body reads keys: %s", params)
 			}
 		})
@@ -114,12 +114,12 @@ func TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped(t *testing.T) {
 		fixedTuples bool
 	}{
 		"property":           {types: "export type T = {a: boolean; m?: {x: string; d: Date; o?: null}};\n", read: "{x:v.m!.x,d:v.m!.d.toISOString()}"},
-		"tuple member":       {types: "export type T = [k0?: {p0?: Set<undefined>[]}];\n", read: "if (v[0]!.p0 !== undefined)"},
-		"fixed tuple member": {types: "export type T = [k0?: {p0?: Set<undefined>[]}];\n", read: "if (v[0]!.p0 !== undefined)", fixedTuples: true},
+		"tuple member":       {types: "export type T = [k0?: {p0?: Set<undefined>[]}];\n", read: "if(v[0]!.p0!==undefined)"},
+		"fixed tuple member": {types: "export type T = [k0?: {p0?: Set<undefined>[]}];\n", read: "if(v[0]!.p0!==undefined)", fixedTuples: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rendered := typedModulesWith(t, soakFactories+tc.types, tc.fixedTuples)
-			ctxFn := regexp.MustCompile(`const ctxFn\d+ = function\(v: [^{]+\)\{[^\n]*`).FindString(rendered)
+			ctxFn := regexp.MustCompile(`const ctxFn\d+=function\(v:[^{]+\)\{[^\n]*`).FindString(rendered)
 			if ctxFn == "" {
 				t.Fatalf("no typed ctx fn rendered:\n%s", rendered)
 			}
@@ -141,7 +141,7 @@ func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
 // TestTypedEmitSoak_RestTupleCopyIsCast: TS reads a rest tuple copy in an object literal as an array, so it is cast.
 func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = {a: string; p: [k0: Date, ...k1: URL[]]};\n")
-	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+: T_\w+\): T_\w+\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
+	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+:T_\w+\):T_\w+\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
 		t.Errorf("the copied rest tuple must be cast to its T_<id>:\n%s", rendered)
 	}
 }
@@ -149,7 +149,7 @@ func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 // TestTypedEmitSoak_RootRestTupleCopyIsNotCast: the root returns `any`, and scriptc refuses a cast to a rest tuple.
 func TestTypedEmitSoak_RootRestTupleCopyIsNotCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = [k0: string, ...k1: Date[]];\n")
-	if !regexp.MustCompile(`return \[v\[0\],[^\n]*\.map\(function\(e\d+: T_\w+\): T_\w+\{return new Date\(e\d+\.getTime\(\)\)\}\)\]\}`).MatchString(rendered) {
+	if !regexp.MustCompile(`return \[v\[0\],[^\n]*\.map\(function\(e\d+:T_\w+\):T_\w+\{return new Date\(e\d+\.getTime\(\)\)\}\)\]\}`).MatchString(rendered) {
 		t.Errorf("the root rest tuple copy must not be cast:\n%s", rendered)
 	}
 }
@@ -185,8 +185,8 @@ export const node = createRestoreFromJsonFn<MaybeNode>();
 `}, constants.TargetScriptc)
 	rendered := strings.Join(sortedModuleBodies(resp.EntryModules), "\n")
 	for _, want := range []*regexp.Regexp{
-		regexp.MustCompile(`const el\d+ = v\[k\d+\] as W_\w+;`),
-		regexp.MustCompile(`const el\d+ = obj\d+\.next as W_\w+;`),
+		regexp.MustCompile(`const el\d+=v\[k\d+\] as W_\w+;`),
+		regexp.MustCompile(`const el\d+=obj\d+\.next as W_\w+;`),
 	} {
 		if !want.MatchString(rendered) {
 			t.Errorf("no %s in:\n%s", want, rendered)

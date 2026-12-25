@@ -115,7 +115,7 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	code := base
 	after := func(check RTCode) { code = joinedCodes([]RTCode{fullStopCode(code), check}, "") }
 	if check := parseFormatCheck(rt, ctx, ctx.Accessor()); check != nil {
-		after(statements("if (", codenode.Not(check), ") ", throwInvalidAt(ctx, rt.FormatAnnotation.Name, ctx.Accessor())))
+		after(statements("if(", codenode.Not(check), ")", throwInvalidAt(ctx, rt.FormatAnnotation.Name, ctx.Accessor())))
 	}
 	for _, containsCheck := range rt.Contains {
 		if check := emitParseContainsCheck(ctx, rt, containsCheck); !check.IsEmpty() {
@@ -161,18 +161,18 @@ func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, item
 		return inlined
 	}
 	lookup := ctx.registerRTLookup(ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID)
-	return codenode.Group(lookup, "?.fn(", item, ") ?? true")
+	return codenode.Group(lookup, "?.fn(", item, ")??true")
 }
 
 func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) RTCode {
 	resolved := resolveParseContainsChild(ctx, containsCheck)
 	boundsFail := func(count *codenode.Node) *codenode.Node {
 		var fail codenode.Builder
-		fail.Add("if (", count, " < "+formats.FormatNumber(containsCheck.Min))
+		fail.Add("if(", count, "<"+formats.FormatNumber(containsCheck.Min))
 		if containsCheck.Max >= 0 {
-			fail.Add(" || ", count, " > "+formats.FormatNumber(containsCheck.Max))
+			fail.Add("||", count, ">"+formats.FormatNumber(containsCheck.Max))
 		}
-		fail.Add(") ", throwInvalidAt(ctx, containsExpected(rt), ctx.Accessor()))
+		fail.Add(")", throwInvalidAt(ctx, containsExpected(rt), ctx.Accessor()))
 		return fail.Done()
 	}
 	switch checkedMatchOf(ctx, resolved) {
@@ -187,7 +187,7 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 	loop := containsLoop(ctx, rt, ctx.Accessor())
 	matchExpr := parseValidateMatchExpr(ctx, resolved, loop.item)
 	nVar := ctx.NextLocalVar("cn")
-	return statements("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr.Ungrouped(), ") "+nVar+"++;}", boundsFail(textNode(nVar)))
+	return statements("let "+nVar+"=0;", loop.head(matchExpr), "{if(", matchExpr.Ungrouped(), ")"+nVar+"++}", boundsFail(textNode(nVar)))
 }
 
 func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) RTCode {
@@ -203,11 +203,11 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 	v := ctx.Accessor()
 	key := ctx.key("pk", v)
 	var sweep codeBuilder
-	sweep.add("for (const ", key, " in ", v, ") {if (", keyRegex, ".test(", key, ")")
+	sweep.add("for(const ", key, " in ", v, "){if(", keyRegex, ".test(", key, ")")
 	if match == matchTested {
-		sweep.add(" && ", codenode.Not(parseValidateMatchExpr(ctx, resolved, v.Index(key))))
+		sweep.add("&&", codenode.Not(parseValidateMatchExpr(ctx, resolved, v.Index(key))))
 	}
-	sweep.add(") ", throwInvalidAt(ctx, "object", v.Index(key)), "}")
+	sweep.add(")", throwInvalidAt(ctx, "object", v.Index(key)), "}")
 	return sweep.done(CodeS)
 }
 
@@ -221,9 +221,9 @@ func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RT
 	key := ctx.key("pk", v)
 	throwBadKey := throwBadKeyAt(ctx, resolved, v.Index(key))
 	if match == matchesNone {
-		return statements("for (const ", key, " in ", v, ") {", throwBadKey, "}")
+		return statements("for(const ", key, " in ", v, "){", throwBadKey, "}")
 	}
-	return statements("for (const ", key, " in ", v, ") {if (", codenode.Not(parseValidateMatchExpr(ctx, resolved, key)), ") ", throwBadKey, "}")
+	return statements("for(const ", key, " in ", v, "){if(", codenode.Not(parseValidateMatchExpr(ctx, resolved, key)), ")", throwBadKey, "}")
 }
 
 // throwBadKeyAt reports a key refused by propertyNames at that key: the key is always a string, never its value.
@@ -236,7 +236,7 @@ func throwBadKeyAt(ctx *EmitContext, keyType *reflection.RunType, at *codenode.A
 }
 
 func throwUnlessType(ctx *EmitContext, typeName string, v *codenode.Accessor) *codenode.Node {
-	return codenode.Code("if (typeof ", v, " !== '"+typeName+"') ", throwInvalidAt(ctx, typeName, v))
+	return codenode.Code("if(typeof ", v, "!=='"+typeName+"')", throwInvalidAt(ctx, typeName, v))
 }
 
 // throwUnlessKind is throwUnlessType, nil when v's kind is known; never for a constructor's argument.
@@ -251,7 +251,7 @@ func throwUnlessArray(ctx *EmitContext, expected string, v *codenode.Accessor) *
 	if ctx.isProven(v, jsonArray) {
 		return nil
 	}
-	return codenode.Code("if (!", isArray(v), ") ", throwInvalidAt(ctx, expected, v))
+	return codenode.Code("if(!", isArray(v), ")", throwInvalidAt(ctx, expected, v))
 }
 
 func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
@@ -270,10 +270,10 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 		return statements(throwUnlessKind(ctx, "boolean", jsonBoolean, v))
 
 	case reflection.KindNull:
-		return statements("if (", v, " !== null) ", throwInvalidAt(ctx, "null", v))
+		return statements("if(", v, "!==null)", throwInvalidAt(ctx, "null", v))
 
 	case reflection.KindUndefined, reflection.KindVoid:
-		return statements(v, " = undefined;")
+		return statements(v, "=undefined;")
 
 	case reflection.KindNumber:
 		return emitNumberParse(ctx, v)
@@ -311,7 +311,7 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 		return RTCode{Type: CodeS}
 
 	case reflection.KindObject:
-		return statements("if (!", objectGuard(v, nil), ") ", throwInvalidAt(ctx, "object", v))
+		return statements("if(!", objectGuard(v, nil), ")", throwInvalidAt(ctx, "object", v))
 
 	case reflection.KindIntersection:
 		// Intersections are resolved at the checker layer; defensive noop matches restore/validate.
@@ -335,35 +335,35 @@ func emitNumberParse(ctx *EmitContext, v *codenode.Accessor) RTCode {
 		// typeof accepts NaN and ±Infinity.
 		return statements(throwUnlessKind(ctx, "number", jsonNumber, v))
 	case constants.NumberModeNotNaN:
-		return statements(throwUnlessKind(ctx, "number", jsonNumber, v), "if (Number.isNaN(", v, ")) ", throwInvalidAt(ctx, "number", v))
+		return statements(throwUnlessKind(ctx, "number", jsonNumber, v), "if(Number.isNaN(", v, "))", throwInvalidAt(ctx, "number", v))
 	}
 	// isFinite is false for every non-number, and the error is the same.
-	return statements("if (!Number.isFinite(", v, ")) ", throwInvalidAt(ctx, "number", v))
+	return statements("if(!Number.isFinite(", v, "))", throwInvalidAt(ctx, "number", v))
 }
 
 func emitBigIntParse(ctx *EmitContext, v *codenode.Accessor) RTCode {
-	return statements(throwUnlessType(ctx, "string", v), "if (!", bigintWireRegex(ctx), ".test(", v, ")) ", throwInvalidAt(ctx, "bigint", v),
-		v, " = BigInt(", v, ");")
+	return statements(throwUnlessType(ctx, "string", v), "if(!", bigintWireRegex(ctx), ".test(", v, "))", throwInvalidAt(ctx, "bigint", v),
+		v, "=BigInt(", v, ");")
 }
 
 func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-		return statements(throwUnlessType(ctx, "string", v), v, " = "+info.Builtin+".from(", v, ");")
+		return statements(throwUnlessType(ctx, "string", v), v, "="+info.Builtin+".from(", v, ");")
 	}
 	switch rt.SubKind {
 	case reflection.SubKindDate:
 		date := ctx.element("d", v)
-		return statements(throwUnlessType(ctx, "string", v), "const ", date, " = new Date(", v, ");if (Number.isNaN(", date, ".getTime())) ",
-			throwInvalidAt(ctx, "date", v), v, " = ", date, ";")
+		return statements(throwUnlessType(ctx, "string", v), "const ", date, "=new Date(", v, ");if(Number.isNaN(", date, ".getTime()))",
+			throwInvalidAt(ctx, "date", v), v, "=", date, ";")
 	case reflection.SubKindUrl:
-		return statements(throwUnlessType(ctx, "string", v), v, " = new URL(", v, ");")
+		return statements(throwUnlessType(ctx, "string", v), v, "=new URL(", v, ");")
 	case reflection.SubKindSet:
 		return emitSetParse(rt, ctx, v, compileChild)
 	case reflection.SubKindMap:
 		return emitMapParse(rt, ctx, v, compileChild)
 	case reflection.SubKindNone:
 		if handlerOwnsWire(rt, ctx) {
-			return statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node, ";if (", failsClassValidator(rt, ctx, v), ") ", throwInvalidAt(ctx, "object", v))
+			return statements(v, "=", classDeserializeExpr(rt, expr(v)).Node, ";if(", failsClassValidator(rt, ctx, v), ")", throwInvalidAt(ctx, "object", v))
 		}
 		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v, strategy, compileChild))
 	case reflection.SubKindNonSerializable:
@@ -379,7 +379,7 @@ func failsClassValidator(rt *reflection.RunType, ctx *EmitContext, v *codenode.A
 	if ctx.ChecksUnknownKeys() {
 		validateOp = "validateStrict"
 	}
-	return codenode.Not(ctx.registerRTLookup(ctx.CrossFamilyVariantHash(validateOp)+"_"+rt.ID), "?.fn(", v, ") ?? true")
+	return codenode.Not(ctx.registerRTLookup(ctx.CrossFamilyVariantHash(validateOp)+"_"+rt.ID), "?.fn(", v, ")??true")
 }
 
 // Mirrors classRestoreCode; custom serialize branch also validates.
@@ -402,9 +402,9 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v *c
 	body.ifNode(slot)
 	body.text("{")
 	body.classRebuild(rt, ctx, slot, v)
-	body.text("if (")
+	body.text("if(")
 	body.node(slot)
-	body.add(".serialize && ", failsValidator, ") ", throwInvalidAt(ctx, "object", v), "}")
+	body.add(".serialize&&", failsValidator, ")", throwInvalidAt(ctx, "object", v), "}")
 	return body.done(CodeS)
 }
 
@@ -434,7 +434,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	result := ctx.element("r", v)
 	var body, reqPrologue, optWrites codeBuilder
-	body.add("if (!Array.isArray(", v, ") || ", v, ".length !== "+strconv.Itoa(len(slots))+") ", throwInvalidAt(ctx, "object", v))
+	body.add("if(!Array.isArray(", v, ")||", v, ".length!=="+strconv.Itoa(len(slots))+")", throwInvalidAt(ctx, "object", v))
 	singlePass := canTypeRestoreObject(rt, ctx)
 	if !singlePass {
 		body.add("const ", result, emptyCopy(ctx), ";")
@@ -456,16 +456,16 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 			if childRT.IsEmpty() {
 				keyword = "const "
 			}
-			optDst.add(keyword, item, " = ", accessor, ";if (", item, " !== "+slot.placeholder+" && ", item, " !== undefined) {",
-				fullStopCode(childRT).Node, target, " = ", brandValue(slot.childRef, expr(item), ctx).Node, ";}")
+			optDst.add(keyword, item, "=", accessor, ";if(", item, "!=="+slot.placeholder+"&&", item, "!==undefined){",
+				fullStopCode(childRT).Node, target, "=", brandValue(slot.childRef, expr(item), ctx).Node, "}")
 			continue
 		}
 		if !singlePass {
 			if childRT.IsEmpty() {
-				body.add(target, " = ", accessor, ";")
+				body.add(target, "=", accessor, ";")
 			} else {
 				body.letChild(item, accessor, childRT)
-				body.add(target, " = ", item, ";")
+				body.add(target, "=", item, ";")
 			}
 			continue
 		}
@@ -479,7 +479,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	if singlePass {
 		body.add(reqPrologue.done(CodeS).Node, restoredObject(result, reqEntries, rt, ctx, false), optWrites.done(CodeS).Node)
 	}
-	body.add(v, " = ", result, ";")
+	body.add(v, "=", result, ";")
 	return body.done(CodeS)
 }
 
@@ -524,10 +524,10 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 
 	guard := objectUnproven(ctx, v)
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasRealIndexSig, hasArrayProofRequiredProp) {
-		guard = allOf(guard, codenode.Code("Object.prototype.toString.call(", v, ") === '[object Object]'"))
+		guard = allOf(guard, codenode.Code("Object.prototype.toString.call(", v, ")==='[object Object]'"))
 	}
 	if guard != nil {
-		body.add("if (", codenode.Not(guard), ") ", throwInvalidAt(ctx, "object", v))
+		body.add("if(", codenode.Not(guard), ")", throwInvalidAt(ctx, "object", v))
 	}
 
 	singlePass := !mutate && canTypeRestoreObject(rt, ctx)
@@ -558,7 +558,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 				reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, expr(tag)))
 			} else {
 				// Kept in mutate: it makes an inherited key its own.
-				body.add(target, " = ", tag, ";")
+				body.add(target, "=", tag, ";")
 			}
 			continue
 		}
@@ -570,13 +570,13 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 			if mutate && childRT.IsEmpty() {
 				continue
 			}
-			optDst.add("if (", namedPropertyPresenceTest(slot.name, v, accessor), ") {")
+			optDst.add("if(", namedPropertyPresenceTest(slot.name, v, accessor), "){")
 			value := accessor
 			if !childRT.IsEmpty() {
 				optDst.letChild(item, accessor, childRT)
 				value = item
 			}
-			optDst.add(target, " = ", brandValue(slot.childRef, expr(value), ctx).Node, ";}")
+			optDst.add(target, "=", brandValue(slot.childRef, expr(value), ctx).Node, "}")
 			continue
 		}
 		if childRT.IsEmpty() {
@@ -585,9 +585,9 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 			case singlePass:
 				reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, expr(read), ctx)))
 			case mutate:
-				body.add("if (", codenode.Not(namedPropertyInTest(slot.name, v)), ") ", target, " = undefined;")
+				body.add("if(", codenode.Not(namedPropertyInTest(slot.name, v)), ")", target, "=undefined;")
 			default:
-				body.add(target, " = ", read.Ungrouped(), ";")
+				body.add(target, "=", read.Ungrouped(), ";")
 			}
 			continue
 		}
@@ -596,7 +596,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 			reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, expr(item), ctx)))
 		} else {
 			body.letChild(item, accessor, childRT)
-			body.add(target, " = ", item, ";")
+			body.add(target, "=", item, ";")
 		}
 	}
 
@@ -605,11 +605,11 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	}
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
-		body.add("if (", codenode.Not(strictWireKeyAssertion(rt, ctx)), ") ", throwInvalidAt(ctx, "never", v))
+		body.add("if(", codenode.Not(strictWireKeyAssertion(rt, ctx)), ")", throwInvalidAt(ctx, "never", v))
 	}
 
 	if !mutate {
-		body.add(v, " = ", result, ";")
+		body.add(v, "=", result, ";")
 	}
 	return body.done(CodeS)
 }
@@ -621,7 +621,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	if mutate {
 		rules.isIdle = func(sig *reflection.RunType) bool { return isNoopForParse(sig.Child, ctx) }
 	} else {
-		copied = codenode.Code(target, " = ", accessor, ";")
+		copied = codenode.Code(target, "=", accessor, ";")
 	}
 	arms, ok := compileIndexLoopArms(signatures, ctx, rules, func(sig *reflection.RunType) (compiled indexLoopArm, hasWork, ok bool) {
 		compiled = indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: copied}
@@ -631,7 +631,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		}
 		var assigned codeBuilder
 		assigned.letChild(local, accessor, childRT)
-		assigned.add(target, " = ", local, ";")
+		assigned.add(target, "=", local, ";")
 		compiled.code = assigned.nodes.Done()
 		return compiled, true, true
 	})
@@ -647,7 +647,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	}
 
 	var body codeBuilder
-	body.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key), skip)
+	body.add("for(const ", key, " in ", v, "){", unsafeKeyThrow(key), skip)
 	for i, item := range arms.guarded {
 		body.node(guardedArm(item.guard, item.code, rest == nil && i == len(arms.guarded)-1))
 	}
@@ -659,11 +659,11 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 func guardedArm(keyGuard, assigned *codenode.Node, last bool) *codenode.Node {
 	switch {
 	case assigned == nil:
-		return codenode.Code("if (", keyGuard.Ungrouped(), ") continue;")
+		return codenode.Code("if(", keyGuard.Ungrouped(), ")continue;")
 	case !last:
-		return codenode.Code("if (", keyGuard.Ungrouped(), ") {", assigned, "continue;}")
+		return codenode.Code("if(", keyGuard.Ungrouped(), "){", assigned, "continue}")
 	}
-	return codenode.Code("if (", keyGuard.Ungrouped(), ") {", assigned, "}")
+	return codenode.Code("if(", keyGuard.Ungrouped(), "){", assigned, "}")
 }
 
 func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix string, read *codenode.Accessor) (*codenode.Accessor, RTCode, bool) {
@@ -697,16 +697,16 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 		if mutate {
 			return statements(throwUnlessArray(ctx, "array", v))
 		}
-		write.add(result.Index(index), " = ", v.Index(index), ";")
+		write.add(result.Index(index), "=", v.Index(index), ";")
 	} else {
 		write.letChild(item, v.Index(index), childRT)
-		write.add(result.Index(index), " = ", item, ";")
+		write.add(result.Index(index), "=", item, ";")
 	}
 	loop := countLoop(index, lengthOf(v), write.done(CodeS)).Node
 	if mutate {
 		return statements(throwUnlessArray(ctx, "array", v), loop)
 	}
-	return statements(throwUnlessArray(ctx, "array", v), "const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = ", newListLike(ctx, v), ";", loop, v, " = ", result, ";")
+	return statements(throwUnlessArray(ctx, "array", v), "const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), "=", newListLike(ctx, v), ";", loop, v, "=", result, ";")
 }
 
 func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
@@ -714,9 +714,9 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	var body codeBuilder
 	body.node(throwUnlessArray(ctx, "array", v))
 	if len(rt.Children) == 0 {
-		body.add("if (", v, ".length !== 0) ", throwInvalidAt(ctx, "tuple", v))
+		body.add("if(", v, ".length!==0)", throwInvalidAt(ctx, "tuple", v))
 		if !mutate {
-			body.add(v, " = [];")
+			body.add(v, "=[];")
 		}
 		return body.done(CodeS)
 	}
@@ -736,23 +736,23 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 		length = textNode(strconv.Itoa(len(tuple.Slots)))
 		if restIndex >= 0 {
 			rest = ctx.element("rest", v.At(restIndex))
-			body.add("const ", rest, " = ", v.At(restIndex), ";")
-			length = codenode.Wrap(strconv.Itoa(len(tuple.Slots)-1)+" + ", rest.Node(), ".length")
+			body.add("const ", rest, "=", v.At(restIndex), ";")
+			length = codenode.Wrap(strconv.Itoa(len(tuple.Slots)-1)+"+", rest.Node(), ".length")
 		}
 	case restIndex < 0:
 		// A short array of required members is a wrong tuple, as the typed body and scriptc report it.
-		badLength := ".length > " + strconv.Itoa(len(rt.Children))
+		badLength := ".length>" + strconv.Itoa(len(rt.Children))
 		if tuple.AllRequired() {
-			badLength = ".length !== " + strconv.Itoa(len(tuple.Slots))
+			badLength = ".length!==" + strconv.Itoa(len(tuple.Slots))
 		}
-		body.add("if (", v, badLength+") ", throwInvalidAt(ctx, "tuple", v))
+		body.add("if(", v, badLength+")", throwInvalidAt(ctx, "tuple", v))
 	default:
 		if lengthFails := tuple.LengthFails(v); lengthFails != nil {
-			body.add("if (", lengthFails, ") ", throwInvalidAt(ctx, "tuple", v))
+			body.add("if(", lengthFails, ")", throwInvalidAt(ctx, "tuple", v))
 		}
 	}
 	if !mutate {
-		body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = ", newListOf(ctx, length), ";")
+		body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), "=", newListOf(ctx, length), ";")
 	}
 
 	for _, slot := range tuple.Slots {
@@ -765,10 +765,10 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	if mutate {
 		if reshaped && restIndex >= 0 {
 			index := ctx.counter("i")
-			body.add(v, ".pop();for (let ", index, " = 0; ", index, " < ", rest, ".length; ", index, "++) ", v, ".push(", rest.Index(index), ");")
+			body.add(v, ".pop();for(let ", index, "=0;", index, "<", rest, ".length;", index, "++)", v, ".push(", rest.Index(index), ");")
 		}
 	} else {
-		body.add(v, " = ", result, ";")
+		body.add(v, "=", result, ";")
 	}
 	return body.done(CodeS)
 }
@@ -782,20 +782,20 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		if reshaped {
 			return statements(body...)
 		}
-		return statements("if (", position, " < ", v, ".length) {", codenode.Code(body...), "}")
+		return statements("if(", position, "<", v, ".length){", codenode.Code(body...), "}")
 	}
 	if member.Child == nil {
 		if mutate {
 			return RTCode{Type: CodeS}, true
 		}
-		return ifInLength(target, " = ", read, ";"), true
+		return ifInLength(target, "=", read, ";"), true
 	}
 	if resolved := ctx.ResolveRef(member.Child); resolved == nil {
-		check := codenode.Code("if (", read, " !== undefined) ", throwInvalidAt(ctx, "undefined", read))
+		check := codenode.Code("if(", read, "!==undefined)", throwInvalidAt(ctx, "undefined", read))
 		if mutate {
 			return statements(check), true
 		}
-		return statements(check, ifInLength(target, " = undefined;").Node), true
+		return statements(check, ifInLength(target, "=undefined;").Node), true
 	}
 	if slot.Role == slotRest {
 		src, start, end := v, positionOf(member), tuple.RestEnd(v)
@@ -807,7 +807,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		if reshaped {
 			restTarget = rest.Index(index).Node()
 			if !mutate {
-				restTarget = codenode.Code(result, "[", position, " + ", index, "]")
+				restTarget = codenode.Code(result, "[", position, "+", index, "]")
 			}
 		}
 		item, childRT, ok := compileChild(ctx, member.Child, "el", src.Index(index))
@@ -819,10 +819,10 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		}
 		var write codeBuilder
 		if childRT.IsEmpty() {
-			write.add(restTarget, " = ", src.Index(index), ";")
+			write.add(restTarget, "=", src.Index(index), ";")
 		} else {
 			write.letChild(item, src.Index(index), childRT)
-			write.add(restTarget, " = ", item, ";")
+			write.add(restTarget, "=", item, ";")
 		}
 		return countLoop(index, end, write.done(CodeS)), true
 	}
@@ -835,22 +835,22 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		marker := slot.Absent
 		switch {
 		case !childRT.IsEmpty():
-			return ifInLength("let ", item, " = ", read, ";if (", item, " === "+marker+" || ", item, " === undefined) {", target, " = undefined;} else {",
-				fullStopCode(childRT).Node, target, " = ", item, ";}"), true
+			return ifInLength("let ", item, "=", read, ";if(", item, "==="+marker+"||", item, "===undefined){", target, "=undefined}else{",
+				fullStopCode(childRT).Node, target, "=", item, "}"), true
 		case mutate:
-			return ifInLength("if (", read, " === "+marker+") {", read, " = undefined;}"), true
+			return ifInLength("if(", read, "==="+marker+"){", read, "=undefined}"), true
 		}
-		return ifInLength("const ", item, " = ", read, ";", target, " = ", item, " === "+marker+" ? undefined : ", item, ";"), true
+		return ifInLength("const ", item, "=", read, ";", target, "=", item, "==="+marker+"?undefined:", item, ";"), true
 	}
 	if childRT.IsEmpty() {
 		if mutate {
 			return RTCode{Type: CodeS}, true
 		}
-		return ifInLength(target, " = ", read, ";"), true
+		return ifInLength(target, "=", read, ";"), true
 	}
 	var arm codeBuilder
 	arm.letChild(item, read, childRT)
-	arm.add(target, " = ", item, ";")
+	arm.add(target, "=", item, ";")
 	return arm.done(CodeS), true
 }
 
@@ -869,7 +869,7 @@ func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 		fill.letChild(item, v.Index(index), childRT)
 		fill.add(result, ".add(", item, ");")
 	}
-	return statements(throwUnlessArray(ctx, "array", v), "const ", result, " = new Set();", countLoop(index, lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
+	return statements(throwUnlessArray(ctx, "array", v), "const ", result, "=new Set();", countLoop(index, lengthOf(v), fill.done(CodeS)).Node, v, "=", result, ";")
 }
 
 func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, compileChild parseChildCompiler) RTCode {
@@ -888,7 +888,7 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 	}
 
 	var fill codeBuilder
-	fill.add("const ", entry, " = ", v.Index(index), ";", throwUnlessArray(ctx, "array", entry), "if (", entry, ".length !== 2) ", throwInvalidAt(ctx, "tuple", entry))
+	fill.add("const ", entry, "=", v.Index(index), ";", throwUnlessArray(ctx, "array", entry), "if(", entry, ".length!==2)", throwInvalidAt(ctx, "tuple", entry))
 	if !keyRT.IsEmpty() {
 		fill.letChild(keyLocal, key, keyRT)
 		key = keyLocal
@@ -897,8 +897,8 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 		fill.letChild(valueLocal, value, valRT)
 		value = valueLocal
 	}
-	fill.add(result, ".set(", key, ", ", value, ");")
-	return statements(throwUnlessArray(ctx, "array", v), "const ", result, " = new Map();", countLoop(index, lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
+	fill.add(result, ".set(", key, ",", value, ");")
+	return statements(throwUnlessArray(ctx, "array", v), "const ", result, "=new Map();", countLoop(index, lengthOf(v), fill.done(CodeS)).Node, v, "=", result, ";")
 }
 
 func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -911,8 +911,8 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acce
 		if !IsDecimalInteger(decimal) {
 			panic(fmt.Sprintf("typefns: parse bigint literal %q is not a decimal integer", decimal))
 		}
-		return statements(throwUnlessType(ctx, "string", v), "if (!", bigintWireRegex(ctx), ".test(", v, ")) ", throwInvalidAt(ctx, "literal", v),
-			v, " = BigInt(", v, ");if (", v, " !== "+decimal+"n) ", throwInvalidAt(ctx, "literal", v))
+		return statements(throwUnlessType(ctx, "string", v), "if(!", bigintWireRegex(ctx), ".test(", v, "))", throwInvalidAt(ctx, "literal", v),
+			v, "=BigInt(", v, ");if(", v, "!=="+decimal+"n)", throwInvalidAt(ctx, "literal", v))
 	case litSymbol:
 		return RTCode{Type: CodeNS}
 	default:
@@ -920,7 +920,7 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acce
 		if err != nil {
 			panic(fmt.Sprintf("typefns: parse literal emit: %v", err))
 		}
-		return statements("if (", v, " !== "+lit+") ", throwInvalidAt(ctx, "literal", v))
+		return statements("if(", v, "!=="+lit+")", throwInvalidAt(ctx, "literal", v))
 	}
 }
 
@@ -928,7 +928,7 @@ func emitEnumParse(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accesso
 	if len(rt.Values) == 0 {
 		return statements(throwInvalidAt(ctx, "enum", v))
 	}
-	return statements("if (", codenode.Not(enumCheck(rt, v)), ") ", throwInvalidAt(ctx, "enum", v))
+	return statements("if(", codenode.Not(enumCheck(rt, v)), ")", throwInvalidAt(ctx, "enum", v))
 }
 
 func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -936,7 +936,7 @@ func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 	if !ok {
 		return statements(throwUnlessKind(ctx, "string", jsonString, v))
 	}
-	return statements(throwUnlessKind(ctx, "string", jsonString, v), "if (!", ctx.hoistRegex(regex), ".test(", v, ")) ", throwInvalidAt(ctx, "templateLiteral", v))
+	return statements(throwUnlessKind(ctx, "string", jsonString, v), "if(!", ctx.hoistRegex(regex), ".test(", v, "))", throwInvalidAt(ctx, "templateLiteral", v))
 }
 
 // strictWireKeyAssertion skips the key count when JSON may have dropped a required key, leaving the count short.

@@ -43,7 +43,7 @@ func TestParseEmitter_DirectDependencyCall_SelfRecursive(t *testing.T) {
 	if compiled.unsupported || compiled.noop {
 		t.Fatalf("expected live self-recursive body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 	}
-	if !strings.Contains(compiled.inner.js, "= prs_node(") {
+	if !strings.Contains(compiled.inner.js, "=prs_node(") {
 		t.Errorf("expected direct self-call `= prs_node(...)`, got:\n%s", compiled.inner)
 	}
 	if !strings.Contains(compiled.inner.js, "utl.atPath(") || !strings.Contains(compiled.inner.js, "'$.next'") {
@@ -91,10 +91,10 @@ func TestParseEmitter_DirectDependencyCall_MutualRecursion(t *testing.T) {
 	if compiledA.unsupported || compiledA.noop {
 		t.Fatalf("expected live NodeA body, got noop=%v unsupported=%v", compiledA.noop, compiledA.unsupported)
 	}
-	if !strings.Contains(compiledA.inner.js, "= prs_nodeB.fn(") {
+	if !strings.Contains(compiledA.inner.js, "=prs_nodeB.fn(") {
 		t.Errorf("expected direct dep call `= prs_nodeB.fn(...)` in NodeA, got:\n%s", compiledA.inner)
 	}
-	if !strings.Contains(compiledA.lines.js, "const prs_nodeB = utl.getRT('prs_nodeB')") {
+	if !strings.Contains(compiledA.lines.js, "const prs_nodeB=utl.getRT('prs_nodeB')") {
 		t.Errorf("expected getRT lookup for prs_nodeB in NodeA context, got:\n%s", compiledA.lines)
 	}
 	if !slices.Contains(walkerA.RTDependencies, "prs_nodeB") {
@@ -110,7 +110,7 @@ func TestParseEmitter_DirectDependencyCall_MutualRecursion(t *testing.T) {
 	if compiledB.unsupported || compiledB.noop {
 		t.Fatalf("expected live NodeB body, got noop=%v unsupported=%v", compiledB.noop, compiledB.unsupported)
 	}
-	if !strings.Contains(compiledB.inner.js, "= prs_nodeA.fn(") {
+	if !strings.Contains(compiledB.inner.js, "=prs_nodeA.fn(") {
 		t.Errorf("expected direct dep call `= prs_nodeA.fn(...)` in NodeB, got:\n%s", compiledB.inner)
 	}
 	if !slices.Contains(walkerB.RTDependencies, "prs_nodeA") {
@@ -142,7 +142,7 @@ func TestParseEmitter_RecursiveArrayAndJsonValue(t *testing.T) {
 		if compiled.unsupported || compiled.noop {
 			t.Fatalf("expected live TreeNode body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 		}
-		if !strings.Contains(compiled.inner.js, "= prs_tree(") {
+		if !strings.Contains(compiled.inner.js, "=prs_tree(") {
 			t.Errorf("expected direct self-call `= prs_tree(...)` inside array loop, got:\n%s", compiled.inner)
 		}
 		if !slices.Contains(walker.RTDependencies, "prs_tree") {
@@ -176,7 +176,7 @@ func TestParseEmitter_RecursiveArrayAndJsonValue(t *testing.T) {
 		if compiled.unsupported || compiled.noop {
 			t.Fatalf("expected live JsonValue body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 		}
-		if !strings.Contains(compiled.inner.js, "= prs_jsonVal(") {
+		if !strings.Contains(compiled.inner.js, "=prs_jsonVal(") {
 			t.Errorf("expected direct self-call `= prs_jsonVal(...)` in JsonValue, got:\n%s", compiled.inner)
 		}
 		if !slices.Contains(walker.RTDependencies, "prs_jsonVal") {
@@ -215,7 +215,7 @@ func TestParseEmitter_EmitCircularGuard(t *testing.T) {
 			if !strings.Contains(compiled.inner.js, "const cyR=fc(v,cyP);if(cyR)throw utl.circularError(cyR);") {
 				t.Errorf("armed body missing circular guard prologue:\n%s", compiled.inner)
 			}
-			for _, want := range []string{"fc = utl.getPureFn('" + purefnids.FindCycle + "')", "const cyP = {c:[1],e:[[{p:[['k','next']],t:0}]]}"} {
+			for _, want := range []string{"fc=utl.getPureFn('" + purefnids.FindCycle + "')", "const cyP={c:[1],e:[[{p:[['k','next']],t:0}]]}"} {
 				if !strings.Contains(compiled.lines.js, want) {
 					t.Errorf("armed context missing %q:\n%s", want, compiled.lines)
 				}
@@ -224,7 +224,7 @@ func TestParseEmitter_EmitCircularGuard(t *testing.T) {
 				t.Errorf("expected FindCycle in PureFnDependencies, got %v", walker.PureFnDependencies)
 			}
 			// Armed root calls plain child entry so recursive calls do not re-run findCycle.
-			if !strings.Contains(compiled.inner.js, "= prs_node.fn(") {
+			if !strings.Contains(compiled.inner.js, "=prs_node.fn(") {
 				t.Errorf("armed root should delegate child calls to plain prs_node.fn, got:\n%s", compiled.inner)
 			}
 		})

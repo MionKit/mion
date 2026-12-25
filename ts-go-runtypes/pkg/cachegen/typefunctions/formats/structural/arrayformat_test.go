@@ -74,7 +74,7 @@ func TestFormattedArray_LengthBoundsUnchanged(t *testing.T) {
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
 	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"minItems": 1.0, "maxItems": 4.0}), checkedValue, ctx).Src()
 
-	if got != "v.length >= 1 && v.length <= 4" {
+	if got != "v.length>=1&&v.length<=4" {
 		t.Errorf("check = %q, want the inline length compares", got)
 	}
 	if len(ctx.order) != 0 || len(ctx.pureFns) != 0 {

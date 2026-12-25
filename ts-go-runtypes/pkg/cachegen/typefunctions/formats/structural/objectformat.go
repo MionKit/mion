@@ -74,7 +74,7 @@ func closedKeysLiteral(keys []string) string {
 	for i, key := range keys {
 		quoted[i] = jsquote.Single(key)
 	}
-	return "[" + strings.Join(quoted, ", ") + "]"
+	return "[" + strings.Join(quoted, ",") + "]"
 }
 
 // readStringListParam reads a string-tuple param.
@@ -99,11 +99,11 @@ func readStringListParam(params map[string]any, key string) ([]string, bool) {
 // keyAllowTest allows a key matching a patternProperties source: per 2020-12 it is NOT additional.
 // No allowed keys and no patterns yields the constant `false`, so only `{}` validates.
 func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string, key *codenode.Accessor) *codenode.Node {
-	tests := codenode.List{Separator: " || "}
+	tests := codenode.List{Separator: "||"}
 	if len(keys) > 0 {
 		if len(keys) <= identityChainMaxKeys {
 			for _, allowed := range keys {
-				tests.Item("", key.Node(), " === "+jsquote.Single(allowed))
+				tests.Item("", key.Node(), "==="+jsquote.Single(allowed))
 			}
 		} else {
 			tests.Add(formats.HoistText(ctx, "ksObj", "new Set("+closedKeysLiteral(keys)+")"), ".has(", key, ")")
@@ -141,14 +141,14 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 	}
 	var body codenode.Builder
 	if needCount {
-		body.Text("let n = 0;")
+		body.Text("let n=0;")
 	}
 	body.Add(keyLoop(ctx, key, object, allowed), "{")
 	if needCount {
 		body.Text("n++;")
 	}
 	if hasClosed {
-		body.Add("if (", codenode.Not(allowed), ") return false;")
+		body.Add("if(", codenode.Not(allowed), ")return false;")
 	}
 	body.Text("}")
 	if !needCount {
@@ -157,19 +157,19 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 	}
 	var bounds []string
 	if hasMin {
-		bounds = append(bounds, "n >= "+formats.FormatNumber(minValue))
+		bounds = append(bounds, "n>="+formats.FormatNumber(minValue))
 	}
 	if hasMax {
-		bounds = append(bounds, "n <= "+formats.FormatNumber(maxValue))
+		bounds = append(bounds, "n<="+formats.FormatNumber(maxValue))
 	}
-	body.Text("return ", strings.Join(bounds, " && "))
+	body.Text("return ", strings.Join(bounds, "&&"))
 	return body.Done()
 }
 
 // keyLoop is the head of a loop over object's keys, whose body reads key only in reader.
 func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *codenode.Node) *codenode.Node {
 	typed := ctx != nil && ctx.AnyType() != nil
-	return codenode.Code("for (const ", codenode.Declared(key, reader, typed), " in ", object, ") ")
+	return codenode.Code("for(const ", codenode.Declared(key, reader, typed), " in ", object, ")")
 }
 
 func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]any, v *codenode.Accessor) *codenode.Node {
@@ -184,7 +184,7 @@ func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]an
 func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
 	return formats.HoistCall(ctx, "cntObj", "count", formats.AnyParam(ctx, object), v, func() *codenode.Node {
-		return codenode.Code("let n = 0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
+		return codenode.Code("let n=0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
 	})
 }
 
@@ -215,17 +215,17 @@ func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *refl
 	}
 	if hasMin && hasMax && ctx != nil {
 		count := codenode.Text(ctx.NextLocalVar("cnt"))
-		statements.Add("const ", count, " = ", countCall)
+		statements.Add("const ", count, "=", countCall)
 		countCall = count
 	}
 	if hasMin {
-		statements.Add("if (", countCall, " < "+formats.FormatNumber(minValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
+		statements.Add("if(", countCall, "<"+formats.FormatNumber(minValue)+")", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
 	}
 	if hasMax {
-		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
+		statements.Add("if(", countCall, ">"+formats.FormatNumber(maxValue)+")", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
 	if _, ok := readClosedKeys(params); ok {
-		statements.Add("if (", codenode.Not(closedWalkCall(ctx, params, v)), ") ", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "closed", "true"))
+		statements.Add("if(", codenode.Not(closedWalkCall(ctx, params, v)), ")", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "closed", "true"))
 	}
 	return statements.Done()
 }

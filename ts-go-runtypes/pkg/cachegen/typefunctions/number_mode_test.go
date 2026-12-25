@@ -52,8 +52,8 @@ func TestValidateModule_NumberMode(t *testing.T) {
 		notWant string
 	}{
 		{"val plain", extractInitLine(valOut, valKey("num")), "Number.isFinite(v)", ""},
-		{"val typeof", extractInitLine(valOut, itVariantKey([]string{"numberTypeof"}, "num")), "typeof v === 'number'", "isFinite"},
-		{"val notNaN", extractInitLine(valOut, itVariantKey([]string{"numberNotNaN"}, "num")), "{return typeof v === 'number' && !Number.isNaN(v)}", "isFinite"},
+		{"val typeof", extractInitLine(valOut, itVariantKey([]string{"numberTypeof"}, "num")), "typeof v==='number'", "isFinite"},
+		{"val notNaN", extractInitLine(valOut, itVariantKey([]string{"numberNotNaN"}, "num")), "{return typeof v==='number'&&!Number.isNaN(v)}", "isFinite"},
 	}
 	for _, c := range valCases {
 		t.Run(c.name, func(t *testing.T) {
@@ -76,8 +76,8 @@ func TestValidateModule_NumberMode(t *testing.T) {
 		notWant string
 	}{
 		{"verr plain", nil, "!Number.isFinite(v)", ""},
-		{"verr typeof", []string{"numberTypeof"}, "!(typeof v === 'number')", "isFinite"},
-		{"verr notNaN", []string{"numberNotNaN"}, "!(typeof v === 'number' && !Number.isNaN(v))", "isFinite"},
+		{"verr typeof", []string{"numberTypeof"}, "!(typeof v==='number')", "isFinite"},
+		{"verr notNaN", []string{"numberNotNaN"}, "!(typeof v==='number'&&!Number.isNaN(v))", "isFinite"},
 	}
 	for _, c := range verrCases {
 		t.Run(c.name, func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestValidateModule_NumberModeObjectProperty(t *testing.T) {
 	if !strings.Contains(plain, "Number.isFinite(v.b)") {
 		t.Errorf("plain object body must keep Number.isFinite(v.b), got:\n%s", plain)
 	}
-	if !strings.Contains(variant, "typeof v.b === 'number'") || strings.Contains(variant, "isFinite") {
+	if !strings.Contains(variant, "typeof v.b==='number'") || strings.Contains(variant, "isFinite") {
 		t.Errorf("typeof-variant object body must check v.b via typeof (no isFinite), got:\n%s", variant)
 	}
 }

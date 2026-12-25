@@ -26,11 +26,11 @@ func structuralParamsPubliclySpellable(node *reflection.RunType) bool {
 }
 
 func printFormatParams(params map[string]any, bigintValues bool) (string, bool) {
-	return schemadoc.PrintFormatParams(params, bigintValues)
+	return schemadoc.PrintFormatParams(params, bigintValues, " ")
 }
 
 func paramValueText(value any, bigintValues bool) (string, bool) {
-	return schemadoc.ParamValueText(value, bigintValues)
+	return schemadoc.ParamValueText(value, bigintValues, " ")
 }
 
 func sortArms(arms []string) []string { return schemadoc.SortArms(arms) }

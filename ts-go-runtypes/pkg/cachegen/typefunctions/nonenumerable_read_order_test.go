@@ -24,10 +24,10 @@ func TestNonEnumerable_GuardRunsBeforeTheRead(t *testing.T) {
 	guard := propertyIsEnumerableGuard(codenode.Argument("v"), "stack").Src()
 	for _, fam := range []string{"prepareForJsonClone", "removeUnknownKeys"} {
 		out := renderModule(t, nonEnumerableStackProp(), fam)
-		if readFirst := "v.stack !== undefined && " + guard; strings.Contains(out, readFirst) {
+		if readFirst := "v.stack!==undefined&&" + guard; strings.Contains(out, readFirst) {
 			t.Errorf("[%s] `v.stack` is read before the own-enumerability test; got:\n%s", fam, out)
 		}
-		if want := guard + " && v.stack !== undefined"; !strings.Contains(out, want) {
+		if want := guard + "&&v.stack!==undefined"; !strings.Contains(out, want) {
 			t.Errorf("[%s] the optional write must test %q; got:\n%s", fam, want, out)
 		}
 	}

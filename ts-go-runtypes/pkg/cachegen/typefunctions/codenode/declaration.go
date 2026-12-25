@@ -13,7 +13,7 @@ type Declaration struct {
 	facts rareFacts
 }
 
-// Const is `const name = value`.
+// Const is `const name=value`.
 func Const(name string, value *Node) *Declaration {
 	declaration := &Declaration{value: [1]*Node{value}}
 	declaration.facts.declaration = declaration
@@ -22,7 +22,7 @@ func Const(name string, value *Node) *Declaration {
 	return declaration
 }
 
-// LetPair is `let name, second = value`: name starts undefined, value is second's.
+// LetPair is `let name,second=value`: name starts undefined, value is second's.
 func LetPair(name, second string, value *Node) *Declaration {
 	declaration := Const(name, value)
 	reference := declaration.newReference(second)

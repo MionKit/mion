@@ -40,7 +40,7 @@ func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotati
 	if len(bounds) == 0 {
 		return nil
 	}
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	addBoundChecks(&checks, bounds, epochKey(v))
 	return checks.Done()
 }

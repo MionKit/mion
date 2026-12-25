@@ -200,8 +200,8 @@ func brandFitsNode(brand string, node *reflection.RunType) bool {
 }
 
 // PrintFormatParams renders a params map as TS source, keys sorted for determinism; false for a value
-// the printers cannot render.
-func PrintFormatParams(params map[string]any, bigintValues bool) (string, bool) {
+// the printers cannot render. gap follows each `:` and `,`: a space in converted source, nothing in a generated document.
+func PrintFormatParams(params map[string]any, bigintValues bool, gap string) (string, bool) {
 	keys := make([]string, 0, len(params))
 	for key := range params {
 		keys = append(keys, key)
@@ -209,17 +209,18 @@ func PrintFormatParams(params map[string]any, bigintValues bool) (string, bool) 
 	sort.Strings(keys)
 	var parts []string
 	for _, key := range keys {
-		valueText, ok := ParamValueText(params[key], bigintValues)
+		valueText, ok := ParamValueText(params[key], bigintValues, gap)
 		if !ok {
 			return "", false
 		}
-		parts = append(parts, fmt.Sprintf("%s: %s", key, valueText))
+		parts = append(parts, key+":"+gap+valueText)
 	}
-	return "{" + strings.Join(parts, ", ") + "}", true
+	return "{" + strings.Join(parts, ","+gap) + "}", true
 }
 
-// ParamValueText renders one params value as TS source; false for a shape the printers cannot render.
-func ParamValueText(value any, bigintValues bool) (string, bool) {
+// ParamValueText renders one params value as TS source, spaced as in PrintFormatParams; false for a shape the
+// printers cannot render.
+func ParamValueText(value any, bigintValues bool, gap string) (string, bool) {
 	switch typed := value.(type) {
 	case string:
 		// A bigint-family param arrives as its `485n` literal, the text the authoring surface requires.
@@ -241,17 +242,17 @@ func ParamValueText(value any, bigintValues bool) (string, bool) {
 	case nil:
 		return "null", true
 	case map[string]any:
-		return PrintFormatParams(typed, bigintValues)
+		return PrintFormatParams(typed, bigintValues, gap)
 	case []any:
 		var parts []string
 		for _, element := range typed {
-			elementText, ok := ParamValueText(element, bigintValues)
+			elementText, ok := ParamValueText(element, bigintValues, gap)
 			if !ok {
 				return "", false
 			}
 			parts = append(parts, elementText)
 		}
-		return "[" + strings.Join(parts, ", ") + "]", true
+		return "[" + strings.Join(parts, ","+gap) + "]", true
 	}
 	return "", false
 }

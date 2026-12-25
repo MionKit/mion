@@ -96,11 +96,11 @@ export const isUser = createValidateFn<User>(undefined, {checkUnknowns: true});
 		t.Fatalf("no validateStrict entry emitted\nmodules: %v", keys(modules))
 	}
 	body := modules[name]
-	if !strings.Contains(body, "=== 2") {
+	if !strings.Contains(body, "===2") {
 		t.Errorf("all-required 2-prop shape did not use the key-count compare:\n%s", body)
 	}
 	// The count compare comes last: the property checks it depends on precede it.
-	countAt := strings.Index(body, "=== 2")
+	countAt := strings.Index(body, "===2")
 	propAt := strings.LastIndex(body, "typeof")
 	if countAt >= 0 && propAt >= 0 && countAt < propAt {
 		t.Errorf("key-count compare emitted BEFORE the property checks — the fast path is unsound there:\n%s", body)
@@ -276,7 +276,7 @@ export const fn = `+row.factory+`<User>(undefined, {checkUnknowns: true});
 			if got := strings.Count(body, "!==null&&!Array.isArray"); got > 1 {
 				t.Errorf("%s emitted the object guard %d times, expected at most 1:\n%s", row.opName, got, body)
 			}
-			if got := strings.Count(body, "!== null && !Array.isArray"); got > 1 {
+			if got := strings.Count(body, "!==null&&!Array.isArray"); got > 1 {
 				t.Errorf("%s emitted the object guard %d times, expected at most 1:\n%s", row.opName, got, body)
 			}
 		})
@@ -305,7 +305,7 @@ export const isPet = createValidateFn<Cat | Dog>(undefined, {checkUnknowns: true
 		if !ok {
 			t.Fatalf("no validateStrict entry for %s\nmodules: %v", typeName, keys(modules))
 		}
-		if !strings.Contains(modules[name], "=== 2") {
+		if !strings.Contains(modules[name], "===2") {
 			t.Errorf("%s arm did not close over its OWN two keys:\n%s", typeName, modules[name])
 		}
 	}
@@ -477,7 +477,7 @@ func assertUnknownKeysCap(t *testing.T, source string) {
 		t.Fatalf("no validationErrorsStrict entry emitted\nmodules: %v", keys(resp.EntryModules))
 	}
 	body := fnBodyOf(resp.EntryModules[name])
-	for _, want := range []string{", 3)", "< 3;", ".length > 3)"} {
+	for _, want := range []string{",3)", "<3;", ".length>3)"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("maxUnknownKeys 3 did not reach the emitted cap (missing %q):\n%s", want, body)
 		}
@@ -486,7 +486,7 @@ func assertUnknownKeysCap(t *testing.T, source string) {
 
 // objectGuardNeedle is the guard as it appears INSIDE an emitted module, where
 // the body is a JS string literal and its quotes are backslash-escaped.
-const objectGuardNeedle = `typeof v === \'object\'`
+const objectGuardNeedle = `typeof v===\'object\'`
 
 // fnBodyOf slices an entry module from its emitted `function ` onward, so an
 // assertion about the BODY never matches something in the import block or the
@@ -627,12 +627,12 @@ func strictErrorsBody(t *testing.T, source string) string {
 
 func assertErrorsGateOnKeyCount(t *testing.T, body string) {
 	t.Helper()
-	snapshotAt := strings.Index(body, "const ne0 = er.length;")
-	gateAt := strings.Index(body, "if (!(er.length === ne0) || !(cntEK(v) === 2 && v.constructor === Object))")
+	snapshotAt := strings.Index(body, "const ne0=er.length;")
+	gateAt := strings.Index(body, "if(!(er.length===ne0)||!(cntEK(v)===2&&v.constructor===Object))")
 	if snapshotAt < 0 || gateAt < 0 || snapshotAt > gateAt {
 		t.Errorf("all-required shape's error report is not gated on the key count after an error-count snapshot:\n%s", body)
 	}
-	if !strings.Contains(body, `if (er.length === ne0 && v.constructor === Object) nRT(pth,er,\'objectLiteral\')`) {
+	if !strings.Contains(body, `if(er.length===ne0&&v.constructor===Object)nRT(pth,er,\'objectLiteral\')`) {
 		t.Errorf("an off count on a plain object with no unknown name reports nothing:\n%s", body)
 	}
 }
@@ -653,7 +653,7 @@ export const userErrors = createGetValidationErrorsFn(user, {checkUnknowns: true
 
 func assertErrorsTakeNoKeyCount(t *testing.T, body string) {
 	t.Helper()
-	if strings.Contains(body, "cntEK(") || strings.Contains(body, "er.length === ne") {
+	if strings.Contains(body, "cntEK(") || strings.Contains(body, "er.length===ne") {
 		t.Errorf("optional-prop shape's error report took the key-count gate:\n%s", body)
 	}
 }
@@ -687,7 +687,7 @@ func assertStrictCountHoldsOnPlainObjectsOnly(t *testing.T, modules map[string]s
 			t.Fatalf("no entry for %s\nmodules: %v", name, keys(modules))
 		}
 		body := modules[entry]
-		if !strings.Contains(body, "(v.constructor === Object ? cntEK(v) === 2 : !hUKFA(v, ") {
+		if !strings.Contains(body, "(v.constructor===Object?cntEK(v)===2:!hUKFA(v,") {
 			t.Errorf("%s must trust the key count on a plain object only:\n%s", name, body)
 		}
 	}
@@ -720,12 +720,12 @@ func scriptcEntryModules(t *testing.T, source string) map[string]string {
 func assertScriptcScansKeysOnly(t *testing.T, modules map[string]string) {
 	t.Helper()
 	for name, body := range modules {
-		if strings.Contains(body, "constructor === Object") || strings.Contains(body, "cntEK") {
+		if strings.Contains(body, "constructor===Object") || strings.Contains(body, "cntEK") {
 			t.Errorf("%s under scriptc must skip the key-count fast path:\n%s", name, body)
 		}
 	}
 	// The typed validator answers from hUKFA, the error report lists names from gUKFA.
-	for _, scan := range []string{"!hUKFA(v, ", "gUKFA(v, "} {
+	for _, scan := range []string{"!hUKFA(v,", "gUKFA(v,"} {
 		if _, ok := findEntryWith(modules, scan); !ok {
 			t.Errorf("no entry scans the key names with %q\nmodules: %v", scan, keys(modules))
 		}

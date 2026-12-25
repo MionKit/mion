@@ -45,7 +45,7 @@ var accessorRows = []struct {
 		return Argument("v").Index(item).Index(item)
 	}, "v[i0][i0]", []string{"v", "i0"}, ""},
 	{StepIndex, func() *Accessor { return Argument("v").Index(Key("k0", nil).As(WordType("T"), 0)) }, "v[k0]", []string{"v", "k0"}, "v[k0 as T]"},
-	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[el0.length - 2]", []string{"el0"}, ""},
+	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[el0.length-2]", []string{"el0"}, ""},
 	{StepUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0", 0)).Unwrapped() }, "v[i0]", []string{"v", "i0"}, ""},
 	// The value put in is not spelled.
 	{StepReplaced, func() *Accessor { return Element("src0", nil).Replaced("a", Element("sw0", nil).At(1)) }, "src0", []string{"src0"}, ""},
@@ -54,7 +54,7 @@ var accessorRows = []struct {
 	// A step after a cast keeps it in the TypeScript print.
 	{StepMember, func() *Accessor { return castElement().Member("a", true).Member("a b", false) }, "el0.a['a b']", []string{"el0"}, "(el0 as T).a['a b']"},
 	{StepPosition, func() *Accessor { return castElement().At(1) }, "el0[1]", []string{"el0"}, "(el0 as T)[1]"},
-	{StepFromEnd, func() *Accessor { return castElement().FromEnd(1) }, "el0[el0.length - 1]", []string{"el0"}, "(el0 as T)[(el0 as T).length - 1]"},
+	{StepFromEnd, func() *Accessor { return castElement().FromEnd(1) }, "el0[el0.length-1]", []string{"el0"}, "(el0 as T)[(el0 as T).length-1]"},
 	{StepIndex, func() *Accessor { return castElement().Index(Counter("i0", 0)) }, "el0[i0]", []string{"el0", "i0"}, "(el0 as T)[i0]"},
 	{StepUnwrap, func() *Accessor { return castElement().Unwrapped() }, "el0", []string{"el0"}, "(el0 as T)"},
 	{StepReplaced, func() *Accessor { return castElement().Replaced("a", nil) }, "el0", []string{"el0"}, "(el0 as T)"},

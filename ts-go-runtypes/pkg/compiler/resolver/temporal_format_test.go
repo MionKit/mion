@@ -65,10 +65,10 @@ func TestTemporalFormat_EmitsExclusiveCompareCheck(t *testing.T) {
 		t.Fatalf("valid bounds diagnosed: %+v", diags)
 	}
 	// Hoisted in temporalBoundOps order: tBound0 is gt, tBound1 is lt.
-	if !strings.Contains(src, `compare(v, tBound0) > 0`) {
+	if !strings.Contains(src, `compare(v,tBound0)>0`) {
 		t.Fatalf("expected exclusive `> 0` for gt, got:\n%s", src)
 	}
-	if !strings.Contains(src, `compare(v, tBound1) < 0`) {
+	if !strings.Contains(src, `compare(v,tBound1)<0`) {
 		t.Fatalf("expected exclusive `< 0` for lt, got:\n%s", src)
 	}
 }
@@ -79,7 +79,7 @@ func TestTemporalFormat_RelativeBoundEmitsNow(t *testing.T) {
 		t.Fatalf("valid relative bound diagnosed: %+v", diags)
 	}
 	if !strings.Contains(src, "Temporal.Now.plainDateISO()") || !strings.Contains(src, `.subtract(tDur0)`) ||
-		!strings.Contains(src, `const tDur0 = Temporal.Duration.from("P1Y")`) {
+		!strings.Contains(src, `const tDur0=Temporal.Duration.from("P1Y")`) {
 		t.Fatalf("expected Now+subtract(Duration), got:\n%s", src)
 	}
 }

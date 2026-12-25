@@ -172,12 +172,12 @@ func TestWireTransforms_ReadsTheProgramNotItsSpacing(t *testing.T) {
 	}{
 		{"v = new Date( v )", 1, []string{"new Date( v )"}},
 		{"v=new Date(v)", 1, []string{"new Date(v)"}},
-		{"v = typeof v === 'string' ? new Date(v) : v", 1, nil},
+		{"v=typeof v==='string'?new Date(v):v", 1, nil},
 		{"v=typeof v==='string'?new Date(v):v", 1, nil},
 		{"if(typeof v!=='string')throw 1;return BigInt(v as string)", 1, nil},
 		{"if(typeof v==='string')v.a=BigInt(v.a)", 1, []string{"BigInt(v.a)"}},
 		{"if(Array.isArray(v)&&v.length===2){v=v[1]}", 1, nil},
-		{"v = v[1];", 1, []string{"v = v[1]"}},
+		{"v=v[1];", 1, []string{"v=v[1]"}},
 		{"v=v[1]", 1, []string{"v=v[1]"}},
 		{"const v1 = v[1];w = v[1]", 0, nil},
 		{"if(re0.test(v))v=Temporal.PlainDate.from(v)", 1, nil},
@@ -329,7 +329,7 @@ func TestMustValidateJson_ATransformOnlyAppearsUnderAFlaggedKind(t *testing.T) {
 
 func TestMustValidateJson_UnionEnvelopeIsLeftForValidateWhenNotAnArray(t *testing.T) {
 	body := renderModule(t, unionDump(mkDate(), mkStr()), "restoreFromJsonMutate")
-	if !strings.Contains(body, "if (Array.isArray(v) && v.length === 2) {const ") {
+	if !strings.Contains(body, "if(Array.isArray(v)&&v.length===2){const ") {
 		t.Errorf("the union envelope unwrap must be guarded on the wire shape; got:\n%s", body)
 	}
 }

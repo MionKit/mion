@@ -66,8 +66,8 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			t.Fatal("expected string | number union to be supported")
 		}
 		for _, want := range []string{
-			"typeof v === 'string'",
-			"typeof v === 'number'",
+			"typeof v==='string'",
+			"typeof v==='number'",
 			"Number.isFinite(",
 			"utl.invalid('union',",
 		} {
@@ -85,12 +85,12 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected literal union to be supported")
 		}
-		for _, want := range []string{"v === 'a'", "v === 'b'", "utl.invalid('union',"} {
+		for _, want := range []string{"v==='a'", "v==='b'", "utl.invalid('union',"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("plain literal union should not emit try/catch:\n%s", code)
 		}
 	})
@@ -101,7 +101,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			t.Fatal("expected formatted string union to be supported")
 		}
 		for _, want := range []string{
-			"typeof v === 'string'",
+			"typeof v==='string'",
 			"utl.invalid('stringFormat',",
 			"utl.isInvalid(",
 			"utl.invalid('union',",
@@ -118,16 +118,16 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			t.Fatal("expected discriminated object union to be supported")
 		}
 		for _, want := range []string{
-			"switch (v.kind)",
+			"switch(v.kind)",
 			"case 'a':",
 			"case 'b':",
-			"default: throw utl.invalid('union',",
+			"default:throw utl.invalid('union',",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("pure discriminated object union should not emit try/catch:\n%s", code)
 		}
 	})
@@ -140,7 +140,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 		for _, want := range []string{
 			"'a' in v",
 			"'b' in v",
-			"Object.keys(v).length === 0",
+			"Object.keys(v).length===0",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -194,23 +194,23 @@ func TestParseEmitter_PairedAndBareUnions(t *testing.T) {
 		notWant []string
 	}{
 		{"Date | bigint pairs both members, which write a string", uDateBig, []string{
-			"if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
+			"if(!Array.isArray(v)||v.length!==2)throw utl.invalid('union','$',utl.kindOf(v));",
 			"case 0:", "case 1:",
-			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
-		}, []string{"if (typeof v === 'string')"}},
+			"default:throw utl.invalid(typeof idx0==='number'?'union':'number','$[0]',utl.kindOf(idx0))",
+		}, []string{"if(typeof v==='string')"}},
 		{"string | undefined reads each member by its JSON kind", uStrUndef, []string{
-			"if (typeof v === 'string') break", "if (v === null) {",
+			"if(typeof v==='string')break", "if(v===null){",
 		}, []string{"Array.isArray(v)", "case "}},
 		{"a record beside the merged object pairs every member, the merged one under case -1", uMixed, []string{
-			"case -1:", "utl.invalid('object',", "case 0:", "case 2:", "case 3:",
-			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
+			"case-1:", "utl.invalid('object',", "case 0:", "case 2:", "case 3:",
+			"default:throw utl.invalid(typeof idx0==='number'?'union':'number','$[0]',utl.kindOf(idx0))",
 		}, nil},
 		{"a discriminated merged prop picks its candidate by the discriminant, never a pair", uSubWrapDisc, []string{
-			"switch (", "case 'a':", "case 'b':",
-		}, []string{"Number.isInteger(", "case -1:"}},
+			"switch(", "case 'a':", "case 'b':",
+		}, []string{"Number.isInteger(", "case-1:"}},
 		{"colliding candidates pair each one and gate each member by its candidate", uSubWrapNoDisc, []string{
-			"Number.isInteger(", "=== 0)", "=== 1)",
-		}, []string{"case -1:"}},
+			"Number.isInteger(", "===0)", "===1)",
+		}, []string{"case-1:"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			code, _, unsupported, _, _ := compileParseGraph(t, row.union, types, false)
@@ -320,12 +320,12 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected mixed atomic + discriminated union to be supported")
 		}
-		for _, want := range []string{"typeof v === 'string'", "switch (v.kind)", "break u0;"} {
+		for _, want := range []string{"typeof v==='string'", "switch(v.kind)", "break u0;"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "default: throw utl.invalid('union',") {
+		if strings.Contains(code, "default:throw utl.invalid('union',") {
 			t.Errorf("mixed atomic + discriminated switch should fall through to outer block instead of emitting default:\n%s", code)
 		}
 	})
@@ -349,7 +349,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected optional sub-wrapped union to be supported")
 		}
-		for _, want := range []string{"= {...", ".data !== undefined)", "Number.isInteger("} {
+		for _, want := range []string{"={...", ".data!==undefined)", "Number.isInteger("} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -379,7 +379,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		}
 		for _, want := range []string{
 			"case 0:",
-			"case -1:",
+			"case-1:",
 			".serialize)",
 			"utl.invalid('union',",
 			"hUKFA",
@@ -494,13 +494,13 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("grouped scalar union must not emit try/catch:\n%s", code)
 		}
-		if strings.Count(code, "typeof v === 'string'") != 1 {
+		if strings.Count(code, "typeof v==='string'") != 1 {
 			t.Errorf("want single typeof string guard:\n%s", code)
 		}
-		if !strings.Contains(code, " || ") || !strings.Contains(code, "utl.invalid('union',") {
+		if !strings.Contains(code, "||") || !strings.Contains(code, "utl.invalid('union',") {
 			t.Errorf("want combined format disjunction and union error:\n%s", code)
 		}
 	})
@@ -510,13 +510,13 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("grouped number format union must not emit try/catch:\n%s", code)
 		}
-		if strings.Count(code, "if (Number.isFinite(v))") != 1 {
+		if strings.Count(code, "if(Number.isFinite(v))") != 1 {
 			t.Errorf("want single finite number guard:\n%s", code)
 		}
-		for _, want := range []string{"v > 18", "v > 21", " || ", "utl.invalid('union',"} {
+		for _, want := range []string{"v>18", "v>21", "||", "utl.invalid('union',"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -528,10 +528,10 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Count(code, "typeof v === 'string'") != 1 {
+		if strings.Count(code, "typeof v==='string'") != 1 {
 			t.Errorf("want single typeof string guard across disjoint number arm:\n%s", code)
 		}
-		if !strings.Contains(code, " || ") {
+		if !strings.Contains(code, "||") {
 			t.Errorf("want combined string format disjunction:\n%s", code)
 		}
 	})
@@ -541,7 +541,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("solo shared-shape object group must not emit try/catch:\n%s", code)
 		}
 		if strings.Count(code, "Number.isFinite(") != 1 {
@@ -550,7 +550,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if strings.Count(code, "{age:") != 1 {
 			t.Errorf("want single object clone:\n%s", code)
 		}
-		for _, want := range []string{".age > 18", ".age > 21", " || ", "utl.invalid('union',"} {
+		for _, want := range []string{".age>18", ".age>21", "||", "utl.invalid('union',"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -562,13 +562,13 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("solo enveloped shared-shape object group must not emit try/catch:\n%s", code)
 		}
 		if strings.Count(code, "new Date(") != 1 {
 			t.Errorf("want single Date decode:\n%s", code)
 		}
-		for _, want := range []string{".age > 18", ".age > 21", " || "} {
+		for _, want := range []string{".age>18", ".age>21", "||"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -580,10 +580,10 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("solo optional shared-shape object group must not emit try/catch:\n%s", code)
 		}
-		if !strings.Contains(code, ".age !== undefined") || !strings.Contains(code, ".age > 18") || !strings.Contains(code, ".age > 21") {
+		if !strings.Contains(code, ".age!==undefined") || !strings.Contains(code, ".age>18") || !strings.Contains(code, ".age>21") {
 			t.Errorf("want optional presence guard and combined format checks:\n%s", code)
 		}
 	})
@@ -593,7 +593,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if got := strings.Count(code, "try {"); got != 2 {
+		if got := strings.Count(code, "try{"); got != 2 {
 			t.Errorf("want 2 try/catch blocks (1 for 2-arm group + 1 for distinct arm), got %d:\n%s", got, code)
 		}
 		if strings.Count(code, "Number.isFinite(") != 1 {
@@ -614,7 +614,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 			if unsupported {
 				t.Fatalf("%s: expected supported", tc.name)
 			}
-			if got := strings.Count(code, "try {"); got != 2 {
+			if got := strings.Count(code, "try{"); got != 2 {
 				t.Errorf("%s: want 2 per-arm try/catch blocks (not grouped), got %d:\n%s", tc.name, got, code)
 			}
 		}
@@ -625,7 +625,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("strict: expected supported")
 		}
-		if strings.Contains(strictCode, "try {") || !strings.Contains(strictCode, "utl.invalid('never',") {
+		if strings.Contains(strictCode, "try{") || !strings.Contains(strictCode, "utl.invalid('never',") {
 			t.Errorf("strict grouped union want single unknown-key check and no try/catch:\n%s", strictCode)
 		}
 
@@ -633,7 +633,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("unionKeys: expected supported")
 		}
-		if strings.Contains(ukCode, "try {") || !strings.Contains(ukCode, "hUKFA") {
+		if strings.Contains(ukCode, "try{") || !strings.Contains(ukCode, "hUKFA") {
 			t.Errorf("unionKeys grouped union want single union-key check and no try/catch:\n%s", ukCode)
 		}
 	})
@@ -643,10 +643,10 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if !strings.Contains(code, "const r0 = {};") {
+		if !strings.Contains(code, "const r0={};") {
 			t.Errorf("mixed mutate group must probe on a clone first:\n%s", code)
 		}
-		if !strings.Contains(code, "let el3 = v;") || !strings.Contains(code, "el3.d = ") {
+		if !strings.Contains(code, "let el3=v;") || !strings.Contains(code, "el3.d=") {
 			t.Errorf("mixed mutate group must mutate srcVar in place once probe passes:\n%s", code)
 		}
 	})
@@ -656,7 +656,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Contains(code, "try {") {
+		if strings.Contains(code, "try{") {
 			t.Errorf("compact solo shared-shape group must not emit try/catch:\n%s", code)
 		}
 		if strings.Count(code, "Number.isFinite(") != 1 {
@@ -685,7 +685,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected supported")
 		}
-		if strings.Count(code, "try {") < 2 {
+		if strings.Count(code, "try{") < 2 {
 			t.Errorf("compact nested objects with differing slot order must not be grouped:\n%s", code)
 		}
 	})
@@ -704,7 +704,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("uWithUnknown: expected supported")
 		}
-		if strings.Contains(unkCode, " || ") {
+		if strings.Contains(unkCode, "||") {
 			t.Errorf("unknown between email and uuid must stop scalar grouping:\n%s", unkCode)
 		}
 
@@ -712,7 +712,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("uWithOverride: expected supported")
 		}
-		if strings.Contains(ovCode, " || ") {
+		if strings.Contains(ovCode, "||") {
 			t.Errorf("same-kind overrideParse between email and uuid must stop scalar grouping:\n%s", ovCode)
 		}
 	})
@@ -768,10 +768,10 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 			if unsupported {
 				t.Fatalf("%s: expected supported", tc.name)
 			}
-			if strings.Contains(code, "try {") {
+			if strings.Contains(code, "try{") {
 				t.Errorf("%s: solo shared-shape group must not emit try/catch:\n%s", tc.name, code)
 			}
-			if !strings.Contains(code, " || ") {
+			if !strings.Contains(code, "||") {
 				t.Errorf("%s: want combined disjunction predicate:\n%s", tc.name, code)
 			}
 		}
@@ -800,11 +800,11 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		}
 
 		cCode, unsupported := compileParseWithEmitter(t, uContains, localTypes, ParseEmitter{})
-		if unsupported || strings.Contains(cCode, "try {") || !strings.Contains(cCode, " || ") {
+		if unsupported || strings.Contains(cCode, "try{") || !strings.Contains(cCode, "||") {
 			t.Errorf("Contains group want no try/catch and combined disjunction:\n%s", cCode)
 		}
 		pnCode, unsupported := compileParseWithEmitter(t, uPropNames, localTypes, ParseEmitter{})
-		if unsupported || strings.Contains(pnCode, "try {") || !strings.Contains(pnCode, " || ") {
+		if unsupported || strings.Contains(pnCode, "try{") || !strings.Contains(pnCode, "||") {
 			t.Errorf("PropNames group want no try/catch and combined disjunction:\n%s", pnCode)
 		}
 	})
@@ -821,11 +821,11 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		}
 
 		scCode, unsupported := compileParseWithEmitter(t, uScalarUnconstrained, localTypes, ParseEmitter{})
-		if unsupported || strings.Contains(scCode, "try {") || strings.Contains(scCode, " || ") {
+		if unsupported || strings.Contains(scCode, "try{") || strings.Contains(scCode, "||") {
 			t.Errorf("unconstrained scalar group must collapse to base guard only:\n%s", scCode)
 		}
 		objCode, unsupported := compileParseWithEmitter(t, uObjUnconstrained, localTypes, ParseEmitter{})
-		if unsupported || strings.Contains(objCode, "try {") || strings.Contains(objCode, "> 18") {
+		if unsupported || strings.Contains(objCode, "try{") || strings.Contains(objCode, ">18") {
 			t.Errorf("unconstrained object group must omit redundant format check:\n%s", objCode)
 		}
 	})
@@ -858,7 +858,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 
 	t.Run("emitMode ts types the rebuild and writes the same JS", func(t *testing.T) {
 		untyped, typed := compileParseTypedAndUntyped(t, uObjAge, types, ParseEmitter{}, "prs")
-		if !strings.Contains(typed.ts, ": T_objAge18") {
+		if !strings.Contains(typed.ts, ":T_objAge18") {
 			t.Errorf("want : T_objAge18 type annotation in typed output:\n%s", typed.ts)
 		}
 		if typed.js != untyped.js {

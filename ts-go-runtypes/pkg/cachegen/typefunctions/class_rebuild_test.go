@@ -21,9 +21,9 @@ func classRebuildFixture() []*reflection.RunType {
 }
 
 var (
-	namedWriteA   = regexp.MustCompile(`if \(\w+\.a !== undefined\) ci\d+\.a = \w+\.a;`)
-	namedWriteB   = regexp.MustCompile(`if \(\w+\['b-c'\] !== undefined\) ci\d+\['b-c'\] = \w+\['b-c'\];`)
-	getterWrite   = regexp.MustCompile(`ci\d+\.g =`)
+	namedWriteA   = regexp.MustCompile(`if\(\w+\.a!==undefined\)ci\d+\.a=\w+\.a;`)
+	namedWriteB   = regexp.MustCompile(`if\(\w+\['b-c'\]!==undefined\)ci\d+\['b-c'\]=\w+\['b-c'\]`)
+	getterWrite   = regexp.MustCompile(`ci\d+\.g=`)
 	computedWrite = regexp.MustCompile(`ci\d+\[[A-Za-z_]`)
 )
 
@@ -36,7 +36,7 @@ func TestClassRebuild_NamedWritesInEveryDecodeFamily(t *testing.T) {
 	} {
 		t.Run(family, func(t *testing.T) {
 			entry := familyEntry(t, fixture, family, "cls")
-			for _, want := range []string{".deserialize) ", "utl.newClassInstance(cs_cls)"} {
+			for _, want := range []string{".deserialize)", "utl.newClassInstance(cs_cls)"} {
 				if !strings.Contains(entry, want) {
 					t.Errorf("want %q in:\n%s", want, entry)
 				}
@@ -57,11 +57,11 @@ func TestClassRebuild_BranchShape(t *testing.T) {
 	if strings.Count(entry, "utl.newClassInstance(") != 2 { // the init code string and the factory body
 		t.Errorf("want the rebuild emitted once per body:\n%s", entry)
 	}
-	if !strings.Contains(entry, "if (!cs_cls || !cs_cls.serialize) {") || !strings.Contains(entry, "if (cs_cls) {if (cs_cls.deserialize) ") {
+	if !strings.Contains(entry, "if(!cs_cls||!cs_cls.serialize){") || !strings.Contains(entry, "if(cs_cls){if(cs_cls.deserialize)") {
 		t.Errorf("want the structural decode gated on no serialize, then the rebuild gated on a registration:\n%s", entry)
 	}
 	parse := familyEntry(t, classRebuildFixture(), "parseClone", "cls")
-	if !strings.Contains(parse, "if (cs_cls.serialize && !(") {
+	if !strings.Contains(parse, "if(cs_cls.serialize&&!(") {
 		t.Errorf("a custom serialize wire is validated after the rebuild:\n%s", parse)
 	}
 }
@@ -74,10 +74,10 @@ func TestClassRebuild_TypedOutputTypesTheInstance(t *testing.T) {
 	}
 	walker := newTypedWireTestWalker(refs["cls"], "rjs", RestoreFromJsonCloneEmitter{}, refs)
 	code := compileText(walker).inner
-	if !regexp.MustCompile(`const ci\d+: any = utl\.newClassInstance\(`).MatchString(code.ts) {
+	if !regexp.MustCompile(`const ci\d+:any=utl\.newClassInstance\(`).MatchString(code.ts) {
 		t.Errorf("want the typed instance declared any:\n%s", code.ts)
 	}
-	if strings.Contains(code.js, ": any") {
+	if strings.Contains(code.js, ":any") {
 		t.Errorf("plain JS carries no annotation:\n%s", code.js)
 	}
 }

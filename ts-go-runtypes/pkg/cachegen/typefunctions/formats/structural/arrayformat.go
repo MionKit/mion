@@ -54,37 +54,37 @@ func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID st
 	if ctx != nil {
 		return codenode.Atom(ctx.UsePureFn(pureFnID), "(", arg, ")")
 	}
-	return codenode.Atom("((a) => {const seen = new Set();const refs = new Map();"+
-		"const nonData = (x) => typeof x === 'function' || typeof x === 'symbol' || x instanceof RegExp || x instanceof Promise || "+
-		"x instanceof ArrayBuffer || ArrayBuffer.isView(x) || Object.prototype.toString.call(x) === '[object SharedArrayBuffer]';"+
-		"const canon = (x) => {"+
-		"if (nonData(x)) {if (!refs.has(x)) refs.set(x, refs.size);return 'ref:' + refs.get(x);}"+
-		"if (x === null || typeof x !== 'object') return typeof x === 'string' ? JSON.stringify(x) : typeof x + ':' + String(x);"+
-		"if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';"+
-		"if (x instanceof Date) return canon(x.toJSON());"+
-		"if (x instanceof Map || x instanceof Set) return canon(Array.from(x));"+
-		"return '{' + Object.keys(x).sort().filter((k) => x[k] !== undefined && !nonData(x[k])).map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';};"+
-		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(", v.Node(), ")")
+	return codenode.Atom("((a)=>{const seen=new Set();const refs=new Map();"+
+		"const nonData=(x)=>typeof x==='function'||typeof x==='symbol'||x instanceof RegExp||x instanceof Promise||"+
+		"x instanceof ArrayBuffer||ArrayBuffer.isView(x)||Object.prototype.toString.call(x)==='[object SharedArrayBuffer]';"+
+		"const canon=(x)=>{"+
+		"if(nonData(x)){if(!refs.has(x))refs.set(x,refs.size);return'ref:'+refs.get(x)}"+
+		"if(x===null||typeof x!=='object')return typeof x==='string'?JSON.stringify(x):typeof x+':'+String(x);"+
+		"if(Array.isArray(x))return'['+x.map(canon).join(',')+']';"+
+		"if(x instanceof Date)return canon(x.toJSON());"+
+		"if(x instanceof Map||x instanceof Set)return canon(Array.from(x));"+
+		"return'{'+Object.keys(x).sort().filter((k)=>x[k]!==undefined&&!nonData(x[k])).map((k)=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}'};"+
+		"for(const item of a){const key=canon(item);if(seen.has(key))return false;seen.add(key)}return true})(", v.Node(), ")")
 }
 
 // addLengthConditions takes length as `v.length` for an array or tuple, `v.size` for a Set or Map.
 func addLengthConditions(conditions *codenode.List, params map[string]any, length *codenode.Accessor) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
-		conditions.Add(length, " >= "+formats.FormatNumber(value))
+		conditions.Add(length, ">="+formats.FormatNumber(value))
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxItems"); ok {
-		conditions.Add(length, " <= "+formats.FormatNumber(value))
+		conditions.Add(length, "<="+formats.FormatNumber(value))
 	}
 }
 
 // addLengthErrors is the errors twin of addLengthConditions.
 func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
-		statements.Add("if (", length, " < "+formats.FormatNumber(value)+") ",
+		statements.Add("if(", length, "<"+formats.FormatNumber(value)+")",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "minItems", formats.FormatNumber(value)))
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxItems"); ok {
-		statements.Add("if (", length, " > "+formats.FormatNumber(value)+") ",
+		statements.Add("if(", length, ">"+formats.FormatNumber(value)+")",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "maxItems", formats.FormatNumber(value)))
 	}
 }
@@ -105,7 +105,7 @@ func collectionValidateCheck(annotation *reflection.FormatAnnotation, v, length 
 		return nil
 	}
 	params := annotation.Params
-	conditions := codenode.List{Separator: " && "}
+	conditions := codenode.List{Separator: "&&"}
 	addLengthConditions(&conditions, params, length)
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
 		conditions.Item("", uniqueItemsCheck(ctx, v, pureFnID), "")
@@ -123,7 +123,7 @@ func collectionErrorsCheck(annotation *reflection.FormatAnnotation, v, length *c
 	statements := codenode.Statements{}
 	addLengthErrors(&statements, ctx, params, length, path, errorsArr, expected, fmtName)
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
-		statements.Add("if (", codenode.Not(uniqueItemsCheck(ctx, v, pureFnID)), ") ",
+		statements.Add("if(", codenode.Not(uniqueItemsCheck(ctx, v, pureFnID)), ")",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "uniqueItems", "true"))
 	}
 	return statements.Done()

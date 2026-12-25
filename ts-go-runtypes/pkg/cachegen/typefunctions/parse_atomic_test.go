@@ -53,27 +53,27 @@ func TestParseEmitter_PlainPrimitives(t *testing.T) {
 		{
 			name:    "string",
 			rt:      &reflection.RunType{ID: "str", Kind: reflection.KindString},
-			wantAll: []string{"typeof v !== 'string'", "utl.invalid('string',", "return v"},
+			wantAll: []string{"typeof v!=='string'", "utl.invalid('string',", "return v"},
 		},
 		{
 			name:    "boolean",
 			rt:      &reflection.RunType{ID: "bool", Kind: reflection.KindBoolean},
-			wantAll: []string{"typeof v !== 'boolean'", "utl.invalid('boolean',", "return v"},
+			wantAll: []string{"typeof v!=='boolean'", "utl.invalid('boolean',", "return v"},
 		},
 		{
 			name:    "null",
 			rt:      &reflection.RunType{ID: "nul", Kind: reflection.KindNull},
-			wantAll: []string{"v !== null", "utl.invalid('null',", "return v"},
+			wantAll: []string{"v!==null", "utl.invalid('null',", "return v"},
 		},
 		{
 			name:    "undefined",
 			rt:      &reflection.RunType{ID: "undef", Kind: reflection.KindUndefined},
-			wantAll: []string{"v = undefined", "return v"},
+			wantAll: []string{"v=undefined", "return v"},
 		},
 		{
 			name:    "void",
 			rt:      &reflection.RunType{ID: "void", Kind: reflection.KindVoid},
-			wantAll: []string{"v = undefined", "return v"},
+			wantAll: []string{"v=undefined", "return v"},
 		},
 	}
 
@@ -106,7 +106,7 @@ func TestParseEmitter_NumberModes(t *testing.T) {
 		{
 			name: "isFinite default",
 			want: []string{
-				"if (!Number.isFinite(v)) throw utl.invalid('number',",
+				"if(!Number.isFinite(v))throw utl.invalid('number',",
 			},
 			notWant: []string{"typeof"},
 		},
@@ -114,7 +114,7 @@ func TestParseEmitter_NumberModes(t *testing.T) {
 			name:    "notNaN",
 			options: []string{"numberNotNaN"},
 			want: []string{
-				"typeof v !== 'number'",
+				"typeof v!=='number'",
 				"Number.isNaN(v)",
 				"utl.invalid('number',",
 			},
@@ -124,7 +124,7 @@ func TestParseEmitter_NumberModes(t *testing.T) {
 			name:    "typeof",
 			options: []string{"numberTypeof"},
 			want: []string{
-				"typeof v !== 'number'",
+				"typeof v!=='number'",
 				"utl.invalid('number',",
 			},
 			notWant: []string{"isFinite", "isNaN"},
@@ -158,13 +158,13 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported for bigint")
 		}
-		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.invalid('string',")
-		valIdx := strings.Index(code, "if (!reBigWire.test(v)) throw utl.invalid('bigint',")
-		castIdx := strings.Index(code, "v = BigInt(v)")
+		wireIdx := strings.Index(code, "if(typeof v!=='string')throw utl.invalid('string',")
+		valIdx := strings.Index(code, "if(!reBigWire.test(v))throw utl.invalid('bigint',")
+		castIdx := strings.Index(code, "v=BigInt(v)")
 		if wireIdx < 0 || valIdx < 0 || castIdx < 0 || !(wireIdx < valIdx && valIdx < castIdx) {
 			t.Fatalf("bigint must guard string -> regex -> BigInt(v), got:\n%s", code)
 		}
-		if !strings.Contains(code, "const reBigWire = /^-?[0-9]+$/") {
+		if !strings.Contains(code, "const reBigWire=/^-?[0-9]+$/") {
 			t.Errorf("expected hoisted reBigWire regex, got:\n%s", code)
 		}
 	})
@@ -175,9 +175,9 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported for Date")
 		}
-		guardIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.invalid('string',")
+		guardIdx := strings.Index(code, "if(typeof v!=='string')throw utl.invalid('string',")
 		ctorIdx := strings.Index(code, "new Date(v)")
-		nanIdx := strings.Index(code, "if (Number.isNaN(d0.getTime())) throw utl.invalid('date',")
+		nanIdx := strings.Index(code, "if(Number.isNaN(d0.getTime()))throw utl.invalid('date',")
 		if guardIdx < 0 || ctorIdx < 0 || nanIdx < 0 || !(guardIdx < ctorIdx && ctorIdx < nanIdx) {
 			t.Fatalf("Date must guard string before new Date(v) and check isNaN after, got:\n%s", code)
 		}
@@ -189,12 +189,12 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported for URL")
 		}
-		guardIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.invalid('string',")
-		ctorIdx := strings.Index(code, "v = new URL(v);")
+		guardIdx := strings.Index(code, "if(typeof v!=='string')throw utl.invalid('string',")
+		ctorIdx := strings.Index(code, "v=new URL(v);")
 		if guardIdx < 0 || ctorIdx < 0 || guardIdx >= ctorIdx {
 			t.Fatalf("URL wire guard must precede new URL(v), got:\n%s", code)
 		}
-		if strings.Contains(code, "try {") || strings.Contains(code, "catch") {
+		if strings.Contains(code, "try{") || strings.Contains(code, "catch") {
 			t.Errorf("URL must let native TypeError propagate without try/catch, got:\n%s", code)
 		}
 	})
@@ -220,14 +220,14 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 			if unsupported {
 				t.Fatalf("unexpected unsupported for %s", info.Builtin)
 			}
-			wantGuard := "if (typeof v !== 'string') throw utl.invalid('string',"
+			wantGuard := "if(typeof v!=='string')throw utl.invalid('string',"
 			guardIdx := strings.Index(code, wantGuard)
-			fromCall := "v = " + info.Builtin + ".from(v);"
+			fromCall := "v=" + info.Builtin + ".from(v);"
 			fromIdx := strings.Index(code, fromCall)
 			if guardIdx < 0 || fromIdx < 0 || guardIdx >= fromIdx {
 				t.Fatalf("%s wire guard must precede %s, got:\n%s", info.Builtin, fromCall, code)
 			}
-			if strings.Contains(code, "try {") || strings.Contains(code, "catch") {
+			if strings.Contains(code, "try{") || strings.Contains(code, "catch") {
 				t.Errorf("%s must let native Temporal throw propagate without try/catch, got:\n%s", info.Builtin, code)
 			}
 		})
@@ -241,7 +241,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (v !== 'admin') throw utl.invalid('literal',") {
+		if !strings.Contains(code, "if(v!=='admin')throw utl.invalid('literal',") {
 			t.Errorf("unexpected string literal code:\n%s", code)
 		}
 	})
@@ -252,7 +252,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (v !== 42) throw utl.invalid('literal',") {
+		if !strings.Contains(code, "if(v!==42)throw utl.invalid('literal',") {
 			t.Errorf("unexpected number literal code:\n%s", code)
 		}
 	})
@@ -263,7 +263,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (v !== true) throw utl.invalid('literal',") {
+		if !strings.Contains(code, "if(v!==true)throw utl.invalid('literal',") {
 			t.Errorf("unexpected boolean literal code:\n%s", code)
 		}
 	})
@@ -274,10 +274,10 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.invalid('string',")
-		valIdx := strings.Index(code, "if (!reBigWire.test(v)) throw utl.invalid('literal',")
-		castIdx := strings.Index(code, "v = BigInt(v)")
-		eqIdx := strings.Index(code, "if (v !== 9007199254740993n) throw utl.invalid('literal',")
+		wireIdx := strings.Index(code, "if(typeof v!=='string')throw utl.invalid('string',")
+		valIdx := strings.Index(code, "if(!reBigWire.test(v))throw utl.invalid('literal',")
+		castIdx := strings.Index(code, "v=BigInt(v)")
+		eqIdx := strings.Index(code, "if(v!==9007199254740993n)throw utl.invalid('literal',")
 		if wireIdx < 0 || valIdx < 0 || castIdx < 0 || eqIdx < 0 || !(wireIdx < valIdx && valIdx < castIdx && castIdx < eqIdx) {
 			t.Fatalf("bigint literal must guard wire -> regex -> BigInt(v) -> compare, got:\n%s", code)
 		}
@@ -297,7 +297,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (!(v === 'A' || v === 1)) throw utl.invalid('enum',") {
+		if !strings.Contains(code, "if(!(v==='A'||v===1))throw utl.invalid('enum',") {
 			t.Errorf("unexpected enum code:\n%s", code)
 		}
 	})
@@ -328,12 +328,12 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.invalid('string',")
-		reIdx := strings.Index(code, "if (!re0.test(v)) throw utl.invalid('templateLiteral',")
+		wireIdx := strings.Index(code, "if(typeof v!=='string')throw utl.invalid('string',")
+		reIdx := strings.Index(code, "if(!re0.test(v))throw utl.invalid('templateLiteral',")
 		if wireIdx < 0 || reIdx < 0 || wireIdx >= reIdx {
 			t.Fatalf("template literal must check typeof string before regex, got:\n%s", code)
 		}
-		if !strings.Contains(code, "const re0 = new RegExp(") {
+		if !strings.Contains(code, "const re0=new RegExp(") {
 			t.Errorf("expected hoisted template literal regex, got:\n%s", code)
 		}
 	})
@@ -344,7 +344,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "typeof v !== 'string'") {
+		if !strings.Contains(code, "typeof v!=='string'") {
 			t.Errorf("expected string wire check, got:\n%s", code)
 		}
 		if strings.Contains(code, "new RegExp(") {
@@ -395,8 +395,8 @@ func TestParseEmitter_AtomicFormatsAndParamValidation(t *testing.T) {
 		if len(diags) != 0 {
 			t.Fatalf("unexpected diagnostics: %v", diags)
 		}
-		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.invalid('string',")
-		checkIdx := strings.Index(code, "if (!(")
+		wireIdx := strings.Index(code, "if(typeof v!=='string')throw utl.invalid('string',")
+		checkIdx := strings.Index(code, "if(!(")
 		throwIdx := strings.Index(code, "throw utl.invalid('stringFormat',")
 		if wireIdx < 0 || checkIdx < 0 || throwIdx < 0 || !(wireIdx < checkIdx && checkIdx < throwIdx) {
 			t.Fatalf("format check must run after wire check and throw lean invalid error, got:\n%s", code)

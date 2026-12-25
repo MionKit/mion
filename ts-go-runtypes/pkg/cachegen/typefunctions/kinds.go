@@ -164,7 +164,7 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *coden
 		return codenode.Atom(ctx.hoistRegex(regex), ".test(", key, ")")
 	}
 	if indexSignatureTier(rt, ctx) == 1 {
-		return codenode.Group("Number.isFinite(+", key, ") && String(+", key, ") === ", key)
+		return codenode.Group("Number.isFinite(+", key, ")&&String(+", key, ")===", key)
 	}
 	return nil
 }
@@ -307,7 +307,7 @@ func rawKeyCopy(dst, src, key *codenode.Accessor, ctx *EmitContext) *codenode.No
 	item := func(obj *codenode.Accessor) *codenode.Accessor {
 		return obj.As(ctx.walker.ts().only(typeUnknownRecord), codenode.InParens|codenode.ThroughUnknown).Index(key)
 	}
-	return codenode.Code(item(dst), " = ", item(src), ";")
+	return codenode.Code(item(dst), "=", item(src), ";")
 }
 
 // hasMixedIndexSigObject: a prop or second signature of another value type ({a: string; [k: string]: string | number})

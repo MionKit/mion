@@ -12,7 +12,7 @@ import (
 
 // typeText is a type as typed output spells it, "" for none.
 func typeText(of *codenode.TSType) string {
-	return strings.TrimPrefix(printsOf(codenode.Annotation(of, false)).ts, ": ")
+	return strings.TrimPrefix(printsOf(codenode.Annotation(of, false)).ts, ":")
 }
 
 func fnTypeText(tag string, refs typeRefs, typedInput bool) string {
@@ -94,7 +94,7 @@ func TestSignatureRows_SpellNamesAsNames(t *testing.T) {
 
 var rowTexts = map[rowType]string{
 	rowAny: "any", rowAnyList: "any[]", rowUnknown: "unknown", rowNever: "never", rowUndefined: "undefined", rowString: "string",
-	rowBoolean: "boolean", rowStringOrUndefined: "string | undefined", rowStringOrNull: "string | null", rowSchemaDoc: "JsonSchemaDoc",
+	rowBoolean: "boolean", rowStringOrUndefined: "string|undefined", rowStringOrNull: "string|null", rowSchemaDoc: "JsonSchemaDoc",
 	rowErrorPath: "RTValidationErrorPathSegment[]", rowErrorList: "RTValidationError[]",
 	rowValue: "T_ab", rowIsValue: "v is T_ab", rowWire: "W_ab", rowCompact: "C_ab",
 	rowInput: "T_ab", rowEncodedWire: "W_ab", rowEncodedCompact: "C_ab",
@@ -143,7 +143,7 @@ func TestSignatureText_EveryFamily(t *testing.T) {
 	slices.Sort(names)
 	var got strings.Builder
 	for _, name := range names {
-		got.WriteString(name + " | " + texts[name] + "\n")
+		got.WriteString(name + "|" + texts[name] + "\n")
 	}
 	if got.String() != signatureTexts {
 		t.Errorf("signature texts moved, got:\n%s", got.String())
@@ -169,76 +169,76 @@ func TestSignatureText_PlaceholderTuple(t *testing.T) {
 		return placeholderRefs(rt, &EmitContext{walker: &Walker{FixedTuples: true, RefTable: refTable}})
 	}
 	refs := refsFor(tuple)
-	const input = "[T_tup[0], (null | T_tup[1])?, ...(null | T_tup[2])[]]"
+	const input = "[T_tup[0],(null|T_tup[1])?,...(null|T_tup[2])[]]"
 	for tag, want := range map[string]string{
-		"pjs":  "(v: " + input + ") => [W_tup[0], null | W_tup[1], (null | W_tup[2][number])[]]",
-		"cj":   "(v: " + input + ") => [C_tup[0], null | C_tup[1], (null | C_tup[2][number])[]]",
-		"pj":   "(v: " + input + ") => unknown",
-		"jeCL": "(v: " + input + ") => string | undefined",
-		"jeMU": "(v: " + input + ") => string | undefined",
-		"ruk":  "(v: T_tup) => T_tup",
-		"rjs":  "(v: unknown) => T_tup",
+		"pjs":  "(v:" + input + ")=>[W_tup[0],null|W_tup[1],(null|W_tup[2][number])[]]",
+		"cj":   "(v:" + input + ")=>[C_tup[0],null|C_tup[1],(null|C_tup[2][number])[]]",
+		"pj":   "(v:" + input + ")=>unknown",
+		"jeCL": "(v:" + input + ")=>string|undefined",
+		"jeMU": "(v:" + input + ")=>string|undefined",
+		"ruk":  "(v:T_tup)=>T_tup",
+		"rjs":  "(v:unknown)=>T_tup",
 	} {
 		if got := fnTypeText(tag, refs, false); got != want {
 			t.Errorf("%s = %q, want %q", tag, got, want)
 		}
 	}
-	if got := fnTypeText("pjs", refsFor(nullable), false); got != "(v: [null | T_nbl[0], (T_nbl[1])?, ...(T_nbl[2])[]]) => [null | W_nbl[0], W_nbl[1], W_nbl[2]]" {
+	if got := fnTypeText("pjs", refsFor(nullable), false); got != "(v:[null|T_nbl[0],(T_nbl[1])?,...(T_nbl[2])[]])=>[null|W_nbl[0],W_nbl[1],W_nbl[2]]" {
 		t.Errorf("slots that take null already = %q", got)
 	}
 }
 
-const signatureTexts = `cj | (v: T_abc1234) => C_abc1234 | takes : T_abc1234 | returns C_abc1234
-cjr | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-cjr|I | (v: C_abc1234) => T_abc1234 | takes : C_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
-csr | (v: T_abc1234) => string | null | takes : T_abc1234 | returns string | null
-fmt | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
-jdCL | (s: string) => T_abc1234 | takes : string | returns T_abc1234
-jdCO | (s: string) => T_abc1234 | takes : string | returns T_abc1234
-jdMU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
-jeCL | (v: T_abc1234) => string | undefined | takes : T_abc1234 | returns string | undefined
-jeCO | (v: T_abc1234) => string | undefined | takes : T_abc1234 | returns string | undefined
-jeMU | (v: T_abc1234) => string | undefined | takes : any | returns any | cast as unknown as (v: T_abc1234) => string | undefined | lookup (v: any, ...rest: any[]) => string | undefined
-jpCL | (s: string) => T_abc1234 | takes : string | returns T_abc1234
-jpCLS | (s: string) => T_abc1234 | takes : string | returns T_abc1234
-jpCLU | (s: string) => T_abc1234 | takes : string | returns T_abc1234
-jpCO | (s: string) => T_abc1234 | takes : string | returns T_abc1234
-jpCOU | (s: string) => T_abc1234 | takes : string | returns T_abc1234
-jpMU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
-jpMUS | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
-jpMUU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
-jsc | () => JsonSchemaDoc | takes  | returns any | cast as unknown as () => JsonSchemaDoc
-pj | (v: T_abc1234) => unknown | takes : any | returns unknown | lookup (v: any, ...rest: any[]) => unknown
-pjs | (v: T_abc1234) => W_abc1234 | takes : T_abc1234 | returns W_abc1234
-prc | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-prck | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-prck|I | (v: C_abc1234) => T_abc1234 | takes : C_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
-prc|I | (v: C_abc1234) => T_abc1234 | takes : C_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
-prm | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-prmk | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-prmt | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-prs | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-prst | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-prst|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
-prs|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
-pruk | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-pruk|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
-rj | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-rjs | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
-rjs|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
-ruk | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
-rukr | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
-ruks | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
-val | (v: unknown) => v is T_abc1234 | takes : any | returns v is T_abc1234
-val|I | (v: T_abc1234) => boolean | takes : T_abc1234 | returns boolean
-verr | (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : any, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: unknown, ...rest: any[]) => RTValidationError[]
-verr|I | (v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : T_abc1234, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: T_abc1234, ...rest: any[]) => RTValidationError[]
-vest | (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : any, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: unknown, ...rest: any[]) => RTValidationError[]
-vest|I | (v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : T_abc1234, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: T_abc1234, ...rest: any[]) => RTValidationError[]
-veuk | (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : any, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: unknown, ...rest: any[]) => RTValidationError[]
-veuk|I | (v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : T_abc1234, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: T_abc1234, ...rest: any[]) => RTValidationError[]
-vst | (v: unknown) => v is T_abc1234 | takes : any | returns v is T_abc1234
-vst|I | (v: T_abc1234) => boolean | takes : T_abc1234 | returns boolean
-vuk | (v: unknown) => v is T_abc1234 | takes : any | returns v is T_abc1234
-vuk|I | (v: T_abc1234) => boolean | takes : T_abc1234 | returns boolean
+const signatureTexts = `cj|(v:T_abc1234)=>C_abc1234 | takes :T_abc1234 | returns C_abc1234
+cjr|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+cjr|I|(v:C_abc1234)=>T_abc1234 | takes :C_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
+csr|(v:T_abc1234)=>string|null | takes :T_abc1234 | returns string|null
+fmt|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
+jdCL|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
+jdCO|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
+jdMU|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
+jeCL|(v:T_abc1234)=>string|undefined | takes :T_abc1234 | returns string|undefined
+jeCO|(v:T_abc1234)=>string|undefined | takes :T_abc1234 | returns string|undefined
+jeMU|(v:T_abc1234)=>string|undefined | takes :any | returns any | cast as unknown as (v:T_abc1234)=>string|undefined | lookup (v:any,...rest:any[])=>string|undefined
+jpCL|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
+jpCLS|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
+jpCLU|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
+jpCO|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
+jpCOU|(s:string)=>T_abc1234 | takes :string | returns T_abc1234
+jpMU|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
+jpMUS|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
+jpMUU|(s:string)=>T_abc1234 | takes :string | returns any | cast as unknown as (s:string)=>T_abc1234 | lookup (v:any,...rest:any[])=>T_abc1234
+jsc|()=>JsonSchemaDoc | takes  | returns any | cast as unknown as ()=>JsonSchemaDoc
+pj|(v:T_abc1234)=>unknown | takes :any | returns unknown | lookup (v:any,...rest:any[])=>unknown
+pjs|(v:T_abc1234)=>W_abc1234 | takes :T_abc1234 | returns W_abc1234
+prc|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prck|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prck|I|(v:C_abc1234)=>T_abc1234 | takes :C_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
+prc|I|(v:C_abc1234)=>T_abc1234 | takes :C_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
+prm|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prmk|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prmt|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prs|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prst|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+prst|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
+prs|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
+pruk|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+pruk|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
+rj|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+rjs|(v:unknown)=>T_abc1234 | takes :any | returns any | cast as unknown as (v:unknown)=>T_abc1234
+rjs|I|(v:W_abc1234)=>T_abc1234 | takes :W_abc1234 | returns T_abc1234 | never wire (v:unknown)=>T_abc1234
+ruk|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
+rukr|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
+ruks|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
+val|(v:unknown)=>v is T_abc1234 | takes :any | returns v is T_abc1234
+val|I|(v:T_abc1234)=>boolean | takes :T_abc1234 | returns boolean
+verr|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:unknown,...rest:any[])=>RTValidationError[]
+verr|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:T_abc1234,...rest:any[])=>RTValidationError[]
+vest|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:unknown,...rest:any[])=>RTValidationError[]
+vest|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:T_abc1234,...rest:any[])=>RTValidationError[]
+veuk|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:unknown,...rest:any[])=>RTValidationError[]
+veuk|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:T_abc1234,...rest:any[])=>RTValidationError[]
+vst|(v:unknown)=>v is T_abc1234 | takes :any | returns v is T_abc1234
+vst|I|(v:T_abc1234)=>boolean | takes :T_abc1234 | returns boolean
+vuk|(v:unknown)=>v is T_abc1234 | takes :any | returns v is T_abc1234
+vuk|I|(v:T_abc1234)=>boolean | takes :T_abc1234 | returns boolean
 `

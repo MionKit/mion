@@ -42,7 +42,7 @@ func (c *splitStubCtx) Hoist(prefix, key string, build func() *codenode.Node) *c
 		return nil
 	}
 	name := c.NextLocalVar(prefix)
-	c.items[name] = "const " + name + " = " + value.Src()
+	c.items[name] = "const " + name + "=" + value.Src()
 	if key != "" {
 		c.shared[prefix+key] = name
 	}
@@ -72,8 +72,8 @@ func TestSplitSearch_CaseInsensitiveOnlyForALetter(t *testing.T) {
 		want      string
 		regex     string
 	}{
-		{"T", "v.search(re0)", `const re0 = new RegExp("[Tt]")`},
-		{"t", "v.search(re0)", `const re0 = new RegExp("[Tt]")`},
+		{"T", "v.search(re0)", `const re0=new RegExp("[Tt]")`},
+		{"t", "v.search(re0)", `const re0=new RegExp("[Tt]")`},
 		{" ", `v.indexOf(" ")`, ""},
 		{"_", `v.indexOf("_")`, ""},
 	}
@@ -96,7 +96,7 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 			want := splitSearch(newSplitStubCtx(), checkedValue, splitChar).Src()
 
 			ctx := newSplitStubCtx()
-			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp = "+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
+			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp="+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
 			if validate != "okDateTime0(v)" || !strings.Contains(ctx.items["okDateTime0"], inValidate) {
 				t.Fatalf("validate lane = %q with %q, want it to locate the separator with %q", validate, ctx.items["okDateTime0"], inValidate)
 			}
@@ -122,8 +122,8 @@ func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 			want := splitSearch(newSplitStubCtx(), checkedValue, splitChar).Src()
 
 			ctx := newSplitStubCtx()
-			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp = "+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
-			if !strings.Contains(validate, "okDateTime0(v) && (dtKey0(v) >= ") || !strings.Contains(ctx.items["okDateTime0"], inValidate) || !strings.Contains(ctx.items["dtKey0"], inValidate) {
+			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp="+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
+			if !strings.Contains(validate, "okDateTime0(v)&&(dtKey0(v)>=") || !strings.Contains(ctx.items["okDateTime0"], inValidate) || !strings.Contains(ctx.items["dtKey0"], inValidate) {
 				t.Fatalf("validate lane = %q with %v, want the structural check AND the bound key to split with %q", validate, ctx.items, inValidate)
 			}
 			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()

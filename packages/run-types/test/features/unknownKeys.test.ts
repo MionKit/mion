@@ -76,12 +76,12 @@ describe('checkUnknowns — named nested types', () => {
   });
 
   it('compiles an all-required named child to the key-count compare', () => {
-    expect(createValidateFn<Address>(undefined, {checkUnknowns: true}).toString()).toContain('cntEK(v) === 2');
+    expect(createValidateFn<Address>(undefined, {checkUnknowns: true}).toString()).toMatch(/cntEK\(v\)\s*===\s*2/);
   });
 
   it('keeps the key scan for a shape with an optional key', () => {
     const isStrict = createValidateFn<{a: string; b?: number}>(undefined, {checkUnknowns: true});
-    expect(isStrict.toString()).not.toContain('cntEK(v) ===');
+    expect(isStrict.toString()).not.toContain('cntEK(v)');
     expect(isStrict({a: 'x', b: 2})).toBe(true);
     expect(isStrict({a: 'x', extra: 1})).toBe(false);
   });

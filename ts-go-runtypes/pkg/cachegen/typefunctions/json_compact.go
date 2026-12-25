@@ -188,10 +188,10 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 		switch {
 		case slot.nonEnumerable:
 			// Counts only when own-enumerable, as in `JSON.stringify`; else the decoder maps its placeholder back to absent.
-			code = expr(codenode.Group("!", propertyIsEnumerableGuard(v, slot.name), " || ", accessor, " === undefined ? "+slot.placeholder+" : ", code.Node))
+			code = expr(codenode.Group("!", propertyIsEnumerableGuard(v, slot.name), "||", accessor, "===undefined?"+slot.placeholder+":", code.Node))
 		case slot.optional:
 			// Absent optional takes the placeholder compactFromJson maps back to absent, keeping positions aligned.
-			code = expr(codenode.Group(accessor, " === undefined ? "+slot.placeholder+" : ", code.Node))
+			code = expr(codenode.Group(accessor, "===undefined?"+slot.placeholder+":", code.Node))
 		}
 		items = append(items, code)
 	}

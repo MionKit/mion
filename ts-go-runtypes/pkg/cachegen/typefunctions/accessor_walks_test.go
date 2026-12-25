@@ -88,75 +88,75 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		never          string
 	}{
 		{familyKey: "prepareForJsonClone", id: "holdsMap", wants: []string{
-			"function(e0: any){const _r: W_holdsDate={};if (e0[1].d !== undefined) _r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(e0)])"}},
+			"function(e0:any){const _r:W_holdsDate={};if(e0[1].d!==undefined)_r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(e0)])"}},
 		{familyKey: "prepareForJsonClone", id: "numRec", typed: true, wants: []string{
-			"_r[k0 as '${number}'] = v[k0 as '${number}']!.toISOString();continue;",
-			"(_r as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
+			"_r[k0 as '${number}']=v[k0 as '${number}']!.toISOString();continue",
+			"(_r as unknown as Record<string,unknown>)[k0]=(v as unknown as Record<string,unknown>)[k0]"}},
 		{familyKey: "prepareForJsonClone", id: "suffixed", wants: []string{
-			"...(v.slice(1, -1) as T_str[]).map(function(e0: T_str): W_str{return e0}),(v[v.length - 1] as T_date).toISOString()"}},
+			"...(v.slice(1,-1) as T_str[]).map(function(e0:T_str):W_str{return e0}),(v[v.length-1] as T_date).toISOString()"}},
 		{familyKey: "prepareForJsonClone", id: "shapes", scriptc: true, wants: []string{
-			"if (typeof v === 'object' && v !== null && v.kind === 'a')"}},
+			"if(typeof v==='object'&&v!==null&&v.kind==='a')"}},
 		// A cast read never narrows, so its tag read takes a `!`; an optional member already has one.
 		{familyKey: "prepareForJsonClone", id: "nestedShapes", scriptc: true, wants: []string{
-			"(typeof ((v as T_mustShape).must as object | null) === 'object' && (v as T_mustShape).must !== null && (v as T_mustShape).must!.kind === 'a')",
-			"(typeof ((v as T_mayShape).may! as object | null) === 'object' && (v as T_mayShape).may! !== null && (v as T_mayShape).may!.kind === 'a')"}, never: "!!"},
-		{familyKey: "restoreFromJsonClone", id: "dateMap", typed: true, wants: []string{"const me0 = v[e0]!;"}},
+			"(typeof ((v as T_mustShape).must as object|null)==='object'&&(v as T_mustShape).must!==null&&(v as T_mustShape).must!.kind==='a')",
+			"(typeof ((v as T_mayShape).may! as object|null)==='object'&&(v as T_mayShape).may!!==null&&(v as T_mayShape).may!.kind==='a')"}, never: "!!."},
+		{familyKey: "restoreFromJsonClone", id: "dateMap", typed: true, wants: []string{"const me0=v[e0]!;"}},
 		{familyKey: "restoreFromJsonClone", id: "holdsPair", wants: []string{
-			"let p0 = v.u;", "const dec0 = p0[0]; p0 = p0[1];", "'$.u[0]',utl.kindOf(dec0)", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
+			"let p0=v.u;", "const dec0=p0[0];p0=p0[1];", "'$.u[0]',utl.kindOf(dec0)", "}else{throw utl.invalid('union','$.u',utl.kindOf(p0))}"}},
 		{familyKey: "restoreFromJsonClone", id: "mergedPair", wants: []string{
-			"const sub0 = p0[0]; p0 = p0[1];", "utl.invalid('union','$.u[0]',utl.kindOf(sub0))", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
-		{familyKey: "restoreFromJsonClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
+			"const sub0=p0[0];p0=p0[1];", "utl.invalid('union','$.u[0]',utl.kindOf(sub0))", "}else{throw utl.invalid('union','$.u',utl.kindOf(p0))}"}},
+		{familyKey: "restoreFromJsonClone", id: "undefs", typed: true, wants: []string{"i0++){a0[i0]=undefined}"}, never: "el0"},
 		{familyKey: "restoreFromJsonClone", id: "dates", typed: true, wants: []string{
-			"function(el0: W_date,i0: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(el0,i0);", "'$['+i0+']'"}},
-		{familyKey: "restoreFromJsonClone", id: "mergedPairs", wants: []string{"let i0 = 0;", "'$['+i0+'].u[0]'"}},
-		{familyKey: "restoreFromJsonClone", id: "restPairs", wants: []string{"let i0 = 1;", "'$['+i0+'].u[0]'"}},
+			"function(el0:W_date,i0:number)", "const el0=v[i0] as W_date;a0[i0]=ctxFn0(el0,i0)", "'$['+i0+']'"}},
+		{familyKey: "restoreFromJsonClone", id: "mergedPairs", wants: []string{"let i0=0;", "'$['+i0+'].u[0]'"}},
+		{familyKey: "restoreFromJsonClone", id: "restPairs", wants: []string{"let i0=1;", "'$['+i0+'].u[0]'"}},
 		{familyKey: "restoreFromJsonClone", id: "optRest", typed: true, wants: []string{
-			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(el1);}",
-			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(el2,i0));}",
-			",i0: number)"}, never: "if (v.length"},
+			"const el0=v[0];", "if(0<v.length&&el0!==null){const el1=el0 as W_date;o0=ctxFn0(el1)}",
+			"for(let i0=1;i0<v.length;i0++){const el2=v[i0] as W_date;a0.push(ctxFn1(el2,i0))}",
+			",i0:number)"}, never: "if(v.length"},
 		// Only the path reads v: its length is the element's index.
 		{familyKey: "restoreFromJsonClone", id: "suffixed", typed: true, wants: []string{
-			"function(v: any,el2: any)", "'$['+(v.length - 1)+']'"}},
+			"function(v:any,el2:any)", "'$['+(v.length-1)+']'"}},
 		{familyKey: "restoreFromJsonClone", id: "numRec", typed: true, wants: []string{
-			"const el0 = v[k0 as '${number}']!;r0[k0 as '${number}'] = ctxFn0(el0,k0); continue;",
-			"(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
+			"const el0=v[k0 as '${number}']!;r0[k0 as '${number}']=ctxFn0(el0,k0);continue",
+			"(r0 as unknown as Record<string,unknown>)[k0]=(v as unknown as Record<string,unknown>)[k0]"}},
 		{familyKey: "restoreFromJsonClone", id: "shapes", typed: true, scriptc: true, wants: []string{
-			"const om0: W_kindA = v;", "{kind:om0.kind,x:ctxFn0(om0)}"}},
+			"const om0:W_kindA=v;", "{kind:om0.kind,x:ctxFn0(om0)}"}},
 		{familyKey: "restoreFromJsonClone", id: "oneShape", typed: true, scriptc: true, wants: []string{
-			"const obj0: Exclude<W_oneShape, string | number | boolean | null> = v;", "const el0 = obj0.d!;"}},
-		{familyKey: "restoreFromJsonClone", id: "acc", typed: true, wants: []string{"let u0: any = v;"}},
+			"const obj0:Exclude<W_oneShape,string|number|boolean|null>=v;", "const el0=obj0.d!;"}},
+		{familyKey: "restoreFromJsonClone", id: "acc", typed: true, wants: []string{"let u0:any=v;"}},
 		{familyKey: "parseClone", id: "holdsPair", wants: []string{
-			"let el1 = el0[1];if (!Number.isFinite(el1)) throw utl.invalid('number','$.u[1]',utl.kindOf(el1));",
-			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$.u[0]',utl.kindOf(idx0));"}},
+			"let el1=el0[1];if(!Number.isFinite(el1))throw utl.invalid('number','$.u[1]',utl.kindOf(el1));",
+			"default:throw utl.invalid(typeof idx0==='number'?'union':'number','$.u[0]',utl.kindOf(idx0))"}},
 		{familyKey: "parseClone", id: "mergedPair", wants: []string{
-			"const sw0 = v.u;", "throw utl.invalid('union','$.u[0]',utl.kindOf(sw0[0]));sub0 = sw0[0];src0.u = sw0[1];",
-			"let el1 = el0.u;if (typeof el1 !== 'string') throw utl.invalid('string','$.u[1]',utl.kindOf(el1));"}},
-		{familyKey: "parseClone", id: "dateMap", typed: true, wants: []string{"const me0 = v[i0]!;"}},
+			"const sw0=v.u;", "throw utl.invalid('union','$.u[0]',utl.kindOf(sw0[0]));sub0=sw0[0];src0.u=sw0[1]",
+			"let el1=el0.u;if(typeof el1!=='string')throw utl.invalid('string','$.u[1]',utl.kindOf(el1));"}},
+		{familyKey: "parseClone", id: "dateMap", typed: true, wants: []string{"const me0=v[i0]!;"}},
 		{familyKey: "parseClone", id: "brands", typed: true, wants: []string{
 			"{a:v.a as T_brand,'a b':v['a b'] as T_brand,'a]b':(v['a]b'] as T_brand)}"}},
 		// The check reads the value several times, so anything but a name gets a local.
-		{familyKey: "parseClone", id: "holdsShort", typed: true, wants: []string{"const res0 = v.a;if (typeof res0 !== 'string') throw utl.invalid('string','$.a',utl.kindOf(res0));if (!(res0.length <= 5 ||"}},
-		{familyKey: "parseClone", id: "shorts", typed: true, wants: []string{"utl.kindOf(el0));if (!(el0.length <= 5 ||"}},
+		{familyKey: "parseClone", id: "holdsShort", typed: true, wants: []string{"const res0=v.a;if(typeof res0!=='string')throw utl.invalid('string','$.a',utl.kindOf(res0));if(!(res0.length<=5||"}},
+		{familyKey: "parseClone", id: "shorts", typed: true, wants: []string{"utl.kindOf(el0));if(!(el0.length<=5||"}},
 		{familyKey: "parseMutate", id: "mergedPair", wants: []string{"'$.u[1]'"}},
-		{familyKey: "parseClone", id: "keyed", wants: []string{"throw utl.invalid('string','$.'+pk0,'string');"}},
-		{familyKey: "parseClone", id: "node", wants: []string{"try{el2 = w_node(el2);}catch(de0){throw utl.atPath(de0,'$.next['+i0+']');}"}},
+		{familyKey: "parseClone", id: "keyed", wants: []string{"throw utl.invalid('string','$.'+pk0,'string')"}},
+		{familyKey: "parseClone", id: "node", wants: []string{"try{el2=w_node(el2)}catch(de0){throw utl.atPath(de0,'$.next['+i0+']')}"}},
 		{familyKey: "parseClone", id: "hasEither", typed: true, wants: []string{
-			"const ctxFn0 = function(x0: any): any{let cn0 = 0;for (let ci0 = 0; ci0 < x0.length; ci0++) {if (x0[ci0] === 1) cn0++;}",
+			"const ctxFn0=function(x0:any):any{let cn0=0;for(let ci0=0;ci0<x0.length;ci0++){if(x0[ci0]===1)cn0++}",
 			"ctxFn0(el0)"}},
-		{familyKey: "parseClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
+		{familyKey: "parseClone", id: "undefs", typed: true, wants: []string{"i0++){a0[i0]=undefined}"}, never: "el0"},
 		{familyKey: "parseClone", id: "dates", typed: true, wants: []string{
-			"const el0 = v[i0] as W_date;if (typeof el0 !== 'string') throw utl.invalid('string','$['+i0+']',utl.kindOf(el0));"}},
+			"const el0=v[i0] as W_date;if(typeof el0!=='string')throw utl.invalid('string','$['+i0+']',utl.kindOf(el0));"}},
 		{familyKey: "parseClone", id: "optRest", typed: true, wants: []string{
-			"if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;", "const el2 = v[i0] as W_date;", "a0.push(d1);"}, never: "if (v.length"},
+			"if(0<v.length&&el0!==null){const el1=el0 as W_date;", "const el2=v[i0] as W_date;", "a0.push(d1)"}, never: "if(v.length"},
 		{familyKey: "parseClone", id: "reqOptRest", typed: true, wants: []string{
-			"if (v.length < 1) throw utl.invalid('tuple','$',utl.kindOf(v));"}},
+			"if(v.length<1)throw utl.invalid('tuple','$',utl.kindOf(v));"}},
 		{familyKey: "parseClone", id: "numRec", typed: true, wants: []string{
-			"const el0 = v[k0 as '${number}']!;", "'$.'+k0,utl.kindOf(el0)", "r0[k0 as '${number}'] = d0; continue;"}},
+			"const el0=v[k0 as '${number}']!;", "'$.'+k0,utl.kindOf(el0)", "r0[k0 as '${number}']=d0;continue"}},
 		{familyKey: "parseClone", id: "shapes", typed: true, scriptc: true, wants: []string{
-			"const om0: W_kindA = v;", "utl.kindOf(om0.kind)"}},
+			"const om0:W_kindA=v;", "utl.kindOf(om0.kind)"}},
 		{familyKey: "parseClone", id: "oneShape", typed: true, scriptc: true, wants: []string{
-			"typeof obj0.d! !== 'string'", "utl.kindOf(obj0.d!)"}},
-		{familyKey: "parseClone", id: "acc", typed: true, wants: []string{"let u0: any = v;", "utl.kindOf(u0)"}},
+			"typeof obj0.d!!=='string'", "utl.kindOf(obj0.d!)"}},
+		{familyKey: "parseClone", id: "acc", typed: true, wants: []string{"let u0:any=v;", "utl.kindOf(u0)"}},
 	} {
 		t.Run(row.familyKey+"_"+row.id, func(t *testing.T) {
 			refTable := refTableOf(walkShapeNodes()...)
@@ -213,11 +213,11 @@ func TestCtxFnParams_TypedByWhatTheLocalIs(t *testing.T) {
 		withContains(&reflection.RunType{ID: "map", SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("mv")}}, "pair"),
 	}
 	for _, row := range []struct{ name, familyKey, id, want string }{
-		{"a counter", "validate", "recs", "(v: T_recs,i0: number)"},
-		{"a for-in key", "validate", "byString", "(v: T_byString,k0: string)"},
-		{"a symbol, no for-in key", "removeUnknownKeys", "bySymbol", "(v: any,s0: any)"},
-		{"a Set's item", "validate", "set", "(ci0: T_rec)"},
-		{"a Map's entry", "validate", "map", "(ci0: [T_str, T_rec])"},
+		{"a counter", "validate", "recs", "(v:T_recs,i0:number)"},
+		{"a for-in key", "validate", "byString", "(v:T_byString,k0:string)"},
+		{"a symbol, no for-in key", "removeUnknownKeys", "bySymbol", "(v:any,s0:any)"},
+		{"a Set's item", "validate", "set", "(ci0:T_rec)"},
+		{"a Map's entry", "validate", "map", "(ci0:[T_str,T_rec])"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			spec := FamilyByKey(row.familyKey)

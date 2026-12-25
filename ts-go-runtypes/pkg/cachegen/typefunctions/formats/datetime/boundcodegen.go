@@ -60,7 +60,7 @@ func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind,
 		return codenode.Atom(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ","+strconv.Quote(layout)+")")
 	}
 	// dateTime: layout here is the splitChar, and the static bake defaults the nested layouts to ISO too.
-	return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,", split, "),'ISO') + ",
+	return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,", split, "),'ISO')+",
 		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(", split, "+1),'ISO')")
 }
 
@@ -102,7 +102,7 @@ func renderBounds(ctx formats.EmitContext, params map[string]any, kind boundKind
 }
 
 func (bound renderedBound) accepts(valueKey *codenode.Node) *codenode.Node {
-	return codenode.Group(valueKey, " "+bound.op+" ", bound.limit)
+	return codenode.Group(valueKey, bound.op, bound.limit)
 }
 
 func addBoundChecks(checks *codenode.List, bounds []renderedBound, valueKey *codenode.Node) {
@@ -121,13 +121,13 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 	if len(bounds) > 1 {
 		value, key := codenode.Argument("s"), formats.ParamsKey(map[string]any{"kind": kind, "layout": layout, "params": params})
 		checks.Item("", formats.HoistCall(ctx, "inBounds", key, formats.AnyParam(ctx, value), v, func() *codenode.Node {
-			inRange := codenode.List{Separator: " && "}
+			inRange := codenode.List{Separator: "&&"}
 			addBoundChecks(&inRange, bounds, codenode.Text("key"))
 			var body codenode.Builder
 			if kind == dateTimeKind {
-				body.Add("const ", split, " = ", splitSearch(ctx, value, layout), ";")
+				body.Add("const ", split, "=", splitSearch(ctx, value, layout), ";")
 			}
-			body.Add("const key = ", valueKeyExpr(ctx, value, kind, layout, split), ";return ", inRange.Done())
+			body.Add("const key=", valueKeyExpr(ctx, value, kind, layout, split), ";return ", inRange.Done())
 			return body.Done()
 		}), "")
 		return
@@ -136,7 +136,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 	if kind == dateTimeKind {
 		value := codenode.Argument("s")
 		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout), formats.AnyParam(ctx, value), v, func() *codenode.Node {
-			return codenode.Code("const ", split, " = ", splitSearch(ctx, value, layout), ";return ", valueKeyExpr(ctx, value, kind, layout, split))
+			return codenode.Code("const ", split, "=", splitSearch(ctx, value, layout), ";return ", valueKeyExpr(ctx, value, kind, layout, split))
 		})
 	} else {
 		key = valueKeyExpr(ctx, v, kind, layout, split)
@@ -153,7 +153,7 @@ func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitConte
 	key := valueKeyExpr(ctx, v, kind, layout, split)
 	if len(bounds) > 1 {
 		local := codenode.Text(ctx.NextLocalVar("bKey"))
-		statements.Add("const ", local, " = ", key)
+		statements.Add("const ", local, "=", key)
 		key = local
 	}
 	addBoundErrors(statements, ctx, params, bounds, key, path, errorsArr, "string", fmtName)
@@ -162,7 +162,7 @@ func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitConte
 func addBoundErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, bounds []renderedBound, valueKey, path *codenode.Node, errorsArr, expected, fmtName string) {
 	for _, bound := range bounds {
 		boundVal, _ := stringParam(params, bound.key)
-		statements.Add("if (", codenode.Not(bound.accepts(valueKey)), ") ",
+		statements.Add("if(", codenode.Not(bound.accepts(valueKey)), ")",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, bound.key, strconv.Quote(boundVal)))
 	}
 }

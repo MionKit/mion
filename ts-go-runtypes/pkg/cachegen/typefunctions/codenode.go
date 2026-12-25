@@ -33,12 +33,12 @@ func (builder *codeBuilder) node(child *codenode.Node) {
 }
 
 func (builder *codeBuilder) ifNode(guard *codenode.Node) {
-	builder.add("if (", guard.Ungrouped(), ") ")
+	builder.add("if(", guard.Ungrouped(), ")")
 }
 
 // letChild binds local to read, then child works on it in place.
 func (builder *codeBuilder) letChild(local, read *codenode.Accessor, child RTCode) {
-	builder.add("let ", local, " = ", read, ";")
+	builder.add("let ", local, "=", read, ";")
 	builder.code(fullStopCode(child))
 }
 
@@ -111,12 +111,12 @@ func ifCode(guard *codenode.Node, before string, body RTCode, after string) RTCo
 
 // countLoop is `for (let i = start; i < end; i++) {body}`.
 func countLoop(index *codenode.Accessor, end *codenode.Node, body RTCode) RTCode {
-	return statements("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", end, "; ", index, "++) {", body.Node, "}")
+	return statements("for(let ", index, "="+strconv.Itoa(index.Start())+";", index, "<", end, ";", index, "++){", body.Node, "}")
 }
 
 // allOf joins the conditions there are, nil for none.
 func allOf(conditions ...*codenode.Node) *codenode.Node {
-	return codenode.Join(conditions, " && ")
+	return codenode.Join(conditions, "&&")
 }
 
 func lengthOf(v *codenode.Accessor) *codenode.Node {

@@ -15,7 +15,7 @@ const stringifyCastImports = `import {createJsonEncoderFn} from '@mionjs/run-typ
 interface Data {id: string; note?: string}
 `
 
-const stringifyCast = "(JSON.stringify as (x: unknown) => string)("
+const stringifyCast = "(JSON.stringify as (x:unknown)=>string)("
 
 func scriptcEncoderModule(t *testing.T, program string) string {
 	t.Helper()

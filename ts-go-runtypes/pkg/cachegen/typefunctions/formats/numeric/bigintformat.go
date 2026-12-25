@@ -36,24 +36,24 @@ func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 		return nil
 	}
 	reportMalformedBigIntParams(annotation.Params, ctx)
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	for _, bound := range numericBounds {
 		if literal, ok := bigIntLiteral(annotation.Params, bound.key); ok {
 			checks.Add(v, bound.passes+literal)
 		}
 	}
 	if literal, ok := bigIntLiteral(annotation.Params, "multipleOf"); ok {
-		checks.Add(codenode.Group(v, " % "+literal+" === 0n"))
+		checks.Add(codenode.Group(v, "%"+literal+"===0n"))
 	}
 	return checks.Done()
 }
 
 // numericBounds is in emit order.
 var numericBounds = []struct{ key, passes, fails string }{
-	{"max", " <= ", " > "},
-	{"min", " >= ", " < "},
-	{"lt", " < ", " >= "},
-	{"gt", " > ", " <= "},
+	{"max", "<=", ">"},
+	{"min", ">=", "<"},
+	{"lt", "<", ">="},
+	{"gt", ">", "<="},
 }
 
 // EmitValidationErrorsCheck keeps EmitValidateCheck's order; the error `val` carries the bigint literal.
@@ -66,11 +66,11 @@ func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	statements := codenode.Statements{}
 	for _, bound := range numericBounds {
 		if literal, ok := bigIntLiteral(params, bound.key); ok {
-			statements.Add("if (", v, bound.fails+literal+") ", formats.FormatErrCall(ctx, path, errorsArr, "bigint", bigintFormatName, bound.key, literal))
+			statements.Add("if(", v, bound.fails+literal+")", formats.FormatErrCall(ctx, path, errorsArr, "bigint", bigintFormatName, bound.key, literal))
 		}
 	}
 	if literal, ok := bigIntLiteral(params, "multipleOf"); ok {
-		statements.Add("if (", v, " % "+literal+" !== 0n) ", formats.FormatErrCall(ctx, path, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
+		statements.Add("if(", v, "%"+literal+"!==0n)", formats.FormatErrCall(ctx, path, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
 	}
 	return statements.Done()
 }

@@ -142,9 +142,9 @@ func renderDocument(root *reflection.RunType, deref func(*reflection.RunType) *r
 		sort.Strings(ids)
 		defParts := make([]string, 0, len(ids))
 		for _, id := range ids {
-			defParts = append(defParts, fmt.Sprintf("%s: %s", QuoteSingle(id), rendered[id]))
+			defParts = append(defParts, fmt.Sprintf("%s:%s", QuoteSingle(id), rendered[id]))
 		}
-		body = withKeyword(body, fmt.Sprintf("$defs: {%s}", strings.Join(defParts, ", ")))
+		body = withKeyword(body, fmt.Sprintf("$defs:{%s}", strings.Join(defParts, ",")))
 	}
 	return Document{Source: body, Warnings: renderState.warnings}, renderState.repeats.Repeated
 }
@@ -153,7 +153,7 @@ func withKeyword(schema, keyword string) string {
 	if schema == "{}" {
 		return "{" + keyword + "}"
 	}
-	return strings.TrimSuffix(schema, "}") + ", " + keyword + "}"
+	return strings.TrimSuffix(schema, "}") + "," + keyword + "}"
 }
 
 type docRenderer struct {
@@ -222,14 +222,14 @@ func (r *docRenderer) expr(node *reflection.RunType) string {
 	mark := r.repeats.Open()
 	if node.ID != "" {
 		if node.ID == r.rootID && len(r.walking) > 0 {
-			return "{$ref: '#'}"
+			return "{$ref:'#'}"
 		}
 		if r.walking[node.ID] || (len(r.walking) > 0 && r.repeats.MustRefer(node.ID)) {
 			r.defs[node.ID] = node
 			if _, met := r.defWhere[node.ID]; !met && r.quiet == 0 {
 				r.defWhere[node.ID] = r.where
 			}
-			return fmt.Sprintf("{$ref: '#/$defs/%s'}", node.ID)
+			return fmt.Sprintf("{$ref:'#/$defs/%s'}", node.ID)
 		}
 		r.walking[node.ID] = true
 		defer delete(r.walking, node.ID)
@@ -257,7 +257,7 @@ func (r *docRenderer) metaText(node *reflection.RunType) string {
 		}
 		metaTexts = append(metaTexts, r.quietly(metaRef))
 	}
-	metaKeyword := fmt.Sprintf("tsMeta: [%s]", strings.Join(metaTexts, ", "))
+	metaKeyword := fmt.Sprintf("tsMeta:[%s]", strings.Join(metaTexts, ","))
 	return withKeyword(baseText, metaKeyword)
 }
 
@@ -267,48 +267,48 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	}
 	switch node.Kind {
 	case reflection.KindString:
-		return "{type: 'string'}"
+		return "{type:'string'}"
 	case reflection.KindNumber:
-		return "{type: 'number'}"
+		return "{type:'number'}"
 	case reflection.KindBoolean:
-		return "{type: 'boolean'}"
+		return "{type:'boolean'}"
 	case reflection.KindNull:
-		return "{type: 'null'}"
+		return "{type:'null'}"
 	case reflection.KindUnknown:
 		return "{}"
 	case reflection.KindNever:
-		return "{not: {}}"
+		return "{not:{}}"
 	case reflection.KindAny:
-		return "{jsType: 'any'}"
+		return "{jsType:'any'}"
 	case reflection.KindUndefined:
-		return "{type: 'null', jsType: 'undefined'}"
+		return "{type:'null',jsType:'undefined'}"
 	case reflection.KindVoid:
-		return "{type: 'null', jsType: 'void'}"
+		return "{type:'null',jsType:'void'}"
 	case reflection.KindSymbol:
 		r.leaveOut("a symbol is never valid JSON")
-		return "{jsType: 'symbol'}"
+		return "{jsType:'symbol'}"
 	case reflection.KindBigInt:
-		return "{type: 'string', pattern: '^-?[0-9]+$', jsType: 'bigint'}"
+		return "{type:'string',pattern:'^-?[0-9]+$',jsType:'bigint'}"
 	case reflection.KindLiteral:
 		if IsBigIntLiteral(node) {
 			digits, ok := node.Literal.(string)
 			if !ok {
 				return r.unreadType()
 			}
-			return fmt.Sprintf("{type: 'string', const: %s, jsType: 'bigint'}", QuoteSingle(strings.TrimSuffix(digits, "n")))
+			return fmt.Sprintf("{type:'string',const:%s,jsType:'bigint'}", QuoteSingle(strings.TrimSuffix(digits, "n")))
 		}
 		literalText, ok := LiteralValueText(node)
 		if !ok {
 			return r.anyValue("a literal JSON cannot hold")
 		}
-		return fmt.Sprintf("{const: %s}", literalText)
+		return fmt.Sprintf("{const:%s}", literalText)
 	case reflection.KindArray:
 		childText := r.expr(node.Child)
 		node = r.keepRules(node, itemRules, "an array")
-		return fmt.Sprintf("{type: 'array', items: %s%s}", childText, r.collectionBag(node, ""))
+		return fmt.Sprintf("{type:'array',items:%s%s}", childText, r.collectionBag(node, ""))
 	case reflection.KindPromise:
 		r.leaveOut("a Promise is never valid JSON")
-		return fmt.Sprintf("{jsType: 'Promise', jsResolved: %s}", r.quietly(node.Child))
+		return fmt.Sprintf("{jsType:'Promise',jsResolved:%s}", r.quietly(node.Child))
 	case reflection.KindClass:
 		return r.classText(node)
 	case reflection.KindRegexp:
@@ -347,7 +347,7 @@ func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflectio
 	if !known {
 		return baseText(fmt.Sprintf("the `%s` format", annotation.Name))
 	}
-	paramsText, paramsOK := PrintFormatParams(annotation.Params, family.BigintParams)
+	paramsText, paramsOK := PrintFormatParams(annotation.Params, family.BigintParams, "")
 	if family.BigintParams {
 		paramsText, paramsOK = PrintBigintParamsAsDigits(annotation.Params)
 	}
@@ -358,27 +358,27 @@ func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflectio
 	if mirrored := StandardParamKeywords(annotation.Params, family); mirrored != "" {
 		parts = append(parts, mirrored)
 	}
-	parts = append(parts, fmt.Sprintf("rtFormat: %s", QuoteSingle(annotation.Name)))
+	parts = append(parts, fmt.Sprintf("rtFormat:%s", QuoteSingle(annotation.Name)))
 	if len(annotation.Params) > 0 {
-		parts = append(parts, fmt.Sprintf("rtFormatParams: %s", paramsText))
+		parts = append(parts, fmt.Sprintf("rtFormatParams:%s", paramsText))
 	}
-	return "{" + strings.Join(parts, ", ") + "}"
+	return "{" + strings.Join(parts, ",") + "}"
 }
 
 // classText spells natives as the convert printer does; a user class's nominal identity is left to the validator.
 func (r *docRenderer) classText(node *reflection.RunType) string {
 	switch node.SubKind {
 	case reflection.SubKindDate:
-		return "{type: 'string', format: 'date-time', jsType: 'Date'}"
+		return "{type:'string',format:'date-time',jsType:'Date'}"
 	case reflection.SubKindUrl:
-		return "{type: 'string', format: 'uri', jsType: 'URL'}"
+		return "{type:'string',format:'uri',jsType:'URL'}"
 	case reflection.SubKindMap:
 		arguments := r.nativeArguments(node)
 		if len(arguments) != 2 {
 			return r.unreadType()
 		}
 		return fmt.Sprintf(
-			"{type: 'array', items: {type: 'array', prefixItems: [%s, %s], minItems: 2, items: false}, jsType: 'Map'%s}",
+			"{type:'array',items:{type:'array',prefixItems:[%s,%s],minItems:2,items:false},jsType:'Map'%s}",
 			r.expr(arguments[0]), r.expr(arguments[1]), r.collectionBag(node, ""))
 	case reflection.SubKindSet:
 		arguments := r.nativeArguments(node)
@@ -388,9 +388,9 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 		// A `Set` compares objects by reference, so two of its items may be equal in the JSON.
 		unique, printedKey := "", ""
 		if r.holdsOnlyPrimitives(arguments[0]) {
-			unique, printedKey = ", uniqueItems: true", "uniqueItems"
+			unique, printedKey = ",uniqueItems:true", "uniqueItems"
 		}
-		return fmt.Sprintf("{type: 'array', items: %s%s, jsType: 'Set'%s}", r.expr(arguments[0]), unique, r.collectionBag(node, printedKey))
+		return fmt.Sprintf("{type:'array',items:%s%s,jsType:'Set'%s}", r.expr(arguments[0]), unique, r.collectionBag(node, printedKey))
 	case reflection.SubKindNonSerializable:
 		return r.anyValue("a class with no JSON form")
 	}
@@ -400,11 +400,11 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 	if info, isTemporal := reflection.TemporalInfoBySubKind(node.SubKind); isTemporal {
 		wire := ""
 		if format := info.WireFormat(); format != "" {
-			wire = fmt.Sprintf("format: %s, ", QuoteSingle(format))
+			wire = fmt.Sprintf("format:%s,", QuoteSingle(format))
 		} else if pattern := info.WirePattern(); pattern != "" {
-			wire = fmt.Sprintf("pattern: %s, ", QuoteSingle(pattern))
+			wire = fmt.Sprintf("pattern:%s,", QuoteSingle(pattern))
 		}
-		return fmt.Sprintf("{type: 'string', %sjsType: %s}", wire, QuoteSingle(info.DialectName()))
+		return fmt.Sprintf("{type:'string',%sjsType:%s}", wire, QuoteSingle(info.DialectName()))
 	}
 	// A user class's WIRE shape is its structural member set; the class serializer rebuilds the instance.
 	return r.objectText(node)
@@ -412,17 +412,17 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 
 func (r *docRenderer) enumText(node *reflection.RunType) string {
 	if len(node.Values) == 0 {
-		return "{not: {}}"
+		return "{not:{}}"
 	}
 	parts := make([]string, 0, len(node.Values))
 	for _, value := range node.Values {
-		valueText, ok := ParamValueText(value, false)
+		valueText, ok := ParamValueText(value, false, "")
 		if !ok {
 			return r.unreadType()
 		}
 		parts = append(parts, valueText)
 	}
-	return fmt.Sprintf("{enum: [%s]}", strings.Join(SortArms(parts), ", "))
+	return fmt.Sprintf("{enum:[%s]}", strings.Join(SortArms(parts), ","))
 }
 
 // unionText spells the serializer's arms once anything travels as an `[index, value]` pair: what the decoder reads.
@@ -438,7 +438,7 @@ func (r *docRenderer) unionText(node *reflection.RunType) string {
 // unionEnvelopeText keeps arms in wire order, NOT text-sorted; a prop written as pairs merges the objects into one.
 func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 	envelope := func(indexText, payload string) string {
-		return fmt.Sprintf("{type: 'array', prefixItems: [{const: %s}, %s], minItems: 2, items: false}", indexText, payload)
+		return fmt.Sprintf("{type:'array',prefixItems:[{const:%s},%s],minItems:2,items:false}", indexText, payload)
 	}
 	arms := make([]string, 0, len(wire.Atomics)+1)
 	for _, atomic := range wire.Atomics {
@@ -462,7 +462,7 @@ func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 		} else if len(objects) == 1 {
 			arms = append(arms, envelope("-1", objects[0]))
 		} else {
-			arms = append(arms, envelope("-1", fmt.Sprintf("{anyOf: [%s]}", strings.Join(objects, ", "))))
+			arms = append(arms, envelope("-1", fmt.Sprintf("{anyOf:[%s]}", strings.Join(objects, ","))))
 		}
 	}
 	if len(wire.Objects) > 0 && mergedProps {
@@ -479,19 +479,19 @@ func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 			if !prop.IsSafeName {
 				key = QuoteSingle(prop.Name)
 			}
-			propertyParts = append(propertyParts, fmt.Sprintf("%s: %s", key, r.propertyText(prop.Name, func() string {
+			propertyParts = append(propertyParts, fmt.Sprintf("%s:%s", key, r.propertyText(prop.Name, func() string {
 				return r.mergedPropText(prop, envelope)
 			})))
 			if prop.Required && !slices.ContainsFunc(prop.Candidates, r.admitsUndefined) {
 				requiredParts = append(requiredParts, QuoteSingle(prop.Name))
 			}
 		}
-		merged := "{type: 'object'"
+		merged := "{type:'object'"
 		if len(propertyParts) > 0 {
-			merged += fmt.Sprintf(", properties: {%s}", strings.Join(propertyParts, ", "))
+			merged += fmt.Sprintf(",properties:{%s}", strings.Join(propertyParts, ","))
 		}
 		if len(requiredParts) > 0 {
-			merged += fmt.Sprintf(", required: [%s]", strings.Join(requiredParts, ", "))
+			merged += fmt.Sprintf(",required:[%s]", strings.Join(requiredParts, ","))
 		}
 		merged += "}"
 		if wire.NeedsDiscriminator {
@@ -499,7 +499,7 @@ func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 		}
 		arms = append(arms, merged)
 	}
-	return fmt.Sprintf("{anyOf: [%s], jsType: 'union'}", strings.Join(arms, ", "))
+	return fmt.Sprintf("{anyOf:[%s],jsType:'union'}", strings.Join(arms, ","))
 }
 
 // mergedPropText is stricter than the type on purpose: a key only a sibling declares must hold the sibling's type.
@@ -522,7 +522,7 @@ func (r *docRenderer) mergedPropText(prop UnionWireProp, envelope func(string, s
 	if len(arms) == 1 {
 		return arms[0]
 	}
-	return fmt.Sprintf("{anyOf: [%s]}", strings.Join(arms, ", "))
+	return fmt.Sprintf("{anyOf:[%s]}", strings.Join(arms, ","))
 }
 
 // unionNaturalText is the raw-union / layout-less spelling.
@@ -554,12 +554,12 @@ func (r *docRenderer) unionNaturalText(node *reflection.RunType) string {
 		}
 	}
 	if allPlainLiterals {
-		return fmt.Sprintf("{enum: [%s]}", strings.Join(SortArms(literalParts), ", "))
+		return fmt.Sprintf("{enum:[%s]}", strings.Join(SortArms(literalParts), ","))
 	}
 	if len(armRefs) == 1 {
 		return r.expr(armRefs[0])
 	}
-	return fmt.Sprintf("{anyOf: [%s]}", strings.Join(SortArms(r.exprs(armRefs)), ", "))
+	return fmt.Sprintf("{anyOf:[%s]}", strings.Join(SortArms(r.exprs(armRefs)), ","))
 }
 
 // wireArms drops the union arms no encoder writes and the validator skips.
@@ -653,24 +653,24 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 	}
 	params := StructuralAnnotationParams(node)
 	keys := r.indexKeyRules(node, indexes, properties)
-	out := "{type: 'object'"
+	out := "{type:'object'"
 	if len(properties) > 0 {
-		out += fmt.Sprintf(", properties: {%s}", propertiesText(properties, params, keys))
+		out += fmt.Sprintf(",properties:{%s}", propertiesText(properties, params, keys))
 	}
 	if len(requiredParts) > 0 {
-		out += fmt.Sprintf(", required: [%s]", strings.Join(requiredParts, ", "))
+		out += fmt.Sprintf(",required:[%s]", strings.Join(requiredParts, ","))
 	}
 	if len(readonlyParts) > 0 {
-		out += fmt.Sprintf(", tsReadonly: [%s]", strings.Join(readonlyParts, ", "))
+		out += fmt.Sprintf(",tsReadonly:[%s]", strings.Join(readonlyParts, ","))
 	}
 	if keys.indexed {
-		out += ", additionalProperties: " + keys.additional
+		out += ",additionalProperties:" + keys.additional
 	}
 	if keys.tsIndexes != "" {
-		out += ", " + keys.tsIndexes
+		out += "," + keys.tsIndexes
 	}
 	if parts := r.structuralParts(node, params, keys); len(parts) > 0 {
-		out += ", " + strings.Join(parts, ", ")
+		out += "," + strings.Join(parts, ",")
 	}
 	return out + RTFormatParamsSuffix(DefaultedStructuralParams(params)) + "}"
 }
@@ -685,11 +685,11 @@ func propertiesText(properties []objectProperty, params map[string]any, keys key
 	for _, property := range properties {
 		text := property.text
 		if checksIndex && !slices.Contains(ownNames, property.name) {
-			text = fmt.Sprintf("{allOf: [%s, %s]}", text, keys.additional)
+			text = fmt.Sprintf("{allOf:[%s,%s]}", text, keys.additional)
 		}
-		parts = append(parts, property.key+": "+text)
+		parts = append(parts, property.key+":"+text)
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, ",")
 }
 
 // admitsUndefined: an `undefined` property may be missing from the JSON.
@@ -844,7 +844,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	}
 	pairs := make([]string, 0, len(indexes))
 	for _, index := range indexes {
-		pairs = append(pairs, fmt.Sprintf("{key: %s, value: %s}", r.expr(index.key), r.expr(index.value)))
+		pairs = append(pairs, fmt.Sprintf("{key:%s,value:%s}", r.expr(index.key), r.expr(index.value)))
 		if index.key.Kind == reflection.KindString || catchAll != nil && index.value.ID != "" && index.value.ID == catchAll.ID {
 			continue
 		}
@@ -854,7 +854,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 			rules.patterns = append(rules.patterns, keyPattern{source: source, values: []string{r.expr(index.value)}})
 		}
 	}
-	rules.tsIndexes = fmt.Sprintf("tsIndexes: [%s]", strings.Join(pairs, ", "))
+	rules.tsIndexes = fmt.Sprintf("tsIndexes:[%s]", strings.Join(pairs, ","))
 	return rules
 }
 
@@ -902,9 +902,9 @@ func (r *docRenderer) objectKeywordText(node *reflection.RunType) string {
 	}
 	params := itemParams(node)
 	maps.Copy(params, StructuralAnnotationParams(node))
-	out := "{type: ['object', 'array'], jsType: 'object'"
+	out := "{type:['object','array'],jsType:'object'"
 	if parts := r.structuralParts(node, params, keyRules{}); len(parts) > 0 {
-		out += ", " + strings.Join(parts, ", ")
+		out += "," + strings.Join(parts, ",")
 	}
 	return out + RTFormatParamsSuffix(DefaultedStructuralParams(StructuralAnnotationParams(node))) + "}"
 }
@@ -991,7 +991,7 @@ func (r *docRenderer) collectionBag(node *reflection.RunType, printedKey string)
 	delete(params, printedKey)
 	out := ""
 	if parts := r.structuralParts(node, params, keyRules{}); len(parts) > 0 {
-		out = ", " + strings.Join(parts, ", ")
+		out = "," + strings.Join(parts, ",")
 	}
 	return out + RTFormatParamsSuffix(DefaultedStructuralParams(params))
 }
@@ -1008,12 +1008,12 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 		if name == "closed" || name == "closedPatterns" || name == "additionalOwn" {
 			continue
 		}
-		valueText, ok := ParamValueText(params[name], false)
+		valueText, ok := ParamValueText(params[name], false, "")
 		if !ok {
 			r.leaveOut("`%s`", name)
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s: %s", name, valueText))
+		parts = append(parts, fmt.Sprintf("%s:%s", name, valueText))
 	}
 	var checks []string
 	items := r.itemTypes(node)
@@ -1022,12 +1022,12 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 			r.leaveOut("`contains`, for items sent as an `[index, value]` pair")
 			continue
 		}
-		text := fmt.Sprintf("contains: %s", r.expr(check.Child))
+		text := fmt.Sprintf("contains:%s", r.expr(check.Child))
 		if check.Min != 1 {
-			text += fmt.Sprintf(", minContains: %s", strconv.FormatFloat(check.Min, 'g', -1, 64))
+			text += fmt.Sprintf(",minContains:%s", strconv.FormatFloat(check.Min, 'g', -1, 64))
 		}
 		if check.Max >= 0 {
-			text += fmt.Sprintf(", maxContains: %s", strconv.FormatFloat(check.Max, 'g', -1, 64))
+			text += fmt.Sprintf(",maxContains:%s", strconv.FormatFloat(check.Max, 'g', -1, 64))
 		}
 		checks = append(checks, text)
 	}
@@ -1035,18 +1035,18 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 		parts = append(parts, checks[0])
 	}
 	if len(checks) > 1 {
-		parts = append(parts, fmt.Sprintf("allOf: [{%s}]", strings.Join(checks[1:], "}, {")))
+		parts = append(parts, fmt.Sprintf("allOf:[{%s}]", strings.Join(checks[1:], "},{")))
 	}
 	if patterns := append(r.patternPropRules(node), keys.patterns...); len(patterns) > 0 {
 		texts := make([]string, 0, len(patterns))
 		for _, pattern := range patterns {
 			valueText := pattern.values[0]
 			if len(pattern.values) > 1 {
-				valueText = fmt.Sprintf("{allOf: [%s]}", strings.Join(pattern.values, ", "))
+				valueText = fmt.Sprintf("{allOf:[%s]}", strings.Join(pattern.values, ","))
 			}
-			texts = append(texts, QuoteSingle(pattern.source)+": "+valueText)
+			texts = append(texts, QuoteSingle(pattern.source)+":"+valueText)
 		}
-		parts = append(parts, fmt.Sprintf("patternProperties: {%s}", strings.Join(texts, ", ")))
+		parts = append(parts, fmt.Sprintf("patternProperties:{%s}", strings.Join(texts, ",")))
 	}
 	keyChecks := r.exprs(node.PropNames)
 	closed, allowedNames := closedText(node, params, keys)
@@ -1056,12 +1056,12 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 	switch len(keyChecks) {
 	case 0:
 	case 1:
-		parts = append(parts, "propertyNames: "+keyChecks[0])
+		parts = append(parts, "propertyNames:"+keyChecks[0])
 	default:
-		parts = append(parts, fmt.Sprintf("propertyNames: {allOf: [%s]}", strings.Join(keyChecks, ", ")))
+		parts = append(parts, fmt.Sprintf("propertyNames:{allOf:[%s]}", strings.Join(keyChecks, ",")))
 	}
 	if closed {
-		parts = append(parts, "additionalProperties: false")
+		parts = append(parts, "additionalProperties:false")
 	}
 	return parts
 }
@@ -1131,11 +1131,11 @@ func closedText(node *reflection.RunType, params map[string]any, keys keyRules) 
 	}
 	allowed := make([]string, 0, len(closedPatterns)+1)
 	if len(closedNames) > 0 {
-		namesText, _ := ParamValueText(params["closed"], false)
-		allowed = append(allowed, "{enum: "+namesText+"}")
+		namesText, _ := ParamValueText(params["closed"], false, "")
+		allowed = append(allowed, "{enum:"+namesText+"}")
 	}
 	for _, pattern := range closedPatterns {
-		allowed = append(allowed, fmt.Sprintf("{pattern: %s}", QuoteSingle(pattern)))
+		allowed = append(allowed, fmt.Sprintf("{pattern:%s}", QuoteSingle(pattern)))
 	}
 	switch len(allowed) {
 	case 0:
@@ -1143,7 +1143,7 @@ func closedText(node *reflection.RunType, params map[string]any, keys keyRules) 
 	case 1:
 		return false, allowed[0]
 	}
-	return false, fmt.Sprintf("{anyOf: [%s]}", strings.Join(allowed, ", "))
+	return false, fmt.Sprintf("{anyOf:[%s]}", strings.Join(allowed, ","))
 }
 
 func stringList(value any) ([]string, bool) {
@@ -1190,7 +1190,7 @@ func (r *docRenderer) tupleBag(node *reflection.RunType, required int) (minItems
 		least = max(least, param)
 	}
 	if least > 0 {
-		minItems = ", minItems: " + strconv.FormatFloat(least, 'g', -1, 64)
+		minItems = ",minItems:" + strconv.FormatFloat(least, 'g', -1, 64)
 	}
 	return minItems, r.collectionBag(node, "minItems")
 }
@@ -1215,7 +1215,7 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 			if restIsArray {
 				prefixParts = append(prefixParts, r.expr(member.Child))
 			} else {
-				prefixParts = append(prefixParts, fmt.Sprintf("{type: 'array', items: %s}", r.expr(member.Child)))
+				prefixParts = append(prefixParts, fmt.Sprintf("{type:'array',items:%s}", r.expr(member.Child)))
 			}
 		case member.Optional:
 			seenOptional = true
@@ -1224,7 +1224,7 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 		default:
 			if seenOptional {
 				r.leaveOut("the types of the tuple items")
-				return "{type: 'array'}"
+				return "{type:'array'}"
 			}
 			prefixParts = append(prefixParts, r.expr(member.Child))
 		}
@@ -1235,23 +1235,23 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 		payload = &reflection.RunType{}
 	}
 	minItems, bag := r.tupleBag(payload, len(members))
-	out := fmt.Sprintf("{type: 'array'%s%s, items: false%s", prefixItemsText(prefixParts), minItems, bag)
+	out := fmt.Sprintf("{type:'array'%s%s,items:false%s", prefixItemsText(prefixParts), minItems, bag)
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
 			quoted = append(quoted, QuoteSingle(label))
 		}
-		out += fmt.Sprintf(", tsLabels: [%s]", strings.Join(quoted, ", "))
+		out += fmt.Sprintf(",tsLabels:[%s]", strings.Join(quoted, ","))
 	}
 	if len(optionalIndexes) > 0 || restIndex >= 0 {
 		shape := make([]string, 0, 2)
 		if len(optionalIndexes) > 0 {
-			shape = append(shape, fmt.Sprintf("optional: [%s]", strings.Join(optionalIndexes, ", ")))
+			shape = append(shape, fmt.Sprintf("optional:[%s]", strings.Join(optionalIndexes, ",")))
 		}
 		if restIndex >= 0 {
-			shape = append(shape, fmt.Sprintf("rest: %d", restIndex))
+			shape = append(shape, fmt.Sprintf("rest:%d", restIndex))
 		}
-		out += fmt.Sprintf(", tsTuple: {%s}", strings.Join(shape, ", "))
+		out += fmt.Sprintf(",tsTuple:{%s}", strings.Join(shape, ","))
 	}
 	return out + "}"
 }
@@ -1261,12 +1261,12 @@ func prefixItemsText(slots []string) string {
 	if len(slots) == 0 {
 		return ""
 	}
-	return fmt.Sprintf(", prefixItems: [%s]", strings.Join(slots, ", "))
+	return fmt.Sprintf(",prefixItems:[%s]", strings.Join(slots, ","))
 }
 
 // optionalSlotText: a missing item before a sent one is written as the marker.
 func (r *docRenderer) optionalSlotText(child *reflection.RunType, marker string) string {
-	return fmt.Sprintf("{anyOf: [%s, {const: %s}]}", r.expr(child), marker)
+	return fmt.Sprintf("{anyOf:[%s,{const:%s}]}", r.expr(child), marker)
 }
 
 func (r *docRenderer) absentMarker(child *reflection.RunType) string {
@@ -1309,7 +1309,7 @@ func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
 		// JSON Schema counts positions from the start alone.
 		r.leaveOut("the types of the tuple items from the rest item on")
 		minItems, bag := r.tupleBag(node, required)
-		return fmt.Sprintf("{type: 'array'%s%s%s}", prefixItemsText(leading), minItems, bag)
+		return fmt.Sprintf("{type:'array'%s%s%s}", prefixItemsText(leading), minItems, bag)
 	}
 	labeled := len(labels) > 0 && labelCount == len(labels)
 	itemsText := "false"
@@ -1317,13 +1317,13 @@ func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
 		itemsText = r.expr(rest)
 	}
 	minItems, bag := r.tupleBag(node, required)
-	out := fmt.Sprintf("{type: 'array'%s%s, items: %s%s", prefixItemsText(leading), minItems, itemsText, bag)
+	out := fmt.Sprintf("{type:'array'%s%s,items:%s%s", prefixItemsText(leading), minItems, itemsText, bag)
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
 			quoted = append(quoted, QuoteSingle(label))
 		}
-		out += fmt.Sprintf(", tsLabels: [%s]", strings.Join(quoted, ", "))
+		out += fmt.Sprintf(",tsLabels:[%s]", strings.Join(quoted, ","))
 	}
 	return out + "}"
 }
@@ -1350,12 +1350,12 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 		placeholderText, placeholderOK := TemplateSpanSchemaText(placeholder)
 		if !placeholderOK {
 			// Only the exact recovery is lost, the pattern still checks the string.
-			return fmt.Sprintf("{type: 'string', pattern: %s}", QuoteSingle(TemplateWirePattern(texts)))
+			return fmt.Sprintf("{type:'string',pattern:%s}", QuoteSingle(TemplateWirePattern(texts)))
 		}
 		placeholderTexts = append(placeholderTexts, placeholderText)
 	}
-	return fmt.Sprintf("{type: 'string', pattern: %s, tsTemplate: {texts: [%s], placeholders: [%s]}}",
-		QuoteSingle(TemplateWirePattern(texts)), strings.Join(quotedTexts, ", "), strings.Join(placeholderTexts, ", "))
+	return fmt.Sprintf("{type:'string',pattern:%s,tsTemplate:{texts:[%s],placeholders:[%s]}}",
+		QuoteSingle(TemplateWirePattern(texts)), strings.Join(quotedTexts, ","), strings.Join(placeholderTexts, ","))
 }
 
 // functionText renders a signature as the tsFunction annotation, which no validator reads.
@@ -1374,11 +1374,11 @@ func (r *docRenderer) functionText(node *reflection.RunType) string {
 		}
 		params = append(params, param)
 	}
-	returnText := "{jsType: 'void'}"
+	returnText := "{jsType:'void'}"
 	if node.Return != nil {
 		returnText = r.expr(node.Return)
 	}
-	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", r.tupleSlotsText(params, true, &reflection.RunType{}), returnText)
+	return fmt.Sprintf("{tsFunction:{params:%s,return:%s}}", r.tupleSlotsText(params, true, &reflection.RunType{}), returnText)
 }
 
 // shortFunctionText renders a signature as the tsFunction dialect; defaulted / optional / rest params degrade.
@@ -1400,24 +1400,24 @@ func (r *docRenderer) shortFunctionText(node *reflection.RunType) string {
 		prefixParts = append(prefixParts, r.expr(param.Child))
 		requiredCount++
 	}
-	returnText := "{jsType: 'void'}"
+	returnText := "{jsType:'void'}"
 	if node.Return != nil {
 		returnText = r.expr(node.Return)
 	}
-	paramsText := "{type: 'array'" + prefixItemsText(prefixParts)
+	paramsText := "{type:'array'" + prefixItemsText(prefixParts)
 	if requiredCount > 0 {
-		paramsText += fmt.Sprintf(", minItems: %d", requiredCount)
+		paramsText += fmt.Sprintf(",minItems:%d", requiredCount)
 	}
-	paramsText += ", items: false"
+	paramsText += ",items:false"
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
 			quoted = append(quoted, QuoteSingle(label))
 		}
-		paramsText += fmt.Sprintf(", tsLabels: [%s]", strings.Join(quoted, ", "))
+		paramsText += fmt.Sprintf(",tsLabels:[%s]", strings.Join(quoted, ","))
 	}
 	paramsText += "}"
-	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", paramsText, returnText)
+	return fmt.Sprintf("{tsFunction:{params:%s,return:%s}}", paramsText, returnText)
 }
 
 // nativeArguments derefs the KindParameter wrappers in a Map/Set node's Arguments slot, in order.

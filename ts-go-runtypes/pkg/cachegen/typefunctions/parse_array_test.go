@@ -62,8 +62,8 @@ func TestParseEmitter_Arrays(t *testing.T) {
 			"!Array.isArray(v)",
 			"utl.invalid('array',",
 			"new Array(v.length)",
-			"typeof el0 !== 'string'",
-			"v = r0",
+			"typeof el0!=='string'",
+			"v=r0",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -81,7 +81,7 @@ func TestParseEmitter_Arrays(t *testing.T) {
 			"!Array.isArray(v)",
 			"new Date(el0)",
 			"utl.invalid('date',",
-			"v = r0",
+			"v=r0",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -95,7 +95,7 @@ func TestParseEmitter_Arrays(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		for _, want := range []string{"!Array.isArray(v)", "new Array(v.length)", "r0[i0] = v[i0]", "v = r0"} {
+		for _, want := range []string{"!Array.isArray(v)", "new Array(v.length)", "r0[i0]=v[i0]", "v=r0"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -146,7 +146,7 @@ func TestParseEmitter_ArrayFormatsAndContains(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		for _, want := range []string{"v = r0", "utl.invalid('formattedArray',", "v.length >= 1", "v.length <= 5"} {
+		for _, want := range []string{"v=r0", "utl.invalid('formattedArray',", "v.length>=1", "v.length<=5"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -169,7 +169,7 @@ func TestParseEmitter_ArrayFormatsAndContains(t *testing.T) {
 		if len(crossDeps) != 0 {
 			t.Errorf("leaf contains should inline without CrossFamilyDeps, got %v", crossDeps)
 		}
-		for _, want := range []string{"typeof", "=== 'string'", "< 1 ||", "> 3", "utl.invalid('array',"} {
+		for _, want := range []string{"typeof", "==='string'", "<1||", ">3", "utl.invalid('array',"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -214,11 +214,11 @@ func TestParseEmitter_ArrayFormatsAndContains(t *testing.T) {
 		types := map[string]*reflection.RunType{"num": numRT, "any": anyRT, "nev": neverRT, "arrAnyCont": arrAnyCont, "arrNevCont": arrNeverCont}
 
 		codeAny, _, unsupported, _, _ := compileParseGraph(t, arrAnyCont, types, false)
-		if unsupported || !strings.Contains(codeAny, "v.length < 2") {
+		if unsupported || !strings.Contains(codeAny, "v.length<2") {
 			t.Errorf("any contains should check v.length < 2, got unsupported=%v:\n%s", unsupported, codeAny)
 		}
 		codeNev, _, unsupported, _, _ := compileParseGraph(t, arrNeverCont, types, false)
-		if unsupported || !strings.Contains(codeNev, "0 < 1") {
+		if unsupported || !strings.Contains(codeNev, "0<1") {
 			t.Errorf("never contains should check 0 < 1, got unsupported=%v:\n%s", unsupported, codeNev)
 		}
 	})
@@ -279,7 +279,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		for _, want := range []string{"if (!Array.isArray(v)) throw utl.invalid('array',", "if (v.length !== 0) throw utl.invalid('tuple',", "v = []"} {
+		for _, want := range []string{"if(!Array.isArray(v))throw utl.invalid('array',", "if(v.length!==0)throw utl.invalid('tuple',", "v=[]"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -292,7 +292,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		for _, want := range []string{"!Array.isArray(v)", "v.length !== 2", "utl.invalid('tuple',", "new Array(v.length)", "v = r0"} {
+		for _, want := range []string{"!Array.isArray(v)", "v.length!==2", "utl.invalid('tuple',", "new Array(v.length)", "v=r0"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -305,12 +305,12 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		for _, want := range []string{"!Array.isArray(v)", "1 < v.length", "=== null ||", "for (let i0 = 2; i0 < v.length; i0++)", "new Date("} {
+		for _, want := range []string{"!Array.isArray(v)", "1<v.length", "===null||", "for(let i0=2;i0<v.length;i0++)", "new Date("} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "v.length > ") {
+		if strings.Contains(code, "v.length>") {
 			t.Errorf("rest tuple in standard wire must not check upper length bound:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -322,12 +322,12 @@ func TestParseEmitter_Tuples(t *testing.T) {
 			t.Fatalf("unexpected unsupported")
 		}
 		for _, want := range []string{
-			"if (!Array.isArray(v)) throw utl.invalid('array',",
-			"if (v.length !== 3 || !Array.isArray(v[2])) throw new Error(tupWireErr);",
-			"const tupWireErr = '[mion] Can not json decode tuple:",
-			"=== 0 ||",
-			"new Array(2 + rest0.length)",
-			"r0[2 + i0]",
+			"if(!Array.isArray(v))throw utl.invalid('array',",
+			"if(v.length!==3||!Array.isArray(v[2]))throw new Error(tupWireErr);",
+			"const tupWireErr='[mion] Can not json decode tuple:",
+			"===0||",
+			"new Array(2+rest0.length)",
+			"r0[2+i0]",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -341,7 +341,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		if !strings.Contains(code, "v[1] !== undefined") || !strings.Contains(code, "utl.invalid('undefined',") {
+		if !strings.Contains(code, "v[1]!==undefined") || !strings.Contains(code, "utl.invalid('undefined',") {
 			t.Errorf("expected undefined check for unresolved slot:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -362,7 +362,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported for standard any tuple")
 		}
-		for _, want := range []string{"if (0 < v.length) {r0[0] = v[0];}", "if (1 < v.length)", "r0[i0] = v[i0]"} {
+		for _, want := range []string{"if(0<v.length){r0[0]=v[0]}", "if(1<v.length)", "r0[i0]=v[i0]"} {
 			if !strings.Contains(stdCode, want) {
 				t.Errorf("want %q in:\n%s", want, stdCode)
 			}
@@ -371,7 +371,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported for fixedTuples any tuple")
 		}
-		for _, want := range []string{"r0[0] = v[0];", "? undefined :", "r0[2 + i0] = rest0[i0]"} {
+		for _, want := range []string{"r0[0]=v[0];", "?undefined:", "r0[2+i0]=rest0[i0]"} {
 			if !strings.Contains(fixedCode, want) {
 				t.Errorf("want %q in:\n%s", want, fixedCode)
 			}
@@ -464,11 +464,11 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 		}
 		for _, want := range []string{
 			"!Array.isArray(v)",
-			"if (!Array.isArray(v)) throw utl.invalid('array',",
+			"if(!Array.isArray(v))throw utl.invalid('array',",
 			"new Set()",
 			"new Date(el0)",
 			"s0.add(el0)",
-			"v = s0",
+			"v=s0",
 			"utl.invalid('formattedSet',",
 		} {
 			if !strings.Contains(code, want) {
@@ -492,15 +492,15 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 		}
 		for _, want := range []string{
 			"!Array.isArray(v)",
-			"if (!Array.isArray(v)) throw utl.invalid('array',",
+			"if(!Array.isArray(v))throw utl.invalid('array',",
 			"new Map()",
-			"if (!Array.isArray(e0)) throw utl.invalid('array','$['+i0+']',utl.kindOf(e0));",
-			"if (e0.length !== 2) throw utl.invalid('tuple','$['+i0+']',utl.kindOf(e0));",
+			"if(!Array.isArray(e0))throw utl.invalid('array','$['+i0+']',utl.kindOf(e0));",
+			"if(e0.length!==2)throw utl.invalid('tuple','$['+i0+']',utl.kindOf(e0));",
 			"utl.invalid('tuple',",
 			"BigInt(k0)",
-			"typeof val0 !== 'string'",
-			"m0.set(k0, val0)",
-			"v = m0",
+			"typeof val0!=='string'",
+			"m0.set(k0,val0)",
+			"v=m0",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -514,7 +514,7 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		for _, want := range []string{"if (e0.length !== 2) throw utl.invalid('tuple',", "m0.set(e0[0], e0[1])"} {
+		for _, want := range []string{"if(e0.length!==2)throw utl.invalid('tuple',", "m0.set(e0[0],e0[1])"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}

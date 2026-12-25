@@ -75,7 +75,7 @@ func creditCardCheckExpr(params map[string]any, v *codenode.Accessor, ctx format
 	if !ok || len(networks) == 0 {
 		return codenode.Code(check, "(", v, options+"===''")
 	}
-	return codenode.Group(check, "(", v, options+"==='' && ", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options)
+	return codenode.Group(check, "(", v, options+"===''&&", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options)
 }
 
 func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
@@ -97,16 +97,16 @@ func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 	baseErr := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "creditCard", "creditCard",
 		mode, formats.FormatErrorTypeProp(mode))
 	var block codenode.Builder
-	block.Add("{const "+mode+"=", cardPureFnAlias(ctx, purefnids.IsCreditCard), "(", v, options+";if ("+mode+"!=='') ", baseErr)
+	block.Add("{const "+mode+"=", cardPureFnAlias(ctx, purefnids.IsCreditCard), "(", v, options+";if("+mode+"!=='')", baseErr)
 
 	networks, ok := readCardNetworks(annotation.Params)
 	if !ok || len(networks) == 0 {
-		block.Text(";}")
+		block.Text("}")
 		return block.Done()
 	}
 	networkErr := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "creditCard", "networks",
 		jsValueLiteral(networks), formats.FormatErrorTypeProp(jsquote.Double("network")))
-	block.Add(";else if (!", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options+") ", networkErr, ";}")
+	block.Add(";else if(!", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options+")", networkErr, "}")
 	return block.Done()
 }
 

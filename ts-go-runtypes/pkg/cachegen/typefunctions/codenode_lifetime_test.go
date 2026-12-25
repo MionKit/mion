@@ -55,8 +55,8 @@ var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnio
 
 // domainAnys and unreadEntry are the `any`s and the `_` a validate or errors body writes itself.
 const (
-	domainAnys  = "pos: any, name: any;"
-	unreadEntry = "for (const _pk"
+	domainAnys  = "pos:any,name:any;"
+	unreadEntry = "for(const _pk"
 )
 
 // lifetimeRows covers every registry family.
@@ -80,7 +80,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
 		variants: []lifetimeVariant{
 			// The literal and template literal arms wrap validate's nodes.
-			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "re0.test(v.tpl))) ", unreadEntry, domainAnys}},
+			{name: "plain", wants: []string{"if(!(v.lit==='a'))", "re0.test(v.tpl)))", unreadEntry, domainAnys}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
@@ -104,7 +104,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"prepareForJsonMutate"},
 		variants: []lifetimeVariant{
 			// The accessor copy and the registry lookup wrap the class's member nodes.
-			{name: "plain", wants: []string{"v.acc = {...v.acc,secret:v.acc.secret}", "utl.getClassSerializer('acc', 'Acc')", "const ml0: any[] = []"}},
+			{name: "plain", wants: []string{"v.acc={...v.acc,secret:v.acc.secret}", "utl.getClassSerializer('acc','Acc')", "const ml0:any[]=[]"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},
@@ -118,7 +118,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"restoreFromJsonMutate"},
 		variants: []lifetimeVariant{
 			// The pair envelope glues its index local into each arm; the registry lookup wraps the class restore.
-			{name: "plain", wants: []string{"const dec0 = ", "utl.getClassSerializer('acc', 'Acc')", "const ci0: any = utl.newClassInstance("}},
+			{name: "plain", wants: []string{"const dec0=", "utl.getClassSerializer('acc','Acc')", "const ci0:any=utl.newClassInstance("}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},
@@ -133,9 +133,9 @@ var lifetimeRows = []lifetimeRow{
 		variants: []lifetimeVariant{
 			// The tuple trim and the rest map wrap their slots' nodes.
 			{name: "plain", wants: []string{"tup:trimTuple([ctxFn", "restTup:[ctxFn"},
-				ctxWants: []string{"const _r: any = {named:", "const _r: any={k:(v.disc as any).k}"}},
+				ctxWants: []string{"const _r:any={named:", "const _r:any={k:(v.disc as any).k}"}},
 			// A root tuple batches its null checks around each slot's node.
-			{name: "fixedTuples", fixedTuples: true, wants: []string{"[(v[0] === null ? null : ctxFn0(v))"}},
+			{name: "fixedTuples", fixedTuples: true, wants: []string{"[(v[0]===null?null:ctxFn0(v))"}},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},
 		},
@@ -148,19 +148,19 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"restoreFromJsonClone"},
 		variants: []lifetimeVariant{
 			// The pair envelope glues its index local into each arm; the registry lookup wraps the class rebuild.
-			{name: "plain", wants: []string{"const sub0 = ", "utl.getClassSerializer('acc', 'Acc')"}},
+			{name: "plain", wants: []string{"const sub0=", "utl.getClassSerializer('acc','Acc')"}},
 			// The loose fallback wraps the class rebuild; an inherited name guards its optional slot.
 			{name: "typedInput", options: []string{constants.TypedInputOption},
-				wants:    []string{"if (Object.prototype.propertyIsEnumerable.call(v, 'toString')) {const el"},
-				ctxWants: []string{"= v.acc;if (cs_acc_ep !== utl.csEpoch())"}},
+				wants:    []string{"if(Object.prototype.propertyIsEnumerable.call(v,'toString')){const el"},
+				ctxWants: []string{"=v.acc;if(cs_acc_ep!==utl.csEpoch())"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption},
-				wants: []string{"if (el2 !== 0) {o0 = ctxFn"}},
+				wants: []string{"if(el2!==0){o0=ctxFn"}},
 			{name: "ts", ts: true},
-			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6 = __rtcs_acc.des(p6);"}},
+			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6=__rtcs_acc.des(p6);"}},
 			// Typed union arms return each object member from its own restore.
 			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
-				ctxWants: []string{"return __rtcs_acc.des(v.acc);", "if (uw0.k === 'a') {const om0"}},
+				ctxWants: []string{"return __rtcs_acc.des(v.acc)", "if(uw0.k==='a'){const om0"}},
 		},
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
@@ -171,7 +171,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"compactForJson"},
 		variants: []lifetimeVariant{
 			// The positional array wraps each slot's node, guarding the optional one.
-			{name: "plain", wants: []string{"obj:[v.obj.date === undefined ? 0 : v.obj.date", "anon:[v.anon.big.toString()]"}},
+			{name: "plain", wants: []string{"obj:[v.obj.date===undefined?0:v.obj.date", "anon:[v.anon.big.toString()]"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true, ctxWants: []string{"return __rtcs_acc.ser(v.acc)"}},
@@ -185,13 +185,13 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"compactFromJson"},
 		variants: []lifetimeVariant{
 			// The rebuild lists required slots' prologues, then its entries, then the optional writes.
-			{name: "plain", wants: []string{"let p3 = v.obj;if (Array.isArray(p3)) {let p5 = p3[1];",
-				"const r1: any = {big:p5};if (p3[0] !== undefined && p3[0] !== 0) {"}},
-			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1: T_inner = {big:ctxFn3(v)};"}},
+			{name: "plain", wants: []string{"let p3=v.obj;if(Array.isArray(p3)){let p5=p3[1];",
+				"const r1:any={big:p5};if(p3[0]!==undefined&&p3[0]!==0){"}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1:T_inner={big:ctxFn3(v)};"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption}},
 			{name: "ts", ts: true},
-			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6 = __rtcs_acc.des(p6);"}},
+			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6=__rtcs_acc.des(p6);"}},
 			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true},
 		},
 		dump:        restoreCloneDump,
@@ -220,15 +220,15 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: parseFamilyKeys,
 		variants: []lifetimeVariant{
 			// The registry lookup wraps the class's structural decode, then its rebuild.
-			{name: "plain", wants: []string{"if (!cs_acc || !cs_acc.serialize) {if (!", "if (cs_acc) {if (cs_acc.deserialize)", ": any = el"}},
+			{name: "plain", wants: []string{"if(!cs_acc||!cs_acc.serialize){if(!", "if(cs_acc){if(cs_acc.deserialize)", ":any=el"}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
 			// A class with its own serializer reads the wire through it, then validates the instance.
-			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7 = __rtcs_acc.des(el7);if (!(", "el8 = __rtcs_accCopy.des(el8);"}},
+			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7=__rtcs_acc.des(el7);if(!(", "el8=__rtcs_accCopy.des(el8);"}},
 			// Typed input reads the wire straight through the class's own serializer.
 			{name: "typedInputScriptc", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
-				wants: []string{"__rtcs_acc.des(v.acc);"}, compactWants: []string{"__rtcs_acc.des(v[5]);"}},
+				wants: []string{"__rtcs_acc.des(v.acc)"}, compactWants: []string{"__rtcs_acc.des(v[5])"}},
 		},
 		dump:        parseDump,
 		rootIDs:     []string{"root", "partial"},
@@ -249,8 +249,8 @@ var lifetimeRows = []lifetimeRow{
 var unknownKeysRootIDs = []string{"root", "partial", "rec", "acc", "accCopy", "uni", "map", "set"}
 
 var unknownKeysVariants = []lifetimeVariant{
-	{name: "plain", wants: []string{"Object.create(Object.getPrototypeOf(v))", "for (const s0 of Object.getOwnPropertySymbols(v))",
-		"const _r: any = {}", ".map(function(e0: any){return "}},
+	{name: "plain", wants: []string{"Object.create(Object.getPrototypeOf(v))", "for(const s0 of Object.getOwnPropertySymbols(v))",
+		"const _r:any={}", ".map(function(e0:any){return "}},
 	{name: "ts", ts: true},
 	{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"__rtcs_acc.des(__rtcs_acc.ser(v))", "__rtcs_accCopy.des(ctxFn"}},
 }

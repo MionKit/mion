@@ -34,7 +34,7 @@ func recordOf(value *reflection.RunType) protocol.Dump {
 
 // arrayRejectGuard is the brand check both families splice onto an
 // index-signature object's shape gate to reject arrays / Date / Map / Set.
-const arrayRejectGuard = "!Array.isArray(v) && Object.prototype.toString.call(v) === '[object Object]'"
+const arrayRejectGuard = "!Array.isArray(v)&&Object.prototype.toString.call(v)==='[object Object]'"
 
 func TestIndexSig_ValidationErrorsRejectsNonPlainObject(t *testing.T) {
 	cases := map[string]*reflection.RunType{

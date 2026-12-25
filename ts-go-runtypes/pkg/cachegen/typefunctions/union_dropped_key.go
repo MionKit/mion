@@ -38,7 +38,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 		}
 		return discCandidateGuard(layout.wireDiscAccessor(v), values), true
 	}
-	checks, bothDrop := codenode.List{Separator: " && "}, false
+	checks, bothDrop := codenode.List{Separator: "&&"}, false
 	for member := range layout.ObjectMembers {
 		if slices.Contains(mp.RequiredAnyIn, member) {
 			continue
@@ -61,7 +61,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 	if !bothDrop {
 		return checks.Done(), true
 	}
-	requiring := codenode.List{Separator: " || "}
+	requiring := codenode.List{Separator: "||"}
 	for _, member := range mp.RequiredAnyIn {
 		fits := layout.memberFits(member, true, v, ctx)
 		if fits == nil {
@@ -69,7 +69,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 		}
 		requiring.Item("", fits, "")
 	}
-	return codenode.Code(codenode.Group(requiring.Done()), " && ", checks.Done()), true
+	return codenode.Code(codenode.Group(requiring.Done()), "&&", checks.Done()), true
 }
 
 func (layout FlatLayout) memberProps(member int, ctx *EmitContext) map[string]*reflection.RunType {
@@ -108,7 +108,7 @@ func (layout FlatLayout) fitsWireOf(member, requiring int, ctx *EmitContext) (ma
 // memberFits tests v by the JSON kinds of member's required keys, with exact by every key's value; nil: any fits.
 func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	props := layout.memberProps(member, ctx)
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	for i, mp := range layout.MergedProps {
 		prop := props[mp.Name]
 		if prop == nil || holdsAnyValue(prop.Child, ctx) {
@@ -124,14 +124,14 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 		var fits *codenode.Node
 		switch {
 		case mp.NeedsDiscriminator:
-			fits = codenode.Code(isArray(accessor), " && ", accessor.At(0), " === "+strconv.Itoa(at))
+			fits = codenode.Code(isArray(accessor), "&&", accessor.At(0), "==="+strconv.Itoa(at))
 		case exact && cand.Arm.class == decodeRaw && mp.rawKindShared(at):
 			fits = rawValueFits(cand.Resolved, ctx, accessor)
 		default:
 			fits = jsonKindsGuard(cand.Arm.kinds, accessor)
 		}
 		if mayMiss {
-			checks.Add(codenode.Group(codenode.Not(present), " || ", fits))
+			checks.Add(codenode.Group(codenode.Not(present), "||", fits))
 		} else {
 			checks.Item("", fits, "")
 		}
@@ -144,7 +144,7 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 
 // requiredAnyPresent tests that the wire object v holds every required any key of member, nil without one.
 func (layout FlatLayout) requiredAnyPresent(member int, v *codenode.Accessor) *codenode.Node {
-	checks := codenode.List{Separator: " && "}
+	checks := codenode.List{Separator: "&&"}
 	for i, mp := range layout.MergedProps {
 		if slices.Contains(mp.RequiredAnyIn, member) {
 			_, present := layout.slot(i, v)
@@ -165,7 +165,7 @@ func rawValueFits(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 	}
 	parser, wire := ctx.CrossFamilyVariantHash(operation)+"_"+rt.ID, codenode.Argument("w")
 	return formats.HoistCall(ctx, "fits", parser, formats.AnyParam(ctx, wire), v, func() *codenode.Node {
-		return codenode.Code("try {", ctx.registerRTLookup(parser), "?.fn(", wire, ");return true;} catch (e) {if (!", ctx.utl(), ".isInvalid(e)) throw e;return false;}")
+		return codenode.Code("try{", ctx.registerRTLookup(parser), "?.fn(", wire, ");return true}catch(e){if(!", ctx.utl(), ".isInvalid(e))throw e;return false}")
 	})
 }
 
@@ -175,11 +175,11 @@ func rawArmGuard(rt *reflection.RunType, others []*codenode.Node, ctx *EmitConte
 	if !restoresDroppedKey(rt, ctx) {
 		return guard
 	}
-	refused := codenode.List{Separator: " && "}
+	refused := codenode.List{Separator: "&&"}
 	for _, other := range others {
 		refused.Add(codenode.Not(other))
 	}
-	return codenode.Code(codenode.Group(guard), " || ", codenode.Group(allOf(refused.Done(), rawValueFits(rt, ctx, v))))
+	return codenode.Code(codenode.Group(guard), "||", codenode.Group(allOf(refused.Done(), rawValueFits(rt, ctx, v))))
 }
 
 // rawArmGuard is rawArmGuard for atomic member m, beside the object members when they share its kind.

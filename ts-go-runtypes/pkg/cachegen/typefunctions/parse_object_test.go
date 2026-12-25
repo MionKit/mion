@@ -82,13 +82,13 @@ func TestParseEmitter_Objects(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
 		for _, want := range []string{
-			"typeof v === 'object' && v !== null && !Array.isArray(v)",
+			"typeof v==='object'&&v!==null&&!Array.isArray(v)",
 			"utl.invalid('object',",
-			"typeof el0 !== 'string'",
-			"const r0 = {name:el0,meta:v.meta,tag:v.tag};",
-			"if (v.age !== undefined)",
-			"r0.age = el1;",
-			"v = r0;",
+			"typeof el0!=='string'",
+			"const r0={name:el0,meta:v.meta,tag:v.tag};",
+			"if(v.age!==undefined)",
+			"r0.age=el1}",
+			"v=r0;",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -110,7 +110,7 @@ func TestParseEmitter_Objects(t *testing.T) {
 			if unsupported || noop {
 				t.Fatalf("%s: unexpected unsupported=%v noop=%v", rt.ID, unsupported, noop)
 			}
-			if !strings.Contains(code, "Object.prototype.toString.call(v) === '[object Object]'") {
+			if !strings.Contains(code, "Object.prototype.toString.call(v)==='[object Object]'") {
 				t.Errorf("%s: want brand guard in:\n%s", rt.ID, code)
 			}
 			assertNoErrorOrPathArrays(t, code)
@@ -155,7 +155,7 @@ func TestParseEmitter_Objects(t *testing.T) {
 			t.Errorf("want strict unknown-key throw in:\n%s", code)
 		}
 		strictPos := strings.Index(code.js, "utl.invalid('never',")
-		rebindPos := strings.Index(code.js, "v = r0;")
+		rebindPos := strings.Index(code.js, "v=r0;")
 		if strictPos < 0 || rebindPos < 0 || strictPos > rebindPos {
 			t.Errorf("strict check must run before v = r0 rebind:\n%s", code)
 		}
@@ -229,12 +229,12 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
 		for _, want := range []string{
-			"Object.prototype.toString.call(v) === '[object Object]'",
-			"for (const k0 in v)",
+			"Object.prototype.toString.call(v)==='[object Object]'",
+			"for(const k0 in v)",
 			unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
-			"if (!Number.isFinite(el0)) throw",
-			"r0[k0] = el0;",
-			"v = r0;",
+			"if(!Number.isFinite(el0))throw",
+			"r0[k0]=el0}",
+			"v=r0;",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -249,11 +249,11 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
 		for _, want := range []string{
-			`if (k0 === 'id') continue;`,
+			`if(k0==='id')continue;`,
 			"re0.test(k0)",
 			"new Date(el0)",
 			"throw utl.invalid('never',",
-			"r0.id = el1;",
+			"r0.id=el1;",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -270,8 +270,8 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 		for _, want := range []string{
 			"re0.test(k0)",
 			"new Date(el0)",
-			"if (!Number.isFinite(el1)) throw",
-			"r0[k0] = el1;",
+			"if(!Number.isFinite(el1))throw",
+			"r0[k0]=el1}",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -288,7 +288,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		if strings.Contains(code, "for (const ") {
+		if strings.Contains(code, "for(const ") {
 			t.Errorf("dropped index signatures must not emit a loop:\n%s", code)
 		}
 		if len(codes) < 2 {
@@ -380,8 +380,8 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		for _, want := range []string{
 			"re0.test(k0)",
 			"new Date(el0)",
-			"r0[k0] = v[k0];",
-			unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
+			"r0[k0]=v[k0]}",
+			strings.TrimSuffix(unsafeKeyThrow(codenode.Key("k0", nil)).Src(), ";"),
 			"utl.invalid('object',",
 		} {
 			if !strings.Contains(code, want) {
@@ -399,7 +399,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		if !strings.Contains(code, "utl.invalid('minLength',") || !strings.Contains(code, ",'string');") {
+		if !strings.Contains(code, "utl.invalid('minLength',") || !strings.Contains(code, ",'string')") {
 			t.Errorf("want the refused key reported as a minLength string in:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -413,10 +413,10 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		for _, want := range []string{
 			"utl.getClassSerializer(",
 			"utl.newClassInstance(",
-			"if (v.a !== undefined) ci0.a = v.a;",
-			"?.fn(v) ?? true",
+			"if(v.a!==undefined)ci0.a=v.a;",
+			"?.fn(v)??true",
 			"utl.invalid('object',",
-			"const r0 = {a:el0};",
+			"const r0={a:el0};",
 		} {
 			if !strings.Contains(namedCode, want) {
 				t.Errorf("namedClass: want %q in:\n%s", want, namedCode)
@@ -467,7 +467,7 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		{"prc", ParseEmitter{strategy: parseStrategyCompact}},
 	} {
 		typed, untyped := compileTyped(tc.emitter, tc.tag, true), compileTyped(tc.emitter, tc.tag, false)
-		if !strings.Contains(typed.ts, "const r0: T_objTyped = {name:el0};") {
+		if !strings.Contains(typed.ts, "const r0:T_objTyped={name:el0};") {
 			t.Errorf("%s ts output missing typed single-pass literal:\n%s", tc.tag, typed.ts)
 		}
 		if typed.js != untyped.js {
@@ -505,7 +505,7 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 			t.Fatalf("%s roObj: unexpected unsupported=%v noop=%v", tc.tag, compiled.unsupported, compiled.noop)
 		}
 		tsOut := compiled.inner.ts
-		if strings.Contains(tsOut, "r0: T_objRoOpt") || !strings.Contains(tsOut, "const r0: any = {};") {
+		if strings.Contains(tsOut, "r0:T_objRoOpt") || !strings.Contains(tsOut, "const r0:any={};") {
 			t.Errorf("%s roObj must fall back to r0: any = {}:\n%s", tc.tag, tsOut)
 		}
 	}
@@ -523,8 +523,8 @@ func TestParseEmitter_RequiredAnyKeyMissingWritesUndefined(t *testing.T) {
 		strategy parseStrategy
 		want     []string
 	}{
-		{parseStrategyClone, []string{"meta:v.meta,", "constructor:Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined"}},
-		{parseStrategyMutate, []string{"if (!('meta' in v)) v.meta = undefined;", "if (!Object.prototype.propertyIsEnumerable.call(v, 'constructor')) v.constructor = undefined;"}},
+		{parseStrategyClone, []string{"meta:v.meta,", "constructor:Object.prototype.propertyIsEnumerable.call(v,'constructor')?v.constructor:undefined"}},
+		{parseStrategyMutate, []string{"if(!('meta' in v))v.meta=undefined;", "if(!Object.prototype.propertyIsEnumerable.call(v,'constructor'))v.constructor=undefined;"}},
 	}
 	for _, tc := range cases {
 		walker := NewWalker(obj, "prs_obj", ParseEmitter{strategy: tc.strategy})
@@ -594,7 +594,7 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 			if got := strings.Contains(code.js, "cntEK("); got != tc.wantCount {
 				t.Errorf("%s %s: key count present=%v, want %v:\n%s", tc.name, label, got, tc.wantCount, code)
 			}
-			if !strings.Contains(code.js, "hUKFA(v, ") {
+			if !strings.Contains(code.js, "hUKFA(v,") {
 				t.Errorf("%s %s: want the key scan:\n%s", tc.name, label, code)
 			}
 		}

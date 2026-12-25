@@ -35,10 +35,10 @@ func EmitStringTransformAfter(params map[string]any, v *codenode.Accessor, prefi
 	transform := ReadTransformParams(params)
 	calls := prefix
 	if search, replace, ok := readReplaceParam(transform, "replace"); ok {
-		calls += ".replace(" + search + ", " + replace + ")"
+		calls += ".replace(" + search + "," + replace + ")"
 	}
 	if search, replace, ok := readReplaceParam(transform, "replaceAll"); ok {
-		calls += ".replaceAll(" + search + ", " + replace + ")"
+		calls += ".replaceAll(" + search + "," + replace + ")"
 	}
 	if value, _ := ReadBoolParam(transform, "trim"); value {
 		calls += ".trim()"
@@ -50,7 +50,7 @@ func EmitStringTransformAfter(params map[string]any, v *codenode.Accessor, prefi
 		calls += ".toUpperCase()"
 	}
 	if value, _ := ReadBoolParam(transform, "capitalize"); value {
-		return codenode.Group(v, calls+".charAt(0).toUpperCase() + ", v, calls+".slice(1)")
+		return codenode.Group(v, calls+".charAt(0).toUpperCase()+", v, calls+".slice(1)")
 	}
 	if calls == "" {
 		return nil

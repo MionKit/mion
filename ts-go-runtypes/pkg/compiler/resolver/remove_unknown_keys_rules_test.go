@@ -129,11 +129,11 @@ const indexedClass = `export class Scores { [player: string]: number; best = 1; 
 
 func TestRemoveUnknownKeys_IndexedClassKeepsPrototype_Static(t *testing.T) {
 	response := rukStatic(t, indexedClass, "Scores", "")
-	expectSource(t, response, "const _r = Object.create(Object.getPrototypeOf(v));for (const ")
+	expectSource(t, response, "const _r=Object.create(Object.getPrototypeOf(v));for(const ")
 }
 
 func TestRemoveUnknownKeys_IndexedClassKeepsPrototype_Value(t *testing.T) {
-	expectSource(t, rukValue(t, indexedClass, "Scores", ""), "const _r = Object.create(Object.getPrototypeOf(v));for (const ")
+	expectSource(t, rukValue(t, indexedClass, "Scores", ""), "const _r=Object.create(Object.getPrototypeOf(v));for(const ")
 }
 
 func TestRemoveUnknownKeys_IndexedClassKeepsPrototype_Nested(t *testing.T) {
@@ -179,12 +179,12 @@ const fieldClass = `export class Widget { id = 1; onChange = (): number => 1; }`
 
 func TestRemoveUnknownKeys_FunctionFieldShared_Static(t *testing.T) {
 	response := rukStatic(t, fieldClass, "Widget", "")
-	expectSource(t, response, "_r.onChange = v.onChange;")
+	expectSource(t, response, "_r.onChange=v.onChange;")
 	expectCode(t, response, diagnostics.CodeRUKFunctionPropDropped)
 }
 
 func TestRemoveUnknownKeys_FunctionFieldShared_Value(t *testing.T) {
-	expectSource(t, rukValue(t, fieldClass, "Widget", ""), "_r.onChange = v.onChange;")
+	expectSource(t, rukValue(t, fieldClass, "Widget", ""), "_r.onChange=v.onChange;")
 }
 
 func TestRemoveUnknownKeys_FunctionFieldShared_Nested(t *testing.T) {

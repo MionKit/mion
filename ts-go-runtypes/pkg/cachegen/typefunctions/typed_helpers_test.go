@@ -32,7 +32,7 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 	}{
 		{"typedTargetAnn", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return codenode.Code("x", typedTargetAnn(str, ctx))
-		}, "x", "x: T_s1"},
+		}, "x", "x:T_s1"},
 		{"typedTargetAnn, no name", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return codenode.Code("x", typedTargetAnn(unnamed, ctx), typedTargetAnn(nil, ctx))
 		}, "x", "x"},
@@ -55,17 +55,17 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 			var builder codeBuilder
 			builder.classRebuild(named, ctx, textNode("cs"), v)
 			return builder.done(CodeS).Node
-		}, "if (cs.deserialize) v = cs.deserialize(v); else {const ci0 = utl.newClassInstance(cs);v = ci0}",
-			"if (cs.deserialize) v = cs.deserialize(v); else {const ci0: any = utl.newClassInstance(cs);v = ci0}"},
+		}, "if(cs.deserialize)v=cs.deserialize(v);else{const ci0=utl.newClassInstance(cs);v=ci0}",
+			"if(cs.deserialize)v=cs.deserialize(v);else{const ci0:any=utl.newClassInstance(cs);v=ci0}"},
 		{"rawKeyCopy", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return rawKeyCopy(codenode.Element("r0", nil), v, key, ctx)
-		}, "r0[k0] = v[k0];", "(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"},
+		}, "r0[k0]=v[k0];", "(r0 as unknown as Record<string,unknown>)[k0]=(v as unknown as Record<string,unknown>)[k0];"},
 		{"asWireCode", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return asWireCode(named, expr(v, ".x"), ctx).Node
 		}, "v.x", "v.x as W_o1"},
 		{"typedArrayTargetAnn, readonly", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return codenode.Code("x", typedArrayTargetAnn(readonlyList, ctx))
-		}, "x", "x: T_a1[number][]"},
+		}, "x", "x:T_a1[number][]"},
 		{"bindWireLocal", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return v.Index(key).As(bindWireLocal(str, codenode.Element("el0", nil), ctx), 0).Node()
 		}, "v[k0]", "v[k0] as W_s1"},
@@ -87,21 +87,21 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		}, "f(v)", "(f(v) as T_b1)"},
 		{"emitTypedWireLooseFallbackCode", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			read, _ := emitTypedWireLooseFallbackCode(v, ctx, func(tmp *codenode.Accessor) RTCode {
-				return RTCode{Node: codenode.Code(tmp, " = 1"), Type: CodeS}
+				return RTCode{Node: codenode.Code(tmp, "=1"), Type: CodeS}
 			})
 			return read.prologue
-		}, "let u0 = v;u0 = 1;", "let u0: any = v;u0 = 1;"},
+		}, "let u0=v;u0=1;", "let u0:any=v;u0=1;"},
 		{"bindBareObjectWire", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			_, prologue := bindBareObjectWire(named, v, FlatLayout{AtomicMembers: make([]FlatAtomic, 1)}, ctx)
 			return prologue
-		}, "const obj0 = v;", "const obj0: Exclude<W_o1, string | number | boolean | null> = v;"},
+		}, "const obj0=v;", "const obj0:Exclude<W_o1,string|number|boolean|null>=v;"},
 		{"narrowObjectMember", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			_, prologue := narrowObjectMember(ctx, v, FlatObject{Resolved: named}, FlatLayout{HasDiscriminant: true, ObjectMembers: make([]FlatObject, 2)})
 			return prologue
-		}, "const om0 = v;", "const om0: W_o1 = v;"},
+		}, "const om0=v;", "const om0:W_o1=v;"},
 		{"nullOrWire", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return codenode.Cast(v.Node(), nullOrWire(named, ctx), 0)
-		}, "v", "v as null | W_o1"},
+		}, "v", "v as null|W_o1"},
 		{"cloneObjectInitCast", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return cloneObjectInitCast(textNode("{a:1}"), inherited, ctx)
 		}, "{a:1}", "{a:1} as unknown as T_i1"},
@@ -139,10 +139,10 @@ func TestObjectCopy_WritesItsOwnType(t *testing.T) {
 		typed     bool
 		copyStart string
 	}{
-		{"pjs", PrepareForJsonCloneEmitter{}, object, true, "const _r: W_o1={a:1};"},
-		{"pjs", PrepareForJsonCloneEmitter{}, nil, true, "const _r: any={a:1};"},
+		{"pjs", PrepareForJsonCloneEmitter{}, object, true, "const _r:W_o1={a:1};"},
+		{"pjs", PrepareForJsonCloneEmitter{}, nil, true, "const _r:any={a:1};"},
 		{"pjs", PrepareForJsonCloneEmitter{}, nil, false, "const _r={a:1};"},
-		{"cj", CompactForJsonEmitter{}, object, true, "const _r: C_o1={a:1};"},
+		{"cj", CompactForJsonEmitter{}, object, true, "const _r:C_o1={a:1};"},
 	} {
 		walker := NewWalker(object, row.tag+"_o1", row.emitter)
 		walker.FamilyTag, walker.Typed = row.tag, row.typed
@@ -185,8 +185,8 @@ func TestLocalTypeSetters_KeepTheirType(t *testing.T) {
 		bindWireLocal(num, codenode.Element("el0", nil), ctx)
 		wire, _ := bindBareObjectWire(str, ctx.accessor, FlatLayout{AtomicMembers: make([]FlatAtomic, 1)}, ctx)
 		member, _ := narrowObjectMember(ctx, wire, FlatObject{Resolved: num}, FlatLayout{HasDiscriminant: true, ObjectMembers: make([]FlatObject, 2)})
-		for name, want := range map[string]string{"k0": ": T_s1", "ci0": ": [T_s1, T_n1]", "ci1": ": T_s1", "ci2": "",
-			"el0": ": W_n1", wire.Text(): ": Exclude<W_s1, string | number | boolean | null>", member.Text(): ": W_n1"} {
+		for name, want := range map[string]string{"k0": ":T_s1", "ci0": ":[T_s1,T_n1]", "ci1": ":T_s1", "ci2": "",
+			"el0": ":W_n1", wire.Text(): ":Exclude<W_s1,string|number|boolean|null>", member.Text(): ":W_n1"} {
 			if !typed {
 				want = ""
 			}
@@ -212,20 +212,20 @@ func TestRestoredObject_WritesItsOwnType(t *testing.T) {
 		records bool
 		ts      string
 	}{
-		{"its own type", objectOf("o1"), false, "const r0: T_o1 = {a:1};"},
-		{"an index signature in one pass", objectOf("o1", index), false, "const r0: any = {a:1};"},
-		{"an index signature", objectOf("o1", index), true, "const r0: T_o1 = {a:1};"},
-		{"an optional inherited name", objectOf("o1", inherited), false, "const r0: T_o1 = {a:1} as unknown as T_o1;"},
-		{"pattern keys", loose(objectOf("o1")), true, "const r0: any = {a:1};"},
-		{"pattern keys and an optional inherited name", loose(objectOf("o1", inherited)), true, "const r0 = {a:1} as unknown as T_o1;"},
-		{"a registered class", class, false, "const r0: D_c1 = {a:1};"},
+		{"its own type", objectOf("o1"), false, "const r0:T_o1={a:1};"},
+		{"an index signature in one pass", objectOf("o1", index), false, "const r0:any={a:1};"},
+		{"an index signature", objectOf("o1", index), true, "const r0:T_o1={a:1};"},
+		{"an optional inherited name", objectOf("o1", inherited), false, "const r0:T_o1={a:1} as unknown as T_o1;"},
+		{"pattern keys", loose(objectOf("o1")), true, "const r0:any={a:1};"},
+		{"pattern keys and an optional inherited name", loose(objectOf("o1", inherited)), true, "const r0={a:1} as unknown as T_o1;"},
+		{"a registered class", class, false, "const r0:D_c1={a:1};"},
 	} {
 		for _, typed := range []bool{true, false} {
 			walker := NewWalker(row.of, "rjs_x", RestoreFromJsonCloneEmitter{})
 			walker.FamilyTag, walker.Typed, walker.Profile = "rjs", typed, scriptcProfile()
 			walker.ClassRegistrations = map[string]ClassRegistration{"c1": {}}
 			got := printsOf(restoredObject(codenode.Element("r0", nil), []RTCode{expr("a:1")}, row.of, walker.getEmitContext(codenode.Argument("v")), row.records))
-			want := printedText{js: "const r0 = {a:1};", ts: "const r0 = {a:1};"}
+			want := printedText{js: "const r0={a:1};", ts: "const r0={a:1};"}
 			if typed {
 				want.ts = row.ts
 			}

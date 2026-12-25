@@ -49,9 +49,9 @@ func TestAccessorShapes_AreListedValues(t *testing.T) {
 	}{
 		{"validate", "quoted", "v['a b']", codenode.StepMember},
 		{"restoreFromJsonMutate", "quoted", "v['a b']", codenode.StepMember},
-		{"validate", "suffixed", "v[v.length - 1]", codenode.StepFromEnd},
-		{"validationErrors", "suffixed", "v[v.length - 1]", codenode.StepFromEnd},
-		{"restoreFromJsonMutate", "suffixed", "v[v.length - 1]", codenode.StepFromEnd},
+		{"validate", "suffixed", "v[v.length-1]", codenode.StepFromEnd},
+		{"validationErrors", "suffixed", "v[v.length-1]", codenode.StepFromEnd},
+		{"restoreFromJsonMutate", "suffixed", "v[v.length-1]", codenode.StepFromEnd},
 		{"restoreFromJsonMutate", "holdsPair", "v.u", codenode.StepUnwrap},
 		{"prepareForJsonMutate", "withGetter", "v.secret", codenode.StepMember},
 		{"prepareForJsonMutate", "map", "e0[1]", codenode.StepPosition},
@@ -92,10 +92,10 @@ func shapeNodes(t *testing.T, familyKey, id string) ([]*codenode.Node, string) {
 // TestUnionRestore_ReadsTheUnwrappedValue: after `v = v[1]` every read of the object arm starts from the new `v`.
 func TestUnionRestore_ReadsTheUnwrappedValue(t *testing.T) {
 	for _, row := range []struct{ familyKey, id, within string }{
-		{"restoreFromJsonMutate", "pairedKinds", " === 'a'"},
-		{"restoreFromJsonClone", "pairedKinds", " === 'a'"},
+		{"restoreFromJsonMutate", "pairedKinds", "==='a'"},
+		{"restoreFromJsonClone", "pairedKinds", "==='a'"},
 		{"restoreFromJsonClone", "pairedInherited", "propertyIsEnumerable"},
-		{"compactFromJson", "pairedKinds", " === 'a'"},
+		{"compactFromJson", "pairedKinds", "==='a'"},
 	} {
 		t.Run(row.familyKey+"_"+row.id, func(t *testing.T) {
 			nodes, text := shapeNodes(t, row.familyKey, row.id)
@@ -126,8 +126,8 @@ func TestUnionRestore_ReadsTheUnwrappedValue(t *testing.T) {
 func TestTreeCheck_AcceptsAValueUnderTwoParents(t *testing.T) {
 	item := codenode.Argument("v").Member("a", true)
 	first, second := codenode.Code("check(", item, ")"), codenode.Code("use(", item, ")")
-	root := codenode.Code(first, " && ", second, " && ", item)
-	if got := root.Src(); got != "check(v.a) && use(v.a) && v.a" {
+	root := codenode.Code(first, "&&", second, "&&", item)
+	if got := root.Src(); got != "check(v.a)&&use(v.a)&&v.a" {
 		t.Errorf("got %q", got)
 	}
 	checkFactoryTree("shared", root)

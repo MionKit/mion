@@ -47,7 +47,7 @@ func TestEmailRfc_ErrorsLaneReportsThePart(t *testing.T) {
 	// One local holds the mode; the error carries it and keeps formatPath.
 	mustContain(t, "errors", got,
 		"const emMode0=isEmailAddress(v,{idn:true})",
-		"if (emMode0!=='')",
+		"if(emMode0!=='')",
 		"formatPath:['emailRfc']",
 		"errorType:emMode0")
 }
@@ -56,7 +56,7 @@ func TestEmailRfc_ErrorsLaneReportsThePart(t *testing.T) {
 func TestEmailRfc_LengthBoundFoldsInAsLength(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", map[string]any{"emailRfc": "ascii", "maxLength": 254.0}), checkedValue, errorPath, "er", ctx).Src()
-	mustContain(t, "errors", got, "? isEmailAddress(v,{idn:false}) : 'length'", "errorType:emMode0")
+	mustContain(t, "errors", got, "?isEmailAddress(v,{idn:false}):'length'", "errorType:emMode0")
 }
 
 // ── email, decomposition path ────────────────────────────────────────
@@ -97,8 +97,8 @@ func TestDomainIdna_ErrorsLaneReportsTheRule(t *testing.T) {
 	got := domainEmitter{}.EmitValidationErrorsCheck(annotationOf("domain", map[string]any{"idna": "unicode", "maxLength": 253.0}), checkedValue, errorPath, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		"const dnMode0=(",
-		"? isIdnHostname(v,{idn:true}) : 'length'",
-		"if (dnMode0!=='')",
+		"?isIdnHostname(v,{idn:true}):'length'",
+		"if(dnMode0!=='')",
 		"formatPath:['idna'],val:true,errorType:dnMode0")
 }
 
@@ -143,7 +143,7 @@ func TestEmailParts_NestedDomainKeepsLabelAndTld(t *testing.T) {
 func TestIp_ValidateComparesTheModeAgainstEmpty(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := ipEmitter{}.EmitValidateCheck(annotationOf("ip", map[string]any{"version": "any"}), checkedValue, ctx).Src()
-	mustContain(t, "validate", got, "isIPV4(v,", "==='' || isIPV6(v,", "==='')")
+	mustContain(t, "validate", got, "isIPV4(v,", "===''||isIPV6(v,", "==='')")
 }
 
 // Without allowPort there is exactly one way to fail: no errorType, no local.
@@ -151,7 +151,7 @@ func TestIp_NoPortLeavesErrorTypeOff(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": 4.0}), checkedValue, errorPath, "er", ctx).Src()
 	mustNotContain(t, "errors", got, "errorType")
-	mustContain(t, "errors", got, "if (!(isIPV4(v,", "formatPath:['version'],val:4}")
+	mustContain(t, "errors", got, "if(!(isIPV4(v,", "formatPath:['version'],val:4}")
 }
 
 func TestIpWithPort_PinnedVersionReportsTheMode(t *testing.T) {
@@ -159,7 +159,7 @@ func TestIpWithPort_PinnedVersionReportsTheMode(t *testing.T) {
 	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": 6.0, "allowPort": true}), checkedValue, errorPath, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		"const ipMode0=isIPV6(v,",
-		"if (ipMode0!=='')",
+		"if(ipMode0!=='')",
 		"formatPath:['version'],val:6,errorType:ipMode0")
 }
 
@@ -169,8 +169,8 @@ func TestIpWithPort_AnyVersionLetsPortWin(t *testing.T) {
 	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": "any", "allowPort": true}), checkedValue, errorPath, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		"const ipMode40=isIPV4(v,",
-		"const ipMode60=ipMode40==='' ? '' : isIPV6(v,",
-		"ipMode40==='port' || ipMode60==='port' ? 'port' : 'address'",
+		"const ipMode60=ipMode40===''?'':isIPV6(v,",
+		"ipMode40==='port'||ipMode60==='port'?'port':'address'",
 		"formatPath:['version'],val:'any',errorType:ipMode0")
 }
 

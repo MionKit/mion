@@ -202,7 +202,7 @@ describe('wire types match the wire on every node kind', () => {
         const [hash, id] = path.basename(file, '.ts').split('_');
         const text = fs.readFileSync(path.join(scriptcGen, file), 'utf8');
         const wire = `${hash === 'Ky89' ? 'W' : 'C'}_${id}`;
-        expect(text.includes('isNoop:true') || text.includes(`v as ${wire}`) || text.includes('(_v: '), file).toBe(true);
+        expect(text.includes('isNoop:true') || text.includes(`v as ${wire}`) || text.includes('(_v:'), file).toBe(true);
       }
       // From src: the package's types entry is its build, which may be stale.
       const shapeImport = path.relative(dir, path.join(PACKAGE_ROOT, 'src/runtypes/jsonShape.ts'));

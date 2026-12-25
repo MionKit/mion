@@ -74,16 +74,16 @@ func TestTupleWire_EveryFamilyAgreesOnTheMarker(t *testing.T) {
 			if noop {
 				t.Fatalf("%s %s: an optional tuple is never noop", family.name, rootID)
 			}
-			want := "=== " + marker
+			want := "===" + marker
 			if family.encode {
-				want = "=== undefined"
+				want = "===undefined"
 			}
 			if !strings.Contains(body, want) {
 				t.Errorf("%s %s: missing %q in %s", family.name, rootID, want, body)
 			}
-			written := " = " + marker + "}"
+			written := "=" + marker + "}"
 			if family.name != "pj" {
-				written = "? " + marker + " :"
+				written = "?" + marker + ":"
 			}
 			if family.encode && !strings.Contains(body, written) {
 				t.Errorf("%s %s: missing marker write %q in %s", family.name, rootID, written, body)
@@ -95,12 +95,12 @@ func TestTupleWire_EveryFamilyAgreesOnTheMarker(t *testing.T) {
 // fixedTuples: the rest is one array in its slot, encoders fold or slice it, decoders unfold only the exact form.
 func TestTupleWire_RestIsOneSlot(t *testing.T) {
 	wants := map[string]string{
-		"pj":  "v[1] = v.splice(1)",
+		"pj":  "v[1]=v.splice(1)",
 		"pjs": "return [v[0],v.slice(1)]",
 		"cj":  "return [v[0],v.slice(1)]",
-		"rj":  "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
-		"rjs": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
-		"cjr": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
+		"rj":  "if(Array.isArray(v)){if(v.length!==2||!Array.isArray(v[1]))throw new Error(tupWireErr);const t",
+		"rjs": "if(Array.isArray(v)){if(v.length!==2||!Array.isArray(v[1]))throw new Error(tupWireErr);const t",
+		"cjr": "if(Array.isArray(v)){if(v.length!==2||!Array.isArray(v[1]))throw new Error(tupWireErr);const t",
 	}
 	for _, family := range tupleWireFamilies {
 		body, noop := compileTupleWire(t, family, "rest", true)
@@ -148,10 +148,10 @@ func TestTupleWire_ReshapedTupleIsNotJsonCompatible(t *testing.T) {
 // Off, the short tuple: a missing optional inside the value is `null`, a rest stays spread, no decoder checks the length.
 func TestTupleWire_OffKeepsTheShortTuple(t *testing.T) {
 	wants := map[string]string{
-		"pj":  "function pj_optStr(v){if (v[1] === undefined) {if (v.length > 1) v[1] = null}return v}",
-		"rj":  "function rj_optStr(v){if (Array.isArray(v)) {if (v[1] === null) {v[1] = undefined}}return v}",
-		"rjs": "function rjs_optStr(v){if (Array.isArray(v)) {const t0 = [];if (v.length > 0) {t0.push(v[0]);}if (v.length > 1) {t0.push(v[1] === null ? undefined : v[1]);}for (let i0 = 2; i0 < v.length; i0++) {t0.push(v[i0]);}v = t0;}return v}",
-		"cjr": "function cjr_optStr(v){if (Array.isArray(v)) {const t0 = [];if (v.length > 0) {t0.push(v[0]);}if (v.length > 1) {t0.push(v[1] === null ? undefined : v[1]);}for (let i0 = 2; i0 < v.length; i0++) {t0.push(v[i0]);}v = t0;}return v}",
+		"pj":  "function pj_optStr(v){if(v[1]===undefined){if(v.length>1)v[1]=null}return v}",
+		"rj":  "function rj_optStr(v){if(Array.isArray(v)){if(v[1]===null){v[1]=undefined}}return v}",
+		"rjs": "function rjs_optStr(v){if(Array.isArray(v)){const t0=[];if(v.length>0){t0.push(v[0])}if(v.length>1){t0.push(v[1]===null?undefined:v[1])}for(let i0=2;i0<v.length;i0++){t0.push(v[i0])}v=t0}return v}",
+		"cjr": "function cjr_optStr(v){if(Array.isArray(v)){const t0=[];if(v.length>0){t0.push(v[0])}if(v.length>1){t0.push(v[1]===null?undefined:v[1])}for(let i0=2;i0<v.length;i0++){t0.push(v[i0])}v=t0}return v}",
 	}
 	for _, family := range tupleWireFamilies {
 		body, noop := compileTupleWire(t, family, "optStr", false)

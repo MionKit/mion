@@ -42,20 +42,11 @@ func RTFormatParamsSuffix(params map[string]any) string {
 	if len(params) == 0 {
 		return ""
 	}
-	keys := make([]string, 0, len(params))
-	for key := range params {
-		keys = append(keys, key)
+	text, ok := PrintFormatParams(params, false, "")
+	if !ok {
+		return ""
 	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, key := range keys {
-		valueText, ok := ParamValueText(params[key], false)
-		if !ok {
-			return ""
-		}
-		parts = append(parts, fmt.Sprintf("%s: %s", key, valueText))
-	}
-	return ", rtFormatParams: {" + strings.Join(parts, ", ") + "}"
+	return ",rtFormatParams:" + text
 }
 
 // PrintBigintParamsAsDigits spells a bigint family's params for the schema target: each value as bare
@@ -72,9 +63,9 @@ func PrintBigintParamsAsDigits(params map[string]any) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		parts = append(parts, fmt.Sprintf("%s: %s", key, QuoteSingle(strings.TrimSuffix(digits, "n"))))
+		parts = append(parts, fmt.Sprintf("%s:%s", key, QuoteSingle(strings.TrimSuffix(digits, "n"))))
 	}
-	return "{" + strings.Join(parts, ", ") + "}", true
+	return "{" + strings.Join(parts, ",") + "}", true
 }
 
 // FormatWireParts spells the half of a format family a plain 2020-12 validator reads. NO `jsType` on purpose:
@@ -83,29 +74,29 @@ func FormatWireParts(family FormatFamily, annotation *reflection.FormatAnnotatio
 	switch family.Base {
 	case "number":
 		if annotation.Params["integer"] == true {
-			return "type: 'integer'"
+			return "type:'integer'"
 		}
-		return "type: 'number'"
+		return "type:'number'"
 	case "bigint":
 		// A bigint travels as a decimal string, so the wire type is a string.
-		return "type: 'string', pattern: '^-?[0-9]+$'"
+		return "type:'string',pattern:'^-?[0-9]+$'"
 	}
 	if info, isTemporal := reflection.TemporalInfoByFormatName(annotation.Name); isTemporal {
 		wire := ""
 		if format := info.WireFormat(); format != "" {
-			wire = fmt.Sprintf("format: %s, ", QuoteSingle(format))
+			wire = fmt.Sprintf("format:%s,", QuoteSingle(format))
 		} else if pattern := info.WirePattern(); pattern != "" {
-			wire = fmt.Sprintf("pattern: %s, ", QuoteSingle(pattern))
+			wire = fmt.Sprintf("pattern:%s,", QuoteSingle(pattern))
 		}
-		return strings.TrimSuffix(fmt.Sprintf("type: 'string', %s", wire), ", ")
+		return strings.TrimSuffix(fmt.Sprintf("type:'string',%s", wire), ",")
 	}
 	if annotation.Name == "nativeDate" {
-		return "type: 'string', format: 'date-time'"
+		return "type:'string',format:'date-time'"
 	}
 	if standard := standardFormatName(annotation); standard != "" {
-		return fmt.Sprintf("type: 'string', format: %s", QuoteSingle(standard))
+		return fmt.Sprintf("type:'string',format:%s", QuoteSingle(standard))
 	}
-	return "type: 'string'"
+	return "type:'string'"
 }
 
 // StandardParamKeywords maps only params with an exact 2020-12 keyword: a near one would enforce what the type does not.
@@ -140,21 +131,21 @@ func StandardParamKeywords(params map[string]any, family FormatFamily) string {
 		if !ok {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s: %s", standard[key], numberText))
+		parts = append(parts, fmt.Sprintf("%s:%s", standard[key], numberText))
 	}
 	if length, isNumber := params["length"].(float64); isNumber {
 		lengthText := strconv.FormatFloat(length, 'g', -1, 64)
-		parts = append(parts, "maxLength: "+lengthText, "minLength: "+lengthText)
+		parts = append(parts, "maxLength:"+lengthText, "minLength:"+lengthText)
 	}
 	if source, ok := patternWireSource(params["pattern"]); ok {
 		// Re-sorted so `pattern` lands in the same key order the numeric loop used.
-		parts = append(parts, fmt.Sprintf("pattern: %s", QuoteSingle(source)))
+		parts = append(parts, fmt.Sprintf("pattern:%s", QuoteSingle(source)))
 		sort.Strings(parts)
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, ",")
 }
 
 // patternWireSource returns the regex source a `pattern` param can safely put on the standard `pattern`
@@ -385,23 +376,23 @@ func TemplateSpanSchemaText(span map[string]any) (string, bool) {
 	}
 	switch kind {
 	case reflection.KindString:
-		return "{type: 'string'}", true
+		return "{type:'string'}", true
 	case reflection.KindNumber:
-		return "{type: 'number'}", true
+		return "{type:'number'}", true
 	case reflection.KindBigInt:
-		return "{jsType: 'bigint'}", true
+		return "{jsType:'bigint'}", true
 	case reflection.KindLiteral:
 		switch literal := span["literal"].(type) {
 		case string:
-			return fmt.Sprintf("{const: %s}", QuoteSingle(literal)), true
+			return fmt.Sprintf("{const:%s}", QuoteSingle(literal)), true
 		case float64:
 			numberText, numberOK := FormatNumberLiteral(literal)
 			if !numberOK {
 				return "", false
 			}
-			return fmt.Sprintf("{const: %s}", numberText), true
+			return fmt.Sprintf("{const:%s}", numberText), true
 		case bool:
-			return fmt.Sprintf("{const: %s}", strconv.FormatBool(literal)), true
+			return fmt.Sprintf("{const:%s}", strconv.FormatBool(literal)), true
 		}
 		return "", false
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,

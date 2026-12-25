@@ -87,16 +87,16 @@ func TestPrepareForJsonModule_ObjectUnionMergesProps(t *testing.T) {
 	if !strings.Contains(out, pjUniFactory) {
 		t.Fatalf("expected the prepareForJson union factory %s in rendered module:\n%s", pjUniFactory, out)
 	}
-	if strings.Contains(out, "[-1, v]") {
+	if strings.Contains(out, "[-1,v]") {
 		t.Errorf("expected the object written bare, no `[-1, v]` pair; got:\n%s", out)
 	}
-	if !strings.Contains(out, "v.a !== undefined") {
+	if !strings.Contains(out, "v.a!==undefined") {
 		t.Errorf("expected `v.a !== undefined` guard for merged prop a; got:\n%s", out)
 	}
 	if !strings.Contains(out, "v.a.toString()") {
 		t.Errorf("expected bigint prep `v.a.toString()`; got:\n%s", out)
 	}
-	if !strings.Contains(out, "typeof v === 'object'") {
+	if !strings.Contains(out, "typeof v==='object'") {
 		t.Errorf("expected object-branch guard `typeof v === 'object'`; got:\n%s", out)
 	}
 	// No per-object validate dispatch on the union itself.
@@ -111,17 +111,17 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildBigIntDateUnionFixture()}
 	out := renderModuleDefault(t, dump, "restoreFromJsonMutate")
 
-	if strings.Contains(out, "const dec0 = v[0]") {
+	if strings.Contains(out, "const dec0=v[0]") {
 		t.Errorf("a union with no pair must not unwrap an index; got:\n%s", out)
 	}
-	if !strings.Contains(out, "if (typeof v === \\'object\\' && v !== null && !Array.isArray(v)) {") {
+	if !strings.Contains(out, "if(typeof v===\\'object\\'&&v!==null&&!Array.isArray(v)){") {
 		t.Errorf("expected the object branch guarded by its JSON kind; got:\n%s", out)
 	}
 	// Only the wire string is restored; the rest is left for validate, so `null` never becomes an epoch Date nor `true` 1n.
-	if !strings.Contains(out, "v.a = typeof v.a === \\'string\\' && reBigWire.test(v.a) ? BigInt(v.a) : v.a") {
+	if !strings.Contains(out, "v.a=typeof v.a===\\'string\\'&&reBigWire.test(v.a)?BigInt(v.a):v.a") {
 		t.Errorf("expected bigint restore `v.a = typeof v.a === 'string' && reBigWire.test(v.a) ? BigInt(v.a) : v.a`; got:\n%s", out)
 	}
-	if !strings.Contains(out, "v.b = typeof v.b === \\'string\\' ? new Date(v.b) : v.b") {
+	if !strings.Contains(out, "v.b=typeof v.b===\\'string\\'?new Date(v.b):v.b") {
 		t.Errorf("expected date restore `v.b = typeof v.b === 'string' ? new Date(v.b) : v.b`; got:\n%s", out)
 	}
 }
@@ -144,7 +144,7 @@ func TestPrepareForJsonModule_MixedUnionWritesEachMemberBare(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{str, bigint, propA, obj, union}}
 	out := renderModuleDefault(t, dump, "prepareForJsonMutate")
 
-	if strings.Contains(out, "v = [0, v]") || strings.Contains(out, "[-1, v]") {
+	if strings.Contains(out, "v=[0,v]") || strings.Contains(out, "[-1,v]") {
 		t.Errorf("no member may be paired; got:\n%s", out)
 	}
 	// And the per-merged-prop transform must run on the object branch.
@@ -173,7 +173,7 @@ func TestPrepareForJsonModule_ConflictingPropSynthesizesSubUnion(t *testing.T) {
 	out := renderModuleDefault(t, dump, "prepareForJsonMutate")
 
 	// Both write a JSON string, so both are paired.
-	if !strings.Contains(out, "v.a = [0, v.a]") || !strings.Contains(out, "v.a = [1, v.a]") {
+	if !strings.Contains(out, "v.a=[0,v.a]") || !strings.Contains(out, "v.a=[1,v.a]") {
 		t.Errorf("expected inline sub-union wraps `[0, v.a]` and `[1, v.a]` for conflicting prop; got:\n%s", out)
 	}
 	if !strings.Contains(out, "v.a.toString()") {
@@ -192,15 +192,15 @@ func TestRestoreFromJsonModule_PartialCollisionPairsEveryMember(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{str, date, num, union}}
 
 	prepare := unionEntry(t, renderModule(t, dump, "prepareForJsonMutate"), "prepareForJsonMutate")
-	for _, want := range []string{"v = [0, v]", "v = [1, v]", "v = [2, v]"} {
+	for _, want := range []string{"v=[0,v]", "v=[1,v]", "v=[2,v]"} {
 		if !strings.Contains(prepare, want) {
 			t.Errorf("prepare: want %q; got:\n%s", want, prepare)
 		}
 	}
 	restore := unionEntry(t, renderModule(t, dump, "restoreFromJsonMutate"), "restoreFromJsonMutate")
 	for _, want := range []string{
-		"if (Array.isArray(v) && v.length === 2) {const dec0 = v[0]; v = v[1];if (dec0 === 0) {}",
-		"else if (dec0 === 1) {v = typeof v === 'string' ? new Date(v) : v;}", "else if (dec0 === 2) {}",
+		"if(Array.isArray(v)&&v.length===2){const dec0=v[0];v=v[1];if(dec0===0){}",
+		"else if(dec0===1){v=typeof v==='string'?new Date(v):v}", "else if(dec0===2){}",
 	} {
 		if !strings.Contains(restore, want) {
 			t.Errorf("restore: want %q; got:\n%s", want, restore)
@@ -220,11 +220,11 @@ func TestRestoreFromJsonModule_PairedArmsKeepMemberText(t *testing.T) {
 
 	restore := unionEntry(t, renderModule(t, dump, "restoreFromJsonMutate"), "restoreFromJsonMutate")
 	for _, want := range []string{
-		"const dec0 = v[0]; v = v[1];",
-		"if (-1 === dec0) {",
-		"else if (dec0 === 0) {}",
-		"else if (dec0 === 1) {v = typeof v === 'string' ? new Date(v) : v;}",
-		"v['%s'] = typeof v['%s'] === 'string' ? new Date(v['%s']) : v['%s']",
+		"const dec0=v[0];v=v[1];",
+		"if(-1===dec0){",
+		"else if(dec0===0){}",
+		"else if(dec0===1){v=typeof v==='string'?new Date(v):v}",
+		"v['%s']=typeof v['%s']==='string'?new Date(v['%s']):v['%s']",
 	} {
 		if !strings.Contains(restore, want) {
 			t.Errorf("restore: want %q; got:\n%s", want, restore)

@@ -28,8 +28,8 @@ func TestBigintRestore_OnlyTheDigitStringConverts(t *testing.T) {
 	for label, dump := range bigintDecodeShapes() {
 		for _, fam := range jsonDecodeFamilies {
 			body := renderModule(t, dump, fam)
-			hasRestoreGuard := strings.Contains(body, "=== 'string' && reBigWire.test(")
-			hasParseGuard := strings.Contains(body, "!== 'string'") && strings.Contains(body, "!reBigWire.test(")
+			hasRestoreGuard := strings.Contains(body, "==='string'&&reBigWire.test(")
+			hasParseGuard := strings.Contains(body, "!=='string'") && strings.Contains(body, "!reBigWire.test(")
 			if !hasRestoreGuard && !hasParseGuard {
 				t.Errorf("[%s %s] the bigint restore must require the digit string; got:\n%s", fam, label, body)
 			}

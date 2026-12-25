@@ -106,7 +106,7 @@ func TestDateBounds_ReadAKeyOnlyForABound(t *testing.T) {
 		{name: "date, one bound nobody can read", rt: formattedString("d3", "date", map[string]any{"format": "ISO", "min": "2020-01-01", "max": "nope"}), families: checks, wantNo: []string{"inBounds", "bKey"}, pureFns: []string{isDate, dateKey}},
 		{name: "date, two relative bounds", rt: formattedString("d4", "date", map[string]any{"format": "ISO", "min": "now-P1D", "max": "now+P1D"}), families: checks, pureFns: []string{isDate, purefnids.RelativeNowKey, dateKey}},
 		{name: "Date", rt: native("n1", map[string]any{}), families: checks, wantNo: []string{">="}},
-		{name: "Date with a bound", rt: native("n2", map[string]any{"min": "2020-01-01T00:00:00Z"}), families: checks, want: []string{"v.getTime() >= 1577836800000"}},
+		{name: "Date with a bound", rt: native("n2", map[string]any{"min": "2020-01-01T00:00:00Z"}), families: checks, want: []string{"v.getTime()>=1577836800000"}},
 	})
 }
 
@@ -115,8 +115,8 @@ func TestMergedProps_AskWhoTransformsBeforeTheGuards(t *testing.T) {
 	short := formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0})
 	encoders := []string{"prepareForJsonMutate", "prepareForJsonClone", "compactForJson"}
 	runAskFirstRows(t, []askFirstRow{
-		{name: "none transforms", rt: unionOf("u1", objectOf("o1", prop("", "a", false, short), prop("", "x", false, big)), objectOf("o2", prop("", "a", false, num), prop("", "y", false, str))), families: encoders, wantNo: []string{"typeof v.a", "[0, "}},
-		{name: "one transforms", rt: unionOf("u2", objectOf("o3", prop("", "a", false, big)), objectOf("o4", prop("", "a", false, short))), families: encoders, want: []string{"typeof v.a === 'bigint'", "[1, v.a]"}, crossDeps: []string{"Eq2V_f1"}},
+		{name: "none transforms", rt: unionOf("u1", objectOf("o1", prop("", "a", false, short), prop("", "x", false, big)), objectOf("o2", prop("", "a", false, num), prop("", "y", false, str))), families: encoders, wantNo: []string{"typeof v.a", "[0,"}},
+		{name: "one transforms", rt: unionOf("u2", objectOf("o3", prop("", "a", false, big)), objectOf("o4", prop("", "a", false, short))), families: encoders, want: []string{"typeof v.a==='bigint'", "[1,v.a]"}, crossDeps: []string{"Eq2V_f1"}},
 	})
 }
 
@@ -142,12 +142,12 @@ func TestIndexLoops_CompileOnlyTheArmsTheyWrite(t *testing.T) {
 		{name: "two catch-alls, typed input", rt: objectOf("o3", index(str, date), index(str, big)), typedInput: true, families: typed, want: []string{"new Date("}, wantNo: []string{"BigInt("}},
 		{name: "a catch-all no key reaches", rt: objectOf("o4", index(str, date), index(str, &reflection.RunType{ID: "y1", Kind: reflection.KindInfer})), families: families, want: []string{"new Date("}},
 		{name: "a pattern that allows anything", rt: patterned("o5", anything, prop("", "a", false, num)), families: append(checks, mutate...), want: []string{"function "}, wantNo: []string{"RegExp", "re0"}},
-		{name: "a template key beside a string key, typed input", rt: objectOf("o6", index(key, num), index(str, num)), typedInput: true, families: typed, want: []string{"if (re0.test(k0)) {", "r0[k0] = el0; continue;}", "r0[k0] = el1;}"}},
-		{name: "a plain arm before a working one", rt: objectOf("o7", index(key, anything), index(str, date)), families: mutate, want: []string{"if (re0.test(k0)) continue;let el1 = "}},
-		{name: "a plain arm before the refusal", rt: objectOf("o8", index(key, anything)), families: mutate, want: []string{"if (re0.test(k0)) continue;throw utl.invalid('never'"}},
-		{name: "absent keys alone", rt: objectOf("o9", index(key, absent), index(str, absent)), families: encode, wantNo: []string{"re0", "for ("}},
-		{name: "an absent arm before the raw copy", rt: objectOf("o10", index(key, absent)), families: encode, want: []string{"if (re0.test(k0)) continue;_r[k0] = v[k0];"}},
-		{name: "a working arm before an absent catch-all", rt: objectOf("o12", index(key, big), index(str, absent)), families: encode, want: []string{"if (re0.test(k0)) {_r[k0] = v[k0].toString();}}return"}},
+		{name: "a template key beside a string key, typed input", rt: objectOf("o6", index(key, num), index(str, num)), typedInput: true, families: typed, want: []string{"if(re0.test(k0)){", "r0[k0]=el0;continue}", "r0[k0]=el1}"}},
+		{name: "a plain arm before a working one", rt: objectOf("o7", index(key, anything), index(str, date)), families: mutate, want: []string{"if(re0.test(k0))continue;let el1="}},
+		{name: "a plain arm before the refusal", rt: objectOf("o8", index(key, anything)), families: mutate, want: []string{"if(re0.test(k0))continue;throw utl.invalid('never'"}},
+		{name: "absent keys alone", rt: objectOf("o9", index(key, absent), index(str, absent)), families: encode, wantNo: []string{"re0", "for("}},
+		{name: "an absent arm before the raw copy", rt: objectOf("o10", index(key, absent)), families: encode, want: []string{"if(re0.test(k0))continue;_r[k0]=v[k0]}"}},
+		{name: "a working arm before an absent catch-all", rt: objectOf("o12", index(key, big), index(str, absent)), families: encode, want: []string{"if(re0.test(k0)){_r[k0]=v[k0].toString()}}return"}},
 	})
 	// A data-only value holds no key a signature misses, so scriptc copies none and the arm has nothing to keep from.
 	walker := NewWalker(objectOf("o11", index(key, absent)), "prepareForJsonClone", PrepareForJsonCloneEmitter{})
@@ -168,22 +168,22 @@ func TestObjectAndListChecks_RefuseWhatNoDataIs(t *testing.T) {
 	set := withContains(collectionOf("c1", reflection.SubKindSet, str), &reflection.ContainsCheck{Child: symbol, Min: 1, Max: 2})
 	validate, errors, parse := []string{"validate"}, []string{"validationErrors"}, []string{"parseClone"}
 	runAskFirstRows(t, []askFirstRow{
-		{name: "pattern", rt: patterned, families: validate, want: []string{"{if (re0.test(pk0)) return false;}return true"}},
-		{name: "pattern", rt: patterned, families: errors, want: []string{"{if (re0.test(pk0)) {nRT(pth,er,'object',undefined,{name:'patternProperties',formatPath:['pattern'],val:'^x_'});break;}}"}},
-		{name: "pattern", rt: patterned, families: parse, want: []string{"{if (re0.test(pk0)) throw "}},
-		{name: "names", rt: named, families: validate, want: []string{"for (const pk0 in o) return false;return true"}},
-		{name: "names", rt: named, families: errors, want: []string{"for (const pk0 in v) {nRT(pth,er,'object',undefined,{name:'propertyNames',"}},
-		{name: "names", rt: named, families: parse, want: []string{"for (const pk0 in v) {throw "}},
-		{name: "contains", rt: holding("h1", 1, -1), families: validate, want: []string{"&& false"}},
+		{name: "pattern", rt: patterned, families: validate, want: []string{"{if(re0.test(pk0))return false}return true"}},
+		{name: "pattern", rt: patterned, families: errors, want: []string{"{if(re0.test(pk0)){nRT(pth,er,'object',undefined,{name:'patternProperties',formatPath:['pattern'],val:'^x_'});break}}"}},
+		{name: "pattern", rt: patterned, families: parse, want: []string{"{if(re0.test(pk0))throw "}},
+		{name: "names", rt: named, families: validate, want: []string{"for(const pk0 in o)return false;return true"}},
+		{name: "names", rt: named, families: errors, want: []string{"for(const pk0 in v){nRT(pth,er,'object',undefined,{name:'propertyNames',"}},
+		{name: "names", rt: named, families: parse, want: []string{"for(const pk0 in v){throw "}},
+		{name: "contains", rt: holding("h1", 1, -1), families: validate, want: []string{"&&false"}},
 		{name: "contains", rt: holding("h1", 1, -1), families: errors, want: []string{"formatPath:['minContains'],val:1}"}},
-		{name: "contains", rt: holding("h1", 1, -1), families: parse, want: []string{"if (0 < 1) throw "}},
-		{name: "contains, none needed", rt: holding("h2", 0, -1), families: validate, wantNo: []string{"&& false"}},
+		{name: "contains", rt: holding("h1", 1, -1), families: parse, want: []string{"if(0<1)throw "}},
+		{name: "contains, none needed", rt: holding("h2", 0, -1), families: validate, wantNo: []string{"&&false"}},
 		{name: "contains, none needed", rt: holding("h2", 0, -1), families: errors, wantNo: []string{"minContains"}},
-		{name: "contains, none needed", rt: holding("h2", 0, -1), families: parse, wantNo: []string{"if (0 < "}},
+		{name: "contains, none needed", rt: holding("h2", 0, -1), families: parse, wantNo: []string{"if(0<"}},
 		{name: "contains, some allowed", rt: holding("h4", 0, 2), families: errors, wantNo: []string{"Contains"}},
 		{name: "contains in a Set", rt: set, families: validate, want: []string{"false"}},
 		{name: "contains in a Set", rt: set, families: errors, want: []string{"formatPath:['minContains'],val:1}"}},
-		{name: "contains in a Set", rt: set, families: parse, want: []string{"if (0 < 1 || 0 > 2) throw "}},
+		{name: "contains in a Set", rt: set, families: parse, want: []string{"if(0<1||0>2)throw "}},
 	})
 }
 
@@ -206,9 +206,9 @@ func TestUnionGroups_BuildNoCheckOneMemberMakesPointless(t *testing.T) {
 	runAskFirstRows(t, []askFirstRow{
 		{name: "one member with no check", rt: unionOf("u1", named("o1", nil, str), named("o2", short, str)), families: families, wantNo: []string{"ctxFn0", "Eq2V"}},
 		{name: "names no check needs", rt: unionOf("u2", named("o3", anything, str), named("o4", short, str)), families: families, wantNo: []string{"ctxFn0", "Eq2V"}},
-		{name: "a format that only trims", rt: unionOf("u6", objectOf("o7", prop("", "a", false, trimmed)), objectOf("o8", prop("", "a", false, short))), families: families, wantNo: []string{"Eq2V", "<= 5"}},
-		{name: "contains anything", rt: unionOf("u3", holding("h1", anything), holding("h2", short)), families: families, want: []string{"el0.length >= 1", "ctxFn0(el0)"}, wantNo: []string{"ctxFn1"}, crossDeps: []string{"Eq2V_f1"}},
-		{name: "contains what no data is", rt: unionOf("u4", holding("h3", symbol), holding("h2", short)), families: families, want: []string{"if (!ctxFn0(el0))"}, wantNo: []string{"ctxFn1"}, crossDeps: []string{"Eq2V_f1"}},
+		{name: "a format that only trims", rt: unionOf("u6", objectOf("o7", prop("", "a", false, trimmed)), objectOf("o8", prop("", "a", false, short))), families: families, wantNo: []string{"Eq2V", "<=5"}},
+		{name: "contains anything", rt: unionOf("u3", holding("h1", anything), holding("h2", short)), families: families, want: []string{"el0.length>=1", "ctxFn0(el0)"}, wantNo: []string{"ctxFn1"}, crossDeps: []string{"Eq2V_f1"}},
+		{name: "contains what no data is", rt: unionOf("u4", holding("h3", symbol), holding("h2", short)), families: families, want: []string{"if(!ctxFn0(el0))"}, wantNo: []string{"ctxFn1"}, crossDeps: []string{"Eq2V_f1"}},
 	})
 }
 
@@ -256,19 +256,19 @@ func TestHandledScriptcClass_BuildsTheHandlerCallAlone(t *testing.T) {
 	inner := &reflection.RunType{ID: "inner", Kind: reflection.KindObjectLiteral, TypeName: "Inner", Children: []*reflection.RunType{prop("", "at", false, big)}}
 	money := &reflection.RunType{ID: "money", Kind: reflection.KindClass, TypeName: "Money", Children: []*reflection.RunType{prop("", "cents", false, big), prop("", "inner", false, inner)}}
 	refs := refTableOf(big, inner, money)
-	const encode, decode = "{return __rtcs_money.ser(v)}", "{return __rtcs_money.des(v);}"
-	const decodeInPlace = "{v = __rtcs_money.des(v);return v}"
+	const encode, decode = "{return __rtcs_money.ser(v)}", "{return __rtcs_money.des(v)}"
+	const decodeInPlace = "{v=__rtcs_money.des(v);return v}"
 	for _, row := range []struct {
 		familyKey, want string
 		typedInput      bool
 		crossDeps       []string
 	}{
-		{"prepareForJsonMutate", "{v = __rtcs_money.ser(v);return v}", false, nil}, {"prepareForJsonClone", encode, false, nil}, {"compactForJson", encode, false, nil},
+		{"prepareForJsonMutate", "{v=__rtcs_money.ser(v);return v}", false, nil}, {"prepareForJsonClone", encode, false, nil}, {"compactForJson", encode, false, nil},
 		{"restoreFromJsonMutate", decodeInPlace, false, nil}, {"restoreFromJsonClone", decode, false, nil}, {"restoreFromJsonClone", decode, true, nil},
 		{"compactFromJson", decode, false, nil}, {"compactFromJson", decode, true, nil},
 		// Parse also runs the class's own validator.
-		{"parseClone", "{v = __rtcs_money.des(v);if (!(Eq2V_money?.fn(v) ?? true)) throw ", false, []string{"Eq2V_money"}},
-		{"parseClone", "{const c0 = __rtcs_money.des(v);if (!(mjzh_money?.fn(c0) ?? true)) throw ", true, []string{"mjzh_money"}},
+		{"parseClone", "{v=__rtcs_money.des(v);if(!(Eq2V_money?.fn(v)??true))throw ", false, []string{"Eq2V_money"}},
+		{"parseClone", "{const c0=__rtcs_money.des(v);if(!(mjzh_money?.fn(c0)??true))throw ", true, []string{"mjzh_money"}},
 	} {
 		t.Run(row.familyKey, func(t *testing.T) {
 			walker := newTypedWireTestWalker(money, FamilyByKey(row.familyKey).Settings.Tag, FamilyByKey(row.familyKey).Emitter, refs)
@@ -382,7 +382,7 @@ func TestTypedObjectArms_NeedATestForEachObjectLikeAtomic(t *testing.T) {
 		{"none", nil, true, ""},
 		{"scalar", []*reflection.RunType{scalar}, true, ""},
 		{"array", []*reflection.RunType{array}, true, "!Array.isArray(v)"},
-		{"array and Date", []*reflection.RunType{array, scalar, date}, true, "!Array.isArray(v) && !(v instanceof Date)"},
+		{"array and Date", []*reflection.RunType{array, scalar, date}, true, "!Array.isArray(v)&&!(v instanceof Date)"},
 		{"a class with no test", []*reflection.RunType{array, user}, false, "!Array.isArray(v)"},
 	} {
 		layout := FlatLayout{HasDiscriminant: true}

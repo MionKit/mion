@@ -77,7 +77,7 @@ skipUnlessBinary('disk RT cache (end-to-end)', () => {
     expect(rtFiles.length).toBeGreaterThan(0);
     const parsed = JSON.parse(fs.readFileSync(rtFiles[0], 'utf8'));
     // Mirrors disk.FormatVersion (pkg/cachegen/diskcache/format.go), whose history lists every bump.
-    expect(parsed.version).toBe(44);
+    expect(parsed.version).toBe(45);
     expect(typeof parsed.structuralID).toBe('string');
     expect(parsed.structuralID.length).toBeGreaterThan(0);
     // The tuple arguments, unholed, cache key first, no init() wrapper.

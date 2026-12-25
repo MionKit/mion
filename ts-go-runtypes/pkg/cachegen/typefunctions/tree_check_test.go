@@ -163,13 +163,20 @@ func checkChildPrints(nodes []*codenode.Node, prints map[*codenode.Node]printedT
 	}
 }
 
-// childPrintProblem: own is from OwnPieces, one piece longer than children.
+// childPrintProblem: own is from OwnPieces, one piece longer than children. A child before a `}` loses its closing `;`,
+// and one ending in `!` stays apart from a `=`.
 func childPrintProblem(printed string, own, children []string) string {
 	if len(own) != len(children)+1 {
 		return fmt.Sprintf("prints %d children, but lists %d", len(own)-1, len(children))
 	}
 	want := own[0]
 	for i, child := range children {
+		if strings.HasPrefix(own[i+1], "}") {
+			child = strings.TrimSuffix(child, ";")
+		}
+		if strings.HasPrefix(own[i+1], "=") && strings.HasSuffix(child, "!") {
+			child += " "
+		}
 		want += child + own[i+1]
 	}
 	if printed != want {
@@ -190,6 +197,9 @@ func TestChildPrintProblem_FindsWhatAPrintLacksOrAdds(t *testing.T) {
 		{"f(b,a)", own, children, `"b,a)", want "a,b)"`},
 		{"f(a,b)", own, children[:1], "prints 2 children, but lists 1"},
 		{"f(a,b)c", own, children, `"c", want ""`},
+		{"{a}", []string{"{", "}"}, []string{"a;"}, ""},
+		{"a! =1", []string{"", "=1"}, []string{"a!"}, ""},
+		{"{a;}", []string{"{", "}"}, []string{"a;"}, `";}", want "}"`},
 	} {
 		if got := childPrintProblem(row.printed, row.own, row.children); !strings.Contains(got, row.want) || (got == "") != (row.want == "") {
 			t.Errorf("%s: problem %q, want one naming %q", row.printed, got, row.want)
@@ -337,7 +347,7 @@ func (watch *treeWatch) watchNodes(fnKey string, nodes []*codenode.Node, depths 
 
 func TestTreeCheck_PassesAGluedTree(t *testing.T) {
 	left, right := textNode("a"), textNode("b")
-	checkFactoryTree("ok", codenode.Code("(", left, " && ", right, ")"))
+	checkFactoryTree("ok", codenode.Code("(", left, "&&", right, ")"))
 }
 
 func TestTreeCheck_FailsOnANodePrintingEmpty(t *testing.T) {

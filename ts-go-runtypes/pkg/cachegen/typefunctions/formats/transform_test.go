@@ -35,7 +35,7 @@ func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
 		"trim":       true,
 	})
 	got := EmitStringTransform(all, codenode.Argument("v")).Src()
-	want := `(v.replace(" ", "_").replaceAll("-", "").trim().toLowerCase().toUpperCase().charAt(0).toUpperCase() + v.replace(" ", "_").replaceAll("-", "").trim().toLowerCase().toUpperCase().slice(1))`
+	want := `(v.replace(" ","_").replaceAll("-","").trim().toLowerCase().toUpperCase().charAt(0).toUpperCase()+v.replace(" ","_").replaceAll("-","").trim().toLowerCase().toUpperCase().slice(1))`
 	if got != want {
 		t.Errorf("chain order:\n got %q\nwant %q", got, want)
 	}

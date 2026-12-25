@@ -23,28 +23,28 @@ func unsafeKeyCheck(key *codenode.Accessor) *codenode.Node {
 		byLen[len(name)] = append(byLen[len(name)], name)
 	}
 	sort.Ints(lens)
-	groups := codenode.List{Separator: " || "}
+	groups := codenode.List{Separator: "||"}
 	for _, length := range lens {
-		names := codenode.List{Separator: " || "}
+		names := codenode.List{Separator: "||"}
 		for _, name := range byLen[length] {
-			names.Add(key, " === "+quoteJS(name))
+			names.Add(key, "==="+quoteJS(name))
 		}
 		group := names.Done()
 		if len(byLen[length]) > 1 {
 			group = codenode.Group(group)
 		}
-		groups.Add(codenode.Group(key, ".length === "+strconv.Itoa(length)+" && ", group))
+		groups.Add(codenode.Group(key, ".length==="+strconv.Itoa(length)+"&&", group))
 	}
 	return groups.Done().Ungrouped()
 }
 
 // unsafeKeyThrow: the decoder rule — refuse the key at decode time, naming it.
 func unsafeKeyThrow(key *codenode.Accessor) *codenode.Node {
-	return codenode.Code("if (", unsafeKeyCheck(key), ") throw new Error("+quoteJS(UnsafeKeyMessage)+" + ", key, ");")
+	return codenode.Code("if(", unsafeKeyCheck(key), ")throw new Error("+quoteJS(UnsafeKeyMessage)+"+", key, ");")
 }
 
 // unsafeKeySkip leaves an unsafe wire key out of a freshly rebuilt object.
 // The in-place encoders (mutate, stringify) have no guard on purpose: they write no key, and the decoder refuses it.
 func unsafeKeySkip(key *codenode.Accessor) *codenode.Node {
-	return codenode.Wrap("if (", unsafeKeyCheck(key), ") continue;")
+	return codenode.Wrap("if(", unsafeKeyCheck(key), ")continue;")
 }
