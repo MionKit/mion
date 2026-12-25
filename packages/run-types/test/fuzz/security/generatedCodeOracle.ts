@@ -129,7 +129,7 @@ export function checkGeneratedCode(body: EmittedBody, markers: readonly string[]
   }
 
   if (JSON_DECODER_FAMILIES.has(body.family))
-    for (const call of unguardedTransforms(nodes, source)) push('GC-GUARD', `${call} runs on an unchecked wire value`);
+    for (const call of unguardedTransforms(source)) push('GC-GUARD', `${call} runs on an unchecked wire value`);
 
   for (const problem of identityProblems(nodes)) push('GC-IDENTITY', problem);
 
@@ -154,13 +154,7 @@ function allNodes(source: ts.SourceFile): ts.Node[] {
 /** Where the string, template and regex literals sit, quotes included and a template's `${}` code left out. **/
 function literalSpans(nodes: readonly ts.Node[], source: ts.SourceFile): [start: number, end: number][] {
   return nodes
-    .filter(
-      (node) =>
-        ts.isStringLiteralLike(node) ||
-        ts.isRegularExpressionLiteral(node) ||
-        ts.isTemplateHead(node) ||
-        ts.isTemplateMiddleOrTemplateTail(node)
-    )
+    .filter((node) => ts.isStringLiteral(node) || ts.isRegularExpressionLiteral(node) || ts.isTemplateLiteralToken(node))
     .map((node) => [node.getStart(source), node.end]);
 }
 
@@ -249,28 +243,32 @@ function transformedValue(node: ts.Node): string | undefined {
 function guardedValue(node: ts.Node): string | undefined {
   const [left] = comparedSides(node) ?? [];
   if (left && ts.isTypeOfExpression(left)) return pathOf(left.expression);
-  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined;
-  const isCheck = pathOf(node.expression) === 'Array.isArray' || node.expression.name.text === 'test';
-  return isCheck ? pathOf(node.arguments[0]) : undefined;
+  if (!ts.isCallExpression(node) || node.arguments.length !== 1) return undefined;
+  const callee = pathOf(node.expression) ?? '';
+  return callee === 'Array.isArray' || callee.endsWith('.test') ? pathOf(node.arguments[0]) : undefined;
 }
 
-function unguardedTransforms(nodes: readonly ts.Node[], source: ts.SourceFile): string[] {
-  const guards = nodes.flatMap((node) => {
-    const value = guardedValue(node);
-    return value === undefined ? [] : [{value, end: node.end}];
-  });
-  return nodes
-    .filter((node) => {
-      const value = transformedValue(node);
-      const start = node.getStart(source);
-      return value !== undefined && !guards.some((guard) => guard.value === value && guard.end <= start);
-    })
-    .map((node) => node.getText(source));
+/** A guard counts for what follows it in its own function. **/
+function unguardedTransforms(source: ts.SourceFile): string[] {
+  const unguarded: string[] = [];
+  const visit = (node: ts.Node, outer: Set<string>): void => {
+    const guarded = ts.isFunctionLike(node) ? new Set(outer) : outer;
+    const transformed = transformedValue(node);
+    if (transformed !== undefined && !guarded.has(transformed)) unguarded.push(node.getText(source));
+    ts.forEachChild(node, (child) => visit(child, guarded));
+    const checked = guardedValue(node);
+    if (checked !== undefined) guarded.add(checked);
+  };
+  visit(source, new Set());
+  return unguarded;
 }
 
 function identityProblems(nodes: readonly ts.Node[]): string[] {
   const problems: string[] = [];
-  const isConstructor = (node: ts.Node | undefined) => (pathOf(node) ?? '').endsWith('.constructor');
+  const isConstructor = (node: ts.Node): boolean =>
+    ts.isParenthesizedExpression(node)
+      ? isConstructor(node.expression)
+      : ts.isPropertyAccessExpression(node) && node.name.text === 'constructor';
   for (const node of nodes) {
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword) {
       const constructor = pathOf(node.right) ?? '(an expression)';
@@ -312,7 +310,7 @@ function wastefulSpacing(text: string, literals: readonly [start: number, end: n
     }
     const near = text.slice(Math.max(0, at - 20), at + 20);
     if (text[at] === ';' && text[at + 1] === '}') return `a \`;\` right before a \`}\`: ${near}`;
-    if (/\s/.test(text[at]) && !needsGap(text, at)) return `a space the parser does not need: ${near}`;
+    if (/\s/.test(text[at]) && (text[at] !== ' ' || !needsGap(text, at))) return `a space the parser does not need: ${near}`;
   }
   return undefined;
 }

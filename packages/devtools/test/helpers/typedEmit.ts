@@ -79,35 +79,12 @@ const textOf = ({source, node}: Side): string => node?.getText(source) ?? '';
 // The parentheses of `(v as T).a` stay behind when the cast goes, so both sides are read without any:
 // what a real one groups shows in the shape of the tree.
 function unwrapped(node: ts.Node | undefined): ts.Node | undefined {
-  let inner = node;
-  while (
-    inner &&
-    (ts.isParenthesizedExpression(inner) ||
-      ts.isAsExpression(inner) ||
-      ts.isNonNullExpression(inner) ||
-      ts.isSatisfiesExpression(inner))
-  )
-    inner = inner.expression;
-  return inner;
+  return node && ts.isParenthesizedExpression(node) ? unwrapped(node.expression) : node;
 }
 
-function isTypeOnly(node: ts.Node): boolean {
-  if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isTypeParameterDeclaration(node)) return true;
-  if (ts.isImportDeclaration(node)) return node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword;
-  if (ts.isExportDeclaration(node)) return node.isTypeOnly;
-  // An overload has no body.
-  if (ts.isFunctionDeclaration(node) && !node.body) return true;
-  if (ts.canHaveModifiers(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))
-    return true;
-  return ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
-}
-
-function programChildren(node: ts.Node): ts.Node[] {
+function childrenOf(node: ts.Node): ts.Node[] {
   const children: ts.Node[] = [];
-  ts.forEachChild(node, (child) => {
-    const isOptionalMark = ts.isParameter(node) && child.kind === ts.SyntaxKind.QuestionToken;
-    if (!isTypeOnly(child) && !isOptionalMark) children.push(child);
-  });
+  ts.forEachChild(node, (child) => void children.push(child));
   return children;
 }
 
@@ -123,22 +100,30 @@ function operatorOf(node: ts.Node): number {
 function sameToken(typed: ts.Node, typedText: string, both: ts.Node, bothText: string): boolean {
   if (typedText === bothText) return true;
   if (ts.isIdentifier(typed)) return typedText === `_${bothText}`;
-  return ts.isStringLiteral(typed) && ts.isStringLiteral(both) && samePooledText(typed.text, both.text);
+  return ts.isStringLiteral(typed) && ts.isStringLiteral(both) && withoutPools(typed.text) === withoutPools(both.text);
 }
 
-const isNamed = (node: ts.Node, name: string): boolean =>
-  ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && node.name.text === name;
+/** A pattern's own samples, which every build draws anew. **/
+const isPool = (node: ts.Node): boolean =>
+  ts.isPropertyAssignment(node) &&
+  (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
+  node.name.text === 'mockSamples' &&
+  ts.isArrayLiteralExpression(node.initializer) &&
+  node.initializer.elements.every(ts.isStringLiteral);
 
-const POOL = 'mockSamples';
-
-/** A code string holding a pool, which every build draws anew, is compared as the program it is. **/
-function samePooledText(typed: string, both: string): boolean {
-  if (!typed.includes(POOL) || !both.includes(POOL)) return false;
-  const body = (code: string): Side => {
-    const source = parse('body.js', `function body(utl){${code}}`, ts.ScriptKind.JS);
-    return {source, node: source};
+/** A code string is the same byte for byte, but for its pools. **/
+function withoutPools(code: string): string {
+  if (!code.includes('mockSamples')) return code;
+  const source = parse('body.js', `function body(utl){${code}}`, ts.ScriptKind.JS);
+  let out = '';
+  let from = 0;
+  const visit = (node: ts.Node): void => {
+    if (!isPool(node)) return ts.forEachChild(node, visit);
+    out += source.text.slice(from, node.pos);
+    from = node.end;
   };
-  return difference(body(typed), body(both)) === undefined;
+  visit(source);
+  return out + source.text.slice(from);
 }
 
 /** The first place two programs differ, types aside; undefined when nowhere. **/
@@ -147,10 +132,10 @@ function difference(typed: Side, both: Side): [typed: Side, both: Side] | undefi
   const here: [Side, Side] = [at(typed, left), at(both, right)];
   if (!left || !right) return left === right ? undefined : here;
   if (left.kind !== right.kind || operatorOf(left) !== operatorOf(right)) return here;
-  if (isNamed(left, POOL) && isNamed(right, POOL)) return undefined;
+  if (isPool(left) && isPool(right)) return undefined;
   if (ts.isToken(left)) return sameToken(left, textOf(here[0]), right, textOf(here[1])) ? undefined : here;
   if (ts.isImportDeclaration(left) && ts.isImportDeclaration(right)) return importDifference(here, left, right);
-  return listDifference(here, programChildren(left), programChildren(right), difference);
+  return listDifference(here, childrenOf(left), childrenOf(right), difference);
 }
 
 function importDifference(here: [Side, Side], left: ts.ImportDeclaration, right: ts.ImportDeclaration) {
@@ -166,9 +151,8 @@ function listDifference(
   compare: typeof difference
 ): [Side, Side] | undefined {
   for (let i = 0; i < Math.max(left.length, right.length); i++) {
-    const found =
-      left[i] && right[i] ? compare(at(typed, left[i]), at(both, right[i])) : [at(typed, left[i]), at(both, right[i])];
-    if (found) return found as [Side, Side];
+    const found = compare(at(typed, left[i]), at(both, right[i]));
+    if (found) return found;
   }
   return undefined;
 }
@@ -203,18 +187,17 @@ function statementDifference(typed: Side, both: Side): [Side, Side] | undefined 
 
 /** Null when the typed module minus its types is the program the emitMode 'both' module is. **/
 export function stripParityViolation(name: string, typedModule: string, bothModule: string): string | null {
-  const typed = parse('typed.ts', typedModule, ts.ScriptKind.TS);
   const both = parse('both.js', bothModule, ts.ScriptKind.JS);
-  const broken = syntaxError(typed) ?? syntaxError(both);
+  const broken = syntaxError(parse('typed.ts', typedModule, ts.ScriptKind.TS)) ?? syntaxError(both);
   if (broken) return `${name}: does not parse, so it differs: ${broken}`;
-  const statements = (source: ts.SourceFile) => source.statements.filter((statement) => !isTypeOnly(statement));
+  const typed = parse('typed.js', stripTypeScript(typedModule), ts.ScriptKind.JS);
   const found = listDifference(
     [
       {source: typed, node: typed},
       {source: both, node: both},
     ],
-    statements(typed),
-    statements(both),
+    typed.statements,
+    both.statements,
     statementDifference
   );
   if (!found) return null;
@@ -230,9 +213,9 @@ function around({source, node}: Side): string {
 
 /** Null when a type module holds types and type imports alone: they cost no runtime byte. **/
 export function typeModuleViolation(name: string, typedModule: string): string | null {
-  const source = parse('types.ts', typedModule, ts.ScriptKind.TS);
-  const broken = syntaxError(source);
+  const broken = syntaxError(parse('types.ts', typedModule, ts.ScriptKind.TS));
   if (broken) return `${name}: a type module does not parse: ${broken}`;
-  const code = source.statements.find((statement) => !isTypeOnly(statement));
-  return code ? `${name}: a type module holds runtime code: ${code.getText(source).slice(0, 120)}` : null;
+  const stripped = parse('types.js', stripTypeScript(typedModule), ts.ScriptKind.JS);
+  const [code] = stripped.statements;
+  return code ? `${name}: a type module holds runtime code: ${code.getText(stripped).slice(0, 120)}` : null;
 }

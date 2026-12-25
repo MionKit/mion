@@ -172,7 +172,7 @@ func TestWireTransforms_ReadsTheProgramNotItsSpacing(t *testing.T) {
 	}{
 		{"v = new Date( v )", 1, []string{"new Date( v )"}},
 		{"v=new Date(v)", 1, []string{"new Date(v)"}},
-		{"v=typeof v==='string'?new Date(v):v", 1, nil},
+		{"v = typeof v === 'string' ? new Date(v) : v", 1, nil},
 		{"v=typeof v==='string'?new Date(v):v", 1, nil},
 		{"if(typeof v!=='string')throw 1;return BigInt(v as string)", 1, nil},
 		{"if(typeof v==='string')v.a=BigInt(v.a)", 1, []string{"BigInt(v.a)"}},
