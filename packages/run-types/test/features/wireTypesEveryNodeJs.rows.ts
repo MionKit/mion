@@ -63,6 +63,7 @@ import {
   type StampTuples,
   type TupleCandidates,
   type RecursiveStampProp,
+  type LinkedShelf,
   type NullableNextOrStamp,
   type EmptyOrStamps,
 } from './wireTypesUnions.rows.ts';
@@ -748,6 +749,10 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'a merged prop holding its own union beside a Date': [
     createPrepareForJsonFn<RecursiveStampProp>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<RecursiveStampProp>(undefined, {strategy: 'mutate'}),
+  ],
+  'two unions that hold each other, each beside a Date': [
+    createPrepareForJsonFn<LinkedShelf>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<LinkedShelf>(undefined, {strategy: 'mutate'}),
   ],
   'a merged prop holding its own union or null beside a Date': [
     createPrepareForJsonFn<NullableNextOrStamp>(undefined, {strategy: 'mutate'}),

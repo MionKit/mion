@@ -899,8 +899,12 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 		} else {
 			layout.reportUndiscriminatedScriptcUnion(rt, ctx)
 			vObj := v
-			if len(layout.ObjectMembers) > 1 && ctx.walker != nil {
+			switch {
+			case len(layout.ObjectMembers) > 1 && ctx.walker != nil:
 				vObj = v.As(ctx.AnyType(), codenode.InParens)
+			case layout.castsOnlyObject(ctx):
+				// The arm may move to a function of its own, where its guard narrows nothing.
+				vObj = castTS(layout.ObjectMembers[0].Resolved, v, ctx)
 			}
 			objLit, _, ok := mergedObjectPrepareLiteral(v, vObj, layout, nil, rt, ctx)
 			if !ok {
@@ -917,6 +921,11 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	body.node(flatUnionEncodeError(ctx))
 	body.text(")")
 	return body.done(CodeRB)
+}
+
+// castsOnlyObject: a typed body reads the one object member through its own T_<member>.
+func (layout FlatLayout) castsOnlyObject(ctx *EmitContext) bool {
+	return len(layout.ObjectMembers) == 1 && ctx.walker != nil && ctx.walker.typedEncode()
 }
 
 // pair is a union's `[index, value]`.
@@ -944,7 +953,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 		}
 		accessor := vObj.Member(mp.Name, mp.IsSafeName)
 		valueAccessor := accessor
-		if member != nil && optional {
+		if optional && (member != nil || layout.castsOnlyObject(ctx)) {
 			// A cast member read never narrows, even behind its presence guard.
 			valueAccessor = ctx.nonNull(accessor)
 		}
@@ -1001,7 +1010,11 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 	case member != nil:
 		return memberArmAccumulator(v, layout, props, union, ctx), layout.NeedsDiscriminator, true
 	default:
-		objLit = buildSafeObjectCloneCode(nil, props, ctx)
+		var typedAs *reflection.RunType
+		if layout.castsOnlyObject(ctx) {
+			typedAs = layout.ObjectMembers[0].Resolved
+		}
+		objLit = buildSafeObjectCloneCode(typedAs, props, ctx)
 		if objLit.Type == CodeRB {
 			// A union clause is an expression slot, so a mixed-optionality accumulator block hoists into a context fn.
 			objLit = ctx.walker.hoistOver(objLit, v)

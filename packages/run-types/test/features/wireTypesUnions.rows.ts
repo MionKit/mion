@@ -38,6 +38,8 @@ export type StampTupleOrString = [Date | string, number] | string;
 export type StampTuples = [Date, number] | [string, number];
 export type TupleCandidates = {k: [number, string]} | {k: string; z: number};
 export type RecursiveStampProp = {a: RecursiveStampProp} | {a: Date};
+export type LinkedShelf = {v: LinkedBox} | {v: Date};
+export type LinkedBox = {v: LinkedShelf} | {v: Date} | number;
 export type NullableNextOrStamp = {next: NullableNextOrStamp | null} | {next: Date};
 export type EmptyOrStamps = {} | Date[];
 /** A plain string that reads as an ISO date: the case only the index tells apart from a Date. **/
@@ -438,6 +440,20 @@ export const unionRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<RecursiveStampProp>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<RecursiveStampProp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<LinkedShelf>({
+    name: 'two unions that hold each other, each beside a Date',
+    json: {
+      clone: ['{"v":{"v":{"v":"1970-01-01T00:00:00.000Z"}}}', '{"v":5}', '{"v":"1970-01-01T00:00:00.000Z"}'],
+      compact: ['[[["1970-01-01T00:00:00.000Z"]]]', '[5]', '["1970-01-01T00:00:00.000Z"]'],
+    },
+    samples: (): LinkedShelf[] => [{v: {v: {v: new Date(0)}}}, {v: 5}, {v: new Date(0)}],
+    ids: [getRunTypeId<LinkedShelf>(), getRunTypeId({v: 5} as LinkedShelf)],
+    clone: [createPrepareForJsonFn<LinkedShelf>(), createRestoreFromJsonFn<LinkedShelf>()],
+    compact: [
+      createPrepareForJsonFn<LinkedShelf>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<LinkedShelf>(undefined, {strategy: 'compact'}),
     ],
   }),
   row<NullableNextOrStamp>({

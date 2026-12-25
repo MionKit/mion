@@ -477,7 +477,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, v *codenode.Accessor, la
 		case useDisc:
 			bare = append(bare, ifCode(discCandidateGuard(discAccessor, cand.DiscValues), "{", body, "}"))
 		default:
-			bare = append(bare, ifCode(jsonKindsGuard(cand.Arm.kinds, accessor), "{", body, "}"))
+			bare = append(bare, ifCode(untypedKindsGuard(ctx, cand.Arm.kinds, accessor), "{", body, "}"))
 		}
 	}
 	return joinedCodes(bare, " else "), true
