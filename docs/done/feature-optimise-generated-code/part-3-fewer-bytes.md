@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -13,7 +14,31 @@ created: 2026-12-24
 `complex`: one PR, mostly in one area (the Go resolver's type function emitters and their node package, plus one small
 change to the pure fn index a package ships), but it adds one fact to the code node (a group: "this node is already in
 parentheses, or needs none"), changes output in every family, moves many Go pins, and touches typed output that
-scriptc compiles. About 15 small changes, each on its own commit, most a few lines.
+scriptc compiles. About 15 small changes, most a few lines. Stages 1 to 8 landed in one commit (their pins overlap),
+stage 9 in its own.
+
+Final size: as estimated. What differed: the package's pure fn index needed no `compiler` field, constant checks of
+array and tuple items are dropped too, two small cases stay (see "Dropped while building"), and the compiled output
+cache got a new version number (38).
+
+### Measured per stage
+
+Bytes of body text, after rebasing on part 2 (main at 1cf1b7d): the run-types `code` row (6,896 bodies) and the
+rpc-router `scriptc` row (982 bodies).
+
+| After                                                     | run-types `code` | rpc-router `scriptc` |
+| --------------------------------------------------------- | ---------------- | -------------------- |
+| before this part                                          | 2,376,263        | 305,385              |
+| 1 to 3: group fact, parentheses, cast parentheses         | 2,364,825        | 304,271              |
+| 4: one statement join rule                                | 2,363,111        | 304,177              |
+| 5: root return, joins, newlines                           | 2,356,524        | 303,305              |
+| 6: validate checks in place                               | 2,349,476        | 301,641              |
+| 7: short spellings                                        | 2,348,955        | 301,640              |
+| 8: typed parse locals                                     | 2,348,925        | 301,140              |
+
+27,338 bytes less, 1.2%.
+
+After the review and the rebase on main at 8f30590: 2,371,674 to 2,344,026 (27,648 less) and 305,385 to 301,135.
 
 ## Problem
 
@@ -34,12 +59,13 @@ reader needs:
 - a longer spelling where a shorter one exists: `_r['a'] = …` where `_r.a` works, `; continue;}` at the end of a
   loop, `const a0 = [];for (const e0 of v) a0.push(null);return a0` for a Set whose items all encode to `null`.
 
-After this part none of those shapes is written. Behaviour stays the same; only the text of generated functions
-changes. Tests, not the byte comparison, are the safety net (owner, on the umbrella).
+After this part none of those shapes is written, apart from the cases under "Dropped while building". Behaviour stays
+the same; only the text of generated functions changes. Tests, not the byte comparison, are the safety net (owner, on
+the umbrella).
 
 ## Context
 
-### How the output is built today
+### How the output was built before this part
 
 - One factory tree per type function: a `function g_<key>(utl){<hoisted lines>;<inner function>return <key>}`. The tree
   is printed once as JS and once as TypeScript (types and casts are nodes of their own, printed in TS only). Nothing
@@ -116,8 +142,8 @@ tagged union index in 2 bodies of rpc-router `scriptc`; the merged union pair `[
 **The node's end does not say whether a `}` closes a block or an expression.** Dropping the `;` after `}` is unsafe if
 the `}` ends an object literal or a function expression used as a statement (`x = {a:1}` then `if…`). Checked: the
 full stop rule already drops the `;` after every `}` of a statement child, and every suite passes, so statement
-children never end in an expression brace today. Typed nodes (casts, `!`) report "other", so a statement ending in
-`{…} as T` keeps its `;`. Solution: the end-statement rule goes and its callers (the flat union's object arm and class
+children never end in an expression brace, except the accessor copy, which now brings its own `;`. Typed nodes (casts,
+`!`) report "other", so a statement ending in `{…} as T` keeps its `;`. Solution: the end-statement rule goes and its callers (the flat union's object arm and class
 lookups, the statement joiner) use the full stop rule. Any brace that is really an expression shows up at once as a
 parse failure in every suite (GC-PARSE runs over the nasty corpus). Rejected: splitting the end class into "block brace"
 and "expression brace" now; nothing needs it yet, part 6 owns the per-print end of casts.
@@ -141,23 +167,16 @@ is already a group.
 member's narrowed type; the annotated `_r` of the merged union pair carries the wire tuple type; the tagged union
 tests `uw0[0]` because TypeScript narrows a pair on a stable read (the emitter's comment says so). Checked with tsc 6.0.3: `const idx0 = uw0[0]; if
 (idx0 === 1)` also narrows `uw0[1]` (aliased discriminant), for a `const` pair. Solutions per case in the design: the
-narrowed read becomes a cast on the read (TS only), the pair is returned through a TS-only cast. scriptc may not
-narrow through an alias as tsc does: the scriptc suites decide. If one refuses with no pinned count raised, that case is
+fixed wire shares one local for the slot and the plain wire keeps two, the pair is returned through a TS-only cast.
+scriptc may not narrow through an alias as tsc does: the scriptc suites decide. If one refuses with no pinned count raised, that case is
 deleted from the list in this PR with the scriptc error as its reason.
 
 **Many Go pins spell today's text.** The statement shape pins and many family tests compare whole bodies. They are
 updated to the new text in the commit of the case that moves them, never loosened to a `Contains`.
 
-**An older compiler reads a missing `runTypesNames` as "written by an older compiler, types not importable".**
-Today the list is written even empty for exactly that reason: a reader cannot tell "names none" from "too old to
-say". Leaving empty lists out needs the index to say once that its rows always carry the list when they have any. The
-index already has a `compiler` field, written today only beside override rows. Solution: write `compiler` on every
-index; a reader treats a typed row with no list as naming none when the index has `compiler`, as today otherwise.
-Effect on an older consumer compiler reading a new index: those rows read as untyped, so its typed modules use the
-untyped body of those pure fns (still correct code, fewer types). Rejected: bumping the index `format`, since an older
-compiler then refuses the whole index with `purefn-artifact-unreadable` and serves none of the package's pure fns.
-Owner question, recommendation: accept the older consumer's fallback; if refused, the entry is dropped with this
-reason.
+**A missing `runTypesNames` was read as "written by an older compiler, types not importable".** Checked: no released
+compiler (v0.20.0 is the newest) writes typed rows at all, so no such index exists. A missing list now means the row
+names no run-types type; a row naming a type this compiler does not know still reads as untyped, with a warning.
 
 None found beyond these. Checked: no runtime code parses generated bodies (the runtime only calls `new Function`),
 the class serializer registry keys on literals not on body text, the disk cache keys on inputs not on output.
@@ -175,16 +194,17 @@ the class serializer registry keys on literals not on body text, the disk cache 
   array loop, the tuple and the rest loop: no `r` or `res` locals (part 2 did the Map and Set).
 - Short forms: the keyed clone writes a safe key as `_r.a` in both object kinds; the restore clone's catch-all arm
   ends `…;}` with no `continue` when it is the last statement; the merged union pair is `return [-1, _o]` (TS:
-  `return [-1, _o] as W`); a Set or Map whose items all encode to `null` is `new Array(v.size).fill(null)`, an array's
-  is `v.map(function(){return null})` (no parameter, so no unread `_e0`).
-- A pure fn index names its compiler always and writes `runTypesNames` only when it is not empty.
-- Typed parse: the Map entry's value is read in place when its child reads it once (`m0.set(mk0,f(me0[1]))`); the
-  typed optional tuple slot has one local, its narrowed reads are casts on it; the tagged union arms test `idx0`; a
-  formatted value is named before its type check, so the check and the result read the same local.
+  `return [-1, _o] as W`); an array whose items all encode to `null` is `v.map(function(){return null})` (no
+  parameter, so no unread `_e0`).
+- A pure fn index writes `runTypesNames` only when it is not empty.
+- Typed parse: a Map entry's key or value that goes straight into its own function is read in place
+  (`m0.set(ctxFn0(me0,i0),ctxFn1(me0,i0))`); a typed optional tuple slot on the fixed wire has one local; the tagged
+  union arms test `idx0`; a formatted value is named before its type check, so the check and the result read the same
+  local.
 
 ### The cases, in the order to build them
 
-Each stage leaves the tree working and is its own commit with its pin updates.
+Each stage leaves the tree working.
 
 1. **Group fact.** Add the group constructor and the ungrouped read to the code node package; mark value reads and
    names as atoms. Unit tests in the node package: a group of a group is one group, a group of a read is the read, a
@@ -208,21 +228,21 @@ Each stage leaves the tree working and is its own commit with its pin updates.
    (validate tuple with a rest member, `}\n\nreturn true`), and the Map and Set newlines part 2 leaves.
 6. **Validate checks in place.** Array loop, tuple, rest loop: write the check into its `if`, negated through the
    group. New finding while measuring, the same shape part 2 removes from the Map and Set (umbrella 5a2, "validate of
-   a Map binds each check to a name and tests it once").
+   a Map binds each check to a name and tests it once"). A check that always holds is dropped, so `any[]` is
+   `return Array.isArray(v)`, and a `never` item leaves `Array.isArray(v) && v.length === 0`. The same goes for an
+   index signature value.
 7. **Short spellings in the clones and restores.** Keyed clone `_r.a` for a safe name in an object with an index
    signature too; restore clone index loop: the last arm writes no `continue`; merged union pair returned directly;
-   constant items filled, not looped. Umbrella entries 5b1b (the keyed clone writes `_r['a']`…), 5b1b (the clone
+   constant array items mapped with no parameter. Umbrella entries 5b1b (the keyed clone writes `_r['a']`…), 5b1b (the clone
    restore's index loop ends its last catch-all arm with `; continue;`), 5b1b (the union clone's object arm builds
-   then returns, `const _r=[-1, _o];return _r;`), 7d1 (a Set or Map whose items copy to a constant loops with an
-   unread name), 7d1 (an array of such items maps with an unread parameter).
-8. **Typed parse locals.** Map entry value read in place when read once; one local for a typed optional tuple slot,
-   narrowed by a cast on its reads; tagged union arms test the index local; a formatted value named before its type
+   then returns, `const _r=[-1, _o];return _r;`), 7d1 (an array of such items maps with an unread parameter).
+8. **Typed parse locals.** Map entry key and value read in place when read once; one local for a typed optional tuple
+   slot on the fixed wire; tagged union arms test the index local; a formatted value named before its type
    check (needs part 1's names-first). Umbrella entries 5b1b (a typed optional tuple slot is read twice), 5b1b (a typed
    Map parse binds the entry, then its key and value again), 5b1b (a typed tagged union reads `uw0[0]` into `idx0`,
    then tests `uw0[0] === 1` per arm), 5a2 (typed parse checks a formatted value's type on the read, then names it).
-9. **The pure fn index.** Write `compiler` on every index, leave an empty `runTypesNames` out, read a missing list as
-   empty when the index names its compiler. Umbrella entry 5e (a package's pure fn index writes `"runTypesNames": []`
-   on every typed row that names none). The `compiler` field's comment says its second job.
+9. **The pure fn index.** Leave an empty `runTypesNames` out, read a missing list as empty. Umbrella entry 5e (a package's pure fn index writes `"runTypesNames": []`
+   on every typed row that names none).
 
 Each stage's PR note: bytes before and after on the run-types `code` corpus (the measurement above), and the
 output-compare diff summary for that stage.
@@ -233,13 +253,11 @@ output-compare diff summary for that stage.
   run type built by hand, the family, the exact body): no `;` after the flat union's object block, `;return v` at a
   statement root, hoisted lines joined by `;`, `if (!(… && …)) return false;` and `if (!Number.isFinite(v[i0]))
   return false;` in validate loops, `_r.a` in an object with an index signature, a restore clone loop ending without
-  `continue`, the merged union `return [-1, _o]` in both prints, the constant fill of a Set of `null` items in both
-  prints, each typed parse case in both prints. Node package tests for the group fact (stage 1). Pure fn index
-  tests: a row naming no type has no list, the index has `compiler`, a typed row without a list reads as naming none
-  under a named compiler and as untyped in an index with no `compiler` (the older writer); round trip of the run-types
-  package's own index.
+  `continue`, the merged union `return [-1, _o]` in both prints, each typed parse case in both prints. Node package tests for the group fact (stage 1). Pure fn index
+  tests: a row naming no type has no list and stays typed, a row naming an unknown type reads as untyped; the run-types
+  package's own index is read back.
 - JS: `pnpm test` on a bootstrapped host (built resolver), which runs the generated code over every suite.
-- New generated-code oracle beside the GC checks (`packages/run-types/test/fuzz/security/generatedCodeOracle.ts`): a
+- New generated-code check `GC-TERSE` beside the GC checks (`packages/run-types/test/fuzz/security/generatedCodeOracle.ts`): a
   body has no empty statement, no newline, and no parenthesized expression whose only child is one too. Parsed, not searched. Its
   unit test proves it fires on a broken body; it runs over the nasty corpus in `pnpm test` and in the secgen lane, so
   any later emitter that brings the bytes back fails.
@@ -273,6 +291,16 @@ existing one (every suite and fuzz lane runs the generated functions).
 - Checks that are constant or repeated (`const rk0 = true`, `if (true)`), the validate Map and Set lines, the Set
   restore's self-assignment: part 2.
 
+### Dropped while building
+
+- "A Set or Map whose items copy to a constant loops with an unread name" (7d1): 4 bodies in the corpus, all for one
+  `Set<undefined>`, which holds at most one item. `new Array(v.size).fill(null)` saves 20 bytes on a type nobody ships.
+- "A typed optional tuple slot is read twice" (5b1b), on the plain wire: TypeScript does not narrow the item by the
+  list's length, so one local needs a cast on every read, longer than the second local. Taken on the fixed wire.
+- A local for the item of an array, Set, rest list or record handed straight to its own function: it carries the
+  TypeScript cast, and in place that function would read `v[i0]` through its cast each time. Part 6 owns those types.
+- The `(k) =>` of a hoisted key check: the parentheses are needed in TypeScript, 2 bytes in plain JS.
+
 ### Entries looked at and not taken
 
 - "A check repeats a long read, `v.a.b[i0].length >= 2 && v.a.b[i0].length <= 5`" (5b1a): 12 checks in the corpus,
@@ -287,14 +315,13 @@ existing one (every suite and fuzz lane runs the generated functions).
 
 - Typed-only cases are kept only if scriptc accepts them with no pinned count raised; a refused one is deleted from the
   umbrella list in this PR with the scriptc error, and its bytes stay.
-- An older consumer compiler reading a new pure fn index treats the rows that name no run-types type as untyped
-  (if the owner accepts it, see Blockers).
 - Functions mode (a real function in the module) is minified by the user's bundler anyway; the gain there is in the
   unminified dev build and the disk cache. The gain is in code mode, where the body ships as a string.
 
 ## Done when
 
-- None of the shapes in Problem is written by any family, in either print (Go pins and the new oracle prove it).
+- None of the shapes in Problem is written by any family, apart from the cases under "Dropped while building". Go pins
+  prove it for both prints, the new oracle for plain JS; TypeScript-only parentheses are part 6.
 - Every Go and JS suite passes; the scriptc suites pass with no pinned count raised; the heavy end-to-end lane passes on
   the PR.
 - The PR shows the size before and after on the run-types `code` corpus per stage, and speed before and after on the
