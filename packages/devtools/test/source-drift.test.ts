@@ -197,3 +197,17 @@ describe('@mionjs/devtools / a drifted source keeps the rest of the program', ()
     });
   });
 });
+
+describe('@mionjs/devtools / a marker call an earlier plugin added is rewritten', () => {
+  const registerAdded = (title: string, source: string, idOf: (code?: string) => string | undefined): void =>
+    register(title, async () => {
+      await withProject(async ({plugin, ctx, write, transform}) => {
+        plugin.buildEnd.call(ctx);
+        write('src/plain.ts', 'export const nothing = 1;\n');
+        await plugin.buildStart.call(ctx);
+        expect(idOf(await transform('src/plain.ts', source))).toBeDefined();
+      });
+    });
+  registerAdded('static getRunTypeId<T>()', STATIC_SOURCE, staticId);
+  registerAdded('reflect getRunTypeId(value)', REFLECT_SOURCE, reflectId);
+});

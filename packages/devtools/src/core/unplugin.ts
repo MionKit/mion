@@ -508,12 +508,13 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     const incomingHash = sourceHash(code);
     let result = await resolver!.transform([rel], {emitEdits: true});
     if (result.addedRunTypes || result.addedPureFns) await regenerate();
-    surfaceNewErrors(ctx, result.diagnostics ?? [], rel);
-    if (result.sites.length === 0 && (result.replacements?.length ?? 0) === 0) return null;
-    let fileResult = result.transformed[rel];
-    if (!fileResult) return null;
+    const drifted = (): boolean => {
+      const hash = result.transformed[rel]?.sourceHash;
+      return hash !== undefined && hash !== incomingHash;
+    };
 
-    if (fileResult.sourceHash !== undefined && fileResult.sourceHash !== incomingHash) {
+    // Before the sites are read: the earlier plugin may have added this file's first marker call.
+    if (drifted()) {
       hostWarn(
         ctx,
         `@mionjs/devtools: transform 'edits' source drift on ${rel} — re-syncing via setSources. ` +
@@ -527,15 +528,15 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       } catch {
         return transformViaGo(ctx, rel);
       }
-      // Outside the try: a halt must throw, never fall back to 'go' mode.
-      surfaceNewErrors(ctx, result.diagnostics ?? [], rel);
-      if (result.sites.length === 0 && (result.replacements?.length ?? 0) === 0) return null;
-      fileResult = result.transformed[rel];
       // Still divergent after a fresh upload — bail to 'go' mode for correctness.
-      if (!fileResult || (fileResult.sourceHash !== undefined && fileResult.sourceHash !== incomingHash)) {
-        return transformViaGo(ctx, rel);
-      }
+      if (drifted()) return transformViaGo(ctx, rel);
     }
+
+    // Outside the try: a halt must throw, never fall back to 'go' mode.
+    surfaceNewErrors(ctx, result.diagnostics ?? [], rel);
+    if (result.sites.length === 0 && (result.replacements?.length ?? 0) === 0) return null;
+    const fileResult = result.transformed[rel];
+    if (!fileResult) return null;
 
     declareTypeDeps(ctx, rel, fileResult.typeDeps);
 
