@@ -175,9 +175,9 @@ func safeChildCode(childRef *reflection.RunType, accessor *codenode.Accessor, ct
 	return childRT, true
 }
 
-// safeMemberCode adds `!` to an optional member's TS accessor: a hoisted ctx fn loses the caller's presence check.
-func safeMemberCode(childRef *reflection.RunType, accessor *codenode.Accessor, optional bool, ctx *EmitContext) (RTCode, bool) {
-	if !optional || ctx.walker == nil {
+// safeMemberCode adds `!` to a guarded member's TS accessor: a hoisted ctx fn loses the caller's presence check.
+func safeMemberCode(childRef *reflection.RunType, accessor *codenode.Accessor, guarded bool, ctx *EmitContext) (RTCode, bool) {
+	if !guarded || ctx.walker == nil {
 		return safeChildCode(childRef, accessor, ctx)
 	}
 	narrowed := ctx.nonNull(accessor)
@@ -674,12 +674,13 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			continue
 		}
 		accessor := v.At(positionOf(member))
-		code, ok := safeMemberCode(member.Child, accessor, member.Optional, ctx)
+		batchNull := root && slot.BatchNull
+		code, ok := safeMemberCode(member.Child, accessor, member.Optional || batchNull, ctx)
 		if !ok {
 			// A `null` placeholder for a function slot would be a lossy clone of a structural position.
 			return RTCode{Type: CodeNS}
 		}
-		if root && !isIdentityOf(ctx, code, accessor) && slot.BatchNull {
+		if batchNull && !isIdentityOf(ctx, code, accessor) {
 			slot := codenode.Code("(", accessor, " === null ? null : ", code.Node, ")")
 			code = expr(codenode.Cast(slot, nullOrWire(member.Child, ctx), 0))
 		}
