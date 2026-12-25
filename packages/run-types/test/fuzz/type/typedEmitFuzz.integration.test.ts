@@ -11,7 +11,7 @@ const replayTexts = (process.env.MION_FUZZ_TYPEDEMIT_TYPE_SEEDS ?? '').split(','
 const badSeed = replayTexts.find((text) => !Number.isInteger(Number(text)));
 if (badSeed !== undefined) throw new Error(`MION_FUZZ_TYPEDEMIT_TYPE_SEEDS: '${badSeed}' is not an integer type seed`);
 const replaySeeds = replayTexts.map(Number);
-// Type seeds a 10 minute soak found failing, one per class, on the target that showed it.
+// Type seeds a soak found failing, one per class, on the target that showed it.
 const REGRESSION_TYPE_SEEDS = {
   plain: [
     2147590778, 2682728202, 2822485226, 3927834291, 816231472, 1346312334, 811108967, 1585653162, 2612879686, 4040791915,
