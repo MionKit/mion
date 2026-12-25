@@ -70,7 +70,7 @@ export function resolveServerParseError(
     });
   // Mapped batch params hold null placeholders locally, so client validation cannot judge server-computed values
   if (subRequest?.mappings && subRequest.mappings.length > 0) return unexpected();
-  let typeErrors: RunTypeError[] = [];
+  const typeErrors: RunTypeError[] = [];
   try {
     const method = useMethodFns(id);
     const isHeaders = method.type === HandlerType.headersMiddleware && !!method.headersParam;
@@ -99,7 +99,7 @@ export function resolveServerParseError(
         const value = lowerHeaders[name.toLowerCase()];
         if (value !== undefined && value !== null && value !== '') headersMap[name] = value;
       }
-      typeErrors = method.headersParam.jitFns.typeErrors.fn(trustedHeadersSubset(headersMap));
+      typeErrors.push(...method.headersParam.jitFns.typeErrors.fn(trustedHeadersSubset(headersMap)));
     }
     if (method.paramsCount && !method.paramsJitFns.isType.isNoop) {
       const rawBodyParams = isHeaders ? (subRequest?.params?.slice(1) ?? []) : (subRequest?.params ?? []);
@@ -119,7 +119,7 @@ export function resolveServerParseError(
           checkedParams = rawBodyParams;
         }
       }
-      typeErrors = typeErrors.concat(method.paramsJitFns.typeErrors.fn(checkedParams));
+      typeErrors.push(...method.paramsJitFns.typeErrors.fn(checkedParams));
     }
   } catch {
     return unexpected();

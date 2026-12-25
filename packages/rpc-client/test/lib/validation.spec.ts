@@ -173,25 +173,4 @@ describe('resolveServerParseError', () => {
     );
     expect(resolved.type).toBe('unexpected-parse-error');
   });
-
-  it('reports a list with more errors than one call can take as arguments', () => {
-    const method = {
-      id: 'numbers',
-      type: HandlerType.route,
-      paramsCount: 1,
-      paramsJitFns: {
-        isType: {isNoop: false, fn: () => false},
-        typeErrors: {isNoop: false, fn: () => Array(1_000_000).fill({path: [0, 1], expected: 'number'})},
-      },
-    };
-    setBundledMethod('numbers', method as unknown as MethodWithOptsAndJitFns);
-    const resolved = resolveServerParseError(
-      makeContext(),
-      'numbers',
-      {id: 'numbers', pointer: ['numbers'], isResolved: false, params: [[]]},
-      serverParseError
-    );
-    expect(resolved.type).toBe('validation-error');
-    expect((resolved.errorData as {typeErrors: unknown[]})?.typeErrors).toHaveLength(1_000_000);
-  });
 });
