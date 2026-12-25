@@ -55,11 +55,11 @@ describe('jsonSchema closedness — additionalProperties derives from the encode
   });
 
   it('a union member stays open beside one that keeps every key', () => {
-    const doc = createJsonSchemaFn<{a: number} | Record<string, string>>()(CLONE);
+    const doc = createJsonSchemaFn<{a: number} | {b: number; [key: string]: number}>()(CLONE);
     expect(doc.anyOf).toEqual(
       expect.arrayContaining([
         {type: 'object', properties: {a: {type: 'number'}}, required: ['a']},
-        {type: 'object', additionalProperties: {type: 'string'}},
+        {type: 'object', properties: {b: {type: 'number'}}, required: ['b'], additionalProperties: {type: 'number'}},
       ])
     );
   });
