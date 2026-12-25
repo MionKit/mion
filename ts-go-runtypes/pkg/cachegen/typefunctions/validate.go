@@ -13,7 +13,7 @@ import (
 )
 
 // numberBaseCheck is shared with validationerrors.go so the two stay in lockstep.
-// The typeof mode accepts NaN / Infinity; the notNaN form is parenthesized so it composes when AND/OR-chained.
+// The typeof mode accepts NaN / Infinity.
 func numberBaseCheck(numberMode string, v *codenode.Accessor) *codenode.Node {
 	switch numberMode {
 	case constants.NumberModeTypeof:
@@ -549,7 +549,7 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 			return RTCode{Type: CodeNS}
 		}
 		if childRT.Type == CodeRB && !childRT.IsEmpty() {
-			// The rest loop joins without its closing `return true`, so it flows into the outer return instead of short-circuiting.
+			// The rest loop joins without its closing `return true`, which would skip the checks after it.
 			body.code(returnTrueHead(ctx, childRT))
 			continue
 		}

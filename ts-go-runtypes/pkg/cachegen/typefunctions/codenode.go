@@ -123,7 +123,7 @@ func lengthOf(v *codenode.Accessor) *codenode.Node {
 	return codenode.Wrap("", v.Node(), ".length")
 }
 
-// joinStatementCodes writes no empty statement, see codenode.Statements.
+// joinStatementCodes writes no empty statement.
 func joinStatementCodes(parts ...RTCode) RTCode {
 	var statements codenode.Statements
 	for _, part := range parts {
@@ -153,7 +153,6 @@ func commaCodes(parts []RTCode) RTCode {
 	return expr(items.Done())
 }
 
-// fullStopCode is codenode.Node.FullStop.
 func fullStopCode(child RTCode) RTCode {
 	return RTCode{Node: child.Node.FullStop(), Type: child.Type}
 }

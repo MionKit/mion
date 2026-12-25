@@ -38,16 +38,15 @@
 //               `instanceof` against a user class is the one that matters: a
 //               subclass instance is also `instanceof` its base, so a union
 //               would encode a FatalError under its base's arm.
-//   GC-TERSE    the body carries no byte that only repeats another one: no
-//               empty statement, no raw newline, no parentheses directly
-//               inside parentheses. Body strings are never minified.
+//   GC-TERSE    body strings are never minified, so the body has no empty
+//               statement, raw newline or parentheses inside parentheses.
 //
 // Erasable TypeScript only: the secgen lane's runner imports this file
 // alongside the other security oracles.
 
 import ts from 'typescript';
-// A generated const object with no dependencies of its own: GC-IDENTITY derives its Temporal allowlist from the shipped subkind
-// table instead of restating the names (the "real types, never copies" rule).
+// A generated const object with no dependencies of its own.
+// GC-IDENTITY derives its Temporal allowlist from it instead of restating the names.
 import {RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
 export type GeneratedCodeOracleId =

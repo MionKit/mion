@@ -546,7 +546,6 @@ func keyedWriteReorders(rt *reflection.RunType, ctx *EmitContext) bool {
 	return false
 }
 
-// objectEntry is `name:value`.
 func objectEntry(name string, isSafeName bool, value RTCode) RTCode {
 	return around(jsonObjectKeyLiteral(name, isSafeName)+":", value.Node.Ungrouped(), "", CodeE)
 }

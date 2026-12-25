@@ -86,7 +86,7 @@ const (
 	ValueReturnsInput
 )
 
-// grouping is what Group reads: does a node need parentheses beside an operator?
+// grouping: does a node need parentheses beside an operator?
 type grouping uint8
 
 const (
@@ -114,7 +114,7 @@ func Text(text string) *Node {
 	return &Node{text: text, ended: endsStatement(text)}
 }
 
-// endsStatement reads the last byte of text a builder was handed, never a child's print: the one text check behind the facts.
+// endsStatement reads text a builder was handed, never a child's print: the one text check behind the facts.
 func endsStatement(text string) bool {
 	last := text[len(text)-1]
 	return last == ';' || last == '}'
@@ -639,8 +639,7 @@ func (statements *Statements) Done() *Node {
 	return statements.builder.Done()
 }
 
-// FullStop is statement ready for another after it: `;` is added unless it ends in `;` or `}`.
-// A statement ending in the `}` of an expression must bring its own `;`.
+// FullStop lets another statement follow node; one ending in the `}` of an expression must bring its own `;`.
 func (node *Node) FullStop() *Node {
 	if node == nil || node.ended {
 		return node

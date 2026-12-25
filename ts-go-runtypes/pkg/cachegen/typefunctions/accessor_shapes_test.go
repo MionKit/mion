@@ -40,7 +40,7 @@ func accessorShapeNodes() []*reflection.RunType {
 	)
 }
 
-// TestAccessorShapes_AreListedValues: each read prints as before and stands in the tree as a value, with its step.
+// TestAccessorShapes_AreListedValues: each read prints as listed and stands in the tree as a value, with its step.
 func TestAccessorShapes_AreListedValues(t *testing.T) {
 	for _, row := range []struct {
 		familyKey, id string
