@@ -117,20 +117,6 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
   }
 }
 
-/** A mocked promise of `never` rejects; JSON drops promises, so nothing awaits it and its rejection is muted. **/
-function silencePromises(value: unknown, seen = new Set<object>()): unknown {
-  if (typeof value !== 'object' || value === null || seen.has(value)) return value;
-  seen.add(value);
-  if (value instanceof Promise) {
-    value.catch(() => undefined);
-    return value;
-  }
-  const entries =
-    value instanceof Map ? [...value.keys(), ...value.values()] : value instanceof Set ? value : Object.values(value);
-  for (const entry of entries) silencePromises(entry, seen);
-  return value;
-}
-
 type CallResult<T> = {ok: true; value: T} | {ok: false; error: string};
 
 /**
@@ -234,7 +220,7 @@ async function fuzzOneType(
   const samples: unknown[] = [];
   for (let i = 0; i < SAMPLES_PER_TYPE; i++) {
     try {
-      samples.push(silencePromises(drawSample(i)));
+      samples.push(drawSample(i));
     } catch {
       return;
     }
@@ -257,7 +243,7 @@ async function fuzzOneType(
     // A noop encoder names no W_: nothing typed to check.
     const wires = wireType ? [wire] : [];
     // The mutate encoder rewrites its input: it gets its own copy of the sample, drawn again from the same seed.
-    const mutated = wires.length > 0 && mutateEncode && callSafe(() => mutateEncode(silencePromises(drawSample(i))));
+    const mutated = wires.length > 0 && mutateEncode && callSafe(() => mutateEncode(drawSample(i)));
     if (mutated && mutated.ok && typeof mutated.value === 'string') wires.push(mutated.value);
     for (const [k, text] of wires.entries()) {
       fs.writeFileSync(

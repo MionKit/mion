@@ -79,10 +79,11 @@ Two more gate runs found one each:
 23. Non-data soak, seed `1160126161`: `validate<T>` accepts a value that `validate<DataOnly<T>>` refuses.
 24. Static docs site build: the site is built, then `podman cp` finds no `/app/.output` in the container.
 
-The run after them was green. A longer typed emit soak (seed `0x7d19c3`) still found two:
+The run after them was green. Two longer typed emit soaks (seeds `0x7d19c3`, `0x3b61f07`) still found three:
 
 25. `Set<{}>`: the unknown keys clone names a loop variable it never reads, which strict type checking refuses.
 26. TE5 reports the plain error a fixed-length tuple throws when its rest list is no list.
+27. The typed emit soak passes its tests, then fails on 193 stray `Cannot mock never type.` errors.
 
 ## Context
 
@@ -133,6 +134,9 @@ Root causes, each reproduced:
 25. That loop now names its variable the way every other loop does, `_e0` when unread.
 26. The check was wrong: that error is plain on purpose, so a client with outdated type data sends the call again. TE5
     takes that one error, and only where the changed spot was a rest list.
+27. A mocked `Promise<never>` rejects as it should, and JSON drops it, so nobody awaits it. The lane's helper missed a
+    promise inside a promise's value and one left by a mock that fails halfway. The lane now ignores that one error, and
+    any other stray error still fails it.
 
 Why default PR CI missed them. Lane selection is right:
 
