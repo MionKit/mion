@@ -101,7 +101,7 @@ func TestTypeModulePrinter_UserFacingPrintersKeepBrands(t *testing.T) {
 					return reflection.WalkContinue
 				}
 				covered[node.FormatAnnotation.Name] = true
-				if schemadoc.IsStructuralAnnotation(node.FormatAnnotation) {
+				if node.FormatAnnotation.IsStructural() {
 					return reflection.WalkContinue
 				}
 				sourceText, err := convert.SourceTypeText(node)

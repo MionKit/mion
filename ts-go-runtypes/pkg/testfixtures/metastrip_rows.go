@@ -22,4 +22,5 @@ var MetadataStripRows = []MetadataStripRow{
 	// A mapped type mixes data and sentinels in one object: id stays, the brand-only member drops.
 	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Readonly<{id: string}>", "{id: 'a'}"},
 	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<{id: string}>", "{id: 'a'}"},
+	{"Partial<Record<string, string> & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<Record<string, string>>", "{id: 'a'}"},
 }

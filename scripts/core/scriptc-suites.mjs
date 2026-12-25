@@ -234,6 +234,7 @@ const SUITES = [
   {name: 'features/mockGenerators', noCompile: 0, noRun: 0},
   {name: 'features/mockKeyRules', noCompile: 0, noRun: 0},
   {name: 'features/objectRuleValues', noCompile: 0, noRun: 0},
+  {name: 'features/mappedObjectRules', noCompile: 0, noRun: 0},
   {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
   {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
   {name: 'features/modelTypes', noCompile: 0, noRun: 1},

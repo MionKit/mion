@@ -785,8 +785,6 @@ func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 		"TF.FormattedArray<List, {maxItems: 3}>",
 		"TF.FormattedArray<TF.FormattedObject<string[], {propertyNames: TF.String<{maxLength: 1}>}>, {maxItems: 3}>",
 		"TF.FormattedArray<{a: string}, {contains: string}>",
-		// TypeScript drops the `{}`, so only the two checks are left.
-		"TF.FormattedObject<{}, {minProperties: 1; propertyNames: TF.String<{maxLength: 3}>}>",
 	} {
 		t.Run(body, func(t *testing.T) {
 			builderForm := convertAndCheckIDs(t, head+"export type Bagged = "+body+";\n", convert.TargetBuilders)
@@ -805,6 +803,31 @@ func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 		t.Errorf("a nested `object` lost its params:\n%s", nested)
 	}
 	convertAndCheckIDs(t, nested, convert.TargetType)
+}
+
+func TestChain_RulesOfAMappedOrEmptyObject(t *testing.T) {
+	for body, want := range map[string]string{
+		"TF.FormattedObject<{}, {minProperties: 1}>":                                             "RT.object({}, {minProperties: 1})",
+		"TF.FormattedObject<{}, {minProperties: 1; propertyNames: TF.String<{maxLength: 3}>}>":   "RT.object({}, {minProperties: 1, propertyNames: TF.string({maxLength: 3})})",
+		"TF.FormattedObject<{}, {patternProperties: {'^a': number}}>":                            "RT.object({}, {patternProperties: {'^a': TF.number()}})",
+		"TF.FormattedObject<new () => string, {minProperties: 1}>":                               "RT.object({}, {minProperties: 1})",
+		"Partial<TF.FormattedObject<{a: string}, {minProperties: 1}>>":                           "RT.object({a: RT.optional(TF.string())}, {minProperties: 1})",
+		"Partial<TF.FormattedObject<{a: string; next?: Ruled}, {minProperties: 1}>>":             "RT.optional(RT.self())}, {minProperties: 1})",
+		"TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': Ruled}}>":           "{minProperties: 1, patternProperties: {'^a': RT.self()}}",
+		"{deep: TF.FormattedObject<{}, {maxProperties: 2; patternProperties: {'^a': number}}>}":  "{deep: RT.object({}, {maxProperties: 2, patternProperties: {'^a': TF.number()}})}",
+		"Readonly<TF.FormattedObject<Record<string, number>, {minProperties: 1}>> & {a: number}": "{minProperties: 1}",
+	} {
+		t.Run(body, func(t *testing.T) {
+			builderForm := convertAndCheckIDs(t, "import type * as TF from '@mionjs/run-types/formats';\nexport type Ruled = "+body+";\n", convert.TargetBuilders)
+			if !strings.Contains(builderForm, want) {
+				t.Errorf("want %s in:\n%s", want, builderForm)
+			}
+			typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType)
+			if !strings.Contains(typeForm, "TF.FormattedObject<") {
+				t.Errorf("the type form lost its rules:\n%s", typeForm)
+			}
+		})
+	}
 }
 
 func TestChain_RecursionThroughATupleWithARest(t *testing.T) {

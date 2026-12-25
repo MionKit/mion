@@ -47,19 +47,15 @@ func isSentinelMember(typeChecker *checker.Checker, member *checker.Type) bool {
 	if member.Flags()&checker.TypeFlagsObject == 0 {
 		return false
 	}
-	properties := typeChecker.GetPropertiesOfType(member)
-	return carriesSentinel(properties) && !hasData(properties)
+	return CarriesSentinel(typeChecker, member) && !HasDataProperties(typeChecker, member)
 }
 
 // HasDataProperties reports a non-sentinel property: a mapped `Readonly<Row>` of a branded Row lifts its brand, keeps data.
 func HasDataProperties(typeChecker *checker.Checker, member *checker.Type) bool {
-	return hasData(typeChecker.GetPropertiesOfType(member))
+	return len(typeChecker.GetIndexInfosOfType(member)) > 0 ||
+		slices.ContainsFunc(typeChecker.GetPropertiesOfType(member), func(property *ast.Symbol) bool { return !IsSentinelPropName(property.Name) })
 }
 
-func carriesSentinel(properties []*ast.Symbol) bool {
-	return slices.ContainsFunc(properties, func(property *ast.Symbol) bool { return IsSentinelPropName(property.Name) })
-}
-
-func hasData(properties []*ast.Symbol) bool {
-	return slices.ContainsFunc(properties, func(property *ast.Symbol) bool { return !IsSentinelPropName(property.Name) })
+func CarriesSentinel(typeChecker *checker.Checker, member *checker.Type) bool {
+	return slices.ContainsFunc(typeChecker.GetPropertiesOfType(member), func(property *ast.Symbol) bool { return IsSentinelPropName(property.Name) })
 }

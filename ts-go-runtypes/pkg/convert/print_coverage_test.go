@@ -305,7 +305,6 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 var structuralParamKinds = map[reflection.ReflectionKind]bool{
 	reflection.KindArray: true, reflection.KindTuple: true, reflection.KindObject: true, reflection.KindObjectLiteral: true,
 	reflection.KindFunction: true, reflection.KindPromise: true, reflection.KindRegexp: true, reflection.KindClass: true,
-	reflection.KindUnknown: true,
 }
 
 // structuralWrapper is the wrapper node takes for brand's params, "" when only the raw brand says them.

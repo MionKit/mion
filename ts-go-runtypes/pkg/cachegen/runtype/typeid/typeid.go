@@ -420,7 +420,7 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 	}
 
 	if flags&checker.TypeFlagsObject != 0 {
-		return computer.objectID(tsType)
+		return computer.objectID(tsType) + computer.ownRulesKey(tsType)
 	}
 
 	return strconv.Itoa(int(kind))

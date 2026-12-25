@@ -35,7 +35,7 @@ func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic
 // formatBrand spells a leaf format annotation as its brand type.
 func (ctx *printContext) formatBrand(node *reflection.RunType) (string, bool, error) {
 	annotation := node.FormatAnnotation
-	if annotation == nil || isStructuralAnnotation(annotation) {
+	if annotation == nil || annotation.IsStructural() {
 		return "", false, nil
 	}
 	family, params, known := leafFormat(annotation)
@@ -239,13 +239,10 @@ func (ctx *printContext) structuralVisitor(node *reflection.RunType, base string
 	case reflection.KindArray, reflection.KindTuple, reflection.KindObject, reflection.KindObjectLiteral,
 		reflection.KindFunction, reflection.KindPromise, reflection.KindRegexp, reflection.KindClass:
 		return ctx.collectionSpelling(node, base)
-	case reflection.KindUnknown:
-		// TypeScript drops a `{}` base beside two checks, which leaves the checks alone.
-		return ctx.collectionSpelling(node, "{}")
 	case reflection.KindNever:
 		// No value reaches a never, so its id carries no params.
 		return base, nil
-	case reflection.KindAny, reflection.KindVoid, reflection.KindString,
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindString,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
 		reflection.KindUndefined, reflection.KindLiteral, reflection.KindTemplateLiteral,
 		reflection.KindProperty, reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
@@ -318,6 +315,6 @@ func hasObjectParams(node *reflection.RunType) bool {
 
 // hasItemParams: node carries params only the array, map and set wrappers take.
 func hasItemParams(node *reflection.RunType) bool {
-	itemsBrand := node.FormatAnnotation != nil && isStructuralAnnotation(node.FormatAnnotation) && !hasObjectBrand(node)
+	itemsBrand := node.FormatAnnotation != nil && node.FormatAnnotation.IsStructural() && !hasObjectBrand(node)
 	return itemsBrand || len(node.Contains) > 0
 }

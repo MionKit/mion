@@ -116,12 +116,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 
 	if len(objectMembers) > 0 {
 		// Sentinels lift out before the merged hash: memberIDs skips their props, so a brand adds only the format key.
-		var containsIDs []string
-		var patternIDs []string
-		var propNamesIDs []string
+		var rules liftedRules
 		var tupleLabels []string
 		var haveTupleLabels bool
-		var annotations []*reflection.FormatAnnotation
 		var restMembers []*checker.Type
 		for _, objectMember := range objectMembers {
 			// `[A, B] & {__rtLabels?: ['x', 'y']}` must share `[x: A, y: B]`'s id; twin of the serialize side's projectTuple.
@@ -129,26 +126,8 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				tupleLabels, haveTupleLabels = labels, true
 				continue
 			}
-			if childType, minCount, maxCount, ok := ContainsSpecFromMember(computer.typeChecker, objectMember); ok {
-				containsIDs = append(containsIDs, containsIDKey(computer.Compute(childType), minCount, maxCount))
+			if computer.liftRules(objectMember, &rules) && !HasDataProperties(computer.typeChecker, objectMember) {
 				continue
-			}
-			if specs, ok := PatternPropsFromMember(computer.typeChecker, objectMember); ok {
-				// The key brand only feeds mock pools and its pattern equals the source: source + value pin the id.
-				for _, spec := range specs {
-					patternIDs = append(patternIDs, strconv.Quote(spec.Source)+":"+computer.Compute(spec.Value))
-				}
-				continue
-			}
-			if childType := PropNamesChildFromMember(computer.typeChecker, objectMember); childType != nil {
-				propNamesIDs = append(propNamesIDs, computer.Compute(childType))
-				continue
-			}
-			if annotation := FormatAnnotationFromType(computer.typeChecker, objectMember); annotation != nil {
-				annotations = append(annotations, annotation)
-				if !HasDataProperties(computer.typeChecker, objectMember) {
-					continue
-				}
 			}
 			if IsFormatBrandMember(computer.typeChecker, objectMember) {
 				continue
@@ -163,41 +142,23 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		if restCount == 1 {
 			soleRest = restMembers[0]
 		}
-		formatKey := ""
-		if merged, ok := MergeFormatAnnotations(annotations); ok {
-			if merged != nil {
-				formatKey = FormatAnnotationStructuralKey(merged)
-			}
-		} else {
-			// Keeps the id stable until the serialize side fails the build, as in the primitive branch above.
-			keys := make([]string, 0, len(annotations))
-			for _, annotation := range annotations {
-				keys = append(keys, FormatAnnotationStructuralKey(annotation))
-			}
-			formatKey = computer.sortedJoin(keys)
-		}
-		containsKey := ""
-		if len(containsIDs) > 0 {
-			containsKey = "c{" + computer.sortedJoin(containsIDs) + "}"
-		}
-		if len(patternIDs) > 0 {
-			containsKey += "pp{" + computer.sortedJoin(patternIDs) + "}"
-		}
-		if len(propNamesIDs) > 0 {
-			containsKey += "pn{" + computer.sortedJoin(propNamesIDs) + "}"
-		}
+		rulesKey := computer.rulesKey(rules)
 		if restCount == 0 {
-			// Every member was a sentinel — the base is `unknown`.
-			return strconv.Itoa(int(reflection.KindUnknown)) + containsKey + formatKey
+			// Every member was a sentinel: TypeScript drops a `{}` beside another object.
+			return collectionJoined(int(reflection.KindObjectLiteral), "", false) + rulesKey
 		}
-		if restCount == 1 && (formatKey != "" || containsKey != "" || haveTupleLabels) {
+		if restCount == 1 && (rulesKey != "" || haveTupleLabels) {
 			// The serialize side projects the base node itself here, never a merged objectLiteral, so hash the base as itself.
 			// Labels that do not cover a tuple base are a hand-rolled sentinel, ignored on both sides.
 			if haveTupleLabels && checker.IsTupleType(soleRest) &&
 				len(tupleLabels) == len(computer.typeChecker.GetTypeArguments(soleRest)) {
-				return computer.tupleID(soleRest, tupleLabels) + containsKey + formatKey
+				return computer.tupleID(soleRest, tupleLabels) + rulesKey
 			}
-			return computer.Compute(soleRest) + containsKey + formatKey
+			if soleRest.Flags()&checker.TypeFlagsObject != 0 {
+				// In place, not Compute: its own rules are in rulesKey already, and a recursive type is one level, as when mapped.
+				return computer.objectID(soleRest) + rulesKey
+			}
+			return computer.Compute(soleRest) + rulesKey
 		}
 		// Twin of the serialize side's merge: the id equals the hand-written tuple's; a conflict is never, which over-rejects.
 		if restCount >= 2 && AllTupleOrArrayTypes(computer.typeChecker, restMembers) {
@@ -221,7 +182,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				}
 				ids = append(ids, child)
 			}
-			return collectionID(int(reflection.KindTuple), ids, true) + readonlyBit(AllReadonlyCollections(computer.typeChecker, restMembers)) + containsKey + formatKey
+			return collectionID(int(reflection.KindTuple), ids, true) + readonlyBit(AllReadonlyCollections(computer.typeChecker, restMembers)) + rulesKey
 		}
 		// Not through objectID: an intersection is no Reference or TupleType, and GetTypeArguments crashes on one.
 		ids := computer.memberIDs(tsType, false)
@@ -231,10 +192,79 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				ids = append(ids, computer.signatureID(signature, reflection.KindCallSignature, ""))
 			}
 		}
-		return collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false) + containsKey + formatKey
+		return collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false) + rulesKey
 	}
 
 	return strconv.Itoa(int(reflection.KindUnknown))
+}
+
+// liftedRules are the id parts of the rules one or more objects carry as sentinel properties.
+type liftedRules struct {
+	containsIDs, patternIDs, propNamesIDs []string
+	annotations                           []*reflection.FormatAnnotation
+}
+
+// liftRules adds every rule an object carries; false when it carries none.
+func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bool {
+	lifted := false
+	if childType, minCount, maxCount, ok := ContainsSpecFromMember(computer.typeChecker, tsType); ok {
+		rules.containsIDs = append(rules.containsIDs, containsIDKey(computer.Compute(childType), minCount, maxCount))
+		lifted = true
+	}
+	if specs, ok := PatternPropsFromMember(computer.typeChecker, tsType); ok {
+		// The key brand only feeds mock pools and its pattern equals the source: source + value pin the id.
+		for _, spec := range specs {
+			rules.patternIDs = append(rules.patternIDs, strconv.Quote(spec.Source)+":"+computer.Compute(spec.Value))
+		}
+		lifted = true
+	}
+	if childType := PropNamesChildFromMember(computer.typeChecker, tsType); childType != nil {
+		rules.propNamesIDs = append(rules.propNamesIDs, computer.Compute(childType))
+		lifted = true
+	}
+	if annotation := FormatAnnotationFromType(computer.typeChecker, tsType); annotation != nil {
+		rules.annotations = append(rules.annotations, annotation)
+		lifted = true
+	}
+	return lifted
+}
+
+func (computer *Computer) rulesKey(rules liftedRules) string {
+	key := ""
+	if len(rules.containsIDs) > 0 {
+		key = "c{" + computer.sortedJoin(rules.containsIDs) + "}"
+	}
+	if len(rules.patternIDs) > 0 {
+		key += "pp{" + computer.sortedJoin(rules.patternIDs) + "}"
+	}
+	if len(rules.propNamesIDs) > 0 {
+		key += "pn{" + computer.sortedJoin(rules.propNamesIDs) + "}"
+	}
+	if merged, ok := MergeFormatAnnotations(rules.annotations); !ok {
+		// Keeps the id stable until the serialize side fails the build, as in the primitive branch above.
+		keys := make([]string, 0, len(rules.annotations))
+		for _, annotation := range rules.annotations {
+			keys = append(keys, FormatAnnotationStructuralKey(annotation))
+		}
+		key += computer.sortedJoin(keys)
+	} else if merged != nil {
+		key += FormatAnnotationStructuralKey(merged)
+	}
+	return key
+}
+
+// ownRulesKey is the key of the rules one object carries itself: a mapped type, an interface or `{}` beside a rule.
+// A leaf format says nothing here: `Partial<TF.Email>` is an object of string methods. Twin of runtype's liftOwnRules.
+func (computer *Computer) ownRulesKey(tsType *checker.Type) string {
+	if !CarriesSentinel(computer.typeChecker, tsType) {
+		return ""
+	}
+	var rules liftedRules
+	computer.liftRules(tsType, &rules)
+	if len(rules.annotations) > 0 && !rules.annotations[0].IsStructural() {
+		rules.annotations = nil
+	}
+	return computer.rulesKey(rules)
 }
 
 // builtinClassNamesID are the lib.d.ts interfaces both collapse passes treat as builtin-class bases.
@@ -244,24 +274,12 @@ var builtinClassNamesID = map[string]bool{"Date": true, "Map": true, "Set": true
 // Contains key then format key is the object branch's order; the key makes brands differing only in params hash apart.
 func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type) (*checker.Type, string, bool) {
 	var classMember *checker.Type
-	var formatKey string
-	var containsIDs []string
-	var brandCount int
+	var rules liftedRules
+	hasRules := false
 	for _, member := range objectMembers {
-		if annotation := FormatAnnotationFromType(computer.typeChecker, member); annotation != nil {
-			brandCount++
-			if brandCount > 1 {
-				return nil, "", false // two brands — not the shape we handle
-			}
-			formatKey += FormatAnnotationStructuralKey(annotation)
+		if computer.liftRules(member, &rules) {
+			hasRules = true
 			continue
-		}
-		if childType, minCount, maxCount, ok := ContainsSpecFromMember(computer.typeChecker, member); ok {
-			containsIDs = append(containsIDs, containsIDKey(computer.Compute(childType), minCount, maxCount))
-			continue
-		}
-		if IsKeyRuleMember(computer.typeChecker, member) {
-			return nil, "", false // the object merge keeps key rules
 		}
 		if IsBuiltinClassMember(member) {
 			if classMember != nil {
@@ -270,14 +288,11 @@ func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type
 			classMember = member
 		}
 	}
-	if classMember == nil || (brandCount == 0 && len(containsIDs) == 0) {
+	// Two brands are not the shape we handle, and the object merge keeps key rules.
+	if classMember == nil || !hasRules || len(rules.annotations) > 1 || len(rules.patternIDs) > 0 || len(rules.propNamesIDs) > 0 {
 		return nil, "", false
 	}
-	containsKey := ""
-	if len(containsIDs) > 0 {
-		containsKey = "c{" + computer.sortedJoin(containsIDs) + "}"
-	}
-	return classMember, containsKey + formatKey, true
+	return classMember, computer.rulesKey(rules), true
 }
 
 // containsIDKey is one contains check's contribution to an id: the child id

@@ -262,7 +262,7 @@ func (r *docRenderer) metaText(node *reflection.RunType) string {
 }
 
 func (r *docRenderer) docVisitor(node *reflection.RunType) string {
-	if annotation := node.FormatAnnotation; annotation != nil && !IsStructuralAnnotation(annotation) {
+	if annotation := node.FormatAnnotation; annotation != nil && !annotation.IsStructural() {
 		return r.formatText(node, annotation)
 	}
 	switch node.Kind {
@@ -976,7 +976,7 @@ func (r *docRenderer) keepRules(node *reflection.RunType, kept map[string]bool, 
 			reduced.PropNames = nil
 		}
 	}
-	if annotation := node.FormatAnnotation; annotation != nil && IsStructuralAnnotation(annotation) {
+	if annotation := node.FormatAnnotation; annotation != nil && annotation.IsStructural() {
 		reduced.FormatAnnotation = &reflection.FormatAnnotation{Name: annotation.Name, Params: params}
 	}
 	return &reduced
