@@ -44,9 +44,9 @@ no walk over the tree sees what they hold:
 - **A text helper only tests reach.** The array format's unique items check has a fixed JS text fallback (`canon`,
   `nonData`) used only when no emit context is given, which only direct emitter tests do. Production never prints it.
 
-Tiny example, the sibling patterns check today: `const ppSkip_x = (k?: any) => rePPSkip_x_0.test(k)` is text, an
+Tiny example, the sibling patterns check today: `const ppSkip_x = (k?: any) => re0.test(k)` is text, an
 annotation node, text, a reference, text, an accessor. After: one function construct in arrow form with one parameter
-`k` and the expression body `rePPSkip_x_0.test(k)`. Same print.
+`k` and the expression body `re0.test(k)`. Same print.
 
 ## Context
 
@@ -73,7 +73,7 @@ annotation node, text, a reference, text, an accessor. After: one function const
 - **The tree check** (Go tests only) also fails when a node's own text spells a local or an argument
   (`checkSpelledLocals`), except `pth` and `er`, listed as text arguments.
 - **The format packages** take a context interface. A few helpers accept a nil context and then build code another
-  way (the unique items fallback above, the `any` annotation helpers, `HoistConst`, the inline object walk, a bigint
+  way (the unique items fallback above, the `any` annotation helpers, `Hoist`, `HoistCall`, `HoistRegex`, a bigint
   check); production always passes a context, only direct emitter tests pass nil.
 - **The `h/` module** is rendered by the resolver beside the type modules (`t/`, `w/`), for target scriptc only, one per
   registered class. The registration call in user code is rewritten to call its `__rtcsReg_<id>` function, so the
@@ -185,8 +185,8 @@ annotation node, text, a reference, text, an accessor. After: one function const
   direct emitter tests. Solution: every format helper takes a context, production already passes one; the tests use
   the stub context the structural tests already have (one shared stub for all format test packages). The unique items
   text fallback and its two tests go; the equality cases move to the run-types tests of the unique items pure fn
-  where a case is missing there. The other nil branches (the `any` annotation helpers, `HoistConst`, the inline object
-  walk, the bigint check) go with it, as the same shortcut.
+  where a case is missing there. The other nil branches (the `any` annotation helpers, `Hoist`, `HoistCall`,
+  `HoistRegex`, the bigint check) go with it, as the same shortcut.
 - **`_id?: unknown` under scriptc.** scriptc must accept an unread `unknown` parameter that receives an entry object or
   a string. The scriptc strict class suites run registrations. Solution: take it, the scriptc suites decide; if scriptc
   refuses, keep the current type, name the scriptc refusal in the PR and delete the umbrella entry with that reason.
