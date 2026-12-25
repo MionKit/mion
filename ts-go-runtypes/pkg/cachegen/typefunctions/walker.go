@@ -1008,7 +1008,7 @@ func (w *Walker) returned() *codenode.Accessor {
 	return w.argument(at)
 }
 
-// A closure created once per factory instead of a per-call IIFE.
+// Created once per factory, not a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
@@ -1030,7 +1030,7 @@ func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []
 	return call.Done()
 }
 
-// typeCtxFn types a hoisted function by the root's signature, and as `any` what the signature does not say.
+// typeCtxFn types loop variables by kind; a root whose signature types its input types the rest, else `any`.
 func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
 	firstArg, hasArgs := sig.innerArg(0)
@@ -1083,7 +1083,7 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	return w.hoistOver(child, w.accessor)
 }
 
-// hoistOver passes what body reads from outside: the emitter's Args, the locals accessor spells and those its path reads.
+// hoistOver passes the input, and the locals accessor or its path reads, if body reads them; later Args always.
 // Any other local body reads was named after accessor, so body declares it.
 func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
 	input := w.argument(0)

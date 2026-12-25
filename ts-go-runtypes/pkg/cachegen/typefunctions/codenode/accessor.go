@@ -304,8 +304,7 @@ func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
 	panic("unreachable")
 }
 
-// AppendLocals adds the locals the accessor spells, arguments too, left to right.
-// A local is its own only read, never what it was taken from.
+// AppendLocals adds the locals the accessor spells, arguments too, left to right; never what a local was taken from.
 // Every place that spells a local shares its accessor, so two locals of one name are told apart.
 func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	switch accessor.step {

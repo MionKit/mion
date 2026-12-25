@@ -172,8 +172,7 @@ func (accessor *Accessor) replacement(name string) *Accessor {
 	panic("unreachable")
 }
 
-// ReadsLocal reports node's code or its error paths read local, an argument or a loop's.
-// A hoisted function it calls is not node's code.
+// ReadsLocal reports node's code or error paths read local; a hoisted function it calls is not node's code.
 func ReadsLocal(node *Node, local *Accessor) bool {
 	return len(LocalsRead(node, []*Accessor{local})) > 0
 }

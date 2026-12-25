@@ -11,7 +11,7 @@ import (
 // No print is kept: slots prints a body at most twice.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 type Node struct {
-	// text is a leaf's, the JS spelling of a value or a path. "" on every other kind.
+	// text is a leaf's JS print, "" on every other kind.
 	text string
 	glue *glue
 	rare *rareFacts
@@ -416,7 +416,7 @@ func ownPieces(node *Node, out printer) []string {
 	panic("unreachable")
 }
 
-// FunctionCode is nil for any other node; for the tree check only.
+// FunctionCode is nil for any other node.
 func (node *Node) FunctionCode() *FunctionCode {
 	if node == nil || node.kind != KindFunction {
 		return nil
