@@ -138,7 +138,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				return computer.tupleID(soleRest, tupleLabels) + rulesKey
 			}
 			if soleRest.Flags()&checker.TypeFlagsObject != 0 {
-				// In place, not Compute: its own rules are in rulesKey already, and a recursive type is one level, as when mapped.
+				// Not Compute: rulesKey already holds its own rules, and a recursive type is one level, as when mapped.
 				return computer.objectID(soleRest) + rulesKey
 			}
 			return computer.Compute(soleRest) + rulesKey
@@ -187,7 +187,6 @@ type liftedRules struct {
 	annotations                           []*reflection.FormatAnnotation
 }
 
-// liftRules adds every rule an object carries; false when it carries none.
 func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bool {
 	lifted := false
 	if childType, minCount, maxCount, ok := ContainsSpecFromMember(computer.typeChecker, tsType); ok {
@@ -236,8 +235,8 @@ func (computer *Computer) rulesKey(rules liftedRules) string {
 	return key
 }
 
-// ownRulesKey is the key of the rules one object carries itself: a mapped type, an interface or `{}` beside a rule.
-// A leaf format says nothing here: `Partial<TF.Email>` is an object of string methods. Twin of runtype's liftOwnRules.
+// ownRulesKey is for rules one object carries itself: a mapped type, an interface or `{}` beside a rule.
+// It skips a leaf format: `Partial<TF.Email>` is an object of string methods. Twin of runtype's liftOwnRules.
 func (computer *Computer) ownRulesKey(tsType *checker.Type) string {
 	if !CarriesSentinel(computer.typeChecker, tsType) {
 		return ""
@@ -253,8 +252,8 @@ func (computer *Computer) ownRulesKey(tsType *checker.Type) string {
 // builtinClassNamesID are the lib.d.ts interfaces both collapse passes treat as builtin-class bases.
 var builtinClassNamesID = map[string]bool{"Date": true, "Map": true, "Set": true, "RegExp": true}
 
-// splitBuiltinClassBrandID mirrors the serialize-side splitBuiltinClassBrand, and also returns the brand's id key.
-// Contains key then format key is the object branch's order; the key makes brands differing only in params hash apart.
+// splitBuiltinClassBrandID mirrors the serialize-side splitBuiltinClassBrand.
+// The returned key makes brands differing only in params hash apart.
 func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type) (*checker.Type, string, bool) {
 	var classMember *checker.Type
 	var rules liftedRules

@@ -274,8 +274,7 @@ type PatternPropSpec struct {
 	Value  *checker.Type
 }
 
-// PatternPropsFromMember returns the decoded patternProperties entries of an object-literal type, sorted by
-// source. ok=false when the member is not a patternProperties sentinel.
+// PatternPropsFromMember returns a type's patternProperties entries sorted by source, ok=false without the sentinel.
 func PatternPropsFromMember(typeChecker *checker.Checker, tsType *checker.Type) ([]PatternPropSpec, bool) {
 	if tsType == nil || typeChecker == nil {
 		return nil, false
@@ -305,8 +304,7 @@ func PatternPropsFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	return specs, true
 }
 
-// PropNamesChildFromMember returns the key-validating child of a propertyNames sentinel, nil when the
-// member is something else. Same optional-sentinel discipline as the other slots.
+// PropNamesChildFromMember returns the propertyNames child that validates each key, nil without one.
 func PropNamesChildFromMember(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
 	if tsType == nil || typeChecker == nil {
 		return nil
@@ -319,7 +317,7 @@ func PropNamesChildFromMember(typeChecker *checker.Checker, tsType *checker.Type
 	return child
 }
 
-// sentinelValue is what a type's own sentinel property holds, nil when it has none. The other properties do not matter.
+// sentinelValue is what a type's sentinel property holds, whatever its other properties, nil without it.
 func sentinelValue(typeChecker *checker.Checker, tsType *checker.Type, base string) *checker.Type {
 	for _, property := range typeChecker.GetPropertiesOfType(tsType) {
 		if !isSentinelProp(property.Name, base) {
@@ -402,8 +400,7 @@ func SplitLabeledTupleIntersection(typeChecker *checker.Checker, tsType *checker
 	return tupleType, labels, true
 }
 
-// ContainsSpecFromMember returns the CHILD type of a contains sentinel plus its literal occurrence bounds
-// (min defaults to 1 — the bare `contains` keyword; max -1 means unbounded). ok=false for anything else.
+// ContainsSpecFromMember returns a contains sentinel's child and bounds: min defaults to 1, max -1 is unbounded.
 func ContainsSpecFromMember(typeChecker *checker.Checker, tsType *checker.Type) (child *checker.Type, minCount, maxCount float64, ok bool) {
 	if tsType == nil || typeChecker == nil {
 		return nil, 0, 0, false
@@ -416,8 +413,7 @@ func ContainsSpecFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	for _, specProp := range typeChecker.GetPropertiesOfType(specType) {
 		switch specProp.Name {
 		case containsChildKey:
-			// rt$child is REQUIRED inside the spec object — read it raw. GetNonNullableType would degrade an
-			// `unknown` child (`contains: true`) to `{}`, deleting the accept-everything semantics.
+			// Required, so read raw: GetNonNullableType turns an accept-all `unknown` (`contains: true`) into `{}`.
 			child = typeChecker.GetTypeOfSymbol(specProp)
 		case containsMinKey:
 			if value, isNumber := literalNumberOf(typeChecker, specProp); isNumber {

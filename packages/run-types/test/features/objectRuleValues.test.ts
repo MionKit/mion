@@ -1,4 +1,4 @@
-// Covers class, array, tuple, mapped type, interface and `{}`; the build errors for other types are pinned by refused_rules_test.go.
+// Covers class, array, tuple, mapped type, interface and `{}`; refused_rules_test.go pins the build errors for other types.
 
 import {describe, expect, it} from 'vitest';
 import {createGetValidationErrorsFn, createJsonEncoderFn, createParseFn, createValidateFn} from '@mionjs/run-types';

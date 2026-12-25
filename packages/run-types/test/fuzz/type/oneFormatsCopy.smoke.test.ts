@@ -1,5 +1,4 @@
-// The fixtures' formats and `DataOnly` must be one copy: with two, `DataOnly` does not know the rule keys and maps a
-// formatted array into an object of its methods.
+// With two copies of the formats, `DataOnly` does not know the rule keys and maps a formatted array to its methods.
 import {describe, it, expect} from 'vitest';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
 import type {GeneratedType} from '../core/typeGen.ts';

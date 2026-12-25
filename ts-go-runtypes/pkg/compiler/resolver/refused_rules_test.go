@@ -140,7 +140,7 @@ func TestRules_CheckedOrRefusedOnEveryBase_Value(t *testing.T) {
 	checkRuleRows(t, ruleRows, "X", valueRuleCall)
 }
 
-// One rule per row: the depth is what changes here.
+// One rule is enough where only the wrap changes.
 func oneRulePerRow(allRows []ruleRow) []ruleRow {
 	rows := slices.Clone(allRows)
 	for index := range rows {

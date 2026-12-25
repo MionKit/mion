@@ -120,24 +120,17 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		return
 	}
 
-	// Builtin-class × brand: `FormatDate<P>` lowers to `Date & {brand}`, two object members and no primitive,
-	// so without this branch the object×object merge below would lose BOTH the Date class identity
-	// (SubKindDate, classType wiring) AND the format brand.
+	// `Date & {brand}` has no primitive member: the object merge below would lose the Date class identity and the brand.
 	if classMember, rules := cache.splitBuiltinClassBrand(objectMembers); classMember != nil {
-		// The standalone class projector keeps SubKind / ClassRef / classType wiring identical, the brand
-		// lifting on top; a `contains` slot on a Set base rides the class node as it rides an array node below.
+		// projectClass keeps SubKind / ClassRef / classType as on the bare class; a Set's `contains` sits on the class node.
 		cache.projectClass(classMember, node)
 		node.FormatAnnotation, node.Contains = rules.FormatAnnotation, rules.Contains
 		return
 	}
 
-	// Object × object surfaces the merged shape as an objectLiteral. NOT through projectObjectType: its
-	// IsArrayLikeType / Promise / class branches call GetTypeArguments unconditionally, which tsgo crashes on
-	// for intersections. projectMembersInto sticks to GetPropertiesOfType / GetIndexInfos /
-	// GetSignaturesOfType, all safe on an intersection whose property sets the checker already merged.
+	// Never pass the intersection to projectObjectType: its GetTypeArguments calls crash tsgo. projectMembersInto is safe.
 	if len(objectMembers) > 0 {
-		// Sentinel members become check entries or the FormatAnnotation, never merged properties
-		// (projectMembersInto skips those props by name as well).
+		// Sentinels never become merged properties: projectMembersInto also skips those props by name.
 		var restMembers []*checker.Type
 		var annotations []*reflection.FormatAnnotation
 		var tupleLabels []string
@@ -178,22 +171,17 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		}
 		if restCount == 1 && haveTupleLabels && checker.IsTupleType(soleRest) &&
 			len(tupleLabels) == len(cache.typeChecker.GetTypeArguments(soleRest)) {
-			// Tuple base ∧ labels sentinel: project the tuple with the lifted labels as member names, exactly
-			// what the type-first labeled tuple projects, the shared structural id demanding byte-identical
-			// nodes. A label list not covering every element is a hand-rolled sentinel, ignored on both sides,
-			// and falls to the single-base branch below. `haveTupleLabels` sits in that guard because without
-			// it a labels-ONLY carrier took the merged-property path and surfaced the tuple's Array interface
-			// as an objectLiteral, while the id twin hashed the plain tuple.
+			// The shared id needs the exact node the type-first labeled tuple projects.
+			// Labels not covering every element are a hand-rolled sentinel, ignored here and in the id twin.
 			cache.projectTuple(soleRest, node, tupleLabels)
 			return
 		}
 		if restCount == 1 &&
 			(haveTupleLabels || node.FormatAnnotation != nil || len(node.Contains) > 0 ||
 				len(node.PatternProps) > 0 || len(node.PropNames) > 0) {
-			// Single base ∧ sentinel(s) (`unknown[] & {sentinel}`, `Record<string, unknown> & {…}`): project the
-			// BASE as itself, negations attached, since the merged-property path would surface the array's
-			// interface members as an objectLiteral. The bare `object` keyword is not a TypeFlagsObject type,
-			// so it is projected directly; projectObjectType would misroute it.
+			// The merged path would turn an array or tuple base into an objectLiteral of its interface members.
+			// haveTupleLabels counts too: the id twin hashes a base with ignored labels as the plain base.
+			// The bare `object` keyword is not a TypeFlagsObject type: projectObjectType would misroute it.
 			if soleRest.Flags()&checker.TypeFlagsNonPrimitive != 0 {
 				node.Kind = reflection.KindObject
 				return
@@ -201,9 +189,8 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			cache.projectObjectType(soleRest, node)
 			return
 		}
-		// Tuple ∩ tuple merges slot-wise (typeid/tuplemerge.go) into ONE tuple whose shape, and id via the
-		// typeid twin, equals the hand-written equivalent. A genuine conflict projects never: over-rejecting,
-		// never the junk objectLiteral whose validator passed everything.
+		// The merged tuple (typeid/tuplemerge.go) equals the hand-written one, in shape and in id.
+		// A conflict is never, which over-rejects: an objectLiteral's validator would pass everything.
 		if restCount >= 2 && typeid.AllTupleOrArrayTypes(cache.typeChecker, restMembers) {
 			picks, ok := typeid.MergeTupleIntersection(cache.typeChecker, restMembers, cache.idComputer.EqualTypes)
 			if !ok {
@@ -225,8 +212,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 	node.Kind = reflection.KindUnknown
 }
 
-// liftRules moves every rule an object carries as sentinel properties onto node, except the format, which it returns
-// for the caller to merge. Twin of typeid's liftRules.
+// liftRules returns the format instead of setting it, for the caller to merge. Twin of typeid's liftRules.
 func (cache *Cache) liftRules(tsType *checker.Type, node *reflection.RunType) (bool, *reflection.FormatAnnotation) {
 	carries := false
 	if childType, minCount, maxCount, ok := typeid.ContainsSpecFromMember(cache.typeChecker, tsType); ok {
@@ -252,7 +238,7 @@ func (cache *Cache) liftRules(tsType *checker.Type, node *reflection.RunType) (b
 	return carries || annotation != nil, annotation
 }
 
-// liftOwnRules lifts the rules a single object carries itself. Twin of typeid's ownRulesKey.
+// liftOwnRules is the twin of typeid's ownRulesKey.
 func (cache *Cache) liftOwnRules(tsType *checker.Type, node *reflection.RunType) {
 	if !typeid.CarriesSentinel(cache.typeChecker, tsType) {
 		return
@@ -324,8 +310,8 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 	}
 }
 
-// splitBuiltinClassBrand matches `Builtin & {brand}`: one builtin class, up to one TypeFormat, any `__rtContains`, returned
-// on a scratch node. A nil class member sends the caller to the normal object merge. Twin of typeid's splitBuiltinClassBrandID.
+// splitBuiltinClassBrand returns a class and its rules on a scratch node; a nil class sends the caller to the object merge.
+// Twin of typeid's splitBuiltinClassBrandID.
 func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*checker.Type, *reflection.RunType) {
 	var classMember *checker.Type
 	rules := &reflection.RunType{}

@@ -50,7 +50,7 @@ func isSentinelMember(typeChecker *checker.Checker, member *checker.Type) bool {
 	return CarriesSentinel(typeChecker, member) && !HasDataProperties(typeChecker, member)
 }
 
-// HasDataProperties reports a non-sentinel property: a mapped `Readonly<Row>` of a branded Row lifts its brand, keeps data.
+// HasDataProperties counts index signatures too: `Readonly<Row>` of a branded Row lifts its brand, keeps data.
 func HasDataProperties(typeChecker *checker.Checker, member *checker.Type) bool {
 	return len(typeChecker.GetIndexInfosOfType(member)) > 0 ||
 		slices.ContainsFunc(typeChecker.GetPropertiesOfType(member), func(property *ast.Symbol) bool { return !IsSentinelPropName(property.Name) })

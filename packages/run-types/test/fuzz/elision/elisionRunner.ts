@@ -63,8 +63,7 @@ export {hasBinary, BIN};
 const FIXTURE = 'g.ts';
 const CALLS = ['createValidateFn', 'createJsonEncoderFn', 'createJsonDecoderFn'] as const;
 
-/** The ONE fixture renderer, type form — the converter derives the builder
- *  spellings from this output (see deriveBuilderSpellings). **/
+/** The only fixture renderer: deriveBuilderSpellings converts this output into the builder spellings. **/
 export function renderTypeFixture(gen: GeneratedType): string {
   const {decls, rootExpr} = renderGenerated(gen);
   return (

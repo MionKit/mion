@@ -152,8 +152,7 @@ export async function compileSecurity(client: ResolverClient, gen: GeneratedType
   };
 }
 
-/** Compile a single validate site for an arbitrary type expression (the
- *  format lane). `decls` may carry the TF import preamble. **/
+/** For the format lane; `decls` may carry the TF import preamble. **/
 export async function compileValidateOnly(
   client: ResolverClient,
   decls: string,

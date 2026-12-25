@@ -438,8 +438,8 @@ export const BOUNDED_FORMAT_LEAVES: readonly FormatLeafName[] = (Object.keys(FOR
   (name) => FORMAT_LEAVES[name].family === 'number' || name === 'maxLen8'
 );
 
-/** Prepended to a generated type that uses formats. The package import, never `src/`: `DataOnly` comes from the package too, and
- *  with two copies of the brand symbols it takes a formatted array apart. **/
+/** The package import, never `src/`: `DataOnly` comes from the package too, and with two copies of the brand symbols
+ *  it takes a formatted array apart. **/
 export const FUZZ_FORMAT_PREAMBLE = "import type * as TF from '@mionjs/run-types/formats';";
 
 /** Reads the `structural` field, never a kind list: a stale kind list once let bounded Sets and Maps into an

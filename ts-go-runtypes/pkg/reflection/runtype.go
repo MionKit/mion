@@ -267,7 +267,7 @@ type FormatAnnotation struct {
 	Params map[string]any `json:"params,omitempty"`
 }
 
-// IsStructural tells the collection and object formats from the leaf ones (string, number, date): the kind emits them.
+// IsStructural tells the collection and object formats from the leaf ones; printers handle them per kind.
 func (annotation *FormatAnnotation) IsStructural() bool {
 	switch annotation.Name {
 	case "formattedArray", "formattedObject", "formattedMap", "formattedSet":

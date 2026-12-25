@@ -104,14 +104,8 @@ export const VALUE_PROBE = 'FzRoot(value)';
  *  site, which would shift the position-ordered probe slice below. **/
 export const INLINE_PROBE = 'FzRoot(inline)';
 
-/** Render the generated type as a DECLARATIONS file the converter rewrites:
- *  package-import preamble, the named decls, the root as `type FzRoot = …`,
- *  and one `getRunTypeId<Name>()` probe per declaration plus one
- *  reflection-shape `getRunTypeId(probeValue)` probe of the root, and one
- *  INLINE-type probe. The probes are marker call sites: the named and
- *  reflection ones must survive every target untouched, the inline one must be
- *  REWRITTEN into each form and back — and all of them re-resolve their id
- *  after every leg. **/
+/** Every probe re-resolves its id after every leg: the named and value ones must survive each target untouched,
+ *  the inline one must be rewritten into each form and back. **/
 export function renderConvertFixture(gen: GeneratedType): ConvertFixture {
   const {decls, rootExpr} = renderGenerated(gen);
   const declNames = gen.decls.map((decl) => decl.name);

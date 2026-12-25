@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// A mapped type, an interface or a `{}` base leaves the rules inside one object: node and id must match the type written by hand.
+// Rules inside one object (a mapped type, an interface, a `{}` base): node and id must match the hand-written type.
 
 const ownRulesDecls = ruleDecls + `
 interface Extended extends TF.FormattedObject<{a: number}, {minProperties: 1}> { b: number }
@@ -127,7 +127,7 @@ func TestOwnRules_SameNodeWhicheverSpellingComesFirst(t *testing.T) {
 	}
 }
 
-// Rows whose keys hold no rule: node and id are the plain type's, whichever comes first.
+// The sentinel keys hold no rule here: node and id are the plain type's.
 func TestOwnRules_NothingToLift(t *testing.T) {
 	for typeText, plain := range map[string]string{
 		"TF.FormattedObject<Map<string, number>, {patternProperties: {}}>":                                    "Map<string, number>",
