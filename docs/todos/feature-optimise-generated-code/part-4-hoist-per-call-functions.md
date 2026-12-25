@@ -29,8 +29,20 @@ Final size: as estimated. What differed:
 ### Measured
 
 The run-types `code` output, 8,317 modules both builds have: 273 changed, 217 smaller and 56 larger, 779 bytes less in
-all. The larger ones are date-time and email checks: a hoisted line costs more than the inline form when nothing
-shares it. No function built per call is left at the listed sites (62 before), and no equal regex line (11 before).
+all. The larger ones hold a hoisted check nothing else shares, 9 to 45 bytes more than inline and 55 to 125 for a
+date-time. No function built per call is left at the listed sites (62 before), and no equal regex line (11 before).
+
+| What changed in a module                  | Modules |
+| ----------------------------------------- | ------- |
+| only a hoisted regex's name               | 123     |
+| `, ""` dropped from `new RegExp("…", "")` | 73      |
+| a function hoisted                        | 56      |
+| equal date durations share one line       | 11      |
+| equal regexes share one line              | 6       |
+| the date-time split regex hoisted alone   | 4       |
+
+The same types answer the same on both sides (behaviour-compare). The compiler itself allocates as before and takes
+the same time (`BenchmarkRender`, 2.17 MB and 19,792 allocations per render on both sides).
 
 Validate, before and after, nanoseconds and bytes allocated per call, best of 7 runs in node:
 
