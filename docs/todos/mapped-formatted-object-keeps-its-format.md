@@ -40,6 +40,13 @@ small: one lift on one object shape, in the projection and the type id together.
   `mion convert` therefore prints it as `RT.object({})`: the rule is gone before the converter sees the type.
   A constructor type (`new () => string`) reflects as `{}`. A rule on it works, but printed as a type it becomes a
   formatted `{}` and is lost.
+
+  With two kinds of rule on it, the type becomes `unknown` and only the key rule stays:
+
+  ```ts
+  type Both = TF.FormattedObject<{}, {minProperties: 1; patternProperties: {'^a': number}}>;
+  createValidateFn<Both>()({}); // true, should be false
+  ```
 - `Pick<TF.FormattedObject<…>, 'id'>` also has no format, but there TypeScript itself drops the sentinel keys (only
   `id` is picked). Nothing reaches the collapse to lift, so it is out of reach for this fix.
 - The intersection shape (`Readonly<Row> & Brand`) already keeps its data and lifts the brand: both collapse passes
@@ -49,6 +56,7 @@ small: one lift on one object shape, in the projection and the type id together.
 
 - Lift the format from a single object that carries the format sentinels, beside data or alone: the projection sets the
   format, the type id folds the same format key. Both passes together, or equal ids share one wrong node.
+- With two kinds of rule every member carries only sentinels: project the base as `{}`, not `unknown`.
 - The implementer plans the details. Check the output change against the run-types fixtures: only this shape moves.
 
 ## Limits
