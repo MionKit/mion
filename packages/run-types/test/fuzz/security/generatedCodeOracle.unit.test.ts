@@ -15,8 +15,8 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
 
   it('GC-TEXT fires on a raw control byte or line terminator', () => {
     expect(oracles("function f(v){return v['a\u0000b']}")).toEqual(['GC-TEXT']);
-    expect(oracles("function f(v){return v['a\u2028b']}")).toEqual(['GC-TEXT']);
-    expect(oracles('function f(v){\n\treturn v}')).toEqual([]);
+    expect(oracles("function f(v){return v['a\u2028b']}")).toEqual(['GC-TEXT', 'GC-TERSE']);
+    expect(oracles('function f(v){\treturn v}')).toEqual([]);
   });
 
   it('GC-INJECT fires when the marker escapes its quotes, not when it sits inside them', () => {
@@ -113,6 +113,16 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
         "function f(v){const _r = {};for (const k0 in v) {if (k0 === '__proto__' || k0 === 'prototype' || k0 === 'constructor') continue;_r[k0] = v[k0];}return _r}"
       )
     ).toEqual([]);
+  });
+
+  it('GC-TERSE fires on an empty statement, a newline and doubled parentheses', () => {
+    expect(oracles('function f(v){if (v) {v = 1};return v}')).toEqual(['GC-TERSE']);
+    expect(oracles('function f(v){v = 1;;return v}')).toEqual(['GC-TERSE']);
+    expect(oracles('const a = 1;\nfunction f(v){return v}')).toEqual(['GC-TERSE']);
+    expect(oracles('function f(v){return ((v))}')).toEqual(['GC-TERSE']);
+    expect(oracles('function f(v){if ((v)) return 1}')).toEqual([]);
+    expect(oracles('function f(v){return v.a && (v.b || v.c)}')).toEqual([]);
+    expect(oracles("function f(v){return v === '((;;\\n'}")).toEqual([]);
   });
 
   it('stripLiterals blanks strings, templates and regex literals but keeps the program text', () => {
