@@ -103,7 +103,7 @@ export async function fetchBytes(url, waits = RETRY_WAITS) {
       problem = err.cause?.code || err.message;
       if (OFFLINE.has(problem) || wait === undefined) throw err;
     }
-    info(`fetch-uws: ${problem} from ${url}, trying again in ${wait / 1000} s`);
+    info(`${problem} from ${url}, trying again in ${wait / 1000} s`);
     await sleep(wait);
   }
 }

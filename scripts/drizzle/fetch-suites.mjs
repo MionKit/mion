@@ -42,6 +42,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {installedDrizzleVersion} from '../lib/drizzle-line.mjs';
 import {loadEnv, REPO_ROOT} from '../lib/env.mjs';
+import {fetchBytes} from '../lib/fetch-uws.mjs';
 import {info, reportCliError, success} from '../lib/proc.mjs';
 
 export const PIN_FILE = path.join(REPO_ROOT, 'drizzle-suites.pin.json');
@@ -110,17 +111,17 @@ function assertPinMatchesInstalled(pin) {
 
 async function download(tag, repoPath) {
   const url = rawUrl(tag, repoPath);
-  let response;
+  let result;
   try {
-    response = await fetch(url);
+    result = await fetchBytes(url);
   } catch (err) {
     throw new Error(
       `Could not download ${url} (${err.cause?.code || err.message}). Offline or blocked? ` +
         `Restore network access, or vendor the file into ${path.relative(REPO_ROOT, path.join(SUITES_CACHE_DIR, tag, cachePathFor(repoPath)))}.`
     );
   }
-  if (!response.ok) throw new Error(`Download of ${url} failed with HTTP ${response.status}.`);
-  return Buffer.from(await response.arrayBuffer());
+  if (!result.bytes) throw new Error(`Download of ${url} failed with HTTP ${result.response.status}.`);
+  return result.bytes;
 }
 
 // True when the cached copy exists and hashes clean; a corrupt or stale file is
