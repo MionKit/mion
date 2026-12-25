@@ -92,7 +92,6 @@ func TestFormatTransform_PinnedOutput(t *testing.T) {
 	}
 }
 
-// Captured on main before the node conversion; never edited after.
 const pinnedFormatTransformBoth = `init('mzca_lower','string','function mzca_lower(v){return v = v.toLowerCase()}return mzca_lower',,,,function g_mzca_lower(utl){function mzca_lower(v){return v = v.toLowerCase()}return mzca_lower});
 init('mzca_map','Map',,true);
 init('mzca_named','Named','function mzca_named(v){v.a = v.a.toLowerCase();return v}return mzca_named',,,,function g_mzca_named(utl){function mzca_named(v){v.a = v.a.toLowerCase();return v}return mzca_named});

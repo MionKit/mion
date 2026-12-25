@@ -269,7 +269,7 @@ func TestWalker_LooseFrameTurnsTypedInputOffInsideEmit(t *testing.T) {
 	}
 }
 
-// TestJoinStatementCodes_NoEmptyStatement: mion's own output holds no `;;` and no `};`.
+// TestJoinStatementCodes_NoEmptyStatement: no `;` is added after `;` or `}`.
 func TestJoinStatementCodes_NoEmptyStatement(t *testing.T) {
 	cases := []struct {
 		parts []string

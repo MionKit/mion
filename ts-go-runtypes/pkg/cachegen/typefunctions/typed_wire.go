@@ -496,7 +496,7 @@ func emitTypedWireParseExpr(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	return applyTypedWireParsePostConstraints(rt, ctx, v, read)
 }
 
-// nameFormatted binds a formatted value read by more than a name, so its type check, format check and result share one read.
+// nameFormatted names a formatted value, so its type check, format check and result share one read.
 func nameFormatted(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (*codenode.Node, *codenode.Accessor) {
 	if rt.FormatAnnotation == nil || v.IsName() {
 		return nil, v

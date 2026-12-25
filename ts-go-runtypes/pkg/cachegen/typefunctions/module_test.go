@@ -563,8 +563,7 @@ func TestValidateModule_TupleEmitBody(t *testing.T) {
 	}
 }
 
-// TestValidateModule_TupleOptionalMember — optional tuple element wraps
-// with `(v[i] === undefined || (childCheck))`.
+// TestValidateModule_TupleOptionalMember: an optional tuple member also accepts undefined.
 func TestValidateModule_TupleOptionalMember(t *testing.T) {
 	stringRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	pos0 := 0

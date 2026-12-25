@@ -65,7 +65,6 @@ type unionMerge struct {
 	fits []string
 }
 
-// anyOf holds when one of the flags does.
 func anyOf(flags []string) *codenode.Node {
 	some := codenode.List{Separator: " || "}
 	for _, flag := range flags {

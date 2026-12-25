@@ -437,7 +437,6 @@ func errElse(ctx *EmitContext, failed *codenode.Node, expected string, body RTCo
 	return statements("if (", failed.Ungrouped(), ") {", callRTErr(ctx, expected, nil), "} else {", body.Node, "}")
 }
 
-// emitLiteralValidationErrors wraps emitLiteral's boolean expression in `if (!(<expr>)) <error>`.
 func emitLiteralValidationErrors(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	validateExpr := emitLiteral(rt, ctx.Accessor())
 	if validateExpr.Type == CodeNS {
@@ -707,7 +706,7 @@ func entriesErrors(ctx *EmitContext, v *codenode.Accessor, of collection) RTCode
 			return RTCode{Type: CodeNS}
 		}
 		check.bind(&inner, childRT.Node)
-		// A dep-call envelope `(pth.push(...), <call>, pth.pop())` has no `;`: without one the next `const` lexes as a call.
+		// A dep-call envelope `pth.push(…),<call>,pth.pop()` has no `;`, which the next statement needs.
 		inner.code(fullStopCode(childRT))
 	}
 	body := inner.done(CodeS).Node

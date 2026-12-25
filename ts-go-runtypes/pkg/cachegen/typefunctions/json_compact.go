@@ -184,8 +184,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 		}
 		switch {
 		case slot.nonEnumerable:
-			// A guarded (lib-global-inherited / `@nonEnumerable`) property counts only when own-enumerable (`JSON.stringify`
-			// semantics), else it takes the placeholder the decoder maps back to absent.
+			// Counts only when own-enumerable, as in `JSON.stringify`; else the decoder maps its placeholder back to absent.
 			code = expr(codenode.Group("!", propertyIsEnumerableGuard(v, slot.name), " || ", accessor, " === undefined ? "+slot.placeholder+" : ", code.Node))
 		case slot.optional:
 			// Absent optional takes the placeholder compactFromJson maps back to absent, keeping positions aligned.
