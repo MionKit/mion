@@ -7,8 +7,7 @@
 // repo's own `typescript` package, the same compiler the project trusts.
 //
 // The virtual file is anchored at the REAL package root, so the format
-// preamble's relative `./src/...` imports (the shipped brands) resolve to the
-// sources on disk — the same files the resolver harnesses overlay virtually.
+// preamble's `@mionjs/run-types/formats` import resolves to the package itself.
 import * as ts from 'typescript';
 import path from 'node:path';
 import {renderGenerated, type GeneratedType} from '../core/typeGen.ts';
@@ -20,11 +19,8 @@ const OPTIONS: ts.CompilerOptions = {
   lib: ['lib.es2022.d.ts'],
   // The resolver program sees @types/node, so a generated `URL` must resolve here too, or every URL type reads as invalid TS.
   types: ['node'],
-  // The fixtures import the shipped `src/**` sources with explicit `.ts`
-  // specifiers, exactly as the resolver-lane fixtures do.
   module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler,
-  allowImportingTsExtensions: true,
   // Only the generated source's own diagnostics decide validity; skipping the
   // lib + declaration checks keeps this fast and focused.
   skipLibCheck: true,

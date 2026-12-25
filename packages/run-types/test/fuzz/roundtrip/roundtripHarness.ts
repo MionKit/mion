@@ -9,7 +9,7 @@ import {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 import {MARKER_PACKAGE_OVERLAY, evalEntryModules, instantiateRunTypes} from '../../../../devtools/test/helpers/inline.ts';
 import {Severity, type Diagnostic, type Site} from '../../../../devtools/src/core/protocol.ts';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
-import {openClient, hasBinary, BIN, SRC_OVERLAY} from '../type/typeFuzzHarness.ts';
+import {openClient, hasBinary, BIN} from '../type/typeFuzzHarness.ts';
 
 export {hasBinary, BIN, openClient};
 
@@ -96,9 +96,7 @@ export async function compileCodecs(client: ResolverClient, gen: GeneratedType, 
 
   let resp;
   try {
-    // src/ rides along for the fixture preamble's shipped-brand imports (see
-    // typeFuzzHarness.compileType).
-    await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
+    await client.setSources({...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
     resp = await client.scanFiles([FIXTURE], {includeEntryModules: true});
   } catch (err) {
     return {...base, resolverError: errMsg(err)};

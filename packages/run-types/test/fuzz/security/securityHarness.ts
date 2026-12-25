@@ -6,7 +6,7 @@ import {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 import {MARKER_PACKAGE_OVERLAY, evalEntryModules, instantiateRunTypes} from '../../../../devtools/test/helpers/inline.ts';
 import {Severity, type Diagnostic} from '../../../../devtools/src/core/protocol.ts';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
-import {openClient, hasBinary, BIN, SRC_OVERLAY} from '../type/typeFuzzHarness.ts';
+import {openClient, hasBinary, BIN} from '../type/typeFuzzHarness.ts';
 import {classifyByTag, wireDecoder, errMsg} from '../roundtrip/roundtripHarness.ts';
 
 export {hasBinary, BIN, openClient};
@@ -78,7 +78,7 @@ export async function compileSecurity(client: ResolverClient, gen: GeneratedType
   };
   let resp;
   try {
-    await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
+    await client.setSources({...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
     resp = await client.scanFiles([FIXTURE], {includeEntryModules: true});
   } catch (err) {
     return {...base, resolverError: errMsg(err)};
@@ -161,7 +161,7 @@ export async function compileValidateOnly(
 ): Promise<{validate?: (value: unknown) => boolean; error?: string}> {
   const source = `import {createValidateFn} from '@mionjs/run-types';\n${decls}\ntype T = ${typeText};\ncreateValidateFn<T>();\n`;
   try {
-    await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
+    await client.setSources({...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
     const resp = await client.scanFiles([FIXTURE], {includeEntryModules: true});
     const errors = (resp.diagnostics ?? []).filter((d) => d.severity === Severity.Error);
     if (errors.length > 0) return {error: errors.map((d) => `${d.code}${d.args ? ' ' + d.args.join(' ') : ''}`).join('; ')};

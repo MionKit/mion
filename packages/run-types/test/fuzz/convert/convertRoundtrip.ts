@@ -34,7 +34,6 @@ import {
   describeType,
   childShapes,
   declShapes,
-  FUZZ_FORMAT_PREAMBLE_PACKAGE,
   WILD_GEN_OPTIONS,
   type GenOptions,
   type GeneratedType,
@@ -114,7 +113,7 @@ export const INLINE_PROBE = 'FzRoot(inline)';
  *  REWRITTEN into each form and back — and all of them re-resolve their id
  *  after every leg. **/
 export function renderConvertFixture(gen: GeneratedType): ConvertFixture {
-  const {decls, rootExpr} = renderGenerated(gen, FUZZ_FORMAT_PREAMBLE_PACKAGE);
+  const {decls, rootExpr} = renderGenerated(gen);
   const declNames = gen.decls.map((decl) => decl.name);
   const probeNames = ['FzRoot', ...declNames, VALUE_PROBE, INLINE_PROBE];
   const body =

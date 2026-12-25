@@ -31,14 +31,7 @@
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
-import {
-  genType,
-  renderGenerated,
-  describeType,
-  FUZZ_FORMAT_PREAMBLE_PACKAGE,
-  genHasStructuralParams,
-  type GeneratedType,
-} from '../core/typeGen.ts';
+import {genType, renderGenerated, describeType, genHasStructuralParams, type GeneratedType} from '../core/typeGen.ts';
 import {genValidValue, corruptValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {
   CONVERT_GEN_OPTIONS,
@@ -73,7 +66,7 @@ const CALLS = ['createValidateFn', 'createJsonEncoderFn', 'createJsonDecoderFn']
 /** The ONE fixture renderer, type form — the converter derives the builder
  *  spellings from this output (see deriveBuilderSpellings). **/
 export function renderTypeFixture(gen: GeneratedType): string {
-  const {decls, rootExpr} = renderGenerated(gen, FUZZ_FORMAT_PREAMBLE_PACKAGE);
+  const {decls, rootExpr} = renderGenerated(gen);
   return (
     `import {createValidateFn, createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\n` +
     `${decls}${decls ? '\n' : ''}type FzRoot = ${rootExpr};\n` +

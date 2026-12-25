@@ -14,11 +14,12 @@ directory, how a run is wired, and how to reproduce a finding.
 ## ⚠️ Real types, never copies
 
 **Fuzz fixtures always use the REAL shipped types — imported — wherever an
-import can resolve.** The resolver harnesses hand the whole `src/` tree to the
-resolver's virtual filesystem (`SRC_OVERLAY` in `type/typeFuzzHarness.ts`)
-precisely so that fixtures can write `import type * as TF from
-'./src/formats/index.ts'` and reference `TF.UUID`,
-`TF.FormattedArray<…>` etc. directly. A hand-written copy of a shipped type
+import can resolve.** The resolver harnesses put the built package in the
+resolver's virtual filesystem (`MARKER_PACKAGE_OVERLAY`) precisely so that
+fixtures can write `import type * as TF from '@mionjs/run-types/formats'` and
+reference `TF.UUID`, `TF.FormattedArray<…>` etc. directly. Never import the
+formats from `src/` beside it: the two copies do not share their brand symbols,
+so `DataOnly` would not recognize them. A hand-written copy of a shipped type
 does not fail when the shipped type changes — it silently keeps testing the
 old shape, which is the one failure mode a fuzz suite cannot afford (a copied
 `email` leaf once drifted into 7 false soak findings before anyone noticed).

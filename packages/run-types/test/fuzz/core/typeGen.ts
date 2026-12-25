@@ -431,14 +431,6 @@ export const FORMAT_LEAVES: Record<FormatLeafName, FormatLeafSpec> = {
 };
 export const FORMAT_LEAF_NAMES = Object.keys(FORMAT_LEAVES) as readonly FormatLeafName[];
 
-/** Fixture preamble every resolver-lane renderer prepends when a generated
- *  type carries format / structural shapes: the SHIPPED brands, imported for
- *  real. Nothing is restated, so nothing can drift — the
- *  harnesses put the actual `src/` tree in the resolver's virtual filesystem
- *  (SRC_OVERLAY in typeFuzzHarness.ts) and tsValidate anchors its virtual
- *  file at the package
- *  root, so both resolve these relative imports to the same shipped
- *  sources. **/
 /** The format leaves whose values have a JSON maximum: every number leaf (a
  *  number always spells at most 24 bytes) and the one bounded string leaf. The
  *  json-size lane's `formatLeafPool`. **/
@@ -446,12 +438,9 @@ export const BOUNDED_FORMAT_LEAVES: readonly FormatLeafName[] = (Object.keys(FOR
   (name) => FORMAT_LEAVES[name].family === 'number' || name === 'maxLen8'
 );
 
-export const FUZZ_FORMAT_PREAMBLE = "import type * as TF from './src/formats/index.ts';";
-
-/** The PACKAGE-import twin, for lanes whose fixtures live in a real on-disk
- *  project with the shipped dist installed (the convert roundtrip lane) — the
- *  same shipped types, resolved the way a consumer install resolves them. **/
-export const FUZZ_FORMAT_PREAMBLE_PACKAGE = "import type * as TF from '@mionjs/run-types/formats';";
+/** Prepended to a generated type that uses formats. The package import, never `src/`: `DataOnly` comes from the package too, and
+ *  with two copies of the brand symbols it takes a formatted array apart. **/
+export const FUZZ_FORMAT_PREAMBLE = "import type * as TF from '@mionjs/run-types/formats';";
 
 /** Reads the `structural` field, never a kind list: a stale kind list once let bounded Sets and Maps into an
  *  oracle whose value generator ignores their constraints. Every reader goes through here. **/
@@ -1681,9 +1670,9 @@ export function renderDecl(decl: Decl): string {
 }
 
 /** Decls lead with the brand import preamble when formats are used, so every lane's `${decls}` needs no wiring. **/
-export function renderGenerated(gen: GeneratedType, preamble: string = FUZZ_FORMAT_PREAMBLE): {decls: string; rootExpr: string} {
+export function renderGenerated(gen: GeneratedType): {decls: string; rootExpr: string} {
   const decls = gen.decls.map(renderDecl).join('\n');
-  const withPreamble = usesFormatLeaves(gen) ? `${preamble}\n${decls}` : decls;
+  const withPreamble = usesFormatLeaves(gen) ? `${FUZZ_FORMAT_PREAMBLE}\n${decls}` : decls;
   return {decls: withPreamble, rootExpr: renderType(gen.root)};
 }
 

@@ -7,7 +7,6 @@ import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {
   DATA_GEN_OPTIONS,
   FORMAT_LEAF_NAMES,
-  FUZZ_FORMAT_PREAMBLE_PACKAGE,
   NONDATA_GEN_OPTIONS,
   WILD_GEN_OPTIONS,
   genType,
@@ -72,7 +71,7 @@ function drawType(seed: number, index: number): {preset: string; gen: GeneratedT
 }
 
 const fromGen = (id: string, preset: string, gen: GeneratedType): CorpusType => {
-  const {decls, rootExpr} = renderGenerated(gen, FUZZ_FORMAT_PREAMBLE_PACKAGE);
+  const {decls, rootExpr} = renderGenerated(gen);
   return {id, preset, gen, source: `${decls}\ntype T = ${rootExpr};`};
 };
 
