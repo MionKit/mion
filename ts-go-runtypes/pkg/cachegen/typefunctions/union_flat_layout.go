@@ -696,7 +696,7 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 		return false
 	}
 	// Without its own test, a member's `(v as T_m)` cast throws under scriptc on a sibling.
-	if layout.HasDiscriminant && slices.ContainsFunc(layout.AtomicMembers, func(atomic FlatAtomic) bool { return atomic.objectTest() == objectTestNone }) {
+	if layout.HasDiscriminant && slices.ContainsFunc(layout.AtomicMembers, func(atomic FlatAtomic) bool { _, ok := atomic.objectTest(); return !ok }) {
 		return false
 	}
 	for _, mp := range layout.MergedProps {
@@ -715,44 +715,33 @@ func (layout FlatLayout) memberDiscTest(v *codenode.Accessor, i int) *codenode.N
 	return codenode.Wrap("", layout.discAccessor(v).Node(), " === "+layout.DiscValues[i])
 }
 
-// objectTest is how an atomic member's value is told from an object member's.
-type objectTest int
-
-const (
-	objectTestNone objectTest = iota
-	// objectTestUnneeded: the value never passes the object guard.
-	objectTestUnneeded
-	objectTestArray
-	objectTestBuiltin
-)
-
-func (atomic FlatAtomic) objectTest() objectTest {
+// objectTest tells an atomic member's value from an object member's: nil when the value never passes the object guard,
+// not ok when there is no test.
+func (atomic FlatAtomic) objectTest() (test wireGuard, ok bool) {
 	rt := atomic.Resolved
 	switch {
 	case rt == nil || !isObjectLikeKind(rt.Kind):
-		return objectTestUnneeded
+		return nil, true
 	case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
-		return objectTestArray
+		return func(_ *EmitContext, v *codenode.Accessor) *codenode.Node { return isArray(v) }, true
 	case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
-		return objectTestBuiltin
+		return func(_ *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return codenode.Group(v, " instanceof "+rt.ClassRef.Builtin)
+		}, true
 	}
-	return objectTestNone
+	return nil, false
 }
 
 // atomicExclusion rules out atomic members passing the object guard, since TS refuses `v.kind` on `Date | {kind}`.
 // Nil when there is none; typedObjectArms refuses a layout with a member that has no test.
-func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) *codenode.Node {
+func (layout FlatLayout) atomicExclusion(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	if !layout.HasDiscriminant {
 		return nil
 	}
 	terms := codenode.List{Separator: " && "}
 	for _, atomic := range layout.AtomicMembers {
-		switch atomic.objectTest() {
-		case objectTestArray:
-			terms.Add("!", isArray(v))
-		case objectTestBuiltin:
-			terms.Add(codenode.Not(v, " instanceof "+atomic.Resolved.ClassRef.Builtin))
-		case objectTestNone, objectTestUnneeded:
+		if test, _ := atomic.objectTest(); test != nil {
+			terms.Add("!", test(ctx, v))
 		}
 	}
 	return terms.Done()

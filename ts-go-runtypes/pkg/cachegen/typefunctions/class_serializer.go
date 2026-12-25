@@ -237,20 +237,13 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 	return writableKeyNames(rt, ctx, dedupSortStrings(names))
 }
 
-// scriptcClassRebuildCode runs structural first, the decode of the members; empty when the handler owns the wire.
-func scriptcClassRebuildCode(rt *reflection.RunType, v *codenode.Accessor, structural RTCode) RTCode {
-	return scriptcClassStructuralThen(structural, statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node))
-}
-
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
+// It runs structural first, the decode of the members; empty when the handler owns the wire.
 func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
-	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
-		return scriptcClassRebuildCode(rt, v, structural)
+	rebuild := statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node)
+	if ctx.walker != nil && len(ctx.walker.Stack) == 1 && ctx.walker.returnsRegisteredClass() {
+		rebuild = wrapped("return ", classDeserializeExpr(rt, expr(v)), ";", CodeRB)
 	}
-	return scriptcClassStructuralThen(structural, wrapped("return ", classDeserializeExpr(rt, expr(v)), ";", CodeRB))
-}
-
-func scriptcClassStructuralThen(structural, rebuild RTCode) RTCode {
 	if structural.IsEmpty() {
 		return rebuild
 	}
