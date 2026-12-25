@@ -851,7 +851,7 @@ func (sess *Session) opGenerate(request protocol.Request, metrics *protocol.Metr
 
 func (sess *Session) opSetSources(request protocol.Request, metrics *protocol.Metrics) protocol.Response {
 	setStart := time.Now()
-	if err := sess.dispatchSetSources(request.Sources); err != nil {
+	if err := sess.dispatchSetSources(request.Sources, request.KeepProject); err != nil {
 		return protocol.Response{Error: err.Error()}
 	}
 	if metrics != nil {
@@ -977,7 +977,7 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 // dispatchSetSources builds an inferred Program from the supplied overlay and swaps it into the resolver.
 // Relative file names resolve against Options.Cwd (main passes an absolute one for server mode), falling back to
 // the previous Program's own working directory.
-func (sess *Session) dispatchSetSources(sources map[string]string) error {
+func (sess *Session) dispatchSetSources(sources map[string]string, keepProject bool) error {
 	if sources == nil {
 		sources = map[string]string{}
 	}
@@ -1013,7 +1013,11 @@ func (sess *Session) dispatchSetSources(sources map[string]string) error {
 	}
 	// Include-set `.d.ts` files hold globals a source-rooted program would silently check as `any`. Only those:
 	// rooting every project file would widen OpDump / OpGenerate and parse the whole project per lint request.
-	fileNames = program.UnionRoots(fileNames, sess.configDeclarationRoots)
+	if keepProject {
+		fileNames = program.UnionRoots(fileNames, sess.inferredConfig.FileNames())
+	} else {
+		fileNames = program.UnionRoots(fileNames, sess.configDeclarationRoots)
+	}
 	prog, err := program.NewInferred(program.Options{
 		Cwd:            cwd,
 		SingleThreaded: sess.opts.SingleThreaded,

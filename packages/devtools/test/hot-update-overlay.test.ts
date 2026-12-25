@@ -2,8 +2,8 @@
 // (`rtHotUpdate` in src/unplugin.ts), which Vite's handleHotUpdate and the Next
 // broker's watcher both drive.
 //
-// The bug this pins: OpSetSources REPLACES the resolver's source overlay and
-// rebuilds the Program against exactly what it is handed. Pushing only the
+// The bug this pins: without keepProject, OpSetSources rebuilds the Program
+// against exactly what it is handed. Pushing only the
 // EDITED files therefore collapses the Program to those files — the following
 // generate() emits only their demand and DELETES every other entry's module
 // from disk, and any other marker file then fails to transform with "source

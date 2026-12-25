@@ -23,7 +23,7 @@ const (
 	OpScanFiles = "scanFiles"
 	// OpDump returns the full cache: every RunType projected so far plus every Site recorded. Used at end-of-build.
 	OpDump = "dump"
-	// OpSetSources replaces the in-memory source overlay and rebuilds the Program against it.
+	// OpSetSources replaces the in-memory source overlay and rebuilds the Program against it (Request.KeepProject).
 	// Sites are reset (their byte offsets index the previous text); the structural type cache survives until OpReset.
 	OpSetSources = "setSources"
 	// OpReset wipes ALL resolver state (cache, sites, Program, checker, overlay) with the connection left open.
@@ -49,10 +49,12 @@ const (
 // Request carries per-op events and selectors (see resolver/dispatch); Include* scope to Files, OpDump returns all.
 // Session-constant settings belong in resolver.Options (`go-daemon` spawn flags) so respawns replay them.
 type Request struct {
-	Op              string            `json:"op"`
-	Files           []string          `json:"files,omitempty"`
-	Sources         map[string]string `json:"sources,omitempty"`
-	IncludeRunTypes bool              `json:"includeRunTypes,omitempty"`
+	Op      string            `json:"op"`
+	Files   []string          `json:"files,omitempty"`
+	Sources map[string]string `json:"sources,omitempty"`
+	// KeepProject makes setSources lay Sources over the tsconfig's own files; unset, Sources are the whole program.
+	KeepProject     bool `json:"keepProject,omitempty"`
+	IncludeRunTypes bool `json:"includeRunTypes,omitempty"`
 	// IncludeEntryModules opts a scanFiles response into Response.EntryModules, scoped to this
 	// request's Files; OpDump always carries the full session's modules.
 	IncludeEntryModules bool `json:"includeEntryModules,omitempty"`

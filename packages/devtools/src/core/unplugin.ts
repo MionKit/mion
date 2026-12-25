@@ -392,6 +392,8 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       ...(extensionArgs.length > 0 ? {extraArgs: extensionArgs} : {}),
     });
     advertised = undefined;
+    // The new child reads the project from disk, so texts of the previous build are stale.
+    uploadedSources.clear();
     // The resolver stays usable, and losing the parent closes its stdin so the Go go-daemon loop exits on EOF.
     if (options.detachResolver) resolver.unref();
   }
@@ -518,7 +520,8 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
           `An enforce:'pre' plugin likely edited this file before @mionjs/devtools; order @mionjs/devtools first to avoid the extra round-trip.`
       );
       try {
-        await resolver!.setSources({[rel]: code});
+        uploadSource(rel, code);
+        await syncSources();
         result = await resolver!.transform([rel], {emitEdits: true});
         if (result.addedRunTypes || result.addedPureFns) await regenerate();
       } catch {
@@ -650,43 +653,16 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     });
   }
 
-  // The in-memory mirror of the project's sources, seeded on the FIRST incremental update rather than at
-  // buildStart, which would tax every production build for something only a watch session needs.
-  const sourceOverlay = new Map<string, string>();
-  let overlaySeeded = false;
+  // Every text the resolver cannot read from disk (a drift, a Vue script, an edit), sent whole each time: a respawned
+  // child starts from disk, so an upload never relies on an earlier one.
+  const uploadedSources = new Map<string, string>();
 
-  function overlayKey(rel: string): string {
-    return rel.split(path.sep).join('/');
+  function uploadSource(rel: string, content: string): void {
+    uploadedSources.set(siteKey(rel), content);
   }
 
-  function seedOverlay(): void {
-    if (overlaySeeded) return;
-    overlaySeeded = true;
-    const skip = new Set(['node_modules', '.git', '.next', 'dist', 'coverage']);
-    const walk = (dir: string): void => {
-      let entries: fs.Dirent[];
-      try {
-        entries = fs.readdirSync(dir, {withFileTypes: true});
-      } catch {
-        return;
-      }
-      for (const entry of entries) {
-        if (skip.has(entry.name)) continue;
-        const full = path.join(dir, entry.name);
-        if (genDirAbs && full === genDirAbs) continue;
-        if (entry.isDirectory()) {
-          walk(full);
-          continue;
-        }
-        if (!/\.[mc]?[jt]sx?$/.test(entry.name)) continue;
-        try {
-          sourceOverlay.set(overlayKey(path.relative(cwdAbs, full)), fs.readFileSync(full, 'utf8'));
-        } catch {
-          // unreadable file — leave it to the on-disk program
-        }
-      }
-    };
-    walk(cwdAbs || process.cwd());
+  async function syncSources(): Promise<void> {
+    await resolver!.setSources(Object.fromEntries(uploadedSources), {keepProject: true});
   }
 
   // The SHARED incremental-update leaf: Vite's handleHotUpdate and the Next broker's watcher both call it,
@@ -701,31 +677,22 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     if (relevant.length === 0) return [];
     const rels = relevant.map((update) => path.relative(cwdAbs || process.cwd(), update.file));
 
-    // setSources gets the WHOLE overlay, never just the edited files: OpSetSources REPLACES the overlay and
-    // rebuilds the Program against exactly what it is handed, so pushing one file collapses the Program to
-    // that file. The next generate() then DELETES every other entry's module from disk, and any other
-    // marker file fails with "source file not in program" (measured: a 63-module project down to 2).
-    seedOverlay();
     relevant.forEach((update, index) => {
-      if (typeof update.content === 'string') sourceOverlay.set(overlayKey(rels[index]), update.content);
+      if (typeof update.content === 'string') uploadSource(rels[index], update.content);
     });
-    const sources: Record<string, string> = Object.fromEntries(sourceOverlay);
     // A Vue SFC script at its virtual path is no edit: the Vue pass registers one for every .vue it transforms.
     // A real edit clears the digest until its generate, so no fetch caches against the old program.
     const editsProgram = relevant.some((update) => !VIRTUAL_SFC_SCRIPT.test(update.file));
     if (editsProgram) cacheDigest = undefined;
-    if (Object.keys(sources).length > 0) {
-      try {
-        await resolver.setSources(sources);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        // config-tsconfig-not-loaded is the project tsconfig refusing to load, worth saying out loud rather than skipping
-        // updates silently; the daemon re-parses on the next edit, so a fix needs no dev-server restart.
-        if (message.includes('config-tsconfig-not-loaded')) console.error(`[@mionjs/devtools] HMR update skipped — ${message}`);
-        // Otherwise the changed file is outside the resolver's known set (a config file, say): nothing was
-        // regenerated, so nothing went stale.
-        return [];
-      }
+    try {
+      await syncSources();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // config-tsconfig-not-loaded is the project tsconfig refusing to load, worth saying out loud rather than skipping
+      // updates silently; the daemon re-parses on the next edit, so a fix needs no dev-server restart.
+      if (message.includes('config-tsconfig-not-loaded')) console.error(`[@mionjs/devtools] HMR update skipped — ${message}`);
+      // Nothing was regenerated, so nothing went stale.
+      return [];
     }
 
     let result;
