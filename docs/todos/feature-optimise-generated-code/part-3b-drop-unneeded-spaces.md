@@ -59,6 +59,20 @@ same; only the text of generated functions changes. Tests are the safety net (ow
 - Where the gain is: emit mode `code` and the `code` string of modes `both` and `ts`. In mode `functions` the factory is
   a real function in a module, which the user's bundler minifies anyway. The typed print is read by a compiler only.
 
+### Checked against main (cf93fb9, parts 3 and 4 merged)
+
+- The corpus grew. Measured on the text of every body (code row) or factory (ts rows), with the token rule below:
+
+  | Row                | Bodies | Bytes     | Whitespace | Droppable | `;` before `}` |
+  | ------------------ | ------ | --------- | ---------- | --------- | -------------- |
+  | run-types/code     | 7,132  | 2,549,380 | 230,337    | 159,600   | 11,720         |
+  | run-types/ts       | 7,180  | 3,499,894 | 338,388    | 247,212   | 11,720         |
+  | rpc-router/scriptc | 984    | 456,805   | 39,645     | 27,856    | 1,670          |
+
+- 2,020 string literals of 83 emitter files hold a space or `;}`.
+- Part 3 added `GC-TERSE` to the generated-code oracle: the two spacing rules join it.
+- Scope, size, part order and owner decisions: no change.
+
 ### What was measured (main at 41916c1)
 
 How to re-check: build `mion` from main (`pnpm miondevx core build`), run its `compile` verb on `packages/run-types`
@@ -215,11 +229,9 @@ body) holds a whole body. Solution: each family's commit updates its pins to the
 golden from the test's own output. JS tests pin little generated text (a few `toContain` over `.toString()`, as
 `cntEK(v) === 2` in the unknown keys test).
 
-**Readable output. Open, owner question.** Generated code is not formatted for reading today (one line per body after
-part 3). The docs playground already runs its generated cache through Prettier before showing it. Is a readable mode
-wanted? Recommendation: no; whoever reads generated code formats it, as the playground does. Alternative if the owner
-wants one: a new option (a decision of its own, `complex` by itself) where the printer adds spaces back in that mode
-only; the templates stay compact either way, so this part's work is the same.
+**Readable output.** Decided by the owner (part 0's done doc): no readable-output option. Generated code is one line per
+body already, the docs playground runs its cache through Prettier before showing it, and whoever reads generated code
+does the same.
 
 None found beyond these. Checked: no runtime code reads generated bodies (the runtime only calls `new Function`), type
 function cache keys are not hashes of their body, the docs playground formats what it shows, the bench pages take
