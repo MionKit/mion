@@ -149,6 +149,7 @@ func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAn
 	statements.Add("const dtSplit=", v, splitSearch(splitChar)+";if (dtSplit===-1) ", errFor("splitChar"),
 		";else {if (!(", pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtSplit)))) ", errFor("date"),
 		";if (!(", pureFnAlias(ctx, timeFn), "(", v, ".substring(dtSplit+1)))) ", errFor("time"), ";}")
-	boundTypeErrorChecks(&statements, ctx, annotation.Params, v, path, errorsArr, "dateTime", dateTimeKind, splitChar)
+	boundTypeErrorChecks(&statements, ctx, annotation.Params, valueKeyExpr(ctx, v, dateTimeKind, splitChar, codenode.Text("dtSplit")),
+		path, errorsArr, "dateTime", dateTimeKind, splitChar)
 	return statements.Done()
 }

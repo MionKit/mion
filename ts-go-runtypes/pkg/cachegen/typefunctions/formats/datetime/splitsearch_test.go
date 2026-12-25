@@ -112,8 +112,8 @@ func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 				t.Fatalf("validate lane = %q, want the structural check AND the bound key to split with %q", validate, want)
 			}
 			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
-			if strings.Count(errors, want) != 2 {
-				t.Fatalf("error lane = %q, want the structural check AND the bound key to split with %q", errors, want)
+			if strings.Count(errors, want) != 1 || !strings.Contains(errors, "v.substring(0,dtSplit),'ISO')") {
+				t.Fatalf("error lane = %q, want one split with %q, read by the bound key too", errors, want)
 			}
 		})
 	}

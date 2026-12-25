@@ -53,10 +53,13 @@ type lifetimeRow struct {
 var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
-// validateAnys and unreadEntry are the `any`s and the `_` a validate body writes itself.
-var validateAnys = []string{"((dtp: any) => ", "pos: any, name: any;"}
+// validateAnys, domainAnys and unreadEntry are the `any`s and the `_` a validate or errors body writes itself.
+var validateAnys = []string{"((dtp: any) => ", domainAnys}
 
-const unreadEntry = "for (const _entry"
+const (
+	domainAnys  = "pos: any, name: any;"
+	unreadEntry = "for (const _entry"
+)
 
 // lifetimeRows covers every registry family.
 var lifetimeRows = []lifetimeRow{
@@ -79,7 +82,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
 		variants: []lifetimeVariant{
 			// The literal and template literal arms wrap validate's nodes.
-			{name: "plain", wants: append([]string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl)))) ", unreadEntry}, validateAnys...)},
+			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl)))) ", unreadEntry, domainAnys}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},

@@ -197,6 +197,8 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 	email := formattedString("f3", "email", map[string]any{"localPart": map[string]any{"maxLength": 5.0}, "domain": map[string]any{"maxLength": 9.0}})
 	dateTime := formattedString("f4", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "date": map[string]any{"format": "ISO"},
 		"time": map[string]any{"format": "ISO"}, "splitChar": "T"})
+	dates := formattedString("f5", "date", map[string]any{"format": "ISO", "min": "2020-01-01", "max": "2030-01-01"})
+	dateTimes := formattedString("f6", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "max": "2030-01-01T00:00:00Z"})
 	expectTypedBodies(t, []typedBodyRow{
 		{"JSON content", json, "validate", "((s: any) => {try {", "((s) => {try {"},
 		{"JSON content", json, "validationErrors", "((s: any) => {try {", "((s) => {try {"},
@@ -205,7 +207,13 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 		{"email", email, "validate", "((e: any) => {const atPos", "((e) => {const atPos"},
 		{"date-time split", dateTime, "validate", "((dtp: any) => dtp !== -1 && ", "((dtp) => dtp !== -1 && "},
 		{"date-time bound", dateTime, "validate", " && (((dtp: any) => ", " && (((dtp) => "},
-		{"date-time bound", dateTime, "validationErrors", "((dtp: any) => ", "((dtp) => "},
+		{"date-time bound", dateTime, "validationErrors", "(v.substring(0,dtSplit),'ISO') + ", "(v.substring(0,dtSplit),'ISO') + "},
+		{"date bounds", dates, "validate", "= function(s: any){const key = eglb1lzTW9(s,\"ISO\");return (key >= ", "= function(s){const key = eglb1lzTW9(s,\"ISO\");return (key >= "},
+		{"date bounds", dates, "validationErrors", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= ", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= "},
+		{"bounds nobody can parse", formattedString("f7", "date", map[string]any{"format": "ISO", "min": "2020-13-01", "max": "2020-13-31"}), "validate",
+			"{return (typeof v === 'string' && (_3RndhrueRD(v)))}",
+			"{return (typeof v === 'string' && (_3RndhrueRD(v)))}"},
+		{"date-time bounds", dateTimes, "validate", "= function(s: any){const dtp = s.search(/[Tt]/);const key = ", "= function(s){const dtp = s.search(/[Tt]/);const key = "},
 	})
 }
 
