@@ -13,7 +13,8 @@ created: 2026-12-25
 `complex`: one PR in Go: the pure function typed copier (`cachegen/purefunctions`), the installed package pure
 function index (`cachegen/purefnindex`, the `mion-pure-fns/index.json` rows), and one or two new diagnostics
 (`diagnostics/codes_purefn.go`, following the add-diagnostic skill: corpus rows, nested grid, paired marker tests).
-Docs on two guide pages. No run-types TS change, no change for plain typed builds. `complex` and not `medium` because
+Docs on two guide pages. No run-types TS change. Plain typed builds get the better copies and the class and enum
+imports too; only the refusals are scriptc-only. `complex` and not `medium` because
 of the new diagnostics and the artifact field.
 
 ## Problem
@@ -56,7 +57,11 @@ change").
 - Split (owner, 2026-12-25): "7d may run beside 7b".
 - **Written `any` / `unknown` refused** (owner, 2026-12-25, owner question 1): an explicitly written `any` or
   `unknown` in a user pure function is refused under target scriptc, like a type the user wrote as `any` elsewhere;
-  built-in pure functions are exempt. Plain builds unchanged.
+  built-in pure functions are exempt. Plain builds keep today's output for these refused cases.
+- **Every typed build** (owner, 2026-12-25, after the plan): copies and class / enum imports land on every typed
+  build (emit mode `ts` and target scriptc), not only scriptc. This replaces the 7d decision's "plain builds
+  unchanged" for everything but the refusals: a plain typed build never refuses, it keeps today's `any` where no copy
+  is possible.
 - **Classes and enums follow the existing importable-signature rule** (owner, 2026-12-25, owner question 2: the owner
   pointed to the rule already written for typed pure fn call sites). That rule, on every target: every type a pure
   function's signature names must be exported from the top level of its module (or by an entry of its package's
@@ -119,9 +124,10 @@ change").
    this way. A class or an enum is never printed structurally: `Box<Other>` is the imported `Box` with its arguments
    copied, and an enum member type (`Color.Red`) is written through the imported enum (Blocker 2). Root parameters of
    overrides and batch mappers take their contextual type (the override API's `T`) under target scriptc. If no copy is
-   possible, the build refuses with the new diagnostic and writes no typed module for that pure function. Plain typed
-   builds keep today's output byte for byte. Rejected: writing `unknown` (still boxes); widening `copyable` for every
-   target (plain builds would change, against the owner's "plain builds unchanged").
+   possible, under target scriptc the build refuses with the new diagnostic and writes no typed module for that pure
+   function; a plain typed build keeps today's `any` there. The copies and imports themselves apply on every typed
+   build (owner, 2026-12-25: every typed build). Rejected: writing `unknown` (still boxes); copies under scriptc only
+   (the owner chose every typed build).
 2. **A class or enum printed structurally is not the same type.** A class instance with methods or private fields, or
    an enum's nominal members, printed as an object or literal union is a different type to scriptc (a typed instance
    passed to it may be copied). Solution (owner, 2026-12-25: follow the existing importable-signature rule): the
@@ -142,13 +148,14 @@ change").
    declaration (type references, type queries, import types, enum member and class references, read on the AST
    node kind), so those rows copy. The `oddity:` rows (exponent and bigint literals, template literal types,
    keyword-named members) are re-checked one by one: copy when the print is valid TypeScript in any module, else
-   refuse. Plain builds keep the conservative check (owner: plain builds unchanged).
+   refuse (a plain typed build keeps `any` where it cannot copy). Applies on every typed build (owner, 2026-12-25).
 4. **Untyped parameters and written `any` / `unknown`.** Owner: an untyped parameter counts as the author's own `any`.
    Solution: under target scriptc an untyped parameter with no contextual type is refused (the error names the
    parameter and says to write its type); `.js` pure functions are refused (no types to copy). An explicitly written
    `any` or `unknown` anywhere in a user pure function's types (parameters, return, body annotations) is refused too
    (owner, 2026-12-25), the same as `marker-scriptc-any-or-unknown` refuses it in run types; the error names the
-   position. Built-in ids stay exempt (Blocker 7). Plain builds keep today's output.
+   position. Built-in ids stay exempt (Blocker 7). Refusals are scriptc-only: a plain typed build keeps today's output
+   for these.
 5. **Outer generic type parameters.** A factory's `<U>` used inside the returned function has no meaning in the module.
    Solution: refused under target scriptc, naming `U`. Rejected: copying its constraint (wider type, silently).
 6. **Installed packages.** An installed package's pure fns may be served untyped (`purefn-src-untyped`) or carry
@@ -172,7 +179,7 @@ change").
 - Under target scriptc no typed pure function module holds `any` or `unknown` in a user pure function's signature or
   body types: each such type is copied, imported (classes and enums always by name), or the build stops with an error
   naming the pure function, the parameter or position and the type text. A written `any` / `unknown` is refused.
-- Plain typed builds: unchanged output.
+- Plain typed builds: the same copies and class / enum imports; where scriptc would refuse, today's `any` stays.
 - Installed package rows say whether their typed text is complete.
 
 ### New diagnostics (names final in the build, `purefn-` area)
@@ -205,7 +212,7 @@ change").
 ## Tests
 
 - Go copier tests: each `any` row of `typedtext_test.go` under target scriptc (copied, imported, or refused) and
-  unchanged under a plain typed build; an exported class and an exported enum imported by name in the body and in an
+  copied or imported the same way under a plain typed build (refused rows keep today's `any` there); an exported class and an exported enum imported by name in the body and in an
   inner position; a non-exported class in the signature reports only `purefn-signature-type-not-exported`, in the body
   this part's code; a written `any` and a written `unknown` refused, a built-in pure fn not.
 - Diagnostic: corpus rows (own source and, if split, installed package), nested grid, paired marker tests covering both
@@ -237,7 +244,7 @@ answer per row.
 
 - Built-in pure functions taking `unknown`: part 7c.
 - The runtime library's pure function lookups (`getPureFn`, `usePureFn`, `PureFunction`): part 7b1.
-- Pure function typed text for plain builds: unchanged.
+- Refusals on plain typed builds: they never refuse, they keep today's `any` where no copy is possible.
 
 ## Limits
 
@@ -251,7 +258,8 @@ answer per row.
 - Under target scriptc no user pure function's typed module holds `any` or `unknown`; each case that would is copied,
   imported or refused with the new error naming the type; written `any` / `unknown` refused; no class or enum
   printed structurally.
-- Plain typed builds produce byte-identical pure function modules (golden tests unchanged).
+- Plain typed builds carry the same copies and imports (golden files updated, each change reviewed); cases scriptc
+  refuses keep today's `any` there.
 - The artifact field is written and read; older artifacts are checked by AST.
 - No strict pin rises; Node suites and fuzz lanes pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
