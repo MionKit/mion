@@ -1,8 +1,10 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -15,8 +17,8 @@ const (
 		"use `object`, an index signature or the `mutate` strategy"
 )
 
-// InvalidParams lists a node's contradicting params and the rules its type never checks.
-func InvalidParams(rt *reflection.RunType) []string {
+// InvalidParams lists a node's contradicting params, the rules its type never checks and the ones no data can meet.
+func InvalidParams(rt *reflection.RunType, resolve RefResolver) []string {
 	if rt == nil {
 		return nil
 	}
@@ -27,12 +29,44 @@ func InvalidParams(rt *reflection.RunType) []string {
 		}
 	}
 	messages = append(messages, containsContradictions(rt)...)
-	return append(messages, refusedRules(rt)...)
+	messages = append(messages, refusedRules(rt)...)
+	return append(messages, nonDataRules(rt, resolve)...)
 }
 
 func reportInvalidParams(rt *reflection.RunType, ctx *EmitContext) {
-	for _, message := range InvalidParams(rt) {
+	for _, message := range InvalidParams(rt, ctx.ResolveRef) {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
+	}
+}
+
+// reportWithin reports every type rt reaches.
+func reportWithin(rt *reflection.RunType, ctx *EmitContext, report func(node *reflection.RunType, ctx *EmitContext)) {
+	reflection.WalkGraphResolved(rt, ctx.ResolveRef, func(node *reflection.RunType) reflection.WalkAction {
+		report(node, ctx)
+		return reflection.WalkContinue
+	})
+}
+
+// unbuiltCheck keeps the diagnostics of a format check and none of its code.
+type unbuiltCheck struct {
+	*formats.ScratchEmitContext
+	ctx *EmitContext
+}
+
+func (check unbuiltCheck) EmitDiagnostic(code string, args ...string) {
+	check.ctx.EmitDiagnostic(code, args...)
+}
+func (check unbuiltCheck) JSEngine() jsengine.Engine { return check.ctx.JSEngine() }
+func (check unbuiltCheck) PatternSampleCount() int   { return check.ctx.PatternSampleCount() }
+func (check unbuiltCheck) PatternGenFailure(source, flags string) formats.PatternGenFailure {
+	return check.ctx.PatternGenFailure(source, flags)
+}
+
+// reportUnbuiltCheck reports what building the checks of rt would.
+func reportUnbuiltCheck(rt *reflection.RunType, ctx *EmitContext) {
+	reportInvalidParams(rt, ctx)
+	if emitter, ok := formats.LookupForRunType(rt); ok {
+		emitter.EmitValidateCheck(rt.FormatAnnotation, codenode.Argument("v"), unbuiltCheck{formats.NewScratchEmitContext(), ctx})
 	}
 }
 
@@ -66,6 +100,26 @@ func reportUnreachableMinimum(rt *reflection.RunType, ctx *EmitContext) {
 	if float64(kept) < minimum {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, unreachableMinimum)
 	}
+}
+
+// nonDataRules: a child that is not data matches nothing, so the rule refuses every value or never applies.
+// Not `never`, the deliberate way to write that.
+func nonDataRules(rt *reflection.RunType, resolve RefResolver) []string {
+	var messages []string
+	refuse := func(rule string, child *reflection.RunType) {
+		switch reflection.ValueNonData(resolve(child), resolve) {
+		case reflection.Data, reflection.NonDataNever:
+		default:
+			messages = append(messages, "`"+rule+"` names a type that is not data (a symbol, a function, a `Promise`), so nothing can match it")
+		}
+	}
+	for _, check := range rt.Contains {
+		refuse("contains", check.Child)
+	}
+	for _, check := range rt.PatternProps {
+		refuse("patternProperties", check.Value)
+	}
+	return messages
 }
 
 func refusedRules(rt *reflection.RunType) []string {
