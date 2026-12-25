@@ -219,6 +219,7 @@ func checkMinimumOverTheDeclaredKeys(t *testing.T, call func(factory, typeText s
 		"Record<string, number>, {minProperties: 1}",
 		"{}, {minProperties: 1; patternProperties: {'^a': number}}",
 		"{}, {maxProperties: 1}",
+		"RuleBox, {minProperties: 3}", // a class serializer may add keys on restore
 	} {
 		add(dropping, "X", enoughKeys, false)
 	}
