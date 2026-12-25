@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -47,6 +48,15 @@ Text of every body (code row) or factory (ts rows), main at 2910d1c (part 5 merg
 
 "Droppable left" is the edge rule's cost: beside a word that takes or follows an expression, a template cannot see
 whether its child starts or ends with a bracket or a quote (`return (`, `(v) as T`, `v[0] instanceof`).
+
+- **Same tokens.** All 132,526 files of the full `output-compare` corpus were compared token by token, body strings read
+  as code: 78,061 files differ, and the only token gone is a `;` before a `}`. The code the Go suite prints (80,907
+  before, 80,920 after) says the same: none only in the old set, and the 11 only in the new one come from new tests.
+- **Same behaviour.** `behaviour-compare`: 184 types, 10 of 10 variants, 8,211,116 calls a side, no difference.
+- **Render cost.** `BenchmarkRender`: about 19,770 to 19,796 allocations a run (+0.1%), same memory, same time within
+  noise (4.6 to 5.5 ms).
+- **scriptc suites.** 9,020 tests, 5,868 passed in the binary, plus 101 of 109 with fixed tuples. The rest are the
+  skips already listed; none was added.
 
 ## Problem
 
