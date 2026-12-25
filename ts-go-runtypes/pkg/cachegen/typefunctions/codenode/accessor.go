@@ -3,7 +3,6 @@ package codenode
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
@@ -16,12 +15,14 @@ type Accessor struct {
 	base *Accessor
 	// index is what StepIndex reads at, or the value StepReplaced put in.
 	index *Accessor
-	// cast is StepCast's node, its base inside: its type may spell a type name.
-	cast *Node
+	// castTo and form are StepCast's.
+	castTo *TSType
 	// name is StepMember's and StepReplaced's property.
 	name     string
 	position int32
 	step     Step
+	form     CastForm
+	// brackets: StepMember is `['name']`.
 	brackets bool
 	// typed: it spells a cast or a `!`, so its TS print is not its text.
 	typed bool
@@ -108,7 +109,6 @@ func (accessor *Accessor) Member(name string, safe bool) *Accessor {
 func (accessor *Accessor) At(position int) *Accessor {
 	item := accessor.spelledFrom(accessor.node.text+"["+strconv.Itoa(position)+"]", StepPosition)
 	item.position = int32(position)
-	item.brackets = true
 	return item
 }
 
@@ -117,7 +117,6 @@ func (accessor *Accessor) Index(index *Accessor) *Accessor {
 	item := accessor.spelledFrom(accessor.node.text+"["+index.node.text+"]", StepIndex)
 	item.index = index
 	item.typed = item.typed || index.typed
-	item.brackets = true
 	return item
 }
 
@@ -125,7 +124,6 @@ func (accessor *Accessor) Index(index *Accessor) *Accessor {
 func (accessor *Accessor) FromEnd(back int) *Accessor {
 	item := accessor.spelledFrom(accessor.node.text+"["+fromEnd(accessor.node.text, back)+"]", StepFromEnd)
 	item.position = int32(back)
-	item.brackets = true
 	return item
 }
 
@@ -135,9 +133,7 @@ func fromEnd(base string, back int) string {
 
 // Unwrapped is the accessor after the code replaced it in place by its item 1.
 func (accessor *Accessor) Unwrapped() *Accessor {
-	unwrapped := accessor.spelledFrom(accessor.node.text, StepUnwrap)
-	unwrapped.brackets = accessor.brackets
-	return unwrapped
+	return accessor.spelledFrom(accessor.node.text, StepUnwrap)
 }
 
 // Replaced is the object after the code set its member name to value.
@@ -145,17 +141,17 @@ func (accessor *Accessor) Replaced(name string, value *Accessor) *Accessor {
 	replaced := accessor.spelledFrom(accessor.node.text, StepReplaced)
 	replaced.name = name
 	replaced.index = value
-	replaced.brackets = accessor.brackets
 	return replaced
 }
 
-// As is the value cast to a type, TS only.
+// As is the value cast to a type, TS only. A step read off it puts the cast in parentheses.
+// InParens is for a value handed to code that may glue text around it, `typeof ` or `.length`.
 func (accessor *Accessor) As(of *TSType, form CastForm) *Accessor {
 	if of == nil {
 		return accessor
 	}
 	cast := newAccessor(accessor.node.text, StepCast, accessor)
-	cast.cast, cast.typed = Cast(&accessor.node, of, form), true
+	cast.castTo, cast.form, cast.typed = of, form, true
 	return cast
 }
 
@@ -181,13 +177,25 @@ func (accessor *Accessor) spelled(mode Mode) string {
 	if mode == JS || !accessor.typed {
 		return accessor.node.text
 	}
+	return accessor.print(mode, false)
+}
+
+// spelledToRead is spelled where a read follows it.
+func (accessor *Accessor) spelledToRead(mode Mode) string {
+	if mode == JS || !accessor.typed {
+		return accessor.node.text
+	}
+	return accessor.print(mode, true)
+}
+
+func (accessor *Accessor) print(mode Mode, readFrom bool) string {
 	out := printer{mode: mode}
-	out.stepVisitor(accessor)
+	out.stepVisitor(accessor, readFrom)
 	return out.text.String()
 }
 
-// stepVisitor goes by the steps: the text is the JS print.
-func (out *printer) stepVisitor(at *Accessor) {
+// stepVisitor goes by the steps: the text is the JS print. readFrom says a read follows it.
+func (out *printer) stepVisitor(at *Accessor, readFrom bool) {
 	if !at.typed {
 		out.write(at.node.text)
 		return
@@ -197,7 +205,7 @@ func (out *printer) stepVisitor(at *Accessor) {
 		out.write(at.node.text)
 		return
 	case StepMember:
-		out.stepVisitor(at.base)
+		out.stepVisitor(at.base, true)
 		if at.brackets {
 			out.write("[" + jsquote.Single(at.name) + "]")
 		} else {
@@ -205,30 +213,36 @@ func (out *printer) stepVisitor(at *Accessor) {
 		}
 		return
 	case StepPosition:
-		out.stepVisitor(at.base)
+		out.stepVisitor(at.base, true)
 		out.write("[" + strconv.Itoa(int(at.position)) + "]")
 		return
 	case StepIndex:
-		out.stepVisitor(at.base)
+		out.stepVisitor(at.base, true)
 		out.write("[")
-		out.stepVisitor(at.index)
+		out.stepVisitor(at.index, false)
 		out.write("]")
 		return
 	case StepFromEnd:
-		out.stepVisitor(at.base)
+		out.stepVisitor(at.base, true)
 		out.write("[")
-		out.write(fromEnd(at.base.spelled(out.mode), int(at.position)))
+		out.write(fromEnd(at.base.spelledToRead(out.mode), int(at.position)))
 		out.write("]")
 		return
 	case StepUnwrap, StepReplaced:
-		out.stepVisitor(at.base)
+		out.stepVisitor(at.base, readFrom)
 		return
 	case StepNonNull:
-		out.stepVisitor(at.base)
+		out.stepVisitor(at.base, true)
 		out.nonNull()
 		return
 	case StepCast:
-		out.nodeVisitor(at.cast)
+		form := at.form
+		if readFrom {
+			form |= InParens
+		}
+		out.openCast(form)
+		out.stepVisitor(at.base, false)
+		out.closeCast(at.castTo, form)
 		return
 	}
 	panic("unreachable")
@@ -266,39 +280,19 @@ func (accessor *Accessor) Start() int {
 // Position is StepPosition's index, or how far StepFromEnd counts back.
 func (accessor *Accessor) Position() int { return int(accessor.position) }
 
-// InBrackets reports the accessor's last step is spelled `[…]`, so TypeScript may type it as undefined.
+// IsItem reports the accessor prints an indexed read, which TypeScript may type as undefined.
+func (accessor *Accessor) IsItem() bool {
+	step := accessor.printed().step
+	return step == StepPosition || step == StepIndex || step == StepFromEnd
+}
+
+// InBrackets reports StepMember is spelled `['name']`.
 func (accessor *Accessor) InBrackets() bool { return accessor.brackets }
 
 // IsName reports the accessor prints one bare name.
 func (accessor *Accessor) IsName() bool {
 	step := accessor.printed().step
 	return step == StepArgument || step == StepCounter || step == StepKey || step == StepElement
-}
-
-// IsDirectRead reports a name and plain reads from it, which takes ` as T` with no parentheses.
-// Brackets inside brackets need none either: saying no only keeps the generated text stable.
-func (accessor *Accessor) IsDirectRead() bool { return accessor.isDirectRead(false) }
-
-func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
-	if insideBrackets && accessor.brackets {
-		return false
-	}
-	switch accessor.step {
-	case StepArgument, StepCounter, StepKey, StepElement:
-		return true
-	case StepCast, StepNonNull:
-		return false
-	case StepMember:
-		if accessor.brackets && strings.ContainsAny(accessor.name, "[]") {
-			return false
-		}
-		return accessor.base.isDirectRead(insideBrackets)
-	case StepFromEnd:
-		return accessor.base.isDirectRead(true)
-	case StepPosition, StepIndex, StepUnwrap, StepReplaced:
-		return accessor.base.isDirectRead(insideBrackets)
-	}
-	panic("unreachable")
 }
 
 // ReadsThroughCast reports a cast on the way from the local to the value: TypeScript narrows no such read.
@@ -360,8 +354,7 @@ func (accessor *Accessor) same(other *Accessor) bool {
 		case StepArgument, StepCounter, StepKey, StepElement:
 			return accessor.node.text == other.node.text
 		case StepCast:
-			// The cast's own child is the base, compared by this loop.
-			if one, two := accessor.cast.rare.typed, other.cast.rare.typed; one.form != two.form || !sameType(one.of, two.of) {
+			if accessor.form != other.form || !sameType(accessor.castTo, other.castTo) {
 				return false
 			}
 		case StepIndex, StepReplaced:

@@ -27,6 +27,14 @@ func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 	}
 	printed := printsOf(accessor.Node()).in(mode)
 	switch accessor.Step() {
+	case codenode.StepMember, codenode.StepPosition, codenode.StepIndex, codenode.StepFromEnd, codenode.StepNonNull:
+		if mode == codenode.TS && isBareCast(accessor.Base()) {
+			base = "(" + base + ")"
+		}
+	case codenode.StepArgument, codenode.StepCounter, codenode.StepKey, codenode.StepElement,
+		codenode.StepUnwrap, codenode.StepReplaced, codenode.StepCast:
+	}
+	switch accessor.Step() {
 	case codenode.StepArgument, codenode.StepCounter, codenode.StepKey, codenode.StepElement:
 		return accessor.Text()
 	case codenode.StepMember:
@@ -61,6 +69,14 @@ func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 		return printed
 	}
 	panic("unreachable")
+}
+
+// isBareCast reports the accessor prints a cast in no parentheses, which a read off it needs.
+func isBareCast(accessor *codenode.Accessor) bool {
+	for accessor.Step() == codenode.StepUnwrap || accessor.Step() == codenode.StepReplaced {
+		accessor = accessor.Base()
+	}
+	return accessor.Step() == codenode.StepCast && !strings.HasSuffix(printsOf(accessor.Node()).ts, ")")
 }
 
 // checkAccessors: every accessor leaf prints what its facts say.

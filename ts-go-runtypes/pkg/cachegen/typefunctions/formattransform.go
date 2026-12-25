@@ -59,7 +59,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		read := v.As(ctx.walker.ts().only(typeString), codenode.InParens)
 		if transformed := formatTransformExpr(rt, read, ctx); transformed != nil {
 			// A transform returns a plain string, not the branded type.
-			return expr(v, "=", codenode.Cast(transformed.Ungrouped(), ctx.walker.ts().name(valueName(rt.ID)), codenode.GroupsChild))
+			return expr(v, "=", codenode.Cast(transformed.Ungrouped(), ctx.walker.ts().name(valueName(rt.ID)), 0))
 		}
 		return RTCode{Type: CodeS}
 

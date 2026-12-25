@@ -319,13 +319,6 @@ func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	return nil
 }
 
-func copyType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
-	if of := cloneType(rt, ctx); of != nil {
-		return of
-	}
-	return ctx.AnyType()
-}
-
 // TypeScript would type a bare `{}` with no keys to fill.
 func emptyCopy(ctx *EmitContext) *codenode.Node {
 	return codenode.Code(codenode.Annotation(ctx.AnyType(), false), "={}")
@@ -333,18 +326,30 @@ func emptyCopy(ctx *EmitContext) *codenode.Node {
 
 // A loose copy is `any`: its type has no signature to write keys into (see looseIndexSig).
 func indexedCopyStart(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) *codenode.Node {
-	of, literal := ctx.AnyType(), requiredPropLiteral(props)
-	if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-		of, literal = copyType(rt, ctx), cloneObjectInitCast(literal, rt, ctx)
+	literal := requiredPropLiteral(props)
+	if looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+		return codenode.Code(codenode.Annotation(ctx.AnyType(), false), "=", literal)
+	}
+	return copyStart(literal, rt, ctx)
+}
+
+// copyStart is `:T={…}`.
+func copyStart(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	of := cloneType(rt, ctx)
+	if of == nil {
+		of = ctx.AnyType()
+	} else {
+		literal, of = inheritedCast(literal, of, rt, ctx)
 	}
 	return codenode.Code(codenode.Annotation(of, false), "=", literal)
 }
 
-func cloneObjectInitCast(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	if of := cloneType(rt, ctx); of != nil && hasOptionalInheritedProp(rt, ctx) {
-		return codenode.Cast(literal, of, codenode.ThroughUnknown)
+// inheritedCast is the literal and its annotation: one needing a cast to be its type takes the cast alone.
+func inheritedCast(literal *codenode.Node, of *codenode.TSType, rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, *codenode.TSType) {
+	if of == nil || !hasOptionalInheritedProp(rt, ctx) {
+		return literal, of
 	}
-	return literal
+	return codenode.Cast(literal, of, codenode.ThroughUnknown), nil
 }
 
 // An optional prop named like an Object.prototype member clashes with the member `{}` inherits.
@@ -514,8 +519,7 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx 
 		}
 		clone.add("const ", result, codenode.Annotation(typeAny, false), "=", requiredPropLiteral(dynamic), ";")
 	} else {
-		literal := cloneObjectInitCast(requiredPropLiteral(props), rt, ctx)
-		clone.add("const ", result, codenode.Annotation(copyType(rt, ctx), false), "=", literal, ";")
+		clone.add("const ", result, copyStart(requiredPropLiteral(props), rt, ctx), ";")
 	}
 	for _, p := range props {
 		if !p.optional {
@@ -719,8 +723,7 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			return RTCode{Type: CodeNS}
 		}
 		if batchNull && !isIdentityOf(ctx, code, accessor) {
-			slot := codenode.Code(accessor, "===null?null:", code.Node)
-			code = expr(codenode.Cast(slot, nullOrWire(member.Child, ctx), codenode.GroupsChild))
+			code = nullOrItsWire(accessor, code, member.Child, ctx)
 		}
 		if slot.Role == slotOptional {
 			code = expr(codenode.Group(accessor, "===undefined?"+slot.Absent+":", code.Node))
@@ -790,7 +793,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	itemType := ctx.valueType(ctx.ResolveRef(member.Child))
 	listType := itemType.Array()
 	if skipNull {
-		itemType = codenode.UnionType(typeNull, itemType)
+		itemType = codenode.UnionType(itemType, typeNull)
 		listType = itemType.Parens().Array()
 	}
 	slice := codenode.Cast(codenode.Wrap("", v.Node(), ".slice("+positionStr(member)+")"), listType, codenode.InParens)
@@ -803,15 +806,15 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 		return expr(slice), true
 	}
 	if skipNull {
-		orNull := codenode.Code(item, "===null?null:", elem.Node)
-		elem = expr(codenode.Cast(orNull, nullOrWire(member.Child, ctx), codenode.GroupsChild))
+		elem = nullOrItsWire(item, elem, member.Child, ctx)
 	}
 	return expr(slice, ".map(", itemFunction(item, itemType, nil, elem.Node, ctx), ")"), true
 }
 
-// A BatchNull slot also writes `null`.
-func nullOrWire(ref *reflection.RunType, ctx *EmitContext) *codenode.TSType {
-	return codenode.UnionType(typeNull, ctx.walker.ts().name(wireNameOf(ref, ctx)))
+// nullOrItsWire is a BatchNull slot's value: `null` stays, any other value is encoded.
+func nullOrItsWire(value *codenode.Accessor, encoded RTCode, ref *reflection.RunType, ctx *EmitContext) RTCode {
+	orNull := codenode.UnionType(ctx.walker.ts().name(wireNameOf(ref, ctx)), typeNull)
+	return expr(codenode.Cast(codenode.Code(value, "===null?null:", encoded.Node), orNull, codenode.GroupsChild))
 }
 
 // indexSignaturePrepareForJsonCloneCode skips a symbol-keyed sig, as every rt fn does.

@@ -133,7 +133,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"let el1=el0.u;if(typeof el1!=='string')throw utl.invalid('string','$.u[1]',utl.kindOf(el1));"}},
 		{familyKey: "parseClone", id: "dateMap", typed: true, wants: []string{"const me0=v[i0]!;"}},
 		{familyKey: "parseClone", id: "brands", typed: true, wants: []string{
-			"{a:v.a as T_brand,'a b':v['a b'] as T_brand,'a]b':(v['a]b'] as T_brand)}"}},
+			"{a:v.a as T_brand,'a b':v['a b'] as T_brand,'a]b':v['a]b'] as T_brand}"}},
 		// The check reads the value several times, so anything but a name gets a local.
 		{familyKey: "parseClone", id: "holdsShort", typed: true, wants: []string{"const res0=v.a;if(typeof res0!=='string')throw utl.invalid('string','$.a',utl.kindOf(res0));if(!(res0.length<=5||"}},
 		{familyKey: "parseClone", id: "shorts", typed: true, wants: []string{"utl.kindOf(el0));if(!(el0.length<=5||"}},

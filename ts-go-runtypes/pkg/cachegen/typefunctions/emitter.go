@@ -485,9 +485,9 @@ func (ctx *EmitContext) TypedInput() bool {
 	return ctx.walker != nil && ctx.walker.TypedInput()
 }
 
-// depValExpr satisfies noUncheckedIndexedAccess.
+// depValExpr satisfies noUncheckedIndexedAccess: only an item can be missing, never a member.
 func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
-	if ctx.TypedInput() && v.InBrackets() {
+	if ctx.TypedInput() && v.IsItem() {
 		return ctx.nonNull(v)
 	}
 	return v

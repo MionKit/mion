@@ -19,12 +19,10 @@ var (
 	typePureFnId      = codenode.NameType(codenode.PureFnId)
 	typeObjectOrNull  = codenode.UnionType(codenode.WordType("object"), typeNull)
 	typeUnknownRecord = codenode.GenericType("Record", typeString, typeUnknown)
-	// A union's `[-1, value]` for an object member.
-	typeObjectPair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: typeUnknown})
 	// Extract's filter for a union wire's object member pair.
-	typeObjectWirePair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: codenode.WordType("object")})
-	typeScalar         = codenode.UnionType(typeString, typeNumber, typeBoolean, typeNull)
-	typeNumberKey      = codenode.WordType("`${number}`")
+	typeObjectPair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: typeUnknown})
+	typeScalar     = codenode.UnionType(typeString, typeNumber, typeBoolean, typeNull)
+	typeNumberKey  = codenode.WordType("`${number}`")
 )
 
 // tsOnly says the output is typed. In untyped output each method gives back what it was handed, or no type.

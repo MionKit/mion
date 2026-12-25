@@ -158,22 +158,30 @@ func (out *printer) cast(cast *typedCode) {
 		out.child(cast.child)
 		return
 	}
-	if cast.form&InParens != 0 {
-		out.write("(")
-	}
-	if cast.form&GroupsChild != 0 {
-		out.write("(")
-	}
+	out.openCast(cast.form)
 	out.child(cast.child)
-	if cast.form&GroupsChild != 0 {
+	out.closeCast(cast.of, cast.form)
+}
+
+func (out *printer) openCast(form CastForm) {
+	if form&InParens != 0 {
+		out.write("(")
+	}
+	if form&GroupsChild != 0 {
+		out.write("(")
+	}
+}
+
+func (out *printer) closeCast(of *TSType, form CastForm) {
+	if form&GroupsChild != 0 {
 		out.write(")")
 	}
-	if cast.form&ThroughUnknown != 0 {
+	if form&ThroughUnknown != 0 {
 		out.write(" as unknown")
 	}
 	out.write(" as ")
-	out.typeVisitor(cast.of)
-	if cast.form&InParens != 0 {
+	out.typeVisitor(of)
+	if form&InParens != 0 {
 		out.write(")")
 	}
 }
