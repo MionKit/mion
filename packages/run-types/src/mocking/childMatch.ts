@@ -153,7 +153,7 @@ function containsSatisfied(items: readonly unknown[], node: RunType, depth: numb
   return true;
 }
 
-// Per the loose bias: over-matching a key's value child or the propertyNames child only costs sampler retries.
+// Per the loose bias: over-matching a value or a key only costs sampler retries.
 function patternKeysSatisfied(record: object, node: RunType, depth: number): boolean {
   const patternProps = node.patternProps;
   if (patternProps && patternProps.length > 0) {
@@ -174,8 +174,7 @@ function patternKeysSatisfied(record: object, node: RunType, depth: number): boo
   return true;
 }
 
-// Element type of a rest tuple member (`...E[]` → E) across its wire spellings: a RunTypeKind.rest node,
-// a tupleMember wrapping one, or a tupleMember with flags: ['rest'] and the element as direct child (Go's tuple form).
+// Rest has three wire spellings; Go's tuple form is flags: ['rest'] with the element as direct child.
 export function restElement(member: RunType): RunType | undefined {
   if ((member.kind as number) === RunTypeKind.rest) return member.child as RunType | undefined;
   if (hasFlag(member.flags, 'rest')) return member.child as RunType | undefined;
@@ -198,7 +197,7 @@ function literalMatches(value: unknown, node: RunType): boolean {
   return value === literal;
 }
 
-// Twin of the regex the validator compiles (buildTemplateLiteralRegex, validate.go).
+// Twin of the validator's regex (buildTemplateLiteralRegex, validate.go).
 function templateLiteralMatches(value: string, node: RunType): boolean {
   const layout = (node.literal as TemplateLiteralEnvelope | undefined)?.templateLiteral;
   if (!layout?.texts) return true;

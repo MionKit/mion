@@ -1,4 +1,4 @@
-// Mock data under object rules and key rules, on every base that takes them: the mock passes its own validator or throws.
+// Under object and key rules, on every base that takes them, a mock passes its own validator or throws.
 
 import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';

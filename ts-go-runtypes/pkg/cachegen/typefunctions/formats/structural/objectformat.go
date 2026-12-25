@@ -1,7 +1,6 @@
 package structural
 
-// formattedObject, key-count bounds and closedness. One emitter registered under every base kind that has data keys:
-// objectLiteral (records too), the bare `object` keyword, a user class, and array / tuple, whose keys are the indexes.
+// formattedObject: key-count bounds and closedness, for every base kind with data keys (an array's are its indexes).
 
 import (
 	"strings"

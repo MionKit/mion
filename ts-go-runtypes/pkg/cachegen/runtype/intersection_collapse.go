@@ -319,10 +319,8 @@ type containsSpec struct {
 	minCount, maxCount float64
 }
 
-// splitBuiltinClassBrand inspects an intersection's object members for the `Builtin & {brand}` shape: exactly
-// one recognised builtin class (by symbol name), at most one TypeFormat brand, any number of `__rtContains`
-// sentinels. The annotation is nil when the class carries only contains slots, and a nil class member sends
-// the caller to the normal object merge.
+// splitBuiltinClassBrand matches `Builtin & {brand}`: one builtin class, up to one TypeFormat, any `__rtContains`.
+// A nil annotation means contains slots only; a nil class member sends the caller to the normal object merge.
 func splitBuiltinClassBrand(typeChecker *checker.Checker, objectMembers []*checker.Type) (*checker.Type, *reflection.FormatAnnotation, []containsSpec) {
 	var classMember *checker.Type
 	var annotation *reflection.FormatAnnotation

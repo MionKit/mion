@@ -1,5 +1,4 @@
-// Every object rule on a class, an array and a tuple refuses a value, in the validator, its errors and parse.
-// The build errors for the other types are pinned by the Go test over the same rules.
+// Covers class, array and tuple; the build errors for other types are pinned by refused_rules_test.go.
 
 import {describe, expect, it} from 'vitest';
 import {createGetValidationErrorsFn, createJsonEncoderFn, createParseFn, createValidateFn} from '@mionjs/run-types';

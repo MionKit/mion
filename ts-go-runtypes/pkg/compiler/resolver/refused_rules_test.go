@@ -12,7 +12,7 @@ import (
 )
 
 // Every rule on every type that can carry it is checked or refused, whichever function the site asks for.
-// The values each checked rule refuses are in packages/run-types/test/features/objectRuleValues.test.ts.
+// The values refused on a class, array or tuple: packages/run-types/test/features/objectRuleValues.test.ts.
 
 const ruleDecls = `import {createValidateFn, createGetValidationErrorsFn, createParseFn, createJsonSchemaFn, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -73,7 +73,7 @@ var ruleRows = []ruleRow{
 	{"FormattedObject", "TF.FormattedSet<Set<string>, {minItems: 1}>", objectRules[3:], true},
 }
 
-// refusedRuleLines scans one call per line and returns the message reported on each line.
+// refusedRuleLines keys each message by its call's index.
 func refusedRuleLines(t *testing.T, calls []string) map[int]string {
 	t.Helper()
 	session := setupInline(t, map[string]string{"a.ts": ruleDecls + strings.Join(calls, "\n") + "\n"})
@@ -182,7 +182,7 @@ func checkContradictions(t *testing.T, call func(factory, typeText string, index
 	}
 }
 
-// A contradiction was reported only by a site that asks for a validator.
+// A site may ask for no validator, so each function reports it.
 func TestRules_ContradictionReportedByEveryFunction_Static(t *testing.T) {
 	checkContradictions(t, staticRuleCall)
 }
@@ -191,7 +191,7 @@ func TestRules_ContradictionReportedByEveryFunction_Value(t *testing.T) {
 	checkContradictions(t, valueRuleCall)
 }
 
-// A key rule on a builtin class with a format of its own was left out of the node and of the id.
+// The builtin-class collapse would drop the key rule from node and id.
 func TestRules_KeyRuleBesideCollectionRuleKeepsItsOwnId(t *testing.T) {
 	const bounded = `TF.FormattedMap<Map<string, number>, {minItems: 1}>`
 	const keyed = `TF.FormattedObject<` + bounded + `, {propertyNames: TF.String<{maxLength: 3}>}>`

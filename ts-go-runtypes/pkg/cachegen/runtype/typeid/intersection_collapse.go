@@ -237,11 +237,8 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 // builtinClassNamesID are the lib.d.ts interfaces both collapse passes treat as builtin-class bases.
 var builtinClassNamesID = map[string]bool{"Date": true, "Map": true, "Set": true, "RegExp": true}
 
-// splitBuiltinClassBrandID detects the `Builtin & {brand}` shape among an intersection's object members:
-// exactly one recognised builtin-class member plus at most one TypeFormat-brand member and any number of
-// `__rtContains` sentinel members (a FormattedSet's `contains` slot). Returns the class member and the key
-// folded into the id — contains key then canonical format key, the order the object branch uses, so two
-// brands differing only in params hash distinctly. Mirrors the serialize-side splitBuiltinClassBrand.
+// splitBuiltinClassBrandID mirrors the serialize-side splitBuiltinClassBrand, and also returns the brand's id key.
+// Contains key then format key is the object branch's order; the key makes brands differing only in params hash apart.
 func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type) (*checker.Type, string, bool) {
 	var classMember *checker.Type
 	var formatKey string

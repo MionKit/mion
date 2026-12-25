@@ -90,7 +90,6 @@ function mapHasDuplicates(map: ReadonlyMap<unknown, unknown>): boolean {
   return false;
 }
 
-/** Whether a `closed` object admits `key`; one without `closed` admits any. **/
 export function closedAllowsKey(params: Record<string, unknown>, key: string): boolean {
   if (!Array.isArray(params.closed)) return true;
   const patterns = Array.isArray(params.closedPatterns)

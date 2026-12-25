@@ -141,8 +141,8 @@ func (ValidateEmitter) ReturnName() string {
 // EmitConstraints chains the node's format, contains, patternProperties and propertyNames checks onto base.
 func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
 	reportInvalidParams(rt, ctx)
-	// A format predicate AND-chains AFTER the kind check, so `typeof v === 'string'` runs before the format regex / call.
-	// Structural formats ride statement-shaped bases: they must hoist through the tier-3 ctxFn wrap or the constraint is silently dropped.
+	// The kind check runs first, so a format regex or call never sees a value of the wrong kind.
+	// Structural formats ride statement-shaped bases, which must hoist into a ctxFn before a check can chain on.
 	if !base.IsEmpty() && rt != nil && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
 			check := ctx.formatValidateCheck(rt, emitter, ctx.formatValExpr(rt))
@@ -158,12 +158,8 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 			}
 		}
 	}
-	// Contains assertions count the items matching their CHILD and gate on the occurrence bounds.
-	// A statement-shaped base (array / tuple / object body) hoists into a context fn first, exactly like the format splice above.
-	// The child compiles against a fresh element accessor; an empty child (any/unknown) counts every item, so the length is the count.
 	if rt != nil && len(rt.Contains) > 0 {
-		// An unvalidatable base (CodeNS bubbled up from an unsupported member) PROPAGATES: the walker escalates it to the alwaysThrow
-		// lane, so the splice must not turn that graceful degrade into a hard resolver error.
+		// An unsupported member's CodeNS propagates to the walker's alwaysThrow lane, never the hard resolver error below.
 		if base.Type == CodeNS {
 			return base
 		}
@@ -178,7 +174,6 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 			base = andSplice(base, emitContainsCount(ctx, rt, containsCheck))
 		}
 	}
-	// patternProperties / propertyNames: per-key checks over the object's own keys, same statement-base hoist as every splice above.
 	if rt != nil && (len(rt.PatternProps) > 0 || len(rt.PropNames) > 0) {
 		// Same NS-propagation rule as the contains splice above.
 		if base.Type == CodeNS {
@@ -250,9 +245,8 @@ func noneFits(check *reflection.ContainsCheck) bool {
 	return check.Min <= 0
 }
 
-// containsContradictions reports the `contains` param combinations that are PROVABLY EMPTY, under the same format-invalid-params code the
-// scalar families use for `gt >= lt`: the bounds ride the `__rtContains` sentinel, so no format emitter sees them. Deliberately only provable emptiness, never suspicion: `minContains: 0` is legal 2020-12,
-// and a child the entry type happens to reject is a satisfiability question this layer cannot answer.
+// containsContradictions covers `contains` bounds: they ride the `__rtContains` sentinel, so no format emitter sees them.
+// Only provable emptiness: `minContains: 0` is legal 2020-12, and a child the entry type rejects is undecidable here.
 func containsContradictions(rt *reflection.RunType) []string {
 	label := structuralWrapperName(rt)
 	var errs []string
