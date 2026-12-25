@@ -161,6 +161,40 @@ export const id` + name + ` = getRunTypeId<T` + name + `>();
 	}
 }
 
+// A type too long to be spelled out still opens with its own members, so the error names something the user wrote.
+func TestTypeIdCollision_NamesALongType(t *testing.T) {
+	files := map[string]string{}
+	for i := 0; i < collidingUnionMembers; i++ {
+		name := strconv.Itoa(i)
+		var members strings.Builder
+		for member := range 200 {
+			members.WriteString("field" + name + "_" + strconv.Itoa(member) + ": string; ")
+		}
+		files["f"+name+".ts"] = `import {getRunTypeId} from '@mionjs/run-types';
+type T` + name + ` = {` + members.String() + `};
+export const id` + name + ` = getRunTypeId<T` + name + `>();
+declare const value` + name + `: T` + name + `;
+export const reflected` + name + ` = getRunTypeId(value` + name + `);
+`
+	}
+	named := false
+	for _, diag := range scanAtHashLength(t, 1, files).Diagnostics {
+		if diag.Code == diagnostics.CodeTypeIdCollision {
+			for _, shape := range []string{diag.Args[1], diag.Args[3]} {
+				if strings.HasPrefix(shape, "30{") {
+					named = true
+					if !strings.Contains(shape, "field") {
+						t.Fatalf("the shape names no member: %q", shape)
+					}
+				}
+			}
+		}
+	}
+	if !named {
+		t.Fatal("no collision between the long types")
+	}
+}
+
 // The same union at the DEFAULT hash length fits comfortably: no collision, and
 // both marker forms resolve to one shared cache entry (the suite's hash
 // equivalence pair, and the check that the new failure has no false positives).

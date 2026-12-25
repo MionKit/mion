@@ -58,7 +58,7 @@ func (fold *SlotFold) Structural(computer *Computer) string {
 	if fold.Annotation == nil {
 		return computer.Compute(fold.Base)
 	}
-	return computer.Compute(fold.Base) + FormatAnnotationStructuralKey(fold.Annotation)
+	return computer.boundedText(computer.Compute(fold.Base) + FormatAnnotationStructuralKey(fold.Annotation))
 }
 
 // foldSlotTypes is the bounded second chance for contending slot types. It conjoins them arm by arm:

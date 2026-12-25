@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -203,5 +204,59 @@ export const holder = createValidateFn<{n: Node1}>();
 	holderStructural := structuralByID(t, r, siteIDs[2])
 	if !strings.Contains(holderStructural, "|cfn:") {
 		t.Fatalf("container above an overridden recursive type must embed the fold: %q", holderStructural)
+	}
+}
+
+// TestCanonicalID_OverrideReachesALongID: 9 models that all refer to each other are past the spelled-out id length.
+func TestCanonicalID_OverrideReachesALongID(t *testing.T) {
+	const size = 9
+	mesh := func(prefix string) string {
+		var source strings.Builder
+		for model := range size {
+			fmt.Fprintf(&source, "interface %s%d {own%d: string", prefix, model, model)
+			for other := range size {
+				if other != model {
+					fmt.Fprintf(&source, "; m%d: %s%d", other, prefix, other)
+				}
+			}
+			source.WriteString("}\n")
+		}
+		return source.String()
+	}
+	declared := "import {createValidateFn, overrideValidate} from '@mionjs/run-types';\n" + mesh("A") + mesh("B")
+	sites := `export const isA = createValidateFn<A3>();
+export const isTwin = createValidateFn<B3>();
+export const isNeighbour = createValidateFn<A4>();
+export const isHolder = createValidateFn<{held: A4[]}>();
+`
+	idsWith := func(override string) ([]string, string) {
+		r := setupInline(t, map[string]string{"runtypes.d.ts": overrideDTS, "call.ts": declared + override + sites})
+		resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"call.ts"}, IncludeEntryModules: true})
+		if resp.Error != "" {
+			t.Fatalf("scanFiles: %s", resp.Error)
+		}
+		var ids []string
+		for _, site := range resp.Sites {
+			if site.FnId != "" {
+				ids = append(ids, site.ID)
+			}
+		}
+		if len(ids) < 4 {
+			t.Fatalf("got %d fn sites, diagnostics %v", len(ids), resp.Diagnostics)
+		}
+		return ids[len(ids)-4:], familyEntrySources(resp, "validate")
+	}
+	plain, _ := idsWith("")
+	overridden, sources := idsWith("overrideValidate<B3>((v) => typeof v === 'object');\n")
+	if !overrideRedirectRE.MatchString(sources) {
+		t.Errorf("the overridden model has no redirect:\n%s", sources)
+	}
+	if overridden[0] != overridden[1] {
+		t.Errorf("the twins got two ids: %v", overridden)
+	}
+	for site := range plain {
+		if plain[site] == overridden[site] {
+			t.Errorf("site %d reaches the overridden model but kept its id %s", site, plain[site])
+		}
 	}
 }

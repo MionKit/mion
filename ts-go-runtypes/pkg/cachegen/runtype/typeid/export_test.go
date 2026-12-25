@@ -20,3 +20,10 @@ func SetBundledLibPrefixForTest(prefix string) func() {
 	bundledLibPrefix = prefix
 	return func() { bundledLibPrefix = previous }
 }
+
+// SetMaxIDLengthForTest lowers the length an id is digested past and returns the restore func.
+func SetMaxIDLengthForTest(limit int) func() {
+	previous := maxIDLength
+	maxIDLength = limit
+	return func() { maxIDLength = previous }
+}

@@ -14,7 +14,8 @@ created: 2026-12-24
 medium: two converter fixes, one JSON Schema document fix, one typed-module fix, two fuzz oracle fixes, one CI lane
 widened, one test-setup fix, one data refresh.
 
-Final: medium, with three fixes more than planned: the JSON Schema documents, the typed functions, the `URL` oracle.
+Final: medium, with five fixes more than planned: the JSON Schema documents, two in the typed functions, the `URL`
+oracle, the ids of types that refer to themselves.
 
 ## Problem
 
@@ -34,6 +35,12 @@ A gate run on this branch found two more, in the typed-emit fuzz soak (seeds `59
    refuses.
 6. Reading a wrong value for a `URL` throws, and the oracle calls that a crash.
 
+A second gate run found two more:
+
+7. Typed-emit soak, seeds `3240879017` and `3832495641`: a strict check over an object with no data key writes
+   `const k = []`, which TypeScript refuses.
+8. Types soak, seed `1059719272`: the resolver does not answer within 10 s.
+
 ## Context
 
 Root causes, each reproduced:
@@ -50,6 +57,11 @@ Root causes, each reproduced:
 4. By design: the counts are checked at release only, and the release steps say to refresh them.
 5. The product is wrong: a param without a type became optional even with a required one after it.
 6. The oracle is wrong: it wrote the text `x` where a `URL` goes, and `new URL('x')` refuses it, as it should.
+
+7. The product is wrong: the empty list has no type, and a nested function reads it.
+8. The product is wrong. A type's id spelled every path through the type. `DataOnly<T>` over a class that names itself
+   is 12 levels deep, so the text multiplied at each level. The same happened to models that all refer to each other:
+   the walk took every path, so 8 of them took 1.5 s and 9 took 11 s.
 
 Why default PR CI missed them. Lane selection is right:
 
@@ -89,6 +101,10 @@ Decisions (coordinator):
   rule would check wrong ones.
 - **Fuzz oracle**: one helper answers "is this a user class", treating a missing sub kind as yes.
 - **Typed functions**: a param is optional only when every param after it is.
+- **Typed key lists**: the list is written `const k: string[] = []` in typed output. The JavaScript is unchanged.
+- **Ids of types that refer to themselves**: each type is walked once. An id text over 4096 characters becomes a digest,
+  so a parent holds a short id. For a cycle, the digest is over a table that spells each type once. Which form an id
+  takes depends on the type alone, so two spellings of one type still share an id. Shorter ids do not change.
 - **Typed-emit oracle**: a `URL` refusing exactly the text the oracle wrote is not a crash. Any other throw still is.
 - **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
@@ -104,7 +120,11 @@ Decisions (coordinator):
 - Declaration printer: the same shapes keep their type id, a class with and without params in one file included.
 - JSON Schema documents of `object` and tuples with params, both call shapes.
 - Oracle unit test over classes shaped as the resolver sends them.
-- All four fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
+- An empty key list has its type, both call shapes.
+- 14 models that all refer to each other, and a 24 level chain: twins written in another order share an id, a changed
+  leaf changes it, both call shapes. An override on one model reaches the ids of the others.
+- A step count: 8 such models need under 100 steps, where every path took 14000.
+- All seven fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
 - A required param after an untyped one, both call shapes.
 - The two converted suites that failed, on every PR.
 

@@ -52,7 +52,10 @@ const (
 	runOpenByte  = "\x01" // unordered run: \x01 member \x02 member … \x03
 	runSepByte   = "\x02"
 	runCloseByte = "\x03"
-	escapeByte   = 0x1B // \x1b\x1b = literal \x1b; \x1b(b|0x10) = literal b
+	// An id to bound at emission, see boundedText: \x04 id \x05.
+	groupOpenByte  = "\x04"
+	groupCloseByte = "\x05"
+	escapeByte     = 0x1B // \x1b\x1b = literal \x1b; \x1b(b|0x10) = literal b
 )
 
 func slotMark(index int) string {
@@ -82,7 +85,7 @@ func (computer *Computer) lit(s string) string {
 	if computer.templating == nil {
 		return s
 	}
-	if !strings.ContainsAny(s, "\x00\x01\x02\x03\x1b") {
+	if !strings.ContainsAny(s, "\x00\x01\x02\x03\x04\x05\x1b") {
 		return s
 	}
 	var b strings.Builder
@@ -93,7 +96,7 @@ func (computer *Computer) lit(s string) string {
 		case c == escapeByte:
 			b.WriteByte(escapeByte)
 			b.WriteByte(escapeByte)
-		case c <= 0x03:
+		case c <= 0x05:
 			b.WriteByte(escapeByte)
 			b.WriteByte(c | 0x10)
 		default:
@@ -277,7 +280,7 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 }
 
 // resolveTemplate walks a template string, replacing slot placeholders via resolveSlot and resolving
-// unordered runs (members resolved recursively, then sorted, then comma-joined). keepControl keeps the run
+// unordered runs (members resolved recursively, then sorted, then comma-joined) and groups. keepControl keeps the
 // framing and escape sequences intact so refinement labels stay in template space; emission
 // (keepControl=false) unescapes user bytes and joins runs with `,` to give a plain structural id.
 func (computer *Computer) resolveTemplate(template string, resolveSlot func(slot int) string, keepControl bool) string {
@@ -329,12 +332,41 @@ func (computer *Computer) resolveTemplate(template string, resolveSlot func(slot
 				b.WriteString(strings.Join(memberStrings, ","))
 			}
 			i = next
+		case groupOpenByte[0]:
+			end := groupEnd(template, i+1)
+			inner := computer.resolveTemplate(template[i+1:end], resolveSlot, keepControl)
+			if keepControl {
+				b.WriteString(groupOpenByte + inner + groupCloseByte)
+			} else {
+				b.WriteString(boundedID(inner))
+			}
+			i = end + 1
 		default:
 			b.WriteByte(c)
 			i++
 		}
 	}
 	return b.String()
+}
+
+// groupEnd returns the index of the byte closing the group whose text starts at start.
+func groupEnd(template string, start int) int {
+	depth := 0
+	for i := start; i < len(template); i++ {
+		switch template[i] {
+		case escapeByte:
+			i++
+		case groupOpenByte[0]:
+			depth++
+		case groupCloseByte[0]:
+			if depth == 0 {
+				return i
+			}
+			depth--
+		}
+	}
+	// Unterminated group: unreachable by construction.
+	return len(template)
 }
 
 // resolveRun parses one unordered run starting just past its opening byte, resolving each member fragment
