@@ -237,8 +237,9 @@ export const newRunTypeErr = registerPureFnFactory(function () {
     format?: TypeFormatError
   ): void {
     // A nameless first error marks a list thrown away later (contains, patternProperties, propertyNames): one is enough.
-    if (εrr.length > 0 && εrr[0].expected === '') {
-      if (εrr.length === 1) εrr.push(εrr[0]);
+    const first = εrr.length > 0 ? εrr[0] : undefined;
+    if (first !== undefined && first.expected === '') {
+      if (εrr.length === 1) εrr.push(first);
       return;
     }
     // Every error copies a path as long as its depth: unstopped, a deep or cyclic value fills the heap before the stack.
