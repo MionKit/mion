@@ -130,7 +130,8 @@ Decisions (coordinator):
   With `fixedTuples` on, a tuple with optional or rest slots leaves them out: its wire form pads and nests items, so the
   rule would check wrong ones.
 - **Fuzz oracle**: one helper answers "is this a user class", treating a missing sub kind as yes.
-- **Typed functions**: a param is optional only when every param after it is.
+- **Typed functions**: main fixed the optional param meanwhile, a generated param is never optional now. The seed stays
+  pinned.
 - **Typed key lists**: the list is written `const k: string[] = []` in typed output. The JavaScript is unchanged.
 - **Ids of types that refer to themselves**: each type is walked once. An id text over 4096 characters between a
   type's brackets becomes a digest behind its first 60 bytes, so a parent holds a short id and an id clash error still
@@ -182,7 +183,6 @@ Decisions (coordinator):
 - A step count: 8 such models need under 100 steps, where every path took 14000.
 - A union arm reads only its own member's fields. Rest items name their result type.
 - All eleven fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
-- A required param after an untyped one, both call shapes.
 - The two converted suites that failed, on every PR.
 
 ## Docs
