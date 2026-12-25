@@ -60,7 +60,7 @@ func (node *Node) pathText(mode Mode) string {
 
 // AppendPathLocals adds to into, left to right, each new local the path to accessor reads, arguments too.
 func (accessor *Accessor) AppendPathLocals(into []*Accessor) []*Accessor {
-	path := pathWriter{onlyReads: true, locals: into}
+	path := pathWriter{locals: into}
 	path.stepVisitor(accessor)
 	return path.locals
 }
@@ -71,16 +71,11 @@ type pathWriter struct {
 	fixed strings.Builder
 	mode  Mode
 	// typed: the path spells a cast or a `!`.
-	typed bool
-	// onlyReads writes no text.
-	onlyReads bool
-	locals    []*Accessor
+	typed  bool
+	locals []*Accessor
 }
 
 func (path *pathWriter) text(parts ...string) {
-	if path.onlyReads {
-		return
-	}
 	for _, part := range parts {
 		path.fixed.WriteString(part)
 	}
@@ -97,9 +92,6 @@ func (path *pathWriter) quote() {
 // read adds code that reads spelled.
 func (path *pathWriter) read(code string, spelled *Accessor) {
 	path.locals = spelled.AppendLocals(path.locals)
-	if path.onlyReads {
-		return
-	}
 	path.typed = path.typed || spelled.typed
 	path.quote()
 	path.code.WriteByte('+')
@@ -208,6 +200,8 @@ type localReads struct {
 	locals []*Accessor
 	isRead []bool
 	unread int
+	// spelled is reused by every accessor of the walk.
+	spelled []*Accessor
 }
 
 // nodeVisitor stops, answering true, once every local is read.
@@ -221,9 +215,10 @@ func (reads *localReads) nodeVisitor(node *Node) bool {
 		if node.rare == nil {
 			return false
 		}
-		return reads.mark(func(local *Accessor) bool { return slices.Contains(node.rare.path.locals, local) })
+		return reads.mark(node.rare.path.locals)
 	case KindAccessor:
-		return reads.mark(node.accessor.spellsLocal)
+		reads.spelled = node.accessor.AppendLocals(reads.spelled[:0])
+		return reads.mark(reads.spelled)
 	case KindGlue:
 		for _, piece := range node.glue.pieces {
 			if reads.nodeVisitor(piece.child) {
@@ -237,9 +232,9 @@ func (reads *localReads) nodeVisitor(node *Node) bool {
 	panic("unreachable")
 }
 
-func (reads *localReads) mark(isSpelled func(local *Accessor) bool) bool {
+func (reads *localReads) mark(spelled []*Accessor) bool {
 	for i, local := range reads.locals {
-		if !reads.isRead[i] && isSpelled(local) {
+		if !reads.isRead[i] && slices.Contains(spelled, local) {
 			reads.isRead[i] = true
 			reads.unread--
 		}

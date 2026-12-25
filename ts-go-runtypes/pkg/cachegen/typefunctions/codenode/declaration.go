@@ -46,8 +46,6 @@ func (declaration *Declaration) Node() *Node { return &declaration.node }
 // Name is the declared name, the first of a pair.
 func (declaration *Declaration) Name() string { return declaration.name.text }
 
-func (declaration *Declaration) Value() *Node { return declaration.value[0] }
-
 func (declaration *Declaration) Reference() *Node { return &declaration.name }
 
 // Second is nil for a const.
