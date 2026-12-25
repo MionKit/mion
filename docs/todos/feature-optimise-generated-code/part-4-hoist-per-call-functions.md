@@ -13,7 +13,8 @@ created: 2026-12-24
 
 `complex`: one PR in the Go resolver's emitters (the type function walker, the validate and parse emitters, the string,
 date and structural format packages), but it adds a share key to the hoisted line list and a method to the format
-packages' context interface, which every family goes through. No JS package change.
+packages' context interface, which every family goes through. One small JS
+package change: `registerFormatPattern` judges samples as the emitted check does.
 
 Final size: as estimated. What differed:
 
@@ -74,8 +75,8 @@ Two kinds of waste in the generated code:
 
 Tiny example, `{a: string, [k: string]: …}` with `patternProperties: {'^x_': MaxLength<5>}` in validate. Today:
 `function validate(v){return (… && typeof v.a === 'string') && ((() => {for (const pk0 in v) {…}return true;})())}`.
-After: `const ppFn0 = function(x0){for (const pk0 in x0) {if (reKey0.test(pk0) && !(…x0[pk0]…)) return false;}return true};`
-hoisted once, and the body reads `… && ppFn0(v)`.
+After: `const ctxFn0 = function(x0){for (const pk0 in x0) {if (re0.test(pk0) && !(…x0[pk0]…)) return false;}return true};`
+hoisted once, and the body reads `… && ctxFn0(v)`.
 
 ## Todo check (2026-12-25, main at 8f30590 plus part 3)
 
@@ -170,8 +171,8 @@ test suites). Counts were taken by searching that folder for the shapes above; a
   call `xFn0(v.a)` cost about 15 to 25 bytes more than `((() => {…})())`, but the body then reads the short parameter
   in place of the value's path (`x0[ci0]` for `v.list[i0][ci0]`, four times in a contains check), so a nested check
   gets shorter. Shared lines save their whole length.
-- **The object walk half of the 5b1a entry is already done**: `hoistedWalkCall` hoists in every real build; its IIFE
-  is only the nil-context fallback of direct emitter tests. Same for the uniqueItems pure-fn fallback in the array
+- **The object walk half of the 5b1a entry is already done**: `hoistedWalkCall` hoisted in every real build; its IIFE
+  was only the nil-context fallback of direct emitter tests. Same for the uniqueItems pure-fn fallback in the array
   format.
 - **The email check with an unchecked domain part** (`{domain: {transform: …}}`, `{domain: {}}`) emitted
   `if (!()) return false;`, a syntax error. It is fixed by its own PR before this feature starts (see Preconditions),
@@ -232,18 +233,16 @@ patterns predicate are built once per factory, not per call; the class handler m
 - **Share keys on hoisted lines.** The declaration list keeps a second index, by share key. Hoisting with a key
   returns the line already declared under that key, else builds the line (the build is a function, run on the first
   use only) and declares it under a fresh name. Name-keyed hoisting (`hoist`, `hoistOnce`) stays for lines looked up
-  by name. `createFnInContext` takes an optional key: on a hit it builds only a new call node to the existing
-  function.
+  by name. `createSharedFn` declares a function under a key; `sharedCall` finds it and builds only a new call node.
 - **One regex line per pattern.** Every regex a factory hoists goes through one helper keyed by source and flags:
   the patternProperties key regex (validate, validationErrors, parse), the index key regex, the sibling patterns'
-  skip regexes, the template literal regex, the closed-object patterns, the format pattern (`reFmt`, with its
-  flags) and the date-time split regex. The format packages reach it through a new context method beside
-  `HoistConst` (a regex from source and flags); the scratch context implements it like `HoistConst`. The first
-  site's name prefix wins; names carry no meaning. The spelling stays `new RegExp("…")` (the bigint wire regex keeps
+  skip regexes, the template literal regex, the closed-object patterns, the format pattern (with its
+  flags) and the date-time split regex. The helper, `formats.HoistRegex`, sits on the
+  context's one hoist method, `Hoist`. The spelling stays `new RegExp("…")` (the bigint wire regex keeps
   its literal); a shorter literal spelling is not this part's.
 - **contains and patternProperties are hoisted functions.** Validate builds each check over a fresh element local
   (`x0`), hoists `function(x0){…}` with a share key (the owning type's id, the check kind and its position), and the
-  base reads `… && ccFn0(v.a)`. The bounds of `contains` and the key regex stay as today inside the body.
+  base reads `… && ctxFn0(v.a)`. The bounds of `contains` and the key regex stay as today inside the body.
 - **Format checks built per call are hoisted functions.** One formats helper, "hoisted call": with a context, it
   hoists `function(<param>){<body>}` under a share key and returns the call; with a nil context it returns today's
   IIFE, so direct emitter tests keep working. The object walks move onto it (their own fallback goes), and these
@@ -257,8 +256,11 @@ patterns predicate are built once per factory, not per call; the class handler m
   In each body every spelling of the parameter is its leaf (Blockers).
 - **The uniqueItems copy is a hoisted function** keyed by the collection type and Set or Map, typed as today.
 - **Grouped union predicates are shared.** The predicate functions of the post-constraint walk (array items, Set and
-  Map entries, a tuple's rest) take a share key: the type whose items they check (and the rest start for a tuple).
+  Map entries, a tuple's rest) take a share key: the type of the items (for a rest, the tuple and the rest start).
   The second member asking for the same property's check gets the first function, and its child is not built again.
+  The group's `contains` and `propertyNames` checks are keyed the same way.
+- **Also keyed:** validate's `propertyNames` sweep (the names type), the email transform and the text of a date bound
+  (their params), the raw value test (the parser), the object walks (their params) and "now" (kind and layout).
 
 ### Rejected
 
@@ -290,7 +292,7 @@ patterns predicate are built once per factory, not per call; the class handler m
   their first registration; a keyed hoisted function's second call is a new call node to the same function.
 - **Go, per site** (the walker's `compileText` rows, untyped and typed): the record with a pattern beside its index
   signature has one `^x_` regex line in validate, validationErrors and parseClone; an index key regex equal to a
-  pattern shares; two properties with the same format pattern share one `reFmt`; same source with other flags does
+  pattern shares; two properties with the same format pattern share one regex line; same source with other flags does
   not. contains (array, Set, Map) and patternProperties: no IIFE, one hoisted function with one parameter, nested in
   an array loop too (an array of arrays with `contains`), two equal checks share one line. JSON, email, domain,
   date-time: hoisted, shared by equal params, not by different ones; the nil-context emitter tests still see the
@@ -324,7 +326,7 @@ No new fuzz test: every check keeps its meaning. The existing format and validat
 - A hoisted function taking every local its accessor holds (`hoistOver`): part 1.
 - Lines hoisted on a guess and dropped (index arm behind a catch-all, a class's key list, the date-time value key
   before its bounds): part 5.
-- Types of the new hoisted parameters: this part gives them `: any`; part 6 types
+- Types of the hoisted format parameters, `: any` (a `contains` or `patternProperties` one is typed here): part 6 types
   them, with the `let start = 0, pos: any, name: any` of the domain body now inside its hoisted function.
 - The uniqueItems key callbacks and the other arrows left (8a "every arrow is glued from pieces"), as arrow
   constructs: part 7.
