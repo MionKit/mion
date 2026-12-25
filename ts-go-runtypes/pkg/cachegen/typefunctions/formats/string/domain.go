@@ -204,13 +204,13 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *co
 	tldConds := stringConditions(ctx, tldParams, tld)
 
 	var b codenode.Builder
-	b.Add("((s", formats.AnyAnnotation(ctx, true), ") => {")
+	b.Add("((s", formats.AnyAnnotation(ctx), ") => {")
 	if rootConds != nil {
 		b.Text("if (!(")
 		b.Node(rootConds)
 		b.Text(")) return false;")
 	}
-	b.Add("let count = 1, start = 0, pos", formats.AnyAnnotation(ctx, false), ", name", formats.AnyAnnotation(ctx, false), ";")
+	b.Add("let count = 1, start = 0, pos", formats.AnyAnnotation(ctx), ", name", formats.AnyAnnotation(ctx), ";")
 	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
 	b.Text("name = s.substring(start, pos);")
 	if !hasAllowedValues(namesParams) {
@@ -264,7 +264,7 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 		b.Node(rootErrs)
 		b.Text(";")
 	}
-	b.Add("let count = 0, start = 0, pos", formats.AnyAnnotation(ctx, false), ", name", formats.AnyAnnotation(ctx, false), ";")
+	b.Add("let count = 0, start = 0, pos", formats.AnyAnnotation(ctx), ", name", formats.AnyAnnotation(ctx), ";")
 	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
 	b.Text("name = s.substring(start, pos);")
 	if !hasAllowedValues(namesParams) {

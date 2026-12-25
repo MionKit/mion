@@ -445,11 +445,10 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 }
 
 func itemFunction(item *codenode.Accessor, of *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
-	param := codenode.Param{Local: item, Type: of}
 	if of == nil {
-		param.Type, param.Optional = ctx.AnyType(), true
+		of = ctx.AnyType()
 	}
-	return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{param}, Body: elem, Returns: true})
+	return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{{Local: item, Type: of}}, Body: elem, Returns: true})
 }
 
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.

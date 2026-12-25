@@ -584,7 +584,7 @@ func TestTypedWire_RukMapAndOptionalStayTyped(t *testing.T) {
 					t.Errorf("expected %q in JS:\n%s", sub, js)
 				}
 			}
-			if strings.Contains(ts, ": any") || strings.Contains(ts, "?: any") {
+			if strings.Contains(ts, ": any") {
 				t.Errorf("ruk body fell back to any:\n%s", ts)
 			}
 		})

@@ -104,7 +104,7 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 	domainConds := domainSubCheckExpr(ctx, domainParams, domain)
 
 	var b codenode.Builder
-	b.Add("((e", formats.AnyAnnotation(ctx, true), ") => {")
+	b.Add("((e", formats.AnyAnnotation(ctx), ") => {")
 	if rootConds != nil {
 		b.Text("if (!(")
 		b.Node(rootConds)

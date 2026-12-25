@@ -112,15 +112,15 @@ func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
 	patterned := objectOf("o3", &reflection.RunType{ID: "x1", Kind: reflection.KindIndexSignature, Index: str, Child: big})
 	patterned.PatternProps = []*reflection.PatternPropCheck{{Source: "^x_", Value: str}}
 	expectTypedBodies(t, []typedBodyRow{
-		{"counting walk", counted, "validate", "function(o?: any){let n = 0;for (const _k in o) {n++;}", "function(o){let n = 0;for (const k in o) {n++;}"},
-		{"closed walk", closed, "validate", "function(o?: any){for (const k in o) {if (!(k === 'a'))", "function(o){for (const k in o) {if (!(k === 'a'))"},
-		{"closed to every key", empty, "validate", "function(o?: any){for (const _k in o) {if (!(false))", "function(o){for (const k in o) {if (!(false))"},
-		{"count alone", counted, "validationErrors", "function(o?: any){let n = 0;for (const _k in o) n++;return n}", "function(o){let n = 0;for (const k in o) n++;return n}"},
-		{"closed alone", closed, "validationErrors", "function(o?: any){for (const k in o) {", "function(o){for (const k in o) {"},
-		{"property names", named, "validate", "= function(o?: any){for (const pk0 in o) {", "= function(o){for (const pk0 in o) {"},
-		{"tuple trim", short, "prepareForJsonClone", "function(tuple?: any,length?: any){while(tuple.length>length)tuple.pop();return tuple}",
+		{"counting walk", counted, "validate", "function(o: any){let n = 0;for (const _k in o) {n++;}", "function(o){let n = 0;for (const k in o) {n++;}"},
+		{"closed walk", closed, "validate", "function(o: any){for (const k in o) {if (!(k === 'a'))", "function(o){for (const k in o) {if (!(k === 'a'))"},
+		{"closed to every key", empty, "validate", "function(o: any){for (const _k in o) {if (!(false))", "function(o){for (const k in o) {if (!(false))"},
+		{"count alone", counted, "validationErrors", "function(o: any){let n = 0;for (const _k in o) n++;return n}", "function(o){let n = 0;for (const k in o) n++;return n}"},
+		{"closed alone", closed, "validationErrors", "function(o: any){for (const k in o) {", "function(o){for (const k in o) {"},
+		{"property names", named, "validate", "= function(o: any){for (const pk0 in o) {", "= function(o){for (const pk0 in o) {"},
+		{"tuple trim", short, "prepareForJsonClone", "function(tuple: any,length: any){while(tuple.length>length)tuple.pop();return tuple}",
 			"function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}"},
-		{"sibling patterns", patterned, "validate", "= (k?: any) => rePPSkip_x1_0.test(k)", "= (k) => rePPSkip_x1_0.test(k)"},
+		{"sibling patterns", patterned, "validate", "= (k: any) => rePPSkip_x1_0.test(k)", "= (k) => rePPSkip_x1_0.test(k)"},
 	})
 }
 
@@ -198,14 +198,14 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 	dateTime := formattedString("f4", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "date": map[string]any{"format": "ISO"},
 		"time": map[string]any{"format": "ISO"}, "splitChar": "T"})
 	expectTypedBodies(t, []typedBodyRow{
-		{"JSON content", json, "validate", "((s?: any) => {try {", "((s) => {try {"},
-		{"JSON content", json, "validationErrors", "((s?: any) => {try {", "((s) => {try {"},
-		{"domain", domain, "validate", "((s?: any) => {let count = 1, start = 0, pos: any, name: any;", "((s) => {let count = 1, start = 0, pos, name;"},
+		{"JSON content", json, "validate", "((s: any) => {try {", "((s) => {try {"},
+		{"JSON content", json, "validationErrors", "((s: any) => {try {", "((s) => {try {"},
+		{"domain", domain, "validate", "((s: any) => {let count = 1, start = 0, pos: any, name: any;", "((s) => {let count = 1, start = 0, pos, name;"},
 		{"domain", domain, "validationErrors", "let count = 0, start = 0, pos: any, name: any;", "let count = 0, start = 0, pos, name;"},
-		{"email", email, "validate", "((e?: any) => {const atPos", "((e) => {const atPos"},
-		{"date-time split", dateTime, "validate", "((dtp?: any) => dtp !== -1 && ", "((dtp) => dtp !== -1 && "},
-		{"date-time bound", dateTime, "validate", " && (((dtp?: any) => ", " && (((dtp) => "},
-		{"date-time bound", dateTime, "validationErrors", "((dtp?: any) => ", "((dtp) => "},
+		{"email", email, "validate", "((e: any) => {const atPos", "((e) => {const atPos"},
+		{"date-time split", dateTime, "validate", "((dtp: any) => dtp !== -1 && ", "((dtp) => dtp !== -1 && "},
+		{"date-time bound", dateTime, "validate", " && (((dtp: any) => ", " && (((dtp) => "},
+		{"date-time bound", dateTime, "validationErrors", "((dtp: any) => ", "((dtp) => "},
 	})
 }
 
@@ -229,7 +229,7 @@ func TestUnknownKeysCopies_WriteTheirAny(t *testing.T) {
 		{Kind: reflection.KindProperty, Name: "opt", IsSafeName: true, Optional: true, Child: str}}}
 	expectTypedBodies(t, []typedBodyRow{
 		{"array item", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "removeUnknownKeys",
-			"v.map(function(e0?: any){return new Date(", "v.map(function(e0){return new Date("},
+			"v.map(function(e0: any){return new Date(", "v.map(function(e0){return new Date("},
 		{"rest item", tuple, "removeUnknownKeys", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1){return ", "...v.slice(0).map(function(e0){return "},
 		{"copy with a shared method", objectOf("o1", optional, method), "removeUnknownKeys", "const _r: any={", "const _r={"},
 		{"copy of its own type", objectOf("o2", optional), "removeUnknownKeys", "const _r: T_o2={", "const _r={"},
@@ -259,10 +259,10 @@ func TestPrepareClone_WritesItsAnyAndUnderscore(t *testing.T) {
 	openUnion := &reflection.RunType{ID: "un1", Kind: reflection.KindUnion, Children: []*reflection.RunType{
 		object("o1", "a"), object("o2", "b", index(&reflection.RunType{ID: "any1", Kind: reflection.KindAny}))}}
 	expectTypedBodies(t, []typedBodyRow{
-		{"unnamed array item", array(unnamedDate), "prepareForJsonClone", "v.map(function(e0?: any){return e0.toISOString()})", "v.map(function(e0){return e0.toISOString()})"},
+		{"unnamed array item", array(unnamedDate), "prepareForJsonClone", "v.map(function(e0: any){return e0.toISOString()})", "v.map(function(e0){return e0.toISOString()})"},
 		{"array item", array(date), "prepareForJsonClone", "v.map(function(e0: T_d1){return ", "v.map(function(e0){return "},
 		{"unread array item", array(undefined), "prepareForJsonClone", "v.map(function(_e0: T_u1){return null})", "v.map(function(e0){return null})"},
-		{"unnamed rest item", tuple(unnamedDate), "prepareForJsonClone", "...v.slice(0).map(function(e0?: any){return ", "...v.slice(0).map(function(e0){return "},
+		{"unnamed rest item", tuple(unnamedDate), "prepareForJsonClone", "...v.slice(0).map(function(e0: any){return ", "...v.slice(0).map(function(e0){return "},
 		{"rest item", tuple(date), "prepareForJsonClone", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1){return ", "...v.slice(0).map(function(e0){return "},
 		{"unread rest item", tuple(undefined), "prepareForJsonClone", "map(function(_e0: T_u1){return null})", "map(function(e0){return null})"},
 		{"unread Set item", collectionOf("e1", reflection.SubKindSet, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push(null)", "for (const e0 of v) a0.push(null)"},
