@@ -428,8 +428,9 @@ without scriptc. Written under the fuzzing skill's rules.
 - A `CompactJSONShape<T>` written in an installed package's declarations is not rewritten (only project sources
   are); passing a typed compact value to such a package's function fails to type check in the typed build, loudly,
   until the call casts `as any`. A listed exception (owner, 2026-12-25), in the umbrella's list.
-- If Blocker 11 runs, the same holds for a `JSONShape<T>` in an installed package's declarations. Not an owner-listed
-  exception yet: if that case appears, ask the owner before merging.
+- If Blocker 11 runs, the same holds for a `JSONShape<T>` in an installed package's declarations: the same listed
+  exception (owner, 2026-12-25). Both are temporary: installed packages are their own task, the follow-up
+  `scriptc-installed-packages-typed.md` (owner, 2026-12-25).
 - Under scriptc a wrong-shaped compact value fails at the user's cast or call with scriptc's shape `TypeError`, not
   the parse error (part 5's limit); the JSON string functions keep the parse error.
 - `CompactJSONShape<T>` stays opaque in the source the user typechecks, on every build: the positional layout is
