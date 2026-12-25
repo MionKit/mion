@@ -1118,8 +1118,8 @@ func TestShippedSources_ADifferentBodyStaysLoose(t *testing.T) {
 	}
 }
 
-// Rows with no RunTypesNames list are typed from the shipped src, else stay loose.
-func TestShippedSources_AnOlderIndexIsTypedFromTheSources(t *testing.T) {
+// Rows naming a type this compiler does not know are typed from the shipped src, else stay loose.
+func TestShippedSources_AnUnreadableRowIsTypedFromTheSources(t *testing.T) {
 	for _, withSrc := range []bool{true, false} {
 		overlay, root := shippedRunTypes(t, func(rel, content string) string {
 			if !strings.HasSuffix(rel, constants.PureFnArtifactDir+"/"+constants.PureFnArtifactIndexFile) {
@@ -1130,7 +1130,7 @@ func TestShippedSources_AnOlderIndexIsTypedFromTheSources(t *testing.T) {
 				t.Fatal(err)
 			}
 			for i := range index.PureFns {
-				index.PureFns[i].RunTypesNames = nil
+				index.PureFns[i].RunTypesNames = []string{"RunType"}
 			}
 			return string(index.Render())
 		})

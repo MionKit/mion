@@ -158,7 +158,7 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 	if strings.Contains(sig, "/abs/") || strings.Contains(fmt.Sprint(imports), "/abs/") {
 		t.Fatal("a shipped row names a path")
 	}
-	row := ArtifactIndexRow{Sig: sig, TypeImports: imports, RunTypesNames: []string{}}
+	row := ArtifactIndexRow{Sig: sig, TypeImports: imports}
 	if back := row.typed().signature; back == nil || back.Sig != sig || back.PublicSig != sig || back.Imports[0].Target != importpath.PackageSpec("@acme/x/opts") || back.Imports[0].Public != "@acme/x/opts" {
 		t.Fatalf("read back: %+v", back)
 	}
@@ -175,7 +175,7 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 			t.Errorf("%s must ship untyped: sig=%q imports=%+v", name, sig, imports)
 		}
 	}
-	if (ArtifactIndexRow{RunTypesNames: []string{}}).typed().signature != nil {
+	if (ArtifactIndexRow{}).typed().signature != nil {
 		t.Fatal("a row with no sig has no signature")
 	}
 }
@@ -199,7 +199,7 @@ func onlyRow(t *testing.T, entry purefunctions.Entry) (ArtifactIndexRow, string)
 	return index.PureFns[0], text
 }
 
-// A consumer imports from the row's list: an empty one says "none", a missing one "unknown".
+// A consumer imports from the row's list, left out when the row names none.
 func TestArtifactRow_SaysWhichRunTypesTypesItSpells(t *testing.T) {
 	row, _ := onlyRow(t, typedSlugify())
 	if want := []string{"JsonSchemaDoc", "PureFnId", "RTValidationError"}; !slices.Equal(row.RunTypesNames, want) {
@@ -215,8 +215,8 @@ func TestArtifactRow_SaysWhichRunTypesTypesItSpells(t *testing.T) {
 	}
 	plain := typedSlugify()
 	plain.TypedCode, plain.TypedCodeNames, plain.Signature.TypeNames = "return (s: string) => s;", nil, nil
-	if row, text := onlyRow(t, plain); row.RunTypesNames == nil || !strings.Contains(text, `"runTypesNames": []`) || row.typed().signature == nil {
-		t.Errorf("a typed row naming none must say so:\n%s", text)
+	if row, text := onlyRow(t, plain); row.RunTypesNames != nil || strings.Contains(text, "runTypesNames") || row.typed().signature == nil || row.typed().code == "" {
+		t.Errorf("a typed row naming none has no list and stays typed:\n%s", text)
 	}
 	if row, text := onlyRow(t, slugifyEntry); row.RunTypesNames != nil || strings.Contains(text, "runTypesNames") {
 		t.Errorf("an untyped row has no list:\n%s", text)
@@ -224,24 +224,24 @@ func TestArtifactRow_SaysWhichRunTypesTypesItSpells(t *testing.T) {
 }
 
 // Two builds of one package may come from two compilers.
-func TestPackageIndex_TakesTypesFromTheBuildThatListsThem(t *testing.T) {
+func TestPackageIndex_TakesTypesFromTheBuildItCanRead(t *testing.T) {
 	row, _ := onlyRow(t, typedSlugify())
-	older := row
-	older.RunTypesNames = nil
-	for _, rows := range [][]ArtifactIndexRow{{older, row}, {row, older}} {
+	newer := row
+	newer.RunTypesNames = []string{"RunType"}
+	for _, rows := range [][]ArtifactIndexRow{{newer, row}, {row, newer}} {
 		idx := NewStore(nil).Package("/lib")
 		for i, dir := range []string{"/lib/cjs", "/lib/esm"} {
 			idx.addIndex(dir, dir+"/index.json", ArtifactIndex{PureFns: rows[i : i+1]})
 		}
 		if typed := idx.typedCode[row.ID]; typed.code == "" || typed.signature == nil {
-			t.Errorf("list first %v: %+v", rows[0].RunTypesNames != nil, typed)
+			t.Errorf("first row names %v: %+v", rows[0].RunTypesNames, typed)
 		}
 	}
 }
 
 // Types whose imports are unknown are not served.
-func TestArtifactRow_WithoutAKnownListReadsUntyped(t *testing.T) {
-	for title, runTypesNames := range map[string][]string{"an older compiler's row": nil, "a newer compiler's name": {"PureFnId", "RunType"}, "an empty name": {""}} {
+func TestArtifactRow_NamingAnUnknownTypeReadsUntyped(t *testing.T) {
+	for title, runTypesNames := range map[string][]string{"a newer compiler's name": {"PureFnId", "RunType"}, "an empty name": {""}} {
 		row, _ := onlyRow(t, typedSlugify())
 		row.RunTypesNames = runTypesNames
 		if back := row.typed(); back.code != "" || back.signature != nil || back.codeNames != nil {

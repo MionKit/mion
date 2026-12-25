@@ -54,11 +54,8 @@ func libArtifact(dir string, mode constants.EmitMode, entries ...purefunctions.E
 	rows := make([]purefnindex.ArtifactIndexRow, 0, len(entries))
 	for _, entry := range entries {
 		row := purefnindex.ArtifactIndexRow{ID: entry.ID, BindingName: entry.BindingName, File: entry.FilePath, TypedCode: entry.TypedCode}
-		if entry.TypedCode != "" {
-			row.RunTypesNames = []string{}
-			for _, name := range entry.TypedCodeNames {
-				row.RunTypesNames = append(row.RunTypesNames, name.ID)
-			}
+		for _, name := range entry.TypedCodeNames {
+			row.RunTypesNames = append(row.RunTypesNames, name.ID)
 		}
 		rows = append(rows, row)
 	}
@@ -277,21 +274,21 @@ func TestPackagePureFns_NewerArtifactWarns(t *testing.T) {
 	}
 }
 
-// With no list the body's type names are unknown: it is served untyped, with one warning.
+// A row naming a type this compiler does not know is served untyped, with one warning.
 func TestPackagePureFns_ATypedRowImportsItsRunTypesTypes(t *testing.T) {
 	slug, title := libSlugEntry, libTitleEntry
 	slug.TypedCode = "return (s: string, errs?: RTValidationError[]) => s.toLowerCase();"
 	slug.TypedCodeNames = []codenode.TypeName{codenode.RTValidationError}
 	title.TypedCode = `return (s: string) => utl.getPureFn('` + libSlugifyID + `' as PureFnId)(s) + "!";`
 	title.TypedCodeNames = []codenode.TypeName{codenode.PureFnId}
-	for _, listed := range []bool{true, false} {
+	for _, known := range []bool{true, false} {
 		files := builtTextLib(libArtifact(libArtifactDir, constants.EmitCode, slug, title))
-		if !listed {
-			files[libIndexPath] = strings.ReplaceAll(files[libIndexPath], `"runTypesNames"`, `"other"`)
+		if !known {
+			files[libIndexPath] = strings.NewReplacer(`"RTValidationError"`, `"RunType"`, `"PureFnId"`, `"RunType"`).Replace(files[libIndexPath])
 		}
 		files["entry.ts"] = consumerTS
 		resp := scanFilesWith(t, files, constants.TargetJS, func(opts *resolver.Options) { opts.EmitMode = constants.EmitTS })
-		if !listed {
+		if !known {
 			if codes := codesOf(resp); len(codes) != 1 || codes[0] != diagnostics.CodePureFnArtifactUnreadable {
 				t.Errorf("want one purefn-artifact-unreadable, got %+v", resp.Diagnostics)
 			}
@@ -300,8 +297,8 @@ func TestPackagePureFns_ATypedRowImportsItsRunTypesTypes(t *testing.T) {
 		}
 		for module, name := range map[string]string{libSlugMod: "RTValidationError", libTitleMod: "PureFnId"} {
 			names := parseModuleNames(resp.EntryModules[module])
-			if names.used[name] != listed || names.imported[name] != listed {
-				t.Errorf("listed %v: %s uses %s %v, imports it %v:\n%s", listed, module, name, names.used[name], names.imported[name], resp.EntryModules[module])
+			if names.used[name] != known || names.imported[name] != known {
+				t.Errorf("known %v: %s uses %s %v, imports it %v:\n%s", known, module, name, names.used[name], names.imported[name], resp.EntryModules[module])
 			}
 		}
 	}
