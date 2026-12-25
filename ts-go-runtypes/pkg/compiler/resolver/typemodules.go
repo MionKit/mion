@@ -46,14 +46,13 @@ func (printer *wirePrinter) print(typeID string) wireResult {
 
 // allReachable runs check over rootID and every module its wire text names, failing on an unprintable one.
 func (printer *wirePrinter) allReachable(rootID string, check func(typeID string, wire wireResult) bool) bool {
-	visiting := map[string]bool{}
+	visited := map[string]bool{}
 	var visit func(typeID string) bool
 	visit = func(typeID string) bool {
-		if visiting[typeID] {
+		if visited[typeID] {
 			return true
 		}
-		visiting[typeID] = true
-		defer delete(visiting, typeID)
+		visited[typeID] = true
 		wire := printer.print(typeID)
 		if !wire.ok || !check(typeID, wire) {
 			return false
