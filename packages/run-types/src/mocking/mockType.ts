@@ -669,7 +669,8 @@ function buildObjectLiteral(
   trimDisallowedKeys();
   trimToMaxKeys();
   const minKeys = typeof params.minProperties === 'number' ? params.minProperties : 0;
-  if ((runType.kind as number) === RunTypeKind.object) {
+  // `{}` takes any key, like `object`.
+  if ((runType.kind as number) === RunTypeKind.object || children.length === 0) {
     for (let i = 0; Object.keys(parent).length < minKeys && i < minKeys; i++) parent['key' + i] = i;
     trimDisallowedKeys();
   } else if (indexMember) {
