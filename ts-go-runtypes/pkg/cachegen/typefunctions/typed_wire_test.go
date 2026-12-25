@@ -1381,7 +1381,7 @@ func TestTypedWire_NullableReadsNeverAssertPastNull(t *testing.T) {
 	}
 }
 
-// nonNullReads lists every `x!` of a print, spelled as it is there.
+// nonNullReads lists every `x!` of a print.
 func nonNullReads(print string) []string {
 	file := parsePrint(print, core.ScriptKindTS)
 	var reads []string

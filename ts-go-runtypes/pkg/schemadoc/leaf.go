@@ -199,8 +199,8 @@ func brandFitsNode(brand string, node *reflection.RunType) bool {
 	return true
 }
 
-// PrintFormatParams renders a params map as TS source, keys sorted for determinism; false for a value
-// the printers cannot render. gap follows each `:` and `,`: a space in converted source, nothing in a generated document.
+// PrintFormatParams renders params as TS source, keys sorted for determinism; false for a value it cannot render.
+// gap follows each `:` and `,`: a space in converted source, nothing in a generated document.
 func PrintFormatParams(params map[string]any, bigintValues bool, gap string) (string, bool) {
 	keys := make([]string, 0, len(params))
 	for key := range params {
@@ -218,8 +218,7 @@ func PrintFormatParams(params map[string]any, bigintValues bool, gap string) (st
 	return "{" + strings.Join(parts, ","+gap) + "}", true
 }
 
-// ParamValueText renders one params value as TS source, spaced as in PrintFormatParams; false for a shape the
-// printers cannot render.
+// ParamValueText renders one params value, gap as in PrintFormatParams; false for a shape it cannot render.
 func ParamValueText(value any, bigintValues bool, gap string) (string, bool) {
 	switch typed := value.(type) {
 	case string:

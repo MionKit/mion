@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/srcscan"
 )
 
-// checkSpacing asks the whole print, so it sees the gap between two nodes as well as one inside a text.
+// checkSpacing reads the whole print, as a gap can also sit between two nodes.
 func checkSpacing(file *ast.SourceFile, fail func(problem string)) {
 	text, literals := file.Text(), srcscan.LiteralTokenRanges(file)
 	for at := 0; at < len(text); at++ {
@@ -64,7 +64,7 @@ func needsGap(before, after string) bool {
 	case left == '<':
 		return strings.HasPrefix(after, "!--")
 	}
-	// The TS-only `!` of `a! = b`.
+	// The TS-only `!` of `a! =b`.
 	return left == '!' && right == '='
 }
 

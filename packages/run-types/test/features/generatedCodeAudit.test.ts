@@ -61,11 +61,7 @@ interface Keyed {
   [k: `id-'${number}`]: {n: number};
 }
 
-// A registered class inside a union is the ONE shape whose encoders emit an
-// identity check against a user class (`v?.constructor===cix_<id>.cls`).
-// Without it GC-IDENTITY would scan a corpus that has no class arm in it, so
-// the rule would be green because it never looked. `withClassArm` below pins
-// that it really is present.
+// Only a registered class in a union emits `v?.constructor===cix_<id>.cls`: without one GC-IDENTITY checks no class arm.
 class BaseErr {
   constructor(public type: string) {}
 }
