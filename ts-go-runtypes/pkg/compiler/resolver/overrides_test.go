@@ -403,56 +403,64 @@ export const isB = createValidateFn<B>();
 	}
 }
 
-// TestOverride_AppliesToOptionalPositions: a `?` adds `undefined` to the type, and the override must still find it.
-func TestOverride_AppliesToOptionalPositions(t *testing.T) {
-	const least = "type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n"
-	for _, testCase := range []struct {
-		name, source, overridden, typeName string
-		kind                               reflection.ReflectionKind // of the node that holds the overridden type
-	}{
-		{"property", "", "string | null", "{x?: string | null}", reflection.KindPropertySignature},
-		{"whole boolean", "", "boolean | null", "{x?: boolean | null}", reflection.KindPropertySignature},
-		{"parameter", "", "string | null", "(a?: string | null) => void", reflection.KindParameter},
-		{"tuple slot", "", "string | null", "[(string | null)?]", reflection.KindTupleMember},
-		{"merged slot", "", "string | null", "[unknown?] & (string | null)[]", reflection.KindTupleMember},
-		{"folded slot", least, "Least<5>", "[Least<3>] & [Least<5>]", reflection.KindTupleMember},
-		{"folded union slot", least, "Least<5> | string", "[Least<3> | string] & [(Least<5> | string)?]", reflection.KindTupleMember},
-		{"property of a cycle", "interface A {next?: A | null}\n", "A | null", "A", reflection.KindPropertySignature},
-		{"parameter of a cycle", "interface A {run: (a?: A | null) => void}\n", "A | null", "A", reflection.KindParameter},
-		{"tuple slot of a cycle", "interface A {next: [(A | null)?]}\n", "A | null", "A", reflection.KindTupleMember},
-		{"folded slot of a cycle", least + "interface A {t: [A | Least<3>] & [A | Least<5>]}\n", "A | Least<5>", "A", reflection.KindTupleMember},
-	} {
-		for shape, call := range map[string]string{
-			"static":     "getRunTypeId<" + testCase.typeName + ">();\n",
-			"reflection": "getRunTypeId(null as unknown as " + testCase.typeName + ");\n",
-		} {
-			t.Run(testCase.name+" "+shape, func(t *testing.T) {
-				session := setupInline(t, map[string]string{"runtypes.d.ts": overrideDTS, "call.ts": testCase.source +
-					"import {getRunTypeId, overrideValidate} from '@mionjs/run-types';\n" +
-					"overrideValidate<" + testCase.overridden + ">((v) => v !== 'no');\n" + call})
-				if resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"call.ts"}}); resp.Error != "" {
-					t.Fatalf("scanFiles: %s", resp.Error)
+const leastNumber = "type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n"
+
+var optionalPositions = []struct {
+	name, source, overridden, typeName string
+	kind                               reflection.ReflectionKind // of the node that holds the overridden type
+}{
+	{"property", "", "string | null", "{x?: string | null}", reflection.KindPropertySignature},
+	{"whole boolean", "", "boolean | null", "{x?: boolean | null}", reflection.KindPropertySignature},
+	{"union holding void", "", "string | void", "{x?: string | void}", reflection.KindPropertySignature},
+	{"parameter", "", "string | null", "(a?: string | null) => void", reflection.KindParameter},
+	{"tuple slot", "", "string | null", "[(string | null)?]", reflection.KindTupleMember},
+	{"merged slot", "", "string | null", "[unknown?] & (string | null)[]", reflection.KindTupleMember},
+	{"folded slot", leastNumber, "Least<5>", "[Least<3>] & [Least<5>]", reflection.KindTupleMember},
+	{"folded union slot", leastNumber, "Least<5> | string", "[Least<3> | string] & [(Least<5> | string)?]", reflection.KindTupleMember},
+	{"property of a cycle", "interface A {next?: A | null}\n", "A | null", "A", reflection.KindPropertySignature},
+	{"parameter of a cycle", "interface A {run: (a?: A | null) => void}\n", "A | null", "A", reflection.KindParameter},
+	{"tuple slot of a cycle", "interface A {next: [(A | null)?]}\n", "A | null", "A", reflection.KindTupleMember},
+	{"folded slot of a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Least<5>]}\n", "A | Least<5>", "A", reflection.KindTupleMember},
+}
+
+// requireOverrideAt overrides one type and wants the override on the node each optional position holds.
+func requireOverrideAt(t *testing.T, call func(typeName string) string) {
+	for _, position := range optionalPositions {
+		t.Run(position.name, func(t *testing.T) {
+			session := setupInline(t, map[string]string{"runtypes.d.ts": overrideDTS, "call.ts": position.source +
+				"import {getRunTypeId, overrideValidate} from '@mionjs/run-types';\n" +
+				"overrideValidate<" + position.overridden + ">((v) => v !== 'no');\n" + call(position.typeName)})
+			if resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"call.ts"}}); resp.Error != "" {
+				t.Fatalf("scanFiles: %s", resp.Error)
+			}
+			nodes := map[string]*reflection.RunType{}
+			for _, node := range session.Dispatch(protocol.Request{Op: protocol.OpDump}).RunTypes {
+				nodes[node.ID] = node
+			}
+			holders := 0
+			for _, node := range nodes {
+				if node.Kind != position.kind {
+					continue
 				}
-				nodes := map[string]*reflection.RunType{}
-				for _, node := range session.Dispatch(protocol.Request{Op: protocol.OpDump}).RunTypes {
-					nodes[node.ID] = node
+				holders++
+				if nodes[node.Child.ID].Overrides["validate"] == "" {
+					t.Errorf("%s holds a type without the override: %+v", node.Name, nodes[node.Child.ID])
 				}
-				holders := 0
-				for _, node := range nodes {
-					if node.Kind != testCase.kind {
-						continue
-					}
-					holders++
-					if nodes[node.Child.ID].Overrides["validate"] == "" {
-						t.Errorf("%s holds a type without the override: %+v", node.Name, nodes[node.Child.ID])
-					}
-				}
-				if holders != 1 {
-					t.Errorf("want one node holding %s, got %d", testCase.overridden, holders)
-				}
-			})
-		}
+			}
+			if holders != 1 {
+				t.Errorf("want one node holding %s, got %d", position.overridden, holders)
+			}
+		})
 	}
+}
+
+// A `?` adds `undefined` to the type, and the override must still find it.
+func TestOverride_AppliesToOptionalPositions(t *testing.T) {
+	requireOverrideAt(t, func(typeName string) string { return "getRunTypeId<" + typeName + ">();\n" })
+}
+
+func TestOverride_AppliesToOptionalPositions_Reflection(t *testing.T) {
+	requireOverrideAt(t, func(typeName string) string { return "getRunTypeId(null as unknown as " + typeName + ");\n" })
 }
 
 // TestOverride_AbsentLeavesIDsUnchanged guards the no-override path: a file with

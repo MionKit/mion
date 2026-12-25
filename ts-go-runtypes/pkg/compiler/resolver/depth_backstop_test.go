@@ -317,16 +317,16 @@ func requireNoDepthBackstop(t *testing.T, source string) {
 // cycleLinks: a union on the way is not a level, so each spelling takes a cycle to the same length.
 var cycleLinks = []string{"next: %s", "next: %s | null", "next?: %s | null"}
 
-// 63 types stay under the 64 cap.
+// 64 types reach the cap and do not pass it.
 func TestScan_LongNamedCycle_NoDepthDiagnostics(t *testing.T) {
 	for _, link := range cycleLinks {
-		t.Run(link, func(t *testing.T) { requireNoDepthBackstop(t, longCycle(63, link, "getRunTypeId<C0>()")) })
+		t.Run(link, func(t *testing.T) { requireNoDepthBackstop(t, longCycle(64, link, "getRunTypeId<C0>()")) })
 	}
 }
 
 func TestScan_LongNamedCycle_ValueFirst_NoDepthDiagnostics(t *testing.T) {
 	for _, link := range cycleLinks {
-		t.Run(link, func(t *testing.T) { requireNoDepthBackstop(t, longCycle(63, link, "getRunTypeId(v)")) })
+		t.Run(link, func(t *testing.T) { requireNoDepthBackstop(t, longCycle(64, link, "getRunTypeId(v)")) })
 	}
 }
 

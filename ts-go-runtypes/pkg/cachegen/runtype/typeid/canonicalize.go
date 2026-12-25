@@ -183,7 +183,6 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 
 	// Rooted emissions. ok is false past a limit, which counts structure alone: bisimilar clusters cross it together.
 	// Too deep latches here too, or a group would resolve or fail depending on the member read first.
-	isUnion := func(block int) bool { return kinds[representative[block]] == reflection.KindUnion }
 	emit := func(rootBlock int, suffixOf func(block int) string) (text string, ok bool) {
 		expansions := 0
 		ok = true
@@ -191,7 +190,10 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 		emitBlock = func(block int, stack []int, depth int) string {
 			expansions++
 			ok = ok && expansions <= maxClusterExpansions
-			if ok && depth >= maxWalkDepth {
+			if kinds[representative[block]] != reflection.KindUnion {
+				depth++
+			}
+			if ok && depth > maxWalkDepth {
 				computer.depthExceeded = true
 				ok = false
 			}
@@ -199,9 +201,6 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 				return ""
 			}
 			stack = append(stack, block)
-			if !isUnion(block) {
-				depth++
-			}
 			text := computer.resolveTemplate(templates[representative[block]], func(slot int) string {
 				target := blocks[slot]
 				for i := len(stack) - 1; i >= 0; i-- {

@@ -213,6 +213,8 @@ interface S {t: [{m: never}]}
 	{"the same types inside another merge", differing + leastNumber + `interface A {t: [C | Least<3> | E] & [D | Least<5> | F]}
 interface B {t: [C | Least<3> | E] & [C | Least<5> | F]}
 `, "[A] & [B]", "[B]"},
+	{"slot three tuples fold", leastNumber, "[Least<3>] & [Least<5>] & [Least<4>]", "[Least<5>]"},
+	{"whole boolean and a formatted one", "type Flag = boolean & {__rtFormatName?: 'flag'; __rtFormatParams?: {}};\n", "[boolean] & [Flag]", "[Flag]"},
 	{"folded slot that closes a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Least<5>]}\ninterface B {t: [B | Least<5>]}\n", "A", "B"},
 	{"optional slot that closes a cycle", "interface C {t: [unknown?] & (C | null)[]}\ninterface D {t: [(D | null)?]}\n", "C", "D"},
 	{"optional slot reaching a cycle from outside", "interface E {x: E | null}\n", "[unknown?] & (E | null)[]", "[(E | null)?]"},
@@ -321,26 +323,66 @@ func TestLongID_AnOptionalUnionIsTheSameNode(t *testing.T) {
 	}
 }
 
-// TestLongID_AnOptionalParameterIsPartOfTheID: with one id for both, the function read first decided what the other shows.
-func TestLongID_AnOptionalParameterIsPartOfTheID(t *testing.T) {
-	spellings := []string{"(a?: string) => void", "(a: string | undefined) => void"}
-	for shape, call := range longIDCallShapes {
-		t.Run(shape, func(t *testing.T) {
-			for _, code := range []string{call(spellings[0]) + call(spellings[1]), call(spellings[1]) + call(spellings[0])} {
-				ids, nodes := scanNodes(t, code)
-				if len(ids) != 2 || ids[0] == ids[1] {
-					t.Fatalf("want two ids, got %v", ids)
-				}
-				var optional []bool
-				for _, id := range ids {
-					optional = append(optional, nodes[nodes[id].Parameters[0].ID].Optional)
-				}
-				if optional[0] == optional[1] {
-					t.Errorf("one of the two parameters is optional, got %v for\n%s", optional, code)
-				}
-			}
-		})
+// optionalParameters scans the calls in both orders and reads which of the functions show an optional parameter.
+func optionalParameters(t *testing.T, calls ...string) {
+	t.Helper()
+	for _, code := range []string{calls[0] + calls[1], calls[1] + calls[0]} {
+		ids, nodes := scanNodes(t, code)
+		if len(ids) != 2 || ids[0] == ids[1] {
+			t.Fatalf("want two ids, got %v", ids)
+		}
+		first, second := nodes[nodes[ids[0]].Parameters[0].ID], nodes[nodes[ids[1]].Parameters[0].ID]
+		if first.Optional == second.Optional {
+			t.Errorf("one of the two parameters is optional, got %v twice for\n%s", first.Optional, code)
+		}
 	}
+}
+
+// With one id for both, the function read first decided what the other shows.
+func TestLongID_AnOptionalParameterIsPartOfTheID(t *testing.T) {
+	optionalParameters(t, "getRunTypeId<(a?: string) => void>();\n", "getRunTypeId<(a: string | undefined) => void>();\n")
+}
+
+func TestLongID_AnOptionalParameterIsPartOfTheID_Reflection(t *testing.T) {
+	optionalParameters(t, "getRunTypeId(null as unknown as (a?: string) => void);\n", "getRunTypeId(null as unknown as (a: string | undefined) => void);\n")
+}
+
+// requireOptionalParameter wants the only parameter with this name to be optional, and `undefined` nowhere.
+func requireOptionalParameter(t *testing.T, name, code string) {
+	t.Helper()
+	_, nodes := scanNodes(t, code)
+	found := 0
+	for _, node := range nodes {
+		if node.Kind == reflection.KindUndefined {
+			t.Errorf("the optional bit already says undefined: %+v", node)
+		}
+		if node.Kind == reflection.KindParameter && node.Name == name {
+			found++
+			if !node.Optional {
+				t.Errorf("%s is not optional: %+v", name, node)
+			}
+		}
+	}
+	if found != 1 {
+		t.Errorf("want one parameter %s, got %d", name, found)
+	}
+}
+
+func TestLongID_AnOptionalRestElementIsAnOptionalParameter(t *testing.T) {
+	requireOptionalParameter(t, "b", "getRunTypeId<(...args: [a: string, b?: string | null]) => void>();\n")
+}
+
+func TestLongID_AnOptionalRestElementIsAnOptionalParameter_Reflection(t *testing.T) {
+	requireOptionalParameter(t, "b", "getRunTypeId(null as unknown as (...args: [a: string, b?: string | null]) => void);\n")
+}
+
+// The checker builds the parameter of a union of functions itself: no declaration holds its `?`.
+func TestLongID_AnOptionalParameterOfAFunctionUnion(t *testing.T) {
+	requireOptionalParameter(t, "a", "getRunTypeId<{f: ((a?: {x: string}) => void) | ((a?: {y: number}) => void)}>();\n")
+}
+
+func TestLongID_AnOptionalParameterOfAFunctionUnion_Reflection(t *testing.T) {
+	requireOptionalParameter(t, "a", "getRunTypeId(null as unknown as {f: ((a?: {x: string}) => void) | ((a?: {y: number}) => void)});\n")
 }
 
 // entryCases are cycles whose merges compare two equal types, so what a walk sees depends on where it starts.
