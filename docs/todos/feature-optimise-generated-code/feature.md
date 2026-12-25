@@ -49,8 +49,7 @@ delete it from the list with a reason. Suggested order: the cases that make late
 1. Names first: loop counters, locals and hoisted functions named before the code that uses them. `complex`. done (#908).
 2. Checks and loops that do nothing or run twice. `complex`. done (#911).
 3. Fewer bytes: extra `;`, newlines, parentheses, locals read once, longer spellings. `complex`. done (#917).
-3b. Drop unneeded spaces: no space and no `;` the parser does not need, after part 3. `complex`. open.
-   `part-3b-drop-unneeded-spaces.md`
+3b. Drop unneeded spaces: no space and no `;` the parser does not need, after part 3. `complex`. done (#923).
 4. Functions built per call hoisted once, equal hoisted lines shared. `complex`. done (#918).
 5. Work compiled and then dropped is never compiled. `complex`. done (#922).
 6. Types said once: one cast, known types in the format helpers. `complex`. open. `part-6-types-said-once.md`
