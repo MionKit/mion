@@ -117,6 +117,8 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v *co
 			switch {
 			case mp.Required:
 				propParts = append(propParts, propCode)
+			case mp.EnumGuard && isInheritedPropertyName(mp.Name):
+				propParts = append(propParts, ifCode(ownValueTest(mp.Name, v, accessor), "{", propCode, "}"))
 			case mp.EnumGuard:
 				propParts = append(propParts, ifCode(propertyIsEnumerableGuard(v, mp.Name), "{", propCode, "}"))
 			default:
@@ -259,7 +261,8 @@ type unionObjectArmCode func(ctx *EmitContext, v *codenode.Accessor, layout Flat
 
 // emitMergedPropsInPlace skips the presence guard on Required props, matching emitUnionPrepareForJsonFlat.
 func emitMergedPropsInPlace(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) (RTCode, bool) {
-	var propParts []RTCode
+	var tests, propParts []RTCode
+	testsFirst := layout.testsBeforeWrites()
 	// Dropped keys come back first: a member is told apart by its wire values, which the props below replace.
 	for _, mp := range layout.MergedProps {
 		guard, writes := layout.droppedKeyGuard(mp, v, ctx)
@@ -268,11 +271,18 @@ func emitMergedPropsInPlace(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		}
 		accessor := v.Member(mp.Name, mp.IsSafeName)
 		if guard == nil {
-			propParts = append(propParts, statements(accessor, "=", requiredAnyRead(mp.Name, v, accessor).Ungrouped(), ";"))
+			propParts = append(propParts, statements(accessor, "=", ownRead(mp.Name, v, accessor).Ungrouped(), ";"))
 			continue
 		}
-		propParts = append(propParts, statements("if(", codenode.Not(namedPropertyInTest(mp.Name, v)), "&&", guard, ")", accessor, "=undefined;"))
+		test := codenode.Code(codenode.Not(namedPropertyInTest(mp.Name, v)), "&&", guard)
+		if testsFirst {
+			name := ctx.NextLocalVar("d")
+			tests = append(tests, statements("const "+name+"=", test, ";"))
+			test = codenode.Atom(name)
+		}
+		propParts = append(propParts, statements("if(", test, ")", accessor, "=undefined;"))
 	}
+	propParts = append(tests, propParts...)
 	for _, mp := range layout.MergedProps {
 		accessor := v.Member(mp.Name, mp.IsSafeName)
 		propCode, ok := mergedPropRestoreCode(mp, accessor, v, layout, ctx, false)
@@ -282,9 +292,12 @@ func emitMergedPropsInPlace(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		if propCode.IsEmpty() {
 			continue
 		}
-		if mp.Required {
+		switch {
+		case mp.Required:
 			propParts = append(propParts, propCode)
-		} else {
+		case len(mp.RestoresKeyIn) > 0:
+			propParts = append(propParts, ifCode(ownValueTest(mp.Name, v, accessor), "{", propCode, "}"))
+		default:
 			propParts = append(propParts, ifCode(namedPropertyPresenceTest(mp.Name, v, accessor), "{", propCode, "}"))
 		}
 	}

@@ -148,11 +148,16 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 	var reqEntries []RTCode
 	for pos, slot := range slots {
 		accessor := v.At(pos)
-		read, ok := restoreChildRead(slot.childRef, accessor, ctx)
+		read, ok := wireRead{}, false
+		if slot.optional && slot.restoresName {
+			read, ok = restoreSlotRead(slot, accessor, slot.positionalRead(accessor), ctx)
+		} else {
+			read, ok = restoreChildRead(slot.childRef, accessor, ctx)
+		}
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if slot.optional {
+		if slot.writtenLate() {
 			optWrites.add("if(", accessor, "!==undefined&&", accessor, "!=="+slot.placeholder+"){")
 			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), "="), nil, "}", ctx)
 			continue

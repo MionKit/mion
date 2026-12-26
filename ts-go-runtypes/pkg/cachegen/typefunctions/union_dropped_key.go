@@ -9,10 +9,10 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// union_dropped_key.go finds the union member a wire came from when JSON dropped its required any key: encoders leave
-// no mark. A parser only tests fit here: its result drops the keys that fit no member, which a restore keeps.
+// union_dropped_key.go finds the union member a wire came from when JSON dropped a key its restore writes back
+// (restoresKey): encoders leave no mark. A parser only tests fit here: its result drops the keys that fit no member, which a restore keeps.
 
-// restoresDroppedKey: some member's restore writes back a required any key JSON dropped.
+// restoresDroppedKey: some member's restore writes back a key JSON dropped.
 func (layout FlatLayout) restoresDroppedKey(ctx *EmitContext) bool {
 	return layout.mergedDropsKey(ctx) ||
 		slices.ContainsFunc(layout.AtomicMembers, func(m FlatAtomic) bool { return restoresDroppedKey(m.Resolved, ctx) })
@@ -22,47 +22,74 @@ func (layout FlatLayout) mergedDropsKey(ctx *EmitContext) bool {
 	return slices.ContainsFunc(layout.ObjectMembers, func(m FlatObject) bool { return restoresDroppedKey(m.Resolved, ctx) })
 }
 
-// droppedKeyGuard tests that the wire object v comes from a member requiring mp's dropped key, nil when all do.
-// Without a tag, a wire that fits another member is valid for it as is, and is left alone.
+// testsBeforeWrites: several keys to write in place, one inherited. A test after a write would count the key just added.
+func (layout FlatLayout) testsBeforeWrites() bool {
+	inherited, guarded := false, 0
+	for _, mp := range layout.MergedProps {
+		if len(mp.RestoresKeyIn) > 0 && !mp.Required {
+			inherited, guarded = inherited || isInheritedPropertyName(mp.Name), guarded+1
+		}
+	}
+	return inherited && guarded > 1
+}
+
+// droppedKeyGuard tests that the wire object v comes from a member restoring mp's dropped key, nil when all do.
+// Without a tag, a wire that fits another member is valid for it as is, and is left alone. An inherited name reads a
+// function there, so its own member must fit, and a key the other member does not declare rules that one out.
 func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor, ctx *EmitContext) (guard *codenode.Node, writes bool) {
-	if len(mp.RequiredAnyIn) == 0 {
+	if len(mp.RestoresKeyIn) == 0 {
 		return nil, false
 	}
 	if mp.Required {
 		return nil, !mp.NeedsDiscriminator && !layout.PositionalMerged
 	}
+	if len(mp.RestoresKeyIn) == len(layout.ObjectMembers) {
+		return nil, true
+	}
 	if layout.HasDiscriminant {
 		var values []string
-		for _, member := range mp.RequiredAnyIn {
+		for _, member := range mp.RestoresKeyIn {
 			values = append(values, layout.DiscValues[member])
 		}
 		return discCandidateGuard(layout.wireDiscAccessor(v), values), true
 	}
-	checks, bothDrop := codenode.List{Separator: "&&"}, false
+	inherited := isInheritedPropertyName(mp.Name)
+	checks, testOwn := codenode.List{Separator: "&&"}, inherited
 	for member := range layout.ObjectMembers {
-		if slices.Contains(mp.RequiredAnyIn, member) {
+		if slices.Contains(mp.RestoresKeyIn, member) {
 			continue
 		}
 		exact, always := false, true
-		for _, requiring := range mp.RequiredAnyIn {
+		for _, requiring := range mp.RestoresKeyIn {
 			mayFit, fitsAll := layout.fitsWireOf(member, requiring, ctx)
 			exact, always = exact || mayFit, always && fitsAll
 		}
 		fits := layout.memberFits(member, exact, v, ctx)
-		if own := layout.requiredAnyPresent(member, v); own != nil && exact && member > mp.RequiredAnyIn[0] {
+		if own := layout.restoredKeysPresent(member, v); own != nil && exact && member > mp.RestoresKeyIn[0] {
 			// Both members lost a key: the first that fits takes the wire, as in the parser.
-			fits, bothDrop = allOf(fits, own), true
-		} else if always {
+			if inherited {
+				if foreign := layout.foreignKeyPresent([]int{member}, mp.RestoresKeyIn, mp, v); foreign != nil {
+					own = codenode.Group(own, "||", foreign)
+				}
+			}
+			fits, testOwn, always = allOf(fits, own), true, false
+		}
+		if inherited && exact {
+			if foreign := layout.foreignKeyPresent(mp.RestoresKeyIn, []int{member}, mp, v); foreign != nil {
+				fits, always = allOf(fits, codenode.Not(codenode.Group(foreign))), false
+			}
+		}
+		if always || fits == nil {
 			// Valid without the key.
 			return nil, false
 		}
 		checks.Add(codenode.Not(fits))
 	}
-	if !bothDrop {
+	if !testOwn {
 		return checks.Done(), true
 	}
 	requiring := codenode.List{Separator: "||"}
-	for _, member := range mp.RequiredAnyIn {
+	for _, member := range mp.RestoresKeyIn {
 		fits := layout.memberFits(member, true, v, ctx)
 		if fits == nil {
 			return checks.Done(), true
@@ -70,6 +97,20 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 		requiring.Item("", fits, "")
 	}
 	return codenode.Code(codenode.Group(requiring.Done()), "&&", checks.Done()), true
+}
+
+// foreignKeyPresent tests that the wire object v holds a key, other than mp, that one of from declares and none of members does.
+func (layout FlatLayout) foreignKeyPresent(from, members []int, mp FlatMergedProp, v *codenode.Accessor) *codenode.Node {
+	checks := codenode.List{Separator: "||"}
+	for i, key := range layout.MergedProps {
+		declaredIn := func(member int) bool { return key.candidateOf(member) >= 0 }
+		if key.Name == mp.Name || key.HasStrippedCandidate || !slices.ContainsFunc(from, declaredIn) || slices.ContainsFunc(members, declaredIn) {
+			continue
+		}
+		_, present := layout.slot(i, v)
+		checks.Item("", present, "")
+	}
+	return checks.Done()
 }
 
 func (layout FlatLayout) memberProps(member int, ctx *EmitContext) map[string]*reflection.RunType {
@@ -142,11 +183,12 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 	return checks.Done()
 }
 
-// requiredAnyPresent tests that the wire object v holds every required any key of member, nil without one.
-func (layout FlatLayout) requiredAnyPresent(member int, v *codenode.Accessor) *codenode.Node {
+// restoredKeysPresent tests that the wire object v holds every key member's restore writes back, nil without one.
+func (layout FlatLayout) restoredKeysPresent(member int, v *codenode.Accessor) *codenode.Node {
 	checks := codenode.List{Separator: "&&"}
 	for i, mp := range layout.MergedProps {
-		if slices.Contains(mp.RequiredAnyIn, member) {
+		// A required positional slot always holds a value.
+		if slices.Contains(mp.RestoresKeyIn, member) && !(mp.Required && layout.PositionalMerged) {
 			_, present := layout.slot(i, v)
 			checks.Item("", present, "")
 		}

@@ -247,12 +247,20 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 		}
 		keys := merge.addKeys(run, func(mp FlatMergedProp) *codenode.Node {
 			read, cand := src.Member(mp.Name, mp.IsSafeName), mp.Candidates[mp.candidateOf(members[0])]
+			writesKey := isInheritedPropertyName(mp.Name) && slices.Contains(mp.RestoresKeyIn, members[0])
 			if parsesAsRead(cand.Resolved, ctx) {
+				if writesKey {
+					return codenode.Code("if(", codenode.Not(namedPropertyInTest(mp.Name, src)), ")", read, "=undefined;")
+				}
 				return nil
 			}
 			el, child, compiled := compileChild(ctx, cand.ChildRef, "el", read)
 			ok = ok && compiled
-			return codenode.Code("if(", namedPropertyPresenceTest(mp.Name, src, read), "){let ", el, "=", read, ";", fullStopCode(child).Node, read, "=", el, "}")
+			parsed := codenode.Code("if(", namedPropertyPresenceTest(mp.Name, src, read), "){let ", el, "=", read, ";", fullStopCode(child).Node, read, "=", el, "}")
+			if writesKey {
+				return codenode.Code(parsed, "else ", read, "=undefined;")
+			}
+			return parsed
 		})
 		if !ok {
 			return RTCode{}, false

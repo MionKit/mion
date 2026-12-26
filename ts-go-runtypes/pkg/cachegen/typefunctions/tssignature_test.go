@@ -282,8 +282,8 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	restoreWalker.FamilyTag = "rjs"
 	restoreWalker.Typed = true
 	restoreDecl := compileText(restoreWalker).inner
-	if got := restoreDecl.ts; !strings.Contains(got, "const r0:T_obj3={ok:v.ok} as unknown as T_obj3") {
-		t.Errorf("restore clone with optional constructor prop must type r0 by its cast alone, got:\n%s", got)
+	if got := restoreDecl.ts; !strings.Contains(got, "const r0:T_obj3={ok:v.ok,constructor:"+ownConstructorRead+"} as T_obj3;") {
+		t.Errorf("restore clone must write the optional constructor prop in the literal, got:\n%s", got)
 	}
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})

@@ -36,7 +36,7 @@ func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v
 	var reqEntries []RTCode
 	for pos, slot := range slots {
 		accessor := v.At(pos)
-		if slot.optional {
+		if slot.writtenLate() {
 			local := ctx.element("el", accessor)
 			bindWireLocal(slot.childRef, local, ctx)
 			read, ok := child(ctx, slot.childRef, local)
@@ -47,7 +47,12 @@ func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v
 			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), "="), slot.childRef, "}}", ctx)
 			continue
 		}
-		read, ok := child(ctx, slot.childRef, accessor)
+		read, ok := wireRead{}, false
+		if slot.optional {
+			read, ok = typedSlotRead(slot, accessor, slot.positionalRead(accessor), child, ctx)
+		} else {
+			read, ok = child(ctx, slot.childRef, accessor)
+		}
 		if !ok {
 			return wireRead{}, false
 		}

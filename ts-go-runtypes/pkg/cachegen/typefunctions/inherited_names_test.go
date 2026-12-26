@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -128,5 +129,108 @@ func TestCompact_RequiredInheritedNameIsAPlainSlot(t *testing.T) {
 		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "):T_req{") || !strings.Contains(ts, "return {toString:v[0],a:v[1]}") || strings.Contains(ts, ":any") {
 			t.Errorf("%s: the typed reader must build T_req:\n%s", tag, ts)
 		}
+	}
+}
+
+// restoredNamesTypes pairs each type with an inherited name (`toString`) and its twin with an ordinary one (`held`).
+func restoredNamesTypes() map[string]*reflection.RunType {
+	types := inheritedNamesTypes()
+	types["date"] = &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	types["undefined"] = &reflection.RunType{ID: "undefined", Kind: reflection.KindUndefined}
+	types["maybe"] = &reflection.RunType{ID: "maybe", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("num"), makeRef("undefined")}}
+	types["pB"] = makeProp("pB", "b", "num", false)
+	types["justA"] = objectOf("justA", makeRef("pA"))
+	types["armB"] = objectOf("armB", makeRef("pKb"), makeRef("pA"))
+	for prefix, name := range map[string]string{"inherited": "toString", "ordinary": "held"} {
+		for suffix, child := range map[string]string{"Num": "num", "Date": "date"} {
+			types["p"+prefix+suffix] = makeProp("p"+prefix+suffix, name, child, true)
+			types[prefix+suffix] = objectOf(prefix+suffix, makeRef("p"+prefix+suffix), makeRef("pA"))
+		}
+		types["p"+prefix+"Maybe"] = makeProp("p"+prefix+"Maybe", name, "maybe", false)
+		types[prefix+"Maybe"] = objectOf(prefix+"Maybe", makeRef("p"+prefix+"Maybe"), makeRef("pA"))
+		types["p"+prefix+"Late"] = makeProp("p"+prefix+"Late", name, "num", true)
+		types["wide"+prefix] = objectOf("wide"+prefix, makeRef("pA"), makeRef("pB"), makeRef("p"+prefix+"Late"))
+		types[prefix+"Subset"] = &reflection.RunType{ID: prefix + "Subset", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("justA"), makeRef("wide" + prefix)}}
+		types[prefix+"Arm"] = objectOf(prefix+"Arm", makeRef("pKa"), makeRef("p"+prefix+"Num"))
+		types[prefix+"Union"] = &reflection.RunType{ID: prefix + "Union", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef(prefix + "Arm"), makeRef("armB")}}
+	}
+	return types
+}
+
+const (
+	ownToStringTest = "Object.prototype.propertyIsEnumerable.call(v,'toString')"
+	ownToStringRead = ownToStringTest + "?v.toString:undefined"
+)
+
+// TestRestore_InheritedNameNeverReadsTheInheritedFunction: a missing key is written as an own `undefined`.
+func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
+	parseCompact := ParseEmitter{strategy: parseStrategyCompact}
+	for _, tc := range []struct {
+		name, tag, id, want string
+		emitter             Emitter
+		typed               bool
+	}{
+		{"mutate", "rj", "inheritedNum", "{v.toString=" + ownToStringRead + ";return v}", RestoreFromJsonEmitter{}, false},
+		{"mutate with work", "rj", "inheritedDate", "{if(" + ownToStringTest + "){v.toString=typeof v.toString==='string'?new Date(v.toString):v.toString}else v.toString=undefined;return v}", RestoreFromJsonEmitter{}, false},
+		{"mutate required", "rj", "inheritedMaybe", "{v.toString=" + ownToStringRead + ";if(v.toString===null){v.toString=undefined}return v}", RestoreFromJsonEmitter{}, false},
+		{"mutate union", "rj", "inheritedUnion", "if(!" + ownToStringTest + "&&v.k==='a')v.toString=undefined", RestoreFromJsonEmitter{}, false},
+		{"mutate untagged union", "rj", "inheritedSubset", "if(!" + ownToStringTest + "&&(typeof v.a==='number'&&typeof v.b==='number'&&(!" + ownToStringTest + "||typeof v.toString==='number'))&&!(typeof v.a==='number'&&!(v.b!==undefined)))v.toString=undefined", RestoreFromJsonEmitter{}, false},
+		{"parse mutate untagged union", "p", "inheritedSubset", "if(fit1&&fit0){if(!" + ownToStringTest + ")v.toString=undefined}", ParseEmitter{strategy: parseStrategyMutate}, false},
+		{"clone", "rjs", "inheritedNum", "const r0={toString:" + ownToStringRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
+		{"clone with work", "rjs", "inheritedDate", "let p0=" + ownToStringRead + ";if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
+		{"clone required", "rjs", "inheritedMaybe", "let p0=" + ownToStringRead + ";if(p0===null){p0=undefined}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
+		{"clone union", "rjs", "inheritedUnion", "if(" + ownToStringTest + "){r0.toString=v.toString}else if(v.k==='a')r0.toString=undefined;", RestoreFromJsonCloneEmitter{}, false},
+		{"typed clone", "rjs", "inheritedNum", "return {toString:" + ownToStringRead + ",a:v.a} as T_inheritedNum}", RestoreFromJsonCloneEmitter{}, true},
+		{"typed clone with work", "rjs", "inheritedDate", "const el0=" + ownToStringRead + ";return {toString:el0===undefined?undefined:ctxFn0(el0),a:v.a} as T_inheritedDate}", RestoreFromJsonCloneEmitter{}, true},
+		{"compact", "cjr", "inheritedNum", "const r0={toString:v[0]===null?undefined:v[0],a:v[1]};", CompactFromJsonEmitter{}, false},
+		{"compact with work", "cjr", "inheritedDate", "let p0=v[0]===0?undefined:v[0];if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v[1]};", CompactFromJsonEmitter{}, false},
+		{"compact union", "cjr", "inheritedUnion", "{r0.toString=v[1]}else if(v[0]==='a')r0.toString=undefined;", CompactFromJsonEmitter{}, false},
+		{"typed compact", "cjr", "inheritedNum", "return {toString:v[0]===null?undefined:v[0],a:v[1]} as T_inheritedNum}", CompactFromJsonEmitter{}, true},
+		{"parse", "p", "inheritedNum", "let el0=" + ownToStringRead + ";if(el0!==undefined){if(!Number.isFinite(el0))throw utl.invalid('number','$.toString',utl.kindOf(el0))}r0.toString=el0;", ParseEmitter{}, false},
+		{"parse compact", "prc", "inheritedNum", "const r0={toString:el0,a:el1};", parseCompact, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if ts := restoreBody(restoredNamesTypes(), tc.id, tc.tag, tc.emitter, tc.typed).inner.ts; !strings.Contains(ts, tc.want) {
+				t.Errorf("want %q in:\n%s", tc.want, ts)
+			}
+		})
+	}
+}
+
+func TestRestore_OrdinaryOptionalNameStaysMissing(t *testing.T) {
+	for _, tc := range []struct {
+		name, tag, id, want string
+		emitter             Emitter
+	}{
+		{"mutate with work", "rj", "ordinaryDate", "{if(v.held!==undefined){v.held=typeof v.held==='string'?new Date(v.held):v.held}return v}", RestoreFromJsonEmitter{}},
+		{"clone", "rjs", "ordinaryNum", "const r0={a:v.a};if(v.held!==undefined){r0.held=v.held}", RestoreFromJsonCloneEmitter{}},
+		{"compact", "cjr", "ordinaryNum", "const r0={a:v[1]};if(v[0]!==undefined&&v[0]!==null){r0.held=v[0]}", CompactFromJsonEmitter{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			js := restoreBody(restoredNamesTypes(), tc.id, tc.tag, tc.emitter, false).inner.js
+			if !strings.Contains(js, tc.want) || strings.Contains(js, "propertyIsEnumerable") || strings.Contains(js, "?undefined") {
+				t.Errorf("want %q in:\n%s", tc.want, js)
+			}
+		})
+	}
+	types := restoredNamesTypes()
+	for id, want := range map[string]bool{"ordinaryNum": true, "inheritedNum": false, "inheritedUnion": false} {
+		walker := NewWalker(types[id], "rj_"+id, RestoreFromJsonEmitter{})
+		walker.RefTable, walker.FamilyTag = types, "rj"
+		if got := isNoopForRestoreJson(types[id], walker.getEmitContext(codenode.Argument("v"))); got != want {
+			t.Errorf("%s: mutate restore has nothing to do = %v, want %v", id, got, want)
+		}
+	}
+}
+
+func TestValidate_InheritedNameOwnUndefinedCountsAsAbsent(t *testing.T) {
+	types := restoredNamesTypes()
+	want := "(!" + ownToStringTest + "||v.toString===undefined||Number.isFinite(v.toString))"
+	if js := restoreBody(types, "inheritedNum", "val", ValidateEmitter{}, false).inner.js; !strings.Contains(js, want) {
+		t.Errorf("want %q in:\n%s", want, js)
+	}
+	want = "if(" + ownToStringTest + "&&v.toString!==undefined)"
+	if js := restoreBody(types, "inheritedNum", "verr", ValidationErrorsEmitter{}, false).inner.js; !strings.Contains(js, want) {
+		t.Errorf("want %q in:\n%s", want, js)
 	}
 }

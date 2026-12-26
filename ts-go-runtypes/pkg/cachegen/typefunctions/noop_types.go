@@ -189,10 +189,24 @@ func jsonNoopTopLevel(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMod
 	return result
 }
 
-// requiredAnyProp: a required property whose value can be undefined, so JSON drops its key and the restore writes it back.
-func requiredAnyProp(rt *reflection.RunType, ctx *EmitContext) bool {
+// restoresKey: a property whose key JSON drops with an undefined value and the restore writes back: a required any /
+// unknown, or an inherited name, which would read the Object.prototype member.
+func restoresKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	isProp := rt.Kind == reflection.KindProperty || rt.Kind == reflection.KindPropertySignature
-	return isProp && !rt.Optional && holdsAnyValue(rt.Child, ctx)
+	return isProp && (!rt.Optional && holdsAnyValue(rt.Child, ctx) || restoresInheritedName(rt, ctx))
+}
+
+func restoresInheritedName(rt *reflection.RunType, ctx *EmitContext) bool {
+	if !isInheritedPropertyName(rt.Name) {
+		return false
+	}
+	child := ctx.ResolveRef(rt.Child)
+	return child != nil && !isStrippedUnionMember(child, ctx) && (rt.Optional || acceptsUndefined(child, ctx))
+}
+
+func acceptsUndefined(rt *reflection.RunType, ctx *EmitContext) bool {
+	shape := wireShapeOf(rt, ctx)
+	return shape == wireAbsent || shape == wireAnyValue || shape == wireUnion && anyUnionMember(rt, ctx, acceptsUndefined)
 }
 
 // jsonNoopWalk: a nil / dangling child emits no code, as in the walker; a re-entry is assumed noop (greatest fixpoint).
@@ -275,8 +289,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		if resolved == nil {
 			return true
 		}
-		// The restore writes back a required any / unknown key JSON dropped (propertyRestoreFromJsonCode).
-		if mode != noopModePrepare && requiredAnyProp(rt, ctx) {
+		if mode != noopModePrepare && restoresKey(rt, ctx) {
 			return false
 		}
 		// A stripped value drops with empty code, as in strippedPropertyDrop, except one JSON.stringify would serialize
@@ -342,7 +355,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// writesBackKey: the restore writes a required any / unknown key back into this union member (droppedKeyGuard).
+// writesBackKey: the restore writes a dropped key back into this union member (droppedKeyGuard).
 func (walk *jsonNoopWalk) writesBackKey(member *reflection.RunType, _ *EmitContext) bool {
 	if walk.mode == noopModeDroppedKey {
 		return !walk.check.Visit(member)
@@ -353,7 +366,7 @@ func (walk *jsonNoopWalk) writesBackKey(member *reflection.RunType, _ *EmitConte
 	return !walk.dropped.check.Visit(member)
 }
 
-// restoresDroppedKey: rt's JSON is its value, but for an undefined required any / unknown key dropped at some depth.
+// restoresDroppedKey: rt's JSON is its value, but for a dropped key the restore writes back at some depth (restoresKey).
 func restoresDroppedKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isJsonCompatible(rt, ctx) && !jsonNoopTopLevel(rt, ctx, noopModeDroppedKey)
 }
@@ -654,9 +667,9 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	// A lone property node restores through propertyRestoreFromJsonCode, which writes back a required any key.
+	// A lone property node restores through propertyRestoreFromJsonCode, which writes back a dropped key.
 	// Only at the root: a union member's props must not move its envelope decision.
-	result := !requiredAnyProp(rt, ctx) && newCompactFromJsonNoopWalk(ctx).check.Visit(rt)
+	result := !restoresKey(rt, ctx) && newCompactFromJsonNoopWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopCompactFromJson, rt.ID, result)
 	}
@@ -781,7 +794,7 @@ func isNoopForRestoreJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := !requiredAnyProp(rt, ctx) && newRestoreJsonSafeNoopWalk(ctx).check.Visit(rt)
+	result := !restoresKey(rt, ctx) && newRestoreJsonSafeNoopWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopRestoreJsonSafe, rt.ID, result)
 	}

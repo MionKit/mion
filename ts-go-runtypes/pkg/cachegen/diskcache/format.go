@@ -68,7 +68,8 @@ import "encoding/json"
 // v46 answers false when a JSON text check throws anything: a v45 entry rethrows a RangeError.
 // v47 returns a finished object with no local, types and casts written once: a v46 entry differs from a cold walk.
 // v48 gives each hoisted class slot its own `let`: a v47 entry differs from a cold walk.
-const FormatVersion = 48
+// v49 restores a missing key named like an Object.prototype member as an own `undefined`: a v48 entry leaves the member.
+const FormatVersion = 49
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
