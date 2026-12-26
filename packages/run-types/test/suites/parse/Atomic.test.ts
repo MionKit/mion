@@ -19,6 +19,8 @@ enum MixedKind {
   Label = 'label',
 }
 
+type Brand = {readonly __brand: 'x'};
+
 describe('parse phase 1: atomic primitives (paired static and reflection)', () => {
   it('resolves static and reflection forms to the same run-type id and compiled fn', () => {
     const sample: string = 'hello';
@@ -346,6 +348,43 @@ describe('parse phase 1: literals & enums (paired static and reflection)', () =>
     for (const input of [0, 'label', 1, 'other', false, null]) {
       assertParseMatchesOracle(parseMixStatic, oracleMixStatic, input);
       assertParseMatchesOracle(parseMixReflect, oracleMixStatic, input);
+    }
+  });
+
+  it('a branded enum takes the member values, not the member names (static & reflection)', () => {
+    // `NumericStatus.Active & Brand` and `1 & Brand` share one id, so the first one built also answers for the other.
+    type LowNumber = (1 | 2) & Brand;
+    const role = StringRole.Admin as StringRole & Brand;
+    const status = NumericStatus.Pending as NumericStatus & Brand;
+    const mixed = MixedKind.Zero as MixedKind & Brand;
+    const low = 1 as LowNumber;
+    const forms: {parsers: ((input: unknown) => unknown)[]; good: unknown[]; bad: unknown[]}[] = [
+      {
+        parsers: [createParseFn<StringRole & Brand>(), createParseFn(role)],
+        good: ['admin', 'guest'],
+        bad: ['StringRole.Admin', 'Admin', 0],
+      },
+      {
+        parsers: [createParseFn<NumericStatus & Brand>(), createParseFn(status)],
+        good: [0, 1],
+        bad: ['NumericStatus.Pending', 'Pending', 2, '0'],
+      },
+      {
+        parsers: [createParseFn<MixedKind & Brand>(), createParseFn(mixed)],
+        good: [0, 'label'],
+        bad: ['MixedKind.Zero', 'Zero', 1],
+      },
+      {parsers: [createParseFn<LowNumber>(), createParseFn(low)], good: [1, 2], bad: ['NumericStatus.Active', 0]},
+    ];
+    for (const {parsers, good, bad} of forms) {
+      for (const parse of parsers) {
+        for (const input of good) expect(parse(input)).toBe(input);
+        for (const input of bad) expect(() => parse(input)).toThrow();
+      }
+    }
+    for (const isStatus of [createValidateFn<NumericStatus & Brand>(), createValidateFn(status)]) {
+      expect(isStatus(0)).toBe(true);
+      expect(isStatus('NumericStatus.Pending')).toBe(false);
     }
   });
 });

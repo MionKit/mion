@@ -297,6 +297,46 @@ getRunTypeId<T>();
 	}
 }
 
+// ---- enum × brand ------------------------------------------------------------
+
+const enumBrandHeader = "import {getRunTypeId} from '@mionjs/run-types';\nenum Num {A, B = -1.5}\nenum Text {A = 'a', B = 'b'}\nenum Mixed {A, B = 'b', C = 2}\ntype Brand = {readonly __brand: 'x'};\n"
+
+// brandedEnumRows: a branded enum holds the member values, never the member names.
+var brandedEnumRows = []struct {
+	typeText string
+	values   []any
+}{
+	{"Num & Brand", []any{int64(0), -1.5}},
+	{"Text & Brand", []any{"a", "b"}},
+	{"Mixed & Brand", []any{int64(0), "b", int64(2)}},
+	{"Mixed.C & Brand", []any{int64(2)}},
+}
+
+func assertBrandedEnum(t *testing.T, typeText string, types []*reflection.RunType, node *reflection.RunType, values []any) {
+	t.Helper()
+	got := []any{node.Literal}
+	if node.Kind == reflection.KindUnion {
+		got = literalValues(types, node)
+	}
+	if len(got) != len(values) || !containsAll(got, values...) {
+		t.Errorf("%s: member values %v, want %v", typeText, got, values)
+	}
+}
+
+func TestIntersection_EnumAndBrand_KeepsValues_Static(t *testing.T) {
+	for _, row := range brandedEnumRows {
+		session, node := resolveInline(t, enumBrandHeader+"getRunTypeId<"+row.typeText+">();\n")
+		assertBrandedEnum(t, row.typeText, dump(session), node, row.values)
+	}
+}
+
+func TestIntersection_EnumAndBrand_KeepsValues_Reflect(t *testing.T) {
+	for _, row := range brandedEnumRows {
+		session, node := resolveInline(t, enumBrandHeader+"declare const value: "+row.typeText+";\ngetRunTypeId(value);\n")
+		assertBrandedEnum(t, row.typeText, dump(session), node, row.values)
+	}
+}
+
 // ---- distribution with all-never branches ----------------------------------
 // `("a"|"b") & number` → both branches are never, so reduces to never.
 
