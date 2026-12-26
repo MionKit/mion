@@ -1,7 +1,5 @@
-// Property fuzz for the format transform inside containers: union members, record values, Map keys and values,
-// Set items. One fixed type holds every shape; seeded random values (both letter cases, spaces, a random member per
-// union slot) go through the real compiled fns. Rules: R1 never throws, R2 twice equals once, R3 equals a
-// hand-written reference walker, R4 a valid value stays valid. Each rule is shown to fire on a broken output.
+// One fixed type holds every container shape, run through the real compiled fns. Rules: R1 never throws,
+// R2 twice equals once, R3 equals the hand-written reference walker, R4 a valid value stays valid.
 
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
@@ -83,7 +81,7 @@ function reference(value: Fixture): Fixture {
 
 type Transform = (value: Fixture) => Fixture;
 
-/** The first rule a transform breaks on one input, or null. Each call gets its own copy: the transform writes in place. **/
+/** Each call gets its own copy: the transform writes in place. **/
 function brokenRule(transform: Transform, input: Fixture): string | null {
   let once: Fixture;
   try {
