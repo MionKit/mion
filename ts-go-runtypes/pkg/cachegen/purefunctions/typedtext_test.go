@@ -538,7 +538,6 @@ export const twice = registerPureFnFactory(function (utl: RTUtils) {
 	}
 }
 
-// moduleKeyTypes: `any` rows hold a key naming one of these values, or extend a type that ships as `any`.
 const moduleKeyTypes = `
 import type {RTValidationError} from '@mionjs/run-types';
 export declare const brand: unique symbol;
@@ -569,7 +568,7 @@ export interface OverPublic extends RTValidationError { d: number }
 export interface Holder { id: UserId; plain: Plain }
 `
 
-// A type whose key names a module's value cannot stand alone, so it is `any` whole, as is an interface over one.
+// A key naming a module's value makes its declaration or literal `any`, as does a base that ships as `any`.
 func TestTypedCode_ModuleKeys(t *testing.T) {
 	for _, row := range []struct {
 		written, want string
@@ -613,7 +612,7 @@ export const check = registerPureFn((value: unknown): boolean => {
 			}
 			entry := typedEntry(t, source(row.written), "check")
 			wantTyped(t, entry, "const typed = value as "+row.want+";")
-			// The copies, a dependency first, and nothing else come before the body.
+			// Prefix, not contains: an extra or misordered copy fails.
 			if want := strings.Join(append(row.copies, "return (value"), "\n"); !strings.HasPrefix(entry.TypedCode, want) {
 				t.Errorf("typed code does not start with %q:\n%s", want, entry.TypedCode)
 			}
@@ -627,7 +626,7 @@ export const check = registerPureFn((value: unknown): boolean => {
 	}
 }
 
-// A copy's type parameter only an `any` read gets a `_`, free of every name the copy reads; one still read keeps its name.
+// A type parameter the copy no longer reads, its reader now `any`, gets a `_` name nothing else uses.
 func TestTypedCode_UnusedTypeParameters(t *testing.T) {
 	entry := typedEntry(t, map[string]string{
 		"types.ts": `

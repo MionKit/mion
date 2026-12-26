@@ -40,7 +40,7 @@ type typeCopier struct {
 	copies []string
 	// copied lists each copied symbol's local name, in copy order.
 	copied []string
-	// kept holds each symbol the text names as written, a type parameter among them.
+	// kept holds each symbol the text names as written, type parameters too.
 	kept map[*ast.Symbol]bool
 	// typeNames are the run-types types the text spells.
 	typeNames codenode.NameList
@@ -292,8 +292,8 @@ func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, q
 	return true
 }
 
-// markUnusedTypeParameters writes `_T` for a T nothing left in the copy reads, which the unused checks accept.
-// It runs after the walk, which marks the reads. Merged interfaces must spell a parameter alike, so theirs stay.
+// markUnusedTypeParameters runs after the walk marks the reads; the unused checks accept `_T`.
+// Merged interfaces must spell a parameter alike, so theirs stay.
 func (copier *typeCopier) markUnusedTypeParameters(sourceFile *ast.SourceFile, params []*ast.Node, ranges *[]textRange) {
 	for _, param := range params {
 		written, symbol := param.Name().Text(), copier.symbolOf(param.Name())
@@ -425,8 +425,7 @@ func (copier *typeCopier) renderDeclaration(declaration *ast.Node, name string) 
 	return strings.TrimSpace(copier.render(sourceFile, declaration, ranges))
 }
 
-// standsAlone: symbol is copyable, holds no module key and extends no type that ships as `any`, which TypeScript
-// refuses as a base. seen ends a cycle of bases.
+// standsAlone is false when a base would ship as `any`, which TypeScript refuses to extend; seen ends a base cycle.
 func (copier *typeCopier) standsAlone(symbol *ast.Symbol, seen map[*ast.Symbol]bool) bool {
 	if seen[symbol] {
 		return true
