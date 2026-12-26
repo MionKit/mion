@@ -183,6 +183,7 @@ func TestJsonKindsVisitor_EveryKindHasARow(t *testing.T) {
 		reflection.KindMethodSignature: 0, reflection.KindCallSignature: 0,
 		reflection.KindTypeParameter: 0, reflection.KindInfer: 0,
 	}
+	shapes := map[wireShape]bool{}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		want, ok := rows[kind]
 		if !ok {
@@ -191,8 +192,21 @@ func TestJsonKindsVisitor_EveryKindHasARow(t *testing.T) {
 		}
 		node := &reflection.RunType{ID: "n", Kind: kind, Child: str, TypeName: "User"}
 		ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"str": str, "n": node}}}
+		shapes[wireShapeOf(node, ctx)] = true
 		if got := jsonKindsVisitor(node, ctx, wireKeyed); got != want {
 			t.Errorf("kind %d: json kinds %06b, want %06b", kind, got, want)
+		}
+	}
+	// The one shape a bare node per kind misses: a Map writes its entries as an array.
+	mapNode := &reflection.RunType{ID: "m", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Children: []*reflection.RunType{str, str}}
+	mapCtx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"str": str, "m": mapNode}}}
+	shapes[wireShapeOf(mapNode, mapCtx)] = true
+	if got := jsonKindsVisitor(mapNode, mapCtx, wireKeyed); got != jsonArray {
+		t.Errorf("Map: json kinds %06b, want %06b", got, jsonArray)
+	}
+	for shape := range wireShapeCount {
+		if !shapes[shape] {
+			t.Errorf("wire shape %d is reached by no row", shape)
 		}
 	}
 }

@@ -48,6 +48,7 @@ const (
 	wireMember
 	// wireNone: a kind that never reaches a wire.
 	wireNone
+	wireShapeCount
 )
 
 // wireShapeOf is the one classifier over every kind: what its JSON is. The W_ printer reads it.
