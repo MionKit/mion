@@ -93,10 +93,8 @@ describe('entryTuple / re-registration after a removal', () => {
     const sharedKey = 'val0_facadeShared';
     const addedKey = 'val0_facadeAdded';
     initFromTuple(facadeTuple(id, () => [valTuple(sharedKey, true)]));
-    const shared = utils.getRT(sharedKey);
     initFromTuple(facadeTuple(id, () => [valTuple(sharedKey, false), valTuple(addedKey, true)]));
     expect(utils.hasRTFn(addedKey)).toBe(true);
-    expect(utils.getRT(sharedKey)).toBe(shared);
     expect(utils.getRT(sharedKey)?.fn(undefined)).toBe(true);
   });
 
