@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-26
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-26
 ## Size
 
 `small`: one missing case, in the two places that must classify an intersection the same way, plus tests.
+
+Final: as sized. One small shared function, no cache version change.
 
 ## Intent
 
@@ -73,8 +76,8 @@ It happens for every spelling of the brand (required, optional, symbol key, two 
   to the metadata, as for `string`.
 - Tried on a throwaway copy: every row of the first table gives the right value, the error is gone, the JSON schema is
   the template's plus the documented brand metadata, and both call shapes give one id.
-- The type id of these types changes, so the disk cache version goes up: main's value + 1 at merge time. PR #928 is in
-  flight and raises it too: whichever merges second takes the next number. Nothing else is shared with it.
+- The type id of these types, and of every type holding one, changes. So the disk cache version stays: an old entry is
+  never found.
 - The implementer plans the details.
 
 Rejected:
@@ -85,6 +88,8 @@ Rejected:
 
 What else could break:
 
+- **A record keyed by the type**: `Record<UserId, number>` accepted any key, and its mock threw. It now refuses a key the
+  pattern refuses.
 - **JSON of this type changes** from the object above to the string. No wire rule changes: it becomes the format of
   every other template literal. No reader of the old JSON can exist that worked, since decoding never gave back the
   string.
@@ -109,6 +114,14 @@ What else could break:
   the array and class rows.
 - Two different templates in one intersection (`` `${string}@${string}` & `a${string}` ``) still accept any value, `5`
   included (reproduced). A node holds one pattern, so this needs its own design.
+- A template literal joined to a string format, `` `id-${string}` & TF.String<{maxLength: 6}> ``, accepted any value. The
+  template is now checked. The format still is not, as before this fix: `'id-1234'` passes. String formats are looked up
+  by node kind, and only `string` has them. For this type the JSON schema shows only the format's rules, the mock can
+  break one of the two, and `mion convert` loses the template.
+- In a scriptc build the brand stays in the source beside a template. A plain brand builds. Metadata holding a tuple does
+  not: `` `id-${string}` & {unit?: ['kg']} `` gives SC2009, while `string & {unit?: ['kg']}` builds.
+- A branded template inside another template is not checked: `` `x-${`id-${string}` & {__brand: 'x'}}` `` accepts `'x-zz'`.
+- `` Partial<`id-${string}` & {__brand: 'x'}> `` is still taken for an object, with the build error.
 - A branded enum, `E & {__brand: 'x'}`, has its own bug and stays as it is: its validator compares with the text
   `'E.A'` instead of the number (reproduced). Reported to the owner.
 
@@ -121,7 +134,20 @@ this way.
 
 - The first table gives its "right" column, with no build error for the type.
 - The types listed as "stays the build error" still give it.
-- Both call shapes give one id, and the disk cache version is main + 1.
+- Both call shapes give one id, and every type that gets other functions gets another id.
 - Every existing test passes.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: keep the template literal as a base (approved 2026-12-26)
+
+1. `typeid.SoleTemplateLiteral` returns the template literal of an intersection when it is the only text pattern: beside a
+   second template or `Uppercase<string>` it returns nothing, and the type stays as it was. One function, so the type id
+   and the node cannot disagree.
+2. Both collapse passes (`typeid/intersection_collapse.go`, `runtype/intersection_collapse.go`) take it when there is no
+   literal or primitive base. The rest is the branch `string` already uses.
+3. No disk cache version change. Checked for the type at the root, in a property, an array, a `Map` key and value, a record
+   key, a union and a recursive type: each id moves, while the plain template and `string & {__brand}` keep theirs.
+4. The strip of a scriptc build (`SplitMetadata`) stays as it is: a strict build of the type runs with the right answers.
+5. A string format beside the template stays unchecked, listed under Limits: the plan first said it would be checked, a
+   test showed it is not. It has its own cause, so it is not part of this fix.

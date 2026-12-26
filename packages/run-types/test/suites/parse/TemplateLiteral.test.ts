@@ -1,9 +1,17 @@
 import {describe, expect, it} from 'vitest';
 import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
 import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 type UserId = `user_${number}`;
 type PathTag = `v1/${string}/end`;
+type BrandedId = `id-${string}` & {readonly __brand: 'Id'};
+type BrandedHolder = {
+  id: BrandedId;
+  list: BrandedId[];
+  byId: Record<BrandedId, number>;
+  state: BrandedId | 'none';
+};
 type BigIntKey = `bi:${bigint}:${number}`;
 
 describe('parse phase 1: template literals (paired static and reflection)', () => {
@@ -45,6 +53,40 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
     for (const input of ['bi:0:1', 'bi:-99:2.5', 'bi:12.3:1', 'bi:abc:1', true, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
+    }
+  });
+
+  it('branded id-${string} (static & reflection)', () => {
+    const sample = 'id-1' as BrandedId;
+    expect(getRunTypeId<BrandedId>()).toBe(getRunTypeId(sample));
+    expect(getRunTypeId<BrandedId>()).not.toBe(getRunTypeId<`id-${string}`>());
+    const parseStatic = createParseFn<BrandedId>();
+    const parseReflect = createParseFn(sample);
+    for (const parse of [parseStatic, parseReflect]) {
+      expect(parse('id-1')).toBe('id-1');
+      expectValidationError(parse, 5, 'string');
+      expectValidationError(parse, 'zz', 'templateLiteral');
+    }
+  });
+
+  it('branded in a property, an array, a record key and a union (static & reflection)', () => {
+    const good = {id: 'id-1', list: ['id-2'], byId: {'id-3': 1}, state: 'none'};
+    const sample = good as unknown as BrandedHolder;
+    for (const parse of [createParseFn<BrandedHolder>(), createParseFn(sample)]) {
+      expect(parse({...good})).toEqual(good);
+      expect(parse({...good, state: 'id-4'})).toEqual({...good, state: 'id-4'});
+      for (const bad of [{id: 'zz'}, {id: 5}, {list: ['zz']}, {list: [5]}, {byId: {zz: 1}}, {state: 'zz'}, {state: 5}])
+        expect(() => parse({...good, ...bad})).toThrow();
+    }
+  });
+
+  it('joined to a string format still checks the template (static & reflection)', () => {
+    type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;
+    const sample = 'id-1' as ShortId;
+    for (const isShortId of [createValidateFn<ShortId>(), createValidateFn(sample)]) {
+      expect(isShortId('id-1')).toBe(true);
+      expect(isShortId('zz')).toBe(false);
+      expect(isShortId(5)).toBe(false);
     }
   });
 });

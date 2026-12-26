@@ -37,6 +37,7 @@ export type Meta = {
   weight: number & {unit?: ['kg']};
   role: ('admin' | 'member') & {__role?: true};
   tags: (string & {__tag?: 1})[];
+  code: ` + "`id-${string}`" + ` & {__code?: 1};
 };
 `
 
@@ -53,14 +54,14 @@ func joinModules(modules map[string]string) string {
 func TestTypeModulePrinter_DropsEveryBrandAndMetadata(t *testing.T) {
 	_, modules := typeModules(t, brandedSource, "Formats", "Meta")
 	all := joinModules(modules)
-	for _, brand := range []string{"TF.", "TFT.", "TypeFormat", "Formatted", "&", "__brand", "UserId", "unit?", "__role", "__tag"} {
+	for _, brand := range []string{"TF.", "TFT.", "TypeFormat", "Formatted", "&", "__brand", "UserId", "unit?", "__role", "__tag", "__code"} {
 		if strings.Contains(all, brand) {
 			t.Errorf("a type module holds %q:\n%s", brand, all)
 		}
 	}
 	for _, want := range []string{"email: string", "bigintFormat: bigint", "numberFormat: number", "nativeDate: Date",
 		"plainDate: Temporal.PlainDate", "tupleParam: string", "nominal: string", "id: string", "weight: number",
-		"'admin' | 'member'", "Set<string>", "Map<string, number>", "a: string"} {
+		"'admin' | 'member'", "`id-${string}`", "Set<string>", "Map<string, number>", "a: string"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("type modules miss %q:\n%s", want, all)
 		}
@@ -122,7 +123,7 @@ func TestTypeModulePrinter_UserFacingPrintersKeepBrands(t *testing.T) {
 	allDecls := strings.Join(declTexts, "\n")
 	for _, want := range []string{"TypeFormat<string, 'email'", "TF.String<{mockSamples", "TFT.PlainDate", "'UserId'",
 		"TF.FormattedArray<", "TF.FormattedObject<", "TF.FormattedSet<", "TF.FormattedMap<",
-		"string & {__brand?: 'UserId'}", "{unit?: ['kg']}"} {
+		"string & {__brand?: 'UserId'}", "`id-${string}` & {__code?: 1}", "{unit?: ['kg']}"} {
 		if !strings.Contains(allDecls, want) {
 			t.Errorf("declarations lost %q:\n%s", want, allDecls)
 		}
