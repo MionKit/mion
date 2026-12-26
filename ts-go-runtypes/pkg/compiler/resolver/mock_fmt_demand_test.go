@@ -9,10 +9,15 @@ package resolver_test
 // itself).
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
+	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -109,20 +114,22 @@ func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bo
 				resp := scanWithModules(t, session, []string{"a.ts"})
 				mocks := 0
 				for _, site := range resp.Sites {
-					source, deps := facadeDeps(t, resp, site.ID)
-					if got := strings.Contains(source, "const rtL="); got != wantHoist {
-						t.Errorf("shared rtL = %v, want %v:\n%s", got, wantHoist, source)
-					}
-					if len(site.Demand) == 0 {
-						if strings.Contains(deps, keyPrefixFor("formatTransform")) || (deps == "rtL") != wantHoist {
-							t.Errorf("plain entry %s has deps %q (shared: %v)", site.ID, deps, wantHoist)
+					shared, deps := facadeDeps(t, resp, site.ID)
+					var transforms []string
+					for _, dep := range deps {
+						if strings.HasPrefix(dep, constants.EntryBindingPrefix+keyPrefixFor("formatTransform")) {
+							transforms = append(transforms, dep)
 						}
-						continue
 					}
-					mocks++
-					own := constants.EntryBindingPrefix + keyPrefixFor("formatTransform") + site.ID
-					if !strings.HasPrefix(deps, "()=>[") || !strings.Contains(deps, own) || strings.Count(deps, keyPrefixFor("formatTransform")) != 1 {
-						t.Errorf("mock entry %s has deps %q, want its own %s only", site.ID, deps, own)
+					var want []string
+					wantShared := wantHoist
+					if len(site.Demand) > 0 {
+						mocks++
+						want = []string{constants.EntryBindingPrefix + keyPrefixFor("formatTransform") + site.ID}
+						wantShared = false
+					}
+					if !slices.Equal(transforms, want) || shared != wantShared || len(deps) != len(want)+1 {
+						t.Errorf("entry %s: deps %v shared %v, want transforms %v shared %v", site.ID, deps, shared, want, wantShared)
 					}
 				}
 				if mocks != wantMocks {
@@ -133,23 +140,58 @@ func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bo
 	}
 }
 
-// facadeDeps returns the module holding rootID's facade and the facade's deps slot, in either output form.
-func facadeDeps(t *testing.T, resp protocol.Response, rootID string) (source, deps string) {
+// facadeDeps returns the names in the deps list of rootID's facade, and whether that list is the shared `rtL`.
+func facadeDeps(t *testing.T, resp protocol.Response, rootID string) (shared bool, deps []string) {
 	t.Helper()
-	forms := []struct{ head, end string }{
-		{"export const " + constants.EntryBindingPrefix + rootID + "=[5,", ",,"},
-		{"export const " + constants.EntryBindingPrefix + rootID + ": RunTypeFacadeEntry={entryKind:5,deps:", ",key:"},
-	}
 	for _, source := range resp.EntryModules {
-		for _, form := range forms {
-			if _, rest, ok := strings.Cut(source, form.head); ok {
-				deps, _, _ := strings.Cut(rest, form.end)
-				return source, deps
-			}
+		consts := moduleConsts(source)
+		facade := consts[constants.EntryBindingPrefix+rootID]
+		if facade == nil {
+			continue
 		}
+		thunk := depsSlot(facade)
+		if thunk != nil && ast.IsIdentifier(thunk) {
+			shared = thunk.Text() == "rtL"
+			thunk = consts[thunk.Text()]
+		}
+		if thunk == nil || !ast.IsArrowFunction(thunk) {
+			t.Fatalf("no deps list on the entry of %s", rootID)
+		}
+		for _, dep := range thunk.AsArrowFunction().Body.AsArrayLiteralExpression().Elements.Nodes {
+			deps = append(deps, dep.Text())
+		}
+		return shared, deps
 	}
 	t.Fatalf("no reflection entry for %s in %v", rootID, moduleBasenames(resp))
-	return "", ""
+	return false, nil
+}
+
+// moduleConsts maps each top-level const of a generated module to its initializer.
+func moduleConsts(text string) map[string]*ast.Node {
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/module.ts", Path: tspath.Path("/module.ts")}, text, core.ScriptKindTS)
+	consts := map[string]*ast.Node{}
+	for _, statement := range sourceFile.Statements.Nodes {
+		if !ast.IsVariableStatement(statement) {
+			continue
+		}
+		for _, declaration := range statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList().Declarations.Nodes {
+			consts[declaration.Name().Text()] = declaration.Initializer()
+		}
+	}
+	return consts
+}
+
+// depsSlot is slot 1 of a tuple entry, or the `deps` member of a typed one.
+func depsSlot(entry *ast.Node) *ast.Node {
+	if ast.IsArrayLiteralExpression(entry) {
+		return entry.AsArrayLiteralExpression().Elements.Nodes[1]
+	}
+	for _, member := range entry.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Name().Text() == "deps" {
+			return member.Initializer()
+		}
+	}
+	return nil
 }
 
 func TestMockSites_EachListsItsOwnTransform_Static(t *testing.T) {
