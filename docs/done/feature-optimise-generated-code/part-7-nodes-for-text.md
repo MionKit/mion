@@ -213,11 +213,12 @@ annotation node, text, a reference, text, an accessor. After: one function const
 - **The `h/` module has methods and an arrow.** `ser(v: T_x): W_x {…}` is a method, which the function construct
   cannot print (it always writes `function`). Solution: a method form (below). Rejected: `ser: function(…)`, more
   bytes and a change to the handler object's shape for no gain.
-- **Allocation budget of the `h/` module.** Nodes allocate too. Solution: one tree, one print (today about ten); the PR
-  measures allocations and time before and after on the five registration shapes. A rise goes to the owner before
+- **Allocation budget of the `h/` module.** Nodes allocate too. Solution: one tree, one print (before: about ten); the
+  PR measures allocations and time before and after on the five registration shapes. A rise goes to the owner before
   merge, no fixed threshold. Measured: 6 to 14 allocations more per class (65 to 102 before, 72 to 114 after) and about
-  0.2 to 2.3 microseconds, for 19 to 25 bytes less text plus one import line; the owner decides in the PR. Rejected: building the types "once per handler shape" (the umbrella's idea): every type
-  names the class id, so nothing is shared between classes; within one module each type is already built once.
+  0.2 to 2.3 microseconds, for 19 to 25 bytes less text plus one import line. Rejected: building the types "once per
+  handler shape" (the umbrella's idea): every type names the class id, so nothing is shared between classes; within one
+  module each type is already built once.
 
 None other found. The disk cache format goes to v48: the stored JS changes by the class slot lines and by some local
 numbers in the compact encoder (the `h/` module is rendered fresh). No marker API change; no JS package source change
