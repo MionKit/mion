@@ -299,7 +299,7 @@ func emitIterableFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 			joinStatementCodes(parts...).Node, "}", v, ".clear();for(const ", entry, " of ", snapshot, "){",
 			v, ".set(", entry.At(0), ",", entry.At(1), ")}")
 	}
-	// A Set item rebinds its loop local, written back to its slot.
+	// A Set item rebinds its loop local.
 	slot := ctx.key("i", snapshot)
 	return statements("const ", snapshot, "=Array.from(", v, ");let ", slot, "=0;for(let ", entry, " of ", snapshot, "){",
 		joinStatementCodes(append(parts, statements(snapshot, "[", slot, "++]=", entry))...).Node, "}", v,
