@@ -108,6 +108,31 @@ the sanitize step entirely. The docs page never says these shapes are skipped.
 - Part 2's probe stands: the noop predicate is sound today (it mirrors identity arms with `true`). What is wrong is the
   emitter's scope, so this part changes both together.
 
+### Todo check against main (2026-12-26, after part 2, #930)
+
+Range `46f5b5d..2073165` on typefunctions, the resolver, the run-types suites, rpc-router and the string formats page:
+part 2's commits only. `formattransform.go`, `noop_types.go`, `walker.go`, `families.go`, `json_prepare.go`,
+`kinds.go` and `validate.go` gained labels, nothing else.
+
+- Part 2's rows: the family grid's `notYet = identity` (reason "the format transform does not reach inside this
+  shape yet") on union, index signature, record, Map and Set; the noop table's format column (fifth) on union, index
+  signature and `noopShapeRows` (record, Map, Set). Flipped here to `code` and `false`, `notYet` and the reasons gone.
+- Today's output re-run (throwaway test through `go test -overlay`): all five shapes render the noop short form above
+  the string. Confirmed.
+- Every helper named above sits where it says; the suite is `format-transform/StringFormat` (`noCompile: 0, noRun: 0`).
+- `valueKinds` puts Map, Set, Date, a class and a plain object all in "object", and an array in "array" though
+  `typeof []` is `'object'`. So keep arms use its overlap, but transforming members are partitioned by JS shape
+  (string, array or tuple, Map, Set, object / class / record), and an object guard excludes arrays, and Map, Set and
+  Date when such a member is in the union.
+- `atomicStructuralGuard` runs the member's validator, which Blocker 1 forbids for a transforming member: shape guards
+  are the plain ones (`typeof`, `Array.isArray`, `instanceof Map` / `Set`, the object guard).
+- removeUnknownKeys' union arm already reads each member through its own type (a local cast of the union, then
+  `castTS` per member): the typed union arms reuse it.
+- The resolver noop corpus holds a transforming format under a union (`FmtInUnion`), none under a record, Map or Set:
+  added here.
+- Owner decisions and part 2's "Handed to part 2b": unchanged, already in this todo. Part 2's "Map: a rebuild of its
+  values" is replaced by Blocker 3 (keys too, in place).
+
 ## Needs from part 2, leaves to part 3
 
 - Needs part 2 merged: the labels (`//mion:visitor TestFamilyEmitters_EveryKindHasARow` on the emitter,
