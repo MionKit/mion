@@ -33,6 +33,13 @@ Side-channel type resolver behind `RunTypes/*`. JS packages are the only public 
   `TestWireTypePrinters_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
   `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestEachRefSlot_CoversEveryChildSlot` (reflection).
 - Break one row on purpose, watch the test fail, then trust it.
+- Label, last line of the doc comment: `//mion:visitor <RowTest>` (a `...Visitor`), `//mion:every-kind <RowTest>`
+  (a one-node helper listing every kind), `//mion:kind-subset` (only some kinds, `default` allowed). Every non-test
+  switch on RunType kinds carries one; a label in a `_test.go` file (a test fake) is checked too.
+- The two row-test labels: every kind, no `default`; the named `Test…` loops to `NumKinds` and reaches the function
+  (its name, receiver type or the entry building its walk). Each `…_EveryKindHasARow` is named by a label.
+- Each package with such a switch or a `...Visitor` calls `visitorcontract.Check` from a test
+  ([pkg/testfixtures/visitorcontract](pkg/testfixtures/visitorcontract/)); its module guard fails one that skips it.
 
 ## Directory map
 
