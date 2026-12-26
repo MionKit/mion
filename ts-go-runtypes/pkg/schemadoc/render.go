@@ -261,6 +261,7 @@ func (r *docRenderer) metaText(node *reflection.RunType) string {
 	return withKeyword(baseText, metaKeyword)
 }
 
+//mion:visitor TestDocVisitor_EveryKindHasARow
 func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	if annotation := node.FormatAnnotation; annotation != nil && !annotation.IsStructural() {
 		return r.formatText(node, annotation)
@@ -526,6 +527,8 @@ func (r *docRenderer) mergedPropText(prop UnionWireProp, envelope func(string, s
 }
 
 // unionNaturalText is the raw-union / layout-less spelling.
+//
+//mion:kind-subset
 func (r *docRenderer) unionNaturalText(node *reflection.RunType) string {
 	armRefs := r.wireArms(node.Children)
 	allPlainLiterals := true
@@ -581,6 +584,8 @@ func (r *docRenderer) isData(node *reflection.RunType) bool {
 }
 
 // keepObjectMember warns when it drops a member as unspellable.
+//
+//mion:every-kind TestKeepObjectMember_EveryKindHasARow
 func (r *docRenderer) keepObjectMember(member *reflection.RunType) bool {
 	switch member.Kind {
 	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
@@ -699,6 +704,7 @@ func (r *docRenderer) admitsUndefined(node *reflection.RunType) bool {
 	return check.Visit(node)
 }
 
+//mion:visitor TestAdmitsUndefined_EveryKindHasARow
 func admitsUndefinedVisitor(node *reflection.RunType, check *reflection.CheckWalk[bool]) bool {
 	switch node.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindUndefined, reflection.KindVoid:
@@ -725,6 +731,7 @@ func (r *docRenderer) holdsOnlyPrimitives(node *reflection.RunType) bool {
 	return check.Visit(node)
 }
 
+//mion:visitor TestHoldsOnlyPrimitives_EveryKindHasARow
 func holdsOnlyPrimitivesVisitor(node *reflection.RunType, check *reflection.CheckWalk[bool]) bool {
 	switch node.Kind {
 	case reflection.KindNever, reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt,

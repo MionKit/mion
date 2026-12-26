@@ -369,6 +369,8 @@ func TemplateParts(node *reflection.RunType) ([]string, []map[string]any, bool) 
 
 // TemplateSpanSchemaText renders one placeholder as an ordinary schema. Only the kinds TypeScript can
 // interpolate into a template literal type get a spelling; anything else falls to the caller's escape.
+//
+//mion:every-kind TestTemplateSpanSchemaText_EveryKindHasARow
 func TemplateSpanSchemaText(span map[string]any) (string, bool) {
 	kind, ok := SpanKind(span["kind"])
 	if !ok {
