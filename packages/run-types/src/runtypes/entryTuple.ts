@@ -669,8 +669,8 @@ function fillLiveFactory(utils: RTUtils, entry: unknown, key: string): boolean {
   return true;
 }
 
-// Keeps the cross-call prune from hiding an entry a removal dropped. A facade is never pruned: each file has its own
-// under the same type id, and only the file that mocks the type lists its transform.
+// Keeps the cross-call prune from hiding an entry a removal dropped.
+// False for a facade: each file has its own under one type id, and only one that mocks the type lists its transform.
 // A bundle counts by its FIRST row: a removal drops rows wholesale, and checking all would cost O(rows) per call.
 // oxfmt-ignore
 function isStillRegistered(utils: RTUtils, entry: unknown): boolean { // scriptc-allow SC6107

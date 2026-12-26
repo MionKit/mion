@@ -660,8 +660,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		return members[i] < members[j]
 	})
 
-	// A facade with no SoftDeps lists only the module's data, the same text for each, so hoist that thunk once when
-	// there are enough to pay for the declaration (see facadeHoistMin). A SoftDep names the facade's own type.
+	// Only facades without SoftDeps have identical thunks: a SoftDep names the facade's own type.
 	facadeCount := 0
 	for _, key := range members {
 		if sharesFacadeThunk(graph[key]) {
@@ -716,8 +715,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		if len(bindings) > 0 {
 			depsSlot = "()=>[" + strings.Join(bindings, ",") + "]"
 		}
-		// Declared once before the first facade export; the kind-4 data entry it references sorts first, so
-		// it is already declared above.
+		// The kind-4 data entry this thunk references sorts first, so it is already declared above.
 		if hoistFacadeThunk && sharesFacadeThunk(entry) && depsSlot != "" {
 			if !facadeThunkEmitted {
 				body.WriteString("const " + facadeThunkLocal + "=" + depsSlot + ";\n")

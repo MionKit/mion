@@ -1,4 +1,4 @@
-// Nothing here may call createFormatTransformFn, nor reflect a third type: either would hide the case under test.
+// Nothing here may call createFormatTransformFn: it would load the transforms another way and hide a lost one.
 
 import {describe, expect, it} from 'vitest';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
