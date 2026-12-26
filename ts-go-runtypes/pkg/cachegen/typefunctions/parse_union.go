@@ -325,6 +325,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, src *codenode.Acce
 	return body.done(CodeS), true
 }
 
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func canMutateInPlace(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false

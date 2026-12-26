@@ -10,6 +10,8 @@ import (
 // The key partitions values exactly as canonicalJson does, since a typed value holds its declared keys only.
 
 // TypedUniqueItemsCheck is the typed form of the formatted collection's uniqueItems check; nil keeps the pure fn.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func (ctx *EmitContext) TypedUniqueItemsCheck(v *codenode.Accessor) *codenode.Node {
 	// An untyped input can hold invalid items or undeclared keys, which only the pure fn's walk handles as Node does.
 	if !ctx.Profile().TypedUniqueItems() || !ctx.TypedInput() || ctx.formatNode == nil {
@@ -165,6 +167,7 @@ func (gen *uniqueKeyGen) key(rt *reflection.RunType, value *codenode.Accessor) (
 	return key, ok
 }
 
+//mion:visitor TestUniqueKeyGen_KeysOrRefusesEachKind
 func (gen *uniqueKeyGen) uniqueKeyVisitor(rt *reflection.RunType, value *codenode.Accessor) (uniqueKey, bool) {
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:

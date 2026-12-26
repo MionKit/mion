@@ -159,6 +159,7 @@ type takenRules struct {
 	unchecked bool
 }
 
+//mion:visitor TestTakenRules_EveryKindHasARow
 func takenRulesVisitor(rt *reflection.RunType) takenRules {
 	switch rt.Kind {
 	case reflection.KindObjectLiteral, reflection.KindObject:

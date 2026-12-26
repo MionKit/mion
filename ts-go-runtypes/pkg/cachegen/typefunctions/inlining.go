@@ -17,6 +17,8 @@ type InlineContext struct {
 // Circular types are external in both modes, since they must self-invoke; dispatch's inlineWouldCycle catches the cycle
 // re-entries the flag misses, as in an anonymous wrapper union.
 // The Walker overrides an inline answer for a large type the same function already wrote (RepeatTracker).
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func DefaultIsRTInlined(ctx *InlineContext) bool {
 	if ctx == nil || ctx.RT == nil {
 		return true

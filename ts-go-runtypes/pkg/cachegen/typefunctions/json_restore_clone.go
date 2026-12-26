@@ -45,6 +45,8 @@ func (RestoreFromJsonCloneEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitC
 }
 
 // EmitVisitor restores containers without mutating; leaf transforms delegate to RestoreFromJsonEmitter.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, codeType CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}

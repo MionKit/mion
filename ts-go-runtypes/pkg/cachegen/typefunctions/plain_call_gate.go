@@ -69,6 +69,7 @@ type canReadAsPairWalk struct {
 	check reflection.CheckWalk[bool]
 }
 
+//mion:visitor TestCanReadAsPair_EveryKindHasARow
 func (walk *canReadAsPairWalk) canReadAsPairVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {
@@ -155,6 +156,7 @@ type mayBeNumberWalk struct {
 	check reflection.CheckWalk[bool]
 }
 
+//mion:visitor TestMayBeNumber_EveryKindHasARow
 func (walk *mayBeNumberWalk) mayBeNumberVisitor(rt *reflection.RunType) bool {
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindNumber:

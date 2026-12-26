@@ -66,6 +66,8 @@ func throwOnCycle(v, utl *codenode.Accessor, findCycle, skeleton *codenode.Node)
 // validationSupports is the kind set shared by validate AND validationErrors: both families must cover exactly the same kinds.
 // Keep it in lockstep with EmitVisitor's switch: drift would silently emit broken JS or skip a valid kind.
 // KindEnumMember is excluded on purpose: the reference throws "Enum member operations are not supported" from emitIsType.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func validationSupports(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false
@@ -416,6 +418,8 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 
 // JS strings are single-quoted to keep the JSON envelope's escape budget small.
 // A kind Supports rejects can still arrive as a child; it takes the CodeNS arm.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeE}
@@ -900,6 +904,8 @@ func buildTemplateLiteralRegex(rt *reflection.RunType) (string, bool) {
 }
 
 // spanRegexPattern returns the regex source for one template-literal placeholder span.
+//
+//mion:kind-subset
 func spanRegexPattern(span map[string]any) string {
 	if span == nil {
 		return `[\s\S]*`
@@ -1054,6 +1060,8 @@ func andChain(parts []RTCode) RTCode {
 
 // memberIsOptional answers the `areAllChildrenOptional` question for a child of an object literal / class.
 // An IndexSignature counts as NON-optional: it validates values on every own key, so a wrong input already fails there.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func memberIsOptional(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false

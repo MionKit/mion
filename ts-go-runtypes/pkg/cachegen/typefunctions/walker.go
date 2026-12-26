@@ -605,6 +605,8 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 
 // refusesAllSkipped: an all-skipped node that cannot drop (root, array item, Map value) throws its family's root code.
 // A property or union arm holding one drops it first (strippedPropertyDrop, dataOnlyUnionMembers).
+//
+//mion:kind-subset
 func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
 	switch rt.Kind {
 	case reflection.KindUnion, reflection.KindObjectLiteral, reflection.KindClass:

@@ -161,6 +161,8 @@ func (walk *edgeWalk) child(segs []circSeg, childType *reflection.RunType) {
 }
 
 // childPositionVisitor yields navigable children; empty segs mean a transparent step on the same value.
+//
+//mion:visitor TestCircularSkeleton_EveryKindHasARow
 func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	switch node.Kind {
 	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindIntersection:
@@ -237,6 +239,7 @@ func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunTyp
 	panic("unreachable")
 }
 
+//mion:kind-subset
 func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	for _, raw := range node.Children {
 		// Resolve KindRef member slots first, or every property looks nameless and is skipped.

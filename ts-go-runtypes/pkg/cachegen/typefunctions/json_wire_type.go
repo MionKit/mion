@@ -79,6 +79,8 @@ func (printer *CloneWireTypePrinter) Meta(_ *typeprint.Walk, _ *reflection.RunTy
 }
 
 // PrintVisitor spells n's kind as the clone encoder writes it.
+//
+//mion:visitor TestWireTypePrinters_PrintsOrRefusesEachKind
 func (printer *CloneWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:

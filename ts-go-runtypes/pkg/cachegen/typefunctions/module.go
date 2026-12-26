@@ -992,6 +992,8 @@ func cachedChildRefs(children []string, innerPrefix string, opts RenderOpts) ([]
 }
 
 // leafKindLabel is the family-independent {0} arg of root-throw diagnostics; per-family wording lives in the catalog.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 	if leaf == nil {
 		return "Unsupported"
@@ -1078,6 +1080,8 @@ func KindTypeName(runType *reflection.RunType) string { return rtTypeName(runTyp
 
 // rtTypeName resolves an entry's `typeName`: the RunType's declared TypeName, or for an anonymous atomic a
 // name derived from the kind. The names mirror the JS-side kind-name table.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func rtTypeName(runType *reflection.RunType) string {
 	if runType.TypeName != "" {
 		return runType.TypeName

@@ -52,6 +52,8 @@ const (
 )
 
 // wireShapeOf is the one classifier over every kind: what its JSON is. The W_ printer reads it.
+//
+//mion:every-kind TestWireShapeOf_EveryKindHasARow
 func wireShapeOf(rt *reflection.RunType, ctx *EmitContext) wireShape {
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
@@ -145,6 +147,8 @@ const (
 // jsonKindsVisitor maps rt's wire shape to the JSON kinds it can write in the given form.
 // A named user class can be any kind but null: a registration the build can't see writes what its serialize returns.
 // No guard; recursion ends in unionKindsOf.
+//
+//mion:visitor TestJsonKindsVisitor_EveryKindHasARow
 func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
@@ -281,6 +285,8 @@ func settleUnionKinds(group []*unionKindsEntry, ctx *EmitContext) {
 }
 
 // rawJsonKinds is the kind of a value JSON writes as is; bare `object` is any object, an array included.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func rawJsonKinds(rt *reflection.RunType) jsonKinds {
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:

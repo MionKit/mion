@@ -46,6 +46,8 @@ func (CompactForJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContext
 }
 
 // EmitVisitor mirrors PrepareForJsonCloneEmitter.EmitVisitor; only object-literal and plain-class arms go positional.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}

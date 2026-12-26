@@ -112,6 +112,7 @@ func (walk *restoreKeyGuardWalk) known(rt *reflection.RunType) (bool, bool) {
 	return walk.ctx.walker.factsKnown(factRestoreKeyGuard, rt)
 }
 
+//mion:visitor TestNoopPredicates_EveryKindHasARow
 func (walk *restoreKeyGuardWalk) restoreKeyGuardVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {
@@ -217,6 +218,7 @@ func (walk *jsonNoopWalk) known(rt *reflection.RunType) (bool, bool) {
 	return strippedOrMemo(walk.ctx, walk.mode.factKind(), rt)
 }
 
+//mion:visitor TestNoopPredicates_EveryKindHasARow
 func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 	ctx, mode := walk.ctx, walk.mode
 	switch rt.Kind {
@@ -432,6 +434,8 @@ func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 // An extra-proof array / tuple passes through: the subtree is shared by reference.
 // An object or class ALWAYS clones, even when JSON-compatible: the clone is what strips undeclared keys.
 // A union keeps its guard chain + throw like pj. No memo: the arms are O(1) apart from the memoized isExtraProof.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func isNoopForPrepareJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
@@ -519,6 +523,7 @@ func (walk *formatNoopWalk) known(rt *reflection.RunType) (bool, bool) {
 	return false, false
 }
 
+//mion:visitor TestNoopPredicates_EveryKindHasARow
 func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {
@@ -680,6 +685,7 @@ func (walk *compactFromJsonNoopWalk) known(rt *reflection.RunType) (bool, bool) 
 	return strippedOrMemo(walk.ctx, factNoopCompactFromJson, rt)
 }
 
+//mion:visitor TestNoopPredicates_EveryKindHasARow
 func (walk *compactFromJsonNoopWalk) compactFromJsonNoopVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {
@@ -802,6 +808,7 @@ func (walk *restoreJsonSafeNoopWalk) known(rt *reflection.RunType) (bool, bool) 
 	return strippedOrMemo(walk.ctx, factNoopRestoreJsonSafe, rt)
 }
 
+//mion:visitor TestNoopPredicates_EveryKindHasARow
 func (walk *restoreJsonSafeNoopWalk) restoreJsonSafeNoopVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {

@@ -184,6 +184,8 @@ func (accessor *Accessor) spelled(mode Mode) string {
 }
 
 // stepVisitor goes by the steps: the text is the JS print. readFrom says a read follows it.
+//
+//mion:visitor TestAccessor_PrintsItsStepsAndListsItsLocals
 func (out *printer) stepVisitor(at *Accessor, readFrom bool) {
 	if !at.typed {
 		out.write(at.node.text)

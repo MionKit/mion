@@ -37,6 +37,8 @@ func (RestoreFromJsonEmitter) ReturnName() string {
 
 // EmitVisitor's converting arms leave non-wire forms to validate, and rebind v (`v = BigInt(v)`) before `return v`.
 // The restore clone family calls it too.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}

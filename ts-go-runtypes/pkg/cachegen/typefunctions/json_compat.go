@@ -46,6 +46,7 @@ func (walk *jsonCompatWalk) known(rt *reflection.RunType) (bool, bool) {
 	return strippedOrMemo(walk.ctx, factJsonCompat, rt)
 }
 
+//mion:visitor TestJsonChecks_EveryKindHasARow
 func (walk *jsonCompatWalk) jsonCompatVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {

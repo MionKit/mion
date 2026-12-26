@@ -77,6 +77,8 @@ func Reached(declared []*Declaration, roots ...*Node) []*Declaration {
 }
 
 // markVisitor sets the reached mark on all node leads to, once per node, and counts the declarations among them.
+//
+//mion:visitor TestKindWalks_KnowEveryKind
 func markVisitor(node *Node, mark bool) int {
 	if node == nil || node.reached == mark {
 		return 0

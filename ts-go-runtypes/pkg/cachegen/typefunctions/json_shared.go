@@ -11,6 +11,8 @@ import (
 // KindNever / KindPromise / SubKindNonSerializable are SUPPORTED so each family's EmitVisitor can emit a throwing factory.
 // KindArray needs a non-nil child, or EmitVisitor panics.
 // KindIntersection is a defensive noop: tsgo resolves intersections, but a resolution path could leave one.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func jsonWireSupports(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false
@@ -125,6 +127,7 @@ type acceptsNullWalk struct {
 	check reflection.CheckWalk[bool]
 }
 
+//mion:visitor TestJsonChecks_EveryKindHasARow
 func (walk *acceptsNullWalk) acceptsNullVisitor(rt *reflection.RunType) bool {
 	switch rt.Kind {
 	case reflection.KindNull, reflection.KindAny, reflection.KindUnknown:

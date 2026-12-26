@@ -165,6 +165,8 @@ func unionSurvivors(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunT
 }
 
 // nonDataTypeLabel names a value the way the user wrote it: its declared name, else its kind.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func nonDataTypeLabel(node *reflection.RunType, resolve RefResolver) string {
 	if node == nil {
 		return "value"
@@ -278,6 +280,8 @@ func unionArmLabel(arm *reflection.RunType, resolve RefResolver) string {
 }
 
 // indexSignatureText names an index signature the way the user wrote it, `[key: string]`.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func indexSignatureText(signature *reflection.RunType, resolve RefResolver) string {
 	index := resolve(signature.Index)
 	if index == nil {

@@ -40,6 +40,8 @@ func unionChecksMemberKeys(children []*reflection.RunType, ctx *EmitContext) boo
 
 // unionMemberBearsKeys reports whether a member can carry per-name properties at all, the "key-bearing" count above.
 // Arrays, tuples, Date / Map / Set / Temporal and atomics answer no: their keys are elements or entries, not declarations.
+//
+//mion:kind-subset
 func unionMemberBearsKeys(resolved *reflection.RunType) bool {
 	switch resolved.Kind {
 	case reflection.KindObjectLiteral, reflection.KindIndexSignature:

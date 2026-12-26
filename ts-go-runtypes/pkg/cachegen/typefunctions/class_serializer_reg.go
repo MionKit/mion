@@ -31,6 +31,8 @@ func (ClassSerializerRegEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // EmitVisitor has no kind switch: it renders the root whole and visits no node.
 // An anonymous name renders null: the registry falls back to runtime cls.name, as the codec skips its registry branch.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (ClassSerializerRegEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	name := userClassName(rt)
 	if name == "" {

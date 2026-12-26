@@ -39,6 +39,8 @@ func (PrepareForJsonEmitter) ReturnName() string {
 }
 
 // EmitVisitor returns a converting atomic as `v = <expr>`, so v is mutated before the trailing `return v`.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
@@ -509,6 +511,8 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 // Excluded: format, contains, patternProperties or propertyNames checks and template literals (they hoist a line),
 // compound kinds and Map / Set (they recurse), NonSerializable (CodeNS), and any / unknown / never / symbol
 // (a constant or diagnostic arm, no discriminating value).
+//
+//mion:every-kind TestIsInlinableLeafValidateKind_EveryKindHasARow
 func isInlinableLeafValidateKind(member *reflection.RunType) bool {
 	if member == nil || member.FormatAnnotation != nil ||
 		len(member.Contains) > 0 || len(member.PatternProps) > 0 || len(member.PropNames) > 0 {

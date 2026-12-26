@@ -98,6 +98,7 @@ func (path *pathWriter) read(code string, spelled *Accessor) {
 	path.code.WriteString(code)
 }
 
+//mion:visitor TestPath_WalksEveryStep
 func (path *pathWriter) stepVisitor(at *Accessor) {
 	if at == nil {
 		panic("codenode: an error path has no root: an element local does not say what it holds")
@@ -204,6 +205,8 @@ type localReads struct {
 }
 
 // nodeVisitor stops, answering true, once every local is read.
+//
+//mion:visitor TestKindWalks_KnowEveryKind
 func (reads *localReads) nodeVisitor(node *Node) bool {
 	switch node.kind {
 	case KindText, KindReference, KindTypeName, KindAnnotation, KindTypeArguments:
