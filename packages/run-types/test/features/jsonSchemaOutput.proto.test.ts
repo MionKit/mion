@@ -15,6 +15,9 @@ import type * as TF from '@mionjs/run-types/formats';
 // formats module in the runtime graph like real format-using apps have it.
 import '@mionjs/run-types/formats';
 import {runTypeToJsonSchema} from './jsonSchemaOutput.proto.ts';
+import type {RunType} from '../../src/runtypes/types.ts';
+import {RunTypeKind, RunTypeSubKind} from '../../src/go-generated/runTypeKind.generated.ts';
+import {expectKindRows, kindFixture, rtNode} from '../util/kindRows.ts';
 
 interface Address {
   street: string;
@@ -207,5 +210,61 @@ describe('jsonSchema output — recursion via $defs/$ref', () => {
     const properties = entry.properties as Record<string, Record<string, unknown>>;
     expect(properties.value).toEqual({type: 'string'});
     expect((properties.children as {items: {$ref: string}}).items.$ref).toBe(ref);
+  });
+});
+
+// The prototype's own unit rows over hand-built nodes, not a feature check over real types.
+describe('jsonSchemaVisitor every kind has a row', () => {
+  const bodyOf = (rt: RunType): Record<string, unknown> => {
+    const {$schema: _, ...body} = runTypeToJsonSchema(rt).schema;
+    return body;
+  };
+  const stringSchema = {type: 'string'};
+  it('answers every kind at the root: a schema for data, a refusal naming why for the rest', () => {
+    expectKindRows<Record<string, unknown>>(
+      [
+        {kinds: ['any', 'unknown'], is: {}},
+        {kinds: ['string', 'templateLiteral'], is: stringSchema},
+        {kinds: ['number'], is: {type: 'number'}},
+        {kinds: ['boolean'], is: {type: 'boolean'}},
+        {kinds: ['bigint'], check: (body) => body.type === 'string' && typeof body.pattern === 'string'},
+        {kinds: ['null'], is: {type: 'null'}},
+        {kinds: ['object'], is: {type: ['object', 'array']}},
+        {kinds: ['literal'], check: (body) => body.const === 'a'},
+        {kinds: ['enum'], is: {enum: ['a', 'b']}},
+        {kinds: ['array'], is: {type: 'array', items: stringSchema}},
+        {kinds: ['tuple'], check: (body) => body.type === 'array' && Array.isArray(body.prefixItems)},
+        {kinds: ['union'], is: {anyOf: [stringSchema, {type: 'number'}]}},
+        // the wire never carries an intersection; the prototype still answers it
+        {kinds: ['intersection'], check: (body) => Array.isArray(body.allOf) && body.allOf.length === 1},
+        {kinds: ['objectLiteral', 'class'], check: (body) => body.type === 'object' && 'a' in (body.properties as object)},
+        {kinds: ['undefined', 'void'], throws: /no JSON representation outside a property position/},
+        {
+          kinds: ['promise', 'never', 'symbol', 'function', 'method', 'methodSignature', 'callSignature', 'regexp'],
+          throws: /is not data/,
+        },
+        // member and type-level kinds never stand alone where a schema is asked
+        {kinds: ['property', 'parameter', 'typeParameter', 'tupleMember', 'enumMember', 'rest'], throws: /unhandled RunTypeKind/},
+        {kinds: ['indexSignature', 'propertySignature', 'infer', 'ref'], throws: /unhandled RunTypeKind/},
+      ],
+      bodyOf
+    );
+  });
+  it('answers the property position and the class sub-shapes', () => {
+    const atProperty = (child: RunType) => {
+      const {schema, warnings} = runTypeToJsonSchema(
+        rtNode(RunTypeKind.objectLiteral, {children: [rtNode(RunTypeKind.property, {name: 'a', child})]})
+      );
+      return {properties: (schema.properties ?? {}) as Record<string, unknown>, warnings};
+    };
+    expect(atProperty(kindFixture('undefined')).properties).toEqual({});
+    expect(atProperty(kindFixture('symbol')).warnings).toEqual(["property 'a' is not data — dropped (DataOnly projection)"]);
+    expect(atProperty(kindFixture('string')).properties).toEqual({a: stringSchema});
+    expect(bodyOf(rtNode(RunTypeKind.class, {subKind: RunTypeSubKind.date}))).toEqual({type: 'string', format: 'date-time'});
+    expect(() => bodyOf(rtNode(RunTypeKind.class, {subKind: RunTypeSubKind.nonSerializable}))).toThrow(/non-serializable/);
+    expect(atProperty(rtNode(RunTypeKind.class, {subKind: RunTypeSubKind.nonSerializable})).properties).toEqual({});
+    expect(bodyOf(rtNode(RunTypeKind.union, {children: [kindFixture('string'), kindFixture('undefined')]}))).toEqual(
+      stringSchema
+    );
   });
 });
