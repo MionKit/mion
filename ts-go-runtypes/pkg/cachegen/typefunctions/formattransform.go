@@ -166,10 +166,19 @@ func emitIndexSignaturesFormat(parent *reflection.RunType, sigs []*reflection.Ru
 		return RTCode{Type: CodeS}
 	}
 	key := ctx.key("k", v)
+	// computed-write-class-dispatch: a keyed write into the value makes every scriptc class method dynamic; a user class keeps its prototype, so stays in place.
+	var rebuilt *codenode.Accessor
+	if ctx.Profile().RebuildsRecordsAsLiterals() && (parent == nil || parent.Kind == reflection.KindObjectLiteral) {
+		rebuilt = ctx.element("r", nil)
+	}
+	written := v
+	if rebuilt != nil {
+		written = rebuilt
+	}
 	codes := make([]RTCode, len(ordered))
 	anyWork := false
 	for i, sig := range ordered {
-		ctx.SetChildAccessor(ctx.nonNull(v.Index(key)))
+		ctx.SetChildAccessor(ctx.nonNull(written.Index(key)))
 		codes[i] = ctx.CompileChild(sig.Child, CodeS)
 		ctx.SetChildAccessor(nil)
 		anyWork = anyWork || !codes[i].IsEmpty()
@@ -181,7 +190,23 @@ func emitIndexSignaturesFormat(parent *reflection.RunType, sigs []*reflection.Ru
 		publishSiblingNamedKeysForIndexSig(parent, ordered[0], ctx)
 	}
 	var body codeBuilder
+	typedRecord := rebuilt != nil && typedRebuild(parent, ordered, ctx)
+	if rebuilt != nil {
+		recordType := ctx.AnyType()
+		if typedRecord {
+			recordType = ctx.valueType(parent)
+		}
+		body.add("const ", rebuilt, codenode.Annotation(recordType, false), "={};")
+	}
 	body.add("for(const ", key, " in ", v, "){")
+	if rebuilt != nil {
+		// A cast, not a `!`: scriptc throws on a `!` past a null value.
+		copied := v.Index(key)
+		if typedRecord {
+			copied = castTS(ctx.ResolveRef(ordered[0].Child), copied, ctx)
+		}
+		body.add(rebuilt.Index(key), "=", copied, ";")
+	}
 	body.node(siblingNamedSkipCode(ordered[0], ctx, key))
 	for i, sig := range ordered {
 		guard := indexSignatureKeyGuard(sig, ctx, key)
@@ -207,7 +232,24 @@ func emitIndexSignaturesFormat(parent *reflection.RunType, sigs []*reflection.Ru
 		body.text("}")
 	}
 	body.text("}")
+	if rebuilt != nil {
+		body.add(writeTarget(v).Unasserted(), "=", rebuilt, ";")
+	}
 	return body.done(CodeS)
+}
+
+// typedRebuild reports a record whose own type takes a bare `{}` and one value type; any other is rebuilt as any.
+func typedRebuild(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext) bool {
+	return parent != nil && len(sigs) == 1 && len(parent.Children) == 1 && !sigs[0].Readonly &&
+		!looseIndexSig(ctx.Profile(), parent, ctx.ResolveRef)
+}
+
+// writeTarget is where a new value goes: a union member read through its type writes to the plain read (scriptc takes no write to a cast).
+func writeTarget(v *codenode.Accessor) *codenode.Accessor {
+	if v.Step() == codenode.StepCast {
+		return v.Base()
+	}
+	return v
 }
 
 // skipsFormat reports a member of a class no format may write. Shared with the noop predicate.
@@ -325,14 +367,9 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode
 }
 
 // EmitDependencyCall mirrors PrepareForJsonEmitter: the inner factory rebinds its own `v`, so the return is captured.
-// A union member read through its type writes back to the plain read: scriptc takes no write to a cast.
 func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	v := ctx.Accessor()
-	target := v
-	if v.Step() == codenode.StepCast {
-		target = v.Base()
-	}
-	return codenode.Code(target, "=", ctx.emitDepCall(childID, v))
+	return codenode.Code(writeTarget(v), "=", ctx.emitDepCall(childID, v))
 }
 
 // Finalize's isNoop makes the renderer emit the short-form noop init line, whose JS-side identity fn is `(v) => v`.

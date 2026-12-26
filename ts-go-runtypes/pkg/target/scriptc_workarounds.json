@@ -217,8 +217,9 @@
   {
     "id": "computed-write-class-dispatch",
     "bug": 30,
+    "capability": "RebuildsRecordsAsLiterals",
     "scope": "all",
-    "why": "A computed-key write, `Object.assign`, `Reflect.set` or `Object.defineProperty` into an object scriptc did not see built as a `{}` literal in the same function (a cast, a parameter, a helper's return) anywhere in the program makes every class method call dynamic. So the class rebuild and the entry walker write by name, and the mock walkers write only into literals they built.",
+    "why": "A computed-key write, `Object.assign`, `Reflect.set` or `Object.defineProperty` into an object scriptc did not see built as a `{}` literal in the same function (a cast, a parameter, a helper's return) anywhere in the program makes every class method call dynamic. So the class rebuild and the entry walker write by name, the mock walkers write only into literals they built, and the scriptc format transform rebuilds an object-literal record as a new literal.",
     "sites": [
       "packages/run-types/src/runtypes/entryTuple.ts",
       "packages/run-types/src/mocking/mockType.ts",

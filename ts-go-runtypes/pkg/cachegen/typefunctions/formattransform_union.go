@@ -82,7 +82,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	}
 	var chain codeBuilder
 	// The guards read a local: TS narrows no index read, and scriptc throws on a `!` past a null.
-	// `let`: a member's dependency call writes its result back to it.
+	// `let`: members write their new value to it, and it is written back once.
 	read := v
 	if !narrowablePath(v) {
 		read = ctx.element("u", v)
@@ -112,7 +112,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 				continue
 			}
 			stringsDone = true
-			guard, body = typeofCheck(read, "string"), emitStringMembersFormat(transforming, ctx, v)
+			guard, body = typeofCheck(read, "string"), emitStringMembersFormat(transforming, ctx, read)
 		case shapeCount[shape] == 1 && shape == shapeObject:
 			guard = objectGuard
 		case shapeCount[shape] == 1 && shape != shapeOther:
@@ -124,7 +124,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 			guard = unionMemberValidateCheck(member, ctx, read)
 		}
 		if body.Node == nil {
-			body = emitUnionMemberFormat(member, ctx, v, read)
+			body = emitUnionMemberFormat(member, ctx, read)
 		}
 		if i > 0 {
 			chain.text("else ")
@@ -136,6 +136,9 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	}
 	if keepNode != nil {
 		chain.text("}")
+	}
+	if read != v {
+		chain.add(v.Unasserted(), "=", read, ";")
 	}
 	return chain.done(CodeS)
 }
@@ -204,9 +207,9 @@ func objectDiscriminant(transforming []*reflection.RunType, shapeCount map[forma
 	}
 }
 
-// emitUnionMemberFormat: a string writes back to v; any other member is written in place, read through its own type.
-func emitUnionMemberFormat(member *reflection.RunType, ctx *EmitContext, v, read *codenode.Accessor) RTCode {
-	accessor := v
+// emitUnionMemberFormat: a string writes back to the read; any other member is read through its own type.
+func emitUnionMemberFormat(member *reflection.RunType, ctx *EmitContext, read *codenode.Accessor) RTCode {
+	accessor := read
 	if formatShapeOf(member) != shapeString {
 		accessor = castTS(member, read, ctx)
 	}

@@ -75,3 +75,8 @@ func (profile Profile) CastsDateConstructorArg() bool {
 func (profile Profile) CastsTypeofOperand() bool {
 	return profile.active("typeof-cast-read-several-arms")
 }
+
+// RebuildsRecordsAsLiterals: the scriptc format transform writes a record's values into a literal it built, not in place.
+func (profile Profile) RebuildsRecordsAsLiterals() bool {
+	return profile.scriptc && profile.active("computed-write-class-dispatch")
+}
