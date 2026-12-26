@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-size: complex
+size: medium
 final-size: complex
 status: done
 created: 2026-12-26
@@ -11,10 +11,10 @@ created: 2026-12-26
 
 ## Size
 
-`complex` because it crosses the Go and TypeScript halves: two small fixes of one symptom, one in the Go module renderer
+`medium`: two small fixes of one symptom, one in the Go module renderer
 and one in the runtime registration, each with its own tests. No new abstraction, option or diagnostic.
 
-Final: `complex`, as sized.
+Final: `complex`, because it crosses the Go and TypeScript halves.
 
 ## Problem
 
