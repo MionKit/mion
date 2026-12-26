@@ -153,7 +153,7 @@ export function collectMutationTargets(runType: RunType, value: unknown): Mutati
   return targets;
 }
 
-function mutationTargetVisitor(node: RunType, value: unknown, path: Array<string | number>, out: MutationTarget[]): void {
+export function mutationTargetVisitor(node: RunType, value: unknown, path: Array<string | number>, out: MutationTarget[]): void {
   const k = node.kind as RunTypeKindValue;
   switch (k) {
     case kind.objectLiteral:
