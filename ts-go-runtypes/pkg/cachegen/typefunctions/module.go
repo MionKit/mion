@@ -743,7 +743,7 @@ func pureFnDepKeys(deps []protocol.PureFnDep) []string {
 	return keys
 }
 
-// tryReadCachedEntry loads a cached entryRender; any ref whose hash, TypeName or union member order changed since write time is a miss.
+// tryReadCachedEntry loads a cached entryRender; a ref whose hash, TypeName or union order changed is a miss.
 // The read-time hash checks make re-namespacing the refs lossless, so a hit equals what a fresh walk would produce.
 func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts) (entryRender, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
@@ -922,7 +922,7 @@ func cachedNodeRefs(nodes []*reflection.RunType, opts RenderOpts) ([]diskcache.N
 	return refs, true
 }
 
-// nodeRefsLive fails when a node read at write time changed hash, TypeName or union member order: the cached text would differ from a cold walk.
+// nodeRefsLive fails when a node changed since the write: the cached text would differ from a cold walk.
 func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunType, opts RenderOpts) bool {
 	for _, ref := range refs {
 		if opts.Lookup.HashForStructural(string(ref.StructuralID)) != ref.Hash {

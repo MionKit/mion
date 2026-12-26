@@ -301,7 +301,7 @@ export const encPat = createJsonEncoderFn<Pat>();
 	expectWarmEqualsCold(t, src, src, constants.EmitTS, 0)
 }
 
-// swappedUnions are member pairs whose order in the source is their order in the union, so a swap moves their wire index.
+// swappedUnions are member pairs the checker keeps in source order, so a swap moves their wire index.
 var swappedUnions = []struct{ name, first, second, of string }{
 	{"root", "{a: Date}[]", "{b: bigint}[]", "U"},
 	{"property", "{a: Date}[]", "{b: bigint}[]", "{p: U}"},
@@ -363,7 +363,7 @@ func TestDiskCacheDrift_UnionOrder_Value(t *testing.T) {
 	eachSwappedUnion(t, unionUsesValue, expectSwappedUnionMisses)
 }
 
-// expectUnchangedUnionHits marks every entry, then builds again: a miss would write its file anew, without the mark.
+// expectUnchangedUnionHits marks every cached entry: a miss on the rebuild would rewrite the file without the mark.
 func expectUnchangedUnionHits(t *testing.T, src, _ string) {
 	t.Helper()
 	const mark = "'MARKED'"
