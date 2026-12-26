@@ -3,6 +3,20 @@ import type {FormatTransformCase} from './types.ts';
 import {createFormatTransformFn} from '@mionjs/run-types';
 
 type TrimLowerEmail = TF.Email<{transform: {trim: true; lowercase: true}}>;
+interface ContainersFormatNamed {
+  a: TF.Lowercase;
+}
+
+export class ContainersFormatUser {
+  name: TF.Lowercase = '' as TF.Lowercase;
+}
+
+function user(name: string): ContainersFormatUser {
+  const made = new ContainersFormatUser();
+  made.name = name as TF.Lowercase;
+  return made;
+}
+
 type LowerTagged = {kind: 'a'; a: TF.Lowercase} | {kind: 'b'; b: TF.Uppercase};
 
 export const CONTAINERS = {
@@ -13,8 +27,29 @@ export const CONTAINERS = {
   },
   record_declared_keys: {
     title: 'declared field next to an index signature — each key goes through its own type',
-    formatTransform: () => createFormatTransformFn<{id: TF.Uppercase; [k: string]: string}>(),
-    getCases: () => [{input: {id: 'ab', other: 'KEEP'}, expected: {id: 'AB', other: 'KEEP'}}],
+    formatTransform: () => createFormatTransformFn<{id: TF.Uppercase; [k: string]: TF.Lowercase | TF.Uppercase}>(),
+    getCases: () => [{input: {id: 'ab', x: 'CD'}, expected: {id: 'AB', x: 'cd'}}],
+  },
+  record_template_key: {
+    title: 'template-literal keys — only the keys the signature owns are rewritten',
+    formatTransform: () => createFormatTransformFn<Record<`x${string}`, TF.Lowercase>>(),
+    getCases: () => [{input: {x1: 'AB', y: 'CD'}, expected: {x1: 'ab', y: 'CD'}}],
+  },
+  record_readonly: {
+    title: 'Readonly<Record<string, TF.Lowercase>> — still rewritten',
+    formatTransform: () => createFormatTransformFn<Readonly<Record<string, TF.Lowercase>>>(),
+    getCases: () => [{input: {a: 'AB'}, expected: {a: 'ab'}}],
+  },
+  record_in_map: {
+    title: 'Map of records of TF.Lowercase | null — a union inside a record inside a Map',
+    formatTransform: () => createFormatTransformFn<Map<string, Record<string, TF.Lowercase | null>>>(),
+    // Typed as a record of nullable strings: scriptc takes no Map of `{a: string; b: null}` for a Map of records.
+    getCases: () => [
+      {
+        input: new Map<string, Record<string, string | null>>([['k', {a: 'AB', b: null}]]),
+        expected: new Map<string, Record<string, string | null>>([['k', {a: 'ab', b: null}]]),
+      },
+    ],
   },
   record_in_array: {
     title: 'array of Record<string, TF.Lowercase> — lowercases each record',
@@ -109,6 +144,46 @@ export const CONTAINERS = {
     getCases: () => [
       {input: {v: new Date(0)}, expected: {v: new Date(0)}},
       {input: {v: {a: 'AB'}}, expected: {v: {a: 'ab'}}},
+    ],
+  },
+  union_class_or_null: {
+    title: 'ContainersFormatUser | null — a class member is reached',
+    formatTransform: () => createFormatTransformFn<{v: ContainersFormatUser | null}>(),
+    getCases: () => [
+      {input: {v: user('AB')}, expected: {v: user('ab')}},
+      {input: {v: null}, expected: {v: null}},
+    ],
+  },
+  union_untagged_objects: {
+    title: 'two objects with no tag — the one the value is valid for is picked',
+    formatTransform: () => createFormatTransformFn<{v: {a: TF.Lowercase} | {b: TF.Uppercase}}>(),
+    getCases: () => [
+      {input: {v: {a: 'ab'}}, expected: {v: {a: 'ab'}}},
+      {input: {v: {b: 'CD'}}, expected: {v: {b: 'CD'}}},
+    ],
+  },
+  union_named_member: {
+    title: 'a named object member — reached through its own function',
+    formatTransform: () => createFormatTransformFn<{v: ContainersFormatNamed | number}>(),
+    getCases: () => [
+      {input: {v: {a: 'AB'}}, expected: {v: {a: 'ab'}}},
+      {input: {v: 3}, expected: {v: 3}},
+    ],
+  },
+  union_array_or_null: {
+    title: 'TF.Lowercase[] | null — an array member is rewritten',
+    formatTransform: () => createFormatTransformFn<{v: TF.Lowercase[] | null}>(),
+    getCases: () => [
+      {input: {v: ['AB', 'Cd']}, expected: {v: ['ab', 'cd']}},
+      {input: {v: null}, expected: {v: null}},
+    ],
+  },
+  union_set_or_null: {
+    title: 'Set<TF.Lowercase> | null — a Set member is rewritten',
+    formatTransform: () => createFormatTransformFn<{v: Set<TF.Lowercase> | null}>(),
+    getCases: () => [
+      {input: {v: new Set(['AB'])}, expected: {v: new Set(['ab'])}},
+      {input: {v: null}, expected: {v: null}},
     ],
   },
   union_in_record: {
