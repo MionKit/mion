@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -61,4 +64,106 @@ export const id = getRunTypeId<Tag>();
 	if hasFamilyEntry(resp, "formatTransform") {
 		t.Errorf("getRunTypeId must not demand fmt entries, got %v", familyEntryKeys(resp, "formatTransform"))
 	}
+}
+
+const mockFacadeTypes = `import {getRunTypeId} from '@mionjs/run-types';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
+import type * as TF from '@mionjs/run-types/formats';
+type Low = TF.String<{transform: {lowercase: true}; mockSamples: ['ABC']}>;
+type Up = TF.String<{transform: {uppercase: true}; mockSamples: ['abc']}>;
+type Trim = TF.String<{transform: {trim: true}; mockSamples: [' a ']}>;
+declare const low: Low;
+declare const up: Up;
+declare const trim: Trim;
+declare const num: number;
+declare const flag: boolean;
+declare const big: bigint;
+`
+
+// The marker coverage pairs: each source once with explicit types, once with values.
+const (
+	onePlainThreeMocksStatic = mockFacadeTypes + `export const plain = getRunTypeId<number>();
+export const mocks = [createMockDataFn<Low>(), createMockDataFn<Up>(), createMockDataFn<Trim>()];
+`
+	onePlainThreeMocksReflect = mockFacadeTypes + `export const plain = getRunTypeId(num);
+export const mocks = [createMockDataFn(low), createMockDataFn(up), createMockDataFn(trim)];
+`
+	threePlainTwoMocksStatic = mockFacadeTypes + `export const plain = [getRunTypeId<number>(), getRunTypeId<boolean>(), getRunTypeId<bigint>()];
+export const mocks = [createMockDataFn<Low>(), createMockDataFn<Up>()];
+`
+	threePlainTwoMocksReflect = mockFacadeTypes + `export const plain = [getRunTypeId(num), getRunTypeId(flag), getRunTypeId(big)];
+export const mocks = [createMockDataFn(low), createMockDataFn(up)];
+`
+)
+
+// assertMockFacadeDeps: each mock entry lists its own transform only, and plain entries share `rtL` when hoisted.
+func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bool) {
+	t.Helper()
+	for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle} {
+		for _, emit := range []constants.EmitMode{constants.EmitCode, constants.EmitTS} {
+			t.Run(mode+"/"+string(emit), func(t *testing.T) {
+				session := setupInlineWith(t, map[string]string{"a.ts": code}, func(_ *program.Options, opts *resolver.Options) {
+					opts.ModuleMode = mode
+					opts.EmitMode = emit
+				})
+				resp := scanWithModules(t, session, []string{"a.ts"})
+				mocks := 0
+				for _, site := range resp.Sites {
+					source, deps := facadeDeps(t, resp, site.ID)
+					if got := strings.Contains(source, "const rtL="); got != wantHoist {
+						t.Errorf("shared rtL = %v, want %v:\n%s", got, wantHoist, source)
+					}
+					if len(site.Demand) == 0 {
+						if strings.Contains(deps, keyPrefixFor("formatTransform")) || (deps == "rtL") != wantHoist {
+							t.Errorf("plain entry %s has deps %q (shared: %v)", site.ID, deps, wantHoist)
+						}
+						continue
+					}
+					mocks++
+					own := constants.EntryBindingPrefix + keyPrefixFor("formatTransform") + site.ID
+					if !strings.HasPrefix(deps, "()=>[") || !strings.Contains(deps, own) || strings.Count(deps, keyPrefixFor("formatTransform")) != 1 {
+						t.Errorf("mock entry %s has deps %q, want its own %s only", site.ID, deps, own)
+					}
+				}
+				if mocks != wantMocks {
+					t.Errorf("got %d mock sites, want %d", mocks, wantMocks)
+				}
+			})
+		}
+	}
+}
+
+// facadeDeps returns the module holding rootID's facade and the facade's deps slot, in either output form.
+func facadeDeps(t *testing.T, resp protocol.Response, rootID string) (source, deps string) {
+	t.Helper()
+	forms := []struct{ head, end string }{
+		{"export const " + constants.EntryBindingPrefix + rootID + "=[5,", ",,"},
+		{"export const " + constants.EntryBindingPrefix + rootID + ": RunTypeFacadeEntry={entryKind:5,deps:", ",key:"},
+	}
+	for _, source := range resp.EntryModules {
+		for _, form := range forms {
+			if _, rest, ok := strings.Cut(source, form.head); ok {
+				deps, _, _ := strings.Cut(rest, form.end)
+				return source, deps
+			}
+		}
+	}
+	t.Fatalf("no reflection entry for %s in %v", rootID, moduleBasenames(resp))
+	return "", ""
+}
+
+func TestMockSites_EachListsItsOwnTransform_Static(t *testing.T) {
+	assertMockFacadeDeps(t, onePlainThreeMocksStatic, 3, false)
+}
+
+func TestMockSites_EachListsItsOwnTransform_Reflect(t *testing.T) {
+	assertMockFacadeDeps(t, onePlainThreeMocksReflect, 3, false)
+}
+
+func TestMockSites_PlainRootsStillShareTheirDeps_Static(t *testing.T) {
+	assertMockFacadeDeps(t, threePlainTwoMocksStatic, 2, true)
+}
+
+func TestMockSites_PlainRootsStillShareTheirDeps_Reflect(t *testing.T) {
+	assertMockFacadeDeps(t, threePlainTwoMocksReflect, 2, true)
 }

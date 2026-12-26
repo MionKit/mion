@@ -153,6 +153,7 @@ const SUITES = [
   {name: 'mocking/containsClassItems', noCompile: 2, noRun: 0},
   {name: 'mocking/isMultipleOf', noCompile: 0, noRun: 0},
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
+  {name: 'mocking/mockFormatTransform', noCompile: 0, noRun: 0},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
   {name: 'mocking/mockHook', noCompile: 0, noRun: 0},
   {name: 'mocking/mockInvalidDistribution', noCompile: 0, noRun: 0},
