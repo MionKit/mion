@@ -143,6 +143,8 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 
 // nonDataPositionVisitor: a leaf, or a non-data value NonDataOf reports first, has no slot to visit.
 // Slots follow DataOnly, not EachRefSlot: a parent interface, type argument, parameter or pattern-keyed value is no slot.
+//
+//mion:visitor TestNonDataPositions_EveryKindHasARow
 func (walk *nonDataWalk) nonDataPositionVisitor(node *RunType, path string, level int) {
 	switch node.Kind {
 	case KindProperty, KindPropertySignature:

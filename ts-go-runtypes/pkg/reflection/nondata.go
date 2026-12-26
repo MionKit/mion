@@ -22,6 +22,8 @@ const (
 )
 
 // NonDataOf classifies a node; resolve follows a ref to its node and may be nil when none can be followed.
+//
+//mion:every-kind TestKindClassifiers_EveryKindHasARow
 func NonDataOf(runType *RunType, resolve func(*RunType) *RunType) NonData {
 	if runType == nil {
 		return Data
