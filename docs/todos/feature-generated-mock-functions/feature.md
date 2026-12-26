@@ -2,7 +2,7 @@
 type: feature
 spec: guidelines
 size: feature
-status: blocked
+status: open
 created: 2026-12-26
 ---
 
@@ -15,9 +15,10 @@ rejection sampling, invalid mocks and seeded draw order. Several parts, one PR e
 
 ## Status
 
-Blocked on the visitor contract test feature (every kind switch labelled, every visitor with a row test): this family
-adds new kind walks in Go and they must land under that check. Owner order (2026-12-26): visitor contract test, then
-this feature (planned and built in its own session), then the scriptc strict feature, which waits for it.
+Open. Its blocker, the visitor contract test feature, is done (`docs/done/feature-visitor-contract-test/`): every
+new Go kind walk lands under that check (labelled switch, row test, per `ts-go-runtypes/AGENTS.md`). Owner order
+(2026-12-26): this feature, then the scriptc strict feature, which waits for it; that feature's part 7 (mocking
+compiles statically) is re-planned against this feature's result.
 
 ## Intent
 
@@ -79,7 +80,7 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
 - Mock options: pools (`anyValuesList: unknown[]`, `objectList`, `promiseReject`), per-property and per-element tables
   (`optionalPropertyProbability[name]`, `tupleOptions[index]`, `paramsOptions[index]`), format params by name.
 - The fuzz lanes use the mock generator as an oracle (every valid mock validates); the validation suites mock each
-  case. Temporal and `URL` have no scriptc lowering in scriptc 0.5.1 (SC2020).
+  case. Temporal has no scriptc lowering in scriptc 0.5.1 (SC2020); `new URL` builds static and runs.
 - History: #813 typed the options bag the walker reads; #815 removed the computed writes that made class method calls
   dynamic.
 - Found by the visitor contract test planning (2026-12-26): `childMatchVisitor` throws for every `class` kind, so
@@ -110,6 +111,67 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
   family (owner, 2026-12-26): atomics first, then arrays and tuples, interfaces and objects, unions, recursive types,
   native types (Date, Map, Set, classes, ...), then the rest (formats, hooks, invalid mocks, ...). The visitor rule
   and the contract test labels apply to every new kind walk.
+
+## Parts
+
+Each part: plan, build, PR, merge, before the next starts. Until the last part, `createMockDataFn<T>()` runs the
+generated function when one exists for `T` and the walker otherwise. A part ticks its line here with its PR number.
+
+Before part 1, these land on their own: mock sites keep their format transform, and the walker's known wrong values are
+fixed, so generated functions are compared with a correct walker. Before part 4: the JSON union arm order survives a warm
+cache.
+
+### Owner decisions
+
+- 2026-12-26: a clear check proves that generated functions and the walker give the same values: same seed, same
+  options, same sequence. It covers every migrated kind and the random types of the fuzz lanes, until part 10.
+- 2026-12-26: no duplicated functionality at the end. The walker goes, and so does any second copy of a draw or
+  generator that exists only to sit beside it.
+
+Every part that covers a kind also: adds it to the walker parity suite, moves its shape over in the type fuzz smoke
+test, and raises the `nondata` fuzz floor (part 1 adds all three), so random types prove the generated function ran.
+
+1. **Family foundation and atomics**: the Go mock family modelled on the closest family, the typed signature and
+   options binding, random draws as pure registered helpers, `createMockDataFn` picking the generated function,
+   every atomic kind (string, number, bigint, boolean, literals, template literals, enums, null, undefined, symbol,
+   any / unknown / never / void). Decides the seeded draw order (owner question). `complex`. open.
+   `part-1-family-foundation-and-atomics.md`
+2. **Arrays and tuples**: lengths and bounds, optional and rest elements, `tupleOptions` /
+   `paramsOptions`, the nested collection shrink, nested calls. Circular types stay on the walker until part 5. `complex`. open.
+   `part-2-arrays-and-tuples.md`
+3. **Interfaces and objects**: properties, optional presence and `optionalPropertyProbability`, index signatures,
+   object literals, class-less interfaces, methods skipped or mocked as today. `complex`. open.
+   `part-3-interfaces-and-objects.md`
+4. **Unions and intersections**: arm pick, literal unions, discriminated unions, nested unions. `complex`. open.
+   `part-4-unions-and-intersections.md`
+5. **Recursive and circular types**: depth bounds, self and mutual references between generated functions. `complex`. open.
+   `part-5-recursive-and-circular-types.md`
+6. **Native types**: Date, Map, Set, user classes, Promise (`promiseReject`), Temporal, URL, the non-data mocks,
+   `objectList` / `anyValuesList` pools. `complex`. open.
+   `part-6-native-types.md`
+7. **Formats**, split in five (planning, 2026-12-26: too much for one PR), merged in this order:
+   - 7a. **Value formats, the registry seam, the transform**: string, number and bigint formats, formatted URL, functions
+     from `registerMockingFunction`, the format transform, formatted index signature keys. `complex`. open.
+     `part-7a-value-formats-registry-and-transform.md`
+   - 7b. **String generators and sampling failure**: built-in and registered generators, fitting to length and
+     characters, the union's next arm after a sampling failure. `complex`. open.
+     `part-7b-string-generators-and-sampling-failure.md`
+   - 7c. **Bounded dates, times and Temporal**: string date and time formats, bounded `Date`, bounded Temporal. `complex`. open.
+     `part-7c-bounded-dates-times-and-temporal.md`
+   - 7d. **Structural bounds**: `formattedArray` / `Object` / `Map` / `Set`, `uniqueItems`, `closed`, min and max
+     properties, the 32 attempts. `complex`. open.
+     `part-7d-structural-bounds.md`
+   - 7e. **Key rules and `contains`**: `contains`, `patternProperties`, `propertyNames`, without the loose
+     matcher. `complex`. open.
+     `part-7e-key-rules-and-contains.md`
+8. **Hooks**: `MockNodeHook<C>` with typed cursors stepped per property / item / slot / Map key or value / Set
+   member; hook values, bounds, lengths and presence. `complex`. open.
+   `part-8-hooks.md`
+9. **Invalid mocks**: `invalid: true` generated (wrong value at one position picked by depth). `complex`. open.
+   `part-9-invalid-mocks.md`
+10. **Delete the walker**: the runtime walker, the loose matcher and the invalid walker removed; fuzz oracle and
+    suites on the generated functions; guide page and generated files table. `complex`. open.
+   `part-10-delete-the-walker.md`
 
 ## Docs
 

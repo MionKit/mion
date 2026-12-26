@@ -1,0 +1,415 @@
+---
+type: feature
+spec: full-plan
+size: complex
+status: open
+created: 2026-12-26
+---
+
+# Generated mocks part 5: recursive and circular types
+
+## Size
+
+`complex`: one PR across Go and TS. It adds a graph question (which nodes sit on a cycle), a new field of the mock call
+context, one pure helper for the recursion count, moves the walker's option decay into a second one, adds a rule in the
+emitter for every child of a cycle, and removes the refusal of circular types. No new diagnostic, flag or public option.
+
+## Problem
+
+After parts 1 to 4 a circular type still runs on the walker, because generated code with no depth limit would never
+end. This part gives generated functions the walker's limit and the walker's option decay, so a circular type is mocked
+by typed functions that call each other:
+
+```ts
+// sketch, names are the build's. interface Tree {v: string; next?: Tree}
+function mk_Tree(c: MockCall): T_Tree {
+  const c0 = c.frame ? c : mockEnter(c, 'id of Tree');  // only a root has no frame yet
+  const c1 = mockEnter(c0, 'id of the property next');  // no draw
+  const c2 = mockEnter(c1, 'id of Tree');               // no draw
+  return {
+    v: rndString(...),
+    next: rndAbsent(c1.r, c1.o.optionalProbability) || pastLimit(c2) ? undefined : mk_Tree(c2),
+  } as T_Tree;
+}
+```
+
+An absent `next` keeps its key, holding `undefined`, in declaration order, as the walker writes it (part 3's object
+form).
+
+Same seed, same value as the walker. **This part changes no seeded output.**
+
+**Precondition: the walker's known wrong values are fixed on main.** That work lands before part 1 and settles the
+recursion rules below. This part copies the fixed rules and decides none of them.
+
+## Context
+
+### What the walker does (with those fixes)
+
+The walker keeps a stack of the run type nodes it is inside. On entering a node it:
+
+1. pushes the node, and counts how many times that same node object is on the stack: the node's level (1 = first time);
+2. returns `undefined` when level > `maxMockRecursion` (default 10), before any draw and before the format transform.
+   **0 or less means 1**, at the root and in a tuple slot's bag: a first visit is never refused. Unset = no limit;
+3. replaces the options for this node and everything below it:
+   - last level (level >= `maxMockRecursion`): `optionalProbability`, `maxRandomItemsLength`, a set `arrayLength` and
+     every `optionalPropertyProbability` value become 0. With a maximum of 1 or less that is level 1 already:
+     `interface Tree {kids: Tree[]}` gives `{kids: []}`;
+   - before it, from level 2: `optionalProbability / level`, `Math.round(maxRandomItemsLength / level)`,
+     `Math.round(arrayLength / level)`, each `optionalPropertyProbability` value `/ level`;
+   - the input is the options already decayed by the nodes above, so the divisions multiply.
+
+**Only types that recurse get the last level's rules at level 1.** `number[]` with a maximum of 0 or 1 keeps the value
+it has with 10. So "is this node on a loop" must mean the same in the walker and in generated code (blocker 2).
+
+Facts, each checked on the real walker:
+
+- **One node object per type id** (the runtype cache shares it), so "same object" = "same id". Checked on a real
+  build: walking `getRunType<T>()` of six recursive types met no id with two objects.
+- **Wrapper nodes count too.** Property, tuple member and index signature nodes are entered like any other, each with
+  its own level and its own division. `interface Tree {next?: Tree}` divides twice per round: once for `Tree`, once
+  for the property. Their ids hold the owner's id and slot, so a member belongs to one owner: its level never passes
+  the owner's, and a member never reaches the limit first. In the model below: 0 members past the limit, about 456,000
+  other nodes.
+- **A property's level is not its owner's level.** For `{left?: T; right?: T}`, on the path left, right: `T` is at 3,
+  each property at 1. So the count is per node, never per function.
+- **Not entered, so not counted**: the key / value / item wrappers of Map and Set (the walker mocks the type inside them
+  directly), an index signature's key type, methods and their return types, `extends`, type arguments.
+- **A node not on a cycle can never be on the stack twice**, so only nodes on a cycle need counting.
+- `tupleOptions` / `paramsOptions` replace the whole option bag for a slot, so they also undo the decay above. The stack
+  is not touched. The bag is in place before the slot's own node (the tuple member) is entered, so the member's decay
+  applies to the bag.
+- The nested collection shrink (part 2) is applied by a collection to its items, after the node's own decay. It counts
+  every collection on the stack, recursion included.
+- Order inside a node: count, decay, then the node's draws. Counting draws nothing.
+- A Promise that waits on a timer takes the recursion count with it, and only that, not the whole stack. So a type that
+  contains a Promise of itself ends at `maxMockRecursion`, while the collection nesting count restarts.
+
+### Proof of the design: a model against the real walker
+
+A throwaway model of the generated form (an immutable list of frames in the context, frames only on nodes of a cycle,
+the parent enters the child) was compared with the real walker, in a scratch copy with the recursion rules above
+applied: 3000 random graphs of 1 to 4 types over objects (optional and required properties, index signatures), arrays,
+tuples (optional and rest members), unions and Sets, 1957 of them cyclic, times 10 option bags (0 and 1 at the root, 0
+in a slot) and 2 seeds.
+
+| Frames on                                              | Different values     |
+| ------------------------------------------------------ | -------------------- |
+| every node on a cycle, members included (this design)  | 0 of 59,994          |
+| nodes on a cycle, no members                           | 44 of 600            |
+| only nodes the serializer flags circular (back edges)  | 46 of 600            |
+
+The copy is not the code that lands, and the model has no Promise. So the lasting proof is `checkSameValues` (Tests).
+
+### What the Go side already has
+
+- The serializer's circular flag marks only the node a back edge returns to, and the first projected type wins.
+  Checked on a real build of `interface A {b?: B}` / `interface B {a?: A}`: only `A` is flagged, even when asked from
+  `B`, and no property ever is. It guarantees one flagged type per loop, which is enough to end the emitter
+  (that type is always a function call), not enough to count.
+- Every cycle is already cut by a function call: a flagged type is never inlined, and a type met again on the walk
+  stack becomes a call. This part changes no inlining rule.
+- `loops.Find` (Tarjan, iterative) groups the nodes of a graph that reach each other. `EachRefSlot` is the one list of
+  child slots. The facts table memoises a yes/no answer per node id for a dispatch, for answers that depend only on what
+  the node reaches.
+- `rejectCircularRefs` (`EmitCircularGuard`, the circular skeleton) finds a value that contains itself. It is unrelated:
+  a mock never builds such a value.
+
+### Owner rules for this feature (strict, 2026-12-26)
+
+1. No big change to the architecture beyond what the umbrella describes. A bug fix found on the way is only the
+   smallest fix for that bug.
+2. Anything else found (a bug, a doubtful logic case, a new design, a wider refactor, a breaking change): describe it
+   to the owner with a tiny example and do not build it.
+3. Seeded mock output: say up front whether it changes and wait for the owner's OK. **Not changed here.**
+4. Every new Go kind walk is a visitor under the visitor contract test. This part adds none (blocker 2).
+
+### Assumptions
+
+- Part 1's owner questions are answered as it recommends: exact seeded parity with the walker.
+- The generated signature stays `(c: MockCall) => T_<id>`. Recursion state is a context field.
+
+### What parts 2 and 3 leave, and this part takes over
+
+- **One place refuses circular types**: a check at the root of an entry, "does this root reach a loop?", read from the
+  serializer's flag. One test lists the refused types. It is another question than this part's "is this node itself on a
+  loop?": for a root `Node[]` with `interface Node {next?: Node}` the first says yes, the second says no for the array
+  and yes for `Node` and for its property `next`. This part deletes the check, reuses nothing of it, and turns the
+  list into "has an entry".
+- **Every child value goes through one shared "mock this child" step**, told the member node and its value type, inlined
+  or called alike. It returns the context the child uses, and the arm reads everything of that member from it (presence
+  draw, probability, count, template keys, item context). Every arm reads options and random from its current accessor,
+  never from the literal `c`. This part puts the count in that one step. The object arm already accepts context locals
+  before its literal.
+- **The arm makes the slot or item context first** (`slotContext`, `itemContext`, or its own accessor unchanged), then
+  takes the step. This part keeps that order: a frame is pushed onto the context the arm hands over.
+- `itemContext` and `slotContext` copy the whole old context and replace only their own fields, so the frame survives
+  both, a slot bag included, with no change to them.
+- No value of `maxMockRecursion` sends a call to the walker, at the root or in a slot bag, and none changes the types of
+  parts 1 to 4. This part gives the option its first meaning in generated code.
+- Part 3 tests that the optional probabilities, slot bags included, are in 0..1. That walk over the bags stays.
+- Optional and rest tuples, items after the rest included, are generated in every output mode, with one body: a list
+  filled with `push` and cast once when there is a rest, a literal cast once otherwise, never a spread. So a circular
+  tuple is generated in every mode too.
+
+### In flight elsewhere
+
+PR #928 edits the restore emitters, `accessors.go` and the format count rules. This part touches none of them.
+
+## Blockers
+
+**1. Where the count lives.** The walker's stack is one mutable array for the whole call. Solution: a field on the
+mock call context holding the innermost frame of an immutable linked list: `{id, level, up?}`, one frame per entered
+node on a cycle. A child context is a new object whose frame points at the parent's. The level is the nearest frame
+with the same id plus one, or 1.
+- Nothing to undo on exit: a throw (the union's "try the next arm" of part 7b) cannot leave a wrong count.
+- A Promise's timer needs nothing: its context still points at the frames of the place it was made in, which is the
+  walker's rule. Part 6's arm passes `{...c, itemLevel: 0}`, a copy that keeps the frames.
+- It compiles statically: a prototype of the frames, the decay helper and a recursive typed function ran under
+  `scriptc run --strict --tier static-only` (0.5.1) with the same output as Node.
+Rejected:
+- a mutable stack or counter map on the context, with a leave call: needs `try / finally` around every node;
+- a count per generated function: wrong for members and inlined nodes (44 of 600 values differ);
+- a `Record<string, number>` of counts copied per node: a copy per node, and a dictionary under scriptc.
+
+**2. Which nodes get a frame.** Solution: the nodes on a cycle of the run type graph: a node in a loop of more than one
+node, or one that points at itself. A new question in the reflection package answers it for all nodes reachable from a
+root, with `loops.Find` (which returns a lone self-pointing node as a group of one: test its own edge). The answer
+depends only on what a node reaches, so it goes in the facts table per id, and it is the same whatever order types
+were projected in: safe for entry text and the disk cache.
+- **Its edges are the slots of `EachRefSlot`, less the ones no mock ever follows**: a function's return and
+  parameters, an index signature's key type, type arguments, and the parent interfaces and classes (their members are
+  already copied into the child). It is a list of slots to skip, with no test of the kind, kept next to `EachRefSlot`.
+  A slot added later is followed by default. That is the safe side: a missed loop is a mock that never ends.
+- Why skip them: `interface F {clone(): F; tags: string[]}` never recurses in a mock. A frame would change nothing at a
+  maximum of 2 or more, but with 0 or 1 the first level is the last one, and `tags` would become `[]`.
+- The walker's fix has its own test for "this type recurses". A parity case holds the two together on `F`. If they
+  differ there, tell the owner with the example instead of changing a value.
+- It covers mutual recursion and cycles through arrays, tuples, index signatures, unions, Map and Set with no special
+  case.
+- A frame is pushed only where the walker enters a node. The Map / Set key, value and item wrappers are on the cycle
+  in the graph, and must get none: an extra frame divides once more and changes values. Part 6 follows the same rule.
+Rejected:
+- the serializer's circular flag: misses members and all but one type per loop (46 of 600 differ);
+- making the serializer flag the whole loop: changes inlining, so the output of every other family;
+- a list of the slots to follow, or an edge list by kind: a second hand-kept child list, and a slot missing from it is
+  an endless mock;
+- a frame on every node: slower mocks for every type that is not recursive, and wrong values with a maximum of 0 or 1.
+
+**3. Who counts: the function or its caller.** If a function always counted itself, it would have to return
+`undefined` as `T_<id>` even where the caller has an optional slot for it. Checked under scriptc 0.5.1: a function
+typed `(): N` that returns `undefined!` compiles, then throws at run time (`TypeError: undefined is not representable
+in a '{ next: ...; v: string }' slot`), so a valid mock would crash. Solution: **the parent enters the child, at the
+child's position, for an inlined child and a called one alike**. A function receives a context that already counts its
+own type.
+- The position knows its type: in an optional property, an optional tuple member or a union with `undefined`, the limit
+  answer is a plain `undefined`, correctly typed. Checked: that form runs under scriptc strict static-only.
+- **The root** is the one call with no parent. A function whose own type is on a cycle enters itself when the context
+  holds no frame at all. That is true only for a root: any other call to it comes from a parent that just entered it.
+  The limit cannot be passed there, but the last level's rules can apply (a maximum of 0 or 1).
+  Rejected: `createMockDataFn` making the root frame. It cannot know whether the type is on a cycle without a graph walk
+  at run time, and `checkSameValues` calls the function without it.
+- Inlined children need no other rule: the count is by id and position, so whether a type is inlined, called or moved to
+  its own function for its size changes no value.
+
+**4. `undefined` in a required position.** Position by position, what the limit means:
+- **Below the last level every optional member is absent and every list is empty** (0 stays 0 through more divisions),
+  so a cycle that goes through an optional member, an array, a rest, an index signature, a Map or a Set ends with a
+  **valid** value. The limit is not reached.
+- **It is reached through required positions only**: a union that picks the recursive arm again, a type with no
+  finite value (`interface N {next: N}`), or options that force it (`unionIndex`, a fresh `tupleOptions` bag). There
+  the mock is **not valid**: `validate<T>` rejects it.
+- Measured on a real build with default options: `type Expr = {k: 'lit'; v: number} | {k: 'add'; l: Expr; r: Expr}`
+  gives an invalid mock 267 times in 2000 (20 of seeds 1 to 200). `interface L {next: L | null}`: 21 in 20,000.
+
+Solution in this part: keep today's answer (parity). Typed with no `any` / `unknown`: `undefined!` has type `never` and
+is accepted for any `T_<id>` under the strictest tsconfig, while `undefined as T` is refused (TS2352). On the scriptc
+target the same code compiles but throws the TypeError above at run time, only in the cases where the JS mock is
+invalid: the owner question.
+Rejected here: a different value (rules 2 and 3, the owner question); widening the result to `T_<id> | undefined` (every
+caller would need a check, and it changes the signature).
+
+**5. A location for the member's context.** A member on a cycle needs its decayed options before its own presence
+draw, so its context is a local computed first. Solution: entering draws nothing and does not recurse, so the contexts
+of members, and of the item type of a loop, may be computed at the start of the block that uses them. A child that
+needs a local inside an expression uses the existing hoisting of a block into a function. The entry order of the draws
+does not move.
+
+**6. The limit check.** Solution: the walker's comparison, `level > max(1, maxMockRecursion)`, with an unset value
+meaning no limit, read from the bag in place at that position. It exists only where a node on a cycle is entered.
+There is no runtime condition on the option to add or to delete.
+
+**7. The decay must exist once.** The walker's decay is a private function of its file. Solution: move it into a pure
+helper (options, level → options) that the walker calls from the old place and the generated code reaches through the
+frame helper, in a file left out of the package's hollow list, as part 1 does for the draws. Rejected: a second copy
+kept equal by a test (owner rule: no duplicated functionality).
+
+**8. Entries on disk.** Circular types had no `mk` entry, so none is stale, and the text of the other `mk` entries does
+not change (a frame appears only on a cycle). No format bump. If the build finds existing bytes changing: main + 1.
+The ids printed in frames belong to nodes the walk already records as read.
+
+None found for: end of the walk (each node's level is at most `maxMockRecursion`, so depth is at most that times the
+nodes on the cycle), hooks (`hook` still runs the walker, part 8), bundle size (the helper is demanded only by entries
+of circular types).
+
+## Design
+
+### End state
+
+- **Reflection**: "is this node on a cycle a mock can walk", with no test of the kind, memoised per node id.
+- **Context**: one optional field, the innermost frame (`{id: string; level: number; up?: frame}`), next to `r`, `o`,
+  `d` and `itemLevel`, internal like the rest of the context type. Atomic bodies are unchanged.
+- **Two pure helpers** (names free):
+  - the decay, moved out of the walker: the rules above, `arrayLength` left out when it was not set, input options never
+    mutated;
+  - "enter a node" (`mockEnter` above): takes the context and a node id, returns a new context with the frame pushed and
+    the options decayed for its level. It always returns a context. The limit check is the caller's (blocker 6).
+- **The walker** calls the decay helper. Its values do not change.
+- **Emitter**: the shared "mock this child" step. Child not on a cycle → as before. On a cycle → enter it from the
+  context the arm hands over (slot bag or item shrink already applied), make the new context the child's accessor,
+  and, unless it is a member, guard it with the limit check. The answer past the limit: `undefined` where the position
+  accepts it, else `undefined!`. A member needs no check (it cannot get there first).
+- **Order at each kind of child**, the walker's:
+  - property: enter the property, its presence draw, enter the value;
+  - tuple slot: slot context (the bag), enter the member, its presence draw or rest length, then the child. A rest makes
+    its item context from the entered member before entering each item;
+  - array: the array is already entered by its parent, so its length reads decayed options, then the item context, then
+    enter each item;
+  - index signature: a member, entered once by its object, then its length, its item context, then enter each value.
+- **Unions**: the union node is entered by its parent, each arm by the union.
+- **Root**: a function whose type is on a cycle enters itself when the context has no frame (blocker 3).
+  `createMockDataFn` does not change.
+- Circular types get `mk` entries. The refusal from part 2 is gone.
+
+### Stages (each leaves the tree working)
+
+1. The cycle question in reflection ("is this node on a loop"), with its tests. New, with no user yet: part 2's check
+   stays as it is until stage 5.
+2. The decay moved into its helper and called by the walker, with its test. Every existing mocking test stays green.
+3. The context field and the frame helper (ids regenerated), with its test.
+4. The emitter step, tested on the emitted text. Circular types still refused, so nothing changes at run time.
+5. Part 2's refusal deleted, the parity suite over circular types, the fuzz shapes, the typed output and scriptc cases.
+6. simplify-comments over every touched source file, its own commit.
+
+## Tests
+
+- **Go, cycle question**: self object (`next?: T`), `type A = A[]`, `A` and `B` calling each other (same answer asked
+  from either, and in both projection orders), cycles through a tuple member, an index signature, a union, a Map
+  value; two cycles sharing a type; a type that only leads to a cycle (no); an acyclic diamond (no); a type whose only
+  loop runs through a method, a type argument or a parent interface (no). Type ids through both `getRunTypeId` call
+  shapes give the same answer.
+- **Go, emitted text**, JS and TS, plain and scriptc profile:
+  - a self object, a mutual pair, `type J = string | J[] | Record<string, J>`, a tuple `[string, T | null]`, tuples with
+    an optional slot, a rest and an item after the rest (same body in every mode), an inlined anonymous object on a
+    cycle: a frame for each node the walker enters and no other; none for an acyclic type, nor for an acyclic member
+    of a circular one;
+  - the limit answer is a plain `undefined` in an optional slot and a union with `undefined`, `undefined!` elsewhere;
+  - an absent optional property on a cycle keeps its key, in declaration order;
+  - a slot bag or item shrink is applied before the child's frame, and the frame survives both;
+  - no `\b(any|unknown)\b` in the entry; a function on a cycle enters itself only when the context has
+    no frame, and a function not on a cycle has no such line.
+- **Go, the refusal is gone**: the list of circular types refused since part 2 now renders entries, with no
+  diagnostic, the `A` / `B` pair in both scan orders over one disk cache included.
+- **JS, helpers**: the decay at levels 1 to 12, `maxMockRecursion` 0, 1, 2, 3, 10 and unset, with and without
+  `arrayLength` and `optionalPropertyProbability`: the expected options written by hand from the rules above, input
+  not mutated. The walker and the generated code share this helper, so parity cannot catch a mistake in it: this test
+  must. The frame helper: levels over a path with two ids, the parent's context untouched.
+- **JS, generated vs walker** (part 1's parity suite, new `Recursive` cases through `checkSameValues`: values, own
+  keys and their order, and the draw log; both call shapes; seeds 1..50; `ALLOWED_DIFFERENCES` gets no entry):
+  - types: self object; `left` / `right`; mutual pair from each side; three types in a ring; `type A = A[]`;
+    `interface T {kids: T[]}`; a root `T[]`; `J` above; `Record<string, R>` with a named member; tuples with optional
+    and rest members; `Expr` and `L` above (invalid mocks included); a type with no finite value; `F` above; two
+    cycles sharing a type; a circular type under an acyclic root; the shapes of the circular validation suite (Dates,
+    Map and Set wait for part 6);
+  - bags: defaults; `maxMockRecursion` 0, -1, 1, 2, 3 at the root and in a slot bag (`tupleOptions`, `paramsOptions`, a
+    nested table, a rest slot); `optionalProbability` 0.9 and 1; `optionalPropertyProbability`; `arrayLength: 2` with
+    `maxMockRecursion: 4`; `unionIndex`; `tupleOptions` on a recursive tuple. Keep `maxRandomItemsLength` small (4)
+    in the wide ones: `J` multiplies.
+  - Each case asserts `generated`. One test per call shape shows that the dispatch picks the generated function.
+  - Break it on purpose once (no frame on members) and watch a case fail: the defaults hide it on small types.
+- **JS, the bag walk stays**: an out of range probability in a nested slot bag still throws the walker's error.
+- **JS, validity**: 1000 seeds of a type that recurses through optionals and lists always validate, with
+  `maxMockRecursion` 0, 1, 2 and the default, and with `optionalPropertyProbability` 1.
+- **Strict typed output**: a self object, a mutual pair, `J` and `Expr` join the `compile-cli-ts` sites.
+- **scriptc**: a self object and a mutual pair join the mocking suites. A type that reaches the limit in a required
+  position stays out, with the reason (blocker 4).
+- **Unchanged**: every mocking suite, `mockSeed.test.ts`, the validation suites' mock passes, the cloning fuzz
+  (`CircTree`).
+
+## Docs
+
+Docs: none, because nothing a user sees changes. The mocking page says `maxMockRecursion` is "how deep a recursive type
+is followed before stopping", still true. If the owner question is answered with a change here, that row of the
+"Optionality and recursion" options gets one sentence, and:
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
+this change touched, review its report against the code, and commit it as its own commit.
+
+## Fuzzing
+
+Oracle: the walker, through `checkSameValues` on random types in the `types` and `nondata` lanes (part 1).
+- **Random recursive types join by themselves** once they have an entry: part 1 runs the comparison before the lanes
+  skip recursive types. Check in the report that some were compared.
+- The runner says its in-process linker cannot run a cyclic function graph. That looks out of date: the validators of
+  `interface X {x?: X; y?: Y}` / `interface Y {y?: Y; x?: X}`, two modules that import each other, load through the same
+  `evalEntryModules` and answer right, true and false cases. Correct the comment. If `mk` entries do hit a limit there,
+  say so in the PR and rely on the parity suite.
+- Leave the skip of the lanes' own checks as it is: with it lifted, "a mock validates" would fail on types like `Expr`
+  (the owner question).
+- Smoke test: a self object, a mutual pair and `J` move to "runs the generated function". Raise the `nondata` floor to
+  what a run over three seeds measures.
+- The cloning fuzz mocks a circular tree through `createMockDataFn` and validates it: it now runs the generated path.
+
+## Out of scope
+
+- Map, Set, user classes and Promise on a cycle: part 6. Two rules from here hold there: no frame for the Map / Set key,
+  value and item wrappers, and the frames survive a Promise's timer. Its Promise arm passes `{...c, itemLevel: 0}`: only
+  the collection level restarts. Part 6 builds and tests it, `interface Loop {p: Promise<Loop>; n: number}` included:
+  past the limit the Promise resolves to `undefined`, and on the scriptc target it rejects with a `TypeError`.
+- Formats: parts 7a to 7c. Structural bounds: 7d. Key rules and `contains`: 7e. A redraw enters the node again from the
+  same context. The union's next arm after a failed sampling: 7b.
+- Hooks on a circular type: part 8. `invalid: true`: part 9.
+- The probability range test and the slot bag walk it uses: part 3 owns them, unchanged here.
+- Deleting the walker and its stack: part 10. The decay helper stays, generated code uses it.
+- Any fix of the finding below, unless the owner says otherwise.
+
+## Limits
+
+- A mock of a type that recurses through a required union arm can still be invalid, exactly as today (the owner
+  question). On the scriptc target it throws a TypeError instead of returning that invalid value.
+- A strict scriptc build (`--strict --tier static-only`) refuses any code holding an optional or rest tuple type,
+  circular or not, mock or not (scriptc bug 13). A normal scriptc build compiles it.
+- A circular type that also holds a kind not generated yet stays on the walker until that kind's part.
+
+## Done when
+
+- `createMockDataFn<T>()` of every circular type made of the kinds of parts 1 to 4 runs generated, typed functions, both
+  call shapes, with the walker's values for the same seed and options.
+- Nothing refuses circular types any more, in any output mode, and no value of `maxMockRecursion` runs the walker.
+- The option decay exists once, called by the walker and by generated code.
+- The `mk` entries of circular types hold no `any` / `unknown`, pass the strictest tsconfig, and the listed ones run
+  under scriptc.
+- No seeded output changed: `checkSameValues` finds no difference for the fixed cases or for random recursive types, and
+  `ALLOWED_DIFFERENCES` has no entry from this part. The smoke test and the raised floor pass.
+- Go, mocking, validation, parity and cloning fuzz tests pass.
+- The simplify-docs pass ran on every touched page (none expected) and the simplify-comments pass on every touched
+  source file, each committed on its own.
+
+## Owner questions
+
+1. **A union that recurses through required members gives invalid mocks today.** `Expr` above: 13% of default mocks fail
+   `validate<Expr>`, one `l` or `r` being `undefined`. On scriptc the generated function throws instead. It is not among
+   the walker fixes that land first, because it needs its own design. Options:
+   - a. **Keep today's values in this part, then fix it as its own change** (recommended): at the last level a union
+     picks only among the arms that end soonest (`lit`, `null`, a list). The build can know them: count, per node, the
+     steps to a finished value when optionals are absent and lists empty. Checked on a throwaway model: `Expr` goes
+     from 263 invalid of 2000 to 0, and only those 263 values change. Of 3152 random types that have a finite value,
+     304 reach the limit today (maximum 2), none with the rule. Simplest after part 10, when there is no walker to
+     keep equal.
+   - b. The same fix inside this part, in both the walker and the generated code: larger, and it changes seeded output.
+   - c. Throw a clear error at the limit in a required position. No silent invalid mock, but 13% of `Expr` calls throw.
+   - d. Keep it for good.
+   A type with no finite value (`interface N {next: N}`) has no valid mock: with any option it keeps `undefined`, or
+   throws. Until answered: a, so nothing changes here.
+
+## Findings for the owner (rule 2, not built)
+
+- **Invalid mocks through required unions**: the owner question above.
