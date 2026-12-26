@@ -197,7 +197,7 @@ func baseKindGuard(rt *reflection.RunType, v *codenode.Accessor, numberMode stri
 		return nil
 	}
 	switch rt.Kind {
-	case reflection.KindString:
+	case reflection.KindString, reflection.KindTemplateLiteral:
 		return typeofCheck(v, "string")
 	case reflection.KindNumber:
 		return numberBaseCheck(numberMode, v)
@@ -231,7 +231,7 @@ func baseKindGuard(rt *reflection.RunType, v *codenode.Accessor, numberMode stri
 		return codenode.Code("typeof ", v, "==='object'&&", v, "!==null")
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid,
 		reflection.KindBoolean, reflection.KindSymbol, reflection.KindNull, reflection.KindUndefined,
-		reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindRegexp, reflection.KindLiteral, reflection.KindProperty,
 		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
 		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
 		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
