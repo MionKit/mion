@@ -235,7 +235,7 @@ func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContex
 		target := instance.Member(key, safe)
 		builder.add("if(", ownValueTest(key, v, value), ")", target, "=", value, ";")
 		if restoresName[key] {
-			// A field its constructor leaves unset still reads the inherited member.
+			// An unset field still reads the inherited member; a class default stays.
 			builder.add("else if(", target, "===", codenode.Atom("Object.prototype."+key), ")", target, "=undefined;")
 		}
 	}

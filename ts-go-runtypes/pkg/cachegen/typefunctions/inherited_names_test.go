@@ -132,7 +132,7 @@ func TestCompact_RequiredInheritedNameIsAPlainSlot(t *testing.T) {
 	}
 }
 
-// restoredNamesTypes pairs each type with an inherited name (`toString`) and its twin with an ordinary one (`held`).
+// restoredNamesTypes pairs each type declaring the inherited `toString` with a twin declaring the ordinary `held`.
 func restoredNamesTypes() map[string]*reflection.RunType {
 	types := inheritedNamesTypes()
 	types["date"] = &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}

@@ -189,8 +189,8 @@ func jsonNoopTopLevel(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMod
 	return result
 }
 
-// restoresKey: a property whose key JSON drops with an undefined value and the restore writes back: a required any /
-// unknown, or an inherited name, which would read the Object.prototype member.
+// restoresKey: the restore writes back the key JSON dropped with an undefined value.
+// Without it, an inherited name would read the Object.prototype member.
 func restoresKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	isProp := rt.Kind == reflection.KindProperty || rt.Kind == reflection.KindPropertySignature
 	return isProp && (!rt.Optional && holdsAnyValue(rt.Child, ctx) || restoresInheritedName(rt, ctx))

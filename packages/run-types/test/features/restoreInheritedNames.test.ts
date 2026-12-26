@@ -5,8 +5,8 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-// A property named like an Object.prototype member, missing from the JSON, comes back as an own `undefined`: the
-// value must follow its type, and `({}).toString` is a function.
+// A missing property named like an Object.prototype member comes back as an own `undefined`, to follow its type:
+// `({}).toString` is a function.
 
 import {describe, expect, it} from 'vitest';
 import {
@@ -318,7 +318,7 @@ describe('a union without a tag', () => {
   });
 });
 
-// What a read of a missing key gives: the value's type, or the refusal without the key it names.
+// The refusal loses the key it names, so two differently named properties compare equal.
 function missingOutcome(read: Reader, key: string): string {
   try {
     return typeof (read('{"ok":true}') as Record<string, unknown>)[key];
