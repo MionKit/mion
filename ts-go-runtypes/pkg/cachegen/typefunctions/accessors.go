@@ -68,18 +68,23 @@ var objectPrototypeNames = map[string]struct{}{
 
 // propertyPresenceTest is the JS test that rt is present on the value being walked.
 func propertyPresenceTest(rt *reflection.RunType, parent, accessor *codenode.Accessor) *codenode.Node {
-	if isEnumerabilityGuarded(rt) {
+	if rt.NonEnumerable && !isInheritedPropertyName(rt.Name) {
 		return propertyIsEnumerableGuard(parent, rt.Name)
 	}
-	return codenode.Wrap("", accessor.Node(), "!==undefined")
+	return ownValueTest(rt.Name, parent, accessor)
 }
 
 // propertyAbsenceTest is the negation of propertyPresenceTest, for the optional arms written "absent OR valid".
 func propertyAbsenceTest(rt *reflection.RunType, parent, accessor *codenode.Accessor) *codenode.Node {
-	if isEnumerabilityGuarded(rt) {
-		return codenode.Not(propertyIsEnumerableGuard(parent, rt.Name))
+	isUndefined := codenode.Wrap("", accessor.Node(), "===undefined")
+	if !isEnumerabilityGuarded(rt) {
+		return isUndefined
 	}
-	return codenode.Wrap("", accessor.Node(), "===undefined")
+	absent := codenode.Not(propertyIsEnumerableGuard(parent, rt.Name))
+	if !isInheritedPropertyName(rt.Name) {
+		return absent
+	}
+	return codenode.Code(absent, "||", isUndefined)
 }
 
 // namedPropertyPresenceTest is propertyPresenceTest for a flattened slot, which has a name but no RunType.
@@ -99,15 +104,15 @@ func namedPropertyInTest(name string, parent *codenode.Accessor) *codenode.Node 
 	return codenode.Wrap(quoteJS(name)+" in ", parent.Node(), "")
 }
 
-// requiredAnyRead: a required any / unknown key JSON dropped reads undefined, never an Object.prototype member.
-func requiredAnyRead(name string, parent, accessor *codenode.Accessor) *codenode.Node {
+// ownRead: a key JSON dropped reads undefined, never an Object.prototype member.
+func ownRead(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
 		return codenode.Group(propertyIsEnumerableGuard(parent, name), "?", accessor, ":undefined")
 	}
 	return accessor.Node()
 }
 
-// ownValueTest tests for a set own key: a class rebuild writes nothing else, so the class default stays.
+// ownValueTest tests for a set own key: an own `undefined` is absent too, as a restore writes it for an inherited name.
 func ownValueTest(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	hasValue := codenode.Wrap("", accessor.Node(), "!==undefined")
 	if isInheritedPropertyName(name) {

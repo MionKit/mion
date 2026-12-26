@@ -149,9 +149,9 @@ var lifetimeRows = []lifetimeRow{
 		variants: []lifetimeVariant{
 			// The pair envelope glues its index local into each arm; the registry lookup wraps the class rebuild.
 			{name: "plain", wants: []string{"const sub0=", "utl.getClassSerializer('acc','Acc')"}},
-			// The loose fallback wraps the class rebuild; an inherited name guards its optional slot.
+			// The loose fallback wraps the class rebuild; an inherited name is read through its own-key test.
 			{name: "typedInput", options: []string{constants.TypedInputOption},
-				wants:    []string{"if(Object.prototype.propertyIsEnumerable.call(v,'toString')){const el"},
+				wants:    []string{"=Object.prototype.propertyIsEnumerable.call(v,'toString')?v.toString:undefined;"},
 				ctxWants: []string{"=v.acc;if(cs_acc_ep!==utl.csEpoch())"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption},
