@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -10,8 +11,10 @@ created: 2026-12-26
 
 ## Size
 
-`complex` because it crosses the Go and TypeScript halves: two small fixes of one symptom, one in the Go module renderer and one in the runtime registration, each with
-its own tests. No new abstraction, option or diagnostic.
+`complex` because it crosses the Go and TypeScript halves: two small fixes of one symptom, one in the Go module renderer
+and one in the runtime registration, each with its own tests. No new abstraction, option or diagnostic.
+
+Final: `complex`, as sized.
 
 ## Problem
 
@@ -73,21 +76,26 @@ are equal renders the same bytes as today.
 **2. Never skip a facade by its key.** It registers nothing itself, so walking it again costs one short list. Its
 dependencies are still skipped one by one when already registered. Data, type and function entries keep the skip, and the
 guard against cycles inside one walk stays.
+- A dependency removed from the registry also comes back when its facade is loaded again.
+- Cost: a repeated `getRunTypeId<T>()` goes from about 70 to about 115 ns. Accepted (2026-12-26): these calls run at
+  set-up, never per request or per mock value.
+- Rejected: remember each facade object already walked. It costs only about 5 to 13 ns, but adds state and does not bring
+  a removed dependency back.
 - Rejected: a key per file (changes the injected id, which user code reads).
 
 ## Tests
 
 - **Go**: one file with a plain root and three mock sites of three formats, in the per-file and the single-module modes,
-  JS and TS emit: each entry's dependencies name its own transform. Three plain roots plus two mock sites: the plain ones share `rtL`,
-  the mock ones stay inline.
+  JS and TS emit: each entry's dependencies name its own transform. Three plain roots plus two mock sites: the plain ones
+  share `rtL`, the mock ones stay inline.
 - **JS, one file**: three mock sites of three lowercase formats with mixed-case samples, and no `createFormatTransformFn`
   call that would load the transforms another way: every mock is lowercase.
 - **JS, runtime unit**: two facades of one id, the second with one more dependency: that dependency is registered. A
-  dependency already registered is not registered twice.
+  dependency already registered is not registered twice. A removed one comes back with its facade.
 - **JS, two files**: one reflects a type, loaded first, the other mocks it: the mock is transformed.
 - Cover both `getRunTypeId` call shapes where the marker coverage rule asks for it. Prove each test fails without its fix.
-- The generated output changes for modules with different lists: check whether anything cached on disk holds this text.
-  If so the cache format is main + 1 (PR #928 also bumps it: whichever merges second rebases). If not, no bump.
+- The generated output changes for modules with different lists. No cache format bump: only type function entries are
+  stored on disk, never a facade or its list.
 
 ## Docs
 
@@ -97,6 +105,9 @@ Docs: none, because the guide already says a transform is applied to the mock.
 
 - A transform on a value nested in an object or array (`{a: Low}` can mock as `{a: 'ABC'}`). It has another cause: no
   transform entry exists for a nested type. The owner will decide it with the generated mock functions.
+- `moduleMode: 'allModules'`, two packages built apart that hold the same type, only the second one mocking it: the
+  transform can still be lost, as there one entry holds the data and the list, and data entries keep the skip. Found by
+  reading, not reproduced.
 - Any other wrong value of the mock generator: a separate change, right after this one.
 
 ## Done when
