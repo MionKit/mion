@@ -1,8 +1,5 @@
-// Every TS walk named `...Visitor` has a row test: a `describe('<name> every kind has a row', ...)` somewhere under
-// packages/*/src or packages/*/test, or an entry in the exemption list below with what the walk is. Typecheck
-// already fails a walk that misses a kind; a row test is what catches a kind given the wrong answer.
-// One-node helpers that list every kind under another name (`kindMatchesValue`, `negativeFor`, the runtime mock
-// generator's) are not `...Visitor`s, so this test does not require rows for them.
+// Typecheck fails a walk that misses a kind; only a row test catches a kind given the wrong answer. Kind walks
+// under another name (`kindMatchesValue`, `negativeFor`, the runtime mock generator's) are not `...Visitor`s: no rows.
 
 import {describe, it, expect} from 'vitest';
 import ts from 'typescript';
@@ -39,13 +36,12 @@ const EXEMPT: readonly Exemption[] = [
 ];
 
 interface SourceFacts {
-  /** Every named function (declarations and `const` function values, closures included), by name. */
+  /** Declarations and `const` function values, closures included. */
   functions: Map<string, string[]>;
   /** The walk name each row `describe` names, with its file. */
   rows: {name: string; file: string}[];
 }
 
-/** Reads function names and row `describe` titles from TS sources through the TypeScript parser. */
 function collectFacts(sources: readonly {file: string; text: string}[]): SourceFacts {
   const functions = new Map<string, string[]>();
   const rows: {name: string; file: string}[] = [];
@@ -73,7 +69,6 @@ function collectFacts(sources: readonly {file: string; text: string}[]): SourceF
   return {functions, rows};
 }
 
-/** Every broken link between visitors, row tests and exemptions. */
 function visitorRowProblems(facts: SourceFacts, exempt: readonly Exemption[]): string[] {
   const problems: string[] = [];
   const rowNames = new Set(facts.rows.map((row) => row.name));

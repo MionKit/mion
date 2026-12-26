@@ -534,7 +534,7 @@ describe('headerNamesVisitor every kind has a row', () => {
       typeName,
       children: [prop('headers', node(RunTypeKind.objectLiteral, {children: [prop('a'), prop('b')]}))],
     });
-  // Only a HeadersSubset class names headers, or a union reaching one; every other kind has none.
+  // Only a HeadersSubset class, or a union reaching one, names headers.
   const withNames: RunTypeKindName[] = ['union', 'class'];
   const fixture = (name: RunTypeKindName): RunType => {
     if (name === 'class') return headersClass();

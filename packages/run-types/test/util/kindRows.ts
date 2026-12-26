@@ -1,5 +1,4 @@
-// Row tests for TS walks over RunType kinds: every kind name sits in exactly one answer group, and the real
-// function gives that group's answer on the kind's fixture node. Go twin: `expectKindRows` (pkg/schemadoc).
+// Row tests for TS walks over RunType kinds. Go twin: `expectKindRows` (pkg/schemadoc).
 
 import {expect} from 'vitest';
 import type {RunType} from '../../src/runtypes/types.ts';
