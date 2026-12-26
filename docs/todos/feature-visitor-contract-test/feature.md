@@ -74,7 +74,7 @@ Each part: plan, build, PR, merge, before the next starts. A part ticks its line
 
 1. **Go contract helper and labels**: the shared contract test helper, three labels (`//mion:visitor`,
    `//mion:every-kind`, `//mion:kind-subset`), labels and row tests in every Go package with walks but
-   `typefunctions`, the `apitypes` cycle guard, the canonical projection tied to `EachRefSlot`. `complex`, open.
+   `typefunctions`, the `apitypes` cycle guard, the canonical projection tied to `EachRefSlot`. `complex`. done (#929).
    `part-1-go-contract-helper.md`
 2. **typefunctions labelled and row-tested**: every walk labelled (codenode too), the family grid, the noop table,
    the compat / extra-proof / accepts-null table, the kind helpers table. `complex`, open.
