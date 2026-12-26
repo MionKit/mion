@@ -1280,13 +1280,13 @@ func LiteralString(tsType *checker.Type, typeChecker *checker.Checker) string {
 		}
 	}
 	// A numeric / bigint enum member prints as its name (`Color.Red`): read the value so it shares the plain literal's id.
-	// Also converges `RT.enum(MyEnum)` with `RT.enum({record})`; the serialize projector strips the name the same way.
+	// Also converges `RT.enum(MyEnum)` with `RT.enum({record})`.
 	if flags&checker.TypeFlagsEnumLiteral != 0 {
 		if value := tsType.AsLiteralType().Value(); value != nil {
 			return fmt.Sprintf("%v", value)
 		}
 	}
-	// Fall through: TypeToString gives a stable canonical form for number, bigint and any other literal.
+	// TypeToString is a stable canonical form for number, bigint and any other literal.
 	return typeChecker.TypeToString(tsType)
 }
 

@@ -9,11 +9,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// collapseIntersection projects a TS intersection into a single non-intersection RunType. The checker eagerly
-// collapses many intersections first (`string & number` → never, `string & "x"` → "x", same-shape object
-// merges), so what reaches here is typically pure object×object (delegated, the checker already merged the
-// property lists), primitive×brand object (`string & {__brand: "X"}`: keep the primitive, attach the object
-// literals as decorators), or a combination the checker could not reduce.
+// collapseIntersection sees only what the checker left unreduced (`string & number` normally arrives as never): typically
+// object×object with property lists already merged, a primitive×brand object, or a combination it could not reduce.
 func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.RunType) {
 	members := tsType.AsUnionOrIntersectionType().Types()
 
@@ -22,7 +19,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		literalMember   *checker.Type
 		objectMembers   []*checker.Type
 		hasNever        bool
-		// hasIncompatiblePrimitives surfaces `string & number`-style cases that survived the checker's collapse.
+		// `string & number`-style cases that survived the checker's collapse.
 		hasIncompatiblePrimitives bool
 	)
 
@@ -33,13 +30,13 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			hasNever = true
 		case memberFlags&checker.TypeFlagsAny != 0,
 			memberFlags&checker.TypeFlagsUnknown != 0:
-			// Identity under intersection — skip.
+			// Identity under `&`.
 		case isLiteralFlags(memberFlags):
 			if literalMember == nil {
 				literalMember = member
 				continue
 			}
-			// Two literal members are incompatible unless equal, and a repeat was already deduped by the checker.
+			// The checker already deduped a repeated literal.
 			if !sameLiteral(literalMember, member, cache.typeChecker) {
 				hasIncompatiblePrimitives = true
 			}
@@ -48,13 +45,11 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 				primitiveMember = member
 				continue
 			}
-			// Two different primitive bases: `string & number`.
 			if !samePrimitiveBase(primitiveMember, member) {
 				hasIncompatiblePrimitives = true
 			}
 		case memberFlags&checker.TypeFlagsObject != 0,
-			// The bare `object` keyword is a real base in `object & {sentinel}`: without this case the member is
-			// silently DROPPED, the base degrades to unknown and the generated validator loses its kind check.
+			// The bare `object` keyword is a real base in `object & {sentinel}`: dropped, the validator loses its kind check.
 			memberFlags&checker.TypeFlagsNonPrimitive != 0:
 			objectMembers = append(objectMembers, member)
 		}
@@ -65,20 +60,16 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		return
 	}
 
-	// Primitive narrowing: `string & "x"` is normally reduced by the checker, but if both survive the literal
-	// wins, having reached here only when compatible with the primitive.
+	// The checker normally reduces `string & "x"`; if both survive, the literal is the narrowed form.
 	if literalMember != nil && primitiveMember != nil {
 		if !literalExtendsPrimitive(literalMember, primitiveMember) {
 			node.Kind = reflection.KindNever
 			return
 		}
-		// The literal is the narrowed form, so the primitive goes.
 		primitiveMember = nil
 	}
 
-	// Primitive (or literal) × object literals, the brand case: keep the primitive and attach each object
-	// literal as a decorator, unless it is recognised as a TypeFormat brand, which is lifted onto
-	// node.FormatAnnotation instead of TypeMeta. Recognition is structural, see typeid.FormatAnnotationFromType.
+	// The brand case: a TypeFormat brand is recognised by structure, see typeid.FormatAnnotationFromType.
 	primary := primitiveMember
 	if literalMember != nil {
 		primary = literalMember
@@ -102,8 +93,8 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			}
 			node.TypeMeta = append(node.TypeMeta, cache.Serialize(objectMember))
 		}
-		// Same-family annotations MERGE (a `$ref` to a branded base ∧ a local constraint keyword). Cross-family
-		// stacks and param contradictions FAIL THE BUILD here: last-wins silently dropped a declared constraint.
+		// Same-family annotations merge (a `$ref` to a branded base ∧ a local constraint keyword).
+		// Cross-family stacks and param contradictions fail the build: last-wins would drop a declared constraint.
 		if merged, ok := typeid.MergeFormatAnnotations(annotations); ok {
 			node.FormatAnnotation = merged
 		} else {
@@ -211,7 +202,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		return
 	}
 
-	// Fully reduced to any/unknown: unknown is the safe fallback.
+	// No base left: unknown is the safe fallback.
 	node.Kind = reflection.KindUnknown
 }
 
@@ -280,8 +271,7 @@ func (cache *Cache) projectMergedTuple(picks []typeid.TupleMergePick, node *refl
 	}
 }
 
-// projectPrimitiveInto fills `node` with a primitive or literal member's kind + literal, mirroring the matching
-// arms of projectType but writing into an already-allocated node, so the caller keeps the id and adds decorators.
+// projectPrimitiveInto mirrors projectType's arms on an existing node, so the caller keeps the id and adds decorators.
 func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.RunType) {
 	flags := tsType.Flags()
 	switch {

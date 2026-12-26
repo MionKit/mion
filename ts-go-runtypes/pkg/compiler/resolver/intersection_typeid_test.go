@@ -106,7 +106,6 @@ getRunTypeId<Conflict>();
 	}
 }
 
-// Static and value form share one id, brand order does not matter, and the plain template keeps its own id.
 func TestTypeID_Intersection_TemplateLiteralBrand(t *testing.T) {
 	ids := twoSiteIDs(t, `import {getRunTypeId} from '@mionjs/run-types';
 type Branded = `+"`id-${string}`"+` & {readonly __a: 1} & {readonly __b: 2};

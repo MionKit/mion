@@ -114,7 +114,6 @@ getRunTypeId(v);
 
 const templateBrandHeader = "import {getRunTypeId} from '@mionjs/run-types';\ndeclare const key: unique symbol;\n"
 
-// brandedTemplateRows: the kind and how many metadata objects each spelling leaves.
 // A node holds one pattern, so a template beside another text pattern is not a base.
 var brandedTemplateRows = []struct {
 	typeText string
@@ -281,7 +280,7 @@ getRunTypeId<T>();
 
 const enumBrandHeader = "import {getRunTypeId} from '@mionjs/run-types';\nenum Num {A, B = -1.5}\nenum Text {A = 'a', B = 'b'}\nenum Mixed {A, B = 'b', C = 2}\ntype Brand = {readonly __brand: 'x'};\n"
 
-// brandedEnumRows: a branded enum holds the member values, never the member names.
+// A branded enum holds the member values, never the member names.
 var brandedEnumRows = []struct {
 	typeText string
 	values   []any

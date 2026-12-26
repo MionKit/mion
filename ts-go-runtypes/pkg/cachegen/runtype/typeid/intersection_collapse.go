@@ -298,8 +298,7 @@ func IsBuiltinClassMember(member *checker.Type) bool {
 	return symbol != nil && builtinClassNamesID[symbol.Name]
 }
 
-// SoleTemplateLiteral returns the template literal both collapse passes keep as the base.
-// It is nil beside another text pattern (a second template, `Uppercase<string>`): a node holds one pattern.
+// SoleTemplateLiteral is the base both collapse passes keep, nil beside another text pattern: a node holds one pattern.
 func SoleTemplateLiteral(members []*checker.Type) *checker.Type {
 	var template *checker.Type
 	for _, member := range members {
