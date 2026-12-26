@@ -6,7 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// jsonCheckColumns: the three yes/no walks the JSON families share, asked from a walker's context.
+// jsonCheckColumns: the yes/no walks the JSON families share.
 var jsonCheckColumns = []struct {
 	name string
 	ask  func(*reflection.RunType, *EmitContext) bool
@@ -16,8 +16,7 @@ var jsonCheckColumns = []struct {
 	{"acceptsNull", acceptsNull},
 }
 
-// jsonCheckAnswers asks every column over a kindRoot fixture whose busy object is swapped for a plain string, so a
-// container's row shows its own arm, not the busy object's Date.
+// jsonCheckAnswers swaps the busy object for a string, so a container's row shows its own arm, not the busy Date.
 func jsonCheckAnswers(t *testing.T, nodes []*reflection.RunType) []bool {
 	for i, node := range nodes {
 		if node.ID == "busy" {
@@ -32,7 +31,7 @@ func jsonCheckAnswers(t *testing.T, nodes []*reflection.RunType) []bool {
 	return answers
 }
 
-// jsonCheckRows: one row per kind, the answers of isJsonCompatible, isExtraProof and acceptsNull, in that order.
+// jsonCheckRows: one answer per jsonCheckColumns entry, in that order.
 var jsonCheckRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindNever:   {false, false, false},
 	reflection.KindAny:     {true, false, true},
@@ -74,7 +73,6 @@ var jsonCheckRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindCallSignature:     {false, false, false},
 }
 
-// TestJsonChecks_EveryKindHasARow pins the shared JSON checks for every kind.
 func TestJsonChecks_EveryKindHasARow(t *testing.T) {
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		want, ok := jsonCheckRows[kind]
@@ -91,7 +89,7 @@ func TestJsonChecks_EveryKindHasARow(t *testing.T) {
 	}
 }
 
-// jsonStringifyLeaks decides which dropped keys the mutate encoder deletes: one row per non-data class, and unions.
+// jsonStringifyLeaks decides which dropped keys the mutate encoder deletes.
 func TestJsonStringifyLeaks_EachNonDataClass(t *testing.T) {
 	fn := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
 	sym := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}

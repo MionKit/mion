@@ -20,8 +20,7 @@ func TestModule_EveryPackageWithWalksCallsTheContract(t *testing.T) {
 	}
 }
 
-// The guard itself, on a fixture module: only pkg/walks holds a walk and skips Check (pkg/checked calls it, pkg/plain
-// holds none).
+// The guard on a fixture module: only pkg/walks skips Check (pkg/checked calls it, pkg/plain holds no walk).
 func TestGuard_FlagsAPackageThatSkipsTheContract(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("testdata", "guardmodule"))
 	if err != nil {

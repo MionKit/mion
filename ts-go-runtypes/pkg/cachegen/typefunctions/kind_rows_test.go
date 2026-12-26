@@ -90,8 +90,8 @@ func TestEmitVisitor_UnwalkedKindsKeepTheirAnswer(t *testing.T) {
 	}
 }
 
-// kindHelperColumns: the one-node helpers that list every kind, each asked of a minimal node (named, optional or used
-// as an index where the helper's switch only shows then); a code-returning one answers whether it wrote a node.
+// kindHelperColumns: every-kind one-node helpers over a minimal node (named, optional or an index when only that
+// reaches the switch); a code-returning helper answers whether it wrote a node.
 var kindHelperColumns = []struct {
 	name string
 	ask  func(node *reflection.RunType, ctx *EmitContext) string
@@ -135,8 +135,7 @@ var kindHelperColumns = []struct {
 	{"rawJsonKinds", func(node *reflection.RunType, _ *EmitContext) string { return fmt.Sprintf("%06b", rawJsonKinds(node)) }},
 }
 
-// kindHelperAnswers asks every helper of a minimal node of kind (KindRef: a ref to string), from a typed scriptc
-// walker's context so TypedUniqueItemsCheck reaches its switch.
+// kindHelperAnswers uses a typed scriptc walker's context so TypedUniqueItemsCheck reaches its switch.
 func kindHelperAnswers(kind reflection.ReflectionKind) []string {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	node := &reflection.RunType{ID: "n", Kind: kind, Child: makeRef("str"), Index: makeRef("str")}
@@ -156,7 +155,7 @@ func kindHelperAnswers(kind reflection.ReflectionKind) []string {
 	return answers
 }
 
-// kindHelperRows: one row per kind (KindRef first), one answer per kindHelperColumns entry, in that order.
+// kindHelperRows: one answer per kindHelperColumns entry, in that order.
 var kindHelperRows = map[reflection.ReflectionKind][]string{
 	reflection.KindRef:               {"true", "false", "false", "false", "Unsupported", "", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key: string]", "check=false", "true", "111111"},
 	reflection.KindNever:             {"true", "true", "true", "true", "Never", "never", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "never", "[key]", "check=false", "true", "111111"},

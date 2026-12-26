@@ -84,7 +84,7 @@ func memberRoot(kind reflection.ReflectionKind) func() []*reflection.RunType {
 	return busyRoot(&reflection.RunType{ID: "root", Kind: kind, Name: "a", IsSafeName: true, Child: makeRef("busy")})
 }
 
-// busyRoot puts the busy object `{d: Date, s: Lower, a: string[]}` (Lower lowercases) under the given nodes, root last.
+// busyRoot puts the busy object `{d: Date, s: Lower, a: string[]}` under the given nodes, root last.
 func busyRoot(nodes ...*reflection.RunType) func() []*reflection.RunType {
 	return func() []*reflection.RunType {
 		lower := &reflection.RunType{ID: "lower", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{
@@ -107,8 +107,8 @@ func busyRoot(nodes ...*reflection.RunType) func() []*reflection.RunType {
 	}
 }
 
-// gridColumns: the base variant of every emitter, keyed by the emitter value; variants read an option inside a case
-// and keep their own tests.
+// gridColumns: the base variant of every emitter, with its family key (the test checks the two match); variants read
+// an option inside a case and keep their own tests.
 var gridColumns = []struct {
 	emitter Emitter
 	key     string
@@ -128,8 +128,7 @@ var gridColumns = []struct {
 	{ParseEmitter{}, "parseClone"},
 }
 
-// gridAnswer renders one family over a fixture and reduces the root entry to code, identity, refused <code> or
-// unsupported (no root entry: the family's Supports refuses it).
+// gridAnswer reduces a family's root entry to one cell; no root entry means the family's Supports refused it.
 func gridAnswer(key string, nodes []*reflection.RunType) string {
 	graph := FamilyByKey(key).Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitBoth}, nil)
 	graph.Cascade()
@@ -152,14 +151,13 @@ const (
 	code        = "code"
 	identity    = "identity"
 	unsupported = "unsupported"
-	// notYet: identity, because the format transform does not reach inside this shape yet (union, record, Map, Set).
+	// notYet: the format transform does not reach inside this shape yet (union, record, Map, Set).
 	notYet = identity
 )
 
 func refused(diagCode string) string { return "refused " + diagCode }
 
-// refusedRoot: a non-data root every throwing family refuses with its own code for the class; removeUnknownKeys copies
-// it as removeUnknownKeys says, the format transform leaves it, the schema and the registration still render.
+// refusedRoot: the row of a non-data root; every throwing family refuses it with its own code for the class.
 func refusedRoot(class, removeUnknownKeys string) []string {
 	return []string{
 		refused("validate-" + class + "-root"), refused("validation-errors-" + class + "-root"),
@@ -170,16 +168,15 @@ func refusedRoot(class, removeUnknownKeys string) []string {
 	}
 }
 
-// rootless: the row of a kind that is never a root (never built, or a parameter: read only as a member of its
-// function, Map or Set). Every family's Supports refuses it but parse, which compiles it to a throw with no code of
-// its own.
+// rootless: the row of a kind never a root (never built, or a parameter: only a member of its function, Map or Set).
+// The first nine families' Supports refuse it; format, schema and class registry answer as for any kind; parse
+// compiles it to a throw with no code of its own.
 var rootless = []string{
 	unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported,
 	identity, code, code, refused("internal-kind-not-compilable"),
 }
 
-// gridRows: one row per kind, one cell per gridColumns entry, in that order. Never-built kinds pin today's answer;
-// no user type reaches them.
+// gridRows: one cell per gridColumns entry, in order; never-built kinds pin today's answer, no user type reaches them.
 var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindNever: {code, code, refused("json-prepare-never-root"), refused("json-restore-never-root"),
 		refused("json-prepare-clone-never-root"), refused("json-restore-never-root"), refused("json-prepare-clone-never-root"),
@@ -231,8 +228,7 @@ var gridShapeRows = map[string][]string{
 	"Set":    {code, code, code, code, code, code, code, code, code, notYet, code, code, code},
 }
 
-// TestFamilyEmitters_EveryKindHasARow renders each family's base variant over one root per kind through the walker,
-// front door included, and pins what a user gets: a body, the identity, a refusal with its code, or no entry.
+// TestFamilyEmitters_EveryKindHasARow pins each family's base variant per kind through the walker, front door included.
 func TestFamilyEmitters_EveryKindHasARow(t *testing.T) {
 	for _, column := range gridColumns {
 		if FamilyByKey(column.key).Emitter != column.emitter {
