@@ -18,3 +18,39 @@ func walkVisitor(node *reflection.RunType) bool {
 	}
 	panic("unreachable")
 }
+
+// color has no count constant: its row test must name every member.
+type color int
+
+const (
+	red color = iota
+	green
+)
+
+type shape int
+
+const (
+	shapeA shape = iota
+	shapeB
+	shapeCount
+)
+
+//mion:every-kind TestColor_EveryKindHasARow
+func colorName(value color) string {
+	switch value {
+	case red:
+		return "red"
+	case green:
+		return "green"
+	}
+	panic("unreachable")
+}
+
+//mion:every-kind TestShape_EveryKindHasARow
+func shapeName(value shape) string {
+	switch value {
+	case shapeA, shapeB:
+		return "shape"
+	}
+	panic("unreachable")
+}

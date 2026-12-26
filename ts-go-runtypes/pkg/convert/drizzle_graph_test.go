@@ -1,6 +1,7 @@
 package convert
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +36,16 @@ func TestLiteralValueVisitor_EveryKindHasARow(t *testing.T) {
 	literal := &reflection.RunType{Kind: reflection.KindLiteral, Literal: "a"}
 	spelled := map[reflection.ReflectionKind]string{reflection.KindLiteral: "'a'", reflection.KindNull: "null",
 		reflection.KindUndefined: "", reflection.KindTuple: "['a']", reflection.KindObjectLiteral: "{value: 'a'}"}
+	refused := []reflection.ReflectionKind{
+		reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindRegexp, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
+		reflection.KindIntersection, reflection.KindArray, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature,
+	}
 	graph := &drizzleGraph{resolve: func(string) *reflection.RunType { return nil }, decl: &declaration{Name: "T"}, onPath: map[string]bool{}}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		node := &reflection.RunType{Kind: kind, Literal: "a", Children: []*reflection.RunType{
@@ -45,6 +56,8 @@ func TestLiteralValueVisitor_EveryKindHasARow(t *testing.T) {
 		text, diag := graph.literalValueVisitor(node, "col")
 		want, spells := spelled[kind]
 		switch {
+		case !spells && !slices.Contains(refused, kind):
+			t.Errorf("kind %d has no row", kind)
 		case spells && (diag != nil || text != want):
 			t.Errorf("kind %d spelled %q (diag %v), want %q", kind, text, diag, want)
 		case !spells && (diag == nil || !strings.Contains(diag.Message, "not a literal type")):

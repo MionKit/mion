@@ -10,6 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 // emit collects + renders the runtype modules (the bundle plus one facade per
@@ -796,4 +797,8 @@ func TestRowBytes_FollowsTupleWireMode(t *testing.T) {
 	if on <= off {
 		t.Errorf("fixedTuples rows carry slots 22 and 23, so must be bigger: on %d, off %d", on, off)
 	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, nil)
 }

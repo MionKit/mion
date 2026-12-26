@@ -32,6 +32,19 @@ func TestSelfLandsInEagerTupleSlot_IDLessNodesAreNeverGuarded(t *testing.T) {
 // Only a union arm or a tuple slot instantiates eagerly; every other kind defers the back-edge it holds.
 func TestEagerTupleSlotVisitor_EveryKindHasARow(t *testing.T) {
 	eager := map[reflection.ReflectionKind]bool{reflection.KindUnion: true, reflection.KindTuple: true}
+	for _, kind := range []reflection.ReflectionKind{
+		reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindClass,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature,
+	} {
+		eager[kind] = false
+	}
 	slot := &reflection.RunType{Kind: reflection.KindTupleMember, Child: &reflection.RunType{ID: "r", Kind: reflection.KindRef}}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		root := &reflection.RunType{ID: "r", Kind: kind, Child: slot.Child,
@@ -45,9 +58,14 @@ func TestEagerTupleSlotVisitor_EveryKindHasARow(t *testing.T) {
 			}
 			return nil
 		}
+		want, ok := eager[kind]
+		if !ok {
+			t.Errorf("kind %d has no row", kind)
+			continue
+		}
 		ctx := &printContext{walk: typeprint.NewWalk(nil, resolve, "r")}
-		if got := ctx.selfLandsInEagerTupleSlot(root); got != eager[kind] {
-			t.Errorf("kind %d lands in an eager tuple slot = %v, want %v", kind, got, eager[kind])
+		if got := ctx.selfLandsInEagerTupleSlot(root); got != want {
+			t.Errorf("kind %d lands in an eager tuple slot = %v, want %v", kind, got, want)
 		}
 	}
 }

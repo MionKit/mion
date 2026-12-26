@@ -3,6 +3,8 @@ package visitorcontract
 import (
 	"go/ast"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -15,37 +17,76 @@ var pendingPackages = map[string]bool{
 
 // Every package holding a RunType-kind switch or a ...Visitor calls Check from its tests, so a new one cannot skip it.
 func TestModule_EveryPackageWithWalksCallsTheContract(t *testing.T) {
-	mod, err := loadModule(moduleRoot(t))
+	_, root := locate(t)
+	problems, err := guardProblems(root, pendingPackages)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod.mu.Lock()
-	defer mod.mu.Unlock()
+	for _, problem := range problems {
+		t.Error(problem)
+	}
+}
+
+// The guard itself, on a fixture module that breaks each of its four rules once.
+func TestGuard_FlagsEachBrokenRule(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("testdata", "guardmodule"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := map[string]bool{"pkg/checked": true, "pkg/plain": true, "pkg/gone": true}
+	problems, err := guardProblems(root, pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"pkg/checked calls visitorcontract.Check now: delete it from pendingPackages",
+		"pkg/plain holds no RunType-kind walk: delete it from pendingPackages",
+		"pkg/walks holds a RunType-kind switch or a ...Visitor: call visitorcontract.Check(t, nil) from a test in it",
+		"pendingPackages names pkg/gone, which is no package: delete the entry",
+	}
+	if !slices.Equal(problems, want) {
+		t.Errorf("guard problems:\n%s\nwant:\n%s", strings.Join(problems, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func guardProblems(root string, pending map[string]bool) ([]string, error) {
+	mod, err := loadModule(root)
+	if err != nil {
+		return nil, err
+	}
+	dirs, err := mod.packageDirs()
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
 	seen := map[string]bool{}
-	for _, dir := range mod.packageDirs() {
+	for _, dir := range dirs {
 		rel, _ := filepath.Rel(mod.root, dir)
 		rel = filepath.ToSlash(rel)
 		seen[rel] = true
-		loaded, err := mod.loadLocked(dir)
+		loaded, err := mod.load(dir)
 		if err != nil {
-			t.Fatal(err)
+			return nil, err
 		}
 		needs, calls := mod.holdsWalks(loaded), mod.callsCheck(loaded)
 		switch {
-		case pendingPackages[rel] && calls:
-			t.Errorf("%s calls visitorcontract.Check now: delete it from pendingPackages", rel)
-		case pendingPackages[rel] && !needs:
-			t.Errorf("%s holds no RunType-kind walk: delete it from pendingPackages", rel)
-		case needs && !calls && !pendingPackages[rel]:
-			t.Errorf("%s holds a RunType-kind switch or a ...Visitor: call visitorcontract.Check(t, visitorcontract.Options{}) "+
-				"from a test in it", rel)
+		case pending[rel] && calls:
+			problems = append(problems, rel+" calls visitorcontract.Check now: delete it from pendingPackages")
+		case pending[rel] && !needs:
+			problems = append(problems, rel+" holds no RunType-kind walk: delete it from pendingPackages")
+		case needs && !calls && !pending[rel]:
+			problems = append(problems, rel+" holds a RunType-kind switch or a ...Visitor: call visitorcontract.Check(t, nil) "+
+				"from a test in it")
 		}
 	}
-	for rel := range pendingPackages {
+	var gone []string
+	for rel := range pending {
 		if !seen[rel] {
-			t.Errorf("pendingPackages names %s, which is no package: delete the entry", rel)
+			gone = append(gone, "pendingPackages names "+rel+", which is no package: delete the entry")
 		}
 	}
+	sort.Strings(gone)
+	return append(problems, gone...), nil
 }
 
 func (mod *module) holdsWalks(loaded *pkg) bool {

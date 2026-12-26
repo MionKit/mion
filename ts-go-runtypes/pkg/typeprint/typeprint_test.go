@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -416,13 +417,25 @@ func TestOutOfEnumKind_Panics(t *testing.T) {
 func TestAdmitMember_EveryKindHasARow(t *testing.T) {
 	kept := map[reflection.ReflectionKind]bool{reflection.KindCallSignature: true, reflection.KindMethodSignature: true,
 		reflection.KindMethod: true, reflection.KindPropertySignature: true, reflection.KindProperty: true}
-	w := NewWalk(namingPrinter{}, nil, "")
+	refused := []reflection.ReflectionKind{
+		reflection.KindRef, reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid,
+		reflection.KindObject, reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
+		reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined,
+		reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindInfer,
+	}
+	walk := NewWalk(namingPrinter{}, nil, "")
 	owner := &reflection.RunType{Kind: reflection.KindObjectLiteral}
 	for kind := reflection.KindRef; kind < reflection.NumKinds; kind++ {
 		member := &reflection.RunType{Kind: kind, Name: "m", Child: &reflection.RunType{Kind: reflection.KindString}}
-		err := admitMember(w, owner, member, false, false)
+		err := admitMember(walk, owner, member, false, false)
 		var refusal *Refusal
 		switch {
+		case !kept[kind] && !slices.Contains(refused, kind):
+			t.Errorf("kind %d has no row", kind)
 		case kept[kind] && err != nil:
 			t.Errorf("kind %d should be kept, refused: %v", kind, err)
 		case !kept[kind] && !errors.As(err, &refusal):
@@ -436,9 +449,23 @@ func TestTemplateSpanText_EveryKindHasARow(t *testing.T) {
 	spelled := map[reflection.ReflectionKind]string{reflection.KindString: "string", reflection.KindNumber: "number",
 		reflection.KindBigInt: "bigint", reflection.KindAny: "any", reflection.KindUnknown: "unknown",
 		reflection.KindLiteral: "'a'"}
+	refused := []reflection.ReflectionKind{
+		reflection.KindRef, reflection.KindNever, reflection.KindVoid, reflection.KindObject, reflection.KindBoolean,
+		reflection.KindSymbol, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature,
+	}
 	for kind := reflection.KindRef; kind < reflection.NumKinds; kind++ {
 		text, ok := templateSpanText(map[string]any{"kind": float64(kind), "literal": "a"})
 		want, spells := spelled[kind]
+		if !spells && !slices.Contains(refused, kind) {
+			t.Errorf("kind %d has no row", kind)
+			continue
+		}
 		if ok != spells || text != want {
 			t.Errorf("kind %d spelled %q (ok %v), want %q (ok %v)", kind, text, ok, want, spells)
 		}
@@ -446,5 +473,5 @@ func TestTemplateSpanText_EveryKindHasARow(t *testing.T) {
 }
 
 func TestVisitorContract(t *testing.T) {
-	visitorcontract.Check(t, visitorcontract.Options{})
+	visitorcontract.Check(t, nil)
 }

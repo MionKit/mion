@@ -82,5 +82,5 @@ func TestKindClassifiers_EveryKindHasARow(t *testing.T) {
 }
 
 func TestVisitorContract(t *testing.T) {
-	visitorcontract.Check(t, visitorcontract.Options{})
+	visitorcontract.Check(t, nil)
 }

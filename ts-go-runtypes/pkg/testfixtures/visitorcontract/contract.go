@@ -14,22 +14,16 @@ import (
 	"testing"
 )
 
-// Options tunes one package's check.
-type Options struct {
-	// FrontDoorExempt maps a visitor's name to the reason it may call itself, skipping its walk's front door.
-	FrontDoorExempt map[string]string
+// finding is one broken rule; rule is a stable short code, message names the fix.
+type finding struct {
+	pos     token.Position
+	fn      string
+	rule    string
+	message string
 }
 
-// Finding is one broken rule; Rule is a stable short code, Message names the fix.
-type Finding struct {
-	Pos     token.Position
-	Func    string
-	Rule    string
-	Message string
-}
-
-func (finding Finding) String() string {
-	return fmt.Sprintf("%s:%d: %s: %s", finding.Pos.Filename, finding.Pos.Line, finding.Func, finding.Message)
+func (broken finding) String() string {
+	return fmt.Sprintf("%s:%d: %s: %s", broken.pos.Filename, broken.pos.Line, broken.fn, broken.message)
 }
 
 const (
@@ -42,34 +36,40 @@ const (
 )
 
 // Check runs the contract over the package in the test's working directory and fails the test on each finding.
-func Check(t testing.TB, options Options) {
+// frontDoorExempt maps a visitor's name to the reason it may call itself, skipping its walk's front door.
+func Check(t testing.TB, frontDoorExempt map[string]string) {
+	t.Helper()
+	dir, root := locate(t)
+	found, err := findings(dir, root, frontDoorExempt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, broken := range found {
+		t.Error(broken.String())
+	}
+}
+
+// locate returns the test's working directory and the module root above it.
+func locate(t testing.TB) (dir, root string) {
 	t.Helper()
 	dir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := findModuleRoot(dir)
+	root, err = findModuleRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	findings, err := Findings(dir, root, options)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, finding := range findings {
-		t.Error(finding.String())
-	}
+	return dir, root
 }
 
-// Findings checks the package in dir against the module at moduleRoot; dir may sit under testdata/.
-func Findings(dir, moduleRoot string, options Options) ([]Finding, error) {
+// findings checks the package in dir against the module at moduleRoot; dir may sit under testdata/.
+func findings(dir, moduleRoot string, frontDoorExempt map[string]string) ([]finding, error) {
 	mod, err := loadModule(moduleRoot)
 	if err != nil {
 		return nil, err
 	}
-	mod.mu.Lock()
-	defer mod.mu.Unlock()
-	here, err := mod.loadLocked(dir)
+	here, err := mod.load(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func Findings(dir, moduleRoot string, options Options) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	run := &checkRun{mod: mod, here: here, options: options, base: base, local: map[string]map[string]bool{},
+	run := &checkRun{mod: mod, here: here, exempt: frontDoorExempt, base: base, local: map[string]map[string]bool{},
 		tests: map[string]map[string]bool{}, testFuncs: map[string]*ast.FuncDecl{}, named: map[string]bool{}}
 	return run.check(), nil
 }
@@ -85,13 +85,13 @@ func Findings(dir, moduleRoot string, options Options) ([]Finding, error) {
 type checkRun struct {
 	mod       *module
 	here      *pkg
-	options   Options
+	exempt    map[string]string
 	base      map[string]map[string]bool
 	local     map[string]map[string]bool
 	tests     map[string]map[string]bool
 	testFuncs map[string]*ast.FuncDecl
 	named     map[string]bool
-	findings  []Finding
+	found     []finding
 }
 
 type function struct {
@@ -100,7 +100,7 @@ type function struct {
 	name string
 }
 
-func (run *checkRun) check() []Finding {
+func (run *checkRun) check() []finding {
 	var functions []function
 	for _, file := range run.here.files {
 		for _, decl := range file.ast.Decls {
@@ -115,7 +115,11 @@ func (run *checkRun) check() []Finding {
 					run.testFuncs[fn.Name.Name] = fn
 				}
 			}
-			functions = append(functions, function{decl: fn, file: file, name: displayName(fn)})
+			name := fn.Name.Name
+			if receiver := receiverType(fn); receiver != "" {
+				name = receiver + "." + name
+			}
+			functions = append(functions, function{decl: fn, file: file, name: name})
 		}
 	}
 	used := map[string]bool{}
@@ -128,20 +132,20 @@ func (run *checkRun) check() []Finding {
 				"no label names this row test: add //mion:visitor "+name+" (or every-kind) to the function it covers")
 		}
 	}
-	for name := range run.options.FrontDoorExempt {
+	for name := range run.exempt {
 		if !used[name] {
 			run.add(token.NoPos, name, "stale-exemption",
 				"FrontDoorExempt names no visitor that calls itself here: delete the entry")
 		}
 	}
-	sort.SliceStable(run.findings, func(i, j int) bool {
-		left, right := run.findings[i].Pos, run.findings[j].Pos
+	sort.SliceStable(run.found, func(i, j int) bool {
+		left, right := run.found[i].pos, run.found[j].pos
 		if left.Filename != right.Filename {
 			return left.Filename < right.Filename
 		}
 		return left.Line < right.Line
 	})
-	return run.findings
+	return run.found
 }
 
 func (run *checkRun) checkFunction(fn function, used map[string]bool) {
@@ -247,15 +251,19 @@ func (run *checkRun) checkComplete(fn function, label ast.Directive, switches, k
 		return
 	}
 	if !run.loopsEveryKind(rowTest, kinds) {
+		count := kinds.count
+		if count == "" {
+			count = runTypeCount
+		}
 		run.add(fn.decl.Pos(), fn.name, "row-test-no-loop", rowTest+" never loops every kind: range up to "+
-			countName(kinds)+" and fail on a kind with no row")
+			count+" and fail on a kind with no row")
 	}
 	if !run.reaches(rowTest, fn.decl) {
 		run.add(fn.decl.Pos(), fn.name, "row-test-no-reach", rowTest+" never reaches "+fn.decl.Name.Name+
 			", its receiver type or the entry that builds its walk: run the real function in the row test")
 	}
 	if label.Name == labelVisitor && run.takesRunType(fn) && callsItself(fn.decl) {
-		if _, exempt := run.options.FrontDoorExempt[fn.decl.Name.Name]; exempt {
+		if _, exempt := run.exempt[fn.decl.Name.Name]; exempt {
 			used[fn.decl.Name.Name] = true
 		} else {
 			run.add(fn.decl.Pos(), fn.name, "front-door", "calls itself directly, skipping its walk's front door "+
@@ -264,20 +272,14 @@ func (run *checkRun) checkComplete(fn function, label ast.Directive, switches, k
 	}
 }
 
-func countName(kinds enum) string {
-	if kinds.count != "" {
-		return kinds.count
-	}
-	return runTypeCount
-}
-
 // loopsEveryKind looks only at the row test and the test-file functions it reaches: shipped code uses NumKinds too.
 func (run *checkRun) loopsEveryKind(rowTest string, kinds enum) bool {
 	seen := reachable(rowTest, run.tests)
-	if seen[runTypeCount] || (kinds.count != "" && seen[kinds.count]) {
+	onKinds := kinds.key == enumKey{} || run.mod.isRunTypeKind(kinds.key)
+	if (onKinds && seen[runTypeCount]) || (kinds.count != "" && seen[kinds.count]) {
 		return true
 	}
-	if len(kinds.required) == 0 || kinds.count != "" || run.mod.isRunTypeKind(kinds.key) {
+	if len(kinds.required) == 0 || kinds.count != "" || onKinds {
 		return false
 	}
 	for _, name := range kinds.required {
@@ -323,6 +325,9 @@ func (run *checkRun) takesRunType(fn function) bool {
 
 // callsItself: a plain call to its own name, or a call on its own receiver.
 func callsItself(decl *ast.FuncDecl) bool {
+	if decl.Body == nil {
+		return false
+	}
 	receiver := ""
 	if decl.Recv != nil && len(decl.Recv.List) > 0 && len(decl.Recv.List[0].Names) > 0 {
 		receiver = decl.Recv.List[0].Names[0].Name
@@ -388,17 +393,10 @@ func receiverType(decl *ast.FuncDecl) string {
 	return ""
 }
 
-func displayName(decl *ast.FuncDecl) string {
-	if receiver := receiverType(decl); receiver != "" {
-		return receiver + "." + decl.Name.Name
-	}
-	return decl.Name.Name
-}
-
 func (run *checkRun) add(pos token.Pos, fn, rule, message string) {
 	position := run.mod.fset.Position(pos)
 	if rel, err := filepath.Rel(run.mod.root, position.Filename); err == nil && position.Filename != "" {
 		position.Filename = rel
 	}
-	run.findings = append(run.findings, Finding{Pos: position, Func: fn, Rule: rule, Message: message})
+	run.found = append(run.found, finding{pos: position, fn: fn, rule: rule, message: message})
 }

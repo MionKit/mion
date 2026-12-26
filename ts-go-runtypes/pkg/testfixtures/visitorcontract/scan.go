@@ -10,14 +10,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 )
 
 // module is one Go module read from source: its packages, parsed once, and the name graph of its non-test functions.
 type module struct {
 	root, path string
 	fset       *token.FileSet
-	mu         sync.Mutex
 	pkgs       map[string]*pkg
 	graph      map[string]map[string]bool
 }
@@ -30,7 +28,6 @@ type pkg struct {
 }
 
 type goFile struct {
-	path    string
 	test    bool
 	ast     *ast.File
 	imports map[string]string
@@ -47,18 +44,13 @@ type enumKey struct{ dir, typeName string }
 type enum struct {
 	key      enumKey
 	required []string
-	optional map[string]bool
 	count    string
 }
 
-var (
-	modulesMu sync.Mutex
-	modules   = map[string]*module{}
-)
+// modules caches each module read: the fixtures and the guard share one parse.
+var modules = map[string]*module{}
 
 func loadModule(root string) (*module, error) {
-	modulesMu.Lock()
-	defer modulesMu.Unlock()
 	if mod, ok := modules[root]; ok {
 		return mod, nil
 	}
@@ -81,6 +73,7 @@ func modulePath(root string) (string, error) {
 	lines := bufio.NewScanner(file)
 	for lines.Scan() {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(lines.Text()), "module "); ok {
+			rest, _, _ = strings.Cut(rest, "//")
 			return strings.Trim(strings.TrimSpace(rest), `"`), nil
 		}
 	}
@@ -99,11 +92,18 @@ func findModuleRoot(dir string) (string, error) {
 }
 
 // packageDirs lists every package folder under pkg/ and cmd/; the one walker, so testdata/ is skipped in one place.
-func (mod *module) packageDirs() []string {
+func (mod *module) packageDirs() ([]string, error) {
 	var dirs []string
 	for _, top := range []string{"pkg", "cmd"} {
-		filepath.WalkDir(filepath.Join(mod.root, top), func(path string, entry os.DirEntry, err error) error {
-			if err != nil || !entry.IsDir() {
+		topDir := filepath.Join(mod.root, top)
+		if _, err := os.Stat(topDir); os.IsNotExist(err) {
+			continue
+		}
+		err := filepath.WalkDir(topDir, func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !entry.IsDir() {
 				return nil
 			}
 			name := entry.Name()
@@ -120,24 +120,24 @@ func (mod *module) packageDirs() []string {
 			}
 			return nil
 		})
+		if err != nil {
+			return nil, err
+		}
 	}
 	sort.Strings(dirs)
-	return dirs
+	return dirs, nil
 }
 
 func (mod *module) load(dir string) (*pkg, error) {
-	mod.mu.Lock()
-	defer mod.mu.Unlock()
-	return mod.loadLocked(dir)
-}
-
-func (mod *module) loadLocked(dir string) (*pkg, error) {
 	if loaded, ok := mod.pkgs[dir]; ok {
 		return loaded, nil
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, err
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no Go files in %s", dir)
 	}
 	sort.Strings(paths)
 	loaded := &pkg{dir: dir, consts: map[string]constInfo{}, testConst: map[string]constInfo{}}
@@ -147,7 +147,7 @@ func (mod *module) loadLocked(dir string) (*pkg, error) {
 		if err != nil {
 			return nil, err
 		}
-		file := &goFile{path: path, test: strings.HasSuffix(path, "_test.go"), ast: parsed}
+		file := &goFile{test: strings.HasSuffix(path, "_test.go"), ast: parsed}
 		if !file.test || loaded.name == "" {
 			loaded.name = strings.TrimSuffix(parsed.Name.Name, "_test")
 		}
@@ -174,7 +174,10 @@ func readConstBlock(gen *ast.GenDecl, block int, into map[string]constInfo) {
 		value := spec.(*ast.ValueSpec)
 		switch {
 		case value.Type != nil:
-			typeName = typeIdent(value.Type)
+			typeName = ""
+			if ident, ok := value.Type.(*ast.Ident); ok {
+				typeName = ident.Name
+			}
 		case len(value.Values) > 0:
 			typeName = ""
 		}
@@ -184,13 +187,6 @@ func readConstBlock(gen *ast.GenDecl, block int, into map[string]constInfo) {
 			}
 		}
 	}
-}
-
-func typeIdent(expr ast.Expr) string {
-	if ident, ok := expr.(*ast.Ident); ok {
-		return ident.Name
-	}
-	return ""
 }
 
 // importsOf maps each local import name to its path; an unaliased module import uses the package's real name.
@@ -205,7 +201,7 @@ func (mod *module) importsOf(file *goFile) map[string]string {
 		if spec.Name != nil {
 			name = spec.Name.Name
 		} else if dir, ok := mod.dirOf(path); ok {
-			if imported, err := mod.loadLocked(dir); err == nil && imported.name != "" {
+			if imported, err := mod.load(dir); err == nil && imported.name != "" {
 				name = imported.name
 			}
 		}
@@ -243,7 +239,7 @@ func (mod *module) resolveConst(here *pkg, file *goFile, expr ast.Expr) (enumKey
 		if !ok {
 			return enumKey{}, "", false
 		}
-		imported, err := mod.loadLocked(dir)
+		imported, err := mod.load(dir)
 		if err != nil {
 			return enumKey{}, "", false
 		}
@@ -256,7 +252,7 @@ func (mod *module) resolveConst(here *pkg, file *goFile, expr ast.Expr) (enumKey
 
 // enumOf reads every constant of the type; those outside its biggest block, and that block's closing count, are optional.
 func (mod *module) enumOf(key enumKey, testFile bool) enum {
-	loaded, _ := mod.loadLocked(key.dir)
+	loaded, _ := mod.load(key.dir)
 	members := map[string]constInfo{}
 	for name, info := range loaded.consts {
 		if info.typeName == key.typeName {
@@ -280,13 +276,11 @@ func (mod *module) enumOf(key enumKey, testFile bool) enum {
 			main = block
 		}
 	}
-	result := enum{key: key, optional: map[string]bool{}}
+	result := enum{key: key}
 	for name, info := range members {
 		switch {
 		case info.block != main:
-			result.optional[name] = true
 		case info.last && isCountName(name):
-			result.optional[name] = true
 			result.count = name
 		default:
 			result.required = append(result.required, name)
@@ -297,7 +291,7 @@ func (mod *module) enumOf(key enumKey, testFile bool) enum {
 }
 
 func isCountName(name string) bool {
-	return strings.HasPrefix(name, "Num") || strings.HasSuffix(name, "Count") || strings.HasSuffix(name, "count")
+	return strings.HasPrefix(name, "Num") || strings.HasSuffix(name, "Count")
 }
 
 // enumSwitch is a tagged switch whose every case value is a constant of one module enum.
@@ -386,9 +380,13 @@ func (mod *module) moduleGraph() (map[string]map[string]bool, error) {
 	if mod.graph != nil {
 		return mod.graph, nil
 	}
+	dirs, err := mod.packageDirs()
+	if err != nil {
+		return nil, err
+	}
 	graph := map[string]map[string]bool{}
-	for _, dir := range mod.packageDirs() {
-		loaded, err := mod.loadLocked(dir)
+	for _, dir := range dirs {
+		loaded, err := mod.load(dir)
 		if err != nil {
 			return nil, err
 		}

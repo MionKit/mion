@@ -2,20 +2,29 @@ package schemadoc
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
-// expectKindRows: a kind missing from the switch panics, a wrong row fails.
-func expectKindRows(t *testing.T, yes []reflection.ReflectionKind, check func(*reflection.RunType) bool) {
+// expectKindRows: every kind sits in yes or no; a kind in neither, a kind missing from the switch (panic) or a wrong
+// row fails.
+func expectKindRows(t *testing.T, yes, no []reflection.ReflectionKind, check func(*reflection.RunType) bool) {
 	t.Helper()
 	rows := map[reflection.ReflectionKind]bool{}
+	for _, kind := range no {
+		rows[kind] = false
+	}
 	for _, kind := range yes {
 		rows[kind] = true
 	}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		if _, ok := rows[kind]; !ok {
+			t.Errorf("kind %d has no row", kind)
+			continue
+		}
 		if got := check(&reflection.RunType{Kind: kind}); got != rows[kind] {
 			t.Errorf("kind %d: got %v, want %v", kind, got, rows[kind])
 		}
@@ -24,7 +33,18 @@ func expectKindRows(t *testing.T, yes []reflection.ReflectionKind, check func(*r
 
 func TestAdmitsUndefined_EveryKindHasARow(t *testing.T) {
 	renderer := &docRenderer{}
-	expectKindRows(t, []reflection.ReflectionKind{reflection.KindAny, reflection.KindUnknown, reflection.KindUndefined, reflection.KindVoid}, renderer.admitsUndefined)
+	expectKindRows(t, []reflection.ReflectionKind{reflection.KindAny, reflection.KindUnknown, reflection.KindUndefined, reflection.KindVoid},
+		[]reflection.ReflectionKind{
+			reflection.KindNever, reflection.KindObject, reflection.KindString, reflection.KindNumber,
+			reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
+			reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty,
+			reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+			reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
+			reflection.KindIntersection, reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember,
+			reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+			reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+			reflection.KindCallSignature,
+		}, renderer.admitsUndefined)
 	union := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{{Kind: reflection.KindString}, {Kind: reflection.KindUndefined}}}
 	if !renderer.admitsUndefined(union) {
 		t.Error("a union with an `undefined` arm admits it")
@@ -36,6 +56,14 @@ func TestHoldsOnlyPrimitives_EveryKindHasARow(t *testing.T) {
 		reflection.KindNever, reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt,
 		reflection.KindNull, reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindEnum,
 		reflection.KindEnumMember, reflection.KindUnion,
+	}, []reflection.ReflectionKind{
+		reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindSymbol, reflection.KindUndefined, reflection.KindRegexp, reflection.KindProperty,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindClass, reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTuple, reflection.KindTupleMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature,
 	}, (&docRenderer{}).holdsOnlyPrimitives)
 }
 
@@ -90,10 +118,21 @@ func TestKindLabel_EveryKindHasARow(t *testing.T) {
 		reflection.KindTuple: "a tuple", reflection.KindObjectLiteral: "an object shape", reflection.KindFunction: "a function",
 		reflection.KindRef: "a reference",
 	}
+	numbered := []reflection.ReflectionKind{
+		reflection.KindProperty, reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature,
+		reflection.NumKinds,
+	}
+	for _, kind := range numbered {
+		rows[kind] = fmt.Sprintf("kind %d", kind)
+	}
 	for kind := reflection.KindRef; kind <= reflection.NumKinds; kind++ {
-		want, named := rows[kind]
-		if !named {
-			want = fmt.Sprintf("kind %d", kind)
+		want, ok := rows[kind]
+		if !ok {
+			t.Errorf("kind %d has no row", kind)
+			continue
 		}
 		if got := KindLabel(kind); got != want {
 			t.Errorf("KindLabel(%d) = %q, want %q", kind, got, want)
@@ -106,9 +145,24 @@ func TestTemplateSpanSchemaText_EveryKindHasARow(t *testing.T) {
 	spelled := map[reflection.ReflectionKind]string{reflection.KindString: "{type:'string'}",
 		reflection.KindNumber: "{type:'number'}", reflection.KindBigInt: "{jsType:'bigint'}",
 		reflection.KindLiteral: "{const:'a'}"}
+	refused := []reflection.ReflectionKind{
+		reflection.KindRef, reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid,
+		reflection.KindObject, reflection.KindBoolean, reflection.KindSymbol, reflection.KindNull,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
+		reflection.KindIntersection, reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature,
+	}
 	for kind := reflection.KindRef; kind < reflection.NumKinds; kind++ {
 		text, ok := TemplateSpanSchemaText(map[string]any{"kind": float64(kind), "literal": "a"})
 		want, spells := spelled[kind]
+		if !spells && !slices.Contains(refused, kind) {
+			t.Errorf("kind %d has no row", kind)
+			continue
+		}
 		if ok != spells || text != want {
 			t.Errorf("kind %d spelled %q (ok %v), want %q (ok %v)", kind, text, ok, want, spells)
 		}
@@ -118,9 +172,19 @@ func TestTemplateSpanSchemaText_EveryKindHasARow(t *testing.T) {
 // An object keeps only its property members; a signature or method is not data, any other kind is left out.
 func TestKeepObjectMember_EveryKindHasARow(t *testing.T) {
 	expectKindRows(t, []reflection.ReflectionKind{reflection.KindPropertySignature, reflection.KindProperty},
-		(&docRenderer{}).keepObjectMember)
+		[]reflection.ReflectionKind{
+			reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid,
+			reflection.KindObject, reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
+			reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined,
+			reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindMethod,
+			reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindClass,
+			reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+			reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember,
+			reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+			reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature,
+		}, (&docRenderer{}).keepObjectMember)
 }
 
 func TestVisitorContract(t *testing.T) {
-	visitorcontract.Check(t, visitorcontract.Options{})
+	visitorcontract.Check(t, nil)
 }

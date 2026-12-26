@@ -22,3 +22,9 @@ func TestRootOnly_EveryKindHasARow(t *testing.T) {
 		rootOnlyVisitor()
 	}
 }
+
+func TestRootOnlyAll_EveryKindHasARow(t *testing.T) {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		rootOnly()
+	}
+}
