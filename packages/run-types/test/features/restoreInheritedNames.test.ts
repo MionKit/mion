@@ -43,6 +43,10 @@ type EmptyFitsTwo = {b?: boolean; toString?: string} | {b?: string; c: unknown; 
 type Both = {k: 'a'; toString?: string} | {k: 'b'; toString?: number};
 type Mixed = {toString?: string}[] | number;
 type TwoFit = {c: boolean; valueOf?: number} | {c: boolean; toString?: string} | {c: boolean; b?: number; toString?: string};
+type OptionalMiddle =
+  | {b: number; valueOf?: Date}
+  | {valueOf?: string; toString?: Date}
+  | {a?: boolean; b?: number[]; toString?: number};
 type InheritedNames = {
   [K in
     | 'toString'
@@ -345,6 +349,15 @@ describe('a union without a tag', () => {
       expect(strict(parse('{"c":true}')), lane).toBe(true);
       expect(parse('{"c":true,"valueOf":1,"toString":"x"}'), lane).toEqual({c: true, valueOf: 1, toString: 'x'});
     }
+  });
+
+  it('a compact member with only optional keys does not claim an array holding the key of another', () => {
+    const read = createJsonDecoderFn<OptionalMiddle>(undefined, {strategy: 'compact'});
+    const encode = createJsonEncoderFn<OptionalMiddle>(undefined, {strategy: 'compact'});
+    const back = read(encode({b: [1], toString: undefined})!);
+    expectInherited(back, 'valueOf', 'compact');
+    expectOwnUndefined(back, 'toString', 'compact');
+    expectOwnUndefined(read(encode({b: 1, valueOf: undefined})!), 'valueOf', 'compact');
   });
 
   it('a member that lost its own undefined key does not get the name of the other', () => {

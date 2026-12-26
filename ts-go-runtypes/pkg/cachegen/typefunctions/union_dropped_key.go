@@ -74,7 +74,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 		fits := layout.memberFits(member, exact, v, ctx)
 		if own := layout.restoredKeysPresent(member, v); own != nil && exact && member > mp.RestoresKeyIn[0] {
 			// Both members lost a key: the first that fits takes the wire, as in the parser.
-			if inherited {
+			if layout.restoresInheritedName() {
 				if foreign := layout.foreignKeyPresent([]int{member}, mp.RestoresKeyIn, mp, v); foreign != nil {
 					own = codenode.Group(own, "||", foreign)
 				}
@@ -122,6 +122,18 @@ func (layout FlatLayout) foreignKeyPresent(from, members []int, mp FlatMergedPro
 		checks.Item("", present, "")
 	}
 	return checks.Done()
+}
+
+// foreignSlotPresent rules all-optional member out of an array wire, whose slots cover every member's keys.
+func (layout FlatLayout) foreignSlotPresent(member int, v *codenode.Accessor) *codenode.Node {
+	if !layout.restoresInheritedName() {
+		return nil
+	}
+	var all []int
+	for other := range layout.ObjectMembers {
+		all = append(all, other)
+	}
+	return layout.foreignKeyPresent(all, []int{member}, FlatMergedProp{}, v)
 }
 
 func (layout FlatLayout) memberProps(member int, ctx *EmitContext) map[string]*reflection.RunType {
@@ -188,8 +200,12 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 			checks.Item("", fits, "")
 		}
 	}
-	if exact && !layout.PositionalMerged {
-		checks.Item("", looseCheckGate(layout.ObjectMembers[member].Resolved, ctx, v), "")
+	if gate := looseCheckGate(layout.ObjectMembers[member].Resolved, ctx, v); exact && gate != nil {
+		if !layout.PositionalMerged {
+			checks.Item("", gate, "")
+		} else if foreign := layout.foreignSlotPresent(member, v); foreign != nil {
+			checks.Add(codenode.Not(codenode.Group(foreign)))
+		}
 	}
 	return checks.Done()
 }
