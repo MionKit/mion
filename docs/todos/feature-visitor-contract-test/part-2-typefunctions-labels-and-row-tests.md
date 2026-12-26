@@ -125,6 +125,22 @@ them; a row test marks those rows "never built" so a reader knows the answer is 
   for every kind and no `default`, and the named test must exist and reach the helper. The three existing helper
   `_EveryKindHasARow` tests stay and are named by `every-kind` labels.
 
+### Todo check against main (2026-12-26, after part 1, #929)
+
+Range `46f5b5d..ed3e3cd` on typefunctions, `testfixtures`, `ts-go-runtypes/AGENTS.md`, add-diagnostic: part 1's
+commits only. Checked with a throwaway `visitorcontract.Check` call in both packages through `go test -overlay`.
+
+- Part 1's helper is `visitorcontract.Check(t, frontDoorExempt map[string]string)` and holds every Blocker 2 rule:
+  nothing to add. Its module guard lists both packages in `pendingPackages`: this part deletes both entries.
+- Counts match: 59 unlabelled kind switches (33 inside visitors), 36 typefunctions `...Visitor` plus 6 in
+  `codenode`, 12 `_EveryKindHasARow` tests named by nothing.
+- Row test names: `encodedWireClassesVisitor` is covered by `TestCompactWireClasses_EveryKindHasARow`,
+  `childPositionVisitor` by `TestCircularSkeleton_EveryKindHasARow`.
+- `_test.go` functions are exempt from the label rules, so the two fakes and the typed wire sample builder stay
+  unlabelled (End state).
+- `jsonKindsVisitor` calls itself (`case wireMember`): front-door exemption with its reason.
+- Never-built kinds and the format transform gap: unchanged on main.
+
 ## Handed to part 2b
 
 Facts for the part 2b planner (the format transform reaching inside unions, records, Map and Set):
@@ -202,10 +218,12 @@ named bugs (canonical keys, the `apitypes` cycle guard) are part 1's packages.
 
 ### End state
 
-- Every typefunctions and `codenode` function named `...Visitor` carries `//mion:visitor <RowTest>`; the 18 helpers
-  that list every kind carry `//mion:every-kind <RowTest>`; every other function holding a switch on a RunType kind
-  carries `//mion:kind-subset` (the 8 subsets and the sample builder in the typed wire test). The contract test runs
-  in both packages, as part 1's helper asks (one small test per package).
+- Every typefunctions and `codenode` function named `...Visitor` outside `_test.go` carries
+  `//mion:visitor <RowTest>`; the 18 helpers that list every kind carry `//mion:every-kind <RowTest>`; every other
+  function outside `_test.go` holding a switch on a RunType kind carries `//mion:kind-subset` (the 8 subsets). 68
+  labels in all: 42 visitor, 18 every-kind, 8 kind-subset. The contract test runs in both packages, as part 1's
+  helper asks (one small test per package); typefunctions exempts `jsonKindsVisitor` from the front-door check
+  (it calls itself on `wireMember`: no guard, recursion ends in `unionKindsOf`), codenode passes `nil`.
 - Existing row tests keep their names. New row tests end in `_EveryKindHasARow`.
 - Five new row tests, all in `typefunctions`, each one table with a row per kind (all 36 kinds plus `KindRef` where
   the visitor has a `KindRef` arm), the never-built kinds marked as such:
@@ -220,8 +238,8 @@ named bugs (canonical keys, the `apitypes` cycle guard) are part 1's packages.
    variant of each emitter only; variants (strict, union keys, parse strategies) read an option inside a `case` and
    keep their own tests. The format column pins the union, index signature, record, Map and Set rows as "identity,
    the format transform does not reach inside this shape yet" (part 2b flips them).
-2. **Noop predicates** (`TestNoopPredicates_EveryKindHasARow`, labels on the six noop visitors and
-   `restoreKeyGuardVisitor`). Same fixtures. One column per predicate (the JSON one per mode), each cell the expected
+2. **Noop predicates** (`TestNoopPredicates_EveryKindHasARow`, labels on the five noop visitors and
+   `restoreKeyGuardVisitor`). Same fixtures. One column per predicate (the JSON one per mode, so 8 columns), each cell the expected
    verdict. Every row whose predicate backs a family's noop gate also runs `NoopPredicateAgreement`: a `true` verdict
    over a non-identity body fails (the data-corruption direction). The dropped-key mode and the key-guard walk are
    asked through their entries from a test walker's context. The format column pins the same shapes as the grid,
@@ -239,7 +257,9 @@ named bugs (canonical keys, the `apitypes` cycle guard) are part 1's packages.
 - Labels for the rest point at existing tests: the 14 covered visitors at their tests above; `codenode`'s at
   `TestKindWalks_KnowEveryKind` (both `nodeVisitor`s, `markVisitor`), `TestTypeWalks_KnowEveryKind` (`typeVisitor`),
   `TestAccessor_PrintsItsStepsAndListsItsLocals` (printer `stepVisitor`), `TestPath_WalksEveryStep` (path
-  `stepVisitor`); the root-only `EmitVisitor`s at the family grid; the two fakes at the tests that use them.
+  `stepVisitor`); the root-only `EmitVisitor`s at the family grid. Functions in `_test.go` (the two fakes, the typed
+  wire sample builder) stay unlabelled: the helper exempts them, and a label would fail, as their tests do not loop
+  every kind.
 - A row that disagrees with today's code is a bug: fixed in its own commit with its own focused test, or, if it is
   behaviour the owner must rule on, raised before the PR. The format transform gap is part 2b's, never fixed here.
 
@@ -299,7 +319,7 @@ None: a chore with no new behaviour. The noop grid uses the existing oracle (`No
 ## Done when
 
 - Every switch on a RunType kind in typefunctions carries `//mion:visitor`, `//mion:every-kind` or
-  `//mion:kind-subset`; every `...Visitor` in typefunctions and `codenode` carries `//mion:visitor`; the contract test
+  `//mion:kind-subset`; every `...Visitor` outside `_test.go` in typefunctions and `codenode` carries `//mion:visitor`; the contract test
   passes in both packages.
 - Every visitor and every-kind helper names a row test, and every `_EveryKindHasARow` test in both packages is named
   by a label.
