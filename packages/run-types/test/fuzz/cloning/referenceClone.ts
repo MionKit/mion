@@ -283,7 +283,7 @@ function cloneTuple(node: RunType, value: unknown[], table: RefTable): unknown[]
 /** Element type of a rest tuple member, or null for a regular slot. The wire
  *  marks rest via `flags: ['rest']` with `child` = the element type; a
  *  rest-node wrapper (`child.kind === rest`) is handled defensively. **/
-function restElementType(member: RunType, table: RefTable): RunType | null {
+export function restElementType(member: RunType, table: RefTable): RunType | null {
   const k = member.kind as RunTypeKindValue;
   switch (k) {
     case kind.rest:

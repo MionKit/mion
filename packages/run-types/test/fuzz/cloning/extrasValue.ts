@@ -39,7 +39,7 @@ export function collectExtrasPositions(runType: RunType, value: unknown): Array<
   return positions;
 }
 
-function extrasPositionVisitor(
+export function extrasPositionVisitor(
   node: RunType,
   value: unknown,
   path: Array<string | number>,
