@@ -57,16 +57,15 @@ var noopRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindLiteral:         {true, true, true, false, true, true, true, true},
 	reflection.KindTemplateLiteral: {true, true, true, false, true, true, true, true},
 	// The busy child: its Date is left to JSON.stringify, restored by every decoder; its string is lowercased.
-	reflection.KindProperty:      {true, false, false, false, false, false, false, false},
-	reflection.KindMethod:        {false, false, false, false, true, false, false, false},
-	reflection.KindFunction:      {false, false, false, false, true, false, false, false},
-	reflection.KindParameter:     {false, false, false, false, true, false, false, true},
-	reflection.KindPromise:       {false, false, false, false, true, false, false, false},
-	reflection.KindClass:         {true, false, false, false, false, false, false, false},
-	reflection.KindTypeParameter: {false, false, false, false, true, false, false, true}, // never built
-	reflection.KindEnum:          {true, true, true, false, true, true, true, true},
-	// busy | null: the format transform does not reach inside a union yet.
-	reflection.KindUnion:             {false, false, false, false, true, false, false, false},
+	reflection.KindProperty:          {true, false, false, false, false, false, false, false},
+	reflection.KindMethod:            {false, false, false, false, true, false, false, false},
+	reflection.KindFunction:          {false, false, false, false, true, false, false, false},
+	reflection.KindParameter:         {false, false, false, false, true, false, false, true},
+	reflection.KindPromise:           {false, false, false, false, true, false, false, false},
+	reflection.KindClass:             {true, false, false, false, false, false, false, false},
+	reflection.KindTypeParameter:     {false, false, false, false, true, false, false, true}, // never built
+	reflection.KindEnum:              {true, true, true, false, true, true, true, true},
+	reflection.KindUnion:             {false, false, false, false, false, false, false, false},
 	reflection.KindIntersection:      {true, true, true, false, true, true, true, true}, // never built
 	reflection.KindArray:             {true, false, false, false, false, false, false, false},
 	reflection.KindTuple:             {true, false, false, false, false, false, false, false},

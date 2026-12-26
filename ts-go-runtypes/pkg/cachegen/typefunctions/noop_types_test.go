@@ -597,8 +597,8 @@ func formatPredicateTypes(t *testing.T) (*EmitContext, map[string]*reflection.Ru
 }
 
 // TestNoopType_FormatTransform pins the fmt predicate's arm table: the only
-// falsifiers are a transforming format annotation and an fmt override —
-// everything else (unions included, the MVP identity arms) is noop.
+// falsifiers are a transforming format annotation and an fmt override, reached
+// through any shape the transform writes (unions, records, Map and Set included).
 func TestNoopType_FormatTransform(t *testing.T) {
 	ctx, types := formatPredicateTypes(t)
 	cases := []struct {
@@ -616,7 +616,7 @@ func TestNoopType_FormatTransform(t *testing.T) {
 		{"objOuterFmt", false},
 		{"arrTrim", false},
 		{"arrStr", true},
-		{"uTrim", true}, // MVP: unions are identity even with formatted members
+		{"uTrim", false}, // a union reaches its formatted member
 		{"dat", true},
 		{"url", true},
 		{"mp", true},

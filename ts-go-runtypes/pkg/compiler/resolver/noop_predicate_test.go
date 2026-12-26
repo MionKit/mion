@@ -16,7 +16,7 @@ import (
 // primitives, optionals, literals, enums-ish unions, Dates/Maps/Sets,
 // bigints, template literals, tuples, index signatures, function props,
 // nested named objects, classes, mixed unions, circular types,
-// format-branded strings (transforming, validate-only, and inside a union —
+// format-branded strings (transforming, validate-only, and inside a union, record, Map or Set —
 // the fmt predicate's arms), objects whose sole property is a
 // DataOnly-stripped value that JSON.stringify leaks as data (a
 // non-serializable native / a Promise), and an all-stripped union — so the
@@ -37,6 +37,11 @@ type FmtTrim = {name: TypeFormat<string, 'stringFormat', {transform: {trim: true
 type FmtLenOnly = {code: TypeFormat<string, 'stringFormat', {maxLength: 8}>};
 type FmtInUnion = {u: TypeFormat<string, 'stringFormat', {transform: {lowercase: true}}> | number};
 type FmtArr = {tags: TypeFormat<string, 'stringFormat', {transform: {uppercase: true}}>[]};
+type FmtLower = TypeFormat<string, 'stringFormat', {transform: {lowercase: true}}>;
+type FmtRecord = {r: Record<string, FmtLower | null>};
+type FmtMap = {m: Map<FmtLower, FmtLower>};
+type FmtSet = {s: Set<FmtLower>};
+type FmtTagged = {kind: 'a'; x: FmtLower} | {kind: 'b'; y: number};
 type Compat = {a: string; b?: number; c: boolean | null};
 interface Nested {inner: Compat; tags: string[]}
 type Stamped = {at: Date; name: string};
@@ -115,6 +120,10 @@ getRunTypeId<FmtTrim>();
 getRunTypeId<FmtLenOnly>();
 getRunTypeId<FmtInUnion>();
 getRunTypeId<FmtArr>();
+getRunTypeId<FmtRecord>();
+getRunTypeId<FmtMap>();
+getRunTypeId<FmtSet>();
+getRunTypeId<FmtTagged>();
 getRunTypeId<Compat>();
 getRunTypeId<Nested>();
 getRunTypeId<Stamped>();

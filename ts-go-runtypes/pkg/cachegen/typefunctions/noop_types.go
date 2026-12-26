@@ -473,7 +473,7 @@ func isNoopForPrepareJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForFormatTransform reports whether the fmt entry for rt is the identity. **/
-// Mirrors FormatTransformEmitter.EmitVisitor exactly: unlike the JSON predicates, a kind with no transform is TRUE, unions too.
+// Mirrors FormatTransformEmitter.EmitVisitor exactly: unlike the JSON predicates, a kind with no transform is TRUE.
 // When an emit arm learns a new transform position, add the mirror arm here.
 // fmt is publicly overridable, so a node carrying Overrides["fmt"] is never identity, the walker dep-calling
 // its cfn redirect. The dispatch gate skips the predicate for the DIRECT override child, but a deeper
@@ -574,6 +574,14 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 		}
 		return true
 
+	case reflection.KindUnion:
+		for _, member := range unionSurvivors(rt, ctx) {
+			if resolved := ctx.ResolveRef(member); resolved != nil && !isStrippedUnionMember(resolved, ctx) && !walk.check.Visit(resolved) {
+				return false
+			}
+		}
+		return true
+
 	case reflection.KindTupleMember, reflection.KindIndexSignature:
 		if rt.Child == nil {
 			return true
@@ -585,7 +593,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
 		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
 		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
-		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature,
 		reflection.KindInfer, reflection.KindCallSignature:
 		return true
