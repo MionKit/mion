@@ -45,8 +45,10 @@ function describeVisitor(rt: RunType): string {
       return 'RegExp';
     case RunTypeKind.templateLiteral:
       return 'string'; // a `${...}` template
-    case RunTypeKind.literal:
-      return JSON.stringify(rt.literal); // the value itself
+    case RunTypeKind.literal: // the value itself
+      if (typeof rt.literal === 'bigint') return `${rt.literal}n`;
+      if (typeof rt.literal === 'symbol') return 'unique symbol';
+      return JSON.stringify(rt.literal);
     case RunTypeKind.enum:
       return (rt.values as unknown[])
         .map((value) => JSON.stringify(value))
@@ -110,5 +112,5 @@ function describeVisitor(rt: RunType): string {
 
 const orderRT = getRunType<Order>();
 console.log(describeVisitor(orderRT));
-// { id: string; total: number; items: { sku: string; qty: number }[]; status: "open" | "shipped" | "cancelled" }
+// { id: string; total: number; items: { sku: string; qty: number }[]; status: "cancelled" | "open" | "shipped" }
 // end-walk
