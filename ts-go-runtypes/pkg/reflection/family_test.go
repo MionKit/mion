@@ -1,63 +1,86 @@
 package reflection
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
-// The reserved kinds FamilyOf leaves unclassified on purpose (see family.go).
-var unclassifiedKinds = map[ReflectionKind]bool{KindTypeParameter: true, KindInfer: true}
-
-// declaredKinds reads the iota block in runtype.go, so a kind added there is checked without editing this test.
-func declaredKinds(t *testing.T) []ReflectionKind {
-	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), "runtype.go", nil, 0)
-	if err != nil {
-		t.Fatalf("parsing runtype.go: %v", err)
-	}
-	for _, decl := range file.Decls {
-		block, ok := decl.(*ast.GenDecl)
-		if !ok || block.Tok != token.CONST || len(block.Specs) == 0 {
-			continue
-		}
-		first := block.Specs[0].(*ast.ValueSpec)
-		if len(first.Names) == 0 || first.Names[0].Name != "KindNever" {
-			continue
-		}
-		last := block.Specs[len(block.Specs)-1].(*ast.ValueSpec)
-		if last.Names[0].Name != "NumKinds" {
-			t.Fatalf("NumKinds must close the kind block, found %s last", last.Names[0].Name)
-		}
-		kinds := make([]ReflectionKind, len(block.Specs)-1)
-		for i := range kinds {
-			kinds[i] = KindNever + ReflectionKind(i)
-		}
-		return kinds
-	}
-	t.Fatalf("no KindNever iota block in runtype.go")
-	return nil
+// classifierRow is one node per kind with the answer each one-node classifier gives it.
+type classifierRow struct {
+	node         *RunType
+	family       Family
+	nonData      NonData
+	mustValidate bool
 }
 
-// The per-kind gates (nondata agreement, the diagnostics grid) skip FamilyUnknown kinds, so every kind needs a family.
-func TestFamilyOf_EveryDeclaredKind(t *testing.T) {
-	for _, kind := range declaredKinds(t) {
-		unknown := FamilyOf(kind) == FamilyUnknown
-		if unknown && !unclassifiedKinds[kind] {
-			t.Errorf("kind %d has no case in FamilyOf: classify it, or list it in unclassifiedKinds with a reason", kind)
+func classifierRows() map[ReflectionKind]classifierRow {
+	plain := func(kind ReflectionKind, family Family, nonData NonData) classifierRow {
+		return classifierRow{&RunType{Kind: kind}, family, nonData, false}
+	}
+	rows := map[ReflectionKind]classifierRow{
+		KindRef:   plain(KindRef, FamilyUnknown, Data),
+		KindNever: plain(KindNever, FamilyAtomic, NonDataNever),
+		KindLiteral: {&RunType{Kind: KindLiteral, Literal: "1", Flags: []string{"bigint"}},
+			FamilyAtomic, Data, true},
+		KindBigInt:          {&RunType{Kind: KindBigInt}, FamilyAtomic, Data, true},
+		KindSymbol:          plain(KindSymbol, FamilyAtomic, NonDataSymbol),
+		KindRegexp:          plain(KindRegexp, FamilyAtomic, NonDataOpaque),
+		KindClass:           {&RunType{Kind: KindClass, SubKind: SubKindDate}, FamilyCollection, Data, true},
+		KindUnion:           {&RunType{Kind: KindUnion}, FamilyCollection, Data, true},
+		KindObjectLiteral:   {&RunType{Kind: KindObjectLiteral, Children: []*RunType{{Kind: KindCallSignature}}}, FamilyCollection, NonDataFunction, false},
+		KindIntersection:    plain(KindIntersection, FamilyCollection, Data),
+		KindTuple:           plain(KindTuple, FamilyCollection, Data),
+		KindTemplateLiteral: plain(KindTemplateLiteral, FamilyCollection, Data),
+		KindPromise:         plain(KindPromise, FamilyMember, NonDataOpaque),
+		KindTypeParameter:   plain(KindTypeParameter, FamilyUnknown, Data),
+		KindInfer:           plain(KindInfer, FamilyUnknown, Data),
+	}
+	for _, kind := range []ReflectionKind{KindAny, KindUnknown, KindVoid, KindNull, KindUndefined, KindString, KindNumber,
+		KindBoolean, KindObject, KindEnum, KindEnumMember} {
+		rows[kind] = plain(kind, FamilyAtomic, Data)
+	}
+	for _, kind := range []ReflectionKind{KindProperty, KindPropertySignature, KindParameter, KindArray, KindRest,
+		KindIndexSignature, KindTupleMember} {
+		rows[kind] = plain(kind, FamilyMember, Data)
+	}
+	for _, kind := range []ReflectionKind{KindFunction, KindMethod, KindMethodSignature, KindCallSignature} {
+		rows[kind] = plain(kind, FamilyFunction, NonDataFunction)
+	}
+	return rows
+}
+
+// Every kind, KindRef included, has a row, and each classifier gives the row's answer. The per-kind gates (nondata
+// agreement, the diagnostics grid) skip FamilyUnknown kinds, so only refs and the reserved kinds may answer it.
+func TestKindClassifiers_EveryKindHasARow(t *testing.T) {
+	rows := classifierRows()
+	for kind := KindRef; kind < NumKinds; kind++ {
+		row, ok := rows[kind]
+		if !ok {
+			t.Errorf("kind %d has no row in classifierRows", kind)
+			continue
 		}
-		if !unknown && unclassifiedKinds[kind] {
-			t.Errorf("kind %d is classified now: drop it from unclassifiedKinds", kind)
+		var family Family
+		var nonData NonData
+		var mustValidate bool
+		if panicked(func() {
+			family, nonData, mustValidate = FamilyOf(kind), NonDataOf(row.node, nil), MustValidateJson(row.node)
+		}) {
+			t.Errorf("kind %d has no case in FamilyOf, NonDataOf or MustValidateJson", kind)
+			continue
+		}
+		if family != row.family {
+			t.Errorf("kind %d: FamilyOf = %q, want %q", kind, family, row.family)
+		}
+		if nonData != row.nonData {
+			t.Errorf("kind %d: NonDataOf = %v, want %v", kind, nonData, row.nonData)
+		}
+		if mustValidate != row.mustValidate {
+			t.Errorf("kind %d: MustValidateJson = %v, want %v", kind, mustValidate, row.mustValidate)
 		}
 	}
-	// The other one-node classifiers list every kind too, KindRef included.
-	for _, kind := range append(declaredKinds(t), KindRef) {
-		if panicked(func() { NonDataOf(&RunType{Kind: kind}, nil) }) {
-			t.Errorf("kind %d has no case in NonDataOf", kind)
-		}
-		if panicked(func() { MustValidateJson(&RunType{Kind: kind}) }) {
-			t.Errorf("kind %d has no case in MustValidateJson", kind)
-		}
-	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, visitorcontract.Options{})
 }

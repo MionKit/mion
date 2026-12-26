@@ -16,6 +16,8 @@ package reflection
 // `typeof`, `Array.isArray` or the bigint wire regex on the SAME variable it converts. Two checks fail otherwise:
 // TestMustValidateJson_* in cachegen/typefunctions (per kind, per road) and the GC-GUARD generated-code oracle on
 // the JS side (hand-written corpus plus the secgen fuzz lane).
+//
+//mion:every-kind TestKindClassifiers_EveryKindHasARow
 func MustValidateJson(rt *RunType) bool {
 	if rt == nil {
 		return false

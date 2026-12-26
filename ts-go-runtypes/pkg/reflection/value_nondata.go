@@ -64,6 +64,8 @@ func (walk *valueWalk) value(node *RunType) NonData {
 }
 
 // valueNonDataVisitor: TestValueNonData_EveryKindHasARow runs every kind through it.
+//
+//mion:visitor TestValueNonData_EveryKindHasARow
 func (walk *valueWalk) valueNonDataVisitor(node *RunType) NonData {
 	switch node.Kind {
 	case KindUnion:
@@ -160,6 +162,8 @@ func (walk *valueWalk) members(node *RunType) NonData {
 }
 
 // skippedMembers lists the members dropped for their value, allSkipped when no member is written.
+//
+//mion:kind-subset
 func (walk *valueWalk) skippedMembers(node *RunType) (skipped []*RunType, allSkipped bool) {
 	if len(node.PatternProps) > 0 {
 		return nil, false

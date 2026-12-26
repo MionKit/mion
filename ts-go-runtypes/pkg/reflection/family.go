@@ -23,6 +23,8 @@ const (
 
 // FamilyOf returns the Family classification for a ReflectionKind, the single source of truth for the
 // Kind→Family mapping. KindRef, KindTypeParameter and KindInfer answer FamilyUnknown, which omitempty strips.
+//
+//mion:every-kind TestKindClassifiers_EveryKindHasARow
 func FamilyOf(kind ReflectionKind) Family {
 	switch kind {
 	case KindAny, KindUnknown, KindNever, KindVoid,
