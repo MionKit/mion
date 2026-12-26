@@ -2,8 +2,9 @@
 type: fix
 spec: full-plan
 size: complex
-status: ready
+status: done
 created: 2026-12-26
+final-size: complex
 ---
 
 # Visitor contract test, part 2b: the format transform reaches inside unions, records, Map and Set
@@ -132,6 +133,38 @@ part 2's commits only. `formattransform.go`, `noop_types.go`, `walker.go`, `fami
   added here.
 - Owner decisions and part 2's "Handed to part 2b": unchanged, already in this todo. Part 2's "Map: a rebuild of its
   values" is replaced by Blocker 3 (keys too, in place).
+
+### What shipped, where it differs from the plan above
+
+- Shape guards are the plain ones; transforming members are partitioned by JS shape (string, array or tuple, Map,
+  Set, object), never by `valueKinds`. A lone shape takes its plain guard; the object guard excludes arrays, and
+  Date, Map and Set when such a member is in the union.
+- A discriminant tag is read on the raw union, not through a member cast: a scriptc checked cast throws at run time on
+  the other member. Members other than strings are read through their own type (`castTS`), with no alias local.
+- An accessor TS does not narrow (an index read, a `!`) is read once into a `let` union local; members write their
+  new value to it, and it is written back once. scriptc throws on a `!` past a null, and takes no write to a cast, so
+  a dependency call writes to the uncast read.
+- Bug 30 tripped (probe: in-place record write plus a class method call, `scriptc build --strict --tier static-only`
+  reports the methods on the dynamic tier; the same program writing into a literal built in the function is clean).
+  So entry 30 gained the capability `RebuildsRecordsAsLiterals`, on for the scriptc target only: an object-literal
+  record is rebuilt as a new literal (`const r0:T={}`, values copied through a cast, then written back). A user class
+  with an index signature stays in place (its prototype), on the dynamic tier. The scriptc suites run
+  `format-transform/Containers` on the scriptc target too (plain build: its loose case thunks would grow a strict pin).
+  A strict-suite proof of static class dispatch is not possible there: the shared harness already puts every class on
+  the dynamic tier.
+- `ReadonlyMap` / `ReadonlySet` are built as non-serializable classes, never as a Map or Set: they stay the identity,
+  so no loose trigger is needed for them.
+- The noop fixture of the pinned output holds a Map of plain strings.
+- Review fixes: a Map or Set is transformed whole before its `clear()`, so a throw leaves it for validation to report
+  (router test); a tag is read only when every object member of the union declares it, else the validator pick; a
+  mixed index signature goes loose only when its value is written; the scriptc rebuild types its copy only for a
+  catch-all string key (any key a pattern does not own is copied as any); `formatShapeOf` lists every kind.
+- A suite case input of a Map of records is built as `Map<string, Record<string, string | null>>`: the scriptc binary
+  refuses to convert a Map of `{a: string; b: null}` literals into a Map of records (test input only, the generated
+  code is fine).
+- The property fuzz checks broken outputs (keep arm dropped, first object member always, Map keys skipped, an array
+  read as the object, a throw, a non-idempotent write) in the test itself; dropping the keep arm in the emitter was
+  also seen to fail R3. The fixture adds `o: {a: Lower} | string[]`.
 
 ## Needs from part 2, leaves to part 3
 
@@ -323,6 +356,7 @@ which already applies transforms).
 - A value of the wrong shape inside a picked member can still throw a `TypeError`, as a lone string leaf does today;
   the router and client catch it and validation reports.
 - Map keys or Set items that transform to the same value collapse to one entry.
+- Under the scriptc target a record is rebuilt as a new object, so a reference kept to it holds the old values.
 - A sanitized route whose params now transform runs the split path, slower than the single-pass parse.
 
 ## Done when
