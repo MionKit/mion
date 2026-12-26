@@ -215,7 +215,7 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindEnumMember:        rootless, // never built
 	reflection.KindRest:              rootless, // never built
 	reflection.KindObjectLiteral:     {code, code, identity, code, code, code, code, code, code, code, code, code, code},
-	reflection.KindIndexSignature:    {code, code, identity, code, code, code, code, code, code, notYet, code, code, code},
+	reflection.KindIndexSignature:    {code, code, identity, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindMethodSignature:   refusedRoot("function", code),
 	reflection.KindInfer:             rootless, // never built
@@ -223,7 +223,7 @@ var gridRows = map[reflection.ReflectionKind][]string{
 }
 
 var gridShapeRows = map[string][]string{
-	"record": {code, code, identity, code, code, code, code, code, code, notYet, code, code, code},
+	"record": {code, code, identity, code, code, code, code, code, code, code, code, code, code},
 	"Map":    {code, code, code, code, code, code, code, code, code, notYet, code, code, code},
 	"Set":    {code, code, code, code, code, code, code, code, code, notYet, code, code, code},
 }

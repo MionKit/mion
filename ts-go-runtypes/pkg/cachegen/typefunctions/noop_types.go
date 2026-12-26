@@ -567,7 +567,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 		}
 		return true
 
-	case reflection.KindTupleMember:
+	case reflection.KindTupleMember, reflection.KindIndexSignature:
 		if rt.Child == nil {
 			return true
 		}
@@ -579,7 +579,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
 		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
 		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
-		reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature, reflection.KindMethodSignature,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature,
 		reflection.KindInfer, reflection.KindCallSignature:
 		return true
 	}
