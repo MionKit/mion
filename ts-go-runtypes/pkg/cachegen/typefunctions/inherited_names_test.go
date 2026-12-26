@@ -138,6 +138,8 @@ func restoredNamesTypes() map[string]*reflection.RunType {
 	types["date"] = &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	types["undefined"] = &reflection.RunType{ID: "undefined", Kind: reflection.KindUndefined}
 	types["maybe"] = &reflection.RunType{ID: "maybe", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("num"), makeRef("undefined")}}
+	types["pAnyC"] = makeProp("pAnyC", "c", "any", false)
+	types["anyC"] = objectOf("anyC", makeRef("pAnyC"))
 	types["pB"] = makeProp("pB", "b", "num", false)
 	types["justA"] = objectOf("justA", makeRef("pA"))
 	types["armB"] = objectOf("armB", makeRef("pKb"), makeRef("pA"))
@@ -151,6 +153,8 @@ func restoredNamesTypes() map[string]*reflection.RunType {
 		types["p"+prefix+"Late"] = makeProp("p"+prefix+"Late", name, "num", true)
 		types["wide"+prefix] = objectOf("wide"+prefix, makeRef("pA"), makeRef("pB"), makeRef("p"+prefix+"Late"))
 		types[prefix+"Subset"] = &reflection.RunType{ID: prefix + "Subset", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("justA"), makeRef("wide" + prefix)}}
+		types["only"+prefix] = objectOf("only"+prefix, makeRef("p"+prefix+"Late"))
+		types[prefix+"AnyFirst"] = &reflection.RunType{ID: prefix + "AnyFirst", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("anyC"), makeRef("only" + prefix)}}
 		types[prefix+"Arm"] = objectOf(prefix+"Arm", makeRef("pKa"), makeRef("p"+prefix+"Num"))
 		types[prefix+"Union"] = &reflection.RunType{ID: prefix + "Union", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef(prefix + "Arm"), makeRef("armB")}}
 	}
@@ -176,6 +180,7 @@ func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
 		{"mutate union", "rj", "inheritedUnion", "if(!" + ownToStringTest + "&&v.k==='a')v.toString=undefined", RestoreFromJsonEmitter{}, false},
 		{"mutate untagged union", "rj", "inheritedSubset", "if(!" + ownToStringTest + "&&!(typeof v.a==='number'&&!(v.b!==undefined))&&(typeof v.a==='number'&&typeof v.b==='number'&&(!" + ownToStringTest + "||typeof v.toString==='number')))v.toString=undefined", RestoreFromJsonEmitter{}, false},
 		{"parse mutate untagged union", "p", "inheritedSubset", "if(fit1&&fit0){if(!" + ownToStringTest + ")v.toString=undefined}", ParseEmitter{strategy: parseStrategyMutate}, false},
+		{"clone any beside", "rjs", "inheritedAnyFirst", "&&(" + ownToStringTest + "||" + ownToStringTest + ")))r0.c=undefined;", RestoreFromJsonCloneEmitter{}, false},
 		{"parse untagged union", "p", "inheritedSubset", "if(kept0!==undefined){if(fit0&&!('b' in kept0)&&!(Object.prototype.propertyIsEnumerable.call(kept0,'toString')&&kept0.toString!==undefined)){delete kept0.toString}v=kept0", ParseEmitter{}, false},
 		{"clone", "rjs", "inheritedNum", "const r0={toString:" + ownToStringRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"clone with work", "rjs", "inheritedDate", "let p0=" + ownToStringRead + ";if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
