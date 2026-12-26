@@ -133,6 +133,7 @@ func (w *walker) walk(rt *reflection.RunType, path string, depth int) Result {
 	return result
 }
 
+//mion:visitor TestJsonSizeVisitor_EveryKindHasARow
 func (w *walker) jsonSizeVisitor(rt *reflection.RunType, path string, depth int) Result {
 	switch rt.Kind {
 	case reflection.KindBoolean:

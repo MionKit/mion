@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 func stringFmt(params map[string]any) *reflection.RunType {
@@ -380,4 +381,50 @@ func TestMaxBytes_UrlIsItsHref(t *testing.T) {
 	formatted := &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindUrl,
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "nativeUrl", Params: map[string]any{"maxLength": 10.0}}}
 	expectBounded(t, "URL with maxLength", MaxBytes(formatted, noRefs, false), MaxBytes(stringFmt(map[string]any{"maxLength": 10.0}), noRefs, false).Bytes)
+}
+
+// Each kind sizes from its own arm: a fixed budget, its child's size, or unbounded (-1). Every node carries a number
+// child (24 bytes) and the literal "ab" (4 bytes quoted), so each row shows which slot its arm reads.
+func TestJsonSizeVisitor_EveryKindHasARow(t *testing.T) {
+	const unboundedRow = -1
+	rows := map[reflection.ReflectionKind]int{
+		reflection.KindNever: nullBytes, reflection.KindVoid: nullBytes, reflection.KindNull: nullBytes,
+		reflection.KindUndefined: nullBytes, reflection.KindBoolean: boolBytes, reflection.KindNumber: numBytes,
+		reflection.KindLiteral: 4, reflection.KindEnumMember: 4, reflection.KindEnum: 4,
+		reflection.KindSymbol: nullBytes, reflection.KindFunction: nullBytes, reflection.KindMethod: nullBytes,
+		reflection.KindMethodSignature: nullBytes, reflection.KindPromise: nullBytes,
+		reflection.KindProperty: numBytes, reflection.KindPropertySignature: numBytes,
+		reflection.KindParameter: numBytes, reflection.KindTupleMember: numBytes,
+		reflection.KindTuple: numBytes + 2, reflection.KindUnion: numBytes + 5,
+		reflection.KindObjectLiteral: 2, reflection.KindIntersection: 2,
+		reflection.KindAny: unboundedRow, reflection.KindUnknown: unboundedRow, reflection.KindObject: unboundedRow,
+		reflection.KindString: unboundedRow, reflection.KindTemplateLiteral: unboundedRow,
+		reflection.KindBigInt: unboundedRow, reflection.KindRegexp: unboundedRow, reflection.KindArray: unboundedRow,
+		reflection.KindClass: unboundedRow, reflection.KindTypeParameter: unboundedRow, reflection.KindRest: unboundedRow,
+		reflection.KindIndexSignature: unboundedRow, reflection.KindInfer: unboundedRow,
+		reflection.KindCallSignature: unboundedRow,
+	}
+	num := &reflection.RunType{Kind: reflection.KindNumber}
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		want, ok := rows[kind]
+		if !ok {
+			t.Errorf("kind %d has no row", kind)
+			continue
+		}
+		node := &reflection.RunType{Kind: kind, Child: num, Children: []*reflection.RunType{num}, Literal: "ab"}
+		if kind == reflection.KindEnum {
+			node.Values = []any{"ab"}
+		}
+		got := newWalker(nil).walk(node, "", 0)
+		switch {
+		case want == unboundedRow && got.Bounded:
+			t.Errorf("kind %d sized %d bytes, want unbounded", kind, got.Bytes)
+		case want != unboundedRow && (!got.Bounded || got.Bytes != want):
+			t.Errorf("kind %d = %+v, want %d bytes", kind, got, want)
+		}
+	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, visitorcontract.Options{})
 }
