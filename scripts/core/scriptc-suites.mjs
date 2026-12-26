@@ -256,6 +256,7 @@ const SUITES = [
   {name: 'features/removeUnknownKeysMembers', noCompile: 24, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.5.1 SC1090/SC2009)'},
   {name: 'features/repeatedIndexSignature', noCompile: 0, noRun: 0},
   {name: 'features/repeatedTypes', noCompile: 0, noRun: 0},
+  {name: 'features/restoreInheritedNames', noCompile: 0, noRun: 0},
   {name: 'features/rtUtils', noCompile: 1, noRun: 5, solo: true},
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},

@@ -455,7 +455,7 @@ func emitObjectPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext,
 			return nil, false
 		}
 		if slot.optional && childPred != nil {
-			absent := codenode.Not(namedPropertyPresenceTest(slot.name, target, accessor))
+			absent := codenode.Not(ownValueTest(slot.name, target, accessor))
 			if childPred.Value() == codenode.ValueFalse {
 				checks.add(absent)
 			} else {

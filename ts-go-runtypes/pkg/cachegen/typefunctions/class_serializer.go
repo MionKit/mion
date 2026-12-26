@@ -223,10 +223,21 @@ func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContex
 	instance := ctx.element("ci", v)
 	builder.add("if(", slot, ".deserialize)", v, "=", slot, ".deserialize(", v, ");else{const ", instance, codenode.Annotation(ctx.AnyType(), false),
 		"=", ctx.utl(), ".newClassInstance(", slot, ");")
+	restoresName := map[string]bool{}
+	for _, child := range objectMembers(rt) {
+		if member := ctx.ResolveRef(child); member != nil && restoresKey(member, ctx) {
+			restoresName[member.Name] = isInheritedPropertyName(member.Name)
+		}
+	}
 	for _, key := range rebuildKeyNames(rt, ctx) {
 		safe := reflection.IsSafeName(key)
 		value := v.Member(key, safe)
-		builder.add("if(", ownValueTest(key, v, value), ")", instance.Member(key, safe), "=", value, ";")
+		target := instance.Member(key, safe)
+		builder.add("if(", ownValueTest(key, v, value), ")", target, "=", value, ";")
+		if restoresName[key] {
+			// An unset field still reads the inherited member; a class default stays.
+			builder.add("else if(", target, "===", codenode.Atom("Object.prototype."+key), ")", target, "=undefined;")
+		}
 	}
 	builder.add(v, "=", instance, "}")
 }

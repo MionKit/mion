@@ -177,16 +177,23 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *co
 	accessor := v.Member(rt.Name, rt.IsSafeName)
 	if !rt.Optional && holdsAnyValue(rt.Child, ctx) {
 		// JSON dropped the key of an undefined value: the required key comes back, as the clone restore writes it.
-		return statements(accessor, "=", requiredAnyRead(rt.Name, v, accessor).Ungrouped(), ";")
+		return statements(accessor, "=", ownRead(rt.Name, v, accessor).Ungrouped(), ";")
 	}
+	restoresName := restoresInheritedName(rt, ctx)
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor(nil)
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
+	if restoresName && (childRT.IsEmpty() || !rt.Optional) {
+		return statements(accessor, "=", ownRead(rt.Name, v, accessor).Ungrouped(), ";", childRT.Node)
+	}
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
+	}
+	if restoresName {
+		return statements("if(", propertyIsEnumerableGuard(v, rt.Name), "){", childRT.Node, "}else ", accessor, "=undefined;")
 	}
 	if rt.Optional {
 		return ifCode(propertyPresenceTest(rt, v, accessor), "{", childRT, "}")

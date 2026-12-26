@@ -452,7 +452,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if slot.optional {
+		if slot.writtenLate() {
 			keyword := "let "
 			if childRT.IsEmpty() {
 				keyword = "const "
@@ -461,21 +461,23 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 				fullStopCode(childRT).Node, target, "=", brandValue(slot.childRef, expr(item), ctx).Node, "}")
 			continue
 		}
+		read := accessor.Node()
+		if slot.optional {
+			read = slot.positionalRead(accessor)
+		}
 		if !singlePass {
 			if childRT.IsEmpty() {
-				body.add(target, "=", accessor, ";")
+				body.add(target, "=", read.Ungrouped(), ";")
 			} else {
-				body.letChild(item, accessor, childRT)
-				body.add(target, "=", item, ";")
+				body.add(slot.letRead(item, read, childRT), target, "=", item, ";")
 			}
 			continue
 		}
-		value := accessor
 		if !childRT.IsEmpty() {
-			reqPrologue.letChild(item, accessor, childRT)
-			value = item
+			reqPrologue.node(slot.letRead(item, read, childRT))
+			read = item.Node()
 		}
-		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, expr(value), ctx)))
+		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, expr(read), ctx)))
 	}
 	if singlePass {
 		body.add(reqPrologue.done(CodeS).Node, restoredObject(result, reqEntries, rt, ctx, false), optWrites.done(CodeS).Node)
@@ -567,7 +569,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if slot.optional {
+		if slot.writtenLate() {
 			if mutate && childRT.IsEmpty() {
 				continue
 			}
@@ -581,7 +583,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 			continue
 		}
 		if childRT.IsEmpty() {
-			read := requiredAnyRead(slot.name, v, accessor)
+			read := ownRead(slot.name, v, accessor)
 			switch {
 			case singlePass:
 				reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, expr(read), ctx)))
@@ -592,12 +594,15 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 			}
 			continue
 		}
+		read := accessor.Node()
+		if slot.restoresName {
+			read = ownRead(slot.name, v, accessor)
+		}
 		if singlePass {
-			reqPrologue.letChild(item, accessor, childRT)
+			reqPrologue.node(slot.letRead(item, read, childRT))
 			reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, expr(item), ctx)))
 		} else {
-			body.letChild(item, accessor, childRT)
-			body.add(target, "=", item, ";")
+			body.add(slot.letRead(item, read, childRT), target, "=", item, ";")
 		}
 	}
 

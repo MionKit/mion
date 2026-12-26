@@ -300,18 +300,25 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *cod
 	restore.add("if(", restoreObjectGuard(ctx, v), "){")
 	for _, slot := range slots {
 		if absentFromKeyedWire(slot, ctx) {
+			reqEntries = append(reqEntries, slot.absentEntry()...)
 			continue
 		}
 		accessor := v.Member(slot.name, slot.isSafeName)
+		if slot.restoresName {
+			read, ok := typedSlotRead(slot, accessor, ownRead(slot.name, v, accessor), safeChildRead, ctx)
+			if !ok {
+				return RTCode{Type: CodeNS}
+			}
+			restore.node(read.prologue)
+			reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, read.value, ctx)))
+			continue
+		}
 		if slot.optional {
 			local := ctx.element("el", accessor)
 			bindWireLocal(slot.childRef, local, ctx)
 			value, ok := safeChildCode(slot.childRef, local, ctx)
 			if !ok {
 				return RTCode{Type: CodeNS}
-			}
-			if isInheritedPropertyName(slot.name) {
-				optWrites.add("if(", propertyIsEnumerableGuard(v, slot.name), ")")
 			}
 			optWrites.writeRead(wireRead{value: value}, codenode.Code("{const ", local, "=", accessor, ";if(", local, "!==undefined){",
 				result.Member(slot.name, slot.isSafeName), "="), slot.childRef, "}}", ctx)
@@ -329,7 +336,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *cod
 			return RTCode{Type: CodeNS}
 		}
 		if holdsAnyValue(slot.childRef, ctx) {
-			value = expr(requiredAnyRead(slot.name, v, read))
+			value = expr(ownRead(slot.name, v, read))
 		}
 		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, value, ctx)))
 	}
@@ -625,6 +632,31 @@ func emitTypedWireTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 func safeChildRead(ctx *EmitContext, child *reflection.RunType, accessor *codenode.Accessor) (wireRead, bool) {
 	value, ok := safeChildCode(child, accessor, ctx)
 	return wireRead{value: value}, ok
+}
+
+// typedSlotRead is restoreSlotRead for a typed body: read is undefined when the wire lacks the key.
+func typedSlotRead(slot compactDeclaredSlot, accessor *codenode.Accessor, read *codenode.Node, child typedChildReader, ctx *EmitContext) (wireRead, bool) {
+	local := ctx.element("el", accessor)
+	wire := bindWireLocal(slot.childRef, local, ctx)
+	present, ok := child(ctx, slot.childRef, local)
+	if !ok {
+		return wireRead{}, false
+	}
+	if present.prologue == nil && isIdentityOf(ctx, present.value, local) {
+		return wireRead{value: expr(read)}, true
+	}
+	if !slot.optional {
+		return checkedRead(codenode.Code("const ", local, "=", codenode.Cast(read, wire, 0), ";", present.prologue), present.value)
+	}
+	var body codeBuilder
+	body.add("const ", local, "=", read.Ungrouped(), ";")
+	if present.prologue == nil {
+		return checkedRead(body.nodes.Done(), expr(codenode.Group(local, "===undefined?undefined:", present.value.Node)))
+	}
+	result := ctx.element("o", accessor)
+	body.add("let ", result, codenode.Annotation(codenode.UnionType(ctx.valueType(ctx.ResolveRef(slot.childRef)), typeUndefined), false), ";if(", local, "!==undefined){")
+	body.writeRead(present, codenode.Code(result, "="), slot.childRef, "}", ctx)
+	return checkedRead(body.nodes.Done(), identityExpr(result))
 }
 
 func arrayRestoreBlock(v *codenode.Accessor, expected string, build wireRead, ctx *EmitContext) RTCode {
@@ -967,18 +999,25 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 	var reqEntries []RTCode
 	for _, slot := range slots {
 		if absentFromKeyedWire(slot, ctx) {
+			reqEntries = append(reqEntries, slot.absentEntry()...)
 			continue
 		}
 		accessor := v.Member(slot.name, slot.isSafeName)
+		if slot.restoresName {
+			read, ok := typedSlotRead(slot, accessor, ownRead(slot.name, v, accessor), compileTypedWireParseChild, ctx)
+			if !ok {
+				return wireRead{}, false
+			}
+			body.node(read.prologue)
+			reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, read.value, ctx)))
+			continue
+		}
 		if slot.optional {
 			local := ctx.element("el", accessor)
 			bindWireLocal(slot.childRef, local, ctx)
 			read, ok := compileTypedWireParseChild(ctx, slot.childRef, local)
 			if !ok {
 				return wireRead{}, false
-			}
-			if isInheritedPropertyName(slot.name) {
-				optWrites.add("if(", propertyIsEnumerableGuard(v, slot.name), ")")
 			}
 			optWrites.add("{const ", local, "=", accessor, ";if(", local, "!==undefined){")
 			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), "="), slot.childRef, "}}", ctx)
@@ -990,7 +1029,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 			return wireRead{}, false
 		}
 		if read.prologue == nil && isIdentityOf(ctx, read.value, readAccessor) {
-			read.value = expr(requiredAnyRead(slot.name, v, readAccessor))
+			read.value = expr(ownRead(slot.name, v, readAccessor))
 		}
 		body.node(read.prologue)
 		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, read.value, ctx)))

@@ -133,6 +133,7 @@ type compactDeclaredSlot struct {
 	nonEnumerable bool                // optional and guarded: placeholder driven by own-enumerability
 	childRef      *reflection.RunType // the property's value-type ref (.Child)
 	placeholder   string              // the absent marker, see firstFreeAbsentMarker
+	restoresName  bool                // a restore always writes the key, see restoresInheritedName
 }
 
 // objectHasIndexSignature keeps an object keyed: positional saves nothing on a record and only declared names on a mix.
@@ -146,7 +147,7 @@ func objectHasIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
 func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []compactDeclaredSlot {
 	var slots []compactDeclaredSlot
 	for _, member := range wireObjectOf(rt, ctx, wireCompact).Members {
-		// A required roleAbsent member (keyed only) still has a slot: its restore writes it back as `undefined`.
+		// A roleAbsent member (keyed only) still has a slot: its restore may write it back as `undefined`.
 		if member.Role != roleProp && member.Role != roleAbsent {
 			reportMemberDrop(member, ctx)
 			continue
@@ -159,9 +160,25 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 			nonEnumerable: prop.Optional && member.EnumGuard,
 			childRef:      prop.Child,
 			placeholder:   member.Marker,
+			restoresName:  restoresInheritedName(prop, ctx),
 		})
 	}
 	return slots
+}
+
+// writtenLate: a restore writes the key after the literal, only when the wire holds a value.
+func (slot compactDeclaredSlot) writtenLate() bool { return slot.optional && !slot.restoresName }
+
+func (slot compactDeclaredSlot) positionalRead(accessor *codenode.Accessor) *codenode.Node {
+	return codenode.Group(accessor, "==="+slot.placeholder+"?undefined:", accessor)
+}
+
+// absentEntry writes `undefined` for an inherited name that never has another value.
+func (slot compactDeclaredSlot) absentEntry() []RTCode {
+	if !slot.restoresName {
+		return nil
+	}
+	return []RTCode{objectEntry(slot.name, slot.isSafeName, textExpr("undefined"))}
 }
 
 // absentFromKeyedWire: an optional property only holding `undefined` never has its key on a keyed wire (roleAbsent).
