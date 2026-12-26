@@ -69,14 +69,19 @@ export const TEMPLATE_LITERALS = {
       createRemoveUnknownKeysFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(),
     getTestData: () => ({
       values: [
-        {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'},
-        {id: 'id-1', list: [], byId: {}, state: 'id-2'},
+        {id: 'id-1', list: ['n-1'], state: 'none'},
+        {id: 'id-1', list: [], state: 'id-2'},
       ],
     }),
+  },
+  branded_index_key: {
+    title: 'Branded template literal index key',
+    description: 'A record keyed by a branded template literal copies its entries onto a fresh object.',
+    clone: () => createRemoveUnknownKeysFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(),
+    getTestData: () => ({values: [{}, {'id-1': 1, 'id-2': 2}]}),
   },
 } satisfies Record<string, CloningCase>;
