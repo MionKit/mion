@@ -941,7 +941,8 @@ func (w *Walker) hasReachableNode(match func(*reflection.RunType) bool) bool {
 }
 
 func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
-	return kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindBigInt || kind == reflection.KindBoolean
+	return kind == reflection.KindString || kind == reflection.KindTemplateLiteral || kind == reflection.KindNumber ||
+		kind == reflection.KindBigInt || kind == reflection.KindBoolean
 }
 
 func (w *Walker) innerParams() []codenode.Param {

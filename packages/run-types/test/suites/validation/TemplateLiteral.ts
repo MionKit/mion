@@ -1,9 +1,17 @@
 import * as TF from '@mionjs/run-types/formats';
 import type {ValidationCase, ValidationSamples} from './types.ts';
-import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, getRunType, type DataOnly} from '@mionjs/run-types';
+import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+
+// `validate` of the nested case spells this type inline, the other thunks name it.
+interface BrandedHolder {
+  id: `id-${string}` & {readonly __brand: 'Id'};
+  list: (`n-${number}` & {readonly __brand: 'Num'})[];
+  byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+  state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+}
 
 export const TEMPLATE_LITERAL = {
   url_with_number_id: {
@@ -439,7 +447,10 @@ export const TEMPLATE_LITERAL = {
     validate: () => createValidateFn<`id-${string}` & {readonly __brand: 'Id'}>(),
     standardSchema: () => createStandardSchema<`id-${string}` & {readonly __brand: 'Id'}>(),
     validateDataOnly: () => createValidateFn<DataOnly<`id-${string}` & {readonly __brand: 'Id'}>>(),
-    validateSchema: () => createValidateFn(getRunType<`id-${string}` & {readonly __brand: 'Id'}>()),
+    validateSchema: () =>
+      createValidateFn(
+        RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')})))
+      ),
     deserializeValidate: () => deserializeValidate<`id-${string}` & {readonly __brand: 'Id'}>(),
     validateReflect: () => {
       const v = 'id-1' as `id-${string}` & {readonly __brand: 'Id'};
@@ -451,7 +462,10 @@ export const TEMPLATE_LITERAL = {
     },
     getValidationErrors: () => createGetValidationErrorsFn<`id-${string}` & {readonly __brand: 'Id'}>(),
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<`id-${string}` & {readonly __brand: 'Id'}>>(),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(getRunType<`id-${string}` & {readonly __brand: 'Id'}>()),
+    getValidationErrorsSchema: () =>
+      createGetValidationErrorsFn(
+        RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')})))
+      ),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<`id-${string}` & {readonly __brand: 'Id'}>(),
     getValidationErrorsReflect: () => {
       const v = 'id-1' as `id-${string}` & {readonly __brand: 'Id'};
@@ -489,120 +503,65 @@ export const TEMPLATE_LITERAL = {
         byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(),
-    standardSchema: () =>
-      createStandardSchema<{
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      }>(),
-    validateDataOnly: () =>
-      createValidateFn<
-        DataOnly<{
-          id: `id-${string}` & {readonly __brand: 'Id'};
-          list: (`n-${number}` & {readonly __brand: 'Num'})[];
-          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-        }>
-      >(),
+    standardSchema: () => createStandardSchema<BrandedHolder>(),
+    validateDataOnly: () => createValidateFn<DataOnly<BrandedHolder>>(),
     validateSchema: () =>
       createValidateFn(
-        getRunType<{
-          id: `id-${string}` & {readonly __brand: 'Id'};
-          list: (`n-${number}` & {readonly __brand: 'Num'})[];
-          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-        }>()
+        RT.object({
+          id: RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          list: RT.array(
+            RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
+          ),
+          byId: RT.record(
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            TF.number()
+          ),
+          state: RT.union([
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            RT.literal('none'),
+          ]),
+        })
       ),
-    deserializeValidate: () =>
-      deserializeValidate<{
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      }>(),
+    deserializeValidate: () => deserializeValidate<BrandedHolder>(),
     validateReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as {
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      };
+      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as {
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      };
+      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
       return deserializeValidate(v);
     },
-    getValidationErrors: () =>
-      createGetValidationErrorsFn<{
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      }>(),
-    getValidationErrorsDataOnly: () =>
-      createGetValidationErrorsFn<
-        DataOnly<{
-          id: `id-${string}` & {readonly __brand: 'Id'};
-          list: (`n-${number}` & {readonly __brand: 'Num'})[];
-          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-        }>
-      >(),
+    getValidationErrors: () => createGetValidationErrorsFn<BrandedHolder>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<BrandedHolder>>(),
     getValidationErrorsSchema: () =>
       createGetValidationErrorsFn(
-        getRunType<{
-          id: `id-${string}` & {readonly __brand: 'Id'};
-          list: (`n-${number}` & {readonly __brand: 'Num'})[];
-          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-        }>()
+        RT.object({
+          id: RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          list: RT.array(
+            RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
+          ),
+          byId: RT.record(
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            TF.number()
+          ),
+          state: RT.union([
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            RT.literal('none'),
+          ]),
+        })
       ),
-    deserializeGetValidationErrors: () =>
-      deserializeGetValidationErrors<{
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      }>(),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<BrandedHolder>(),
     getValidationErrorsReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as {
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      };
+      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as {
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      };
+      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
       return deserializeGetValidationErrors(v);
     },
-    mockType: () =>
-      createMockDataFn<{
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      }>(),
+    mockType: () => createMockDataFn<BrandedHolder>(),
     mockTypeReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as {
-        id: `id-${string}` & {readonly __brand: 'Id'};
-        list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-      };
+      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({

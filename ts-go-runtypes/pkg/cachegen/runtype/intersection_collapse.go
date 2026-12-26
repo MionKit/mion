@@ -290,7 +290,7 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 		node.Literal = tsType.AsLiteralType().Value()
 	case flags&checker.TypeFlagsNumberLiteral != 0:
 		node.Kind = reflection.KindLiteral
-		node.Literal = cache.numberLiteralValue(tsType)
+		node.Literal = parseNumberLiteral(typeid.LiteralString(tsType, cache.typeChecker))
 	case flags&checker.TypeFlagsBooleanLiteral != 0:
 		node.Kind = reflection.KindLiteral
 		node.Literal = cache.typeChecker.TypeToString(tsType) == "true"

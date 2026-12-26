@@ -231,8 +231,11 @@ var brandedBaseRows = []struct {
 	{"`id-${string}` & {readonly __brand: 'Id'}", true},
 	{"{id: `id-${string}` & {readonly __brand: 'Id'}}", true},
 	{"Uppercase<string> & {readonly __brand: 'Id'}", false},
+	{"Lowercase<string> & {readonly __brand: 'Id'}", false},
 	{"string[] & {x: 1}", false},
 	{"[string] & {x: 1}", false},
+	{"Date & {x: 1}", false},
+	{"Map<string, number> & {x: 1}", false},
 }
 
 func TestOnlyDataTypes_BrandedBases(t *testing.T) {

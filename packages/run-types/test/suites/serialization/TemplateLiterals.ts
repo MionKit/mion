@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import {createJsonDecoderFn, createJsonEncoderFn, getRunType} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
 
@@ -122,8 +122,14 @@ export const TEMPLATE_LITERALS = {
     cloneDecoder: () => createJsonDecoderFn<`id-${string}` & {readonly __brand: 'Id'}>(),
     mutateDecoder: () => createJsonDecoderFn<`id-${string}` & {readonly __brand: 'Id'}>(undefined, {strategy: 'mutate'}),
     compactDecoder: () => createJsonDecoderFn<`id-${string}` & {readonly __brand: 'Id'}>(undefined, {strategy: 'compact'}),
-    schemaEncoder: () => createJsonEncoderFn(getRunType<`id-${string}` & {readonly __brand: 'Id'}>()),
-    schemaDecoder: () => createJsonDecoderFn(getRunType<`id-${string}` & {readonly __brand: 'Id'}>()),
+    schemaEncoder: () =>
+      createJsonEncoderFn(
+        RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')})))
+      ),
+    schemaDecoder: () =>
+      createJsonDecoderFn(
+        RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')})))
+      ),
     getTestData: () => ({values: ['id-1', 'id-']}),
   },
   branded_nested: {
@@ -174,21 +180,37 @@ export const TEMPLATE_LITERALS = {
       }>(undefined, {strategy: 'compact'}),
     schemaEncoder: () =>
       createJsonEncoderFn(
-        getRunType<{
-          id: `id-${string}` & {readonly __brand: 'Id'};
-          list: (`n-${number}` & {readonly __brand: 'Num'})[];
-          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-        }>()
+        RT.object({
+          id: RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          list: RT.array(
+            RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
+          ),
+          byId: RT.record(
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            TF.number()
+          ),
+          state: RT.union([
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            RT.literal('none'),
+          ]),
+        })
       ),
     schemaDecoder: () =>
       createJsonDecoderFn(
-        getRunType<{
-          id: `id-${string}` & {readonly __brand: 'Id'};
-          list: (`n-${number}` & {readonly __brand: 'Num'})[];
-          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
-          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
-        }>()
+        RT.object({
+          id: RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          list: RT.array(
+            RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
+          ),
+          byId: RT.record(
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            TF.number()
+          ),
+          state: RT.union([
+            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+            RT.literal('none'),
+          ]),
+        })
       ),
     getTestData: () => ({
       values: [

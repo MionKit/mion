@@ -187,3 +187,13 @@ export const _ = createValidateFn<` + spelled + `>();
 		}
 	}
 }
+
+func TestFormatParams_StringFormatBesideATemplateLiteral(t *testing.T) {
+	code := "import {createValidateFn} from '@mionjs/run-types';\n" + typeFormatBrandDecl + `
+type Bad = TypeFormat<string, 'stringFormat', {length: 4; maxLength: 8}>;
+export const isBad = createValidateFn<` + "`id-${string}` & Bad" + `>();
+`
+	if len(scanForFormatParamDiagnostics(t, code)) == 0 {
+		t.Fatalf("expected an %s diagnostic for the format of a template literal, got none", diagnostics.CodeFMTInvalidParams)
+	}
+}
