@@ -683,8 +683,7 @@ function isStillRegistered(utils: RTUtils, entry: unknown): boolean { // scriptc
     const rows = bundleRows(entry);
     return rows.length === 0 || utils.hasRunType(rowId(rows[0]));
   }
-  if (kind === KIND_RUN_TYPE_FACADE) return false;
-  return true;
+  return false;
 }
 
 /** True when the entry was newly added, which queues it for phase 2. **/
