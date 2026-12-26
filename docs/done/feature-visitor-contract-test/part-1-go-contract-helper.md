@@ -21,7 +21,7 @@ Final size: `complex`, as planned: the helper, 22 fixtures, 8 callers, 11 new or
 
 ## Problem
 
-Part 1 of the umbrella `docs/todos/feature-visitor-contract-test/feature.md` (read it first). Every walk over
+Part 1 of the umbrella `docs/done/feature-visitor-contract-test/feature.md` (read it first). Every walk over
 RunType kinds is now one `switch` on the kind (a visitor, "giant switch"), but Go does not check that a switch
 names every kind. The per-walk row test (one row per kind, run against the real function, fails on a kind with no
 row or a wrong row) is opt-in, and nothing makes a writer add one or keep it linked to its walk.
