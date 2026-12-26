@@ -77,7 +77,7 @@ Each part: plan, build, PR, merge, before the next starts. A part ticks its line
    `typefunctions`, the `apitypes` cycle guard, the canonical projection tied to `EachRefSlot`. `complex`. done (#929).
    `part-1-go-contract-helper.md`
 2. **typefunctions labelled and row-tested**: every walk labelled (codenode too), the family grid, the noop table,
-   the compat / extra-proof / accepts-null table, the kind helpers table. `complex`, open.
+   the compat / extra-proof / accepts-null table, the kind helpers table. `complex`. done (#930).
    `part-2-typefunctions-labels-and-row-tests.md`
 2b. **Format transform inside unions, records, Map and Set** (owner, 2026-12-26: found by part 2, fixed here).
     Behaviour change. `complex`, open. `part-2b-format-transform-inside-containers.md`
