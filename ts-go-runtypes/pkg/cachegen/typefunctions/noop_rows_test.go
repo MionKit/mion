@@ -81,11 +81,11 @@ var noopRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindCallSignature:     {false, false, false, false, true, false, false, false},
 }
 
-// noopShapeRows: the format transform does not reach inside these shapes yet.
+// noopShapeRows: the shapes of one kind the format column must tell apart.
 var noopShapeRows = map[string][]bool{
 	"record": {true, false, false, true, false, false, false, false},
-	"Map":    {false, false, false, false, true, false, false, false},
-	"Set":    {false, false, false, false, true, false, false, false},
+	"Map":    {false, false, false, false, false, false, false, false},
+	"Set":    {false, false, false, false, false, false, false, false},
 }
 
 // TestNoopPredicates_EveryKindHasARow: gate columns also run NoopPredicateAgreement, a wrong noop ships the identity

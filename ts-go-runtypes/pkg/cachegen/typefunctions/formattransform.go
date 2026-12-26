@@ -71,9 +71,12 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return emitObjectFormat(rt, ctx, v)
 
 	case reflection.KindClass:
-		// Out of scope: Date, Map, Set and native classes pass through unchanged.
-		if rt.SubKind == reflection.SubKindNone {
+		// Date, URL, Temporal and other native classes pass through unchanged.
+		switch rt.SubKind {
+		case reflection.SubKindNone:
 			return emitObjectFormat(rt, ctx, v)
+		case reflection.SubKindMap, reflection.SubKindSet:
+			return emitIterableFormat(rt, ctx, v)
 		}
 		return RTCode{Type: CodeS}
 
@@ -207,6 +210,41 @@ func emitIndexSignaturesFormat(parent *reflection.RunType, sigs []*reflection.Ru
 // skipsFormat reports a member of a class no format may write. Shared with the noop predicate.
 func skipsFormat(rt, member *reflection.RunType) bool {
 	return rt.Kind == reflection.KindClass && hasNoSetter(member)
+}
+
+// emitIterableFormat refills the same Map or Set from a snapshot: a key may change, and a Map visits what it gains mid-loop.
+func emitIterableFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
+	isMap := rt.SubKind == reflection.SubKindMap
+	innerTypes := iterableInnerTypes(rt, ctx)
+	entry := ctx.element("e", nil)
+	setIterableItemType(isMap, iterableTypeArgs(innerTypes, ctx), entry, ctx)
+	var parts []RTCode
+	for i, inner := range innerTypes {
+		if inner == nil {
+			continue
+		}
+		accessor := entry
+		if isMap {
+			accessor = entry.At(i)
+		}
+		ctx.SetChildAccessor(accessor)
+		part := ctx.CompileChild(inner, CodeS)
+		ctx.SetChildAccessor(nil)
+		if !part.IsEmpty() {
+			parts = append(parts, part)
+		}
+	}
+	if len(parts) == 0 {
+		return RTCode{Type: CodeS}
+	}
+	snapshot := ctx.element("s", v)
+	// A Set item rebinds its loop local, a Map entry writes into its own pair.
+	loop, write := "for(let ", statements(v, ".add(", entry, ")")
+	if isMap {
+		loop, write = "for(const ", statements(v, ".set(", entry.At(0), ",", entry.At(1), ")")
+	}
+	return statements("const ", snapshot, "=Array.from(", v, ");", v, ".clear();", loop, entry, " of ", snapshot, "){",
+		joinStatementCodes(append(parts, write)...).Node, "}")
 }
 
 // emitPropertyFormat sets the property accessor, recurses, and guards an optional property on undefined.

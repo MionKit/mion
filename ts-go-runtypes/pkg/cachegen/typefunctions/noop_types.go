@@ -539,7 +539,14 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 			// User classes recurse like objects (emitObjectFormat).
 			return walk.formatNoopObjectChildren(rt)
 		}
-		// Date / Map / Set / Temporal / builtins: identity arm.
+		if rt.SubKind == reflection.SubKindMap || rt.SubKind == reflection.SubKindSet {
+			for _, inner := range iterableInnerTypes(rt, ctx) {
+				if inner != nil && !walk.check.Visit(inner) {
+					return false
+				}
+			}
+		}
+		// Date / URL / Temporal / builtins: identity arm.
 		return true
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
