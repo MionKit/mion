@@ -334,6 +334,8 @@ func nodeHasFlag(node *reflection.RunType, flag string) bool {
 func QuoteSingle(value string) string { return jsquote.Single(value) }
 
 // KindLabel names a reflection kind for messages.
+//
+//mion:every-kind TestKindLabel_EveryKindHasARow
 func KindLabel(kind reflection.ReflectionKind) string {
 	switch kind {
 	case reflection.KindNever:
