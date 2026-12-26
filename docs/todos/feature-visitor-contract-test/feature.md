@@ -80,7 +80,7 @@ Each part: plan, build, PR, merge, before the next starts. A part ticks its line
    the compat / extra-proof / accepts-null table, the kind helpers table. `complex`. done (#930).
    `part-2-typefunctions-labels-and-row-tests.md`
 2b. **Format transform inside unions, records, Map and Set** (owner, 2026-12-26: found by part 2, fixed here).
-    Behaviour change. `complex`, open. `part-2b-format-transform-inside-containers.md`
+    Behaviour change. `complex`. done (#931). `part-2b-format-transform-inside-containers.md`
 3. **TS row tests and the TS contract test**: a row test for every TS `...Visitor` (the runtime mock walker exempt,
    it is replaced by generated mocks), the `childMatchVisitor` class fix, the drizzle `null` literal fix, the guide
    sample's bigint crash. `medium`, open. `part-3-ts-row-tests.md`
