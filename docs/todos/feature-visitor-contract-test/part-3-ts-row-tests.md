@@ -345,13 +345,15 @@ Built as designed, with these differences:
   `containersBelowVisitor`, `restMemberElement`, `holdsNoDataVisitor`, `restElementType`), since their doors unwrap
   property-like kinds. `cloneVisitor` runs through `referenceClone`, `heldNonDataGapVisitor` through
   `heldNonDataGaps`. No repo check flags an unused export.
-- **Helper**: `packages/run-types/test/util/kindRows.ts` (`expectKindRows`, `kindFixture`, `kindSample`, `rtNode`),
+- **Helper**: `packages/run-types/test/util/kindRows.ts` (`expectKindRows`, `kindFixture`, `kindSample`, `rtNode`;
+  its two per-kind switches list every kind, ending in `satisfies never`),
   self-tested in `kindRows.test.ts`. Walks whose answer depends on held non-data pass their own fixture.
-- **The `childMatchVisitor` fix also covers `Set<Date>`**, and the test uses class `contains` children (`Date[]`
-  containing a `Date`): a `contains: unknown` child draws non-class items, which the walker rightly calls
-  contradictory. URL is matched too but not in the test, as scriptc cannot compile a `URL[]` builder value. A Date,
-  URL or Temporal node with a format annotation still refuses (its bounds are not reproduced). Mock output changes
-  only for these types, which threw before; no generated function changes, so no `behaviour-change` label.
+- **The `childMatchVisitor` fix also covers `Set<Date>`, `URL[]` and `Temporal.PlainDate[]`**, and the test uses
+  class `contains` children (`Date[]` containing a `Date`): a `contains: unknown` child draws non-class items,
+  which the walker rightly calls contradictory. A user class skips its methods, as the validators and the mock
+  builder do (the fixture class has one). The URL and Temporal cases are left out of the scriptc run (no lowering).
+  A Date, URL or Temporal node with a format annotation still refuses (its bounds are not reproduced). Mock output
+  changes only for these types, which threw before; no generated function changes, so no `behaviour-change` label.
 - **One more bug found by the rows**: the unknown-key wire judge (`declaresEveryKeyVisitor`,
   `containersBelowVisitor`) refused a key under a bare index-signature root, which the reference clone reads as an
   object holding the signature. Fixed (a false refusal fails the oracle on correct code). It only judges results,
@@ -362,6 +364,9 @@ Built as designed, with these differences:
 - **Guide sample**: besides `10n` and `unique symbol`, its printed-output comment listed the union in another order
   than the walk prints. Fixed. Checked by hand: a one-off Vite build of the sample with a `{big: 10n; tag: typeof
   tag}` type printed `{ big: 10n; tag: unique symbol }`.
+- **`jsonSchemaVisitor` rows stay in the prototype's `features/` test file**, against the `test/AGENTS.md` rule
+  that a `features/` file grows no per-kind rows: moving the prototype to a suite is out of scope (above). Flagged
+  in the PR.
 - **Contract test**: also reads that `kindMatchesValue` and `negativeFor` are not `...Visitor`s, so it does not
   require them (said in its header comment).
 - **Breaking a row**: each walk's code was broken for one kind (a wrong early return); each row test failed and

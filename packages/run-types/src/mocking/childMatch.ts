@@ -125,11 +125,11 @@ export function memberChild(member: RunType): RunType {
   return (member.child as RunType | undefined) ?? member;
 }
 
-// Members by name, as an object literal holds them; methods are skipped, as the class validator skips them.
+// Members by name; methods are skipped, as the validators and the mock builder skip them.
 function membersMatch(record: Record<string, unknown>, node: RunType, depth: number): boolean {
   for (const member of node.children ?? []) {
     const memberKind = member.kind as number;
-    if (memberKind === RunTypeKind.method) continue;
+    if (memberKind === RunTypeKind.method || memberKind === RunTypeKind.methodSignature) continue;
     if (memberKind === RunTypeKind.indexSignature) {
       const valueChild = member.child;
       if (valueChild && !Object.values(record).every((entry) => childMatchVisitor(entry, valueChild, depth + 1))) return false;

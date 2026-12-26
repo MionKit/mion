@@ -1,12 +1,8 @@
 import {describe, it, expect} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind, type RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {expectKindRows, kindSample, rtNode} from '../../util/kindRows.ts';
+import {expectKindRows, kindSample, prop, rtNode, str} from '../../util/kindRows.ts';
 import {referenceClone, restElementType} from './referenceClone.ts';
-
-const str = () => rtNode(RunTypeKind.string);
-const prop = (name: string, child: RunType, extra: Record<string, unknown> = {}) =>
-  rtNode(RunTypeKind.property, {name, child, ...extra});
 
 interface CloneRow {
   input: unknown;

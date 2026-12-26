@@ -6,7 +6,7 @@
 
 import {describe, it, expect} from 'vitest';
 import ts from 'typescript';
-import {readdirSync, readFileSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join, relative, resolve} from 'node:path';
 
@@ -111,11 +111,7 @@ function packageSources(): {file: string; text: string}[] {
     if (!pkg.isDirectory()) continue;
     for (const part of ['src', 'test']) {
       const dir = join(packagesDir, pkg.name, part);
-      try {
-        walk(dir);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-      }
+      if (existsSync(dir)) walk(dir);
     }
   }
   return out;
@@ -140,15 +136,16 @@ describe('visitor rows contract', () => {
         'r.test.ts: the row describe names goneVisitor, which does not exist',
       ]);
     });
-    it('a stale exemption, and an exempt visitor that also has rows', () => {
+    it('a stale exemption, and an exempt visitor that also has rows and no reason', () => {
       const facts = collectFacts([{file: 'a.ts', text: 'function keptVisitor() {}'}, rowFile('keptVisitor')]);
       const exempt = [
         {file: 'a.ts', name: 'goneVisitor', reason: 'gone'},
-        {file: 'a.ts', name: 'keptVisitor', reason: 'kept'},
+        {file: 'a.ts', name: 'keptVisitor', reason: ' '},
       ];
       expect(visitorRowProblems(facts, exempt)).toEqual([
         'exemption goneVisitor (a.ts) names a function that does not exist: remove the entry',
         'exemption keptVisitor also has a row describe: keep one',
+        'exemption keptVisitor gives no reason',
       ]);
     });
     it('passes a visitor with rows, a helper with rows and a reasoned exemption', () => {
