@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-26
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-26
 ## Size
 
 `small`: one more fact in the disk cache's record of a type, compared on read, plus tests. One area, existing pattern.
+
+Final size: as sized.
 
 ## Intent
 
@@ -48,9 +51,13 @@ A build with an empty cache gives the right row.
 - So a swapped union keeps its old functions. If all of them come from the cache they still agree with each other. As
   soon as one is new (a decoder added, another strategy, a cleared or separate cache), the two sides use different
   numbers.
-- Both the default and the `compact` strategy are affected (checked at the Go layer).
+- Every function family that writes one branch per member is affected, not only the encoder and decoder, in both JSON
+  strategies. So are unions of discriminated objects, of plain objects, `Set`, `Map` and index signature types, beside
+  arrays. Measured on 120 pairs of members, each in 7 positions with 10 functions: the order changes the output of 17
+  pairs, and all 17 were stale on a warm cache.
 - Not affected: objects with swapped properties (a property's id holds its place, so the entry already misses), and
-  unions of literals such as `'x' | 'y' | Date` (checked).
+  unions whose members the checker always puts in the same order, such as `'x' | 'y' | Date` (checked: no output
+  changes on a swap, and every entry is still a hit).
 - Owner, 2026-12-26: file it as its own small fix. "A bug fix found on the way is only the smallest fix for that bug."
   Anything more is described to the owner, not built.
 
@@ -118,3 +125,28 @@ Docs: none, because the documented behavior does not change. The build now does 
 - Every existing test passes, with no wire format change.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: member order in NodeRefs (approved 2026-12-26)
+
+- `NodeRef` (`pkg/cachegen/diskcache/format.go`) gains `Members`, a union's member ids in order. `cachedNodeRefs` writes
+  it, `nodeRefsLive` compares it (`pkg/cachegen/typefunctions/module.go`). The primitive and the JSON composite caches
+  both go through these two, so every family is covered.
+- `Children` is stored, not `SafeUnionChildren`: the second is computed from the first plus the members' own shapes,
+  which their ids already hold.
+- The record was missing this fact because it assumed a type id says everything about a node but its name. The id leaves
+  the order of a union out on purpose.
+- `FormatVersion` + 1, in its own commit.
+- Tests: `TestDiskCacheDrift_UnionOrder_*` and `TestDiskCacheDrift_UnchangedUnionIsRead_*` (static and value), a unit
+  test beside the other `NodeRef` ones, and the example above through `mion compile` in `cache-disk.test.ts`.
+- Paths that read types without recording them never reach the disk cache (the circular guard).
+
+## Measured
+
+Warm `mion compile --no-emit`, before and after:
+
+| Package            | Warm build, median | Cache content             |
+| ------------------ | ------------------ | ------------------------- |
+| `private-examples` | 915 ms, 910 ms     | 2,165,515 B, 2,181,525 B  |
+| `run-types`        | 7,615 ms, 7,475 ms | 1,022,952 B, 1,041,354 B  |
+
+The 120 pairs above, after the fix: 0 stale.
