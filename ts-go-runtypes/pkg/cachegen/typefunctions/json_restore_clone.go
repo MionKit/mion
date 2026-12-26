@@ -112,8 +112,7 @@ func restoreChildRead(childRef *reflection.RunType, accessor *codenode.Accessor,
 	return wireRead{prologue: prologue.nodes.Done(), value: identityExpr(tmp)}, true
 }
 
-// restoreSlotRead is restoreChildRead for a slot the literal always writes: read is undefined when the wire lacks it,
-// and an optional child runs on a value only.
+// restoreSlotRead is restoreChildRead for a slot the literal always writes: read is undefined when the wire lacks it.
 func restoreSlotRead(slot compactDeclaredSlot, accessor *codenode.Accessor, read *codenode.Node, ctx *EmitContext) (wireRead, bool) {
 	tmp := ctx.element("p", accessor)
 	ctx.SetChildAccessor(tmp)
@@ -128,7 +127,7 @@ func restoreSlotRead(slot compactDeclaredSlot, accessor *codenode.Accessor, read
 	return wireRead{prologue: slot.letRead(tmp, read, childRT), value: identityExpr(tmp)}, true
 }
 
-// letRead fills local from read, then runs child, on a value only for an optional slot.
+// letRead skips an optional slot's child on undefined, which read gives for a missing key.
 func (slot compactDeclaredSlot) letRead(local *codenode.Accessor, read *codenode.Node, child RTCode) *codenode.Node {
 	child = fullStopCode(child)
 	if slot.optional {
@@ -213,8 +212,8 @@ func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext,
 	return literal, of, false
 }
 
-// restoredCast is inheritedCast for a literal holding every inherited name but a dropped one.
-// Still a cast: exactOptionalPropertyTypes refuses their explicit undefined.
+// restoredCast goes through unknown only when the literal lacks an inherited name, one no restore writes.
+// Else still a cast: exactOptionalPropertyTypes refuses the explicit undefined.
 func restoredCast(literal *codenode.Node, of *codenode.TSType, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if !hasOptionalInheritedProp(rt, ctx) {
 		return literal

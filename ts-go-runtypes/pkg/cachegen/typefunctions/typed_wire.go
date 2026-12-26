@@ -634,8 +634,7 @@ func safeChildRead(ctx *EmitContext, child *reflection.RunType, accessor *codeno
 	return wireRead{value: value}, ok
 }
 
-// typedSlotRead compiles a slot the literal always writes: read is undefined when the wire lacks it, and an optional
-// child runs on a value only.
+// typedSlotRead is restoreSlotRead for a typed body: read is undefined when the wire lacks the key.
 func typedSlotRead(slot compactDeclaredSlot, accessor *codenode.Accessor, read *codenode.Node, child typedChildReader, ctx *EmitContext) (wireRead, bool) {
 	local := ctx.element("el", accessor)
 	wire := bindWireLocal(slot.childRef, local, ctx)

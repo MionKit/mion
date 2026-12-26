@@ -147,7 +147,7 @@ func objectHasIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
 func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []compactDeclaredSlot {
 	var slots []compactDeclaredSlot
 	for _, member := range wireObjectOf(rt, ctx, wireCompact).Members {
-		// A required roleAbsent member (keyed only) still has a slot: its restore writes it back as `undefined`.
+		// A roleAbsent member (keyed only) still has a slot: its restore may write it back as `undefined`.
 		if member.Role != roleProp && member.Role != roleAbsent {
 			reportMemberDrop(member, ctx)
 			continue
@@ -169,7 +169,6 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 // writtenLate: a restore writes the key after the literal, only when the wire holds a value.
 func (slot compactDeclaredSlot) writtenLate() bool { return slot.optional && !slot.restoresName }
 
-// positionalRead reads an optional slot off its position, undefined when it holds the absent marker.
 func (slot compactDeclaredSlot) positionalRead(accessor *codenode.Accessor) *codenode.Node {
 	return codenode.Group(accessor, "==="+slot.placeholder+"?undefined:", accessor)
 }
