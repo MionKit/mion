@@ -32,6 +32,8 @@ func (cache *Cache) finalizeUnion(node *reflection.RunType) {
 
 // splitUnionItems sends object-like members to objectRefs and atomics to simpleItems, holding the FIRST
 // any/unknown member aside for last-position placement and dropping any later ones.
+//
+//mion:kind-subset
 func (cache *Cache) splitUnionItems(children []*reflection.RunType) (simpleItems, objectRefs []*reflection.RunType, anyItem *reflection.RunType) {
 	for _, ref := range children {
 		canonical := cache.nodes[ref.ID]
