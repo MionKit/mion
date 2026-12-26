@@ -200,6 +200,18 @@ describe('buildRtTableFromGraph', () => {
     ]);
   });
 
+  it('replays a null column default as null', () => {
+    const fake = makeFake();
+    const nullNode: ReflectedNode = {id: id(), kind: reflectedKinds.null};
+    const slim = buildRtTableFromGraph(tableNode('t', {c: colNode('varchar', {default: tuple(nullNode)})}), fake.buildTable);
+    materializeRtTable(slim, fake.context);
+    expect(fake.calls).toEqual([
+      ['ns', 'varchar', 'c'],
+      ['ns.varchar', 'default', null],
+      ['buildTable', 't', ['c']],
+    ]);
+  });
+
   it('rejects a modifier value that is neither a flag nor an args tuple', () => {
     const graph = tableNode('t', {c: colNode('uuid', {default: lit(21)})});
     expect(() => buildRtTableFromGraph(graph, makeFake().buildTable)).toThrowError(/neither a flag nor an args tuple/);

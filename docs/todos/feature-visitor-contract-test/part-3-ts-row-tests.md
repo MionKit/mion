@@ -11,8 +11,8 @@ created: 2026-12-26
 ## Size
 
 `medium`: JS only, one PR. Row tests for 14 walks in three packages (`run-types`, `core`, `drizzle-orm`) on one
-small shared helper, one AST contract test in `devtools`, three small fixes (drizzle-orm, the mock walker's child
-match, the guide sample), one rule line. No new abstraction, flag or diagnostic. Re-sized after the owner's
+small shared helper, one AST contract test in `devtools`, two small fixes (the mock walker's child match, the
+guide sample; part 1 fixed the drizzle-orm `null` default), one rule line. No new abstraction, flag or diagnostic. Re-sized after the owner's
 2026-12-26 decisions: the mock walker rows went out (fewer rows), the contract test and two fixes came in. Net about
 the same, still `medium`, at the top of it.
 
@@ -31,9 +31,8 @@ adds the TS twin of the enforcement, and fixes what the rows prove wrong.
 Tiny example of what a row test catches (found by reading the code, not yet run; see Blockers):
 
 ```ts
-// drizzle-orm type road: a column spec whose config holds the `default` modifier as an args tuple: {default: [null]}
-// today: throws "status.default[0] is not a literal type (kind 10), only literal values can ride a column type"
-// `null` is its own kind (10), not a `literal` (13), and the literal walk lists it with the refused kinds
+// run-types mocking: `Date[]` with a `contains` rule asks the mock walker to match a candidate against a class
+// likely today: throws "cannot test a candidate against child kind 20"
 ```
 
 ## Context
@@ -75,7 +74,7 @@ below):
 | `childMatchVisitor` | run-types, mocking (shipped) | `childSchemaMatches` | boolean, or a sampling throw | exempt, class bug fixed |
 | `describeVisitor` | private-examples, the guide sample | none (module runs it on import) | a TS-like string | exempt, crash fixed |
 | `headerNamesVisitor` | core (shipped, client bundle) | `getHeaderNamesFromRunType` (one line) | header names or `undefined` | rows |
-| `literalValueVisitor` | drizzle-orm (shipped) | `literalValue` (private, adds a cycle guard) | the literal value, or a throw | rows, `null` fixed |
+| `literalValueVisitor` | drizzle-orm (shipped) | `literalValue` (private, adds a cycle guard) | the literal value, or a throw | rows (`null` fixed in part 1) |
 | `jsonSchemaVisitor` | run-types `test/features/jsonSchemaOutput.proto.ts` | `walk` / `runTypeToJsonSchema` | a schema, `DROP`, or a throw | rows |
 | `invalidValueVisitor` | run-types fuzz `value/invalidValue.ts` | itself (exported) | `{value, proven}` | rows |
 | `mutationTargetVisitor` | same file | `collectMutationTargets` | target list | rows |
@@ -177,13 +176,8 @@ Go form. The helper takes answer groups (an answer and its list of kind names, l
 names are real kinds. Rejected: `satisfies Record<RunTypeKindName, Row>` per walk: also exhaustive, but about
 three times longer for the same check.
 
-**5. Some rows will look wrong, and three bugs are already known.** Each surprising answer is either a bug (fix
+**5. Some rows will look wrong, and two bugs are already known.** Each surprising answer is either a bug (fix
 it, own failing-first test, own commit) or a deliberate choice (keep it, the row's group says why in a few words).
-- **`literalValueVisitor` refuses `null` (found by reading).** `null` is kind 10, listed with the refused kinds.
-  drizzle's `default` modifier takes an args tuple (`{default: [null]}`), which reaches this walk through the
-  tuple member. Expected: the column records `.default(null)`. Re-check: build that column with the spec helpers
-  in `fromType.spec.ts` (`colNode('varchar', {default: tuple(nullNode)})`) and watch it throw. Fix: answer `null`
-  for kind `null`. Also check `true` / `false` (literal kind) and an enum member value still pass.
 - **`childMatchVisitor` refuses every `class` (likely; owner: fix now).** It throws "cannot test a candidate
   against child kind 20" for a Date, URL, Map, Set, Temporal or user class. The mock walker calls
   `childSchemaMatches(item, child)` with the array's item type when an array has a `contains` rule, and with the
@@ -256,8 +250,7 @@ function that no longer exists, so the deleting PR has to remove the entry.
   - Rejected: a name convention with no checker (today's state: nothing reminds a writer); a regex over the files
     (code-style forbids it, breaks on a string or a comment); a lint rule (more code for the same check, and it
     must see test files across packages).
-- **Fixes**, each with its own failing-first test and commit: drizzle `null` literal, `childMatchVisitor`
-  classes, `describeVisitor` bigint and unique symbol (checked by hand, no test project).
+- **Fixes**, each with its own failing-first test and commit: `childMatchVisitor` classes, `describeVisitor` bigint and unique symbol (checked by hand, no test project).
 - **Rule line** in the visitor rule: every TS walk has a `<walkName> every kind has a row` test; the TS contract
   test checks it; an exemption needs a reason saying what the walk is.
 
@@ -268,7 +261,7 @@ function that no longer exists, so the deleting PR has to remove the entry.
 2. The `childMatchVisitor` class fix: three failing mocking tests (`Date[]`, a user-class array,
    `Map<string, Date>`, each with a `contains` rule), then the fix.
 3. Shipped walks with rows: core header names, drizzle-orm literal. Derive each group from today's code, then
-   question every group. Failing test for the drizzle `null` literal, then the fix.
+   question every group.
 4. Fuzz walks (10 plus `restElementType`, `restMemberElement`). Fixes here are test code; a fuzz fix must keep
    seed-pinned draws in the same order (fuzzy-testing skill).
 5. `jsonSchemaVisitor`.
@@ -297,8 +290,7 @@ function that no longer exists, so the deleting PR has to remove the entry.
 - Helper self-test: a missing kind and a duplicate kind each fail.
 - Contract test: passes on the tree; its own cases (planted visitor without a row, row naming a missing function,
   stale exemption, exempt function with a row) each fail.
-- Fixes: the drizzle `null` default through the type road entry on synthetic graphs (`fromType.spec.ts` style);
-  the `childMatchVisitor` class fix through mocking tests on real types with a `contains` rule, in
+- Fixes: the `childMatchVisitor` class fix through mocking tests on real types with a `contains` rule, in
   `suites/mocking/` (check whether the new file needs a scriptc list entry: it uses markers, so it may go into
   `SUITES`, else `JS_ONLY_FILES` with the reason). Each seen failing before the fix.
 - No marker API changes, so the "both `getRunTypeId` call shapes" rule does not apply.
@@ -347,7 +339,7 @@ Seed-pinned fuzz runs must give the same types and values after any oracle fix.
   seen failing on a row broken on purpose.
 - `visitor-rows-contracts.test.ts` passes, with exactly three exemptions (`mockVisitor`, `childMatchVisitor`,
   `describeVisitor`), each with a reason saying what the walk is. Its own failure cases pass.
-- Fixed, each with its own failing-first test and its own commit: the drizzle `null` literal; `Date[]`, a
+- Fixed, each with its own failing-first test and its own commit: `Date[]`, a
   user-class array and `Map<string, Date>` with a `contains` rule mock without the child-kind error. The guide
   sample prints a bigint literal as `10n` and a unique symbol without `undefined`, checked by hand.
 - Every other bug a row proved is fixed the same way.
