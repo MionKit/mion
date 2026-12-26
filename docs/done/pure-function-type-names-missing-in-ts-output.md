@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-26
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-26
 ## Size
 
 `small`: one rule in the Go part that copies types into a pure function's module, and its tests. Nothing new for users.
+
+Final: as sized. One addition, a type parameter left unused by the rule is written `_Name`.
 
 ## Intent
 
@@ -40,7 +43,7 @@ Verified on 2026-12-26, end to end: `mion compile --emit-mode ts`, then `tsc` wi
 - The typed module of a pure function imports only the types of its signature. The types its text names are **copied into** the
   function: each alias or interface, and every type those name. The text must stand alone, because a package ships it to other builds.
 - The copier replaces type names. What it cannot copy (a class, for example) becomes `any`, on purpose.
-- It does not look at a **key in square brackets**. `{readonly [brand]: 'UserId'}` is copied as written, and `brand` is a value of the
+- It did not look at a **key in square brackets**. `{readonly [brand]: 'UserId'}` is copied as written, and `brand` is a value of the
   original module, unknown in the new one.
 - So it is any such key, not only symbols. All of these fail when a pure function names the type:
 
@@ -102,6 +105,18 @@ What else could break:
   `purefn-too-many-copied-types`. A `@mion-expect-error` for that code is then reported as unused (a warning). Seen once in the 289.
 - The contract test over syntax kinds pins which kinds the copier answers. The `{…}` kind changes its row, in the same change.
 
+### Measured
+
+Every exported type in the body of one pure function each, types with parameters given `never`:
+
+| Package | Failed before | Fail now | Checked |
+| --- | --- | --- | --- |
+| `@mionjs/run-types` | 113 | 0 | 289 |
+| `@mionjs/router` | 3 | 0 | 85 |
+| `@mionjs/drizzle-orm` | 26 | 0 | 55 |
+| `@mionjs/core` | 0 | 0 | 79 |
+| `@mionjs/client` | 1 | 1 (`ErrorOfType`, `TS2536`, see Limits) | 54 |
+
 ## Tests
 
 - **Go, the copier**: each shape above gives `any`, with the error-free text; a global symbol key and a literal key stay as written; an
@@ -116,6 +131,12 @@ What else could break:
   parameter is reported as untyped code (`SC6107`, `SC6101`); the plain build works. The way out is a plain type:
   `(id: string): boolean`.
 - An interface **declared inside** the function with such a key still fails: it has no use there, and a type alias or `{…}` works.
+- An interface declared inside the function that **extends** such a type still fails. `interface L extends ByConst {z: number}` gave
+  `TS2304: Cannot find name 'KEY'`, and now gives `TS2840: An interface cannot extend a primitive type like 'any'`.
+- `infer` from such a key, in a type **written inside** the function, still fails. `type N<C> = C extends {[brand]: infer I} ? I : 0` gave
+  `TS2304: Cannot find name 'brand'`, and now gives `TS2304: Cannot find name 'I'`. The same type written outside the function works.
+- A type parameter written inside a copied type that only an `any` reads, `infer X` or `<X>(value: Box<X>) => void`, keeps its name, as do
+  those of an interface declared more than once. Only `noUnusedLocals` / `noUnusedParameters` report it (`TS6133`).
 - A package published before the fix keeps its broken text until it is built again.
 - Not this bug, left alone and reported to the owner:
   - a copied type with the name of a global replaces it: with `type Date = string` in one copied module, another copied type's `Date` is that string;
@@ -139,3 +160,21 @@ this change touched, review its report against the code, and commit it as its ow
 - The Go suites, the strict TypeScript compile test and the scriptc suites pass, with no pin raised.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: the copier's rule reaches keys and bases (approved 2026-12-26)
+
+All in the Go file that copies types into a pure function's module, on the syntax tree:
+
+1. A key counts when its first name is a value neither global nor declared inside the function.
+2. Copy or `any` is decided in one place. A type is `any` when one of its declarations holds such a key at any depth, or is an
+   interface with a base that is `any` (another such type, a class, a namespace member). A set of seen types ends a cycle of bases.
+   This comes before the type takes a name or brings its own types.
+3. A `{…}` written in the function with such a key among its own members is `any`, and only that `{…}`:
+   `{o: {[KEY]?: 1}[]}` gives `{o: any[]}`.
+
+4. A type parameter of a copied type that nothing left in the copy reads is written `_Name`, with one more `_` while that name is taken.
+   Without it nearly every format fails under `noUnusedParameters`, since `Name` and `Params` were read only by the type now `any`.
+   It covers a class too (`type A<T> = Box<T>`), and a parameter the author never read. Added during the build.
+
+No disk cache version change: the cache holds type functions only, and names a pure function by its id, which does not move.
+No fuzz test: the set of shapes is small and closed, and the check over all public types covers more real ones.
