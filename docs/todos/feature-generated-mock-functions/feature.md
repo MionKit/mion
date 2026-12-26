@@ -106,8 +106,10 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
   seeded values change once (a listed behaviour change). Owner question.
 - Delete the runtime walker, the loose matcher and the invalid walker when the family covers everything; the fuzz
   oracle and the suites switch to the generated functions.
-- Split into parts (plan, build, PR per part) per the implement-feature skill; the visitor rule and the contract
-  test labels apply to every new kind walk.
+- Split into parts (plan, build, PR per part) per the implement-feature skill, in the same order as any new generated
+  family (owner, 2026-12-26): atomics first, then arrays and tuples, interfaces and objects, unions, recursive types,
+  native types (Date, Map, Set, classes, ...), then the rest (formats, hooks, invalid mocks, ...). The visitor rule
+  and the contract test labels apply to every new kind walk.
 
 ## Docs
 
