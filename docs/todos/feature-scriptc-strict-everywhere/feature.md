@@ -21,6 +21,9 @@ Blocked. No part starts before these are fully merged (owner, 2026-12-25):
   types said once, nodes for text). It rewrites the same typed output this work types.
 - The visitor contract test feature (every kind switch labelled, every visitor with a row test). The typing contract
   adds new switches over kinds; they must land under that check.
+- The generated mock functions feature (one typed mock function per type, the runtime mock walker deleted). Owner
+  (2026-12-26): mocking becomes a generated family, planned and built in its own session before this feature; part 7
+  is re-planned once it merges.
 
 Each part's build session re-checks its todo against main first: the plans were written before those landed.
 
@@ -180,7 +183,9 @@ Sizes are each part todo's own. Every part is `blocked` until the prerequisites 
     `complex`, open. `part-5b-compact-calls-get-their-wire-type.md`
 6. **Typed entry walker and native test runner**: no class method left dynamic. `complex`, open.
    `part-6-typed-entry-walker.md`
-7. **Mocking compiles statically**: one mock value type, typed option pools. `complex`, open.
+7. **Mocking compiles statically**: re-planned once the generated mock functions feature merges (owner, 2026-12-26):
+   the runtime walker is gone by then, so what is left is the mocking leftovers (options, registry, Temporal / `URL`).
+   The current plan (one shared mock value type) is superseded for the walker. `complex`, needs re-plan.
    `part-7-mocking-compiles-statically.md`
 7b1. **Runtime library typed**: rtUtils, the class registry, schema helpers (the Standard JSON Schema boundary
      typed), parse errors; code that never runs under scriptc left out of its build through a `scriptc` import
