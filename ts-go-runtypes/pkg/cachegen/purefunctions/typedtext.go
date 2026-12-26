@@ -40,12 +40,14 @@ type typeCopier struct {
 	copies []string
 	// copied lists each copied symbol's local name, in copy order.
 	copied []string
+	// kept holds each symbol the text names as written, a type parameter among them.
+	kept map[*ast.Symbol]bool
 	// typeNames are the run-types types the text spells.
 	typeNames codenode.NameList
 }
 
 func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node) *typeCopier {
-	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}}
+	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, kept: map[*ast.Symbol]bool{}}
 	for _, name := range entrymodules.RuntimeTypeNames() {
 		copier.taken[name.ID] = true
 	}
@@ -133,6 +135,9 @@ func TypedStripsToCode(code, typedCode string) bool {
 func (copier *typeCopier) render(sourceFile *ast.SourceFile, node *ast.Node, extra []textRange) string {
 	ranges := append([]textRange(nil), extra...)
 	copier.visitTypeNames(sourceFile, node, node, extra, &ranges)
+	if ast.IsTypeAliasDeclaration(node) || ast.IsInterfaceDeclaration(node) {
+		copier.markUnusedTypeParameters(sourceFile, node.TypeParameters(), &ranges)
+	}
 	appendCommentRanges(sourceFile, node, &ranges)
 	return spliceRanges(sourceFile.Text()[node.Pos():node.End()], ranges, node.Pos())
 }
@@ -165,6 +170,8 @@ func (copier *typeCopier) transformTypeName(sourceFile *ast.SourceFile, root, no
 		return true, copier.transformTypeQuery(sourceFile, root, node, ranges)
 	case ast.KindImportType:
 		return true, copier.transformImportType(sourceFile, root, node, ranges)
+	case ast.KindTypeLiteral:
+		return true, copier.transformTypeLiteral(sourceFile, root, node, ranges)
 	case ast.KindParameter:
 		copier.transformParameter(root, node, ranges)
 		return true, false
@@ -181,6 +188,7 @@ func (copier *typeCopier) transformTypeReference(sourceFile *ast.SourceFile, roo
 	switch {
 	case keep:
 		copier.taken[written] = true
+		copier.kept[symbol] = true
 	case name != "":
 		if name != written {
 			*ranges = append(*ranges, textRange{Start: nameStart, End: typeName.End(), Text: name})
@@ -203,6 +211,15 @@ func (copier *typeCopier) transformImportType(sourceFile *ast.SourceFile, root, 
 		}
 	}
 	*ranges = append(*ranges, textRange{Start: start, End: importType.End(), Text: "any"})
+	return true
+}
+
+// transformTypeLiteral types `{[brand]: 1}` `any`: the module it ships in does not declare `brand`.
+func (copier *typeCopier) transformTypeLiteral(sourceFile *ast.SourceFile, root, literal *ast.Node, ranges *[]textRange) bool {
+	if !slices.ContainsFunc(literal.Members(), func(member *ast.Node) bool { return copier.isModuleKey(root, member.Name()) }) {
+		return false
+	}
+	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), literal.Pos()), End: literal.End(), Text: "any"})
 	return true
 }
 
@@ -273,6 +290,22 @@ func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, q
 	}
 	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), query.Pos()), End: query.End(), Text: text})
 	return true
+}
+
+// markUnusedTypeParameters writes `_T` for a T nothing left in the copy reads, which the unused checks accept.
+// It runs after the walk, which marks the reads. Merged interfaces must spell a parameter alike, so theirs stay.
+func (copier *typeCopier) markUnusedTypeParameters(sourceFile *ast.SourceFile, params []*ast.Node, ranges *[]textRange) {
+	for _, param := range params {
+		written, symbol := param.Name().Text(), copier.symbolOf(param.Name())
+		if strings.HasPrefix(written, "_") || copier.kept[symbol] || len(symbol.Declarations) > 1 {
+			continue
+		}
+		name := "_" + written
+		for copier.taken[name] || slices.ContainsFunc(params, func(other *ast.Node) bool { return other.Name().Text() == name }) {
+			name = "_" + name
+		}
+		*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), param.Name().Pos()), End: param.Name().End(), Text: name})
+	}
 }
 
 // typeNodeFlags match what TypeToStringEx passes with NoTruncation, so the walked tree is the printed one:
@@ -350,7 +383,7 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 	if name, public := publicRunTypesName(symbol, copier.fs); public {
 		return copier.typeNames.Spell(name), false
 	}
-	if !copyable(symbol) {
+	if !copier.standsAlone(symbol, map[*ast.Symbol]bool{}) {
 		return "", false
 	}
 	name := symbol.Name
@@ -390,6 +423,37 @@ func (copier *typeCopier) renderDeclaration(declaration *ast.Node, name string) 
 		ranges = append(ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), nameNode.Pos()), End: nameNode.End(), Text: name})
 	}
 	return strings.TrimSpace(copier.render(sourceFile, declaration, ranges))
+}
+
+// standsAlone: symbol is copyable, holds no module key and extends no type that ships as `any`, which TypeScript
+// refuses as a base. seen ends a cycle of bases.
+func (copier *typeCopier) standsAlone(symbol *ast.Symbol, seen map[*ast.Symbol]bool) bool {
+	if seen[symbol] {
+		return true
+	}
+	seen[symbol] = true
+	return copyable(symbol) && !slices.ContainsFunc(symbol.Declarations, func(declaration *ast.Node) bool {
+		return copier.holdsModuleKey(declaration, declaration) || slices.ContainsFunc(ast.GetExtendsHeritageClauseElements(declaration), func(base *ast.Node) bool {
+			baseSymbol := copier.symbolOf(base.Expression())
+			if copier.keeps(baseSymbol, declaration) {
+				return false
+			}
+			_, public := publicRunTypesName(baseSymbol, copier.fs)
+			return !public && !copier.standsAlone(baseSymbol, seen)
+		})
+	})
+}
+
+func (copier *typeCopier) holdsModuleKey(root, node *ast.Node) bool {
+	return copier.isModuleKey(root, node) || node.ForEachChild(func(child *ast.Node) bool { return copier.holdsModuleKey(root, child) })
+}
+
+// isModuleKey: name is a computed key read from a module's value, `Kind` in `[Kind.A]`.
+func (copier *typeCopier) isModuleKey(root, name *ast.Node) bool {
+	if name == nil || name.Kind != ast.KindComputedPropertyName || !ast.IsEntityNameExpression(name.Expression()) {
+		return false
+	}
+	return !copier.keeps(copier.symbolOf(ast.GetFirstIdentifier(name.Expression())), root)
 }
 
 // copyable: every declaration is a type alias or interface at the top level of a module, so its text stands alone.

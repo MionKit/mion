@@ -538,6 +538,127 @@ export const twice = registerPureFnFactory(function (utl: RTUtils) {
 	}
 }
 
+// moduleKeyTypes: `any` rows hold a key naming one of these values, or extend a type that ships as `any`.
+const moduleKeyTypes = `
+import type {RTValidationError} from '@mionjs/run-types';
+export declare const brand: unique symbol;
+export const KEY = 'a';
+export enum Kind { A = 'a', B = 'b' }
+export class Box { size = 1; }
+export namespace Space { export interface Inner { a: number } }
+export interface Plain { n: number }
+export type UserId = string & {readonly [brand]: 'UserId'};
+export interface ByConst { [KEY]: Plain }
+export interface ByEnum { [Kind.A]: string }
+export interface Accessors { [KEY](): void; get [Kind.B](): number }
+export interface Child extends ByConst { b: Plain }
+export interface GrandChild extends Child { c: number }
+export interface OverClass extends Box { d: number }
+export interface OverMember extends Space.Inner { d: number }
+export interface TwoBases extends Plain, ByConst { d: number }
+export interface Nested { deep: {x: {[KEY]: 1}}[] }
+export interface Tree { [KEY]: string; kids: Tree[] }
+export type NameOf<C> = C extends {[brand]: infer Name} ? Name : undefined;
+export interface LoopA extends LoopB { a: number }
+export interface LoopB extends LoopA { b: number }
+export interface Iter { [Symbol.iterator](): Iterator<number>; ['a']: number }
+export interface List<T> { items: T[] }
+export interface PlainTree extends List<PlainTree> { kids: PlainTree[] }
+export interface OverPublic extends RTValidationError { d: number }
+export interface Holder { id: UserId; plain: Plain }
+`
+
+// A type whose key names a module's value cannot stand alone, so it is `any` whole, as is an interface over one.
+func TestTypedCode_ModuleKeys(t *testing.T) {
+	for _, row := range []struct {
+		written, want string
+		copies        []string
+	}{
+		{"T.UserId", "any", nil},
+		{"T.ByConst", "any", nil},
+		{"T.ByEnum", "any", nil},
+		{"T.Accessors", "any", nil},
+		{"T.Child", "any", nil},
+		{"T.GrandChild", "any", nil},
+		{"T.OverClass", "any", nil},
+		{"T.OverMember", "any", nil},
+		{"T.TwoBases", "any", nil},
+		{"T.Nested", "any", nil},
+		{"T.Tree", "any", nil},
+		{"T.NameOf<T.Plain>", "any", nil},
+		{"{[T.brand]?: 1; z: number}", "any", nil},
+		{"{o: {/* c */ [T.KEY]?: 1; z: T.Plain}[]}", "{o: any[]}", nil},
+		{"{[T.Kind.A]?: 1}[]", "any[]", nil},
+		// The type check reports the cycle; the copier only has to end.
+		{"T.LoopA", "LoopA", []string{"interface LoopA extends LoopB { a: number }", "interface LoopB extends LoopA { b: number }"}},
+		{"T.Iter", "Iter", []string{"interface Iter { [Symbol.iterator](): Iterator<number>; ['a']: number }"}},
+		{"T.PlainTree", "PlainTree", []string{"interface PlainTree extends List<PlainTree> { kids: PlainTree[] }", "interface List<T> { items: T[] }"}},
+		{"T.OverPublic", "OverPublic", []string{"interface OverPublic extends RTValidationError { d: number }"}},
+		{"T.Holder", "Holder", []string{"interface Holder { id: any; plain: Plain }", "interface Plain { n: number }"}},
+		{"{[LOCAL]?: 1}", "{[LOCAL]?: 1}", nil},
+		{"{[Symbol.iterator]?: 1; ['a']?: 1}", "{[Symbol.iterator]?: 1; ['a']?: 1}", nil},
+	} {
+		t.Run(row.written, func(t *testing.T) {
+			source := func(written string) map[string]string {
+				return map[string]string{"types.ts": moduleKeyTypes, "a.ts": `
+import {registerPureFn} from '@mionjs/run-types/runtime';
+import type * as T from './types.ts';
+export const check = registerPureFn((value: unknown): boolean => {
+  const LOCAL = 'q';
+  const typed = value as ` + written + `;
+  return typed !== undefined && LOCAL !== undefined;
+});`}
+			}
+			entry := typedEntry(t, source(row.written), "check")
+			wantTyped(t, entry, append([]string{"const typed = value as " + row.want + ";"}, row.copies...)...)
+			if got := strings.Count(entry.TypedCode, "interface ") + strings.Count(entry.TypedCode, "type "); got != len(row.copies) {
+				t.Errorf("%d types copied, want %d:\n%s", got, len(row.copies), entry.TypedCode)
+			}
+			if plain := typedEntry(t, source("string"), "check"); entry.ID != plain.ID || entry.Code != plain.Code {
+				t.Errorf("the type moved the id or the code: %s / %s\n%s", entry.ID, plain.ID, entry.Code)
+			}
+			if !TypedStripsToCode(entry.Code, entry.TypedCode) {
+				t.Errorf("typed code does not strip to its code:\n%s\n---\n%s", entry.TypedCode, entry.Code)
+			}
+		})
+	}
+}
+
+// A copy's type parameter only an `any` read gets a `_`, free of every name the copy reads; one still read keeps its name.
+func TestTypedCode_UnusedTypeParameters(t *testing.T) {
+	entry := typedEntry(t, map[string]string{
+		"types.ts": `
+declare const brand: unique symbol;
+export class Box<V> { value?: V; }
+export interface Brand<Name> { [brand]: Name }
+export type _Used = string;
+export type OverClass<T> = Box<T>;
+export type OverBrand<Base, Name extends string = 'x'> = Base & Brand<Name>;
+export type Sibling<T, _T> = [_T, Box<T>];
+export type NamesCopy<Used> = [_Used, Box<Used>];
+export type Unread<Item> = string;
+export interface Merged<T> { a: T }
+export interface Merged<T> { b: Box<T> }
+`,
+		"a.ts": `
+import {registerPureFn} from '@mionjs/run-types/runtime';
+import type * as T from './types.ts';
+export const check = registerPureFn((value: unknown): boolean => {
+  const all = value as [T.OverClass<1>, T.OverBrand<string>, T.Sibling<1, 2>, T.NamesCopy<1>, T.Unread<1>, T.Merged<1>];
+  return all.length > 0;
+});`,
+	}, "check")
+	wantTyped(t, entry,
+		"type OverClass<_T> = any;",
+		"type OverBrand<Base, _Name extends string = 'x'> = Base & any;",
+		"type Sibling<__T, _T> = [_T, any];",
+		"type NamesCopy<__Used> = [_Used, any];",
+		"type Unread<_Item> = string;",
+		"interface Merged<T> { a: T }",
+		"interface Merged<T> { b: any }",
+	)
+}
+
 // typeNameKinds: what visitTypeNames does with each type syntax kind; `arm:` rows are answered by transformTypeName.
 var typeNameKinds = map[ast.Kind]string{
 	ast.KindTypeReference:               "arm: transformTypeReference",
@@ -550,7 +671,7 @@ var typeNameKinds = map[ast.Kind]string{
 	ast.KindTypePredicate:               "walked",
 	ast.KindFunctionType:                "walked",
 	ast.KindConstructorType:             "walked",
-	ast.KindTypeLiteral:                 "walked",
+	ast.KindTypeLiteral:                 "arm: transformTypeLiteral",
 	ast.KindArrayType:                   "walked",
 	ast.KindTupleType:                   "walked",
 	ast.KindOptionalType:                "walked",

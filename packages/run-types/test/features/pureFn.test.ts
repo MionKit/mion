@@ -50,6 +50,11 @@ const stringPureFn = registerPureFnFactory(function () {
 // DIRECT form: the argument IS the pure fn; the compiler wraps it in a factory.
 const halve = registerPureFn((n: number): number => n / 2);
 
+declare const brand: unique symbol;
+export type BrandedName = string & {readonly [brand]: 'BrandedName'};
+// The typed module ships a type keyed by a module's symbol as `any`.
+const brandedLength = registerPureFn((name: BrandedName): number => name.length);
+
 const metadataFn = registerPureFnFactory(function () {
   return function test_fn(val: string): string {
     return val.toUpperCase();
@@ -121,6 +126,11 @@ describe('a pure fn is identified by its package and body hash', () => {
     expect(halve).toMatch(ID_RE);
     const restored = requirePureFn(halve) as (n: number) => number;
     expect(restored(84)).toBe(42);
+  });
+
+  it('runs with a branded parameter', () => {
+    const restored = requirePureFn(brandedLength) as (name: string) => number;
+    expect(restored('mion')).toBe(4);
   });
 
   it('carries paramNames and code from the extracted data', () => {
