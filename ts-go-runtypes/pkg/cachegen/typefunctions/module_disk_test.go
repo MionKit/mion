@@ -247,7 +247,7 @@ func TestRenderFnModule_DiskCache_NodeRefTypeNameDriftMisses(t *testing.T) {
 	}
 }
 
-// A union's member order stays out of its structural id yet decides each member's wire index, so a swap misses.
+// A union's member order stays out of its structural id yet decides each member's wire index.
 func TestRenderFnModule_DiskCache_NodeRefUnionOrderDriftMisses(t *testing.T) {
 	str := &reflection.RunType{ID: "str1", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num1", Kind: reflection.KindNumber}
