@@ -10,7 +10,8 @@ import (
 )
 
 // union_dropped_key.go finds the union member a wire came from when JSON dropped a key its restore writes back
-// (restoresKey): encoders leave no mark. A parser only tests fit here: its result drops the keys that fit no member, which a restore keeps.
+// (restoresKey): encoders leave no mark. A parser only tests fit here: its result drops the keys that fit no member,
+// which a restore keeps.
 
 // restoresDroppedKey: some member's restore writes back a key JSON dropped.
 func (layout FlatLayout) restoresDroppedKey(ctx *EmitContext) bool {
@@ -22,7 +23,7 @@ func (layout FlatLayout) mergedDropsKey(ctx *EmitContext) bool {
 	return slices.ContainsFunc(layout.ObjectMembers, func(m FlatObject) bool { return restoresDroppedKey(m.Resolved, ctx) })
 }
 
-// testsBeforeWrites: several keys to write in place, one inherited. A test after a write would count the key just added.
+// testsBeforeWrites: a test run after a write would count an inherited name's own `undefined` as present.
 func (layout FlatLayout) testsBeforeWrites() bool {
 	inherited, guarded := false, 0
 	for _, mp := range layout.MergedProps {
@@ -33,9 +34,9 @@ func (layout FlatLayout) testsBeforeWrites() bool {
 	return inherited && guarded > 1
 }
 
-// droppedKeyGuard tests that the wire object v comes from a member restoring mp's dropped key, nil when all do.
-// Without a tag, a wire that fits another member is valid for it as is, and is left alone. An inherited name reads a
-// function there, so its own member must fit, and a key the other member does not declare rules that one out.
+// droppedKeyGuard tests that v comes from a member restoring mp's dropped key, nil when all require or restore it.
+// Without a tag, a wire that fits another member is valid for it as is, and is left alone.
+// An inherited name reads a function there: its own member must fit, and a key the other lacks rules that one out.
 func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor, ctx *EmitContext) (guard *codenode.Node, writes bool) {
 	if len(mp.RestoresKeyIn) == 0 {
 		return nil, false
@@ -99,7 +100,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 	return codenode.Code(codenode.Group(requiring.Done()), "&&", checks.Done()), true
 }
 
-// foreignKeyPresent tests that the wire object v holds a key, other than mp, that one of from declares and none of members does.
+// foreignKeyPresent tests that v holds a key, mp aside, that one of from declares and none of members does.
 func (layout FlatLayout) foreignKeyPresent(from, members []int, mp FlatMergedProp, v *codenode.Accessor) *codenode.Node {
 	checks := codenode.List{Separator: "||"}
 	for i, key := range layout.MergedProps {

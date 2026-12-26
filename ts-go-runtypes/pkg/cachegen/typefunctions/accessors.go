@@ -87,7 +87,7 @@ func propertyAbsenceTest(rt *reflection.RunType, parent, accessor *codenode.Acce
 	return codenode.Code(absent, "||", isUndefined)
 }
 
-// namedPropertyPresenceTest is propertyPresenceTest for a flattened slot, which has a name but no RunType.
+// namedPropertyPresenceTest, by name alone, counts an inherited name's own `undefined` as present.
 func namedPropertyPresenceTest(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
 		return propertyIsEnumerableGuard(parent, name)
