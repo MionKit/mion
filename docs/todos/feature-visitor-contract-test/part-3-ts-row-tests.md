@@ -2,8 +2,9 @@
 type: chore
 spec: full-plan
 size: medium
-status: ready
+status: done
 created: 2026-12-26
+final-size: medium
 ---
 
 # TS visitors: a row test per kind for every walk, and a contract test that keeps it so
@@ -15,6 +16,8 @@ small shared helper, one AST contract test in `devtools`, two small fixes (the m
 guide sample; part 1 fixed the drizzle-orm `null` default), one rule line. No new abstraction, flag or diagnostic. Re-sized after the owner's
 2026-12-26 decisions: the mock walker rows went out (fewer rows), the contract test and two fixes came in. Net about
 the same, still `medium`, at the top of it.
+
+Final: `medium`, as planned. 15 row tests (13 visitors, 2 helpers), the contract test, 3 fixes, one rule line.
 
 ## Problem
 
@@ -330,6 +333,39 @@ Seed-pinned fuzz runs must give the same types and values after any oracle fix.
   kind) or by a reader.
 - The contract test only sees functions named `...Visitor`. A full-kind helper with another name (allowed by the
   rule) needs a row test by review, not by the checker.
+
+## What shipped
+
+Built as designed, with these differences:
+
+- **Front doors, few new exports.** core rows run through `getHeaderNamesFromRunType`, drizzle-orm rows through
+  the column config path of `buildRtTableFromGraph` (the real `literalValue` door), and `jsonSchemaVisitor` rows
+  through `runTypeToJsonSchema`: no shipped module gained an export. Test-side fuzz modules export their visitors
+  bare (`mutationTargetVisitor`, `extrasPositionVisitor`, `unknownKeyPositionVisitor`, `declaresEveryKeyVisitor`,
+  `containersBelowVisitor`, `restMemberElement`, `holdsNoDataVisitor`, `restElementType`), since their doors unwrap
+  property-like kinds. `cloneVisitor` runs through `referenceClone`, `heldNonDataGapVisitor` through
+  `heldNonDataGaps`. No repo check flags an unused export.
+- **Helper**: `packages/run-types/test/util/kindRows.ts` (`expectKindRows`, `kindFixture`, `kindSample`, `rtNode`),
+  self-tested in `kindRows.test.ts`. Walks whose answer depends on held non-data pass their own fixture.
+- **The `childMatchVisitor` fix also covers `Set<Date>`**, and the test uses class `contains` children (`Date[]`
+  containing a `Date`): a `contains: unknown` child draws non-class items, which the walker rightly calls
+  contradictory. URL is matched too but not in the test, as scriptc cannot compile a `URL[]` builder value. A Date,
+  URL or Temporal node with a format annotation still refuses (its bounds are not reproduced). Mock output changes
+  only for these types, which threw before; no generated function changes, so no `behaviour-change` label.
+- **One more bug found by the rows**: the unknown-key wire judge (`declaresEveryKeyVisitor`,
+  `containersBelowVisitor`) refused a key under a bare index-signature root, which the reference clone reads as an
+  object holding the signature. Fixed (a false refusal fails the oracle on correct code). It only judges results,
+  so no seed-pinned draw changed.
+- **Rows that pin a defensive answer** (no change): an `intersection` (never on the wire) clones to `{}` and has no
+  mutation target, its children being member types, not properties; a bare index-signature root plants no extra or
+  unknown key (coverage only).
+- **Guide sample**: besides `10n` and `unique symbol`, its printed-output comment listed the union in another order
+  than the walk prints. Fixed. Checked by hand: a one-off Vite build of the sample with a `{big: 10n; tag: typeof
+  tag}` type printed `{ big: 10n; tag: unique symbol }`.
+- **Contract test**: also reads that `kindMatchesValue` and `negativeFor` are not `...Visitor`s, so it does not
+  require them (said in its header comment).
+- **Breaking a row**: each walk's code was broken for one kind (a wrong early return); each row test failed and
+  named the kind.
 
 ## Done when
 
