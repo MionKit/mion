@@ -2,8 +2,9 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+status: done
 created: 2026-12-26
+final-size: complex
 ---
 
 # Visitor contract part 1: the Go contract helper, labels and row tests outside typefunctions
@@ -15,6 +16,8 @@ module-wide check that no such package skips it), labels every kind switch in ei
 row tests, and fixes one real crash (`apitypes`). Several areas (reflection, typeprint, convert, schemadoc,
 cachegen, compiler, cmd, contributor rule) but one PR: the helper is useless without its first callers, and every
 other piece is small. Not bigger: no generated output, wire or API change unless a new row test proves a bug.
+
+Final size: `complex`, as planned: the helper, 22 fixtures, 8 callers, 11 new or stronger row tests, two fixes.
 
 ## Problem
 
@@ -328,6 +331,30 @@ None: the contract test is static, and row tests are exhaustive over the kind en
 - Switches in `_test.go` files are not checked unless their function carries a label.
 - A visitor that skips its front door through a helper (indirect recursion) is not caught; only a direct self-call
   is.
+
+## What shipped
+
+Built as designed, with these differences:
+
+- **Helper**: `pkg/testfixtures/visitorcontract` (`Check(t, Options)`, `Findings(dir, moduleRoot, Options)`). Each
+  finding has a stable rule code. Rules added beyond the design, each with a fixture: `kind-subset` on a function
+  with no RunType-kind switch fails, an unknown or doubled `//mion:` label fails, a `FrontDoorExempt` entry that
+  names no self-calling visitor fails. An enum with no count constant counts as looped when the row test names
+  every member. Module paths and kinds are read from source, so the fixtures under `testdata/` are never compiled.
+- **Module guard** lands after the callers (every commit stays green). It also fails on a pending entry naming no
+  package.
+- **Row tests**: `TestKindClassifiers_EveryKindHasARow` (replaces `TestFamilyOf_EveryDeclaredKind`, named by
+  `FamilyOf`, `NonDataOf`, `MustValidateJson`), `TestAdmitMember_…`, `TestTemplateSpanText_…`,
+  `TestJsonSizeVisitor_…`, `TestDocVisitor_EveryKindHasARow` (replaces `TestDocVisitor_EveryKindRenders`),
+  `TestKindLabel_…`, `TestTemplateSpanSchemaText_…`, `TestKeepObjectMember_…`, `TestBuilderVisitor_…`,
+  `TestLiteralValueVisitor_…`, `TestEagerTupleSlotVisitor_…`. Canonical: `TestCanonicalGraph_CopiesEveryComparedSlot`.
+- **Bug found by a new row test**: the Go drizzle literal walk (`literalValueVisitor`, `convert/drizzle.go`) refused
+  `null`, so a column with `default: [null]` did not convert. Fixed (`TestDrizzle_NullDefaultPrints`). The TS twin
+  stays part 3's.
+- **apitypes**: the path set is keyed by the checker's type; the repro test runs under a 2 s deadline so an unguarded
+  cycle fails instead of exhausting memory.
+- **Contributor rule**: compacting `ts-go-runtypes/AGENTS.md` moved its extension points section to
+  `ts-go-runtypes/pkg/cli/AGENTS.md`; the file is at 93 lines after the new visitor lines.
 
 ## Done when
 
