@@ -163,7 +163,7 @@ export function collectUnknownKeyPositions(runType: RunType, value: unknown): Un
   return out;
 }
 
-function unknownKeyPositionVisitor(
+export function unknownKeyPositionVisitor(
   node: RunType,
   value: unknown,
   path: RTValidationErrorPathSegment[],
@@ -342,7 +342,7 @@ function isUnionType(runType: RunType): boolean {
 }
 
 /** Whether a key on a value of this type is declared whatever its name. **/
-function declaresEveryKeyVisitor(node: RunType): boolean {
+export function declaresEveryKeyVisitor(node: RunType): boolean {
   const k = node.kind as RunTypeKindValue;
   switch (k) {
     case kind.property:
@@ -350,10 +350,12 @@ function declaresEveryKeyVisitor(node: RunType): boolean {
     case kind.parameter:
     case kind.tupleMember:
       return node.child ? declaresEveryKeyVisitor(node.child) : false;
+    // A bare index signature is an object holding it, as the reference clone reads it.
     case kind.any:
     case kind.unknown:
     case kind.object:
     case kind.ref:
+    case kind.indexSignature:
       return true;
     case kind.objectLiteral:
       return hasIndexSignature(node);
@@ -383,7 +385,6 @@ function declaresEveryKeyVisitor(node: RunType): boolean {
     case kind.tuple:
     case kind.enumMember:
     case kind.rest:
-    case kind.indexSignature:
     case kind.methodSignature:
     case kind.infer:
     case kind.callSignature:
@@ -396,7 +397,7 @@ function declaresEveryKeyVisitor(node: RunType): boolean {
 }
 
 /** Every type the value one `segment` below `node` could have. **/
-function containersBelowVisitor(node: RunType, segment: RTValidationErrorPathSegment): RunType[] {
+export function containersBelowVisitor(node: RunType, segment: RTValidationErrorPathSegment): RunType[] {
   const k = node.kind as RunTypeKindValue;
   switch (k) {
     case kind.property:
@@ -425,6 +426,8 @@ function containersBelowVisitor(node: RunType, segment: RTValidationErrorPathSeg
     }
     case kind.array:
       return typeof segment === 'number' ? childOf(node) : [];
+    case kind.indexSignature:
+      return typeof segment === 'object' ? [] : childOf(node);
     case kind.tuple: {
       if (typeof segment !== 'number') return [];
       const members = (node.children ?? []) as RunType[];
@@ -452,7 +455,6 @@ function containersBelowVisitor(node: RunType, segment: RTValidationErrorPathSeg
     case kind.intersection:
     case kind.enumMember:
     case kind.rest:
-    case kind.indexSignature:
     case kind.methodSignature:
     case kind.infer:
     case kind.callSignature:
@@ -482,7 +484,7 @@ function childOf(node: RunType | undefined): RunType[] {
 }
 
 /** The rest node itself, whose child is the element type, whichever carrier wraps it. **/
-function restMemberElement(member: RunType): RunType {
+export function restMemberElement(member: RunType): RunType {
   const k = member.kind as RunTypeKindValue;
   switch (k) {
     case kind.rest:

@@ -6,8 +6,14 @@
 
 import {describe, it, expect} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {expectKindRows, kindSample} from '../../util/kindRows.ts';
 import {
+  unknownKeyPositionVisitor,
+  declaresEveryKeyVisitor,
+  containersBelowVisitor,
+  restMemberElement,
+  type UnknownKeyPosition,
   collectUnknownKeyPositions,
   containsKeyedShape,
   plantUnknownKey,
@@ -213,5 +219,122 @@ describe('fuzz / plantUnknownKey', () => {
   it('returns null when the type offers no position', () => {
     expect(plantUnknownKey(str(), 'a', rng)).toBeNull();
     expect(plantUnknownKey(arr(num()), [1], rng)).toBeNull();
+  });
+});
+
+describe('unknownKeyPositionVisitor every kind has a row', () => {
+  const run = (rt: RunType, name: RunTypeKindName): UnknownKeyPosition[] => {
+    const out: UnknownKeyPosition[] = [];
+    unknownKeyPositionVisitor(rt, kindSample(name), [], out);
+    return out;
+  };
+  it('answers every kind: a flagged position at each plain object, nothing at any other kind', () => {
+    expectKindRows<UnknownKeyPosition[]>(
+      [
+        {
+          kinds: ['objectLiteral', 'class'],
+          check: (out, rt) => out.length === 1 && out[0].kind === 'flagged' && out[0].node === rt,
+        },
+        // walked, but the fixture holds only strings: no position below
+        {kinds: ['array', 'tuple', 'union'], is: []},
+        // a bare index signature root plants nothing (only costs coverage); the wire never carries an
+        // intersection; parents unwrap property-like kinds before descending; the rest hold no keyed value
+        {kinds: ['indexSignature', 'intersection', 'property', 'propertySignature', 'parameter', 'tupleMember'], is: []},
+        {kinds: ['never', 'any', 'unknown', 'void', 'object', 'string', 'number', 'boolean', 'symbol', 'bigint'], is: []},
+        {kinds: ['null', 'undefined', 'regexp', 'literal', 'templateLiteral', 'method', 'function', 'promise'], is: []},
+        {kinds: ['typeParameter', 'enum', 'enumMember', 'rest', 'methodSignature', 'infer', 'callSignature', 'ref'], is: []},
+      ],
+      run
+    );
+  });
+  it('answers the union, class and record sub-shapes', () => {
+    expect(keys(union(obj(prop('a', str())), num()), {a: 'x'})).toEqual(['<root>:flagged']);
+    expect(keys(union(indexed(str()), num()), {a: 'x'})).toEqual(['<root>:carveOut']);
+    expect(keys(union(arr(obj(prop('a', str()))), num()), [{a: 'x'}])).toEqual(['0:flagged']);
+    expect(keys(indexed(obj(prop('a', str()))), {k: {a: 'x'}})).toEqual(['<root>:carveOut']);
+    expect(keys(mapOf(str(), obj(prop('a', str()))), new Map([['k', {a: 'x'}]]))).toHaveLength(1);
+    expect(keys(setOf(obj(prop('a', str()))), new Set([{a: 'x'}]))).toHaveLength(1);
+    expect(keys(node(RunTypeKind.class, {subKind: RunTypeSubKind.date}), new Date(0))).toEqual([]);
+  });
+});
+
+describe('declaresEveryKeyVisitor every kind has a row', () => {
+  it('answers every kind: open types and index signatures declare every key', () => {
+    expectKindRows<boolean>(
+      [
+        // a bare index signature is an object holding that signature, as the reference clone reads it
+        {kinds: ['any', 'unknown', 'object', 'ref', 'indexSignature'], is: true},
+        // the fixture's object, class and union hold no index signature; property-like kinds answer for their string
+        {kinds: ['objectLiteral', 'class', 'union', 'property', 'propertySignature', 'parameter', 'tupleMember'], is: false},
+        {kinds: ['never', 'void', 'string', 'number', 'boolean', 'symbol', 'bigint', 'null', 'undefined', 'regexp'], is: false},
+        {kinds: ['literal', 'templateLiteral', 'method', 'function', 'promise', 'typeParameter', 'enum'], is: false},
+        {kinds: ['intersection', 'array', 'tuple', 'enumMember', 'rest', 'methodSignature', 'infer', 'callSignature'], is: false},
+      ],
+      (rt) => declaresEveryKeyVisitor(rt)
+    );
+  });
+  it('answers the index signature, union and member sub-shapes', () => {
+    expect(declaresEveryKeyVisitor(indexed(str()))).toBe(true);
+    expect(declaresEveryKeyVisitor(node(RunTypeKind.class, {children: [node(RunTypeKind.indexSignature, {child: str()})]}))).toBe(
+      true
+    );
+    expect(declaresEveryKeyVisitor(node(RunTypeKind.class, {subKind: RunTypeSubKind.map}))).toBe(false);
+    expect(declaresEveryKeyVisitor(union(str(), anyType()))).toBe(true);
+    expect(declaresEveryKeyVisitor(prop('a', anyType()))).toBe(true);
+    expect(declaresEveryKeyVisitor(node(RunTypeKind.property, {name: 'a'}))).toBe(false);
+  });
+});
+
+describe('containersBelowVisitor every kind has a row', () => {
+  const kindOf = (types: RunType[]) => types.map((type) => type.kind);
+  const run = (rt: RunType, name: RunTypeKindName) => containersBelowVisitor(rt, name === 'array' || name === 'tuple' ? 0 : 'a');
+  it('answers every kind: the types one segment below', () => {
+    expectKindRows<RunType[]>(
+      [
+        {kinds: ['any', 'unknown', 'object', 'ref'], check: (out, rt) => out.length === 1 && out[0] === rt},
+        // a bare index signature holds its value type under every key
+        {
+          kinds: ['objectLiteral', 'class', 'array', 'indexSignature'],
+          check: (out) => String(kindOf(out)) === String([RunTypeKind.string]),
+        },
+        {kinds: ['tuple'], check: (out) => String(kindOf(out)) === String([RunTypeKind.tupleMember])},
+        // property-like kinds answer for their string child; the union's arms are strings and numbers
+        {kinds: ['union', 'property', 'propertySignature', 'parameter', 'tupleMember'], is: []},
+        {kinds: ['never', 'void', 'string', 'number', 'boolean', 'symbol', 'bigint', 'null', 'undefined', 'regexp'], is: []},
+        {kinds: ['literal', 'templateLiteral', 'method', 'function', 'promise', 'typeParameter', 'enum'], is: []},
+        {kinds: ['intersection', 'enumMember', 'rest', 'methodSignature', 'infer', 'callSignature'], is: []},
+      ],
+      run
+    );
+  });
+  it('answers the segment sub-shapes', () => {
+    const map = mapOf(str(), num());
+    expect(kindOf(containersBelowVisitor(map, {key: 0, failed: 'mapKey'}))).toEqual([RunTypeKind.string]);
+    expect(kindOf(containersBelowVisitor(map, {key: 0, failed: 'mapValue'}))).toEqual([RunTypeKind.number]);
+    expect(kindOf(containersBelowVisitor(setOf(num()), {key: 0, failed: 'setKey'}))).toEqual([RunTypeKind.number]);
+    expect(containersBelowVisitor(obj(prop('a', str())), {key: 0, failed: 'mapKey'})).toEqual([]);
+    expect(kindOf(containersBelowVisitor(indexed(num()), 'zzz'))).toEqual([RunTypeKind.number]);
+    expect(containersBelowVisitor(arr(str()), 'a')).toEqual([]);
+    const withRest = node(RunTypeKind.tuple, {
+      children: [node(RunTypeKind.tupleMember, {child: str()}), node(RunTypeKind.rest, {child: num()})],
+    });
+    expect(kindOf(containersBelowVisitor(withRest, 5))).toEqual([RunTypeKind.number]);
+    expect(containersBelowVisitor(tuple(str()), 3)).toEqual([]);
+    expect(kindOf(containersBelowVisitor(union(obj(prop('a', str())), obj(prop('a', num()))), 'a'))).toEqual([
+      RunTypeKind.string,
+      RunTypeKind.number,
+    ]);
+  });
+});
+
+describe('restMemberElement every kind has a row', () => {
+  it('answers every kind: the member itself, as no fixture wraps a rest node', () => {
+    expectKindRows<RunType>([{kinds: Object.keys(RunTypeKind) as RunTypeKindName[], check: (out, rt) => out === rt}], (rt) =>
+      restMemberElement(rt)
+    );
+  });
+  it('answers a member wrapping a rest node with the rest node', () => {
+    const rest = node(RunTypeKind.rest, {child: str()});
+    expect(restMemberElement(node(RunTypeKind.tupleMember, {child: rest}))).toBe(rest);
   });
 });
