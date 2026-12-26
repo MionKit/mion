@@ -89,8 +89,8 @@ Output changes only where a test proves a bug, each fix with its own test.
 
 ## Docs
 
-None, because no user-facing behaviour or page changes. The contributor rule gains the labels and the contract
-test in part 1.
+Part 2b changes the string formats page (where transforms reach, the union rule). The contributor rule gains the
+labels and the contract test in part 1.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
