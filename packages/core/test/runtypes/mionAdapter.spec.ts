@@ -6,13 +6,15 @@
  * ######## */
 
 import {describe, expect, it} from 'vitest';
-import {InjectRunTypeId, InjectTypeFnArgs} from '@mionjs/run-types';
+import {InjectRunTypeId, InjectTypeFnArgs, RunTypeKind} from '@mionjs/run-types';
+import type {RunType, RunTypeKindName} from '@mionjs/run-types';
 import {getRTUtils, registerPureFnFactory} from '@mionjs/run-types/runtime';
 import {
   addSerializedJitCaches,
   buildJitFnsFromMarker,
   getHeadersReflectionFromMarkers,
   getReflectionFromMarkers,
+  getHeaderNamesFromRunType,
   getParamCountFromRunType,
   getParamsFromRunType,
   resolveInjectedRunType,
@@ -521,5 +523,33 @@ describe('mionAdapter: headers middleware reflection', () => {
     expect(reflection.headersParam?.headerNames).toEqual(['authorization', 'x-trace']);
     expect(reflection.headersParam!.jitFns.isType.fn!(new HeadersSubset({authorization: 'Bearer t'}))).toBe(true);
     expect(reflection.headersParam!.jitFns.isType.fn!(new HeadersSubset({} as any))).toBe(false);
+  });
+});
+
+describe('headerNamesVisitor every kind has a row', () => {
+  const node = (kind: number, extra: Record<string, unknown> = {}) => ({id: 'n', kind, ...extra}) as unknown as RunType;
+  const prop = (name: string, child?: RunType) => node(RunTypeKind.property, {name, child});
+  const headersClass = (typeName = 'HeadersSubset') =>
+    node(RunTypeKind.class, {
+      typeName,
+      children: [prop('headers', node(RunTypeKind.objectLiteral, {children: [prop('a'), prop('b')]}))],
+    });
+  // Only a HeadersSubset class names headers, or a union reaching one; every other kind has none.
+  const withNames: RunTypeKindName[] = ['union', 'class'];
+  const fixture = (name: RunTypeKindName): RunType => {
+    if (name === 'class') return headersClass();
+    if (name === 'union') return node(RunTypeKind.union, {children: [node(RunTypeKind.string), headersClass()]});
+    return node(RunTypeKind[name], {children: [headersClass()], child: headersClass()});
+  };
+
+  it('answers every kind', () => {
+    for (const name of Object.keys(RunTypeKind) as RunTypeKindName[]) {
+      expect(getHeaderNamesFromRunType(fixture(name)), name).toEqual(withNames.includes(name) ? ['a', 'b'] : undefined);
+    }
+  });
+  it('answers the class and union sub-shapes', () => {
+    expect(getHeaderNamesFromRunType(headersClass('Other'))).toBeUndefined();
+    expect(getHeaderNamesFromRunType(node(RunTypeKind.class, {typeName: 'HeadersSubset', children: []}))).toEqual([]);
+    expect(getHeaderNamesFromRunType(node(RunTypeKind.union, {children: [node(RunTypeKind.string)]}))).toBeUndefined();
   });
 });
