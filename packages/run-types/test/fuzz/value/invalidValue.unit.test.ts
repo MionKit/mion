@@ -1,7 +1,16 @@
 import {describe, it, expect} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {invalidValueVisitor, collectMutationTargets, mutateToInvalid, applyMutation} from './invalidValue.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {expectKindRows, kindSample} from '../../util/kindRows.ts';
+import {
+  invalidValueVisitor,
+  mutationTargetVisitor,
+  collectMutationTargets,
+  mutateToInvalid,
+  applyMutation,
+  type InvalidValue,
+  type MutationTarget,
+} from './invalidValue.ts';
 
 // --- tiny RunType builders (hand-built graphs; no Go binary needed) ---
 let counter = 0;
@@ -146,3 +155,86 @@ function mulberry(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+describe('invalidValueVisitor every kind has a row', () => {
+  const is = (value: unknown) => ({is: {value, proven: true}});
+  it('answers every kind with a wrong value, proven where the validator never accepts it', () => {
+    expectKindRows<InvalidValue>(
+      [
+        {kinds: ['never', 'null', 'undefined', 'void'], ...is(0)},
+        // property-like kinds answer for their string child
+        {kinds: ['string', 'templateLiteral', 'bigint', 'property', 'propertySignature', 'parameter', 'tupleMember'], ...is(123)},
+        {kinds: ['number'], ...is('not-a-number')},
+        {kinds: ['boolean'], ...is('not-a-boolean')},
+        {kinds: ['symbol'], ...is('not-a-symbol')},
+        {kinds: ['regexp'], ...is('not-a-regexp')},
+        {kinds: ['object', 'array', 'tuple', 'rest', 'objectLiteral', 'intersection', 'indexSignature', 'class'], ...is(42)},
+        {kinds: ['literal'], ...is('a\u0000__fuzz')},
+        {kinds: ['enum'], ...is('__fuzz_not_in_enum__')},
+        // a catch-all or a kind with no data value: a fresh symbol, never proven
+        {
+          kinds: ['any', 'unknown', 'union', 'method', 'function', 'promise', 'typeParameter', 'enumMember'],
+          check: (answer) => !answer.proven && typeof answer.value === 'symbol',
+        },
+        {
+          kinds: ['methodSignature', 'infer', 'callSignature', 'ref'],
+          check: (answer) => !answer.proven && typeof answer.value === 'symbol',
+        },
+      ],
+      (rt) => invalidValueVisitor(rt)
+    );
+  });
+  it('answers the literal, enum, class and member sub-shapes', () => {
+    expect(invalidValueVisitor(literal(5))).toEqual({value: 6, proven: true});
+    expect(invalidValueVisitor(literal(10n))).toEqual({value: 11n, proven: true});
+    expect(invalidValueVisitor(literal(null))).toEqual({value: 0, proven: true});
+    expect(invalidValueVisitor(node(RunTypeKind.enum, {values: []})).proven).toBe(true);
+    expect(invalidValueVisitor(node(RunTypeKind.class, {subKind: RunTypeSubKind.nonSerializable})).proven).toBe(false);
+    expect(invalidValueVisitor(node(RunTypeKind.class, {subKind: RunTypeSubKind.date}))).toEqual({value: 42, proven: true});
+    expect(invalidValueVisitor(node(RunTypeKind.property, {name: 'a'})).proven).toBe(false);
+  });
+});
+
+describe('mutationTargetVisitor every kind has a row', () => {
+  const run = (rt: RunType, name: RunTypeKindName): MutationTarget[] => {
+    const out: MutationTarget[] = [];
+    mutationTargetVisitor(rt, kindSample(name), [], out);
+    return out;
+  };
+  const stringAt = (path: Array<string | number>) => ({is: [{path, value: 123, kind: RunTypeKind.string}]});
+  it('answers every kind: members and items it descends, a root target for a provable leaf, nothing elsewhere', () => {
+    expectKindRows<MutationTarget[]>(
+      [
+        {kinds: ['objectLiteral', 'class'], ...stringAt(['a'])},
+        {kinds: ['array', 'tuple'], ...stringAt([0])},
+        {kinds: ['property', 'propertySignature', 'parameter', 'tupleMember'], ...stringAt([])},
+        {
+          kinds: ['never', 'void', 'object', 'string', 'number', 'boolean', 'symbol', 'bigint', 'null', 'undefined'],
+          check: (out, rt) => out.length === 1 && out[0].path.length === 0 && out[0].kind === rt.kind,
+        },
+        {
+          kinds: ['regexp', 'literal', 'templateLiteral', 'enum', 'rest'],
+          check: (out, rt) => out.length === 1 && out[0].path.length === 0 && out[0].kind === rt.kind,
+        },
+        // catch-alls it must not descend, kinds with no provable wrong value, and an intersection: the wire never
+        // carries one, and its children are member types, not properties, so it finds no member to corrupt
+        {kinds: ['union', 'any', 'unknown', 'indexSignature', 'promise', 'function', 'method', 'methodSignature'], is: []},
+        {kinds: ['callSignature', 'typeParameter', 'infer', 'enumMember', 'ref', 'intersection'], is: []},
+      ],
+      run
+    );
+  });
+  it('answers the class, tuple and value sub-shapes', () => {
+    const dateTargets: MutationTarget[] = [];
+    mutationTargetVisitor(node(RunTypeKind.class, {subKind: RunTypeSubKind.date}), new Date(0), [], dateTargets);
+    expect(dateTargets).toEqual([{path: [], value: 42, kind: RunTypeKind.class}]);
+    const opaque: MutationTarget[] = [];
+    mutationTargetVisitor(node(RunTypeKind.class, {subKind: RunTypeSubKind.nonSerializable}), {}, [], opaque);
+    expect(opaque).toEqual([]);
+    const withRest = node(RunTypeKind.tuple, {
+      children: [node(RunTypeKind.tupleMember, {child: str()}), node(RunTypeKind.rest, {child: str()})],
+    });
+    expect(collectMutationTargets(withRest, ['a', 'b', 'c']).map((t) => t.path)).toEqual([[0]]);
+    expect(collectMutationTargets(arr(str()), 'not an array')).toEqual([]);
+  });
+});
