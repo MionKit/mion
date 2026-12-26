@@ -125,7 +125,7 @@ export function memberChild(member: RunType): RunType {
   return (member.child as RunType | undefined) ?? member;
 }
 
-// Members by name; methods are skipped, as the validators and the mock builder skip them.
+// Methods are skipped, as the validators and the mock builder skip them.
 function membersMatch(record: Record<string, unknown>, node: RunType, depth: number): boolean {
   for (const member of node.children ?? []) {
     const memberKind = member.kind as number;
@@ -157,8 +157,8 @@ const TEMPORAL_NAMES: Record<number, string> = {
   [RunTypeSubKind.temporalDuration]: 'Duration',
 };
 
-// A user class matches by its members, like the validator; a builtin by its constructor, a Map or Set also by its
-// entries. Format bounds on a Date, URL or Temporal value are not reproduced here, so those throw.
+// A user class matches by its members, like the validator.
+// Format bounds on a Date, URL or Temporal value are not reproduced here, so those throw.
 function classMatches(value: unknown, node: RunType, depth: number): boolean {
   const subKind = (node.subKind as number | undefined) ?? RunTypeSubKind.none;
   const args = (node.arguments ?? []) as RunType[];

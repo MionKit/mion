@@ -1,4 +1,4 @@
-// A `contains` rule over class items: the mock walker matches each drawn item against the item type.
+// The mock walker matches each drawn item against the class item type.
 
 import {describe, it, expect} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';

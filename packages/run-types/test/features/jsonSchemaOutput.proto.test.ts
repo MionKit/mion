@@ -213,7 +213,7 @@ describe('jsonSchema output — recursion via $defs/$ref', () => {
   });
 });
 
-// The prototype's own unit rows over hand-built nodes, not a feature check over real types.
+// Unit rows over hand-built nodes, not a feature check over real types.
 describe('jsonSchemaVisitor every kind has a row', () => {
   const bodyOf = (rt: RunType): Record<string, unknown> => {
     const {$schema: _, ...body} = runTypeToJsonSchema(rt).schema;
