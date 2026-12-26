@@ -168,7 +168,7 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 
 // keyLoop is the head of a loop over object's keys, whose body reads key only in reader.
 func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *codenode.Node) *codenode.Node {
-	return codenode.Code("for(const ", codenode.Declared(key, reader, formats.EmitsTypes(ctx)), " in ", object, ")")
+	return codenode.Code("for(const ", codenode.Declared(key, reader, ctx.EmitsTypes()), " in ", object, ")")
 }
 
 func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]any, v *codenode.Accessor) *codenode.Node {
@@ -199,7 +199,7 @@ func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnn
 	return objectWalkCall(ctx, "okObj", annotation.Params, v)
 }
 
-func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
@@ -212,7 +212,7 @@ func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *refl
 	if hasMin || hasMax {
 		countCall = countWalkCall(ctx, v)
 	}
-	if hasMin && hasMax && ctx != nil {
+	if hasMin && hasMax {
 		count := codenode.Text(ctx.NextLocalVar("cnt"))
 		statements.Add("const ", count, "=", countCall)
 		countCall = count

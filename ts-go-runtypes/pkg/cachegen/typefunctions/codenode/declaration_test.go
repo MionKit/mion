@@ -32,12 +32,9 @@ func TestConst_PrintsTheLineAndItsName(t *testing.T) {
 	if !slices.Equal(declaration.Node().Children(), []*Node{value}) || reference.Children() != nil {
 		t.Error("the line lists its value alone, the reference lists nothing")
 	}
-	if declaration.Second() != nil {
-		t.Error("a const has no second name")
-	}
 }
 
-func TestTyped_TypesTheFirstNameAlone(t *testing.T) {
+func TestDeclaration_TypesItsName(t *testing.T) {
 	held := NameType(TypeName{ValueType, "ab"})
 	for _, row := range []struct {
 		line     *Declaration
@@ -45,7 +42,8 @@ func TestTyped_TypesTheFirstNameAlone(t *testing.T) {
 		spelling []TypeName
 	}{
 		{Const("cyP", Text("{}")).Typed(held), "const cyP={}", "const cyP:T_ab={}", []TypeName{{ValueType, "ab"}}},
-		{LetPair("cs", "cs_ep", Text("-1")).Typed(WordType("any")), "let cs,cs_ep=-1", "let cs:any,cs_ep=-1", nil},
+		{Let("cs", nil).Typed(WordType("any")), "let cs", "let cs:any", nil},
+		{Let("cs_ep", Text("-1")), "let cs_ep=-1", "let cs_ep=-1", nil},
 		{Const("cyP", Text("{}")).Typed(nil), "const cyP={}", "const cyP={}", nil},
 	} {
 		js, _ := PrintAs(row.line.Node(), JS)
@@ -62,14 +60,15 @@ func TestTyped_TypesTheFirstNameAlone(t *testing.T) {
 	}
 }
 
-func TestLetPair_EachReferencePrintsItsOwnName(t *testing.T) {
-	declaration := LetPair("cs_x", "cs_x_ep", Text("-1"))
-	if got := declaration.Node().Src(); got != "let cs_x,cs_x_ep=-1" {
-		t.Errorf("line = %q", got)
+// A `let` with no value has no child, which every walk must pass.
+func TestLet_WithNoValuePassesEveryWalk(t *testing.T) {
+	declaration := Let("cs", nil)
+	node := declaration.Node()
+	if node.Ended() || node.Children() != nil || ReadsLocal(node, rowElement) || !slices.Equal(OwnPieces(node, JS), []string{"let cs"}) {
+		t.Errorf("ended %v, children %v, pieces %q", node.Ended(), node.Children(), OwnPieces(node, JS))
 	}
-	if first, second := declaration.Reference(), declaration.Second(); first.Src() != "cs_x" || second.Src() != "cs_x_ep" ||
-		first.Declaration() != declaration || second.Declaration() != declaration {
-		t.Errorf("references print %q and %q", first.Src(), second.Src())
+	if got := Reached([]*Declaration{declaration}, declaration.Reference()); !slices.Equal(got, []*Declaration{declaration}) {
+		t.Errorf("reached = %v", got)
 	}
 }
 
@@ -154,10 +153,10 @@ var kindRows = map[Kind]kindRow{
 		ts: "<T_a,W_b>", names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 	KindFunction: {build: func(declaration *Declaration) *Node {
 		return Function(FunctionCode{Name: FunctionName("fn"), Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
-			Params: []Param{{Local: Argument("v"), Type: typeA}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]", CountsRead: true}, {Local: Argument("w"), Type: typeA, CountsRead: true}}})
+			Params: []Param{{Local: Argument("v"), Type: typeA}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]"}, {Local: Argument("w"), Type: typeA}}})
 	},
 		text:     "function fn(v,el1=[],w){return name(el0,'$['+i0+']')}",
-		ts:       "function fn(_v:T_a,el1:any=[],w:T_a):W_b{return name(el0,'$['+i0+']')}",
+		ts:       "function fn(_v:T_a,_el1:any=[],_w:T_a):W_b{return name(el0,'$['+i0+']')}",
 		children: 5, reaches: 1, reads: []string{"el0", "i0"}, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 }
 

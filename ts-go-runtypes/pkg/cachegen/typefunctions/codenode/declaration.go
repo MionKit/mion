@@ -5,12 +5,12 @@ type Declaration struct {
 	node Node
 	// name is the one reference to the name, shared by every use.
 	name Node
-	// second is the reference to the second name of a `let` pair, else nil.
-	second *Node
-	value  [1]*Node
+	// value is nil for a `let` that starts undefined.
+	value [1]*Node
 	// of is the TS-only type of name, nil where TypeScript infers it.
 	of    *TSType
 	facts rareFacts
+	isLet bool
 }
 
 // Const is `const name=value`.
@@ -18,23 +18,18 @@ func Const(name string, value *Node) *Declaration {
 	declaration := &Declaration{value: [1]*Node{value}}
 	declaration.facts.declaration = declaration
 	declaration.node = Node{kind: KindDeclaration, rare: &declaration.facts, ended: value.Ended()}
-	declaration.name = declaration.newReference(name)
+	declaration.name = Node{kind: KindReference, text: name, rare: &declaration.facts, ended: endsStatement(name)}
 	return declaration
 }
 
-// LetPair is `let name,second=value`: name starts undefined, value is second's.
-func LetPair(name, second string, value *Node) *Declaration {
+// Let is `let name=value`, or `let name` with no value.
+func Let(name string, value *Node) *Declaration {
 	declaration := Const(name, value)
-	reference := declaration.newReference(second)
-	declaration.second = &reference
+	declaration.isLet = true
 	return declaration
 }
 
-func (declaration *Declaration) newReference(name string) Node {
-	return Node{kind: KindReference, text: name, rare: &declaration.facts, ended: endsStatement(name)}
-}
-
-// Typed types the line's first name only; nil leaves it untyped.
+// Typed types the name; nil leaves it untyped.
 func (declaration *Declaration) Typed(of *TSType) *Declaration {
 	declaration.of = of
 	return declaration
@@ -43,13 +38,9 @@ func (declaration *Declaration) Typed(of *TSType) *Declaration {
 // Node prints the line, without its closing `;`.
 func (declaration *Declaration) Node() *Node { return &declaration.node }
 
-// Name is the declared name, the first of a pair.
 func (declaration *Declaration) Name() string { return declaration.name.text }
 
 func (declaration *Declaration) Reference() *Node { return &declaration.name }
-
-// Second is nil for a const.
-func (declaration *Declaration) Second() *Node { return declaration.second }
 
 // FunctionName is a function's own name: one node for the function, its calls to itself and the code that hands it out.
 func FunctionName(name string) *Node {

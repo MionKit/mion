@@ -114,9 +114,21 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 	}
 	checkSpelledLocals(record, nodes, fail)
 	checkLostFrames(record, prints, fail)
+	checkBodyPrint(root, prints, fail)
 	typed := isTypedFactory(root) || record != nil && record.walker.Typed
 	if program := checkPrints(root, typed, fail); program != nil && isTypedFactory(root) {
 		checkBindings(program, func(problem string) { fail(root, problem) })
+	}
+}
+
+// checkBodyPrint: emitMode both reads the entry's code off the factory's print.
+func checkBodyPrint(root *codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
+	function := root.FunctionCode()
+	if function == nil {
+		return
+	}
+	if _, body := codenode.PrintWithBody(root); body != prints[function.Body].js {
+		fail(root, "the body prints otherwise inside its factory: "+firstDifference(body, prints[function.Body].js))
 	}
 }
 

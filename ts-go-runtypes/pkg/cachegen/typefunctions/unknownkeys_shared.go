@@ -319,7 +319,7 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 	for _, source := range sources {
 		tests.Add(codenode.Atom(ctx.hoistRegex(source), ".test(", key, ")"))
 	}
-	ctx.hoist(predicateName, codenode.Code("(", key, codenode.Annotation(ctx.AnyType(), false), ")=>", tests.Done()))
+	ctx.hoist(predicateName, arrowOf(codenode.Param{Local: key, Type: ctx.AnyType()}, tests.Done()))
 }
 
 // siblingPatternSkipCode is siblingNamedSkipCode for pattern-matched keys.

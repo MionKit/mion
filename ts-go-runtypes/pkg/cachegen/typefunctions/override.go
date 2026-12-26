@@ -66,19 +66,20 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 	typed := opts.EmitMode.EmitsTypes()
 	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.
 	sig, _ := signatureFor(tag)
-	params, args := codenode.List{Separator: ","}, codenode.List{Separator: ","}
+	params, args := make([]codenode.Param, len(sig.innerArgs)), codenode.List{Separator: ","}
 	untyped := tsOnly(typed).only(typeAny)
 	for index, name := range []string{"v", "pth", "er"}[:len(sig.innerArgs)] {
-		param := codenode.Argument(name)
 		// Callers leave the path and the list out: this arrow is the public function, with no `pth=[]` to fill them.
-		params.Add(param, codenode.Annotation(untyped, index > 0))
-		args.Add(param)
+		params[index] = codenode.Param{Local: codenode.Argument(name), Type: untyped, Optional: index > 0}
+		args.Add(params[index].Local)
 	}
 	utl := newUtl()
 	fetch := codenode.Const("f", codenode.Code(utl, ".usePureFn(", pureFnId(typed, cfnKey), ")"))
 	var body codenode.Builder
 	body.Node(fetch.Node())
-	body.Add(";return(", params.Done(), ")", codenode.Annotation(untyped, false), "=>", fetch.Reference(), "(", args.Done(), ")")
+	body.Add(";return", codenode.Function(codenode.FunctionCode{
+		Form: codenode.ArrowForm, Params: params, Result: untyped, Body: codenode.Code(fetch.Reference(), "(", args.Done(), ")"), Returns: true,
+	}))
 	redirect := factory{key: entryKey, utl: utl, body: body.Done()}
 	codeArg, createRTFnArg, typeNames := redirect.slots(opts.EmitMode)
 	entryArgs := holeifyArgs([]string{

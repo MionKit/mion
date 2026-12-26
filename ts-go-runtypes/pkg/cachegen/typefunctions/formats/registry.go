@@ -74,7 +74,7 @@ type Emitter interface {
 	EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx EmitContext) *codenode.Node
 
 	// EmitValidationErrorsCheck returns a JS statement pushing a TypeFormatError onto errorsArr when v fails.
-	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx EmitContext) *codenode.Node
+	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx EmitContext) *codenode.Node
 
 	// ErrorKeys returns every formatPath key this format's errors can push, sorted, no duplicates.
 	// A test checks it both ways against the errors pushed over the format's samples.

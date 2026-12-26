@@ -12,12 +12,12 @@ import (
 
 // formatErrWithType is FormatErrCall plus an OPTIONAL `errorType`, "" leaving it off.
 // The composite formats (domain / email) use it to say WHICH PART of the value failed.
-func formatErrWithType(ctx formats.EmitContext, path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
+func formatErrWithType(ctx formats.EmitContext, path, errorsArr *codenode.Accessor, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
 	return formatErrAs(ctx, "string", path, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr)
 }
 
 // formatErrAs is formatErrWithType for a host that is not a string (the nativeUrl format checks a URL's href).
-func formatErrAs(ctx formats.EmitContext, expected string, path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
+func formatErrAs(ctx formats.EmitContext, expected string, path, errorsArr *codenode.Accessor, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
 	extra := ""
 	if errorTypeExpr != "" {
 		extra = formats.FormatErrorTypeProp(errorTypeExpr)

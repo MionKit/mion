@@ -1,81 +1,19 @@
 package string
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/formatstest"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 var (
 	checkedValue = codenode.Argument("v")
-	errorPath    = codenode.Argument("pth").Node()
+	errorPath    = codenode.Argument("pth")
 )
-
-// cardStubCtx is a minimal formats.EmitContext that records every pure fn the emitted body reaches for.
-type cardStubCtx struct {
-	shared   map[string]string
-	items    map[string]string
-	counters map[string]int
-	pureFns  []string
-}
-
-func newCardStubCtx() *cardStubCtx {
-	return &cardStubCtx{items: map[string]string{}, shared: map[string]string{}, counters: map[string]int{}}
-}
-
-func (c *cardStubCtx) AddPureFnDependency(_ string) {}
-
-func (c *cardStubCtx) UsePureFn(id string) *codenode.Node {
-	c.pureFns = append(c.pureFns, id)
-	return codenode.Text(pureFnNameOf(id))
-}
-
-// pureFnNameOf stands in for the alias the real emit context binds a pure fn to
-// inside a body. That alias is derived from the id, which is a hash, so the
-// readable name the generator records is what keeps these expectations legible.
-func pureFnNameOf(id string) string {
-	if name := purefnids.NameOf(id); name != "" {
-		return name
-	}
-	return id
-}
-
-func (c *cardStubCtx) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
-	if name, known := c.shared[prefix+key]; known {
-		return codenode.Text(name)
-	}
-	value := build()
-	if value == nil {
-		return nil
-	}
-	name := c.NextLocalVar(prefix)
-	c.items[name] = "const " + name + "=" + value.Src()
-	if key != "" {
-		c.shared[prefix+key] = name
-	}
-	return codenode.Text(name)
-}
-
-func (c *cardStubCtx) EmitDiagnostic(_ string, _ ...string) {}
-func (c *cardStubCtx) JSEngine() jsengine.Engine            { return nil }
-func (c *cardStubCtx) PatternSampleCount() int              { return 0 }
-func (c *cardStubCtx) PatternGenFailure(_, _ string) formats.PatternGenFailure {
-	return formats.PatternGenFailure{}
-}
-
-func (*cardStubCtx) EmitsTypes() bool { return false }
-
-func (c *cardStubCtx) NextLocalVar(prefix string) string {
-	name := prefix + strconv.Itoa(c.counters[prefix])
-	c.counters[prefix]++
-	return name
-}
 
 func cardAnnotation(params map[string]any) *reflection.FormatAnnotation {
 	return &reflection.FormatAnnotation{Name: "creditCard", Params: params}
@@ -83,20 +21,20 @@ func cardAnnotation(params map[string]any) *reflection.FormatAnnotation {
 
 // A format naming no network must not pull in matchesCardNetwork, which ships the whole per-network prefix table.
 func TestCreditCard_NoNetworksSkipsTheNetworkTable(t *testing.T) {
-	ctx := newCardStubCtx()
+	ctx := formatstest.NewContext()
 	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(map[string]any{}), checkedValue, ctx).Src()
 
 	// isCreditCard returns the failure MODE, so "valid" is the empty string.
 	if got != "isCreditCard(v,{})===''" {
 		t.Fatalf("check = %q, want the base check alone", got)
 	}
-	if len(ctx.pureFns) != 1 || ctx.pureFns[0] != purefnids.IsCreditCard {
-		t.Fatalf("pure fns = %v, want exactly [%s]", ctx.pureFns, purefnids.IsCreditCard)
+	if len(ctx.PureFns) != 1 || ctx.PureFns[0] != purefnids.IsCreditCard {
+		t.Fatalf("pure fns = %v, want exactly [%s]", ctx.PureFns, purefnids.IsCreditCard)
 	}
 }
 
 func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
-	ctx := newCardStubCtx()
+	ctx := formatstest.NewContext()
 	params := map[string]any{"networks": []any{"visa", "mastercard"}}
 	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), checkedValue, ctx).Src()
 
@@ -105,14 +43,14 @@ func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 			t.Errorf("check missing %q; got %q", want, got)
 		}
 	}
-	if len(ctx.pureFns) != 2 {
-		t.Fatalf("pure fns = %v, want both the base and the network fn", ctx.pureFns)
+	if len(ctx.PureFns) != 2 {
+		t.Fatalf("pure fns = %v, want both the base and the network fn", ctx.PureFns)
 	}
 }
 
 // mockSamples are for the mock generator, so they must not be folded into every emitted call site.
 func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
-	ctx := newCardStubCtx()
+	ctx := formatstest.NewContext()
 	params := map[string]any{"separators": " -", "mockSamples": []any{"4111111111111111"}}
 	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), checkedValue, ctx).Src()
 
@@ -126,9 +64,9 @@ func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
 
 // The error says which check failed; a network miss names the networks the field takes.
 func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
-	ctx := newCardStubCtx()
+	ctx := formatstest.NewContext()
 	got := creditCardEmitter{}.EmitValidationErrorsCheck(
-		cardAnnotation(map[string]any{"networks": []any{"amex"}}), checkedValue, errorPath, "er", ctx).Src()
+		cardAnnotation(map[string]any{"networks": []any{"amex"}}), checkedValue, errorPath, formatstest.ErrorsList, ctx).Src()
 	for _, want := range []string{`'creditCard'`, `["amex"]`, `errorType:"network"`, "else if(!matchesCardNetwork"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("errors lane missing %q; got %q", want, got)
@@ -136,8 +74,8 @@ func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 	}
 
 	// The mode is computed ONCE, then used as both `val` and `errorType`.
-	anyCtx := newCardStubCtx()
-	anyGot := creditCardEmitter{}.EmitValidationErrorsCheck(cardAnnotation(map[string]any{}), checkedValue, errorPath, "er", anyCtx).Src()
+	anyCtx := formatstest.NewContext()
+	anyGot := creditCardEmitter{}.EmitValidationErrorsCheck(cardAnnotation(map[string]any{}), checkedValue, errorPath, formatstest.ErrorsList, anyCtx).Src()
 	for _, want := range []string{"const ccMode0=isCreditCard(", "val:ccMode0", "errorType:ccMode0"} {
 		if !strings.Contains(anyGot, want) {
 			t.Errorf("errors lane missing %q; got %q", want, anyGot)
@@ -164,28 +102,28 @@ func TestCreditCard_TransformIsOptIn(t *testing.T) {
 		// `stripSeparators` outside `transform` is not read.
 		{"stripSeparators": true, "separators": " -"},
 	} {
-		if got := emitter.EmitFormatTransform(cardAnnotation(params), checkedValue, nil); got != nil {
+		if got := emitter.EmitFormatTransform(cardAnnotation(params), checkedValue, formatstest.NewContext()); got != nil {
 			t.Errorf("params %v should emit no transform; got %q", params, got.Src())
 		}
 	}
 
-	got := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": " -"}), checkedValue, nil).Src()
+	got := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": " -"}), checkedValue, formatstest.NewContext()).Src()
 	// The dash is escaped so it cannot act as a range inside the class.
 	if got != `v.replace(/[ \-]/g,'')` {
 		t.Errorf("transform = %q, want a class over the declared separators", got)
 	}
 	// Same declaration spelled the other way round must emit the same regex.
-	other := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": "- "}), checkedValue, nil).Src()
+	other := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": "- "}), checkedValue, formatstest.NewContext()).Src()
 	if other != got {
 		t.Errorf("separator order must not change the emitted regex: %q vs %q", got, other)
 	}
 	// The strip runs first, the shared string rewrites compose after it.
 	combined := emitter.EmitFormatTransform(cardAnnotation(map[string]any{
-		"transform": map[string]any{"trim": true, "stripSeparators": true}, "separators": " -"}), checkedValue, nil).Src()
+		"transform": map[string]any{"trim": true, "stripSeparators": true}, "separators": " -"}), checkedValue, formatstest.NewContext()).Src()
 	if combined != `v.replace(/[ \-]/g,'').trim()` {
 		t.Errorf("strip + trim = %q", combined)
 	}
-	trimOnly := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": map[string]any{"trim": true}}), checkedValue, nil).Src()
+	trimOnly := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": map[string]any{"trim": true}}), checkedValue, formatstest.NewContext()).Src()
 	if trimOnly != "v.trim()" {
 		t.Errorf("trim alone = %q", trimOnly)
 	}

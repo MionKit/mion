@@ -60,13 +60,14 @@ func TestNoRegexpReadsCode(t *testing.T) {
 }
 
 // printCalls are the codenode calls giving a tree's text.
-var printCalls = map[string]bool{"Src": true, "PrintAs": true, "OwnText": true, "OwnPieces": true}
+var printCalls = map[string]bool{"Src": true, "PrintAs": true, "PrintWithBody": true, "OwnText": true, "OwnPieces": true}
 
 // printSites counts the prints in each function allowed to print a code tree.
 var printSites = map[string]int{
-	"../../cachegen/typefunctions/printclosure.go slots":                   3, // the entry's function, and its factory as JS or as TypeScript
+	"../../cachegen/typefunctions/printclosure.go slots":                   4, // one per emit mode, and the entry's function beside a TypeScript factory
+	"../../cachegen/typefunctions/formats/formatstest/context.go Hoist":    1, // a hoisted line, for a test
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple":        1, // a slot's number, in a diagnostic
-	"../../cachegen/typefunctions/class_handler.go ClassHandlerModuleBody": 1, // a node, in the handler module's text
+	"../../cachegen/typefunctions/class_handler.go ClassHandlerModuleBody": 1, // the handler module
 }
 
 // A print anywhere else gives code to read back, which the tree already answers.

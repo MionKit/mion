@@ -12,7 +12,7 @@ type JsonSchemaDocEmitter struct{}
 
 // Args — single ignored value arg, the walker's minimal frame shape.
 func (JsonSchemaDocEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports — every node has a document (the renderer is total).

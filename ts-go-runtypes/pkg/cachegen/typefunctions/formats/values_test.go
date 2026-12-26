@@ -42,9 +42,9 @@ func TestSpelledIn_FindsAValueWrittenAsText(t *testing.T) {
 	}
 }
 
-// TestFormats_ListTheirValues: a format's nodes spell the checked value and the error path only through listed nodes.
+// TestFormats_ListTheirValues: a format's nodes spell the checked value, the error path and the errors list only through listed nodes.
 func TestFormats_ListTheirValues(t *testing.T) {
-	v, path := codenode.Argument("someValue"), codenode.Argument("somePath").Node()
+	v, path, list := codenode.Argument("someValue"), codenode.Argument("somePath"), codenode.Argument("someList")
 	for _, emitter := range formats.Registered() {
 		samples := append(formats.ErrorKeySamples(emitter.Name()),
 			map[string]any{formats.TransformParamsKey: map[string]any{"trim": true, "capitalize": true}},
@@ -53,13 +53,13 @@ func TestFormats_ListTheirValues(t *testing.T) {
 			annotation := &reflection.FormatAnnotation{Name: emitter.Name(), Params: params}
 			nodes := map[string]*codenode.Node{
 				"validate": emitter.EmitValidateCheck(annotation, v, formats.NewScratchEmitContext()),
-				"errors":   emitter.EmitValidationErrorsCheck(annotation, v, path, "er", formats.NewScratchEmitContext()),
+				"errors":   emitter.EmitValidationErrorsCheck(annotation, v, path, list, formats.NewScratchEmitContext()),
 			}
 			if transformer, ok := emitter.(formats.FormatTransformer); ok {
-				nodes["transform"] = transformer.EmitFormatTransform(annotation, v, nil)
+				nodes["transform"] = transformer.EmitFormatTransform(annotation, v, formats.NewScratchEmitContext())
 			}
 			for lane, node := range nodes {
-				for _, name := range []string{"someValue", "somePath"} {
+				for _, name := range []string{"someValue", "somePath", "someList"} {
 					if text := spelledIn(node, name); text != "" {
 						t.Errorf("format %q (kind %v) %s with %v: %s is written as text in %q", emitter.Name(), emitter.Kind(), lane, params, name, text)
 					}

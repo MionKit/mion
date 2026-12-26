@@ -6,6 +6,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/formatstest"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -53,13 +54,13 @@ func TestCollectionFormats_SizeBoundsReadSize(t *testing.T) {
 	}{{formattedSetName, setAnnotation}, {formattedMapName, mapAnnotation}} {
 		emitter := lookupCollection(t, family.name)
 		for _, tc := range cases {
-			ctx := newStubCtx()
+			ctx := formatstest.NewContext()
 			got := emitter.EmitValidateCheck(family.annotation(tc.params), checkedValue, ctx).Src()
 			if got != tc.want {
 				t.Errorf("%s/%s: check = %q, want %q", family.name, tc.name, got, tc.want)
 			}
-			if len(ctx.order) != 0 || len(ctx.pureFns) != 0 {
-				t.Errorf("%s/%s: size bounds should hoist nothing; items=%v pureFns=%v", family.name, tc.name, ctx.order, ctx.pureFns)
+			if len(ctx.Lines) != 0 || len(ctx.PureFns) != 0 {
+				t.Errorf("%s/%s: size bounds should hoist nothing; items=%v pureFns=%v", family.name, tc.name, ctx.Lines, ctx.PureFns)
 			}
 		}
 	}
@@ -76,15 +77,15 @@ func TestCollectionFormats_UniqueItemsGoesThroughItsOwnPureFn(t *testing.T) {
 		{formattedSetName, setAnnotation, purefnids.UniqueSetMembers, "uniqueSetMembers"},
 		{formattedMapName, mapAnnotation, purefnids.UniqueMapEntries, "uniqueMapEntries"},
 	} {
-		ctx := newStubCtx()
+		ctx := formatstest.NewContext()
 		emitter := lookupCollection(t, family.name)
 		got := emitter.EmitValidateCheck(family.annotation(map[string]any{"uniqueItems": true, "maxItems": 3.0}), checkedValue, ctx).Src()
 
 		if got != "v.size<=3&&"+family.alias+"(v)" {
 			t.Fatalf("%s: check = %q, want the size bound and the %s alias", family.name, got, family.alias)
 		}
-		if len(ctx.pureFns) != 1 || ctx.pureFns[0] != family.pureFn {
-			t.Fatalf("%s: pure fns = %v, want exactly [%s]", family.name, ctx.pureFns, family.pureFn)
+		if len(ctx.PureFns) != 1 || ctx.PureFns[0] != family.pureFn {
+			t.Fatalf("%s: pure fns = %v, want exactly [%s]", family.name, ctx.PureFns, family.pureFn)
 		}
 		if strings.Contains(got, "const canon") {
 			t.Errorf("%s: emitted body must not inline the canonical form; got %q", family.name, got)
@@ -97,9 +98,9 @@ func TestCollectionFormats_UniqueItemsGoesThroughItsOwnPureFn(t *testing.T) {
 }
 
 func TestCollectionFormats_ErrorsLane(t *testing.T) {
-	ctx := newStubCtx()
+	ctx := formatstest.NewContext()
 	got := lookupCollection(t, formattedSetName).EmitValidationErrorsCheck(
-		setAnnotation(map[string]any{"minItems": 1.0, "maxItems": 2.0, "uniqueItems": true}), checkedValue, errorPath, "er", ctx).Src()
+		setAnnotation(map[string]any{"minItems": 1.0, "maxItems": 2.0, "uniqueItems": true}), checkedValue, errorPath, formatstest.ErrorsList, ctx).Src()
 	want := "if(v.size<1)newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['minItems'],val:1});" +
 		"if(v.size>2)newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['maxItems'],val:2});" +
 		"if(!uniqueSetMembers(v))newRunTypeErr(pth,er,'set',undefined,{name:'formattedSet',formatPath:['uniqueItems'],val:true})"
@@ -108,7 +109,7 @@ func TestCollectionFormats_ErrorsLane(t *testing.T) {
 	}
 
 	got = lookupCollection(t, formattedMapName).EmitValidationErrorsCheck(
-		mapAnnotation(map[string]any{"maxItems": 2.0, "uniqueItems": true}), checkedValue, errorPath, "er", newStubCtx()).Src()
+		mapAnnotation(map[string]any{"maxItems": 2.0, "uniqueItems": true}), checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 	want = "if(v.size>2)newRunTypeErr(pth,er,'map',undefined,{name:'formattedMap',formatPath:['maxItems'],val:2});" +
 		"if(!uniqueMapEntries(v))newRunTypeErr(pth,er,'map',undefined,{name:'formattedMap',formatPath:['uniqueItems'],val:true})"
 	if got != want {
@@ -119,10 +120,10 @@ func TestCollectionFormats_ErrorsLane(t *testing.T) {
 // A `contains`-only Set has no literal keys, so it adds no check beyond the base validator.
 func TestCollectionFormats_EmptyParamsEmitNothing(t *testing.T) {
 	emitter := lookupCollection(t, formattedSetName)
-	if got := emitter.EmitValidateCheck(setAnnotation(map[string]any{}), checkedValue, newStubCtx()).Src(); got != "" {
+	if got := emitter.EmitValidateCheck(setAnnotation(map[string]any{}), checkedValue, formatstest.NewContext()).Src(); got != "" {
 		t.Errorf("validate = %q, want empty", got)
 	}
-	if got := emitter.EmitValidationErrorsCheck(setAnnotation(nil), checkedValue, errorPath, "er", newStubCtx()).Src(); got != "" {
+	if got := emitter.EmitValidationErrorsCheck(setAnnotation(nil), checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src(); got != "" {
 		t.Errorf("errors = %q, want empty", got)
 	}
 }

@@ -15,7 +15,7 @@ import (
 type CompactForJsonEmitter struct{}
 
 func (CompactForJsonEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports mirrors the prepareForJson surface: compact handles the same kinds, only the object wire shape differs.
@@ -91,7 +91,7 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 			structural := emitObjectCompactForJson(rt, ctx, v)
 			return classSafeCloneCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
-			return emitNativeIterableCompactForJson(rt, ctx, v)
+			return emitIterableEncode(rt, ctx, v, wireCompact)
 		case reflection.SubKindNonSerializable:
 			return RTCode{Type: CodeNS}
 		}
@@ -196,35 +196,4 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 		items = append(items, code)
 	}
 	return wrapped("[", commaCodes(items), "]", CodeE)
-}
-
-// emitNativeIterableCompactForJson lacks emitNativeIterablePrepareForJsonClone's JSON-compatible fast path:
-// compact makes nested objects positional, so only `allIdentity` skips the per-entry encode.
-func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
-	isMap := rt.SubKind == reflection.SubKindMap
-	innerTypes := iterableInnerTypes(rt, ctx)
-	entry := ctx.element("e", nil)
-	entryCodes := make([]RTCode, 0, len(innerTypes))
-	allIdentity := true
-	for i, innerType := range innerTypes {
-		if innerType == nil {
-			continue
-		}
-		accessor := entry
-		if isMap {
-			accessor = entry.At(i)
-		}
-		code, ok := safeChildCode(innerType, accessor, ctx)
-		if !ok {
-			return RTCode{Type: CodeNS}
-		}
-		if !isIdentityOf(ctx, code, accessor) {
-			allIdentity = false
-		}
-		entryCodes = append(entryCodes, code)
-	}
-	if allIdentity {
-		entryCodes = nil
-	}
-	return iterableCopy(rt, ctx, v, entry, ctx.element("a", v), entryCodes)
 }

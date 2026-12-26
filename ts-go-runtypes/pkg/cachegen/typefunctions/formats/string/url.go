@@ -24,7 +24,7 @@ func (urlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *
 	return namedPatternValidate(ctx, annotation, v)
 }
 
-func (urlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (urlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	return namedPatternErrors(ctx, annotation, v, path, errorsArr, "url")
 }
 

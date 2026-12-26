@@ -19,7 +19,7 @@ import (
 type PrepareForJsonCloneEmitter struct{}
 
 func (PrepareForJsonCloneEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports is the mutating sibling's set: the wire format is identical, so the two stay in lockstep.
@@ -106,7 +106,7 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 			structural := objectPrepareForJsonCloneCode(rt, ctx, v)
 			return classSafeCloneCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
-			return emitNativeIterablePrepareForJsonClone(rt, ctx, v)
+			return emitIterableEncode(rt, ctx, v, wireKeyed)
 		case reflection.SubKindNonSerializable:
 			return RTCode{Type: CodeNS}
 		}
@@ -1230,40 +1230,37 @@ func classCandidateReturn(name string, code RTCode, ctx *EmitContext) RTCode {
 	return RTCode{Node: codenode.Code("const "+result+"=", code.Node, ";", classNullThrow(name, textNode(result)), "return "+result+";"), Type: CodeRB}
 }
 
-func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
-	isMap := rt.SubKind == reflection.SubKindMap
+// emitIterableEncode copies the entries as they are where it can. The keyed form asks their types first and builds no
+// child then; the positional one may reorder a nested object, so it asks the code its children gave.
+func emitIterableEncode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, form wireForm) RTCode {
 	innerTypes := iterableInnerTypes(rt, ctx)
-	entry := ctx.element("e", nil)
-	result := ctx.element("a", v)
-	allCompat := true
-	for _, t := range innerTypes {
-		if t == nil {
-			continue
-		}
-		if !isJsonCompatible(t, ctx) || !isExtraProof(t, ctx) {
-			allCompat = false
-			break
-		}
-	}
-	if allCompat {
+	entry, result := ctx.element("e", nil), ctx.element("a", v)
+	if form == wireKeyed && !slices.ContainsFunc(innerTypes, func(inner *reflection.RunType) bool {
+		return inner != nil && !(isJsonCompatible(inner, ctx) && isExtraProof(inner, ctx))
+	}) {
 		return iterableCopy(rt, ctx, v, entry, result, nil)
 	}
-	var entries []RTCode
-	for i, innerType := range innerTypes {
-		if innerType == nil {
+	var parts []RTCode
+	isIdentity := form == wireCompact
+	for i, inner := range innerTypes {
+		if inner == nil {
 			continue
 		}
 		accessor := entry
-		if isMap {
+		if rt.SubKind == reflection.SubKindMap {
 			accessor = entry.At(i)
 		}
-		part, ok := safeChildCode(innerType, accessor, ctx)
+		part, ok := safeChildCode(inner, accessor, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		entries = append(entries, part)
+		isIdentity = isIdentity && isIdentityOf(ctx, part, accessor)
+		parts = append(parts, part)
 	}
-	return iterableCopy(rt, ctx, v, entry, result, entries)
+	if isIdentity {
+		parts = nil
+	}
+	return iterableCopy(rt, ctx, v, entry, result, parts)
 }
 
 // iterableCopy uses for...of instead of Array.from so native scriptc builds compile Map/Set clones.

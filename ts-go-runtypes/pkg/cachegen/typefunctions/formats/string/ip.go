@@ -68,7 +68,7 @@ func (ipEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *c
 
 // EmitValidationErrorsCheck sets `errorType`, 'address' or 'port', only with `allowPort`: else there is one way to fail.
 // Under `version: 'any'` a 'port' from either parser wins: the address half parsed, so only the port is wrong.
-func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

@@ -14,16 +14,16 @@ var errorKeyHook func(key string)
 
 // FormatErrCall nests `{name, formatPath, val}` under `.format`: consumers read `.path` / `.format`, never a bare one.
 // It calls NewRunTypeErr, which stops a deep list before it fills the heap. paramValLiteral is already-rendered JS.
-func FormatErrCall(ctx EmitContext, path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral string) *codenode.Node {
+func FormatErrCall(ctx EmitContext, path, errorsArr *codenode.Accessor, expected, fmtName, paramName, paramValLiteral string) *codenode.Node {
 	return FormatErrCallWith(ctx, path, errorsArr, expected, fmtName, paramName, paramValLiteral, "")
 }
 
 // FormatErrCallWith is FormatErrCall plus extraFormatProps, spliced verbatim: "" or starting with a comma.
-func FormatErrCallWith(ctx EmitContext, path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) *codenode.Node {
+func FormatErrCallWith(ctx EmitContext, path, errorsArr *codenode.Accessor, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) *codenode.Node {
 	if errorKeyHook != nil {
 		errorKeyHook(paramName)
 	}
-	return codenode.Code(PureFnAlias(ctx, purefnids.NewRunTypeErr), "(", path, ","+errorsArr+",'"+expected+"',undefined,"+
+	return codenode.Code(PureFnAlias(ctx, purefnids.NewRunTypeErr), "(", path, ",", errorsArr, ",'"+expected+"',undefined,"+
 		"{name:'"+fmtName+"',formatPath:['"+paramName+"'],val:"+paramValLiteral+extraFormatProps+"})")
 }
 
@@ -60,9 +60,6 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-// EmitsTypes is ctx.EmitsTypes, false without a context.
-func EmitsTypes(ctx EmitContext) bool { return ctx != nil && ctx.EmitsTypes() }
-
 // Annotation is `: <word>` after a name, in typed output.
 func Annotation(ctx EmitContext, word string) *codenode.Node {
 	return codenode.Annotation(wordType(ctx, word), false)
@@ -74,28 +71,14 @@ func Param(ctx EmitContext, local *codenode.Accessor, word string) codenode.Para
 }
 
 func wordType(ctx EmitContext, word string) *codenode.TSType {
-	if !EmitsTypes(ctx) {
+	if !ctx.EmitsTypes() {
 		return nil
 	}
 	return codenode.WordType(word)
 }
 
-// Hoist is ctx.Hoist; without a context (direct emitter tests only) the value stays inline.
-func Hoist(ctx EmitContext, prefix, key string, build func() *codenode.Node) *codenode.Node {
-	if ctx == nil {
-		return build()
-	}
-	return ctx.Hoist(prefix, key, build)
-}
-
-// HoistCall calls with arg a function hoisted once per key, or in place without a context. A nil body calls nothing.
+// HoistCall calls with arg a function hoisted once per key. A nil body calls nothing.
 func HoistCall(ctx EmitContext, prefix, key string, param codenode.Param, arg any, body func() *codenode.Node) *codenode.Node {
-	if ctx == nil {
-		if inline := body(); inline != nil {
-			return codenode.Atom("((", param.Local, ")=>{", inline, "})(", arg, ")")
-		}
-		return nil
-	}
 	function := ctx.Hoist(prefix, key, func() *codenode.Node {
 		if hoisted := body(); hoisted != nil {
 			return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{param}, Body: hoisted})
@@ -119,7 +102,7 @@ func HoistRegex(ctx EmitContext, source, flags string) *codenode.Node {
 
 // HoistText hoists fixed code, its own key.
 func HoistText(ctx EmitContext, prefix, code string) *codenode.Node {
-	return Hoist(ctx, prefix, code, func() *codenode.Node { return codenode.Text(code) })
+	return ctx.Hoist(prefix, code, func() *codenode.Node { return codenode.Text(code) })
 }
 
 // ParamsKey is the hoist key of a line built from params alone; empty when they cannot be spelled.

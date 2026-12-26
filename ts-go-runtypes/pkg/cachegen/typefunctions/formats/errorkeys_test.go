@@ -20,7 +20,7 @@ func pushedKeys(t *testing.T, emitter formats.Emitter, params map[string]any) []
 	restore := formats.SetErrorKeyHook(func(key string) { seen[key] = true })
 	defer restore()
 	annotation := &reflection.FormatAnnotation{Name: emitter.Name(), Params: params}
-	check := emitter.EmitValidationErrorsCheck(annotation, codenode.Argument("v"), codenode.Argument("pth").Node(), "er", formats.NewScratchEmitContext())
+	check := emitter.EmitValidationErrorsCheck(annotation, codenode.Argument("v"), codenode.Argument("pth"), codenode.Argument("er"), formats.NewScratchEmitContext())
 	if check != nil && strings.Contains(check.Src(), "er.push(") {
 		t.Errorf("format %q pushes an error inline: %s", emitter.Name(), check.Src())
 	}

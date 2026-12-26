@@ -45,7 +45,7 @@ func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotati
 	return checks.Done()
 }
 
-func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

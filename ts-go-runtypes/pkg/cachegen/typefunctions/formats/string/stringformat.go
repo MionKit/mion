@@ -183,7 +183,7 @@ func valuesSource(vals []string) string {
 }
 
 // addLengthErrors negates addLengthConditions and keeps its `.length` short-circuit.
-func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName, errorTypeExpr string) {
+func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor, expected, fmtName, errorTypeExpr string) {
 	if isRegex, _ := params["isRegex"].(bool); isRegex {
 		statements.Add("if(!", formats.PureFnAlias(ctx, purefnids.IsEcmaRegex), "(", v, "))",
 			formatErrAs(ctx, expected, path, errorsArr, fmtName, "isRegex", "true", errorTypeExpr))
@@ -210,7 +210,7 @@ func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, p
 	}
 }
 
-func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -222,7 +222,7 @@ func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 }
 
 // stringErrorStatements takes fmtName and errorTypeExpr (a JS expression, or "") so a domain / email part can name itself.
-func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName, errorTypeExpr string) *codenode.Node {
+func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor, fmtName, errorTypeExpr string) *codenode.Node {
 	statements := codenode.Statements{}
 	if wantsJSONContent(params) {
 		statements.Add("if(", codenode.Not(jsonParseCheck(ctx, params, v)), ")",

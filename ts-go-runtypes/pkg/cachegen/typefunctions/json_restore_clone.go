@@ -12,7 +12,7 @@ import (
 type RestoreFromJsonCloneEmitter struct{}
 
 func (RestoreFromJsonCloneEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports mirrors the restoreFromJsonMutate supported surface.

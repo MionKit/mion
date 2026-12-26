@@ -30,7 +30,7 @@ type ParseEmitter struct {
 }
 
 func (ParseEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports lets unsupported kinds reach EmitVisitor's CodeNS so they compile to alwaysThrow.
@@ -54,7 +54,7 @@ func (ParseEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, c
 }
 
 func (ParseEmitter) EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *codenode.Node) *codenode.Node {
-	return findCycleGuard(ctx, "const cyR=", findCycle, skeleton, ";if(cyR)throw ", ctx.utl(), ".circularError(cyR);")
+	return throwOnCycle(ctx.Accessor(), ctx.utl(), findCycle, skeleton)
 }
 
 func (ParseEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {

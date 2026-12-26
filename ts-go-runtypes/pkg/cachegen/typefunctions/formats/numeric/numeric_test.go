@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/formatstest"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 var (
 	checkedValue = codenode.Argument("v")
-	errorPath    = codenode.Argument("pth").Node()
+	errorPath    = codenode.Argument("pth")
 )
 
 // annotation is a small helper to build a FormatAnnotation for tests.
@@ -41,7 +41,7 @@ func TestBigIntParam_StripsTrailingN(t *testing.T) {
 
 func TestBigIntValidate_EmitsBigintLiterals(t *testing.T) {
 	emitter := bigintFormatEmitter{}
-	got := emitter.EmitValidateCheck(annotation(bigintFormatName, map[string]any{"max": "100n", "multipleOf": "5n"}), checkedValue, nil).Src()
+	got := emitter.EmitValidateCheck(annotation(bigintFormatName, map[string]any{"max": "100n", "multipleOf": "5n"}), checkedValue, formatstest.NewContext()).Src()
 	for _, want := range []string{"v<=100n", "(v%5n===0n)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("validate = %q, want substring %q", got, want)
@@ -53,10 +53,10 @@ func TestBigIntValidate_EmitsBigintLiterals(t *testing.T) {
 func TestNumberValidate_FloatIsAnnotationOnly(t *testing.T) {
 	emitter := numberFormatEmitter{}
 	floatOnly := annotation(numberFormatName, map[string]any{"float": true})
-	if validate := emitter.EmitValidateCheck(floatOnly, checkedValue, nil).Src(); validate != "" {
+	if validate := emitter.EmitValidateCheck(floatOnly, checkedValue, formatstest.NewContext()).Src(); validate != "" {
 		t.Errorf("float-only annotation must emit no validate condition, got %q", validate)
 	}
-	if errs := emitter.EmitValidationErrorsCheck(floatOnly, checkedValue, errorPath, "er", formats.NewScratchEmitContext()).Src(); errs != "" {
+	if errs := emitter.EmitValidationErrorsCheck(floatOnly, checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src(); errs != "" {
 		t.Errorf("float-only annotation must emit no error statements, got %q", errs)
 	}
 }
@@ -64,13 +64,13 @@ func TestNumberValidate_FloatIsAnnotationOnly(t *testing.T) {
 func TestNumberValidate_IntegerAndMultipleOf(t *testing.T) {
 	emitter := numberFormatEmitter{}
 	params := map[string]any{"integer": true, "multipleOf": 5.0}
-	validate := emitter.EmitValidateCheck(annotation(numberFormatName, params), checkedValue, nil).Src()
+	validate := emitter.EmitValidateCheck(annotation(numberFormatName, params), checkedValue, formatstest.NewContext()).Src()
 	for _, want := range []string{"Number.isInteger(v)", "(v%5===0)"} {
 		if !strings.Contains(validate, want) {
 			t.Errorf("validate = %q, want substring %q", validate, want)
 		}
 	}
-	errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, params), checkedValue, errorPath, "er", formats.NewScratchEmitContext()).Src()
+	errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, params), checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 	if !strings.Contains(errs, "'integer'],val:true") {
 		t.Errorf("validationErrors = %q, want integer error val:true", errs)
 	}
@@ -92,11 +92,11 @@ func TestNumberValidate_FractionalMultipleOf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			validate := emitter.EmitValidateCheck(annotation(numberFormatName, tc.params), checkedValue, nil).Src()
+			validate := emitter.EmitValidateCheck(annotation(numberFormatName, tc.params), checkedValue, formatstest.NewContext()).Src()
 			if validate != tc.want {
 				t.Errorf("validate = %q, want %q", validate, tc.want)
 			}
-			errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, tc.params), checkedValue, errorPath, "er", formats.NewScratchEmitContext()).Src()
+			errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, tc.params), checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 			if !strings.Contains(errs, "if(!"+tc.want+")") {
 				t.Errorf("validationErrors = %q, want the same check %q", errs, tc.want)
 			}
@@ -177,20 +177,20 @@ func TestNumberFormat_IsCurrencyEcho(t *testing.T) {
 	currency := map[string]any{"max": 100.0, "isCurrency": true}
 
 	// No validate predicate: the check expressions are identical.
-	if got, want := emitter.EmitValidateCheck(annotation(numberFormatName, currency), checkedValue, nil).Src(),
-		emitter.EmitValidateCheck(annotation(numberFormatName, plain), checkedValue, nil).Src(); got != want {
+	if got, want := emitter.EmitValidateCheck(annotation(numberFormatName, currency), checkedValue, formatstest.NewContext()).Src(),
+		emitter.EmitValidateCheck(annotation(numberFormatName, plain), checkedValue, formatstest.NewContext()).Src(); got != want {
 		t.Errorf("isCurrency must not change validation: %q vs %q", got, want)
 	}
 
 	// Every emitted error echoes the flag; a plain number never does.
-	withFlag := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, currency), checkedValue, errorPath, "errs", formats.NewScratchEmitContext()).Src()
+	withFlag := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, currency), checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 	if !strings.Contains(withFlag, ",isCurrency:true}") {
 		t.Errorf("currency errors must echo isCurrency; got %q", withFlag)
 	}
 	if !strings.Contains(withFlag, "name:'numberFormat'") {
 		t.Errorf("the format name stays numberFormat; got %q", withFlag)
 	}
-	without := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, plain), checkedValue, errorPath, "errs", formats.NewScratchEmitContext()).Src()
+	without := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, plain), checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 	if strings.Contains(without, "isCurrency") {
 		t.Errorf("plain number errors must not carry the flag: %q", without)
 	}

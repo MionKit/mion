@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -13,10 +11,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// ArgSpec describes one parameter of the emitted rt function: Key is the conceptual slot ("vλl", "pλth",
-// "εrr"), Name the JS identifier in the emitted signature, Default the JS-source default expression.
+// ArgSpec is one parameter of the emitted rt function; Default is JS source.
 type ArgSpec struct {
-	Key     string
 	Name    string
 	Default string
 }
@@ -48,11 +44,12 @@ type Emitter interface {
 	EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node
 
 	// Finalize answers isNoop from the root's value (ValueEmpty: no body), plus the body a noop factory gets instead.
+	// returned is the argument ReturnName names.
 	//
 	//   validate: empty / constant true / `return true` → ("return true", true)
 	//   validationErrors: empty → ("return er", true)
 	//   prepareForJson et al: empty / `return v` → ("return v", true)
-	Finalize(root codenode.Value, input *codenode.Accessor) (noopBody *codenode.Node, isNoop bool)
+	Finalize(root codenode.Value, returned *codenode.Accessor) (noopBody *codenode.Node, isNoop bool)
 
 	// IsNoopType: is rt's entry the family identity? Decided on the type graph, never the emitted text (noop_types.go).
 	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
@@ -104,7 +101,7 @@ func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter form
 	return emitter.EmitValidateCheck(rt.FormatAnnotation, target, ctx)
 }
 
-func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, path *codenode.Node, errorsArr string) *codenode.Node {
+func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, path, errorsArr *codenode.Accessor) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
 	return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), path, errorsArr, ctx)
@@ -256,10 +253,11 @@ func (ctx *EmitContext) utl() *codenode.Accessor {
 	return ctx.walker.utl()
 }
 
-// pathArgument is the validationErrors walk's runtime path argument.
-func (ctx *EmitContext) pathArgument() *codenode.Node {
-	return ctx.walker.argument(1).Node()
-}
+// pathArgument is an errors family's runtime path argument.
+func (ctx *EmitContext) pathArgument() *codenode.Accessor { return ctx.walker.argument(1) }
+
+// errorsArgument is an errors family's list argument.
+func (ctx *EmitContext) errorsArgument() *codenode.Accessor { return ctx.walker.argument(2) }
 
 // SetChildSegment is SetChildAccessor for the child's error path segment; only the validationErrors families read it.
 func (ctx *EmitContext) SetChildSegment(segment *codenode.Node) {
@@ -337,22 +335,22 @@ func (ctx *EmitContext) emitDepAssign(childID string) *codenode.Node {
 // emitPathTrackedDepCall pushes the pending path segments around the call, so the child's errors get the path prefix.
 // A comma expression is one statement, so it fits after an `if`.
 func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
-	pthArg := ctx.ArgName("pλth")
-	call := ctx.emitDepCall(childID, ctx.depValExpr(ctx.Accessor()), ","+pthArg+","+ctx.ArgName("εrr"))
+	pth := ctx.pathArgument()
+	call := ctx.emitDepCall(childID, ctx.depValExpr(ctx.Accessor()), ",", pth, ",", ctx.errorsArgument())
 	path, length := ctx.AccessPath(nil)
 	if length == 0 {
 		return call
 	}
-	return codenode.Code(pthArg+".push(", path, "),", call, ","+popPath(pthArg, length, ","))
+	return codenode.Code(pth, ".push(", path, "),", call, ",", popPath(pth, length, ","))
 }
 
 // popPath unwinds count segments with one pop() each, joined by sep: splice(-N) would allocate the removed items on every call.
-func popPath(pthArg string, count int, sep string) string {
-	pops := make([]string, count)
-	for i := range pops {
-		pops[i] = pthArg + ".pop()"
+func popPath(pth *codenode.Accessor, count int, sep string) *codenode.Node {
+	pops := codenode.List{Separator: sep}
+	for range count {
+		pops.Add(pth, ".pop()")
 	}
-	return strings.Join(pops, sep)
+	return pops.Done()
 }
 
 // AddPureFnDependency records that the emitted body reaches the pure fn `id` names. The walker forwards
@@ -540,16 +538,4 @@ func (ctx *EmitContext) PatternGenFailure(source, flags string) formats.PatternG
 		return formats.PatternGenFailure{}
 	}
 	return ctx.walker.PatternGenFailures[source+"\x00"+flags]
-}
-
-// ArgName looks up the JS identifier the inner function uses for a conceptual arg slot, via the emitter's
-// Args list. Returns "" when the slot isn't declared on this emitter (validate has no "pλth" / "εrr"), so
-// callers gating on those slots short-circuit cleanly instead of panicking.
-func (ctx *EmitContext) ArgName(key string) string {
-	for _, arg := range ctx.walker.Emitter.Args() {
-		if arg.Key == key {
-			return arg.Name
-		}
-	}
-	return ""
 }

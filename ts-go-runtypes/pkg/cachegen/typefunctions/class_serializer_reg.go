@@ -16,7 +16,7 @@ type ClassSerializerRegEmitter struct{}
 
 // Args — single ignored value arg, the walker's minimal frame shape.
 func (ClassSerializerRegEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports — every node gets a card (the renderer is total).

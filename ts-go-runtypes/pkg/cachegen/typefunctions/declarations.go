@@ -100,11 +100,12 @@ func (ctx *EmitContext) hoistRegex(source string) *codenode.Node {
 	return formats.HoistRegex(ctx, source, "")
 }
 
-// hoistEpochSlot declares a class serializer's slot, `let name, name_ep = -1`; second is the epoch it was read at.
-func (ctx *EmitContext) hoistEpochSlot(name string) (first, second *codenode.Node) {
-	declaration := ctx.walker.declarations.get(name)
-	if declaration == nil {
-		declaration = ctx.walker.declarations.add(codenode.LetPair(name, name+"_ep", textNode("-1")).Typed(ctx.AnyType()))
+// hoistEpochSlot declares a class serializer's slot, `let name;let name_ep=-1`: epoch is when the slot was read.
+func (ctx *EmitContext) hoistEpochSlot(name string) (slot, epoch *codenode.Node) {
+	if slot = ctx.hoisted(name); slot != nil {
+		return slot, ctx.hoisted(name + "_ep")
 	}
-	return declaration.Reference(), declaration.Second()
+	declared := &ctx.walker.declarations
+	slot = declared.add(codenode.Let(name, nil).Typed(ctx.AnyType())).Reference()
+	return slot, declared.add(codenode.Let(name+"_ep", textNode("-1"))).Reference()
 }

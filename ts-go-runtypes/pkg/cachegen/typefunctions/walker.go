@@ -440,7 +440,7 @@ func (w *Walker) Compile() compiledFn {
 	if w.IsUnsupported {
 		return compiledFn{isUnsupported: true}
 	}
-	noopBody, isNoop := w.Emitter.Finalize(body.Value(), w.argument(0))
+	noopBody, isNoop := w.Emitter.Finalize(body.Value(), w.returned())
 	if isNoop {
 		body = noopBody
 	}
@@ -948,8 +948,7 @@ func (w *Walker) innerParams() []codenode.Param {
 	}
 	params := make([]codenode.Param, len(args))
 	for index, arg := range args {
-		// An errors family's path and list count as read: every body reads both, as text in about 100 places.
-		params[index] = codenode.Param{Local: w.argument(index), Default: arg.Default, CountsRead: index > 0}
+		params[index] = codenode.Param{Local: w.argument(index), Default: arg.Default}
 	}
 	if !w.Typed {
 		return params
@@ -1137,26 +1136,21 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	return w.hoistOver(child, w.accessor)
 }
 
-// hoistOver passes the input, and the locals accessor or its path reads, if body reads them; later Args always.
+// hoistOver passes the Args, then the locals accessor or its path reads, each only if body reads it.
 // Any other local body reads was named after accessor, so body declares it.
 func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
-	input := w.argument(0)
-	outside := accessor.AppendLocals([]*codenode.Accessor{input})
+	outside := make([]*codenode.Accessor, len(w.Emitter.Args()), len(w.Emitter.Args())+2)
+	for index := range outside {
+		outside[index] = w.argument(index)
+	}
+	outside = accessor.AppendLocals(outside)
 	if w.options.prefixesDepPath {
 		outside = accessor.AppendPathLocals(outside)
 	}
-	read := codenode.LocalsRead(body.Node, outside)
-	args := make([]*codenode.Accessor, 0, len(read)+len(w.arguments)-1)
-	if len(read) > 0 && read[0] == input {
-		args, read = append(args, input), read[1:]
-	}
-	for index := 1; index < len(w.arguments); index++ {
-		args = append(args, w.argument(index))
-	}
-	args = append(args, read...)
+	args := codenode.LocalsRead(body.Node, outside)
 	params := make([]codenode.Param, len(args))
 	for i, arg := range args {
-		params[i] = codenode.Param{Local: arg, CountsRead: true}
+		params[i] = codenode.Param{Local: arg}
 	}
 	return RTCode{Node: w.createFnInContext("", body, params, args), Type: CodeE}
 }

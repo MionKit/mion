@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/formatstest"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -20,19 +21,19 @@ func TestNamedFormats_TransformIsOptIn(t *testing.T) {
 	for name, emitter := range emitters {
 		t.Run(name, func(t *testing.T) {
 			plain := &reflection.FormatAnnotation{Name: name, Params: map[string]any{"maxLength": float64(64)}}
-			if got := emitter.EmitFormatTransform(plain, checkedValue, nil); got != nil {
+			if got := emitter.EmitFormatTransform(plain, checkedValue, formatstest.NewContext()); got != nil {
 				t.Errorf("%s with no transform block must be identity; got %q", name, got.Src())
 			}
 			flat := &reflection.FormatAnnotation{Name: name, Params: map[string]any{"lowercase": true}}
-			if got := emitter.EmitFormatTransform(flat, checkedValue, nil); got != nil {
+			if got := emitter.EmitFormatTransform(flat, checkedValue, formatstest.NewContext()); got != nil {
 				t.Errorf("%s must ignore the old flat `lowercase` flag; got %q", name, got.Src())
 			}
 			lowered := &reflection.FormatAnnotation{Name: name, Params: map[string]any{
 				"transform": map[string]any{"lowercase": true, "trim": true}}}
-			if got := emitter.EmitFormatTransform(lowered, checkedValue, nil).Src(); got != "v.trim().toLowerCase()" {
+			if got := emitter.EmitFormatTransform(lowered, checkedValue, formatstest.NewContext()).Src(); got != "v.trim().toLowerCase()" {
 				t.Errorf("%s opt-in = %q", name, got)
 			}
-			if got := emitter.EmitFormatTransform(nil, checkedValue, nil); got != nil {
+			if got := emitter.EmitFormatTransform(nil, checkedValue, formatstest.NewContext()); got != nil {
 				t.Errorf("%s nil annotation must be identity; got %q", name, got.Src())
 			}
 		})
@@ -41,27 +42,29 @@ func TestNamedFormats_TransformIsOptIn(t *testing.T) {
 
 func TestEmail_PartTransformsRewriteTheirPart(t *testing.T) {
 	lower, trim := map[string]any{"transform": map[string]any{"lowercase": true}}, map[string]any{"transform": map[string]any{"trim": true}}
-	const split = "((e)=>{const atPos=e.lastIndexOf('@');if(atPos===-1)return e;" +
+	const split = "const toEmail0=function(e){const atPos=e.lastIndexOf('@');if(atPos===-1)return e;" +
 		"const localPart=e.substring(0,atPos);const domain=e.substring(atPos+1);return "
 	for _, tc := range []struct {
-		name   string
-		params map[string]any
-		want   string
+		name    string
+		params  map[string]any
+		call    string
+		hoisted string
 	}{
-		{"domain only", map[string]any{"domain": lower}, split + "localPart+'@'+domain.toLowerCase()})(v)"},
-		{"local part only", map[string]any{"localPart": lower}, split + "localPart.toLowerCase()+'@'+domain})(v)"},
+		{"domain only", map[string]any{"domain": lower}, "toEmail0(v)", split + "localPart+'@'+domain.toLowerCase()}"},
+		{"local part only", map[string]any{"localPart": lower}, "toEmail0(v)", split + "localPart.toLowerCase()+'@'+domain}"},
 		{"root first", map[string]any{"transform": trim["transform"], "localPart": trim, "domain": lower},
-			split + "localPart.trim()+'@'+domain.toLowerCase()})(v.trim())"},
+			"toEmail0(v.trim())", split + "localPart.trim()+'@'+domain.toLowerCase()}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			annotation := &reflection.FormatAnnotation{Name: "email", Params: tc.params}
-			if got := (emailEmitter{}).EmitFormatTransform(annotation, checkedValue, nil).Src(); got != tc.want {
-				t.Errorf("got  %s\nwant %s", got, tc.want)
+			ctx := formatstest.NewContext()
+			if got := (emailEmitter{}).EmitFormatTransform(annotation, checkedValue, ctx).Src(); got != tc.call || ctx.Prologue() != tc.hoisted {
+				t.Errorf("got  %s with %s\nwant %s with %s", got, ctx.Prologue(), tc.call, tc.hoisted)
 			}
 		})
 	}
 	noPart := &reflection.FormatAnnotation{Name: "email", Params: map[string]any{"localPart": map[string]any{"maxLength": float64(8)}, "domain": map[string]any{}}}
-	if got := (emailEmitter{}).EmitFormatTransform(noPart, checkedValue, nil); got != nil {
+	if got := (emailEmitter{}).EmitFormatTransform(noPart, checkedValue, formatstest.NewContext()); got != nil {
 		t.Errorf("parts with no transform must be identity; got %q", got.Src())
 	}
 }

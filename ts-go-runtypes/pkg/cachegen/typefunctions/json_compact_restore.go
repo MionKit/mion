@@ -14,7 +14,7 @@ import (
 type CompactFromJsonEmitter struct{}
 
 func (CompactFromJsonEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports mirrors the restoreFromJsonMutate supported surface.

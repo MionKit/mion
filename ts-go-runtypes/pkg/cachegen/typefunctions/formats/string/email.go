@@ -66,7 +66,7 @@ func emailRfcCheckExpr(ctx formats.EmitContext, params map[string]any, v *codeno
 
 // emailRfcErrorsBlock names the wrong part in `errorType`: 'format', 'localPart', 'domain' or 'addressLiteral'.
 // A failing length bound is 'length' without running the engine; formatPath stays ['emailRfc'].
-func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
+func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor) *codenode.Node {
 	mode := ctx.NextLocalVar("emMode")
 	init := modeWithinLength(ctx, params, v, emailRfcCall(ctx, params, v))
 	errCall := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "email", "emailRfc",
@@ -74,7 +74,7 @@ func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, v *code
 	return codenode.Code("{const "+mode+"=", init, ";if("+mode+"!=='')", errCall, "}")
 }
 
-func (emailEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (emailEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation != nil && emailHasParts(annotation.Params) {
 		return emailErrorsBlockFor(ctx, annotation.Params, v, path, errorsArr)
 	}
@@ -139,7 +139,7 @@ func emailParts(whole *codenode.Accessor) (localPart, domain *codenode.Accessor)
 
 // emailErrorsBlockFor: a missing '@' skips the part checks, which would report spurious errors on an unsplittable value.
 // The domain half's errors carry the `domain` format name and whole-address bounds a formatPath: no `errorType` needed.
-func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
+func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
 

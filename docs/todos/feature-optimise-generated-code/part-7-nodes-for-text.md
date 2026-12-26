@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -11,9 +12,12 @@ created: 2026-12-24
 ## Size
 
 `complex`: one PR across the code node package, the type function emitters and the format packages. It adds two forms
-to the function construct (arrow and method) and a span fact to the printer. All Go, no JS package source changes.
+to the function construct (arrow and method) and one print that gives a factory and its body. All Go, no JS package source changes.
 At the top of `complex`: six small pieces on one model (the tree is the only record); a split would put the same
 construct change in two PRs.
+
+Final size: as estimated. What differed from the plan: the print hands out the body's text, not a byte span; the format
+tests share one context package (`formatstest`); the `h/` module allocates more, not less (see Blockers).
 
 ## Todo check
 
@@ -27,7 +31,8 @@ Checked against `main` at 248b8ed, after parts 3 (#917), 4 (#918), 5 (#922), 3b 
 - **Redirect and factory header:** the factory names no parameter type and the redirect prints `return(v)=>f(v)`
   (part 6). The examples below show the older form.
 - **Nil context branches:** six (`EmitsTypes`, `Hoist`, `HoistCall`, array, object, bigint). The date one is gone.
-- **Equality cases:** the run-types `uniqueItems` kinds test already holds every case the `canon` test had, none moves.
+- **Equality cases:** the run-types `uniqueItems` kinds test already holds every case the `canon` test had
+  but one, two equal Dates, which moves there.
 - **Encoders:** each family keeps its own "copies as is" question and the moment it asks it.
 - **Epoch slot:** the 4 bytes per class serializer slot are accepted.
 
@@ -192,10 +197,9 @@ annotation node, text, a reference, text, an accessor. After: one function const
   JSON-compatible pre-check stays the clone's, so the clone builds no more than today. Rejected: asking the identity
   question in the clone too, which builds every child the pre-check skips.
 - **One print serving two slots.** The `code` slot is the body alone; the factory print holds the body inside. Solution:
-  the printer can report the byte span of one node it printed (the measure pass already walks every node, so it notes
-  the offsets when it enters and leaves that node); in mode `both` the factory is printed once and the `code` slot is
-  that span of it, quoted. A node prints the same wherever it sits, so the span equals the body's own print. Only mode
-  `both` uses it. Rejected: keeping the first print, which is the text a node keeps and the model forbids; reading the
+  `PrintWithBody` prints a function and gives its text and its body's text, the part of the same print between the
+  braces; in mode `both` the factory is printed once and the `code` slot is that body, quoted. The printer drops a final
+  `;` before a `}`, and no factory body ends in one, so the body prints as it does alone (the tree check holds it). Rejected: keeping the first print, which is the text a node keeps and the model forbids; reading the
   body back out of the factory text by a search, which reads code.
 - **Format helpers with no context.** Making the context required changes the format interface's contract and the
   direct emitter tests. Solution: every format helper takes a context, production already passes one; the tests use
@@ -211,12 +215,14 @@ annotation node, text, a reference, text, an accessor. After: one function const
   bytes and a change to the handler object's shape for no gain.
 - **Allocation budget of the `h/` module.** Nodes allocate too. Solution: one tree, one print (today about ten); the PR
   measures allocations and time before and after on the five registration shapes. A rise goes to the owner before
-  merge, no fixed threshold. Rejected: building the types "once per handler shape" (the umbrella's idea): every type
+  merge, no fixed threshold. Measured: 6 to 14 allocations more per class (65 to 102 before, 72 to 114 after) and about
+  0.2 to 2.3 microseconds, for 19 to 25 bytes less text plus one import line; the owner decides in the PR. Rejected: building the types "once per handler shape" (the umbrella's idea): every type
   names the class id, so nothing is shared between classes; within one module each type is already built once.
 
-None other found. Checked: no cache format change (the `h/` module is rendered fresh, the factory text is stored as
-today); no marker API change; no JS package source change beyond test cases; the import path contract counts one print
-in the `h/` builder, as today, and the factory slots keep their print count or lose one.
+None other found. The disk cache format goes to v48: the stored JS changes by the class slot lines and by some local
+numbers in the compact encoder (the `h/` module is rendered fresh). No marker API change; no JS package source change
+beyond test cases. The import path contract counts one print in the `h/` builder, as before; its count for the factory
+slots goes from 3 to 4 call sites, one per emit mode, while a render in mode `both` prints once instead of twice.
 
 ## Design
 
@@ -238,7 +244,7 @@ in the `h/` builder, as today, and the factory slots keep their print count or l
 - **A declaration holds one name.** `const` or `let`, a value or (for `let`) none. The epoch slot is two lines; the
   pair, its second reference and `LetPair` go.
 - **One Map and Set encoder** for the clone and the compact families, with the family's "copies as is" step.
-- **Emit mode `both` prints each factory once.** The `code` slot is the body's span of that print.
+- **Emit mode `both` prints each factory once.** The `code` slot is the body's part of that print.
 - **The format packages always get a context.** No nil branch, no text fallback; tests share one stub context.
 - **The `h/` module is one node tree printed once as TypeScript.** Its slots are annotated lets, its register
   function and its `ser` / `des` methods are function constructs (function and method forms), its rebuild default is
@@ -253,7 +259,7 @@ in the `h/` builder, as today, and the factory slots keep their print count or l
    types part 6 set). Re-count the text spellings of `pth` and `er` and the nil-context branches. Fold differences in,
    name them in the PR.
 2. **Construct forms.** Arrow and method forms, array pattern parameters, end facts; a `let` declaration with or
-   without a value; the printer's span fact. Codenode tests.
+   without a value; one print for a function and its body. Codenode tests.
 3. **Arrows.** Move every remaining arrow to the construct: the redirect, the sibling patterns predicate, then the
    unique key callbacks part 4 left inline.
 4. **Errors arguments.** The list leaf beside the path leaf; every text site built from them; the format interface
@@ -271,29 +277,28 @@ in the `h/` builder, as today, and the factory slots keep their print count or l
 - Go, codenode: each form prints as expected in JS and TypeScript (expression and block arrow bodies, typed and
   untyped parameters, an optional parameter, an unread one with its `_`, an array pattern with its type, a method);
   the end fact of each; the `_` of an arrow; `ReadsLocal` sees a read inside an arrow and inside a pattern; a
-  `let` with no value prints `let name: T` and every walk passes it; the span of a node equals its own print, in a
-  tree where it sits deep.
+  `let` with no value prints `let name: T` and every walk passes it; the body a factory's print gives equals its
+  own print.
 - Go, tree check: the text-arguments exception is deleted, so a text spelling of `pth` or `er` fails the check; break
   one site on purpose and see it fail once. Arrow parameters fall under the spelled-locals rule and the bindings check
   (typed, `_` exactly when unread).
 - Go, factory slots: in mode `both` the `code` slot equals the body printed alone, for every factory the Go suite
   renders (a test hook comparing the two, then the second print is gone from production).
-- Go, encoders: the existing Map and Set clone and compact tests pass unchanged; the clone builds no child when its
-  pre-check answers (count the children built, as the families' lost-frame check already watches).
-- Go, formats: the tests that pass `"er"` pass the list leaf; tests that passed no context pass the stub; error key
+- Go, encoders: the existing Map and Set clone and compact tests pass unchanged; the clone compiles no child when its
+  pre-check answers (a test emitter records the types it compiles).
+- Go, formats: the tests that pass `"er"` pass the list leaf; tests that passed no context pass the shared one; error key
   tests unchanged (`TestErrorKeys_MatchPushes`). The unique items equality cases run in the run-types JS tests of its
   pure fn.
 - Go, class handler module: each registration row's expected text updated for the three output changes; its names
   are the ones the print reports (no `FnTypeEntry`); new: the module's print passes the bindings check (every
   parameter typed, `_` exactly when unread) for every row.
-- Existing tests whose expected strings change only by spelling: the override redirect, the unique key checks, the
-  class serializer slot; each change named in the PR.
+- Existing tests whose expected strings change only by spelling: the class serializer slot, named in the PR.
 - Go suite: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`. JS: `pnpm test` on a bootstrapped host.
 - scriptc suites, full and `--fixed-tuples`, no skip count or pin raised (the `h/` module's types and the slot lines
   change).
-- `pnpm miondevx core output-compare`, full run after the final rebase: expected diff only in redirect entries
-  (parameter separators), unique key checks with a pattern, class serializer slots (two lines), and `h/` modules
-  (scriptc target); mode `both` output byte for byte as before. The PR shows size and render time before and after
+- `pnpm miondevx core output-compare`, full run after the final rebase: the diff is the class serializer slots (two
+  lines), the `h/` modules (scriptc target) and the local numbers of one nested Map in the compact encoder; mode `both`
+  has no other change. The PR shows size and render time before and after
   (mode `both` included), and the `h/` allocations on the five shapes.
 
 ## Docs
