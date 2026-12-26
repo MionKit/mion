@@ -47,6 +47,7 @@ type OptionalMiddle =
   | {b: number; valueOf?: Date}
   | {valueOf?: string; toString?: Date}
   | {a?: boolean; b?: number[]; toString?: number};
+type EmptyFitsLast = {c: number; valueOf?: string} | {toString?: string} | {b?: number; valueOf?: number};
 type InheritedNames = {
   [K in
     | 'toString'
@@ -328,6 +329,21 @@ describe('a union without a tag', () => {
     const mutated = createJsonDecoderFn<EmptyFitsTwo>(undefined, {strategy: 'mutate'})('{}');
     expect(createValidateFn<EmptyFitsTwo>()(mutated)).toBe(true);
     expect(mutated).toEqual(createJsonDecoderFn<EmptyFitsTwo>(undefined, {strategy: 'clone'})('{}'));
+  });
+
+  it('an object that fits two members gets the names of one', () => {
+    const strict = createValidateFn<EmptyFitsLast>(undefined, {checkUnknowns: true});
+    const keyed = {
+      clone: createJsonDecoderFn<EmptyFitsLast>(undefined, {strategy: 'clone'}),
+      mutate: createJsonDecoderFn<EmptyFitsLast>(undefined, {strategy: 'mutate'}),
+    };
+    const compact = {compact: createJsonDecoderFn<EmptyFitsLast>(undefined, {strategy: 'compact'})};
+    const wire = createJsonEncoderFn<EmptyFitsLast>(undefined, {strategy: 'compact'})({toString: undefined})!;
+    eachLane(keyed, compact, (read, isCompact, lane) => {
+      const back = read(isCompact ? wire : '{}');
+      expect(Object.keys(back as object).length, lane).toBe(1);
+      expect(strict(back), lane).toBe(true);
+    });
   });
 
   it('a later member that also fits gets its key back', () => {
