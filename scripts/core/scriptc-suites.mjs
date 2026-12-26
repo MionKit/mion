@@ -154,6 +154,7 @@ const SUITES = [
   {name: 'mocking/isMultipleOf', noCompile: 0, noRun: 0},
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
   {name: 'mocking/mockFormatTransform', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockFormatTransformTwoFiles', noCompile: 0, noRun: 0},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
   {name: 'mocking/mockHook', noCompile: 0, noRun: 0},
   {name: 'mocking/mockInvalidDistribution', noCompile: 0, noRun: 0},
