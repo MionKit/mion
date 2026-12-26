@@ -12,8 +12,8 @@ import (
 // a format's value mutation wherever a TypeFormat brand specifies one (trim / lowercase / uppercase /
 // capitalize, domain / ip / url lowercasing), in place. IDENTITY is the default for every non-transforming
 // kind, and there are no unsupported kinds, so a type with no transforming format compiles to `return v`.
-// Scope: string-format transforms at any position, plus object / array / tuple recursion to reach them.
-// A union arm, Map, Set or Date passes through unchanged.
+// It reaches a string format through objects, user classes, arrays, tuples, record values, Map keys and values,
+// Set items and union members (formattransform_union.go). Date, URL and other native classes pass through unchanged.
 type FormatTransformEmitter struct{}
 
 // Args mirrors validate / prepareForJson: a single value arg, mutated and returned.
@@ -92,6 +92,9 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	case reflection.KindTupleMember:
 		return emitTupleMemberFormat(rt, ctx, v)
 
+	case reflection.KindUnion:
+		return emitUnionFormat(rt, ctx, v)
+
 	case reflection.KindIndexSignature:
 		// Reached with no parent object: an object walks its own signatures (emitObjectFormat).
 		return emitIndexSignaturesFormat(nil, []*reflection.RunType{rt}, ctx, v)
@@ -100,7 +103,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
 		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
 		reflection.KindTemplateLiteral, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
-		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
+		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum,
 		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Type: CodeS}
@@ -322,8 +325,14 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode
 }
 
 // EmitDependencyCall mirrors PrepareForJsonEmitter: the inner factory rebinds its own `v`, so the return is captured.
+// A union member read through its type writes back to the plain read: scriptc takes no write to a cast.
 func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
-	return ctx.emitDepAssign(childID)
+	v := ctx.Accessor()
+	target := v
+	if v.Step() == codenode.StepCast {
+		target = v.Base()
+	}
+	return codenode.Code(target, "=", ctx.emitDepCall(childID, v))
 }
 
 // Finalize's isNoop makes the renderer emit the short-form noop init line, whose JS-side identity fn is `(v) => v`.

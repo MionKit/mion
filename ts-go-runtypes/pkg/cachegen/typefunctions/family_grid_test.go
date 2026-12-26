@@ -151,8 +151,6 @@ const (
 	code        = "code"
 	identity    = "identity"
 	unsupported = "unsupported"
-	// notYet: the format transform does not reach inside a union yet.
-	notYet = identity
 )
 
 func refused(diagCode string) string { return "refused " + diagCode }
@@ -206,7 +204,7 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindTypeParameter: rootless, // never built
 	reflection.KindEnum:          {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
 	// busy | null. removeUnknownKeys refuses a union with an object member: it cannot tell which shape to rebuild.
-	reflection.KindUnion: {code, code, code, code, code, code, code, code, refused("unknown-keys-object-union"), notYet, code, code, code},
+	reflection.KindUnion: {code, code, code, code, code, code, code, code, refused("unknown-keys-object-union"), code, code, code, code},
 	// never built: collapsed in Go before the wire.
 	reflection.KindIntersection:      {unsupported, unsupported, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
 	reflection.KindArray:             {code, code, identity, code, code, code, code, code, code, code, code, code, code},
