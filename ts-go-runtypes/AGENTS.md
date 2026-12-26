@@ -34,6 +34,9 @@ Side-channel type resolver behind `RunTypes/*`. JS packages are the only public 
   `TestNoopPredicates_EveryKindHasARow` (a check walk, typefunctions),
   `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestEachRefSlot_CoversEveryChildSlot` (reflection).
 - Break one row on purpose, watch the test fail, then trust it.
+- TS walk: a `describe('<walk> every kind has a row')` (run-types: `expectKindRows`, `test/util/kindRows.ts`).
+  [visitor-rows-contracts](../packages/devtools/test/visitor-rows-contracts.test.ts) fails a `...Visitor` without
+  one; an exemption says what the walk is.
 - Label = last line of the doc comment: `//mion:visitor <RowTest>` (a `...Visitor`), `//mion:every-kind <RowTest>`
   (one-node helper listing every kind), `//mion:kind-subset` (only some kinds, `default` allowed).
 - Every switch on RunType kinds outside tests needs a label. In a `_test.go` file (test fake): optional, checked if set.
