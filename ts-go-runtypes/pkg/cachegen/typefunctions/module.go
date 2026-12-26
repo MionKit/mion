@@ -743,7 +743,7 @@ func pureFnDepKeys(deps []protocol.PureFnDep) []string {
 	return keys
 }
 
-// tryReadCachedEntry loads a cached entryRender; any ref whose hash or TypeName changed since write time is a miss.
+// tryReadCachedEntry loads a cached entryRender; any ref whose hash, TypeName or union member order changed since write time is a miss.
 // The read-time hash checks make re-namespacing the refs lossless, so a hit equals what a fresh walk would produce.
 func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts) (entryRender, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
@@ -917,22 +917,33 @@ func cachedNodeRefs(nodes []*reflection.RunType, opts RenderOpts) ([]diskcache.N
 		if structural == "" || opts.Lookup.IsPlaceholder(node.ID) {
 			return nil, false
 		}
-		refs = append(refs, diskcache.NodeRef{ChildRef: diskcache.ChildRef{StructuralID: diskcache.StructuralText(structural), Hash: node.ID}, TypeName: node.TypeName})
+		refs = append(refs, diskcache.NodeRef{ChildRef: diskcache.ChildRef{StructuralID: diskcache.StructuralText(structural), Hash: node.ID}, TypeName: node.TypeName, Members: unionMembers(node)})
 	}
 	return refs, true
 }
 
-// nodeRefsLive fails when a node read at write time changed hash or TypeName: the cached text would differ from a cold walk.
+// nodeRefsLive fails when a node read at write time changed hash, TypeName or union member order: the cached text would differ from a cold walk.
 func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunType, opts RenderOpts) bool {
 	for _, ref := range refs {
 		if opts.Lookup.HashForStructural(string(ref.StructuralID)) != ref.Hash {
 			return false
 		}
-		if node := refTable[ref.Hash]; node == nil || node.TypeName != ref.TypeName {
+		if node := refTable[ref.Hash]; node == nil || node.TypeName != ref.TypeName || !slices.Equal(unionMembers(node), ref.Members) {
 			return false
 		}
 	}
 	return true
+}
+
+func unionMembers(node *reflection.RunType) []string {
+	if node.Kind != reflection.KindUnion {
+		return nil
+	}
+	ids := make([]string, len(node.Children))
+	for i, member := range node.Children {
+		ids[i] = member.ID
+	}
+	return ids
 }
 
 // cachedTypeNames fails on a name liveTypeNames would refuse, as no read could use the entry.

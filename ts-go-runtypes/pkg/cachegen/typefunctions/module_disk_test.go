@@ -247,6 +247,29 @@ func TestRenderFnModule_DiskCache_NodeRefTypeNameDriftMisses(t *testing.T) {
 	}
 }
 
+// A union's member order stays out of its structural id yet decides each member's wire index, so a swap misses.
+func TestRenderFnModule_DiskCache_NodeRefUnionOrderDriftMisses(t *testing.T) {
+	str := &reflection.RunType{ID: "str1", Kind: reflection.KindString}
+	num := &reflection.RunType{ID: "num1", Kind: reflection.KindNumber}
+	render := func(store *diskcache.Store, members ...string) string {
+		union := &reflection.RunType{ID: "obj1", Kind: reflection.KindUnion}
+		for _, id := range members {
+			union.Children = append(union.Children, &reflection.RunType{Kind: reflection.KindRef, ID: id})
+		}
+		union.SafeUnionChildren = union.Children
+		dump := protocol.Dump{RunTypes: []*reflection.RunType{str, num, union}}
+		return joinEntries(t, FamilyByKey("validate").Collect(dump, RenderOpts{Store: store, Lookup: nodeRefLookup()}, nil))
+	}
+	store := diskcache.New(t.TempDir(), "fp1")
+	first, cold := render(store, "str1", "num1"), render(nil, "num1", "str1")
+	if first == cold {
+		t.Fatalf("control failed: the order must change the text:\n%s", first)
+	}
+	if warm := render(store, "num1", "str1"); warm != cold {
+		t.Errorf("a swapped union must miss\ncold:\n%s\nwarm:\n%s", cold, warm)
+	}
+}
+
 // A walk that read a collision placeholder writes nothing: that build fails, and its ids mean nothing to the next one.
 func TestRenderFnModule_DiskCache_PlaceholderNeverWritten(t *testing.T) {
 	root := t.TempDir()

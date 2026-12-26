@@ -300,3 +300,96 @@ export const encPat = createJsonEncoderFn<Pat>();
 	}
 	expectWarmEqualsCold(t, src, src, constants.EmitTS, 0)
 }
+
+// swappedUnions are member pairs whose order in the source is their order in the union, so a swap moves their wire index.
+var swappedUnions = []struct{ name, first, second, of string }{
+	{"root", "{a: Date}[]", "{b: bigint}[]", "U"},
+	{"property", "{a: Date}[]", "{b: bigint}[]", "{p: U}"},
+	{"array", "{a: Date}[]", "{b: bigint}[]", "U[]"},
+	{"map", "{a: Date}[]", "{b: bigint}[]", "Map<string, U>"},
+	{"of discriminated objects", "{kind: 'p'; v: Date}", "{kind: 'q'; v: bigint}", "U"},
+	{"of sets", "Set<{a: Date}>", "Set<{b: bigint}>", "U"},
+	{"of maps", "Map<string, {a: Date}>", "Map<string, {b: bigint}>", "U"},
+	{"of index signatures", "{[k: string]: {a: Date}}", "{[k: string]: {b: bigint}}", "U"},
+}
+
+func eachSwappedUnion(t *testing.T, uses string, check func(t *testing.T, src, swapped string)) {
+	t.Helper()
+	for _, union := range swappedUnions {
+		t.Run(union.name, func(t *testing.T) {
+			source := func(first, second string) string {
+				return driftImports + "type U = " + first + " | " + second + ";\ntype T = " + union.of + ";\n" + uses
+			}
+			check(t, source(union.first, union.second), source(union.second, union.first))
+		})
+	}
+}
+
+const unionUsesStatic = `export const id = getRunTypeId<T>();
+export const is = createValidateFn<T>();
+export const enc = createJsonEncoderFn<T>();
+export const dec = createJsonDecoderFn<T>();
+export const encCompact = createJsonEncoderFn<T>(undefined, {strategy: 'compact'});
+export const decCompact = createJsonDecoderFn<T>(undefined, {strategy: 'compact'});
+`
+
+const unionUsesValue = `declare const value: T;
+export const id = getRunTypeId(value);
+export const is = createValidateFn(value);
+export const enc = createJsonEncoderFn(value);
+export const dec = createJsonDecoderFn(value);
+export const encCompact = createJsonEncoderFn(value, {strategy: 'compact'});
+export const decCompact = createJsonDecoderFn(value, {strategy: 'compact'});
+`
+
+func expectSwappedUnionMisses(t *testing.T, src, swapped string) {
+	t.Helper()
+	for _, mode := range []constants.EmitMode{constants.EmitTS, constants.EmitCode} {
+		expectWarmEqualsCold(t, src, swapped, mode, 0)
+	}
+}
+
+func TestDiskCacheDrift_UnionOrder_Static(t *testing.T) {
+	eachSwappedUnion(t, unionUsesStatic, expectSwappedUnionMisses)
+}
+
+func TestDiskCacheDrift_UnionOrder_Value(t *testing.T) {
+	eachSwappedUnion(t, unionUsesValue, expectSwappedUnionMisses)
+}
+
+// expectUnchangedUnionHits marks every entry, then builds again: a miss would write its file anew, without the mark.
+func expectUnchangedUnionHits(t *testing.T, src, _ string) {
+	t.Helper()
+	const mark = "'MARKED'"
+	cacheDir := t.TempDir()
+	driftScan(t, src, cacheDir, constants.EmitCode, 0)
+	marked := 0
+	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
+		entry.Args[1] = mark
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		marked++
+	})
+	if marked == 0 {
+		t.Fatalf("the first build persisted no entry")
+	}
+	driftScan(t, src, cacheDir, constants.EmitCode, 0)
+	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
+		if entry.Args[1] != mark {
+			t.Errorf("%s of an unchanged union was not read from the cache", path)
+		}
+	})
+}
+
+func TestDiskCacheDrift_UnchangedUnionIsRead_Static(t *testing.T) {
+	eachSwappedUnion(t, unionUsesStatic, expectUnchangedUnionHits)
+}
+
+func TestDiskCacheDrift_UnchangedUnionIsRead_Value(t *testing.T) {
+	eachSwappedUnion(t, unionUsesValue, expectUnchangedUnionHits)
+}
