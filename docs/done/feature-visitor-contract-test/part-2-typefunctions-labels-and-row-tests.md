@@ -2,8 +2,9 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+status: done
 created: 2026-12-26
+final-size: complex
 ---
 
 # Visitor contract test, part 2: every typefunctions walk labelled, every visitor with a row test
@@ -12,9 +13,12 @@ created: 2026-12-26
 
 `complex`: one Go package tree (`cachegen/typefunctions` and its `codenode` sub-package), but about 40 visitors to
 label, 26 other kind switches (18 of them under the `every-kind` label, each naming a row test), five new
-table-driven row tests (one a grid of 13 families by 37 kinds, one a table of 15 every-kind helpers). Upper end of
+table-driven row tests (one a grid of 13 families by 36 kinds, one a table of 15 every-kind helpers). Upper end of
 `complex`. The one large fix the investigation found (the format transform skips unions, records, Map and Set) is
 part 2b's, not this part's (section "Handed to part 2b").
+
+Final size: `complex`, as planned: 68 labels, two contract callers, five row tests, no output change.
+The grid has no `KindRef` row: the walker resolves a ref before `EmitVisitor`.
 
 ## Problem
 
@@ -224,7 +228,7 @@ named bugs (canonical keys, the `apitypes` cycle guard) are part 1's packages.
   labels in all: 42 visitor, 18 every-kind, 8 kind-subset. The contract test runs in both packages, as part 1's
   helper asks (one small test per package); typefunctions exempts `jsonKindsVisitor` from the front-door check
   (it calls itself on `wireMember`: no guard, recursion ends in `unionKindsOf`), codenode passes `nil`.
-- Existing row tests keep their names. New row tests end in `_EveryKindHasARow`.
+- Existing row tests keep their names. New kind row tests end in `_EveryKindHasARow`.
 - Five new row tests, all in `typefunctions`, each one table with a row per kind (all 36 kinds plus `KindRef` where
   the visitor has a `KindRef` arm), the never-built kinds marked as such:
 
@@ -262,6 +266,32 @@ named bugs (canonical keys, the `apitypes` cycle guard) are part 1's packages.
   every kind.
 - A row that disagrees with today's code is a bug: fixed in its own commit with its own focused test, or, if it is
   behaviour the owner must rule on, raised before the PR. The format transform gap is part 2b's, never fixed here.
+
+### As built (2026-12-26)
+
+- Labels only, first: no helper rule was missing. Six existing row tests (named by eight labels) failed "loops every kind": five ranged
+  `kind <= reflection.KindCallSignature` (now `< reflection.NumKinds`, which also catches a kind added later), and
+  `jsonKindsVisitor` switches on `wireShape`, which had no count. `wireShape` gained `wireShapeCount`, and its row
+  test now checks every wire shape is reached (a Map row covers `wireEntries`, the one shape no bare kind reaches).
+- The module guard's pending list emptied, so the pending mechanism went with it: the guard has one rule now.
+- `kindRoot` moved into `family_grid_test.go`, grown to the member kinds over the busy object; the root-throw test
+  skips kinds whose grid row is `rootless` (a parameter, and the never-built kinds but intersection), which parse
+  compiles to a throw with no code of its own (`internal-kind-not-compilable`), as it did before for kinds the
+  table left out.
+- The grid reads each answer from the root entry's structured facts (`Throw`, `IsNoop`), never from the code text.
+- The every-kind helpers test and the typefunctions contract call live in `kind_rows_test.go`; codenode's contract
+  call sits in `declaration_test.go`.
+- The grid and the noop table add three shape rows (record, Map, Set) for the format transform's `notYet` cells.
+- The JSON checks ask each kind over a plain string child, not the busy object, so a container shows its own arm.
+- The every-kind helpers table asks `DefaultIsRTInlined` of a named node, `memberIsOptional` of an optional one and
+  `indexSignatureText` of a signature indexed by the kind: the switch only shows then.
+- `jsonStringifyLeaks`: `TestJsonStringifyLeaks_EachNonDataClass`.
+- Generated output byte-identical (and the same diagnostics) on both tsconfigs: base and branch binaries built with
+  `go -C ts-go-runtypes build -buildvcs=false -o <bin> ./cmd/mion`, each run in `packages/run-types` as
+  `<bin> compile --tsconfig <tsconfig> --emit-mode ts --pattern-sample-count 0 --gen-dir <dir>`, `diff -r` empty.
+- Each new table was broken once (one cell flipped) and seen failing, then restored. Same for the contract: a
+  label removed, a `default` added to a noop visitor, a noop row deleted.
+- `go -C ts-go-runtypes test ./pkg/... ./cmd/...` and `pnpm run lint` green.
 
 ### Stages, each leaving the tree green
 
