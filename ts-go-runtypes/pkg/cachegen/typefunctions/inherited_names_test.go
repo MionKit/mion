@@ -176,6 +176,7 @@ func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
 		{"mutate union", "rj", "inheritedUnion", "if(!" + ownToStringTest + "&&v.k==='a')v.toString=undefined", RestoreFromJsonEmitter{}, false},
 		{"mutate untagged union", "rj", "inheritedSubset", "if(!" + ownToStringTest + "&&!(typeof v.a==='number'&&!(v.b!==undefined))&&(typeof v.a==='number'&&typeof v.b==='number'&&(!" + ownToStringTest + "||typeof v.toString==='number')))v.toString=undefined", RestoreFromJsonEmitter{}, false},
 		{"parse mutate untagged union", "p", "inheritedSubset", "if(fit1&&fit0){if(!" + ownToStringTest + ")v.toString=undefined}", ParseEmitter{strategy: parseStrategyMutate}, false},
+		{"parse untagged union", "p", "inheritedSubset", "if(kept0!==undefined){if(fit0&&!('b' in kept0)&&!(Object.prototype.propertyIsEnumerable.call(kept0,'toString')&&kept0.toString!==undefined)){delete kept0.toString}v=kept0", ParseEmitter{}, false},
 		{"clone", "rjs", "inheritedNum", "const r0={toString:" + ownToStringRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"clone with work", "rjs", "inheritedDate", "let p0=" + ownToStringRead + ";if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"clone required", "rjs", "inheritedMaybe", "let p0=" + ownToStringRead + ";if(p0===null){p0=undefined}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
