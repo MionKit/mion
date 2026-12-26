@@ -70,7 +70,8 @@ import "encoding/json"
 // v48 gives each hoisted class slot its own `let`: a v47 entry differs from a cold walk.
 // v49 restores a missing Object.prototype name as an own `undefined`: a v48 entry leaves the inherited member.
 // v50 adds each union's member order to NodeRefs: a v49 entry replays the functions of another order.
-const FormatVersion = 50
+// v51 compares a branded enum with its member values under the same id: a v50 entry compares with the member names.
+const FormatVersion = 51
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
