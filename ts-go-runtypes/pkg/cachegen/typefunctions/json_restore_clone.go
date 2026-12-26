@@ -112,6 +112,31 @@ func restoreChildRead(childRef *reflection.RunType, accessor *codenode.Accessor,
 	return wireRead{prologue: prologue.nodes.Done(), value: identityExpr(tmp)}, true
 }
 
+// restoreSlotRead is restoreChildRead for a slot the literal always writes: read is undefined when the wire lacks it,
+// and an optional child runs on a value only.
+func restoreSlotRead(slot compactDeclaredSlot, accessor *codenode.Accessor, read *codenode.Node, ctx *EmitContext) (wireRead, bool) {
+	tmp := ctx.element("p", accessor)
+	ctx.SetChildAccessor(tmp)
+	childRT := ctx.CompileChild(slot.childRef, CodeS)
+	ctx.SetChildAccessor(nil)
+	if childRT.Type == CodeNS {
+		return wireRead{}, false
+	}
+	if childRT.IsEmpty() {
+		return wireRead{value: expr(read)}, true
+	}
+	return wireRead{prologue: slot.letRead(tmp, read, childRT), value: identityExpr(tmp)}, true
+}
+
+// letRead fills local from read, then runs child, on a value only for an optional slot.
+func (slot compactDeclaredSlot) letRead(local *codenode.Accessor, read *codenode.Node, child RTCode) *codenode.Node {
+	child = fullStopCode(child)
+	if slot.optional {
+		child = ifCode(codenode.Code(local, "!==undefined"), "{", child, "}")
+	}
+	return codenode.Code("let ", local, "=", read.Ungrouped(), ";", child.Node)
+}
+
 // canTypeRestoreObject reports whether r can be typed as T_<id> in a single-pass object literal plus optional writes.
 func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
 	return canTypeRestoreShape(rt, ctx, false)
@@ -179,13 +204,28 @@ func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext,
 			own = ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
 		}
 		if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-			return inheritedCast(literal, own, rt, ctx), own, true
+			return restoredCast(literal, own, rt, ctx), own, true
 		}
 		if hasOptionalInheritedProp(rt, ctx) {
-			return inheritedCast(literal, own, rt, ctx), nil, true
+			return restoredCast(literal, own, rt, ctx), nil, true
 		}
 	}
 	return literal, of, false
+}
+
+// restoredCast is inheritedCast for a literal holding every inherited name but a dropped one.
+// Still a cast: exactOptionalPropertyTypes refuses their explicit undefined.
+func restoredCast(literal *codenode.Node, of *codenode.TSType, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	if !hasOptionalInheritedProp(rt, ctx) {
+		return literal
+	}
+	for _, child := range objectMembers(rt) {
+		resolved := ctx.ResolveRef(child)
+		if resolved != nil && resolved.Optional && isInheritedPropertyName(resolved.Name) && !restoresKey(resolved, ctx) {
+			return inheritedCast(literal, of, rt, ctx)
+		}
+	}
+	return codenode.Cast(literal, of, 0)
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -211,20 +251,26 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 	var reqEntries []RTCode
 	for _, slot := range slots {
 		if absentFromKeyedWire(slot, ctx) {
+			reqEntries = append(reqEntries, slot.absentEntry()...)
 			continue
 		}
 		accessor := v.Member(slot.name, slot.isSafeName)
-		read, ok := restoreChildRead(slot.childRef, accessor, ctx)
+		read, ok := wireRead{}, false
+		if slot.restoresName {
+			read, ok = restoreSlotRead(slot, accessor, ownRead(slot.name, v, accessor), ctx)
+		} else {
+			read, ok = restoreChildRead(slot.childRef, accessor, ctx)
+		}
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if slot.optional {
+		if slot.writtenLate() {
 			optWrites.add("if(", namedPropertyPresenceTest(slot.name, v, accessor), "){")
 			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), "="), slot.childRef, "}", ctx)
 			continue
 		}
 		if holdsAnyValue(slot.childRef, ctx) {
-			read.value = expr(requiredAnyRead(slot.name, v, accessor))
+			read.value = expr(ownRead(slot.name, v, accessor))
 		}
 		reqPrologue.node(read.prologue)
 		reqEntries = append(reqEntries, objectEntry(slot.name, slot.isSafeName, brandValue(slot.childRef, read.value, ctx)))
@@ -540,8 +586,8 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 		// The placeholder maps to absent before any child restore runs.
 		accessor, present := layout.slot(i, v)
 		wireValue := accessor.Node()
-		if mp.Required && !layout.PositionalMerged && len(mp.RequiredAnyIn) > 0 {
-			wireValue = requiredAnyRead(mp.Name, v, accessor)
+		if mp.Required && !layout.PositionalMerged && len(mp.RestoresKeyIn) > 0 {
+			wireValue = ownRead(mp.Name, v, accessor)
 		}
 		tmp := ctx.element("p", accessor)
 		propCode, ok := mergedPropRestoreCode(mp, tmp, v, layout, ctx, true)
@@ -560,7 +606,12 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 		if !mp.Required {
 			restore.text("}")
 			if guard, writes := layout.droppedKeyGuard(mp, v, ctx); writes {
-				restore.add("else if(", guard.Ungrouped(), ")", target, "=undefined;")
+				if guard != nil {
+					restore.add("else if(", guard.Ungrouped(), ")")
+				} else {
+					restore.text("else ")
+				}
+				restore.add(target, "=undefined;")
 			}
 		}
 	}

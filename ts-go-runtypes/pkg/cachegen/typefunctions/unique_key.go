@@ -287,7 +287,7 @@ func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value *codenode.Acces
 			}
 			absent := codenode.Wrap("", access.Node(), "===undefined")
 			if isEnumerabilityGuarded(member) {
-				absent = codenode.Code(propertyAbsenceTest(member, value, access), "||", absent)
+				absent = codenode.Code(codenode.Not(propertyIsEnumerableGuard(value, member.Name)), "||", absent)
 			}
 			part = codenode.Group(absent, "?'':", present)
 		}

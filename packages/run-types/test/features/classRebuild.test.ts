@@ -256,6 +256,14 @@ class RebuildNamed {
   a = 0;
   toString?: any;
 }
+class RebuildUnset {
+  a = 0;
+  declare toString?: any;
+}
+class RebuildDefaulted {
+  a = 0;
+  toString?: any = 'default';
+}
 
 describe('class rebuild / an optional prop named like an Object.prototype member', () => {
   it('is never the inherited function when the wire has no such key', () => {
@@ -274,5 +282,26 @@ describe('class rebuild / an optional prop named like an Object.prototype member
       expect(Object.getOwnPropertyDescriptor(back, 'toString')?.value).toBeUndefined();
       expect(decode('{"a":1,"toString":"x"}').toString).toBe('x');
     }
+  });
+
+  it('is an own undefined when the constructor never sets it', () => {
+    registerClassSerializer(RebuildUnset);
+    const decoders = [
+      createJsonDecoderFn<RebuildUnset>(),
+      createJsonDecoderFn<RebuildUnset>(undefined, {strategy: 'mutate'}),
+      createJsonParseFn<RebuildUnset>(),
+      createJsonParseFn<RebuildUnset>(undefined, {strategy: 'mutate'}),
+    ];
+    for (const decode of decoders) {
+      const back = decode('{"a":1}');
+      expect(back).toBeInstanceOf(RebuildUnset);
+      expect(Object.getOwnPropertyDescriptor(back, 'toString')).toMatchObject({value: undefined, enumerable: true});
+      expect(decode('{"a":1,"toString":"x"}').toString).toBe('x');
+    }
+  });
+
+  it('keeps the default its constructor sets', () => {
+    registerClassSerializer(RebuildDefaulted);
+    expect(createJsonDecoderFn<RebuildDefaulted>()('{"a":1}').toString).toBe('default');
   });
 });
