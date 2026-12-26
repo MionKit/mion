@@ -1230,8 +1230,8 @@ func classCandidateReturn(name string, code RTCode, ctx *EmitContext) RTCode {
 	return RTCode{Node: codenode.Code("const "+result+"=", code.Node, ";", classNullThrow(name, textNode(result)), "return "+result+";"), Type: CodeRB}
 }
 
-// emitIterableEncode copies the entries as they are where it can. The keyed form asks their types first and builds no
-// child then; the positional one may reorder a nested object, so it asks the code its children gave.
+// emitIterableEncode: the keyed form picks a plain copy from the types alone, which builds no child.
+// The positional form may reorder a nested object, so it must compile the children to know.
 func emitIterableEncode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, form wireForm) RTCode {
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entry, result := ctx.element("e", nil), ctx.element("a", v)

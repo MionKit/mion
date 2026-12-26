@@ -77,7 +77,7 @@ func wordType(ctx EmitContext, word string) *codenode.TSType {
 	return codenode.WordType(word)
 }
 
-// HoistCall calls with arg a function hoisted once per key. A nil body calls nothing.
+// HoistCall hoists the function once per key; a nil body calls nothing.
 func HoistCall(ctx EmitContext, prefix, key string, param codenode.Param, arg any, body func() *codenode.Node) *codenode.Node {
 	function := ctx.Hoist(prefix, key, func() *codenode.Node {
 		if hoisted := body(); hoisted != nil {

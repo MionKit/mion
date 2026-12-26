@@ -9,10 +9,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 )
 
-// ErrorsList is the errors function's list argument.
 var ErrorsList = codenode.Argument("er")
 
-// Context records what an emitter hoists and which pure fns it reaches.
 type Context struct {
 	*formats.ScratchEmitContext
 	// Items holds each hoisted line under its name, Lines in order.
@@ -26,7 +24,7 @@ func NewContext() *Context {
 	return &Context{ScratchEmitContext: formats.NewScratchEmitContext(), Items: map[string]string{}, shared: map[string]string{}}
 }
 
-// UsePureFn spells the pure fn's readable name: the real alias comes from the id, a hash.
+// UsePureFn spells the readable name: the real alias is a hash.
 func (ctx *Context) UsePureFn(id string) *codenode.Node {
 	ctx.PureFns = append(ctx.PureFns, id)
 	return codenode.Text(purefnids.NameOf(id))
@@ -49,5 +47,4 @@ func (ctx *Context) Hoist(prefix, key string, build func() *codenode.Node) *code
 	return codenode.Text(name)
 }
 
-// Prologue joins every hoisted line in order.
 func (ctx *Context) Prologue() string { return strings.Join(ctx.Lines, ";") }

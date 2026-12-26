@@ -123,7 +123,6 @@ func pairParam(ctx *EmitContext, keyType, valueType *reflection.RunType, key, va
 	return codenode.Param{Pattern: []*codenode.Accessor{key, value}, Type: of}
 }
 
-// arrowOf is `(param)=>result`.
 func arrowOf(param codenode.Param, result *codenode.Node) *codenode.Node {
 	return codenode.Function(codenode.FunctionCode{Form: codenode.ArrowForm, Params: []codenode.Param{param}, Body: result, Returns: true})
 }

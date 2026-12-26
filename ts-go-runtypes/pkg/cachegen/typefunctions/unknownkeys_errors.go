@@ -7,8 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// emitParentUnknownKeyErrors reports at most ctx.MaxUnknownKeys() `never` errors per object, then one
-// `tooManyUnknownKeys`, so a body full of extra keys stays a small report.
+// emitParentUnknownKeyErrors caps the `never` errors per object, so a body full of extra keys stays a small report.
 // ⚠️ THE CALLER OWNS THE OBJECT GUARD: a second one would emit on every object node (pinned by
 // TestCheckUnknowns_DoesNotDoubleGuardObjects); strictObjectKeyAssertion avoids it on validate too.
 // On the count path a node with no prop error reports keys only when validate's count is off, so both agree;

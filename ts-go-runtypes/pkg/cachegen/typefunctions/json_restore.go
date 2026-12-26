@@ -10,7 +10,7 @@ import (
 // Mirrors the per-kind emitRestoreFromJson methods (ref: packages/run-types/src/nodes/**).
 type RestoreFromJsonEmitter struct{}
 
-// Args is the same single-arg shape as PrepareForJsonEmitter.
+// Args mirrors PrepareForJsonEmitter.
 func (RestoreFromJsonEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Name: "v", Default: ""}}
 }

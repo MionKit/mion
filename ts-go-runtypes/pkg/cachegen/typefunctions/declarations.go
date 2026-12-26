@@ -100,7 +100,7 @@ func (ctx *EmitContext) hoistRegex(source string) *codenode.Node {
 	return formats.HoistRegex(ctx, source, "")
 }
 
-// hoistEpochSlot declares a class serializer's slot, `let name;let name_ep=-1`: epoch is when the slot was read.
+// hoistEpochSlot declares a class serializer's slot; epoch is when it was last read.
 func (ctx *EmitContext) hoistEpochSlot(name string) (slot, epoch *codenode.Node) {
 	if slot = ctx.hoisted(name); slot != nil {
 		return slot, ctx.hoisted(name + "_ep")

@@ -221,7 +221,7 @@ func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	return stringErrorStatements(ctx, params, v, path, errorsArr, formatName, "")
 }
 
-// stringErrorStatements takes fmtName and errorTypeExpr (a JS expression, or "") so a domain / email part can name itself.
+// stringErrorStatements takes fmtName and errorTypeExpr (JS, or "") so a domain / email part can name itself.
 func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor, fmtName, errorTypeExpr string) *codenode.Node {
 	statements := codenode.Statements{}
 	if wantsJSONContent(params) {

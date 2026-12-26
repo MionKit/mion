@@ -29,7 +29,6 @@ func Let(name string, value *Node) *Declaration {
 	return declaration
 }
 
-// Typed types the name; nil leaves it untyped.
 func (declaration *Declaration) Typed(of *TSType) *Declaration {
 	declaration.of = of
 	return declaration

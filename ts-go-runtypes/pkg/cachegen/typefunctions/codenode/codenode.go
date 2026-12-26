@@ -8,7 +8,7 @@ import (
 )
 
 // Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
-// No print is kept: slots prints a body once, or once per language when its code and its factory differ.
+// No print is kept: slots prints a body once, twice beside a TypeScript factory.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 type Node struct {
 	// text is a leaf's JS print, "" on every other kind.
