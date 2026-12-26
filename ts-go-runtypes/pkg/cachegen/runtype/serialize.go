@@ -646,14 +646,7 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 
 	case flags&checker.TypeFlagsNumberLiteral != 0:
 		node.Kind = reflection.KindLiteral
-		// A numeric ENUM member (`Color.Red = 0`) is a NumberLiteral whose TypeToString is the member NAME
-		// ("Color.Red"), so a validator built from it would check `=== "Color.Red"` and never match the runtime
-		// number. Read the underlying value instead; plain number literals keep TypeToString.
-		if flags&checker.TypeFlagsEnumLiteral != 0 {
-			node.Literal = parseNumberLiteral(fmt.Sprintf("%v", tsType.AsLiteralType().Value()))
-		} else {
-			node.Literal = parseNumberLiteral(cache.typeChecker.TypeToString(tsType))
-		}
+		node.Literal = cache.numberLiteralValue(tsType)
 
 	case flags&checker.TypeFlagsBooleanLiteral != 0:
 		node.Kind = reflection.KindLiteral
@@ -1470,6 +1463,14 @@ func parseNumberLiteral(text string) any {
 		return asFloat
 	}
 	return text
+}
+
+// numberLiteralValue reads an enum member's value itself: TypeToString prints its name (`Color.Red`), which no value equals.
+func (cache *Cache) numberLiteralValue(tsType *checker.Type) any {
+	if tsType.Flags()&checker.TypeFlagsEnumLiteral != 0 {
+		return parseNumberLiteral(fmt.Sprintf("%v", tsType.AsLiteralType().Value()))
+	}
+	return parseNumberLiteral(cache.typeChecker.TypeToString(tsType))
 }
 
 // isSafeName reports whether name works with dot access (obj.foo) rather than brackets (obj["weird name"]),
