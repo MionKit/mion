@@ -1,9 +1,8 @@
 # ts-go-runtypes (the Go resolver)
 
-Side-channel type resolver behind `RunTypes/*`. Read before touching anything under `ts-go-runtypes/`.
+Side-channel type resolver behind `RunTypes/*`. JS packages are the only public surface.
 
 - Compiler-driven: reaches tsgo's checker via the `oxc-project/tsgolint` shim, answers call-site type queries.
-- JS packages are the only public surface.
 - Go ≥ 1.26 (enforced by [go.mod](go.mod)). Tests: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`.
 
 ## Test seam with JS
@@ -38,9 +37,8 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 ## Directory map
 
 - [cmd/](cmd/): resolver binary (`mion`, a few lines over [pkg/cli](pkg/cli/)), WASM twin (`mion-wasm`),
-  `gen-*` / `extract-*` codegen commands (shared helpers: [pkg/codegen](pkg/codegen/)):
-  fn-hashes, diag-catalog, ts-constants, builtin-purefn ids, run-type-kind, type-formats, plugin-keys,
-  sourcerewrite-fixtures, fn-bodies.
+  `gen-*` / `extract-*` codegen commands (shared helpers: [pkg/codegen](pkg/codegen/)): fn-hashes, diag-catalog,
+  ts-constants, builtin-purefn ids, run-type-kind, type-formats, plugin-keys, sourcerewrite-fixtures, fn-bodies.
 - [pkg/](pkg/): pipeline packages (below). Our only writable Go tree besides `cmd/`. Importable by another module,
   with no stability promise across mion versions: a binary built on mion pins a tag.
 - `go build` outputs ignored ([.gitignore](.gitignore)): extensionless file at module root or in `cmd/<x>/` = binary.
@@ -61,20 +59,10 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 - [protocol/](pkg/protocol/): Go ⇄ JS wire envelope (ops, Request/Response, scan sites, Site demand).
 - Auxiliary, small, no cross-package state: `constants`, `jsquote`, `loops`, `testfixtures` (F1..F17), `textpos`.
 
-## Extension points
-
-A binary built on mion calls `cli.Main(args, cli.Extension{…})`; `cmd/mion` passes none.
-
-- One table per kind: verbs (`cli.Command`), tsconfig plugin keys, go-daemon/compile flags (`cli.SessionFlags`), ops
-  (`resolver.Op`), scan checks, genDir entries, diagnostic codes, areas and families (`diagnostics.Register*`).
-- mion's own rows sit in the SAME tables: one code path. A registered name panics unless the row sets `Replace`;
-  `Replace` on an absent name panics too, so the bump that deletes a built-in forces a plain row.
-- The `capabilities` op lists the extension rows only (`Owner != ""`); the public binary answers it empty.
-- ⚠️ An extension never feeds a typeID, fnHash or disk fingerprint (`Options.Ext` included): no public answer moves.
-
 ## Area rules
 
 - Whole-type rules: [reflection/AGENTS.md](pkg/reflection/AGENTS.md). Read before a rule over a whole type.
+- Extension points (`cli.Main`, `cli.Extension`): [cli/AGENTS.md](pkg/cli/AGENTS.md). Read before adding a table or row.
 - ⚠️ Pure fn id = SHIPPED body hash: [purefunctions/AGENTS.md](pkg/cachegen/purefunctions/AGENTS.md).
   Read before changing what an id is made of: ruled-out alternatives + counterexamples live there.
 - Pure fns from installed packages: [purefnindex/AGENTS.md](pkg/cachegen/purefnindex/AGENTS.md).
@@ -89,9 +77,7 @@ A binary built on mion calls `cli.Main(args, cli.Extension{…})`; `cmd/mion` pa
 
 ## Marker test coverage rule
 
-Any test exercising the marker API: Go under [pkg/](pkg/) AND the JS plugin under
-[packages/devtools/test/](../packages/devtools/test/).
-
+Every marker API test, Go ([pkg/](pkg/)) AND JS plugin ([packages/devtools/test/](../packages/devtools/test/)):
 - MUST cover both `getRunTypeId` call shapes: static `getRunTypeId<T>()` (caller supplies T, no value)
   AND reflection `getRunTypeId(value)` (T inferred from the value).
 - Paired tests, not parameterized. Natural shape per intent: `getRunTypeId<string>()` vs
