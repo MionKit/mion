@@ -1,0 +1,105 @@
+---
+type: fix
+spec: full-plan
+size: medium
+status: ready
+created: 2026-12-26
+---
+
+# Mock sites lose their format transform when several types or files are involved
+
+## Size
+
+`medium`: two small fixes of one symptom, one in the Go module renderer and one in the runtime registration, each with
+its own tests. No new abstraction, option or diagnostic.
+
+## Problem
+
+A mock of a format with a transform (lowercase, trim, ...) should come out transformed. It does not in two cases, with
+no error. Both were seen in real compiler output on `main` (2026-12-26).
+
+**Bug 1, three or more reflected types in one generated module:**
+
+```ts
+type Low = TF.String<{transform: {lowercase: true}; mockSamples: ['ABC']}>;
+type Up  = TF.String<{transform: {uppercase: true}; mockSamples: ['abc']}>;
+createMockDataFn<Low>()();   // 'abc', right
+createMockDataFn<Up>()();    // 'ABC', right
+// add createMockDataFn<number>() to the same file: now 'ABC' and 'abc', both transforms lost
+```
+
+**Bug 2, one type used in two files:**
+
+```ts
+// a.ts, runs first
+getRunTypeId<Up>();
+// b.ts
+createMockDataFn<Up>()();    // should be 'ABC', gives 'abc'
+```
+
+## Context
+
+- Every reflected type of a file has one small entry (a facade) in a generated module. The entry holds a function
+  returning its dependencies: the run type data of the module, plus what that call site asked for. A mock site asks for
+  the type's format transform, so two entries of one module can have different lists.
+- Entries are per file. Only the entry of the file that mocks a type lists the transform.
+- The mock generator looks the transform up at run time by type id. Not registered → no transform, silently.
+- **Cause of bug 1.** From three entries up, the renderer writes the dependency function once, as a shared `rtL`, to save
+  bytes (`renderBundle` in the entry modules package). It takes the first entry's list for all of them. That was right
+  when every list held only the module's data, and stopped being right when mock sites began to add the transform.
+  Compiler output for the example: `const rtL=()=>[__rt_mzca_I75q8Dz,__rt_runtypes];`, used by all three entries.
+- **Cause of bug 2.** The runtime walks an injected entry and its dependencies once per key, and skips a key it already
+  processed (`collectClosure` in run-types). An entry's key is the type id, the same in both files, so the second file's
+  entry is skipped together with the transform only it lists.
+- Owner decision (2026-12-26): both land in one PR of their own, before any work on generated mock functions, which will
+  deliver their functions through these same lists. "A bug fix found on the way is only the smallest fix for that bug."
+
+## Blockers
+
+None found. Checked: nothing else reads the shared `rtL` (the injected import, the pruning and the TS object form work
+from each entry's own dependencies). A devtools module-mode test and two Go hoist tests pin `rtL` for plain reflection
+sites, whose lists are identical, so they stay as they are.
+
+## Design
+
+**1. Share a list only between entries whose list is identical.** Compare the rendered lists. A list used by three or more
+entries is written once and shared, any other entry keeps its own inline function. Two different lists can both reach
+three, so each needs its own local name; the first keeps `rtL`. A module where all lists are equal renders the same bytes
+as today.
+- Rejected: no sharing at all (every bundle with many reflected types grows).
+- Rejected: one merged list for all (loads transforms that a site never asked for).
+
+**2. Never skip a facade by its key.** It registers nothing itself, so walking it again costs one short list. Its
+dependencies are still skipped one by one when already registered. Data, type and function entries keep the skip, and the
+guard against cycles inside one walk stays.
+- Rejected: a key per file (changes the injected id, which user code reads).
+
+## Tests
+
+- **Go**: one file with a plain root and three mock sites of three formats, in the per-file and the single-module modes,
+  JS and TS emit: each entry's dependencies name its own transform. A module with two lists that both reach three.
+- **JS, one file**: three mock sites of three lowercase formats with mixed-case samples, and no `createFormatTransformFn`
+  call that would load the transforms another way: every mock is lowercase.
+- **JS, runtime unit**: two facades of one id, the second with one more dependency: that dependency is registered. A
+  dependency already registered is not registered twice.
+- **JS, two files**: one reflects a type, loaded first, the other mocks it: the mock is transformed.
+- Cover both `getRunTypeId` call shapes where the marker coverage rule asks for it. Prove each test fails without its fix.
+- The generated output changes for modules with different lists: check whether anything cached on disk holds this text.
+  If so the cache format is main + 1 (PR #928 also bumps it: whichever merges second rebases). If not, no bump.
+
+## Docs
+
+Docs: none, because the guide already says a transform is applied to the mock.
+
+## Out of scope
+
+- A transform on a value nested in an object or array (`{a: Low}` can mock as `{a: 'ABC'}`). It has another cause: no
+  transform entry exists for a nested type. The owner will decide it with the generated mock functions.
+- Any other wrong value of the mock generator: a separate change, right after this one.
+
+## Done when
+
+- Both examples give transformed mocks, and the tests above pass.
+- A module whose lists are all equal renders the same bytes as before.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.
