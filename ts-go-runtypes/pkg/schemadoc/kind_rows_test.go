@@ -9,8 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
-// expectKindRows: every kind sits in yes or no; a kind in neither, a kind missing from the switch (panic) or a wrong
-// row fails.
+// expectKindRows: every kind sits in yes or no; a kind missing from the switch panics.
 func expectKindRows(t *testing.T, yes, no []reflection.ReflectionKind, check func(*reflection.RunType) bool) {
 	t.Helper()
 	rows := map[reflection.ReflectionKind]bool{}

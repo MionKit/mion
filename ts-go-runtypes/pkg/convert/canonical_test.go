@@ -64,8 +64,7 @@ func TestCanonicalCoversRunType(t *testing.T) {
 	}
 }
 
-// The projection copies each slot by hand, so the classification above must match what it does: every COMPARED
-// child slot reaches the canonical output, no EXCLUDED one does, and the two together are exactly EachRefSlot's slots.
+// canonical.go copies slots by hand: COMPARED must reach its output, EXCLUDED must not, together exactly EachRefSlot's.
 func TestCanonicalGraph_CopiesEveryComparedSlot(t *testing.T) {
 	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral}
 	filled := map[string]bool{}
