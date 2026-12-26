@@ -83,6 +83,10 @@ func TestFormatTransform_ScriptcRebuildsRecords(t *testing.T) {
 		{"record of a nullable value", objectOf("r2", indexSigOf("ix3", str, unionOf("ln", lower, &reflection.RunType{ID: "nl", Kind: reflection.KindNull}))),
 			"for(const k0 in v){let u0=v[k0] as T_ln;",
 			"{const r0:T_r2={};for(const k0 in v){r0[k0]=(v[k0] as T_ln);let u0=r0[k0] as T_ln;if(typeof u0==='string'){u0=(u0 as string).toLowerCase() as T_lw}r0[k0]=u0}v=r0;return v}"},
+		// A pattern key: keys the signature does not own are copied as any, never through its value's cast.
+		{"pattern-key record", objectOf("r4", indexSigOf("ix4", str, lower, patternKeyFlag+"^x")),
+			"for(const k0 in v){if(re0.test(k0)){",
+			"{const r0:any={};for(const k0 in v){r0[k0]=v[k0];if(re0.test(k0)){"},
 		// A user class keeps its prototype, so it is written in place and runs on the dynamic tier.
 		{"user class", userClass,
 			"{for(const k0 in v){v[k0]! =(v[k0]! as string).toLowerCase() as T_lw}return v}",
@@ -90,14 +94,14 @@ func TestFormatTransform_ScriptcRebuildsRecords(t *testing.T) {
 	} {
 		for name, profile := range plain {
 			got := profiledFormatBody(tc.rt, profile).ts
-			if strings.Contains(got, "const r") || (tc.inPlace != "" && !strings.Contains(got, tc.inPlace)) {
+			if strings.Contains(got, "const r0") || (tc.inPlace != "" && !strings.Contains(got, tc.inPlace)) {
 				t.Errorf("%s (%s): want in place %q, got:\n%s", tc.name, name, tc.inPlace, got)
 			}
 		}
 		if got := profiledFormatBody(tc.rt, scriptcProfile()).ts; !strings.Contains(got, tc.scriptc) {
 			t.Errorf("%s (scriptc): no %q in:\n%s", tc.name, tc.scriptc, got)
 		}
-		if got := profiledFormatBody(tc.rt, scriptcProfile().WithFixed("computed-write-class-dispatch")).ts; strings.Contains(got, "const r") {
+		if got := profiledFormatBody(tc.rt, scriptcProfile().WithFixed("computed-write-class-dispatch")).ts; strings.Contains(got, "const r0") {
 			t.Errorf("%s (scriptc, bug fixed): still rebuilt:\n%s", tc.name, got)
 		}
 	}
@@ -113,17 +117,17 @@ func TestFormatTransform_MapAndSetRefillInPlace(t *testing.T) {
 	readonlyMap := &reflection.RunType{ID: "rm", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "ReadonlyMap"}
 	expectTypedBodies(t, []typedBodyRow{
 		{"Map values", collectionOf("m1", reflection.SubKindMap, str, lower), "formatTransform",
-			"{const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lw;v.set(e0[0],e0[1])}return v}",
-			"{const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=e0[1].toLowerCase();v.set(e0[0],e0[1])}return v}"},
+			"{const s0=Array.from(v);for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lw}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}",
+			"{const s0=Array.from(v);for(const e0 of s0){e0[1]=e0[1].toLowerCase()}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}"},
 		{"Map keys", collectionOf("m2", reflection.SubKindMap, lower, num), "formatTransform",
-			"for(const e0 of s0){e0[0]=(e0[0] as string).toLowerCase() as T_lw;v.set(e0[0],e0[1])}",
-			"for(const e0 of s0){e0[0]=e0[0].toLowerCase();v.set(e0[0],e0[1])}"},
+			"for(const e0 of s0){e0[0]=(e0[0] as string).toLowerCase() as T_lw}v.clear()",
+			"for(const e0 of s0){e0[0]=e0[0].toLowerCase()}v.clear()"},
 		{"Set items", collectionOf("e1", reflection.SubKindSet, lower), "formatTransform",
-			"{const s0=Array.from(v);v.clear();for(let e0 of s0){e0=(e0 as string).toLowerCase() as T_lw;v.add(e0)}return v}",
-			"{const s0=Array.from(v);v.clear();for(let e0 of s0){e0=e0.toLowerCase();v.add(e0)}return v}"},
+			"{const s0=Array.from(v);let i0=0;for(let e0 of s0){e0=(e0 as string).toLowerCase() as T_lw;s0[i0++]=e0}v.clear();for(const e0 of s0){v.add(e0)}return v}",
+			"{const s0=Array.from(v);let i0=0;for(let e0 of s0){e0=e0.toLowerCase();s0[i0++]=e0}v.clear();for(const e0 of s0){v.add(e0)}return v}"},
 		{"Set of objects", collectionOf("e2", reflection.SubKindSet, item), "formatTransform",
-			"for(let e0 of s0){e0.a=(e0.a as string).toLowerCase() as T_lw;v.add(e0)}",
-			"for(let e0 of s0){e0.a=e0.a.toLowerCase();v.add(e0)}"},
+			"for(let e0 of s0){e0.a=(e0.a as string).toLowerCase() as T_lw;s0[i0++]=e0}",
+			"for(let e0 of s0){e0.a=e0.a.toLowerCase();s0[i0++]=e0}"},
 		{"ReadonlyMap", readonlyMap, "formatTransform", "(v:T_rm):T_rm{return v}", "function formatTransform(v){return v}"},
 		{"Map of plain values", collectionOf("m3", reflection.SubKindMap, str, num), "formatTransform", "(v:T_m3):T_m3{return v}",
 			"function formatTransform(v){return v}"},
@@ -200,12 +204,37 @@ func TestFormatTransform_UnionPick(t *testing.T) {
 			"{if(typeof v==='object'&&v!==null&&!Array.isArray(v)){(v as T_pa).a=((v as T_pa).a as string).toLowerCase() as T_lw}return v}",
 			"{if(typeof v==='object'&&v!==null&&!Array.isArray(v)){v.a=v.a.toLowerCase()}return v}"},
 		{"Map | object", unionOf("u14", lowerMap, withLower), "formatTransform",
-			"{if(v instanceof Map){const s0=Array.from((v as T_mp));(v as T_mp).clear();for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lw;(v as T_mp).set(e0[0],e0[1])}}else if(",
-			"{if(v instanceof Map){const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=e0[1].toLowerCase();v.set(e0[0],e0[1])}}else if(typeof v==='object'&&v!==null&&!Array.isArray(v)&&!(v instanceof Map)){v.a=v.a.toLowerCase()}return v}"},
+			"{if(v instanceof Map){const s0=Array.from((v as T_mp));for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lw}(v as T_mp).clear();for(const e0 of s0){(v as T_mp).set(e0[0],e0[1])}}else if(",
+			"{if(v instanceof Map){const s0=Array.from(v);for(const e0 of s0){e0[1]=e0[1].toLowerCase()}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}}else if(typeof v==='object'&&v!==null&&!Array.isArray(v)&&!(v instanceof Map)){v.a=v.a.toLowerCase()}return v}"},
 		{"union in a record in a Map", collectionOf("mr", reflection.SubKindMap, str, objectOf("rc", indexSigOf("ix", str, unionOf("ur", lower, null)))),
 			"formatTransform",
-			"for(const k0 in e0[1]){let u0=e0[1][k0] as T_ur;if(typeof u0==='string'){u0=(u0 as string).toLowerCase() as T_lw}e0[1][k0]=u0}v.set(e0[0],e0[1])}",
-			"for(const k0 in e0[1]){let u0=e0[1][k0];if(typeof u0==='string'){u0=u0.toLowerCase()}e0[1][k0]=u0}v.set(e0[0],e0[1])}"},
+			"for(const k0 in e0[1]){let u0=e0[1][k0] as T_ur;if(typeof u0==='string'){u0=(u0 as string).toLowerCase() as T_lw}e0[1][k0]=u0}}v.clear()",
+			"for(const k0 in e0[1]){let u0=e0[1][k0];if(typeof u0==='string'){u0=u0.toLowerCase()}e0[1][k0]=u0}}v.clear()"},
 		{"union of plain values", unionOf("u15", str, null), "formatTransform", "(v:T_u15):T_u15{return v}", "function formatTransform(v){return v}"},
 	})
+}
+
+// An object member with no tag leaves the tag unread: TS reads no property the union does not share.
+func TestFormatTransform_UnionTagNeedsEveryObjectMember(t *testing.T) {
+	lower := lowerString("lw")
+	upper := formattedString("up", "stringFormat", map[string]any{"transform": map[string]any{"uppercase": true}})
+	tagA := &reflection.RunType{ID: "ta", Kind: reflection.KindLiteral, Literal: "a"}
+	tagB := &reflection.RunType{ID: "tb", Kind: reflection.KindLiteral, Literal: "b"}
+	plain := objectOf("op", prop("", "id", false, &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}))
+	union := unionOf("u30", objectOf("oa", prop("", "kind", false, tagA), prop("", "x", false, lower)),
+		objectOf("ob", prop("", "kind", false, tagB), prop("", "y", false, upper)), plain)
+	got := typedBody(union, "formatTransform", true).ts
+	if strings.Contains(got, ".kind") || !strings.Contains(got, "(v as T_oa).x=") {
+		t.Errorf("want a validator pick, no tag read, got:\n%s", got)
+	}
+}
+
+// A mixed index signature whose value has no transform writes no key, so the body stays typed.
+func TestFormatTransform_MixedRecordWithNoKeyedWriteStaysTyped(t *testing.T) {
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	upper := formattedString("up", "stringFormat", map[string]any{"transform": map[string]any{"uppercase": true}})
+	mixed := objectOf("mx", prop("", "id", false, upper), indexSigOf("ix9", str, str))
+	if got := typedBody(mixed, "formatTransform", true).ts; !strings.Contains(got, "(v:T_mx):T_mx{v.id=") {
+		t.Errorf("want a typed body, got:\n%s", got)
+	}
 }

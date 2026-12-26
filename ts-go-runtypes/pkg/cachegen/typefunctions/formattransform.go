@@ -239,10 +239,18 @@ func emitIndexSignaturesFormat(parent *reflection.RunType, sigs []*reflection.Ru
 	return body.done(CodeS)
 }
 
-// typedRebuild reports a record whose own type takes a bare `{}` and one value type; any other is rebuilt as any.
+// writesIndexSignature reports an object whose index signature value the format transform writes.
+func writesIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
+	return slices.ContainsFunc(rt.Children, func(child *reflection.RunType) bool {
+		return child.Kind == reflection.KindIndexSignature && child.Child != nil && !isNoopForFormatTransform(child.Child, ctx)
+	})
+}
+
+// typedRebuild reports a record whose own type takes a bare `{}` and one value type for every key; any other is
+// rebuilt as any, so no key the signature does not own goes through its value's cast.
 func typedRebuild(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext) bool {
 	return parent != nil && len(sigs) == 1 && len(parent.Children) == 1 && !sigs[0].Readonly &&
-		!looseIndexSig(ctx.Profile(), parent, ctx.ResolveRef)
+		!looseIndexSig(ctx.Profile(), parent, ctx.ResolveRef) && indexSignatureTier(sigs[0], ctx) == 2
 }
 
 // writeTarget writes past a cast (a union member read through its type): scriptc takes no write to a cast.
@@ -284,13 +292,18 @@ func emitIterableFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 		return RTCode{Type: CodeS}
 	}
 	snapshot := ctx.element("s", v)
-	// A Set item rebinds its loop local, a Map entry writes into its own pair.
-	loop, write := "for(let ", statements(v, ".add(", entry, ")")
+	// Every item is transformed before the clear: a throw leaves the collection whole for validation to report.
 	if isMap {
-		loop, write = "for(const ", statements(v, ".set(", entry.At(0), ",", entry.At(1), ")")
+		// A Map entry writes into its own pair.
+		return statements("const ", snapshot, "=Array.from(", v, ");for(const ", entry, " of ", snapshot, "){",
+			joinStatementCodes(parts...).Node, "}", v, ".clear();for(const ", entry, " of ", snapshot, "){",
+			v, ".set(", entry.At(0), ",", entry.At(1), ")}")
 	}
-	return statements("const ", snapshot, "=Array.from(", v, ");", v, ".clear();", loop, entry, " of ", snapshot, "){",
-		joinStatementCodes(append(parts, write)...).Node, "}")
+	// A Set item rebinds its loop local, written back to its slot.
+	slot := ctx.key("i", snapshot)
+	return statements("const ", snapshot, "=Array.from(", v, ");let ", slot, "=0;for(let ", entry, " of ", snapshot, "){",
+		joinStatementCodes(append(parts, statements(snapshot, "[", slot, "++]=", entry))...).Node, "}", v,
+		".clear();for(const ", entry, " of ", snapshot, "){", v, ".add(", entry, ")}")
 }
 
 // emitPropertyFormat sets the property accessor, recurses, and guards an optional property on undefined.

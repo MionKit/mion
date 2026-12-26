@@ -96,7 +96,7 @@ func TestFormatTransform_PinnedOutput(t *testing.T) {
 }
 
 const pinnedFormatTransformBoth = `init('mzca_lower','string','function mzca_lower(v){return v=v.toLowerCase()}return mzca_lower',,,,function g_mzca_lower(utl){function mzca_lower(v){return v=v.toLowerCase()}return mzca_lower});
-init('mzca_map','Map','function mzca_map(v){const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=e0[1].toLowerCase();v.set(e0[0],e0[1])}return v}return mzca_map',,,,function g_mzca_map(utl){function mzca_map(v){const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=e0[1].toLowerCase();v.set(e0[0],e0[1])}return v}return mzca_map});
+init('mzca_map','Map','function mzca_map(v){const s0=Array.from(v);for(const e0 of s0){e0[1]=e0[1].toLowerCase()}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}return mzca_map',,,,function g_mzca_map(utl){function mzca_map(v){const s0=Array.from(v);for(const e0 of s0){e0[1]=e0[1].toLowerCase()}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}return mzca_map});
 init('mzca_mapPlain','Map',,true);
 init('mzca_named','Named','function mzca_named(v){v.a=v.a.toLowerCase();return v}return mzca_named',,,,function g_mzca_named(utl){function mzca_named(v){v.a=v.a.toLowerCase();return v}return mzca_named});
 init('mzca_noop','objectLiteral',,true);
@@ -106,7 +106,7 @@ init('mzca_root','objectLiteral','const mzca_user=utl.getRT(\'mzca_user\');const
 `
 
 const pinnedFormatTransformTS = `init('mzca_lower','string','function mzca_lower(v){return v=v.toLowerCase()}return mzca_lower',,,,function g_mzca_lower(_utl){function mzca_lower(v:T_lower):T_lower{return v=(v as string).toLowerCase() as T_lower}return mzca_lower});
-init('mzca_map','Map','function mzca_map(v){const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=e0[1].toLowerCase();v.set(e0[0],e0[1])}return v}return mzca_map',,,,function g_mzca_map(_utl){function mzca_map(v:T_map):T_map{const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lower;v.set(e0[0],e0[1])}return v}return mzca_map});
+init('mzca_map','Map','function mzca_map(v){const s0=Array.from(v);for(const e0 of s0){e0[1]=e0[1].toLowerCase()}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}return mzca_map',,,,function g_mzca_map(_utl){function mzca_map(v:T_map):T_map{const s0=Array.from(v);for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lower}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}return mzca_map});
 init('mzca_mapPlain','Map',,true);
 init('mzca_named','Named','function mzca_named(v){v.a=v.a.toLowerCase();return v}return mzca_named',,,,function g_mzca_named(_utl){function mzca_named(v:T_named):T_named{v.a=(v.a as string).toLowerCase() as T_lower;return v}return mzca_named});
 init('mzca_noop','objectLiteral',,true);

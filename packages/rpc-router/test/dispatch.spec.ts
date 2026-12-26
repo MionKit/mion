@@ -1079,6 +1079,21 @@ describe('sanitizeParams', () => {
     expect((await dispatchJson('mixed', ['ABC', RAW])).body.mixed).toEqual(['abc', CLEAN]);
   });
 
+  it('a Map or Set param with a wrong-shaped item is reported, never emptied', async () => {
+    const tags = mion.route((ctx, byKey: Map<string, Lowercase>, items: Set<Lowercase>) => [byKey.size, items.size]);
+    createMionRouter({sanitizeParams: true}).initRoutes({tags});
+    const badMap = await dispatchJson('tags', [
+      [
+        ['a', 5],
+        ['b', 'X'],
+      ],
+      ['Y'],
+    ]);
+    expect(badMap.body[MION_ROUTES.thrownErrors]?.tags).toMatchObject({type: 'parse-error'});
+    const badSet = await dispatchJson('tags', [[['b', 'X']], [5, 'Y']]);
+    expect(badSet.body[MION_ROUTES.thrownErrors]?.tags).toMatchObject({type: 'parse-error'});
+  });
+
   it('never touches the return value', async () => {
     const shout = mion.route((ctx, email: CleanEmail): CleanEmail => 'UPPER@CASE.COM' as CleanEmail);
     createMionRouter({sanitizeParams: true}).initRoutes({shout});
