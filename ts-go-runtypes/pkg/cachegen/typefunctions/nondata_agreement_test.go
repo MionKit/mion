@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,52 +12,8 @@ import (
 )
 
 // Every family that throws on non-data agrees with reflection.ValueNonData at the root: a non-data root throws its own
-// code, a data root never falls to internal-kind-not-compilable. A kind reflection.FamilyOf maps fails here until kindRoot has its row.
+// code, a data root never falls to internal-kind-not-compilable. Roots: kindRoot (one per kind) and shapeRoots.
 // Roots only: TestNestedDiagCorpus_CoversEveryNonDataKind already makes every non-data kind run at every member position.
-
-// kindRoot builds a minimal root of one kind; a nil builder marks a kind that is only ever a member, never a root.
-var kindRoot = map[reflection.ReflectionKind]func() []*reflection.RunType{
-	reflection.KindNever:     bareRoot(reflection.KindNever),
-	reflection.KindAny:       bareRoot(reflection.KindAny),
-	reflection.KindUnknown:   bareRoot(reflection.KindUnknown),
-	reflection.KindVoid:      bareRoot(reflection.KindVoid),
-	reflection.KindObject:    bareRoot(reflection.KindObject),
-	reflection.KindString:    bareRoot(reflection.KindString),
-	reflection.KindNumber:    bareRoot(reflection.KindNumber),
-	reflection.KindBoolean:   bareRoot(reflection.KindBoolean),
-	reflection.KindSymbol:    bareRoot(reflection.KindSymbol),
-	reflection.KindBigInt:    bareRoot(reflection.KindBigInt),
-	reflection.KindNull:      bareRoot(reflection.KindNull),
-	reflection.KindUndefined: bareRoot(reflection.KindUndefined),
-	reflection.KindRegexp:    bareRoot(reflection.KindRegexp),
-	reflection.KindLiteral: func() []*reflection.RunType {
-		return []*reflection.RunType{{ID: "root", Kind: reflection.KindLiteral, Literal: "a"}}
-	},
-	reflection.KindTemplateLiteral: bareRoot(reflection.KindTemplateLiteral),
-	reflection.KindProperty:        nil,
-	reflection.KindMethod:          bareRoot(reflection.KindMethod),
-	reflection.KindFunction:        bareRoot(reflection.KindFunction),
-	reflection.KindParameter:       nil,
-	reflection.KindPromise:         wrapRoot(reflection.KindPromise),
-	reflection.KindClass:           bareRoot(reflection.KindClass),
-	reflection.KindEnum:            bareRoot(reflection.KindEnum),
-	reflection.KindUnion:           listRoot(reflection.KindUnion),
-	reflection.KindIntersection:    listRoot(reflection.KindIntersection),
-	reflection.KindArray:           wrapRoot(reflection.KindArray),
-	reflection.KindTuple: func() []*reflection.RunType {
-		return []*reflection.RunType{mkStr(), {ID: "slot", Kind: reflection.KindTupleMember, Child: makeRef("str")}, {ID: "root", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("slot")}}}
-	},
-	reflection.KindTupleMember: nil,
-	reflection.KindEnumMember:  nil,
-	reflection.KindRest:        nil,
-	reflection.KindObjectLiteral: func() []*reflection.RunType {
-		return []*reflection.RunType{mkStr(), {ID: "prop", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")}, {ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("prop")}}}
-	},
-	reflection.KindIndexSignature:    nil,
-	reflection.KindPropertySignature: nil,
-	reflection.KindMethodSignature:   bareRoot(reflection.KindMethodSignature),
-	reflection.KindCallSignature:     bareRoot(reflection.KindCallSignature),
-}
 
 // shapeRoots are the non-data shapes a kind alone does not tell apart.
 var shapeRoots = map[string]func() []*reflection.RunType{
@@ -101,22 +58,6 @@ var shapeRoots = map[string]func() []*reflection.RunType{
 	},
 }
 
-func bareRoot(kind reflection.ReflectionKind) func() []*reflection.RunType {
-	return func() []*reflection.RunType { return []*reflection.RunType{{ID: "root", Kind: kind}} }
-}
-
-func wrapRoot(kind reflection.ReflectionKind) func() []*reflection.RunType {
-	return func() []*reflection.RunType {
-		return []*reflection.RunType{mkStr(), {ID: "root", Kind: kind, Child: makeRef("str")}}
-	}
-}
-
-func listRoot(kind reflection.ReflectionKind) func() []*reflection.RunType {
-	return func() []*reflection.RunType {
-		return []*reflection.RunType{mkStr(), {ID: "root", Kind: kind, Children: []*reflection.RunType{makeRef("str")}}}
-	}
-}
-
 // ownNonDataRule names the families that answer a non-data class on purpose instead of throwing.
 func ownNonDataRule(emitter Emitter, nonData reflection.NonData) bool {
 	switch emitter.(type) {
@@ -130,21 +71,11 @@ func ownNonDataRule(emitter Emitter, nonData reflection.NonData) bool {
 	return false
 }
 
-func TestNonDataAgreement_EveryKindHasARow(t *testing.T) {
-	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
-		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
-			continue
-		}
-		if _, ok := kindRoot[kind]; !ok {
-			t.Errorf("kind %d has no row in kindRoot: say whether it can be a root and build one", kind)
-		}
-	}
-}
-
 func TestNonDataAgreement_RootThrowsWithItsOwnCode(t *testing.T) {
 	roots := map[string]func() []*reflection.RunType{}
 	for kind, build := range kindRoot {
-		if build != nil {
+		// A kind whose grid row is rootless is never a root.
+		if !slices.Equal(gridRows[kind], rootless) {
 			roots[fmt.Sprintf("kind %d", kind)] = build
 		}
 	}
