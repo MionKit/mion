@@ -8,6 +8,16 @@ created: 2026-12-25
 
 # scriptc part 7: the rest of mocking compiles statically
 
+## Re-plan needed (owner, 2026-12-26)
+
+The owner chose a generated mock function per type, as its own feature built before this one, and the runtime mock
+walker is deleted there. Before building, a planning session rewrites this todo against main: the value type design
+below (one shared `MockValue`, converted to `T` per call) is superseded for the walker; options, registry, hook,
+Temporal / `URL` and format params facts below still apply to whatever the generated family leaves. The reasons, from
+the owner discussion: a dictionary value converted to an interface like `User` was never proven to compile
+statically (the probe list below never tests it), and the owner prefers removing the dynamic path over a test-only
+exception.
+
 ## Size
 
 `complex`: one PR in the run-types library (the mock generator under `packages/run-types/src/mocking/`, the format

@@ -70,17 +70,20 @@ It does not catch a wrong answer, so TS visitors still need row tests (part 3).
 
 ## Parts
 
-1. The contract test helper and the two labels, run per package. Label and add the missing row tests in
-   `reflection`, `typeprint`, `convert`, `schemadoc`, `apitypes`, `routerrules`. Fix what they surface, including
-   canonical key missing child slots (read them via `EachRefSlot`) and the missing cycle guard in
-   `apitypes/ids.go`. Add the labels and the contract test to the visitor rule in
-   `ts-go-runtypes/AGENTS.md`. `complex`, open.
-2. Same for `typefunctions`: label every walk, add the missing row tests, fix what they surface, including the two
-   defaults that answered `true` (`formatNoopVisitor`, `removeUnknownKeysNoopVisitor`). `complex`, open.
-3. TS: a Vitest row test (one row per kind and `ref`, run against the real function) for every TS `...Visitor` in
-   `packages/` that has none, including the fuzz oracle visitors (`invalidValueVisitor`, `mutationTargetVisitor`,
-   `cloneVisitor`, `extrasPositionVisitor`, the three unknown-key visitors, the three data-only visitors) and the
-   JSON Schema prototype's `jsonSchemaVisitor`. Fix what they surface. `medium`, open.
+Each part: plan, build, PR, merge, before the next starts. A part ticks its line here with its PR number.
+
+1. **Go contract helper and labels**: the shared contract test helper, three labels (`//mion:visitor`,
+   `//mion:every-kind`, `//mion:kind-subset`), labels and row tests in every Go package with walks but
+   `typefunctions`, the `apitypes` cycle guard, the canonical projection tied to `EachRefSlot`. `complex`, open.
+   `part-1-go-contract-helper.md`
+2. **typefunctions labelled and row-tested**: every walk labelled (codenode too), the family grid, the noop table,
+   the compat / extra-proof / accepts-null table, the kind helpers table. `complex`, open.
+   `part-2-typefunctions-labels-and-row-tests.md`
+2b. **Format transform inside unions, records, Map and Set** (owner, 2026-12-26: found by part 2, fixed here).
+    Behaviour change. `complex`, open. `part-2b-format-transform-inside-containers.md`
+3. **TS row tests and the TS contract test**: a row test for every TS `...Visitor` (the runtime mock walker exempt,
+   it is replaced by generated mocks), the `childMatchVisitor` class fix, the drizzle `null` literal fix, the guide
+   sample's bigint crash. `medium`, open. `part-3-ts-row-tests.md`
 
 Output changes only where a test proves a bug, each fix with its own test.
 
