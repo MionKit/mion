@@ -75,7 +75,8 @@ files and `third_party/` left out). Re-check: same scan, or `grep -rn "case refl
 | cachegen/runtype/typeid | `Computer.dispatch` | 13 kinds | kind-subset | n/a |
 | cmd/gen-type-formats | `kindJsName` | 8 kinds + `default` (panics) | kind-subset | n/a |
 
-About 32 functions to label, about ten row tests to add or strengthen.
+30 non-test functions to label, plus the `namingPrinter` test fake (re-counted 2026-12-26 with an AST scan), about ten
+row tests to add or strengthen.
 
 ### Corrections to the umbrella (written 2026-12-16, code moved since)
 
