@@ -25,13 +25,19 @@ func (layout FlatLayout) mergedDropsKey(ctx *EmitContext) bool {
 
 // testsBeforeWrites: a test run after a write would count an inherited name's own `undefined` as present.
 func (layout FlatLayout) testsBeforeWrites() bool {
-	inherited, guarded := false, 0
+	guarded := 0
 	for _, mp := range layout.MergedProps {
 		if len(mp.RestoresKeyIn) > 0 && !mp.Required {
-			inherited, guarded = inherited || isInheritedPropertyName(mp.Name), guarded+1
+			guarded++
 		}
 	}
-	return inherited && guarded > 1
+	return guarded > 1 && layout.restoresInheritedName()
+}
+
+func (layout FlatLayout) restoresInheritedName() bool {
+	return slices.ContainsFunc(layout.MergedProps, func(mp FlatMergedProp) bool {
+		return len(mp.RestoresKeyIn) > 0 && !mp.Required && isInheritedPropertyName(mp.Name)
+	})
 }
 
 // droppedKeyGuard tests that v comes from a member restoring mp's dropped key, nil when all require or restore it.
@@ -96,6 +102,10 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 			return checks.Done(), true
 		}
 		requiring.Item("", fits, "")
+	}
+	if layout.restoresInheritedName() {
+		// The others first: a typeof test narrows a slot, whose marker TypeScript then refuses to compare.
+		return codenode.Code(checks.Done(), "&&", codenode.Group(requiring.Done())), true
 	}
 	return codenode.Code(codenode.Group(requiring.Done()), "&&", checks.Done()), true
 }
