@@ -23,7 +23,6 @@ const (
 	GroupsChild
 )
 
-// FunctionCode is a function, an arrow or a method, as Form says.
 type FunctionCode struct {
 	// Name is a FunctionName, nil for a hoisted or inline function and an arrow.
 	Name   *Node
@@ -31,7 +30,7 @@ type FunctionCode struct {
 	Result *TSType
 	Body   *Node
 	Form   FunctionForm
-	// Returns says Body is the expression returned. An arrow's may not be an object literal: `=>{` opens a block.
+	// Returns says Body is the expression returned; an arrow's cannot be an object literal: `=>{` opens a block.
 	Returns bool
 }
 

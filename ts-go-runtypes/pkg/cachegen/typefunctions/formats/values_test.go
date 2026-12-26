@@ -42,7 +42,7 @@ func TestSpelledIn_FindsAValueWrittenAsText(t *testing.T) {
 	}
 }
 
-// TestFormats_ListTheirValues: a format's nodes spell the checked value, the error path and the errors list only through listed nodes.
+// TestFormats_ListTheirValues: a format spells the value, the error path and the errors list only through listed nodes.
 func TestFormats_ListTheirValues(t *testing.T) {
 	v, path, list := codenode.Argument("someValue"), codenode.Argument("somePath"), codenode.Argument("someList")
 	for _, emitter := range formats.Registered() {

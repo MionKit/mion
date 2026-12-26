@@ -17,7 +17,7 @@ type ValidationErrorsEmitter struct {
 	keyCheck keyCheckMode // read only by FamilyOptions, as ValidateEmitter's
 }
 
-// Args returns the three parameters: v (current value), pth (path accumulator, default []), er (error accumulator, default []).
+// Args: the current value, the path accumulator and the error accumulator.
 func (ValidationErrorsEmitter) Args() []ArgSpec {
 	return []ArgSpec{
 		{Name: "v", Default: ""},

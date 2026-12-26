@@ -67,7 +67,7 @@ import "encoding/json"
 // v45 drops the spaces and `;` no parser needs: a v44 entry differs from a cold walk.
 // v46 answers false when a JSON text check throws anything: a v45 entry rethrows a RangeError.
 // v47 returns a finished object with no local, types and casts written once: a v46 entry differs from a cold walk.
-// v48 starts each hoisted slot of a class on its own `let`: a v47 entry differs from a cold walk.
+// v48 gives each hoisted class slot its own `let`: a v47 entry differs from a cold walk.
 const FormatVersion = 48
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.

@@ -11,7 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// ArgSpec is one parameter of the emitted rt function; Default is JS source.
+// ArgSpec is one emitted parameter; Default is JS source.
 type ArgSpec struct {
 	Name    string
 	Default string
@@ -344,7 +344,7 @@ func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
 	return codenode.Code(pth, ".push(", path, "),", call, ",", popPath(pth, length, ","))
 }
 
-// popPath unwinds count segments with one pop() each, joined by sep: splice(-N) would allocate the removed items on every call.
+// popPath pops one by one: splice(-N) would allocate the removed items on every call.
 func popPath(pth *codenode.Accessor, count int, sep string) *codenode.Node {
 	pops := codenode.List{Separator: sep}
 	for range count {

@@ -1136,7 +1136,7 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	return w.hoistOver(child, w.accessor)
 }
 
-// hoistOver passes the Args, then the locals accessor or its path reads, each only if body reads it.
+// hoistOver passes the Args and accessor's locals that body reads.
 // Any other local body reads was named after accessor, so body declares it.
 func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
 	outside := make([]*codenode.Accessor, len(w.Emitter.Args()), len(w.Emitter.Args())+2)

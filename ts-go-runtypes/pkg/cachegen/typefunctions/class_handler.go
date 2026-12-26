@@ -90,7 +90,6 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	return codenode.PrintAs(module.Done(), codenode.TS)
 }
 
-// classHandlerMethod calls the handler in slot, or throws missing.
 func classHandlerMethod(name, local string, slot *codenode.Declaration, param codenode.Param, result *codenode.TSType, missing string) *codenode.Node {
 	handler := codenode.Const(local, slot.Reference())
 	return codenode.Function(codenode.FunctionCode{

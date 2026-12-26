@@ -43,7 +43,6 @@ type ValidateEmitter struct {
 	keyCheck keyCheckMode
 }
 
-// Args returns the single `v` parameter the inner validate function takes.
 func (ValidateEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Name: "v", Default: ""}}
 }
@@ -52,7 +51,7 @@ func (ValidateEmitter) EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *
 	return codenode.Code("if(", findCycle, "(", ctx.Accessor(), ",", skeleton, "))return false;")
 }
 
-// declareCycle is `const cyR=<the path of the first cycle in v>;` and its local.
+// declareCycle: the local holds the path of the first cycle in v.
 func declareCycle(v *codenode.Accessor, findCycle, skeleton *codenode.Node) (cycle *codenode.Accessor, line *codenode.Node) {
 	cycle = codenode.Element("cyR", nil)
 	return cycle, codenode.Code("const ", cycle, "=", findCycle, "(", v, ",", skeleton, ");")

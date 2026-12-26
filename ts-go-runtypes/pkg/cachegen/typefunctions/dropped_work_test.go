@@ -398,7 +398,6 @@ func TestTypedObjectArms_NeedATestForEachObjectLikeAtomic(t *testing.T) {
 	}
 }
 
-// emittedIDs records the types its Emitter compiles.
 type emittedIDs struct {
 	Emitter
 	ids *[]string

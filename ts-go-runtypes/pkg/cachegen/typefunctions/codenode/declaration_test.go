@@ -60,7 +60,7 @@ func TestDeclaration_TypesItsName(t *testing.T) {
 	}
 }
 
-// A `let` with no value has no child, which every walk must pass.
+// With no value it has no child to walk.
 func TestLet_WithNoValuePassesEveryWalk(t *testing.T) {
 	declaration := Let("cs", nil)
 	node := declaration.Node()
