@@ -62,6 +62,14 @@ type InheritedNames = {
     | '__lookupSetter__']?: string;
 };
 type AtMostTwo = TF.FormattedObject<InheritedNames & {a: number}, {maxProperties: 2}>;
+type ShortNames = TF.FormattedObject<
+  {a: number; toString?: string; __defineGetter__?: string},
+  {propertyNames: TF.String<{maxLength: 5}>}
+>;
+type ToPattern = TF.FormattedObject<{a: number; toString?: string}, {patternProperties: {'^to': string}}>;
+type EitherNames =
+  | ShortNames
+  | TF.FormattedObject<{a: number; toString?: string; __defineGetter__?: string}, {propertyNames: TF.String<{minLength: 9}>}>;
 type AtLeastOne = TF.FormattedObject<{toString?: string; valueOf?: string}, {minProperties: 1}>;
 
 type Reader = (json: string) => unknown;
@@ -483,5 +491,39 @@ describe('minProperties and maxProperties', () => {
     const compact = createJsonParseFn<AtMostTwo>(undefined, {strategy: 'compact'});
     const wire = createJsonEncoderFn<AtMostTwo>(undefined, {strategy: 'compact'})({a: 1} as AtMostTwo)!;
     expectOwnUndefined(compact(wire), 'toString', 'compact');
+  });
+});
+
+describe('propertyNames and patternProperties', () => {
+  it('propertyNames passes over a restored undefined', () => {
+    const parsers = {
+      clone: createJsonParseFn<ShortNames>(undefined, {strategy: 'clone'}),
+      mutate: createJsonParseFn<ShortNames>(undefined, {strategy: 'mutate'}),
+      union: createJsonParseFn<EitherNames>(undefined, {strategy: 'clone'}),
+    };
+    for (const [lane, parse] of Object.entries(parsers)) {
+      expectOwnUndefined(parse('{"a":1}'), 'toString', lane);
+      expect(() => parse('{"a":1,"toString":"x"}'), lane).toThrow();
+    }
+    const read = createJsonDecoderFn<ShortNames>();
+    const validate = createValidateFn<ShortNames>();
+    const errors = createGetValidationErrorsFn<ShortNames>();
+    expect(validate(read('{"a":1}'))).toBe(true);
+    expect(errors(read('{"a":1}'))).toEqual([]);
+    expect(validate(read('{"a":1,"toString":"x"}'))).toBe(false);
+    expect(errors(read('{"a":1,"toString":"x"}')).map((error) => error.format?.name)).toEqual(['propertyNames']);
+  });
+
+  it('patternProperties passes over a restored undefined', () => {
+    const parse = createJsonParseFn<ToPattern>(undefined, {strategy: 'mutate'});
+    expectOwnUndefined(parse('{"a":1}'), 'toString', 'mutate');
+    expect(() => parse('{"a":1,"top":2}')).toThrow();
+    const read = createJsonDecoderFn<ToPattern>(undefined, {strategy: 'mutate'});
+    const validate = createValidateFn<ToPattern>();
+    const errors = createGetValidationErrorsFn<ToPattern>();
+    expect(validate(read('{"a":1}'))).toBe(true);
+    expect(errors(read('{"a":1}'))).toEqual([]);
+    expect(validate(read('{"a":1,"top":2}'))).toBe(false);
+    expect(errors(read('{"a":1,"top":2}')).map((error) => error.format?.name)).toEqual(['patternProperties']);
   });
 });

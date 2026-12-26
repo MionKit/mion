@@ -80,6 +80,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				panic("validationErrors: unresolvable patternProperties value child")
 			}
 			key := ctx.key("pk", ctx.Accessor())
+			skip := skipUnset(rt, ctx, key, ctx.Accessor())
 			refusesAll := checkedMatchOf(ctx, resolved) == matchesNone
 			var childRT RTCode
 			if !refusesAll {
@@ -93,12 +94,12 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			keyRegex := ctx.hoistRegex(patternProp.Source)
 			refused := formatErrCall(ctx, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source))
 			if refusesAll {
-				appendCheck(statements("for(const ", key, " in ", ctx.Accessor(), "){if(", keyRegex, ".test(", key, ")){", refused, ";break}}"))
+				appendCheck(statements("for(const ", key, " in ", ctx.Accessor(), ")", skip, "{if(", keyRegex, ".test(", key, ")){", refused, ";break}}"))
 				continue
 			}
 			okVar := ctx.element("pok", nil)
 			var check codeBuilder
-			check.add("let ", okVar, "=true;{", droppedErrors(ctx), "for(const ", key, " in ", ctx.Accessor(), "){if(!", keyRegex,
+			check.add("let ", okVar, "=true;{", droppedErrors(ctx), "for(const ", key, " in ", ctx.Accessor(), ")", skip, "{if(!", keyRegex,
 				".test(", key, "))continue;{", childRT.Node)
 			check.add("}if(", ctx.errorsArgument(), ".length>1){", okVar, "=false;break}}}if(!", okVar, ")", refused)
 			appendCheck(check.done(CodeS))
@@ -109,8 +110,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				panic("validationErrors: unresolvable propertyNames child")
 			}
 			key := ctx.key("pk", ctx.Accessor())
+			skip := skipUnset(rt, ctx, key, ctx.Accessor())
 			if checkedMatchOf(ctx, resolved) == matchesNone {
-				appendCheck(statements("for(const ", ctx.declared(key, nil), " in ", ctx.Accessor(), "){",
+				appendCheck(statements("for(const ", ctx.declared(key, skip), " in ", ctx.Accessor(), ")", skip, "{",
 					formatErrCall(ctx, "object", "propertyNames", "propertyNames", "true"), ";break}"))
 				continue
 			}
@@ -120,8 +122,8 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			if childRT.Type != CodeNS && !childRT.IsEmpty() {
 				var check codeBuilder
 				okVar := ctx.element("pok", nil)
-				check.add("let ", okVar, "=true;{", droppedErrors(ctx), "for(const ", ctx.declared(key, childRT.Node), " in ", ctx.Accessor(),
-					"){{", childRT.Node)
+				check.add("let ", okVar, "=true;{", droppedErrors(ctx), "for(const ", ctx.declared(key, codenode.Code(skip, childRT.Node)), " in ", ctx.Accessor(),
+					")", skip, "{{", childRT.Node)
 				check.add("}if(", ctx.errorsArgument(), ".length>1){", okVar, "=false;break}}}if(!", okVar, ")",
 					formatErrCall(ctx, "object", "propertyNames", "propertyNames", "true"))
 				appendCheck(check.done(CodeS))

@@ -537,10 +537,10 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 		post.code(emitParseContainsCheck(ctx, rt, containsCheck))
 	}
 	for _, patternProp := range rt.PatternProps {
-		post.code(emitParsePatternPropCheck(ctx, patternProp))
+		post.code(emitParsePatternPropCheck(ctx, rt, patternProp))
 	}
 	for _, propNames := range rt.PropNames {
-		post.code(emitParsePropNamesCheck(ctx, propNames))
+		post.code(emitParsePropNamesCheck(ctx, rt, propNames))
 	}
 	ctx.accessor = previous
 	return checkedRead(post.nodes.Done(), read.value)

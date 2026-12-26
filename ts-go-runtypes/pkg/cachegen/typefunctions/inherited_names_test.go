@@ -265,3 +265,29 @@ func TestValidate_KeyCountsSkipARestoredUndefined(t *testing.T) {
 		}
 	}
 }
+
+// Every loop of propertyNames and patternProperties passes over a restored undefined, and an ordinary name adds nothing.
+func TestValidate_KeyRulesSkipARestoredUndefined(t *testing.T) {
+	types := restoredNamesTypes()
+	types["never"] = &reflection.RunType{ID: "never", Kind: reflection.KindNever}
+	types["short"] = &reflection.RunType{ID: "short", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 5.0}}}
+	for _, prefix := range []string{"inherited", "ordinary"} {
+		for suffix, child := range map[string]string{"None": "never", "Some": "short"} {
+			names := objectOf(prefix+"Names"+suffix, types[prefix+"Num"].Children...)
+			names.PropNames = []*reflection.RunType{makeRef(child)}
+			pattern := objectOf(prefix+"Pattern"+suffix, types[prefix+"Num"].Children...)
+			pattern.PatternProps = []*reflection.PatternPropCheck{{Source: "^to", Value: makeRef(child)}}
+			types[names.ID], types[pattern.ID] = names, pattern
+		}
+	}
+	for tag, emitter := range map[string]Emitter{"val": ValidateEmitter{}, "verr": ValidationErrorsEmitter{}, "p": ParseEmitter{}} {
+		for _, rule := range []string{"NamesNone", "NamesSome", "PatternNone", "PatternSome"} {
+			if js := restoreBody(types, "inherited"+rule, tag, emitter, false).all().js; !strings.Contains(js, ".toString===undefined)continue;else ") {
+				t.Errorf("%s %s reads the restored undefined:\n%s", tag, rule, js)
+			}
+			if js := restoreBody(types, "ordinary"+rule, tag, emitter, false).all().js; strings.Contains(js, "===undefined)continue;else ") {
+				t.Errorf("%s %s changed for an ordinary name:\n%s", tag, rule, js)
+			}
+		}
+	}
+}

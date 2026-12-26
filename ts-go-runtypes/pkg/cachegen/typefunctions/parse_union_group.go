@@ -357,7 +357,7 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 		checks.add(codenode.Group(emitParseContainsPredicate(ctx, rt, position, target)))
 	}
 	for _, propNames := range rt.PropNames {
-		checks.add(codenode.Group(emitParsePropNamesPredicate(ctx, propNames, target)))
+		checks.add(codenode.Group(emitParsePropNamesPredicate(ctx, rt, propNames, target)))
 	}
 
 	childPred, ok := postConstraintPredicateVisitor(rt, ctx, target)
@@ -639,8 +639,8 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, positi
 	return hoistBoolPredicateFn(ctx, key, param, codenode.Code("let "+nVar+"=0;", loop.head(matchExpr), "{if(", matchExpr.Ungrouped(), ")"+nVar+"++}return ", boundsOK(textNode(nVar)), ";"), target)
 }
 
-func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType, target *codenode.Accessor) *codenode.Node {
-	resolved, hoistKey := resolveParsePropNamesChild(ctx, propNames), typesKey(ctx, "names", propNames)
+func emitParsePropNamesPredicate(ctx *EmitContext, rt, propNames *reflection.RunType, target *codenode.Accessor) *codenode.Node {
+	resolved, hoistKey := resolveParsePropNamesChild(ctx, propNames), typesKey(ctx, "names"+strings.Join(unsetNames(rt, ctx), ","), propNames)
 	if call := ctx.walker.sharedCall(hoistKey, target); call != nil {
 		return call
 	}
@@ -654,7 +654,8 @@ func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType
 		matchExpr = parseValidateMatchExpr(ctx, resolved, key)
 	}
 	param := ctx.element("x", target)
-	loop := codenode.Code("for(const ", ctx.declared(key, matchExpr), " in ", param, ")")
+	skip := skipUnset(rt, ctx, key, param)
+	loop := codenode.Code("for(const ", ctx.declared(key, codenode.Code(skip, matchExpr)), " in ", param, ")", skip)
 	if match == matchesNone {
 		return hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code(loop, "{return false}return true;"), target)
 	}
