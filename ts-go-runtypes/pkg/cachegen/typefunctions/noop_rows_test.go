@@ -7,8 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// noopColumns: every noop predicate and the restore key guard, each asked from a walker's context like the walker
-// asks it. gate names the family whose noop gate the column backs (nil: no gate of its own).
+// noopColumns: every noop predicate and the restore key guard; gate: the family whose noop gate it backs, or nil.
 var noopColumns = []struct {
 	name string
 	ask  func(*reflection.RunType, *EmitContext) bool
@@ -39,8 +38,7 @@ func noopAnswers(nodes []*reflection.RunType) (root *reflection.RunType, refTabl
 	return root, refTable, answers
 }
 
-// noopRows: one row per kind (kindRoot's fixtures), one verdict per noopColumns entry, in that order:
-// prepare, restore, droppedKey, restoreKeyGuard, format, compactFromJson, restoreJsonSafe, removeUnknownKeys.
+// noopRows: one row per kind (kindRoot's fixtures), one verdict per noopColumns entry, in that order.
 // restoreKeyGuard: a restored key needs a guard, so the restore is not the identity.
 var noopRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindNever:           {false, false, false, false, true, false, false, true},
@@ -67,7 +65,7 @@ var noopRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindClass:         {true, false, false, false, false, false, false, false},
 	reflection.KindTypeParameter: {false, false, false, false, true, false, false, true}, // never built
 	reflection.KindEnum:          {true, true, true, false, true, true, true, true},
-	// busy | null: the format transform answers notYet, it does not reach inside a union yet.
+	// busy | null: the format transform does not reach inside a union yet.
 	reflection.KindUnion:             {false, false, false, false, true, false, false, false},
 	reflection.KindIntersection:      {true, true, true, false, true, true, true, true}, // never built
 	reflection.KindArray:             {true, false, false, false, false, false, false, false},
@@ -83,16 +81,15 @@ var noopRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindCallSignature:     {false, false, false, false, true, false, false, false},
 }
 
-// noopShapeRows: the format transform answers notYet for each, it does not reach inside them yet.
+// noopShapeRows: the format transform does not reach inside these shapes yet.
 var noopShapeRows = map[string][]bool{
 	"record": {true, false, false, true, true, false, false, false},
 	"Map":    {false, false, false, false, true, false, false, false},
 	"Set":    {false, false, false, false, true, false, false, false},
 }
 
-// TestNoopPredicates_EveryKindHasARow pins every noop verdict per kind. A column backing a family's noop gate also runs
-// NoopPredicateAgreement: a noop verdict over a body that is not the identity would ship the identity (data
-// corruption). The restore gate is the restore column and the key guard together, checked on RestoreFromJsonEmitter.
+// TestNoopPredicates_EveryKindHasARow: gate columns also run NoopPredicateAgreement, a wrong noop ships the identity
+// (data corruption). Restore column + key guard together gate RestoreFromJsonEmitter.
 func TestNoopPredicates_EveryKindHasARow(t *testing.T) {
 	check := func(row string, want []bool, nodes []*reflection.RunType) {
 		if len(want) != len(noopColumns) {

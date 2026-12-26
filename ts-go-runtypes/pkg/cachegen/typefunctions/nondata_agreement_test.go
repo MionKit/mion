@@ -12,7 +12,7 @@ import (
 )
 
 // Every family that throws on non-data agrees with reflection.ValueNonData at the root: a non-data root throws its own
-// code, a data root never falls to internal-kind-not-compilable. Roots: kindRoot (one per kind) and shapeRoots.
+// code, a data root never falls to internal-kind-not-compilable.
 // Roots only: TestNestedDiagCorpus_CoversEveryNonDataKind already makes every non-data kind run at every member position.
 
 // shapeRoots are the non-data shapes a kind alone does not tell apart.
@@ -74,7 +74,6 @@ func ownNonDataRule(emitter Emitter, nonData reflection.NonData) bool {
 func TestNonDataAgreement_RootThrowsWithItsOwnCode(t *testing.T) {
 	roots := map[string]func() []*reflection.RunType{}
 	for kind, build := range kindRoot {
-		// A kind whose grid row is rootless is never a root.
 		if !slices.Equal(gridRows[kind], rootless) {
 			roots[fmt.Sprintf("kind %d", kind)] = build
 		}
