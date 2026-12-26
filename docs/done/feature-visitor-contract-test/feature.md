@@ -2,7 +2,7 @@
 type: chore
 spec: guidelines
 size: feature
-status: ready
+status: done
 created: 2026-12-16
 ---
 
@@ -83,7 +83,7 @@ Each part: plan, build, PR, merge, before the next starts. A part ticks its line
     Behaviour change. `complex`. done (#931). `part-2b-format-transform-inside-containers.md`
 3. **TS row tests and the TS contract test**: a row test for every TS `...Visitor` (the runtime mock walker exempt,
    it is replaced by generated mocks), the `childMatchVisitor` class fix, the drizzle `null` literal fix, the guide
-   sample's bigint crash. `medium`, open. `part-3-ts-row-tests.md`
+   sample's bigint crash. `medium`. done (#932). `part-3-ts-row-tests.md`
 
 Output changes only where a test proves a bug, each fix with its own test.
 
