@@ -140,13 +140,12 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 		return codenode.Code(keyLoop(ctx, key, object, nil), "return false;return ", codenode.Constant(empty))
 	}
 	var body codenode.Builder
+	var count *codenode.Node
 	if needCount {
 		body.Text("let n=0;")
+		count = codenode.Code(countKey(ctx, key, object), ";")
 	}
-	body.Add(keyLoop(ctx, key, object, allowed), "{")
-	if needCount {
-		body.Text("n++;")
-	}
+	body.Add(keyLoop(ctx, key, object, codenode.Code(count, allowed)), "{", count)
 	if hasClosed {
 		body.Add("if(", codenode.Not(allowed), ")return false;")
 	}
@@ -166,6 +165,34 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 	return body.Done()
 }
 
+// countKey skips an own `undefined` that a restore wrote for a missing key.
+func countKey(ctx formats.EmitContext, key, object *codenode.Accessor) *codenode.Node {
+	tests := codenode.List{Separator: "&&"}
+	for _, name := range unsetNames(ctx) {
+		tests.Add(codenode.Group(key, "!=="+jsquote.Single(name)+"||", object.Member(name, true), "!==undefined"))
+	}
+	if test := tests.Done(); test != nil {
+		return codenode.Code("if(", test.Ungrouped(), ")n++")
+	}
+	return codenode.Text("n++")
+}
+
+func unsetNames(ctx formats.EmitContext) []string {
+	if typed, ok := ctx.(formats.UnsetNames); ok {
+		return typed.UnsetNames()
+	}
+	return nil
+}
+
+// countedObject is a count's parameter and what tells its hoist key apart: `object` lacks names like __defineGetter__.
+func countedObject(ctx formats.EmitContext, object *codenode.Accessor) (param codenode.Param, key string) {
+	names := unsetNames(ctx)
+	if len(names) == 0 {
+		return formats.Param(ctx, object, "object"), ""
+	}
+	return formats.Param(ctx, object, "any"), strings.Join(names, ",")
+}
+
 // keyLoop is the head of a loop over object's keys, whose body reads key only in reader.
 func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *codenode.Node) *codenode.Node {
 	return codenode.Code("for(const ", codenode.Declared(key, reader, ctx.EmitsTypes()), " in ", object, ")")
@@ -173,7 +200,8 @@ func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *co
 
 func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	return formats.HoistCall(ctx, prefix, formats.ParamsKey(params), formats.Param(ctx, object, "object"), v, func() *codenode.Node {
+	param, names := countedObject(ctx, object)
+	return formats.HoistCall(ctx, prefix, formats.ParamsKey(params)+names, param, v, func() *codenode.Node {
 		return objectWalkBody(ctx, params, object)
 	})
 }
@@ -182,8 +210,11 @@ func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]an
 // `for…in` allocates nothing, where `Object.keys(v).length` builds an array.
 func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	return formats.HoistCall(ctx, "cntObj", "count", formats.Param(ctx, object, "object"), v, func() *codenode.Node {
-		return codenode.Code("let n=0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
+	param, names := countedObject(ctx, object)
+	return formats.HoistCall(ctx, "cntObj", "count"+names, param, v, func() *codenode.Node {
+		key := codenode.Key("k", object)
+		count := countKey(ctx, key, object)
+		return codenode.Code("let n=0;", keyLoop(ctx, key, object, count), count, ";return n")
 	})
 }
 

@@ -61,6 +61,11 @@ type TypedUniqueItems interface {
 	UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Node
 }
 
+// UnsetNames is an OPTIONAL EmitContext capability: the properties whose own `undefined` is a missing key.
+type UnsetNames interface {
+	UnsetNames() []string
+}
+
 // Emitter is the per-format hook surface; nil from an emit method falls back to the base-kind emit.
 // Name and Kind form the registry key.
 type Emitter interface {

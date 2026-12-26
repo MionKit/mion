@@ -204,6 +204,17 @@ func restoresInheritedName(rt *reflection.RunType, ctx *EmitContext) bool {
 	return child != nil && !isStrippedUnionMember(child, ctx) && (rt.Optional || acceptsUndefined(child, ctx))
 }
 
+// UnsetNames lists the optional names a restore writes back on the object whose format is checked.
+func (ctx *EmitContext) UnsetNames() []string {
+	var names []string
+	for _, child := range objectMembers(ctx.formatNode) {
+		if prop := ctx.ResolveRef(child); prop != nil && prop.Optional && restoresKey(prop, ctx) {
+			names = append(names, prop.Name)
+		}
+	}
+	return names
+}
+
 func acceptsUndefined(rt *reflection.RunType, ctx *EmitContext) bool {
 	shape := wireShapeOf(rt, ctx)
 	return shape == wireAbsent || shape == wireAnyValue || shape == wireUnion && anyUnionMember(rt, ctx, acceptsUndefined)
