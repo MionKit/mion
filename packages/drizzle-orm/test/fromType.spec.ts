@@ -303,3 +303,51 @@ describe('buildRtTableFromGraph', () => {
     expect(() => buildRtTableFromGraph(graph, makeFake().buildTable, undefined, 'pg')).not.toThrow();
   });
 });
+
+describe('literalValueVisitor every kind has a row', () => {
+  type KindName = keyof typeof reflectedKinds;
+  const node = (name: KindName, extra: Partial<ReflectedNode> = {}): ReflectedNode => ({
+    id: id(),
+    kind: reflectedKinds[name],
+    ...extra,
+  });
+  // A column config value runs the real literal walk; the replayed builder call carries its answer.
+  const literalOf = (value: ReflectedNode): unknown => {
+    const fake = makeFake();
+    materializeRtTable(
+      buildRtTableFromGraph(tableNode('t', {c: colNode('varchar', {length: value})}), fake.buildTable),
+      fake.context
+    );
+    return (fake.calls[0][3] as {length: unknown}).length;
+  };
+  const answers: Partial<Record<KindName, {value: unknown; fixture: ReflectedNode}>> = {
+    literal: {fixture: lit('a'), value: 'a'},
+    undefined: {fixture: node('undefined'), value: undefined},
+    null: {fixture: node('null'), value: null},
+    tuple: {fixture: tuple(lit(1), lit('b')), value: [1, 'b']},
+    objectLiteral: {fixture: obj({a: lit(1)}), value: {a: 1}},
+  };
+
+  it('answers every kind: a value for the five literal spellings, a refusal naming the kind for the rest', () => {
+    for (const name of Object.keys(reflectedKinds) as KindName[]) {
+      const row = answers[name];
+      if (row) expect(literalOf(row.fixture), name).toEqual(row.value);
+      else
+        expect(() => literalOf(node(name, {child: lit(1), children: [lit(1)]})), name).toThrowError(
+          `c.length is not a literal type (kind ${reflectedKinds[name]})`
+        );
+    }
+  });
+  it('answers the literal sub-shapes', () => {
+    expect(literalOf(lit(10n))).toBe(10n);
+    expect(literalOf(lit(false))).toBe(false);
+    expect(literalOf(tuple())).toEqual([]);
+    expect(JSON.stringify(literalOf(obj({'@rtSqlTextKey': obj({sql: lit('now()')})})))).toContain('now()');
+    expect(() => literalOf(obj({'@rtSqlTextKey': obj({sql: node('string')})}))).toThrowError(
+      'the Sql carrier has no literal text'
+    );
+    expect(literalOf(tuple(node('null'), obj({a: tuple(lit(2))})))).toEqual([null, {a: [2]}]);
+    expect(() => literalOf(obj({a: node('string')}))).toThrowError('c.length.a is not a literal type');
+    expect(() => literalOf(tuple(node('number')))).toThrowError('c.length[0] is not a literal type');
+  });
+});
