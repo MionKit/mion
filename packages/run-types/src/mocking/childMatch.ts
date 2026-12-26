@@ -168,9 +168,11 @@ function classMatches(value: unknown, node: RunType, depth: number): boolean {
       return membersMatch(value as Record<string, unknown>, node, depth);
     case RunTypeSubKind.map: {
       if (!(value instanceof Map) || !structuralFormatAccepts(value, node.formatAnnotation)) return false;
-      if (!containsSatisfied([...value], node, depth)) return false;
-      const [keyType, valueType] = [args[0]?.child as RunType | undefined, args[1]?.child as RunType | undefined];
-      for (const [key, entry] of value) {
+      const map = value as Map<unknown, unknown>;
+      if (!containsSatisfied([...map], node, depth)) return false;
+      const keyType = args[0]?.child as RunType | undefined;
+      const valueType = args[1]?.child as RunType | undefined;
+      for (const [key, entry] of map) {
         if (keyType && !childMatchVisitor(key, keyType, depth + 1)) return false;
         if (valueType && !childMatchVisitor(entry, valueType, depth + 1)) return false;
       }
@@ -178,9 +180,12 @@ function classMatches(value: unknown, node: RunType, depth: number): boolean {
     }
     case RunTypeSubKind.set: {
       if (!(value instanceof Set) || !structuralFormatAccepts(value, node.formatAnnotation)) return false;
-      if (!containsSatisfied([...value], node, depth)) return false;
+      const items: unknown[] = [...(value as Set<unknown>)];
+      if (!containsSatisfied(items, node, depth)) return false;
       const itemType = args[0]?.child as RunType | undefined;
-      return itemType ? [...value].every((item) => childMatchVisitor(item, itemType, depth + 1)) : true;
+      if (!itemType) return true;
+      for (const item of items) if (!childMatchVisitor(item, itemType, depth + 1)) return false;
+      return true;
     }
   }
   if (node.formatAnnotation) throw childMatchError(`cannot test a candidate against a formatted class (subKind ${subKind})`);
