@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"unsafe"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 func TestNode_StaysInItsSizeClass(t *testing.T) {
@@ -241,4 +243,8 @@ func TestJoin_SkipsMissingParts(t *testing.T) {
 	if Join([]*Node{nil}, ",") != nil || Join([]*Node{first}, ",") != first {
 		t.Error("no part is no node, one part is that node")
 	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, nil)
 }

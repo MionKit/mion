@@ -47,6 +47,8 @@ func (CompactFromJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContex
 }
 
 // EmitVisitor mirrors RestoreFromJsonEmitter.EmitVisitor; only object-literal and plain-class arms rebuild from positions.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}

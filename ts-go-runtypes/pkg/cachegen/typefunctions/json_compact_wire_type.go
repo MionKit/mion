@@ -45,6 +45,8 @@ func (printer *CompactWireTypePrinter) Meta(_ *typeprint.Walk, _ *reflection.Run
 }
 
 // PrintVisitor spells n's kind as the compact encoder writes it.
+//
+//mion:visitor TestWireTypePrinters_PrintsOrRefusesEachKind
 func (printer *CompactWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:

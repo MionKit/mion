@@ -49,6 +49,8 @@ func (FormatTransformEmitter) ReturnName() string {
 }
 
 // EmitVisitor: identity is an empty CodeS, which Finalize makes `return v`.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}

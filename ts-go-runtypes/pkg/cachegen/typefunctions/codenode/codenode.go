@@ -331,6 +331,7 @@ func (out *printer) typeName(name TypeName) {
 	out.write(name.ID)
 }
 
+//mion:visitor TestKindWalks_KnowEveryKind
 func (out *printer) nodeVisitor(node *Node) {
 	switch node.kind {
 	case KindText, KindReference:

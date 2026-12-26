@@ -55,6 +55,8 @@ func (PrepareForJsonCloneEmitter) Finalize(root codenode.Value, input *codenode.
 
 // EmitVisitor returns a CodeE clone of v, a self-returning CodeRB when it needs locals, or empty CodeS for a noop.
 // An empty child Code means the parent uses the input accessor (`v.<name>`, `v[i]`, `_e`) as the clone.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
@@ -618,6 +620,7 @@ func (walk *extraProofWalk) known(rt *reflection.RunType) (bool, bool) {
 	return strippedOrMemo(walk.ctx, factExtraProof, rt)
 }
 
+//mion:visitor TestJsonChecks_EveryKindHasARow
 func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {

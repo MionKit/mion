@@ -254,6 +254,7 @@ func throwUnlessArray(ctx *EmitContext, expected string, v *codenode.Accessor) *
 	return codenode.Code("if(!", isArray(v), ")", throwInvalidAt(ctx, expected, v))
 }
 
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeNS}

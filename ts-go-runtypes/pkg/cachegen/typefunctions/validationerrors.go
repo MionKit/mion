@@ -188,6 +188,8 @@ func wrapFormatCheckPath(ctx *EmitContext, check RTCode) RTCode {
 }
 
 // baseKindGuard gates format checks to values of the base kind; nil when no guard applies, which no format should hit.
+//
+//mion:every-kind TestBaseKindGuard_EveryKindHasARow
 func baseKindGuard(rt *reflection.RunType, v *codenode.Accessor, numberMode string) *codenode.Node {
 	if rt == nil {
 		return nil
@@ -238,6 +240,7 @@ func baseKindGuard(rt *reflection.RunType, v *codenode.Accessor, numberMode stri
 	panic("unreachable")
 }
 
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}

@@ -10,6 +10,8 @@ import (
 )
 
 // isObjectLikeKind reports whether kind's validate emit needs the shared `typeof === 'object' && !== null` guard.
+//
+//mion:kind-subset
 func isObjectLikeKind(kind reflection.ReflectionKind) bool {
 	switch kind {
 	case reflection.KindObjectLiteral, reflection.KindClass,
@@ -21,6 +23,8 @@ func isObjectLikeKind(kind reflection.ReflectionKind) bool {
 }
 
 // isMethodMember tests a MEMBER entry's shape (method, call signature); a member's VALUE goes through NonDataOf instead.
+//
+//mion:kind-subset
 func isMethodMember(kind reflection.ReflectionKind) bool {
 	switch kind {
 	case reflection.KindFunction, reflection.KindMethod,
@@ -312,6 +316,8 @@ func rawKeyCopy(dst, src, key *codenode.Accessor, ctx *EmitContext) *codenode.No
 
 // hasMixedIndexSigObject: a prop or second signature of another value type ({a: string; [k: string]: string | number})
 // leaves keyed reads and writes untyped, so copies stay loose.
+//
+//mion:kind-subset
 func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node.Kind != reflection.KindObjectLiteral && node.Kind != reflection.KindClass {
 		return false

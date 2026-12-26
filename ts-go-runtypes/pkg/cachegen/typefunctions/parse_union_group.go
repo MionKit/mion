@@ -96,6 +96,7 @@ func (walk *baseShapeWalk) countedKey(rt *reflection.RunType) string {
 	return walk.baseShapeKeyVisitor(rt)
 }
 
+//mion:visitor TestBaseShapeKeyAndPostConstraint_EveryKindHasARow
 func (walk *baseShapeWalk) baseShapeKeyVisitor(rt *reflection.RunType) string {
 	switch rt.Kind {
 	case reflection.KindAny:
@@ -391,6 +392,7 @@ func (checks *predicates) done() *codenode.Node {
 	return checks.list.Done()
 }
 
+//mion:visitor TestBaseShapeKeyAndPostConstraint_EveryKindHasARow
 func postConstraintPredicateVisitor(rt *reflection.RunType, ctx *EmitContext, target *codenode.Accessor) (*codenode.Node, bool) {
 	switch rt.Kind {
 	case reflection.KindObjectLiteral:
@@ -704,6 +706,8 @@ func equalWireGuard(literal string) wireGuard {
 }
 
 // directBaseWireGuard is nil for all but a JSON-natural scalar; scalarDisjoint marks kinds with disjoint typeof domains.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func directBaseWireGuard(rt *reflection.RunType) (guard wireGuard, scalarDisjoint bool) {
 	if rt == nil {
 		return nil, false

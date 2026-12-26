@@ -136,6 +136,8 @@ func sameType(one, other *TSType) bool {
 }
 
 // typeVisitor writes a type exactly as built.
+//
+//mion:visitor TestTypeWalks_KnowEveryKind
 func (out *printer) typeVisitor(of *TSType) {
 	switch of.kind {
 	case TSName:

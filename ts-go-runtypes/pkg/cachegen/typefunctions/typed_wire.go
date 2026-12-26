@@ -186,6 +186,8 @@ func typedStringRestore(ctx *EmitContext, v *codenode.Accessor, build string) RT
 }
 
 // typedWireRestoreVisitor emits non-mutating W_<id> -> T_<id> restore bodies so v stays statically typed.
+//
+//mion:visitor TestTypedWire_KindCoverage
 func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
@@ -537,6 +539,7 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	return checkedRead(post.nodes.Done(), read.value)
 }
 
+//mion:visitor TestTypedWire_KindCoverage
 func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
@@ -787,6 +790,7 @@ func emitTypedWireTupleRest(tuple wireTupleModel, member *reflection.RunType, ct
 	return body.nodes.Done(), result, read.prologue != nil || !isIdentityOf(ctx, read.value, item), true
 }
 
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func typedWireScalarGuard(member *reflection.RunType, v *codenode.Accessor) (*codenode.Node, bool) {
 	if member == nil || member.FormatAnnotation != nil {
 		return nil, false

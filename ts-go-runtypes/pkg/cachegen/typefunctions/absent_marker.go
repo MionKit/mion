@@ -42,6 +42,7 @@ func (walk *encodedWireClassesWalk) known(rt *reflection.RunType) (wireClasses, 
 	return 0, isStrippedUnionMember(rt, walk.ctx)
 }
 
+//mion:visitor TestCompactWireClasses_EveryKindHasARow
 func (walk *encodedWireClassesWalk) encodedWireClassesVisitor(rt *reflection.RunType) wireClasses {
 	ctx := walk.ctx
 	switch rt.Kind {

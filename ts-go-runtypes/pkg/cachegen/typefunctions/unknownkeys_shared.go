@@ -336,6 +336,8 @@ func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, key *c
 
 // unknownKeysSupports gates removeUnknownKeys, the same set as pj / validationErrors; atomic kinds emit an empty
 // body that Finalize folds to the noop shape.
+//
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func unknownKeysSupports(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false

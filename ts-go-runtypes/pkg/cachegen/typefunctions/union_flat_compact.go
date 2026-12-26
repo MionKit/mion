@@ -28,6 +28,8 @@ func (walk *compactFromJsonNoopWalk) compactUnionMembersTransform(rt *reflection
 // compactUnionMemberTransforms: in a union this rule decides, an object literal or anonymous plain class stays KEYED
 // (keyed merged object, or emitObjectCompactForJson's index-signature clone), so only its VALUES can positionalize.
 // Every other member compiles whole through the compact arms, so its own cjr verdict decides.
+//
+//mion:kind-subset
 func (walk *compactFromJsonNoopWalk) compactUnionMemberTransforms(resolved *reflection.RunType) bool {
 	ctx := walk.ctx
 	keyed := resolved.Kind == reflection.KindObjectLiteral ||

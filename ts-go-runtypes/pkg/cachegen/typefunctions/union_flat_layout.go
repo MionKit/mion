@@ -429,6 +429,7 @@ func (walk *atomicExtraProofWalk) prove(resolved *reflection.RunType) bool {
 	return extraProof
 }
 
+//mion:visitor TestAtomicExtraProof_EveryKindHasARow
 func (walk *atomicExtraProofWalk) atomicExtraProofVisitor(resolved *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch resolved.Kind {

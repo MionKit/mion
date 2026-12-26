@@ -58,6 +58,8 @@ func (RemoveUnknownKeysEmitter) Finalize(root codenode.Value, input *codenode.Ac
 
 // EmitVisitor returns CodeE, a self-returning CodeRB, or empty CodeS, meaning the child's clone IS its accessor.
 // Parents share or refuse a child that can only be shared before compiling it, so the shared arm is reached at the root.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
@@ -707,6 +709,7 @@ func (walk *removeUnknownKeysNoopWalk) known(rt *reflection.RunType) (bool, bool
 	return walk.ctx.walker.factsKnown(factNoopRemoveUnknownKeys, rt)
 }
 
+//mion:visitor TestNoopPredicates_EveryKindHasARow
 func (walk *removeUnknownKeysNoopWalk) removeUnknownKeysNoopVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {

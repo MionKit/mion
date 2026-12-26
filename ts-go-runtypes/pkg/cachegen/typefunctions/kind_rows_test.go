@@ -7,6 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 // everyKind is the input range of every kind switch.
@@ -211,4 +212,10 @@ func TestKindHelpers_EveryKindHasARow(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, map[string]string{
+		"jsonKindsVisitor": "switches on wire shapes past CheckWalk: no cycle guard, its recursion ends in unionKindsOf",
+	})
 }
