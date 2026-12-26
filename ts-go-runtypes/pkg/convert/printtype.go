@@ -231,6 +231,8 @@ func (ctx *printContext) wrappedText(node *reflection.RunType, base string) (str
 }
 
 // structuralVisitor puts node's structural params back around base; a kind that never has any refuses them.
+//
+//mion:visitor TestPrinters_NeverDropStructuralParams
 func (ctx *printContext) structuralVisitor(node *reflection.RunType, base string) (string, *Diagnostic) {
 	if !hasStructuralPayload(node) {
 		return base, nil

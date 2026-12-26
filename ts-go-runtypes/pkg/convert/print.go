@@ -506,6 +506,7 @@ func (walk *eagerTupleWalk) isRoot(node *reflection.RunType) (bool, bool) {
 	return true, node.ID == walk.ctx.walk.RootID
 }
 
+//mion:visitor TestEagerTupleSlotVisitor_EveryKindHasARow
 func (side *eagerTupleSide) eagerTupleSlotVisitor(node *reflection.RunType) bool {
 	switch node.Kind {
 	case reflection.KindUnion:
@@ -689,6 +690,7 @@ func (ctx *printContext) declMemberKey(member *reflection.RunType) (string, erro
 	return typeprint.MemberKey(member)
 }
 
+//mion:kind-subset
 func hasSignatureMembers(members []*reflection.RunType) bool {
 	for _, member := range members {
 		switch member.Kind {

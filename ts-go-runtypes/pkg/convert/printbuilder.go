@@ -42,6 +42,8 @@ func takesStructuralBag(node *reflection.RunType) bool {
 }
 
 // builderVisitor spells one node builderExpr already entered; a format annotation answers before the kind.
+//
+//mion:visitor TestBuilderVisitor_EveryKindHasARow
 func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diagnostic) {
 	rt := func(call string) (string, *Diagnostic) {
 		ctx.needs.useRT = true
