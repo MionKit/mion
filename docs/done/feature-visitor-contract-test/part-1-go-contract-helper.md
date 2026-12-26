@@ -336,10 +336,11 @@ None: the contract test is static, and row tests are exhaustive over the kind en
 
 Built as designed, with these differences:
 
-- **Helper**: `pkg/testfixtures/visitorcontract` (`Check(t, Options)`, `Findings(dir, moduleRoot, Options)`). Each
-  finding has a stable rule code. Rules added beyond the design, each with a fixture: `kind-subset` on a function
-  with no RunType-kind switch fails, an unknown or doubled `//mion:` label fails, a `FrontDoorExempt` entry that
-  names no self-calling visitor fails. An enum with no count constant counts as looped when the row test names
+- **Helper**: `pkg/testfixtures/visitorcontract`, one export `Check(t, frontDoorExempt)` (callers pass `nil`).
+  Each finding has a stable rule code. Rules added beyond the design, each with a fixture: `kind-subset` on a
+  function with no RunType-kind switch fails, an unknown or doubled `//mion:` label fails, a label with the wrong
+  argument count fails (`kind-subset` takes none, the other two exactly one), an exemption entry that names no
+  self-calling visitor fails. An enum with no count constant counts as looped when the row test names
   every member. Module paths and kinds are read from source, so the fixtures under `testdata/` are never compiled.
 - **Module guard** lands after the callers (every commit stays green). It also fails on a pending entry naming no
   package.

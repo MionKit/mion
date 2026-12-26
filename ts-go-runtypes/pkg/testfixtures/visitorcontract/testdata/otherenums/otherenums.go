@@ -44,3 +44,8 @@ func colorName(value color) string {
 //
 //mion:visitor TestRootOnly_EveryKindHasARow
 func rootOnlyVisitor() bool { return true }
+
+// rootOnly is the every-kind twin of rootOnlyVisitor.
+//
+//mion:every-kind TestRootOnlyAll_EveryKindHasARow
+func rootOnly() bool { return true }

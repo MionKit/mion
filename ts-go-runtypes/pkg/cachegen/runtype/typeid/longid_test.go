@@ -10,6 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 const idImport = "import {getRunTypeId} from '@mionjs/run-types';\n"
@@ -694,4 +695,8 @@ func checkRandomCycle(t *testing.T, seed int64, limit int, call func(string) str
 			t.Fatalf("limit %d: type %d kept its id %s after a change\n%s", limit, i, changed, source)
 		}
 	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, nil)
 }

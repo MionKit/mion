@@ -8,6 +8,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 // The printers' slot-coverage contract — the print-side twin of
@@ -285,7 +286,7 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 		printed, err := printer.Print(build(), nil)
 		text := printed.Text
 		moduleText, _, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }).TypeModuleText(build())
-		sourceText, sourceErr := convert.SourceTypeText(build())
+		sourceText, sourceErr := convert.SourceText(build(), convert.TargetType)
 		switch {
 		case refused && err == nil:
 			t.Errorf("kind %d is marked refused but printed %q", kind, text)
@@ -359,7 +360,7 @@ func TestPrinters_NeverDropStructuralParams(t *testing.T) {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: brand, Params: params}
 			wrapper := structuralWrapper(node, brand)
 			printed, err := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil }).Print(node, nil)
-			sourceText, sourceErr := convert.SourceTypeText(node)
+			sourceText, sourceErr := convert.SourceText(node, convert.TargetType)
 			for _, result := range []struct {
 				text string
 				err  error
@@ -422,7 +423,7 @@ func TestBuilderVisitor_EveryKindHasARow(t *testing.T) {
 		if node.Kind == reflection.KindFunction {
 			node.Return = &reflection.RunType{Kind: reflection.KindVoid}
 		}
-		text, err := convert.SourceBuilderText(node)
+		text, err := convert.SourceText(node, convert.TargetBuilders)
 		switch {
 		case want == "" && (err == nil || !strings.Contains(err.Error(), "is not convertible yet")):
 			t.Errorf("kind %d should refuse as unsupported, printed %q (err %v)", kind, text, err)
@@ -430,4 +431,8 @@ func TestBuilderVisitor_EveryKindHasARow(t *testing.T) {
 			t.Errorf("kind %d printed %q (err %v), want %q", kind, text, err, want)
 		}
 	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, nil)
 }

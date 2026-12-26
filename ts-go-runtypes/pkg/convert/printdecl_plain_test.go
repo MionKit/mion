@@ -104,7 +104,7 @@ func TestTypeModulePrinter_UserFacingPrintersKeepBrands(t *testing.T) {
 				if node.FormatAnnotation.IsStructural() {
 					return reflection.WalkContinue
 				}
-				sourceText, err := convert.SourceTypeText(node)
+				sourceText, err := convert.SourceText(node, convert.TargetType)
 				if err != nil {
 					t.Fatalf("source print %s: %v", node.ID, err)
 				}

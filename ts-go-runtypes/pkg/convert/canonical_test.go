@@ -8,6 +8,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/childslots"
 )
 
 // The C6 projection's classification of reflection.RunType, shared with the
@@ -63,40 +64,14 @@ func TestCanonicalCoversRunType(t *testing.T) {
 	}
 }
 
-var runTypePointer = reflect.TypeOf(&reflection.RunType{})
-
-// fillChildSlots puts a node named after its field path in every child slot under value, SchemaChecks entries included.
-func fillChildSlots(value reflect.Value, prefix string, filled map[string]bool) {
-	for index := 0; index < value.Type().NumField(); index++ {
-		field, slot := value.Type().Field(index), value.Field(index)
-		name := prefix + field.Name
-		node := &reflection.RunType{ID: name, Kind: reflection.KindString, Name: name}
-		switch {
-		case field.Type == runTypePointer:
-			slot.Set(reflect.ValueOf(node))
-			filled[name] = true
-		case field.Type.Kind() == reflect.Slice && field.Type.Elem() == runTypePointer:
-			slot.Set(reflect.ValueOf([]*reflection.RunType{node}))
-			filled[name] = true
-		case field.Anonymous && field.Type.Kind() == reflect.Struct:
-			fillChildSlots(slot, prefix, filled)
-		case field.Type.Kind() == reflect.Slice && field.Type.Elem().Kind() == reflect.Ptr && field.Type.Elem().Elem().Kind() == reflect.Struct:
-			entry := reflect.New(field.Type.Elem().Elem())
-			before := len(filled)
-			fillChildSlots(entry.Elem(), name+".", filled)
-			if len(filled) > before {
-				slot.Set(reflect.Append(reflect.MakeSlice(field.Type, 0, 1), entry))
-			}
-		}
-	}
-}
-
 // The projection copies each slot by hand, so the classification above must match what it does: every COMPARED
 // child slot reaches the canonical output, no EXCLUDED one does, and the two together are exactly EachRefSlot's slots.
 func TestCanonicalGraph_CopiesEveryComparedSlot(t *testing.T) {
 	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral}
 	filled := map[string]bool{}
-	fillChildSlots(reflect.ValueOf(root).Elem(), "", filled)
+	childslots.Fill(reflect.ValueOf(root).Elem(), "", filled, func(path string) *reflection.RunType {
+		return &reflection.RunType{ID: path, Kind: reflection.KindString, Name: path}
+	})
 	walked := map[string]bool{}
 	root.EachRefSlot(func(child *reflection.RunType) { walked[child.Name] = true })
 	rendered, err := convert.CanonicalGraph(root, nil)

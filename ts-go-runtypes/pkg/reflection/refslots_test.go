@@ -1,10 +1,13 @@
-package reflection
+package reflection_test
 
 import (
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/childslots"
 )
 
 // refSlotExcluded lists the RunType / SchemaChecks fields that hold a
@@ -21,15 +24,17 @@ var refSlotExcluded = map[string]string{}
 // child slot to the struct without wiring it into EachRefSlot fails here, in
 // the 2ms reflection package, before any walker can silently miss it.
 func TestEachRefSlot_CoversEveryChildSlot(t *testing.T) {
-	root := &RunType{}
+	root := &reflection.RunType{}
 	expected := map[string]bool{}
-	fillChildSlots(t, reflect.ValueOf(root).Elem(), "", expected)
+	childslots.Fill(reflect.ValueOf(root).Elem(), "", expected, func(path string) *reflection.RunType {
+		return &reflection.RunType{ID: path}
+	})
 	if len(expected) == 0 {
 		t.Fatal("no child slots found on RunType; the reflect filler is broken")
 	}
 
 	visited := map[string]bool{}
-	root.EachRefSlot(func(child *RunType) { visited[child.ID] = true })
+	root.EachRefSlot(func(child *reflection.RunType) { visited[child.ID] = true })
 
 	var missing []string
 	for id := range expected {
@@ -51,54 +56,20 @@ func TestEachRefSlot_CoversEveryChildSlot(t *testing.T) {
 	}
 }
 
-var runTypePointer = reflect.TypeOf(&RunType{})
-
-// fillChildSlots sets every *RunType field under value to a fresh node whose
-// id is the dotted field path, every []*RunType field to a one-element slice
-// of such a node, and recurses into embedded structs and slices of struct
-// pointers (the SchemaChecks check entries) so their nested slots count too.
-func fillChildSlots(t *testing.T, value reflect.Value, prefix string, expected map[string]bool) {
-	t.Helper()
-	structType := value.Type()
-	for index := 0; index < structType.NumField(); index++ {
-		field := structType.Field(index)
-		slot := value.Field(index)
-		name := prefix + field.Name
-		switch {
-		case field.Type == runTypePointer:
-			slot.Set(reflect.ValueOf(&RunType{ID: name}))
-			expected[name] = true
-		case field.Type.Kind() == reflect.Slice && field.Type.Elem() == runTypePointer:
-			slot.Set(reflect.ValueOf([]*RunType{{ID: name}}))
-			expected[name] = true
-		case field.Anonymous && field.Type.Kind() == reflect.Struct:
-			fillChildSlots(t, slot, prefix, expected)
-		case field.Type.Kind() == reflect.Slice && field.Type.Elem().Kind() == reflect.Ptr && field.Type.Elem().Elem().Kind() == reflect.Struct:
-			entry := reflect.New(field.Type.Elem().Elem())
-			before := len(expected)
-			fillChildSlots(t, entry.Elem(), name+".", expected)
-			if len(expected) > before {
-				slice := reflect.MakeSlice(field.Type, 0, 1)
-				slot.Set(reflect.Append(slice, entry))
-			}
-		}
-	}
-}
-
 // TestWalkGraph_ReachesEverySlotThroughRefs pins the three WalkGraph
 // contracts a pass relies on: every EachRefSlot slot is reached, a KindRef is
 // resolved before it is visited, and a cycle terminates with each node seen
 // once.
 func TestWalkGraph_ReachesEverySlotThroughRefs(t *testing.T) {
-	root := &RunType{ID: "root", Kind: KindObjectLiteral}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral}
 	expected := map[string]bool{}
-	fillChildSlots(t, reflect.ValueOf(root).Elem(), "", expected)
+	childslots.Fill(reflect.ValueOf(root).Elem(), "", expected, func(path string) *reflection.RunType { return &reflection.RunType{ID: path} })
 	// Route every slot through a ref so the walk has to resolve it: the slot
 	// holds a ref named after the field, the table holds the real node.
-	refTable := map[string]*RunType{}
-	root.EachRefSlot(func(child *RunType) {
-		refTable[child.ID] = &RunType{ID: child.ID, Kind: KindString}
-		child.Kind = KindRef
+	refTable := map[string]*reflection.RunType{}
+	root.EachRefSlot(func(child *reflection.RunType) {
+		refTable[child.ID] = &reflection.RunType{ID: child.ID, Kind: reflection.KindString}
+		child.Kind = reflection.KindRef
 	})
 	// One resolved node points back at the root: the cycle guard must stop it.
 	first := ""
@@ -107,16 +78,16 @@ func TestWalkGraph_ReachesEverySlotThroughRefs(t *testing.T) {
 			first = id
 		}
 	}
-	refTable[first].Child = NewRef("root")
+	refTable[first].Child = reflection.NewRef("root")
 	refTable["root"] = root
 
 	visits := map[string]int{}
-	WalkGraph(NewRef("root"), refTable, func(node *RunType) WalkAction {
-		if node.Kind == KindRef {
+	reflection.WalkGraph(reflection.NewRef("root"), refTable, func(node *reflection.RunType) reflection.WalkAction {
+		if node.Kind == reflection.KindRef {
 			t.Errorf("visitor handed an unresolved ref %q", node.ID)
 		}
 		visits[node.ID]++
-		return WalkContinue
+		return reflection.WalkContinue
 	})
 	for id := range expected {
 		if visits[id] != 1 {
@@ -131,32 +102,32 @@ func TestWalkGraph_ReachesEverySlotThroughRefs(t *testing.T) {
 // TestWalkGraph_StopAndSkip pins that WalkStop ends the walk and
 // WalkSkipChildren prunes a subtree without ending it.
 func TestWalkGraph_StopAndSkip(t *testing.T) {
-	leafA := &RunType{ID: "leafA", Kind: KindString}
-	leafB := &RunType{ID: "leafB", Kind: KindString}
-	skipped := &RunType{ID: "skipped", Kind: KindObjectLiteral, Children: []*RunType{NewRef("leafA")}}
-	kept := &RunType{ID: "kept", Kind: KindObjectLiteral, Children: []*RunType{NewRef("leafB")}}
-	root := &RunType{ID: "root", Kind: KindObjectLiteral, Children: []*RunType{NewRef("skipped"), NewRef("kept")}}
-	refTable := map[string]*RunType{"leafA": leafA, "leafB": leafB, "skipped": skipped, "kept": kept}
+	leafA := &reflection.RunType{ID: "leafA", Kind: reflection.KindString}
+	leafB := &reflection.RunType{ID: "leafB", Kind: reflection.KindString}
+	skipped := &reflection.RunType{ID: "skipped", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{reflection.NewRef("leafA")}}
+	kept := &reflection.RunType{ID: "kept", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{reflection.NewRef("leafB")}}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{reflection.NewRef("skipped"), reflection.NewRef("kept")}}
+	refTable := map[string]*reflection.RunType{"leafA": leafA, "leafB": leafB, "skipped": skipped, "kept": kept}
 
 	var order []string
-	WalkGraph(root, refTable, func(node *RunType) WalkAction {
+	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
 		order = append(order, node.ID)
 		if node.ID == "skipped" {
-			return WalkSkipChildren
+			return reflection.WalkSkipChildren
 		}
-		return WalkContinue
+		return reflection.WalkContinue
 	})
 	if got := strings.Join(order, ","); got != "root,skipped,kept,leafB" {
 		t.Errorf("skip order = %s, want root,skipped,kept,leafB", got)
 	}
 
 	order = nil
-	WalkGraph(root, refTable, func(node *RunType) WalkAction {
+	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
 		order = append(order, node.ID)
 		if node.ID == "leafA" {
-			return WalkStop
+			return reflection.WalkStop
 		}
-		return WalkContinue
+		return reflection.WalkContinue
 	})
 	if got := strings.Join(order, ","); got != "root,skipped,leafA" {
 		t.Errorf("stop order = %s, want root,skipped,leafA", got)
@@ -166,18 +137,18 @@ func TestWalkGraph_StopAndSkip(t *testing.T) {
 // TestWalkGraphResolved_UsesTheResolver pins that a caller holding only a resolver reaches nodes behind refs,
 // and that a ref the resolver cannot find is skipped.
 func TestWalkGraphResolved_UsesTheResolver(t *testing.T) {
-	leaf := &RunType{ID: "leaf", Kind: KindString}
-	root := &RunType{ID: "root", Kind: KindObjectLiteral, Children: []*RunType{NewRef("leaf"), NewRef("missing")}}
-	resolve := func(ref *RunType) *RunType {
+	leaf := &reflection.RunType{ID: "leaf", Kind: reflection.KindString}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{reflection.NewRef("leaf"), reflection.NewRef("missing")}}
+	resolve := func(ref *reflection.RunType) *reflection.RunType {
 		if ref.ID == "leaf" {
 			return leaf
 		}
 		return nil
 	}
 	var order []string
-	WalkGraphResolved(root, resolve, func(node *RunType) WalkAction {
+	reflection.WalkGraphResolved(root, resolve, func(node *reflection.RunType) reflection.WalkAction {
 		order = append(order, node.ID)
-		return WalkContinue
+		return reflection.WalkContinue
 	})
 	if got := strings.Join(order, ","); got != "root,leaf" {
 		t.Errorf("order = %s, want root,leaf", got)

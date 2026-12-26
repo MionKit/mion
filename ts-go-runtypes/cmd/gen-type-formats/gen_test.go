@@ -8,6 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 // TestTypeFormatsFileInSync asserts the committed typeFormats.generated.ts
@@ -71,4 +72,8 @@ func TestRegisteredNonEmpty(t *testing.T) {
 	if got := len(formats.Registered()); got < 12 {
 		t.Errorf("formats.Registered() returned %d emitters, expected the full format set (>=12)", got)
 	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, nil)
 }
