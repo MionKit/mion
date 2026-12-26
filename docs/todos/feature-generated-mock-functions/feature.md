@@ -103,8 +103,7 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
   generators, structural rejection sampling, `contains` / `uniqueItems` / `patternProperties` / `propertyNames`,
   hooks with typed cursors, options pools and tables, invalid mocks, non-data mocks, Promise, Map / Set, circular
   types.
-- Seeded draw order: decide in planning whether generated mocks keep today's seeded values (same draw order) or the
-  seeded values change once (a listed behaviour change). Owner question.
+- Seeded draw order: generated mocks keep today's seeded values (same draw order), except the approved changes below.
 - Delete the runtime walker, the loose matcher and the invalid walker when the family covers everything; the fuzz
   oracle and the suites switch to the generated functions.
 - Split into parts (plan, build, PR per part) per the implement-feature skill, in the same order as any new generated
@@ -117,9 +116,9 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
 Each part: plan, build, PR, merge, before the next starts. Until the last part, `createMockDataFn<T>()` runs the
 generated function when one exists for `T` and the walker otherwise. A part ticks its line here with its PR number.
 
-Before part 1, these land on their own: mock sites keep their format transform, and the walker's known wrong values are
-fixed, so generated functions are compared with a correct walker. Before part 4: the JSON union arm order survives a warm
-cache.
+Before part 1, these land on their own: mock sites keep their format transform (merged, #935), and the walker's known wrong
+values are fixed, so generated functions are compared with a correct walker. Before part 4: the JSON union arm order
+survives a warm cache. Before part 7c: the date formats with bounds give right answers.
 
 ### Owner decisions
 
@@ -127,6 +126,21 @@ cache.
   options, same sequence. It covers every migrated kind and the random types of the fuzz lanes, until part 10.
 - 2026-12-26: no duplicated functionality at the end. The walker goes, and so does any second copy of a draw or
   generator that exists only to sit beside it.
+- 2026-12-26, the parts below approved, one PR each, in this order. Seeded output may change only here:
+  - 7a: a format transform also applies to nested values;
+  - 7e: the real `validate` replaces the loose matcher;
+  - 9: only mocks with `invalid: true`;
+  - 8: only with a hook that answers for a whole index signature: hooks are no longer asked there.
+- 2026-12-26, breaking changes approved:
+  - 6: a class registered with `registerClassSerializer` mocks as a real instance, on Node too: random properties, the class is
+    built, the properties are set. One with its own `serialize` that cannot be built empty throws and names the hook;
+  - 10: `createMockDataFn(schema)` throws when the type is only known at run time;
+  - 10: a wrapper must declare the public marker `InjectTypeFnArgs<T, 'mock'>` (part 1 adds it), or it throws;
+  - 10: `RunTypeMockOptions.hookCursor` and `MockOptions.random` are removed.
+- 2026-12-26, kept: `node.generate` and `node.runType` in hooks, with their bytes in every app that mocks. A cached build checks
+  edited `mockSamples` for mocks only.
+- 2026-12-26, later, each its own decision: a wrong value for every member of a union in an invalid mock, an honest type for
+  invalid mocks, and recursion through required members (`type Expr = {k: 'lit'} | {k: 'add'; l: Expr; r: Expr}`).
 
 Every part that covers a kind also: adds it to the walker parity suite, moves its shape over in the type fuzz smoke
 test, and raises the `nondata` fuzz floor (part 1 adds all three), so random types prove the generated function ran.
@@ -134,7 +148,7 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
 1. **Family foundation and atomics**: the Go mock family modelled on the closest family, the typed signature and
    options binding, random draws as pure registered helpers, `createMockDataFn` picking the generated function,
    every atomic kind (string, number, bigint, boolean, literals, template literals, enums, null, undefined, symbol,
-   any / unknown / never / void). Decides the seeded draw order (owner question). `complex`. open.
+   any / unknown / never / void). `complex`. open.
    `part-1-family-foundation-and-atomics.md`
 2. **Arrays and tuples**: lengths and bounds, optional and rest elements, `tupleOptions` /
    `paramsOptions`, the nested collection shrink, nested calls. Circular types stay on the walker until part 5. `complex`. open.

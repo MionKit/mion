@@ -35,9 +35,8 @@ When this part is done:
 
 ### Preconditions
 
-- **The fix PR of `docs/todos/mock-generator-wrong-values.md` is on main.** Its row 11 makes the walker try the next arm
-  after every sampling failure (32 failed tries, too few distinct values, contradictory `contains`), and gives every
-  sampling failure one way to be recognised. This part mirrors that walker.
+- **The walker's known wrong values are fixed.** It tries the next arm after every sampling failure (32 failed tries, too few distinct
+  values, contradictory `contains`), and recognises every sampling failure one way. This part mirrors that walker.
 - **Part 1**: family tag `mk`, `(c: MockCall) => T_<id>`, `c.r` the random source, `c.o` the options, `c.d` the default
   options. The draw helpers are pure functions in a file that keeps its bodies in `dist`, and `MockRandom` calls them.
   Rule: a draw is moved into a helper and called from its old place, never copied. `checkSameValues` is the shared proof.
@@ -92,8 +91,10 @@ All in `packages/run-types/src/mocking/generators/`.
   ordinary code calls them. The precedent is `credit-card-pure-fns.ts`: a file missing from the list in
   `scripts/core/hollow-builtin-purefns.mjs` keeps its bodies in `dist`, so ordinary code can fetch and run them.
   Nothing here is a second copy "kept equal by a test".
-- **The next arm after any sampling failure**: settled by the fix PR (owner: "fix the found bugs first"). See "If the owner
-  drops it" under Owner questions.
+- **The next arm after any sampling failure** (owner, 2026-12-26): the walker already does it when this part starts.
+- Owner, 2026-12-26: **`node.generate(name, params)` stays on the hook's node, unchanged for users**, and every app that mocks keeps
+  shipping all the word lists. So generated code and `node.generate` reach the same pure functions: generated code names the
+  function, `node.generate` finds it by its name at run time (Design, the door).
 
 ### Checked by a prototype
 
@@ -122,15 +123,26 @@ Minified / gzip bytes.
 
 - The generated sizes are for the default output, where each body is a code string. They are before the shared draw
   helper of part 1.
-- Generated code ships only the lists its types name.
-- **`node.generate(name)` is what keeps all lists in every app that mocks**: the name is only known at run time. Today's
-  size stays until that changes. See the owner question.
+- The new file as ordinary code, kept whole for the door: 19,159 / 7,636, in place of the 14,902 / 6,469 of today.
+
+**Who pays, after this part and after part 10:**
+
+| App | Pays |
+| --- | --- |
+| never mocks | nothing |
+| mocks, no generator in its types, no hook | all lists and generators once, for `node.generate`: about today's size, plus 1 KB gzip |
+| the same, with a hook | the same |
+| mocks a type that names a generator | that, plus the generated copy of what the type names: 3 to 5 KB gzip for one generator, 9.4 KB for all 15 |
+
+- The last row is one source under one id that a bundle holds twice: in the module for run time names, and as generated code. The
+  credit card functions do the same today. The build measures it again after part 1's shared draw helper.
 
 ### Rejected
 
 - **Two copies and a parity test** (the split report's idea): against the owner's rule.
-- **Generated code calls today's `mockFromGenerator` through a context field.** One copy, but every app ships every list
-  for good, and the umbrella asks for direct pure helper calls.
+- **Generated code calls today's `mockFromGenerator` through a context field.** One copy, also in the bundle, but the owner decided
+  that generated code calls the format generators as pure functions.
+- **A second table of lists or generators for `node.generate`**: a second copy, kept only for hooks.
 - **One pure function per generator with its own draw code.** 15 bodies with the same logic. With shapes as data there is one
   engine, and a generator is only its list.
 - **One pure function per word list, all 11.** Only three lists have two users (first names, last names, countries). The
@@ -162,14 +174,13 @@ in the bundle when the door is.
 - Solution: the door imports the function ids from the new file, by name. Do **not** add the file to run-types'
   `sideEffects`, and do not import it from anywhere else.
 - Checked with esbuild and rolldown on a small package of the same form: when the door is used, the file and all its
-  registrations are kept. When nothing uses the door, all of it is dropped. That second half is what makes the owner
-  question possible.
+  registrations are kept. A bundle that does not mock never imports the door, and holds none of it.
 - Not in the hollow list, for the reason above. Update that script's comment.
 
 **5. Two calls that fail differently look the same.** The fit throws "64 values failed…" (try the next arm). A custom generator
 that is not registered, or returns a number, is a mistake in the user's setup (never try the next arm: the mistake would
-hide). Solution: only the one helper `samplingError` makes the first kind. The others stay plain errors. Row 11 of the fix
-PR asks the same.
+hide). Solution: only the one helper `samplingError` makes the first kind. The others stay plain errors. The fixed walker
+draws the same line.
 
 **6. Which unions need the retry loop?** All of them, in the end: a hook can make any arm fail, even in `string | number`.
 `node.generate('lastName', {pattern: …})` throws a sampling failure when nothing fits, and the walker then tries the next arm.
@@ -229,8 +240,10 @@ expects). Ids come from `pnpm miondevx core codegen builtinpurefns`. It holds:
 - `stringParamsAccept.ts` stays, for the walker's loose matcher only, and goes with it (part 10). A comment there says so. The
   fuzz lane uses it as the second opinion meanwhile.
 
-**The door.** `mockFromGenerator(name, params, random)` keeps its signature and its users (the walker, the hook). It:
-1. finds the shape set by name (a table from name to function id), or the registered custom function, else throws "not registered";
+**The door.** `mockFromGenerator(name, params, random)` keeps its signature and its users: the walker until part 10, and
+`node.generate` for good. It holds no list, no shape and no fitting code. It:
+1. finds the `<name>Shapes` function of the file above, or the registered custom function, else throws "not registered". The one
+   thing it needs is an index from name to function, typed by the names Go generates, so a missing or extra name fails typecheck;
 2. refuses a param it has no test for, with today's text;
 3. calls `mockGenerated`, or `fitGenerated` for a custom one.
 
@@ -249,7 +262,7 @@ return new URL(redrawToFit(() => new URL(pool1[int(c.r, 0, 2)]!).href, undefined
 throw new Error('StringFormat: a `pattern` needs `mockSamples` …');
 ```
 
-The sketch leaves out 7a's slot for a registered function, which stays in front of every draw: `c.f.format?.<string>(c, '<node id>') ?? …`.
+The sketch leaves out 7a's slot for a registered function, which stays in front of every draw (its contract, 3).
 
 - Each is a draw in 7a's sense: a function from `registerMockingFunction` still comes first, and the format transform after.
 - The draw inside `redrawToFit` is the one 7a prints for that format without a bound. A generator inside an email's `localPart` is part of that
@@ -268,16 +281,16 @@ ordinary code:
   the type graph. The extra draws of the padding pass no `lo` and `hi`, as today;
 - throws "returned a number, not a string".
 
-The fit is the pure function, reached as a dependency. So an app without generators ships none of it from here. Rejected:
-print all params of a custom generator in the code (samples included), and run the whole fit behind `c.f` (the engine would then
-ship in every app).
+The fit is the pure function, reached as a dependency. So the generated code of an app without generators holds none of it. Rejected:
+print all params of a custom generator in the code (samples included), and run the whole fit behind `c.f` (the draw
+would leave the pure functions, against the owner's decision).
 
 **The marked error.** An ordinary `Error` with `name` set to `'MockSamplingError'`, made only by `samplingError`. Messages do not
 change.
-- If the fix PR already chose a fixed name, use that one. If it chose a class, replace it by the name here: a pure function
+- If the walker fix already chose a fixed name, use that one. If it chose a class, replace it by the name here: a pure function
   cannot import the class. The walker's recognising function then tests only the name.
 - What a user can see: the error's `name`, printed in front of the text in a stack trace. The class was never exported.
-- After this part the walker's own sampling failures (the fix PR's list) go through the same helper, so 7d and 7e only call it.
+- After this part the walker's own sampling failures (the ones fixed before part 1) go through the same helper, so 7d and 7e only call it.
 
 **The union.** Part 4's `switch` is wrapped in every union with two or more arms (blocker 6):
 
@@ -355,8 +368,7 @@ for (let k = 0; ; k++) {
 
 ## Docs
 
-Docs: none, because the names, options, values and messages stay the same, and the fix PR documents what it changes for unions.
-If the owner says yes to question 1, part 8 changes the mocking guide and its example.
+Docs: none, because the names, options, values and messages stay the same, and the walker fix documents what it changes for unions.
 
 ## Fuzzing
 
@@ -369,16 +381,19 @@ If the owner says yes to question 1, part 8 changes the mocking guide and its ex
 
 ## Out of scope
 
-- **Part 8, hooks**: the hook tests for a failure in any arm (the loop is already there), and question 1, if the answer is yes.
-  `node.generate` calls the door as it is.
+- **Part 8, hooks**: the hook tests for a failure in any arm (the loop is already there). `node.generate` calls the door as it is.
 - **Part 7d**: the 32 tries and too few distinct values throw through `samplingError`. **Part 7e**: the same for key rules and
   `contains`. Neither touches the union.
 - **Part 9**: `invalid: true`. **Part 10**: deletes the walker's call of the door, the loose matcher and `stringParamsAccept.ts`.
 
 ## Limits
 
-- Every app that mocks still ships all word lists (see the owner question). With generated code, the lists a type names ship twice in
-  the bundle: once in the module, once as generated code. It is one source under one id, like the credit card's functions.
+- Every app that mocks ships all word lists and generators, about 7.6 KB gzip, also one with no hook (accepted by the owner). The
+  lists a type names ship a second time as generated code.
+- **Note, not designed**: how only apps that call `node.generate` could pay, with nothing changed for users. The build knows every
+  call it compiles, so it could add the generators file to the bundle when the program calls `generate` of `MockNodeContext`, and the door
+  would look the functions up in the registry in place of importing them. It needs the walker gone (part 10), it adds a new
+  kind of detection to the compiler, and a hook inside a package that was built without that would throw. It would be its own todo.
 - A pattern a generator can never match still costs 64 draws and throws, and in a union gives another arm silently, as today.
 - A user can make an error that looks like a sampling failure by giving it the same `name`. Harmless: the next arm is tried.
 - Every union pays for the loop, about 11 bytes gzip, also one whose arms can never fail.
@@ -391,34 +406,13 @@ If the owner says yes to question 1, part 8 changes the mocking guide and its ex
 - One copy of each generator, list and fit is left; `builtins.ts`, `compose.ts`, `fit.ts` and `words/` are gone.
 - A union tries the next arm after a sampling failure and only then, and every union with two or more arms has the same form.
 - `mockSeed.test.ts` and the frozen outputs pass unchanged. No seeded output changed.
-- Bundle sizes are measured again and written in the PR, against the table in Context.
+- Bundle sizes are measured again for each row of "who pays" and written in the PR.
 - Every lane is green, and the simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
 
 ## Owner questions
 
-1. **May `node.generate(name)` in a hook become an imported function?** It is a public breaking change, built in part 8. This part
-   is the same either way.
-
-   ```ts
-   value: (_c, node) => ({value: node.generate('lastName')})                      // today
-   import {mockFromGenerator} from '@mionjs/run-types/mocking';
-   value: (_c, node) => ({value: mockFromGenerator('lastName', {}, node.random)}) // proposed
-   ```
-
-   - Why: a method on `node` is always there, so its lists always ship. An import nobody uses is dropped by the bundler (checked with
-     esbuild and rolldown). It saves up to about 15 KB, 6.5 KB gzip, in every app that mocks without it, once part 10 is done.
-   - **Recommendation: yes.** It is the only way found to have one copy and not ship every list.
-   - If no: nothing changes for users, and every app that mocks keeps today's size.
-   - Rejected: finding the names in hooks at build time (a new kind of marker in the compiler), and making the user switch the lists on
-     with an extra import (the hook would throw when it is forgotten).
-
-**Already settled, listed because the split report asked it**: should a union try the next arm after every kind of sampling failure?
-The fix PR does it (row 11). `FormattedArray<(1 | 2)[], {minItems: 5; uniqueItems: true}> | string` throws for 103 of 200 seeds before
-it and never after. Measured over 12 types and 200 seeds: only throws become values. One exception: a `Promise` property that
-rejected now resolves, and uses more draws. **If the owner drops row 11**: only the generators here and the key rules of 7e use the marked
-error, and 7d's throws stay plain errors. Nothing else in this plan changes, and neither does any seeded
-output.
+None left.
 
 ## Findings for the owner (rule 2, not built)
 

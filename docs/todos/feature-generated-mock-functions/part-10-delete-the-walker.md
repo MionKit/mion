@@ -31,32 +31,22 @@ fallback and the partial coverage option are gone, with no comment, test, list e
 ## Preconditions
 
 Parts 1 to 9 are merged, part 7 in all its five pieces (7a to 7e). Two fixes landed before part 1, and this part counts
-on both: the walker's known wrong values are fixed, and no mock site loses its extra functions any more (sites of three
-or more types in one file, or of a type another file already loaded). Before anything else, the build session checks
-these facts, each a stop if false:
+on both. No mock site loses its extra functions any more (sites of three or more types in one file, or of a type another
+file already loaded). And the walker's known wrong values are fixed: among them, a probability outside 0..1
+(`optionalProbability`, `optionalPropertyProbability`, `invalidLeafProbability`) always throws when it is passed, for
+every type, checked once where the options are read, before any mock runs. So that check does not live in the walker and
+stays as it is. Before anything else, the build session checks these facts, each a stop if false:
 
 - Every reason a call still reaches the walker is on the list in blocker 9. Another one is a hole in an earlier part,
   reported, not filled here. The same for a mock grid cell that is still `unsupported`.
-- `createMockDataFn` has only two conditions left: "no generated function exists" and "a probability is out of range"
-  (blocker 10).
+- `createMockDataFn` has only one condition left: "no generated function exists".
 - With a temporary throw in place of the fallback, the whole test suite fails only in the places this todo lists ("Calls
   that have no generated function" and "Tests that call the internals"). Run this first: it is the cheapest proof that
   nothing else depends on the walker. Any other failure is a finding.
 - The "Registration" tests below pass, run before any deletion. Until now a lost mock function only meant a silent walk
   by the walker. From here it is a thrown error in a correct program.
-- These owner answers are in. Without them this part does not start:
-  - owner questions 1, 2 and 5 below;
-  - part 6's question 1, for a class with its own `serialize`;
-  - **a yes to part 9's question 1** (seeded invalid mocks may change for types a typed function cannot read, such as
-    `any` members and untagged object unions). A "no" keeps an untyped walk for those types, which is the invalid
-    walker. Then stop: the umbrella's goal itself needs a new decision;
-  - 7a's question 1 (do format transforms apply to nested values). Both answers work here, but a "no" keeps the
-    transform at every mock site (blocker 5);
-  - 7b's question on `node.generate` (it becomes an import, built in part 8). Both answers work here, a yes adds one
-    test.
 
-This plan was written against the todos of the other parts. Parts 4 and 7b still moved, so they are named here by topic.
-Nothing was built yet: where a name differs, the code wins.
+This plan was written against the todos of the other parts. Nothing was built yet: where a name differs, the code wins.
 
 ## Context
 
@@ -90,7 +80,7 @@ and their types, plus part 1's context type. The walker, the matcher and the inv
 - `RunTypeMockOptions.hookCursor`, doc comment "Internal, set by the walker";
 - `MockOptions.random`, doc comment "Internal, not caller-facing", how the walker carried the random source.
 
-See owner question 3.
+Both go. `seed` is the supported way to fix the output.
 
 ### Other places that know about the walker
 
@@ -130,32 +120,30 @@ These import a walker function directly, most with hand-built nodes no compiler 
 
 ### Calls that have no generated function
 
-Probed 2026-12-26 with a production Vite build, one call shape per build. The probe asked whether the site gets its
-second entry today (the `fmt` transform), because part 1 makes the `mk` demand travel with it. Re-check by giving the
-same probes a `Lowercase<…>` type and looking for a lowercased mock.
+Probed 2026-12-26 with a production Vite build, one call shape per build: does the site get the functions a mock needs?
+Re-check by giving the same probes a `Lowercase<…>` type and looking for a lowercased mock.
 
-Demanded, so they keep working:
+They keep working:
 
 ```ts
 createMockDataFn<User>();                    // static type
 createMockDataFn(TF.lowercase({...}));       // typed schema
 createMockDataFn(getRunType<User>());        // typed run type
-function fake<T>(opts?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>) {...}  // documented option slot
+function fakeOf<T>(id?: InjectTypeFnArgs<T, 'mock'>) {...}   // a wrapper with part 1's marker, one or several
 ```
 
-Not demanded. Today the walker mocks them, without the format transform (`'AAA'` instead of `'aaa'`):
+They throw after this part. Today the walker mocks them, most without the format transform (`'AAA'`, not `'aaa'`):
 
 ```ts
 // 1. the type is known only at run time
 const fake = (schema: RunType<unknown>) => createMockDataFn(schema)();
-[userSchema, orderSchema].map((s) => createMockDataFn(s));      // the site knows only the union
-createMockDataFn(getRunType<User>().children[0].child);         // a node picked from the graph
+[userSchema, orderSchema].map((s) => createMockDataFn(s)); // the site knows only the union
+createMockDataFn(getRunType<User>().children[0].child); // a node picked from the graph
 
-// 2. a wrapper with a marker but no mock options slot
-function fakeOf<T>(id?: InjectRunTypeId<T>) { return createMockDataFn<T>(undefined, undefined, id); }
-
-// 3. a wrapper with the options slot and two markers
-function pair<A, B>(o?: CompTimeHints<RunTypeMockOptions<A>>, a?: InjectRunTypeId<A>, b?: InjectRunTypeId<B>) {...}
+// 2. a wrapper that declares only the type's marker, whatever its other parameters
+function fakeOf<T>(id?: InjectRunTypeId<T>) {
+  return createMockDataFn<T>(undefined, undefined, id)();
+}
 ```
 
 Errors today, and still errors after this part, so not a loss:
@@ -185,8 +173,18 @@ bytes per type. The injected run type graph of that `User` is 1,066 bytes (596 g
   random types of the fuzz lanes. The proof is `checkSameValues` (part 1): values and draw log, plus the invalid mode
   (part 9) and the hook call log (part 8). It ends here, with the walker.
 - "No duplicated functionality at the end. The walker goes, and so does any second copy of a draw or generator that
-  exists only to sit beside it" (blocker 11).
-- Assumed, not answered yet: template literals are in part 1 (its question 2).
+  exists only to sit beside it" (blocker 10).
+- Owner, 2026-12-26: `createMockDataFn(schema)` **throws when the type is only known at run time** (blocker 1).
+  Breaking.
+- Owner, 2026-12-26: a wrapper asks for a mock with the public marker **`InjectTypeFnArgs<T, 'mock'>`** (part 1). One
+  that declares only `InjectRunTypeId<T>` throws, and the message says what to write (blocker 1). Breaking.
+- Owner, 2026-12-26: `RunTypeMockOptions.hookCursor` and `MockOptions.random` are removed. A user who passes one gets a
+  type error: `createMockDataFn<User>()({mock: {random: myRandom}})`.
+- Owner, 2026-12-26: a registered class with its own `serialize` **throws and points to a mock hook** where it cannot be
+  built: on scriptc always, on Node when `new Cls()` throws (blocker 9).
+- Owner, 2026-12-26: `node.runType` stays, so mock sites keep the run type graph (blocker 7).
+- Owner, 2026-12-26: `node.generate` stays, and every app that mocks ships all the word lists: accepted, with its size.
+- Owner, 2026-12-26: a format transform applies to nested values too, so the site's own transform can go (blocker 5).
 
 ### In flight
 
@@ -201,9 +199,14 @@ return garbage: for `schema: RunType<unknown>` the site does get an entry, the o
 return a random string or number for a `User` schema.
 
 - Solution: the lookup uses the id of the run type that was passed, falling back to the injected id only when none was
-  passed. No entry for it → throw when the factory is created, never when the mock is called. The message says the type
-  has no compiled mock function here, and names the fix: call `createMockDataFn` where the type is written, or add the
-  mock options slot to the wrapper. It is a breaking change, so owner questions 1 and 2.
+  passed. No entry for it → throw when the factory is created, never when the mock is called. Two messages, one per fix
+  (the wording is the build's):
+  - a run type was passed: "No mock function was compiled for type 'User'. Its type is only known at run time here: call
+    `createMockDataFn` where the type is written, and pass the mock function on.";
+  - only a handle came in: "No mock function was compiled for type 'User'. In a helper, declare
+    `id?: InjectTypeFnArgs<T, 'mock'>`, not `InjectRunTypeId<T>`."
+- The old rule goes with it: a site that has a mock options slot and one `InjectRunTypeId<T>` got the format transform.
+  Now only the marker asks for functions, and the options slot only serves to read a literal `mock.seed`.
 - Rejected: use the injected id's function when the schema's is missing (wrong values, silently). Also rejected: every
   schema builder call demands a mock function (ships mock code to production bundles that never mock). Keeping a small
   walker for these calls is what the owner ruled out.
@@ -220,8 +223,8 @@ runs, the invalid runs and the random types.
   `mock` bag. A digest of that log stands beside the digest of the values. `descend` stays frozen by the cursors it
   gives, not by its count. Without this, a hook asked twice, or in another order, would pass.
 - The invalid runs are frozen too: value and draws, over part 9's probabilities.
-- The rows of `ALLOWED_DIFFERENCES` (the six reasons of part 9, the four rare bounds of 7c) are frozen from the
-  generated output, each marked with its reason. Then the list goes.
+- The rows of `ALLOWED_DIFFERENCES` (part 9's reasons, the only ones) are frozen from the generated output, each marked
+  with its reason. Then the list goes.
 - After the freeze `checkSameValues` has no second side left: it goes, its invalid mode and its hook option included.
   Its value comparison stays only if the frozen table uses it.
 - 7b's frozen generator outputs stay as they are. They never used the walker.
@@ -260,17 +263,15 @@ floor in the `nondata` lane that each part raises.
 **5. A mock site still demands the format transform.** After part 9 a mock site demands three functions: the transform
 (`fmt`), the mock (`mk`) and the invalid mock (`mi`, not on a scriptc target). The transform was demanded for the
 walker, which applied it after each mock. Since 7a the site also loads the transform of every rewriting string its type
-reaches. What happens here depends on 7a's question 1, "do transforms apply to nested values".
+reaches. Transforms now apply to nested values inside the generated code, so nothing reads the transform from the site:
+a string has its rewrite inline, and a node with children calls its own `fmt` entry as a normal dependency of its `mk`
+entry, for a value supplied whole.
 
-- **Yes** (recommended there): drop `fmt`, and the walk over the type that finds the nested ones. A mock site then
-  demands `mk` and `mi`, and `mk` alone on a scriptc target. The "is this only a mock site" test recognises exactly
-  those two sets. Nothing reads the transform from the site any more: a string has its rewrite inline, and a node with
-  children calls its own `fmt` entry as a normal dependency of its `mk` entry, for a value supplied whole. Check it
-  before removing: with the demand gone, a transform on a root string, on a property, on an item under `uniqueItems` and
-  on a value a hook supplies still applies.
-- **No**: `fmt` stays for good. `createMockDataFn` applies the root type's transform to the result, so the site must
-  bring it. Then change nothing here but the comment beside the demand, which must give this reason and not the walker,
-  and the sets become `fmt` + `mk` + `mi`, and `fmt` + `mk` on a scriptc target.
+- Solution: drop `fmt` from the list a mock site loads (part 1), and the walk over the type that finds the nested ones.
+  `mk` and `mi` are left, `mk` alone on a scriptc target. **The list is the same for a wrapper's marker**, so
+  `invalid: true` works inside a wrapper as in a direct call.
+- Check before removing: with the demand gone, a transform on a root string, on a property, on an item under
+  `uniqueItems` and on a value a hook supplies still applies.
 - Why it matters: a leftover demand ships a transform nobody calls.
 - Keep the behaviour that test protects: a mock-only site still reports its format diagnostics, and a validator-only
   build demands no mock function.
@@ -297,29 +298,26 @@ Both are given at run time, so the build cannot know which sites need the graph.
   it. Test: a hook and a registered function each find their node in a program where the mock site is the only
   reflection of the type, in every module mode.
 - Dropping it would save about 0.6 KB gzip for a type like `User`, and break `node.runType` and every registered format
-  function. That goes beyond the umbrella: owner question 4.
+  function. The owner keeps it.
 
 **8. Bundle test markers.** The client bundle split test proves mock code stays out of client bundles by looking for a
-few names (`mockStringFormat`, `mockBoundedDateTime`, ...). Both go here (blocker 11), so their names can never appear
+few names (`mockStringFormat`, `mockBoundedDateTime`, ...). Both go here (blocker 10), so their names can never appear
 and that check would be empty.
 
 - Solution: re-check that each marker still appears in a bundle that does mock, and replace the ones that do not.
 
-**9. Everything that still reaches the walker after part 9.** The full list. Blocker 10 has the options, the rest is
-here.
+**9. Everything that still reaches the walker after part 9.** The full list. No option is on it.
 
-| Why the call lands on the walker                                                      | Ends in | How                                           |
-| ------------------------------------------------------------------------------------- | ------- | --------------------------------------------- |
-| the type is only known at run time (`RunType<unknown>`, a node picked from the graph) | here    | throws at creation (blocker 1)                |
-| a wrapper with a marker but no mock options slot                                      | here    | throws at creation (blocker 1, question 2)    |
-| a wrapper with the slot and two or more markers                                       | here    | a small resolver fix, or a throw (question 2) |
-| a probability outside 0..1, in any bag                                                | here    | a check in the property helper (blocker 10)   |
-| a class with its own `serialize`, scriptc target only, and any type that holds one    | here    | a generated throw naming the way out, below   |
-| `invalid: true` on a scriptc target                                                   | here    | a clear error, below                          |
-| type parameter, infer, ref, enum member: never a node of their own                    | here    | internal error at build (blocker 6)           |
-| intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)           |
-| index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text           |
-| tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                               |
+| Why the call lands on the walker                                                      | Ends in | How                                         |
+| ------------------------------------------------------------------------------------- | ------- | ------------------------------------------- |
+| the type is only known at run time (`RunType<unknown>`, a node picked from the graph) | here    | throws at creation (blocker 1)              |
+| a wrapper that declares only `InjectRunTypeId<T>`                                     | here    | throws at creation (blocker 1)              |
+| a class with its own `serialize`, scriptc target only, and any type that holds one    | here    | a generated throw naming the way out, below |
+| `invalid: true` on a scriptc target                                                   | here    | a clear error, below                        |
+| type parameter, infer, ref, enum member: never a node of their own                    | here    | internal error at build (blocker 6)         |
+| intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)         |
+| index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text         |
+| tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                             |
 
 Gone before this part. Check that none is left:
 
@@ -338,24 +336,27 @@ Gone before this part. Check that none is left:
 | bounds, `uniqueItems`, `closed`                                             | 7d                                                |
 | `contains`, `patternProperties`, `propertyNames`                            | 7e                                                |
 | a call with a hook                                                          | 8                                                 |
+| a probability outside 0..1                                                  | the fix before part 1, it throws earlier          |
+| a wrapper with two markers                                                  | 1, when both name `'mock'`                        |
 | `invalid: true` off scriptc                                                 | 9                                                 |
 
-A missing child drops every parent, so one leftover shape breaks many types. Parts 4 and 7b were not final when this was
-written: read their limits and out of scope sections, and add what they leave.
+A missing child drops every parent, so one leftover shape breaks many types. Before starting, read the limits and out of
+scope sections of every part again, and add what they leave.
 
 Two cells of the grid flip from "not yet" to "never": the kinds that never stand alone and the intersection. Their
 reason says so, and the test that no other `unsupported` cell is left goes by that reason.
 
-**A class with its own `serialize`, on the scriptc target.** The value type there is the class itself, and its data
-gives no way to build an instance, so part 6 generates nothing for it.
+**A class with its own `serialize`, on the scriptc target.** A registered class mocks as a real instance everywhere. Off
+scriptc part 6 builds this one with `new Cls()`, and throws with a pointer to a mock hook when that fails. On scriptc
+the typed handler has no way in but the class's own wire text, which a mock does not have, so part 6 generates nothing
+there.
 
-- Solution, if the owner accepts part 6's question 1: the generated function throws when it is called and says to supply
-  the value with a hook. The hook's answer is asked before the throw, so
+- Solution: the generated function throws when it is called, with part 6's text: supply the value with a hook. The
+  hook's answer is asked before the throw, so
   `value: (cursor) => (cursor === 'price' ? {value: new Money(5)} : undefined)` works, also for a class deep inside
   another type.
 - Without it, every type that holds such a class would lose its whole mock and throw when the factory is created, hook
-  or not. Node and `emitMode: 'ts'` builds are not hit: they mock the plain object as today.
-- If the owner refuses instances for every registered class, the same throw serves them all.
+  or not.
 
 **`invalid: true` on a scriptc target.** Part 9's family `mi` covers every mock site except there, because a typed
 result cannot hold a wrong value. The call reaches the invalid walker. It is **expected** to throw today with a message
@@ -369,26 +370,7 @@ such a value. The real call was never run natively. Part 9 runs it in its stage 
 - The scriptc runs of the invalid mock suites pass today only because they call the internal walker, which returns
   `unknown`. Those suites become JS only, with this reason, and one scriptc case checks the message.
 
-**10. The last runtime condition: a probability outside 0..1.** Part 3's dispatch test sends such a call to the walker,
-and walks every slot bag of `tupleOptions` / `paramsOptions` to find one. Test and walk go here, so the check needs a
-home. Today `optionalProbability` or `optionalPropertyProbability[name]` outside 0..1 throws
-`optionalProbability must be between 0 and 1` when the walker reaches an object property, **required ones too**.
-`string`, an array or a tuple slot never throws, nor does a name the type does not have.
-
-- Solution (recommended here and in part 3): inside part 3's shared helper that picks an optional property's
-  probability. One line, once per app, no code per type, and no walk over the slot bags, because the helper reads the
-  bag in force. Not in the presence draw: tuple slots share it and never throw.
-  - What changes: an object with only required properties stops throwing for a value it never uses, as `string` does
-    today.
-  - A hook that answers `present` must not skip the check (part 8), so the probability is picked before the hook's
-    answer is used. Test it.
-- Alternative: once, when the options are merged. A bad value is then reported for every type and earlier, but calls
-  that work today start to throw, and the slot bags still have to be walked.
-- Same test as today in both (`p < 0 || p > 1`, so `NaN` and `undefined` pass). Owner question 5.
-- Rejected: a check printed in each property (bytes in every type), and no check at all (a wrong probability passes
-  silently).
-
-**11. Second copies.** Most are gone: parts 1 to 9 moved each draw into one shared helper that the walker calls. Those
+**10. Second copies.** Most are gone: parts 1 to 9 moved each draw into one shared helper that the walker calls. Those
 helpers only lose a caller here (the draws of `MockRandom`, the item cap, the slot bag, the presence draw, the property
 probability, the option decay, the union pick, the generators and their fit, the date and regexp draws, the invalid
 pick, the card's wrong value). What is really left, all of it deleted:
@@ -405,14 +387,12 @@ pick, the card's wrong value). What is really left, all of it deleted:
 | the walk that keeps the hook's cursor in the options bag                               | part 8's bound hook                        | 8       |
 
 - Check each row with an importer search. A helper that generated code still calls stays.
-- If the owner refuses 7c's question 1, the walker's bound parser is one shared helper that generated code calls too,
-  for its four rare inputs. It is not a second copy: it stays, and the PR names it.
 - The decimal multiple check: 7a uses the validators' pure one or moves the walker's. What has no caller left goes, with
   its test.
 - `MockRandom` stays, it is public: hooks, generators and registered format functions draw through it.
 - Tests that kept two copies equal go with the second copy.
 
-**12. Draw files kept whole only for the walker.** A package build empties the pure function files on the list in
+**11. Draw files kept whole only for the walker.** A package build empties the pure function files on the list in
 `scripts/core/hollow-builtin-purefns.mjs`, because generated code brings the bodies it needs. The draw files (part 1's,
 7a's format draws) and 7b's generators are kept off that list, since ordinary code calls them. Without the walker, few
 callers are left: `MockRandom`'s methods, and `mockFromGenerator`. The other bodies would ship in every app that mocks,
@@ -438,10 +418,11 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 
 - No condition decides between two implementations, and no option selects one.
 - The run type graph stays injected for hooks and format functions (blocker 7).
+- A wrapper gets the same functions as a direct call, through part 1's marker. The shape of a signature decides nothing.
 - The mocking folder holds the factory, the random source, the draw helpers, the registry of user format functions, the
   generators and the types. Every module left has an importer. Every draw, generator and rule has one copy.
 - In Go, mocking is a family like the others: no partial coverage option, every kind is code or a thrown message, a mock
-  site demands what blocker 5 settles.
+  site loads `mk` and `mi` (blocker 5).
 - Nothing in the repo names the walker, the loose matcher or the invalid walker, except the docs of finished work.
 
 ### Stages (each leaves the tree working)
@@ -454,15 +435,14 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
    reason in blocker 4. The type fuzz floor becomes every drawn type, the walker comparison leaves the lanes and the
    same-seed check joins the type lane. Move `mockSeed.test.ts` from its `RunType<unknown>` helper to typed sites: **its
    expected values must not change**. No test imports the walker after this stage.
-4. **Delete the runtime.** The probability check gets its new place (blocker 10), the fallback goes and the missing
-   function error arrives. Then the walker, the matcher, the structural check, the invalid walker with its two kind
-   tables, and every helper left with no importer. Remove their internal types and the option fields owner question 3
-   allows. Repeat the importer search until it finds nothing. Check the package's `sideEffects` list against the files
-   left: a file that registers something on import must stay listed.
-5. **Second copies** (blockers 11 and 12): go down that table, one row at a time, the suites green after each. Then sort
+4. **Delete the runtime.** The fallback goes and the missing function errors arrive. Then the walker, the matcher, the
+   structural check, the invalid walker with its two kind tables, and every helper left with no importer. Remove their
+   internal types and the two option fields. Repeat the importer search until it finds nothing. Check the package's
+   `sideEffects` list against the files left: a file that registers something on import must stay listed.
+5. **Second copies** (blockers 10 and 11): go down that table, one row at a time, the suites green after each. Then sort
    the draw files.
-6. **Clean the compiler.** The partial coverage option, the demand (blocker 5), the "every mock site has an entry" test,
-   the comments. Regenerate the mirrors.
+6. **Clean the compiler.** The partial coverage option, the demand (blocker 5), the old options slot rule (blocker 1),
+   the "every mock site has an entry" test, the comments. Regenerate the mirrors.
 7. **Clean the lists.** The visitor contract exemptions and that test's header. Bug registry entry 30: drop its two
    mocking sites and the sentence about them, keep the entry for its other sites. scriptc suites: renamed or removed
    files, title lists, and pins measured again, lowered where they drop, **none raised**.
@@ -475,9 +455,12 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 ## Tests
 
 - **Missing function (JS).** For the `RunType<unknown>` helper, the list of schemas, the picked child node and the
-  marker-only wrapper: creation throws the new message, and the call never happens. A `RunType<unknown>` helper must not
-  return a mock of `unknown`. The four demanded shapes keep working, each with a format transform in its type. The two
-  marker wrapper follows owner question 2.
+  wrapper with only `InjectRunTypeId<T>` (with and without an options slot): creation throws, with the message for that
+  case, and the mock is never called. A `RunType<unknown>` helper must not return a mock of `unknown`. The shapes that
+  keep working do, each with a format transform in its type.
+- **Wrappers (JS and typed output)**, with part 1's marker: static, value and schema calls, two markers of two types,
+  and `'validate', 'mock'` in one marker. In each, `invalid: true` gives a mock the validator refuses, and a hook sees
+  its `node.runType`.
 - **Registration (JS, real build), run before any deletion.** Each asserts that the generated function ran, not only the
   value:
   - one file mocks four types, each with its own transform: every one runs its own function;
@@ -492,17 +475,11 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 - **Behaviour moved from hand-built nodes** (blocker 4), both call shapes.
 - **A class with its own `serialize` on the scriptc target**: the call throws the message, a hook value is used instead,
   alone and as a member of an object.
-- **Probability out of range**: global, by name, in a slot bag, at the factory and at the call, and with a hook that
-  answers `present`, each with the same error text. And the types that must not throw, per the owner's answer.
 - **`invalid: true` on a scriptc target**: the new message. In a JS build every invalid case of the frozen table still
   matches and fails its validator (part 9's suite, with its listed exceptions such as `any`).
 - **Go.** The mock column's only `unsupported` cells are the kinds that are never a node (blocker 9), every mock site
   gets a live entry, a mock-only site still reports its format diagnostics, a validator-only build demands no mock
   function.
-- **Bundle, generators, only if the owner said yes to 7b's question** (`node.generate` replaced by an import): in a
-  production bundle of an app that mocks and never imports `mockFromGenerator`, none of the word lists is found. Look
-  for a few words of each list. An app that imports it, or mocks a type with a `lastName` generator, must hold them, or
-  the test proves nothing. With a "no", every app that mocks keeps the lists and there is no such test.
 - **Bundle.** The client split test with live markers (blocker 8). Measure the `User` app again, put before and after in
   the PR.
 - **Contract and lists.** The visitor contract test without the two exemptions, the scriptc suites, the strictest type
@@ -515,14 +492,14 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
   function per type, so call `createMockDataFn` where the type is written, then pass the function around. One small
   right and wrong example (a helper that takes the mock function, not the schema), as a typed file in
   `packages/private-examples`. The note about the missing plugin and this new error are one short list of two errors.
-- Same page: if owner question 3 removes option fields, they were never documented there, so nothing to change. Check.
+- Same page: the two removed option fields were never documented there, so nothing to change. Check.
 - Native scriptc guide (`06.native-scriptc.md`), generated files table: it already lists mock functions among the
   compiled ones, and that becomes true. Keep the line. Re-check the mocking sentences in "Compiler Limits" against the
   pins measured in stage 7.
 - Reflection guide (`02.reflection.md`): it says validation, the JSON round trip and mocks "read the same graph".
   Reword: the build compiles them from the same graph.
-- Compiler markers guide (`10.compiler-markers.md`), "Injecting a Type Id into a Helper": one line saying that a helper
-  that mocks also needs the options slot, with a link to the mocking page.
+- Compiler markers guide (`10.compiler-markers.md`): part 1 added the helper that mocks. Add that one with only
+  `InjectRunTypeId<T>` throws, and link to it from the mocking page's list of errors.
 - `docs/FUZZING.md` and the fuzz README: mocks come from compiled functions. The random graph lane goes, the type lane
   gains the same-seed check, and the mention of the random graph the walker reads goes with it.
 
@@ -545,24 +522,30 @@ a circular tree through a real site.
 
 - Typing the open option pools (`anyValuesList`, `objectList`, `promiseReject`) and the registered format functions: the
   scriptc strict feature.
-- Dropping the injected graph from mock sites: nobody, unless the owner answers question 4 otherwise.
+- Dropping the injected graph from mock sites: nobody, the owner keeps it.
+- A build diagnostic where a mock site gets a schema typed `RunType<unknown>`: nobody. It would also catch `unknown`
+  meant on purpose.
 - The graph fields that only the walker and the matcher read at run time (`contains`, `patternProps`, `propNames`): they
   stay, they are public on `RunType` and the reflection API returns them.
 - Fixes parts 3 and 5 suggest for "once the walker is gone" (no key for an absent optional property, no invalid mock of
   a union that recurses through required members): nobody here, each changes output and needs its own decision.
-- Findings F1 to F4: nobody, until the owner decides.
+- Findings F1 to F3: nobody, until the owner decides.
 
 ## Limits
 
 - A type known only at run time cannot be mocked. A schema passed around as `RunType<unknown>`, or a node picked from
   the graph, throws. A hand-built node threw already.
-- A wrapper with a marker but no mock options slot throws, where before it returned a mock without format transforms.
+- A wrapper that declares only `InjectRunTypeId<T>` throws, where before it returned a mock without format transforms.
+- Both errors ask whether the program holds the function, not how the call was written. If another file loaded the mock
+  function of the same type first, such a call still gives a right mock, and it starts to throw when that file goes.
 - Every mocked type now carries its own code. An app that mocks many types and few features may lose part of the bytes
   the walker's removal saves.
 - The frozen table proves that output did not change, not that it was right. A later change the owner accepts (for
   example the known invalid mocks of unions that recurse through required members, which part 5 keeps) rewrites the
   affected rows on purpose and shows them in its PR.
-- Mock sites still carry the run type graph, for hooks.
+- Mock sites still carry the run type graph, for hooks and registered format functions.
+- Every app that mocks still ships all the word lists, for `node.generate`, plus the generated copy of what its types
+  name (7b's table).
 - Optional and rest tuples keep a checked dynamic value under scriptc (warning SC6104), and a strict scriptc build of
   any type holding one fails until scriptc fixes bug 13. Mocking cannot change that.
 
@@ -595,12 +578,11 @@ Its mocking part is planned again after this one, against main. What this part l
 - A call with no generated function throws when the factory is created, with a message naming the fix. No call returns a
   mock of the wrong type.
 - The registration tests pass with no fallback in the code.
-- Every mock site in the Go corpus has live `mk` and `mi` entries (`mk` only on a scriptc target), and demands `fmt`
-  only if the owner said no to nested transforms. The mock column's only `unsupported` cells are the kinds that are
-  never a node (blocker 9).
-- Every draw, generator and rule has one copy: each row of blocker 11's table is gone, or named in the PR with its
+- Every mock site in the Go corpus has live `mk` and `mi` entries (`mk` only on a scriptc target), and none demands
+  `fmt`. The mock column's only `unsupported` cells are the kinds that are never a node (blocker 9).
+- A wrapper with `InjectTypeFnArgs<T, 'mock'>` mocks as a direct call does, `invalid: true` included.
+- Every draw, generator and rule has one copy: each row of blocker 10's table is gone, or named in the PR with its
   reason.
-- With a yes to 7b's question on `node.generate`, an app that never imports the generator function ships no word list.
 - No seeded value and no hook call changed: `mockSeed.test.ts` keeps its expected values and the frozen table passes.
 - Every behaviour in the internals table is still tested through the public API, or is listed in the PR as gone with its
   code.
@@ -615,40 +597,7 @@ Its mocking part is planned again after this one, against main. What this part l
 
 ## Owner questions
 
-1. **May calls whose type is known only at run time stop working?** Recommended: yes, throw when the factory is created,
-   with the fix in the message, and document it. Example, works today and throws after:
-   ```ts
-   const fake = (schema: RunType<unknown>) => createMockDataFn(schema)();
-   fake(userSchema);
-   ```
-   Fix for the user: `const fake = <T>(mock: () => T) => mock(); fake(createMockDataFn(userSchema));`. Extra option, not
-   planned: a build diagnostic where a mock site gets a schema typed `RunType<unknown>`, so the error shows before run
-   time. It would also catch `unknown` meant on purpose, so it needs its own decision.
-2. **Wrappers: is the mock options slot the way to ask for a mock function?** Recommended: yes, as today for the
-   transform, and document it. A wrapper with only `id?: InjectRunTypeId<T>` throws after this part:
-   ```ts
-   function fakeOf<T>(id?: InjectRunTypeId<T>) {
-     return createMockDataFn<T>(undefined, undefined, id)();
-   }
-   ```
-   It cannot be served automatically: that same marker is used by helpers that never mock. A wrapper that has the slot
-   but two markers is not served either, which looks like an oversight in the resolver. Recommended: a small fix in this
-   part, so the slot works beside several markers. Not planned until the owner agrees. Alternative: a public
-   `InjectTypeFnArgs<T, 'mock'>`, like the other families. Clearer for users, but it adds public API beyond the
-   umbrella.
-3. **May two public type fields go?** `RunTypeMockOptions.hookCursor` and `MockOptions.random`, both marked internal and
-   used only by the walker. Recommended: remove both. A user who passes them gets a type error:
-   `createMockDataFn<User>()({mock: {random: myRandom}})`. `seed` is the supported way to fix the output.
-4. **Keep the run type graph on mock sites?** Recommended: yes. Dropping it saves about 0.6 KB gzip for a type like
-   `User` and breaks registered format functions (7a reads their params from it) and hooks that read it:
-   `value: (cursor, node) => (node.runType.optional ? {value: 'x'} : undefined)`. Part 8 asks the same question from the
-   hook's side: one answer settles both.
-5. **Where does the 0..1 probability check go?** (blocker 10)
-   - a. **In the shared helper that picks an optional property's probability** (recommended, by part 3 too): checked
-     where the value is used. `createMockDataFn<{a: number}>()({mock: {optionalProbability: 2}})` throws today and would
-     ignore the value, like `string` does. No call that works today breaks.
-   - b. When the options are merged: caught early and for every type, but
-     `createMockDataFn<string>()({mock: {optionalProbability: 2}})` returns a string today and would throw.
+None left.
 
 ## Findings for the owner (not built here)
 
@@ -657,7 +606,5 @@ Its mocking part is planned again after this one, against main. What this part l
   the same value throws too. The static form works.
 - **F2: a validator made from a widely typed schema accepts everything.**
   `createValidateFn(userSchema as RunType<unknown>)('not an object')` returns `true`, with no diagnostic: the same
-  missing entry case as question 1, but silent.
+  missing entry case as blocker 1, but silent.
 - **F3: `MockOptions.maxStackDepth` does nothing.** Declared, defaulted to 50, read nowhere.
-- **F4: wrappers skip format transforms today.** The marker-only wrapper of question 2 returns `'AAA'` for a lowercased
-  type. This part turns that into an error.
