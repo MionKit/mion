@@ -39,7 +39,7 @@ that check exact, with no list of known wrong values.
 | 1  | Tuple with items after its rest: `[boolean, ...string[], number]` | `[true, [], 81]` | the rest flattened where it sits, `[true, 81]`, same draws |
 | 2  | Class with a static member: `class A {static n = 1; n = 'x'}` | `{n: 274}`, statics written as fields | statics left out |
 | 3  | Index key equal to a declared name: `{key0: 'lit'; [k: string]: string}` | `{key0: 'a'}` | the declared property wins (also `{0: 'x'; [n: number]: string}`) |
-| 4  | Optional `never`: `{a: number; b?: never}` | throws "Cannot mock never type." about half the time | `b` is always absent |
+| 4  | Optional `never`: `{a: number; b?: never}` | throws "Cannot mock never type." about half the time | `b` is always absent (written like any other absent optional), the presence draw is kept |
 | 5  | `{toString?: string}` with any `optionalPropertyProbability` table, even `{other: 1}` | always present: the lookup finds the inherited `toString` | only the table's own keys count |
 | 6  | Property named by a unique symbol: `{[tag]: string}` | written under an internal text key (`'þ@tag'`) | written under the symbol, or left out if the symbol cannot be reached at run time: settle it in the plan |
 | 7  | `maxMockRecursion: 0` | `undefined` for any type, also per tuple slot through `tupleOptions` | 0 means the same as 1 |
@@ -52,12 +52,19 @@ that check exact, with no list of known wrong values.
 | 14 | Property named `__proto__` holding an object: `{['__proto__']: {x: number}; a: number}` | the mock's prototype is swapped, `mock.x` is a number | the prototype is left alone, same draws |
 | 15 | Function from `registerMockingFunction` that returns `undefined` | random text, although the guide says it defers to the built-in mock | the built-in mock of that format runs |
 | 16 | Temporal with a `now` bound and a seed | reads the live clock, so seed 1 gives two different values | uses the seeded clock, as the text and `Date` formats do |
-| 17 | Object with a buffer member and `nonDataTypes` off: `{a: string; b: Uint8Array}` | the whole mock throws | the member is left out, as the guide says |
+| 17 | Object with a buffer member and `nonDataTypes` off: `{a: string; b: Uint8Array}` | the whole mock throws | the member is left out, as the guide says. An optional one keeps its presence draw and is always absent, like row 4 |
+| 18 | Union arm whose members are all non-data: `{a: symbol} \| string` | the arm can be picked, giving `{a: Symbol()}` | that arm is never picked |
+| 19 | Union arm that can never exist: `{a: never} \| string` | throws half the seeds | that arm is never picked |
+| 20 | Union option that is not a whole number: `unionIndex: 0.5` | crashes inside the generator | the same clear range error as an index outside the union |
+| 21 | Fixed slots with no repeats: `FormattedArray<[1 \| 2 \| 3, 1 \| 2 \| 3], {uniqueItems: true}>` | `[3]`, invalid 244 of 800. With `[string?, string?, number?]` a number can land in a text slot, 52 of 800 | a repeat is dropped only if it is a rest item or an optional slot at the very end; any other repeat makes the attempt fail and draw again |
+| 22 | Nested record with a minimum size: `R[][]` with `type R = FormattedObject<Record<string, number>, {minProperties: 5}>` | throws for 197 of 200 seeds; `R` alone with `maxRandomItemsLength: 3` throws 200 of 200 | a top-up draw may make at least `minProperties` keys (not only the missing ones: each draw names its keys from `key0` again). The values keep the node's own cap |
+| 23 | Renamed key that lands on a declared name: `{b?: number; [k: string]: string \| number \| undefined}`, `maxProperties: 1`, names `'b' \| 'c'` | `{b: 'A65UPpY6…'}`, invalid 17 of 200 | declared names are skipped when renaming |
 
 ### Decided with the owner
 
 - 7: 0 counts as 1, at the root and in a slot. With a seed, slots drawn after such a slot change too. Rejected: throwing
   below 1, and counting only re-entries (every seeded recursive mock would change).
+- 18 to 23: added on the owner's yes, 2026-12-26.
 - 14 and 15: recommended to the owner and covered by "fix the found bugs first".
 - An absent optional property keeps its key holding `undefined`, as today. Not a bug to fix here.
 
@@ -69,6 +76,16 @@ that check exact, with no list of known wrong values.
   way to be recognised, and keep the messages (tests match them). A provably empty schema, a missing generator or a user
   error is not a sampling failure and still throws at once. An explicit `unionIndex` keeps its no-fallback rule.
 - 10 and 7 to 9 meet in the same recursion code: do them together, in separate commits.
+- 7 and 8: only types that recurse change. `number[]` with a maximum of 0 or 1 keeps the value it has today with 1
+  (`[1943]`), it does not become `[]`.
+  "Recurses" counts only what a mock follows, so not a method's own types: `interface F {clone(): F; tags: string[]}` does
+  not recurse and its `tags` stay as they are.
+- 10: only the recursion count goes through the timer, never the whole stack: the stack also shrinks nested lists, so
+  carrying it would change seeded values of types that do not recurse (`Promise<number[][]>[]`).
+- 18 and 19: one list, with such arms removed, as `string | symbol` already does today. `unionIndex` counts in that list:
+  for `{a: never} | string | number`, 1 is `number`. When every arm is such an arm, keep today's behaviour and report it.
+  Recommended for 19: the build marks an arm that can never exist, beside the mark for non-data arms, so there is one
+  copy of the rule.
 - 1, 2, 3, 6 and 14 may also change `invalid: true` mocks, which start from a valid one: check them.
 - Prove the rest did not move: compare seeded output before and after over a wide set of types not listed here, and use
   the job that compares behaviour with the base (it needs its label when values change on purpose).
