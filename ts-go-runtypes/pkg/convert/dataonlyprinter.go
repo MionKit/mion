@@ -14,6 +14,8 @@ func (printer *dataOnlyPrinter) Format(_ *typeprint.Walk, _ *reflection.RunType)
 }
 
 // PrintVisitor spells n's kind as plain DataOnly<T>: no brand, no metadata.
+//
+//mion:visitor TestPrinters_PrintOrRefuseEachKind
 func (printer *dataOnlyPrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:

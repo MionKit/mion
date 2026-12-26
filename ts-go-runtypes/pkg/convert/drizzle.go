@@ -1105,6 +1105,8 @@ func (graph *drizzleGraph) literalText(node *reflection.RunType, where string) (
 }
 
 // literalValueVisitor spells one resolved node by kind.
+//
+//mion:visitor TestLiteralValueVisitor_EveryKindHasARow
 func (graph *drizzleGraph) literalValueVisitor(node *reflection.RunType, where string) (string, *Diagnostic) {
 	switch node.Kind {
 	case reflection.KindLiteral:

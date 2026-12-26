@@ -29,3 +29,26 @@ func TestSpecFromGraph_MissingReferencesActionsRefuses(t *testing.T) {
 		t.Fatalf("want the malformed references refusal, got %v", diag)
 	}
 }
+
+// A literal, null, undefined (the arg left out), a tuple and an object of literals spell as values; any other kind refuses.
+func TestLiteralValueVisitor_EveryKindHasARow(t *testing.T) {
+	literal := &reflection.RunType{Kind: reflection.KindLiteral, Literal: "a"}
+	spelled := map[reflection.ReflectionKind]string{reflection.KindLiteral: "'a'", reflection.KindNull: "null",
+		reflection.KindUndefined: "", reflection.KindTuple: "['a']", reflection.KindObjectLiteral: "{value: 'a'}"}
+	graph := &drizzleGraph{resolve: func(string) *reflection.RunType { return nil }, decl: &declaration{Name: "T"}, onPath: map[string]bool{}}
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		node := &reflection.RunType{Kind: kind, Literal: "a", Children: []*reflection.RunType{
+			{Kind: reflection.KindPropertySignature, Name: "value", Child: literal}}}
+		if kind == reflection.KindTuple {
+			node.Children = []*reflection.RunType{{Kind: reflection.KindTupleMember, Child: literal}}
+		}
+		text, diag := graph.literalValueVisitor(node, "col")
+		want, spells := spelled[kind]
+		switch {
+		case spells && (diag != nil || text != want):
+			t.Errorf("kind %d spelled %q (diag %v), want %q", kind, text, diag, want)
+		case !spells && (diag == nil || !strings.Contains(diag.Message, "not a literal type")):
+			t.Errorf("kind %d should refuse as not a literal, spelled %q (diag %v)", kind, text, diag)
+		}
+	}
+}

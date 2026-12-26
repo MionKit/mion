@@ -384,3 +384,50 @@ func TestPrinters_NeverDropStructuralParams(t *testing.T) {
 		}
 	}
 }
+
+// TestBuilderVisitor_EveryKindHasARow: each kind's smallest node prints its own builder call, or the unsupported-kind
+// refusal (""). A function gets a return, which builders spell and the type printers may leave out.
+func TestBuilderVisitor_EveryKindHasARow(t *testing.T) {
+	const object, method = "RT.object({value: TF.string()})", "getRunType<{value(): void}>()"
+	tuple := "RT.tuple({required: [TF.string()]})"
+	rows := map[reflection.ReflectionKind]string{
+		reflection.KindNever: "RT.never()", reflection.KindAny: "RT.any()", reflection.KindUnknown: "RT.unknown()",
+		reflection.KindVoid: "RT.void()", reflection.KindObject: "getRunType<object>()", reflection.KindString: "TF.string()",
+		reflection.KindNumber: "TF.number()", reflection.KindBoolean: "RT.boolean()", reflection.KindSymbol: "RT.symbol()",
+		reflection.KindBigInt: "TF.bigInt()", reflection.KindNull: "RT.literal(null)",
+		reflection.KindUndefined: "RT.literal(undefined)", reflection.KindRegexp: "RT.regexp()",
+		reflection.KindLiteral: "RT.literal('a')", reflection.KindTemplateLiteral: "getRunType<`a`>()",
+		reflection.KindFunction: "RT.func()", reflection.KindPromise: "RT.promise(TF.string())",
+		reflection.KindParameter: "RT.func({params: [RT.slot('value', TF.string())], ret: RT.void()})",
+		reflection.KindClass:     "RT.classType(Box)", reflection.KindEnum: "getRunType<Color>()",
+		reflection.KindUnion: "RT.union([TF.number(), TF.string()])", reflection.KindArray: "RT.array(TF.string())",
+		reflection.KindTuple: tuple, reflection.KindTupleMember: tuple, reflection.KindObjectLiteral: object,
+		reflection.KindProperty: object, reflection.KindPropertySignature: object, reflection.KindMethod: method,
+		reflection.KindMethodSignature: method, reflection.KindCallSignature: "getRunType<{(): void}>()",
+		reflection.KindIndexSignature: "RT.record(TF.string())",
+		reflection.KindIntersection:   "", reflection.KindEnumMember: "", reflection.KindRest: "",
+		reflection.KindTypeParameter: "", reflection.KindInfer: "",
+	}
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		want, ok := rows[kind]
+		if !ok {
+			t.Errorf("kind %d has no row", kind)
+			continue
+		}
+		build := printerKinds[kind].build
+		if build == nil {
+			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
+		}
+		node := build()
+		if node.Kind == reflection.KindFunction {
+			node.Return = &reflection.RunType{Kind: reflection.KindVoid}
+		}
+		text, err := convert.SourceBuilderText(node)
+		switch {
+		case want == "" && (err == nil || !strings.Contains(err.Error(), "is not convertible yet")):
+			t.Errorf("kind %d should refuse as unsupported, printed %q (err %v)", kind, text, err)
+		case want != "" && (err != nil || text != want):
+			t.Errorf("kind %d printed %q (err %v), want %q", kind, text, err, want)
+		}
+	}
+}
