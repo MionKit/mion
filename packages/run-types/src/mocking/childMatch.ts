@@ -6,7 +6,7 @@
 
 import type {RunType} from '../runtypes/types.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
-import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
+import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {structuralFormatAccepts} from './structuralFormat.ts';
@@ -92,24 +92,10 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
       if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
       if (!structuralFormatAccepts(value, node.formatAnnotation)) return false;
       if (!patternKeysSatisfied(value, node, depth)) return false;
-      const record = value as Record<string, unknown>;
-      for (const member of node.children ?? []) {
-        if ((member.kind as number) === RunTypeKind.indexSignature) {
-          const valueChild = member.child;
-          if (valueChild && !Object.values(record).every((entry) => childMatchVisitor(entry, valueChild, depth + 1)))
-            return false;
-          continue;
-        }
-        const name = member.name as string | undefined;
-        if (name === undefined) continue;
-        if (!(name in record)) {
-          if (member.optional) continue;
-          return false;
-        }
-        if (!childMatchVisitor(record[name], memberChild(member), depth + 1)) return false;
-      }
-      return true;
+      return membersMatch(value as Record<string, unknown>, node, depth);
     }
+    case RunTypeKind.class:
+      return classMatches(value, node, depth);
     case RunTypeKind.symbol:
     case RunTypeKind.regexp:
     case RunTypeKind.property:
@@ -117,7 +103,6 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
     case RunTypeKind.function:
     case RunTypeKind.parameter:
     case RunTypeKind.promise:
-    case RunTypeKind.class:
     case RunTypeKind.typeParameter:
     case RunTypeKind.intersection:
     case RunTypeKind.tupleMember:
@@ -138,6 +123,73 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
 
 export function memberChild(member: RunType): RunType {
   return (member.child as RunType | undefined) ?? member;
+}
+
+// Members by name, as an object literal holds them; methods are skipped, as the class validator skips them.
+function membersMatch(record: Record<string, unknown>, node: RunType, depth: number): boolean {
+  for (const member of node.children ?? []) {
+    const memberKind = member.kind as number;
+    if (memberKind === RunTypeKind.method) continue;
+    if (memberKind === RunTypeKind.indexSignature) {
+      const valueChild = member.child;
+      if (valueChild && !Object.values(record).every((entry) => childMatchVisitor(entry, valueChild, depth + 1))) return false;
+      continue;
+    }
+    const name = member.name as string | undefined;
+    if (name === undefined) continue;
+    if (!(name in record)) {
+      if (member.optional) continue;
+      return false;
+    }
+    if (!childMatchVisitor(record[name], memberChild(member), depth + 1)) return false;
+  }
+  return true;
+}
+
+const TEMPORAL_NAMES: Record<number, string> = {
+  [RunTypeSubKind.temporalInstant]: 'Instant',
+  [RunTypeSubKind.temporalZonedDateTime]: 'ZonedDateTime',
+  [RunTypeSubKind.temporalPlainDate]: 'PlainDate',
+  [RunTypeSubKind.temporalPlainTime]: 'PlainTime',
+  [RunTypeSubKind.temporalPlainDateTime]: 'PlainDateTime',
+  [RunTypeSubKind.temporalPlainYearMonth]: 'PlainYearMonth',
+  [RunTypeSubKind.temporalPlainMonthDay]: 'PlainMonthDay',
+  [RunTypeSubKind.temporalDuration]: 'Duration',
+};
+
+// A user class matches by its members, like the validator; a builtin by its constructor, a Map or Set also by its
+// entries. Format bounds on a Date, URL or Temporal value are not reproduced here, so those throw.
+function classMatches(value: unknown, node: RunType, depth: number): boolean {
+  const subKind = (node.subKind as number | undefined) ?? RunTypeSubKind.none;
+  const args = (node.arguments ?? []) as RunType[];
+  switch (subKind) {
+    case RunTypeSubKind.none:
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+      return membersMatch(value as Record<string, unknown>, node, depth);
+    case RunTypeSubKind.map: {
+      if (!(value instanceof Map) || !structuralFormatAccepts(value, node.formatAnnotation)) return false;
+      if (!containsSatisfied([...value], node, depth)) return false;
+      const [keyType, valueType] = [args[0]?.child as RunType | undefined, args[1]?.child as RunType | undefined];
+      for (const [key, entry] of value) {
+        if (keyType && !childMatchVisitor(key, keyType, depth + 1)) return false;
+        if (valueType && !childMatchVisitor(entry, valueType, depth + 1)) return false;
+      }
+      return true;
+    }
+    case RunTypeSubKind.set: {
+      if (!(value instanceof Set) || !structuralFormatAccepts(value, node.formatAnnotation)) return false;
+      if (!containsSatisfied([...value], node, depth)) return false;
+      const itemType = args[0]?.child as RunType | undefined;
+      return itemType ? [...value].every((item) => childMatchVisitor(item, itemType, depth + 1)) : true;
+    }
+  }
+  if (node.formatAnnotation) throw childMatchError(`cannot test a candidate against a formatted class (subKind ${subKind})`);
+  if (subKind === RunTypeSubKind.date) return value instanceof Date && !Number.isNaN(value.getTime());
+  if (subKind === RunTypeSubKind.url) return value instanceof URL;
+  const temporalName = TEMPORAL_NAMES[subKind];
+  const temporal = (globalThis as unknown as {Temporal?: Record<string, abstract new () => unknown>}).Temporal;
+  if (temporalName && temporal?.[temporalName]) return value instanceof temporal[temporalName];
+  throw childMatchError(`cannot test a candidate against class subKind ${subKind}`);
 }
 
 // Per the loose bias, over-counted items can flip a verdict either way; a wrong `true` only costs the sampler a retry.
