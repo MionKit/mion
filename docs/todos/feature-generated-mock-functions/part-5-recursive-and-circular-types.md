@@ -146,7 +146,8 @@ The copy is not the code that lands, and the model has no Promise. So the lastin
   both, a slot bag included, with no change to them.
 - No value of `maxMockRecursion` sends a call to the walker, at the root or in a slot bag, and none changes the types of
   parts 1 to 4. This part gives the option its first meaning in generated code.
-- Part 3 tests that the optional probabilities, slot bags included, are in 0..1. That walk over the bags stays.
+- A probability outside 0..1, slot bags included, always throws when it is passed, for every type (owner, 2026-12-26).
+  The walker fixes check it once, where the options are read. The decay only divides, so this part has nothing to check.
 - Optional and rest tuples, items after the rest included, are generated in every output mode, with one body: a list
   filled with `push` and cast once when there is a rest, a literal cast once otherwise, never a spread. So a circular
   tuple is generated in every mode too.
@@ -224,9 +225,9 @@ own type.
 Solution in this part: keep today's answer (parity). Typed with no `any` / `unknown`: `undefined!` has type `never` and
 is accepted for any `T_<id>` under the strictest tsconfig, while `undefined as T` is refused (TS2352). On the scriptc
 target the same code compiles but throws the TypeError above at run time, only in the cases where the JS mock is
-invalid: the owner question.
-Rejected here: a different value (rules 2 and 3, the owner question); widening the result to `T_<id> | undefined` (every
-caller would need a check, and it changes the signature).
+invalid. Owner, 2026-12-26: the fix of the recursive `Expr` union is decided after the feature.
+Rejected here: a different value (rules 2 and 3, and the owner's answer); widening the result to `T_<id> | undefined`
+(every caller would need a check, and it changes the signature).
 
 **5. A location for the member's context.** A member on a cycle needs its decayed options before its own presence
 draw, so its context is a local computed first. Solution: entering draws nothing and does not recurse, so the contexts
@@ -326,7 +327,7 @@ of circular types).
     in the wide ones: `J` multiplies.
   - Each case asserts `generated`. One test per call shape shows that the dispatch picks the generated function.
   - Break it on purpose once (no frame on members) and watch a case fail: the defaults hide it on small types.
-- **JS, the bag walk stays**: an out of range probability in a nested slot bag still throws the walker's error.
+- **JS, probabilities**: on a circular type, one outside 0..1 in a nested slot bag still throws.
 - **JS, validity**: 1000 seeds of a type that recurses through optionals and lists always validate, with
   `maxMockRecursion` 0, 1, 2 and the default, and with `optionalPropertyProbability` 1.
 - **Strict typed output**: a self object, a mutual pair, `J` and `Expr` join the `compile-cli-ts` sites.
@@ -338,10 +339,7 @@ of circular types).
 ## Docs
 
 Docs: none, because nothing a user sees changes. The mocking page says `maxMockRecursion` is "how deep a recursive type
-is followed before stopping", still true. If the owner question is answered with a change here, that row of the
-"Optionality and recursion" options gets one sentence, and:
-Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
-this change touched, review its report against the code, and commit it as its own commit.
+is followed before stopping", still true.
 
 ## Fuzzing
 
@@ -352,8 +350,8 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
   `interface X {x?: X; y?: Y}` / `interface Y {y?: Y; x?: X}`, two modules that import each other, load through the same
   `evalEntryModules` and answer right, true and false cases. Correct the comment. If `mk` entries do hit a limit there,
   say so in the PR and rely on the parity suite.
-- Leave the skip of the lanes' own checks as it is: with it lifted, "a mock validates" would fail on types like `Expr`
-  (the owner question).
+- Leave the skip of the lanes' own checks as it is: with it lifted, "a mock validates" would fail on types like `Expr`,
+  whose fix is decided after the feature.
 - Smoke test: a self object, a mutual pair and `J` move to "runs the generated function". Raise the `nondata` floor to
   what a run over three seeds measures.
 - The cloning fuzz mocks a circular tree through `createMockDataFn` and validates it: it now runs the generated path.
@@ -367,14 +365,14 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
 - Formats: parts 7a to 7c. Structural bounds: 7d. Key rules and `contains`: 7e. A redraw enters the node again from the
   same context. The union's next arm after a failed sampling: 7b.
 - Hooks on a circular type: part 8. `invalid: true`: part 9.
-- The probability range test and the slot bag walk it uses: part 3 owns them, unchanged here.
+- The check that a probability is in 0..1: the walker fixes own it, unchanged here.
 - Deleting the walker and its stack: part 10. The decay helper stays, generated code uses it.
-- Any fix of the finding below, unless the owner says otherwise.
+- Any fix of the finding below: decided after the feature (owner, 2026-12-26).
 
 ## Limits
 
-- A mock of a type that recurses through a required union arm can still be invalid, exactly as today (the owner
-  question). On the scriptc target it throws a TypeError instead of returning that invalid value.
+- A mock of a type that recurses through a required union arm can still be invalid, exactly as today (its fix
+  is decided after the feature). On the scriptc target it throws a TypeError instead of returning that invalid value.
 - A strict scriptc build (`--strict --tier static-only`) refuses any code holding an optional or rest tuple type,
   circular or not, mock or not (scriptc bug 13). A normal scriptc build compiles it.
 - A circular type that also holds a kind not generated yet stays on the walker until that kind's part.
@@ -395,21 +393,14 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
 
 ## Owner questions
 
-1. **A union that recurses through required members gives invalid mocks today.** `Expr` above: 13% of default mocks fail
-   `validate<Expr>`, one `l` or `r` being `undefined`. On scriptc the generated function throws instead. It is not among
-   the walker fixes that land first, because it needs its own design. Options:
-   - a. **Keep today's values in this part, then fix it as its own change** (recommended): at the last level a union
-     picks only among the arms that end soonest (`lit`, `null`, a list). The build can know them: count, per node, the
-     steps to a finished value when optionals are absent and lists empty. Checked on a throwaway model: `Expr` goes
-     from 263 invalid of 2000 to 0, and only those 263 values change. Of 3152 random types that have a finite value,
-     304 reach the limit today (maximum 2), none with the rule. Simplest after part 10, when there is no walker to
-     keep equal.
-   - b. The same fix inside this part, in both the walker and the generated code: larger, and it changes seeded output.
-   - c. Throw a clear error at the limit in a required position. No silent invalid mock, but 13% of `Expr` calls throw.
-   - d. Keep it for good.
-   A type with no finite value (`interface N {next: N}`) has no valid mock: with any option it keeps `undefined`, or
-   throws. Until answered: a, so nothing changes here.
+None left.
 
 ## Findings for the owner (rule 2, not built)
 
-- **Invalid mocks through required unions**: the owner question above.
+- **Invalid mocks through required unions.** Owner, 2026-12-26: decided after the feature, so nothing changes here.
+  `Expr` above: 13% of default mocks fail `validate<Expr>`, one `l` or `r` being `undefined`. On scriptc the generated
+  function throws instead. Kept for that decision, the fix this part recommends: at the last level a union picks only
+  among the arms that end soonest (`lit`, `null`, a list). The build can know them: count, per node, the steps to a
+  finished value when optionals are absent and lists empty. Checked on a throwaway model: `Expr` goes from 263 invalid
+  of 2000 to 0, and only those 263 values change. Of 3152 random types that have a finite value, 304 reach the limit
+  today (maximum 2), none with the rule. A type with no finite value (`interface N {next: N}`) has no valid mock.

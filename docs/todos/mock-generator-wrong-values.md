@@ -59,14 +59,20 @@ that check exact, with no list of known wrong values.
 | 21 | Fixed slots with no repeats: `FormattedArray<[1 \| 2 \| 3, 1 \| 2 \| 3], {uniqueItems: true}>` | `[3]`, invalid 244 of 800. With `[string?, string?, number?]` a number can land in a text slot, 52 of 800 | a repeat is dropped only if it is a rest item or an optional slot at the very end; any other repeat makes the attempt fail and draw again |
 | 22 | Nested record with a minimum size: `R[][]` with `type R = FormattedObject<Record<string, number>, {minProperties: 5}>` | throws for 197 of 200 seeds; `R` alone with `maxRandomItemsLength: 3` throws 200 of 200 | a top-up draw may make at least `minProperties` keys (not only the missing ones: each draw names its keys from `key0` again). The values keep the node's own cap |
 | 23 | Renamed key that lands on a declared name: `{b?: number; [k: string]: string \| number \| undefined}`, `maxProperties: 1`, names `'b' \| 'c'` | `{b: 'A65UPpY6…'}`, invalid 17 of 200 | declared names are skipped when renaming |
+| 24 | List of `never`: `never[]`, `[number, ...never[]]` | throws "Cannot mock never type." for 197 and 196 of 200 seeds; `never[]` with `arrayLength: 3` throws 200 of 200 | the list always has length 0, `arrayLength` or not. The length is still drawn, so later draws do not move |
+| 25 | `maxItems` on a tuple: `FormattedArray<[boolean, ...string[], number], {maxItems: 3}>` | the end is cut, whatever sits there. `[string, string, string]` with `maxItems: 2` gives `['a', 'b']`, invalid 200 of 200. The first type is hidden by row 1 today (invalid 200 of 200); with only row 1 fixed it gives `[true, 'a', 'b']`, the number is gone, 775 of 800 | rest items are cut first, then optional slots at the end, never a required slot. Still too long → the attempt fails and draws again. The same for `maxProperties` on a tuple |
+| 26 | Probability outside 0..1: `optionalProbability: 2`, or an entry as in `optionalPropertyProbability: {a: -1}` | throws only when a property picks that number: `{a: number}` 200 of 200, `{a?: number} \| string` 103 of 200. Accepted 200 of 200 by `string`, `number[]`, `[number, string?]` (also in its slot bag), and by `{a?: number}` for an entry of another name | always throws `optionalProbability must be between 0 and 1` when it is passed, for every type, used or not. `invalidLeafProbability` too, never checked today (2 acts like 1, -1 like 0), with its own name in the message |
+| 27 | Empty collections of `never`: `Set<never>`, `Map<string, never>`, `Record<string, never>`, `{a: never}[]` | throws "Cannot mock never type." for 197 of 200 seeds | always empty. The size is still drawn, so later draws do not move, like row 24 |
+| 28 | Absent optional property named like a member every object inherits: `{n: number; toString?: string}`, also `class E extends Error {}` through `stack` | written as `{n: 2011, toString: undefined}`, which `validate` refuses: 90 of 200 seeds, 106 of 200 for `E` | the key is left out, same draws |
 
 ### Decided with the owner
 
 - 7: 0 counts as 1, at the root and in a slot. With a seed, slots drawn after such a slot change too. Rejected: throwing
   below 1, and counting only re-entries (every seeded recursive mock would change).
-- 18 to 23: added on the owner's yes, 2026-12-26.
+- 18 to 28: added on the owner's yes, 2026-12-26.
+- 26: "if param is passed should be validated, whether it is later used or not is irrelevant".
 - 14 and 15: recommended to the owner and covered by "fix the found bugs first".
-- An absent optional property keeps its key holding `undefined`, as today. Not a bug to fix here.
+- An absent optional property keeps its key holding `undefined`, as today. Not a bug to fix here, except row 28.
 
 ## Direction
 
@@ -86,6 +92,26 @@ that check exact, with no list of known wrong values.
   for `{a: never} | string | number`, 1 is `number`. When every arm is such an arm, keep today's behaviour and report it.
   Recommended for 19: the build marks an arm that can never exist, beside the mark for non-data arms, so there is one
   copy of the rule.
+- 24: `never[]` with a minimum (`minItems: 1`) has no valid value: it still throws, now after 32 failed attempts, so a union
+  tries its next arm.
+- 27: the element can never exist, so there is nothing to put in. Use the same rule as 19 and 24 for "can never exist", one copy. A
+  minimum above 0 (`minItems`, `minProperties`) still throws, like 24.
+- 28: only names for which `validate` wants the key missing. Every other absent optional keeps its key with `undefined`.
+- 21 and 25 meet in the same tuple code: repeats are dropped first, then the maximum is applied. In
+  `[boolean, ...string[], number]` with a maximum of 3, `[true, 'a', 'b', 'c', 5]` becomes `[true, 'a', 5]`.
+- 26: one check, where the options are read (`mergeMockOptions` in `createMockData.ts`), over the options that were passed:
+  - at the factory and at the call. Wrong factory options throw from `createMockDataFn(…)` itself, not from the first
+    mock, also when the call passes a good value over them;
+  - `optionalProbability` and every own entry of `optionalPropertyProbability`, whether the type has that property or not;
+  - every slot bag of `tupleOptions` and `paramsOptions`, at any depth, whether the slot exists or not. Remember the bags
+    already seen: a bag may hold itself. The slot list may have empty places;
+  - **`undefined` means "not passed": it never throws**, and keeps today's value. In the table it falls back to
+    `optionalProbability`. As `optionalProbability` itself it replaces the default 0.5, so an optional is always present
+    (200 of 200). A slot bag that does not name the option, `tupleOptions: [{}]`, reads as `undefined` too, so it must
+    not throw;
+  - `invalidLeafProbability` follows the same rules, root and slot bags;
+  - `NaN` is not between 0 and 1, so it throws (today: always present, 200 of 200);
+  - the check in the property arm goes away: the nesting only divides a checked number, so it stays in range.
 - 1, 2, 3, 6 and 14 may also change `invalid: true` mocks, which start from a valid one: check them.
 - Prove the rest did not move: compare seeded output before and after over a wide set of types not listed here, and use
   the job that compares behaviour with the base (it needs its label when values change on purpose).
@@ -101,11 +127,14 @@ that check exact, with no list of known wrong values.
   signature node asks the hook for a value; `Blob`, `Error` and `WeakMap` mock as a `Uint8Array` with `nonDataTypes` on;
   Promise and symbol members are written with `nonDataTypes` off; open-ended Temporal bounds stay within microseconds of
   the bound.
+- An explicit `optionalProbability: undefined` keeps meaning "always present" instead of the default 0.5, and so does a slot
+  bag that does not name it. Reported only.
 
 ## Docs
 
 The mocking guide page (`container/website/content/02.runtypes/02.guide/07.mocking.md`), existing sections: what
-`maxMockRecursion` 0 and 1 mean, and any line that the fixes make true or false. Nothing if every line already holds.
+`maxMockRecursion` 0 and 1 mean, that a probability outside 0 to 1 always
+throws, and any line that the fixes make true or false. Nothing if every line already holds.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.

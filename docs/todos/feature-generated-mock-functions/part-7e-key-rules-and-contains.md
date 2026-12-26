@@ -12,7 +12,7 @@ created: 2026-12-26
 
 `complex`, one PR. It adds draws to arms that already exist (array, tuple, object, `Map`, `Set`), one emitter step ("does
 this value fit that type?") and one ("draw a value that fits all of these types"), and it lets the walker ask the real
-validator. No new layer, option, diagnostic or wire change. **The build waits for owner question 1.**
+validator. No new layer, option, diagnostic or wire change.
 
 ## Problem
 
@@ -37,9 +37,8 @@ left on the walker because of a format or a rule**.
 - Parts 1 to 6 and 7a to 7d are merged, and the fixes of `docs/todos/mock-generator-wrong-values.md` are on main. Parity
   below means parity with the **fixed** walker. One fix there is used here: declared names are skipped when renaming a
   key. The counts below were taken before those fixes: take them again.
-- Owner question 1 is answered.
-- Assumed, not answered yet: exact seeded parity and template literals in part 1 (part 1's questions); a nested format
-  transform runs before the checks (7a's question); a union tries its next arm after every sampling failure (7b's).
+- Part 1 gives exact seeded parity and generates template literals. A format transform also applies to nested values,
+  before the checks, in the walker too (7a). A union tries its next arm after every sampling failure (fixed walker).
 
 ### What this part builds on
 
@@ -159,8 +158,36 @@ depth message (`MAX_MATCH_DEPTH`).
 ### Loose matcher against `validate` (2026-12-26, throwaway copy of the repo)
 
 The walker ran twice per type, seeds 1 to 200, once with each. 71 types over every rule and base. **Never a valid mock
-turned into a throw or an invalid one.** 49 types gave the same 200 results. The other 22 are the table of owner question 1.
+turned into a throw or an invalid one.** 49 types gave the same 200 results. The other 22 are the changed types table below.
 Re-check: replace `childSchemaMatches` with a call to the child's `val` function and compare both outputs.
+
+### Decision: the real `validate` replaces the loose matcher
+
+Owner, 2026-12-26: **yes**. Seeded output changes for the types of this table (**the changed types table**), and only for
+them. Seeds 1 to 200 per type:
+
+| Type                                                                                   | Today                                              | With `validate`               |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
+| `{a?: number}[]` contains `{a?: number}`; the same for `Set`                           | throws "contradictory" 90 times                    | works; 108 other lists change |
+| `Map<string, {a?: number}>` contains `[unknown, {a?: number}]`                         | throws 54 times                                    | works; 146 others change      |
+| `[string, number?][]` contains the same tuple                                          | throws 89 times                                    | works; 110 others change      |
+| `Rec[]` contains `Rec`, `interface Rec {v: string; next?: Rec}`                        | always throws                                      | works                         |
+| `StringDate<{format: 'DD-MM-YYYY'}>[]` contains the same date                          | always throws                                      | works                         |
+| `string[]` contains `CreditCard`                                                       | throws 197 times                                   | works                         |
+| `Date[]` contains a bounded `Date`                                                     | throws 197 times                                   | works                         |
+| `bigint[]` contains `BigInt<{min: 0n}>`                                                | throws 197 times ("Cannot convert 0n to a BigInt") | works                         |
+| `Record<string, number>` with `CreditCard` names                                       | throws 197 times                                   | works                         |
+| `Record<string, number>` with `DD-MM-YYYY` date names                                  | `{}` 197 times                                     | 197 filled records            |
+| `UUIDv4[]` contains `UUIDv7`; a `Map` with the same clash                              | invalid mock, always                               | clear throw                   |
+| `{a: UUIDv4}`, pattern `'^a'`: `UUIDv7`                                                | invalid mock, always                               | clear throw                   |
+| `{a: {a?: number}}`, pattern `'^a'`: `unknown`                                         | invalid 122 times                                  | valid                         |
+| a bounded `Date[]` contains `Date`                                                     | always throws                                      | throws, other text            |
+| `string[]` or `Set<string>` contains `IP` / `IPv4`                                     | valid                                              | 194 or 195 change             |
+| `unknown[]` contains `{a?: number}`, `Record<string, number>` or a template-key record | valid                                              | 186 to 188 change             |
+
+Tiny example of the last kind: the old matcher took any text with a `:` for an IP address, so it dropped the filler
+`'M=y(]}:X'` from `string[]`. Now it stays, and the items after it move. Both lists are valid. So this is more than wrong
+throws put right: some valid seeded values become other valid values.
 
 ### Typing and scriptc probes (hand written code in the shape of Design)
 
@@ -184,8 +211,8 @@ second.
 **1. Something must replace the loose matcher.** It is run-time code reading the type graph, and part 10 deletes it.
 Solution: the child's own `validate` function, called as a normal dependency on another family, as `parse` and the union
 encoders do (`registerRTLookup(CrossFamilyVariantHash("validate") + "_" + id)`). It is the function that later judges the
-mock, so the mock and the rule cannot disagree. Seeded output changes for the types of owner question 1.
-Rejected: printing the loose matcher as generated code (owner question 1's "no").
+mock, so the mock and the rule cannot disagree. Seeded output changes for the changed types table (Context), as the
+owner accepted.
 
 **2. A child whose `validate` accepts all, or nothing.** `any` / `unknown` have no useful function, and `never` or a non-data
 type has one that always throws. Solution: decide it at build time with the shared answer `parse` uses (`checkedMatchOf`):
@@ -366,8 +393,6 @@ Nothing because of a format or a rule. Left, for other reasons:
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----------- |
 | a call with a hook                                                                                                                            | hooks                   | part 8      |
 | `invalid: true`                                                                                                                               | invalid mocks           | part 9      |
-| a probability outside 0..1                                                                                                                    | part 3's condition      | part 10     |
-| a class with its own `serialize`, scriptc target                                                                                              | part 6's question 1     | that answer |
 | kinds that never stand alone (type parameter, infer, ref, enum member), an odd index key kind                                                 | cannot be a mock's type | part 10     |
 
 A rule **on or around** one of these stays with it. Check the list at the end by turning every remaining mock `CodeNS` into
@@ -377,7 +402,7 @@ a named reason. Another one is a hole of an earlier part: report it.
 
 1. **"Fits"** with its Go tests, the shrink and key order helpers with their tests, the error text helper. No type changes path.
 2. **`contains`** on `Map`, `Set` and arrays, with the walker asking the validator. Both land together: that is the commit
-   that changes the values of owner question 1.
+   that changes the values of the changed types table.
 3. **The fitting draw**, on arrays, then tuples with their `contains` check.
 4. **Objects**: names, pattern values, extra keys, the merge, over every object base.
 5. **Closing**: grid cells, fuzz floor, scriptc lists, the "still on the walker" check.
@@ -390,7 +415,7 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
 
 - No architecture change beyond the umbrella. A bug fix found on the way is only the smallest fix.
 - Anything else found is not built in. It is reported with a tiny example, and the owner decides.
-- Seeded output changes **only** for the types of owner question 1. `mockSeed.test.ts` pins none of them, so it passes as it
+- Seeded output changes **only** for the changed types table. `mockSeed.test.ts` pins none of them, so it passes as it
   is. Another change needs the owner's word first.
 
 ## Tests
@@ -417,7 +442,7 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
   - objects: `object`, `{}`, a class, a readonly property, an index signature with declared properties, a number index
     (blocker 8), `closed` with names, `maxProperties` met before the extra key, a method under `nonDataTypes`;
   - a circular type as `contains` child and as pattern value; a rule type under a union with a fallback arm.
-- **Owner question 1's table**: one test per row, the new result, 200 seeds, each value accepted by `validate`. Each fails before.
+- **The changed types table**: one test per row, the new result, 200 seeds, each value accepted by `validate`. Each fails before.
 - **Errors**: every text of the table, and whether a union tries its next arm after it.
 - **Oracle**: every mocked type above validates.
 - **Strict typed output** (devtools `compile-cli-ts`) and **scriptc suites**: one site per base. Pin the merged objects with their
@@ -427,7 +452,7 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
 ## Docs
 
 The mocking guide page (`container/website/content/02.runtypes/02.guide/07.mocking.md`): check what it says about `contains`,
-key rules and the "constrained child" errors, and correct only what question 1 makes wrong. If every line still holds, no
+key rules and the "constrained child" errors, and correct only what the real validator makes wrong. If every line still holds, no
 page changes.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this change
@@ -475,7 +500,7 @@ children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at 
   both call shapes.
 - `checkSameValues` finds no difference with the walker, in values or draws, for the fixed cases and the random types.
   `ALLOWED_DIFFERENCES` has no entry from this part.
-- Seeded output changed only for the types of owner question 1, listed in the PR.
+- Seeded output changed only for the changed types table, listed in the PR.
 - No type is on the walker because of a format or a rule. What is left is the table in Design, each with its reason.
 - The entries' TS output has no `any` / `unknown` of its own and type-checks under the strictest tsconfig. No scriptc pin was
   raised.
@@ -485,37 +510,7 @@ children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at 
 
 ## Owner questions
 
-1. **May the real validator replace the walker's loose matcher?** Recommended: **yes**. Seeds 1 to 200 per type; every type not
-   listed gave the same values.
-
-| Type                                                                                   | Today                                              | With `validate`               |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
-| `{a?: number}[]` contains `{a?: number}`; the same for `Set`                           | throws "contradictory" 90 times                    | works; 108 other lists change |
-| `Map<string, {a?: number}>` contains `[unknown, {a?: number}]`                         | throws 54 times                                    | works; 146 others change      |
-| `[string, number?][]` contains the same tuple                                          | throws 89 times                                    | works; 110 others change      |
-| `Rec[]` contains `Rec`, `interface Rec {v: string; next?: Rec}`                        | always throws                                      | works                         |
-| `StringDate<{format: 'DD-MM-YYYY'}>[]` contains the same date                          | always throws                                      | works                         |
-| `string[]` contains `CreditCard`                                                       | throws 197 times                                   | works                         |
-| `Date[]` contains a bounded `Date`                                                     | throws 197 times                                   | works                         |
-| `bigint[]` contains `BigInt<{min: 0n}>`                                                | throws 197 times ("Cannot convert 0n to a BigInt") | works                         |
-| `Record<string, number>` with `CreditCard` names                                       | throws 197 times                                   | works                         |
-| `Record<string, number>` with `DD-MM-YYYY` date names                                  | `{}` 197 times                                     | 197 filled records            |
-| `UUIDv4[]` contains `UUIDv7`; a `Map` with the same clash                              | invalid mock, always                               | clear throw                   |
-| `{a: UUIDv4}`, pattern `'^a'`: `UUIDv7`                                                | invalid mock, always                               | clear throw                   |
-| `{a: {a?: number}}`, pattern `'^a'`: `unknown`                                         | invalid 122 times                                  | valid                         |
-| a bounded `Date[]` contains `Date`                                                     | always throws                                      | throws, other text            |
-| `string[]` or `Set<string>` contains `IP` / `IPv4`                                     | valid                                              | 194 or 195 change             |
-| `unknown[]` contains `{a?: number}`, `Record<string, number>` or a template-key record | valid                                              | 186 to 188 change             |
-
-Tiny example of the last kind: the old matcher took any text with a `:` for an IP address, so it dropped the filler
-`'M=y(]}:X'` from `string[]`. Now it stays, and the items after it move. Both lists are valid. So this is more than wrong
-throws put right: some valid seeded values become other valid values. The first part 7 report counted only one such case.
-
-**If no**: the loose matcher is printed as generated code. That is a new Go visitor over every kind with its row
-test, its own small function per nested or circular child, its own rules per format, and a comparison with the walker.
-Seeded output then does not change at all. But the wrong throws and invalid mocks above stay, and the product keeps two
-definitions of "fits", which the "no duplicated functionality" decision rules out. It does not fit in this part:
-stop and plan it again as two.
+None left.
 
 ## Findings for the owner (rule 2, not built)
 

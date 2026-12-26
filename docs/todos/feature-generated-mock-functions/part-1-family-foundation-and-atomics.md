@@ -11,9 +11,9 @@ created: 2026-12-26
 ## Size
 
 `complex`: one PR across Go and TS. It adds a new generated function family (an operation, a cache module, an emitter,
-a signature row, a resolver demand), a set of pure draw helpers in run-types that `MockRandom` itself then
-uses, the same-values checker, and a runtime switch in `createMockDataFn`. The atomic kinds are small. Most of the work
-is the shared design that parts 2 to 10 build on.
+a signature row, a resolver demand), the public marker name `'mock'`, a set of pure draw helpers in run-types that
+`MockRandom` itself then uses, the same-values checker, and a runtime switch in `createMockDataFn`. The atomic kinds are
+small. Most of the work is the shared design that parts 2 to 10 build on.
 
 ## Problem
 
@@ -31,7 +31,7 @@ return function mk_x_str(c: MockCall): T_str {
 };
 ```
 
-The same seed gives the same value as the walker (owner question 1).
+The same seed gives the same value as the walker.
 
 ## Context
 
@@ -135,7 +135,7 @@ A mock builds a fresh value of type `T` per node, with nested types calling each
 2. Anything else found (a bug, a doubtful logic case, a new design, a wider refactor, a breaking change): describe it
    to the owner with a tiny example and do not build it.
 3. Seeded mock output: say up front whether it changes (`mockSeed.test.ts` pins the draw order), and wait for the
-   owner's OK. **This part changes no seeded output** (design below), if the owner takes question 1's recommendation.
+   owner's OK. **This part changes no seeded output** (design below).
 4. Every new Go kind walk is a visitor under the visitor contract test (labelled switch, row test).
 
 ### Other decisions already taken (umbrella)
@@ -143,6 +143,9 @@ A mock builds a fresh value of type `T` per node, with nested types calling each
 - One generated family, typed from the start (no `any` / `unknown` in the TS output), with JS and TS printed from one
   code node tree. `createMockDataFn<T>()` keeps its public shape. The walker is deleted in part 10, and until then
   `createMockDataFn` runs the generated function when one exists and the walker otherwise.
+- Owner, 2026-12-26: **mocking gets a public marker like the other functions, `InjectTypeFnArgs<T, 'mock'>`.** A helper
+  around `createMockDataFn` declares it. It is added here, so no later part has to change how a site is marked. The error
+  for a helper that declares only `InjectRunTypeId<T>` comes in part 10, with the walker's removal.
 - Random draws move to pure registered helpers, so generated code calls typed functions and keeps one draw order.
 - A clear check proves that generated functions and the walker give the same values (same seed, options and sequence),
   for every migrated kind and the random types of the fuzz lanes, until part 10 (owner, 2026-12-26).
@@ -175,17 +178,30 @@ Rejected:
   named children would still need the same answer;
 - the alwaysThrow path with a new mock diagnostic: a new user-visible diagnostic for an internal seam (rule 2).
 
-**2. The site has no slot for a second function.** `createMockDataFn` declares one marker (`InjectRunTypeId<T>`), and
-the walker needs that graph until part 10. Solution: reuse the `fmt` precedent. Every mock-shaped site also demands the
-plain `mk` entry of its type (operation `mock`, its plain hash). It rides the facade's soft deps, and the runtime finds
-it with `findRTForType('mk', id)`. No signature change, and both call shapes and the value-first schema form keep
-working: a schema whose id has no `mk` entry simply runs the walker. `isMockOnlySite` must accept the two-demand set
-(`fmt` + `mk`). Otherwise every mock-only site loses its format diagnostics (`mockSiteFormatDiagnostics`). The
-`reflectionSiteDemandKeys` comment widens to both entries.
+**2. The site has no way to ask for the mock function.** `createMockDataFn` declares `InjectRunTypeId<T>`, which asks
+for the type graph only. Today's extra `fmt` demand hangs on the shape of the signature (a `CompTimeHints` options slot
+and one marker), so a helper with two markers never gets it. Solution: `createMockDataFn` and every helper around it
+declare the marker `InjectTypeFnArgs<T, 'mock'>` (Design, "The marker"). The build injects **the same entry as today**,
+the type's own one, and its dependency list brings the `mk` entry beside `fmt`. The runtime finds it with
+`findRTForType('mk', id)`. A schema whose id has no `mk` entry simply runs the walker.
+- Why the type's own entry and not `mk` itself: the walker needs the graph until part 10, hooks and registered format
+  functions need it for good. And a kind with no code yet gives a missing stub, which could not carry the graph.
+- **What a mock site loads is one list in the resolver**, the same for `createMockDataFn` and for a helper. Later parts
+  add or drop a line there and never touch the marker: part 9 adds the invalid mock (`mi`), so `invalid: true` works
+  inside a helper too, and part 10 drops `fmt`.
+- `isMockOnlySite` now asks "does the site's only marker name `mock`?", in place of matching one exact demand. Otherwise
+  every mock-only site loses its format diagnostics here, and again in each part that changes the list. The
+  `reflectionSiteDemandKeys` comment widens to every entry of the list.
+- *Proof.* Prototyped in a copy with the `fmt` demand: static, value and schema calls, a helper, a helper with two
+  markers, and `'validate', 'mock'` in both orders each get the right entry and list, in all three module modes. The
+  existing Go tests of the resolver, the entry modules and the source rewrite pass unchanged, but for the pinned count
+  of operations (blocker 6). No program was run from it yet.
+
 Rejected:
-- a second marker parameter `InjectTypeFnArgs<T, 'mock'>`: a public signature change, and the operation would become
-  user-recoverable (`getRTFunction`) for no reason;
-- swapping the marker to `InjectTypeFnArgs`: loses the graph the walker needs.
+- the options slot as the signal, as today: a helper that takes no options would have to declare one, and a helper with
+  two types cannot say which of them it mocks (owner, 2026-12-26);
+- a second marker parameter next to `InjectRunTypeId<T>`: every helper would forward two handles for one mock;
+- `getRTFunction<'mock'>`: the raw function takes an internal context, so it stays out of reach.
 
 **3. A pure fn signature naming `MockRandom` prints `any` in typed output** (Context, last pure fn point). Solution: add
 `MockRandom` and the mock call context type (below) to the run-types type names. That is a code node type name, plus
@@ -228,8 +244,9 @@ Solution: the enum list is one hoisted, typed declaration with per-value casts i
 cast once to its `T_<id>`.
 
 **6. A family needs rows in shared tables, or gates fail.** Each of these, found by reading:
-- the operations registry: `Public: false`, no `FnKey` (no marker names it), a `Doc`, `Factory: createMockDataFn`. The
-  catalog skips non-public rows. The fn hash collision guard re-checks the 4-character length;
+- the operations registry: `FnKey: 'mock'`, so the marker can name it, but `Public: false`, a `Doc`, `Factory:
+  createMockDataFn`. The precedent is `classSerializerReg`. Non-public rows stay out of the catalog, the hash mirror,
+  `getRTFunction` and overrides. The fn hash test re-checks the 4-character length and pins the number of operations;
 - `CacheModules` (tag `mk`): `gen-ts-constants` and `gen-fn-hashes` regenerate the TS mirrors;
 - `Families`: the count test goes 26 → 27, and validate stays the last row;
 - the signature table (`TestTsSignature_EveryFamilyHasARow`);
@@ -254,10 +271,10 @@ yet answers `CodeNS` and stays on the walker (blocker 1).
 bytes changing, bump to main + 1 (coordinate with #928).
 
 **9. Draw order.** Seeded values depend on the exact sequence of `float()` calls. Solution: the generated code calls
-helpers in the walker's order, with the same arguments the walker passes to `MockRandom` (owner question 1).
+helpers in the walker's order, with the same arguments the walker passes to `MockRandom`.
 
 None found for: bundle size (mock entries are demanded only by mock sites, and the helpers sit in the mocking subtree),
-the wire, the public types (no change but one new type-only export, listed in the PR).
+the wire.
 
 ## Design
 
@@ -337,9 +354,50 @@ signature table: input = the context type, inner argument = the context type, re
   signature, union, intersection, promise, function and the call or method signatures, method, parameter, type
   parameter, enum member, infer, ref.
 
-**Resolver demand.** The mock-shaped site demand becomes the pair `fmt` + `mk`. `isMockOnlySite` recognises the pair.
+**The marker `InjectTypeFnArgs<T, 'mock'>`.** Both overloads of `createMockDataFn` declare it as their last parameter,
+in place of `InjectRunTypeId<T>`. What a helper writes:
 
-**Runtime.** `createMockDataFn` keeps its signature and `MockTypeFn<T>`.
+```ts
+function fakeOf<T>(id?: InjectTypeFnArgs<T, 'mock'>): T {
+  return createMockDataFn<T>(undefined, undefined, id)();
+}
+fakeOf<User>();
+
+// two types: one marker each
+function pair<A, B>(a?: InjectTypeFnArgs<A, 'mock'>, b?: InjectTypeFnArgs<B, 'mock'>) {...}
+
+// several functions of one type: the handles come in the order of the names
+function check<T>(fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): boolean {
+  const mock = createMockDataFn<T>(undefined, undefined, fns?.[1]);
+  return createValidateFn<T>(undefined, undefined, fns?.[0])(mock());
+}
+```
+
+- **Both call shapes**: `createMockDataFn<T>()` and `createMockDataFn(value)`, a schema included, and the same for a
+  helper that takes a value: `like<T>(value: T, id?: InjectTypeFnArgs<T, 'mock'>)`.
+- **What the build does.** `'mock'` is the one name that answers with the type's own entry (an empty function id, the
+  binding a `getRunTypeId<T>()` site gets) and adds the mock list, here `fmt` + `mk`. In a marker with several names each
+  name is judged on its own. Five places skip every site that has a function id: the three that gather the type entries,
+  the one that stamps each site's module, and `isMockOnlySite`. They ask one shared question, "does this site inject the
+  type's own entry?".
+- **The slot's type.** The handle for `'mock'` is typed like the one of `InjectRunTypeId`, the others as today. In a
+  marker with several names that include `'mock'`, the slot is a tuple with one place per name, so `fns?.[1]` has the
+  right type:
+
+  ```ts
+  type SlotEntry<F> = F extends 'mock' ? RunTypeIdEntry : TypeFnSlotEntry;
+  ```
+
+  Checked with `tsc --strict`: a `'validate'` handle given to `createMockDataFn` is a type error, and so is a `'mock'`
+  handle given to `createValidateFn`.
+- **An old helper that forwards `InjectRunTypeId<T>`** still compiles and still mocks, on the walker or on an `mk` entry
+  the program already loaded: same values. The old rule (an options slot and one marker brings `fmt`) stays for it until
+  part 10. `CompTimeHints` keeps its own job, reading the literal `mock.seed`, for a site with one marker as today.
+- **Typed and scriptc output**: the injected value is the typed entry a `getRunTypeId<T>()` site already gets, so nothing
+  new is emitted. The tuple has no optional place, which scriptc would keep as a checked dynamic value.
+- The compiler's own errors are unchanged: a name written twice, an unknown name, a call inside a generic body.
+
+**Runtime.** `createMockDataFn` keeps its other parameters and `MockTypeFn<T>`.
 - When the factory is created, after the injected entry is registered, it looks up the generated function once with
   `findRTForType('mk', effectiveId)`. The function is typed `(c: MockCall) => DataOnly<T>` and held as `unknown`
   first, the way `resolveEntryTupleFn` casts.
@@ -423,10 +481,13 @@ other family. Part 7 flips the busy cells.
    (`pnpm miondevx core codegen all`).
 3. **Atomic arms.** The arms above, the grid cells flipped to `code`, the Go typed-output tests. Still no site demands
    `mk`, so nothing changes at run time.
-4. **Demand and dispatch.** The `mk` demand on mock sites, `isMockOnlySite`, the `createMockDataFn` lookup and the
-   dispatch conditions. Then the same-values checker, the parity suite and the fuzz fixture's mock site over it, the
-   "really ran" check, the strictest typecheck site, and the scriptc suites.
-5. **Passes.** simplify-comments over every touched source file, committed on its own. Docs: none (below).
+4. **Marker, demand and dispatch.** First the marker, with today's `fmt` list only: the slot type, the signature of
+   `createMockDataFn`, the shared question about a site, `isMockOnlySite`. Every existing test passes. Then the `mk`
+   demand, the `createMockDataFn` lookup and the dispatch conditions. Then the same-values checker, the
+   parity suite and the fuzz fixture's mock site over it, the "really ran" check, the strictest typecheck site, and the
+   scriptc suites.
+5. **Docs and passes.** The marker page and its example (below), then the simplify-docs pass and the simplify-comments
+   pass, each committed on its own.
 
 ## Tests
 
@@ -443,6 +504,14 @@ other family. Part 7 flips the busy cells.
   and report no diagnostic. A parent depending on a missing child is dropped. The resolver demands `fmt` + `mk` on a
   mock site, and `isMockOnlySite` still recognises it. A mock-only site with a broken format sample still reports its
   format diagnostic.
+- **Go, the marker**, static, value and schema calls, in the three module modes: `createMockDataFn` itself, a helper, a
+  helper that takes a value, two markers of two types, `'validate', 'mock'` in both orders. Each slot gets its own type's
+  entry, and that entry lists `mk`. `'validate', 'mock'` reports a broken format once. A helper with only
+  `InjectRunTypeId<T>` gets no `mk`, one that also has the options slot still gets `fmt`. `'mock', 'mock'` and `'mok'`
+  report today's two errors.
+- **JS, the marker**: the same helpers mock through a real build, JS and typed output, a lowercased string each. The type
+  pins (`markerSlotTypes.test.ts`): the tuple's places and length, the two wrong handles above, and that
+  `getRTFunction<'mock'>` does not compile.
 - **Go, placeholder row test** (above), and the shared gates in blocker 6.
 - **JS, one copy of each draw.** Before stage 1, record what each `MockRandom` method gives for a few seeds and a spread of
   arguments (undefined bounds, min = max, min > max, an empty and a one-char character set, a disallowed set, an explicit
@@ -475,15 +544,25 @@ other family. Part 7 flips the busy cells.
   `jsonsize`, the last four over the changed fixture (Fuzzing).
 - **Strict typed output.** The devtools `compile-cli-ts` test type-checks the emitted TS tree under the strictest
   tsconfig. Add `createMockDataFn<…>()` sites there for a string, a number, a string enum, a numeric enum, a template
-  literal, a bigint literal, `never` and `symbol`, so the mock entries are type-checked strict from this part on. The
+  literal, a bigint literal, `never` and `symbol`, and the three helpers of the Design, so the mock entries and the
+  marker's bindings are type-checked strict from this part on, in the three module modes. One scriptc suite calls a
+  helper. The
   scriptc suites (`pnpm miondevx core scriptc-suites`, the mocking suites and `validation/Atomic`) keep their pins, none
   raised.
 
 ## Docs
 
-Docs: none, because nothing a user sees changes: the same values, the same API and options. The guide's generated
-files table already lists mock functions among the compiled per-type functions. Part 10 rewrites the mocking guide
-page and that table once the walker is gone.
+Only the marker is new to users. Values and options stay the same.
+
+- Compiler markers guide (`02.runtypes/02.guide/10.compiler-markers.md`): "Wrapping Generated Functions" gets the
+  `fakeOf` helper, as a typed file in `packages/private-examples/src/guide/`, and one sentence: a helper that mocks
+  declares `InjectTypeFnArgs<T, 'mock'>`. "Turning a Handle into a Function" says that every function can be named that
+  way: add that `'mock'` is the exception, its handle goes to `createMockDataFn`.
+- The doc comment of `InjectTypeFnArgs`: one line for `'mock'`.
+- The guide's generated files table already lists mock functions. Part 10 rewrites the mocking guide page.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
+change touched, review its report against the code, and commit it as its own commit.
 
 ## Fuzzing
 
@@ -552,7 +631,8 @@ functions only.
 - Every formatted atomic (registered format functions, generators, the `fmt` transform after the mock): part 7.
 - Hooks and the hook runtime condition: part 8.
 - `invalid: true` and its runtime condition: part 9.
-- Deleting the walker, the partial coverage option and the fallback, and the docs rewrite: part 10.
+- Deleting the walker, the partial coverage option and the fallback, the old demand rule, the error for a helper that
+  declares only `InjectRunTypeId<T>`, and the docs rewrite: part 10.
 - The scriptc strict build of mocking: the scriptc strict feature's part 7, re-planned against this feature.
 
 ## Limits
@@ -563,6 +643,8 @@ functions only.
   belongs to the scriptc strict feature.
 - Until part 10, the walker and the generated functions exist side by side, compared by `checkSameValues`. The draws have
   one copy from this part on (blocker 4). The bytes of the draws an app's `mk` functions use ship twice in that app.
+- The build reads `mock.seed` as a literal only when the call has a single marker, as today.
+- The type of `createMockDataFn`'s last parameter changes. Users only forward a handle there, and both handles fit.
 - The context type is a new type-only export of `@mionjs/run-types/mocking`, internal by its doc comment, listed in
   the PR.
 
@@ -570,6 +652,8 @@ functions only.
 
 - `createMockDataFn<T>()` for every unformatted atomic kind listed above runs a generated, typed `mk` function. Both
   call shapes, the same values as the walker for the same seed and options.
+- A helper that declares `InjectTypeFnArgs<T, 'mock'>` mocks through the same entry as a direct call, alone, beside a
+  second marker, and next to other names in one marker.
 - Every other type still mocks through the walker, with no new diagnostic, throw or value change.
 - The `mk` entries' TS output holds no `any` / `unknown` (Go test), and type-checks under the strictest tsconfig
   (`compile-cli-ts`). The scriptc suites keep their pins.
@@ -580,25 +664,15 @@ functions only.
 - `checkSameValues` finds no difference, in values or draws, for every part 1 kind and for every random type with an
   `mk` entry in the `types` and `nondata` lanes. `ALLOWED_DIFFERENCES` is empty.
 - No draw exists twice in the source: `MockRandom`'s int, number, bigint, boolean, string and symbol call the helpers.
-- No seeded output changed (or, if the owner chose otherwise for question 1, exactly the listed change).
-- The simplify-comments pass ran on every touched source file, committed on its own. No page or example was touched,
-  so there was no simplify-docs pass.
+- No seeded output changed.
+- The simplify-docs pass ran on every touched page and example and the simplify-comments pass on every touched source
+  file, each committed on its own.
 
 ## Owner questions
 
-1. **Seeded draw order: keep the walker's seeded values?** Recommended: yes, exact parity, so this part changes no seeded
-   value. The owner's same-values check (umbrella, "Owner decisions") already assumes a yes, only the formal OK of owner
-   rule 3 is missing. The generated code makes the walker's draws in the walker's order.
-   - Gains: a generated-vs-walker parity suite as the oracle for every part; tests that mix the two paths keep holding
-     (`mockHook.test.ts` compares a hooked walk, on the walker until part 8, with an unhooked one, generated, for the
-     same seed); no listed behaviour change.
-   - Cost, mostly in later parts: they must reproduce state the walker keeps on its stack. Part 2: arrays shrink the
-     item cap by a count of item collections on the path, compounding (60, 20, 4, 1). Part 5: recursion decays
-     options by how many times the same type is on the stack. Both become fields of the context. Rejection loops must
-     draw in the same order.
-   - Alternative: change the seeded values once, simpler later code. The parity oracle is lost, and the mixed-path
-     tests must be rewritten.
-   - Tiny example: `createMockDataFn<string>()({mock: {seed: 1}})` returns the same string before and after this part.
-2. **Template literal types in part 1?** The umbrella's line for part 1 now names them. They are atomic (a string built
-   from atomic placeholders, using the same draws), and no later part covers them. Recommended: part 1 takes them, as
-   planned above. Otherwise they need a line in another part, or they block part 10.
+None left. Owner, 2026-12-26, with the approved parts:
+
+1. **Seeded values stay the walker's**, draw for draw. `createMockDataFn<string>()({mock: {seed: 1}})` returns the same string before
+   and after this part. It keeps the generated-vs-walker comparison exact for every later part. The cost is in later parts: they
+   reproduce the state the walker keeps on its stack (the array shrink in part 2, the recursion decay in part 5) as context fields.
+2. **Template literal types are in this part**: atomic, the same draws, and no later part covers them.

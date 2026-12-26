@@ -54,6 +54,8 @@ generated functions and the walker give the same values and draws for the same s
 The fixes that meet this part, planned here as facts of the walker:
 - the items of a rest are flattened **where the rest sits**, with the same draws: `[boolean, ...string[], number]` gives
   `[true, 81]` (seed 3, small caps), where it gave `[true, [], 81]`;
+- a list of `never` always has length 0, `arrayLength` or not: `never[]` and the rest of `[number, ...never[]]` (owner,
+  2026-12-26). The length is still drawn, so later draws do not move. The array and rest arms do the same;
 - `maxMockRecursion: 0` means the same as 1, at the root and in a slot bag. It no longer makes a slot `undefined`;
 - `maxMockRecursion: 1` applies the last level's zeros at level 1, so `interface Tree {kids: Tree[]}` gives `{kids: []}`.
   **Check first that this hits only types on a loop**: `string[]` with a maximum of 0 or 1 must keep the items it has with
@@ -91,7 +93,8 @@ esbuild, call `mockRunType(node, {mock: {...defaultMockOptions, random: new Mock
 - **An absent optional slot holds `undefined` and keeps its place.** The tuple's length never shrinks:
   `[number, string?]` with `optionalProbability: 0` gives `[2011, undefined]`, not `[2011]`. Slots are drawn
   independently, so `[a?, b?]` may give `[undefined, 'x']`, and items of a rest follow an absent optional.
-- `optionalProbability` is not range-checked for a tuple slot (only the property arm throws outside 0..1).
+- **A probability outside 0..1 always throws when it is passed**, for every type, used or not (owner, 2026-12-26). The
+  walker fixes check it once, where the options are read, so a tuple slot has nothing to check.
 - **The nested shrink.** Before drawing a collection's items the walker divides the item cap. The divisor is
   `1 + 2 × (item collections on its stack, the current node included)`, and it divides the cap it holds, already shrunk
   by the levels above, with `Math.round`. Measured caps for `boolean[][][][][]`: 60, 20, 4, 1, 0. Item collections are:
@@ -456,8 +459,7 @@ on every random type with an `mk` entry, and every mock must validate. To add:
   until part 5, though mocking it would end.
 - A strict scriptc build (`--strict --tier static-only`) of any code holding a value of an optional or rest tuple type
   fails until scriptc fixes bug 13, mock or not. A normal one builds, with warning SC6104.
-- A `never` item still throws when one is drawn, as in the walker: `never[]` and `[number, ...never[]]` mock only when the
-  length drawn is 0.
+- A required `never` slot (`[never]`) has no value: its mock still throws, as in the walker.
 
 ## Done when
 

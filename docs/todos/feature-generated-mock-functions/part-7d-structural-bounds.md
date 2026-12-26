@@ -41,13 +41,14 @@ function mk_Tags(c: MockCall): T_Tags {
 
 - Parts 1 to 7c are merged.
 - The walker's known wrong values are fixed on `main` (they land before part 1). "The walker" below is the **fixed**
-  walker. Four of its fixes matter here:
+  walker. Six of its fixes matter here:
   - a declared property wins over an index key of the same name;
   - a union tries its next arm after every kind of sampling failure, the 32 failed tries and too few distinct values
     included;
   - `uniqueItems` on a tuple never moves or removes a value that has to stay;
+  - `maxItems` on a tuple never cuts a required slot;
+  - a list of `never` always has length 0;
   - the top-up of an object can reach the minimum also when the cap on random items is smaller.
-- The owner answered the nested transform question (owner question 1). The build waits for it.
 
 ## Context
 
@@ -104,6 +105,7 @@ first one the check accepts.
 
 - **Array**: length = `arrayLength ?? int(0, cap)`, then cut to the maximum, then raised to the minimum. Under
   `formattedObject` the bounds are `minProperties` / `maxProperties`.
+  A list of `never` has length 0 whatever the clamp says, so with a minimum the check refuses it 32 times.
   - `uniqueItems`: draws until the length is reached, at most `length * 32` draws, skipping an item equal by value to one
     already kept. Fewer than the minimum at the end → throws `Cannot mock a uniqueItems array: the element type cannot
     produce <min> distinct values. Supply enough distinct values with a mock hook.`
@@ -122,7 +124,16 @@ first one the check accepts.
      | the same | `['a', undefined, undefined]` | `['a', undefined]` |
      | `[string, ...string[]]` | `['a', 'b', 'a', 'c']` | `['a', 'b', 'c']` |
 
-  2. cuts to the maximum;
+  2. over the maximum (`maxItems`, or `maxProperties` under `formattedObject`), cuts **rest items first**, the last one
+     first, wherever the rest sits, then optional slots at the end, **never a required slot**. Still too long → the check
+     refuses → next try:
+
+     | Type, maximum | Drawn | Result |
+     | --- | --- | --- |
+     | `[boolean, ...string[], number]`, 3 | `[true, 'a', 'b', 'c', 5]` | `[true, 'a', 5]` |
+     | `[string, number?, ...boolean[]]`, 1 | `['a', 5, true]` | `['a']` |
+     | `[string, string, string]`, 2 | `['a', 'b', 'c']` | refused: throws after 32 tries |
+
   3. with `closed`, stops at the first refused index (it throws the text above when that slot is required).
 
   It never adds items: too few → the check refuses → next try.
@@ -164,6 +175,8 @@ such a key.
 - **The tuple rule gives no invalid value** (plain tuples mocked, the rule applied, each list without a repeat run through
   the unique tuple's validator, 800 seeds each): `[1 | 2 | 3, 1 | 2 | 3]`, `[string?, string?, number?]`, a required,
   an optional and a rest slot, a rest between two required slots: 0 invalid.
+- **The tuple cut gives no invalid value either** (the same way, 800 seeds each): the first two rows of the cut table and
+  `[string, number?, boolean?]` with 2 are valid 800 of 800, the third row is refused 800 of 800.
 - **The raised cap must be the minimum, not "the keys still missing"** (a model of 32 tries, 4000 runs each, record with
   minimum 5):
 
@@ -207,13 +220,23 @@ such a key.
 
   The merged form `{..._r, ..._x} as T` type-checks for the same 27 shapes.
 
+### Decisions
+
+Owner, 2026-12-26: **a format transform also applies to nested values, and the walker gets it first** (built in 7a). So
+the child step hands this part an item already transformed, and every check sees that item. `ALLOWED_DIFFERENCES` needs
+no entry. What it means here, for `Low` = a lowercased string with samples `'A'`, `'a'`:
+
+| Type | Before 7a | After 7a, in the walker and here |
+| --- | --- | --- |
+| `FormattedArray<Low[], {minItems: 2; uniqueItems: true}>` | `['a', 'a']`, invalid 200 of 200 | the clear "cannot produce 2 distinct values" throw. With a third sample `'B'`: always valid |
+| `FormattedSet<Set<Low>, {minItems: 2}>`, the same for `Map` keys | `{'A', 'a'}`, not transformed | `{'a'}` is one member: throws after 32 tries. With `'B'`: valid |
+
 ### Owner rules for this feature (strict, 2026-12-26)
 
 1. No big change to the architecture beyond the umbrella. A bug fix found on the way is only the smallest fix.
 2. Anything else found (bug, doubtful logic, new design, wider refactor, breaking change): describe it to the owner
    with a tiny example, do not build it.
-3. Seeded mock output: **this part changes none by itself.** Owner question 1 changes it for unique lists of transformed
-   strings.
+3. Seeded mock output: **this part changes none.**
 4. Every new Go kind walk is a visitor under the visitor contract test (labelled switch, row test).
 5. No second copy of a draw, kept equal by a test. This part copies none: the length and item draws are the existing
    helpers.
@@ -235,8 +258,8 @@ drift from it.
   `minItems: 2` array would pass on its `length`, and `null` would throw a `TypeError`. Only a hook can give such a
   value (part 8), but the test belongs to this one check, so it is printed now.
 - Rejected: a pure helper copying the walker's function (a second rule set to keep in step with the validator).
-- Rejected: the whole `validate<T>` as the test. It would also refuse values the walker returns (finding C), so other
-  seeded values, and it runs every nested check for nothing.
+- Rejected: the whole `validate<T>` as the test. It would also refuse circular mocks the walker
+  returns (the `undefined` of `J` above), so it would throw there, and it runs every nested check for nothing.
 
 **2. PR #928's open decision must stay a change in one place.** Trim, top-up and accept all count keys. The Go
 formattedObject code already prints two counts (the validator's sweep, and the count function of the errors lane).
@@ -327,11 +350,13 @@ Bounds are numbers known at build time, so only the ones that exist are printed.
   puts the hook's length inside.
 - **Array**: the existing loop. With `uniqueItems`, the counted loop with the "is it new?" test and the too-few throw. With
   `closed`, the index test first.
-- **Tuple**: its literal or list, then the repeats, `slice`, `closed` cut, each printed only for its rule, then the one cast.
+- **Tuple**: its literal or list, then the repeats, the maximum, the `closed` cut, each printed only for its rule, then the one cast.
   The slots are known at build time, so only what a type needs is printed for the repeats: a filter over the rest items
   (against everything before them), then a "drop the last while it is a repeat" loop over the optional slots at the end. A
   tuple with only required slots prints nothing: the check refuses the repeat. Which slots may go is one Go function.
-  If the fixed walker has this as a helper that can be shared, call it, do not write it twice.
+  The maximum works from the same facts: a `splice` in the rest for what is too long, then a shorter `length` down to the
+  first optional slot, each printed only when the tuple has such slots. If the fixed walker has either as a helper that
+  can be shared, call it, do not write it twice.
   The `closed` cut is its own last step because **7e moves it into its redraw pass**: the walker refuses and redraws in
   one loop over the slots, so slot 0 is redrawn before slot 1 is refused. Here nothing is redrawn, so a cut on its own
   gives the same values, draws and throw. After 7e the pass of a tuple with only `closed` prints just this cut, so one place
@@ -405,7 +430,7 @@ What 7e changes in this part's code, and nothing more:
     literals, objects with optional keys, Dates, Sets; `closed` with and without patterns, a closed array, a closed tuple
     with optional slots; a record with a minimum (top-up), with a maximum (trim), two index signatures with a minimum; a
     template index key; readonly optional keys; a class; `{}` and `object` with a minimum, a maximum and
-    `closed`; the tuples of the repeat table, plus one with a rest between two required slots; a record with a minimum of
+    `closed`; the tuples of the repeat and cut tables, plus one with a rest between two required slots; a record with a minimum of
     5 inside two arrays; a method under `nonDataTypes`; a node with rules inside another; a union with such an arm;
   - circular: optional and required lists with a minimum, a unique list, a record with bounds, `J` above, with
     `maxMockRecursion` 1, 2, 3;
@@ -448,13 +473,10 @@ because `contains` can ask for the impossible.
 - Hook values, hook lengths, asking the hook again after a refused value: part 8.
 - `invalid: true`: part 9. Deleting the walker's structural check and its copy of the JSON equality: part 10.
 - Whether a key holding `undefined` counts: PR #928's owner decision.
-- Finding C: nobody, until the owner decides.
 
 ## Limits
 
 - A mock that no draw can satisfy still throws after 32 tries, as today.
-- Finding C stays as it is: `maxItems` on a tuple can cut a required slot. On the scriptc target such a list, too short for
-  a required-only tuple, throws a `TypeError` instead of being returned.
 - A unique tuple whose required slots have few values can still throw after 32 tries, where it used to return an invalid
   value: a rest between two required slots, all `1 | 2 | 3`, passes about 1 try in 30.
 - A hook value with inherited enumerable keys: the validator's count sees them, the walker's did not. The mock then agrees
@@ -469,43 +491,14 @@ because `contains` can ask for the impossible.
 
 - Arrays, tuples, Sets, Maps, objects, records, classes, `object` and `{}` with count rules, `uniqueItems` or `closed` run a
   generated, typed `mk` function, alone, nested and on a cycle, with both call shapes.
-- `checkSameValues` passes for the fixed types and the random ones, throws included. `ALLOWED_DIFFERENCES` gains only what
-  owner question 1 accepts.
+- `checkSameValues` passes for the fixed types and the random ones, throws included. `ALLOWED_DIFFERENCES` gains
+  nothing from this part.
 - The accept test is the validator's own check, and one Go function decides what counts as a key.
 - Only 7e's three rules still answer `CodeNS` among the structural ones.
 - The entries hold no `any` / `unknown` and type-check under the strictest tsconfig. No scriptc pin was raised.
 - No page or example was touched, so no simplify-docs pass; if one was, the simplify-docs pass ran on it. The
   simplify-comments pass ran on every touched source file, each pass committed on its own.
 
-## Owner question
+## Owner questions
 
-1. **Should a nested format transform apply?** (Asked for all of part 7, built in 7a; recommended: yes, before the checks.)
-   What it changes here, for `Low` = a lowercased string with samples `'A'`, `'a'`:
-
-   | Type | Today | With "yes" |
-   | --- | --- | --- |
-   | `FormattedArray<Low[], {minItems: 2; uniqueItems: true}>` | `['a', 'a']`, invalid 200 of 200: the check runs before the transform | the clear "cannot produce 2 distinct values" throw. With a third sample `'B'`: always valid |
-   | `FormattedSet<Set<Low>, {minItems: 2}>` | `{'A', 'a'}`, accepted by `validate`, but not transformed | `{'a'}` is one member: throws after 32 tries. With `'B'`: valid |
-   | the same for Map keys | as the Set | as the Set |
-
-   - **Seeded output changes** for unique lists, Sets and Map keys of transformed strings, the number of draws included:
-     a repeat is found that was missed before, so one more item is drawn. Key counts and `closed` never change. If 7a does
-     not change the walker the same way, these types need one `ALLOWED_DIFFERENCES` entry.
-   - The design is the same with either answer: the child step gives the item, transformed or not, and the shaping sees
-     what it gets. With "no", the invalid `['a', 'a']` stays, and moves to Limits.
-
-## Finding for the owner (rule 2, not built)
-
-- **C: `maxItems` on a tuple cuts required slots.** The list is cut at the end, whatever sits there, and the check only
-  looks at the length. A bug of the walker, not in the list fixed before part 1:
-
-  ```ts
-  createMockDataFn<FormattedArray<[boolean, ...string[], number], {maxItems: 3}>>();
-  // [true, 'a', 'b']: the number is gone, invalid 775 of 800 (once the rest is flattened in place)
-  createMockDataFn<FormattedArray<[string, string, string], {maxItems: 2}>>();
-  // ['a', 'b']: invalid 800 of 800, though no value can satisfy this type
-  ```
-
-  Smallest fix: cut rest items first, then optional slots at the end, never a required one. Then the first type is valid,
-  and the second throws after 32 tries. Seeded output changes only for tuples that are cut there. Recommended: add it to
-  the walker fixes, and the tuple shaping here follows it.
+None left.

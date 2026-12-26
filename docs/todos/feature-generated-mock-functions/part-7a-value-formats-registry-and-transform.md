@@ -32,7 +32,7 @@ When this part is done:
 ```ts
 type Low = TF.Lowercase<{mockSamples: ['A']}>;
 createMockDataFn<Low>()();      // 'a'
-createMockDataFn<{a: Low}>()(); // {a: 'A'} today, {a: 'a'} when done (owner question 1)
+createMockDataFn<{a: Low}>()(); // {a: 'A'} today, {a: 'a'} when done
 ```
 
 ## Contract for parts 7b to 7e and 8
@@ -89,6 +89,8 @@ interface UserMocks {
 - It looks the node up in the run type graph by id, takes the function registered for that node's kind, and calls it with the
   annotation, `c.r` and `c.o`. No function, or no answer → the built-in draw.
 - A child context copies the field like every field it does not own.
+- `f` serves generated code only. `node.generate(name)` stays on the hook's node, unchanged (owner, 2026-12-26), and part 8 wires it to 7b's
+  generator door, not to `f`.
 
 **4. A draw that can fail is not generated in this part.** So this part throws no sampling failure and needs no helper for it. The
 fix PR gives the walker one way to recognise a sampling failure, and **7b creates the helper `samplingError`**. 7b also takes
@@ -99,12 +101,12 @@ the draws listed in blocker 3.
 ### Preconditions
 
 - Parts 1 to 6 are merged.
-- The two bug fix PRs that come before part 1 are on `main` (owner: "fix the found bugs first, then start other parts"). "The
-  walker" below is the **fixed** one:
+- The bug fixes that come before part 1 (owner: "fix the found bugs first, then start other parts"). "The walker" below is the **fixed**
+  one:
   - the wrong mock values: `multipleOf` stays inside the bounds, bigint bounds above the safe range work, a registered
-    function that answers `undefined` gives the built-in mock, a union tries its next arm after a sampling failure;
-  - the lost format transforms: a mock site always loads the transform it asked for.
-- The owner answered question 1 below.
+    function that answers `undefined` gives the built-in mock, a union tries its next arm after a sampling failure.
+    Must be on `main` first;
+  - a mock site always loads the transform it asked for: merged.
 
 ### What this part builds on
 
@@ -159,6 +161,9 @@ createFormatTransformFn<Low>();  // added anywhere else in the program: the line
 
 - Exact seeded parity with the walker (part 1's recommendation).
 - "No duplicated functionality at the end" (owner, 2026-12-26): one copy of each draw.
+- Owner, 2026-12-26: **a transform also applies to nested values, and the walker gets it first** (blocker 1).
+- Owner, 2026-12-26: **the disk cache re-checks samples for the mock family only** (blocker 2).
+- Owner, 2026-12-26: `node.generate` stays on the hook node, unchanged for users.
 - A registered function that answers `undefined` defers to the built-in mock: settled by the fix PR. Any other answer, `null` included, is
   the value, as today.
 
@@ -167,8 +172,8 @@ createFormatTransformFn<Low>();  // added anywhere else in the program: the line
 1. No big change to the architecture beyond the umbrella. A bug fix found on the way is only the smallest fix.
 2. Anything else found (bug, doubtful logic, new design, wider refactor, breaking change): describe it to the owner with a tiny
    example, do not build it.
-3. Seeded mock output: **this part changes it only for strings with a `transform` below the root**, owner question 1. The build waits
-   for the answer. `mockSeed.test.ts` has no such string and passes unchanged.
+3. Seeded mock output: **this part changes it only for strings with a `transform` below the root**, approved (blocker 1).
+   `mockSeed.test.ts` has no such string and passes unchanged.
 4. Every new Go kind walk is a visitor under the visitor contract test (labelled switch, row test). This part adds none: the
    capability is found by format name.
 
@@ -179,7 +184,7 @@ entry. No format bump is planned (blocker 2). If one is needed, it is main + 1.
 
 ## Blockers
 
-**1. Nested transforms: the walker must change too, or it stops being the oracle.** Solution, if question 1 is yes: fix the cause, in
+**1. Nested transforms: the walker must change too, or it stops being the oracle.** Solution: fix the cause, in
 two small changes to today's code, before any format is generated:
 - a mock site also loads the `fmt` function of every rewriting string its type reaches (`reflection.WalkGraph`, one helper, used
   where the module entry lists what it loads and where the `fmt` roots are collected);
@@ -188,10 +193,20 @@ two small changes to today's code, before any format is generated:
 The walker's existing look-up at each node then does the rest, before the uniqueness, key and structural checks.
 - *Proof.* The first change was built in a copy. `{a, b?, l: Low[], m: Map<Low, number>, s: Set<Low>, r: Record<string, Low>, u: Low |
   number | null}`: 200 of 200 mocks held an upper case letter before, 0 of 200 after. Two Map keys that become equal are one key. The
-  Go tests of the resolver and the function families still passed, but for the one question 2 explains (another prototype in the same copy).
+  Go tests of the resolver and the function families still passed, but for one
+  broken by an unrelated disk cache experiment in the same copy.
+  The second change was not prototyped.
 - Gains: `ALLOWED_DIFFERENCES` stays empty; hooks and `invalid: true` (walker until 8 and 9) are right as well; seeded values change
   once, here, and not again each time a part takes a type off the walker.
 - Cost: mock sites load some `fmt` functions that generated code no longer needs. Part 10 removes them with the site's `fmt` demand.
+- **What changes in seeded output**: only types with a rewriting string below the root. For plain fields and items the draws are the same and the
+  text is rewritten. Where two drawn values become equal, another number of entries is kept, so later draws move: Set items, Map keys, `uniqueItems`.
+- **Side effects, accepted with the answer, to name in the PR**:
+  - `FormattedArray<Low[], {minItems: 2; uniqueItems: true}>` with samples `'A'`, `'a'`: `['a', 'a']` today, invalid 200 of 200. Then a clear
+    throw. With a third sample `'B'`, always valid.
+  - `FormattedSet<Set<Low>, {minItems: 2}>` with samples `'A'`, `'a'` works today (`{'A', 'a'}`, not rewritten). **Then it throws**, because
+    both become `'a'`. The same for Map keys. The type needs one more sample.
+  - a nested rewrite that breaks its own bounds (Limits) gives an invalid mock where it gave a valid one.
 - Rejected: only generated code rewrites, with a list of allowed differences. Values would change again in 7b to 7e, and the exact check is
   lost for every type with a rewrite.
 - Rejected: a run time copy of the rewrites in the walker (a second copy).
@@ -200,13 +215,12 @@ The walker's existing look-up at each node then does the rest, before the unique
 
 **2. The disk cache can serve an old sample pool.** Two types that differ only in `mockSamples` share one id on purpose, and a cached
 entry is checked by id, hash and type name. No entry printed samples until now. A mock entry does, so an edited pool would be ignored on a warm
-build. Solution: each node recorded in a cached entry also keeps **a hash of its sample pools**, at any depth of the params (the ones the id
-skips). Another hash = a miss.
+build. Solution: each node recorded in a cached **mock** entry also keeps **a hash of its sample pools**, at any depth of the params (the
+ones the id skips). Another hash = a miss. The entries of every other family stay as they are, bytes and hits.
 - A pool the build generates from a pattern, with no seed, is new on every build (three builds gave three hashes). Such a mock entry
   misses every time. That is right: its text holds the pool.
 - No format bump: an entry without the hash does not match a node that has a pool.
-- **Recorded for the mock family only, this does not fix `validate`.** A bad sample edited in is reported on a cold build and lost on a warm
-  one, today and after this part. Recording it for every family does fix it: proved with a prototype, owner question 2.
+- `validate` keeps today's behaviour (owner, 2026-12-26): a bad sample edited in is reported on a cold build and lost on a warm one (Limits).
 - Rejected: putting the samples in the type id (two pools for one type would be two types; the shared id is documented).
 
 **3. Some draws can fail, and a union with such an arm must try the next one.** That is 7b. Until then the walker must keep those types.
@@ -292,10 +306,10 @@ Part 3's refusal of a formatted key goes. The key is printed by its kind, as the
 
 ### Stages (each leaves the tree working)
 
-1. **Nested transforms in today's code** (blocker 1), with question 1's answer. Its own commit, first, so the change of seeded values is
+1. **Nested transforms in today's code** (blocker 1). Its own commit, first, so the change of seeded values is
    visible alone. The job that compares behaviour with the base needs its label.
 2. **The registry** and the `f` field on the context. Every place that builds a context (the factory, the same-values check) sets it.
-3. **The sample pool hash** in the disk cache.
+3. **The sample pool hash** in the disk cache, mock family only.
 4. **The draws moved** into the pure file, ids regenerated (`pnpm miondevx core codegen builtinpurefns`). Every mock test passes unchanged.
 5. **The capability and the layers**: number and bigint, then strings, then `URL`, then the transform, then index keys. The grid rows flip here.
 6. **The passes**: simplify-comments over every touched source file, its own commit.
@@ -310,8 +324,7 @@ Part 3's refusal of a formatted key goes. The key is printed by its kind, as the
   hoisted for a formatted node), the slot on every annotated node, one hoisted pool for two fields with the same samples.
 - **Go, seam**: no `mk` entry and no diagnostic for a generator, a date format, a bounded `Date`, a structural format, and each form of blocker 3.
 - **Go, disk cache**: edit a declared pool, build warm: the mock entry has the new pool. Same for a pool nested in a domain part. An untouched
-  pool is a hit. If question 2 is yes: `^a+$` with `'aaa'` edited to `'bbb'` reports `format-sample-mismatch` for a `createValidateFn` site on a warm
-  build.
+  pool is a hit. After the same edit, a `validate` entry is still a hit and its stored bytes have no new field.
 - **JS, same values** (`checkSameValues`), seeds 1..50, 5 calls each, both call shapes (`createMockDataFn<T>()` and `createMockDataFn(value)`):
   - each row of the table with each of its branches; code points outside the basic range in samples and character sets; an own pool over a pattern pool;
     fractional and integer `multipleOf`; bigint bounds; every credit card network and `testCreditCards`; each `ip` form with and without port and localhost;
@@ -331,8 +344,7 @@ Part 3's refusal of a formatted key goes. The key is printed by its kind, as the
 ## Docs
 
 Docs: none, because the mocking guide already says what this part makes true: "A format's `transform` (like `TF.Lowercase`) is applied to the mock", and the custom
-function example's "defer to the built-in mock for everything else". If question 1 is no, the first line needs "at the top level only": then the page is
-`container/website/content/02.runtypes/02.guide/07.mocking.md`, section "Format-Aware Mocks", with a simplify-docs pass.
+function example's "defer to the built-in mock for everything else".
 
 ## Fuzzing
 
@@ -352,16 +364,18 @@ function example's "defer to the built-in mock for everything else". If question
 
 - The forms of blocker 3 and every type that holds one stay on the walker until 7b.
 - A rewrite can break the format's own bounds: `String<{minLength: 3; mockSamples: ['  x  ']; transform: {trim: true}}>` mocks `'x'`, which `validate` refuses. Today only at
-  the root, with question 1 also nested.
+  the root, after this part also nested.
 - A mock with an unseeded generated pool is never read from the disk cache.
 - A formatted index key gives keys that do not follow the format, as today.
-- With question 2 unanswered or no, a warm build still misses a bad sample at `validate` sites.
+- A warm build still misses a bad sample at `validate` sites, as today. Edit `'aaa'` to `'bbb'` in
+  `createValidateFn<TF.String<{pattern: {source: '^a+$'; mockSamples: ['aaa']}}>>()` and build again: no error. Delete the cache:
+  `format-sample-mismatch`.
 - Open-ended Temporal bounds keep their narrow spread (7c).
 
 ## Done when
 
 - `createMockDataFn<T>()` runs a generated, typed function for every value format form outside blocker 3, alone and in every container kind, for both call shapes.
-- A registered function is asked for every annotated node, and a rewrite applies once at every depth (or as question 1's "no").
+- A registered function is asked for every annotated node, and a rewrite applies once at every depth.
 - `checkSameValues` passes for the fixed and the random types with an empty `ALLOWED_DIFFERENCES`.
 - Seeded output changed only for nested rewriting strings, in one commit of its own.
 - An edited sample pool never gives an old mock on a warm build.
@@ -371,38 +385,7 @@ function example's "defer to the built-in mock for everything else". If question
 
 ## Owner questions
 
-1. **Should a format's transform also apply to nested values?** Recommended: yes. The guide says so, and today the answer depends on unrelated code (Context).
-
-   ```ts
-   createMockDataFn<{a: TF.Lowercase<{mockSamples: ['A']}>}>()(); // {a: 'A'} today, {a: 'a'} with "yes"
-   ```
-
-   - **What changes in seeded output**: only types with a rewriting string below the root. For plain fields and items the draws are the same and the text is rewritten. Where
-     two drawn values become equal, more or fewer entries are kept, so later draws move: Set items, Map keys, `uniqueItems`.
-   - **Side effects of "yes"**:
-     - `FormattedArray<Low[], {minItems: 2; uniqueItems: true}>` with samples `'A'`, `'a'`: `['a', 'a']` today, invalid 200 of 200. Then a clear throw. With a third
-       sample `'B'`, always valid.
-     - `FormattedSet<Set<Low>, {minItems: 2}>` with samples `'A'`, `'a'`: works today (`{'A', 'a'}`, not rewritten). **Then it throws**, because both become `'a'`.
-       The same for Map keys. The type needs one more sample.
-     - a nested rewrite that breaks its own bounds (Limits) gives an invalid mock where it gave a valid one.
-   - **If no**: stage 1 is dropped. A rewrite cannot be printed in the string's own code, because the same function can serve a root and a nested use. So `createMockDataFn` applies the
-     root type's `fmt` function to the result, as today, and the site keeps its `fmt` demand for good: part 10 cannot drop it. The nested value stays as drawn, also when unrelated
-     code loads its `fmt`, so the walker's look-up is limited to the root to keep both sides equal.
-
-2. **May the disk cache check declared sample pools for every function family, not only for mocks?** Recommended: yes. It is the same field and check, and it fixes a lost build error of today:
-
-   ```ts
-   createValidateFn<TF.String<{pattern: {source: '^a+$'; mockSamples: ['aaa']}}>>(); // first build: fine
-   // edit the sample to 'bbb' and build again: no error. Delete the cache: format-sample-mismatch
-   ```
-
-   - Checked with a prototype: today the second build is silent, with the check for all families it reports the error. No mock value and no emitted code changes.
-   - **Declared pools only.** A generated pool changes on every build, so every validator with a pattern would miss the cache each time. The prototype hashed those too, and one Go test failed for
-     exactly that reason (a failed generation must stay cached); all others passed. The compiler already remembers which pools it generated.
-   - **If no**: only mock entries record it. Mocks are right, the lost error stays.
-
-Settled by the fix PR, listed because it was asked before: a registered function that answers `undefined` gives the built-in mock. If the owner dropped that fix, `undefined` must give the **kind's**
-draw when a function is registered for that kind, so generated code needs a third branch, and `{id: TF.UUIDv4}` keeps its random text id, invalid 200 of 200.
+None left.
 
 ## Findings for the owner (rule 2, not built)
 

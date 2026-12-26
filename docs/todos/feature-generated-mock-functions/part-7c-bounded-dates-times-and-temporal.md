@@ -24,7 +24,7 @@ interface Booking {day: TF.StringDate<{min: '2020-01-01'}>; at: TF.Date<{min: 'n
 createMockDataFn<Booking>()(); // one of these members keeps the whole type on the walker
 ```
 
-When this part is done, each of them has a typed generated mock, with today's seeded values (one exception, question 1).
+When this part is done, each of them has a typed generated mock, with today's seeded values.
 
 ## Context
 
@@ -32,7 +32,18 @@ When this part is done, each of them has a typed generated mock, with today's se
 
 - **Precondition**: the walker's known wrong values are fixed on main, in their own PR before part 1. Two of its fixes meet
   this part: a Temporal `now` bound reads the seeded clock, and `undefined` from a registered mock function runs the
-  built-in mock. "The walker" below is the fixed one.
+  built-in mock.
+- **Precondition**: the date and time formats give right answers with bounds. That fix PR is merged after the one above and
+  before this part, and it changes `validate`, the build check and the walker together:
+  - a dateTime bound and value are read in the declared date and time layouts (`DD-MM-YYYY`, `HH`, `mm:ss`);
+  - years 0000 to 0099 are read as written, and a range that ends before 1901 is mocked;
+  - a `now±P` bound is written in the field's layout and read back, so it sits on the layout's grid;
+  - `gt` on `YYYY-MM` moves one month, and a missing bound on `MM-DD` / `DD-MM` is the edge of the year 2000;
+  - `PlainYearMonth` takes weeks and days, `PlainTime` stops at midnight, a month before year 0 is built right;
+  - a Temporal format with no parameter builds, and an empty bound (`min: ''`) is a build error.
+
+  "The walker" below is the fixed one. **Read the merged fixes first**: where a table here and the code differ, the code
+  is right, and generated code follows it.
 - Part 1: family tag `mk`, signature `(c: MockCall) => T_<id>`, context `{r, o, d}` (random source, options, defaults; 7a adds `f`),
   pure registered helpers that draw only through `r.float()`, `CodeNS` = no entry = the walker. A draw is **moved** into a
   helper and called from its old place, never copied. `checkSameValues` compares values and draws with the walker, and
@@ -60,12 +71,13 @@ the value is written back as text or as an instance.
 
 | Format | Scale | Range when an edge is missing | Step of `gt` / `lt` |
 | --- | --- | --- | --- |
-| `date` | ms of the UTC midnight | 1901-01-01 (-2177452800000) to 9999-12-31 (253402214400000) | one day, in every layout |
+| `date` | ms of the UTC midnight | 1901-01-01 (-2177452800000) to 9999-12-31 (253402214400000). No year in the layout, one bound or more: 2000-01-01 to 2000-12-31 | one day. `gt` on `YYYY-MM`: one month |
 | `time` | ms of the day | 0 to the layout's last value | `HH` 3600000; `mm`, `HH:mm` 60000; `ss`, `mm:ss`, `HH:mm:ss` 1000; others 1 |
 | `dateTime` | epoch ms | 1901-01-01 to 9999-12-31 plus the time layout's last value | the time layout's step |
 | native `Date` | epoch ms | 1901-01-01 to `r.now()` | 1 |
 
-- 1901 is not a typo: the code asks for year 1 with `Date.UTC(1, 0, 1)`, and JS reads years 0 to 99 as 1900 to 1999.
+- 1901 is not a typo: the code asks for year 1 with `Date.UTC(1, 0, 1)`, and JS reads years 0 to 99 as 1900 to 1999. It
+  stays, or every seeded date would change. When `hi` is below it, it is not used: `lo` is the given bound, else year 0.
 - Last value of a time layout: `HH` 23 h; `mm` 59 min; `ss` 59 s; `HH:mm` 23:59; `mm:ss` 59:59; `HH:mm:ss` 23:59:59; the ones
   with milliseconds 23:59:59.999. `ISO` and `HH:mm:ss[.mmm]TZ` always end in `Z` and always write the milliseconds.
 - **`dateTime` with no bound draws twice**: a date over the date range, then a time over the time range. With any bound it
@@ -83,14 +95,14 @@ the value is written back as text or as an instance.
 | `ZonedDateTime` | `epochNanoseconds` | the instant in zone `UTC` | 1 ns |
 | `PlainDate`, `PlainDateTime` | the value read as UTC, its `epochNanoseconds` | the UTC instant's plain date / date time | one day / 1 ns |
 | `PlainTime` | the time on 1970-01-01, read as UTC | the UTC instant's plain time | 1 ns |
-| `PlainYearMonth` | `year * 12 + month - 1` | `{year: k / 12, month: k % 12 + 1}` | 1 month |
+| `PlainYearMonth` | `year * 12 + month - 1` | `{year, month}`, `k / 12` rounded down, so it works below year 0 | 1 month |
 
-- A missing edge is the other edge plus or minus `18250 * step`. No bound at all: part 6's plain mock.
+- A missing edge is the other edge plus or minus `18250 * step`, kept inside the day for `PlainTime`. No bound at all: part 6's plain mock.
 - The draw: with `n = hi - lo + 1` and `bits` its length in base 2, take 30 bits per `float()` until `bits` are covered, mask
   to `bits`, and start again while the result is `>= n`.
 - A relative bound starts from now as that type, taken from `r.now()` (today's code still reads `Temporal.Now`; the fix
-  above changes it), then adds or subtracts the duration. For `PlainYearMonth` the walker starts from today's
-  `PlainDate`, the validator from today's `PlainYearMonth` (finding D).
+  above changes it), then adds or subtracts the duration. `PlainYearMonth` starts from today's `PlainDate` and takes the
+  month last, in the walker and in the validator.
 - A bound that does not parse throws Temporal's own `RangeError` at the call. With no Temporal, the message naming the
   polyfill is thrown at the call.
 
@@ -99,7 +111,7 @@ the value is written back as text or as an instance.
 - **String dates, times, `Date`.** Go parses each absolute bound at build time and prints the key as a number. It also checks
   it: a literal that does not match the layout, `min` above `max`, or both `min` and `gt` is a build error
   (`format-invalid-params`), at mock sites too. A relative bound becomes a clock function made once by the pure function
-  `relativeNowKey(spec, scale)` and called at each check. It reads the live clock. The package build empties the file it
+  `relativeNowKey` (from the spec, and what the date fix PR made it take of the layout) and called at each check. It reads the live clock. The package build empties the file it
   lives in (`dateTime-pure-fns`, in the hollow list), so ordinary code such as the walker cannot call it in a consumer
   app. That is why the walker has its own two parsers, of literals and of `now±P`.
 - **Temporal.** Go has no Temporal parser. It checks only the `now±P` grammar and units. Absolute bounds are parsed once by
@@ -108,12 +120,12 @@ the value is written back as text or as an instance.
 ### Proofs gathered (2026-12-26, re-check in words)
 
 - **Go's keys against the walker's own parser.** 44,316 valid literals (every date layout over 16 years, every time layout,
-  dateTimes with every kind of time half) through Go's literal parser and the walker's: equal, except for the cases of
-  blocker 1.
+  dateTimes with every kind of time half) through Go's literal parser and the walker's: equal, except years 0000 to 0099
+  and the dateTime time halves `HH` and `mm:ss`. The date fix PR makes those equal. Run the comparison again after it.
 - **The design against the walker.** Hand written helpers and bodies in the shape of Design, 200 seeds, every date layout
   and time layout, 27 dateTime pairs, `now` with and without offsets, `Date`, and the six Temporal types: 31,800 values
   compared, 0 different. The relative keys came from the validator's `relativeNowKey` with its clock replaced.
-  Relative Temporal bounds were compared on the live clock, before the walker's fix: only the source of now changes.
+  This was against the walker **before** the two fix PRs. The fixed rows need the comparison again: `checkSameValues`.
 - **Types.** The bodies pass `tsc --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes` with the
   `esnext.temporal` lib, with no cast.
 - **scriptc 0.5.1** (`build --strict --tier static-only`): the string, `Date` and `relativeNowKey` code (with an optional
@@ -125,8 +137,7 @@ the value is written back as text or as an instance.
 1. No big change to the architecture beyond the umbrella. A bug fix found on the way is only the smallest fix.
 2. Anything else found (bug, doubtful logic, new design, wider refactor, breaking change): describe it to the owner
    with a tiny example, do not build it.
-3. Seeded mock output: **this part changes none, except the four rare inputs of question 1**. The build waits for that
-   answer.
+3. Seeded mock output: **this part changes none.**
 4. Every new Go kind walk is a visitor under the visitor contract test (labelled switch, row test).
 
 Two owner decisions (2026-12-26): a clear check proves that generated functions and the walker give the same values and
@@ -139,22 +150,14 @@ may bump the disk cache format: whichever merges second takes main + 1.
 
 ## Blockers
 
-**1. The walker and the validator read four rare bounds differently.** If Go prints the bounds, those mocks change:
-
-| Bound | Walker today | Printed by Go |
-| --- | --- | --- |
-| dateTime with `time: {format: 'HH'}`, `min: '2020-01-01T10'` | not a number: every mock is `0NaN-NaN-NaNTNaN`, invalid 200 of 200 | 10:00, valid 1000 of 1000 |
-| an empty string, `min: ''` | the same garbage; Temporal throws a `RangeError` | no bound, as in the validator |
-| dateTime with `time: {format: 'mm:ss'}`, minutes above 23, `T30:15` | 30 hours 15, invalid 106 of 200 with a `max` | 30 minutes 15, valid 1000 of 1000 with only a `min` |
-| a year from 0000 to 0099, `min: '0050-01-01'` | 1950, valid | year 50, so the whole range, valid |
-
-Solution: **use the validator's keys**, owner question 1. Rejected: the walker's parser as a run time helper for generated
-code. It outlives the walker, as a second parser of the same text that keeps the garbage. The design becomes that, for
-these inputs only, if the owner says no.
+**1. Two readers of a fixed bound: the walker's own parser and the validator's in Go.** Solution, confirmed by the owner
+(2026-12-26): the mock takes **the validator's keys**, printed by Go. After the date fix PR both readers agree on every bound
+that builds, so no value changes. Rejected: a run time parser for generated code. It would be a second parser of the same
+text and outlive the walker.
 
 **2. A relative bound needs the seeded clock, and `relativeNowKey` reads the live one.** Solution: the clock function it
 returns takes an optional instant: no argument means now. The validator's calls stay as they are; the mock calls it
-with `c.r.now()`. One parser and one calendar rule serve both, so they cannot drift.
+with `c.r.now()`. One parser, one calendar rule and one layout rule serve both, so they cannot drift.
 - Cost: the function's id is a hash of its body, so the text of every validator with a `now` bound changes. No verdict
   changes. The cache format is bumped (main + 1), because an old entry names the old id.
 - Rejected: a second copy for mocks. It touches no validator, but it keeps two copies of the calendar rule for good,
@@ -196,6 +199,8 @@ do not mock.
 | missing edge | the number from the table | only a native `Date`'s `hi`: `c.r.now()` |
 | two absolute edges, or an edge and its default | one number | |
 | an edge with a relative part | | `Math.max(default, ...)` / `Math.min(default, ...)` |
+| the lower default when `hi` is below it | Go picks, when `max` / `lt` is absolute | a small helper, only for a relative `max` / `lt` with no lower edge above 1901 |
+| `gt` on `YYYY-MM` | the next month, printed as a number | relative: the same helper the walker uses for the next month |
 | Temporal | the choice of expressions, the step | parsing, the key, the open edge |
 
 **One Go function prints a bound for both families.** The validator already has it (absolute → number, relative → clock
@@ -268,7 +273,7 @@ const draw0 = (c: MockCall): Temporal.PlainDate => {
   Temporal type that can take bounds and has no mock facts.
 - **Go, typed output**, plain TS and scriptc profiles: no `any` / `unknown`, no cast, for each format, bounded and not.
 - **Go, cache**: a validator and a mock with a `now` bound render the same cold and from the cache.
-- **JS, the clock**: `relativeNowKey(spec, scale)` called with an instant equals the call with no argument under fake timers
+- **JS, the clock**: `relativeNowKey` called with an instant equals the call with no argument under fake timers
   set to that instant. Specs: `now`, each unit, both signs, `P1Y1M` from February 29, `P1M` from January 31; the three
   scales.
 - **JS, one copy of each draw.** Before stage 2, record what the walker's date, time, dateTime, `Date` and Temporal mocks give
@@ -283,7 +288,8 @@ const draw0 = (c: MockCall): Temporal.PlainDate => {
   - `Date`: no bound with `minDate` / `maxDate`, a `max` after `now`, a `min` after `now`, relative bounds;
   - every bounded Temporal type with one bound and with two, absolute and relative, a time zone in a `ZonedDateTime` bound;
   - a bounded date inside an object, an array, a Map key and a union, so the containers become generated;
-  - the inputs of question 1: one entry each in `ALLOWED_DIFFERENCES`, and their new values pinned on their own.
+  - what the date fix PR changed: each of its cases, plus a relative `max` before 1901 (`now-P200Y`) and `gt: 'now'` on
+    `YYYY-MM`;
 - **JS, one test each**: a bad Temporal bound throws at the call, not when the factory is made; the missing Temporal message
   is unchanged; a function registered for the class kind still wins for a bounded `Date`, an unbounded `TF.Date` and a bounded Temporal
   (with a bound that does not parse, too), and its `undefined` falls back.
@@ -302,8 +308,8 @@ Docs: none, because the options, the formats and the values stay the same.
 The oracle is the walker, through `checkSameValues` on random types in the `types` and `nondata` lanes (part 1). Those lanes
 already draw `StringDate`, `StringTime` and `StringDateTime` with no bounds, so more random types get an entry with no
 change to the fixture: move the three shapes in the smoke test, with a bounded `Date` beside them, and raise the
-`nondata` floor to what the lane then measures. No random bounds: the known invalid mocks of the Limits would fail the
-lanes' own validity check. It becomes cheap once the owner decides on them.
+`nondata` floor to what the lane then measures. No random bounds: the invalid mocks left in the Limits would fail the
+lanes' own validity check.
 
 ## Out of scope
 
@@ -311,16 +317,17 @@ lanes' own validity check. It becomes cheap once the owner decides on them.
 - `contains` over dates, with the loose matcher's wrong answers (`'2020-99-99'` accepted as a date): 7e.
 - Hook values and bounds: part 8. `invalid: true`: part 9. Deleting the walker's date and Temporal mocks: part 10.
 - The walker's own date and Temporal parsers: they stay for the walker until part 10 deletes them with it.
-- Findings A to G: nobody, until the owner decides.
+- Findings: nobody, until the owner decides.
 
 ## Limits
 
-Kept as today, each invalid for the validator (counts over 200 mocks):
+Kept as today:
 
-- An empty range gives its lower edge: `StringDate<{gt: '2020-01-01'; lt: '2020-01-02'}>` always gives `2020-01-02`.
-- A `max` before 1901 on a string or a `Date` always gives 1901-01-01. Dates before 1901 are never drawn.
-- Layouts without a day or a year (finding A), relative bounds with a coarse layout (B), dateTime bounds with a date
-  layout other than `YYYY-MM-DD` (C).
+- An empty range gives its lower edge, an invalid mock: `StringDate<{gt: '2020-01-01'; lt: '2020-01-02'}>` always gives
+  `2020-01-02`.
+- Without a bound, dates before 1901 are never drawn.
+- A bounded dateTime with a gap in its layout (a date with no day or no year, a time with no hour) can mock an invalid value
+  (finding A).
 - A `time` bound that passes midnight: `HH:mm` with `gt: '23:59'` gives `24:00`, and `min: 'now+PT2H'` gives `24:13` under a
   seed.
 - A seeded mock with a `now` bound uses 2023-11-14 as now, so today's validator may refuse it.
@@ -332,8 +339,8 @@ Kept as today, each invalid for the validator (counts over 200 mocks):
 - Every string date, time and dateTime format, every bounded `Date` and every bounded Temporal type runs a generated,
   typed `mk` function, alone and nested.
 - One Go function prints the bounds for the validator and for the mock, and one `relativeNowKey` resolves `now` for both.
-- `checkSameValues` finds no difference, in values or draws, for fixed and random types, except the four inputs of
-  question 1 if the owner said yes. The smoke test and the raised floor pass.
+- `checkSameValues` finds no difference, in values or draws, for fixed and random types. This part adds nothing to
+  `ALLOWED_DIFFERENCES`. The smoke test and the raised floor pass.
 - The draws and the layout texts exist once, called by the walker and by generated code.
 - The entries hold no `any` / `unknown` and type-check under the strictest tsconfig. No scriptc pin was raised.
 - Every existing mocking, validation and fuzz test passes unchanged. The cache format is bumped, with its history line.
@@ -342,34 +349,14 @@ Kept as today, each invalid for the validator (counts over 200 mocks):
 
 ## Owner questions
 
-1. **May the mock read bounds with the validator's own parser?** Recommended: yes. Seeded output changes only for the four
-   inputs of blocker 1, three of them broken today and one valid before and after. Tiny example:
-   ```ts
-   type Hour = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'HH'}; min: '2020-01-01T10'; max: '2020-01-02T10'}>;
-   createMockDataFn<Hour>()({mock: {seed: 1}}); // today '0NaN-NaN-NaNTNaN', then a real hour in the range
-   ```
-   If no: for those inputs only, the walker's parser moves into a pure helper that the walker and the generated code
-   call, and `ALLOWED_DIFFERENCES` stays empty. Part 10 then keeps that helper.
+None left.
 
 ## Findings for the owner (rule 2, not built)
 
-- **A: layouts without a day or a year give invalid mocks near a bound.** The step is always one day, and a missing year is
-  not kept in range. `StringDate<{format: 'YYYY-MM'; gt: '2020-01'; max: '2020-06'}>` gives `2020-01` in 30 of 200;
-  `{format: 'MM-DD'; max: '02-29'}` gives `12-12`, invalid 175 of 200; `{format: 'MM-DD'; min: '02-01'}`, 11 of 200. A fix
-  changes seeded output.
-- **B: a relative bound is not on the layout's grid.** `{format: 'YYYY-MM'; min: 'now'; max: 'now+P2M'}` is invalid 23 of 200
-  (this month, whose first day is before now). `{format: 'MM-DD'; min: 'now-P1M'}` is invalid 200 of 200: its values are in
-  the year 2000, and `now` is not, so the validator refuses every value.
-- **C: two validator bugs with bounds.** A dateTime bound with `date: {format: 'DD-MM-YYYY'}` reads the value as year first:
-  `14-03-2020T10:11:47.411Z` is refused for a range covering 2020 (200 of 200). And years 0000 to 0099 are compared as
-  19xx: `StringDate<{min: '0050-01-01'; max: '0060-01-01'}>` refuses `'0055-01-01'`.
-- **D: `PlainYearMonth` with days or weeks passes the build, then the validator throws at every check.**
-  `TFT.PlainYearMonth<{min: 'now-P30D'}>` → `Can only add years or months to PlainYearMonth`. The mock works.
-- **E: a `Date` with a `min` at or after now always gives the same value.** `TF.DateFuture` always mocks the current
+- **A: a bounded dateTime with a gap in its layout.** One number is drawn, then the part the layout does not show is lost.
+  `{date: {format: 'YYYY-MM'}; time: {format: 'ISO'}; gt: '2020-01-01T10:20:30Z'; lt: '2020-06-10T20:20:30Z'}` mocks a
+  `2020-01T07:41…` below its bound, 16 of 200, and more with a `now` bound. A fix draws the two halves apart: a new design.
+- **B: a `Date` with a `min` at or after now always gives the same value.** `TF.DateFuture` always mocks the current
   instant, and `TF.Date<{min: 'now+P1D'}>` is refused 2 of 200 times, when the clock moves between the mock and the check.
-- **F: `TFT.Instant` with no type argument does not build.** `createValidateFn<TFT.Instant>()` reports
-  `format-invalid-params: cannot specify both min and gt`, because its default parameter is the whole bounds shape.
-  `TF.Date` defaults to `{}` and works. The other five Temporal formats have the same default.
-- **G: small edges.** `PlainTime<{max: '00:00'}>` gives `23:59:59.99…`, invalid 200 of 200. `PlainYearMonth<{max: '1000-01'}>`
-  throws `Expected positive integer` in 57 of 200. A bound inside the `date` or `time` part of a dateTime
-  (`date: {format: 'ISO'; min: '2020-01-01'}`) is ignored by the validator, with no diagnostic.
+- **C: a bound inside the `date` or `time` part of a dateTime** (`date: {format: 'ISO'; min: '2020-01-01'}`) is ignored by
+  the validator and the mock, with no diagnostic.

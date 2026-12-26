@@ -13,8 +13,7 @@ created: 2026-12-26
 `complex`: one PR across Go and TS. It adds a small runtime object (the bound hook), one field in the mock call
 context, and hook checks in every generated mock function. No kind is new, but every node's output
 changes. It does not split: the value check without the steps, or the steps without bounds, length and presence, would
-give wrong values to a user's hook, so nothing could be switched on halfway. A "yes" to owner question 3 adds a small
-public change and keeps the size.
+give wrong values to a user's hook, so nothing could be switched on halfway.
 
 ## Problem
 
@@ -69,21 +68,21 @@ Read in the walker, and checked by running it with a hook that logs every call:
   returned, no throw), function and regexp nodes, and nested nodes such as union arms.
   - A union asks at the union node, then at the picked arm, with the same cursor (a union arm is not a step). After a
     sampling failure the next arm is asked too, also when the failure came from the hook itself (blocker 9).
-  - An index signature node is asked with its **owner object's cursor**, before its keys are drawn (owner question 2).
+  - An index signature node is asked today, with its **owner object's cursor**, before its keys are drawn. That stops
+    with this part (Decisions).
   - The nodes the key rules draw are asked too: a `contains` entry, a `propertyNames` name (owner's cursor), a pattern
     key (owner's cursor), a pattern value (the property's cursor when declared, detached when not).
 - **After a hook value.** It stands where the drawn value would, so the node's structural checks run on it (`[1]` for a
   `minItems: 3` array is refused and the hook is asked again), and so does the format transform (`'ABC'` on a
   `transform: {lowercase: true}` string gives `'abc'`, and `5` there throws `toLowerCase is not a function`; both run).
   Nothing else checks it: a wrong value reaches the user. `{value: undefined}` is an answer: the node is `undefined`, also
-  on a string with a transform. Below the root the transform follows 7a's answer on nested transforms.
+  on a string with a transform. The transform applies at the root and nested alike (7a).
 - **Bounds.** Also asked for a `TF.Date` with no bound; a bounded `Date` never asks. One call gives both ends. `min`
   and `max` each count only when they are a `number` (number node) or a `Date` (Date node), else the option (`minNumber`,
   `minDate`, ...) stands. Asked after `value`, before the draw. Never for a bigint.
 - **Length.** `hook ?? arrayLength option ?? draw`, then the clamp to the format's item limits. A hook length skips the
   length draw. Not asked for Map, Set, rest or index signatures.
-- **Presence.** Asked after the option range check (`optionalProbability must be between 0 and 1` still throws first),
-  with the **member** as `node.runType`, and the member's cursor. `true` and `false` make no draw; `undefined` makes the
+- **Presence.** Asked with the **member** as `node.runType`, and the member's cursor. `true` and `false` make no draw; `undefined` makes the
   usual one. An omitted member does not ask `value`. A rest slot is not asked. An optional `never` member is always
   absent: follow the fixed walker on whether its `present` is asked.
 - **Steps.** (Part 7e's table of draws lists the step of each key rule draw.) Property: name. Tuple: slot index, then
@@ -119,7 +118,7 @@ objects, optional members, tuples, unions, Map, Set, Date, recursive types, `pat
 - A field that describes the **path** survives a slot bag, option values live only in `o` (part 2). The hook is path.
 - Each draw has one copy, a pure helper that the `MockRandom` method calls (part 1). So a hooked draw through `c.r` is not
   a second copy.
-- Constraints step (7a's contract), inside out: 1. the draw (`c.f.format?.<T>(c, id) ??` the format's or the kind's draw),
+- Constraints step (7a's contract), inside out: 1. the draw (a registered function through `c.f.format`, else the format's or the kind's draw),
   2. **the hook's value check**, 3. the structural attempts (7d), 4. the format transform, on the accepted value only. An
   answer from the hook means no draw and no registered function.
 - A sampling failure is an `Error` named `MockSamplingError`. 7b's union loop goes on to the next arm after one, and is
@@ -130,7 +129,7 @@ objects, optional members, tuples, unions, Map, Set, Date, recursive types, `pat
 - The Go walker runs the family's kind visitor and then its constraints step on every node it compiles, inlined or root.
   A node that is its own function gets a plain dependency call in the parent and is compiled once, in its own entry.
 - `createMockDataFn` runs the walker when a hook is set. That condition is this part's to delete. The others stay with
-  their parts: `invalid: true` (part 9), a probability outside 0..1 (part 10).
+  their parts: `invalid: true` (part 9).
 
 ### Owner rules for this feature (strict, 2026-12-26)
 
@@ -138,11 +137,25 @@ objects, optional members, tuples, unions, Map, Set, Date, recursive types, `pat
    smallest fix for that bug.
 2. Anything else found (a bug, a doubtful logic case, a new design, a wider refactor, a breaking change): describe it to
    the owner with a tiny example and do not build it.
-3. Seeded mock output: **this part changes none**, with or without a hook. Hook checks draw nothing, and a hooked call
-   makes the walker's draws in the walker's order. Any difference found while building needs the owner's OK.
+3. Seeded mock output: **no call without a hook changes.** With a hook, only one that answered for an index signature node
+   changes (Decisions, approved). Hook checks draw nothing, and a hooked call makes the walker's draws in the walker's
+   order. Any other difference found while building needs the owner's OK.
 4. Every new Go kind walk is a visitor under the visitor contract test (labelled switch, row test).
 
-Decided by the owner (2026-12-26): same values as the walker until part 10, and no duplicated functionality at the end.
+### Decisions
+
+- Owner, 2026-12-26: same values as the walker until part 10, and no duplicated functionality at the end.
+- Owner, 2026-12-26: **a hook is no longer asked for a value for the whole `[key: string]` block.** Its answer replaced every key at
+  once, though the guide says the hook is off below an index signature. The walker changes first, in this part's first
+  commit, so both sides stay equal. Checked with a hook that leaves kind 31 out:
+  ```ts
+  type Rec = {a: string; [k: string]: string};
+  // answers 'x' for everything but the object itself
+  // today: {a: 'x'}, every key gone          after: {a: 'x', key0: 'T4Vc…', key1: '=)32…', ...}
+  ```
+- Owner, 2026-12-26: **`node.runType` stays**, looked up by id (blocker 3). Mock sites keep the run type graph for it.
+- Owner, 2026-12-26: **`node.generate(name, params)` stays on the hook's node**, unchanged for users. Every app that mocks keeps
+  shipping all the word lists for it: accepted.
 
 ### In flight elsewhere
 
@@ -163,7 +176,7 @@ holding the next cursor. `MockCall` carries the bound hook, and generated code n
 **2. A hook value is `unknown`, but the node's code must give `T_<id>`.** The public hook answers `{value: unknown}`.
 Solution: the bound hook has one generic member, `value<T>(c, id): {value: T} | undefined`, and generated code names the type:
 `c.h.value<T_User>(c, id)`. It answers a box, not the value, because `undefined` and `null` are values a hook may give. So
-`?? draw`, as 7a does for registered functions, would be wrong here. No cast, no `unknown` in generated code, and no state
+`?? draw` would be wrong here, and so would 7a's `=== undefined` test. No cast, no `unknown` in generated code, and no state
 between two calls. An `any` or `unknown` node leaves the type argument out, so the word is never printed.
 
 Tried with scriptc 0.5.1 (`build --strict --tier static-only`), over string, `string | undefined`, list, interface, tuple,
@@ -190,7 +203,7 @@ union, `Date` and `Map`:
 and the bound hook looks the node up (`getRTUtils().getRunType(id)`) only when it builds the `node` for a hook method the
 user defined. No hook, no lookup. A missing node throws an error naming the id, never an `undefined` field.
 - The graph stays at mock sites after part 10 for this field, and for the format functions users register (7a reads their
-  params from it). Owner question 1.
+  params from it).
 - Rejected: following the graph beside the generated code, step by step. Wrappers, union arms and refs are not steps, so
   it would be the walker again.
 - Rejected: printing a small node (`{kind, optional}`) in the code: `formatAnnotation` and any other field would be gone.
@@ -266,12 +279,13 @@ string | number                       // always a number
   only `any` / `unknown`, "accepts nothing" only `never` and non-data. Its fitting draw has its catch wherever the walker
   has one, and 7d prints its attempts even when a drawn value would always pass.
 
-**10. `node.generate` may become an import** (7b's question to the owner, question 3 here). Solution: one line of the bound
-hook depends on it. With "no", `generate` calls 7b's door as it is. "If the owner says yes" in Design lists the rest.
-Blocker 9 is the same with both answers: the imported function throws the same failure.
+**10. `node.generate` must reach a generator whose name is known only at run time**, without a second table for hooks.
+Solution: it calls 7b's door, `mockFromGenerator(name, params, c.r)`, which runs the same pure functions that generated code
+calls. The bound hook adds no list, no name and no fitting code. A custom generator comes through the same door.
+- Cost: this is what keeps the lists and the generators in every app that mocks, about 19 KB, 7.6 KB gzip (7b measures it), also in
+  an app with no hook, because `createMockDataFn` imports the bound hook. 7b's Limits has a note on a way to spare those apps.
 
-None found for: the wire, diagnostics (a hook has none), the public API (no change, unless question 3 is a yes), bundles
-that do not mock.
+None found for: the wire, diagnostics (a hook has none), the public API (no change), bundles that do not mock.
 
 ## Design
 
@@ -293,7 +307,7 @@ that do not mock.
   `c.r.date(min, max)`, the calls the walker makes. With no hook the draw stays the pure helper.
 - It is ordinary module code, not a pure function: it runs user code and reads the type registry, and `createMockDataFn`
   imports it, so a consumer build always has it.
-- `node.generate(name, params)` calls 7b's door with `c.r`. It is the only thing here that imports the door.
+- `node.generate(name, params)` is one call of 7b's door with `c.r` (blocker 10).
 
 **The context.** `MockCall` gains one field, always written (`h: undefined` with no hook, so every context has one
 shape). The signature does not change. `createMockDataFn` binds the merged hook once per call; a `root` of `undefined`
@@ -319,7 +333,8 @@ function mk_User(c: MockCall): T_User {
 - **Value check: one place.** The family's constraints step wraps every node it compiles, so no kind arm carries it. An
   expression becomes a conditional with its own local; a block gets the check as its first statement. "Not generated" (`CodeNS`) passes
   through. A dependency call is not wrapped: the called function checks itself, so each node is asked exactly once.
-- Which kinds skip it is one predicate over every kind: the four wrapper kinds answer no, all others yes.
+- Which kinds skip it is one predicate over every kind: the four wrapper kinds and the index signature answer no, all others
+  yes.
 - A node whose code is a constant (a literal, `null`, `undefined`) is checked too.
 - **Steps: in the arms that have children.** The object, tuple, array, Map, Set and rest arms make one child context per
   step, from what `itemContext` / `slotContext` answer, before the shared child step. The locals need statements, so these
@@ -328,42 +343,26 @@ function mk_User(c: MockCall): T_User {
   or a Date with a format bound, never asks. A format name Go does not know lets the kind draw, so it asks.
 - **Length**: the array arm puts the hook's answer in front of the option and the draw, before the clamp.
 - **Presence**: the optional property and optional slot arms put the hook's answer in front of the probability draw, with
-  the member's id and the member's context. If part 10 moves the 0..1 check into the shared presence helper, a hook that
-  answers must not skip it. Until then such a call runs on the walker.
-- **Detached**: the index signature arm hands its values a context without a hook. The index signature node itself is
-  checked with the object's context, and a supplied object's keys are merged into the parent (owner question 2).
+  the member's id and the member's context. A probability outside 0..1 never gets here: it throws where the options are read.
+- **Detached**: the index signature arm hands its values a context without a hook, and the index signature node itself is not
+  asked.
 - **Key rules** (7e's draws of `contains`, names, pattern keys and values): each goes through the shared child step, so the
   check comes by itself. This part adds the cursor step 7e's table names for each.
 
 **Runtime.** The "no hook is set" condition in `createMockDataFn` goes away. An invalid mock with a hook still runs the
 walkers, which keep reading the options bag's own cursor until parts 9 and 10.
 
-### If the owner says yes to question 3
-
-The hook imports the function in place of the method:
-`value: (_c, node) => ({value: mockFromGenerator('lastName', {}, node.random)})`. In the same PR, as its own commit:
-- `mockFromGenerator(name, params, random)` is exported from `@mionjs/run-types/mocking`, same signature, one doc comment;
-- `generate` goes from `MockNodeContext`, for the walker's hook too, with no trace of the old name;
-- the hook tests that use it move to the import: `mockHook`, `mockGenerators`, `mockCustomGenerators`, and 7b's test that the
-  file keeps its bodies in a built package;
-- the "Per-Node Hook" part of the mocking guide says it, with a short example of the import (the page has none for
-  generators);
-- the PR lists it as a breaking change;
-- not here, for part 10: the bundle test that an app which never imports it holds none of the word lists. The walker
-  imports the door until then, so it cannot pass earlier.
-
-It saves up to 6.5 KB gzip per app that mocks, after part 10. Nothing in the generated code changes.
-
 ### Stages (each leaves the tree working)
 
-1. **Bound hook and context field.** The binder, its unit tests, `h` in `MockCall` set to `undefined`. No generated
+1. **The walker stops asking at an index signature node.** One kind added to its skip test, its own commit, with a test in
+   `mockHook.test.ts`. The job that compares behaviour with the base needs its label.
+2. **Bound hook and context field.** The binder, its unit tests, `h` in `MockCall` set to `undefined`. No generated
    change.
-2. **Value check.** The predicate with its row test, the wrap in the constraints step, the cache format
+3. **Value check.** The predicate with its row test, the wrap in the constraints step, the cache format
    bump. Calls with a hook still run the walker, so results do not change.
-3. **Steps, bounds, length, presence, detach**, arm by arm, with the Go output tests.
-4. **Dispatch.** The hook is bound per call and the walker condition deleted. Then the hook comparison, the hook tests, the
+4. **Steps, bounds, length, presence, detach**, arm by arm, with the Go output tests.
+5. **Dispatch.** The hook is bound per call and the walker condition deleted. Then the hook comparison, the hook tests, the
    scriptc suites, the size and speed numbers.
-5. **Only with a yes to question 3**: the import, the tests, the guide.
 6. **Passes.** simplify-comments over every touched source file, committed on its own.
 
 ## Tests
@@ -376,7 +375,7 @@ It saves up to 6.5 KB gzip per app that mocks, after part 10. Nothing in the gen
   grid's `mock` column stays as it is.
 - **Go, output**: for each group (atomic, literal, never, array, tuple with optional and rest, object with optional and
   index signature, union, Map, Set, Date, recursive, structural format) the text holds one value check per non-wrapper
-  node with that node's id, none for a wrapper, no `\b(any|unknown)\b`, and no type argument on an `any` / `unknown` node. The
+  node with that node's id, none for a wrapper or an index signature, no `\b(any|unknown)\b`, and no type argument on an `any` / `unknown` node. The
   same text comes from a cold render and from the disk cache.
 - **Same hook calls as the walker**: `checkSameValues` takes a hook maker as one more option and gives each side its own
   recording hook. It then compares, besides values and draws, the log of `value` / `bounds` / `length` / `present` calls:
@@ -386,12 +385,11 @@ It saves up to 6.5 KB gzip per app that mocks, after part 10. Nothing in the gen
   2. one that answers from a hash of the path (values, lengths, presence, bounds mixed), so every draw after an answer
      is compared too;
   3. one that fails through the generators (a pattern nothing meets) at nodes picked by the hash, for the next arm.
-  Both sides must give the same value or
-     the same error, with a union at the root, in a member, nested, behind a named type, in a recursive type, and with
+     Both sides must give the same value or the same error, with a union at the root, in a member, nested, behind a named type, in a recursive type, and with
      `unionIndex` set (throws at once).
   `descend` is compared by the cursors it gives, not by call count (Limits). No entry in `ALLOWED_DIFFERENCES`.
 - **Without a hook**: the existing `checkSameValues` cases and `mockSeed.test.ts` pass unchanged.
-- **Existing hook tests**, unchanged (only question 3 can edit them): `mockHook.test.ts`, `mockGenerators`,
+- **Existing hook tests**, unchanged: `mockHook.test.ts`, `mockGenerators`,
   `mockCustomGenerators`, `mockKeyRules`, `mockCallOptions` (types). They now run the generated path; the runner asserts
   that an `mk` entry exists for their types.
 - **Not covered today, added to `mockHook.test.ts`**, both call shapes: a hook value goes through the format transform; a
@@ -399,7 +397,8 @@ It saves up to 6.5 KB gzip per app that mocks, after part 10. Nothing in the gen
   too; `{value: undefined}` and `{value: null}` stand; a hook answer wins over a function from `registerMockingFunction`, and
   a node the hook leaves alone still asks that function; a
   hook value on a literal, on a `never` and on a union arm; a hook on a recursive type; a hook on a named nested type,
-  asked once; a promise's child, also a delayed one; values under an index signature never asked; `node.generate` failing in
+  asked once; a promise's child, also a delayed one; an index signature node and
+  the values under it never asked (`{a: 'x', key0: …}` for the `Rec` of Decisions); `node.generate` failing in
   one arm of `string | number` gives the number, and outside a union throws.
 - **Strict typed output**: `compile-cli-ts` type-checks the emitted tree under the strictest tsconfig. Its sites from
   parts 1 to 7 now carry the checks; add one `createMockDataFn<...>(undefined, {hook})` site that runs.
@@ -407,9 +406,9 @@ It saves up to 6.5 KB gzip per app that mocks, after part 10. Nothing in the gen
 
 ## Docs
 
-Docs: none, because hooks behave the same and the public types do not change. If the owner answers question 2 with "stop
-asking", the page's note ("The hook is off below an index signature") becomes exact without an edit. With a yes to
-question 3 the hook section of the mocking guide changes (Design). The rewrite of the page is part 10's.
+Docs: none, because the public types do not change, and the hook section of the mocking guide
+(`container/website/content/02.runtypes/02.guide/07.mocking.md`) already says "The hook is off below an index signature", which
+becomes exact. The PR lists that one behaviour change. The rewrite of the page is part 10's.
 
 ## Fuzzing
 
@@ -424,7 +423,6 @@ No type shape is new, so neither the smoke test nor the `nondata` floor moves.
 - `invalid: true` with a hook: part 9, on top of the generated valid mock.
 - Deleting the walker, its `hookCursor` option field and the walker's own hook helpers, and the docs rewrite: part 10.
 - Freezing the hook logs in place of the walker comparison: part 10.
-- Dropping `node.runType`: nobody, unless owner question 1 says so.
 - Typing the cursor from the factory call, and a static scriptc build of the hook: the scriptc strict feature.
 - Hook length for Map, Set and index signatures, bounds for a bigint: not in the hook's contract today, nobody.
 
@@ -433,7 +431,7 @@ No type shape is new, so neither the smoke test nor the `nondata` floor moves.
 - A hook value is trusted, as today: nothing checks it in JS. In a scriptc binary a value of the wrong kind throws
   (blocker 8).
 - Every generated mock function grows (about 2.5 times in the sketch) even when no hook is used.
-- With a "no" to question 3, every app that mocks keeps shipping all the word lists, through `node.generate`.
+- Every app that mocks ships all the word lists, through `node.generate` (blocker 10, accepted by the owner).
 - `descend` may be called fewer times: the walker steps `item` on every Set, also one with no `contains` rule, where
   nothing is drawn under that cursor. A hook that counts its `descend` calls sees the difference; values do not.
 - A hook that **writes** to `node.mock` (undocumented) changes later draws that share the bag, as today. Which draws
@@ -444,33 +442,17 @@ No type shape is new, so neither the smoke test nor the `nondata` floor moves.
 - `createMockDataFn` runs the generated function for a call with a hook, both call shapes; only `invalid: true` and the
   conditions of later parts still reach the walker.
 - Values, draws and hook calls equal the walker's (`checkSameValues`) for every case and random type, with the silent, the
-  answering and the failing hook. No seeded output changed.
-- Question 3 is answered, and with a yes its list in Design is done.
+  answering and the failing hook. No seeded output changed without a hook, and with one only at index signature nodes.
+- `node.generate` runs 7b's one copy: no list or generator is imported by the hook code itself.
 - The generated TS text holds no `any` / `unknown` and type-checks under the strictest tsconfig.
 - Every existing hook test passes, the new cases and the fuzz check too, scriptc pins not raised.
 - The PR shows the size and no-hook speed of real entries before and after.
-- If a page or example was touched (questions 2 and 3), the simplify-docs pass ran on it. The simplify-comments pass
+- No page or example was touched, so no simplify-docs pass; if one was, the simplify-docs pass ran on it. The simplify-comments pass
   ran on every touched source file, each pass committed on its own.
 
 ## Owner questions
 
-1. **Keep `node.runType` in the hook?** Same question as part 10's "keep the run type graph on mock sites", one answer
-   settles both. Recommended: yes, looked up by id (blocker 3), no public change. Cost: after part 10 a mock site still
-   ships the graph of its type, about 0.6 KB gzip for a small one. Removing the field is a breaking change, and
-   saves nothing alone, since the format functions users register need the graph too. Example that must keep working:
-   `value: (cursor, node) => (node.runType.kind === RunTypeKind.string ? {value: 'x'} : undefined)`.
-2. **Should an index signature node still ask the hook for a value?** Today it does, with the object's own cursor, and
-   the answer replaces the whole index part, though the guide says the hook is off below an index signature.
-   ```ts
-   type Rec = {a: string; [k: string]: string};
-   // answers 'x' for everything but the object itself (kind 30)
-   value: (cursor, node) => (node.runType.kind === 30 ? undefined : {value: 'x'})
-   // seed 2, no hook: {a: '^T', key0: 'c6', key1: '?J', key2: 'cb'}     with the hook: {a: 'x'}, every key gone
-   ```
-   Recommended: stop asking (it is not a value position), a small behaviour change for hooks that answer by kind. Without
-   an answer, this part keeps today's behaviour.
-3. **May `node.generate(name)` become an imported function?** Asked in part 7b, which recommends yes. This plan holds with
-   both answers. A yes is built here and adds what "If the owner says yes to question 3" lists.
+None left.
 
 ## Findings for the owner (rule 2, not built)
 

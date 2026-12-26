@@ -54,6 +54,8 @@ A separate PR fixes the walker first. This plan is written against the walker **
 - **A property named `__proto__` holding an object leaves the mock's prototype alone**, with the same draws.
 - **A member holding a buffer is left out when `nonDataTypes` is off** (`{a: string; b: Uint8Array}`), instead of a throw.
 - `maxMockRecursion: 0` means the same as 1.
+- **A probability outside 0..1 always throws when it is passed**, for every type, used or not (owner, 2026-12-26). It is
+  checked once, where the options are read, slot bags included. The property arm has no check.
 
 Read the merged fixes before building. Where a fix changed draws (an optional `never` may or may not keep its presence
 draw), the generated code follows it. The parity check fails otherwise.
@@ -88,10 +90,6 @@ Read in `packages/run-types/src/mocking/mockType.ts` (`buildObjectLiteral` and t
 - **Optional property**: one `float()` before the child. Absent when `float() > probability`. The probability is
   `optionalPropertyProbability[name]` when that is not `undefined`, else `optionalProbability` (default 0.5). A
   required property makes no such draw.
-- **Range check**: the property arm throws `optionalProbability must be between 0 and 1` when the probability it picked
-  is below 0 or above 1. It runs for **required** properties too, before the child is drawn. Reproduced:
-  `{a: number}` with `optionalProbability: 2` throws, and so does `optionalPropertyProbability: {a: -1}`. A table entry
-  for a name the type does not have is never checked. An object with no property never throws.
 - **Method** (and any pure function-typed required property, which the graph stores as a method): no key and no draw.
   With `nonDataTypes: true`, a key holding `() => undefined`, still no draw.
 - **Call signature** on an object: skipped.
@@ -265,22 +263,9 @@ short spread); casting the whole literal to hide the key (a symbol value is not 
 dropped property on every target (blocker 4's draw-only form): the value is drawn, no key is written and the prototype
 is left alone, exactly like the fixed walker.
 
-**6. The 0..1 range throw.** Printing the check per property adds bytes to every type for a wrong option value.
-Solution: one more dispatch condition in `createMockDataFn`, as part 1 does for hooks and `invalid`: when
-`optionalProbability` or any entry of `optionalPropertyProbability`, in the root bag or in any slot bag of
-`tupleOptions` / `paramsOptions` at any depth, is below 0 or above 1, run the walker. The error, its text, and which
-types throw stay exactly today's. Generated code has no check.
-
-- The walk over the slot bags remembers the bags it saw (a bag may hold itself). If part 2 merged such a walk for
-  `maxMockRecursion`, use it for both tests; if not, this part adds it. It stays until part 10.
-- The decay of part 5 only divides by a level of 1 or more, so it never takes a value out of range.
-- The test is written as the walker's (`p < 0 || p > 1`), so `NaN` and `undefined` pass as they do today.
-- Part 10 deletes the walker and this condition, and the check needs a new home. Recommended: the probability helper of
-  this part (Design), where an optional property's probability is picked. Not `rndAbsent`: tuple slots share it and never
-  throw. The owner's choice is asked in part 10's todo.
-
-Rejected: a check in each property (bytes in every type); a check for optional properties only, or once at the options
-merge (both change which calls throw).
+**6. A probability outside 0..1.** Nothing to build: the options are checked where they are read, before the walker or a
+generated function runs (Context). So generated code has no check, and `createMockDataFn` needs no dispatch condition. The
+decay of part 5 only divides by a level of 1 or more, so it never takes a value out of range.
 
 **7. A child with no generated form yet.** Solution: part 1's seam, unchanged. `CodeNS` in an inlined child makes the
 whole object's entry missing, and a missing named child drops the parent. The type runs the walker, with no diagnostic.
@@ -389,7 +374,7 @@ An object with only an index signature is the same block with an empty literal.
 
 ### Runtime
 
-`createMockDataFn` gains the range condition (blocker 6). Nothing else changes.
+No change in `createMockDataFn`.
 
 ### Nothing reads the built object to decide a draw
 
@@ -407,7 +392,7 @@ Later parts that list keys (7d, 7e) must not read them off the merged object.
 
 ### Stages (each leaves the tree working)
 
-1. **Shared step** told the member node, if part 2's is not (blocker 9); **probability helper**; **range condition**.
+1. **Shared step** told the member node, if part 2's is not (blocker 9); **probability helper**.
    With their tests. No type changes path.
 2. **Objects**: declared properties, optional ones, names, `__proto__`, methods, dropped members. An object with an
    index signature still answers `CodeNS`. Grid shape row, Go output tests, parity suite.
@@ -445,8 +430,8 @@ Later parts that list keys (7d, 7e) must not read them off the merged object.
     method.
   - Options: `optionalProbability` 0 and 1; a table by name, with an unknown name; `nonDataTypes`;
     `maxRandomItemsLength` 0 and 3; `arrayLength` (a record ignores it); an object in a tuple slot with its own bag.
-- **JS, dispatch**: a probability out of range (global, by name, in a tuple slot bag) throws the walker's error for a
-  required and for an optional property, and an unknown name does not throw.
+- **JS, options**: a type that runs generated code throws for a probability out of range (global, by name, in a slot bag),
+  so the generated path does not skip the check of the options.
 - **Oracle**: every mocked type above that is plain data validates, the declared-name collisions included.
 - **Strict typed output** (devtools `compile-cli-ts`): mock sites for an optional property, a readonly optional one, a
   readonly index, a mixed object, symbol / number / template keys, quoted names, a method, a method next to an index.
@@ -479,7 +464,6 @@ that has a generated function with the walker. This part:
   properties, `object`: part 6.
 - Formatted index keys: 7a. Object formats and key bounds: 7d. `patternProperties`, `propertyNames`: 7e.
 - Hooks on properties, presence and index lengths: part 8. `invalid: true`: part 9.
-- The final place of the range check, deleting the dispatch condition: part 10.
 - Static class members and buffer members: part 6. Minimum and maximum key counts: 7d.
 
 ## Limits
@@ -509,6 +493,4 @@ that has a generated function with the walker. This part:
 
 ## Owner questions
 
-None of its own. The absent optional's key and the `__proto__` prototype are decided (Context). Where the 0..1 check
-lives once the walker is gone is asked in part 10's todo; recommended there and here: the shared probability helper, so
-only an optional property that uses a wrong value throws.
+None left.
