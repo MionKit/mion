@@ -74,7 +74,7 @@ var noopRows = map[reflection.ReflectionKind][]bool{
 	reflection.KindEnumMember:        {false, false, false, false, true, false, false, true}, // never built
 	reflection.KindRest:              {false, false, false, false, true, false, false, true}, // never built
 	reflection.KindObjectLiteral:     {true, false, false, false, false, false, false, false},
-	reflection.KindIndexSignature:    {true, false, false, true, true, false, false, false}, // format: notYet
+	reflection.KindIndexSignature:    {true, false, false, true, false, false, false, false},
 	reflection.KindPropertySignature: {true, false, false, false, false, false, false, false},
 	reflection.KindMethodSignature:   {false, false, false, false, true, false, false, false},
 	reflection.KindInfer:             {false, false, false, false, true, false, false, true}, // never built
@@ -83,7 +83,7 @@ var noopRows = map[reflection.ReflectionKind][]bool{
 
 // noopShapeRows: the format transform does not reach inside these shapes yet.
 var noopShapeRows = map[string][]bool{
-	"record": {true, false, false, true, true, false, false, false},
+	"record": {true, false, false, true, false, false, false, false},
 	"Map":    {false, false, false, false, true, false, false, false},
 	"Set":    {false, false, false, false, true, false, false, false},
 }

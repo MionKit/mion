@@ -1,6 +1,8 @@
 package typefunctions
 
 import (
+	"slices"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -87,12 +89,16 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	case reflection.KindTupleMember:
 		return emitTupleMemberFormat(rt, ctx, v)
 
+	case reflection.KindIndexSignature:
+		// Reached with no parent object: an object walks its own signatures (emitObjectFormat).
+		return emitIndexSignaturesFormat(nil, []*reflection.RunType{rt}, ctx, v)
+
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
 		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
 		reflection.KindTemplateLiteral, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
 		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
-		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Type: CodeS}
 	}
@@ -118,9 +124,14 @@ func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor, ctx *Emit
 
 func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	var members []RTCode
+	var indexSigs []*reflection.RunType
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil || resolved.IsStatic || isMethodMember(resolved.Kind) || skipsFormat(rt, resolved) {
+			continue
+		}
+		if resolved.Kind == reflection.KindIndexSignature {
+			indexSigs = append(indexSigs, resolved)
 			continue
 		}
 		childRT := ctx.CompileChild(child, CodeS)
@@ -133,7 +144,64 @@ func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acce
 			members = append(members, childRT)
 		}
 	}
+	if len(indexSigs) > 0 {
+		members = append(members, emitIndexSignaturesFormat(rt, indexSigs, ctx, v))
+	}
 	return joinStatementCodes(members...)
+}
+
+// emitIndexSignaturesFormat writes each value back under its own key: the JSON mutate loop's key handling, values only.
+// parent is nil for a signature reached on its own; else its declared keys are skipped.
+func emitIndexSignaturesFormat(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
+	ordered := orderIndexSignatures(slices.DeleteFunc(slices.Clone(sigs), func(sig *reflection.RunType) bool {
+		return sig == nil || sig.Child == nil || ctx.ResolveRef(sig.Child) == nil
+	}), ctx)
+	if len(ordered) == 0 {
+		return RTCode{Type: CodeS}
+	}
+	key := ctx.key("k", v)
+	codes := make([]RTCode, len(ordered))
+	anyWork := false
+	for i, sig := range ordered {
+		ctx.SetChildAccessor(ctx.nonNull(v.Index(key)))
+		codes[i] = ctx.CompileChild(sig.Child, CodeS)
+		ctx.SetChildAccessor(nil)
+		anyWork = anyWork || !codes[i].IsEmpty()
+	}
+	if !anyWork {
+		return RTCode{Type: CodeS}
+	}
+	if parent != nil {
+		publishSiblingNamedKeysForIndexSig(parent, ordered[0], ctx)
+	}
+	var body codeBuilder
+	body.add("for(const ", key, " in ", v, "){")
+	body.node(siblingNamedSkipCode(ordered[0], ctx, key))
+	for i, sig := range ordered {
+		guard := indexSignatureKeyGuard(sig, ctx, key)
+		if guard == nil {
+			// A catch-all takes every key the guarded arms before it left.
+			if !codes[i].IsEmpty() {
+				if i > 0 {
+					body.text("else{")
+					body.code(codes[i])
+					body.text("}")
+				} else {
+					body.code(codes[i])
+				}
+			}
+			break
+		}
+		if i > 0 {
+			body.text("else ")
+		}
+		body.ifNode(guard)
+		body.text("{")
+		body.code(codes[i])
+		body.text("}")
+	}
+	body.text("}")
+	return body.done(CodeS)
 }
 
 // skipsFormat reports a member of a class no format may write. Shared with the noop predicate.
