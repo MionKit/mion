@@ -25,6 +25,8 @@ const TSCONFIG = `{
 
 const MODELS_TS = `export interface Address {street: string; zip: number; tags?: string[]; RTUtils?: string}
 export interface Loud {text: string}
+declare const brand: unique symbol;
+export type UserId = string & {readonly [brand]: 'UserId'};
 export class Account {
   id: number;
   opened: Date;
@@ -65,8 +67,8 @@ const MAIN_TS = `import {
   getRunTypeId, createStandardSchema, type InjectTypeFnArgs,
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
-import {registerPureFn, getRTUtils} from '@mionjs/run-types/runtime';
-import {Account, type User, type Shape, type TreeNode, type NonDataHolder, type Loud} from './models.ts';
+import {registerPureFn, registerPureFnFactory, getRTUtils, type RTUtils} from '@mionjs/run-types/runtime';
+import {Account, type User, type Shape, type TreeNode, type NonDataHolder, type Loud, type UserId} from './models.ts';
 declare const process: {stdout: {write(text: string): void}};
 
 const isUser = createValidateFn<User>();
@@ -83,6 +85,21 @@ const stripHolder = createRemoveUnknownKeysFn<NonDataHolder>();
 const stripHolderShared = createRemoveUnknownKeysFn<NonDataHolder>(undefined, {sharedValues: 'share'});
 const shout = registerPureFn((loud: Loud): string => loud.text.toUpperCase());
 const hi: Loud = {text: 'hi'};
+// Types with a key that is a symbol of their module.
+const userId = 'abcd' as UserId;
+const utils: RTUtils = getRTUtils();
+const isShortUuid = registerPureFn((id: TF.UUIDv4): boolean => id.length < 5);
+const isShortUser = registerPureFn((id: UserId): boolean => id.length < 3);
+const isLongUser = registerPureFnFactory(function (utl: RTUtils) {
+  const isShort = utl.getPureFn(isShortUser) as (id: UserId) => boolean;
+  return function _isLongUser(id: UserId): boolean {
+    return !isShort(id);
+  };
+});
+const fitsLimit = registerPureFn((value: string): boolean => {
+  const params: TF.StringParams = {maxLength: 3};
+  return value.length <= (params.maxLength as number);
+});
 const staticId = getRunTypeId<TreeNode>();
 const sample: TreeNode = {value: 'a', children: []};
 const reflectedId = getRunTypeId(sample);
@@ -126,6 +143,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   holderStripped: !('extra' in cleanHolder) && cleanHolder.onDone === holderDone && cleanHolder.tag === holderTag,
   holderSharedStripped: !('extra' in cleanHolderShared) && cleanHolderShared.onDone === holderDone && cleanHolderShared.tag === holderTag,
   shout: getRTUtils().getPureFnByKey(shout)!(hi),
+  branded: [isShortUuid, isShortUser, isLongUser, fitsLimit].map((id) => utils.getPureFnByKey(id)!(userId)),
   sameId: staticId === reflectedId,
   standard: [
     'value' in userSchema['~standard'].validate(user),
@@ -253,6 +271,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           holderStripped: true,
           holderSharedStripped: true,
           shout: 'HI',
+          branded: [true, false, true, false],
           sameId: true,
           standard: [true, true],
           twoFnsSlot: 2,
