@@ -603,9 +603,7 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 	node := &reflection.RunType{ID: id}
 	flags := tsType.Flags()
 
-	// A builders object-shape helper alias (see isBuilderInternalAlias) is skipped: it is compiler-internal and its
-	// type arguments are the raw builder config, so reflecting them leaks the RunType wrapper into the bundle.
-	// Left anonymous, the switch below still projects the modeled object shape from the merged properties.
+	// A builders helper alias stays anonymous: its type arguments are raw builder config and would leak the RunType wrapper.
 	if alias := checker.Type_alias(tsType); alias != nil && alias.Symbol() != nil && !isBuilderInternalAlias(alias.Symbol(), cache.markerOpts) {
 		node.TypeName = alias.Symbol().Name
 		if typeArguments := alias.TypeArguments(); len(typeArguments) > 0 {
@@ -615,9 +613,8 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 			}
 		}
 	} else if name, ok := dataOnlyTypeName(tsType, cache.markerOpts); ok {
-		// DataOnly<T>'s conditional + key-filtering mapped type strips the alias chain before the result reaches
-		// us, so the alias check above misses. Recognised explicitly, the entry stays external in default inline
-		// mode: DefaultIsRTInlined inlines a TypeName-empty KindObjectLiteral, wrong for a brand-named view.
+		// DataOnly<T>'s mapped type strips the alias chain, so the alias check above misses it.
+		// Without a TypeName, DefaultIsRTInlined would inline the object literal, wrong for a brand-named view.
 		node.TypeName = name
 	}
 
@@ -654,15 +651,14 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 
 	case flags&checker.TypeFlagsBigIntLiteral != 0:
 		node.Kind = reflection.KindLiteral
-		// JSON numbers can't carry arbitrary-precision bigint: emit a decimal string + flag so the renderer wraps with `BigInt(...)`.
+		// JSON numbers can't carry arbitrary-precision bigint; the flag makes the renderer wrap the string in `BigInt(...)`.
 		node.Literal = fmt.Sprintf("%v", tsType.AsLiteralType().Value())
 		node.Flags = append(node.Flags, "bigint")
 
 	case flags&checker.TypeFlagsUniqueESSymbol != 0:
 		node.Kind = reflection.KindLiteral
-		// Literal-symbol validation compares `.description` at runtime, the string `Symbol(<desc>)` was called
-		// with, while tsgo's symbol.Name is the BINDING identifier (e.g. `sym`). What cannot be resolved
-		// statically falls back to the binding name and fails validation gracefully rather than panicking.
+		// Validation compares the runtime `.description`, while tsgo's symbol.Name is the binding identifier (`sym`).
+		// An unresolvable description falls back to the binding name and fails validation instead of panicking.
 		node.Literal = map[string]any{"symbol": uniqueSymbolDescription(cache.typeChecker, tsType)}
 		node.Flags = append(node.Flags, "symbol")
 
@@ -685,14 +681,13 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 		cache.projectEnum(tsType, node)
 
 	case flags&checker.TypeFlagsEnumLiteral != 0:
-		// A single enum member used as a type emits the PARENT enum, tagged with the member name.
+		// A single enum member used as a type emits the PARENT enum.
 		cache.projectEnum(tsType, node)
 		if symbol := tsType.Symbol(); symbol != nil {
 			node.Flags = append(node.Flags, "enumMember:"+symbol.Name)
 		}
 
 	case flags&checker.TypeFlagsTemplateLiteral != 0:
-		// Project the text segments + placeholder kinds onto Literal so the emit can compile an anchored regex.
 		node.Kind = reflection.KindTemplateLiteral
 		cache.projectTemplateLiteral(tsType, node)
 
@@ -702,11 +697,11 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 		for _, member := range members {
 			node.Children = append(node.Children, cache.Serialize(member))
 		}
-		// Safe order + discriminator marks computed once here, so every consumer reads ready-baked metadata.
+		// Safe order + discriminator marks are computed once here, for every consumer.
 		cache.finalizeUnion(node)
 
 	case flags&checker.TypeFlagsIntersection != 0:
-		// Collapsed in Go so consumers never see a raw KindIntersection on the wire. See intersection_collapse.go.
+		// Collapsed in Go so consumers never see a raw KindIntersection on the wire.
 		cache.collapseIntersection(tsType, node)
 
 	case flags&checker.TypeFlagsNonPrimitive != 0:

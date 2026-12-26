@@ -5,7 +5,6 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
 
-// `validate` of the nested case spells this type inline, the other thunks name it.
 interface BrandedHolder {
   id: `id-${string}` & {readonly __brand: 'Id'};
   list: (`n-${number}` & {readonly __brand: 'Num'})[];
