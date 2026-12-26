@@ -1115,6 +1115,8 @@ func (graph *drizzleGraph) literalValueVisitor(node *reflection.RunType, where s
 		return text, nil
 	case reflection.KindUndefined:
 		return "", nil
+	case reflection.KindNull:
+		return "null", nil
 	case reflection.KindTuple:
 		var items []string
 		for i, rawMember := range node.Children {
@@ -1174,7 +1176,7 @@ func (graph *drizzleGraph) literalValueVisitor(node *reflection.RunType, where s
 		return "{" + strings.Join(members, ", ") + "}", nil
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
-		reflection.KindBigInt, reflection.KindNull, reflection.KindRegexp, reflection.KindTemplateLiteral,
+		reflection.KindBigInt, reflection.KindRegexp, reflection.KindTemplateLiteral,
 		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
 		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
 		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTupleMember,

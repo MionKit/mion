@@ -471,6 +471,18 @@ func TestDrizzle_RecursiveLiteralRefuses(t *testing.T) {
 	})
 }
 
+// TestDrizzle_NullDefaultPrints: `null` is its own kind, not a literal, and a nullable column's default may be it.
+func TestDrizzle_NullDefaultPrints(t *testing.T) {
+	eachDialect(t, "null default", func(t *testing.T, dialect drizzleDialect) {
+		source := dialect.src("import * as DZ from '{{mod}}';\n" +
+			"export type UsersTable = DZ.{{Table}}<'users', {bio: DZ.{{Str}}<{length: 500; default: [null]}>}, [], {}>;\n" +
+			"export const users = DZ.tableFromType<UsersTable>();\n")
+		output, diags := convertDrizzleOne(t, source, convert.Options{Target: convert.TargetBuilders})
+		expectNoDiags(t, diags)
+		expectContains(t, "type→builders", output, "default: [null]")
+	})
+}
+
 // ── refused heads ────────────────────────────────────────────────────────────
 
 // TestDrizzle_UnspellableHeadsSayWhy: the declaration IS a table, so "not recognized" would send the reader bug hunting.
