@@ -205,14 +205,30 @@ func restoresInheritedName(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 // UnsetNames lists the optional names a restore writes back on the object whose format is checked.
-func (ctx *EmitContext) UnsetNames() []string {
+func (ctx *EmitContext) UnsetNames() []string { return unsetNames(ctx.formatNode, ctx) }
+
+func unsetNames(rt *reflection.RunType, ctx *EmitContext) []string {
 	var names []string
-	for _, child := range objectMembers(ctx.formatNode) {
+	for _, child := range objectMembers(rt) {
 		if prop := ctx.ResolveRef(child); prop != nil && prop.Optional && restoresKey(prop, ctx) {
 			names = append(names, prop.Name)
 		}
 	}
 	return names
+}
+
+// skipUnset goes between a loop over object's keys and its body, to pass over an own `undefined` that a restore wrote;
+// nil without such a name.
+func skipUnset(rt *reflection.RunType, ctx *EmitContext, key, object *codenode.Accessor) *codenode.Node {
+	unset := codenode.List{Separator: "||"}
+	for _, name := range unsetNames(rt, ctx) {
+		unset.Add(key, "==="+quoteJS(name)+"&&", object.Member(name, true), "===undefined")
+	}
+	test := unset.Done()
+	if test == nil {
+		return nil
+	}
+	return codenode.Wrap("if(", test, ")continue;else ")
 }
 
 func acceptsUndefined(rt *reflection.RunType, ctx *EmitContext) bool {

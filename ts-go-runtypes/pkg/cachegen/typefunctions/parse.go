@@ -123,12 +123,12 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 		}
 	}
 	for _, patternProp := range rt.PatternProps {
-		if check := emitParsePatternPropCheck(ctx, patternProp); !check.IsEmpty() {
+		if check := emitParsePatternPropCheck(ctx, rt, patternProp); !check.IsEmpty() {
 			after(check)
 		}
 	}
 	for _, propNames := range rt.PropNames {
-		if check := emitParsePropNamesCheck(ctx, propNames); !check.IsEmpty() {
+		if check := emitParsePropNamesCheck(ctx, rt, propNames); !check.IsEmpty() {
 			after(check)
 		}
 	}
@@ -190,7 +190,7 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 	return statements("let "+nVar+"=0;", loop.head(matchExpr), "{if(", matchExpr.Ungrouped(), ")"+nVar+"++}", boundsFail(textNode(nVar)))
 }
 
-func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) RTCode {
+func emitParsePatternPropCheck(ctx *EmitContext, rt *reflection.RunType, patternProp *reflection.PatternPropCheck) RTCode {
 	resolved := ctx.ResolveRef(patternProp.Value)
 	if resolved == nil {
 		panic("parse: unresolvable patternProperties value child — dropping it would silently weaken validation")
@@ -203,7 +203,7 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 	v := ctx.Accessor()
 	key := ctx.key("pk", v)
 	var sweep codeBuilder
-	sweep.add("for(const ", key, " in ", v, "){if(", keyRegex, ".test(", key, ")")
+	sweep.add("for(const ", key, " in ", v, ")", skipUnset(rt, ctx, key, v), "{if(", keyRegex, ".test(", key, ")")
 	if match == matchTested {
 		sweep.add("&&", codenode.Not(parseValidateMatchExpr(ctx, resolved, v.Index(key))))
 	}
@@ -211,7 +211,7 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 	return sweep.done(CodeS)
 }
 
-func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
+func emitParsePropNamesCheck(ctx *EmitContext, rt, propNames *reflection.RunType) RTCode {
 	resolved := resolveParsePropNamesChild(ctx, propNames)
 	match := checkedMatchOf(ctx, resolved)
 	if match == matchesAll {
@@ -219,11 +219,11 @@ func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RT
 	}
 	v := ctx.Accessor()
 	key := ctx.key("pk", v)
-	throwBadKey := throwBadKeyAt(ctx, resolved, v.Index(key))
+	throwBadKey, skip := throwBadKeyAt(ctx, resolved, v.Index(key)), skipUnset(rt, ctx, key, v)
 	if match == matchesNone {
-		return statements("for(const ", key, " in ", v, "){", throwBadKey, "}")
+		return statements("for(const ", key, " in ", v, ")", skip, "{", throwBadKey, "}")
 	}
-	return statements("for(const ", key, " in ", v, "){if(", codenode.Not(parseValidateMatchExpr(ctx, resolved, key)), ")", throwBadKey, "}")
+	return statements("for(const ", key, " in ", v, ")", skip, "{if(", codenode.Not(parseValidateMatchExpr(ctx, resolved, key)), ")", throwBadKey, "}")
 }
 
 // throwBadKeyAt reports a key refused by propertyNames at that key: the key is always a string, never its value.

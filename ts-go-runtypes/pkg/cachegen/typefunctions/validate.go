@@ -194,7 +194,7 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 			base = andSplice(base, emitPatternPropCheck(ctx, rt, position))
 		}
 		for _, propNames := range rt.PropNames {
-			if check := emitPropNamesCheck(ctx, propNames); !check.IsEmpty() {
+			if check := emitPropNamesCheck(ctx, rt, propNames); !check.IsEmpty() {
 				base = andSplice(base, check)
 			}
 		}
@@ -382,20 +382,25 @@ func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int
 		matched.Add("&&", refused)
 	}
 	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
-	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for(const ", key, " in ", param, "){if(", matched.Done(), ")return false}return true"), ctx.Accessor()))
+	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for(const ", key, " in ", param, ")", skipUnset(rt, ctx, key, param), "{if(", matched.Done(), ")return false}return true"), ctx.Accessor()))
 }
 
 // emitPropNamesCheck compiles the child against the KEY, never `v[key]`, so the whole sweep hoists into the prologue.
-func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
+func emitPropNamesCheck(ctx *EmitContext, rt, propNames *reflection.RunType) RTCode {
 	resolved := ctx.ResolveRef(propNames)
 	if resolved == nil {
 		panic("validate: unresolvable propertyNames child — dropping it would silently weaken validation")
 	}
-	object := codenode.Argument("o")
-	sweep := formats.HoistCall(ctx, "pnFn", resolved.ID, formats.Param(ctx, object, "object"), ctx.depValExpr(ctx.Accessor()), func() *codenode.Node {
+	object, word, names := codenode.Argument("o"), "object", strings.Join(unsetNames(rt, ctx), ",")
+	if names != "" {
+		// `object` lacks names like __defineGetter__.
+		word = "any"
+	}
+	sweep := formats.HoistCall(ctx, "pnFn", resolved.ID+names, formats.Param(ctx, object, word), ctx.depValExpr(ctx.Accessor()), func() *codenode.Node {
 		key := ctx.key("pk", object)
+		skip := skipUnset(rt, ctx, key, object)
 		if checkedMatchOf(ctx, resolved) == matchesNone {
-			return codenode.Code("for(const ", ctx.declared(key, nil), " in ", object, ")return false;return true")
+			return codenode.Code("for(const ", ctx.declared(key, skip), " in ", object, ")", skip, "return false;return true")
 		}
 		ctx.SetChildAccessor(key)
 		childRT := ctx.CompileChild(propNames, CodeE)
@@ -411,7 +416,7 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 			dropFrame(ctx, childRT)
 			refuse = textNode("return false;")
 		}
-		return codenode.Code("for(const ", ctx.declared(key, childRT.Node), " in ", object, ")", refuse, "return true")
+		return codenode.Code("for(const ", ctx.declared(key, codenode.Code(skip, childRT.Node)), " in ", object, ")", skip, refuse, "return true")
 	})
 	return RTCode{Node: sweep, Type: CodeE}
 }
