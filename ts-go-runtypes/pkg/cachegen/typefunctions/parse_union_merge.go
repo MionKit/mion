@@ -118,8 +118,7 @@ func (merge unionMerge) addKeys(run int, write func(mp FlatMergedProp) *codenode
 	return out.done(CodeS).Node
 }
 
-// dropOtherNames removes from merged result an inherited name's own `undefined` that another run wrote, once a run
-// declares every key result holds.
+// dropOtherNames deletes inherited names another run set to `undefined`, once a run declares every key result holds.
 func (merge unionMerge) dropOtherNames(result *codenode.Accessor) *codenode.Node {
 	if !merge.layout.restoresInheritedName() {
 		return nil

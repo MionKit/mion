@@ -102,7 +102,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 			return checks.Done(), true
 		}
 		if layout.restoresInheritedName() {
-			// A member between the first of them and this one takes the wire when it fits.
+			// A member in between takes the wire when it fits. Tested first, for the narrowing below.
 			for between := mp.RestoresKeyIn[0] + 1; between < member; between++ {
 				if !slices.Contains(mp.RestoresKeyIn, between) {
 					fits = allOf(layout.leavesWireTo(member, between, mp, v, ctx), fits)
@@ -118,7 +118,7 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 	return codenode.Code(codenode.Group(requiring.Done()), "&&", checks.Done()), true
 }
 
-// leavesWireTo tests that earlier member does not fit v, or lacks a key of it that member declares; nil when always.
+// leavesWireTo tests that earlier does not fit v, or lacks a key of v that member declares; nil when always.
 func (layout FlatLayout) leavesWireTo(member, earlier int, mp FlatMergedProp, v *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	if mayFit, _ := layout.fitsWireOf(earlier, member, ctx); !mayFit {
 		return nil
@@ -147,7 +147,7 @@ func (layout FlatLayout) foreignKeyPresent(from, members []int, mp FlatMergedPro
 	return checks.Done()
 }
 
-// foreignSlotPresent rules all-optional member out of an array wire, whose slots cover every member's keys.
+// foreignSlotPresent rules out an all-optional member: an array wire has slots for every member's keys.
 func (layout FlatLayout) foreignSlotPresent(member int, v *codenode.Accessor) *codenode.Node {
 	if !layout.restoresInheritedName() {
 		return nil

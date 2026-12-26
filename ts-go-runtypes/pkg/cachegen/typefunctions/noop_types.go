@@ -204,7 +204,7 @@ func restoresInheritedName(rt *reflection.RunType, ctx *EmitContext) bool {
 	return child != nil && !isStrippedUnionMember(child, ctx) && (rt.Optional || acceptsUndefined(child, ctx))
 }
 
-// UnsetNames lists the optional names a restore writes back on the object whose format is checked.
+// UnsetNames implements formats.UnsetNames for the object whose format is checked.
 func (ctx *EmitContext) UnsetNames() []string { return unsetNames(ctx.formatNode, ctx) }
 
 func unsetNames(rt *reflection.RunType, ctx *EmitContext) []string {
@@ -217,8 +217,7 @@ func unsetNames(rt *reflection.RunType, ctx *EmitContext) []string {
 	return names
 }
 
-// skipUnset goes between a loop over object's keys and its body, to pass over an own `undefined` that a restore wrote;
-// nil without such a name.
+// skipUnset goes between a key loop's head and body to skip an own `undefined` a restore wrote; nil with no such name.
 func skipUnset(rt *reflection.RunType, ctx *EmitContext, key, object *codenode.Accessor) *codenode.Node {
 	unset := codenode.List{Separator: "||"}
 	for _, name := range unsetNames(rt, ctx) {
