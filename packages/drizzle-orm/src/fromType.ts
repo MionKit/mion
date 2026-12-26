@@ -88,6 +88,8 @@ function literalValueVisitor(node: ReflectedNode, where: string, onPath: Set<Ref
       return node.literal;
     case reflectedKinds.undefined:
       return undefined;
+    case reflectedKinds.null:
+      return null;
     case reflectedKinds.tuple:
       return (node.children ?? []).map((member, i) => literalValue(member.child ?? member, `${where}[${i}]`, onPath));
     case reflectedKinds.objectLiteral: {
@@ -116,7 +118,6 @@ function literalValueVisitor(node: ReflectedNode, where: string, onPath: Set<Ref
     case reflectedKinds.boolean:
     case reflectedKinds.symbol:
     case reflectedKinds.bigint:
-    case reflectedKinds.null:
     case reflectedKinds.regexp:
     case reflectedKinds.templateLiteral:
     case reflectedKinds.property:
