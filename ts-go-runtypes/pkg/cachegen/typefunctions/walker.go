@@ -863,9 +863,9 @@ func (w *Walker) useLooseInner() bool {
 			return true
 		}
 	case typedBodyInPlace:
-		// TS refuses an in-place write to a readonly node; a mixed index signature goes loose (mixed-index-signature-write).
+		// TS refuses an in-place write to a readonly node, or to a mixed index signature (mixed-index-signature-write).
 		if w.hasReachableNode(func(node *reflection.RunType) bool {
-			return node.Readonly || looseIndexSig(w.Profile, node, w.resolveRef)
+			return node.Readonly || (looseIndexSig(w.Profile, node, w.resolveRef) && writesIndexSignature(node, &EmitContext{walker: w}))
 		}) {
 			return true
 		}

@@ -22,7 +22,7 @@ const (
 
 // formatShapeOf answers shapeOther for a kind no plain guard tells apart: that member is picked by its validator.
 //
-//mion:kind-subset
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func formatShapeOf(rt *reflection.RunType) formatShape {
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:
@@ -40,8 +40,18 @@ func formatShapeOf(rt *reflection.RunType) formatShape {
 		case reflection.SubKindSet:
 			return shapeSet
 		}
+		return shapeOther
+	case reflection.KindRef, reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid,
+		reflection.KindObject, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
+		reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature:
+		return shapeOther
 	}
-	return shapeOther
+	panic("unreachable")
 }
 
 // formatUnionMember is a written union member and whether its format entry does anything.
@@ -100,7 +110,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 		chain.text("{")
 	}
 	objectGuard := formatObjectGuard(members, read)
-	discriminant := objectDiscriminant(transforming, shapeCount, ctx, read)
+	discriminant := objectDiscriminant(members, shapeCount, ctx, read)
 	stringsDone := false
 	for i, member := range transforming {
 		shape := formatShapeOf(member)
@@ -182,15 +192,16 @@ func formatObjectGuard(members []formatUnionMember, v *codenode.Accessor) *coden
 	return codenode.Group(tests.Done())
 }
 
-// objectDiscriminant tests a transforming object member's tag, nil when those members share none.
-func objectDiscriminant(transforming []*reflection.RunType, shapeCount map[formatShape]int, ctx *EmitContext, v *codenode.Accessor) func(*reflection.RunType) *codenode.Node {
+// objectDiscriminant tests a transforming object member's tag, nil unless every object member declares one:
+// TS reads no property the union does not share.
+func objectDiscriminant(members []formatUnionMember, shapeCount map[formatShape]int, ctx *EmitContext, v *codenode.Accessor) func(*reflection.RunType) *codenode.Node {
 	if shapeCount[shapeObject] < 2 {
 		return nil
 	}
 	var objects []FlatObject
-	for _, member := range transforming {
-		if formatShapeOf(member) == shapeObject {
-			objects = append(objects, FlatObject{Resolved: member})
+	for _, member := range members {
+		if formatShapeOf(member.resolved) == shapeObject {
+			objects = append(objects, FlatObject{Resolved: member.resolved})
 		}
 	}
 	name, safe, values, ok := detectFlatDiscriminant(objects, ctx)

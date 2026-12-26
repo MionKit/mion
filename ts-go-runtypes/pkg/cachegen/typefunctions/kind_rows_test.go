@@ -133,6 +133,7 @@ var kindHelperColumns = []struct {
 		return fmt.Sprint(memberIsOptional(&optional))
 	}},
 	{"rawJsonKinds", func(node *reflection.RunType, _ *EmitContext) string { return fmt.Sprintf("%06b", rawJsonKinds(node)) }},
+	{"formatShapeOf", func(node *reflection.RunType, _ *EmitContext) string { return fmt.Sprint(formatShapeOf(node)) }},
 }
 
 // kindHelperAnswers uses a typed scriptc walker's context so TypedUniqueItemsCheck reaches its switch.
@@ -157,43 +158,43 @@ func kindHelperAnswers(kind reflection.ReflectionKind) []string {
 
 // kindHelperRows: one answer per kindHelperColumns entry, in that order.
 var kindHelperRows = map[reflection.ReflectionKind][]string{
-	reflection.KindRef:               {"true", "false", "false", "false", "Unsupported", "", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key: string]", "check=false", "true", "111111"},
-	reflection.KindNever:             {"true", "true", "true", "true", "Never", "never", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "never", "[key]", "check=false", "true", "111111"},
-	reflection.KindAny:               {"true", "true", "true", "true", "Unsupported", "any", "true", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindUnknown:           {"true", "true", "true", "true", "Unsupported", "unknown", "true", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindVoid:              {"true", "true", "true", "true", "Unsupported", "void", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindObject:            {"true", "true", "true", "true", "Unsupported", "objectLiteral", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "110000"},
-	reflection.KindString:            {"true", "true", "true", "true", "Unsupported", "string", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key: string]", "check=false", "true", "000001"},
-	reflection.KindNumber:            {"true", "true", "true", "true", "Unsupported", "number", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key: number]", "check=false", "true", "000010"},
-	reflection.KindBoolean:           {"true", "true", "true", "true", "Unsupported", "boolean", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key]", "check=false", "true", "000100"},
-	reflection.KindSymbol:            {"true", "true", "true", "true", "Symbol", "symbol", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "symbol", "[key]", "check=false", "true", "111111"},
-	reflection.KindBigInt:            {"true", "true", "true", "true", "Unsupported", "bigint", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindNull:              {"true", "true", "true", "true", "Unsupported", "null", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key]", "check=false", "true", "001000"},
-	reflection.KindUndefined:         {"true", "true", "true", "true", "Unsupported", "undefined", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindRegexp:            {"true", "true", "true", "true", "RegExp", "regexp", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "RegExp", "[key]", "check=false", "true", "111111"},
-	reflection.KindLiteral:           {"true", "true", "true", "true", "Unsupported", "literal", "true", "false", "guard=true disjoint=false", "guard=true ok=true", "value", "[key]", "check=false", "true", "001000"},
-	reflection.KindTemplateLiteral:   {"false", "true", "false", "true", "Unsupported", "templateLiteral", "true", "false", "guard=true disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "000001"},
-	reflection.KindProperty:          {"true", "true", "true", "true", "Unsupported", "property", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindMethod:            {"true", "true", "true", "true", "Function", "method", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111"},
-	reflection.KindFunction:          {"true", "true", "true", "true", "Function", "function", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111"},
-	reflection.KindParameter:         {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindPromise:           {"true", "true", "true", "true", "Promise", "promise", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "Promise", "[key]", "check=false", "true", "111111"},
-	reflection.KindClass:             {"false", "true", "true", "true", "Class", "class", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "class", "[key]", "check=false", "true", "111111"},
-	reflection.KindTypeParameter:     {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"}, // never built
-	reflection.KindEnum:              {"true", "true", "true", "true", "Unsupported", "enum", "true", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "000011"},
-	reflection.KindUnion:             {"false", "false", "false", "false", "Unsupported", "union", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "union", "[key]", "check=false", "true", "111111"},
-	reflection.KindIntersection:      {"false", "true", "false", "true", "Unsupported", "", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"}, // never built
-	reflection.KindArray:             {"false", "true", "true", "true", "Unsupported", "array", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "array", "[key]", "check=true", "true", "111111"},
-	reflection.KindTuple:             {"false", "true", "true", "true", "Unsupported", "tuple", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "tuple", "[key]", "check=false", "true", "111111"},
-	reflection.KindTupleMember:       {"true", "true", "true", "true", "Unsupported", "tupleMember", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindEnumMember:        {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"}, // never built
-	reflection.KindRest:              {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"}, // never built
-	reflection.KindObjectLiteral:     {"false", "true", "true", "true", "Unsupported", "objectLiteral", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "object", "[key]", "check=false", "true", "111111"},
-	reflection.KindIndexSignature:    {"true", "true", "true", "true", "Unsupported", "indexSignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "false", "111111"},
-	reflection.KindPropertySignature: {"true", "true", "true", "true", "Unsupported", "propertySignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"},
-	reflection.KindMethodSignature:   {"true", "true", "true", "true", "Function", "methodSignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111"},
-	reflection.KindInfer:             {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111"}, // never built
-	reflection.KindCallSignature:     {"true", "true", "true", "true", "Function", "callSignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111"},
+	reflection.KindRef:               {"true", "false", "false", "false", "Unsupported", "", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key: string]", "check=false", "true", "111111", "0"},
+	reflection.KindNever:             {"true", "true", "true", "true", "Never", "never", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "never", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindAny:               {"true", "true", "true", "true", "Unsupported", "any", "true", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindUnknown:           {"true", "true", "true", "true", "Unsupported", "unknown", "true", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindVoid:              {"true", "true", "true", "true", "Unsupported", "void", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindObject:            {"true", "true", "true", "true", "Unsupported", "objectLiteral", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "110000", "0"},
+	reflection.KindString:            {"true", "true", "true", "true", "Unsupported", "string", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key: string]", "check=false", "true", "000001", "1"},
+	reflection.KindNumber:            {"true", "true", "true", "true", "Unsupported", "number", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key: number]", "check=false", "true", "000010", "0"},
+	reflection.KindBoolean:           {"true", "true", "true", "true", "Unsupported", "boolean", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key]", "check=false", "true", "000100", "0"},
+	reflection.KindSymbol:            {"true", "true", "true", "true", "Symbol", "symbol", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "symbol", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindBigInt:            {"true", "true", "true", "true", "Unsupported", "bigint", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindNull:              {"true", "true", "true", "true", "Unsupported", "null", "true", "false", "guard=true disjoint=true", "guard=true ok=true", "value", "[key]", "check=false", "true", "001000", "0"},
+	reflection.KindUndefined:         {"true", "true", "true", "true", "Unsupported", "undefined", "false", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindRegexp:            {"true", "true", "true", "true", "RegExp", "regexp", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "RegExp", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindLiteral:           {"true", "true", "true", "true", "Unsupported", "literal", "true", "false", "guard=true disjoint=false", "guard=true ok=true", "value", "[key]", "check=false", "true", "001000", "0"},
+	reflection.KindTemplateLiteral:   {"false", "true", "false", "true", "Unsupported", "templateLiteral", "true", "false", "guard=true disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "000001", "1"},
+	reflection.KindProperty:          {"true", "true", "true", "true", "Unsupported", "property", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindMethod:            {"true", "true", "true", "true", "Function", "method", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindFunction:          {"true", "true", "true", "true", "Function", "function", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindParameter:         {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindPromise:           {"true", "true", "true", "true", "Promise", "promise", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "Promise", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindClass:             {"false", "true", "true", "true", "Class", "class", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "class", "[key]", "check=false", "true", "111111", "5"},
+	reflection.KindTypeParameter:     {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"}, // never built
+	reflection.KindEnum:              {"true", "true", "true", "true", "Unsupported", "enum", "true", "false", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "000011", "0"},
+	reflection.KindUnion:             {"false", "false", "false", "false", "Unsupported", "union", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "union", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindIntersection:      {"false", "true", "false", "true", "Unsupported", "", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"}, // never built
+	reflection.KindArray:             {"false", "true", "true", "true", "Unsupported", "array", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "array", "[key]", "check=true", "true", "111111", "2"},
+	reflection.KindTuple:             {"false", "true", "true", "true", "Unsupported", "tuple", "true", "true", "guard=false disjoint=false", "guard=false ok=false", "tuple", "[key]", "check=false", "true", "111111", "2"},
+	reflection.KindTupleMember:       {"true", "true", "true", "true", "Unsupported", "tupleMember", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindEnumMember:        {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"}, // never built
+	reflection.KindRest:              {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"}, // never built
+	reflection.KindObjectLiteral:     {"false", "true", "true", "true", "Unsupported", "objectLiteral", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "object", "[key]", "check=false", "true", "111111", "5"},
+	reflection.KindIndexSignature:    {"true", "true", "true", "true", "Unsupported", "indexSignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "false", "111111", "5"},
+	reflection.KindPropertySignature: {"true", "true", "true", "true", "Unsupported", "propertySignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindMethodSignature:   {"true", "true", "true", "true", "Function", "methodSignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111", "0"},
+	reflection.KindInfer:             {"true", "false", "false", "false", "Unsupported", "", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "value", "[key]", "check=false", "true", "111111", "0"}, // never built
+	reflection.KindCallSignature:     {"true", "true", "true", "true", "Function", "callSignature", "false", "true", "guard=false disjoint=false", "guard=false ok=false", "function", "[key]", "check=false", "true", "111111", "0"},
 }
 
 // TestKindHelpers_EveryKindHasARow: a kind missing from a helper panics, a changed answer fails its cell.
