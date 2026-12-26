@@ -260,10 +260,14 @@ func TestRenderFnModule_DiskCache_NodeRefUnionOrderDriftMisses(t *testing.T) {
 		dump := protocol.Dump{RunTypes: []*reflection.RunType{str, num, union}}
 		return joinEntries(t, FamilyByKey("validate").Collect(dump, RenderOpts{Store: store, Lookup: nodeRefLookup()}, nil))
 	}
-	store := diskcache.New(t.TempDir(), "fp1")
+	root := t.TempDir()
+	store := diskcache.New(root, "fp1")
 	first, cold := render(store, "str1", "num1"), render(nil, "num1", "str1")
 	if first == cold {
 		t.Fatalf("control failed: the order must change the text:\n%s", first)
+	}
+	if _, err := os.Stat(filepath.Join(root, "fp1", "obj1", "val.json")); err != nil {
+		t.Fatalf("control failed: the first render persisted no entry: %v", err)
 	}
 	if warm := render(store, "num1", "str1"); warm != cold {
 		t.Errorf("a swapped union must miss\ncold:\n%s\nwarm:\n%s", cold, warm)

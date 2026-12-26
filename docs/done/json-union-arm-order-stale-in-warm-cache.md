@@ -138,7 +138,8 @@ Docs: none, because the documented behavior does not change. The build now does 
 - `FormatVersion` + 1, in its own commit.
 - Tests: `TestDiskCacheDrift_UnionOrder_*` and `TestDiskCacheDrift_UnchangedUnionIsRead_*` (static and value), a unit
   test beside the other `NodeRef` ones, and the example above through `mion compile` in `cache-disk.test.ts`.
-- Paths that read types without recording them never reach the disk cache (the circular guard).
+- Some checks read types without recording them. They only answer yes or no about the whole type, so the order of a
+  union cannot change them. The circular guard, which reads types too, never reaches the disk cache.
 
 ## Measured
 
