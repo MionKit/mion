@@ -150,6 +150,7 @@ const SUITES = [
     },
   },
   {name: 'value-first-define/valueFirst', noCompile: 5, noRun: 38},
+  {name: 'mocking/containsClassItems', noCompile: 0, noRun: 0},
   {name: 'mocking/isMultipleOf', noCompile: 0, noRun: 0},
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
