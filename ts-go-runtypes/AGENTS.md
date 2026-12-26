@@ -30,7 +30,8 @@ Side-channel type resolver behind `RunTypes/*`. JS packages are the only public 
   Never a hand-picked `range node.Children`: [walk rule](pkg/reflection/AGENTS.md).
 - Coverage test per walk: loops every kind, fails on a kind with no row (arm, refused, walked through) or a wrong row.
 - Copy one: `TestPrinters_PrintOrRefuseEachKind` + `TestPrintersCoverRunType` (convert),
-  `TestWireTypePrinters_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
+  `TestWireTypePrinters_PrintsOrRefusesEachKind` + `TestFamilyEmitters_EveryKindHasARow` (typefunctions),
+  `TestNoopPredicates_EveryKindHasARow` (a check walk, typefunctions),
   `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestEachRefSlot_CoversEveryChildSlot` (reflection).
 - Break one row on purpose, watch the test fail, then trust it.
 - Label = last line of the doc comment: `//mion:visitor <RowTest>` (a `...Visitor`), `//mion:every-kind <RowTest>`
