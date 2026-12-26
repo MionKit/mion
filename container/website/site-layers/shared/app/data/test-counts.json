@@ -1,21 +1,21 @@
 {
   "frontEnd": {
-    "tests": 24183,
-    "files": 705,
+    "tests": 24310,
+    "files": 712,
     "projects": {
       "@mionjs/go-be-sidecar": 32,
       "bin-uws": 8,
       "client": 460,
       "client-bundled": 41,
       "client-fixed-tuples": 18,
-      "core": 128,
-      "core-fixed-tuples": 28,
+      "core": 130,
+      "core-fixed-tuples": 30,
       "devtools": 106,
-      "devtools-core": 2014,
+      "devtools-core": 2019,
       "drizzle-example-app": 150,
       "drizzle-mysql": 117,
       "drizzle-pg": 155,
-      "drizzle-root": 184,
+      "drizzle-root": 187,
       "drizzle-sqlite": 91,
       "mock-format-isolation": 3,
       "platform-aws": 28,
@@ -25,18 +25,18 @@
       "platform-uws": 47,
       "platform-vercel": 43,
       "playground": 77,
-      "router": 651,
-      "router-fixed-tuples": 231,
-      "runtypes": 9886,
+      "router": 653,
+      "router-fixed-tuples": 233,
+      "runtypes": 9959,
       "runtypes-fixed-tuples": 112,
-      "runtypes-ts": 9242,
+      "runtypes-ts": 9280,
       "test-router-fuzz": 11,
       "test-router-fuzz-fixed-tuples": 11,
       "type-budget": 163
     }
   },
   "go": {
-    "tests": 3346,
-    "packages": 55
+    "tests": 3383,
+    "packages": 57
   }
 }
