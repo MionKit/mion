@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures/visitorcontract"
 )
 
 // kindNames reads the kind names from reflection's iota block, in value order, without the NumKinds sentinel.
@@ -239,6 +240,7 @@ func (namingPrinter) Meta(_ *Walk, _ *reflection.RunType, base string) (string, 
 	return "meta(" + base + ")", nil
 }
 
+//mion:visitor TestDispatch_EveryKindReachesThePrinter
 func (printer namingPrinter) PrintVisitor(w *Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
@@ -408,4 +410,41 @@ func TestOutOfEnumKind_Panics(t *testing.T) {
 			run()
 		}()
 	}
+}
+
+// Only signatures, methods and a property with a resolvable type are kept; every other kind is refused.
+func TestAdmitMember_EveryKindHasARow(t *testing.T) {
+	kept := map[reflection.ReflectionKind]bool{reflection.KindCallSignature: true, reflection.KindMethodSignature: true,
+		reflection.KindMethod: true, reflection.KindPropertySignature: true, reflection.KindProperty: true}
+	w := NewWalk(namingPrinter{}, nil, "")
+	owner := &reflection.RunType{Kind: reflection.KindObjectLiteral}
+	for kind := reflection.KindRef; kind < reflection.NumKinds; kind++ {
+		member := &reflection.RunType{Kind: kind, Name: "m", Child: &reflection.RunType{Kind: reflection.KindString}}
+		err := admitMember(w, owner, member, false, false)
+		var refusal *Refusal
+		switch {
+		case kept[kind] && err != nil:
+			t.Errorf("kind %d should be kept, refused: %v", kind, err)
+		case !kept[kind] && !errors.As(err, &refusal):
+			t.Errorf("kind %d should refuse, got %v", kind, err)
+		}
+	}
+}
+
+// A template span spells only the atomic kinds a template literal can hold, and a literal; every other kind refuses.
+func TestTemplateSpanText_EveryKindHasARow(t *testing.T) {
+	spelled := map[reflection.ReflectionKind]string{reflection.KindString: "string", reflection.KindNumber: "number",
+		reflection.KindBigInt: "bigint", reflection.KindAny: "any", reflection.KindUnknown: "unknown",
+		reflection.KindLiteral: "'a'"}
+	for kind := reflection.KindRef; kind < reflection.NumKinds; kind++ {
+		text, ok := templateSpanText(map[string]any{"kind": float64(kind), "literal": "a"})
+		want, spells := spelled[kind]
+		if ok != spells || text != want {
+			t.Errorf("kind %d spelled %q (ok %v), want %q (ok %v)", kind, text, ok, want, spells)
+		}
+	}
+}
+
+func TestVisitorContract(t *testing.T) {
+	visitorcontract.Check(t, visitorcontract.Options{})
 }

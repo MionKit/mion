@@ -153,6 +153,8 @@ func MemberKey(member *reflection.RunType) (string, error) {
 
 // IsNonDataMember reports a member the encoders never write (IsNonDataArm).
 // Private and protected fields stay: JSON.stringify writes them, though DataOnly<T>'s keyof cannot name them.
+//
+//mion:kind-subset
 func IsNonDataMember(w *Walk, member *reflection.RunType) bool {
 	switch member.Kind {
 	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
@@ -195,6 +197,8 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 }
 
 // admitMember answers nil for a member the shape keeps, else the refusal for its kind.
+//
+//mion:every-kind TestAdmitMember_EveryKindHasARow
 func admitMember(w *Walk, n, member *reflection.RunType, inClass, guardsSpelled bool) error {
 	switch member.Kind {
 	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
@@ -241,6 +245,7 @@ func (walk *recordCycleWalk) isRoot(node *reflection.RunType) (bool, bool) {
 	return true, node.ID == walk.printWalk.RootID
 }
 
+//mion:visitor TestRecordAliasCycleVisitor_EveryKindHasARow
 func (walk *recordCycleWalk) recordAliasCycleVisitor(node *reflection.RunType) bool {
 	switch node.Kind {
 	case reflection.KindUnion:

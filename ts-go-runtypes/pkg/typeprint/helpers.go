@@ -9,6 +9,8 @@ import (
 )
 
 // ReferenceWorthy: atoms inline, or an aliased `string` would make every structurally-equal string a name reference.
+//
+//mion:kind-subset
 func ReferenceWorthy(n *reflection.RunType) bool {
 	switch n.Kind {
 	case reflection.KindObjectLiteral, reflection.KindTuple, reflection.KindUnion,
@@ -140,6 +142,8 @@ func templateLiteralText(n *reflection.RunType) (string, bool) {
 }
 
 // templateSpanText spells one placeholder span (an atomic kind or a literal).
+//
+//mion:every-kind TestTemplateSpanText_EveryKindHasARow
 func templateSpanText(span map[string]any) (string, bool) {
 	kind, ok := schemadoc.SpanKind(span["kind"])
 	if !ok {
