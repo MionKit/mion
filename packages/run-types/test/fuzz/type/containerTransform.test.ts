@@ -29,7 +29,7 @@ const email = createFormatTransformFn<TrimLowerEmail>();
 const ALPHABET = [...'abcxyzABCXYZ019 -_.', 'é', 'İ', '\t', ' a '];
 
 function pick<T>(items: readonly T[]): T {
-  return items[Math.floor(Math.random() * items.length)]!;
+  return items[Math.floor(Math.random() * items.length)] as T;
 }
 
 function randomText(): string {
@@ -142,7 +142,7 @@ describe('fuzz / format transform inside containers', () => {
       const keys = [...value.m.keys()];
       const out = format(value);
       const items = [...out.m.values()];
-      out.m = new Map(keys.map((key, i) => [key, items[i]!]));
+      out.m = new Map(keys.map((key, i) => [key, items[i] as TF.Lowercase]));
       return out;
     },
     'array read as the object': (value) => {
