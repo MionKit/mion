@@ -166,7 +166,6 @@ func facadeDeps(t *testing.T, resp protocol.Response, rootID string) (shared boo
 	return false, nil
 }
 
-// moduleConsts maps each top-level const of a generated module to its initializer.
 func moduleConsts(text string) map[string]*ast.Node {
 	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/module.ts", Path: tspath.Path("/module.ts")}, text, core.ScriptKindTS)
 	consts := map[string]*ast.Node{}
