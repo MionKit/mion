@@ -35,6 +35,7 @@ func TestExportedMemberIDs_SelfReferencingRoutesFinish(t *testing.T) {
 			t.Errorf("the self-reference's id is not stable: %s then %s", ids["api.sub"], again["api.sub"])
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("cycle not guarded: expanding a self-referencing PublicApi type did not finish in 2s")
+		// panic, not t.Fatal: the expanding goroutine would keep running on the released checker until OOM.
+		panic("cycle not guarded: expanding a self-referencing PublicApi type did not finish in 2s")
 	}
 }
