@@ -174,7 +174,7 @@ func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
 		{"mutate with work", "rj", "inheritedDate", "{if(" + ownToStringTest + "){v.toString=typeof v.toString==='string'?new Date(v.toString):v.toString}else v.toString=undefined;return v}", RestoreFromJsonEmitter{}, false},
 		{"mutate required", "rj", "inheritedMaybe", "{v.toString=" + ownToStringRead + ";if(v.toString===null){v.toString=undefined}return v}", RestoreFromJsonEmitter{}, false},
 		{"mutate union", "rj", "inheritedUnion", "if(!" + ownToStringTest + "&&v.k==='a')v.toString=undefined", RestoreFromJsonEmitter{}, false},
-		{"mutate untagged union", "rj", "inheritedSubset", "if(!" + ownToStringTest + "&&(typeof v.a==='number'&&typeof v.b==='number'&&(!" + ownToStringTest + "||typeof v.toString==='number'))&&!(typeof v.a==='number'&&!(v.b!==undefined)))v.toString=undefined", RestoreFromJsonEmitter{}, false},
+		{"mutate untagged union", "rj", "inheritedSubset", "if(!" + ownToStringTest + "&&!(typeof v.a==='number'&&!(v.b!==undefined))&&(typeof v.a==='number'&&typeof v.b==='number'&&(!" + ownToStringTest + "||typeof v.toString==='number')))v.toString=undefined", RestoreFromJsonEmitter{}, false},
 		{"parse mutate untagged union", "p", "inheritedSubset", "if(fit1&&fit0){if(!" + ownToStringTest + ")v.toString=undefined}", ParseEmitter{strategy: parseStrategyMutate}, false},
 		{"clone", "rjs", "inheritedNum", "const r0={toString:" + ownToStringRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"clone with work", "rjs", "inheritedDate", "let p0=" + ownToStringRead + ";if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
@@ -185,6 +185,8 @@ func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
 		{"compact", "cjr", "inheritedNum", "const r0={toString:v[0]===null?undefined:v[0],a:v[1]};", CompactFromJsonEmitter{}, false},
 		{"compact with work", "cjr", "inheritedDate", "let p0=v[0]===0?undefined:v[0];if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v[1]};", CompactFromJsonEmitter{}, false},
 		{"compact union", "cjr", "inheritedUnion", "{r0.toString=v[1]}else if(v[0]==='a')r0.toString=undefined;", CompactFromJsonEmitter{}, false},
+		// The typeof tests come last: TypeScript refuses to compare a slot they narrowed with its marker.
+		{"typed compact untagged union", "cjr", "inheritedSubset", "else if(!(typeof u0[0]==='number'&&!(u0[1]!==undefined&&u0[1]!==null))&&(typeof u0[0]==='number'", CompactFromJsonEmitter{}, true},
 		{"typed compact", "cjr", "inheritedNum", "return {toString:v[0]===null?undefined:v[0],a:v[1]} as T_inheritedNum}", CompactFromJsonEmitter{}, true},
 		{"parse", "p", "inheritedNum", "let el0=" + ownToStringRead + ";if(el0!==undefined){if(!Number.isFinite(el0))throw utl.invalid('number','$.toString',utl.kindOf(el0))}r0.toString=el0;", ParseEmitter{}, false},
 		{"parse compact", "prc", "inheritedNum", "const r0={toString:el0,a:el1};", parseCompact, false},

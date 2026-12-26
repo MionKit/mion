@@ -312,9 +312,9 @@ describe('a union without a tag', () => {
   });
 
   it('a member that lost its own undefined key does not get the name of the other', () => {
-    const read = createJsonDecoderFn<DroppedSibling>();
-    expectInherited(read('{"n":1}'), 'valueOf', 'clone');
-    expectOwnUndefined(read('{"a":1,"c":"x"}'), 'valueOf', 'clone');
+    const read = createJsonDecoderFn<DroppedSibling>(undefined, {strategy: 'mutate'});
+    expectInherited(read('{"n":1}'), 'valueOf', 'mutate');
+    expectOwnUndefined(read('{"a":1,"c":"x"}'), 'valueOf', 'mutate');
   });
 });
 
