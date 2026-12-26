@@ -58,7 +58,7 @@ Tiny example of what a row test catches (found by reading the code, not yet run;
   kind, else throws the version-mismatch error (owner decision of the merged "TS visitors: throw on an unknown
   kind" todo). This part changes no `default`.
 
-### The walks, counted on main (`b038b80`, 2026-12-26)
+### The walks, counted on main (`3fadf23`, 2026-12-26, after parts 1, 2 and 2b)
 
 Re-check: list every function whose body has a `switch` ending in `kind satisfies never` (or `k satisfies never`)
 over `RunTypeKindValue`, in `packages/*/src` and `packages/*/test`. Leave out the fuzz generator's own `TypeShape`
@@ -333,7 +333,7 @@ Seed-pinned fuzz runs must give the same types and values after any oracle fix.
 
 ## Done when
 
-- Every TS `...Visitor` in `packages/` not on the exemption list (13 on `b038b80`, re-counted), plus
+- Every TS `...Visitor` in `packages/` not on the exemption list (13 on `3fadf23`, re-counted), plus
   `restElementType` and `restMemberElement`, has a `<walkName> every kind has a row` test: every kind name in
   exactly one group, extra rows for the sub-shapes the walk branches on, run against the real function. Each was
   seen failing on a row broken on purpose.
