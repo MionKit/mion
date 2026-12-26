@@ -361,7 +361,7 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 		flags&checker.TypeFlagsNumberLiteral != 0 ||
 		flags&checker.TypeFlagsBooleanLiteral != 0 ||
 		flags&checker.TypeFlagsBigIntLiteral != 0 {
-		return strconv.Itoa(int(kind)) + ":" + computer.lit(literalString(tsType, computer.typeChecker))
+		return strconv.Itoa(int(kind)) + ":" + computer.lit(LiteralString(tsType, computer.typeChecker))
 	}
 
 	// A literal kind in the reflection model, but not a `*Literal` flag in tsgo.
@@ -1267,7 +1267,8 @@ func stringifyLiteralValue(value any) string {
 	}
 }
 
-func literalString(tsType *checker.Type, typeChecker *checker.Checker) string {
+// LiteralString spells a literal type's value, for the id and for a number literal's node.
+func LiteralString(tsType *checker.Type, typeChecker *checker.Checker) string {
 	flags := tsType.Flags()
 	if flags&checker.TypeFlagsBooleanLiteral != 0 {
 		return typeChecker.TypeToString(tsType)

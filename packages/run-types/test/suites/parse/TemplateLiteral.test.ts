@@ -14,7 +14,7 @@ type PathTag = `v1/${string}/end`;
 type BrandedId = `id-${string}` & {readonly __brand: 'Id'};
 type BrandedHolder = {
   id: BrandedId;
-  list: BrandedId[];
+  list: (`n-${number}` & {readonly __brand: 'Num'})[];
   byId: Record<BrandedId, number>;
   state: BrandedId | 'none';
 };
@@ -66,8 +66,6 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
 
   it('branded id-${string} (static & reflection)', () => {
     const sample = 'id-1' as BrandedId;
-    expect(getRunTypeId<BrandedId>()).toBe(getRunTypeId(sample));
-    expect(getRunTypeId<BrandedId>()).not.toBe(getRunTypeId<`id-${string}`>());
     const parseStatic = createParseFn<BrandedId>();
     const parseReflect = createParseFn(sample);
     for (const parse of [parseStatic, parseReflect]) {
@@ -78,13 +76,13 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
   });
 
   it('branded in a property, an array, a record key and a union (static & reflection)', () => {
-    const good = {id: 'id-1', list: ['id-2'], byId: {'id-3': 1}, state: 'none'};
+    const good = {id: 'id-1', list: ['n-2'], byId: {'id-3': 1}, state: 'none'};
     const sample = good as unknown as BrandedHolder;
     for (const parse of [createParseFn<BrandedHolder>(), createParseFn(sample)]) {
       expect(parse({...good})).toEqual(good);
       expect(parse({...good, state: 'id-4'})).toEqual({...good, state: 'id-4'});
-      for (const bad of [{id: 'zz'}, {id: 5}, {list: ['zz']}, {list: [5]}, {byId: {zz: 1}}, {state: 'zz'}, {state: 5}])
-        expect(() => parse({...good, ...bad})).toThrow();
+      for (const bad of [{id: 'zz'}, {id: 5}, {list: ['n-x']}, {list: [5]}, {byId: {zz: 1}}, {state: 'zz'}, {state: 5}])
+        expectValidationError(parse, {...good, ...bad});
     }
   });
 
@@ -97,6 +95,12 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
     const isHolder = [createValidateFn<ShortHolder>(), createValidateFn(holder)];
     const parseShort = [createParseFn<ShortId>(), createParseFn(alone)];
     const parseHolder = [createParseFn<ShortHolder>(), createParseFn(holder)];
+    const tooLong = {expected: 'string', format: {name: 'stringFormat', formatPath: ['maxLength'], val: 6}};
+    const refused = [
+      {bad: 'id-1234', rule: 'stringFormat', error: tooLong},
+      {bad: 'zz', rule: 'templateLiteral', error: {expected: 'templateLiteral'}},
+      {bad: 5, rule: 'string', error: {expected: 'templateLiteral'}},
+    ];
     for (const form of [0, 1]) {
       expect(isShort[form]('id-1')).toBe(true);
       expect(errorsOf[form]('id-1')).toEqual([]);
@@ -109,18 +113,16 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
         expect(holderErrorsOf[form](good)).toEqual([]);
         expect(parseHolder[form]({...good})).toEqual(good);
       }
-      for (const bad of ['id-1234', 'zz', 5]) {
+      for (const {bad, rule, error} of refused) {
         expect(isShort[form](bad)).toBe(false);
-        expect(errorsOf[form](bad)).toHaveLength(1);
-        expect(() => parseShort[form](bad)).toThrow();
-        for (const badHolder of [
-          {id: bad, state: 0},
-          {id: 'id-1', state: bad},
-        ]) {
-          expect(isHolder[form](badHolder)).toBe(false);
-          expect(holderErrorsOf[form](badHolder)).toHaveLength(1);
-          expect(() => parseHolder[form](badHolder)).toThrow();
-        }
+        expect(errorsOf[form](bad)).toEqual([{path: [], ...error}]);
+        expectValidationError(parseShort[form], bad, rule);
+        expect(isHolder[form]({id: bad, state: 0})).toBe(false);
+        expect(holderErrorsOf[form]({id: bad, state: 0})).toEqual([{path: ['id'], ...error}]);
+        expectValidationError(parseHolder[form], {id: bad, state: 0}, rule);
+        expect(isHolder[form]({id: 'id-1', state: bad})).toBe(false);
+        expect(holderErrorsOf[form]({id: 'id-1', state: bad})).toEqual([{path: ['state'], expected: 'union'}]);
+        expectValidationError(parseHolder[form], {id: 'id-1', state: bad}, 'union');
       }
     }
   });

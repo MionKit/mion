@@ -358,7 +358,7 @@ describe('parse phase 1: literals & enums (paired static and reflection)', () =>
     const status = NumericStatus.Pending as NumericStatus & Brand;
     const mixed = MixedKind.Zero as MixedKind & Brand;
     const low = 1 as LowNumber;
-    const forms: {parsers: ((input: unknown) => unknown)[]; good: unknown[]; bad: unknown[]}[] = [
+    const forms: {parsers: ((input: unknown) => unknown)[]; good: (string | number)[]; bad: (string | number)[]}[] = [
       {
         parsers: [createParseFn<StringRole & Brand>(), createParseFn(role)],
         good: ['admin', 'guest'],
@@ -379,7 +379,7 @@ describe('parse phase 1: literals & enums (paired static and reflection)', () =>
     for (const {parsers, good, bad} of forms) {
       for (const parse of parsers) {
         for (const input of good) expect(parse(input)).toBe(input);
-        for (const input of bad) expect(() => parse(input)).toThrow();
+        for (const input of bad) expectValidationError(parse, input);
       }
     }
     for (const isStatus of [createValidateFn<NumericStatus & Brand>(), createValidateFn(status)]) {
