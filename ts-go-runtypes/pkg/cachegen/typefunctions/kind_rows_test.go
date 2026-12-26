@@ -10,7 +10,7 @@ import (
 // everyKind is the input range of every kind switch.
 func everyKind() []reflection.ReflectionKind {
 	kinds := []reflection.ReflectionKind{reflection.KindRef}
-	for kind := reflection.KindNever; kind <= reflection.KindCallSignature; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		kinds = append(kinds, kind)
 	}
 	return kinds

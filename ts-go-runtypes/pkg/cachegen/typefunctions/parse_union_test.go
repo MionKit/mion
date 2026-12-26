@@ -923,7 +923,7 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 	walker.RefTable = types
 	ctx := &EmitContext{walker: walker, accessor: codenode.Argument("v")}
 
-	for kind := reflection.KindNever; kind <= reflection.KindCallSignature; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		tc, exists := cases[kind]
 		if !exists {
 			t.Errorf("ReflectionKind(%d) missing from TestBaseShapeKeyAndPostConstraint_EveryKindHasARow", kind)

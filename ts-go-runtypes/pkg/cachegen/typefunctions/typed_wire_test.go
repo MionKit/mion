@@ -25,7 +25,7 @@ func newTypedWireTestWalker(rt *reflection.RunType, familyTag string, emitter Em
 // TestTypedWire_KindCoverage pins every ReflectionKind in typedWireRestoreVisitor and typedWireParseVisitor.
 func TestTypedWire_KindCoverage(t *testing.T) {
 	allKinds := []reflection.ReflectionKind{reflection.KindRef}
-	for kind := reflection.KindNever; kind <= reflection.KindCallSignature; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		allKinds = append(allKinds, kind)
 	}
 
