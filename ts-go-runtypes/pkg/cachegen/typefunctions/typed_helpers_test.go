@@ -104,7 +104,7 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		}, "v===null?null:f(v)", "(v===null?null:f(v)) as W_o1|null"},
 		{"copyStart, inherited name", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return copyStart(textNode("{a:1}"), inherited, ctx)
-		}, "={a:1}", "={a:1} as unknown as T_i1"},
+		}, "={a:1}", ":T_i1={a:1} as unknown as T_i1"},
 		{"copyStart", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return copyStart(textNode("{a:1}"), named, ctx)
 		}, "={a:1}", ":T_o1={a:1}"},
@@ -215,7 +215,7 @@ func TestRestoredObject_WritesItsOwnType(t *testing.T) {
 		{"its own type", objectOf("o1"), false, "const r0:T_o1={a:1};"},
 		{"an index signature in one pass", objectOf("o1", index), false, "const r0:any={a:1};"},
 		{"an index signature", objectOf("o1", index), true, "const r0:T_o1={a:1};"},
-		{"an optional inherited name", objectOf("o1", inherited), false, "const r0={a:1} as unknown as T_o1;"},
+		{"an optional inherited name", objectOf("o1", inherited), false, "const r0:T_o1={a:1} as unknown as T_o1;"},
 		{"pattern keys", loose(objectOf("o1")), true, "const r0:any={a:1};"},
 		{"pattern keys and an optional inherited name", loose(objectOf("o1", inherited)), true, "const r0={a:1} as unknown as T_o1;"},
 		{"a registered class", class, false, "const r0:D_c1={a:1};"},

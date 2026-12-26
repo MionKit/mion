@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -12,6 +13,9 @@ created: 2026-12-24
 
 `complex`: one PR in the Go emitters (the code node package, the type functions), plus the Go tree check that reads
 every typed print, plus one docs sample. The changes are many but small; most are a form or an annotation that goes.
+
+Final size: as estimated. What differed from the plan: the pure fn alias and the annotation beside a cast stay (see "Dropped umbrella entries"), and
+fewer restored objects lose their local than planned (see Blockers).
 
 ## Problem
 
@@ -132,8 +136,8 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
 
 ## Blockers
 
-- **scriptc may need what TypeScript does not.** Probed (see Measured facts): it accepts every factory removal,
-  and so did the suites over the finished build.
+- **scriptc may need what TypeScript does not.** Probed (see Measured facts): it accepts every factory removal. The suites over
+  the finished build refused one other entry, an annotation beside a cast (see "Dropped umbrella entries").
 - **The tree check says every parameter has a type.** The factory's `utl` would have none. Solution: the check accepts
   exactly that parameter, a function expression's parameter typed by its context (the entry's field type). Rejected:
   keeping `: RTUtils` (1.4% to 1.8% of typed text for a type TypeScript already has).
@@ -156,15 +160,17 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
   (no optional write, no index loop), the read's value is the object literal itself and the prologue ends before it;
   at the root that prints `return {…}`, typed by the function's own result type, so it takes no annotation (the cast
   case keeps its cast). A hoisted function has no result type, so its object keeps the local that names its type, and a
-  registered class keeps its own for the handler. An object nested in a parent's literal keeps its local: a later member's check would run
-  before the nested read, which could change which error comes first. So does one whose unknown keys or JSON Schema
-  rules (`propertyNames`, pattern properties) are checked after the build, and one with no typed shape. Rejected: a printer pass that folds `const x = …;return x` (decides on printed shapes, which the node rule forbids).
+  registered class keeps its own for the handler. An object nested in a parent's literal keeps its local: a later
+  member's check would run before the nested read, which could change which error comes first. So does one whose unknown
+  keys or JSON Schema rules (`propertyNames`, pattern properties) are checked after the build, and one with no typed
+  shape. Rejected: a printer pass that folds `const x = …;return x` (decides on printed shapes, which the node rule
+  forbids).
 - **Work the scriptc work may land first.** If its loose-path removal is merged before this part, the loose return
   cast is already gone: skip it and say so in the PR. (It has not; it waits for this feature.)
 
 None other found. The disk cache format goes to v47: the stored JS changes by the restored object's return and
-the stored typed text by all of it. Checked: no marker API change; no public run-types type changes (`FnTypeEntry`, `RTUtils`,
-`PureFnEntry` and `PureFnId` stay as they are).
+the stored typed text by all of it. Checked: no marker API change; no public run-types type changes (`FnTypeEntry`,
+`RTUtils`, `PureFnEntry` and `PureFnId` stay as they are).
 
 ## Design
 
@@ -184,8 +190,6 @@ the stored typed text by all of it. Checked: no marker API change; no public run
    - A batch `null` slot and a batch `null` rest item use one helper: the ternary grouped for TypeScript only, then
      ` as W_x | null`. `null` goes last, as in the other generated types (`string | null`), in the root signature's
      tuple types too.
-   - An object literal whose type needs the `as unknown as T_x` cast gets no annotation beside it, in the keyed
-     copy and in the restored object alike.
    - A union's object pair has one spelling, shared by the read and the write side.
    - A typed-input dependency call asserts `!` only on a read that can be missing: an index or a position, never a
      quoted member name.
@@ -199,12 +203,13 @@ the stored typed text by all of it. Checked: no marker API change; no public run
    header result, the `utl` annotation and the two loose casts gone, each entry below confirmed.
 2. **Cast accessor.** One allocation; parentheses from the steps read off it. Measure allocs/op with the render
    benchmark against main.
-3. **One shape per cast.** Branded values, the transform, the batch `null` helper and the order, the literal with its
-   cast, the pair spelling, the `!` on quoted members.
+3. **One shape per cast.** Branded values, the transform, the batch `null` helper and the order, the pair
+   spelling, the `!` on quoted members.
 4. **The factory says its types once.** Header, loose and redirect casts, `utl`, the `RTUtils` import, the tree
    check's one exemption.
 5. **Restored objects.** The returned literal.
-6. **Formats and the mutate lookup.** The format helpers' word types; `AnyType` gone from the format context; the lookup's rest.
+6. **Formats and the mutate lookup.** The format helpers' word types; `AnyType` gone from the format context; the
+   lookup's rest.
 7. **Proof.** Go and JS suites; scriptc suites full and `--fixed-tuples` with no pin raised; the comparison tool's
    full run with its diff explained in the PR; size and speed before and after on the router corpus (the table) and
    the render benchmark.
@@ -219,11 +224,11 @@ the stored typed text by all of it. Checked: no marker API change; no public run
     read from, and `v as T` with no parentheses when nothing is read from it.
   - Typed bodies (the typed body rows helper): a bracket branded read prints `v['a]b'] as T_x`, a converted one
     `BigInt(v.a) as T_x`, both bare; the format transform prints `toLowerCase() as T_x` with no parentheses around
-    the call; a batch `null` slot and rest item print one shape and `| null` last; a quoted member dependency call has no `!`, an index read keeps it; a mutate lookup has no rest; the
-    copy and the restored object with an inherited optional name print the cast alone.
+    the call; a batch `null` slot and rest item print one shape and `| null` last; a quoted member dependency call has
+    no `!`, an index read keeps it; a mutate lookup has no rest.
   - Restore: an object with only required members returns its literal (`return {…}`, no `r0`) in every restore
-    family that built then returned it; one with an optional member or an index signature, one nested in a parent and one whose
-    unknown keys or `propertyNames` are checked after the build keep their local.
+    family that built then returned it; one with an optional member or an index signature, one nested in a parent and
+    one whose unknown keys or `propertyNames` are checked after the build keep their local.
   - Factories: a typed factory prints no result type and an untyped `utl`; a loose factory and the redirect return
     their function with no cast.
   - The tree check over every typed print: the factory's `utl` is the one parameter with no type. The typed body rows
@@ -254,9 +259,12 @@ this part changes types, parentheses and where a restored object is named.
 
 ## Dropped umbrella entries
 
-Counted on the router corpus before parts 1 to 5 landed (2,083 typed factories over the two runs); each leaves the list with
-this reason.
+Counted on the router corpus before parts 1 to 5 landed (2,083 typed factories over the two runs);
+each leaves the list with this reason.
 
+- A copy or a restored object with an optional inherited name writes both an annotation and a cast
+  (`const _r: T_x = {…} as unknown as T_x`): scriptc refuses the later write to the optional member without the
+  annotation (SC1090). Keeping it for scriptc alone would take a capability to save about 10 bytes on rare types.
 - A pure fn's signature written in its alias and again in its body: deriving the alias (`ReturnType<typeof f>`) saves
   about 300 bytes in the whole corpus, needs a new module-level name, which can clash when every module shares one
   file, and the signature is still read for the published package.
