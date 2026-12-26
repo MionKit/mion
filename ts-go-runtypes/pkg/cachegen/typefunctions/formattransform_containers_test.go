@@ -42,3 +42,30 @@ func TestFormatTransform_RecordValues(t *testing.T) {
 		t.Errorf("a record of plain strings must be the identity, got:\n%s", body)
 	}
 }
+
+// A Map or Set is refilled in place from a snapshot, keys and items included.
+func TestFormatTransform_MapAndSetRefillInPlace(t *testing.T) {
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	num := &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}
+	lower := lowerString("lw")
+	item := objectOf("o1", prop("", "a", false, lower))
+	// ReadonlyMap and ReadonlySet are built as non-serializable classes, never as a Map or Set.
+	readonlyMap := &reflection.RunType{ID: "rm", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "ReadonlyMap"}
+	expectTypedBodies(t, []typedBodyRow{
+		{"Map values", collectionOf("m1", reflection.SubKindMap, str, lower), "formatTransform",
+			"{const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lw;v.set(e0[0],e0[1])}return v}",
+			"{const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=e0[1].toLowerCase();v.set(e0[0],e0[1])}return v}"},
+		{"Map keys", collectionOf("m2", reflection.SubKindMap, lower, num), "formatTransform",
+			"for(const e0 of s0){e0[0]=(e0[0] as string).toLowerCase() as T_lw;v.set(e0[0],e0[1])}",
+			"for(const e0 of s0){e0[0]=e0[0].toLowerCase();v.set(e0[0],e0[1])}"},
+		{"Set items", collectionOf("e1", reflection.SubKindSet, lower), "formatTransform",
+			"{const s0=Array.from(v);v.clear();for(let e0 of s0){e0=(e0 as string).toLowerCase() as T_lw;v.add(e0)}return v}",
+			"{const s0=Array.from(v);v.clear();for(let e0 of s0){e0=e0.toLowerCase();v.add(e0)}return v}"},
+		{"Set of objects", collectionOf("e2", reflection.SubKindSet, item), "formatTransform",
+			"for(let e0 of s0){e0.a=(e0.a as string).toLowerCase() as T_lw;v.add(e0)}",
+			"for(let e0 of s0){e0.a=e0.a.toLowerCase();v.add(e0)}"},
+		{"ReadonlyMap", readonlyMap, "formatTransform", "(v:T_rm):T_rm{return v}", "function formatTransform(v){return v}"},
+		{"Map of plain values", collectionOf("m3", reflection.SubKindMap, str, num), "formatTransform", "(v:T_m3):T_m3{return v}",
+			"function formatTransform(v){return v}"},
+	})
+}

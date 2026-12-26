@@ -151,7 +151,7 @@ const (
 	code        = "code"
 	identity    = "identity"
 	unsupported = "unsupported"
-	// notYet: the format transform does not reach inside this shape yet (union, record, Map, Set).
+	// notYet: the format transform does not reach inside a union yet.
 	notYet = identity
 )
 
@@ -224,8 +224,8 @@ var gridRows = map[reflection.ReflectionKind][]string{
 
 var gridShapeRows = map[string][]string{
 	"record": {code, code, identity, code, code, code, code, code, code, code, code, code, code},
-	"Map":    {code, code, code, code, code, code, code, code, code, notYet, code, code, code},
-	"Set":    {code, code, code, code, code, code, code, code, code, notYet, code, code, code},
+	"Map":    {code, code, code, code, code, code, code, code, code, code, code, code, code},
+	"Set":    {code, code, code, code, code, code, code, code, code, code, code, code, code},
 }
 
 // TestFamilyEmitters_EveryKindHasARow pins each family's base variant per kind through the walker, front door included.
