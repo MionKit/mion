@@ -118,6 +118,37 @@ func (merge unionMerge) addKeys(run int, write func(mp FlatMergedProp) *codenode
 	return out.done(CodeS).Node
 }
 
+// dropOtherNames removes from merged result an inherited name's own `undefined` that another run wrote, once a run
+// declares every key result holds.
+func (merge unionMerge) dropOtherNames(result *codenode.Accessor) *codenode.Node {
+	if !merge.layout.restoresInheritedName() {
+		return nil
+	}
+	var arms []*codenode.Node
+	dropping := 0
+	for run, members := range merge.runs {
+		declares := codenode.List{Separator: "&&"}
+		declares.Add(merge.fits[run])
+		var dropped codenode.Builder
+		for _, mp := range merge.layout.MergedProps {
+			if mp.candidateOf(members[0]) >= 0 {
+				continue
+			}
+			key := result.Member(mp.Name, mp.IsSafeName)
+			if len(mp.RestoresKeyIn) > 0 && isInheritedPropertyName(mp.Name) {
+				declares.Add(codenode.Not(codenode.Group(ownValueTest(mp.Name, result, key))))
+				dropped.Add("delete ", key, ";")
+				dropping = run + 1
+			} else {
+				declares.Add(codenode.Not(codenode.Group(namedPropertyInTest(mp.Name, result))))
+			}
+		}
+		arms = append(arms, codenode.Code("if(", declares.Done(), "){", dropped.Done(), "}"))
+	}
+	// A run after the last one that drops needs no arm.
+	return codenode.Join(arms[:dropping], "else ")
+}
+
 // parseRun parses src into local; mutate skips a group's checks, as its test arm ran them.
 func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codenode.Accessor, code *codenode.Node, ok bool) {
 	ctx, members := merge.ctx, merge.runs[run]
@@ -163,8 +194,12 @@ func (merge unionMerge) tryArm(run int, subSlots []parseSubWrapSlot, body *coden
 func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSlot, label string, strategy parseStrategy) (RTCode, bool) {
 	ctx, kept := merge.ctx, merge.ctx.element("kept", merge.src)
 	var out codeBuilder
-	last := len(merge.runs) - 1
-	out.add("let ", kept, codenode.Annotation(ctx.AnyType(), false), ";let "+strings.Join(merge.fits[:last], "=false,")+"=false;")
+	last, drops := len(merge.runs)-1, merge.dropOtherNames(kept)
+	flags := merge.fits[:last]
+	if drops != nil {
+		flags = merge.fits
+	}
+	out.add("let ", kept, codenode.Annotation(ctx.AnyType(), false), ";let "+strings.Join(flags, "=false,")+"=false;")
 	for run := range merge.runs {
 		local, parsed, ok := merge.parseRun(run, strategy)
 		if !ok {
@@ -172,7 +207,7 @@ func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSl
 		}
 		var arm codeBuilder
 		arm.node(parsed)
-		if run < last {
+		if run < len(flags) {
 			arm.text(merge.fits[run] + "=true;")
 		}
 		settles := merge.settles(run)
@@ -197,7 +232,7 @@ func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSl
 		}
 		out.code(merge.tryArm(run, subSlots, arm.done(CodeS).Node))
 	}
-	out.add("if(", kept, "!==undefined){", v, "=", kept, ";break "+label+"}")
+	out.add("if(", kept, "!==undefined){", drops, v, "=", kept, ";break "+label+"}")
 	return out.done(CodeS), true
 }
 
@@ -269,7 +304,7 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 			added.add("if("+merge.fits[run]+"&&", codenode.Group(anyOf(merge.fits[:run])), "){", keys, "}")
 		}
 	}
-	out.add("}", rewrites.done(CodeS).Node, added.done(CodeS).Node)
+	out.add("}", rewrites.done(CodeS).Node, added.done(CodeS).Node, merge.dropOtherNames(src))
 	out.text("if(" + strings.Join(merge.fits, "||") + ")break " + label + ";")
 	return out.done(CodeS), true
 }

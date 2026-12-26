@@ -42,6 +42,7 @@ type SharedAny = {a: string; b?: string; valueOf?: Date} | {c: {z?: string}; a: 
 type EmptyFitsTwo = {b?: boolean; toString?: string} | {b?: string; c: unknown; valueOf?: number};
 type Both = {k: 'a'; toString?: string} | {k: 'b'; toString?: number};
 type Mixed = {toString?: string}[] | number;
+type TwoFit = {c: boolean; valueOf?: number} | {c: boolean; toString?: string} | {c: boolean; b?: number; toString?: string};
 type InheritedNames = {
   [K in
     | 'toString'
@@ -325,6 +326,25 @@ describe('a union without a tag', () => {
       parseMutate: createJsonParseFn<LaterMember>(undefined, {strategy: 'mutate'}),
     };
     for (const [lane, read] of Object.entries(later)) expectOwnUndefined(read('{"b":1,"a":5}'), 'toString', lane);
+  });
+
+  it('a parser drops the name of a member that lacks a key of the JSON', () => {
+    const parsers = {
+      parseClone: createJsonParseFn<TwoFit>(undefined, {strategy: 'clone'}),
+      parseMutate: createJsonParseFn<TwoFit>(undefined, {strategy: 'mutate'}),
+    };
+    const strict = createValidateFn<TwoFit>(undefined, {checkUnknowns: true});
+    for (const [lane, parse] of Object.entries(parsers)) {
+      const named = parse('{"c":true,"toString":"x"}');
+      expectInherited(named, 'valueOf', lane);
+      expect(strict(named), lane).toBe(true);
+      const late = parse('{"c":true,"b":1}');
+      expectInherited(late, 'valueOf', lane);
+      expectOwnUndefined(late, 'toString', lane);
+      expect(strict(late), lane).toBe(true);
+      expect(strict(parse('{"c":true}')), lane).toBe(true);
+      expect(parse('{"c":true,"valueOf":1,"toString":"x"}'), lane).toEqual({c: true, valueOf: 1, toString: 'x'});
+    }
   });
 
   it('a member that lost its own undefined key does not get the name of the other', () => {
