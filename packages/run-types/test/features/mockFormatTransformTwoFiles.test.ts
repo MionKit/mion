@@ -2,8 +2,8 @@
 
 import {describe, expect, it} from 'vitest';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
-import {staticId, valueId, type ReflectedStatic, type ReflectedValue} from '../../support/reflectedFormats.ts';
+import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
+import {staticId, valueId, type ReflectedStatic, type ReflectedValue} from '../support/reflectedFormats.ts';
 
 describe('mock applies the transform of a format another file reflected first', () => {
   it('static: createMockDataFn<T>()', () => {
