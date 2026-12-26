@@ -643,6 +643,10 @@ const facadeHoistMin = 3
 // facadeThunkLocal is the name of that shared thunk local.
 const facadeThunkLocal = "rtL"
 
+func sharesFacadeThunk(entry *Entry) bool {
+	return entry.Kind == KindRunTypeFacade && len(entry.SoftDeps) == 0
+}
+
 // renderBundle emits ONE module carrying every member as a named export: the deps thunk inlines so no
 // shared `deps` identifier can collide, same-bundle deps are direct const references and ini fns are
 // index-suffixed. Members render leaves-first only for readability; thunks are lazy and inis run
@@ -656,11 +660,11 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		return members[i] < members[j]
 	})
 
-	// Every folded reflection-root facade carries the same `()=>[<bundle>]` thunk, so hoist it once when
-	// there are enough to pay for the declaration (see facadeHoistMin).
+	// A facade with no SoftDeps lists only the module's data, the same text for each, so hoist that thunk once when
+	// there are enough to pay for the declaration (see facadeHoistMin). A SoftDep names the facade's own type.
 	facadeCount := 0
 	for _, key := range members {
-		if graph[key].Kind == KindRunTypeFacade {
+		if sharesFacadeThunk(graph[key]) {
 			facadeCount++
 		}
 	}
@@ -714,7 +718,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		}
 		// Declared once before the first facade export; the kind-4 data entry it references sorts first, so
 		// it is already declared above.
-		if hoistFacadeThunk && entry.Kind == KindRunTypeFacade && depsSlot != "" {
+		if hoistFacadeThunk && sharesFacadeThunk(entry) && depsSlot != "" {
 			if !facadeThunkEmitted {
 				body.WriteString("const " + facadeThunkLocal + "=" + depsSlot + ";\n")
 				facadeThunkEmitted = true

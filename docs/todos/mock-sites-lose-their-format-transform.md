@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-size: medium
+size: complex
 status: ready
 created: 2026-12-26
 ---
@@ -10,7 +10,7 @@ created: 2026-12-26
 
 ## Size
 
-`medium`: two small fixes of one symptom, one in the Go module renderer and one in the runtime registration, each with
+`complex` because it crosses the Go and TypeScript halves: two small fixes of one symptom, one in the Go module renderer and one in the runtime registration, each with
 its own tests. No new abstraction, option or diagnostic.
 
 ## Problem
@@ -62,10 +62,11 @@ sites, whose lists are identical, so they stay as they are.
 
 ## Design
 
-**1. Share a list only between entries whose list is identical.** Compare the rendered lists. A list used by three or more
-entries is written once and shared, any other entry keeps its own inline function. Two different lists can both reach
-three, so each needs its own local name; the first keeps `rtL`. A module where all lists are equal renders the same bytes
-as today.
+**1. Share the list only between entries that ask for nothing extra.** Every entry of a module lists the same run type
+data. What a mock site adds names its own type, so two mock lists are never equal and only the plain list can repeat.
+Three or more plain entries share one `rtL`, every other entry keeps its own inline function. A module where all lists
+are equal renders the same bytes as today.
+- Rejected: compare the lists and give each repeated one its own name (only one list can repeat, the rest is dead code).
 - Rejected: no sharing at all (every bundle with many reflected types grows).
 - Rejected: one merged list for all (loads transforms that a site never asked for).
 
@@ -77,7 +78,8 @@ guard against cycles inside one walk stays.
 ## Tests
 
 - **Go**: one file with a plain root and three mock sites of three formats, in the per-file and the single-module modes,
-  JS and TS emit: each entry's dependencies name its own transform. A module with two lists that both reach three.
+  JS and TS emit: each entry's dependencies name its own transform. Three plain roots plus two mock sites: the plain ones share `rtL`,
+  the mock ones stay inline.
 - **JS, one file**: three mock sites of three lowercase formats with mixed-case samples, and no `createFormatTransformFn`
   call that would load the transforms another way: every mock is lowercase.
 - **JS, runtime unit**: two facades of one id, the second with one more dependency: that dependency is registered. A
