@@ -1,9 +1,11 @@
 package typefunctions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 func lowerString(id string) *reflection.RunType {
@@ -40,6 +42,64 @@ func TestFormatTransform_RecordValues(t *testing.T) {
 	})
 	if body := typedBody(objectOf("r6", indexSigOf("ix8", str, str)), "formatTransform", false).js; body != "function formatTransform(v){return v}" {
 		t.Errorf("a record of plain strings must be the identity, got:\n%s", body)
+	}
+}
+
+// profiledFormatBody is the typed format body as the given profile builds it.
+func profiledFormatBody(rt *reflection.RunType, profile target.Profile) printedText {
+	walker := NewWalker(rt, "formatTransform", FamilyByKey("formatTransform").Emitter)
+	walker.Typed, walker.FamilyTag, walker.FixedTuples = true, FamilyByKey("formatTransform").Settings.Tag, true
+	walker.Profile = profile
+	return compileText(walker).all()
+}
+
+// computed-write-class-dispatch: scriptc rebuilds an object-literal record as a new literal; js and ts write in place.
+func TestFormatTransform_ScriptcRebuildsRecords(t *testing.T) {
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	lower := lowerString("lw")
+	record := objectOf("r1", indexSigOf("ix1", str, lower))
+	inArray := &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: record}
+	userClass := &reflection.RunType{ID: "uc", Kind: reflection.KindClass, TypeName: "Bag", Children: []*reflection.RunType{indexSigOf("ix2", str, lower)}}
+	recordOrNull := unionOf("ru", record, &reflection.RunType{ID: "nl", Kind: reflection.KindNull})
+	recordUnionInArray := &reflection.RunType{ID: "a2", Kind: reflection.KindArray, Child: recordOrNull}
+	plain := map[string]target.Profile{"js": {}, "ts": typedProfile(false)}
+	for _, tc := range []struct {
+		name    string
+		rt      *reflection.RunType
+		inPlace string
+		scriptc string
+	}{
+		{"record", record,
+			"{for(const k0 in v){v[k0]! =(v[k0]! as string).toLowerCase() as T_lw}return v}",
+			"{const r0:T_r1={};for(const k0 in v){r0[k0]=(v[k0] as T_lw);r0[k0]! =(r0[k0]! as string).toLowerCase() as T_lw}v=r0;return v}"},
+		{"record in an array", inArray,
+			"for(const k0 in v[i0]!){v[i0]![k0]! =(v[i0]![k0]! as string).toLowerCase() as T_lw}",
+			"const r0:T_r1={};for(const k0 in v[i0]!){r0[k0]=(v[i0]![k0] as T_lw);r0[k0]! =(r0[k0]! as string).toLowerCase() as T_lw}v[i0]=r0"},
+		// The new record goes through the union's local, written back once.
+		{"record or null in an array", recordUnionInArray,
+			"",
+			"let u0=v[i0] as T_ru;if(typeof u0==='object'&&u0!==null&&!Array.isArray(u0)){const r0:T_r1={};for(const k0 in (u0 as T_r1)){r0[k0]=((u0 as T_r1)[k0] as T_lw);r0[k0]! =(r0[k0]! as string).toLowerCase() as T_lw}u0=r0}v[i0]=u0"},
+		// A null value is copied through a cast: scriptc throws on a `!` past a null.
+		{"record of a nullable value", objectOf("r2", indexSigOf("ix3", str, unionOf("ln", lower, &reflection.RunType{ID: "nl", Kind: reflection.KindNull}))),
+			"for(const k0 in v){let u0=v[k0] as T_ln;",
+			"{const r0:T_r2={};for(const k0 in v){r0[k0]=(v[k0] as T_ln);let u0=r0[k0] as T_ln;if(typeof u0==='string'){u0=(u0 as string).toLowerCase() as T_lw}r0[k0]=u0}v=r0;return v}"},
+		// A user class keeps its prototype, so it is written in place and runs on the dynamic tier.
+		{"user class", userClass,
+			"{for(const k0 in v){v[k0]! =(v[k0]! as string).toLowerCase() as T_lw}return v}",
+			"{for(const k0 in v){v[k0]! =(v[k0]! as string).toLowerCase() as T_lw}return v}"},
+	} {
+		for name, profile := range plain {
+			got := profiledFormatBody(tc.rt, profile).ts
+			if strings.Contains(got, "const r") || (tc.inPlace != "" && !strings.Contains(got, tc.inPlace)) {
+				t.Errorf("%s (%s): want in place %q, got:\n%s", tc.name, name, tc.inPlace, got)
+			}
+		}
+		if got := profiledFormatBody(tc.rt, scriptcProfile()).ts; !strings.Contains(got, tc.scriptc) {
+			t.Errorf("%s (scriptc): no %q in:\n%s", tc.name, tc.scriptc, got)
+		}
+		if got := profiledFormatBody(tc.rt, scriptcProfile().WithFixed("computed-write-class-dispatch")).ts; strings.Contains(got, "const r") {
+			t.Errorf("%s (scriptc, bug fixed): still rebuilt:\n%s", tc.name, got)
+		}
 	}
 }
 
@@ -144,8 +204,8 @@ func TestFormatTransform_UnionPick(t *testing.T) {
 			"{if(v instanceof Map){const s0=Array.from(v);v.clear();for(const e0 of s0){e0[1]=e0[1].toLowerCase();v.set(e0[0],e0[1])}}else if(typeof v==='object'&&v!==null&&!Array.isArray(v)&&!(v instanceof Map)){v.a=v.a.toLowerCase()}return v}"},
 		{"union in a record in a Map", collectionOf("mr", reflection.SubKindMap, str, objectOf("rc", indexSigOf("ix", str, unionOf("ur", lower, null)))),
 			"formatTransform",
-			"for(const k0 in e0[1]){let u0=e0[1][k0] as T_ur;if(typeof u0==='string'){e0[1][k0]! =(e0[1][k0]! as string).toLowerCase() as T_lw}}v.set(e0[0],e0[1])}",
-			"for(const k0 in e0[1]){let u0=e0[1][k0];if(typeof u0==='string'){e0[1][k0]=e0[1][k0].toLowerCase()}}v.set(e0[0],e0[1])}"},
+			"for(const k0 in e0[1]){let u0=e0[1][k0] as T_ur;if(typeof u0==='string'){u0=(u0 as string).toLowerCase() as T_lw}e0[1][k0]=u0}v.set(e0[0],e0[1])}",
+			"for(const k0 in e0[1]){let u0=e0[1][k0];if(typeof u0==='string'){u0=u0.toLowerCase()}e0[1][k0]=u0}v.set(e0[0],e0[1])}"},
 		{"union of plain values", unionOf("u15", str, null), "formatTransform", "(v:T_u15):T_u15{return v}", "function formatTransform(v){return v}"},
 	})
 }

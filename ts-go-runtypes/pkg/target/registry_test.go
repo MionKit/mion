@@ -119,6 +119,23 @@ func TestProfile_ScopeDecidesWhereAWorkaroundApplies(t *testing.T) {
 	}
 }
 
+// An all-scope entry can drive a scriptc-only capability: the record rebuild is off for the js and ts emit lanes.
+func TestProfile_RecordRebuildIsScriptcOnly(t *testing.T) {
+	for name, tc := range map[string]struct {
+		profile Profile
+		want    bool
+	}{
+		"js":       {MustNew(constants.TargetJS, constants.EmitCode, false), false},
+		"typed js": {MustNew(constants.TargetJS, constants.EmitTS, false), false},
+		"scriptc":  {everyScope(), true},
+		"fixed":    {everyScope().WithFixed("computed-write-class-dispatch"), false},
+	} {
+		if got := tc.profile.RebuildsRecordsAsLiterals(); got != tc.want {
+			t.Errorf("%s: RebuildsRecordsAsLiterals = %t, want %t", name, got, tc.want)
+		}
+	}
+}
+
 func TestNew_RejectsMixesTheTargetCannotBuild(t *testing.T) {
 	for _, tc := range []struct {
 		target      constants.Target
