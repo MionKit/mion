@@ -562,6 +562,7 @@ export type NameOf<C> = C extends {[brand]: infer Name} ? Name : undefined;
 export interface LoopA extends LoopB { a: number }
 export interface LoopB extends LoopA { b: number }
 export interface Iter { [Symbol.iterator](): Iterator<number>; ['a']: number }
+export interface GlobalKey { [globalThis.Symbol.iterator]: number }
 export interface List<T> { items: T[] }
 export interface PlainTree extends List<PlainTree> { kids: PlainTree[] }
 export interface OverPublic extends RTValidationError { d: number }
@@ -590,11 +591,12 @@ func TestTypedCode_ModuleKeys(t *testing.T) {
 		{"{o: {/* c */ [T.KEY]?: 1; z: T.Plain}[]}", "{o: any[]}", nil},
 		{"{[T.Kind.A]?: 1}[]", "any[]", nil},
 		// The type check reports the cycle; the copier only has to end.
-		{"T.LoopA", "LoopA", []string{"interface LoopA extends LoopB { a: number }", "interface LoopB extends LoopA { b: number }"}},
+		{"T.LoopA", "LoopA", []string{"interface LoopB extends LoopA { b: number }", "interface LoopA extends LoopB { a: number }"}},
 		{"T.Iter", "Iter", []string{"interface Iter { [Symbol.iterator](): Iterator<number>; ['a']: number }"}},
-		{"T.PlainTree", "PlainTree", []string{"interface PlainTree extends List<PlainTree> { kids: PlainTree[] }", "interface List<T> { items: T[] }"}},
+		{"T.GlobalKey", "GlobalKey", []string{"interface GlobalKey { [globalThis.Symbol.iterator]: number }"}},
+		{"T.PlainTree", "PlainTree", []string{"interface List<T> { items: T[] }", "interface PlainTree extends List<PlainTree> { kids: PlainTree[] }"}},
 		{"T.OverPublic", "OverPublic", []string{"interface OverPublic extends RTValidationError { d: number }"}},
-		{"T.Holder", "Holder", []string{"interface Holder { id: any; plain: Plain }", "interface Plain { n: number }"}},
+		{"T.Holder", "Holder", []string{"interface Plain { n: number }", "interface Holder { id: any; plain: Plain }"}},
 		{"{[LOCAL]?: 1}", "{[LOCAL]?: 1}", nil},
 		{"{[Symbol.iterator]?: 1; ['a']?: 1}", "{[Symbol.iterator]?: 1; ['a']?: 1}", nil},
 	} {
@@ -610,9 +612,10 @@ export const check = registerPureFn((value: unknown): boolean => {
 });`}
 			}
 			entry := typedEntry(t, source(row.written), "check")
-			wantTyped(t, entry, append([]string{"const typed = value as " + row.want + ";"}, row.copies...)...)
-			if got := strings.Count(entry.TypedCode, "interface ") + strings.Count(entry.TypedCode, "type "); got != len(row.copies) {
-				t.Errorf("%d types copied, want %d:\n%s", got, len(row.copies), entry.TypedCode)
+			wantTyped(t, entry, "const typed = value as "+row.want+";")
+			// The copies, a dependency first, and nothing else come before the body.
+			if want := strings.Join(append(row.copies, "return (value"), "\n"); !strings.HasPrefix(entry.TypedCode, want) {
+				t.Errorf("typed code does not start with %q:\n%s", want, entry.TypedCode)
 			}
 			if plain := typedEntry(t, source("string"), "check"); entry.ID != plain.ID || entry.Code != plain.Code {
 				t.Errorf("the type moved the id or the code: %s / %s\n%s", entry.ID, plain.ID, entry.Code)

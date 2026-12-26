@@ -66,9 +66,9 @@ Every exported type was put in the body of one pure function each, and the outpu
 | Package | Fail / checked | Which |
 | --- | --- | --- |
 | `@mionjs/run-types`, all entries | 113 / 289 | nearly every format: `UUIDv4`, `Email`, `Integer`, `CreditCard`, `DateFuture`, the bounded Temporal types, `FormattedArray`, `FormattedObject`, `FormattedMap`, `FormattedSet`; the param types holding a pattern (`StringParams`, `PatternParam`, `UrlObjectParams`, `DomainPartParams`); `StripRunTypeMeta` |
-| `@mionjs/rpc-router` | 3 | `ApiBuildVersion`, `MionRouter`, `TypedRouterFactory` |
+| `@mionjs/router` | 3 | `ApiBuildVersion`, `MionRouter`, `TypedRouterFactory` |
 | `@mionjs/drizzle-orm` | about 20 | `Column`, `Sql`, `AnyTable`, `InferSelectModel`, `InferInsertModel`, `NamedColumn`, `TableEntry`, and others over them |
-| `@mionjs/core`, `@mionjs/rpc-client` | 0 | see Limits for 4 types of the client that fail for another reason |
+| `@mionjs/core`, `@mionjs/client` | 0 | see Limits for the types of the client that fail for another reason |
 
 ### Rejected
 
@@ -115,7 +115,9 @@ Every exported type in the body of one pure function each, types with parameters
 | `@mionjs/router` | 3 | 0 | 85 |
 | `@mionjs/drizzle-orm` | 26 | 0 | 55 |
 | `@mionjs/core` | 0 | 0 | 79 |
-| `@mionjs/client` | 1 | 1 (`ErrorOfType`, `TS2536`, see Limits) | 54 |
+| `@mionjs/client` | 1 | 1 (`ErrorOfType`, `TS2536`) | 54 |
+
+The other client types named in Limits do not fail here: that depends on the types given to them.
 
 ## Tests
 
@@ -135,12 +137,16 @@ Every exported type in the body of one pure function each, types with parameters
   `TS2304: Cannot find name 'KEY'`, and now gives `TS2840: An interface cannot extend a primitive type like 'any'`.
 - `infer` from such a key, in a type **written inside** the function, still fails. `type N<C> = C extends {[brand]: infer I} ? I : 0` gave
   `TS2304: Cannot find name 'brand'`, and now gives `TS2304: Cannot find name 'I'`. The same type written outside the function works.
-- A type parameter written inside a copied type that only an `any` reads, `infer X` or `<X>(value: Box<X>) => void`, keeps its name, as do
-  those of an interface declared more than once. Only `noUnusedLocals` / `noUnusedParameters` report it (`TS6133`).
+- An interface over an **alias** of such a type (`type Alias = Plain & ByConst; interface Over extends Alias {d: number}`) is copied, over
+  an alias that is `any`. It compiles, but `noPropertyAccessFromIndexSignature` reports `over.b` (`TS4111`). A class behind an alias
+  already did this.
+- A type parameter that only an `any` reads keeps its name in three places: on a type written in the function (`type L<T> = NameOf<T>`),
+  written inside a copied type (`infer X`, `<X>(value: Box<X>) => void`), and on an interface declared more than once.
+  Only `noUnusedLocals` / `noUnusedParameters` report it (`TS6133`).
 - A package published before the fix keeps its broken text until it is built again.
 - Not this bug, left alone and reported to the owner:
   - a copied type with the name of a global replaces it: with `type Date = string` in one copied module, another copied type's `Date` is that string;
-  - `RouteParamType`, `RouteParamsType`, `HeadersParamsType`, `RouteReturnType` and `ErrorOfType` of `@mionjs/rpc-client` fail with
+  - `RouteParamType`, `RouteParamsType`, `HeadersParamsType`, `RouteReturnType` and `ErrorOfType` of `@mionjs/client` fail with
     `TS2344` / `TS2536`: a type they build on became `any` or `unknown`, and no longer fits a limit written in the type.
 
 ## Docs

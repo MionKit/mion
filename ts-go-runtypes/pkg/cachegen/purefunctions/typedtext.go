@@ -453,7 +453,9 @@ func (copier *typeCopier) isModuleKey(root, name *ast.Node) bool {
 	if name == nil || name.Kind != ast.KindComputedPropertyName || !ast.IsEntityNameExpression(name.Expression()) {
 		return false
 	}
-	return !copier.keeps(copier.symbolOf(ast.GetFirstIdentifier(name.Expression())), root)
+	symbol := copier.symbolOf(ast.GetFirstIdentifier(name.Expression()))
+	// `globalThis` has no declaration.
+	return !copier.keeps(symbol, root) && len(symbol.Declarations) > 0
 }
 
 // copyable: every declaration is a type alias or interface at the top level of a module, so its text stands alone.
