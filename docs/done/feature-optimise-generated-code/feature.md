@@ -54,7 +54,7 @@ delete it from the list with a reason. Suggested order: the cases that make late
 4. Functions built per call hoisted once, equal hoisted lines shared. `complex`. done (#918).
 5. Work compiled and then dropped is never compiled. `complex`. done (#922).
 6. Types said once: one cast, known types in the format helpers. `complex`. done (#925).
-7. Nodes in place of what is left as text. `complex`. open. `part-7-nodes-for-text.md`
+7. Nodes in place of what is left as text. `complex`. done (#926).
 
 A part's todo lists its entries and deletes them here.
 
