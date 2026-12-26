@@ -266,7 +266,6 @@ func TestValidate_KeyCountsSkipARestoredUndefined(t *testing.T) {
 	}
 }
 
-// Every loop of propertyNames and patternProperties passes over a restored undefined, and an ordinary name adds nothing.
 func TestValidate_KeyRulesSkipARestoredUndefined(t *testing.T) {
 	types := restoredNamesTypes()
 	types["never"] = &reflection.RunType{ID: "never", Kind: reflection.KindNever}

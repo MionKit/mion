@@ -165,7 +165,7 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *code
 	return body.Done()
 }
 
-// countKey skips an own `undefined` that a restore wrote for a missing key.
+// countKey skips an own `undefined` a restore wrote for a missing key.
 func countKey(ctx formats.EmitContext, key, object *codenode.Accessor) *codenode.Node {
 	tests := codenode.List{Separator: "&&"}
 	for _, name := range unsetNames(ctx) {
@@ -184,7 +184,7 @@ func unsetNames(ctx formats.EmitContext) []string {
 	return nil
 }
 
-// countedObject is a count's parameter and what tells its hoist key apart: `object` lacks names like __defineGetter__.
+// countedObject adds unset names to the hoist key, and takes `any`: `object` lacks names like __defineGetter__.
 func countedObject(ctx formats.EmitContext, object *codenode.Accessor) (param codenode.Param, key string) {
 	names := unsetNames(ctx)
 	if len(names) == 0 {

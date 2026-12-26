@@ -61,7 +61,7 @@ type TypedUniqueItems interface {
 	UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Node
 }
 
-// UnsetNames is an OPTIONAL EmitContext capability: the properties whose own `undefined` is a missing key.
+// UnsetNames is an OPTIONAL EmitContext capability: properties whose own `undefined` is a missing key.
 type UnsetNames interface {
 	UnsetNames() []string
 }
