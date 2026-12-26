@@ -93,6 +93,7 @@ const SUITES = [
   {name: 'format-transform/NumberFormat', noCompile: 0, noRun: 0},
   {name: 'format-transform/BigintFormat', noCompile: 0, noRun: 0},
   {name: 'format-transform/StringFormat', noCompile: 0, noRun: 0},
+  {name: 'format-transform/Containers', noCompile: 0, noRun: 0},
   {name: 'format-serialization/NumberFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/BigintFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/StringFormat', noCompile: 0, noRun: 0},
@@ -359,6 +360,8 @@ const STRICT_SCRIPTC_SUITES = [
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // entry the encoders still take for a Map keyed by a union (clone and compact).
   {name: 'features/wireTypesOthers', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 28}},
+  // Runs the scriptc-target bodies (records rebuilt as literals); its loose case thunks would grow a strict pin.
+  {name: 'format-transform/Containers', noCompile: 0, noRun: 0, plainBuild: true},
   // Its whole-value expects box, so a strict pin would grow with each case.
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
 ];
