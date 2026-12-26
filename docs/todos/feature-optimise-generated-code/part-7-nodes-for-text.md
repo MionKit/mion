@@ -15,6 +15,22 @@ to the function construct (arrow and method) and a span fact to the printer. All
 At the top of `complex`: six small pieces on one model (the tree is the only record); a split would put the same
 construct change in two PRs.
 
+## Todo check
+
+Checked against `main` at 248b8ed, after parts 3 (#917), 4 (#918), 5 (#922), 3b (#923) and 6 (#925).
+
+- **Arrows left:** the override redirect, the sibling patterns predicate, six unique key callbacks (two with a
+  `[key, value]` pattern) and the `h/` rebuild default. Two more exist only without a context, `HoistCall` and the array
+  `canon` fallback, and go with the nil branches. Part 4 took every other arrow of the inventory below.
+- **Print:** constructs print compact, and the printer drops a final `;` before a `}` (part 3b). So a body's span
+  equals its own print only because no factory body ends with `;`: a test holds it.
+- **Redirect and factory header:** the factory names no parameter type and the redirect prints `return(v)=>f(v)`
+  (part 6). The examples below show the older form.
+- **Nil context branches:** six (`EmitsTypes`, `Hoist`, `HoistCall`, array, object, bigint). The date one is gone.
+- **Equality cases:** the run-types `uniqueItems` kinds test already holds every case the `canon` test had, none moves.
+- **Encoders:** each family keeps its own "copies as is" question and the moment it asks it.
+- **Epoch slot:** the 4 bytes per class serializer slot are accepted.
+
 ## Problem
 
 The generated code is a tree of code nodes, but some things are still glued from text, or built and printed twice, so
