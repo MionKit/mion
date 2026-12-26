@@ -84,7 +84,7 @@ func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v 
 	return layoutValidate(ctx, annotation.Params, fnID, v, dateKind, format)
 }
 
-func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

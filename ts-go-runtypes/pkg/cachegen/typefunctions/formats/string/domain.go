@@ -34,7 +34,7 @@ func (domainEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, 
 	return joinConditions(namedPatternValidate(ctx, annotation, v), allowedValuesCondition(ctx, annotation.Params, v))
 }
 
-func (domainEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (domainEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation != nil && domainHasNames(annotation.Params) {
 		return domainErrorsBlockFor(ctx, annotation.Params, v, path, errorsArr, "")
 	}
@@ -55,7 +55,7 @@ func allowedValuesCondition(ctx formats.EmitContext, params map[string]any, v *c
 	return emitPatternTest(ctx, valuesSource(vals), flags, v)
 }
 
-func allowedValuesErrorStatement(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
+func allowedValuesErrorStatement(ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor) *codenode.Node {
 	condition := allowedValuesCondition(ctx, params, v)
 	if condition == nil {
 		return nil
@@ -171,7 +171,7 @@ func idnaCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.A
 
 // idnaErrorsBlock names the failure in `errorType`: 'label', 'punycode', 'bidi' or 'length'.
 // A failing length bound is 'length' without running the engine; formatPath stays ['idna'].
-func idnaErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
+func idnaErrorsBlock(ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor) *codenode.Node {
 	mode := ctx.NextLocalVar("dnMode")
 	init := modeWithinLength(ctx, params, v, idnaCall(ctx, params, v))
 	errCall := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "domain", "idna",
@@ -262,7 +262,7 @@ func domainTld(whole, tld *codenode.Accessor) *codenode.Node {
 // domainErrorsBlockFor never returns early, so every failing label or bound is reported.
 // Its own `{ }` keeps the locals safe under email nesting and sibling fields.
 // rootErrorType is "" from every caller today, since formatPath already names a bound.
-func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, rootErrorType string) *codenode.Node {
+func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v, path, errorsArr *codenode.Accessor, rootErrorType string) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
 
@@ -306,7 +306,7 @@ func domainSubCheckExpr(ctx formats.EmitContext, domainParams map[string]any, v 
 }
 
 // domainSubErrorsStmts is the errors twin of domainSubCheckExpr; errorTypeExpr tags the whole-domain errors.
-func domainSubErrorsStmts(ctx formats.EmitContext, domainParams map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, errorTypeExpr string) *codenode.Node {
+func domainSubErrorsStmts(ctx formats.EmitContext, domainParams map[string]any, v, path, errorsArr *codenode.Accessor, errorTypeExpr string) *codenode.Node {
 	if domainHasNames(domainParams) {
 		return domainErrorsBlockFor(ctx, domainParams, v, path, errorsArr, errorTypeExpr)
 	}

@@ -137,9 +137,6 @@ func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, prints map[*co
 	}
 }
 
-// textArguments are the errors families' path and list: their code spells both as text, so nothing asks who reads them.
-var textArguments = []string{"pth", "er"}
-
 // checkSpelledLocals: no text spells a local, an argument or a function's own name, so the leaves hold every read.
 func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	locals := map[string]bool{newUtl().Text(): true}
@@ -152,8 +149,10 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 		if function := node.FunctionCode(); function != nil && function.Name != nil {
 			locals[function.Name.Src()] = true
 		}
-		if accessor := node.Accessor(); accessor != nil && accessor.Step() == codenode.StepArgument && !slices.Contains(textArguments, accessor.Text()) {
-			locals[accessor.Text()] = true
+		if accessor := node.Accessor(); accessor != nil {
+			for _, local := range accessor.AppendLocals(nil) {
+				locals[local.Text()] = true
+			}
 		}
 	}
 	for _, node := range nodes {
@@ -242,6 +241,8 @@ func TestTreeCheck_FailsOnAParameterSpelledAsText(t *testing.T) {
 	expectTreeCheckPanic(t, inner(codenode.Code("return[", v, ",v.a]")), "a text spells the local v")
 	expectTreeCheckPanic(t, inner(codenode.Code("return utl.kindOf(", v, ")")), "a text spells the local utl")
 	expectTreeCheckPanic(t, inner(codenode.Code("return broken(", v, ")")), "a text spells the local broken")
+	cycle := codenode.Element("cyR", nil)
+	expectTreeCheckPanic(t, inner(codenode.Code("const ", cycle, "=f(", v, ");if(cyR)throw 1;return ", v)), "a text spells the local cyR")
 }
 
 func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {

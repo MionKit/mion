@@ -8,7 +8,7 @@ import (
 )
 
 // Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
-// No print is kept: slots prints a body at most twice.
+// No print is kept: slots prints a body once, or once per language when its code and its factory differ.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 type Node struct {
 	// text is a leaf's JS print, "" on every other kind.
@@ -257,12 +257,23 @@ func PrintAs(root *Node, mode Mode) (string, []TypeName) {
 	if root == nil {
 		return "", nil
 	}
-	measure := printer{mode: mode, measuring: true}
-	measure.nodeVisitor(root)
 	out := printer{mode: mode}
+	out.print(root)
+	return out.text.String(), out.names.found
+}
+
+// PrintWithBody is the JS of function and, inside it, of its body's statements.
+func PrintWithBody(function *Node) (text, body string) {
+	out := printer{bodyOf: function.FunctionCode()}
+	out.print(function)
+	return out.text.String(), out.body
+}
+
+func (out *printer) print(root *Node) {
+	measure := printer{mode: out.mode, measuring: true}
+	measure.nodeVisitor(root)
 	out.text.Grow(measure.length)
 	out.nodeVisitor(root)
-	return out.text.String(), out.names.found
 }
 
 type printer struct {
@@ -279,6 +290,9 @@ type printer struct {
 	// cutsAtChildren prints no child: pieces is the text around them.
 	cutsAtChildren bool
 	pieces         []string
+	// body is what bodyOf's body printed.
+	bodyOf *FunctionCode
+	body   string
 }
 
 // write keeps a `=` apart from the `!` before it: `a!=b` is another operator.
@@ -362,19 +376,17 @@ func (out *printer) nodeVisitor(node *Node) {
 		return
 	case KindDeclaration:
 		declaration := node.rare.declaration
-		if declaration.second == nil {
-			out.write("const ")
-		} else {
+		if declaration.isLet {
 			out.write("let ")
+		} else {
+			out.write("const ")
 		}
 		out.write(declaration.name.text)
 		out.annotation(declaration.of, false)
-		if declaration.second != nil {
-			out.write(",")
-			out.write(declaration.second.text)
+		if value := declaration.value[0]; value != nil {
+			out.write("=")
+			out.child(value)
 		}
-		out.write("=")
-		out.child(declaration.value[0])
 		return
 	}
 	panic("unreachable")
@@ -436,6 +448,9 @@ func (node *Node) Children() []*Node {
 		}
 		return children
 	case KindDeclaration:
+		if node.rare.declaration.value[0] == nil {
+			return nil
+		}
 		return node.rare.declaration.value[:]
 	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
 		var children []*Node

@@ -10,9 +10,9 @@ import (
 // Mirrors the per-kind emitRestoreFromJson methods (ref: packages/run-types/src/nodes/**).
 type RestoreFromJsonEmitter struct{}
 
-// Args mirrors `rtArgs.vλl = 'v'`, the same single-arg shape as PrepareForJsonEmitter.
+// Args is the same single-arg shape as PrepareForJsonEmitter.
 func (RestoreFromJsonEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports is the shared JSON-wire kind set: every kind the prepare side handles has a restore arm.

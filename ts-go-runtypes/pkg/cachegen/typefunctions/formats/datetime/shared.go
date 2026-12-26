@@ -20,7 +20,7 @@ func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID string,
 }
 
 // layoutErrors is the errors twin of layoutValidate.
-func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID string, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) *codenode.Node {
+func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID string, v, path, errorsArr *codenode.Accessor, fmtName string, kind boundKind, layout string) *codenode.Node {
 	statements := codenode.Statements{}
 	statements.Add("if(", codenode.Not(codenode.Atom(pureFnAlias(ctx, fnID), "(", v, ")")), ")",
 		formats.FormatErrCall(ctx, path, errorsArr, "string", fmtName, "format", strconv.Quote(layout)))

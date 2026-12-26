@@ -54,7 +54,7 @@ func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 }
 
 // EmitValidationErrorsCheck keeps EmitValidateCheck's order; `float` never produces an error.
-func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

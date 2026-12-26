@@ -42,7 +42,6 @@ func (formattedArrayEmitter) ErrorKeys() []string {
 
 // uniqueItemsCheck is 2020-12 JSON equality: 0 and -0 collide, object key order is ignored, array order counts.
 // A per-family pure fn builds the canonicalisation closure ONCE per module; entries unique by construction skip it.
-// A nil ctx (direct emitter tests) gets one IIFE for every family: `for…of` walks an array, Set and Map alike.
 func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID string) *codenode.Node {
 	arg := v.Node()
 	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
@@ -51,20 +50,7 @@ func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID st
 		}
 		arg = typed.UniqueItemsHelperArg(v)
 	}
-	if ctx != nil {
-		return codenode.Atom(ctx.UsePureFn(pureFnID), "(", arg, ")")
-	}
-	return codenode.Atom("((a)=>{const seen=new Set();const refs=new Map();"+
-		"const nonData=(x)=>typeof x==='function'||typeof x==='symbol'||x instanceof RegExp||x instanceof Promise||"+
-		"x instanceof ArrayBuffer||ArrayBuffer.isView(x)||Object.prototype.toString.call(x)==='[object SharedArrayBuffer]';"+
-		"const canon=(x)=>{"+
-		"if(nonData(x)){if(!refs.has(x))refs.set(x,refs.size);return'ref:'+refs.get(x)}"+
-		"if(x===null||typeof x!=='object')return typeof x==='string'?JSON.stringify(x):typeof x+':'+String(x);"+
-		"if(Array.isArray(x))return'['+x.map(canon).join(',')+']';"+
-		"if(x instanceof Date)return canon(x.toJSON());"+
-		"if(x instanceof Map||x instanceof Set)return canon(Array.from(x));"+
-		"return'{'+Object.keys(x).sort().filter((k)=>x[k]!==undefined&&!nonData(x[k])).map((k)=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}'};"+
-		"for(const item of a){const key=canon(item);if(seen.has(key))return false;seen.add(key)}return true})(", v.Node(), ")")
+	return codenode.Atom(ctx.UsePureFn(pureFnID), "(", arg, ")")
 }
 
 // addLengthConditions takes length as `v.length` for an array or tuple, `v.size` for a Set or Map.
@@ -78,7 +64,7 @@ func addLengthConditions(conditions *codenode.List, params map[string]any, lengt
 }
 
 // addLengthErrors is the errors twin of addLengthConditions.
-func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
+func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, length, path, errorsArr *codenode.Accessor, expected, fmtName string) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
 		statements.Add("if(", length, "<"+formats.FormatNumber(value)+")",
 			formats.FormatErrCall(ctx, path, errorsArr, expected, fmtName, "minItems", formats.FormatNumber(value)))
@@ -114,8 +100,8 @@ func collectionValidateCheck(annotation *reflection.FormatAnnotation, v, length 
 }
 
 // collectionErrorsCheck is the errors twin of collectionValidateCheck.
-func collectionErrorsCheck(annotation *reflection.FormatAnnotation, v, length *codenode.Accessor, path *codenode.Node,
-	errorsArr, expected, fmtName, pureFnID string, ctx formats.EmitContext) *codenode.Node {
+func collectionErrorsCheck(annotation *reflection.FormatAnnotation, v, length, path, errorsArr *codenode.Accessor,
+	expected, fmtName, pureFnID string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
@@ -133,7 +119,7 @@ func (formattedArrayEmitter) EmitValidateCheck(annotation *reflection.FormatAnno
 	return collectionValidateCheck(annotation, v, v.Member("length", true), purefnids.UniqueArrayItems, ctx)
 }
 
-func (formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string,
+func (formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor,
 	ctx formats.EmitContext) *codenode.Node {
 	return collectionErrorsCheck(annotation, v, v.Member("length", true), path, errorsArr, "array", formattedArrayName,
 		purefnids.UniqueArrayItems, ctx)

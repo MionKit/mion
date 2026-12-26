@@ -40,7 +40,7 @@ func uuidCall(ctx formats.EmitContext, version string, v *codenode.Accessor) *co
 }
 
 // EmitValidationErrorsCheck carries the `version` param, so a consumer sees which param drove the failure.
-func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

@@ -367,7 +367,7 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 			var guarded codeBuilder
 			findCycle := declare(circularGuardFnAlias, pureFnFetch(utl, typed, purefnids.FindCycle))
 			skeleton := declareLine(circularSkeletonLine(tsOnly(typed), circularSkeletonJS))
-			guarded.add("const cyR=", findCycle, "(", v, ",", skeleton, ");if(cyR)throw ", utl, ".circularError(cyR);")
+			guarded.node(throwOnCycle(v, utl, findCycle, skeleton))
 			guarded.code(body)
 			body = guarded.done(CodeRB)
 		}

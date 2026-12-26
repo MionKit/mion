@@ -174,7 +174,7 @@ func TestFunction_MarksWhatItsBodyNeverReads(t *testing.T) {
 		{"read by an error path alone", []Param{{Local: item, Type: anyType}, {Local: index, Type: anyType}}, nil, Path(at), "function(_el0:any,i0:any){'$['+i0+']'}"},
 		{"read by the length in an error path alone", []Param{{Local: v, Type: anyType}, {Local: item, Type: anyType}}, nil, Path(v.FromEnd(1)), "function(v:any,_el0:any){'$['+(v.length-1)+']'}"},
 		{"no body", []Param{{Local: v, Type: anyType}}, nil, nil, "function(_v:any){}"},
-		{"counts as read", []Param{{Local: item, Type: anyType}, {Local: v, Type: anyType, CountsRead: true}}, nil, Text("1"), "function(_el0:any,v:any){1}"},
+		{"a pattern keeps its names", []Param{{Pattern: []*Accessor{v, item}, Type: anyType}, {Local: index, Type: anyType}}, nil, v.Node(), "function([v,el0]:any,_i0:any){v}"},
 		{"untyped", []Param{{Local: v}}, nil, Text("1"), "function(v){1}"},
 	} {
 		function := Function(FunctionCode{Params: row.params, Result: row.result, Body: row.body})
@@ -183,6 +183,64 @@ func TestFunction_MarksWhatItsBodyNeverReads(t *testing.T) {
 		}
 		if !function.Ended() {
 			t.Errorf("%s: a function does not end in a brace", row.name)
+		}
+	}
+}
+
+func TestFunction_PrintsEveryForm(t *testing.T) {
+	v, key, value := Argument("v"), Element("uk0", nil), Element("uv0", nil)
+	anyType, call := WordType("any"), Code("f(", v, ")")
+	one, pair := []Param{{Local: v, Type: anyType}}, []Param{{Pattern: []*Accessor{key, value}, Type: TupleType(TSItem{Type: typeA}, TSItem{Type: anyType})}}
+	for _, row := range []struct {
+		name     string
+		function FunctionCode
+		js, ts   string
+		ended    bool
+	}{
+		{"keyword", FunctionCode{Name: FunctionName("g"), Params: one, Result: anyType, Body: call, Returns: true},
+			"function g(v){return f(v)}", "function g(v:any):any{return f(v)}", true},
+		{"arrow of an expression", FunctionCode{Form: ArrowForm, Params: one, Result: anyType, Body: call, Returns: true},
+			"(v)=>f(v)", "(v:any):any=>f(v)", false},
+		{"arrow of an expression that ends in a brace", FunctionCode{Form: ArrowForm, Params: one, Body: Function(FunctionCode{Body: call}), Returns: true},
+			"(v)=>function(){f(v)}", "(v:any)=>function(){f(v)}", true},
+		{"arrow of statements", FunctionCode{Form: ArrowForm, Params: one, Body: call}, "(v)=>{f(v)}", "(v:any)=>{f(v)}", true},
+		{"arrow that reads nothing", FunctionCode{Form: ArrowForm, Params: one, Body: Text("1"), Returns: true}, "(v)=>1", "(_v:any)=>1", false},
+		{"method", FunctionCode{Form: MethodForm, Name: FunctionName("ser"), Params: one, Result: anyType, Body: call, Returns: true},
+			"ser(v){return f(v)}", "ser(v:any):any{return f(v)}", true},
+		{"pattern", FunctionCode{Form: ArrowForm, Params: pair, Body: value.Node(), Returns: true}, "([uk0,uv0])=>uv0", "([uk0,uv0]:[T_a,any])=>uv0", false},
+		{"optional parameter", FunctionCode{Form: ArrowForm, Params: []Param{{Local: v, Type: anyType, Optional: true}}, Body: call, Returns: true},
+			"(v)=>f(v)", "(v?:any)=>f(v)", false},
+		{"optional parameter nobody reads", FunctionCode{Form: ArrowForm, Params: []Param{{Local: key, Type: anyType, Optional: true}}, Body: Text("1"), Returns: true},
+			"(uk0)=>1", "(_uk0?:any)=>1", false},
+	} {
+		node := Function(row.function)
+		if js, ts := node.Src(), printTS(node); js != row.js || ts != row.ts {
+			t.Errorf("%s: printed %q and %q, want %q and %q", row.name, js, ts, row.js, row.ts)
+		}
+		if node.Ended() != row.ended {
+			t.Errorf("%s: ended = %v, want %v", row.name, node.Ended(), row.ended)
+		}
+		checkPrintHoldsChildren(t, node, JS)
+		checkPrintHoldsChildren(t, node, TS)
+	}
+}
+
+func TestReadsLocal_SeesInsideAnArrowAndItsPattern(t *testing.T) {
+	outer, key := Argument("v"), Element("uk0", nil)
+	arrow := Code("f(", Function(FunctionCode{Form: ArrowForm, Params: []Param{{Pattern: []*Accessor{key}}}, Body: outer.Node(), Returns: true}), ")")
+	if !ReadsLocal(arrow, outer) || !ReadsLocal(arrow, key) || ReadsLocal(arrow, Argument("w")) {
+		t.Error("an arrow hides what it spells")
+	}
+}
+
+func TestPrintWithBody_GivesTheBodyAsItPrintsAlone(t *testing.T) {
+	v := Argument("v")
+	inner := Function(FunctionCode{Name: FunctionName("k1"), Params: []Param{{Local: v}}, Body: Code("g(", v, ");")})
+	for _, body := range []*Node{Code("const a=1;", inner, "return k1"), inner, Text("return 1")} {
+		function := Function(FunctionCode{Name: FunctionName("g_k1"), Params: []Param{{Local: Argument("utl")}}, Body: body})
+		text, printed := PrintWithBody(function)
+		if text != function.Src() || printed != body.Src() {
+			t.Errorf("printed %q with the body %q, want %q with %q", text, printed, function.Src(), body.Src())
 		}
 	}
 }

@@ -25,7 +25,7 @@ const (
 )
 
 func (RemoveUnknownKeysEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports lets functions and promises reach EmitVisitor, which shares or refuses them per `sharedValues`.

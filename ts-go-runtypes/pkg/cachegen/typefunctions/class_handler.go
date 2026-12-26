@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -29,85 +28,105 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	if registration.HasSerialize {
 		rebuildProblem = "its serialize writes a custom wire that only a deserialize can read back"
 	}
-	var body strings.Builder
-	var names codenode.NameList
-	printed := func(node *codenode.Node) string {
-		text, spelled := codenode.PrintAs(node, codenode.TS)
-		names.Add(spelled...)
-		return text
-	}
-	typed := func(name string, of *codenode.TSType, optional bool) string {
-		return name + printed(codenode.Annotation(of, optional))
-	}
-	declareSlot := func(name string, handler *codenode.TSType) {
-		body.WriteString("let " + typed(name+typeID, codenode.UnionType(handler.Parens(), typeUndefined), false) + " = undefined;\n")
-	}
-	if registration.HasSerialize {
-		declareSlot("ser_", serializeFn)
-	}
-	declareSlot("des_", deserializeFn)
+	hasDefault := !registration.HasDeserialize && rebuildProblem == ""
+	handlerIsOptional := !registration.HasSerialize && !registration.HasDeserialize
 
-	cls, clsType := "_cls", codenode.AbstractConstructorType(valueType, codenode.TSItem{Name: "args", Type: typeNever.Array(), Rest: true})
-	if !registration.HasDeserialize && rebuildProblem == "" {
-		cls, clsType = "cls", codenode.ConstructorType(valueType)
+	cls, handler, id := codenode.Argument("cls"), codenode.Argument("handler"), codenode.Argument("id")
+	slot := func(name string, of *codenode.TSType) *codenode.Declaration {
+		return codenode.Let(name+typeID, codenode.Text("undefined")).Typed(codenode.UnionType(of.Parens(), typeUndefined))
 	}
-	var handler []codenode.TSItem
+	access := "."
+	if handlerIsOptional {
+		access = "?."
+	}
+	var ser *codenode.Declaration
+	des := slot("des_", deserializeFn)
+	var handlerType []codenode.TSItem
+	var module, register codenode.Builder
+	register.Text("\n")
 	if registration.HasSerialize {
-		handler = append(handler, codenode.TSItem{Name: "serialize", Type: serializeFn, Optional: registration.SerializeOptional})
+		ser = slot("ser_", serializeFn)
+		module.Add(ser.Node(), ";\n")
+		register.Add("  ", ser.Reference(), " = ", handler, access+"serialize;\n")
+		handlerType = append(handlerType, codenode.TSItem{Name: "serialize", Type: serializeFn, Optional: registration.SerializeOptional})
 	}
-	handler = append(handler, codenode.TSItem{Name: "deserialize", Type: deserializeFn, Optional: !registration.HasDeserialize})
-	handlerParam := typed("handler", codenode.ObjectType(handler...), !registration.HasSerialize && !registration.HasDeserialize)
-	idParam := typed("_id", codenode.UnionType(codenode.NameType(codenode.FnTypeEntry), typeString), true)
-	body.WriteString("export function " + ClassRegisterRef(typeID) + "(" + typed(cls, clsType, false) + ", " + handlerParam + ", " + idParam + ")" + typed("", typeVoid, false) + " {\n")
-	if registration.HasSerialize {
-		body.WriteString("  ser_" + typeID + " = handler.serialize;\n")
-	}
-	switch {
-	case registration.HasDeserialize:
-		body.WriteString("  des_" + typeID + " = handler.deserialize;\n")
-	case rebuildProblem != "":
-		body.WriteString("  des_" + typeID + " = handler?.deserialize;\n")
-	default:
-		body.WriteString("  const deserialize = handler?.deserialize;\n")
-		body.WriteString("  des_" + typeID + " = deserialize ? deserialize : (" + typed("data", input, false) + ")" + typed("", valueType, false) + " => {\n")
-		// Mirrors the runtime registry's newClassInstance error.
-		failed := quoteJS("[data-class-constructor-failed] Cannot reconstruct class \"" + className + "\": the automatic `new " + className + "()` failed, " +
-			"so its constructor needs arguments. Register a `deserialize` handler: " +
-			"registerClassSerializer(" + className + ", {deserialize: (data) => new " + className + "(/* … */)}). The original error is the cause.")
-		body.WriteString("    let " + typed("instance", valueType, false) + ";\n")
-		body.WriteString("    try {\n      instance = new cls();\n    } catch (err) {\n")
-		body.WriteString("      throw new Error(" + failed + ", {cause: err});\n    }\n")
-		for _, key := range keys {
-			safe := reflection.IsSafeName(key)
-			// Like the runtime rebuild: an absent value keeps the class's own default.
-			data := codenode.Argument("data")
-			value, slot := data.Member(key, safe), codenode.Element("instance", nil).Member(key, safe).Text()
-			body.WriteString("    if (" + printed(ownValueTest(key, data, value)) + ") " + slot + " = " + value.Text() + ";\n")
-		}
-		body.WriteString("    return instance;\n  };\n")
-	}
-	body.WriteString("}\n")
+	module.Add(des.Node(), ";\n")
+	handlerType = append(handlerType, codenode.TSItem{Name: "deserialize", Type: deserializeFn, Optional: !registration.HasDeserialize})
 
-	notRegistered := quoteJS("registerClassSerializer(" + className + ") has not run, so its JSON functions cannot build a " + className)
+	clsType := codenode.AbstractConstructorType(valueType, codenode.TSItem{Name: "args", Type: typeNever.Array(), Rest: true})
+	if hasDefault {
+		clsType = codenode.ConstructorType(valueType)
+		deserialize := codenode.Const("deserialize", codenode.Code(handler, access+"deserialize"))
+		register.Add("  ", deserialize.Node(), ";\n")
+		register.Add("  ", des.Reference(), " = ", deserialize.Reference(), " ? ", deserialize.Reference(), " : ",
+			classRebuild(cls, keys, className, input, valueType), ";\n")
+	} else {
+		register.Add("  ", des.Reference(), " = ", handler, access+"deserialize;\n")
+	}
+	module.Add("export ", codenode.Function(codenode.FunctionCode{
+		Name: codenode.FunctionName(ClassRegisterRef(typeID)),
+		Params: []codenode.Param{
+			{Local: cls, Type: clsType},
+			{Local: handler, Type: codenode.ObjectType(handlerType...), Optional: handlerIsOptional},
+			{Local: id, Type: typeUnknown, Optional: true},
+		},
+		Result: typeVoid,
+		Body:   register.Done(),
+	}), "\n")
+
+	notRegistered := "registerClassSerializer(" + className + ") has not run, so its JSON functions cannot build a " + className
 	if rebuildProblem != "" && !registration.HasDeserialize {
-		notRegistered = quoteJS("registerClassSerializer(" + className + ") has no deserialize, and under target scriptc a " + className + " cannot be rebuilt without one: " + rebuildProblem)
+		notRegistered = "registerClassSerializer(" + className + ") has no deserialize, and under target scriptc a " + className + " cannot be rebuilt without one: " + rebuildProblem
 	}
-	body.WriteString("export const " + ClassHandlerRef(typeID) + " = {\n")
+	noSerialize := notRegistered
+	if registration.SerializeOptional {
+		noSerialize = "registerClassSerializer(" + className + ") ran without the serialize its handler type declares; under target scriptc pass one or drop it from the type"
+	}
+	module.Text("export const " + ClassHandlerRef(typeID) + " = {\n")
 	if registration.HasSerialize {
-		noSerialize := notRegistered
-		if registration.SerializeOptional {
-			noSerialize = quoteJS("registerClassSerializer(" + className + ") ran without the serialize its handler type declares; under target scriptc pass one or drop it from the type")
-		}
-		body.WriteString("  ser(" + typed("v", valueType, false) + ")" + typed("", wireType, false) + " {\n")
-		body.WriteString("    const serialize = ser_" + typeID + ";\n")
-		body.WriteString("    if (!serialize) throw new Error(" + noSerialize + ");\n")
-		body.WriteString("    return serialize(v);\n  },\n")
+		module.Add("  ", classHandlerMethod("ser", "serialize", ser, codenode.Param{Local: codenode.Argument("v"), Type: valueType}, wireType, noSerialize), ",\n")
 	}
-	body.WriteString("  des(" + typed("data", input, false) + ")" + typed("", valueType, false) + " {\n")
-	body.WriteString("    const deserialize = des_" + typeID + ";\n")
-	body.WriteString("    if (!deserialize) throw new Error(" + notRegistered + ");\n")
-	body.WriteString("    return deserialize(data);\n  },\n};\n")
-	return body.String(), names.All()
+	module.Add("  ", classHandlerMethod("des", "deserialize", des, codenode.Param{Local: codenode.Argument("data"), Type: input}, valueType, notRegistered), ",\n};\n")
+	return codenode.PrintAs(module.Done(), codenode.TS)
+}
+
+// classHandlerMethod calls the handler in slot, or throws missing.
+func classHandlerMethod(name, local string, slot *codenode.Declaration, param codenode.Param, result *codenode.TSType, missing string) *codenode.Node {
+	handler := codenode.Const(local, slot.Reference())
+	return codenode.Function(codenode.FunctionCode{
+		Form:   codenode.MethodForm,
+		Name:   codenode.FunctionName(name),
+		Params: []codenode.Param{param},
+		Result: result,
+		Body: codenode.Code("\n    ", handler.Node(), ";\n    if (!", handler.Reference(), ") throw new Error("+quoteJS(missing)+");\n    return ",
+			handler.Reference(), "(", param.Local, ");\n  "),
+	})
+}
+
+// classRebuild is the deserialize of a class registered without one.
+func classRebuild(cls *codenode.Accessor, keys []string, className string, input, valueType *codenode.TSType) *codenode.Node {
+	data, instance := codenode.Argument("data"), codenode.Element("instance", nil)
+	// Mirrors the runtime registry's newClassInstance error.
+	failed := "[data-class-constructor-failed] Cannot reconstruct class \"" + className + "\": the automatic `new " + className + "()` failed, " +
+		"so its constructor needs arguments. Register a `deserialize` handler: " +
+		"registerClassSerializer(" + className + ", {deserialize: (data) => new " + className + "(/* … */)}). The original error is the cause."
+	var body codenode.Builder
+	body.Add("\n    let ", instance, codenode.Annotation(valueType, false), ";\n")
+	body.Add("    try {\n      ", instance, " = new ", cls, "();\n    } catch (err) {\n")
+	body.Text("      throw new Error(" + quoteJS(failed) + ", {cause: err});\n    }\n")
+	for _, key := range keys {
+		safe := reflection.IsSafeName(key)
+		// Like the runtime rebuild: an absent value keeps the class's own default.
+		value := data.Member(key, safe)
+		body.Add("    if (", ownValueTest(key, data, value), ") ", instance.Member(key, safe), " = ", value, ";\n")
+	}
+	body.Add("    return ", instance, ";\n  ")
+	return codenode.Function(codenode.FunctionCode{
+		Form:   codenode.ArrowForm,
+		Params: []codenode.Param{{Local: data, Type: input}},
+		Result: valueType,
+		Body:   body.Done(),
+	})
 }
 
 // ClassRegisterRef names the typed register function a registration call is rewritten to.

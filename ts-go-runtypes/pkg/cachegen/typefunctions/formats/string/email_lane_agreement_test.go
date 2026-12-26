@@ -1,6 +1,10 @@
 package string
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/formatstest"
+)
 
 // A format carrying BOTH `emailRfc` and the `localPart`/`domain` decomposition validated under
 // one set of rules and reported errors under the other, breaking the validate /
@@ -19,14 +23,14 @@ func rfcWithPartsParams() map[string]any {
 func TestEmailRfcWithParts_BothLanesDecompose(t *testing.T) {
 	annotation := annotationOf("email", rfcWithPartsParams())
 
-	ctx := newCardStubCtx()
+	ctx := formatstest.NewContext()
 	validate := emailEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src()
 	mustContain(t, "validate", validate, "okEmail0(v)")
-	validate = ctx.items["okEmail0"]
+	validate = ctx.Items["okEmail0"]
 	mustContain(t, "validate", validate, "lastIndexOf('@')")
 	mustNotContain(t, "validate", validate, "isEmailAddress")
 
-	errors := emailEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "er", newCardStubCtx()).Src()
+	errors := emailEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 	mustContain(t, "errors", errors, "lastIndexOf('@')", `errorType:"localPart"`)
 	mustNotContain(t, "errors", errors, "isEmailAddress")
 }

@@ -38,7 +38,7 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 		}
 		// The spec is parsed once in the prologue; only the clock read runs per check.
 		args := "(" + strconv.Quote(bound) + "," + scaleFor(kind) + ")"
-		clock := formats.Hoist(ctx, "rNow", args, func() *codenode.Node {
+		clock := ctx.Hoist("rNow", args, func() *codenode.Node {
 			return codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), args)
 		})
 		return codenode.Wrap("", clock, "()")
@@ -145,7 +145,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 }
 
 // boundTypeErrorChecks pushes one error per failed bound, the bound's key in its formatPath.
-func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, split, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) {
+func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, split *codenode.Node, path, errorsArr *codenode.Accessor, fmtName string, kind boundKind, layout string) {
 	bounds := renderBounds(ctx, params, kind, layout)
 	if len(bounds) == 0 {
 		return
@@ -159,7 +159,7 @@ func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitConte
 	addBoundErrors(statements, ctx, params, bounds, key, path, errorsArr, "string", fmtName)
 }
 
-func addBoundErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, bounds []renderedBound, valueKey, path *codenode.Node, errorsArr, expected, fmtName string) {
+func addBoundErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, bounds []renderedBound, valueKey *codenode.Node, path, errorsArr *codenode.Accessor, expected, fmtName string) {
 	for _, bound := range bounds {
 		boundVal, _ := stringParam(params, bound.key)
 		statements.Add("if(", codenode.Not(bound.accepts(valueKey)), ")",

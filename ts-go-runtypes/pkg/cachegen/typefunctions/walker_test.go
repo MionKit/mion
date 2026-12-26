@@ -177,7 +177,7 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 	}
 }
 
-// Each value once, in the accessor's order; an errors family's path and list always, after the input.
+// Each value once, in the accessor's order; an errors family's path and list after the input.
 func TestWrapAsCtxFn_TakesWhatItsBodyReads(t *testing.T) {
 	for _, row := range []struct {
 		name, familyKey string
@@ -210,12 +210,15 @@ func TestWrapAsCtxFn_TakesWhatItsBodyReads(t *testing.T) {
 			inner := walker.wrapAsCtxFn(RTCode{Node: codenode.Code("throw bad(", codenode.Path(walker.accessor), ");"), Type: CodeRB})
 			return codenode.Code("return ", inner.Node, ";")
 		}, "ctxFn1(i0)", "function(i0){return ctxFn0(i0)}"},
-		{"an error path family's path and list, always", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
-			return textNode("er.push(pth)")
+		{"an errors family's path and list", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
+			return codenode.Code(walker.argument(2), ".push(", walker.argument(1), ")")
 		}, "ctxFn0(pth,er)", "function(pth,er){er.push(pth)}"},
 		{"a value, then the path and list, then a counter", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
-			return codenode.Code("if(", walker.accessor, ")er.push(pth)")
+			return codenode.Code("if(", walker.accessor, ")", walker.argument(2), ".push(", walker.argument(1), ")")
 		}, "ctxFn0(v,pth,er,i0)", "function(v,pth,er,i0){if(v[i0].name)er.push(pth)}"},
+		{"the list alone", "validationErrors", itemMember, func(walker *Walker) *codenode.Node {
+			return codenode.Code("return ", walker.argument(2), ".length")
+		}, "ctxFn0(er)", "function(er){return er.length}"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			spec := FamilyByKey(row.familyKey)

@@ -139,7 +139,7 @@ func TestHoistedLines_WriteTheirAny(t *testing.T) {
 		name, want string
 		render     func()
 	}{
-		{"class slot", "let cs_cls:any,cs_cls_ep=-1;", func() {
+		{"class slot", "let cs_cls:any;let cs_cls_ep=-1;", func() {
 			walker := NewWalker(fixture["cls"], "restoreFromJsonClone", FamilyByKey("restoreFromJsonClone").Emitter)
 			walker.Typed, walker.FamilyTag, walker.RefTable = true, "rjs", fixture
 			compileText(walker)

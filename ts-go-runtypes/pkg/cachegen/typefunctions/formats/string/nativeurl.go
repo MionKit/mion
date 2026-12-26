@@ -25,7 +25,7 @@ func (nativeUrlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotatio
 	return namedPatternValidate(ctx, annotation, v.Member("href", true))
 }
 
-func (nativeUrlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (nativeUrlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	return namedPatternErrorsAs(ctx, annotation, v.Member("href", true), path, errorsArr, "URL", "nativeUrl")
 }
 

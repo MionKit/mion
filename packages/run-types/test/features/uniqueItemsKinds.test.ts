@@ -101,6 +101,7 @@ describe('uniqueItems equality rule, kind by kind (static and reflection)', () =
   it('Dates compare by time', () => {
     for (const isUnique of arrayChecks()) {
       expect(isUnique([new Date(1), new Date(2)])).toBe(true);
+      expect(isUnique([new Date(1), new Date(1)])).toBe(false);
       expect(isUnique([{at: new Date(1)}, {at: new Date(1)}])).toBe(false);
     }
   });

@@ -76,7 +76,7 @@ func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v 
 	return layoutValidate(ctx, annotation.Params, fnID, v, timeKind, format)
 }
 
-func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

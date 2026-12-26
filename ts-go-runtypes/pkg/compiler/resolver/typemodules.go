@@ -100,7 +100,6 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		handler := &entrymodules.Entry{
 			Key: entrymodules.ClassHandlerDeclKey(typeID), Kind: entrymodules.KindTypeDecl,
 			ModuleBody: body,
-			TypeNames:  names,
 		}
 		for _, name := range names {
 			switch name.Module {
@@ -114,11 +113,8 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				handler.DataTypeImports = append(handler.DataTypeImports, name.ID)
 				dataQueue = append(dataQueue, name.ID)
 				continue
-			case codenode.RunTypesType:
-				// The module renderer imports it.
-				continue
-			case codenode.CompactType, codenode.ClassHandler:
-				// A handler module names neither.
+			case codenode.CompactType, codenode.ClassHandler, codenode.RunTypesType:
+				// A handler module names none of them.
 			}
 			panic("unreachable")
 		}

@@ -397,3 +397,35 @@ func TestTypedObjectArms_NeedATestForEachObjectLikeAtomic(t *testing.T) {
 		}
 	}
 }
+
+// emittedIDs records the types its Emitter compiles.
+type emittedIDs struct {
+	Emitter
+	ids *[]string
+}
+
+func (emitter emittedIDs) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
+	*emitter.ids = append(*emitter.ids, rt.ID)
+	return emitter.Emitter.EmitVisitor(rt, ctx, expected)
+}
+
+// Both encoders copy these items as they are; only the positional one compiles the item to know.
+func TestEmitIterableEncode_AsksBeforeOrAfterItsChildren(t *testing.T) {
+	position := 0
+	refTable := refTableOf(
+		&reflection.RunType{ID: "str", Kind: reflection.KindString},
+		&reflection.RunType{ID: "si", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position, Child: makeRef("str")},
+		&reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("si")}},
+	)
+	for familyKey, wantIDs := range map[string][]string{"prepareForJsonClone": {"set"}, "compactForJson": {"set", "str"}} {
+		var ids []string
+		walker := NewWalker(refTable["set"], familyKey, emittedIDs{FamilyByKey(familyKey).Emitter, &ids})
+		walker.RefTable = refTable
+		if got, want := compileText(walker).inner.js, "const a0=[];for(const e0 of v)a0.push(e0);return a0"; !strings.Contains(got, want) {
+			t.Errorf("%s: want %q in %q", familyKey, want, got)
+		}
+		if !slices.Equal(ids, wantIDs) {
+			t.Errorf("%s compiled %v, want %v", familyKey, ids, wantIDs)
+		}
+	}
+}

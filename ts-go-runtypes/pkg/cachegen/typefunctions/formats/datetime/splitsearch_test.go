@@ -6,61 +6,18 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/formatstest"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 var (
 	checkedValue = codenode.Argument("v")
-	errorPath    = codenode.Argument("pth").Node()
+	errorPath    = codenode.Argument("pth")
 )
 
 // Pins the dateTime separator search in every emitted lane: the error lane once spelled its own
 // .indexOf("T"), so RFC 3339's `1963-06-19t08:30:06z` validated true and still drew a splitChar error.
 // JS twin: packages/run-types/test/features/datetime-splitchar-lane-disagreement.test.ts.
-
-// splitStubCtx is a minimal formats.EmitContext whose UsePureFn returns the id, the alias these expectations spell.
-type splitStubCtx struct {
-	shared   map[string]string
-	items    map[string]string
-	counters map[string]int
-}
-
-func newSplitStubCtx() *splitStubCtx {
-	return &splitStubCtx{items: map[string]string{}, shared: map[string]string{}, counters: map[string]int{}}
-}
-
-func (c *splitStubCtx) AddPureFnDependency(_ string)       {}
-func (c *splitStubCtx) UsePureFn(id string) *codenode.Node { return codenode.Text(id) }
-func (c *splitStubCtx) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
-	if name, known := c.shared[prefix+key]; known {
-		return codenode.Text(name)
-	}
-	value := build()
-	if value == nil {
-		return nil
-	}
-	name := c.NextLocalVar(prefix)
-	c.items[name] = "const " + name + "=" + value.Src()
-	if key != "" {
-		c.shared[prefix+key] = name
-	}
-	return codenode.Text(name)
-}
-func (c *splitStubCtx) EmitDiagnostic(_ string, _ ...string) {}
-func (c *splitStubCtx) JSEngine() jsengine.Engine            { return nil }
-func (c *splitStubCtx) PatternSampleCount() int              { return 0 }
-func (c *splitStubCtx) PatternGenFailure(_, _ string) formats.PatternGenFailure {
-	return formats.PatternGenFailure{}
-}
-func (*splitStubCtx) EmitsTypes() bool { return false }
-
-func (c *splitStubCtx) NextLocalVar(prefix string) string {
-	name := prefix + strconv.Itoa(c.counters[prefix])
-	c.counters[prefix]++
-	return name
-}
 
 func dateTimeAnnotation(params map[string]any) *reflection.FormatAnnotation {
 	return &reflection.FormatAnnotation{Name: "dateTime", Params: params}
@@ -79,9 +36,9 @@ func TestSplitSearch_CaseInsensitiveOnlyForALetter(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.splitChar, func(t *testing.T) {
-			ctx := newSplitStubCtx()
-			if got := splitSearch(ctx, checkedValue, tc.splitChar).Src(); got != tc.want || ctx.items["re0"] != tc.regex {
-				t.Fatalf("splitSearch(%q) = %q with %q, want %q with %q", tc.splitChar, got, ctx.items["re0"], tc.want, tc.regex)
+			ctx := formatstest.NewContext()
+			if got := splitSearch(ctx, checkedValue, tc.splitChar).Src(); got != tc.want || ctx.Items["re0"] != tc.regex {
+				t.Fatalf("splitSearch(%q) = %q with %q, want %q with %q", tc.splitChar, got, ctx.Items["re0"], tc.want, tc.regex)
 			}
 		})
 	}
@@ -93,14 +50,14 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 		t.Run(splitChar, func(t *testing.T) {
 			params := map[string]any{"splitChar": splitChar}
 			annotation := dateTimeAnnotation(params)
-			want := splitSearch(newSplitStubCtx(), checkedValue, splitChar).Src()
+			want := splitSearch(formatstest.NewContext(), checkedValue, splitChar).Src()
 
-			ctx := newSplitStubCtx()
+			ctx := formatstest.NewContext()
 			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp="+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
-			if validate != "okDateTime0(v)" || !strings.Contains(ctx.items["okDateTime0"], inValidate) {
-				t.Fatalf("validate lane = %q with %q, want it to locate the separator with %q", validate, ctx.items["okDateTime0"], inValidate)
+			if validate != "okDateTime0(v)" || !strings.Contains(ctx.Items["okDateTime0"], inValidate) {
+				t.Fatalf("validate lane = %q with %q, want it to locate the separator with %q", validate, ctx.Items["okDateTime0"], inValidate)
 			}
-			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
+			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 			if !strings.Contains(errors, "const dtSplit="+want+";") {
 				t.Fatalf("error lane = %q, want it to locate the separator with %q", errors, want)
 			}
@@ -119,14 +76,14 @@ func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 		t.Run(splitChar, func(t *testing.T) {
 			params := map[string]any{"splitChar": splitChar, "min": "1963-06-19" + splitChar + "08:30:06"}
 			annotation := dateTimeAnnotation(params)
-			want := splitSearch(newSplitStubCtx(), checkedValue, splitChar).Src()
+			want := splitSearch(formatstest.NewContext(), checkedValue, splitChar).Src()
 
-			ctx := newSplitStubCtx()
+			ctx := formatstest.NewContext()
 			validate, inValidate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, ctx).Src(), "const dtp="+splitSearch(ctx, codenode.Argument("s"), splitChar).Src()+";"
-			if !strings.Contains(validate, "okDateTime0(v)&&(dtKey0(v)>=") || !strings.Contains(ctx.items["okDateTime0"], inValidate) || !strings.Contains(ctx.items["dtKey0"], inValidate) {
-				t.Fatalf("validate lane = %q with %v, want the structural check AND the bound key to split with %q", validate, ctx.items, inValidate)
+			if !strings.Contains(validate, "okDateTime0(v)&&(dtKey0(v)>=") || !strings.Contains(ctx.Items["okDateTime0"], inValidate) || !strings.Contains(ctx.Items["dtKey0"], inValidate) {
+				t.Fatalf("validate lane = %q with %v, want the structural check AND the bound key to split with %q", validate, ctx.Items, inValidate)
 			}
-			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
+			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, formatstest.ErrorsList, formatstest.NewContext()).Src()
 			if strings.Count(errors, want) != 1 || !strings.Contains(errors, "v.substring(0,dtSplit),'ISO')") {
 				t.Fatalf("error lane = %q, want one split with %q, read by the bound key too", errors, want)
 			}
@@ -178,9 +135,9 @@ func TestDateTimeEpochMs_AcceptsALowercaseSeparator(t *testing.T) {
 // The default splitChar is 'T', so an annotation with no splitChar param reaches the same case-insensitive search.
 func TestDateTime_DefaultSplitCharSearchesBothCases(t *testing.T) {
 	annotation := dateTimeAnnotation(map[string]any{})
-	ctx := newSplitStubCtx()
-	errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", ctx).Src()
-	if !strings.Contains(errors, "const dtSplit=v.search(re0);") || !strings.HasSuffix(ctx.items["re0"], `("[Tt]")`) {
-		t.Fatalf("error lane = %q with %q, want the default separator search for [Tt]", errors, ctx.items["re0"])
+	ctx := formatstest.NewContext()
+	errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, formatstest.ErrorsList, ctx).Src()
+	if !strings.Contains(errors, "const dtSplit=v.search(re0);") || !strings.HasSuffix(ctx.Items["re0"], `("[Tt]")`) {
+		t.Fatalf("error lane = %q with %q, want the default separator search for [Tt]", errors, ctx.Items["re0"])
 	}
 }

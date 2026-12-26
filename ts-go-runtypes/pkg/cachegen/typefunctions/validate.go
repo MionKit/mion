@@ -45,19 +45,23 @@ type ValidateEmitter struct {
 
 // Args returns the single `v` parameter the inner validate function takes.
 func (ValidateEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 func (ValidateEmitter) EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *codenode.Node) *codenode.Node {
-	return findCycleGuard(ctx, "if(", findCycle, skeleton, ")return false;")
+	return codenode.Code("if(", findCycle, "(", ctx.Accessor(), ",", skeleton, "))return false;")
 }
 
-// findCycleGuard takes after as codenode.Code's parts.
-func findCycleGuard(ctx *EmitContext, before string, findCycle, skeleton *codenode.Node, after ...any) *codenode.Node {
-	var guard codenode.Builder
-	guard.Add(before, findCycle, "(", ctx.Accessor(), ",", skeleton, ")")
-	guard.Add(after...)
-	return guard.Done()
+// declareCycle is `const cyR=<the path of the first cycle in v>;` and its local.
+func declareCycle(v *codenode.Accessor, findCycle, skeleton *codenode.Node) (cycle *codenode.Accessor, line *codenode.Node) {
+	cycle = codenode.Element("cyR", nil)
+	return cycle, codenode.Code("const ", cycle, "=", findCycle, "(", v, ",", skeleton, ");")
+}
+
+// throwOnCycle is the guard of the families that throw on a bad value.
+func throwOnCycle(v, utl *codenode.Accessor, findCycle, skeleton *codenode.Node) *codenode.Node {
+	cycle, line := declareCycle(v, findCycle, skeleton)
+	return codenode.Code(line, "if(", cycle, ")throw ", utl, ".circularError(", cycle, ");")
 }
 
 // validationSupports is the kind set shared by validate AND validationErrors: both families must cover exactly the same kinds.

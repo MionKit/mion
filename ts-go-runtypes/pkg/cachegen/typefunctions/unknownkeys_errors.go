@@ -14,13 +14,13 @@ import (
 // On the count path a node with no prop error reports keys only when validate's count is off, so both agree;
 // an off count on a plain object with no unknown name (a prop the count cannot see) gets one `shapeExpected` entry.
 // A node with a prop error lists every unknown name. `prologue` must run before the property checks.
-func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeExpected string) (prologue string, code *codenode.Node) {
+func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeExpected string) (prologue, code *codenode.Node) {
 	if objectHasIndexSignature(rt, ctx) {
-		return "", nil
+		return nil, nil
 	}
 	unknownValue := callCheckUnknownPropertiesForHas(rt, ctx, true)
 	if unknownValue == nil {
-		return "", nil
+		return nil, nil
 	}
 	unknownVar := ctx.NextLocalVar("unk")
 	indexVar := ctx.NextLocalVar("iu")
@@ -35,15 +35,13 @@ func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeE
 	report := reportBuilder.Done()
 	keyCount, ok := countFastPathN(rt, ctx)
 	if !ok {
-		return "", report
+		return nil, report
 	}
-	errArg := ctx.ArgName("εrr")
-	startVar := ctx.NextLocalVar("ne")
-	prologue = "const " + startVar + "=" + errArg + ".length"
-	clean := errArg + ".length===" + startVar
+	errs, startVar := ctx.errorsArgument(), ctx.NextLocalVar("ne")
+	clean := codenode.Code(errs, ".length==="+startVar)
 	var check codenode.Builder
-	check.Add("if(!("+clean+")||", codenode.Not(emitCountKeys(ctx, ctx.Accessor(), keyCount)), "){", report, ";if("+clean+"&&", emitPlainObject(ctx.Accessor()), ")")
+	check.Add("if(!(", clean, ")||", codenode.Not(emitCountKeys(ctx, ctx.Accessor(), keyCount)), "){", report, ";if(", clean, "&&", emitPlainObject(ctx.Accessor()), ")")
 	check.Node(callRTErr(ctx, shapeExpected, nil))
 	check.Text("}")
-	return prologue, check.Done()
+	return codenode.Code("const "+startVar+"=", errs, ".length"), check.Done()
 }

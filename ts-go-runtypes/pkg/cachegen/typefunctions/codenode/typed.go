@@ -23,25 +23,39 @@ const (
 	GroupsChild
 )
 
-// FunctionCode is `function Name(Params):Result{Body}`.
+// FunctionCode is a function, an arrow or a method, as Form says.
 type FunctionCode struct {
-	// Name is a FunctionName, nil for a hoisted or inline function.
+	// Name is a FunctionName, nil for a hoisted or inline function and an arrow.
 	Name   *Node
 	Params []Param
 	Result *TSType
 	Body   *Node
-	// Returns says Body is the expression returned.
+	Form   FunctionForm
+	// Returns says Body is the expression returned. An arrow's may not be an object literal: `=>{` opens a block.
 	Returns bool
 }
 
+// FunctionForm zero is `function Name(Params):Result{Body}`.
+type FunctionForm uint8
+
+const (
+	KeywordForm FunctionForm = iota
+	// ArrowForm is `(Params):Result=>Body`, or `=>{Body}` for a body of statements.
+	ArrowForm
+	// MethodForm is `Name(Params):Result{Body}`, in an object literal.
+	MethodForm
+)
+
 type Param struct {
-	Local   *Accessor
+	Local *Accessor
+	// Pattern is `[a,b]` in place of Local; its names never get a `_`.
+	Pattern []*Accessor
 	Type    *TSType
 	Default string
+	// Optional is a TS-only `?`.
+	Optional bool
 	// TypedByContext: TypeScript infers the type from where the function stands, so none is printed.
 	TypedByContext bool
-	// CountsRead says the body reads it, so nobody looks.
-	CountsRead bool
 	// Unread writes a TS-only `_` before the name; Function sets it.
 	Unread bool
 }
@@ -117,7 +131,7 @@ func TypeArguments(types ...*TSType) *Node {
 func Function(function FunctionCode) *Node {
 	for i := range function.Params {
 		param := &function.Params[i]
-		param.Unread = (param.Type != nil || param.TypedByContext) && !param.CountsRead && !ReadsLocal(function.Body, param.Local)
+		param.Unread = (param.Type != nil || param.TypedByContext) && param.Local != nil && !ReadsLocal(function.Body, param.Local)
 		if result := function.Result; param.Unread && result != nil && result.kind == TSPredicate && result.text == param.Local.node.text {
 			function.Result = PredicateType("_"+result.text, result.inner)
 		}
@@ -128,8 +142,13 @@ func Function(function FunctionCode) *Node {
 	}{function: function}
 	construct.typed.function = &construct.function
 	construct.facts.typed = &construct.typed
-	construct.node = Node{kind: KindFunction, rare: &construct.facts, ended: true}
+	construct.node = Node{kind: KindFunction, rare: &construct.facts, ended: !function.endsInBody() || function.Body.Ended()}
 	return &construct.node
+}
+
+// endsInBody: no `}` closes it.
+func (function *FunctionCode) endsInBody() bool {
+	return function.Form == ArrowForm && function.Returns
 }
 
 func (out *printer) tsText(text string) {
@@ -189,9 +208,13 @@ func (out *printer) closeCast(of *TSType, form CastForm) {
 }
 
 func (out *printer) function(function *FunctionCode) {
-	out.write("function")
+	if function.Form == KeywordForm {
+		out.write("function")
+		if function.Name != nil {
+			out.write(" ")
+		}
+	}
 	if function.Name != nil {
-		out.write(" ")
 		out.child(function.Name)
 	}
 	out.write("(")
@@ -202,8 +225,8 @@ func (out *printer) function(function *FunctionCode) {
 		if param.Unread {
 			out.tsText("_")
 		}
-		out.child(&param.Local.node)
-		out.annotation(param.Type, false)
+		out.paramName(param)
+		out.annotation(param.Type, param.Optional)
 		if param.Default != "" {
 			out.write("=")
 			out.write(param.Default)
@@ -211,14 +234,40 @@ func (out *printer) function(function *FunctionCode) {
 	}
 	out.write(")")
 	out.annotation(function.Result, false)
+	if function.Form == ArrowForm {
+		out.write("=>")
+	}
+	if function.endsInBody() {
+		out.child(function.Body)
+		return
+	}
 	out.write("{")
 	if function.Returns {
 		out.write("return ")
 	}
 	if function.Body != nil {
+		start := out.text.Len()
 		out.beforeBrace(function.Body)
+		if function == out.bodyOf {
+			out.body = out.text.String()[start:]
+		}
 	}
 	out.write("}")
+}
+
+func (out *printer) paramName(param Param) {
+	if param.Local != nil {
+		out.child(&param.Local.node)
+		return
+	}
+	out.write("[")
+	for i, local := range param.Pattern {
+		if i > 0 {
+			out.write(",")
+		}
+		out.child(&local.node)
+	}
+	out.write("]")
 }
 
 // anyChild visits each node a construct prints, in print order, until visit says yes.
@@ -234,8 +283,13 @@ func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
 		return true
 	}
 	for _, param := range function.Params {
-		if visit(&param.Local.node) {
+		if param.Local != nil && visit(&param.Local.node) {
 			return true
+		}
+		for _, local := range param.Pattern {
+			if visit(&local.node) {
+				return true
+			}
 		}
 	}
 	return function.Body != nil && visit(function.Body)

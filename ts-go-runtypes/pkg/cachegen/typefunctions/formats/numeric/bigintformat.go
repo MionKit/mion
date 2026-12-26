@@ -57,7 +57,7 @@ var numericBounds = []struct{ key, passes, fails string }{
 }
 
 // EmitValidationErrorsCheck keeps EmitValidateCheck's order; the error `val` carries the bigint literal.
-func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -120,9 +120,6 @@ func bigTruthy(params map[string]any, key string) int {
 // reportMalformedBigIntParams: bigIntRawString drops a non-decimal-integer param from the emitted checks, so the
 // build reports it instead of silently weakening the validator.
 func reportMalformedBigIntParams(params map[string]any, ctx formats.EmitContext) {
-	if ctx == nil {
-		return
-	}
 	for _, key := range malformedBigIntParams(params) {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, "bigint format param `"+key+"` is not a decimal integer")
 	}

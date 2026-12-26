@@ -87,7 +87,7 @@ func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotati
 
 // EmitValidationErrorsCheck puts the failure mode in `errorType`: 'format', 'checksum' (a mistyped digit) or 'network'
 // (a good card this field does not take). The network check is a boolean, so its mode is named here.
-func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

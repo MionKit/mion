@@ -37,8 +37,9 @@ func (ctx *ScratchEmitContext) Hoist(prefix, _ string, build func() *codenode.No
 func (*ScratchEmitContext) EmitsTypes() bool { return false }
 
 func (ctx *ScratchEmitContext) NextLocalVar(prefix string) string {
+	name := prefix + strconv.Itoa(ctx.counters[prefix])
 	ctx.counters[prefix]++
-	return prefix + strconv.Itoa(ctx.counters[prefix])
+	return name
 }
 
 // ErrorKeyList is the sorted, deduped shape Emitter.ErrorKeys returns.

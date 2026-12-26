@@ -6,6 +6,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/formatstest"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -45,7 +46,7 @@ func TestStructuralFormats_UniqueCheckIsAChild(t *testing.T) {
 		if node := emitter.EmitValidateCheck(annotation, checkedValue, ctx); !reaches(node, check) {
 			t.Errorf("%s validate: the unique check is not a child of %q", tc.name, node.Src())
 		}
-		if node := emitter.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "er", ctx); !reaches(node, check) {
+		if node := emitter.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, formatstest.ErrorsList, ctx); !reaches(node, check) {
 			t.Errorf("%s errors: the unique check is not a child of %q", tc.name, node.Src())
 		}
 	}

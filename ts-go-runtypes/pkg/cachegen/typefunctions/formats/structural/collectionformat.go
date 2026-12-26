@@ -56,7 +56,7 @@ func (emitter collectionEmitter) EmitValidateCheck(annotation *reflection.Format
 	return collectionValidateCheck(annotation, v, v.Member("size", true), emitter.uniquePureFn, ctx)
 }
 
-func (emitter collectionEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string,
+func (emitter collectionEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor,
 	ctx formats.EmitContext) *codenode.Node {
 	return collectionErrorsCheck(annotation, v, v.Member("size", true), path, errorsArr, emitter.expected, emitter.name,
 		emitter.uniquePureFn, ctx)

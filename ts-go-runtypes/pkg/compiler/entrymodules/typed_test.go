@@ -139,7 +139,7 @@ func TestTypedHeader_ImportsWhatTheEntrySays(t *testing.T) {
 		&Entry{Key: "facade", Kind: KindRunTypeFacade, Args: []string{"'facade'"}},
 		&Entry{Key: "gone", Kind: KindMissing},
 		&Entry{Key: "@acme/app:x", Kind: KindPureFn, Args: []string{"'@acme/app:x'", "[]", "'return v.RTUtils;'", "[]"}},
-		&Entry{Key: ClassHandlerDeclKey("c"), Kind: KindTypeDecl, TypeNames: []codenode.TypeName{codenode.FnTypeEntry}, ModuleBody: "instance.RTUtils = data.RTUtils;\n"},
+		&Entry{Key: ClassHandlerDeclKey("c"), Kind: KindTypeDecl, ModuleBody: "instance.RTUtils = data.RTUtils;\n"},
 		&Entry{Key: TypeDeclKey("t"), Kind: KindTypeDecl, TypeText: "{MissingEntry: string}"},
 	)
 	for module, want := range map[string]string{
@@ -151,7 +151,7 @@ func TestTypedHeader_ImportsWhatTheEntrySays(t *testing.T) {
 		"facade":         "import type {RunTypeFacadeEntry} from " + runtime,
 		"gone":           "import type {MissingEntry} from " + runtime,
 		"pf/@acme/app/x": "import type {PureFnEntry} from " + runtime,
-		"h/c":            "import type {FnTypeEntry} from " + runtime,
+		"h/c":            "",
 		"t/t":            "",
 	} {
 		if text, ok := out[module]; !ok || headerLines(text) != want {

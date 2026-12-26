@@ -1082,9 +1082,7 @@ func renderTypeDecl(entry *Entry, spell importpath.Speller) string {
 		body.WriteString(line + "\n")
 	}
 	if entry.ModuleBody != "" {
-		var names codenode.NameList
-		addRunTypesNames(&names, entry.TypeNames)
-		return withTypedHeader(body.String()+entry.ModuleBody, &names, nil, true)
+		return body.String() + entry.ModuleBody
 	}
 	if entry.TypeDoc != "" {
 		body.WriteString("/** " + strings.ReplaceAll(entry.TypeDoc, "*/", "*\\/") + " */\n")

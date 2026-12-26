@@ -16,7 +16,7 @@ import (
 type PrepareForJsonEmitter struct{}
 
 func (PrepareForJsonEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 func (PrepareForJsonEmitter) Supports(rt *reflection.RunType) bool {

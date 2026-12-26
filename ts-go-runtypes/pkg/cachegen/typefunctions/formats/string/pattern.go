@@ -90,12 +90,12 @@ func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.Format
 }
 
 // namedPatternErrors is the validationErrors twin of namedPatternValidate, each error tagged with the format name.
-func namedPatternErrors(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr, name string) *codenode.Node {
+func namedPatternErrors(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, name string) *codenode.Node {
 	return namedPatternErrorsAs(ctx, annotation, v, path, errorsArr, "string", name)
 }
 
 // namedPatternErrorsAs is namedPatternErrors reporting `expected` for a host that is not a string.
-func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr, expected, name string) *codenode.Node {
+func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, expected, name string) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}

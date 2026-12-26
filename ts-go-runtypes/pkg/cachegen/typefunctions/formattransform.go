@@ -16,7 +16,7 @@ type FormatTransformEmitter struct{}
 
 // Args mirrors validate / prepareForJson: a single value arg, mutated and returned.
 func (FormatTransformEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
+	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
 // Supports is true for (almost) every kind, identity being a valid transform, so createFormatTransformFn<T>

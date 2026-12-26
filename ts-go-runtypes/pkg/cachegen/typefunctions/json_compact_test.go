@@ -17,6 +17,8 @@ func compactPinNodes(mapTypeName string) []*reflection.RunType {
 		{ID: "mk", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Name: "key", Position: &position0, Child: makeRef("str")},
 		{ID: "mv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("dat")},
 		{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: mapTypeName, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("mv")}},
+		{ID: "nv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("map")},
+		{ID: "nest", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("nv")}},
 		{ID: "pM", Kind: reflection.KindPropertySignature, Name: "m", IsSafeName: true, Child: makeRef("map")},
 		{ID: "pD", Kind: reflection.KindPropertySignature, Name: "d", IsSafeName: true, Child: makeRef("dat")},
 		{ID: "pO", Kind: reflection.KindPropertySignature, Name: "o", IsSafeName: true, Optional: true, Child: makeRef("dat")},
@@ -34,6 +36,8 @@ func TestCompactJson_OutputPins(t *testing.T) {
 		{"compactForJson", "Map", "root", "function root(v){return [map.fn(v.m),v.d.toISOString()]}"},
 		{"compactForJson", "", "root", "const ctxFn0=function(v){const a0=[];for(const e0 of v.m)" +
 			"a0.push([e0[0],e0[1].toISOString()]);return a0};function root(v){return [ctxFn0(v),v.d.toISOString()]}"},
+		{"compactForJson", "", "nest", "const ctxFn0=function(e0){const a1=[];for(const e1 of e0[1])a1.push([e1[0],e1[1].toISOString()]);return a1};" +
+			"function nest(v){const a0=[];for(const e0 of v)a0.push([e0[0],ctxFn0(e0)]);return a0}"},
 		{"compactForJson", "", "slots", "function slots(v){return [v.d.toISOString(),v.o===undefined?0:v.o.toISOString()," +
 			"!Object.prototype.propertyIsEnumerable.call(v,'h')||v.h===undefined?0:v.h.toISOString()]}"},
 		{"compactFromJson", "Map", "root", "function root(v){if(Array.isArray(v)){let p0=v[0];try{p0=map.fn(p0)}" +

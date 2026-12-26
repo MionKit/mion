@@ -226,7 +226,8 @@ func (reads *localReads) nodeVisitor(node *Node) bool {
 		}
 		return false
 	case KindDeclaration:
-		return reads.nodeVisitor(node.rare.declaration.value[0])
+		value := node.rare.declaration.value[0]
+		return value != nil && reads.nodeVisitor(value)
 	}
 	panic("unreachable")
 }
