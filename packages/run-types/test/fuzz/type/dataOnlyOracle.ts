@@ -277,7 +277,7 @@ export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
 }
 
 /** The Go side's reflection.ValueNonData != Data: a value every family drops, read from its `notSupported` leaves. **/
-function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack = new Set<RunType>()): boolean {
+export function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack = new Set<RunType>()): boolean {
   const node = deref(raw, resolve);
   if (!node || onStack.has(node)) return false;
   if (node.notSupported) return true;

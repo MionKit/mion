@@ -2,13 +2,15 @@
 
 import {describe, expect, it} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {expectKindRows, kindFixture} from '../../util/kindRows.ts';
 import {
   checkDataOnlyAnswers,
   checkDataOnlyMembers,
   checkDataOnlyRoot,
   dataOnlyView,
   heldNonDataGaps,
+  holdsNoDataVisitor,
   memberMismatchVisitor,
   mutationsOf,
 } from './dataOnlyOracle.ts';
@@ -241,5 +243,125 @@ describe('dataOnlyOracle', () => {
     const original = {a: 1};
     expect(mutationsOf(original)[0].value).toEqual({});
     expect(original).toEqual({a: 1});
+  });
+});
+
+// Each container holds `slot()` where the shared fixture holds a string.
+function holding(name: RunTypeKindName, slot: () => RunType): RunType {
+  switch (name) {
+    case 'union':
+      return node(RunTypeKind.union, {children: [slot(), slot()]});
+    case 'objectLiteral':
+      return object(prop('a', slot()));
+    case 'class':
+      return node(RunTypeKind.class, {children: [prop('a', slot())]});
+    case 'array':
+      return node(RunTypeKind.array, {child: slot()});
+    case 'tuple':
+      return node(RunTypeKind.tuple, {children: [node(RunTypeKind.tupleMember, {child: slot()})]});
+    default:
+      return kindFixture(name);
+  }
+}
+const symbolLeaf = () => node(RunTypeKind.symbol, {notSupported: true});
+const symbolArray = () => node(RunTypeKind.array, {child: symbolLeaf()});
+const leafKinds: RunTypeKindName[] = ['never', 'any', 'unknown', 'void', 'object', 'string', 'number', 'boolean', 'symbol'];
+const moreLeafKinds: RunTypeKindName[] = ['bigint', 'null', 'undefined', 'regexp', 'literal', 'templateLiteral', 'enum'];
+const memberKinds: RunTypeKindName[] = ['property', 'propertySignature', 'parameter', 'tupleMember', 'method', 'function'];
+const restKinds: RunTypeKindName[] = ['promise', 'typeParameter', 'intersection', 'enumMember', 'rest', 'indexSignature'];
+const lastKinds: RunTypeKindName[] = ['methodSignature', 'infer', 'callSignature', 'ref'];
+
+describe('memberMismatchVisitor every kind has a row', () => {
+  it('answers every kind against an empty object: objects compare members, every other kind compares nothing here', () => {
+    expectKindRows<string[]>(
+      [
+        {kinds: ['objectLiteral', 'class'], is: ['$.a is kept in T but dropped by DataOnly<T>']},
+        // arrays and tuples compare only against their own kind; unions, Maps and Sets go to the answers check
+        {kinds: ['array', 'tuple', 'union'], is: []},
+        {kinds: [...leafKinds, ...moreLeafKinds], is: []},
+        // a ref the resolver cannot follow has nothing to compare
+        {kinds: [...memberKinds, ...restKinds, ...lastKinds], is: []},
+      ],
+      (rt) => memberMismatchVisitor(rt, object(), noRefs)
+    );
+  });
+  it('answers the container and native sub-shapes', () => {
+    const arrayOf = (child: RunType) => node(RunTypeKind.array, {child});
+    const tupleOf = (child: RunType) => node(RunTypeKind.tuple, {children: [node(RunTypeKind.tupleMember, {child})]});
+    const typeA = () => object(prop('a', node(RunTypeKind.string)));
+    expect(memberMismatchVisitor(arrayOf(typeA()), arrayOf(object()), noRefs)).toEqual([
+      '$[].a is kept in T but dropped by DataOnly<T>',
+    ]);
+    expect(memberMismatchVisitor(tupleOf(typeA()), tupleOf(object()), noRefs)).toEqual([
+      '$[0].a is kept in T but dropped by DataOnly<T>',
+    ]);
+    const date = node(RunTypeKind.class, {subKind: RunTypeSubKind.date, typeName: 'Date'});
+    expect(memberMismatchVisitor(date, object(), noRefs)).toEqual([
+      '$: the native Date in T is kind objectLiteral in DataOnly<T>',
+    ]);
+    expect(memberMismatchVisitor(date, node(RunTypeKind.class, {subKind: RunTypeSubKind.date}), noRefs)).toEqual([]);
+    expect(memberMismatchVisitor(node(RunTypeKind.class, {subKind: RunTypeSubKind.nonSerializable}), object(), noRefs)).toEqual(
+      []
+    );
+    expect(memberMismatchVisitor(typeA(), node(RunTypeKind.string), noRefs)).toEqual([
+      '$: an object in T is kind string in DataOnly<T>',
+    ]);
+  });
+});
+
+describe('heldNonDataGapVisitor every kind has a row', () => {
+  it('answers every kind holding symbol[]: a gap at each member and union arm, never at an item slot', () => {
+    expectKindRows<string[]>(
+      [
+        {kinds: ['union'], is: ['$|0', '$|1']},
+        {kinds: ['objectLiteral', 'class'], is: ['$.a']},
+        // an item slot cannot be dropped: its non-data is the container's, found by the parent
+        {kinds: ['array', 'tuple'], is: []},
+        {kinds: [...leafKinds, ...moreLeafKinds, ...memberKinds, ...restKinds, ...lastKinds], is: []},
+      ],
+      (rt) => heldNonDataGaps(rt, noRefs),
+      (name) => holding(name, symbolArray)
+    );
+  });
+  it('answers the nested and Map sub-shapes', () => {
+    const arrayOfObject = node(RunTypeKind.array, {child: object(prop('a', symbolArray()))});
+    expect(heldNonDataGaps(arrayOfObject, noRefs)).toEqual(['$[].a']);
+    const map = node(RunTypeKind.class, {
+      subKind: RunTypeSubKind.map,
+      arguments: [
+        node(RunTypeKind.parameter, {child: node(RunTypeKind.string)}),
+        node(RunTypeKind.parameter, {child: object(prop('b', symbolArray()))}),
+      ],
+    });
+    expect(heldNonDataGaps(map, noRefs)).toEqual(['$<1>.b']);
+    expect(heldNonDataGaps(object(prop('a', symbolLeaf())), noRefs)).toEqual([]);
+  });
+});
+
+describe('holdsNoDataVisitor every kind has a row', () => {
+  it('answers every kind holding a non-data leaf: containers whose every slot is non-data hold no data', () => {
+    expectKindRows<boolean>(
+      [
+        {kinds: ['union', 'objectLiteral', 'class', 'array', 'tuple'], is: true},
+        // a member kind is never a value; a leaf holds data unless flagged `notSupported` itself (the Go ValueNonData)
+        {kinds: [...leafKinds, ...moreLeafKinds, ...memberKinds, ...restKinds, ...lastKinds], is: false},
+      ],
+      (rt) => holdsNoDataVisitor(rt, noRefs),
+      (name) => holding(name, symbolLeaf)
+    );
+  });
+  it('answers the flag, empty, never and Map sub-shapes', () => {
+    expect(holdsNoDataVisitor(node(RunTypeKind.string, {notSupported: true}), noRefs)).toBe(true);
+    expect(holdsNoDataVisitor(node(RunTypeKind.union, {children: []}), noRefs)).toBe(false);
+    expect(holdsNoDataVisitor(node(RunTypeKind.union, {children: [symbolLeaf(), node(RunTypeKind.string)]}), noRefs)).toBe(false);
+    expect(holdsNoDataVisitor(object(prop('a', node(RunTypeKind.never))), noRefs)).toBe(false);
+    expect(holdsNoDataVisitor(object(prop('a', node(RunTypeKind.never)), prop('b', symbolLeaf())), noRefs)).toBe(true);
+    expect(holdsNoDataVisitor(object(), noRefs)).toBe(false);
+    expect(holdsNoDataVisitor(node(RunTypeKind.array, {child: node(RunTypeKind.never)}), noRefs)).toBe(false);
+    const set = node(RunTypeKind.class, {
+      subKind: RunTypeSubKind.set,
+      arguments: [node(RunTypeKind.parameter, {child: symbolLeaf()})],
+    });
+    expect(holdsNoDataVisitor(set, noRefs)).toBe(true);
   });
 });
