@@ -9,9 +9,10 @@ import {deserializeValidate, deserializeGetValidationErrors} from '../../util/de
 interface BrandedHolder {
   id: `id-${string}` & {readonly __brand: 'Id'};
   list: (`n-${number}` & {readonly __brand: 'Num'})[];
-  byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
   state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
 }
+
+type BrandedRecord = Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
 
 export const TEMPLATE_LITERAL = {
   url_with_number_id: {
@@ -494,13 +495,12 @@ export const TEMPLATE_LITERAL = {
   template_literal_branded_nested: {
     title: 'Branded, nested',
     description:
-      'Branded template literals as a property, an array item, a record key and a union member are checked like the templates without a brand.',
-    validateNotes: ['A record key that breaks the pattern is refused.'],
+      'Branded template literals as a property, an array item and a union member are checked like the templates without a brand.',
+    validateNotes: ['Each member is checked with its own pattern.'],
     validate: () =>
       createValidateFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(),
     standardSchema: () => createStandardSchema<BrandedHolder>(),
@@ -512,10 +512,6 @@ export const TEMPLATE_LITERAL = {
           list: RT.array(
             RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
           ),
-          byId: RT.record(
-            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
-            TF.number()
-          ),
           state: RT.union([
             RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
             RT.literal('none'),
@@ -524,11 +520,11 @@ export const TEMPLATE_LITERAL = {
       ),
     deserializeValidate: () => deserializeValidate<BrandedHolder>(),
     validateReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
+      const v = {id: 'id-1', list: ['n-1'], state: 'none'} as unknown as BrandedHolder;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
+      const v = {id: 'id-1', list: ['n-1'], state: 'none'} as unknown as BrandedHolder;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<BrandedHolder>(),
@@ -540,10 +536,6 @@ export const TEMPLATE_LITERAL = {
           list: RT.array(
             RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
           ),
-          byId: RT.record(
-            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
-            TF.number()
-          ),
           state: RT.union([
             RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
             RT.literal('none'),
@@ -552,31 +544,30 @@ export const TEMPLATE_LITERAL = {
       ),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<BrandedHolder>(),
     getValidationErrorsReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
+      const v = {id: 'id-1', list: ['n-1'], state: 'none'} as unknown as BrandedHolder;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
+      const v = {id: 'id-1', list: ['n-1'], state: 'none'} as unknown as BrandedHolder;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<BrandedHolder>(),
     mockTypeReflect: () => {
-      const v = {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'} as unknown as BrandedHolder;
+      const v = {id: 'id-1', list: ['n-1'], state: 'none'} as unknown as BrandedHolder;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
       valid: [
-        {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'},
-        {id: 'id-1', list: [], byId: {}, state: 'id-2'},
+        {id: 'id-1', list: ['n-1'], state: 'none'},
+        {id: 'id-1', list: ['n-1'], state: 'id-2'},
       ],
       invalid: [
-        {id: 'zz', list: ['n-1'], byId: {}, state: 'none'},
-        {id: 5, list: [], byId: {}, state: 'none'},
-        {id: 'id-1', list: ['n-x'], byId: {}, state: 'none'},
-        {id: 'id-1', list: [1], byId: {}, state: 'none'},
-        {id: 'id-1', list: [], byId: {zz: 1}, state: 'none'},
-        {id: 'id-1', list: [], byId: {}, state: 'zz'},
-        {id: 'id-1', list: [], byId: {}, state: 5},
+        {id: 'zz', list: ['n-1'], state: 'none'},
+        {id: 5, list: ['n-1'], state: 'none'},
+        {id: 'id-1', list: ['n-x'], state: 'none'},
+        {id: 'id-1', list: [1], state: 'none'},
+        {id: 'id-1', list: ['n-1'], state: 'zz'},
+        {id: 'id-1', list: ['n-1'], state: 5},
       ],
     }),
     getExpectedErrors: () => [
@@ -584,9 +575,64 @@ export const TEMPLATE_LITERAL = {
       [{path: ['id'], expected: 'templateLiteral'}],
       [{path: ['list', 0], expected: 'templateLiteral'}],
       [{path: ['list', 0], expected: 'templateLiteral'}],
-      [{path: ['byId', 'zz'], expected: 'never'}],
       [{path: ['state'], expected: 'union'}],
       [{path: ['state'], expected: 'union'}],
+    ],
+  },
+  template_literal_branded_index_key: {
+    title: 'Branded index key',
+    description: 'A record keyed by a branded template literal checks its keys like the same record without the brand.',
+    validateNotes: ['A key that breaks the pattern is refused.'],
+    validate: () => createValidateFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(),
+    standardSchema: () => createStandardSchema<BrandedRecord>(),
+    validateDataOnly: () => createValidateFn<DataOnly<BrandedRecord>>(),
+    validateSchema: () =>
+      createValidateFn(
+        RT.record(
+          RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          TF.number()
+        )
+      ),
+    deserializeValidate: () => deserializeValidate<BrandedRecord>(),
+    validateReflect: () => {
+      const v: BrandedRecord = {};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: BrandedRecord = {};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<BrandedRecord>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<BrandedRecord>>(),
+    getValidationErrorsSchema: () =>
+      createGetValidationErrorsFn(
+        RT.record(
+          RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          TF.number()
+        )
+      ),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<BrandedRecord>(),
+    getValidationErrorsReflect: () => {
+      const v: BrandedRecord = {};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: BrandedRecord = {};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<BrandedRecord>(),
+    mockTypeReflect: () => {
+      const v: BrandedRecord = {};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{}, {'id-1': 1, 'id-2': 2}],
+      invalid: [{zz: 1}, {'id-1': 'a'}, null],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['zz'], expected: 'never'}],
+      [{path: ['id-1'], expected: 'number'}],
+      [{path: [], expected: 'objectLiteral'}],
     ],
   },
 } as const satisfies Record<string, ValidationCase>;

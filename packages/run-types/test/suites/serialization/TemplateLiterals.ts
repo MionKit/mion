@@ -134,48 +134,41 @@ export const TEMPLATE_LITERALS = {
   },
   branded_nested: {
     title: 'Branded template literals, nested',
-    description:
-      'Branded template literals as a property, an array item, a record key and a union member round-trip as plain strings.',
+    description: 'Branded template literals as a property, an array item and a union member round-trip as plain strings.',
     mutateEncoder: () =>
       createJsonEncoderFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () =>
       createJsonEncoderFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(undefined, {strategy: 'clone'}),
     compactEncoder: () =>
       createJsonEncoderFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(undefined, {strategy: 'compact'}),
     cloneDecoder: () =>
       createJsonDecoderFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(),
     mutateDecoder: () =>
       createJsonDecoderFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(undefined, {strategy: 'mutate'}),
     compactDecoder: () =>
       createJsonDecoderFn<{
         id: `id-${string}` & {readonly __brand: 'Id'};
         list: (`n-${number}` & {readonly __brand: 'Num'})[];
-        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
         state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
       }>(undefined, {strategy: 'compact'}),
     schemaEncoder: () =>
@@ -184,10 +177,6 @@ export const TEMPLATE_LITERALS = {
           id: RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
           list: RT.array(
             RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
-          ),
-          byId: RT.record(
-            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
-            TF.number()
           ),
           state: RT.union([
             RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
@@ -202,10 +191,6 @@ export const TEMPLATE_LITERALS = {
           list: RT.array(
             RT.intersection(RT.templateLiteral(['n-', TF.number()]), RT.readonly(RT.object({__brand: RT.literal('Num')})))
           ),
-          byId: RT.record(
-            RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
-            TF.number()
-          ),
           state: RT.union([
             RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
             RT.literal('none'),
@@ -214,9 +199,39 @@ export const TEMPLATE_LITERALS = {
       ),
     getTestData: () => ({
       values: [
-        {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'},
-        {id: 'id-1', list: [], byId: {}, state: 'id-2'},
+        {id: 'id-1', list: ['n-1'], state: 'none'},
+        {id: 'id-1', list: [], state: 'id-2'},
       ],
     }),
+  },
+  branded_index_key: {
+    title: 'Branded template literal index key',
+    description: 'A record keyed by a branded template literal round-trips its entries like the same record without the brand.',
+    mutateEncoder: () =>
+      createJsonEncoderFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () =>
+      createJsonEncoderFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(undefined, {strategy: 'clone'}),
+    compactEncoder: () =>
+      createJsonEncoderFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(),
+    mutateDecoder: () =>
+      createJsonDecoderFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () =>
+      createJsonDecoderFn<Record<`id-${string}` & {readonly __brand: 'Id'}, number>>(undefined, {strategy: 'compact'}),
+    schemaEncoder: () =>
+      createJsonEncoderFn(
+        RT.record(
+          RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          TF.number()
+        )
+      ),
+    schemaDecoder: () =>
+      createJsonDecoderFn(
+        RT.record(
+          RT.intersection(RT.templateLiteral(['id-', TF.string()]), RT.readonly(RT.object({__brand: RT.literal('Id')}))),
+          TF.number()
+        )
+      ),
+    getTestData: () => ({values: [{}, {'id-1': 1, 'id-2': 2}]}),
   },
 } as const satisfies Record<string, SerializationCase>;

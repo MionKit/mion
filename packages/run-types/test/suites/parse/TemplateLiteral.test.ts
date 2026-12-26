@@ -89,40 +89,52 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
   it('joined to a string format checks both rules (static & reflection)', () => {
     const alone = 'id-1' as ShortId;
     const holder = {id: alone, state: alone} as ShortHolder;
-    const errorsOf = [createGetValidationErrorsFn<ShortId>(), createGetValidationErrorsFn(alone)];
-    const holderErrorsOf = [createGetValidationErrorsFn<ShortHolder>(), createGetValidationErrorsFn(holder)];
-    const isShort = [createValidateFn<ShortId>(), createValidateFn(alone)];
-    const isHolder = [createValidateFn<ShortHolder>(), createValidateFn(holder)];
-    const parseShort = [createParseFn<ShortId>(), createParseFn(alone)];
-    const parseHolder = [createParseFn<ShortHolder>(), createParseFn(holder)];
+    const forms = [
+      {
+        isShort: createValidateFn<ShortId>(),
+        errorsOf: createGetValidationErrorsFn<ShortId>(),
+        parseShort: createParseFn<ShortId>(),
+        isHolder: createValidateFn<ShortHolder>(),
+        holderErrorsOf: createGetValidationErrorsFn<ShortHolder>(),
+        parseHolder: createParseFn<ShortHolder>(),
+      },
+      {
+        isShort: createValidateFn(alone),
+        errorsOf: createGetValidationErrorsFn(alone),
+        parseShort: createParseFn(alone),
+        isHolder: createValidateFn(holder),
+        holderErrorsOf: createGetValidationErrorsFn(holder),
+        parseHolder: createParseFn(holder),
+      },
+    ];
     const tooLong = {expected: 'string', format: {name: 'stringFormat', formatPath: ['maxLength'], val: 6}};
     const refused = [
       {bad: 'id-1234', rule: 'stringFormat', error: tooLong},
       {bad: 'zz', rule: 'templateLiteral', error: {expected: 'templateLiteral'}},
       {bad: 5, rule: 'string', error: {expected: 'templateLiteral'}},
     ];
-    for (const form of [0, 1]) {
-      expect(isShort[form]('id-1')).toBe(true);
-      expect(errorsOf[form]('id-1')).toEqual([]);
-      expect(parseShort[form]('id-1')).toBe('id-1');
+    for (const {isShort, errorsOf, parseShort, isHolder, holderErrorsOf, parseHolder} of forms) {
+      expect(isShort('id-1')).toBe(true);
+      expect(errorsOf('id-1')).toEqual([]);
+      expect(parseShort('id-1')).toBe('id-1');
       for (const good of [
         {id: 'id-1', state: 'id-1'},
         {id: 'id-1', state: 0},
       ]) {
-        expect(isHolder[form](good)).toBe(true);
-        expect(holderErrorsOf[form](good)).toEqual([]);
-        expect(parseHolder[form]({...good})).toEqual(good);
+        expect(isHolder(good)).toBe(true);
+        expect(holderErrorsOf(good)).toEqual([]);
+        expect(parseHolder({...good})).toEqual(good);
       }
       for (const {bad, rule, error} of refused) {
-        expect(isShort[form](bad)).toBe(false);
-        expect(errorsOf[form](bad)).toEqual([{path: [], ...error}]);
-        expectValidationError(parseShort[form], bad, rule);
-        expect(isHolder[form]({id: bad, state: 0})).toBe(false);
-        expect(holderErrorsOf[form]({id: bad, state: 0})).toEqual([{path: ['id'], ...error}]);
-        expectValidationError(parseHolder[form], {id: bad, state: 0}, rule);
-        expect(isHolder[form]({id: 'id-1', state: bad})).toBe(false);
-        expect(holderErrorsOf[form]({id: 'id-1', state: bad})).toEqual([{path: ['state'], expected: 'union'}]);
-        expectValidationError(parseHolder[form], {id: 'id-1', state: bad}, 'union');
+        expect(isShort(bad)).toBe(false);
+        expect(errorsOf(bad)).toEqual([{path: [], ...error}]);
+        expectValidationError(parseShort, bad, rule);
+        expect(isHolder({id: bad, state: 0})).toBe(false);
+        expect(holderErrorsOf({id: bad, state: 0})).toEqual([{path: ['id'], ...error}]);
+        expectValidationError(parseHolder, {id: bad, state: 0}, rule);
+        expect(isHolder({id: 'id-1', state: bad})).toBe(false);
+        expect(holderErrorsOf({id: 'id-1', state: bad})).toEqual([{path: ['state'], expected: 'union'}]);
+        expectValidationError(parseHolder, {id: 'id-1', state: bad}, 'union');
       }
     }
   });
