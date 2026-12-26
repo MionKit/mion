@@ -48,8 +48,8 @@ In the code's row: `Headline` (`Register` derives `Slots` from it), `Summary`, `
   The `NonDataOf` helpers above, since only they see a callable interface or a Promise.
 - A new non-data shape goes into `NonDataOf` AND `dataOnly.ts`, together. Then run `pnpm miondevx core fuzz nondata`:
   its D4 rule (`packages/run-types/test/fuzz/type/dataOnlyOracle.ts`) fails when the two disagree on a random type.
-- `TestNonDataAgreement_*` (`cachegen/typefunctions/nondata_agreement_test.go`) fails when a kind has no row or a
-  family's root disagrees with `NonDataOf`.
+- `TestFamilyEmitters_EveryKindHasARow` (`cachegen/typefunctions/family_grid_test.go`) fails when a kind has no root
+  or row; `TestNonDataAgreement_*` when a family's root disagrees with `NonDataOf`.
 
 ## 4. Emit through the walker, and only there
 
@@ -76,6 +76,8 @@ The noop, JSON-compat and safe-to-share predicates (`noop_types.go`, `json_compa
 - A kind the emitter refuses must answer "no" there too (for non-data, the walk's front door `CheckWalk` does this).
 - A child the noop gate skips is still rendered for its findings (`elided` list in `module.go`): keep new gates there.
 - The runtime tripwire `noop-predicate mismatch` on stderr means a predicate and an emitter disagree: fix the arm.
+- A new or changed arm gets its row: `TestNoopPredicates_EveryKindHasARow` (noop, key guard) or
+  `TestJsonChecks_EveryKindHasARow` (JSON-compat, extra-proof, accepts-null), both in `cachegen/typefunctions`.
 
 ## 7. Add it to the grid
 
