@@ -349,6 +349,7 @@ func (computer *Computer) cycleRef(tsType *checker.Type, index int) string {
 	return "$" + strconv.Itoa(int(kind)) + "_" + strconv.Itoa(relDepth)
 }
 
+//mion:kind-subset
 func (computer *Computer) dispatch(tsType *checker.Type) string {
 	if computer.outlining && (tsType.Flags()&checker.TypeFlagsNever != 0 || checker.IsTupleType(tsType)) {
 		return mergeOutline

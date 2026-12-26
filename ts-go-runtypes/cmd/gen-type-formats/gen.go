@@ -51,6 +51,8 @@ func jsStr(s string) string {
 // of a bare wire integer. A kind outside this map panics so the generator (and
 // TestTypeFormatsFileInSync) fail loudly until it is extended, rather than
 // emitting a broken RunTypeKind.undefined reference.
+//
+//mion:kind-subset
 func kindJsName(kind reflection.ReflectionKind) string {
 	switch kind {
 	case reflection.KindString:
