@@ -101,6 +101,14 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 		if fits == nil {
 			return checks.Done(), true
 		}
+		if layout.restoresInheritedName() {
+			// A member between the first of them and this one takes the wire when it fits.
+			for between := mp.RestoresKeyIn[0] + 1; between < member; between++ {
+				if !slices.Contains(mp.RestoresKeyIn, between) {
+					fits = allOf(layout.leavesWireTo(member, between, mp, v, ctx), fits)
+				}
+			}
+		}
 		requiring.Item("", fits, "")
 	}
 	if layout.restoresInheritedName() {
@@ -108,6 +116,21 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 		return codenode.Code(checks.Done(), "&&", codenode.Group(requiring.Done())), true
 	}
 	return codenode.Code(codenode.Group(requiring.Done()), "&&", checks.Done()), true
+}
+
+// leavesWireTo tests that earlier member does not fit v, or lacks a key of it that member declares; nil when always.
+func (layout FlatLayout) leavesWireTo(member, earlier int, mp FlatMergedProp, v *codenode.Accessor, ctx *EmitContext) *codenode.Node {
+	if mayFit, _ := layout.fitsWireOf(earlier, member, ctx); !mayFit {
+		return nil
+	}
+	takes := layout.memberFits(earlier, true, v, ctx)
+	if foreign := layout.foreignKeyPresent([]int{member}, []int{earlier}, mp, v); foreign != nil {
+		takes = allOf(takes, codenode.Not(codenode.Group(foreign)))
+	}
+	if takes == nil {
+		return codenode.False()
+	}
+	return codenode.Not(codenode.Group(takes))
 }
 
 // foreignKeyPresent tests that v holds a key, mp aside, that one of from declares and none of members does.
