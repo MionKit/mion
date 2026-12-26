@@ -106,6 +106,8 @@ type ChildRef struct {
 type NodeRef struct {
 	ChildRef
 	TypeName string `json:"name,omitempty"`
+	// Members is a union's member ids in order: the structural id leaves the order out, and a member's wire index is its place.
+	Members []string `json:"members,omitempty"`
 }
 
 // TypeNameRef is a type name the typed text spells: a type module's, its ID among the NodeRefs, or a run-types type.
@@ -145,7 +147,7 @@ type RTEntry struct {
 	ChildRefs []ChildRef `json:"childRefs"`
 	// ElidedRefs are children the noop gate left out (walker.elidedDependencies), rendered only for their findings.
 	ElidedRefs []ChildRef `json:"elidedRefs,omitempty"`
-	// NodeRefs is every node the walk pushed or resolved, root first; a hit needs each one's live hash and TypeName unchanged.
+	// NodeRefs is every node the walk pushed or resolved, root first; a hit needs each one's live hash, TypeName and Members unchanged.
 	NodeRefs []NodeRef `json:"nodeRefs,omitempty"`
 	// TypeNames lets a hit import the types a fresh walk would; empty untyped.
 	TypeNames []TypeNameRef `json:"typeNames,omitempty"`

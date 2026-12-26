@@ -13,9 +13,11 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import {execFileSync} from 'node:child_process';
 import {describe, it, expect, beforeAll, afterAll} from 'vitest';
 import {ResolverClient} from '../src/core/resolver-client.ts';
 import {BIN, hasBinary, MARKER_PACKAGE_OVERLAY} from './helpers/inline.ts';
+import {runCli} from './helpers/cliCrash.ts';
 
 // Fresh ResolverClient forcing the cache on at the supplied scratch directory
 // (via the internal cacheDir override → child MION_CACHE_DIR env). Each test owns
@@ -184,5 +186,68 @@ export const enc = createJsonEncoderFn<Pet>(undefined, {strategy: 'mutate'});
     expect(warm, 'a cached build must report exactly what the cold one did').toEqual(cold);
     // And it must stay stable, not just survive one extra build.
     expect(await droppedMembers()).toEqual(cold);
+  });
+
+  // A union member travels as its index, so an encoder kept from the old order and a new decoder would disagree.
+  it('decodes what it encoded after the members of a union are swapped', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'mion-cache-union-'));
+    const write = (name: string, content: string) => {
+      fs.mkdirSync(path.dirname(path.join(project, name)), {recursive: true});
+      fs.writeFileSync(path.join(project, name), content);
+    };
+    const compile = () => {
+      const run = runCli(['compile', '--cwd', project, '--tsconfig', 'tsconfig.json', '--gen-dir', path.join(project, '.mion')], {
+        label: 'cache-disk-union',
+      });
+      expect(run.status, run.report).toBe(0);
+    };
+    const runMain = () => execFileSync(process.execPath, [path.join(project, 'dist', 'main.js')], {encoding: 'utf8'}).trim();
+    try {
+      write('package.json', JSON.stringify({name: '@acme/union-app', private: true, type: 'module'}));
+      write(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: {
+            target: 'ES2022',
+            module: 'ESNext',
+            moduleResolution: 'Bundler',
+            rootDir: 'src',
+            outDir: 'dist',
+            strict: true,
+            incremental: true,
+          },
+          include: ['src'],
+        })
+      );
+      const scope = path.join(project, 'node_modules', '@mionjs');
+      fs.mkdirSync(scope, {recursive: true});
+      fs.symlinkSync(path.resolve(__dirname, '../../run-types'), path.join(scope, 'run-types'), 'dir');
+
+      write(
+        'src/main.ts',
+        `import {createJsonEncoderFn} from '@mionjs/run-types';
+type U = {a: Date}[] | {b: bigint}[];
+export const encode = createJsonEncoderFn<U>();
+`
+      );
+      compile();
+      write(
+        'src/main.ts',
+        `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+type U = {b: bigint}[] | {a: Date}[];
+const encode = createJsonEncoderFn<U>();
+const decode = createJsonDecoderFn<U>();
+const decoded = decode(encode([{a: new Date(0)}])!) as {a: Date}[];
+console.log(decoded[0].a?.toISOString());
+`
+      );
+      compile();
+      expect(runMain(), 'warm cache').toBe('1970-01-01T00:00:00.000Z');
+      fs.rmSync(path.join(project, 'node_modules', '.cache'), {recursive: true});
+      compile();
+      expect(runMain(), 'cold cache').toBe('1970-01-01T00:00:00.000Z');
+    } finally {
+      fs.rmSync(project, {recursive: true, force: true});
+    }
   });
 });
