@@ -166,7 +166,8 @@ func emitIndexSignaturesFormat(parent *reflection.RunType, sigs []*reflection.Ru
 		return RTCode{Type: CodeS}
 	}
 	key := ctx.key("k", v)
-	// computed-write-class-dispatch: a keyed write into the value makes every scriptc class method dynamic; a user class keeps its prototype, so stays in place.
+	// computed-write-class-dispatch: a keyed write makes every scriptc class method dynamic.
+	// A user class keeps its prototype, so stays in place.
 	var rebuilt *codenode.Accessor
 	if ctx.Profile().RebuildsRecordsAsLiterals() && (parent == nil || parent.Kind == reflection.KindObjectLiteral) {
 		rebuilt = ctx.element("r", nil)
@@ -244,7 +245,7 @@ func typedRebuild(parent *reflection.RunType, sigs []*reflection.RunType, ctx *E
 		!looseIndexSig(ctx.Profile(), parent, ctx.ResolveRef)
 }
 
-// writeTarget is where a new value goes: a union member read through its type writes to the plain read (scriptc takes no write to a cast).
+// writeTarget writes past a cast (a union member read through its type): scriptc takes no write to a cast.
 func writeTarget(v *codenode.Accessor) *codenode.Accessor {
 	if v.Step() == codenode.StepCast {
 		return v.Base()
