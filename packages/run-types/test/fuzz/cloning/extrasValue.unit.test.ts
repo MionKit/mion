@@ -1,12 +1,10 @@
 import {describe, it, expect} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind, type RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {expectKindRows, kindSample, rtNode} from '../../util/kindRows.ts';
+import {expectKindRows, kindSample, prop, rtNode, str} from '../../util/kindRows.ts';
 import {collectExtrasPositions, extrasPositionVisitor} from './extrasValue.ts';
 
 type Path = Array<string | number>;
-const str = () => rtNode(RunTypeKind.string);
-const prop = (name: string, child: RunType) => rtNode(RunTypeKind.property, {name, child});
 const objectOf = (...members: RunType[]) => rtNode(RunTypeKind.objectLiteral, {children: members});
 
 describe('extrasPositionVisitor every kind has a row', () => {

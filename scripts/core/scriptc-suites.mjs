@@ -150,7 +150,7 @@ const SUITES = [
     },
   },
   {name: 'value-first-define/valueFirst', noCompile: 5, noRun: 38},
-  {name: 'mocking/containsClassItems', noCompile: 0, noRun: 0},
+  {name: 'mocking/containsClassItems', noCompile: 2, noRun: 0},
   {name: 'mocking/isMultipleOf', noCompile: 0, noRun: 0},
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
@@ -602,6 +602,7 @@ const NO_COMPILE_TESTS = {
     'Temporal.Duration (static & reflection)',
     'formatted Temporal.PlainDate min/max (static & reflection)',
   ],
+  'mocking/containsClassItems': ['mocks URL[] and the mock validates', 'mocks Temporal.PlainDate[] and the mock validates'],
   'mocking/mockGeneratorNames': ['GEN, the Go table and the built-ins name the same generators'],
   'mocking/mockSeed': ['reproduces Temporal values (compared by string — instances are not structurally deep-equal)'],
   'features/circular': ['builtin class values inside a cycle converge'],
@@ -630,6 +631,7 @@ const NO_COMPILE_TESTS = {
 
 const NO_COMPILE_REASONS = {
   'parse/DateTime': 'Temporal (scriptc 0.5.1 SC2020)',
+  'mocking/containsClassItems': 'URL and Temporal array values (scriptc 0.5.1 SC2009, SC2020)',
   'mocking/mockGeneratorNames': 'reads repo files via node:fs (JS-only test)',
   'mocking/mockSeed': 'Temporal (scriptc 0.5.1 SC2020)',
   'features/circular': 'URL/Temporal inside circular type (scriptc 0.5.1 SC2020)',

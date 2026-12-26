@@ -6,8 +6,8 @@ import type {RunType} from '../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../src/go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
 
-export type KindAnswer<A> = {is: A} | {check: (answer: A, node: RunType) => boolean} | {throws: RegExp};
-export type KindGroup<A> = KindAnswer<A> & {kinds: readonly RunTypeKindName[]};
+type KindAnswer<A> = {is: A} | {check: (answer: A, node: RunType) => boolean} | {throws: RegExp};
+type KindGroup<A> = KindAnswer<A> & {kinds: readonly RunTypeKindName[]};
 
 export const KIND_NAMES = Object.keys(RunTypeKind) as RunTypeKindName[];
 
@@ -15,8 +15,8 @@ let counter = 0;
 export const rtNode = (kind: number, extra: Record<string, unknown> = {}): RunType =>
   ({id: 'k' + counter++, kind, ...extra}) as unknown as RunType;
 
-const str = (): RunType => rtNode(RunTypeKind.string);
-const prop = (name: string, child: RunType): RunType => rtNode(RunTypeKind.property, {name, child});
+export const str = (): RunType => rtNode(RunTypeKind.string);
+export const prop = (name: string, child: RunType): RunType => rtNode(RunTypeKind.property, {name, child});
 
 /** A minimal well-formed node of the kind: containers hold one string child, a class is a plain user class. */
 export function kindFixture(name: RunTypeKindName): RunType {
@@ -58,19 +58,45 @@ export function kindFixture(name: RunTypeKindName): RunType {
       return rtNode(kind, {name: 'f', parameters: [rtNode(RunTypeKind.parameter, {name: 'p', child: str()})], return: str()});
     case 'ref':
       return rtNode(kind, {id: 'target'});
-    default:
+    case 'never':
+    case 'any':
+    case 'unknown':
+    case 'void':
+    case 'object':
+    case 'string':
+    case 'number':
+    case 'boolean':
+    case 'symbol':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'regexp':
+    case 'typeParameter':
+    case 'infer':
       return rtNode(kind);
+    default: {
+      name satisfies never;
+      return rtNode(kind);
+    }
   }
 }
 
 /** A value the kind's fixture accepts, for walks over a type and a value. `undefined` where no value fits. */
 export function kindSample(name: RunTypeKindName): unknown {
   switch (name) {
+    // a string, or a slot holding one
     case 'string':
     case 'literal':
     case 'enum':
     case 'enumMember':
     case 'templateLiteral':
+    case 'any':
+    case 'unknown':
+    case 'union':
+    case 'property':
+    case 'propertySignature':
+    case 'parameter':
+    case 'tupleMember':
       return 'a';
     case 'number':
       return 1;
@@ -86,11 +112,6 @@ export function kindSample(name: RunTypeKindName): unknown {
       return /a/;
     case 'object':
       return {};
-    case 'any':
-    case 'unknown':
-      return 'a';
-    case 'union':
-      return 'a';
     case 'array':
     case 'tuple':
     case 'rest':
@@ -107,13 +128,17 @@ export function kindSample(name: RunTypeKindName): unknown {
     case 'methodSignature':
     case 'callSignature':
       return () => 'a';
-    case 'property':
-    case 'propertySignature':
-    case 'parameter':
-    case 'tupleMember':
-      return 'a';
-    default:
+    case 'never':
+    case 'void':
+    case 'undefined':
+    case 'typeParameter':
+    case 'infer':
+    case 'ref':
       return undefined;
+    default: {
+      name satisfies never;
+      return undefined;
+    }
   }
 }
 

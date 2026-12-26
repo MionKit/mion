@@ -7,7 +7,7 @@
 import {describe, it, expect} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind, type RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {expectKindRows, kindSample} from '../../util/kindRows.ts';
+import {expectKindRows, KIND_NAMES, kindSample} from '../../util/kindRows.ts';
 import {
   unknownKeyPositionVisitor,
   declaresEveryKeyVisitor,
@@ -329,9 +329,7 @@ describe('containersBelowVisitor every kind has a row', () => {
 
 describe('restMemberElement every kind has a row', () => {
   it('answers every kind: the member itself, as no fixture wraps a rest node', () => {
-    expectKindRows<RunType>([{kinds: Object.keys(RunTypeKind) as RunTypeKindName[], check: (out, rt) => out === rt}], (rt) =>
-      restMemberElement(rt)
-    );
+    expectKindRows<RunType>([{kinds: KIND_NAMES, check: (out, rt) => out === rt}], (rt) => restMemberElement(rt));
   });
   it('answers a member wrapping a rest node with the rest node', () => {
     const rest = node(RunTypeKind.rest, {child: str()});
