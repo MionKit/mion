@@ -338,17 +338,18 @@ func copyStart(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext)
 	if of == nil {
 		of = ctx.AnyType()
 	} else {
-		literal, of = inheritedCast(literal, of, rt, ctx)
+		literal = inheritedCast(literal, of, rt, ctx)
 	}
 	return codenode.Code(codenode.Annotation(of, false), "=", literal)
 }
 
-// inheritedCast is the literal and its annotation; one that needs a cast gets no annotation.
-func inheritedCast(literal *codenode.Node, of *codenode.TSType, rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, *codenode.TSType) {
+// inheritedCast casts the literal where it can not be `of`. Its local still names the type: scriptc refuses a later
+// write to a member the literal does not have (SC1090).
+func inheritedCast(literal *codenode.Node, of *codenode.TSType, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if of == nil || !hasOptionalInheritedProp(rt, ctx) {
-		return literal, of
+		return literal
 	}
-	return codenode.Cast(literal, of, codenode.ThroughUnknown), nil
+	return codenode.Cast(literal, of, codenode.ThroughUnknown)
 }
 
 // An optional prop named like an Object.prototype member clashes with the member `{}` inherits.

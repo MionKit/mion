@@ -176,9 +176,11 @@ func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext,
 			// Its handler builds the instance, so this is its data shape.
 			own = ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
 		}
-		cast, annotation := inheritedCast(literal, own, rt, ctx)
-		if hasOptionalInheritedProp(rt, ctx) || !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-			return cast, annotation, true
+		if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+			return inheritedCast(literal, own, rt, ctx), own, true
+		}
+		if hasOptionalInheritedProp(rt, ctx) {
+			return inheritedCast(literal, own, rt, ctx), nil, true
 		}
 	}
 	return literal, of, false
