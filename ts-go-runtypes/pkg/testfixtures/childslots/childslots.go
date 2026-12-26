@@ -9,8 +9,7 @@ import (
 
 var runTypePointer = reflect.TypeOf(&reflection.RunType{})
 
-// Fill sets every *RunType field under value to node(path), every []*RunType field to a one-element slice of it, and
-// recurses into embedded structs and slices of struct pointers (the SchemaChecks entries). filled gets each path.
+// Fill sets every RunType slot under value to node(path) and adds the path to filled, SchemaChecks entries included.
 func Fill(value reflect.Value, prefix string, filled map[string]bool, node func(path string) *reflection.RunType) {
 	for index := 0; index < value.Type().NumField(); index++ {
 		field, slot := value.Type().Field(index), value.Field(index)

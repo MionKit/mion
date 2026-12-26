@@ -383,8 +383,7 @@ func TestMaxBytes_UrlIsItsHref(t *testing.T) {
 	expectBounded(t, "URL with maxLength", MaxBytes(formatted, noRefs, false), MaxBytes(stringFmt(map[string]any{"maxLength": 10.0}), noRefs, false).Bytes)
 }
 
-// Each kind sizes from its own arm: a fixed budget, its child's size, or unbounded (-1). Every node carries a number
-// child (24 bytes) and the literal "ab" (4 bytes quoted), so each row shows which slot its arm reads.
+// Each node has a number child (24 bytes) and literal "ab" (4 bytes quoted), so a row shows which slot it reads.
 func TestJsonSizeVisitor_EveryKindHasARow(t *testing.T) {
 	const unboundedRow = -1
 	rows := map[reflection.ReflectionKind]int{

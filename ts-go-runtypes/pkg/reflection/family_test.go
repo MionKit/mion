@@ -50,8 +50,7 @@ func classifierRows() map[ReflectionKind]classifierRow {
 	return rows
 }
 
-// Every kind, KindRef included, has a row, and each classifier gives the row's answer. The per-kind gates (nondata
-// agreement, the diagnostics grid) skip FamilyUnknown kinds, so only refs and the reserved kinds may answer it.
+// Per-kind gates (nondata agreement, diagnostics grid) skip FamilyUnknown, so only refs and reserved kinds may answer it.
 func TestKindClassifiers_EveryKindHasARow(t *testing.T) {
 	rows := classifierRows()
 	for kind := KindRef; kind < NumKinds; kind++ {

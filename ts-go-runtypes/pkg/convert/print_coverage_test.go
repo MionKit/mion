@@ -386,8 +386,8 @@ func TestPrinters_NeverDropStructuralParams(t *testing.T) {
 	}
 }
 
-// TestBuilderVisitor_EveryKindHasARow: each kind's smallest node prints its own builder call, or the unsupported-kind
-// refusal (""). A function gets a return, which builders spell and the type printers may leave out.
+// TestBuilderVisitor_EveryKindHasARow: "" means the kind is refused as unsupported.
+// A function gets a return, which builders spell and the type printers may leave out.
 func TestBuilderVisitor_EveryKindHasARow(t *testing.T) {
 	const object, method = "RT.object({value: TF.string()})", "getRunType<{value(): void}>()"
 	tuple := "RT.tuple({required: [TF.string()]})"
