@@ -1,5 +1,11 @@
 import {describe, expect, it} from 'vitest';
-import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import {
+  createGetValidationErrorsFn,
+  createParseFn,
+  createRestoreFromJsonFn,
+  createValidateFn,
+  getRunTypeId,
+} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
@@ -12,6 +18,8 @@ type BrandedHolder = {
   byId: Record<BrandedId, number>;
   state: BrandedId | 'none';
 };
+type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;
+type ShortHolder = {id: ShortId; state: ShortId | 0};
 type BigIntKey = `bi:${bigint}:${number}`;
 
 describe('parse phase 1: template literals (paired static and reflection)', () => {
@@ -80,13 +88,40 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
     }
   });
 
-  it('joined to a string format still checks the template (static & reflection)', () => {
-    type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;
-    const sample = 'id-1' as ShortId;
-    for (const isShortId of [createValidateFn<ShortId>(), createValidateFn(sample)]) {
-      expect(isShortId('id-1')).toBe(true);
-      expect(isShortId('zz')).toBe(false);
-      expect(isShortId(5)).toBe(false);
+  it('joined to a string format checks both rules (static & reflection)', () => {
+    const alone = 'id-1' as ShortId;
+    const holder = {id: alone, state: alone} as ShortHolder;
+    const errorsOf = [createGetValidationErrorsFn<ShortId>(), createGetValidationErrorsFn(alone)];
+    const holderErrorsOf = [createGetValidationErrorsFn<ShortHolder>(), createGetValidationErrorsFn(holder)];
+    const isShort = [createValidateFn<ShortId>(), createValidateFn(alone)];
+    const isHolder = [createValidateFn<ShortHolder>(), createValidateFn(holder)];
+    const parseShort = [createParseFn<ShortId>(), createParseFn(alone)];
+    const parseHolder = [createParseFn<ShortHolder>(), createParseFn(holder)];
+    for (const form of [0, 1]) {
+      expect(isShort[form]('id-1')).toBe(true);
+      expect(errorsOf[form]('id-1')).toEqual([]);
+      expect(parseShort[form]('id-1')).toBe('id-1');
+      for (const good of [
+        {id: 'id-1', state: 'id-1'},
+        {id: 'id-1', state: 0},
+      ]) {
+        expect(isHolder[form](good)).toBe(true);
+        expect(holderErrorsOf[form](good)).toEqual([]);
+        expect(parseHolder[form]({...good})).toEqual(good);
+      }
+      for (const bad of ['id-1234', 'zz', 5]) {
+        expect(isShort[form](bad)).toBe(false);
+        expect(errorsOf[form](bad)).toHaveLength(1);
+        expect(() => parseShort[form](bad)).toThrow();
+        for (const badHolder of [
+          {id: bad, state: 0},
+          {id: 'id-1', state: bad},
+        ]) {
+          expect(isHolder[form](badHolder)).toBe(false);
+          expect(holderErrorsOf[form](badHolder)).toHaveLength(1);
+          expect(() => parseHolder[form](badHolder)).toThrow();
+        }
+      }
     }
   });
 });

@@ -136,7 +136,11 @@ func LookupForRunType(rt *reflection.RunType) (Emitter, bool) {
 	if rt == nil || rt.FormatAnnotation == nil {
 		return nil, false
 	}
-	return Lookup(rt.Kind, rt.FormatAnnotation.Name)
+	kind := rt.Kind
+	if kind == reflection.KindTemplateLiteral {
+		kind = reflection.KindString
+	}
+	return Lookup(kind, rt.FormatAnnotation.Name)
 }
 
 // Registered returns a fresh snapshot of every registered Emitter, sorted by Kind then Name so enumeration
