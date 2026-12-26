@@ -85,6 +85,19 @@ func TestChain_BrandMeta(t *testing.T) {
 	}
 }
 
+func TestChain_BrandedTemplateLiteral(t *testing.T) {
+	source := "export type OrderId = `id-${string}` & {readonly __brand: 'OrderId'};\n" +
+		"export type Orders = {id: OrderId; byId: {[key: OrderId]: number}};\n"
+	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)
+	if !strings.Contains(builderForm, "getRunType<`id-${string}` & {readonly __brand: 'OrderId'}>()") {
+		t.Errorf("the brand should escape with the template:\n%s", builderForm)
+	}
+	typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType)
+	if !strings.Contains(typeForm, "export type OrderId = `id-${string}` & {readonly __brand: 'OrderId'};") {
+		t.Errorf("type target should restore the intersection spelling:\n%s", typeForm)
+	}
+}
+
 func TestChain_BareObject(t *testing.T) {
 	source := "export type Anything = {payload: object};\n"
 	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)

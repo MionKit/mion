@@ -55,4 +55,28 @@ export const TEMPLATE_LITERALS = {
       values: [{meta: 'a'}, {meta: 'b', 'api/users': 1}, {meta: 'c', 'api/users': 1, 'api/posts': 2}],
     }),
   },
+  branded: {
+    title: 'Branded template literal',
+    description: 'A branded template literal is a plain string at runtime, so it passes through by value.',
+    clone: () => createRemoveUnknownKeysFn<`id-${string}` & {readonly __brand: 'Id'}>(),
+    getTestData: () => ({values: ['id-1', 'id-']}),
+    passThrough: true,
+  },
+  branded_nested: {
+    title: 'Branded template literals, nested',
+    description: 'An object holding branded template literals rebuilds as a fresh object whose strings are shared by value.',
+    clone: () =>
+      createRemoveUnknownKeysFn<{
+        id: `id-${string}` & {readonly __brand: 'Id'};
+        list: (`n-${number}` & {readonly __brand: 'Num'})[];
+        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+      }>(),
+    getTestData: () => ({
+      values: [
+        {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'},
+        {id: 'id-1', list: [], byId: {}, state: 'id-2'},
+      ],
+    }),
+  },
 } satisfies Record<string, CloningCase>;

@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn, getRunType} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
 
@@ -111,6 +111,90 @@ export const TEMPLATE_LITERALS = {
       ),
     getTestData: () => ({
       values: [{meta: 'a'}, {meta: 'b', 'api/users': 1}, {meta: 'c', 'api/users': 1, 'api/posts': 2}],
+    }),
+  },
+  branded: {
+    title: 'Branded template literal',
+    description: 'A branded template literal round-trips as the plain string, not as an object of its characters.',
+    mutateEncoder: () => createJsonEncoderFn<`id-${string}` & {readonly __brand: 'Id'}>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () => createJsonEncoderFn<`id-${string}` & {readonly __brand: 'Id'}>(undefined, {strategy: 'clone'}),
+    compactEncoder: () => createJsonEncoderFn<`id-${string}` & {readonly __brand: 'Id'}>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<`id-${string}` & {readonly __brand: 'Id'}>(),
+    mutateDecoder: () => createJsonDecoderFn<`id-${string}` & {readonly __brand: 'Id'}>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () => createJsonDecoderFn<`id-${string}` & {readonly __brand: 'Id'}>(undefined, {strategy: 'compact'}),
+    schemaEncoder: () => createJsonEncoderFn(getRunType<`id-${string}` & {readonly __brand: 'Id'}>()),
+    schemaDecoder: () => createJsonDecoderFn(getRunType<`id-${string}` & {readonly __brand: 'Id'}>()),
+    getTestData: () => ({values: ['id-1', 'id-']}),
+  },
+  branded_nested: {
+    title: 'Branded template literals, nested',
+    description:
+      'Branded template literals as a property, an array item, a record key and a union member round-trip as plain strings.',
+    mutateEncoder: () =>
+      createJsonEncoderFn<{
+        id: `id-${string}` & {readonly __brand: 'Id'};
+        list: (`n-${number}` & {readonly __brand: 'Num'})[];
+        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+      }>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () =>
+      createJsonEncoderFn<{
+        id: `id-${string}` & {readonly __brand: 'Id'};
+        list: (`n-${number}` & {readonly __brand: 'Num'})[];
+        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+      }>(undefined, {strategy: 'clone'}),
+    compactEncoder: () =>
+      createJsonEncoderFn<{
+        id: `id-${string}` & {readonly __brand: 'Id'};
+        list: (`n-${number}` & {readonly __brand: 'Num'})[];
+        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+      }>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () =>
+      createJsonDecoderFn<{
+        id: `id-${string}` & {readonly __brand: 'Id'};
+        list: (`n-${number}` & {readonly __brand: 'Num'})[];
+        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+      }>(),
+    mutateDecoder: () =>
+      createJsonDecoderFn<{
+        id: `id-${string}` & {readonly __brand: 'Id'};
+        list: (`n-${number}` & {readonly __brand: 'Num'})[];
+        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+      }>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () =>
+      createJsonDecoderFn<{
+        id: `id-${string}` & {readonly __brand: 'Id'};
+        list: (`n-${number}` & {readonly __brand: 'Num'})[];
+        byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+        state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+      }>(undefined, {strategy: 'compact'}),
+    schemaEncoder: () =>
+      createJsonEncoderFn(
+        getRunType<{
+          id: `id-${string}` & {readonly __brand: 'Id'};
+          list: (`n-${number}` & {readonly __brand: 'Num'})[];
+          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+        }>()
+      ),
+    schemaDecoder: () =>
+      createJsonDecoderFn(
+        getRunType<{
+          id: `id-${string}` & {readonly __brand: 'Id'};
+          list: (`n-${number}` & {readonly __brand: 'Num'})[];
+          byId: Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
+          state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
+        }>()
+      ),
+    getTestData: () => ({
+      values: [
+        {id: 'id-1', list: ['n-1'], byId: {'id-1': 1}, state: 'none'},
+        {id: 'id-1', list: [], byId: {}, state: 'id-2'},
+      ],
     }),
   },
 } as const satisfies Record<string, SerializationCase>;

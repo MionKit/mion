@@ -180,6 +180,19 @@ describe('a document says what the validator checks', () => {
     expect(createJsonSchemaFn(userId)()).toEqual(createJsonSchemaFn<UserId>()());
   });
 
+  test('a branded template literal keeps its pattern', () => {
+    type OrderId = `order-${string}` & {readonly __brand: 'OrderId'};
+    const wires = {good: ['order-1'], bad: ['zz', 1, null]};
+    expectSameVerdicts(createJsonSchemaFn<OrderId>()(), createJsonDecoderFn<OrderId>(), createValidateFn<OrderId>(), wires);
+    const orderId = 'order-1' as OrderId;
+    expect(createJsonSchemaFn(orderId)()).toEqual(createJsonSchemaFn<OrderId>()());
+    type Orders = {id: OrderId; list: OrderId[]; counts: Record<OrderId, number>; state: OrderId | 'none'};
+    const orders = {id: 'order-1', list: ['order-2'], counts: {'order-3': 1}, state: 'none'};
+    const broken = [{id: 'zz'}, {list: [1]}, {counts: {zz: 1}}, {state: 'zz'}].map((part) => ({...orders, ...part}));
+    const holders = {good: [orders, {...orders, state: 'order-4'}], bad: broken};
+    expectSameVerdicts(createJsonSchemaFn<Orders>()(), createJsonDecoderFn<Orders>(), createValidateFn<Orders>(), holders);
+  });
+
   test('a union arm or member that is never sent', () => {
     type Marked = {when: Date | symbol; tag: symbol; run: () => void; codes: symbol[]; note: string};
     const wires = {good: [{when: '2020-01-01T00:00:00.000Z', note: 'x'}], bad: [{when: 1, note: 'x'}, {note: 'x'}]};

@@ -110,6 +110,72 @@ getRunTypeId(v);
 	}
 }
 
+// ---- template literal × brand ------------------------------------------------
+
+const templateBrandHeader = "import {getRunTypeId} from '@mionjs/run-types';\nimport type * as TF from '@mionjs/run-types/formats';\ndeclare const key: unique symbol;\n"
+
+// brandedTemplateRows: every spelling of a brand on a template literal, with how many metadata objects it leaves.
+var brandedTemplateRows = []struct {
+	typeText string
+	metas    int
+}{
+	{"`id-${string}` & {readonly __brand: 'Id'}", 1},
+	{"{readonly __brand: 'Id'} & `id-${string}`", 1},
+	{"`id-${string}` & {__brand?: 'Id'}", 1},
+	{"`id-${string}` & {readonly [key]: 1}", 1},
+	{"`id-${string}` & {a: 1} & {b: 2}", 2},
+	{"`n-${number}` & {readonly __brand: 'Num'}", 1},
+}
+
+func assertBrandedTemplate(t *testing.T, typeText string, node *reflection.RunType, metas int) {
+	t.Helper()
+	if node.Kind != reflection.KindTemplateLiteral || node.Literal == nil || len(node.TypeMeta) != metas {
+		t.Errorf("%s: kind %d, literal %v, %d metadata objects; want a template literal with %d", typeText, node.Kind, node.Literal, len(node.TypeMeta), metas)
+	}
+}
+
+func TestIntersection_TemplateLiteralAndBrand_KeepsTemplate_Static(t *testing.T) {
+	for _, row := range brandedTemplateRows {
+		_, node := resolveInline(t, templateBrandHeader+"getRunTypeId<"+row.typeText+">();\n")
+		assertBrandedTemplate(t, row.typeText, node, row.metas)
+	}
+}
+
+func TestIntersection_TemplateLiteralAndBrand_KeepsTemplate_Reflect(t *testing.T) {
+	for _, row := range brandedTemplateRows {
+		_, node := resolveInline(t, templateBrandHeader+"declare const value: "+row.typeText+";\ngetRunTypeId(value);\n")
+		assertBrandedTemplate(t, row.typeText, node, row.metas)
+	}
+}
+
+// A node holds one pattern, so a template beside another text pattern is not a base.
+var twoPatternRows = []struct {
+	typeText string
+	kind     reflection.ReflectionKind
+}{
+	{"`${string}@${string}` & `a${string}` & {readonly __brand: 'Id'}", reflection.KindObjectLiteral},
+	{"Uppercase<string> & `A${string}` & {readonly __brand: 'Id'}", reflection.KindObjectLiteral},
+	{"`A${string}` & Uppercase<string> & {readonly __brand: 'Id'}", reflection.KindObjectLiteral},
+	{"Uppercase<string> & {readonly __brand: 'Id'}", reflection.KindObjectLiteral},
+	{"`${string}@${string}` & `a${string}`", reflection.KindUnknown},
+}
+
+func TestIntersection_TwoTextPatterns_KeepNoTemplate_Static(t *testing.T) {
+	for _, row := range twoPatternRows {
+		if _, node := resolveInline(t, templateBrandHeader+"getRunTypeId<"+row.typeText+">();\n"); node.Kind != row.kind {
+			t.Errorf("%s: kind %d, want %d", row.typeText, node.Kind, row.kind)
+		}
+	}
+}
+
+func TestIntersection_TwoTextPatterns_KeepNoTemplate_Reflect(t *testing.T) {
+	for _, row := range twoPatternRows {
+		if _, node := resolveInline(t, templateBrandHeader+"declare const value: "+row.typeText+";\ngetRunTypeId(value);\n"); node.Kind != row.kind {
+			t.Errorf("%s: kind %d, want %d", row.typeText, node.Kind, row.kind)
+		}
+	}
+}
+
 // ---- primitive × multiple brands --------------------------------------------
 
 func TestIntersection_PrimitiveAndMultipleBrands_AllStored(t *testing.T) {

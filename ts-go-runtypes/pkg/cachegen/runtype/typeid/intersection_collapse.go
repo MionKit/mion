@@ -66,6 +66,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 	if literalMember != nil {
 		primary = literalMember
 	}
+	if primary == nil {
+		primary = SoleTemplateLiteral(members)
+	}
 
 	if primary != nil && len(objectMembers) > 0 {
 		primaryID := computer.Compute(primary)
@@ -293,6 +296,22 @@ func IsBuiltinClassMember(member *checker.Type) bool {
 	}
 	symbol := member.Symbol()
 	return symbol != nil && builtinClassNamesID[symbol.Name]
+}
+
+// SoleTemplateLiteral returns the template literal both collapse passes keep as the base.
+// It is nil beside another text pattern (a second template, `Uppercase<string>`): a node holds one pattern.
+func SoleTemplateLiteral(members []*checker.Type) *checker.Type {
+	var template *checker.Type
+	for _, member := range members {
+		flags := member.Flags()
+		if flags&checker.TypeFlagsStringMapping != 0 || flags&checker.TypeFlagsTemplateLiteral != 0 && template != nil {
+			return nil
+		}
+		if flags&checker.TypeFlagsTemplateLiteral != 0 {
+			template = member
+		}
+	}
+	return template
 }
 
 func isLiteralFlags(flags checker.TypeFlags) bool {

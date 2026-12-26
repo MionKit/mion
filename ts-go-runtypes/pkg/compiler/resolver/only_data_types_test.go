@@ -222,3 +222,28 @@ export const isInline = createValidateFn<{cb: () => void}>();
 func argsText(diagnostic diagnostics.Diagnostic) string {
 	return strings.Join(diagnostic.Args, " ")
 }
+
+// A branded template literal is a plain string; an array, a tuple or an unchecked text rule with extra keys is not data.
+var brandedBaseRows = []struct {
+	typeText string
+	isData   bool
+}{
+	{"`id-${string}` & {readonly __brand: 'Id'}", true},
+	{"{id: `id-${string}` & {readonly __brand: 'Id'}}", true},
+	{"Uppercase<string> & {readonly __brand: 'Id'}", false},
+	{"string[] & {x: 1}", false},
+	{"[string] & {x: 1}", false},
+}
+
+func TestOnlyDataTypes_BrandedBases(t *testing.T) {
+	for _, row := range brandedBaseRows {
+		source := "import {createValidateFn} from '@mionjs/run-types';\ndeclare const value: " + row.typeText + ";\n" +
+			"export const isStatic = createValidateFn<" + row.typeText + ">();\nexport const isValue = createValidateFn(value);\n"
+		byLine := onlyDataDiagsByLine(scanOnlyData(t, source, true))
+		for line, form := range map[int]string{3: "static", 4: "value"} {
+			if reported := len(byLine[line]) > 0; reported == row.isData {
+				t.Errorf("%s (%s): reported as non-data = %v, want %v", row.typeText, form, reported, !row.isData)
+			}
+		}
+	}
+}

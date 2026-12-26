@@ -105,3 +105,25 @@ getRunTypeId<Conflict>();
 		t.Fatalf("never and string&number must share id; got %q vs %q", ids[0], ids[1])
 	}
 }
+
+// Static and value form share one id, brand order does not matter, and the plain template keeps its own id.
+func TestTypeID_Intersection_TemplateLiteralBrand(t *testing.T) {
+	ids := twoSiteIDs(t, `import {getRunTypeId} from '@mionjs/run-types';
+type Branded = `+"`id-${string}`"+` & {readonly __a: 1} & {readonly __b: 2};
+type Swapped = {readonly __b: 2} & `+"`id-${string}`"+` & {readonly __a: 1};
+declare const value: Branded;
+getRunTypeId<Branded>();
+getRunTypeId(value);
+getRunTypeId<Swapped>();
+getRunTypeId<`+"`id-${string}`"+`>();
+`)
+	if len(ids) != 4 {
+		t.Fatalf("expected 4 sites, got %d", len(ids))
+	}
+	if ids[0] != ids[1] || ids[0] != ids[2] {
+		t.Errorf("static %q, value %q and swapped brands %q must share one id", ids[0], ids[1], ids[2])
+	}
+	if ids[0] == ids[3] {
+		t.Errorf("the branded and the plain template must not share an id (%q)", ids[0])
+	}
+}

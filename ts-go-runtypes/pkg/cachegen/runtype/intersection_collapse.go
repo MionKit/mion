@@ -83,6 +83,9 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 	if literalMember != nil {
 		primary = literalMember
 	}
+	if primary == nil {
+		primary = typeid.SoleTemplateLiteral(members)
+	}
 	if primary != nil && len(objectMembers) > 0 {
 		cache.projectPrimitiveInto(primary, node)
 		var annotations []*reflection.FormatAnnotation
@@ -305,6 +308,9 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 		node.Kind = reflection.KindBigInt
 	case flags&checker.TypeFlagsESSymbol != 0:
 		node.Kind = reflection.KindSymbol
+	case flags&checker.TypeFlagsTemplateLiteral != 0:
+		node.Kind = reflection.KindTemplateLiteral
+		cache.projectTemplateLiteral(tsType, node)
 	default:
 		node.Kind = typeid.KindOf(cache.typeChecker, tsType)
 	}
