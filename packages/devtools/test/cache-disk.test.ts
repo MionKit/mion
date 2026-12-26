@@ -189,7 +189,7 @@ export const enc = createJsonEncoderFn<Pet>(undefined, {strategy: 'mutate'});
   });
 
   // A union member travels as its index, so an encoder kept from the old order and a new decoder would disagree.
-  it('decodes what it encoded after the members of a union are swapped', () => {
+  const expectSwappedUnionRoundTrips = (encoder: string, decoder: string) => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'mion-cache-union-'));
     const write = (name: string, content: string) => {
       fs.mkdirSync(path.dirname(path.join(project, name)), {recursive: true});
@@ -227,7 +227,8 @@ export const enc = createJsonEncoderFn<Pet>(undefined, {strategy: 'mutate'});
         'src/main.ts',
         `import {createJsonEncoderFn} from '@mionjs/run-types';
 type U = {a: Date}[] | {b: bigint}[];
-export const encode = createJsonEncoderFn<U>();
+declare const value: U;
+export const encode = () => ${encoder};
 `
       );
       compile();
@@ -235,9 +236,10 @@ export const encode = createJsonEncoderFn<U>();
         'src/main.ts',
         `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
 type U = {b: bigint}[] | {a: Date}[];
-const encode = createJsonEncoderFn<U>();
-const decode = createJsonDecoderFn<U>();
-const decoded = decode(encode([{a: new Date(0)}])!) as {a: Date}[];
+const value = [{a: new Date(0)}] as U;
+const encode = ${encoder};
+const decode = ${decoder};
+const decoded = decode(encode(value)!) as {a: Date}[];
 console.log(decoded[0].a?.toISOString());
 `
       );
@@ -249,5 +251,13 @@ console.log(decoded[0].a?.toISOString());
     } finally {
       fs.rmSync(project, {recursive: true, force: true});
     }
+  };
+
+  it('decodes what it encoded after the members of a union are swapped: static form', () => {
+    expectSwappedUnionRoundTrips('createJsonEncoderFn<U>()', 'createJsonDecoderFn<U>()');
+  });
+
+  it('decodes what it encoded after the members of a union are swapped: value form', () => {
+    expectSwappedUnionRoundTrips('createJsonEncoderFn(value)', 'createJsonDecoderFn(value)');
   });
 });

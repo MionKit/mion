@@ -307,6 +307,7 @@ var swappedUnions = []struct{ name, first, second, of string }{
 	{"property", "{a: Date}[]", "{b: bigint}[]", "{p: U}"},
 	{"array", "{a: Date}[]", "{b: bigint}[]", "U[]"},
 	{"map", "{a: Date}[]", "{b: bigint}[]", "Map<string, U>"},
+	{"of plain objects", "{a: Date}", "{b: bigint}", "U"},
 	{"of discriminated objects", "{kind: 'p'; v: Date}", "{kind: 'q'; v: bigint}", "U"},
 	{"of sets", "Set<{a: Date}>", "Set<{b: bigint}>", "U"},
 	{"of maps", "Map<string, {a: Date}>", "Map<string, {b: bigint}>", "U"},
@@ -345,6 +346,11 @@ export const decCompact = createJsonDecoderFn(value, {strategy: 'compact'});
 func expectSwappedUnionMisses(t *testing.T, src, swapped string) {
 	t.Helper()
 	for _, mode := range []constants.EmitMode{constants.EmitTS, constants.EmitCode} {
+		before, _ := driftScan(t, src, "", mode, 0)
+		after, _ := driftScan(t, swapped, "", mode, 0)
+		if maps.Equal(before, after) {
+			t.Fatalf("%s: the swap changes no module, so this pair proves nothing", mode)
+		}
 		expectWarmEqualsCold(t, src, swapped, mode, 0)
 	}
 }
