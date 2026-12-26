@@ -236,3 +236,26 @@ func TestValidate_InheritedNameOwnUndefinedCountsAsAbsent(t *testing.T) {
 		t.Errorf("want %q in:\n%s", want, js)
 	}
 }
+
+func TestValidate_KeyCountsSkipARestoredUndefined(t *testing.T) {
+	types := restoredNamesTypes()
+	for _, prefix := range []string{"inherited", "ordinary"} {
+		counted := objectOf(prefix+"Counted", types[prefix+"Num"].Children...)
+		counted.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: map[string]any{"maxProperties": 1.0}}
+		types[counted.ID] = counted
+	}
+	skips := "if(k!=='toString'||o.toString!==undefined)n++"
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+	}{{"val", ValidateEmitter{}}, {"verr", ValidationErrorsEmitter{}}} {
+		for id, want := range map[string]string{"inheritedCounted": skips, "ordinaryCounted": "for(const k in o){n++}return n<=1"} {
+			if tc.tag == "verr" && id == "ordinaryCounted" {
+				want = "for(const k in o)n++;return n"
+			}
+			if js := restoreBody(types, id, tc.tag, tc.emitter, false).lines.js; !strings.Contains(js, want) {
+				t.Errorf("%s %s: want %q in:\n%s", tc.tag, id, want, js)
+			}
+		}
+	}
+}

@@ -42,6 +42,22 @@ type SharedAny = {a: string; b?: string; valueOf?: Date} | {c: {z?: string}; a: 
 type EmptyFitsTwo = {b?: boolean; toString?: string} | {b?: string; c: unknown; valueOf?: number};
 type Both = {k: 'a'; toString?: string} | {k: 'b'; toString?: number};
 type Mixed = {toString?: string}[] | number;
+type InheritedNames = {
+  [K in
+    | 'toString'
+    | 'valueOf'
+    | 'constructor'
+    | 'hasOwnProperty'
+    | 'isPrototypeOf'
+    | 'propertyIsEnumerable'
+    | 'toLocaleString'
+    | '__defineGetter__'
+    | '__defineSetter__'
+    | '__lookupGetter__'
+    | '__lookupSetter__']?: string;
+};
+type AtMostTwo = TF.FormattedObject<InheritedNames & {a: number}, {maxProperties: 2}>;
+type AtLeastOne = TF.FormattedObject<{toString?: string; valueOf?: string}, {minProperties: 1}>;
 
 type Reader = (json: string) => unknown;
 
@@ -397,5 +413,42 @@ describe('an own undefined counts as absent, as for any other name', () => {
     for (const encode of Object.values(ctor)) expect(encode({ok: true, constructor: undefined})).toBe('{"ok":true}');
     const union = createJsonEncoderFn<{k: 'a'; valueOf?: bigint} | {k: 'b'}>(undefined, {strategy: 'mutate'});
     expect(union({k: 'a', valueOf: undefined})).toBe('{"k":"a"}');
+  });
+});
+
+describe('minProperties and maxProperties', () => {
+  it('a restored undefined does not count', () => {
+    const validate = createValidateFn<AtMostTwo>();
+    const errors = createGetValidationErrorsFn<AtMostTwo>();
+    const read = createJsonDecoderFn<AtMostTwo>();
+    for (const json of ['{"a":1}', '{"a":1,"toString":"x"}', '{"a":1,"__defineGetter__":"x"}']) {
+      expect(validate(read(json)), json).toBe(true);
+      expect(errors(read(json)), json).toEqual([]);
+    }
+    const three = read('{"a":1,"toString":"x","__lookupSetter__":"x"}');
+    expect(validate(three)).toBe(false);
+    expect(errors(three).map((error) => error.format?.formatPath)).toEqual([['maxProperties']]);
+  });
+
+  it('every parser counts the keys of the JSON alone', () => {
+    const most = {
+      clone: createJsonParseFn<AtMostTwo>(undefined, {strategy: 'clone'}),
+      mutate: createJsonParseFn<AtMostTwo>(undefined, {strategy: 'mutate'}),
+    };
+    const least = {
+      clone: createJsonParseFn<AtLeastOne>(undefined, {strategy: 'clone'}),
+      mutate: createJsonParseFn<AtLeastOne>(undefined, {strategy: 'mutate'}),
+    };
+    for (const [lane, parse] of Object.entries(most)) {
+      expectOwnUndefined(parse('{"a":1,"toString":"x"}'), 'valueOf', lane);
+      expect(() => parse('{"a":1,"toString":"x","valueOf":"x"}'), lane).toThrow();
+    }
+    for (const [lane, parse] of Object.entries(least)) {
+      expect(parse('{"toString":"x"}'), lane).toEqual({toString: 'x'});
+      expect(() => parse('{}'), lane).toThrow();
+    }
+    const compact = createJsonParseFn<AtMostTwo>(undefined, {strategy: 'compact'});
+    const wire = createJsonEncoderFn<AtMostTwo>(undefined, {strategy: 'compact'})({a: 1} as AtMostTwo)!;
+    expectOwnUndefined(compact(wire), 'toString', 'compact');
   });
 });
