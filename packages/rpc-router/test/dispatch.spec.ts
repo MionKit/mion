@@ -8,7 +8,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {createMionRouter, resetRouter, getRouteExecutable, getMiddlewareExecutable} from '../src/router.ts';
 import {dispatchRoute} from '../src/dispatch.ts';
-import type {Email, Transform} from '@mionjs/run-types/formats';
+import type {Email, Lowercase, Transform} from '@mionjs/run-types/formats';
 import {CallContext, MionHeaders} from '../src/types/context.ts';
 import {Routes} from '../src/types/general.ts';
 import type {HeadersMethod} from '../src/types/remoteMethods.ts';
@@ -1064,6 +1064,19 @@ describe('sanitizeParams', () => {
 
     const extra = await dispatchJson('echoStrict', [{email: RAW, evil: 'garbage'}]);
     expect(extra.body[MION_ROUTES.thrownErrors]?.echoStrict).toMatchObject({type: 'parse-error'});
+  });
+
+  it('sanitizes a nullable field, every value of a record and the param after a union', async () => {
+    const nullable = mion.route((ctx, payload: {email: CleanEmail | null}) => payload.email);
+    const record = mion.route((ctx, tags: Record<string, Lowercase>) => tags);
+    // `5` keeps the number member, and the formatted param after it is still cleaned.
+    const mixed = mion.route((ctx, code: Lowercase | number, email: CleanEmail) => [code, email]);
+    createMionRouter({sanitizeParams: true}).initRoutes({nullable, record, mixed});
+    expect((await dispatchJson('nullable', [{email: RAW}])).body.nullable).toBe(CLEAN);
+    expect((await dispatchJson('nullable', [{email: null}])).body.nullable).toBe(null);
+    expect((await dispatchJson('record', [{a: 'ABC', b: 'Xy'}])).body.record).toEqual({a: 'abc', b: 'xy'});
+    expect((await dispatchJson('mixed', [5, RAW])).body.mixed).toEqual([5, CLEAN]);
+    expect((await dispatchJson('mixed', ['ABC', RAW])).body.mixed).toEqual(['abc', CLEAN]);
   });
 
   it('never touches the return value', async () => {
