@@ -1,6 +1,7 @@
 package formats
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 )
@@ -98,7 +99,7 @@ func ValidateCounts(params map[string]any, label, minKey, maxKey string, alsoKey
 	minValue, hasMin := ReadNumberParam(params, minKey)
 	maxValue, hasMax := ReadNumberParam(params, maxKey)
 	if len(messages) == 0 && hasMin && hasMax && maxValue < minValue {
-		messages = append(messages, label+": `"+maxKey+"` cannot be less than `"+minKey+"`")
+		messages = append(messages, fmt.Sprintf("%s: `%s: %v` cannot be less than `%s: %v`", label, maxKey, maxValue, minKey, minValue))
 	}
 	return messages
 }

@@ -292,7 +292,7 @@ func (stringFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 	// A disallowed set cannot be mocked from: it takes `mockSamples`, or a generator builds the mock instead
 	// (formats.GeneratorProblems rejects having both).
 	for _, key := range []string{"disallowedChars", "disallowedValues"} {
-		if _, present := params[key]; present && !hasGenerator(params) && !paramHasMockSamples(params, key) {
+		if _, present := params[key]; present && !isEmptySet(params, key) && !hasGenerator(params) && !paramHasMockSamples(params, key) {
 			errs = append(errs, "StringFormat: `"+key+"` requires `mockSamples` or a `generator`")
 		}
 	}
@@ -304,13 +304,17 @@ func (stringFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 func validateTextLimits(params map[string]any, label string) []string {
 	messages := formats.ValidateCounts(params, label, "minLength", "maxLength", "length")
 	for _, key := range []string{"allowedChars", "allowedValues", "disallowedChars", "disallowedValues"} {
-		set, _ := params[key].(map[string]any)
-		list, isList := set["val"].([]any)
-		if set["val"] == "" || isList && len(list) == 0 {
+		if isEmptySet(params, key) {
 			messages = append(messages, label+": `"+key+"` is empty, so it checks nothing: fill it or leave it out")
 		}
 	}
 	return messages
+}
+
+func isEmptySet(params map[string]any, key string) bool {
+	set, _ := params[key].(map[string]any)
+	list, isList := set["val"].([]any)
+	return set["val"] == "" || isList && len(list) == 0
 }
 
 // paramHasMockSamples reports a non-empty `mockSamples`, either a char-set string or an array of samples.

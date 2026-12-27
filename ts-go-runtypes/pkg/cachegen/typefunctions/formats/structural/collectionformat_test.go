@@ -135,8 +135,8 @@ func TestCollectionFormats_ValidateParams(t *testing.T) {
 		name string
 		want string
 	}{
-		{formattedSetName, "FormattedSet: `maxItems` cannot be less than `minItems`"},
-		{formattedMapName, "FormattedMap: `maxItems` cannot be less than `minItems`"},
+		{formattedSetName, "FormattedSet: `maxItems: 1` cannot be less than `minItems: 3`"},
+		{formattedMapName, "FormattedMap: `maxItems: 1` cannot be less than `minItems: 3`"},
 	}
 	for _, tc := range cases {
 		validator := lookupCollection(t, tc.name).(formats.ParamValidator)

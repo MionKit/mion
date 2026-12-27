@@ -211,7 +211,8 @@ func (emailEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []st
 	if emailHasRfc(params) && (hasLocalPart || hasDomain) {
 		errs = append(errs, "FormatEmail: cannot combine `emailRfc` with `localPart`/`domain`")
 	}
-	errs = append(errs, validateTextLimits(params, "FormatEmail")...)
+	limits := validateTextLimits(params, "FormatEmail")
+	errs = append(errs, limits...)
 	if localPartParams, ok := params["localPart"].(map[string]any); ok {
 		errs = append(errs, validateTextLimits(localPartParams, "FormatEmail localPart")...)
 		errs = append(errs, formats.ValidateTransformParams(localPartParams, "FormatEmail localPart")...)
@@ -220,7 +221,7 @@ func (emailEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []st
 		errs = append(errs, validateDomainLimits(domainParams, "FormatEmail domain")...)
 		errs = append(errs, formats.ValidateTransformParams(domainParams, "FormatEmail domain")...)
 	}
-	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok && value > 254 {
+	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok && value > 254 && len(limits) == 0 {
 		errs = append(errs, "FormatEmail: `maxLength` cannot be greater than 254")
 	}
 	errs = append(errs, formats.ValidateTransformParams(params, "FormatEmail")...)

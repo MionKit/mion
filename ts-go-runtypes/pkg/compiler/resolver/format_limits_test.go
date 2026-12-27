@@ -40,16 +40,26 @@ var refusedLimits = []limitCase{
 	{"TF.String<{minLength: -1}>", "TF.string({minLength: -1})", "`minLength` must be"},
 	{"TF.String<{maxLength: 2.5}>", "TF.string({maxLength: 2.5})", "`maxLength` must be"},
 	{"TF.String<{length: 1.5}>", "TF.string({length: 1.5})", "`length` must be"},
-	{"TF.String<{minLength: 5; maxLength: 0}>", "TF.string({minLength: 5, maxLength: 0})", "`maxLength` cannot be less than `minLength`"},
+	{"TF.String<{minLength: 5; maxLength: 0}>", "TF.string({minLength: 5, maxLength: 0})", "`maxLength: 0` cannot be less than `minLength: 5`"},
 	{"TF.String<{allowedValues: {val: []}}>", "TF.string({allowedValues: {val: []}})", "`allowedValues` is empty"},
 	{"TF.String<{allowedChars: {val: ''}}>", "TF.string({allowedChars: {val: ''}})", "`allowedChars` is empty"},
 	{"TF.String<{disallowedValues: {val: []; mockSamples: ['a']}}>", "TF.string({disallowedValues: {val: [], mockSamples: ['a']}})", "`disallowedValues` is empty"},
+	{"TF.String<{disallowedValues: {val: []}}>", "", "`disallowedValues` is empty"},
 	{"TF.String<{disallowedChars: {val: ''; mockSamples: 'a'}}>", "TF.string({disallowedChars: {val: '', mockSamples: 'a'}})", "`disallowedChars` is empty"},
-	{"TF.EmailAddress<{minLength: 50; maxLength: 10}>", "TF.emailAddress({minLength: 50, maxLength: 10})", "FormatEmail: `maxLength` cannot be less"},
+	{"TF.EmailAddress<{minLength: 50; maxLength: 10}>", "TF.emailAddress({minLength: 50, maxLength: 10})", "FormatEmail: `maxLength: 10` cannot be less"},
 	{"TF.EmailParts<{maxLength: 9.5}>", "TF.emailParts({maxLength: 9.5})", "FormatEmail: `maxLength` must be"},
-	{"TF.Hostname<{minLength: 50; maxLength: 10}>", "TF.hostname({minLength: 50, maxLength: 10})", "FormatDomain: `maxLength` cannot be less"},
-	{"TF.DomainParts<{minParts: 5; maxParts: 3}>", "TF.domainParts({minParts: 5, maxParts: 3})", "`maxParts` cannot be less than `minParts`"},
+	{"TF.Hostname<{minLength: 50; maxLength: 10}>", "TF.hostname({minLength: 50, maxLength: 10})", "FormatDomain: `maxLength: 10` cannot be less"},
+	{"TF.DomainParts<{minParts: 5; maxParts: 3}>", "TF.domainParts({minParts: 5, maxParts: 3})", "`maxParts: 3` cannot be less than `minParts: 5`"},
 	{"TF.DomainParts<{maxParts: 2.5}>", "TF.domainParts({maxParts: 2.5})", "`maxParts` must be"},
+	{"TF.DomainParts<{maxParts: -1}>", "TF.domainParts({maxParts: -1})", "`maxParts` must be"},
+	{"TF.DomainParts<{maxParts: 1}>", "TF.domainParts({maxParts: 1})", "`maxParts: 1` cannot be less than `minParts: 2`"},
+	{"TF.DomainParts<{maxLength: 253.5}>", "TF.domainParts({maxLength: 253.5})", "`maxLength` must be"},
+	{"TF.Email<{maxLength: 6}>", "TF.email({maxLength: 6})", "`maxLength: 6` cannot be less than `minLength: 7`"},
+	{"TF.Email<{maxLength: 254.5}>", "TF.email({maxLength: 254.5})", "`maxLength` must be"},
+	{"TypeFormat<string, 'email', {localPart: {minLength: 5; maxLength: 3}}>", "", "FormatEmail localPart: `maxLength: 3`"},
+	{"TypeFormat<string, 'email', {domain: {maxLength: -1}}>", "", "FormatEmail domain: `maxLength` must be"},
+	{"TypeFormat<string, 'domain', {names: {maxLength: -1}; tld: {minLength: 2}}>", "", "FormatDomain names: `maxLength` must be"},
+	{"TypeFormat<string, 'domain', {names: {minLength: 1}; tld: {allowedValues: {val: []}}}>", "", "FormatDomain tld: `allowedValues` is empty"},
 	{"TF.StringUrl<{maxLength: -1}>", "TF.stringUrl({maxLength: -1})", "FormatUrl: `maxLength` must be"},
 	{"TF.Url<{maxLength: -1}>", "TF.url({maxLength: -1})", "Url: `maxLength` must be"},
 
@@ -58,6 +68,8 @@ var refusedLimits = []limitCase{
 	{"TF.FormattedArray<string[], {contains: string; minContains: -1}>", "RT.array(TF.string(), {contains: TF.string(), minContains: -1})", "`minContains` must be"},
 	{"TF.FormattedArray<string[], {contains: string; maxContains: -1}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: -1})", "`maxContains` must be"},
 	{"TF.FormattedArray<string[], {contains: string; maxContains: 1.5}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: 1.5})", "`maxContains` must be"},
+	{"TF.FormattedArray<string[], {contains: string; minContains: 1.5; maxContains: 1}>", "RT.array(TF.string(), {contains: TF.string(), minContains: 1.5, maxContains: 1})", "`minContains` must be"},
+	{"TF.FormattedArray<string[], {contains: string; maxItems: -1}>", "RT.array(TF.string(), {contains: TF.string(), maxItems: -1})", "`maxItems` must be"},
 	{"TF.FormattedSet<Set<string>, {maxItems: -1}>", "RT.set(TF.string(), {maxItems: -1})", "FormattedSet: `maxItems` must be"},
 	{"TF.FormattedMap<Map<string, string>, {maxItems: -1}>", "RT.map(TF.string(), TF.string(), {maxItems: -1})", "FormattedMap: `maxItems` must be"},
 	{"TF.FormattedObject<{a?: string}, {maxProperties: -1}>", "RT.object({a: RT.optional(TF.string())}, {maxProperties: -1})", "FormattedObject: `maxProperties` must be"},
@@ -96,7 +108,7 @@ var acceptedLimits = []limitCase{
 func limitMessagesOf(t *testing.T, argument string) []string {
 	t.Helper()
 	var messages []string
-	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn} from '@mionjs/run-types';
+	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn, type TypeFormat} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 export const _ = createValidateFn`+argument+`;
@@ -120,8 +132,8 @@ func TestFormatLimits_Refused(t *testing.T) {
 	for _, row := range refusedLimits {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
-				if messages := limitMessagesOf(t, argument); !strings.Contains(strings.Join(messages, "\n"), row.message) {
-					t.Errorf("want %q, got %q", row.message, messages)
+				if messages := limitMessagesOf(t, argument); len(messages) != 1 || !strings.Contains(messages[0], row.message) {
+					t.Errorf("want one message with %q, got %q", row.message, messages)
 				}
 			})
 		})

@@ -219,6 +219,7 @@ const SUITES = [
   {name: 'features/familyMetaCoverage', noCompile: 0, noRun: 0},
   {name: 'features/formatErrorType', noCompile: 1, noRun: 0},
   {name: 'features/formatLengthOverrides', noCompile: 0, noRun: 0},
+  {name: 'features/formatLimits', noCompile: 0, noRun: 0},
   {name: 'features/formatTransformCallable', noCompile: 2, noRun: 0, noCompileReason: 'callable-to-record layout conversion (scriptc 0.5.1 SC2002)'},
   {name: 'features/generatedPatternSamples', noCompile: 0, noRun: 0},
   {name: 'features/getFnHash', noCompile: 0, noRun: 0},

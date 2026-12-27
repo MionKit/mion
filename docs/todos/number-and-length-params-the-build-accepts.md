@@ -28,7 +28,7 @@ Run on `main`, 2026-12-27. All of these build with no message:
 | `{gt: 5; lt: 6; integer: true}`, bigint `{gt: 5n; lt: 6n}`                         | accepts nothing       |
 | `{min: 11; max: 19; multipleOf: 10}`                                               | accepts nothing       |
 | `{maxLength: -1}`, `{length: 1.5}`, `{maxItems: -1}`, `{maxProperties: -1}`        | accepts nothing       |
-| `EmailAddress`, `EmailParts`, `Hostname`, `DomainParts`: `minLength` over `maxLength`, `minParts` over `maxParts` | accepts nothing |
+| `EmailAddress`, `EmailParts`, `Hostname`, `DomainParts`: `minLength` over `maxLength`; `DomainParts`: `minParts` over `maxParts` | accepts nothing |
 | `{allowedValues: {val: []}}`, `{allowedChars: {val: ''}}`, the `disallowed` twins  | the rule checks nothing |
 | `{minLength: -1}`, `{minItems: -1}`, `{minContains: -1}`, `{maxContains: -1}`      | the limit does nothing |
 | `{maxLength: 2.5}`, `{minItems: 1.5}`, `{maxParts: 2.5}`                           | works as if rounded   |
@@ -59,10 +59,11 @@ What keeps building, with a test:
 ## Limits
 
 - A fractional `multipleOf` is not checked against the limits: its rounding is not exact.
-- Limits so large that no number lies between them still build.
+- `gt` and `lt` so close that JavaScript has no number between them still build.
 - Limits that clash with the shape of the type still build: `[string, string]` with `minItems: 3`, `{a: string}` with
   `maxProperties: 0`.
-- A type used only in a JSON or binary function, or in a format transform, is not checked.
+- A type used only in a JSON encode or decode function, or in a format transform, is not checked.
+- `minContains` and `maxContains` are read only next to `contains`; alone they do nothing and still build.
 
 ## Docs
 
