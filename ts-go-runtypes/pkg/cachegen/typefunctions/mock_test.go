@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -111,6 +112,33 @@ func TestMock_TypedOutput(t *testing.T) {
 			}
 			if strings.Count(factory, "getPureFn") != strings.Count(factory, "getPureFn<__rt_pf") {
 				t.Errorf("%s: untyped pure function: %s", name, factory)
+			}
+		}
+	}
+}
+
+// TestMock_MisspelledLiterals: a literal the type graph spells wrong gets no entry; one it spells right gets one.
+func TestMock_MisspelledLiterals(t *testing.T) {
+	for _, row := range []struct {
+		value   any
+		covered bool
+	}{
+		{"\a", false}, {"\U000E0067", false}, {"\xed\xa0\x80", false},
+		{math.Inf(1), false}, {math.Inf(-1), false}, {math.NaN(), false},
+		{"\x00\b\v\f\x7f\u2028\ue000", true}, {"💩", true}, {1e300, true},
+	} {
+		for name, nodes := range map[string][]*reflection.RunType{
+			"literal":     literalFixture(row.value)(),
+			"enum":        enumFixture("x", row.value)(),
+			"text":        mockTemplateFixture([]any{"x", row.value}, map[string]any{"kind": int(reflection.KindNumber)}),
+			"placeholder": mockTemplateFixture([]any{"", ""}, literalSpan(row.value)),
+		} {
+			if _, isText := row.value.(string); name == "text" && !isText {
+				continue
+			}
+			entries := joinEntries(t, FamilyByKey("mock").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitFunctions}, nil))
+			if covered := strings.Contains(entries, "_root("); covered != row.covered {
+				t.Errorf("%s %q: generated %v, want %v", name, row.value, covered, row.covered)
 			}
 		}
 	}

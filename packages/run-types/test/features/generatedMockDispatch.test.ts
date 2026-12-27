@@ -84,3 +84,35 @@ describe('each mock site finds its own generated function', () => {
     expect(words()).toBe(1);
   });
 });
+
+// The type graph spells these literals wrong and the walker reads them there, so its values here are wrong too: the
+// generated function waits for the graph to be right.
+describe('a literal the type graph spells wrong stays on the walker', () => {
+  enum Bell {
+    Ring = '\x07',
+  }
+  enum Endless {
+    Up = 1e999,
+  }
+  const literals: [string, string, () => unknown, () => unknown, unknown][] = [
+    ['bell', getRunTypeId<'\x07'>(), createMockDataFn<'\x07'>(), createMockDataFn('\x07' as const), 'a'],
+    ['tag', getRunTypeId<'\u{E0067}'>(), createMockDataFn<'\u{E0067}'>(), createMockDataFn('\u{E0067}' as const), 'U000e0067'],
+    ['enum text', getRunTypeId<Bell>(), createMockDataFn<Bell>(), createMockDataFn(Bell.Ring as Bell), 'a'],
+    ['Infinity', getRunTypeId<1e999>(), createMockDataFn<1e999>(), createMockDataFn(1e999 as const), undefined],
+    ['-Infinity', getRunTypeId<-1e999>(), createMockDataFn<-1e999>(), createMockDataFn(-1e999 as const), undefined],
+    ['enum number', getRunTypeId<Endless>(), createMockDataFn<Endless>(), createMockDataFn(Endless.Up as Endless), undefined],
+  ];
+  for (const [title, id, ofType, ofValue, walked] of literals) {
+    it(title, () => {
+      expect(getRTUtils().findRTForType('mk', id)).toBeUndefined();
+      expect(ofType()).toBe(walked);
+      expect(ofValue()).toBe(walked);
+    });
+  }
+
+  it('a template text with a placeholder', () => {
+    expect(getRTUtils().findRTForType('mk', getRunTypeId<`\x07${number}`>())).toBeUndefined();
+    expect(createMockDataFn<`\x07${number}`>()()).toMatch(/^a\d+$/);
+    expect(createMockDataFn('\x071' as `\x07${number}`)()).toMatch(/^a\d+$/);
+  });
+});

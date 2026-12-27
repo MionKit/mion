@@ -2,7 +2,11 @@ package typefunctions
 
 import (
 	"fmt"
+	"math"
+	"slices"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -55,7 +59,7 @@ func (MockEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base R
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt.FormatAnnotation != nil {
+	if rt.FormatAnnotation != nil || graphMisspells(rt.Literal) || slices.ContainsFunc(rt.Values, graphMisspells) {
 		// Formats have no code yet, whatever the kind.
 		return RTCode{Type: CodeNS}
 	}
@@ -229,4 +233,27 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 		return nil
 	}
 	panic("unreachable")
+}
+
+// graphMisspells: the type graph writes this literal in a form JavaScript reads as another value, and the walker gives
+// that one. Such a type keeps the walker until the graph writes it right: a text with `\a` or `\U000e0067`, a number
+// that is not finite.
+func graphMisspells(literal any) bool {
+	switch value := literal.(type) {
+	case float64:
+		return math.IsInf(value, 0) || math.IsNaN(value)
+	case string:
+		return !utf8.ValidString(value) || strings.ContainsFunc(value, func(char rune) bool {
+			return char == '\a' || char > 0xffff && !strconv.IsPrint(char)
+		})
+	case []any:
+		return slices.ContainsFunc(value, graphMisspells)
+	case map[string]any:
+		for _, member := range value {
+			if graphMisspells(member) {
+				return true
+			}
+		}
+	}
+	return false
 }
