@@ -63,6 +63,13 @@ export interface NonDataHolder {
 export interface Tagged {tag: symbol; id: string; more?: symbol}
 export interface Hidden extends Error {id?: string}
 export interface HiddenSymbol {a: string; /** @nonEnumerable */ s?: symbol}
+export type Json = string | Json[] | {[key: string]: Json};
+export interface Author {name: string; books: Book[]}
+export interface Book {title: string; author?: Author}
+export interface Maybe {self: Maybe | undefined}
+export type Slots = [string, Slots | null, Slots?];
+export type Rest = [number, ...Rest[]];
+export type Expr = {k: 'lit'; v: number} | {k: 'add'; l: Expr; r: Expr};
 // Node strips types, and only a declared enum is one.
 export declare enum Plan {Free = 'free', Paid = 'pa\\'id'}
 export declare enum Level {Low = 1, High = 5}
@@ -140,6 +147,9 @@ const UNION_TYPES = [
   '{p: {b: string} | {c: number; go(): void}; q?: number | null}',
   '{a: never} | string',
 ];
+const LOOP_TYPES = ['TreeNode', 'Json', 'Author', 'Book', 'Maybe', 'Slots', 'Rest'].map(
+  (name) => `import('./models.ts').${name}`
+);
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
 const VALUE_TYPES = [PETS, '{a: string; b?: number}', '{[k: string]: number}', '{n: number; [k: `id-${number}`]: string}'];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
@@ -265,6 +275,9 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   ],
   unionMocks: [${UNION_TYPES.map(mocksItself).join(', ')}],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
+  loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
+  // Unseeded, one in ten is not valid: past the depth limit \`l\` or \`r\` is undefined.
+  expression: createMockDataFn<import('./models.ts').Expr>()({mock: {unionIndex: 0}}).k,
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
   absentSlot: [absentSlot.length, absentSlot[1] === undefined],
   fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],
@@ -397,6 +410,8 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.', true],
           unionMocks: UNION_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
+          loopMocks: LOOP_TYPES.map(() => true),
+          expression: 'lit',
           valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],

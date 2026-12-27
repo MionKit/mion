@@ -47,8 +47,19 @@ func (MockEmitter) EmitDependencyCall(_ *reflection.RunType, childID string, ctx
 	return ctx.emitDepCall(childID, ctx.Accessor())
 }
 
-func (MockEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
-	return base
+// EmitConstraints makes a root on a loop count its own visit; for any other caller the parent did.
+func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
+	if !ctx.IsRoot() || base.Type == CodeNS || !mockOnLoop(rt, ctx) {
+		return base
+	}
+	call := ctx.Accessor()
+	var body codeBuilder
+	body.add(call, "=", call.Member("visit", true), "?", call, ":", mockEntered(rt, call.Node(), ctx), ";")
+	if base.Type == CodeE {
+		body.add("return ")
+	}
+	body.add(base.Node)
+	return body.done(CodeRB)
 }
 
 // EmitVisitor returns CodeE or a self-returning CodeRB: after a CodeS body the walker returns the argument, the mock call.
@@ -60,9 +71,6 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		return RTCode{Type: CodeNS}
 	}
 	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-		return RTCode{Type: CodeNS}
-	}
-	if ctx.IsRoot() && mockReachesLoop(ctx) {
 		return RTCode{Type: CodeNS}
 	}
 	switch rt.Kind {
@@ -132,39 +140,75 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	panic("unreachable")
 }
 
-// mockReachesLoop: a type that leads to a loop stays on the walker, as generated code has no depth guard.
-// Asked of the whole type: the flag sits on one node per loop, and which one depends on the scan order.
-// Type arguments are left out: no value comes from them, and those of a labeled `RT.tuple` loop.
-func mockReachesLoop(ctx *EmitContext) bool {
-	valueNode := func(node *reflection.RunType) *reflection.RunType {
-		if node == nil || len(node.TypeArguments) == 0 {
-			return node
-		}
-		bare := *node
-		bare.TypeArguments = nil
-		return &bare
+// mockOnLoop: a mock of rt can reach rt again, so generated code counts its visits, as the walker does for every node.
+func mockOnLoop(rt *reflection.RunType, ctx *EmitContext) bool {
+	resolved := ctx.walker.resolveRef(rt)
+	if resolved == nil || resolved.ID == "" {
+		return false
 	}
-	found := false
-	reflection.WalkGraphResolved(valueNode(ctx.walker.RootType), func(ref *reflection.RunType) *reflection.RunType {
-		return valueNode(ctx.walker.resolveRef(ref))
-	}, func(node *reflection.RunType) reflection.WalkAction {
-		if node.IsCircular {
-			found = true
-			return reflection.WalkStop
-		}
-		return reflection.WalkContinue
-	})
-	return found
+	if onLoop, known := ctx.walker.factsLookup(factMockLoop, resolved.ID); known {
+		return onLoop
+	}
+	answers := reflection.MockLoopIDs(resolved, ctx.walker.resolveRef)
+	for id, onLoop := range answers {
+		ctx.walker.factsStore(factMockLoop, id, onLoop)
+	}
+	return answers[resolved.ID]
 }
 
-// mockChild is the one way to a child's value, call being the context the child gets.
+// mockEntered is the context rt's own mock reads; call is the one its parent hands over.
+func mockEntered(rt *reflection.RunType, call *codenode.Node, ctx *EmitContext) *codenode.Node {
+	if !mockOnLoop(rt, ctx) {
+		return call
+	}
+	return codenode.Atom(ctx.UsePureFn(purefnids.MockEnter), "(", call, ",", quoteJS(ctx.ResolveRef(rt).ID), ")")
+}
+
+// mockChild is a child's value; call is the context its parent hands over.
 func mockChild(child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
+	if !mockOnLoop(child, ctx) {
+		return mockInside(child, call, ctx)
+	}
+	entered := mockContext(ctx, "call")
+	value := mockInside(child, entered, ctx)
+	if value.Type == CodeNS {
+		return value
+	}
+	var body codeBuilder
+	body.add("const ", entered, "=", mockEntered(child, call.Node(), ctx), ";return ", value.Node)
+	return ctx.walker.hoistOver(body.done(CodeRB), call)
+}
+
+// mockInside is the one way to a child's value; call is already mockEntered for it.
+func mockInside(child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
 	ctx.SetChildAccessor(call)
 	code := ctx.CompileChild(child, CodeE)
 	if code.IsEmpty() {
 		return RTCode{Type: CodeNS}
 	}
-	return code
+	resolved := ctx.ResolveRef(child)
+	// A property reads its owner's options and is never visited more often, so the owner passes the limit first.
+	isProperty := resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature
+	if isProperty || !mockOnLoop(resolved, ctx) {
+		return code
+	}
+	return expr(call.Member("pastLimit", true), "?", mockPastLimit(ctx.walker.peekStack().RT, resolved, ctx), ":", code.Node)
+}
+
+// mockPastLimit is the walker's answer past the limit. Where the place takes no `undefined` the mock is not valid,
+// and scriptc throws a TypeError.
+func mockPastLimit(parent, child *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	takesUndefined := func(rt *reflection.RunType) bool {
+		return rt != nil && (rt.Optional || rt.Kind == reflection.KindUnion && slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool {
+			arm := ctx.ResolveRef(ref)
+			return arm != nil && (arm.Kind == reflection.KindUndefined || arm.Kind == reflection.KindVoid)
+		}))
+	}
+	undefined := textNode("undefined")
+	if takesUndefined(parent) || takesUndefined(child) || child.Kind == reflection.KindTupleMember && takesUndefined(ctx.ResolveRef(child.Child)) {
+		return undefined
+	}
+	return ctx.walker.ts().nonNull(undefined)
 }
 
 // mockHasNoValue asks what the walker reads from the node's `noValue` flag.
@@ -206,13 +250,14 @@ func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node
 		return true
 	}
 	itemCall, length := mockContext(ctx, "item"), textNode(ctx.NextLocalVar("n"))
-	value := mockChild(item, itemCall, ctx)
+	value := mockInside(item, itemCall, ctx)
 	if value.Type == CodeNS {
 		return false
 	}
 	body.add("const ", length, "=", count, ";")
 	if codenode.ReadsLocal(value.Node, itemCall) {
-		body.add("const ", itemCall, "=", ctx.UsePureFn(purefnids.MockItemContext), "(", call, ");")
+		nested := codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "(", call, ")")
+		body.add("const ", itemCall, "=", mockEntered(item, nested, ctx), ";")
 	}
 	index := ctx.counter("i")
 	written := write(index, value.Node)
@@ -257,11 +302,18 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		calls[i] = mockContext(ctx, "slot")
 		reads := i == restIndex
 		if reads {
+			onLoop := mockOnLoop(member, ctx)
+			if onLoop {
+				rest.add("if(", calls[i].Member("pastLimit", true), ")", list, ".push(", mockPastLimit(rt, member, ctx), ");else{")
+			}
 			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockPush(list)) {
 				return RTCode{Type: CodeNS}
 			}
+			if onLoop {
+				rest.add("}")
+			}
 		} else {
-			values[i] = mockChild(member, calls[i], ctx)
+			values[i] = mockInside(member, calls[i], ctx)
 			if values[i].Type == CodeNS {
 				return values[i]
 			}
@@ -269,7 +321,8 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			fillsList = fillsList || member.Optional && mockHasNoValue(member.Child, ctx)
 		}
 		if reads {
-			body.add("const ", calls[i], "=", ctx.UsePureFn(purefnids.MockSlotContext), "(", ctx.Accessor(), ","+strconv.Itoa(i)+");")
+			slot := codenode.Atom(ctx.UsePureFn(purefnids.MockSlotContext), "(", ctx.Accessor(), ","+strconv.Itoa(i)+")")
+			body.add("const ", calls[i], "=", mockEntered(member, slot, ctx), ";")
 		}
 	}
 	tuple := ctx.valueType(rt)
@@ -510,16 +563,21 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 	if index == nil || index.FormatAnnotation != nil || signature.Child == nil {
 		return false
 	}
+	call := ctx.Accessor()
+	if mockOnLoop(signature, ctx) {
+		call = mockContext(ctx, "call")
+		body.add("const ", call, "=", mockEntered(signature, ctx.Accessor().Node(), ctx), ";")
+	}
 	var template RTCode
 	var used *codenode.Accessor
 	if index.Kind == reflection.KindTemplateLiteral && !mockHasNoValue(signature.Child, ctx) {
-		if template = mockChild(index, ctx.Accessor(), ctx); template.Type == CodeNS {
+		if template = mockChild(index, call, ctx); template.Type == CodeNS {
 			return false
 		}
 		used = ctx.element("used", nil)
 		body.add("const ", used, "=new Set", codenode.TypeArguments(ctx.walker.ts().only(typeString)), "();")
 	}
-	return mockItems(body, signature.Child, mockItemCount(ctx, ctx.Accessor()), ctx.Accessor(), ctx, func(counter *codenode.Accessor, value *codenode.Node) RTCode {
+	return mockItems(body, signature.Child, mockItemCount(ctx, call), call, ctx, func(counter *codenode.Accessor, value *codenode.Node) RTCode {
 		var loop codeBuilder
 		key := mockCountedKey(index, counter)
 		if used != nil {

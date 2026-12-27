@@ -3,6 +3,10 @@ import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {seedsWhere} from '../../util/mockSeeds.ts';
 
+interface Pair {
+  pair: [Pair | undefined, number?];
+}
+
 describe('a probability outside 0 to 1 always throws', () => {
   const optional = 'optionalProbability must be between 0 and 1';
   const leaf = 'invalidLeafProbability must be between 0 and 1';
@@ -35,6 +39,13 @@ describe('a probability outside 0 to 1 always throws', () => {
       expect(() => call(mock, {[list]: [undefined, {optionalProbability: 2}]})).toThrow(optional);
       expect(() => call(mock, {[list]: [undefined, undefined, undefined, {invalidLeafProbability: 2}]})).toThrow(leaf);
       expect(() => call(mock, {[list]: [{[list]: [{optionalPropertyProbability: {a: -1}}]}]})).toThrow(optional);
+    }
+  });
+
+  it('in a slot bag of a type that holds itself', () => {
+    const pair = {pair: [undefined]} as Pair;
+    for (const mock of [createMockDataFn<Pair>(), createMockDataFn(pair)]) {
+      expect(() => call(mock, {tupleOptions: [{tupleOptions: [{optionalProbability: 2}]}]})).toThrow(optional);
     }
   });
 

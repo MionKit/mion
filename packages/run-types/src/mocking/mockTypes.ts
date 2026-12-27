@@ -108,6 +108,19 @@ export interface MockCall {
   d: MockOptions;
   /** How many item collections are above this node. **/
   itemLevel: number;
+  /** The nearest visit of a node on a loop; unset until the mock enters one. **/
+  visit?: MockVisit;
+  /** The node just entered was visited more than `maxMockRecursion` times. **/
+  pastLimit?: boolean;
+}
+
+/** Internal: one visit of a node that a mock can reach again from inside it. **/
+export interface MockVisit {
+  /** The node's type id. **/
+  id: string;
+  /** How many visits of this node the mock is inside, this one included. **/
+  level: number;
+  up: MockVisit | undefined;
 }
 
 /** Internal: a type's `mk` function. **/

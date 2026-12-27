@@ -1,12 +1,14 @@
 package resolver_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
 const mockCircularHeader = `import {getRunTypeId} from '@mionjs/run-types';
@@ -18,7 +20,7 @@ var mockCallShapes = map[string]string{
 	"value":  `declare const value: T; createMockDataFn(value); getRunTypeId(value);`,
 }
 
-// mockCircularTypes stay on the walker: each `T` reaches a loop.
+// Each `T` reaches a loop.
 var mockCircularTypes = map[string]string{
 	"array of itself":               `type T = T[];`,
 	"parent of an array of itself":  `type Loop = Loop[]; type T = [string, Loop];`,
@@ -39,15 +41,39 @@ var mockCircularTypes = map[string]string{
 	"mutual pair of objects":        `interface T {b?: B} interface B {a?: T}`,
 }
 
-func TestMockCircular_StaysOnTheWalker(t *testing.T) {
-	for name, types := range mockCircularTypes {
-		for shape, site := range mockCallShapes {
-			resp := scopeScan(t, mockCircularHeader+types+"\n"+site)
-			if len(resp.Sites) != 2 || resp.Sites[0].ID != resp.Sites[1].ID {
-				t.Errorf("%s, %s: the two sites must share one id: %+v", name, shape, resp.Sites)
-			}
-			if keys := mockFunctionKeys(resp); len(keys) > 0 || len(resp.Diagnostics) > 0 {
-				t.Errorf("%s, %s: got mock functions %v and diagnostics %+v", name, shape, keys, resp.Diagnostics)
+// mockCircularNoLoop: the only loop runs through a part no mock follows.
+var mockCircularNoLoop = map[string]string{
+	"method":           `interface T {clone(): T; name: string}`,
+	"type argument":    `interface Box<Item> {size: number; take(value: Item): void} interface T {box: Box<T>}`,
+	"parent interface": `interface Base {make(): T; name: string} interface T extends Base {extra: boolean}`,
+}
+
+func mockSource(resp protocol.Response) string {
+	var source strings.Builder
+	for _, key := range mockFunctionKeys(resp) {
+		source.WriteString(resp.EntryModules[key])
+	}
+	return source.String()
+}
+
+func TestMockCircular_Generated(t *testing.T) {
+	enters := purefnids.MockEnter
+	for _, group := range []struct {
+		types map[string]string
+		loops bool
+	}{{mockCircularTypes, true}, {mockCircularNoLoop, false}} {
+		for name, types := range group.types {
+			for shape, site := range mockCallShapes {
+				resp := scopeScan(t, mockCircularHeader+types+"\n"+site)
+				if len(resp.Sites) != 2 || resp.Sites[0].ID != resp.Sites[1].ID {
+					t.Errorf("%s, %s: the two sites must share one id: %+v", name, shape, resp.Sites)
+				}
+				if !slices.Contains(mockFunctionKeys(resp), keyPrefixFor("mock")+resp.Sites[0].ID) || len(resp.Diagnostics) > 0 {
+					t.Errorf("%s, %s: got mock functions %v and diagnostics %+v", name, shape, mockFunctionKeys(resp), resp.Diagnostics)
+				}
+				if got := strings.Contains(mockSource(resp), enters); got != group.loops {
+					t.Errorf("%s, %s: counts visits = %v, want %v", name, shape, got, group.loops)
+				}
 			}
 		}
 	}
@@ -85,8 +111,7 @@ const labeled = RT.tuple({required: [RT.slot('size', RT.boolean())]});
 	}
 }
 
-// TestMockCircular_ScanOrderAndDiskCache: scan order picks the flagged end of the pair, and a cached body keeps no flag.
-// Checking one node's flag would ship a pair with no depth guard.
+// TestMockCircular_ScanOrderAndDiskCache: scan order picks the end of the pair met first; both ends count their visits all the same.
 func TestMockCircular_ScanOrderAndDiskCache(t *testing.T) {
 	const pair = mockCircularHeader + `type A = [n: number, b?: B]; type B = [s: string, a?: A];
 declare const a: A; declare const b: B;
@@ -96,21 +121,31 @@ declare const a: A; declare const b: B;
 		"value":  {`getRunTypeId(a); createMockDataFn(a); createMockDataFn(b);`, `getRunTypeId(b); createMockDataFn(b); createMockDataFn(a);`},
 	} {
 		cacheDir := t.TempDir()
-		for build, code := range sites {
-			modules, diags := driftScan(t, pair+code, cacheDir, constants.EmitFunctions, 0)
-			for key, source := range modules {
-				if strings.HasPrefix(key, keyPrefixFor("mock")) && strings.Contains(source, "function ") {
-					t.Errorf("%s, build %d: a mock function was written: %s", shape, build, source)
-				}
+		var builds [3]map[string]string
+		for build, code := range []string{sites[0], sites[1], sites[1]} {
+			dir := cacheDir
+			if build == 2 {
+				dir = t.TempDir()
 			}
+			modules, diags := driftScan(t, pair+code, dir, constants.EmitFunctions, 0)
 			if len(diags) > 0 {
 				t.Errorf("%s, build %d: %+v", shape, build, diags)
 			}
-			walkCacheEntries(t, cacheDir, func(path string, _ diskcache.RTEntry) {
-				if strings.HasSuffix(path, "mk.json") {
-					t.Errorf("%s, build %d: %s was written", shape, build, path)
+			builds[build] = map[string]string{}
+			for key, source := range modules {
+				if strings.HasPrefix(key, keyPrefixFor("mock")) && strings.Contains(source, "function ") {
+					builds[build][key] = source
+					if !strings.Contains(source, ".visit?") {
+						t.Errorf("%s, build %d: %s does not count its own visit", shape, build, source)
+					}
 				}
-			})
+			}
+			if len(builds[build]) != 2 {
+				t.Errorf("%s, build %d: %d mock functions, want 2", shape, build, len(builds[build]))
+			}
+		}
+		if !maps.Equal(builds[0], builds[1]) || !maps.Equal(builds[1], builds[2]) {
+			t.Errorf("%s: scan order or the cache changed the text: %v", shape, builds)
 		}
 	}
 }
