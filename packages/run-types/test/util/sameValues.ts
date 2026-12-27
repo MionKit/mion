@@ -172,7 +172,7 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
   return keysDifference(walker, generated, at, seen);
 }
 
-/** A mocked method or function: no parameter, answers `undefined`. */
+/** The shape of every mocked method or function. */
 function isEmptyFunction(fn: Function): boolean {
   return fn.length === 0 && fn() === undefined;
 }

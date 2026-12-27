@@ -1,4 +1,4 @@
-// What an item, a tuple slot or an optional property makes of its parent's options: the walker and the generated mocks share these helpers.
+// How children read their parent's options: the walker and the generated mocks share these helpers.
 
 import {describe, expect, it} from 'vitest';
 import {MockRandom, type MockCall, type MockOptions} from '@mionjs/run-types/mocking';

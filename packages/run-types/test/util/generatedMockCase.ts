@@ -22,7 +22,7 @@ export const LISTS: Partial<MockOptions>[] = [
 ];
 export const NON_DATA: Partial<MockOptions>[] = [{nonDataTypes: true}, {nonDataTypes: true, optionalProbability: 1}];
 
-/** The node of a `getRunTypeId` call: a native build crashes on a record held as `unknown` where `getRunType` reads one. */
+/** Not `getRunType`: with a record there, a native build crashes on any record held as `unknown`. */
 export function runTypeOf(id: string): RunType<unknown> {
   const runType = getRTUtils().getRunType(id);
   if (!runType) throw new Error(`no RunType for ${id}`);

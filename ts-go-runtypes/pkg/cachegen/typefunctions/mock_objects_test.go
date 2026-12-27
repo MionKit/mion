@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// mockMember is a member of an object: `name` or `name?`, item being the id of its type.
+// mockMember: name is `name` or `name?`, item is the id of its type.
 type mockMember struct {
 	name, item string
 	change     func(member *reflection.RunType)
@@ -70,7 +70,7 @@ const (
 	mockKeyFree   = ";while(attempt0++<5&&used0.has(key0));used0.add(key0);"
 )
 
-// TestMock_ObjectBodies: typed is the plain body with its types, and scriptc the body where only data is written.
+// TestMock_ObjectBodies: typed is the plain body with its types, scriptc writes only data.
 func TestMock_ObjectBodies(t *testing.T) {
 	for _, row := range []struct {
 		name                  string

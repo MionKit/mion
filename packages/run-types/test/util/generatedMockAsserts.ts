@@ -36,7 +36,7 @@ const PARENT_OPTIONS: (keyof MockOptions)[] = [
   'paramsOptions',
 ];
 
-/** A mock must also fall back for an option left present but unset. Short lists: only the fallback is asked. */
+/** An option present but unset must fall back too. Short lists: only the fallback is asked. */
 function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
   const oneByOne: Partial<MockOptions>[] = names.map((name) => ({maxRandomItemsLength: 5, [name]: undefined}));
   const allUnset = Object.assign({}, ...oneByOne, {maxRandomItemsLength: undefined});
