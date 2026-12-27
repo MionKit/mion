@@ -695,6 +695,7 @@ const JS_ONLY_FILES = [
   {file: 'features/jsonSchemaAgreement.test.ts', reason: 'runs the documents through Ajv, which compiles its checks with new Function'},
   {file: 'features/jsonSchemaTupleAgreement.test.ts', reason: 'runs the documents through Ajv, which compiles its checks with new Function'},
   {file: 'features/jsonSchemaDialectSpecCoverage.test.ts', reason: 'reads spec markdown and test file from repo via node:fs'},
+  {file: 'suites/mocking/mockDateBoundKeys.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'suites/mocking/mockSeededNow.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'features/mockFormatSideEffects.test.ts', reason: 'spawns Vite production builds and dynamically imports outputs'},
   {file: 'features/mockPromiseTimer.test.ts', reason: 'natively a mock of never is a never-returning stub'},

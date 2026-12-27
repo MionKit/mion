@@ -11,21 +11,6 @@ import (
 // boundcodegen.go emits min/max checks for date/time/dateTime/native-Date values. Absolute bounds bake as a number
 // on the runtime scale; relative `now±P…` bounds hoist a relativeNowKey fn, so JS owns the calendar arithmetic.
 
-// scaleFor returns the relativeNowKey scale arg for a bound kind.
-// dateStrToMs floors a date value to UTC midnight, so a date relative bound floors `now` too ('epochDate'), or a
-// value of exactly "now-P1Y" would fall below a bound still carrying the current time-of-day.
-// dateTime keeps the full instant ('epoch').
-func scaleFor(kind boundKind) string {
-	switch kind {
-	case timeKind:
-		return "'timeOfDay'"
-	case dateKind:
-		return "'epochDate'"
-	default:
-		return "'epoch'"
-	}
-}
-
 // boundExpr renders a bound: a baked number if absolute, a call to the hoisted relativeNowKey fn if relative.
 func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout boundLayout) *codenode.Node {
 	bound, present := stringParam(params, key)
@@ -37,7 +22,7 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 			return nil // already reported by ValidateParams
 		}
 		// The spec is parsed once in the prologue; only the clock read runs per check.
-		args := "(" + strconv.Quote(bound) + "," + scaleFor(kind) + ")"
+		args := "(" + strconv.Quote(bound) + ",'" + layout.date + "','" + layout.time + "')"
 		clock := ctx.Hoist("rNow", args, func() *codenode.Node {
 			return codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), args)
 		})

@@ -3,9 +3,9 @@
 // The validator compares a value's key against the bound's key on a per-kind scale (see
 // pkg/cachegen/typefunctions/formats/datetime/{literals,boundcodegen}.go and the dateStrToMs / timeStrToMs /
 // relativeNowKey fns in ./../formats/datetime/dateTime-pure-fns.ts):
-//   - date  → UTC epoch ms floored to midnight ('epochDate')
-//   - time  → milliseconds-of-day ('timeOfDay')
-//   - dateTime / native Date → UTC epoch ms ('epoch')
+//   - date  → UTC epoch ms floored to midnight
+//   - time  → milliseconds-of-day
+//   - dateTime / native Date → UTC epoch ms
 // Mocking is the inverse: resolve [minKey, maxKey] on that scale, pick a random key in range, then FORMAT it back
 // into the layout. Formatting truncates to the layout's grid, and because the bounds are themselves valid,
 // grid-aligned literals (the Go validator rejects anything else with format-invalid-params), that truncation is monotonic with a
@@ -34,8 +34,6 @@ function randInt(min: number, max: number, random: MockRandom): number {
 
 // ─────────────────────── relative now±P resolution ───────────────────────
 // Mirror of relativeNowKey in dateTime-pure-fns.ts.
-
-type RelScale = 'epoch' | 'epochDate' | 'timeOfDay';
 
 function isRelative(bound: string): boolean {
   return bound.startsWith('now');
@@ -68,35 +66,42 @@ function parseDuration(tail: string): {
   return out;
 }
 
-function resolveRelative(spec: string, scale: RelScale, random: MockRandom): number {
+// What a time layout shows of ms: the hour it hides is dropped, then the units below its last one.
+function cutTime(ms: number, layout: TimeFmt): number {
+  const hidden = layout === 'ss' ? MS_PER_MIN : layout === 'mm' || layout === 'mm:ss' ? MS_PER_HOUR : 0;
+  const shownMs = hidden === 0 ? ms : ((ms % hidden) + hidden) % hidden;
+  const unit = timeGridMs(layout);
+  return Math.floor(shownMs / unit) * unit;
+}
+
+function msOfDay(date: Date): number {
+  return (
+    date.getUTCHours() * MS_PER_HOUR +
+    date.getUTCMinutes() * MS_PER_MIN +
+    date.getUTCSeconds() * MS_PER_SEC +
+    date.getUTCMilliseconds()
+  );
+}
+
+// An empty layout is an absent half.
+function resolveRelative(spec: string, dateLayout: DateFmt | '', timeLayout: TimeFmt | '', random: MockRandom): number {
   // `random.now()` is live `Date.now()` natively, a fixed instant under a seed, so `now±P` bounds stay repeatable.
-  const now = new Date(random.now());
-  if (scale === 'timeOfDay') {
-    let ms =
-      now.getUTCHours() * MS_PER_HOUR +
-      now.getUTCMinutes() * MS_PER_MIN +
-      now.getUTCSeconds() * MS_PER_SEC +
-      now.getUTCMilliseconds();
-    if (spec !== 'now') {
-      const sign = spec[3] === '-' ? -1 : 1;
-      const d = parseDuration(spec.substring(4));
-      ms += sign * (d.hours * MS_PER_HOUR + d.minutes * MS_PER_MIN + d.seconds * MS_PER_SEC);
-    }
-    return ms;
-  }
-  const result = new Date(now.getTime());
+  const result = new Date(random.now());
+  const sign = spec[3] === '-' ? -1 : 1;
+  const d = parseDuration(spec.substring(4));
+  const timeMs = sign * (d.hours * MS_PER_HOUR + d.minutes * MS_PER_MIN + d.seconds * MS_PER_SEC);
+  if (dateLayout === '') return timeLayout === '' ? 0 : cutTime(msOfDay(result) + timeMs, timeLayout);
   if (spec !== 'now') {
-    const sign = spec[3] === '-' ? -1 : 1;
-    const d = parseDuration(spec.substring(4));
     result.setUTCFullYear(result.getUTCFullYear() + sign * d.years);
     result.setUTCMonth(result.getUTCMonth() + sign * d.months);
     result.setUTCDate(result.getUTCDate() + sign * (d.weeks * 7 + d.days));
-    result.setTime(result.getTime() + sign * (d.hours * MS_PER_HOUR + d.minutes * MS_PER_MIN + d.seconds * MS_PER_SEC));
+    result.setTime(result.getTime() + timeMs);
   }
-  if (scale === 'epochDate') {
-    result.setUTCHours(0, 0, 0, 0);
-  }
-  return result.getTime();
+  const time = timeLayout === '' ? 0 : cutTime(msOfDay(result), timeLayout);
+  if (dateLayout === 'MM-DD' || dateLayout === 'DD-MM') result.setUTCFullYear(FILL_YEAR);
+  else if (dateLayout === 'YYYY-MM') result.setUTCDate(1);
+  result.setUTCHours(0, 0, 0, 0);
+  return result.getTime() + time;
 }
 
 // ───────────────────────── absolute literal parsing ─────────────────────────
@@ -186,16 +191,23 @@ function dateTimeLiteralToMs(value: string, timeLayout: TimeFmt, splitChar: stri
 // ───────────────────────────── key resolution ─────────────────────────────
 
 // resolveDateKey returns the epoch-ms (UTC midnight) bound for a date format.
-function resolveDateKey(bound: string, layout: DateFmt, random: MockRandom): number {
-  return isRelative(bound) ? resolveRelative(bound, 'epochDate', random) : dateLiteralToMs(bound, layout);
+export function resolveDateKey(bound: string, layout: DateFmt, random: MockRandom): number {
+  return isRelative(bound) ? resolveRelative(bound, layout, '', random) : dateLiteralToMs(bound, layout);
 }
 
-function resolveTimeKey(bound: string, layout: TimeFmt, random: MockRandom): number {
-  return isRelative(bound) ? resolveRelative(bound, 'timeOfDay', random) : timeLiteralToMs(bound, layout);
+export function resolveTimeKey(bound: string, layout: TimeFmt, random: MockRandom): number {
+  return isRelative(bound) ? resolveRelative(bound, '', layout, random) : timeLiteralToMs(bound, layout);
 }
 
-function resolveEpochKey(bound: string, timeLayout: TimeFmt, splitChar: string, random: MockRandom): number {
-  return isRelative(bound) ? resolveRelative(bound, 'epoch', random) : dateTimeLiteralToMs(bound, timeLayout, splitChar);
+export function resolveEpochKey(
+  bound: string,
+  dateLayout: DateFmt,
+  timeLayout: TimeFmt,
+  splitChar: string,
+  random: MockRandom
+): number {
+  if (isRelative(bound)) return resolveRelative(bound, dateLayout, timeLayout, random);
+  return dateTimeLiteralToMs(bound, timeLayout, splitChar);
 }
 
 // ───────────────────────────── formatting ─────────────────────────────
@@ -383,7 +395,7 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
   }
   const {lo, hi} = resolveRange(
     bounds,
-    (b) => resolveEpochKey(b, timeLayout, splitChar, random),
+    (b) => resolveEpochKey(b, dateLayout, timeLayout, splitChar, random),
     dateStart,
     DATE_MAX_MS + timeMaxMs(timeLayout),
     timeGridMs(timeLayout)
@@ -399,6 +411,6 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
 // mockBoundedNativeDate works on full UTC epoch ms, with a 1 ms exclusive grid step, a Date's resolution.
 export function mockBoundedNativeDate(bounds: BoundInputs, random: MockRandom): Date {
   // `random.now()` for the default upper bound: live `Date.now()` natively, a fixed instant under a seed.
-  const {lo, hi} = resolveRange(bounds, (b) => resolveEpochKey(b, 'ISO', 'T', random), dateStart, random.now(), 1);
+  const {lo, hi} = resolveRange(bounds, (b) => resolveEpochKey(b, 'ISO', 'ISO', 'T', random), dateStart, random.now(), 1);
   return new Date(randInt(lo, hi, random));
 }

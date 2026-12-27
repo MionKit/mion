@@ -327,7 +327,7 @@ export const isTimeString_mmss = registerPureFnFactory(function () {
 //
 // These convert a validated value (or a relative `now±P…` spec) to a numeric comparison key. The Go
 // emitter bakes absolute bounds as precomputed numbers on the SAME scale, so a min/max check is a
-// plain `key(value) >= bakedMin` / `<= relativeNowKey(spec)`.
+// plain `key(value) >= bakedMin` / `<= relativeNowKey(spec, dateLayout, timeLayout)()`.
 // Scales (must match pkg/cachegen/typefunctions/formats/datetime/literals.go):
 //   - date / dateTime / native Date → epoch milliseconds (UTC)
 //   - time                          → milliseconds-of-day
@@ -421,7 +421,8 @@ export const timeStrToMs = registerPureFnFactory(function () {
 }, timeStrToMsId);
 
 // Parses a `now` or `now±P…` spec once; the validator hoists the returned fn and calls it per check.
-// 'timeOfDay' ignores date components: they are rejected at build time.
+// The shifted instant is cut to what the layouts can write, so a value of the current month passes `min: 'now'` on YYYY-MM.
+// An empty layout is an absent half. With no date half the date components are ignored: they are rejected at build time.
 export const relativeNowKey = registerPureFnFactory(function () {
   function parseDuration(tail: string) {
     const out = {years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0};
@@ -447,21 +448,27 @@ export const relativeNowKey = registerPureFnFactory(function () {
     }
     return out;
   }
-  return function _relative_now_key(spec: string, scale: string): () => number {
+  // What a time layout shows of ms: the hour it hides is dropped, then the units below its last one.
+  function cutTime(ms: number, layout: string): number {
+    const hidden = layout === 'ss' ? 60000 : layout === 'mm' || layout === 'mm:ss' ? 3600000 : 0;
+    const shownMs = hidden === 0 ? ms : ((ms % hidden) + hidden) % hidden;
+    let unit = 1;
+    if (layout === 'HH') unit = 3600000;
+    else if (layout === 'HH:mm' || layout === 'mm') unit = 60000;
+    else if (layout === 'HH:mm:ss' || layout === 'mm:ss' || layout === 'ss') unit = 1000;
+    return Math.floor(shownMs / unit) * unit;
+  }
+  function msOfDay(date: Date): number {
+    return date.getUTCHours() * 3600000 + date.getUTCMinutes() * 60000 + date.getUTCSeconds() * 1000 + date.getUTCMilliseconds();
+  }
+  return function _relative_now_key(spec: string, dateLayout: string, timeLayout: string): () => number {
     const isPlainNow = spec === 'now';
     const sign = spec[3] === '-' ? -1 : 1;
     const duration = parseDuration(spec.substring(4));
     const timeMs = sign * (duration.hours * 3600000 + duration.minutes * 60000 + duration.seconds * 1000);
-    if (scale === 'timeOfDay') {
+    if (dateLayout === '') {
       return function () {
-        const now = new Date();
-        return (
-          now.getUTCHours() * 3600000 +
-          now.getUTCMinutes() * 60000 +
-          now.getUTCSeconds() * 1000 +
-          now.getUTCMilliseconds() +
-          timeMs
-        );
+        return cutTime(msOfDay(new Date()) + timeMs, timeLayout);
       };
     }
     return function () {
@@ -473,11 +480,12 @@ export const relativeNowKey = registerPureFnFactory(function () {
         result.setUTCDate(result.getUTCDate() + sign * (duration.weeks * 7 + duration.days));
         result.setTime(result.getTime() + timeMs);
       }
-      if (scale === 'epochDate') {
-        // Same scale as dateStrToMs, which builds dates at 00:00:00Z.
-        result.setUTCHours(0, 0, 0, 0);
-      }
-      return result.getTime();
+      const time = timeLayout === '' ? 0 : cutTime(msOfDay(result), timeLayout);
+      // The same fills as dateStrToMs.
+      if (dateLayout === 'MM-DD' || dateLayout === 'DD-MM') result.setUTCFullYear(2000);
+      else if (dateLayout === 'YYYY-MM') result.setUTCDate(1);
+      result.setUTCHours(0, 0, 0, 0);
+      return result.getTime() + time;
     };
   };
 }, relativeNowKeyId);
