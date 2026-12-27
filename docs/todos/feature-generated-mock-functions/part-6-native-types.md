@@ -37,7 +37,7 @@ instance, where today it is a plain object with no methods.
 - **The walker's known wrong values are fixed**, in a PR of their own that lands before part 1. "The walker" below is the
   fixed one. Five of those fixes meet this part: static members are left out of a class mock, a recursive Promise ends at
   `maxMockRecursion`, a buffer member is left out when `nonDataTypes` is off, a member named by a unique symbol is no
-  longer written under a text key, and a union arm with only non-data members is never picked. If one is not on main,
+  longer written under a text key, and a union arm with only non-data members is picked with `nonDataTypes` alone. If one is not on main,
   stop: this part would generate the wrong value.
 
 ## Context
@@ -109,9 +109,10 @@ instance, where today it is a plain object with no methods.
 - **`nonDataTypes` does not cover everything non-data.** A Promise member and a symbol member are drawn even when it is
   off.
 - **A union whose arms are all skipped** picks among all of them, since none is left. An arm is skipped when it is
-  non-data, when all its members are, or when it can never exist. Seeds 1 to 3, the same with `nonDataTypes` on and off:
+  non-data, when all its members are, or when it can never exist. Seeds 1 to 3:
   - `symbol | (() => void)`: a symbol, `undefined` (a function when on), a symbol;
-  - `{a: never} | {b: symbol}`: throws `Cannot mock never type.`, `{b: Symbol(…)}`, throws.
+  - `{a: never} | {b: symbol}`: throws `Cannot mock never type.`, `{b: Symbol(…)}`, throws. With `nonDataTypes` on, always
+    `{b: Symbol(…)}`: the second arm is then kept, and it is the only one.
 
 ### How `T_<id>` prints for these types
 
@@ -281,7 +282,7 @@ the arms that are left: `{b: Symbol('k')} as object as {a: never}`, checked with
 
 The same cast covers the second case part 4 leaves on the walker: **an arm only `nonDataTypes: true` brings in**
 (`{a: symbol} | string | number`). The pick list then depends on a run time option, so the code holds both lists of
-positions:
+positions. `{a: never} | {b: symbol}` is both cases at once: `c.o.nonDataTypes?[1]:[0,1]`.
 
 ```ts
 const arms0=c.o.nonDataTypes?[0,1,2]:[1,2];
@@ -355,7 +356,8 @@ format or a structural rule answers `CodeNS` first (part 7).
 - **Function, call signature**: a fresh `() => undefined` when on (a test pins that two draws differ), else `undefined`.
   This also generates every object with an optional function property (blocker 3), which part 3 leaves on the walker.
   Methods of an object are already part 3's.
-- **Union whose arms are all skipped**: part 4's arm, its last refusal lifted (blocker 11).
+- **Union whose arms are all skipped, or with an arm only `nonDataTypes: true` brings in**: part 4's arm, its last
+  refusals lifted (blocker 11).
 - **Non-serializable natives**: the throw when off. When on, the constructor picked by name at build time, `Uint8Array`
   for any other name, always cast through `object`. Whether `SharedArrayBuffer` exists stays a run time test.
 - **`unique symbol` literal**: `Symbol('<description>')` hoisted once per entry, so it is the same on every call. It is
@@ -375,7 +377,7 @@ object or union that waited on one of these kinds becomes generated with no code
 3. Date, URL, Temporal, `object`: arms, grid cells, parity cases.
 4. Map, Set, user classes, the instance step and the scriptc handler path.
 5. RegExp, functions, non-serializable natives, `unique symbol`, unions whose arms are all
-   skipped.
+   skipped or with an arm only `nonDataTypes: true` brings in.
 6. Promise.
 7. The two passes, each its own commit.
 
@@ -530,7 +532,10 @@ instances are proven by the fixed cases above.
 
 ## Owner questions
 
-None left. Owner, 2026-12-26: a class with its own `serialize` whose `new Cls()` throws has no wire to give its `deserialize`, so its mock
+- **Open, from part 4**: may a native program answer another way than today for `{a: symbol} | string` with `nonDataTypes`
+  on (blocker 11)? Recommended: no, so measure first, and keep the walker there if it would change.
+
+Decided. Owner, 2026-12-26: a class with its own `serialize` whose `new Cls()` throws has no wire to give its `deserialize`, so its mock
 **throws** and says to supply the value with a mock hook, on Node too (today: a plain object, so breaking for such classes). It needs its own
 text: today's constructor message says to register a `deserialize`, which this class has.
 
