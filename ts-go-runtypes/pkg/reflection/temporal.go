@@ -32,8 +32,10 @@ type TemporalInfo struct {
 	// FormatName is the FormatAnnotation.Name the FormatTemporalX<P> brand carries and the emitter registers
 	// under, e.g. "temporalPlainDate". Empty for non-orderable types.
 	FormatName string
-	// NowExpr yields the current instant AS this type, for relative `now±P` bounds. Empty when non-orderable.
+	// NowExpr is what a relative `now±P` bound shifts. Empty when non-orderable.
 	NowExpr string
+	// NowCast makes the shifted value this type. Only PlainYearMonth has one: it cannot add weeks or days itself.
+	NowCast string
 	// RelComponentKind restricts which ISO-8601 duration components a relative bound may use, mirroring the
 	// string date/time rule: "date" → Y/M/W/D, "time" → T-section H/M/S, "dateTime" → both. An out-of-kind
 	// component throws in `.add()` at runtime (an Instant cannot add calendar units), so it is refused at
@@ -54,7 +56,7 @@ var temporalTypes = map[string]TemporalInfo{
 	"PlainDateTime": {Name: "PlainDateTime", SubKind: SubKindTemporalPlainDateTime, Builtin: "Temporal.PlainDateTime", HasCompare: true,
 		Orderable: true, FormatName: "temporalPlainDateTime", NowExpr: "Temporal.Now.plainDateTimeISO()", RelComponentKind: "dateTime"},
 	"PlainYearMonth": {Name: "PlainYearMonth", SubKind: SubKindTemporalPlainYearMonth, Builtin: "Temporal.PlainYearMonth", HasCompare: true,
-		Orderable: true, FormatName: "temporalPlainYearMonth", NowExpr: "Temporal.Now.plainDateISO().toPlainYearMonth()", RelComponentKind: "date"},
+		Orderable: true, FormatName: "temporalPlainYearMonth", NowExpr: "Temporal.Now.plainDateISO()", NowCast: ".toPlainYearMonth()", RelComponentKind: "date"},
 	"PlainMonthDay": {Name: "PlainMonthDay", SubKind: SubKindTemporalPlainMonthDay, Builtin: "Temporal.PlainMonthDay", HasCompare: false},
 	"Duration":      {Name: "Duration", SubKind: SubKindTemporalDuration, Builtin: "Temporal.Duration", HasCompare: true, IsDuration: true},
 }
