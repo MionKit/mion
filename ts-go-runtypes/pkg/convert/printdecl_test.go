@@ -247,6 +247,13 @@ export type Access = {role: Role; level: Level; admin: Role.Admin};
 	}
 }
 
+func TestDeclPrinter_EnumMembersWithNoPlainNumber(t *testing.T) {
+	printed := assertDeclIDs(t, `export enum Odd { None = 0 / 0, Top = 1 / 0, Low = -1 / 0, One = 1 }
+export type Holder = {odd: Odd};
+`, "Holder")
+	assertContainsAll(t, printed, "Low = -1e999, None = 0 / 0, One = 1, Top = 1e999")
+}
+
 func TestDeclPrinter_UniqueSymbolKeysAndWellKnownSymbols(t *testing.T) {
 	printed := assertDeclIDs(t, `declare const brand: unique symbol;
 export type UserId = string & {[brand]: 'UserId'};
