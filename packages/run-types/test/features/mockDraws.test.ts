@@ -59,6 +59,16 @@ const CASES: Record<string, (random: MockRandom) => unknown> = {
   'symbol(undefined, 4)': (random) => random.symbol(undefined, 4),
   'symbol(undefined, 4, ab)': (random) => random.symbol(undefined, 4, 'ab'),
   'symbol(undefined, 4, empty)': (random) => random.symbol(undefined, 4, ''),
+  'date()': (random) => random.date().toISOString(),
+  'date(5)': (random) => random.date(5).toISOString(),
+  'date(undefined, 1000)': (random) => random.date(undefined, 1000).toISOString(),
+  'date(Date, Date)': (random) => random.date(new Date(1000), new Date(2000)).toISOString(),
+  'date(7, 7)': (random) => random.date(7, 7).toISOString(),
+  'date(9, 2)': (random) => random.date(9, 2).toISOString(),
+  'date(Date, 2)': (random) => random.date(new Date(9), 2).toISOString(),
+  'regExp()': (random) => String(random.regExp()),
+  'regExp(two)': (random) => String(random.regExp([/a/, /b/g])),
+  'regExp(one)': (random) => String(random.regExp([/a/])),
 };
 
 const PINNED: Record<string, string[]> = {
@@ -189,6 +199,56 @@ const PINNED: Record<string, string[]> = {
     'throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty > 0.20116398436948657',
     'throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty > 0.7671707028057426',
     'throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty > 0.4777817411813885',
+  ],
+  'date()': [
+    '"1980-11-02T02:06:13.428Z" | "2022-06-13T14:46:54.558Z" | "1980-10-01T06:38:04.723Z" > 0.29764172504656017',
+    '"2011-04-30T19:03:14.770Z" | "2013-10-21T13:58:11.625Z" | "1996-12-25T14:30:59.709Z" > 0.6221596174873412',
+    '"1995-09-27T19:09:20.008Z" | "2006-06-26T16:15:50.146Z" | "2002-03-22T06:01:21.297Z" > 0.31909019127488136',
+  ],
+  'date(5)': [
+    '"1980-11-02T02:06:13.432Z" | "2022-06-13T14:46:54.558Z" | "1980-10-01T06:38:04.727Z" > 0.29764172504656017',
+    '"2011-04-30T19:03:14.771Z" | "2013-10-21T13:58:11.626Z" | "1996-12-25T14:30:59.711Z" > 0.6221596174873412',
+    '"1995-09-27T19:09:20.011Z" | "2006-06-26T16:15:50.148Z" | "2002-03-22T06:01:21.299Z" > 0.31909019127488136',
+  ],
+  'date(undefined, 1000)': [
+    '"1970-01-01T00:00:00.201Z" | "1970-01-01T00:00:00.974Z" | "1970-01-01T00:00:00.199Z" > 0.29764172504656017',
+    '"1970-01-01T00:00:00.767Z" | "1970-01-01T00:00:00.813Z" | "1970-01-01T00:00:00.501Z" > 0.6221596174873412',
+    '"1970-01-01T00:00:00.478Z" | "1970-01-01T00:00:00.677Z" | "1970-01-01T00:00:00.598Z" > 0.31909019127488136',
+  ],
+  'date(Date, Date)': [
+    '"1970-01-01T00:00:01.201Z" | "1970-01-01T00:00:01.974Z" | "1970-01-01T00:00:01.199Z" > 0.29764172504656017',
+    '"1970-01-01T00:00:01.767Z" | "1970-01-01T00:00:01.813Z" | "1970-01-01T00:00:01.501Z" > 0.6221596174873412',
+    '"1970-01-01T00:00:01.478Z" | "1970-01-01T00:00:01.677Z" | "1970-01-01T00:00:01.598Z" > 0.31909019127488136',
+  ],
+  'date(7, 7)': [
+    '"1970-01-01T00:00:00.007Z" | "1970-01-01T00:00:00.007Z" | "1970-01-01T00:00:00.007Z" > 0.29764172504656017',
+    '"1970-01-01T00:00:00.007Z" | "1970-01-01T00:00:00.007Z" | "1970-01-01T00:00:00.007Z" > 0.6221596174873412',
+    '"1970-01-01T00:00:00.007Z" | "1970-01-01T00:00:00.007Z" | "1970-01-01T00:00:00.007Z" > 0.31909019127488136',
+  ],
+  'date(9, 2)': [
+    'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.20116398436948657',
+    'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.7671707028057426',
+    'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.4777817411813885',
+  ],
+  'date(Date, 2)': [
+    'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.20116398436948657',
+    'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.7671707028057426',
+    'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.4777817411813885',
+  ],
+  'regExp()': [
+    '"/\\\\d{3}-\\\\d{3}-\\\\d{4}/" | "/\\\\/\\\\\\\\\\\\//" | "/[\\\\w]+/" > 0.29764172504656017',
+    '"/abc/gi" | "/[\'\\"]/" | "/\\\\b\\\\d{2}\\\\/\\\\d{2}\\\\/\\\\d{4}\\\\b/" > 0.6221596174873412',
+    '"/\\\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}\\\\b/i" | "/\\\\b\\\\d{1,2}\\\\/\\\\d{1,2}\\\\/\\\\d{4}\\\\b/" | "/\\\\b\\\\d{1,2}:\\\\d{2}:\\\\d{2}\\\\b/" > 0.31909019127488136',
+  ],
+  'regExp(two)': [
+    '"/a/" | "/b/g" | "/a/" > 0.29764172504656017',
+    '"/b/g" | "/b/g" | "/b/g" > 0.6221596174873412',
+    '"/a/" | "/b/g" | "/b/g" > 0.31909019127488136',
+  ],
+  'regExp(one)': [
+    '"/a/" | "/a/" | "/a/" > 0.29764172504656017',
+    '"/a/" | "/a/" | "/a/" > 0.6221596174873412',
+    '"/a/" | "/a/" | "/a/" > 0.31909019127488136',
   ],
 };
 
