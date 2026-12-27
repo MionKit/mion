@@ -52,7 +52,7 @@ func comparableLiteral(value string, kind boundKind, layout boundLayout) (float6
 	case timeKind:
 		return timeOfDayMs(value, layout.time)
 	default:
-		return dateTimeEpochMs(value, layout.split)
+		return dateTimeEpochMs(value, layout)
 	}
 }
 
@@ -303,13 +303,9 @@ func parseSecondsWithMs(seg string) (float64, bool) {
 	return float64(secs*1000 + ms), true
 }
 
-// dateTimeEpochMs parses both halves as ISO whatever the nested layout: a best-effort build-time ordering check.
-func dateTimeEpochMs(value, splitChar string) (float64, bool) {
-	sep := splitChar
-	if sep == "" {
-		sep = "T"
-	}
-	idx, width := splitIndex(value, sep)
+// dateTimeEpochMs parses the date half as ISO whatever the declared layout, the time half in the declared one first.
+func dateTimeEpochMs(value string, layout boundLayout) (float64, bool) {
+	idx, width := splitIndex(value, layout.split)
 	if idx < 0 {
 		return 0, false
 	}
@@ -317,17 +313,16 @@ func dateTimeEpochMs(value, splitChar string) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	timeMs, ok := lenientTimeMs(value[idx+width:])
+	timeMs, ok := lenientTimeMs(value[idx+width:], layout.time)
 	if !ok {
 		return 0, false
 	}
 	return dateMs + timeMs, true
 }
 
-// lenientTimeMs accepts the time half in ANY recognised layout: only splitChar reaches comparableLiteral, so the
-// static bound check cannot know the nested `time.format`. Codegen still checks the declared layout at runtime.
-func lenientTimeMs(value string) (float64, bool) {
-	for _, layout := range []string{"HH:mm:ss[.mmm]TZ", "HH:mm:ss[.mmm]", "HH:mm:ss", "HH:mm", "mm:ss", "HH"} {
+// lenientTimeMs falls back to any other layout: a bound finer or coarser than the declared one still builds.
+func lenientTimeMs(value, declared string) (float64, bool) {
+	for _, layout := range []string{declared, "HH:mm:ss[.mmm]TZ", "HH:mm:ss[.mmm]", "HH:mm:ss", "HH:mm", "mm:ss", "HH"} {
 		if ms, ok := timeOfDayMs(value, layout); ok {
 			return ms, true
 		}

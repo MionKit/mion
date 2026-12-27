@@ -60,7 +60,17 @@ func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind,
 		return codenode.Atom(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ","+strconv.Quote(layout.date)+")")
 	}
 	return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,", split, "),'"+layout.date+"')+",
-		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(", split, "+1),'ISO')")
+		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(", split, "+1),'"+valueTimeLayout(layout)+"')")
+}
+
+// valueTimeLayout answers ISO for a layout that starts with the hour: that reading takes missing parts as 0, so a value with a
+// broken time half gets one error, not one per bound too.
+func valueTimeLayout(layout boundLayout) string {
+	switch layout.time {
+	case "mm", "ss", "mm:ss":
+		return layout.time
+	}
+	return "ISO"
 }
 
 type boundOp struct{ key, op string }
@@ -134,7 +144,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 	var key *codenode.Node
 	if kind == dateTimeKind {
 		value := codenode.Argument("s")
-		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout.split)+layout.date, formats.Param(ctx, value, "string"), v, func() *codenode.Node {
+		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout.split)+layout.date+","+valueTimeLayout(layout), formats.Param(ctx, value, "string"), v, func() *codenode.Node {
 			return codenode.Code("const ", split, "=", splitSearch(ctx, value, layout.split), ";return ", valueKeyExpr(ctx, value, kind, layout, split))
 		})
 	} else {
