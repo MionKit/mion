@@ -31,7 +31,7 @@
 === Pattern
 {}
 === Instant
-{type:'string',format:'date-time',rtFormat:'temporalInstant',rtFormatParams:{gt:'string | undefined',lt:'string | undefined',max:'string | undefined',min:'string | undefined'}}
+{type:'string',format:'date-time',rtFormat:'temporalInstant'}
 === Lookup
 {type:'array',items:{type:'array',prefixItems:[{type:'string'},{type:'number'}],minItems:2,items:false},jsType:'Map'}
 === Tags
