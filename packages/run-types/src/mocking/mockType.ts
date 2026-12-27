@@ -37,14 +37,14 @@ import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
 import {mockUrlObject} from './mockStringFormat.ts';
 import {mockFromGenerator} from './generators/index.ts';
+import {recursionLimit} from './recursion.ts';
 
 /** The cycle detector is reference identity, since the runTypes cache shares one object per cyclic ref. **/
 export function mockRunType(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
   stack.push(runType);
   try {
-    const baseMockOpts = options.mock;
     const nestLevel = countOccurrences(stack, runType);
-    if (nestLevel > baseMockOpts.maxMockRecursion) return undefined;
+    if (nestLevel > recursionLimit(options.mock)) return undefined;
     const decayed = nestLevel > 1 ? decayOptionsForNesting(options, nestLevel) : options;
     let mocked = mockSwitch(runType, decayed, stack);
     // Apply the format's declared `transform` (trim / case / replace / stripSeparators) so the mock is the
@@ -86,7 +86,7 @@ function countOccurrences(stack: RunType[], target: RunType): number {
  *  Returns a shallow copy, sharing the read-only inner pools; mirrors `getMockOptionsForNestedElements`. **/
 function decayOptionsForNesting(options: ResolvedMockOptions, nestLevel: number): ResolvedMockOptions {
   const mOps = options.mock;
-  const maxDepth = mOps.maxMockRecursion;
+  const maxDepth = recursionLimit(mOps);
   const divisor = nestLevel;
   const newProv = nestLevel >= maxDepth ? 0 : mOps.optionalProbability / divisor;
   const newMaxLength = nestLevel >= maxDepth ? 0 : decayItemsLength(mOps.maxRandomItemsLength, nestLevel);
