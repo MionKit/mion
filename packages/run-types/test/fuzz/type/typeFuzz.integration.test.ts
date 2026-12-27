@@ -13,7 +13,7 @@ import {describe, it, expect} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {replayTypeFuzzSeeds, runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
-import {entrySeed, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
+import {entrySeed, GENERATED_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 // A class naming itself 7 times: DataOnly<T> over it ran past the resolver's 10 s limit (TR1).
@@ -54,6 +54,10 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
         report.strongOracleRuns,
         `only ${report.strongOracleRuns}/${report.runs} generated types reached the strong oracles — the lane is close to vacuous`
       ).toBeGreaterThanOrEqual(Math.ceil(report.runs * STRONG_ORACLE_FLOOR));
+      expect(
+        report.comparedMocks,
+        `only ${report.comparedMocks}/${report.runs} generated mocks were compared with the walker`
+      ).toBeGreaterThanOrEqual(Math.ceil(report.runs * GENERATED_MOCK_FLOOR));
     },
     120_000
   );
@@ -72,7 +76,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   it.runIf(budget !== undefined)(
     'budgeted run — generate types continuously and log all findings',
     async () => {
-      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('types')}, (v) => {
+      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('types'), printComparisons: true}, (v) => {
         console.error(`[type-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(

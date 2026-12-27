@@ -380,6 +380,12 @@ non-serialisable positions inside DROPPED subtrees, so a type can carry an Error
 and still serialize. The encoder either works or `alwaysThrow`s; that is the
 ground truth O10 / O14 are checked against.
 
+The fixture's first reflection site is `createMockDataFn<T>()`, so the build also
+serves the generated mock function of a type that has one. Both lanes compare that
+function with the mock walker, draw by draw (**GM2**), and the non-data lane checks
+that the drawn mock ran it (**GM1**). A floor on both counts (`GENERATED_MOCK_FLOOR`)
+fails a run where the generated functions went missing.
+
 The harness ([`typeFuzzHarness.ts`](../packages/run-types/test/fuzz/type/typeFuzzHarness.ts))
 reuses the vite-plugin test helpers
 ([`helpers/inline.ts`](../packages/devtools/test/helpers/inline.ts)):

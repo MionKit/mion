@@ -11,6 +11,10 @@
 //         throwing  (a non-serialisable type is allowed to degrade to
 //         alwaysThrow — that's the contract, not a bug)
 //
+//   Generated mocks, on every type the build served one for:
+//     GM1 a drawn createMockDataFn<T>() ran it, not the walker
+//     GM2 it gives the walker's values from the walker's draws
+//
 //   Tier B — behaviour, tier chosen from diagnostics:
 //     • clean + serialisable  → strong value oracles O1–O7 (O2 only when
 //       nothing is dropped, i.e. no warnings)
@@ -45,6 +49,7 @@ import type {ResolverClient} from '../../../../devtools/src/core/resolver-client
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {compactNullRisk} from '../roundtrip/roundtripOracle.ts';
+import {checkSameValues} from '../../util/sameValues.ts';
 import {
   checkDropNoted,
   checkReportedThrows,
@@ -86,6 +91,8 @@ export interface TypeFuzzOptions {
    *  or `'mock'` (the DataOnly non-data lane: REAL createMockDataFn values +
    *  diagnostics-driven serialize/fail tiering). **/
   valueSource?: ValueSource;
+  /** Prints the walker comparison of every type, not only the differences. **/
+  printComparisons?: boolean;
 }
 
 export interface TypeFuzzReport {
@@ -96,6 +103,10 @@ export interface TypeFuzzReport {
    *  something non-trivial, so a generator regression that produced only
    *  robustness-probed types cannot pass as green. **/
   strongOracleRuns: number;
+  /** The types whose drawn mock ran the generated function. **/
+  generatedMockRuns: number;
+  /** The types whose generated mock was compared with the walker. **/
+  comparedMocks: number;
   iterations: number;
   seed: number;
   violations: Violation[];
@@ -118,7 +129,11 @@ export interface TypeFuzzReport {
 interface FuzzStats {
   skippedInvalidTypes: number;
   strongOracleRuns: number;
+  generatedMockRuns: number;
+  comparedMocks: number;
 }
+
+const newStats = (): FuzzStats => ({skippedInvalidTypes: 0, strongOracleRuns: 0, generatedMockRuns: 0, comparedMocks: 0});
 
 const DEFAULT_ITERATIONS = 60;
 // Owns the inline-server resolver and can restart it after a hang (a single
@@ -153,7 +168,7 @@ export async function runTypeFuzz(options: TypeFuzzOptions = {}): Promise<TypeFu
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const valueSource = options.valueSource ?? 'shape';
   const violations: Violation[] = [];
-  const stats: FuzzStats = {skippedInvalidTypes: 0, strongOracleRuns: 0};
+  const stats = newStats();
   const holder = new ClientHolder();
   try {
     const loop = await runFuzzLoop<Violation>({seed: options.seed, defaultSeed: 0x7ee5, rounds: iterations}, (round) =>
@@ -169,7 +184,7 @@ export async function runTypeFuzz(options: TypeFuzzOptions = {}): Promise<TypeFu
 export async function replayTypeFuzzSeeds(seeds: number[], options: TypeFuzzOptions = {}): Promise<Violation[]> {
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const violations: Violation[] = [];
-  const stats: FuzzStats = {skippedInvalidTypes: 0, strongOracleRuns: 0};
+  const stats = newStats();
   const holder = new ClientHolder();
   try {
     for (const seed of seeds) await fuzzOneType(holder, seed, gen, options.valueSource ?? 'shape', violations, stats);
@@ -187,11 +202,13 @@ export async function runTypeFuzzBudgeted(
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const valueSource = options.valueSource ?? 'shape';
   const violations: Violation[] = [];
-  const stats: FuzzStats = {skippedInvalidTypes: 0, strongOracleRuns: 0};
+  const stats = newStats();
   const holder = new ClientHolder(compileGuard(budget));
   try {
     const loop = await runFuzzLoop<Violation>({seed: options.seed, ...budget, violations, onViolation}, (round) =>
-      round.run('type', round.round, (iterSeed) => fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats))
+      round.run('type', round.round, (iterSeed) =>
+        fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats, options.printComparisons)
+      )
     );
     return {
       runs: loop.runs,
@@ -214,13 +231,15 @@ async function fuzzOneType(
   gen: GenOptions,
   valueSource: ValueSource,
   out: Violation[],
-  stats: FuzzStats
+  stats: FuzzStats,
+  printComparisons = false
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
   const before = out.length;
   const compiled = await compileWithTimeout(holder, generated, seed, out);
   if (compiled) {
     checkResolverTier(compiled, seed, out);
+    await checkGeneratedMock(compiled, seed, out, stats, printComparisons);
     withSeededRandom(mixSeed(seed, 'value', 0), () => checkBehaviourTier(compiled, seed, out, valueSource, stats));
   }
   // TS-validity gate. A violation recorded for this type (compile hang, resolver/
@@ -308,6 +327,56 @@ function checkResolverTier(compiled: CompiledType, seed: number, out: Violation[
   }
 }
 
+const COMPARED_SEEDS = 3;
+const COMPARED_CALLS = 3;
+
+// Runs on recursive types too, which the behaviour tier skips.
+async function checkGeneratedMock(
+  compiled: CompiledType,
+  seed: number,
+  out: Violation[],
+  stats: FuzzStats,
+  print: boolean
+): Promise<void> {
+  const typeId = compiled.reflectionIds.type;
+  if (!compiled.generatedMock || !typeId) return;
+  const runType = getRunType(undefined, typeId as never) as RunType;
+  const seeds = Array.from({length: COMPARED_SEEDS}, (_, i) => mixSeed(seed, 'same-values', i));
+  let compared = true;
+  for (const options of [{nonDataTypes: true}, {}]) {
+    const title = `${compiled.title} ${JSON.stringify(options)}`;
+    const report = await checkSameValues(runType, {title, seeds, calls: COMPARED_CALLS, options});
+    if (print) console.error(`[same-values] ${report.line}`);
+    compared &&= report.generated;
+    if (report.difference)
+      out.push({
+        oracle: 'GM2',
+        target: compiled.title,
+        seed,
+        phase: 'valid',
+        message: report.line,
+        value: snapshot(compiled.source),
+      });
+  }
+  if (compared) stats.comparedMocks++;
+}
+
+function checkGeneratedMockRan(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
+  if (!compiled.generatedMock || !compiled.wired.mock) return;
+  if (compiled.generatedMock.runs > 0) {
+    stats.generatedMockRuns++;
+    return;
+  }
+  out.push({
+    oracle: 'GM1',
+    target: compiled.title,
+    seed,
+    phase: 'valid',
+    message: 'the build served a generated mock, but the walker answered createMockDataFn<T>()',
+    value: snapshot(compiled.source),
+  });
+}
+
 // --- Tier B: behaviour ---
 function checkBehaviourTier(
   compiled: CompiledType,
@@ -326,6 +395,7 @@ function checkBehaviourTier(
   if (valueSource === 'mock') {
     // One draw for every check: a mock can be slow.
     const drawn = drawMock(compiled.wired.mock);
+    checkGeneratedMockRan(compiled, seed, out, stats);
     checkMockBehaviour(compiled, drawn, seed, out, stats);
     checkDiagnosticTruth(compiled, drawn, seed, out);
     for (const violation of dataOnlyViolations(compiled, seed, drawn)) out.push(violation);

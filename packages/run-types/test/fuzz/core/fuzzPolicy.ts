@@ -81,3 +81,7 @@ export const SUPPRESSION_CEILING = 0.1;
  *  regression leaves the lane turning its loop while asserting almost nothing.
  *  Set well under the observed rate. **/
 export const STRONG_ORACLE_FLOOR = 0.1;
+
+/** Floor on the share of generated types that must run, and be compared through, their generated mock function.
+ *  It covers the types whose root has one, about 30% of the draw. **/
+export const GENERATED_MOCK_FLOOR = 0.1;

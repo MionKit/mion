@@ -9,7 +9,7 @@ import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {NONDATA_GEN_OPTIONS} from '../core/typeGen.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
-import {entrySeed, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
+import {entrySeed, GENERATED_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-data types', () => {
@@ -52,6 +52,13 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
         report.strongOracleRuns,
         `only ${report.strongOracleRuns}/${report.runs} generated types reached the strong oracles — the lane is close to vacuous`
       ).toBeGreaterThanOrEqual(Math.ceil(report.runs * STRONG_ORACLE_FLOOR));
+      const mocks = `${report.generatedMockRuns} ran and ${report.comparedMocks} compared, of ${report.runs}`;
+      expect(report.generatedMockRuns, `too few generated mocks: ${mocks}`).toBeGreaterThanOrEqual(
+        Math.ceil(report.runs * GENERATED_MOCK_FLOOR)
+      );
+      expect(report.comparedMocks, `too few generated mocks: ${mocks}`).toBeGreaterThanOrEqual(
+        Math.ceil(report.runs * GENERATED_MOCK_FLOOR)
+      );
     },
     120_000
   );
@@ -63,7 +70,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
     async () => {
       const report = await runTypeFuzzBudgeted(
         budget!,
-        {seed: entrySeed('nondata'), gen: NONDATA_GEN_OPTIONS, valueSource: 'mock'},
+        {seed: entrySeed('nondata'), gen: NONDATA_GEN_OPTIONS, valueSource: 'mock', printComparisons: true},
         (v) => {
           console.error(`[nondata-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
         }
