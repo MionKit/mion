@@ -96,3 +96,29 @@ describe('an optional member that can never exist is always absent', () => {
     expect(createMockDataFn<DeadOptional>()({mock: {seed: 1}, hook}).b).toBeUndefined();
   });
 });
+
+describe('a list of values that can never exist is always empty', () => {
+  type DeadList = {list: never[]; z: number};
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<never[]>(), (value) => Array.isArray(value) && value.length === 0);
+    expectSeedsValid(createMockDataFn<never[]>(), (value) => (value as unknown[]).length === 0, {arrayLength: 3});
+    expectSeedsValid(createMockDataFn<[number, ...never[]]>(), (value) => (value as unknown[]).length === 1);
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    expectSeedsValid(createMockDataFn(RT.array(RT.never())), (value) => (value as unknown[]).length === 0);
+  });
+
+  it('keeps the length draw, so the next member does not move', () => {
+    const dead = createMockDataFn<DeadList>();
+    const plain = createMockDataFn<{list: null[]; z: number}>();
+    for (let seed = 1; seed <= 20; seed++) expect(dead({mock: {seed}}).z).toBe(plain({mock: {seed}}).z);
+  });
+
+  it('a minimum still throws', () => {
+    expect(() => createMockDataFn<TF.FormattedArray<never[], {minItems: 1}>>()({mock: {seed: 1}})).toThrow(
+      'Cannot mock a structural format: 32 candidates'
+    );
+  });
+});
