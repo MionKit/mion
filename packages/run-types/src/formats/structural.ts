@@ -148,7 +148,7 @@ type PatternPropsSlot<P> = P extends {patternProperties: infer M}
 // The `propertyNames` slot; `never` is the `propertyNames: false` case: no key may be present.
 type PropNamesSlot<P> = P extends {propertyNames: infer N} ? {readonly [__rtPropNames]?: N} : unknown;
 
-/** An object/record base carrying every object keyword in `P`. **/
+/** An object/record base carrying every object keyword in `P`; a `P` that is `never` (a param written twice) stays, so the build can refuse it. **/
 export type FormattedObject<Base extends object, P extends FormattedObjectParams> = Base &
   ([P] extends [never]
     ? StructuralBrand<typeof FORMATTED_OBJECT_NAME, never>
