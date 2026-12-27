@@ -158,7 +158,7 @@ func TestValidateMinMax_LtGtOrdering(t *testing.T) {
 	}
 }
 
-// The declared layout is tried first, then any other: `10:30` is minutes and seconds under mm:ss, hours and minutes under HH.
+// The declared layout is tried first, then any other: `10:30` is mm:ss under mm:ss, HH:mm under HH.
 func TestDateTimeLiteral_TimeHalfInItsLayout(t *testing.T) {
 	const minute, hour = 60_000, 3_600_000
 	midnight := epochMs(2020, 1, 1, 0)

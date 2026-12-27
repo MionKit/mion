@@ -62,7 +62,6 @@ func splitIndex(value, splitChar string) (index, width int) {
 	}
 }
 
-// dateTimeParts resolves the date pure-fn, the time pure-fn and the declared layouts.
 func dateTimeParts(params map[string]any) (dateFn, timeFn string, layout boundLayout, ok bool) {
 	layout = boundLayout{date: nestedFormat(params, "date", "ISO"), time: nestedFormat(params, "time", "ISO"), split: "T"}
 	if raw, present := params["splitChar"]; present {
@@ -98,7 +97,6 @@ func nestedFormat(params map[string]any, key, fallback string) string {
 	return fallback
 }
 
-// ValidateParams checks the nested date/time layouts resolve and validates the top-level bounds.
 func (dateTimeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil

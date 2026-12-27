@@ -269,7 +269,7 @@ describe('exclusive bounds — mock respects them (every generated value is vali
 });
 
 describe('a now bound is written in the layout, then read like a value', () => {
-  // The instant every seeded mock reads as now: 2023-11-14T22:13:20.000Z.
+  // The instant every seeded mock reads as now.
   const SEEDED_NOW = Date.UTC(2023, 10, 14, 22, 13, 20);
 
   beforeEach(() => {
