@@ -157,6 +157,7 @@ const SUITES = [
   {name: 'mocking/mockHook', noCompile: 0, noRun: 0},
   {name: 'mocking/mockInvalidDistribution', noCompile: 0, noRun: 0},
   {name: 'mocking/mockInvalid', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockNoValue', noCompile: 0, noRun: 0},
   {name: 'mocking/mockSeed', noCompile: 1, noRun: 0},
   {name: 'mocking/perElementOptions', noCompile: 0, noRun: 0},
   {name: 'mocking/respectCollectionKeywords', noCompile: 0, noRun: 0},

@@ -16,7 +16,15 @@ import type {RunType} from '../runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
-import {childMatchError, childSchemaMatches, hasFlag, isMockSamplingError, memberChild, restElement} from './childMatch.ts';
+import {
+  childMatchError,
+  childSchemaMatches,
+  hasFlag,
+  isMockSamplingError,
+  memberChild,
+  mockableArms,
+  restElement,
+} from './childMatch.ts';
 import {closedAllowsKey, isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
 import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
@@ -545,9 +553,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     }
     case RunTypeKind.union: {
       const allChildren = (runType.children ?? []) as RunType[];
-      // Skip `notSupported` arms: validate<T> drops members DataOnly strips (symbol / function), so their value fails.
-      // An all-stripped union keeps the full list: it throws anyway.
-      const survivors = allChildren.filter((member) => !member.notSupported);
+      // With no arm left the full list stays: it throws anyway.
+      const survivors = mockableArms(runType);
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
       if (mOps.unionIndex !== undefined && (mOps.unionIndex < 0 || mOps.unionIndex >= children.length)) {

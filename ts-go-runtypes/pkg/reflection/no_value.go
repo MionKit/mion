@@ -1,0 +1,80 @@
+package reflection
+
+import "slices"
+
+// NoValueIDs lists the nodes no value can ever exist for, `{a: never}` like `never` itself. Anything that can be empty
+// has a value, `never[]` included, and so does a type held only by its own loop.
+// ValueNonData asks another question: it reads `{a: never}` as data.
+func NoValueIDs(nodes map[string]*RunType) map[string]bool {
+	walk := &noValueWalk{nodes: nodes, known: map[string]bool{}}
+	// Each pass reads one level more of a type, so it ends when a pass adds nothing.
+	for grown := true; grown; {
+		grown = false
+		for id, node := range nodes {
+			if node != nil && !walk.known[id] && walk.noValueVisitor(node) {
+				walk.known[id] = true
+				grown = true
+			}
+		}
+	}
+	return walk.known
+}
+
+type noValueWalk struct {
+	nodes map[string]*RunType
+	known map[string]bool
+}
+
+func (walk *noValueWalk) hasNone(node *RunType) bool {
+	if node == nil {
+		return false
+	}
+	if node.Kind == KindRef {
+		return walk.known[node.ID]
+	}
+	return walk.noValueVisitor(node)
+}
+
+// noValueVisitor: TestNoValue_EveryKindHasARow runs every kind through it.
+//
+//mion:visitor TestNoValue_EveryKindHasARow
+func (walk *noValueWalk) noValueVisitor(node *RunType) bool {
+	switch node.Kind {
+	case KindNever:
+		return true
+	case KindUnion:
+		return len(node.Children) > 0 && !slices.ContainsFunc(node.Children, func(arm *RunType) bool { return !walk.hasNone(arm) })
+	case KindTuple, KindObjectLiteral:
+		return slices.ContainsFunc(node.Children, walk.blocks)
+	case KindClass:
+		return node.SubKind == SubKindNone && slices.ContainsFunc(node.Children, walk.blocks)
+	// The rest hold a value whatever they are made of; a member or slot is read by its owner's arm.
+	case KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindSymbol, KindBigInt,
+		KindNull, KindUndefined, KindRegexp, KindLiteral, KindTemplateLiteral, KindProperty, KindMethod, KindFunction,
+		KindParameter, KindPromise, KindTypeParameter, KindEnum, KindIntersection, KindArray, KindTupleMember,
+		KindEnumMember, KindRest, KindIndexSignature, KindPropertySignature, KindMethodSignature, KindInfer,
+		KindCallSignature, KindRef:
+		return false
+	}
+	panic("unreachable")
+}
+
+// blocks reports a member or slot that must be there and has no value. A member dropped for its key never blocks.
+//
+//mion:kind-subset
+func (walk *noValueWalk) blocks(member *RunType) bool {
+	if member != nil && member.Kind == KindRef {
+		member = walk.nodes[member.ID]
+	}
+	if member == nil || member.Optional || member.IsStatic {
+		return false
+	}
+	switch member.Kind {
+	case KindProperty, KindPropertySignature:
+		return !IsSymbolKeyedName(member.Name) && !IsUnsafePropertyName(member.Name) && walk.hasNone(member.Child)
+	case KindTupleMember:
+		return !slices.Contains(member.Flags, "rest") && !slices.Contains(member.Flags, "variadic") && walk.hasNone(member.Child)
+	default:
+		return false
+	}
+}

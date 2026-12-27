@@ -87,11 +87,11 @@ const (
 	sharedImportBytes = 64
 )
 
-// rowBytes is the rendered size of rows in the build's tuple wire mode, without a root size limit.
+// rowBytes is the rendered size of rows in the build's tuple wire mode, without a root size limit or a noValue mark.
 func rowBytes(rows []string, nodes map[string]*reflection.RunType, fixedTuples bool) int {
 	size := 0
 	for _, id := range rows {
-		size += len(strings.Join(renderFactoryArgs(nodes[id], rootFacts{}, nodes, fixedTuples), ",")) + 3
+		size += len(strings.Join(renderFactoryArgs(nodes[id], rootFacts{}, nil, nodes, fixedTuples), ",")) + 3
 	}
 	return size
 }
@@ -157,7 +157,11 @@ func CollectEntries(dump protocol.Dump, opts RowOptions, moduleOf func(protocol.
 	graph := entrymodules.Graph{}
 	nodes := indexNodes(dump.RunTypes)
 	// A row is written once, so it carries its size limit when it is a root anywhere in the program.
-	args := rowArgs{roots: rootRowFacts(slices.Sorted(maps.Keys(homes.roots)), nodes, opts), fixedTuples: opts.FixedTuples}
+	args := rowArgs{
+		roots:       rootRowFacts(slices.Sorted(maps.Keys(homes.roots)), nodes, opts),
+		noValue:     reflection.NoValueIDs(nodes),
+		fixedTuples: opts.FixedTuples,
+	}
 	sitesByModule := groupReflectionSites(dump, moduleOf)
 	emittedShared := map[string]bool{}
 	// Sorted, so the graph is deterministic.
@@ -239,7 +243,7 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 	relSlots := make([][]string, len(rows))
 	keyParts := make([]string, len(rows))
 	for i, id := range rows {
-		rowSlots[i] = renderFactoryArgs(nodes[id], args.roots[id], nodes, args.fixedTuples)
+		rowSlots[i] = renderFactoryArgs(nodes[id], args.roots[id], args.noValue, nodes, args.fixedTuples)
 		// Refs ride the parallel `rels` array as row indices, or as ids for a row another module holds; only
 		// expression-specials need the footer, so ini is mostly a hole.
 		relSlots[i] = relationSlots(nodes[id], indexOf)
@@ -346,6 +350,7 @@ type RowOptions struct {
 // rowArgs is what a data entry's rows render from besides the nodes.
 type rowArgs struct {
 	roots       map[string]rootFacts
+	noValue     map[string]bool
 	fixedTuples bool
 }
 
@@ -359,6 +364,7 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 	extraDeps := reflectionSiteDemandKeys(dump.Sites)
 	nodes := indexNodes(dump.RunTypes)
 	roots := rootRowFacts(reflectionRoots(dump.Sites), nodes, opts)
+	noValue := reflection.NoValueIDs(nodes)
 	for _, runType := range dump.RunTypes {
 		if runType == nil || runType.ID == "" {
 			continue
@@ -367,7 +373,7 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 		// Per-node footers wire ref slots through `c('<id>')` registry lookups, each child riding its own module
 		// dep, unlike the data bundle's row indices.
 		writeFooter(&footer, runType)
-		args := renderFactoryArgs(runType, roots[runType.ID], nodes, opts.FixedTuples)
+		args := renderFactoryArgs(runType, roots[runType.ID], noValue, nodes, opts.FixedTuples)
 		graph.Add(&entrymodules.Entry{
 			Key:      runType.ID,
 			Kind:     entrymodules.KindRunType,
