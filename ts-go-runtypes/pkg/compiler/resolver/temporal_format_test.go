@@ -106,7 +106,7 @@ func TestTemporalFormat_ParamValidation(t *testing.T) {
 		{"datetime relative both ok", "PlainDateTime", "temporalPlainDateTime", `{min: 'now-P1DT2H'}`, false, ""},
 		// malformed duration.
 		{"malformed duration", "PlainDate", "temporalPlainDate", `{min: 'now+P'}`, true, "valid relative"},
-		// absolute literal: not validated Go-side (runtime from()).
+		// Text that does not start like a date is left to from() at run time.
 		{"absolute not diagnosed", "PlainDate", "temporalPlainDate", `{min: 'whatever-runtime-checks'}`, false, ""},
 		// exclusive bounds gt/lt: same per-type component restriction as min/max.
 		{"gt/lt relative ok", "PlainDate", "temporalPlainDate", `{gt: 'now-P1Y'; lt: 'now+P1Y'}`, false, ""},
