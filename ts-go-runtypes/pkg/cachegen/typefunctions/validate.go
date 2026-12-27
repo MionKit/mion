@@ -9,6 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // numberBaseCheck is shared with validationerrors.go so the two stay in lockstep.
@@ -878,55 +879,28 @@ func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v *co
 // buildTemplateLiteralRegex rebuilds the anchored regex from rt.Literal's `{templateLiteral: {texts, placeholders}}` wire shape.
 // Returns false when the payload is missing or malformed, and the caller degrades to a plain typeof-string check.
 func buildTemplateLiteralRegex(rt *reflection.RunType) (string, bool) {
-	textsAny, placeholdersAny := templateLiteralLayout(rt)
-	if len(textsAny) == 0 {
+	texts, placeholders, ok := schemadoc.TemplateParts(rt)
+	if !ok {
 		return "", false
 	}
 	var body strings.Builder
 	body.WriteByte('^')
-	for i, textAny := range textsAny {
-		text, _ := textAny.(string)
+	for i, text := range texts {
 		body.WriteString(escapeRegex(text))
-		if i < len(placeholdersAny) {
-			body.WriteString(spanRegexPattern(templateSpan(placeholdersAny, i)))
+		if i < len(placeholders) {
+			body.WriteString(spanRegexPattern(placeholders[i]))
 		}
 	}
 	body.WriteByte('$')
 	return body.String(), true
 }
 
-// templateLiteralLayout is empty for a missing or malformed payload.
-func templateLiteralLayout(rt *reflection.RunType) (texts, placeholders []any) {
-	envelope, _ := rt.Literal.(map[string]any)
-	inner, _ := envelope["templateLiteral"].(map[string]any)
-	texts, _ = inner["texts"].([]any)
-	placeholders, _ = inner["placeholders"].([]any)
-	return texts, placeholders
-}
-
-func templateSpan(placeholders []any, index int) map[string]any {
-	span, _ := placeholders[index].(map[string]any)
-	return span
-}
-
-// templateSpanKind is zero (KindRef) for a missing or malformed span.
-func templateSpanKind(span map[string]any) reflection.ReflectionKind {
-	switch kind := span["kind"].(type) {
-	case int:
-		return reflection.ReflectionKind(kind)
-	case int64:
-		return reflection.ReflectionKind(kind)
-	case float64:
-		return reflection.ReflectionKind(kind)
-	}
-	return 0
-}
-
 // spanRegexPattern returns the regex source for one template-literal placeholder span.
 //
 //mion:kind-subset
 func spanRegexPattern(span map[string]any) string {
-	switch templateSpanKind(span) {
+	kind, _ := schemadoc.SpanKind(span["kind"])
+	switch kind {
 	case reflection.KindLiteral:
 		if lit, ok := span["literal"]; ok {
 			return escapeRegex(stringifyLiteral(lit))

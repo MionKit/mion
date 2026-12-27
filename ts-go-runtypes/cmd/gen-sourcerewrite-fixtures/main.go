@@ -109,6 +109,13 @@ var primaryCases = []fixtureCase{
 		s.FnIds = []string{"val", "verr"}
 		return []protocol.Site{s}, nil
 	}},
+	// The array of a marker naming 'mock': an empty fnId is the type's own entry.
+	{"multi_fn_type_entry", "a.ts", "const ok = check<User>();\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
+		s := site(byteIndexOf(code, ")", 0), "Usr9999")
+		s.FnId = "val"
+		s.FnIds = []string{"val", ""}
+		return []protocol.Site{s}, nil
+	}},
 	// 4. trailing-comma: the list already ends with a comma, so no leading comma is injected.
 	{"trailing_comma", "a.ts", "const v = createValidateFn<Foo>({\n  numberMode: 'typeof',\n},);\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
 		s := site(byteIndexOf(code, ")", 0), "Foo5678")

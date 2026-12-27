@@ -7,6 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // MockEmitter writes the function that draws a random value of T. Its one argument is the mock call (`MockCall`:
@@ -63,10 +64,10 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		return RTCode{Node: mockStringDraw(ctx), Type: CodeE}
 
 	case reflection.KindNumber:
-		return RTCode{Node: mockNumberDraw(ctx), Type: CodeE}
+		return RTCode{Node: mockBoundedDraw(ctx, purefnids.MockNumber), Type: CodeE}
 
 	case reflection.KindBigInt:
-		return RTCode{Node: mockBigintDraw(ctx), Type: CodeE}
+		return RTCode{Node: mockBoundedDraw(ctx, purefnids.MockBigint), Type: CodeE}
 
 	case reflection.KindBoolean:
 		return RTCode{Node: mockDraw(ctx, purefnids.MockBoolean), Type: CodeE}
@@ -135,12 +136,9 @@ func mockStringDraw(ctx *EmitContext) *codenode.Node {
 		codenode.Code(mockOption(ctx, "stringCharSet"), "||", mockDefault(ctx, "stringCharSet")))
 }
 
-func mockNumberDraw(ctx *EmitContext) *codenode.Node {
-	return mockDraw(ctx, purefnids.MockNumber, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
-}
-
-func mockBigintDraw(ctx *EmitContext) *codenode.Node {
-	return mockDraw(ctx, purefnids.MockBigint, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
+// mockBoundedDraw is a number or bigint between the options' bounds.
+func mockBoundedDraw(ctx *EmitContext, id string) *codenode.Node {
+	return mockDraw(ctx, id, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
 }
 
 func mockThrow(message string) RTCode {
@@ -180,37 +178,30 @@ func mockLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 // mockTemplateLiteral joins texts and placeholders left to right, the walker's draw order.
 func mockTemplateLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
-	texts, placeholders := templateLiteralLayout(rt)
+	texts, placeholders, ok := schemadoc.TemplateParts(rt)
+	if !ok {
+		texts = []string{""}
+	}
 	// It always starts with a text, so every `+` joins strings.
 	joined := codenode.List{Separator: "+"}
-	joined.Add(textNode(quoteJS(textAt(texts, 0))))
-	for i := range placeholders {
-		if i >= len(texts) {
-			break
-		}
-		if value := mockPlaceholder(templateSpan(placeholders, i), ctx); value != nil {
+	joined.Add(textNode(quoteJS(texts[0])))
+	for i, placeholder := range placeholders {
+		if value := mockPlaceholder(placeholder, ctx); value != nil {
 			joined.Add(value)
 		}
-		if text := textAt(texts, i+1); text != "" {
+		if text := texts[i+1]; text != "" {
 			joined.Add(textNode(quoteJS(text)))
 		}
 	}
 	return RTCode{Node: codenode.Cast(joined.Done(), ctx.valueType(rt), codenode.GroupsChild), Type: CodeE}
 }
 
-func textAt(texts []any, index int) string {
-	if index >= len(texts) {
-		return ""
-	}
-	text, _ := texts[index].(string)
-	return text
-}
-
 // mockPlaceholder is one placeholder's value, nil for a kind that adds no text.
 //
-//mion:kind-subset
+//mion:every-kind TestMock_PlaceholderKinds
 func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
-	switch templateSpanKind(span) {
+	kind, _ := schemadoc.SpanKind(span["kind"])
+	switch kind {
 	case reflection.KindLiteral:
 		if span["literal"] == nil {
 			return nil
@@ -222,11 +213,20 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 		}
 		return textNode(literal)
 	case reflection.KindNumber:
-		return mockNumberDraw(ctx)
+		return mockBoundedDraw(ctx, purefnids.MockNumber)
 	case reflection.KindBigInt:
-		return mockBigintDraw(ctx)
+		return mockBoundedDraw(ctx, purefnids.MockBigint)
 	case reflection.KindString, reflection.KindAny, reflection.KindUnknown:
 		return mockStringDraw(ctx)
+	case reflection.KindNever, reflection.KindVoid, reflection.KindObject, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindTemplateLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return nil
 	}
-	return nil
+	panic("unreachable")
 }

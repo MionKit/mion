@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {createValidateFn, getRunType, getRunTypeId, type InjectTypeFnArgs} from '@mionjs/run-types';
 import {createMockDataFn, type MockCall} from '@mionjs/run-types/mocking';
+import type {GeneratedMockFn} from '../../src/mocking/mockTypes.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
@@ -15,7 +16,7 @@ let restore: (() => void) | undefined;
 function countGenerated(id: string): () => number {
   const entry = getRTUtils().findRTForType('mk', id);
   if (!entry) throw new Error(`no generated mock for ${id}`);
-  const fn = entry.fn as (call: MockCall) => unknown;
+  const fn = entry.fn as GeneratedMockFn;
   let runs = 0;
   entry.fn = (call: MockCall) => (runs++, fn(call));
   restore = () => (entry.fn = fn);

@@ -44,6 +44,10 @@ func TestMock_AtomicBodies(t *testing.T) {
 	plain := RenderOpts{EmitMode: constants.EmitFunctions}
 	typed := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	const text = "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"
+	const anyPool = "const pool0=c.o.anyValuesList??c.d.anyValuesList;return pool0[mockInt(c.r,0,pool0.length-1)]"
+	const symbol = "return mockSymbol(c.r,c.o.symbolName,c.o.symbolLength,c.o.symbolCharSet??c.d.stringCharSet)"
+	// A quote, a backslash, the start of a template placeholder and a newline.
+	const awkward, awkwardCode = "it's\\${x}\n", `'it\'s\\${x}\n'`
 	const number = "mockNumber(c.r,c.o.minNumber,c.o.maxNumber)"
 	kind := func(kind reflection.ReflectionKind) []*reflection.RunType {
 		return []*reflection.RunType{{ID: "root", Kind: kind}}
@@ -57,14 +61,19 @@ func TestMock_AtomicBodies(t *testing.T) {
 		{"number", kind(reflection.KindNumber), "return " + number, "return " + number},
 		{"bigint", kind(reflection.KindBigInt), "return mockBigint(c.r,c.o.minNumber,c.o.maxNumber)", "return mockBigint(c.r,c.o.minNumber,c.o.maxNumber)"},
 		{"boolean", kind(reflection.KindBoolean), "return mockBoolean(c.r)", "return mockBoolean(c.r)"},
+		{"symbol", kind(reflection.KindSymbol), symbol, symbol},
+		{"any", kind(reflection.KindAny), anyPool, anyPool},
+		{"unknown", kind(reflection.KindUnknown), anyPool, anyPool},
+		{"null", kind(reflection.KindNull), "return null", "return null"},
+		{"undefined", kind(reflection.KindUndefined), "return undefined", "return undefined"},
 		{"void", kind(reflection.KindVoid), "return undefined", "return undefined"},
 		{"never", kind(reflection.KindNever), "throw new Error('Cannot mock never type.')", "throw new Error('Cannot mock never type.')"},
 		{"empty enum", enumFixture()(), "throw new Error('Cannot mock enum without values.')", "throw new Error('Cannot mock enum without values.')"},
 		{"enum", enumFixture("a", 1.0)(), "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)]", "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)] as T_root"},
-		{"string literal", literalFixture("it's\n")(), `return 'it\'s\n'`, `return 'it\'s\n' as T_root`},
+		{"string literal", literalFixture(awkward)(), "return " + awkwardCode, "return " + awkwardCode + " as T_root"},
 		{"bigint literal", literalFixture("-12", "bigint")(), "return -12n", "return -12n as T_root"},
-		{"template", mockTemplateFixture([]any{"a'", "-", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
-			`return 'a\''+` + number + "+'-'+" + text, `return ('a\''+` + number + "+'-'+" + text + ") as T_root"},
+		{"template", mockTemplateFixture([]any{awkward, "-", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
+			"return " + awkwardCode + "+" + number + "+'-'+" + text, "return (" + awkwardCode + "+" + number + "+'-'+" + text + ") as T_root"},
 		// 1e+06 is a number in the code, so JavaScript turns it into `1000000`.
 		{"template literals", mockTemplateFixture([]any{"", "|", "|", "|", ""}, literalSpan(1000000.0), literalSpan(-5.0), literalSpan(1.5), literalSpan("12")),
 			"return ''+1e+06+'|'+-5+'|'+1.5+'|'+'12'", "return (''+1e+06+'|'+-5+'|'+1.5+'|'+'12') as T_root"},
@@ -115,6 +124,14 @@ func TestMock_BadBigintLiteral(t *testing.T) {
 		}
 	}()
 	mockBody(t, literalFixture("1;x", "bigint")(), RenderOpts{EmitMode: constants.EmitFunctions})
+}
+
+// TestMock_EnumTexts: an enum text is quoted like any other.
+func TestMock_EnumTexts(t *testing.T) {
+	text := joinEntries(t, FamilyByKey("mock").Collect(protocol.Dump{RunTypes: enumFixture("it's\\${x}\n")()}, RenderOpts{EmitMode: constants.EmitFunctions}, nil))
+	if want := `['it\'s\\${x}\n']`; !strings.Contains(text, want) {
+		t.Errorf("got %s, want %s in it", text, want)
+	}
 }
 
 // TestMock_PlaceholderKinds pins mockPlaceholder over every kind: one it does not name adds no text, as in the walker.
@@ -217,7 +234,7 @@ var purefnLocalNames = func() *strings.Replacer {
 	var pairs []string
 	for name, id := range map[string]string{
 		"mockInt": purefnids.MockInt, "mockNumber": purefnids.MockNumber, "mockBigint": purefnids.MockBigint,
-		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString,
+		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString, "mockSymbol": purefnids.MockSymbol,
 	} {
 		pairs = append(pairs, pureFnAliasFor(id), name)
 	}

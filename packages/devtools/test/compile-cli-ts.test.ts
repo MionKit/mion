@@ -68,7 +68,7 @@ export declare enum Level {Low = 1, High = 5}
 const mocksItself = (type: string) => `createValidateFn<${type}>()(createMockDataFn<${type}>()())`;
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 
-const MAIN_TS = `import {
+const mainSource = (enumMocks: string) => `import {
   createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn,
   getRunTypeId, createStandardSchema, type InjectTypeFnArgs,
 } from '@mionjs/run-types';
@@ -118,6 +118,7 @@ function twoFns<T>(_value?: T, fns?: InjectTypeFnArgs<T, 'validate', 'validation
 const twoFnsSlot = twoFns<Shape>();
 
 type Tag = \`v\${number}-\${string}\`;
+const tag: Tag = 'v1-a';
 const mockNever = createMockDataFn<never>();
 let neverError = '';
 try {
@@ -178,17 +179,21 @@ process.stdout.write('<<RT>>' + JSON.stringify({
     'issues' in userSchema['~standard'].validate({...user, id: 'x'}),
   ],
   twoFnsSlot,
-  enumMocks: ${ENUM_MOCKS},
+  enumMocks: ${enumMocks},
   mocks: [
     typeof createMockDataFn<string>()(), typeof createMockDataFn<number>()(), typeof createMockDataFn<symbol>()(),
 
     createValidateFn<Tag>()(createMockDataFn<Tag>()()), String(createMockDataFn<12n>()()), neverError,
+    createValidateFn<Tag>()(createMockDataFn(tag)()),
   ],
-  fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>()],
+  fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],
 }) + '<<RT>>');
 `;
 
-function writeProject(base: string, sources: Record<string, string> = {'models.ts': MODELS_TS, 'main.ts': MAIN_TS}): string {
+function writeProject(
+  base: string,
+  sources: Record<string, string> = {'models.ts': MODELS_TS, 'main.ts': mainSource(ENUM_MOCKS)}
+): string {
   const project = path.join(base, 'app');
   fs.mkdirSync(path.join(project, 'src'), {recursive: true});
   fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({name: '@acme/typed-app', private: true, type: 'module'}));
@@ -218,7 +223,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
       try {
         // `allModules` writes a `family` key on an enum's index type that `RunType` does not declare (TS2353), so no enum there:
         // c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6};
-        const mainTs = moduleMode === 'allModules' ? MAIN_TS.replace(ENUM_MOCKS, '[true, true]') : MAIN_TS;
+        const mainTs = mainSource(moduleMode === 'allModules' ? '[true, true]' : ENUM_MOCKS);
         const project = writeProject(base, {'models.ts': MODELS_TS, 'main.ts': mainTs});
         const both = runCli(
           [
@@ -314,8 +319,8 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           standard: [true, true],
           twoFnsSlot: 2,
           enumMocks: [true, true],
-          mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.'],
-          fakes: [true, ['a', 2], ['string', 'number'], true],
+          mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.', true],
+          fakes: [true, ['a', 2], ['string', 'number'], true, true],
         });
 
         // (c) Strip parity: each typed module minus its types IS the module emitMode both ships, code string included,

@@ -11,7 +11,9 @@
 // import from `src/` but not the reverse. `splitmix32` folds the seed before the class draws from it.
 
 import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
-import {drawBigint, drawBoolean, drawInt, drawNumber, drawString, drawSymbol} from './mockDraw-pure-fns.ts';
+import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {mockBigint, mockBoolean, mockInt, mockNumber, mockString, mockSymbol} from './mockDraw-pure-fns.ts';
+import type {BigintDraw, BooleanDraw, NumberDraw, StringDraw, SymbolDraw} from './mockDraw-pure-fns.ts';
 
 // splitmix32 folds a raw seed into a well-distributed 32-bit state so small seeds (0, 1, 2, …) still stream well.
 function splitmix32(seed: number): number {
@@ -33,7 +35,8 @@ export function mulberry32(state: number): () => number {
   };
 }
 
-/** Every mock-random operation is a method, so all randomness sits in one object passed through the mock context. **/
+/** Every mock-random operation is a method, so all randomness sits in one object passed through the mock context.
+ *  A draw is looked up per call: an importer may load before the draws are registered. **/
 export class MockRandom {
   // Undefined in native mode; the presence of a stream is what switches every method to seeded behavior.
   private readonly next: (() => number) | undefined;
@@ -49,7 +52,7 @@ export class MockRandom {
 
   /** Inclusive random integer in [min, max], 0..10000 by default. **/
   int(min?: number, max?: number): number {
-    return drawInt(this, min, max);
+    return (getRTUtils().getPureFn(mockInt) as NumberDraw)(this, min, max);
   }
 
   /** Pick a random item from a non-empty array. **/
@@ -58,24 +61,24 @@ export class MockRandom {
   }
 
   boolean(): boolean {
-    return drawBoolean(this);
+    return (getRTUtils().getPureFn(mockBoolean) as BooleanDraw)(this);
   }
 
   bigint(min?: number, max?: number): bigint {
-    return drawBigint(this, min, max);
+    return (getRTUtils().getPureFn(mockBigint) as BigintDraw)(this, min, max);
   }
 
   number(min?: number, max?: number): number {
-    return drawNumber(this, min, max);
+    return (getRTUtils().getPureFn(mockNumber) as NumberDraw)(this, min, max);
   }
 
   /** `length` defaults to a random 0..30, matching the former `mockString`. **/
   string(length?: number, allowedChars: string = stringCharSet, disallowedChars?: string): string {
-    return drawString(this, length, allowedChars, disallowedChars);
+    return (getRTUtils().getPureFn(mockString) as StringDraw)(this, length, allowedChars, disallowedChars);
   }
 
   symbol(name?: string, length?: number, charsSet: string = stringCharSet): symbol {
-    return drawSymbol(this, name, length, charsSet);
+    return (getRTUtils().getPureFn(mockSymbol) as SymbolDraw)(this, name, length, charsSet);
   }
 
   regExp(list: RegExp[] = mockRegExpsList): RegExp {

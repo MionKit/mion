@@ -1,13 +1,13 @@
 // Proves a generated mock function and the mock walker give the same values from the same draws.
 
 import type {RunType} from '../../src/runtypes/types.ts';
-import type {MockCall, MockOptions} from '../../src/mocking/mockTypes.ts';
+import type {GeneratedMockFn, MockOptions} from '../../src/mocking/mockTypes.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
-export interface SameValuesReport {
+interface SameValuesReport {
   title: string;
   /** False when the type has no generated mock: nothing was compared. */
   generated: boolean;
@@ -19,7 +19,7 @@ export interface SameValuesReport {
   line: string;
 }
 
-export interface SameValuesInput {
+interface SameValuesInput {
   title: string;
   seeds: readonly number[];
   /** Calls in a row on one random source, so state a call leaves behind shows in the next. */
@@ -35,11 +35,11 @@ interface AllowedDifference {
 }
 
 /** Differences the owner accepted. */
-export const ALLOWED_DIFFERENCES: AllowedDifference[] = [];
+const ALLOWED_DIFFERENCES: AllowedDifference[] = [];
 
 const usedAllowances = new Set<AllowedDifference>();
 
-/** Allowed differences nothing matched since the last reset: they no longer exist, so the entry must go. */
+/** Allowed differences no comparison of this test file matched: they no longer exist, so the entry must go. */
 export function staleAllowedDifferences(allowed: readonly AllowedDifference[] = ALLOWED_DIFFERENCES): AllowedDifference[] {
   return allowed.filter((entry) => !usedAllowances.has(entry));
 }
@@ -59,7 +59,7 @@ export type MockSide = (random: MockRandom, options: MockOptions) => unknown;
 
 /** Compares the walker with the type's `mk` function, called directly: whether createMockDataFn picks it is not checked. */
 export async function checkSameValues(runType: RunType, input: SameValuesInput): Promise<SameValuesReport> {
-  const fn = getRTUtils().findRTForType('mk', runType.id)?.fn as ((call: MockCall) => unknown) | undefined;
+  const fn = getRTUtils().findRTForType('mk', runType.id)?.fn as GeneratedMockFn | undefined;
   if (!fn) {
     const {title} = input;
     return {title, generated: false, seeds: 0, calls: 0, draws: 0, line: `walk  ${title}: no generated mock`};
@@ -130,7 +130,7 @@ function drawDifference(walker: readonly number[], generated: readonly number[],
 }
 
 /** The first difference between two values, strict: key order, holes, `-0`, shared references and cycles count. */
-export function valueDifference(walker: unknown, generated: unknown, at: string, seen: Map<object, object>): string | undefined {
+function valueDifference(walker: unknown, generated: unknown, at: string, seen: Map<object, object>): string | undefined {
   const differs = () => `at ${at}: walker ${show(walker)}, generated ${show(generated)}`;
   if (typeof walker === 'symbol' && typeof generated === 'symbol') {
     return walker.description === generated.description ? undefined : differs();
@@ -166,8 +166,15 @@ export function valueDifference(walker: unknown, generated: unknown, at: string,
 function keysDifference(walker: object, generated: object, at: string, seen: Map<object, object>): string | undefined {
   const walkerKeys = Reflect.ownKeys(walker);
   const generatedKeys = Reflect.ownKeys(generated);
-  const [walkerNames, generatedNames] = [walkerKeys, generatedKeys].map((keys) => keys.map(String).join(', '));
-  if (walkerNames !== generatedNames) return `at ${at}: walker keys [${walkerNames}], generated keys [${generatedNames}]`;
+  // One by one: joined names lose where a key ends, and a symbol from a string.
+  const sameKey = (key: PropertyKey, i: number) =>
+    typeof key === typeof generatedKeys[i] && String(key) === String(generatedKeys[i]);
+  if (walkerKeys.length !== generatedKeys.length || !walkerKeys.every(sameKey)) {
+    const [walkerNames, generatedNames] = [walkerKeys, generatedKeys].map((keys) =>
+      keys.map((key) => (typeof key === 'symbol' ? String(key) : show(key))).join(', ')
+    );
+    return `at ${at}: walker keys [${walkerNames}], generated keys [${generatedNames}]`;
+  }
   for (const [i, key] of walkerKeys.entries()) {
     const found = valueDifference(
       Reflect.get(walker, key),
