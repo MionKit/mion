@@ -38,6 +38,7 @@ export const isEcmaRegexId = '_rt:Qd_9GJQlOC';
 export const mockNumberId = '_rt:SXBPUDMq6-';
 export const isDateString_MDYId = '_rt:T48n0wyjPx';
 export const luhnSumId = '_rt:VJiknJ2exR';
+export const mockUnionArmId = '_rt:WLVH24fa6M';
 export const codePointLengthId = '_rt:Z2sc5xQPKB';
 export const mockIntId = '_rt:brekKBSnpI';
 export const relativeNowKeyId = '_rt:c0j1ij6KGw';

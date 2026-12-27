@@ -46,6 +46,7 @@ const (
 	MockNumber              = "_rt:SXBPUDMq6-"
 	IsDateStringMDY         = "_rt:T48n0wyjPx"
 	LuhnSum                 = "_rt:VJiknJ2exR"
+	MockUnionArm            = "_rt:WLVH24fa6M"
 	CodePointLength         = "_rt:Z2sc5xQPKB"
 	MockInt                 = "_rt:brekKBSnpI"
 	RelativeNowKey          = "_rt:c0j1ij6KGw"
@@ -127,6 +128,7 @@ var ids = map[string]bool{
 	MockSlotContext:         true,
 	MockString:              true,
 	MockSymbol:              true,
+	MockUnionArm:            true,
 	NewRunTypeErr:           true,
 	PunycodeDecode:          true,
 	PunycodeEncode:          true,
@@ -189,6 +191,7 @@ var names = map[string]string{
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
 	MockSymbol:              "mockSymbol",
+	MockUnionArm:            "mockUnionArm",
 	NewRunTypeErr:           "newRunTypeErr",
 	PunycodeDecode:          "punycodeDecode",
 	PunycodeEncode:          "punycodeEncode",
