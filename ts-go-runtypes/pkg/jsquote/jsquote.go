@@ -20,9 +20,9 @@ func Double(s string) string {
 }
 
 func quote(s string, delimiter rune) string {
-	if at, unit := halfCharacter(s); at >= 0 {
+	if at, escape := HalfCharacter(s); at >= 0 {
 		before, after := quote(s[:at], delimiter), quote(s[at+3:], delimiter)
-		return before[:len(before)-1] + fmt.Sprintf(`\u%04x`, unit) + after[1:]
+		return before[:len(before)-1] + escape + after[1:]
 	}
 	var b strings.Builder
 	b.Grow(len(s) + 2)
@@ -58,19 +58,19 @@ func GoForm(s string) string {
 		return quoted
 	}
 	unprintable := func(r rune) bool { return r > 0xffff && !strconv.IsPrint(r) }
-	if at, _ := halfCharacter(s); at >= 0 || strings.Contains(s, "\a") ||
+	if at, _ := HalfCharacter(s); at >= 0 || strings.Contains(s, "\a") ||
 		strings.Contains(quoted, `\U`) && strings.ContainsFunc(s, unprintable) {
 		return Double(s)
 	}
 	return quoted
 }
 
-// halfCharacter finds the first surrogate half (`'\ud800'`), which Go holds as three bytes that are not UTF-8.
-func halfCharacter(s string) (at int, unit rune) {
+// HalfCharacter finds the first surrogate half (three bytes that are not UTF-8 in Go) and its JS escape, `\ud800`; at is -1 for none.
+func HalfCharacter(s string) (at int, escape string) {
 	for i := strings.IndexByte(s, 0xed); i >= 0 && i+2 < len(s); i++ {
 		if s[i] == 0xed && s[i+1]&0xe0 == 0xa0 && s[i+2]&0xc0 == 0x80 {
-			return i, 0xd000 | rune(s[i+1]&0x3f)<<6 | rune(s[i+2]&0x3f)
+			return i, fmt.Sprintf(`\u%04x`, 0xd000|rune(s[i+1]&0x3f)<<6|rune(s[i+2]&0x3f))
 		}
 	}
-	return -1, 0
+	return -1, ""
 }

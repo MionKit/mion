@@ -9,6 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
@@ -939,6 +940,9 @@ func stringifyLiteral(value any) string {
 
 // escapeRegex escapes regex metacharacters in a literal substring.
 func escapeRegex(s string) string {
+	if at, escape := jsquote.HalfCharacter(s); at >= 0 {
+		return escapeRegex(s[:at]) + escape + escapeRegex(s[at+3:])
+	}
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
