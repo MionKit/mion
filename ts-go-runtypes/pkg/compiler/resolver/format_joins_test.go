@@ -30,6 +30,7 @@ var refusedJoins = []limitCase{
 	{"TF.Email & TF.Email<{maxLength: 20}>", "", "`TF.Email` has two values for `maxLength`: 254 and 20"},
 	{"TF.FormattedArray<string[], {maxItems: 2}> & TF.FormattedArray<string[], {maxItems: 4}>", "", "`TF.FormattedArray` has two values for `maxItems`: 2 and 4"},
 	{"TF.Number<{max: 8; maximum: 5}>", "TF.number({max: 8, maximum: 5})", "`TF.Number` has two values for `max`. Write it once"},
+	{"TF.Number<{min: 1; minimum: 2; max: 8; maximum: 5}>", "TF.number({min: 1, minimum: 2, max: 8, maximum: 5})", "`TF.Number` has two values for `min`. Write it once"},
 	{"{a: (TF.Email & TF.UUIDv4)[]}", "RT.object({a: RT.array(RT.intersection(TF.email(), TF.uuidv4()))})", "`a`: `TF.Email` and `TF.UUIDv4`" + writeOnce},
 	{"{a: (TF.Email & TF.UUIDv4) | null}", "", "`a`: `TF.Email` and `TF.UUIDv4`" + writeOnce},
 	{"TF.Int8 & TF.Number<{gt: 5}>", "", "cannot specify more than one of `min` or `gt`"},
@@ -54,6 +55,11 @@ var refusedJoins = []limitCase{
 	{"TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'ISO'}} & {date: {format: 'MM-DD'}}>", "", "`TF.StringDateTime` has two values for `date`"},
 	{"TFT.PlainDate<{min: '2020-01-01'} & {min: '2021-01-01'}>", "", "`TFT.PlainDate` has two values for one param"},
 	{"TF.FormattedObject<{a: string}, {minProperties: 1} & {minProperties: 2}>", "", "`TF.FormattedObject` has two values for one param"},
+}
+
+// Limits that are no numbers are TypeScript errors, they must not crash the build.
+func TestFormatLimits_ObjectAsBothSpellingsDoesNotPanic(t *testing.T) {
+	scanJoin(t, "export const _ = createValidateFn<TF.Number<{min: {a: 1}; minimum: {a: 1}}>>();\n")
 }
 
 var acceptedJoins = []limitCase{

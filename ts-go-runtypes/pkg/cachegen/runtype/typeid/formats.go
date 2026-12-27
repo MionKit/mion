@@ -151,7 +151,9 @@ var boundAliasCanonical = map[string]string{
 // It returns the short key whose two spellings hold different values, empty when none do.
 // An empty bound never builds and keeps its spelling, so the error names what the user wrote.
 func canonicalizeBoundAliases(params map[string]any) (twice string) {
-	for alias, canonical := range boundAliasCanonical {
+	// Sorted: the message, and so the id, must not change between runs.
+	for _, alias := range slices.Sorted(maps.Keys(boundAliasCanonical)) {
+		canonical := boundAliasCanonical[alias]
 		value, hasAlias := params[alias]
 		if !hasAlias || value == "" {
 			continue
@@ -159,7 +161,7 @@ func canonicalizeBoundAliases(params map[string]any) (twice string) {
 		delete(params, alias)
 		if existing, hasCanonical := params[canonical]; !hasCanonical {
 			params[canonical] = value
-		} else if existing != "" && existing != value {
+		} else if existing != "" && !reflect.DeepEqual(existing, value) {
 			twice = canonical
 		}
 	}
