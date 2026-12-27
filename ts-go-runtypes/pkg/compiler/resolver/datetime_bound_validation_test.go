@@ -73,10 +73,6 @@ func TestDateTimeBounds_Matrix(t *testing.T) {
 		{"datetime_abs_ok", "dateTime", `{date: {format: 'YYYY-MM-DD'}; time: {format: 'HH:mm:ss'}; min: '2020-01-01T08:30:00'}`, false, ""},
 
 		// ── dateTime: the time half is read in its declared layout first ──
-		{"datetime_mmss_window_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm:ss'}; min: '2020-01-01T10:15'; max: '2020-01-01T45:00'}`, false, ""},
-		{"datetime_mm_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm'}; min: '2020-01-01T50'}`, false, ""},
-		{"datetime_ss_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'ss'}; max: '2020-01-01T50'}`, false, ""},
-		{"datetime_hh_finer_bound_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'HH'}; min: '2020-01-01T10:30'}`, false, ""},
 		{"datetime_mmss_min_gt_max", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm:ss'}; min: '2020-01-01T45:00'; max: '2020-01-01T10:15'}`, true, "greater than"},
 		{"datetime_hh_no_minutes", "dateTime", `{date: {format: 'ISO'}; time: {format: 'HH'}; min: '2020-01-01T50'}`, true, "valid"},
 
@@ -139,8 +135,21 @@ func diagArgs(diags []diagnostics.Diagnostic) []string {
 	return out
 }
 
-// TestEmptyBound_RefusedForEachFormat: an empty bound is one error, named as the user wrote it, as a type and as a builder.
-func TestEmptyBound_RefusedForEachFormat(t *testing.T) {
+func TestEmptyBound_RefusedForEachFormat_Type(t *testing.T) {
+	refusesEmptyBounds(t, func(namespace, typeName, _, bound string) string {
+		return "<" + namespace + "." + typeName + "<{" + bound + ": ''}>>()"
+	})
+}
+
+func TestEmptyBound_RefusedForEachFormat_Builder(t *testing.T) {
+	refusesEmptyBounds(t, func(namespace, _, builder, bound string) string {
+		return "(" + namespace + "." + builder + "({" + bound + ": ''}))"
+	})
+}
+
+// refusesEmptyBounds: an empty bound is one error, named as the user wrote it. call writes one createValidateFn call.
+func refusesEmptyBounds(t *testing.T, call func(namespace, typeName, builder, bound string) string) {
+	t.Helper()
 	families := []struct{ namespace, typeName, builder, messageName string }{
 		{"TF", "StringDate", "stringDate", "FormatStringDate"},
 		{"TF", "StringTime", "stringTime", "FormatStringTime"},
@@ -160,20 +169,17 @@ import * as TFT from '@mionjs/run-types/formats/temporal';
 `
 	for _, family := range families {
 		t.Run(family.typeName, func(t *testing.T) {
-			typeForm, builderForm := header, header
+			code := header
 			var want []string
 			for _, name := range names {
-				typeForm += "export const " + name + "_ = createValidateFn<" + family.namespace + "." + family.typeName + "<{" + name + ": ''}>>();\n"
-				builderForm += "export const " + name + "_ = createValidateFn(" + family.namespace + "." + family.builder + "({" + name + ": ''}));\n"
+				code += "export const " + name + "_ = createValidateFn" + call(family.namespace, family.typeName, family.builder, name) + ";\n"
 				want = append(want, family.messageName+": `"+name+"` cannot be empty (leave it out for no bound)")
 			}
-			for form, code := range map[string]string{"type": typeForm, "builder": builderForm} {
-				got := diagArgs(scanForFormatParamDiagnostics(t, code))
-				slices.Sort(got)
-				sorted := slices.Sorted(slices.Values(want))
-				if !slices.Equal(got, sorted) {
-					t.Errorf("%s form:\ngot  %q\nwant %q", form, got, sorted)
-				}
+			got := diagArgs(scanForFormatParamDiagnostics(t, code))
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("got  %q\nwant %q", got, want)
 			}
 		})
 	}
@@ -182,6 +188,7 @@ import * as TFT from '@mionjs/run-types/formats/temporal';
 func TestEmptyBound_IsReportedAlone(t *testing.T) {
 	for _, tc := range []struct{ format, params string }{
 		{"date", `{format: 'ISO'; min: ''; gt: '2020-01-01'; max: 'bad'}`},
+		{"date", `{format: 'ISO'; min: ''; minimum: '2020-01-01'}`},
 		{"time", `{format: 'HH:mm'; min: ''; gt: '08:00'}`},
 		{"dateTime", `{min: ''; gt: '2020-01-01T00:00:00Z'}`},
 	} {

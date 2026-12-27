@@ -67,7 +67,8 @@ function parseDuration(tail: string): {
 }
 
 // What a time layout shows of ms: the hour it hides is dropped, then the units below its last one.
-function cutTime(ms: number, layout: TimeFmt): number {
+function cutTime(ms: number, layout: TimeFmt | ''): number {
+  if (layout === '') return 0;
   const hidden = layout === 'ss' ? MS_PER_MIN : layout === 'mm' || layout === 'mm:ss' ? MS_PER_HOUR : 0;
   const shownMs = hidden === 0 ? ms : ((ms % hidden) + hidden) % hidden;
   const unit = timeGridMs(layout);
@@ -75,12 +76,7 @@ function cutTime(ms: number, layout: TimeFmt): number {
 }
 
 function msOfDay(date: Date): number {
-  return (
-    date.getUTCHours() * MS_PER_HOUR +
-    date.getUTCMinutes() * MS_PER_MIN +
-    date.getUTCSeconds() * MS_PER_SEC +
-    date.getUTCMilliseconds()
-  );
+  return date.getTime() - Math.floor(date.getTime() / MS_PER_DAY) * MS_PER_DAY;
 }
 
 // An empty layout is an absent half.
@@ -88,16 +84,14 @@ function resolveRelative(spec: string, dateLayout: DateFmt | '', timeLayout: Tim
   // `random.now()` is live `Date.now()` natively, a fixed instant under a seed, so `now±P` bounds stay repeatable.
   const result = new Date(random.now());
   const sign = spec[3] === '-' ? -1 : 1;
-  const d = parseDuration(spec.substring(4));
-  const timeMs = sign * (d.hours * MS_PER_HOUR + d.minutes * MS_PER_MIN + d.seconds * MS_PER_SEC);
-  if (dateLayout === '') return timeLayout === '' ? 0 : cutTime(msOfDay(result) + timeMs, timeLayout);
-  if (spec !== 'now') {
-    result.setUTCFullYear(result.getUTCFullYear() + sign * d.years);
-    result.setUTCMonth(result.getUTCMonth() + sign * d.months);
-    result.setUTCDate(result.getUTCDate() + sign * (d.weeks * 7 + d.days));
-    result.setTime(result.getTime() + timeMs);
-  }
-  const time = timeLayout === '' ? 0 : cutTime(msOfDay(result), timeLayout);
+  const duration = parseDuration(spec.substring(4));
+  const timeMs = sign * (duration.hours * MS_PER_HOUR + duration.minutes * MS_PER_MIN + duration.seconds * MS_PER_SEC);
+  if (dateLayout === '') return cutTime(msOfDay(result) + timeMs, timeLayout);
+  result.setUTCFullYear(result.getUTCFullYear() + sign * duration.years);
+  result.setUTCMonth(result.getUTCMonth() + sign * duration.months);
+  result.setUTCDate(result.getUTCDate() + sign * (duration.weeks * 7 + duration.days));
+  result.setTime(result.getTime() + timeMs);
+  const time = cutTime(msOfDay(result), timeLayout);
   if (dateLayout === 'MM-DD' || dateLayout === 'DD-MM') result.setUTCFullYear(FILL_YEAR);
   else if (dateLayout === 'YYYY-MM') result.setUTCDate(1);
   result.setUTCHours(0, 0, 0, 0);
@@ -182,10 +176,9 @@ function dateTimeLiteralToMs(value: string, timeLayout: TimeFmt, splitChar: stri
   if (idx < 0) return Date.parse(value);
   const dateMs = dateLiteralToMs(value.substring(0, idx), 'YYYY-MM-DD');
   const timeHalf = value.substring(idx + sep.length);
-  // A bound that does not fit the declared layout still builds, read from its hour like Go's lenientTimeMs. With three
-  // parts ISO reads every layout, and drops a zone the layout does not have.
-  const parts = timeHalf.split(':').length;
-  const fitsLayout = parts < 3 && parts === timeLayout.split(':').length;
+  // A bound that does not fit the declared layout still builds, read from its hour like Go's lenientTimeMs. ISO reads
+  // every longer layout, and drops a zone.
+  const fitsLayout = timeHalf.length <= 5 && timeHalf.length === timeLayout.length;
   const timeMs = timeLiteralToMs(timeHalf, fitsLayout ? timeLayout : 'ISO');
   return dateMs + timeMs;
 }
@@ -378,7 +371,7 @@ export function mockBoundedTime(layout: TimeFmt, bounds: BoundInputs, random: Mo
   const grid = timeGridMs(layout);
   const {lo, hi} = resolveRange(
     bounds,
-    (b) => resolveTimeKey(b, layout, random),
+    (bound) => resolveTimeKey(bound, layout, random),
     () => 0,
     timeMaxMs(layout),
     grid
@@ -397,7 +390,7 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
   }
   const {lo, hi} = resolveRange(
     bounds,
-    (b) => resolveEpochKey(b, dateLayout, timeLayout, splitChar, random),
+    (bound) => resolveEpochKey(bound, dateLayout, timeLayout, splitChar, random),
     dateStart,
     DATE_MAX_MS + timeMaxMs(timeLayout),
     timeGridMs(timeLayout)
@@ -413,6 +406,6 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
 // mockBoundedNativeDate works on full UTC epoch ms, with a 1 ms exclusive grid step, a Date's resolution.
 export function mockBoundedNativeDate(bounds: BoundInputs, random: MockRandom): Date {
   // `random.now()` for the default upper bound: live `Date.now()` natively, a fixed instant under a seed.
-  const {lo, hi} = resolveRange(bounds, (b) => resolveEpochKey(b, 'ISO', 'ISO', 'T', random), dateStart, random.now(), 1);
+  const {lo, hi} = resolveRange(bounds, (bound) => resolveEpochKey(bound, 'ISO', 'ISO', 'T', random), dateStart, random.now(), 1);
   return new Date(randInt(lo, hi, random));
 }

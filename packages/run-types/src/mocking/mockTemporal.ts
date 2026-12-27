@@ -207,9 +207,8 @@ function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undef
           return BigInt(ym.year) * 12n + BigInt(ym.month - 1);
         },
         fromKey: (k) => {
-          // `%` is negative for a month before year 0.
-          const month = ((k % 12n) + 12n) % 12n;
-          return T.PlainYearMonth.from({year: Number((k - month) / 12n), month: Number(month) + 1});
+          const year = Math.floor(Number(k) / 12);
+          return T.PlainYearMonth.from({year, month: Number(k) - year * 12 + 1});
         },
         fallback: () => mockPlainYearMonth(random),
       };

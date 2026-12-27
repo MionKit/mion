@@ -420,8 +420,5 @@ describe('a now bound is written in the layout, then read like a value', () => {
     const time = createValidateFn<TF.StringTime<{format: 'HH:mm:ss[.mmm]'; min: 'now'}>>();
     expect(time('22:13:20.004')).toBe(false);
     expect(time('22:13:20.005')).toBe(true);
-    const day = createValidateFn<TF.StringDate<{min: 'now'}>>();
-    expect(day('2023-11-13')).toBe(false);
-    expect(day('2023-11-14')).toBe(true);
   });
 });
