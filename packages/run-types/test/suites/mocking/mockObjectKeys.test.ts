@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {expectSeedsValid, expectSeedsInvalid} from '../../util/mockSeeds.ts';
+import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
 
 describe('a static member is not part of an instance', () => {
   class MockStaticSameName {
@@ -68,5 +68,29 @@ describe('a property named by a symbol is left out', () => {
     const tagged = createMockDataFn<Tagged>();
     const plain = createMockDataFn<{tag: string; a: number}>();
     for (let seed = 1; seed <= 20; seed++) expect(tagged({mock: {seed}}).a).toBe(plain({mock: {seed}}).a);
+  });
+});
+
+describe('a property named __proto__ leaves the prototype alone', () => {
+  type ProtoNamed = {['__proto__']: {x: number}; a: number};
+  const isPlain = (value: unknown): boolean =>
+    Object.getPrototypeOf(value) === Object.prototype && !Object.prototype.hasOwnProperty.call(value, '__proto__');
+
+  it('static createMockDataFn<T>()', () => {
+    const mock = createMockDataFn<ProtoNamed>();
+    expectSeedsValid(mock, isPlain);
+    expectSeedsValid(mock, createValidateFn<ProtoNamed>());
+  });
+
+  it('keeps its draws, so the next member does not move', () => {
+    const proto = createMockDataFn<ProtoNamed>();
+    const plain = createMockDataFn<{p: {x: number}; a: number}>();
+    for (let seed = 1; seed <= 20; seed++) expect(proto({mock: {seed}}).a).toBe(plain({mock: {seed}}).a);
+  });
+
+  it('invalid mocks leave it alone too', () => {
+    const mock = createMockDataFn<ProtoNamed>();
+    expectSeedsInvalid(mock, createValidateFn<ProtoNamed>());
+    expect(seedsWhere(mock, (value) => typeof value === 'object' && !isPlain(value), {invalid: true})).toEqual([]);
   });
 });
