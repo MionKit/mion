@@ -161,6 +161,21 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
   });
 });
 
+describe('a maximum before 1901 is mocked inside the bounds', () => {
+  it('date, date-time and Date', () => {
+    type Day = TF.StringDate<{max: '1850-01-01'}>;
+    expect(validMocks(createValidateFn<Day>(), createMockDataFn<Day>()).size).toBeGreaterThan(100);
+    type Moment = TF.StringDateTime<{max: '1850-01-01T00:00:00Z'}>;
+    expect(validMocks(createValidateFn<Moment>(), createMockDataFn<Moment>()).size).toBeGreaterThan(100);
+    type Native = TF.Date<{max: '1850-01-01T00:00:00Z'}>;
+    expect(validMocks(createValidateFn<Native>(), createMockDataFn<Native>()).size).toBeGreaterThan(100);
+    type Range = TF.StringDate<{min: '1800-01-01'; max: '1850-01-01'}>;
+    validMocks(createValidateFn<Range>(), createMockDataFn<Range>());
+    type BeforeYearZero = TF.Date<{max: 'now-P3000Y'}>;
+    validMocks(createValidateFn<BeforeYearZero>(), createMockDataFn<BeforeYearZero>());
+  });
+});
+
 describe('years 0000 to 0099 are read as written', () => {
   it('date', () => {
     type Day = TF.StringDate<{min: '0050-01-01'; max: '0060-01-01'}>;
@@ -168,19 +183,24 @@ describe('years 0000 to 0099 are read as written', () => {
     expect(validate('0055-01-01')).toBe(true);
     expect(validate('0049-12-31')).toBe(false);
     expect(validate('1955-01-01')).toBe(false);
+    validMocks(validate, createMockDataFn<Day>());
   });
 
   it('a single bound', () => {
     type Max = TF.StringDate<{max: '0060-01-01'}>;
     expect(createValidateFn<Max>()('0045-01-01')).toBe(true);
     expect(createValidateFn<Max>()('0000-02-29')).toBe(true);
+    validMocks(createValidateFn<Max>(), createMockDataFn<Max>());
     type Min = TF.StringDate<{min: '0050-01-01'}>;
     expect(createValidateFn<Min>()('0049-12-31')).toBe(false);
     validMocks(createValidateFn<Min>(), createMockDataFn<Min>());
   });
 
-  it('date-time', () => {
+  it('date-time and Date', () => {
     type Moment = TF.StringDateTime<{min: '0050-01-01T00:00:00Z'; max: '0060-01-01T00:00:00Z'}>;
     expect(createValidateFn<Moment>()('0055-01-01T00:00:00Z')).toBe(true);
+    validMocks(createValidateFn<Moment>(), createMockDataFn<Moment>());
+    type Native = TF.Date<{min: '0050-01-01T00:00:00Z'; max: '0060-01-01T00:00:00Z'}>;
+    validMocks(createValidateFn<Native>(), createMockDataFn<Native>());
   });
 });
