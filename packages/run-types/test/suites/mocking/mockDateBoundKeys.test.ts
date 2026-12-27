@@ -1,6 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import '@mionjs/run-types/formats';
-import {dateStrToMsId, relativeNowKeyId, timeStrToMsId} from '../../../src/runtypes/pure-fn-ids.generated.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {dateStrToMs, relativeNowKey, timeStrToMs} from '../../../src/formats/datetime/dateTime-pure-fns.ts';
 import {MockRandom} from '../../../src/mocking/mockRandom.ts';
@@ -36,14 +35,10 @@ const CLOCKS = [
   Date.UTC(2024, 2, 31, 12),
 ];
 
-const pureFn = (id: string) => getRTUtils().getPureFn(id as typeof dateStrToMs);
-const dateKey = pureFn(dateStrToMs ?? dateStrToMsId) as (value: string, layout: string) => number;
-const timeKey = pureFn(timeStrToMs ?? timeStrToMsId) as (value: string, layout: string) => number;
-const nowKey = pureFn(relativeNowKey ?? relativeNowKeyId) as (
-  spec: string,
-  dateLayout: string,
-  timeLayout: string
-) => () => number;
+const pureFn = (id: typeof dateStrToMs) => getRTUtils().getPureFn(id);
+const dateKey = pureFn(dateStrToMs) as (value: string, layout: string) => number;
+const timeKey = pureFn(timeStrToMs) as (value: string, layout: string) => number;
+const nowKey = pureFn(relativeNowKey) as (spec: string, dateLayout: string, timeLayout: string) => () => number;
 
 describe('the mock and the validator turn a bound into the same number', () => {
   const random = new MockRandom();
@@ -65,6 +60,18 @@ describe('the mock and the validator turn a bound into the same number', () => {
         const bound = `2020-01-02T${text}`;
         expect(resolveEpochKey(bound, 'ISO', layout, 'T', random), bound).toBe(Date.UTC(2020, 0, 2) + ms);
       }
+    }
+  });
+
+  it('a date-time bound whose time is not in the declared layout', () => {
+    const cases: [string, TimeFmt, number][] = [
+      ['10:30:15Z', 'HH:mm:ss', 37815000],
+      ['10:30:15.123Z', 'HH:mm:ss[.mmm]', 37815123],
+      ['10:30', 'HH', 37800000],
+      ['10:30', 'mm', 37800000],
+    ];
+    for (const [text, layout, ms] of cases) {
+      expect(resolveEpochKey(`2020-01-02T${text}`, 'ISO', layout, 'T', random), text).toBe(Date.UTC(2020, 0, 2) + ms);
     }
   });
 
