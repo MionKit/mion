@@ -7,7 +7,8 @@ import "slices"
 // ValueNonData asks another question: it reads `{a: never}` as data.
 func NoValueIDs(nodes map[string]*RunType) map[string]bool {
 	walk := &noValueWalk{nodes: nodes, known: map[string]bool{}}
-	// Each pass reads one level more of a type, so it ends when a pass adds nothing.
+	// Each pass reads one level more of a type, so it ends when a pass adds nothing. Not a CheckWalk: it reads a loop
+	// as an answer, which may turn once the rest of the type is read.
 	for grown := true; grown; {
 		grown = false
 		for id, node := range nodes {
@@ -63,9 +64,7 @@ func (walk *noValueWalk) noValueVisitor(node *RunType) bool {
 //
 //mion:kind-subset
 func (walk *noValueWalk) blocks(member *RunType) bool {
-	if member != nil && member.Kind == KindRef {
-		member = walk.nodes[member.ID]
-	}
+	member = ResolveRef(member, walk.nodes)
 	if member == nil || member.Optional || member.IsStatic {
 		return false
 	}

@@ -64,11 +64,21 @@ func TestMockMarks_NonDataReflection(t *testing.T) {
 	assertNonDataMarks(t, `declare const box: Box; getRunTypeId(box);`)
 }
 
-func TestMockMarks_OrdinaryTypeHasNone(t *testing.T) {
+func TestMockMarks_FormEquivalence(t *testing.T) {
+	session := setupInline(t, map[string]string{
+		"static.ts": markTypes + `getRunTypeId<Box>();`,
+		"value.ts":  markTypes + `declare const box: Box; getRunTypeId(box);`,
+	})
+	if static, value := resolveFile(t, session, "static.ts"), resolveFile(t, session, "value.ts"); static.ID != value.ID {
+		t.Fatalf("static and value forms of Box must share one type id, got %q vs %q", static.ID, value.ID)
+	}
+}
+
+func assertNoMarks(t *testing.T, site string) {
+	t.Helper()
 	modules := scanEntryModules(t, `import {getRunTypeId} from '@mionjs/run-types';
 interface Tree {v: string; kids: Tree[]; next?: Tree}
-getRunTypeId<Tree>();
-`)
+`+site)
 	for _, mark := range []string{"noValue", "nonDataValue"} {
 		if got := markedRows(modules, mark); got != 0 {
 			t.Errorf("rows marked %s = %d, want none", mark, got)
@@ -76,17 +86,25 @@ getRunTypeId<Tree>();
 	}
 }
 
+func TestMockMarks_OrdinaryTypeHasNoneStatic(t *testing.T) {
+	assertNoMarks(t, `getRunTypeId<Tree>();`)
+}
+
+func TestMockMarks_OrdinaryTypeHasNoneReflection(t *testing.T) {
+	assertNoMarks(t, `declare const tree: Tree; getRunTypeId(tree);`)
+}
+
 // `b?: never` keeps its `never` only without strictNullChecks: a strict project reads it as `undefined`, which mocks
 // fine unmarked, exactOptionalPropertyTypes or not.
-func TestMockMarks_OptionalNeverByStrictness(t *testing.T) {
+func assertOptionalNeverByStrictness(t *testing.T, site string) {
+	t.Helper()
 	for options, want := range map[string]int{
 		`"strict": false`: 1,
 		`"strict": true`:  0,
 		`"strict": true, "exactOptionalPropertyTypes": true`: 0,
 	} {
 		session := setupInlineWith(t, map[string]string{"a.ts": `import {getRunTypeId} from '@mionjs/run-types';
-getRunTypeId<{a: number; b?: never}>();
-`}, func(programOpts *program.Options, _ *resolver.Options) {
+` + site}, func(programOpts *program.Options, _ *resolver.Options) {
 			writeDisk(t, filepath.Join(programOpts.Cwd, "tsconfig.json"), `{"compilerOptions": {"module": "esnext", "target": "esnext",
 				"moduleResolution": "bundler", "customConditions": ["source"], `+options+`}}`)
 			config, err := program.ParseInferredConfig(programOpts.Cwd, "tsconfig.json")
@@ -103,4 +121,12 @@ getRunTypeId<{a: number; b?: never}>();
 			t.Errorf("%s: rows marked noValue = %d, want %d", options, got, want)
 		}
 	}
+}
+
+func TestMockMarks_OptionalNeverByStrictnessStatic(t *testing.T) {
+	assertOptionalNeverByStrictness(t, `getRunTypeId<{a: number; b?: never}>();`)
+}
+
+func TestMockMarks_OptionalNeverByStrictnessReflection(t *testing.T) {
+	assertOptionalNeverByStrictness(t, `declare const value: {a: number; b?: never}; getRunTypeId(value);`)
 }

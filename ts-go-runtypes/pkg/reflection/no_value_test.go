@@ -4,18 +4,16 @@ import (
 	"testing"
 )
 
-// noValueRows is one node per kind, built over a `never` child, with the answer the walk gives it.
-func noValueRows() map[ReflectionKind]struct {
+type noValueRow struct {
 	node *RunType
 	want bool
-} {
-	type row = struct {
-		node *RunType
-		want bool
-	}
+}
+
+// noValueRows is one node per kind, built over a `never` child, with the answer the walk gives it.
+func noValueRows() map[ReflectionKind]noValueRow {
 	never := &RunType{Kind: KindNever}
 	prop := &RunType{Kind: KindPropertySignature, Name: "a", Child: never}
-	rows := map[ReflectionKind]row{
+	rows := map[ReflectionKind]noValueRow{
 		KindNever:         {never, true},
 		KindUnion:         {&RunType{Kind: KindUnion, Children: []*RunType{never, {Kind: KindObjectLiteral, Children: []*RunType{prop}}}}, true},
 		KindTuple:         {&RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: never}}}, true},
@@ -27,7 +25,7 @@ func noValueRows() map[ReflectionKind]struct {
 		KindMethod, KindFunction, KindParameter, KindPromise, KindTypeParameter, KindEnum, KindIntersection, KindArray,
 		KindTupleMember, KindEnumMember, KindRest, KindIndexSignature, KindPropertySignature, KindMethodSignature,
 		KindInfer, KindCallSignature} {
-		rows[kind] = row{&RunType{Kind: kind, Child: never}, false}
+		rows[kind] = noValueRow{&RunType{Kind: kind, Child: never}, false}
 	}
 	return rows
 }
