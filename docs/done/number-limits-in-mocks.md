@@ -37,8 +37,8 @@ Owner, 2026-12-27: fix them. Seeded values may change only for types that can gi
   leaves the real limits, the draw is made between the real limits.
   - Crossed ends alone are not the test. `{gt: 5; lt: 6}`, `{gt: 99999}`, `{min: 100000; integer: true}` and
     `{min: 200000; multipleOf: 10}` cross too and are always right: they keep every value.
-  - A missing side is 199998 away, as in bigint, or as far as the limit itself when that is more: next to 1e22 a smaller
-    step is lost in rounding.
+  - A missing side is the limit doubled: one limit alone only crosses past ±99999, so that is always wide enough, and
+    next to 1e22 a fixed width is lost in rounding.
   - Plain numbers are drawn 1% in from each end, so an exclusive limit is never drawn.
   - Still one draw, and the range depends on the parameters only, so generated mocks can print it.
 - `mockBigIntFormat.ts`: with both `min` and `gt` the higher one counts, with `max` and `lt` the lower one. The build
@@ -48,8 +48,8 @@ Owner, 2026-12-27: fix them. Seeded values may change only for types that can gi
 
 - Each type above, as a type and as a builder. The types that must not move keep pinned seeded values.
 - A very small gap, `{gt: 5; lt: 5.0000000001}`: every mock is inside.
-- Against main: a grid of limits, `integer`, `float` and `multipleOf`. Where all values were valid, the same values and
-  number of draws. Where a value fits, every mock is valid.
+- Against main, checked once and not kept as a test: a grid of limits, `integer`, `float` and `multipleOf`. Where no mock
+  could be wrong, the same values and number of draws. Where a value fits, every mock is valid. Except the types in Limits.
 
 ## Docs
 
@@ -62,7 +62,14 @@ Owner, 2026-12-27: fix them. Seeded values may change only for types that can gi
 - `integer: true` with `multipleOf: 1.5` cannot happen: the build refuses it.
 - Limits that no value fits (`{gt: 5; lt: 5.5; integer: true}`) still give an invalid mock.
 - `{min: 200000; multipleOf: 10}` always gives 200000. Right, so it stays.
-- Found, not built: the build does not count a limit of `0`, so `{min: 5; max: 0}` builds and no value can pass it.
-- Found, not built: two exclusive limits only a few representable numbers apart, `{gt: 1e16; lt: 1e16 + 4}` or
-  `{gt: 5; lt: 5.00000000000002}`, can mock the limit itself. Every mock of these was invalid before.
+- Found, not built: the build does not count a limit of `0`, so `{min: 5; max: 0}` builds and no value can pass it. Nor does it compare
+  `min` with `lt` or `gt` with `max`: `{min: 5; lt: 3}` builds too.
+- Values that move although main's were right:
+  - a bigint with both limits of one side, one of them 0, and `multipleOf`: `{min: 5n; gt: 0n; max: 99n; multipleOf: 10n}`
+    moves for 37 of 200 seeds. Main drew from the looser limit and the multiple happened to be right;
+  - `gt` and `lt` exactly one step apart whose difference is not exact, `{gt: 0.2; lt: 0.21; float: true}`: 200 of 200. The
+    computed ends pass the limits by one rounding, and main was wrong for one draw in four billion.
 - Crossed limits that stay as they are, `{gt: 5; lt: 6}`, give the limit itself only for one draw in four billion.
+- Found, not built: limits only a few representable numbers apart, at least one exclusive, `{gt: 1e16; lt: 1e16 + 4}` or
+  `{gt: 5; lt: 5.00000000000002}`, can mock the limit itself.
+- Found, not built: `{min: -1e308; max: 1e308}` always mocks `Infinity`, and `{gt: 1e17; multipleOf: 1}` is always wrong.

@@ -45,9 +45,6 @@ function mockNumberParams(params: NumberParams, random: MockRandom): number {
   return result;
 }
 
-// As wide as the default range, for a bound past its other end.
-const DEFAULT_WIDTH = 199998;
-
 // Crossed edges alone are fine: `{gt: 5; lt: 6}` draws from 6 down to 5, valid values that must not change.
 // Only a span that leaves the limits is replaced.
 function uncrossRange(min: number, max: number, params: NumberParams): {min: number; max: number} {
@@ -60,9 +57,9 @@ function uncrossRange(min: number, max: number, params: NumberParams): {min: num
   let high = integer ? Math.min(Math.floor(to), Math.ceil(below) - 1) : Math.min(to, below);
   // Crossed, `random.int` stops at max + 1.
   if ((integer ? max + 1 : max) >= low && min <= high) return {min, max};
-  // Next to 1e22 the default width is lost in rounding.
-  if (high === Infinity) high = Math.min(low + Math.max(DEFAULT_WIDTH, Math.abs(low)), Number.MAX_VALUE);
-  else if (low === -Infinity) low = Math.max(high - Math.max(DEFAULT_WIDTH, Math.abs(high)), -Number.MAX_VALUE);
+  // A one-sided bound only crosses past the default range, so its double is always wide enough.
+  if (high === Infinity) high = Math.min(low * 2, Number.MAX_VALUE);
+  else if (low === -Infinity) low = Math.max(high * 2, -Number.MAX_VALUE);
   if (low > high) return {min, max};
   // Keeps an exclusive edge from being drawn.
   const inset = integer ? 0 : (high - low) / 100;

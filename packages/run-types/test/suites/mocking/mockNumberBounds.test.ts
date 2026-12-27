@@ -69,6 +69,7 @@ describe('number limits past the default range, or closer than the step of gt an
   type HugeExclusive = TF.Number<{gt: 1e22}>;
   type HugeNegative = TF.Number<{max: -1e22}>;
   type HugeInteger = TF.Number<{min: 1e22; integer: true}>;
+  type HugeNegativeInteger = TF.Number<{max: -1e22; integer: true}>;
   type Largest = TF.Number<{min: 1.7e308}>;
   type BothAbove = TF.Number<{gt: 200000; lt: 300000}>;
   type Narrow = TF.Number<{gt: 5; lt: 5.5}>;
@@ -90,6 +91,7 @@ describe('number limits past the default range, or closer than the step of gt an
     expectSeedsValid(createMockDataFn<HugeExclusive>(), createValidateFn<HugeExclusive>());
     expectSeedsValid(createMockDataFn<HugeNegative>(), createValidateFn<HugeNegative>());
     expectSeedsValid(createMockDataFn<HugeInteger>(), createValidateFn<HugeInteger>());
+    expectSeedsValid(createMockDataFn<HugeNegativeInteger>(), createValidateFn<HugeNegativeInteger>());
     expectSeedsValid(createMockDataFn<Largest>(), createValidateFn<Largest>());
     expectSeedsValid(createMockDataFn<BothAbove>(), createValidateFn<BothAbove>());
     expectSeedsValid(createMockDataFn<Narrow>(), createValidateFn<Narrow>());
@@ -122,6 +124,10 @@ describe('number limits past the default range, or closer than the step of gt an
     expectSeedsValid(createMockDataFn(huge), createValidateFn(huge));
     const hugeNegative = TF.number({max: -1e22});
     expectSeedsValid(createMockDataFn(hugeNegative), createValidateFn(hugeNegative));
+    const hugeInteger = TF.number({min: 1e22, integer: true});
+    expectSeedsValid(createMockDataFn(hugeInteger), createValidateFn(hugeInteger));
+    const hugeNegativeInteger = TF.number({max: -1e22, integer: true});
+    expectSeedsValid(createMockDataFn(hugeNegativeInteger), createValidateFn(hugeNegativeInteger));
     const bothAbove = TF.number({gt: 200000, lt: 300000});
     expectSeedsValid(createMockDataFn(bothAbove), createValidateFn(bothAbove));
     const narrow = TF.number({gt: 5, lt: 5.5});
