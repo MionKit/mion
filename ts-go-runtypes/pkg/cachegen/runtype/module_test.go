@@ -2,8 +2,10 @@ package runtype
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
@@ -817,5 +819,51 @@ func TestInlineNode_ShipsNoInternalField(t *testing.T) {
 	}
 	if indexType.Family != reflection.FamilyAtomic {
 		t.Errorf("rendering changed the node: family %q", indexType.Family)
+	}
+}
+
+// TestQuoteJS_CharactersJavaScriptReads — Go's `\a` and `\U000e0067` are plain letters to JavaScript.
+func TestQuoteJS_CharactersJavaScriptReads(t *testing.T) {
+	for _, row := range []struct{ value, want string }{
+		{"\a", `'\x07'`},
+		{"\U000E0067", `'\u{e0067}'`},
+		{"\U0010FFFF", `'\u{10ffff}'`},
+		{"it's\a\\a\\U\n\U000E0067!", `'it\'s\x07\\a\\U\n\u{e0067}!'`},
+	} {
+		if got := quoteJS(row.value); got != row.want {
+			t.Errorf("quoteJS(%q) = %s, want %s", row.value, got, row.want)
+		}
+	}
+}
+
+// TestQuoteJS_OtherTextsKeepTheirBytes — every other character keeps strconv.Quote's form, alone and between others.
+func TestQuoteJS_OtherTextsKeepTheirBytes(t *testing.T) {
+	goForm := func(value string) string {
+		quoted := strconv.Quote(value)
+		inner := strings.ReplaceAll(quoted[1:len(quoted)-1], `\"`, `"`)
+		return "'" + strings.ReplaceAll(inner, `'`, `\'`) + "'"
+	}
+	respelled := 0
+	for char := rune(0); char <= utf8.MaxRune; char++ {
+		if !utf8.ValidRune(char) {
+			continue
+		}
+		changed := char == '\a' || char > 0xffff && !strconv.IsPrint(char)
+		if changed {
+			respelled++
+		}
+		for _, value := range []string{string(char), `x"\` + string(char) + `'é`} {
+			if got := quoteJS(value); (got == goForm(value)) == changed {
+				t.Fatalf("quoteJS(%q) = %s, strconv form %s", value, got, goForm(value))
+			}
+		}
+	}
+	if respelled == 0 {
+		t.Error("no character was respelled")
+	}
+	for _, value := range []string{"", "\xff", "a\xed\xa0\x80b"} {
+		if got := quoteJS(value); got != goForm(value) {
+			t.Errorf("quoteJS(%q) = %s, want %s", value, got, goForm(value))
+		}
 	}
 }
