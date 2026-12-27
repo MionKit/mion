@@ -1,8 +1,9 @@
 ---
 type: fix
-spec: guidelines
+spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-27
 ---
 
@@ -55,20 +56,37 @@ TF.Date<{min: '2020-13-01'}>; // error: FormatStringDateTime: `min` "2020-13-01"
   is `'02-29'`.
 - Reported when the date formats were fixed. The owner's rule there: a fix stays small, everything else is a decision.
 
-## Direction
+## What was built
 
-| case | option a (recommended)                             | option b                                               |
-| ---- | -------------------------------------------------- | ------------------------------------------------------ |
-| 1    | build error: put the bound on the date-time itself | check it, so each half has its own bounds: new feature |
-| 2    | build error for a year the layout has no place for | read the bound in the year 2000, dropping the year     |
-| 3    | name the format the user wrote                     | none                                                   |
+Owner, 2026-12-27: option a for the three cases above, and every date, time and Temporal limit that no value fits.
 
-Option a of cases 1 and 2 breaks builds that pass today, on purpose: those bounds do not work. The owner confirms it
-first. The implementer plans the details.
+`formats/datetime/limits.go`, one check for text dates, `TF.Date` and Temporal: take the first value at or after the lower
+limit; the type is refused when it lies past the upper one. A value set says which values a layout can write and how a
+limit reads. `temporalLimits.go` reads the usual spelling of a Temporal limit.
+
+| refused                                                    | example                                                        |
+| ---------------------------------------------------------- | -------------------------------------------------------------- |
+| crossed limits, and equal ones when one is exclusive       | `{min: '2020-01-01'; lt: '2020-01-01'}`                        |
+| neighbours, by the step of the layout                      | `HH:mm {gt: '10:00'; lt: '10:01'}`                             |
+| past the end of the layout                                 | `MM-DD {gt: '12-31'}`, `HH:mm {gt: '23:59'}`                   |
+| two limits from now that fit at no moment                  | `{min: 'now+P2D'; max: 'now+P1D'}`                             |
+| a limit from now on a time of day, always past its end     | `HH:mm {min: 'now+PT24H'}`: the sum does not wrap at midnight  |
+| a Temporal limit that `from()` throws on                   | `PlainDate {min: '2020-13-01'}`                                |
+| a limit inside the date or time half of a date-time        | `{date: {format: 'ISO'; min: '2020-01-01'}}`                   |
+| a year other than 2000 on a date-time layout with no year  | `MM-DD`, `min: '2020-02-01T00:00:00Z'`                         |
+
+`TF.Date` messages say `FormatDate`, and Temporal ones their own name.
 
 ## Limits
 
-`gt: '12-31'` on `MM-DD` is a valid spelling of an empty range. It stays allowed.
+What is not certain still builds:
+
+- An ISO time after `23:59:59.999`: it can have more digits, and a leap second.
+- `PlainYearMonth` `{gt: '2020-01'; lt: '2020-02'}`: a month of another calendar can lie between.
+- Limits from now on a layout that wraps (`MM-DD`, `mm:ss`), unless both are the same: around new year they can fit.
+- A month against days, `now+P1M` and `now+P30D`, and a fixed date against one from now.
+- A Temporal limit in a rare spelling, such as `'20200101'`.
+- A Temporal limit typed as plain `string`: validators throw at run time, the JSON Schema function works.
 
 ## Docs
 
