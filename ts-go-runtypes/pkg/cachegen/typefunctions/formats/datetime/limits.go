@@ -10,20 +10,20 @@ import (
 
 const day = 24 * time.Hour
 
-// valueSet is what limitMessages needs to know of a format: its values in time order, and how a limit reads.
+// valueSet is a format's values in time order, and how a limit reads.
 type valueSet struct {
-	// read gives the earliest and latest time a limit can stand for; ok is false when that is not certain.
+	// read gives the earliest and latest time a limit can stand for; ok is false when unsure.
 	read func(limit string) (earliest, latest time.Time, ok bool)
-	// next is the first value at or after moment, false when there is none.
+	// next is the first value at or after moment, false when none.
 	next func(moment time.Time) (time.Time, bool)
 	// tick is the smallest distance between two limits.
 	tick time.Duration
-	// relative says how `now` limits compare with each other.
+	// relative says how `now` limits compare.
 	relative relativeScale
 }
 
-// relativeScale is the size of one step of a `now` limit after it is cut to what the layout writes, as its shortest and
-// longest length. A zero step means that the result can wrap (MM-DD, mm:ss), so only equal limits compare.
+// relativeScale is the shortest and longest step of a `now` limit, cut to what the layout writes.
+// With a zero step only equal limits compare, such as for a layout that can wrap (MM-DD, mm:ss).
 type relativeScale struct {
 	shortStep, longStep time.Duration
 	// shortDay and longDay differ where a day can hold a clock change.
@@ -32,7 +32,7 @@ type relativeScale struct {
 	between bool
 }
 
-// limitMessages reports limits that no value fits, whatever the moment for one relative to now.
+// limitMessages reports limits that no value fits, whatever the moment `now` is.
 func limitMessages(params map[string]any, label string, values valueSet) []string {
 	lowerKey, lower, lowerExclusive := edge(params, "min", "gt")
 	upperKey, upper, upperExclusive := edge(params, "max", "lt")
@@ -76,7 +76,7 @@ func maybeType(limit string) bool {
 	return !strings.HasPrefix(limit, "now") && strings.IndexAny(limit, "0123456789+-") != 0
 }
 
-// edge is the limit written for one side; ValidateParams refuses two before it gets here.
+// edge is the limit of one side; ValidateParams already refused two.
 func edge(params map[string]any, inclusiveKey, exclusiveKey string) (key, limit string, exclusive bool) {
 	if limit, ok := stringParam(params, inclusiveKey); ok {
 		return inclusiveKey, limit, false
@@ -87,8 +87,8 @@ func edge(params map[string]any, inclusiveKey, exclusiveKey string) (key, limit 
 	return "", "", false
 }
 
-// relativesNeverFit compares two `now` limits by the most steps the upper one can ever be ahead of the lower one.
-// Months vary in length, so they only count when the lower limit has at least as many of them.
+// relativesNeverFit compares two `now` limits by the most steps the upper can ever be ahead of the lower.
+// Months vary in length, so they only count when the lower limit has at least as many.
 func relativesNeverFit(lower, upper string, lowerExclusive, upperExclusive bool, scale relativeScale) bool {
 	from, okFrom := relativeAmounts(lower)
 	to, okTo := relativeAmounts(upper)
@@ -110,7 +110,7 @@ func relativesNeverFit(lower, upper string, lowerExclusive, upperExclusive bool,
 	if scale.shortStep == 0 || months < 0 {
 		return false
 	}
-	// The least days between two dates that many months apart: the 31st plus a month can be the 3rd of the next one.
+	// The least days between dates that many months apart: 31 January plus a month can be 3 March.
 	monthDays := math.Max(months*30-3, 0)
 	if years != 0 {
 		monthDays -= 3 // from 29 February, a year and a month end on another day than 13 months
@@ -130,7 +130,7 @@ func relativesNeverFit(lower, upper string, lowerExclusive, upperExclusive bool,
 	return math.Ceil(ahead/float64(step)) < needed
 }
 
-// amounts is a `now` limit in signed parts; exact holds the hours, minutes and seconds, in nanoseconds.
+// amounts is a `now` limit in signed parts; exact is its hours, minutes and seconds, in nanoseconds.
 type amounts struct{ years, months, days, exact float64 }
 
 func (parts *amounts) addDate(designator byte, count float64) {
@@ -161,7 +161,7 @@ func (parts amounts) times(sign float64) amounts {
 	return amounts{years: parts.years * sign, months: parts.months * sign, days: parts.days * sign, exact: parts.exact * sign}
 }
 
-// relativeAmounts reads a limit relative to now; ok is false for a fixed one, or one too large to count exactly.
+// relativeAmounts: ok is false for a fixed or invalid limit, or one too large to count exactly.
 func relativeAmounts(limit string) (parts amounts, ok bool) {
 	parsed, isRelative, message := parseRelative(limit)
 	parts = parsed.amounts
@@ -171,8 +171,8 @@ func relativeAmounts(limit string) (parts amounts, ok bool) {
 	return parts, isRelative && message == "" && fits
 }
 
-// timeGrid is what a time layout can write in one day: every step up to last. An ISO time has any number of fraction
-// digits and a leap second, so it has no last.
+// timeGrid is what a time layout can write in one day: every step up to last.
+// ISO has no last: it takes any number of fraction digits, and a leap second.
 type timeGrid struct {
 	step, last time.Duration
 	endless    bool
@@ -202,7 +202,7 @@ func timeGridOf(layout string) timeGrid {
 
 func (grid timeGrid) wraps() bool { return !grid.endless && grid.last < day-time.Hour && grid.last > 0 }
 
-// dateGrid is the first and last date a layout can write, and the months and days between two of them.
+// dateGrid is the first and last date a layout can write; months and days are the step between two.
 type dateGrid struct {
 	first, last  time.Time
 	months, days int
@@ -226,7 +226,7 @@ func date(year, month, dayOfMonth int) time.Time {
 	return time.Date(year, time.Month(month), dayOfMonth, 0, 0, 0, 0, time.UTC)
 }
 
-// textValues are the values of the string formats, read as the emitted check reads them.
+// textValues must read a limit as the emitted check does.
 func textValues(kind boundKind, layout boundLayout) valueSet {
 	dates := dateGridOf(kind, layout.date)
 	times := timeGridOf(layout.time)
@@ -239,7 +239,7 @@ func textValues(kind boundKind, layout boundLayout) valueSet {
 			if times.wraps() {
 				return time.Time{}, time.Time{}, false
 			}
-			// Now is any time of the day, and the sum is not wrapped into one.
+			// Now is any time of the day, and the emitted check does not wrap the sum at midnight.
 			earliest := dates.first.Add(time.Duration(parts.exact))
 			return earliest.Truncate(times.step), earliest.Add(day - time.Millisecond).Truncate(times.step), true
 		}
@@ -283,14 +283,14 @@ func nextText(moment time.Time, dates dateGrid, times timeGrid) (time.Time, bool
 	return next, next.After(current) && !next.After(dates.last)
 }
 
-// instantValues are the values of a native Date: every millisecond.
+// instantValues: a native Date holds any millisecond.
 func instantValues() valueSet {
 	set := textValues(dateTimeKind, instantLayout)
 	set.next = func(moment time.Time) (time.Time, bool) { return moment, true }
 	return set
 }
 
-// nestedLimits rejects a limit inside the date or time half of a date-time, where nothing checks it.
+// nestedLimits: nothing checks a limit inside the date or time half of a date-time.
 func nestedLimits(params map[string]any, label string) []string {
 	var messages []string
 	for _, half := range []string{"date", "time"} {
@@ -305,7 +305,7 @@ func nestedLimits(params map[string]any, label string) []string {
 	return messages
 }
 
-// yearWithoutPlace rejects a limit with a year on a layout that writes none: such a value counts as one of the year 2000.
+// yearWithoutPlace rejects a limit outside the year 2000, the year of every value whose layout writes none.
 func yearWithoutPlace(params map[string]any, label string, layout boundLayout) []string {
 	if layout.date != "MM-DD" && layout.date != "DD-MM" {
 		return nil

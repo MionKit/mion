@@ -42,8 +42,8 @@ func (e temporalFormatEmitter) relBoundKind() boundKind {
 	}
 }
 
-// ValidateParams checks relative `now±P…` grammar and per-type units: calendar units on Instant throw in `.add()`.
-// A fixed limit is refused when `.from()` surely throws on it; one the build cannot read is left to that call.
+// ValidateParams refuses calendar units on Instant, which throw in `.add()`.
+// A fixed limit is refused only when `.from()` surely throws; one the build cannot read is left to that call.
 func (e temporalFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil

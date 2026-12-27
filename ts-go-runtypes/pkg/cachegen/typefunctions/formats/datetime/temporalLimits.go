@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// temporalText covers every spelling a Temporal `from()` takes, and more: a limit it does not match throws there.
+// temporalText matches every spelling `from()` takes, and more: a limit it misses throws there.
 var temporalText = func() *regexp.Regexp {
 	const clock = `\d\d(?::?\d\d(?::?\d\d(?:[.,]\d{1,9})?)?)?`
 	const offset = `(?:[Zz]|[+-]` + clock + `)?`
@@ -15,7 +15,7 @@ var temporalText = func() *regexp.Regexp {
 	return regexp.MustCompile(`^(?:` + date + `(?:[Tt ]` + clock + offset + `)?|[Tt]?` + clock + offset + `)(?:\[[^\]]*\])*$`)
 }()
 
-// temporalPlain is the usual spelling, the one that is read: date, hour, minute, second, fraction, offset, annotations.
+// temporalPlain is the only spelling read: date, hour, minute, second, fraction, offset, annotations.
 var temporalPlain = regexp.MustCompile(`^(?:(\d{4})-(\d\d)(?:-(\d\d))?)?(?:(?:^|[Tt ])(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,9}))?)?([Zz]|[+-]\d\d:\d\d)?)?((?:\[[^\]]*\])*)$`)
 
 type limitReading int
@@ -27,7 +27,7 @@ const (
 	limitRefused
 )
 
-// readTemporalLimit reads a fixed limit as the times it can stand for: a time zone the build cannot look up leaves a range.
+// readTemporalLimit reads a fixed limit; a time zone, which the build cannot look up, leaves a range of times.
 func readTemporalLimit(typeName, limit string) (earliest, latest time.Time, reading limitReading) {
 	if maybeType(limit) {
 		return time.Time{}, time.Time{}, limitUnsure // createJsonSchemaFn works with it
@@ -124,8 +124,7 @@ func number(digits string) int {
 	return value
 }
 
-// temporalValues are the values of one Temporal type. A PlainYearMonth steps by day: `compare` also reads the day that a
-// month of another calendar starts on.
+// temporalValues: a PlainYearMonth steps by day, as `compare` also reads the day another calendar's month starts on.
 func temporalValues(typeName string) valueSet {
 	set := valueSet{tick: time.Nanosecond, next: func(moment time.Time) (time.Time, bool) { return moment, true }}
 	set.read = func(limit string) (time.Time, time.Time, bool) {

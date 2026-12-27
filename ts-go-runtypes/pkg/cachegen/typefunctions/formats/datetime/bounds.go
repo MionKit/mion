@@ -24,8 +24,7 @@ type boundLayout struct{ date, time, split string }
 // instantLayout reads a native Date's bounds.
 var instantLayout = boundLayout{date: "ISO", time: "ISO", split: "T"}
 
-// relativeDuration captures which component groups an ISO-8601 duration uses; only presence is needed, to apply
-// the per-kind restriction. Ordering invariants are checked while parsing.
+// relativeDuration is a parsed relative spec; the two Part flags serve the per-kind restriction.
 type relativeDuration struct {
 	sign        int // +1 for now+P…, -1 for now-P…, +1 for bare `now`
 	bare        bool
@@ -104,8 +103,7 @@ func parseISODuration(duration string) (hasDate, hasTime bool, parts amounts, er
 	return hasDate, hasTime, parts, ""
 }
 
-// scanComponents verifies `part` is a sequence of `<number><designator>` pairs, each designator in `allowed`,
-// in any order and at most once, and hands each to add. Returns a message on the first problem.
+// scanComponents takes the designators in any order, each at most once, and returns the first problem.
 func scanComponents(part, allowed string, add func(designator byte, count float64)) string {
 	seen := map[byte]bool{}
 	i := 0
@@ -184,8 +182,7 @@ func emptyBounds(params map[string]any, formatName string) []string {
 	return errs
 }
 
-// validateMinMax validates the min/max/gt/lt bounds individually, then their combination.
-// An edge given twice (min AND gt) is rejected because one silently dominates, mirroring the number/bigint families.
+// validateMinMax rejects an edge given twice (min and gt), as one silently dominates; number and bigint do the same.
 func validateMinMax(params map[string]any, label string, kind boundKind, layout boundLayout, values valueSet) []string {
 	errs := emptyBounds(params, label)
 	if len(errs) != 0 {
