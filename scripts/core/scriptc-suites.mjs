@@ -274,6 +274,7 @@ const SUITES = [
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
   {name: 'features/symbolLiteralWire', noCompile: 0, noRun: 0},
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0},
+  {name: 'features/templateLiteralFormat', noCompile: 0, noRun: 0},
   {name: 'features/temporal', noCompile: 16, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
   {name: 'features/temporalBuilderParams', noCompile: 2, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
   {name: 'features/temporalFormat', noCompile: 19, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
