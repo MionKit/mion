@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"unicode/utf8"
@@ -55,7 +56,7 @@ func (MockEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base R
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt.FormatAnnotation != nil || holdsHalfCharacter(rt.Literal) || slices.ContainsFunc(rt.Values, holdsHalfCharacter) {
+	if rt.FormatAnnotation != nil || unwritableLiteral(rt.Literal) || slices.ContainsFunc(rt.Values, unwritableLiteral) {
 		// Formats have no code yet, whatever the kind.
 		return RTCode{Type: CodeNS}
 	}
@@ -409,17 +410,19 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 	panic("unreachable")
 }
 
-// holdsHalfCharacter: a text with one half of a pair, `'\ud800'`, which Go holds as bytes no quoting function writes right.
-// Such a type stays on the walker.
-func holdsHalfCharacter(literal any) bool {
+// unwritableLiteral: a literal no printer here writes as JavaScript reads it, so its type stays on the walker: a text with
+// half a character, `'\ud800'`, and the NaN of an enum's `0 / 0`, which the type graph does not hold.
+func unwritableLiteral(literal any) bool {
 	switch value := literal.(type) {
+	case float64:
+		return math.IsNaN(value)
 	case string:
 		return !utf8.ValidString(value)
 	case []any:
-		return slices.ContainsFunc(value, holdsHalfCharacter)
+		return slices.ContainsFunc(value, unwritableLiteral)
 	case map[string]any:
 		for _, member := range value {
-			if holdsHalfCharacter(member) {
+			if unwritableLiteral(member) {
 				return true
 			}
 		}

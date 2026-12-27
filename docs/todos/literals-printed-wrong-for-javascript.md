@@ -35,11 +35,11 @@ One commit each, each test seen failing first.
 
 1. `module.go`: one helper for the inline node, used by `derefExpr` and `relRef`, that leaves `family` out.
    `compile-cli-ts.test.ts`: the enum mock sites run in the three module modes, and the note about them goes.
-2. `module.go`, `quoteJS`: a bell becomes `\x07`, an unprintable character past U+FFFF becomes `\u{e0067}`. A text with
-   neither takes today's path, so its bytes cannot change.
+2. `module.go`, `quoteJS`: a text with a bell or an unprintable character past U+FFFF goes through `jsquote.Single`, as in
+   every generated function. A text with neither takes today's path, so its bytes cannot change.
 3. `jsLiteralFromAny` and `writeJSLiteral`: an infinite number is `1e999` or `-1e999`, the spelling
    `schemadoc.FormatNumberLiteral` already has. Every other number keeps its line of code.
-4. `mock.go`: the check that kept these literals on the walker shrinks to half characters (`holdsHalfCharacter`). The
+4. `mock.go`: the check that kept these literals on the walker shrinks to half characters and NaN (`unwritableLiteral`). The
    literals join the cases compared with the walker, as a literal, an enum value and a template text.
 5. Disk cache 53: a stored validator of an infinite number holds `+Inf`.
 
@@ -63,7 +63,11 @@ One commit each, each test seen failing first.
 - A raw type dump of an infinite number probably fails, since Go's JSON writer refuses it. Read, not run: no build uses it.
 - A `replace` rule quotes its texts with `strconv.Quote` too: `searchValue: '\x07'` replaces the letter `a`
   (`pkg/cachegen/typefunctions/formats/transform.go`).
-- `enum Bad {A = 0 / 0}` stops the build with an internal error that asks for an issue.
+  A date-time `splitChar: '\x07'` splits at the letter `a` the same way (`formats/datetime/datetime.go`, `boundcodegen.go`).
+- `createValidateFn<TF.Number<{max: 1e999}>>()(5)` throws `Inf is not defined` (`FormatNumber` in `formats/emit.go`), and
+  the type graph silently loses that format (`writeFormatAnnotation` in `module.go` skips what JSON refuses).
+- `enum Bad {A = 0 / 0}` is NaN: its validator refuses NaN, the type graph holds `undefined`, and its mock stays on the
+  walker. A typed function of it stops `--emit-mode ts` with an internal error that asks for an issue.
 
 ## Done when
 

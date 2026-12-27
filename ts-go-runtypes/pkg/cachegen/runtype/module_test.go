@@ -826,10 +826,10 @@ func TestInlineNode_ShipsNoInternalField(t *testing.T) {
 // TestQuoteJS_CharactersJavaScriptReads — Go's `\a` and `\U000e0067` are plain letters to JavaScript.
 func TestQuoteJS_CharactersJavaScriptReads(t *testing.T) {
 	for _, row := range []struct{ value, want string }{
-		{"\a", `'\x07'`},
-		{"\U000E0067", `'\u{e0067}'`},
-		{"\U0010FFFF", `'\u{10ffff}'`},
-		{"it's\a\\a\\U\n\U000E0067!", `'it\'s\x07\\a\\U\n\u{e0067}!'`},
+		{"\a", `'\u0007'`},
+		{"\U000E0067", "'\U000E0067'"},
+		{"\U0010FFFF", "'\U0010FFFF'"},
+		{"it's\a\\a\\U\n\U000E0067!", `'it\'s\u0007\\a\\U\n` + "\U000E0067" + `!'`},
 	} {
 		if got := quoteJS(row.value); got != row.want {
 			t.Errorf("quoteJS(%q) = %s, want %s", row.value, got, row.want)

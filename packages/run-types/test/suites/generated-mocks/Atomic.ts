@@ -16,10 +16,6 @@ enum Perm {
   Write = 1 << 1,
   All = Read | Write,
 }
-enum Loud {
-  Bell = '\x07',
-  Endless = 1e999,
-}
 enum Mixed {
   Yes = 'yes',
   No = 0,
@@ -215,13 +211,6 @@ export const ATOMIC: Record<string, GeneratedMockCase> = {
     kind: 'enum',
     static: () => ({mock: createMockDataFn<Mixed>(), runType: getRunType<Mixed>()}),
     value: () => ({mock: createMockDataFn(mixed), runType: getRunType(mixed)}),
-    options: enums,
-  },
-  respelled_enum: {
-    title: 'enum of a bell and an infinite number',
-    kind: 'enum',
-    static: () => ({mock: createMockDataFn<Loud>(), runType: getRunType<Loud>()}),
-    value: () => ({mock: createMockDataFn(Loud.Bell as Loud), runType: getRunType(Loud.Bell as Loud)}),
     options: enums,
   },
   branded_enum_member: {

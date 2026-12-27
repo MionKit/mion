@@ -114,6 +114,21 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     expect(createMockDataFn('\x071' as `\x07${number}`)()).toMatch(/^\x07\d+$/);
   });
 
+  it('an enum of both kinds', () => {
+    enum Loud {
+      Bell = '\x07',
+      Endless = 1e999,
+    }
+    expect(getRTUtils().findRTForType('mk', getRunTypeId<Loud>())).toBeDefined();
+    for (const [enumIndex, value] of [Loud.Bell, Loud.Endless].entries()) {
+      expect(createMockDataFn<Loud>()({mock: {enumIndex}})).toBe(value);
+      expect(createMockDataFn(Loud.Bell as Loud)({mock: {enumIndex}})).toBe(value);
+      expect(getRunType<Loud>().values?.[enumIndex]).toBe(value);
+      expect(createValidateFn<Loud>()(value)).toBe(true);
+    }
+    expect(createValidateFn<Loud>()('a')).toBe(false);
+  });
+
   it('half a character stays on the walker', () => {
     expect(getRTUtils().findRTForType('mk', getRunTypeId<'\ud800'>())).toBeUndefined();
     expect(getRTUtils().findRTForType('mk', getRunTypeId('\ud800' as const))).toBeUndefined();

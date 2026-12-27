@@ -12,9 +12,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
@@ -462,27 +462,15 @@ func joinRefs(runTypes []*reflection.RunType) string {
 // quoteJS renders a Go string as a SINGLE-quoted JS string literal: the resolver protocol JSON-encodes the
 // body, so every `"` would cost an extra escape byte on the wire.
 func quoteJS(value string) string {
-	quoted := quoteReadable(value)
+	// Go's `\a` and `\U000e0067` are plain letters to JavaScript.
+	if strings.ContainsFunc(value, func(char rune) bool { return char == '\a' || char > 0xffff && !strconv.IsPrint(char) }) {
+		return jsquote.Single(value)
+	}
+	quoted := strconv.Quote(value)
 	inner := quoted[1 : len(quoted)-1]
 	inner = strings.ReplaceAll(inner, `\"`, `"`)
 	inner = strings.ReplaceAll(inner, `'`, `\'`)
 	return "'" + inner + "'"
-}
-
-// quoteReadable is strconv.Quote, except for the two forms JavaScript reads as plain letters, `\a` and `\U000e0067`.
-func quoteReadable(value string) string {
-	respelled := func(char rune) bool { return char == '\a' || char > 0xffff && !strconv.IsPrint(char) }
-	at := strings.IndexFunc(value, respelled)
-	if at < 0 {
-		return strconv.Quote(value)
-	}
-	char, size := utf8.DecodeRuneInString(value[at:])
-	escape := `\x07`
-	if char != '\a' {
-		escape = fmt.Sprintf(`\u{%x}`, char)
-	}
-	before, after := strconv.Quote(value[:at]), quoteReadable(value[at+size:])
-	return before[:len(before)-1] + escape + after[1:]
 }
 
 // mustJSLiteral renders an arbitrary value as a JS source-level literal, on quoteJS's wire-size motivation.

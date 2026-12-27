@@ -279,6 +279,7 @@ const SUITES = [
   {name: 'features/restoreInheritedNames', noCompile: 0, noRun: 0},
   {name: 'features/rtUtils', noCompile: 1, noRun: 5, solo: true},
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
+  {name: 'features/infiniteLiteral', noCompile: 0, noRun: 0},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0},
