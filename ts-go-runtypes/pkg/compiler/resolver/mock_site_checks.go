@@ -84,12 +84,18 @@ type formatProblemRecorder struct {
 
 // checkRefused reports a refused format once, under the first member that holds it.
 func (recorder *formatProblemRecorder) checkRefused(node *reflection.RunType) {
-	if member := reflection.ResolveRef(node.Child, recorder.refTable); member != nil && node.Name != "" && recorder.members[member.ID] == "" {
-		recorder.members[member.ID] = "`" + node.Name + "`: "
-	}
+	member := recorder.members[node.ID]
 	if reason := node.FormatAnnotation.Refused(); reason != "" {
-		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, recorder.members[node.ID]+reason)
+		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, member+reason)
 	}
+	if node.Name != "" {
+		member = "`" + node.Name + "`: "
+	}
+	node.EachRefSlot(func(slot *reflection.RunType) {
+		if child := reflection.ResolveRef(slot, recorder.refTable); child != nil && recorder.members[child.ID] == "" {
+			recorder.members[child.ID] = member
+		}
+	})
 }
 
 func (recorder *formatProblemRecorder) check(node *reflection.RunType) {

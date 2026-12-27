@@ -345,7 +345,7 @@ func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflectio
 		return r.docVisitor(&base)
 	}
 	family, _, known := LeafFormat(annotation)
-	if !known {
+	if !known || annotation.Refused() != "" {
 		return baseText(fmt.Sprintf("the `%s` format", annotation.Name))
 	}
 	paramsText, paramsOK := PrintFormatParams(annotation.Params, family.BigintParams, "")

@@ -415,11 +415,11 @@ func TestMergeFormatAnnotations_GeneratorsClash(t *testing.T) {
 	annotation := func(generator string) *reflection.FormatAnnotation {
 		return &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"generator": generator}}
 	}
-	if _, ok := typeid.MergeFormatAnnotations([]*reflection.FormatAnnotation{annotation("firstName"), annotation("lastName")}); ok {
+	if merged := typeid.MergeFormatAnnotations([]*reflection.FormatAnnotation{annotation("firstName"), annotation("lastName")}); merged.Refused() == "" {
 		t.Fatal("two different generators must not merge")
 	}
-	merged, ok := typeid.MergeFormatAnnotations([]*reflection.FormatAnnotation{annotation("city"), annotation("city")})
-	if !ok || merged.Params["generator"] != "city" {
-		t.Fatalf("the same generator must merge, got %+v ok=%v", merged, ok)
+	merged := typeid.MergeFormatAnnotations([]*reflection.FormatAnnotation{annotation("city"), annotation("city")})
+	if merged.Params["generator"] != "city" {
+		t.Fatalf("the same generator must merge, got %+v", merged)
 	}
 }

@@ -437,21 +437,21 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'structural',
     label: 'record(value, {params})',
-    fixed: 571,
+    fixed: 517,
     marginal: 118,
     mk: (i) => `const a${i} = RT.record(TF.number(), {minProperties: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
   {
     group: 'structural',
     label: 'object(config, {params})',
-    fixed: 715,
+    fixed: 661,
     marginal: 194,
     mk: (i) => `const a${i} = RT.object({k: TF.string()}, {minProperties: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
   {
     group: 'structural',
     label: 'intersection(a, b)',
-    fixed: 954,
+    fixed: 844,
     marginal: 123,
     mk: (i) =>
       `const x${i} = RT.intersection(RT.object({a${i}: TF.string()}), RT.object({b: TF.number()})); type X${i} = InferType<typeof x${i}>;`,
@@ -475,14 +475,14 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'utility',
     label: 'partial(object)',
-    fixed: 905,
+    fixed: 795,
     marginal: 77,
     mk: (i) => `const p${i} = RT.partial(RT.object({a: TF.string(), b${i}: TF.number()})); type P${i} = InferType<typeof p${i}>;`,
   },
   {
     group: 'utility',
     label: 'required(object)',
-    fixed: 966,
+    fixed: 856,
     marginal: 127,
     mk: (i) =>
       `const p${i} = RT.required(RT.object({a: RT.optional(TF.string()), b${i}: TF.number()})); type P${i} = InferType<typeof p${i}>;`,
@@ -490,7 +490,7 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'utility',
     label: 'readonly(object)',
-    fixed: 905,
+    fixed: 795,
     marginal: 77,
     mk: (i) =>
       `const p${i} = RT.readonly(RT.object({a: TF.string(), b${i}: TF.number()})); type P${i} = InferType<typeof p${i}>;`,
@@ -523,7 +523,7 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'misc',
     label: 'circular(self())',
-    fixed: 1359,
+    fixed: 1249,
     marginal: 331,
     mk: (i) =>
       `const c${i} = RT.circular(RT.object({v: TF.number(), next${i}: RT.optional(RT.self())})); type C${i} = InferType<typeof c${i}>;`,

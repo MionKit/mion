@@ -29,6 +29,9 @@ var refusedJoins = []limitCase{
 	{"TF.Int8 & TF.Number<{min: 5}>", "RT.intersection(TF.int8(), TF.number({min: 5}))", "`TF.Number` has two values for `min`: -128 and 5"},
 	{"TF.Email & TF.Email<{maxLength: 20}>", "", "`TF.Email` has two values for `maxLength`: 254 and 20"},
 	{"TF.FormattedArray<string[], {maxItems: 2}> & TF.FormattedArray<string[], {maxItems: 4}>", "", "`TF.FormattedArray` has two values for `maxItems`: 2 and 4"},
+	{"TF.Number<{max: 8; maximum: 5}>", "TF.number({max: 8, maximum: 5})", "`TF.Number` has two values for `max`. Write it once"},
+	{"{a: (TF.Email & TF.UUIDv4)[]}", "RT.object({a: RT.array(RT.intersection(TF.email(), TF.uuidv4()))})", "`a`: `TF.Email` and `TF.UUIDv4`" + writeOnce},
+	{"{a: (TF.Email & TF.UUIDv4) | null}", "", "`a`: `TF.Email` and `TF.UUIDv4`" + writeOnce},
 	{"TF.Int8 & TF.Number<{gt: 5}>", "", "cannot specify more than one of `min` or `gt`"},
 	{"TF.FormattedObject<{a: string}, {closed: ['a']}> & TF.FormattedObject<{b: string}, {closed: ['b']}>", "", "`TF.FormattedObject` has two values for `closed`"},
 	{"(TF.Email | TF.UUIDv4) & TF.Email", "", "`TF.UUIDv4` and `TF.Email`" + writeOnce},
@@ -54,6 +57,8 @@ var refusedJoins = []limitCase{
 }
 
 var acceptedJoins = []limitCase{
+	{"TF.Number<{max: 5; maximum: 5}>", "TF.number({max: 5, maximum: 5})", ""},
+	{"([TF.UUIDv4] | [TF.UUIDv7]) & [TF.UUIDv4]", "", ""},
 	{"TF.UUIDv4 & TF.UUIDv4", "RT.intersection(TF.uuidv4(), TF.uuidv4())", ""},
 	{"{a: TF.UUIDv4} & {a: TF.UUIDv4}", "RT.intersection(RT.object({a: TF.uuidv4()}), RT.object({a: TF.uuidv4()}))", ""},
 	{"{a: TF.Email} & {a: string}", "RT.intersection(RT.object({a: TF.email()}), RT.object({a: TF.string()}))", ""},
@@ -96,42 +101,46 @@ import * as TF from '@mionjs/run-types/formats';
 	return response.Sites, messages
 }
 
-func TestRefusedFormat_EveryCallReportsIt(t *testing.T) {
-	const joined, twice = "TF.Email & TF.String<{maxLength: 20}>", "TF.Number<{min: 5} & {min: 6}>"
-	const builder = "RT.intersection(TF.email(), TF.string({maxLength: 20}))"
-	for call, message := range map[string]string{
-		"getRunTypeId<" + joined + ">()":                      "`TF.Email` and `TF.String`",
-		"getRunTypeId(null as unknown as " + joined + ")":     "`TF.Email` and `TF.String`",
-		"getRunTypeId(" + builder + ")":                       "`TF.Email` and `TF.String`",
-		"getRunTypeId<{a: " + twice + "}>()":                  "`a`: `TF.Number` has two values",
-		"getRunTypeId(null as unknown as {a: " + twice + "})": "`a`: `TF.Number` has two values",
-		"createValidateFn<" + joined + ">()":                  "`TF.Email` and `TF.String`",
-		"createValidateFn(" + builder + ")":                   "`TF.Email` and `TF.String`",
-		"createJsonEncoderFn<" + joined + ">()":               "`TF.Email` and `TF.String`",
-		"createJsonEncoderFn(" + builder + ")":                "`TF.Email` and `TF.String`",
-		"createMockDataFn<" + joined + ">()":                  "`TF.Email` and `TF.String`",
-		"createMockDataFn(" + builder + ")":                   "`TF.Email` and `TF.String`",
-	} {
-		t.Run(call, func(t *testing.T) {
-			if _, messages := scanJoin(t, "export const _ = "+call+";\n"); len(messages) != 1 || !strings.HasPrefix(messages[0], message) {
-				t.Errorf("want one message starting with %q, got %q", message, messages)
-			}
-		})
+func requireOneMessage(t *testing.T, source, prefix string) {
+	t.Helper()
+	if _, messages := scanJoin(t, source); len(messages) != 1 || !strings.HasPrefix(messages[0], prefix) {
+		t.Errorf("want one message starting with %q, got %q", prefix, messages)
+	}
+}
+
+func TestRefusedFormat_GetRunTypeIdReportsIt(t *testing.T) {
+	requireOneMessage(t, "getRunTypeId<{a: TF.Number<{min: 5} & {min: 6}>}>();\n", "`a`: `TF.Number` has two values")
+}
+
+func TestRefusedFormat_GetRunTypeIdReportsIt_Reflect(t *testing.T) {
+	requireOneMessage(t, "declare const value: {a: TF.Number<{min: 5} & {min: 6}>};\ngetRunTypeId(value);\n", "`a`: `TF.Number` has two values")
+}
+
+func TestRefusedFormat_EveryFactoryReportsIt(t *testing.T) {
+	for _, factory := range []string{"createValidateFn", "createJsonEncoderFn", "createMockDataFn"} {
+		for _, argument := range []string{"<TF.Email & TF.String<{maxLength: 20}>>()", "(RT.intersection(TF.email(), TF.string({maxLength: 20})))"} {
+			t.Run(factory+argument, func(t *testing.T) {
+				requireOneMessage(t, "export const _ = "+factory+argument+";\n", "`TF.Email` and `TF.String`")
+			})
+		}
 	}
 }
 
 // A call that checks nothing reports a refused format only, never a wrong limit.
-func TestRefusedFormat_LeavesOtherParamsToTheirChecks(t *testing.T) {
-	for _, call := range []string{"getRunTypeId<Limits>()", "getRunTypeId(null as unknown as Limits)", "createJsonEncoderFn<Limits>()"} {
-		t.Run(call, func(t *testing.T) {
-			_, messages := scanJoin(t, `type Limits = {n: TF.Number<{min: 5; max: 0}>};
-export const refused = getRunTypeId<TF.Email & TF.UUIDv4>();
-export const _ = `+call+";\n")
-			if len(messages) != 1 || !strings.HasPrefix(messages[0], "`TF.Email` and `TF.UUIDv4`") {
-				t.Errorf("want the joined format only, got %q", messages)
-			}
-		})
-	}
+const refusedBesideLimits = `type Limits = {n: TF.Number<{min: 5; max: 0}>};
+export const refused = createValidateFn<TF.Email & TF.UUIDv4>();
+`
+
+func TestRefusedFormat_GetRunTypeIdReportsNoOtherParam(t *testing.T) {
+	requireOneMessage(t, refusedBesideLimits+"getRunTypeId<Limits>();\n", "`TF.Email` and `TF.UUIDv4`")
+}
+
+func TestRefusedFormat_GetRunTypeIdReportsNoOtherParam_Reflect(t *testing.T) {
+	requireOneMessage(t, refusedBesideLimits+"declare const value: Limits;\ngetRunTypeId(value);\n", "`TF.Email` and `TF.UUIDv4`")
+}
+
+func TestRefusedFormat_JsonEncoderReportsNoOtherParam(t *testing.T) {
+	requireOneMessage(t, refusedBesideLimits+"createJsonEncoderFn<Limits>();\n", "`TF.Email` and `TF.UUIDv4`")
 }
 
 // A refused type keeps one id per message, away from every type that builds.

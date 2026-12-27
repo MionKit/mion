@@ -13,7 +13,7 @@ created: 2026-12-27
 
 `complex`: a new build error for types that build today, in both twins that read a joined type, plus code that goes away.
 
-Final: `complex`. Shipped code +169 / -126 in Go and types, no new visitor, no new diagnostic code, no cache version bump.
+Final: `complex`. Shipped code +189 / -135 in Go and types, no new visitor, no new diagnostic code, no cache version bump.
 
 ## Intent
 
@@ -89,6 +89,7 @@ The implementer plans the details.
   hands the build the same type for `{a: A & B}` and `{a: A} & {a: B}`, so refusing one refuses the other.
   Two `contains` on two joined lists keep both rules for the same reason.
 - **Presets carry params**, so `TF.Int8 & TF.Number<{min: 5}>` and `TF.Email & TF.Email<{maxLength: 20}>` have two values for one param.
+- **Both names of one limit count as one param**: `TF.Number<{max: 8; maximum: 5}>` is refused, the second was dropped in silence before.
 - `TF.Int8 & TF.Number<{gt: 5}>` keeps the pair rule's message, which names a `min` the user did not write.
 - **A param written twice in a list, Set or Map format**, `TF.FormattedArray<string[], {minItems: 1} & {minItems: 2}>`, is `never` in
   TypeScript, with no trace left for the build: the validator refuses every value, as before. Leaving a trace made each
@@ -126,7 +127,7 @@ change touched, review its report against the code, and commit it as its own com
 
 ## Done when
 
-- No join of formats crashes the build, and every join that does not merge is a normal error.
+- No join of formats crashes the build, and every join that does not merge is a normal error (a tuple join that no value fits stays `never`).
 - No param written twice is dropped in silence.
 - Every join in the section on objects and unions that works today still works.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
@@ -143,7 +144,7 @@ change touched, review its report against the code, and commit it as its own com
    param. The code is the existing `format-invalid-params`.
 4. `mion convert` refuses the type with the same message and leaves the declaration as it is.
 5. The object formats left no trace of a param written twice: their type now passes `never` on. No type budget went up.
-6. The `contains` message says `minContains` is 1 by default.
+6. The `contains` message says `minContains` is 1 when not written.
 
 7. Two values for one param are an error (added after the approval, see the owner's words above). `mergeParamValue`,
    `leastCommonMultiple` and `greatestCommonDivisor` are gone.

@@ -301,7 +301,7 @@
       "group": "structural",
       "label": "record(value, {params})",
       "fixed": 517,
-      "fixedBudget": 571,
+      "fixedBudget": 517,
       "marginal": 118,
       "marginalBudget": 118
     },
@@ -309,7 +309,7 @@
       "group": "structural",
       "label": "object(config, {params})",
       "fixed": 661,
-      "fixedBudget": 715,
+      "fixedBudget": 661,
       "marginal": 194,
       "marginalBudget": 194
     },
@@ -317,7 +317,7 @@
       "group": "structural",
       "label": "intersection(a, b)",
       "fixed": 844,
-      "fixedBudget": 954,
+      "fixedBudget": 844,
       "marginal": 123,
       "marginalBudget": 123
     },
@@ -341,7 +341,7 @@
       "group": "utility",
       "label": "partial(object)",
       "fixed": 795,
-      "fixedBudget": 905,
+      "fixedBudget": 795,
       "marginal": 77,
       "marginalBudget": 77
     },
@@ -349,7 +349,7 @@
       "group": "utility",
       "label": "required(object)",
       "fixed": 856,
-      "fixedBudget": 966,
+      "fixedBudget": 856,
       "marginal": 127,
       "marginalBudget": 127
     },
@@ -357,7 +357,7 @@
       "group": "utility",
       "label": "readonly(object)",
       "fixed": 795,
-      "fixedBudget": 905,
+      "fixedBudget": 795,
       "marginal": 77,
       "marginalBudget": 77
     },
@@ -389,7 +389,7 @@
       "group": "misc",
       "label": "circular(self())",
       "fixed": 1249,
-      "fixedBudget": 1359,
+      "fixedBudget": 1249,
       "marginal": 331,
       "marginalBudget": 331
     }

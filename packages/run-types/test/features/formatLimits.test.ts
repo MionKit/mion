@@ -52,6 +52,9 @@ describe('formats joined on one value', () => {
     const isText = createValidateFn<TF.Email & TF.String<{maxLength: 20}>>();
     expect(['a', 1].map((value) => isText(value))).toEqual([true, false]);
     // @mion-downgrade-error format-invalid-params
+    const isAddress = createValidateFn<TF.IP & TF.Email>();
+    expect(['a', 1].map((value) => isAddress(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
     const isMember = createValidateFn<{a: TF.Email} & {a: TF.UUIDv4}>();
     expect([{a: 'a'}, {a: 1}].map((value) => isMember(value))).toEqual([true, false]);
   });

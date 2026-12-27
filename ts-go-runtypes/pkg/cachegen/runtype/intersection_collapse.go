@@ -94,7 +94,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		}
 		// Same-family annotations merge (a `$ref` to a branded base ∧ a local constraint keyword).
 		// Cross-family stacks and param contradictions fail the build: last-wins would drop a declared constraint.
-		node.FormatAnnotation, _ = typeid.MergeFormatAnnotations(annotations)
+		node.FormatAnnotation = typeid.MergeFormatAnnotations(annotations)
 		return
 	}
 
@@ -143,7 +143,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			soleRest = restMembers[0]
 		}
 		// Same-family merge + loud cross-family failure as in the primitive branch: a brand must never drop.
-		node.FormatAnnotation, _ = typeid.MergeFormatAnnotations(annotations)
+		node.FormatAnnotation = typeid.MergeFormatAnnotations(annotations)
 		if restCount == 1 && haveTupleLabels && checker.IsTupleType(soleRest) &&
 			len(tupleLabels) == len(cache.typeChecker.GetTypeArguments(soleRest)) {
 			// The shared id needs the exact node the type-first labeled tuple projects.
