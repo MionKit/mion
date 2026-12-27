@@ -46,7 +46,7 @@ function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
   return [...oneByOne, allUnset, {...allUnset, maxRandomItemsLength: 5}];
 }
 
-/** The public function against the walker, for a type with a generated mock or without one. */
+/** The public function against the walker, with or without a generated mock. */
 export function comparePublicMock({mock, runType}: MockShape, title: string, options: Partial<MockOptions> = {}) {
   const seed = 11;
   return compareSides(

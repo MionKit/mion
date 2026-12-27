@@ -93,7 +93,7 @@ var mockUnionParents = map[string]func() []*reflection.RunType{
 	},
 }
 
-// TestMock_UnionsInAParent: typed everywhere, and an arm reads the context its parent gives.
+// TestMock_UnionsInAParent: an arm reads the context its parent gives.
 func TestMock_UnionsInAParent(t *testing.T) {
 	contexts := map[string]string{"item": "item0", "slot": "slot0", "value": "item0", "value beside a member": "item0"}
 	for name, parent := range mockUnionParents {
@@ -120,7 +120,7 @@ func TestMock_UnionsInAParent(t *testing.T) {
 	}
 }
 
-// TestMock_UnionsOnTheWalker: no entry and no diagnostic, for the union and for each parent.
+// TestMock_UnionsOnTheWalker: no entry and no diagnostic.
 func TestMock_UnionsOnTheWalker(t *testing.T) {
 	for name, arms := range map[string][]string{
 		"a Date arm":                   {"nul", "date"},

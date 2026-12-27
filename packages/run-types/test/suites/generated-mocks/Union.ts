@@ -75,10 +75,9 @@ const spread = {a: 'x', b: 1} as Spread;
 const branded = 'x' as Branded;
 const brandedEnum = 1 as BrandedEnum;
 
-/** Every arm, then an index with none. */
+/** The extra index has no arm. */
 const everyArm = (count: number): Partial<MockOptions>[] => Array.from({length: count + 1}, (_, unionIndex) => ({unionIndex}));
 export const TWO_ARMS: Partial<MockOptions>[] = [...everyArm(2), {unionIndex: -1}, {unionIndex: 0.5}, {unionIndex: NaN}];
-/** Each slot reads its own pick. */
 const slotBags: Partial<MockOptions> = {
   tupleOptions: [
     {...defaultMockOptions, unionIndex: 1},

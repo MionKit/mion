@@ -595,7 +595,7 @@ func isLoopCount(text string) bool {
 	return err == nil && strconv.FormatUint(count, 10) == text
 }
 
-// mockUnion switches on the walker's pick; the last arm is the default, so every path returns.
+// mockUnion makes the last arm the default, so every path returns.
 func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	arms := mockUnionArms(rt, ctx)
 	if len(arms) == 0 {

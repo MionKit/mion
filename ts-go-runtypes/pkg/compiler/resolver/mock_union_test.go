@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
-// mockUnionScan gives the code of T's mock, "" for none, and checks that both call shapes share one.
+// mockUnionScan gives the code of T's mock, "" for none.
 func mockUnionScan(t *testing.T, types string) string {
 	t.Helper()
 	var sources []string
