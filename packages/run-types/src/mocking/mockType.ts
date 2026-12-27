@@ -25,6 +25,7 @@ import {
   memberChild,
   mockableArms,
   restElement,
+  slotAt,
 } from './childMatch.ts';
 import {closedAllowsKey, isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
 import type {FormattedCollectionParams} from '../formats/structural.ts';
@@ -419,12 +420,12 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         const baseOpts = withHookStep(options, {kind: 'slot', index});
         return perElemOptions?.[index] ? mergeChildOptions(baseOpts, perElemOptions[index]) : baseOpts;
       };
-      const params = children.map((member, index) => mockRunType(member, slotOptions(index), stack));
-      const lastMember = children[children.length - 1];
-      const flattened =
-        lastMember && isRestTupleMember(lastMember) && Array.isArray(params[params.length - 1])
-          ? [...params.slice(0, -1), ...(params[params.length - 1] as unknown[])]
-          : params;
+      const flattened: unknown[] = [];
+      for (let slot = 0; slot < children.length; slot++) {
+        const value = mockRunType(children[slot], slotOptions(slot), stack);
+        if (isRestTupleMember(children[slot]) && Array.isArray(value)) flattened.push(...(value as unknown[]));
+        else flattened.push(value);
+      }
       // Dedupe, then cap, so the mockSwitch rejection loop converges.
       // A dedupe that starves a REQUIRED slot just fails validate and re-rolls up there.
       let shaped = flattened;
@@ -438,10 +439,13 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         }
       }
       const ruled: unknown[] = [];
+      let endedRest: RunType | undefined;
       for (let i = 0; i < shaped.length; i++) {
-        const slot = Math.min(i, children.length - 1);
+        const slot = slotAt(children, i, shaped.length);
         const member = children[slot];
-        const ruleTypes = keyRuleTypes(runType, String(i));
+        if (member === endedRest) continue;
+        const index = ruled.length;
+        const ruleTypes = keyRuleTypes(runType, String(index));
         if (ruleTypes?.length === 0) {
           ruled.push(shaped[i]);
           continue;
@@ -451,9 +455,10 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
           ? withHookStep(shrinkForNestedItems(slotOptions(slot), stack), {kind: 'item'})
           : slotOptions(slot);
         const drawn = ruleTypes && drawFitting(ruleTypes, restType ?? memberChild(member), slotOpts, stack);
-        if (!drawn && !member.optional && !restType) throw keyRuleError(ruleTypes, `index ${i}`);
-        if (!drawn) break;
-        ruled.push(drawn.value);
+        if (!drawn && !member.optional && !restType) throw keyRuleError(ruleTypes, `index ${index}`);
+        if (drawn) ruled.push(drawn.value);
+        else if (restType) endedRest = member;
+        else break;
       }
       shaped = ruled;
       // Fixed tuple slots cannot be spliced: contains passes only if provably met (min 0, loose over-count in max).
