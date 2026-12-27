@@ -133,34 +133,34 @@ func scanComponents(part, allowed string) string {
 
 // validateBound validates one bound for `kind`: an absolute literal against the field's own layout, a relative
 // spec against the per-kind component restriction.
-func validateBound(bound, paramName string, kind boundKind, layout boundLayout) []string {
+func validateBound(bound, label, paramName string, kind boundKind, layout boundLayout) []string {
 	parsed, isRelative, relErr := parseRelative(bound)
 	if isRelative {
 		if relErr != "" {
-			return []string{prefix(kind) + ": `" + paramName + "` " + strconv.Quote(bound) + " is not a valid relative bound — " + relErr}
+			return []string{label + ": `" + paramName + "` " + strconv.Quote(bound) + " is not a valid relative bound — " + relErr}
 		}
-		return restrictComponents(parsed, paramName, kind)
+		return restrictComponents(parsed, label, paramName, kind)
 	}
 	if !isValidLiteral(bound, kind, layout) {
-		return []string{prefix(kind) + ": `" + paramName + "` " + strconv.Quote(bound) + " is not a valid " + layoutLabel(kind, layout) + " value"}
+		return []string{label + ": `" + paramName + "` " + strconv.Quote(bound) + " is not a valid " + layoutLabel(kind, layout) + " value"}
 	}
 	return nil
 }
 
 // restrictComponents enforces that a relative duration only uses components belonging to `kind`; bare `now` is always fine.
-func restrictComponents(parsed relativeDuration, paramName string, kind boundKind) []string {
+func restrictComponents(parsed relativeDuration, label, paramName string, kind boundKind) []string {
 	if parsed.bare {
 		return nil
 	}
 	switch kind {
 	case dateKind:
 		if parsed.hasTimePart {
-			return []string{prefix(kind) + ": `" + paramName + "` " + strconv.Quote(parsed.raw) +
+			return []string{label + ": `" + paramName + "` " + strconv.Quote(parsed.raw) +
 				" uses time components, which are not allowed for a date format (only Y/M/W/D)"}
 		}
 	case timeKind:
 		if parsed.hasDatePart {
-			return []string{prefix(kind) + ": `" + paramName + "` " + strconv.Quote(parsed.raw) +
+			return []string{label + ": `" + paramName + "` " + strconv.Quote(parsed.raw) +
 				" uses date components, which are not allowed for a time format (only T-section H/M/S)"}
 		}
 	}
@@ -182,77 +182,34 @@ func emptyBounds(params map[string]any, formatName string) []string {
 
 // validateMinMax validates the min/max/gt/lt bounds individually, then their combination.
 // An edge given twice (min AND gt) is rejected because one silently dominates, mirroring the number/bigint families.
-// Lower must not exceed upper; a pair involving a relative bound is skipped, its ordering depends on the runtime clock.
-func validateMinMax(params map[string]any, kind boundKind, layout boundLayout) []string {
-	errs := emptyBounds(params, prefix(kind))
+func validateMinMax(params map[string]any, label string, kind boundKind, layout boundLayout, values valueSet) []string {
+	errs := emptyBounds(params, label)
 	if len(errs) != 0 {
 		return errs
 	}
 	for _, key := range []string{"min", "max", "gt", "lt"} {
 		if bound, has := stringParam(params, key); has {
-			errs = append(errs, validateBound(bound, key, kind, layout)...)
+			errs = append(errs, validateBound(bound, label, key, kind, layout)...)
 		}
 	}
 	if len(errs) != 0 {
 		return errs
 	}
 	if hasBound(params, "min") && hasBound(params, "gt") {
-		errs = append(errs, prefix(kind)+": cannot specify both `min` and `gt` (a lower bound is inclusive or exclusive, not both)")
+		errs = append(errs, label+": cannot specify both `min` and `gt` (a lower bound is inclusive or exclusive, not both)")
 	}
 	if hasBound(params, "max") && hasBound(params, "lt") {
-		errs = append(errs, prefix(kind)+": cannot specify both `max` and `lt` (an upper bound is inclusive or exclusive, not both)")
+		errs = append(errs, label+": cannot specify both `max` and `lt` (an upper bound is inclusive or exclusive, not both)")
 	}
 	if len(errs) != 0 {
 		return errs
 	}
-	lowerKeys := []string{"min", "gt"}
-	upperKeys := []string{"max", "lt"}
-	for _, lowerKey := range lowerKeys {
-		for _, upperKey := range upperKeys {
-			if msg := orderingErr(params, kind, layout, lowerKey, upperKey); msg != "" {
-				errs = append(errs, msg)
-			}
-		}
-	}
-	return errs
+	return limitMessages(params, label, values)
 }
 
 func hasBound(params map[string]any, key string) bool {
 	_, has := stringParam(params, key)
 	return has
-}
-
-// orderingErr reports lowerKey exceeding upperKey, only when both are present, absolute and comparable.
-func orderingErr(params map[string]any, kind boundKind, layout boundLayout, lowerKey, upperKey string) string {
-	lowerStr, hasLower := stringParam(params, lowerKey)
-	upperStr, hasUpper := stringParam(params, upperKey)
-	if !hasLower || !hasUpper {
-		return ""
-	}
-	if _, lowerRel, _ := parseRelative(lowerStr); lowerRel {
-		return ""
-	}
-	if _, upperRel, _ := parseRelative(upperStr); upperRel {
-		return ""
-	}
-	lowerCmp, okLower := comparableLiteral(lowerStr, kind, layout)
-	upperCmp, okUpper := comparableLiteral(upperStr, kind, layout)
-	if !okLower || !okUpper || lowerCmp <= upperCmp {
-		return ""
-	}
-	return prefix(kind) + ": `" + lowerKey + "` " + strconv.Quote(lowerStr) +
-		" cannot be greater than `" + upperKey + "` " + strconv.Quote(upperStr)
-}
-
-func prefix(kind boundKind) string {
-	switch kind {
-	case dateKind:
-		return "FormatStringDate"
-	case timeKind:
-		return "FormatStringTime"
-	default:
-		return "FormatStringDateTime"
-	}
 }
 
 func stringParam(params map[string]any, key string) (string, bool) {

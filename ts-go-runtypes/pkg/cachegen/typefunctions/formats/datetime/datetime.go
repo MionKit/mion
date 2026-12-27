@@ -105,7 +105,12 @@ func (dateTimeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) [
 	if !ok {
 		return []string{"FormatStringDateTime: unknown date or time `format`"}
 	}
-	return validateMinMax(annotation.Params, dateTimeKind, layout)
+	const label = "FormatStringDateTime"
+	messages := append(nestedLimits(annotation.Params, label), yearWithoutPlace(annotation.Params, label, layout)...)
+	if len(messages) > 0 {
+		return messages
+	}
+	return validateMinMax(annotation.Params, label, dateTimeKind, layout, textValues(dateTimeKind, layout))
 }
 
 func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {

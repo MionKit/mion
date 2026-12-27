@@ -26,7 +26,7 @@ func (nativeDateEmitter) ValidateParams(annotation *reflection.FormatAnnotation)
 	if annotation == nil {
 		return nil
 	}
-	return validateMinMax(annotation.Params, dateTimeKind, instantLayout)
+	return validateMinMax(annotation.Params, "FormatDate", dateTimeKind, instantLayout, instantValues())
 }
 
 // EmitValidateCheck adds only the bound guard: the host class arm emits the base Date check itself.
