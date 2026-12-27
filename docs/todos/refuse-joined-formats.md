@@ -28,10 +28,10 @@ formats joined **directly** (`TF.A & TF.B`), and it is built after `date-bounds-
 Run on `main` (24 joins; validate, mocks, JSON, JSON schema): 18 work everywhere, such as
 `{a: TF.Number<{min: 1}>} & {a: TF.Number<{max: 5}>}` and `(TF.Email | number) & TF.Email`. They must still build. The rest:
 
-- Members that are two lists or two Maps, `{a: TF.Email[]} & {a: string[]}`: a build error, though values fit
-  (`joined-lists-and-maps-do-not-build.md`).
-- `(TF.Email | TF.UUIDv4) & TF.Email`: the compiler crashes. TypeScript turns it into `TF.Email | (TF.UUIDv4 & TF.Email)`.
-- `{k: 'x'} & {k: 'y'}`: no value fits, and validate accepts every value.
+- `(TF.Email | TF.UUIDv4) & TF.Email`, and `{a: TF.Email} & {a: TF.UUIDv4}`: the compiler **crashes**. TypeScript turns the first into
+  `TF.Email | (TF.UUIDv4 & TF.Email)`. This must become a normal build error: no type may crash the compiler.
+- Members that are two lists or two Maps, `{a: TF.Email[]} & {a: string[]}`, and members no value fits: a build error. The
+  owner is fine with these errors (2026-12-27), nothing to do.
 
 A joined member reaches the build as `TF.A & TF.B` too. Telling it from a direct join is the first thing to plan.
 
