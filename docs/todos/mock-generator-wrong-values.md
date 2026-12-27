@@ -63,7 +63,7 @@ that check exact, with no list of known wrong values.
 | 25 | `maxItems` on a tuple: `FormattedArray<[boolean, ...string[], number], {maxItems: 3}>` | the end is cut, whatever sits there. `[string, string, string]` with `maxItems: 2` gives `['a', 'b']`, invalid 200 of 200. The first type is hidden by row 1 today (invalid 200 of 200); with only row 1 fixed it gives `[true, 'a', 'b']`, the number is gone, 775 of 800 | rest items are cut first, then optional slots at the end, never a required slot. Still too long → the attempt fails and draws again. The same for `maxProperties` on a tuple |
 | 26 | Probability outside 0..1: `optionalProbability: 2`, or an entry as in `optionalPropertyProbability: {a: -1}` | throws only when a property picks that number: `{a: number}` 200 of 200, `{a?: number} \| string` 103 of 200. Accepted 200 of 200 by `string`, `number[]`, `[number, string?]` (also in its slot bag), and by `{a?: number}` for an entry of another name | always throws `optionalProbability must be between 0 and 1` when it is passed, for every type, used or not. `invalidLeafProbability` too, never checked today (2 acts like 1, -1 like 0), with its own name in the message |
 | 27 | Empty collections of `never`: `Set<never>`, `Map<string, never>`, `Record<string, never>`, `{a: never}[]` | throws "Cannot mock never type." for 197 of 200 seeds | always empty. The size is still drawn, so later draws do not move, like row 24 |
-| 28 | Absent optional property named like a member every object inherits: `{n: number; toString?: string}`, also `class E extends Error {}` through `stack` | written as `{n: 2011, toString: undefined}`, which `validate` refuses: 90 of 200 seeds, 106 of 200 for `E` | the key is left out, same draws |
+| 28 | Absent optional property that `validate` wants missing, not `undefined`: `class E extends Error {}` through `stack`. (`{n: number; toString?: string}` was wrong too, #928 fixed it) | written as `{…, stack: undefined}`, which `validate` refuses: 106 of 200 seeds | the key is left out, same draws |
 
 ### Decided with the owner
 
@@ -146,3 +146,127 @@ this change touched, review its report against the code, and commit it as its ow
 - Every mocking, validation and fuzz test passes.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: fix the 28 rows (approved 2026-12-27)
+
+Tried on main first: 25 rows seen failing as written. Differences: row 4 as written and half of row 28 do not fail (Q1, Q2).
+
+### 1. Goal
+`createMockDataFn<T>()` gives a value `validate<T>` accepts, same seed = same value, for the 28 rows. Done when: every row has its value, test and commit (or is reported as not reproducible); seeded output moved only for listed types, proof in the PR; mock, validation and fuzz tests pass; both simplify passes ran.
+
+### 2. Size
+Stays `complex`: many small fixes in TS plus one small Go rule. Not a feature part.
+
+### 3. Change, in build order
+All TS paths are in `packages/run-types/src/mocking/`. One commit per row unless said. "Draws" = random numbers taken from the seed. "Same" = none moves.
+
+| Step | Row | Change | Draws |
+| --- | --- | --- | --- |
+| 0 | - | Before/after compare test tool and its record from main (see 7) | same |
+| 1 | 19 | Go: new rule "can never exist" and a mark `noValue` on the node's row; union (`mockType.ts`) and `mockInvalid.ts` share one arm list | fewer arms, so these unions change |
+| 2 | 18 | Go: mark `nonDataValue` from the EXISTING `reflection.ValueNonData`; same arm list | these unions change |
+| 3 | 4 | optional property or slot whose child has `noValue`: presence still drawn, then absent | same where it did not throw |
+| 4 | 24 | array and rest of `noValue`: length drawn, then 0 | same up to there; those types threw before |
+| 5 | 27 | same for Set, Map (key or value), index signature, `{a: never}[]` | like 24 |
+| 6 | 1 | tuple: each rest flattened where it sits. One helper "value index -> slot", also used by `childMatch.ts` and `mockInvalid.elemNodeAt` | same |
+| 7 | 21 | repeats dropped only from rest items or optional slots at the very end, else the attempt fails | same per attempt, more attempts when one fails |
+| 8 | 25 | then the maximum: rest items first, then optional end slots, never a required one, else the attempt fails. Also `maxProperties` | like 21 |
+| 9 | 2 | statics skipped in `buildObjectLiteral` | change: the static is no longer drawn |
+| 10 | 3 | index keys never overwrite a declared name, top-up included | same |
+| 11 | 5 | table lookup by own key only | same |
+| 12 | 6 | symbol-keyed property left out, its child still drawn | same |
+| 13 | 14 | `__proto__` value drawn, never written (validate ignores that name), `invalid: true` copies too | same |
+| 14 | 28 | absent optional with the `nonEnumerable` mark (`stack`): key left out | same |
+| 15 | 17 | buffer member with `nonDataTypes` off left out; optional keeps its presence draw | same where it did not throw |
+| 16 | 23 | rename skips declared names | change only when a rename hit one |
+| 17 | 22 | a top-up draw may make up to `minProperties` keys; values keep the node's cap | only top-up draws |
+| 18 | 7 | `Math.max(1, maxMockRecursion)`, root and slot | only for 0 or less |
+| 19 | 8 | last level rules also at level 1, only for a node on a loop (`isRecursive`, follows only what a mock follows, remembered per node) | only looping types with maximum 0 or 1 |
+| 20 | 9 | table entry counts as 0 at the last level (`nestLevel >= max`) | same count at that property, fewer below it |
+| 21 | 10 | Promise timer carries only the per-node counts, not the stack | same until the maximum |
+| 22 | 11 | one helper `samplingError(message)`: plain `Error`, `name = 'MockSamplingError'`, messages unchanged; replaces class + prefix test | same, then the next arm is drawn instead of a throw |
+| 23 | 12 | number, integer, bigint: value outside the bounds after snapping moves to the nearest multiple inside | same, values already inside do not move |
+| 24 | 13 | bigint: one draw, spread over the real range | same; ranges inside the safe numbers keep their value |
+| 25 | 15 | registry keeps the built-in beside the user function; `undefined` runs the built-in | same without a user function |
+| 26 | 16 | Temporal `now` from `random.now()`, in UTC | same count, value now fixed by the seed |
+| 27 | 20 | also needs `Number.isInteger(unionIndex)`, same message | same |
+| 28 | 26 | one check in `mergeMockOptions`, at factory and call, tables, slot bags at any depth, seen-set; check in the property arm goes | same |
+| 29 | - | docs page | - |
+
+**"Can never exist", one copy.** Needed by rows 4, 19, 24, 27. Lives in Go, `pkg/reflection/no_value.go`:
+- `never` -> yes. Object or plain class -> yes if one required property (not static, method, symbol-keyed or `__proto__`) is yes. Union -> all arms yes. Tuple -> one required slot yes.
+- Everything that can be empty -> no: array, rest, Set, Map, index signature, optional.
+- A loop counts as "can exist".
+- TS only reads the mark, with the existing `hasFlag`. Generated code can call the same Go function later.
+
+**Row 6 answer.** A unique symbol cannot be reached at run time: the type data holds only its name (`'\xFE@tag'`), not the symbol value. So it is left out. `Symbol.iterator` could be reached, but validate and the encoders skip symbol keys too, so one rule for all.
+
+**Go change and disk cache.** Rows 4, 18, 19, 24, 27 need Go. No cache version bump: only the type rows change, and those are always rendered fresh. The disk store is handed only to the type functions renderer (`resolver/render.go`, `Store: sess.rtStore`), and no validator or encoder text changes. If the build shows a cached entry changed, I bump to 51 and tell you.
+
+**Shared commits.** None planned. 24 and 27 share the rule but touch different places.
+
+### 4. Reuse and new
+Reused: `ValueNonData`, the `flags` slot (as `encoderOnly` does), `hasFlag`, `structuralFormat` checks, `random.now()`, the walk pattern of `value_nondata.go`.
+
+New:
+- `no_value.go`, one kind walk with every kind listed and its row test. `ValueNonData` cannot answer it: it treats `{a: never}` as data on purpose.
+- Two marks in the existing flags slot. No new slot in the wire.
+- `samplingError.ts`: today recognition is a class plus a message prefix, which misses 3 kinds of failure.
+- `isRecursive(node)` in TS: nothing says today that a node is on a loop.
+- Small helpers: slot of a value index, options check, union arm list.
+- No new public API, option or diagnostic.
+
+### 5. History
+- #935: mock sites keep their format transform. #928: validate treats an `undefined` own `toString` as absent, which is why half of row 28 is gone. eb9d853: `contains` over class items, same file as 11.
+- These were one-type fixes. No earlier fix of any of the 28 rows was found, so none "did not hold".
+
+### 6. Risks
+- Seeded mocks change for listed types: on purpose, `behaviour-change` label, listed in the PR.
+- Something unlisted moves: caught by the before/after compare.
+- Type rows grow by a mark, only on rare nodes. Go tests that pin rows show it; I check that no other type's row changes.
+- Build speed: the two rules run per node. Measured on the biggest suite before and after; if it shows, one shared walk per render.
+- Row 26 throws where bad options were silently taken: breaking only for wrong options, owner decided. Release note line.
+- Row 11 must not hide real errors: an empty schema, missing generator, user error and explicit `unionIndex` each get a test that still throws at once.
+- scriptc (native build): plain `Error` with a name, no class; the scriptc lanes run it.
+- No wire, validator or encoder change. No source read as text.
+
+### 7. Tests
+- `packages/run-types/test/suites/mocking/mockWrongValues.test.ts` (split by topic if long), registered in the scriptc lists. One block per row, seen failing first: 200 seeds checked with the generated validator, or the exact value or message.
+- Both call shapes (`createMockDataFn<T>()` and value-first) wherever the value-first builders can write the type.
+- `invalid: true` checks for 1, 2, 3, 6, 14, 18, 19.
+- Go: row test for the new rule, loop cases, mark present and absent in the rendered row, both `getRunTypeId` shapes.
+- No existing test moved, skipped or loosened. `mockSeed.test.ts` stays untouched.
+- **Proof the rest did not move:** the same script on main and on the branch, over about 150 unlisted types (every kind, formats, recursion, Promise, options), 50 seeds each, recording the value AND the number of draws. Must be equal. Run locally, result in the PR, script not kept: it needs two versions of the code. The `behaviour-compare` CI job runs as well.
+
+### 8. Docs
+`07.mocking.md`, existing sections: `maxMockRecursion` 0 means 1 and what 1 does; probabilities outside 0..1 always throw; `invalidLeafProbability` too. I run the site and look at the page. Not a breaking commit.
+
+### 9. Fuzzing
+No new test: the type fuzz lanes already check "mock passes validate" over random types, and the seed lane checks "same seed, same value". The rows are exact cases, pinned one by one. I run both lanes longer once locally.
+
+### 10. Questions
+1. **Row 4** as written does not fail: `{a: number; b?: never}` gives `{a: 2011, b: undefined}` 200 of 200. Under this tsconfig TypeScript turns `b?: never` into `undefined`; `RT.optional(RT.never())` is fine too. `{a: number; b?: {x: never}}` does throw, 110 of 200. Recommended: fix and test that form.
+2. **Row 28**: `{n: number; toString?: string}` is now valid 200 of 200, only `class E extends Error {}` fails (106). Recommended: fix `stack` only, by the `nonEnumerable` mark. That also leaves out an absent `cause` of an Error, whose `undefined` is accepted today. OK?
+3. **Row 18, wider than its example**: the existing rule also drops `symbol[] | string`, `{p: Promise<number>} | string`. Validate drops those arms too, and `symbol[] | string` gives an invalid mock 103 of 200. Recommended: yes, one rule for all.
+4. **Found, not listed**: number bounds beyond the default range. `TF.Number<{min: 200000}>` is invalid 200 of 200, `{max: -200000; integer: true}` too. Same cause as the one-sided bigint in row 13. Recommended: include, in its own commit.
+5. **Found, not listed**: `TF.Number<{gt: 5; lt: 5.5}>` invalid 118 of 200 (gives 5.69): without `float` the bounds move by 1 and cross. Recommended: report only.
+6. **Row 12, no multiple fits** (`min: 5; max: 9; multipleOf: 10`): no valid value exists. Recommended: keep today's value, no new error.
+7. **Row 17 stays partial**: `Record<string, Uint8Array>` and `Uint8Array[]` still throw. The first is already a build error for validate. Recommended: report only.
+
+### 11. Finish
+Gate: `pnpm test`, Go tests, `pnpm run lint`, `pnpm run format`. Then review-pr, both simplify passes as own commits, `final-size`, `git mv` the todo into `docs/done/`, PR with `pre-publish-e2e`, `behaviour-change` and `website`, CI green, report with the time log.
+
+### Approval notes
+
+The supervising session approved the plan with these points:
+
+- Row 4: fix `b?: {x: never}`, and test `b?: never` too, also with `exactOptionalPropertyTypes: true`.
+- Row 28: only `stack` (and an absent `cause`). `toString` was fixed by #928, a test keeps it valid.
+- Row 18: one rule, the arms validate drops. `nonDataTypes` on keeps what works today.
+- Row 12, no multiple fits: keep today's value.
+- Row 26: slot bags are checked for `invalidLeafProbability` too, `undefined` never throws, breaking for wrong options.
+- Row 12 with a fraction (`0.1`, `0.25`): the moved value passes validate's own rounding.
+- Row 14: the mock passes validate and its prototype is `Object.prototype`.
+- A type held only by its own loop (`interface A {a: A}`) counts as "can exist": today's result is pinned.
+- No cache version bump, proven: a warm cache from main and a cold build give the same output.
+- The before and after compare covers every option, hooks, `invalid: true` and formats.
