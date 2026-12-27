@@ -635,12 +635,25 @@ function buildObjectLiteral(
     Object.assign(parent, (mOps.random ?? nativeMockRandom).pick(mOps.objectList));
   }
   const declaredMembers = new Map<string, RunType>();
+  for (const member of children) {
+    const name = member.name as string | number | undefined;
+    if (!member.isStatic && name !== undefined) declaredMembers.set(String(name), member);
+  }
+  // A declared property keeps its own value under an index key of the same name.
+  const addIndexed = (indexed: unknown): void => {
+    if (!indexed || typeof indexed !== 'object') return;
+    const source = indexed as Record<string, unknown>;
+    for (const key of Reflect.ownKeys(source)) {
+      // A symbol key needs Reflect: the mock record is typed by string and number keys only.
+      if (typeof key === 'symbol') Reflect.set(parent, key, Reflect.get(source, key));
+      else if (!declaredMembers.has(key)) parent[key] = source[key];
+    }
+  };
   let indexMember: RunType | undefined;
   for (const member of children) {
     if (member.isStatic) continue;
     const memberKind = member.kind as number;
     const name = member.name as string | number | undefined;
-    if (name !== undefined) declaredMembers.set(String(name), member);
     if (memberKind === RunTypeKind.method || memberKind === RunTypeKind.methodSignature) {
       // Methods are non-data.
       if (mOps.nonDataTypes && name !== undefined) parent[name] = mockNonDataFunction();
@@ -648,8 +661,7 @@ function buildObjectLiteral(
     }
     if (memberKind === RunTypeKind.indexSignature) {
       indexMember = member;
-      const indexed = mockRunType(member, options, stack);
-      if (indexed && typeof indexed === 'object') Object.assign(parent, indexed);
+      addIndexed(mockRunType(member, options, stack));
       continue;
     }
     if (name === undefined) continue;
@@ -690,8 +702,7 @@ function buildObjectLiteral(
     trimDisallowedKeys();
   } else if (indexMember) {
     for (let attempt = 0; Object.keys(parent).length < minKeys && attempt < 32; attempt++) {
-      const indexed = mockRunType(indexMember, options, stack);
-      if (indexed && typeof indexed === 'object') Object.assign(parent, indexed);
+      addIndexed(mockRunType(indexMember, options, stack));
       trimDisallowedKeys();
     }
     trimToMaxKeys();
