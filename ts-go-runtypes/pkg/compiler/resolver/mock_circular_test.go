@@ -58,8 +58,8 @@ func TestMockCircular_RepeatedTypeIsNoLoop(t *testing.T) {
 	}
 }
 
-// TestMockCircular_ScanOrderAndDiskCache: which end of the pair is flagged follows the scan order, and a cached body
-// keeps no flag, so a check of one node's flag would ship a pair with no depth guard.
+// TestMockCircular_ScanOrderAndDiskCache: scan order picks the flagged end of the pair, and a cached body keeps no flag.
+// Checking one node's flag would ship a pair with no depth guard.
 func TestMockCircular_ScanOrderAndDiskCache(t *testing.T) {
 	const pair = mockCircularHeader + `type A = [n: number, b?: B]; type B = [s: string, a?: A];
 declare const a: A; declare const b: B;

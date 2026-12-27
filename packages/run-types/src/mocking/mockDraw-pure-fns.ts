@@ -1,6 +1,5 @@
-// The random draws of the mock generator, registered so generated mock functions and `MockRandom` run the same body.
-// Beside them, what an item or a tuple slot makes of its parent's options.
-// Each draws only through `random.float()`, the one place that reads the platform source live.
+// Random draws and item / slot options, registered so generated mock functions and the walker run the same body.
+// A draw goes only through `random.float()`, the one place that reads the platform source live.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
@@ -91,7 +90,7 @@ export const mockSymbol = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockSymbolId);
 
-/** The item cap inside the `itemLevel`th nested collection: a flat cap multiplies per level (60^4 entries at four levels). **/
+/** A flat cap would multiply per level: 60^4 entries at four levels. **/
 export const mockNestedCap = registerPureFnFactory(function () {
   // A step of 1 (60, 30, 10, 3) mocked a four-level Record / Set / Map in ~80 ms, 2 (60, 20, 4, 1) in ~10 ms.
   const levelStep = 2;
@@ -100,7 +99,6 @@ export const mockNestedCap = registerPureFnFactory(function () {
   };
 }, mockNestedCapId);
 
-/** The context of a collection's items. **/
 export const mockItemContext = registerPureFnFactory(function (utl: RTUtils) {
   const nestedCap = utl.getPureFn(mockNestedCap) as NestedCap;
   return function _mock_item_context(call: MockCall): MockCall {
@@ -110,8 +108,7 @@ export const mockItemContext = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockItemContextId);
 
-/** The context of a tuple slot: the tuple's own, unless the slot has an options bag. The bag replaces every option and
- *  only the random source carries over, or a seeded mock is no longer repeatable in that slot. **/
+/** A slot's bag replaces every option; the random source carries over, or a seeded mock would not repeat there. **/
 export const mockSlotContext = registerPureFnFactory(function () {
   return function _mock_slot_context(call: MockCall, index: number): MockCall {
     // `Parameters<typeof fn>` is a tuple too, so its options come under either name.

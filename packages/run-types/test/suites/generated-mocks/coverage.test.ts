@@ -55,7 +55,7 @@ describe('generated mocks: coverage', () => {
       {mock: createMockDataFn(text), runType: getRunType(text)},
       {mock: createMockDataFn<{a: string}[]>(), runType: getRunType<{a: string}[]>()},
       {mock: createMockDataFn([{a: 'x'}] as {a: string}[]), runType: getRunType([{a: 'x'}] as {a: string}[])},
-      // A list of a type on the walker, or on a loop, or with a rule, is on the walker as a whole.
+      // A list with an item on the walker, a loop or a rule is on the walker as a whole.
       {mock: createMockDataFn<'\x07'[]>(), runType: getRunType<'\x07'[]>()},
       {mock: createMockDataFn(['\x07'] as '\x07'[]), runType: getRunType(['\x07'] as '\x07'[])},
       {mock: createMockDataFn<Loop>(), runType: getRunType<Loop>()},

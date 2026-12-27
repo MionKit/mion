@@ -33,7 +33,7 @@ const LIST_OPTIONS: (keyof MockOptions)[] = [
   'paramsOptions',
 ];
 
-/** Every option a mock falls back for, left present but unset: one at a time, then all at once. */
+/** A mock must also fall back for an option left present but unset. */
 function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
   const oneByOne: Partial<MockOptions>[] = names.map((name) => ({[name]: undefined}));
   return [...oneByOne, Object.assign({}, ...oneByOne)];

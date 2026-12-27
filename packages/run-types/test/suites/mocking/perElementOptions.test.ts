@@ -1,5 +1,5 @@
 // `paramsOptions` aliases `tupleOptions`: `Parameters<typeof fn>` reflects as a tuple, so one per-slot index covers both.
-// The first block drives the walker over a hand-built tuple runtype, the last one the generated mocks.
+// The first block runs the walker, the last one the generated mocks.
 
 import {describe, it, expect} from 'vitest';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -47,8 +47,7 @@ describe('per-element mock options — tupleOptions and its paramsOptions alias'
     expect(mockTuple({tupleOptions: [pin(1), pin(2)], paramsOptions: [pin(8), pin(8)]})).toEqual([1, 2]);
   });
 
-  // The seed fix in mergeChildOptions: per-element options replace the mock bag,
-  // so the seeded RNG must be carried over or the overridden slots go random.
+  // Per-element options replace the mock bag, so the seeded random source must carry over.
   it('a seeded mock with per-element options stays deterministic', () => {
     const build = (): ResolvedMockOptions => ({
       mock: {

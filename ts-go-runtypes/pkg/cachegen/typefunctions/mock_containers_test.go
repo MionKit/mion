@@ -25,7 +25,7 @@ func mockSlot(id, slot string, position int) *reflection.RunType {
 	return member
 }
 
-// mockGraph holds the atomic `boo`, `nul` and `nvr`, and the given nodes.
+// mockGraph adds the atomic nodes the rows name.
 func mockGraph(nodes ...*reflection.RunType) []*reflection.RunType {
 	return append([]*reflection.RunType{
 		{ID: "boo", Kind: reflection.KindBoolean}, {ID: "nul", Kind: reflection.KindNull}, {ID: "nvr", Kind: reflection.KindNever},
@@ -88,7 +88,6 @@ const (
 	mockBooleans   = "const item0=mockItemContext(%);for(let i0=0;i0<n0;i0++){items0.push(mockBoolean(item0.r))}"
 )
 
-// TestMock_ContainerBodies pins the arms.
 func TestMock_ContainerBodies(t *testing.T) {
 	booleansOf := func(call string) string { return strings.Replace(mockBooleans, "%", call, 1) }
 	for _, row := range []struct {
