@@ -34,7 +34,7 @@ left on the walker because of a format or a rule**.
 
 ### Preconditions
 
-- Parts 1 to 6 and 7a to 7d are merged, and the fixes of `docs/todos/mock-generator-wrong-values.md` are on main. Parity
+- Parts 1 to 6 and 7a to 7d are merged, and the walker's known wrong values are fixed on main. Parity
   below means parity with the **fixed** walker. One fix there is used here: declared names are skipped when renaming a
   key. The counts below were taken before those fixes: take them again.
 - Part 1 gives exact seeded parity and generates template literals. A format transform also applies to nested values,
