@@ -1,0 +1,86 @@
+---
+type: fix
+spec: guidelines
+size: complex
+status: ready
+created: 2026-12-27
+---
+
+# A format on a record's keys is never checked
+
+## Size
+
+`complex`: a check per key in every family that walks an index signature, the mock's keys, the JSON schema, and the disk
+cache version.
+
+## Intent
+
+`Record<TF.Email, number>` says that every key is an email. Today any key passes, with no message.
+
+## Context
+
+Run on `main`, 2026-12-27:
+
+```ts
+createValidateFn<Record<TF.Email, number>>()({nope: 1}); // true
+createGetValidationErrorsFn<Record<TF.Email, number>>()({nope: 1}); // []
+createParseFn<Record<TF.Email, number>>()({nope: 1}); // {nope: 1}
+```
+
+| type                                               | a wrong key                                         |
+| -------------------------------------------------- | --------------------------------------------------- |
+| `Record<TF.Email, number>`, same for `UUIDv4`      | **passes**                                          |
+| `Record<TF.String<{maxLength: 3}>, string>`        | **passes**                                          |
+| `Record<TF.Int8, number>`, key `5000`              | **passes**                                          |
+| `Record<TF.Lowercase, string>`, key `ABC`          | **passes**, and the format transform leaves the key |
+| ``Record<`id-${number}`, number>``                 | refused, right                                      |
+| `Record<number, number>`, key `abc`                | refused, right                                      |
+| `Map<TF.Email, number>`                            | refused, right                                      |
+| `TF.FormattedObject<…, {propertyNames: TF.Email}>` | refused, right                                      |
+
+- The mocks write `key0`, `key1` for all of them, so a mock becomes invalid the day the check exists.
+- `propertyNames` checks **every** key. An index signature must check only the keys that are not declared:
+  `{id: number; [k: TF.Email]: number}` has to accept `id`.
+- Owner, 2026-12-27: yes to this todo.
+
+## Direction
+
+1. A key with a format is checked by the format's own check, the one `Map` keys and `propertyNames` use. No second copy.
+2. It holds for every family that reads an index signature: `validate`, the errors, parse, the JSON and binary functions,
+   unknown keys. Follow what each does today with a template literal key that does not match, and add no new rule.
+3. The error of a wrong key names the format, as `Map` does, not `never`.
+4. Mocks draw keys that fit the format. Two equal keys: draw again a few times, then leave the item out.
+5. The JSON schema states the key format, if it does not yet. Not checked here.
+
+Speed matters: a record whose key has no format keeps the same code. The disk cache version goes up, main's value + 1 at
+merge time. The implementer plans the details.
+
+**Build it after the generated mocks feature** (`feature-generated-mock-functions/`): it needs that feature's string
+generators, and the walker that would need the same change is gone by then.
+
+## Questions for the owner, with the plan
+
+- `Record<TF.Lowercase, string>`: should the format transform also change the keys, `{ABC: 'x'}` to `{abc: 'x'}`?
+  Recommended: no, only the check, since two keys could become one and lose a value.
+- This changes behaviour: data with wrong keys starts to fail. Seeded mocks of these types change too.
+
+## Tests
+
+A shared validation case for each row above, declared properties next to the index signature included, through both call
+shapes. The fuzz generator draws a format on index keys, so mock, validate and round trip are checked on them.
+
+## Docs
+
+The structural formats page, "Object Key Options": one line saying that a format on a record's key works too, next to
+`propertyNames`, with what each one checks.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
+change touched, review its report against the code, and commit it as its own commit.
+
+## Done when
+
+- Every row of the table refuses the wrong key, in JavaScript and in a scriptc build.
+- Mocks of these types are valid.
+- Records with no key format keep the same generated code.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.
