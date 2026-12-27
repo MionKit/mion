@@ -44,7 +44,7 @@ export function mockedParts(node: RunType): RunType[] {
 const loopReachers = new WeakMap<RunType, boolean>();
 const stepsToEnd = new WeakMap<RunType, number>();
 
-/** The arm with the shortest way to an end, the first of equals; -1 when none ends, or `union` reaches no loop. **/
+/** The arm with the shortest way to an end, the first of equals; -1 for none. **/
 export function soonestArm(union: RunType, arms: RunType[]): number {
   if (arms.length < 2 || !reachesLoop(union)) return -1;
   const steps = arms.map(mockSteps);
@@ -66,7 +66,7 @@ function reachable(root: RunType): RunType[] {
   return [...seen];
 }
 
-/** The levels of the smallest value of `root`, Infinity when every value holds another of its own type. **/
+/** The levels of the smallest value of `root`, Infinity when no finite value fits. **/
 export function mockSteps(root: RunType): number {
   const known = stepsToEnd.get(root);
   if (known !== undefined) return known;
@@ -140,7 +140,7 @@ function mockStepsVisitor(node: RunType, stepsOf: (part: RunType | undefined) =>
   }
 }
 
-/** What every value of an object or a collection holds, not what a record needs for `minProperties`. **/
+/** Leaves out what a record needs for `minProperties`. **/
 function neededParts(node: RunType): RunType[] {
   const parts = (node.children ?? []).filter((member) => !member.isStatic);
   for (const entry of node.contains ?? []) if (entry.min > 0) parts.push(entry.child);

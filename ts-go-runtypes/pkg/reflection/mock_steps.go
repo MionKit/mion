@@ -5,10 +5,10 @@ import (
 	"slices"
 )
 
-// MockNeverEnds is the MockSteps answer of a type whose every value holds another of its own type, or that has no value.
+// MockNeverEnds is the MockSteps answer of a type no finite value fits.
 const MockNeverEnds = math.MaxInt32
 
-// MockSteps counts the levels of the smallest value of every node; a union past `maxMockRecursion` takes the arm with the fewest.
+// MockSteps counts the levels of each node's smallest value: past `maxMockRecursion` a union takes the arm with the fewest.
 // Must agree with the walker's `mockSteps` (packages/run-types/src/mocking/recursion.ts), or their values differ.
 func MockSteps(nodes map[string]*RunType) map[string]int {
 	walk := &mockStepsWalk{nodes: nodes, steps: make(map[string]int, len(nodes))}
@@ -83,7 +83,7 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 	panic("unreachable")
 }
 
-// needed lists what every value of an object or a collection holds, not what a record needs for `minProperties`.
+// needed leaves out what a record needs for `minProperties`.
 func (walk *mockStepsWalk) needed(node *RunType) []*RunType {
 	parts := slices.DeleteFunc(slices.Clone(node.Children), func(ref *RunType) bool {
 		member := ResolveRef(ref, walk.nodes)

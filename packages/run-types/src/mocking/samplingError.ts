@@ -1,5 +1,5 @@
 const SAMPLING_ERROR = 'MockSamplingError';
-/** The sampling error of `mockPastLimit`, which names it again: a pure function reads no outer value. **/
+/** `mockPastLimit` and `mockLoopRetry` repeat this name: a pure function reads no outer value. **/
 const RECURSION_ERROR = 'MockRecursionError';
 
 /** No value found for a type that may have one: a union mock tries its next arm on it. **/

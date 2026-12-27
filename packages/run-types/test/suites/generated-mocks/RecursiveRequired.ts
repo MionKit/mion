@@ -1,5 +1,4 @@
-// Types that need another value of themselves in some place. Past `maxMockRecursion` such a place throws,
-// and a union that can reach it takes another arm.
+// Types that need another value of themselves: past `maxMockRecursion` that throws, unless a union takes another arm.
 
 import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -37,7 +36,7 @@ interface OtherLeaf {
   owner(): Branch;
 }
 type Branch = {leaf: Leaf | OtherLeaf} | {l: Branch; r: Branch};
-/** Each member is one type of its own, held by both objects of the loop. */
+/** Both objects of the loop hold the same `next`. */
 interface Left {
   next: Left | Right | undefined;
   both?: Left | Right;

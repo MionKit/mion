@@ -108,7 +108,7 @@ export interface TypeFuzzReport {
   comparedListMocks: number;
   /** Of those, the types that hold themselves, compared with `maxMockRecursion: 1` too. **/
   comparedLoopMocks: number;
-  /** Of those, the types with a part no finite value fits. Their mocks may throw at the depth limit, on both sides. **/
+  /** Of those, the types with a part no finite value fits: their mocks may throw at the depth limit. **/
   endlessMocks: number;
   iterations: number;
   seed: number;
@@ -397,7 +397,7 @@ async function checkGeneratedMock(
   if (runType.kind === RunTypeKind.array || runType.kind === RunTypeKind.tuple) stats.comparedListMocks++;
 }
 
-/** A mock can reach a type every value of which holds another one. **/
+/** A mock can reach a looping type no finite value fits. **/
 function holdsEndless(root: RunType): boolean {
   const seen = new Set<RunType>([root]);
   for (const node of seen) {
