@@ -33,15 +33,13 @@ func mockReadonlyIndex(member *reflection.RunType) {
 	member.Readonly = true
 }
 
-var safeName = regexp.MustCompile(`^[a-zA-Z_]\w*$`)
-
 func mockObjectOf(id string, members ...mockMember) []*reflection.RunType {
 	object := &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral}
 	nodes := []*reflection.RunType{object}
 	for i, row := range members {
 		name, optional := strings.CutSuffix(row.name, "?")
 		member := &reflection.RunType{ID: string(rune('a'+i)) + id, Kind: reflection.KindPropertySignature, Name: name,
-			IsSafeName: safeName.MatchString(name), Optional: optional, Child: makeRef(row.item)}
+			IsSafeName: reflection.IsSafeName(name), Optional: optional, Child: makeRef(row.item)}
 		if row.change != nil {
 			row.change(member)
 		}
@@ -55,12 +53,12 @@ func mockObjectGraph(members ...mockMember) []*reflection.RunType {
 	return mockGraph(append(mockObjectOf("root", members...),
 		&reflection.RunType{ID: "str", Kind: reflection.KindString}, &reflection.RunType{ID: "num", Kind: reflection.KindNumber},
 		&reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}, &reflection.RunType{ID: "fun", Kind: reflection.KindFunction},
-		mockIDTemplate())...)
+		mockKeyTemplate("tpl", "id-", reflection.KindNumber), mockKeyTemplate("any text", "", reflection.KindString))...)
 }
 
-func mockIDTemplate() *reflection.RunType {
-	template := mockTemplateFixture([]any{"id-", ""}, map[string]any{"kind": int(reflection.KindNumber)})[0]
-	template.ID = "tpl"
+func mockKeyTemplate(id, text string, placeholder reflection.ReflectionKind) *reflection.RunType {
+	template := mockTemplateFixture([]any{text, ""}, map[string]any{"kind": int(placeholder)})[0]
+	template.ID = id
 	return template
 }
 
@@ -89,20 +87,25 @@ func TestMock_ObjectBodies(t *testing.T) {
 			"return {a:mockBoolean(c.r),b:" + mockAbsentB + "?undefined:mockBoolean(c.r)}",
 			"return {a:mockBoolean(c.r),b:" + mockAbsentB + "?undefined:mockBoolean(c.r)} as T_root", ""},
 		{"{b?: never}", mockObjectGraph(mockMember{name: "b?", item: "nvr"}),
-			"return {...({b:(void (" + mockAbsentB + "),undefined)})}",
-			"return {...({b:(void (" + mockAbsentB + "),undefined!)} as object)}", "const record0:T_root={};(void (" + mockAbsentB + "),undefined!);return record0"},
+			"return {...({b:(void(" + mockAbsentB + "),undefined)})}",
+			"return {...({b:(void(" + mockAbsentB + "),undefined!)} as object)}", "const record0:T_root={};(void(" + mockAbsentB + "),undefined!);return record0"},
 		{"{b?}, hidden from a spread", mockObjectGraph(mockMember{name: "b?", item: "boo", change: mockHiddenMember}),
 			"return {...ctxFn0(c)}",
 			"return {...ctxFn0(c)} as T_root", ""},
 		{"{toString?}, hidden from a spread", mockObjectGraph(mockMember{name: "toString?", item: "boo", change: mockHiddenMember}),
 			"return {toString:" + strings.Replace(mockAbsentB, "'b'", "'toString'", 1) + "?undefined:mockBoolean(c.r)}",
 			"return {toString:" + strings.Replace(mockAbsentB, "'b'", "'toString'", 1) + "?undefined:mockBoolean(c.r)} as T_root", ""},
+		{"{b?: symbol, a}, b hidden from a spread", mockObjectGraph(mockMember{name: "b?", item: "sym", change: mockHiddenMember}, mockMember{name: "a", item: "nul"}),
+			"return {...(ctxFn0(c)),a:null}", "return {...(ctxFn0(c) as object),a:null}",
+			"return {a:(void(" + mockAbsentB + "?undefined:mockSymbol(" + mockSymbolArg + ")),(null))}"},
+		{"names with a quote, a backslash and a digit", mockObjectGraph(mockMember{name: "it's", item: "nul"}, mockMember{name: "\\", item: "nul"}, mockMember{name: "1", item: "nul"}),
+			`return {'it\'s':null,'\\':null,'1':null}`, `return {'it\'s':null,'\\':null,'1':null}`, ""},
 		{"{go(): void, b: symbol, a}", mockObjectGraph(mockMember{name: "go", change: mockMethodMember}, mockMember{name: "b", item: "sym"}, mockMember{name: "a", item: "nul"}),
 			"return {...((c.o.nonDataTypes?{go:()=>undefined}:{})),...({b:mockSymbol(" + mockSymbolArg + ")}),a:null}",
-			"return {...((c.o.nonDataTypes?{go:()=>undefined}:{}) as object),...({b:mockSymbol(" + mockSymbolArg + ")} as object),a:null}", "return {a:(void (mockSymbol(" + mockSymbolArg + ")),(null))}"},
+			"return {...((c.o.nonDataTypes?{go:()=>undefined}:{}) as object),...({b:mockSymbol(" + mockSymbolArg + ")} as object),a:null}", "return {a:(void(mockSymbol(" + mockSymbolArg + ")),(null))}"},
 		{"{[tag], __proto__, a}", mockObjectGraph(mockMember{name: "\xFE@tag", item: "boo"}, mockMember{name: "__proto__", item: "boo"}, mockMember{name: "a", item: "nul"}),
-			"return {a:(void (mockBoolean(c.r)),void (mockBoolean(c.r)),(null))}",
-			"return {a:(void (mockBoolean(c.r)),void (mockBoolean(c.r)),(null))}", ""},
+			"return {a:(void(mockBoolean(c.r)),void(mockBoolean(c.r)),(null))}",
+			"return {a:(void(mockBoolean(c.r)),void(mockBoolean(c.r)),(null))}", ""},
 		{"{a, [tag]}", mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "\xFE@tag", item: "boo"}),
 			"const record0={a:null};mockBoolean(c.r);return record0",
 			"const record0:T_root={a:null};mockBoolean(c.r);return record0", ""},
@@ -160,6 +163,7 @@ func TestMock_IndexKeySkipsDeclaredNames(t *testing.T) {
 		{"tpl", "id-1", "const value0=null;if(key0!=='id-1')record0[key0]=value0"},
 		{"tpl", "id-x", "const value0=null;if(key0!=='id-x')record0[key0]=value0"}, // the template never makes it
 		{"tpl", "is-1", "record0[key0]=null"},
+		{"any text", "a", "const value0=null;if(key0!=='a'&&key0!=='__proto__')record0[key0]=value0"},
 	} {
 		nodes := mockObjectGraph(mockMember{name: row.name, item: "nul"}, mockMember{item: "nul", change: mockIndexed(row.index)})
 		body := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
@@ -183,6 +187,9 @@ func TestMock_ObjectsOnTheWalker(t *testing.T) {
 		"a key kind with no numbering": mockObjectGraph(mockMember{item: "nul", change: mockIndexed("boo")}),
 		"{a: boolean | null}": append(mockObjectGraph(mockMember{name: "a", item: "uni"}),
 			&reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("boo"), makeRef("nul")}}),
+		"{'': null}":       mockObjectGraph(mockMember{name: "", item: "nul"}),
+		"{'þ@x': null}":    mockObjectGraph(mockMember{name: "þ@x", item: "nul"}),
+		"{'þ@x'(): void}":  mockObjectGraph(mockMember{name: "þ@x", change: mockMethodMember}),
 		"{a?: () => void}": mockObjectGraph(mockMember{name: "a?", item: "fun"}),
 	}
 	for name, add := range map[string]func(node *reflection.RunType){
@@ -229,18 +236,34 @@ func TestMock_ObjectsTyped(t *testing.T) {
 
 // TestMock_ObjectContexts: a member reads its object's context, an index value the item's; `c` is the root's.
 func TestMock_ObjectContexts(t *testing.T) {
-	object := mockObjectOf("in", mockMember{name: "a", item: "boo"}, mockMember{name: "b?", item: "boo"}, mockMember{name: "\xFE@tag", item: "boo"},
-		mockMember{item: "boo", change: mockIndexed("str")})
-	nodes := append(mockGraph(append(object, mockArrayOf("root", "in"))...), &reflection.RunType{ID: "str", Kind: reflection.KindString})
+	object := mockObjectOf("in", mockMember{name: "a", item: "boo"}, mockMember{name: "b?", item: "boo"}, mockMember{name: "row", item: "row"},
+		mockMember{name: "hid?", item: "boo", change: mockHiddenMember}, mockMember{name: "\xFE@tag", item: "row"}, mockMember{item: "row", change: mockIndexed("str")})
+	nodes := append(mockGraph(append(object, mockArrayOf("root", "in"), mockArrayNamed("row", "boo", "Row"))...), &reflection.RunType{ID: "str", Kind: reflection.KindString})
 	text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
 	hoisted, root, _ := strings.Cut(text, "_root(c){")
 	if regexp.MustCompile(`\bc[.,)]`).MatchString(hoisted) {
 		t.Errorf("a nested object reads the root's context: %s", hoisted)
 	}
 	for _, want := range []string{"a:mockBoolean(item0.r)", "item0.r.float()>mockPropertyProbability('b',item0.o.", "mockInt(item0.r,0,item0.o.maxRandomItemsLength)",
-		"=mockItemContext(item0)", "record0['key'+i0]=mockBoolean(item1.r)"} {
+		"=mockItemContext(item0)", "row:HITP_row.fn(item0)", "=function(item0){const own0=item0.r.float()>", "};HITP_row.fn(item0);", "indexed0['key'+i0]=HITP_row.fn(item1)"} {
 		if !strings.Contains(hoisted+root, want) {
 			t.Errorf("no %s in %s", want, text)
+		}
+	}
+}
+
+// TestMock_IndexKeyKinds: a key kind with no code leaves the record on the walker.
+func TestMock_IndexKeyKinds(t *testing.T) {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		key := mockKeyTemplate("key", "id-", reflection.KindNumber)
+		if key.Kind = kind; kind != reflection.KindTemplateLiteral {
+			key.Literal = nil
+		}
+		nodes := append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("key")}), key)
+		text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+		covered := kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindSymbol || kind == reflection.KindTemplateLiteral
+		if covered != (text != "") {
+			t.Errorf("a key of kind %d: %q", kind, text)
 		}
 	}
 }
