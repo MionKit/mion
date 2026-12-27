@@ -10,7 +10,7 @@ created: 2026-12-27
 
 ## Size
 
-`medium`: four one-place fixes in the Go printers, one check removed, one disk cache bump. No new flag, layer or abstraction.
+`medium`: three one-place fixes in the Go printers, one check cut down, one disk cache bump. No new flag, layer or abstraction.
 
 ## Problem
 
@@ -28,9 +28,6 @@ createValidateFn<1e999>();      // calling it throws: Inf is not defined
    `U000e0067`.
 3. **Number.** `jsLiteralFromAny` in `pkg/cachegen/typefunctions/validate.go` prints Go's `+Inf`. `writeJSLiteral` in
    `module.go` falls back to `json.Marshal`, which refuses it, so the graph holds `undefined`.
-4. **Half a character.** `'\ud800'` is held as the bytes `ed a0 80`. `quoteJS` in `module.go` writes `\xed\xa0\x80`, three
-   characters. `jsquote.quote`, which every generated function uses, writes three U+FFFD: `createValidateFn<'\ud800'>()`
-   refuses its own value.
 
 ## Plan
 
@@ -42,22 +39,31 @@ One commit each, each test seen failing first.
    neither takes today's path, so its bytes cannot change.
 3. `jsLiteralFromAny` and `writeJSLiteral`: an infinite number is `1e999` or `-1e999`, the spelling
    `schemadoc.FormatNumberLiteral` already has. Every other number keeps its line of code.
-4. Half a character becomes `\ud800`, in `quoteJS` and in `jsquote.quote`.
-5. `mock.go`: `graphMisspells` goes. The dispatch tests that asked for the walker ask for a generated function, and compare
-   it with the walker, as a literal, an enum value and a template text. The limits written about it go.
-6. Disk cache 53: a stored validator of an infinite number holds `+Inf`, one of half a character holds U+FFFD.
+4. `mock.go`: the check that kept these literals on the walker shrinks to half characters (`holdsHalfCharacter`). The
+   literals join the cases compared with the walker, as a literal, an enum value and a template text.
+5. Disk cache 53: a stored validator of an infinite number holds `+Inf`.
 
 ## Nothing else moves
 
 - Go test over every code point and mixed texts: the new `quoteJS` equals `strconv.Quote`'s form, except where that form
-  holds `\a`, `\U` or half a character. `jsquote` the same, except for half a character.
+  holds `\a` or `\U`.
 - The committed suites compiled with the binary of `main` and with this one, three module modes: the only lines that differ
   are the enum index types and the literals above.
 - The seeded walker comparison and the "same behaviour as the base" job.
 
-## Out of scope, reported
+## Limits
 
-The same causes in other functions, and what turned up beside them. Listed in the plan message, decided by the owner.
+- A text with half a character is still wrong: `createValidateFn<'\ud800'>()` refuses its own value, and its mock stays on
+  the walker. Go holds it as the bytes `ed a0 80`. `jsquote.quote`, which every generated function uses, writes three U+FFFD,
+  and so does `mion convert`; `quoteJS` in `module.go` writes `\xed\xa0\x80`.
+- `-1e999` as an enum value is still wrong: only a plain literal is read from an enum's source.
+- JSON cannot hold an infinite number: `createJsonEncoderFn<1e999>()` writes `null`, it decodes to `null`, and the JSON
+  Schema says `{"const": null}`.
+- `mion convert` writes a bell inside a template text as the raw byte. The value is right.
+- A raw type dump of an infinite number probably fails, since Go's JSON writer refuses it. Read, not run: no build uses it.
+- A `replace` rule quotes its texts with `strconv.Quote` too: `searchValue: '\x07'` replaces the letter `a`
+  (`pkg/cachegen/typefunctions/formats/transform.go`).
+- `enum Bad {A = 0 / 0}` stops the build with an internal error that asks for an issue.
 
 ## Done when
 

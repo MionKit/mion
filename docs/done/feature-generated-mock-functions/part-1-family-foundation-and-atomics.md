@@ -552,7 +552,7 @@ other family. Part 7 flips the busy cells.
 - **Strict typed output.** The devtools `compile-cli-ts` test type-checks the emitted TS tree under the strictest
   tsconfig. Add `createMockDataFn<…>()` sites there for a string, a number, a string enum, a numeric enum, a template
   literal, a bigint literal, `never` and `symbol`, and the three helpers of the Design, so the mock entries and the
-  marker's bindings are type-checked strict from this part on, in the three module modes (the enums not in `allModules`, see Limits). One scriptc suite calls a
+  marker's bindings are type-checked strict from this part on, in the three module modes. One scriptc suite calls a
   helper. The
   scriptc suites (`pnpm miondevx core scriptc-suites`, the mocking suites and `validation/Atomic`) keep their pins, none
   raised.
@@ -655,19 +655,11 @@ functions only.
 - The context type is a new type-only export of `@mionjs/run-types/mocking`, internal by its doc comment, listed in
   the PR.
 
-- An enum mock site is not type-checked strict in the `allModules` mode: an enum's own type node fails there, mocked or
-  not. `declare enum Level {Low = 1}` with `getRunTypeId<Level>()` writes
-  `c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6}`, and `RunType` declares no `family` (TS2353).
-  Reported to the owner. The other two modes check it.
-- Two kinds of literal stay on the walker, because the type graph writes them wrong and a right mock would change the
-  value (`graphMisspells` in `mock.go`). Both are older bugs, reported to the owner. **They must be fixed before part 10**,
-  where the walker goes away; then the check goes too.
-  - A text with a bell character, or an unprintable one past U+FFFF: `createMockDataFn<'\x07'>()()` gives `"a"`, and
-    `'\u{E0067}'` gives `"U000e0067"`. `quoteJS` in `pkg/cachegen/runtype/module.go` uses Go's `strconv.Quote`, whose `\a`
-    and `\U000e0067` are plain letters to JavaScript. Smallest fix: write only those as `\u` escapes.
-  - A number that is not finite: `createMockDataFn<1e999>()()` gives `undefined`, the graph cannot hold it. And
-    `createValidateFn<1e999>()` throws `Inf is not defined`: `jsLiteralFromAny` in `validate.go` prints Go's `+Inf`.
-    Smallest fix: print `1e999` and `-1e999`, as `schemadoc.FormatNumberLiteral` does.
+- A text with half a character stays on the walker (`holdsHalfCharacter` in `mock.go`): `createMockDataFn<'\ud800'>()()`
+  gives three wrong characters, and `createValidateFn<'\ud800'>()` refuses its own value. Go holds it as the bytes
+  `ed a0 80`, which `jsquote.quote` writes as three U+FFFD and `quoteJS` in `runtype/module.go` as `\xed\xa0\x80`. An older
+  bug, reported to the owner. **It must be fixed before part 10**, where the walker goes away; then the check goes too.
+  Smallest fix: write `\ud800` in both.
 - In a scriptc build, `createMockDataFn<symbol>()()` gives no value, as before: its public type is `DataOnly<symbol>`,
   which is `never`. And `enumIndex` past the end throws there, where JS gives `undefined`.
 
