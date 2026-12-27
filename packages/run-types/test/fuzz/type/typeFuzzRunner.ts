@@ -14,6 +14,7 @@
 //   Generated mocks, on every type the build served one for:
 //     GM1 a drawn createMockDataFn<T>() ran it, not the walker
 //     GM2 it gives the walker's values from the walker's draws
+//     GM3 it throws at the depth limit when no finite value fits the type, and never when each part has one
 //
 //   Tier B — behaviour, tier chosen from diagnostics:
 //     • clean + serialisable  → strong value oracles O1–O7 (O2 only when
@@ -46,6 +47,7 @@ import {compileType, openClient, renderFixture, FN_KEYS, type CompiledType, type
 import {isValidTypeScript} from './tsValidate.ts';
 import {randomJunk} from '../value/fuzzRunner.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
+import {isRecursive as isLoopNode, mockedParts, mockSteps} from '../../../src/mocking/recursion.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {compactNullRisk} from '../roundtrip/roundtripOracle.ts';
@@ -106,6 +108,8 @@ export interface TypeFuzzReport {
   comparedListMocks: number;
   /** Of those, the types that hold themselves, compared with `maxMockRecursion: 1` too. **/
   comparedLoopMocks: number;
+  /** Of those, the types with a part no finite value fits. Their mocks may throw at the depth limit, on both sides. **/
+  endlessMocks: number;
   iterations: number;
   seed: number;
   violations: Violation[];
@@ -125,6 +129,7 @@ interface FuzzStats {
   comparedMocks: number;
   comparedListMocks: number;
   comparedLoopMocks: number;
+  endlessMocks: number;
 }
 
 const newStats = (): FuzzStats => ({
@@ -134,6 +139,7 @@ const newStats = (): FuzzStats => ({
   comparedMocks: 0,
   comparedListMocks: 0,
   comparedLoopMocks: 0,
+  endlessMocks: 0,
 });
 
 const DEFAULT_ITERATIONS = 60;
@@ -356,11 +362,24 @@ async function checkGeneratedMock(
   const seeds = Array.from({length: COMPARED_SEEDS}, (_, i) => mixSeed(seed, 'same-values', i));
   let compared = true;
   const loops = isRecursive(compiled.gen);
+  const endless = loops && holdsEndless(runType);
   for (const options of loops ? LOOP_OPTIONS : COMPARED_OPTIONS) {
     const title = `${compiled.title} ${JSON.stringify(options)}`;
     const report = await checkSameValues(runType, {title, seeds, calls: COMPARED_CALLS, options});
     if (print) console.error(`[same-values] ${report.line}`);
     compared &&= report.generated;
+    const calls = report.seeds * report.calls;
+    // A `nonDataTypes` mock may end in an arm the count of levels leaves out.
+    const mustThrow = !options.nonDataTypes && mockSteps(runType) === Infinity;
+    if (report.generated && (endless ? mustThrow && report.throws < calls : report.pastLimit > 0))
+      out.push({
+        oracle: 'GM3',
+        target: compiled.title,
+        seed,
+        phase: 'valid',
+        message: `${report.throws} of ${calls} mocks threw, ${report.pastLimit} at the depth limit; ${endless ? 'all' : 'none'} should: ${title}`,
+        value: snapshot(compiled.source),
+      });
     if (report.difference)
       out.push({
         oracle: 'GM2',
@@ -374,7 +393,18 @@ async function checkGeneratedMock(
   if (!compared) return;
   stats.comparedMocks++;
   if (loops) stats.comparedLoopMocks++;
+  if (endless) stats.endlessMocks++;
   if (runType.kind === RunTypeKind.array || runType.kind === RunTypeKind.tuple) stats.comparedListMocks++;
+}
+
+/** A mock can reach a type every value of which holds another one. **/
+function holdsEndless(root: RunType): boolean {
+  const seen = new Set<RunType>([root]);
+  for (const node of seen) {
+    if (isLoopNode(node) && mockSteps(node) === Infinity) return true;
+    for (const part of mockedParts(node)) seen.add(part);
+  }
+  return false;
 }
 
 function checkGeneratedMockRan(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {

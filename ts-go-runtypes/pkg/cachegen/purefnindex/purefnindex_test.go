@@ -993,7 +993,7 @@ func runTypesRoot() (string, error) {
 	return filepath.Abs(filepath.Join(testfixtures.RepoRoot(), "packages", "run-types"))
 }
 
-// Every built-in gets its author's types without reporting; only the helpers that walk any value keep `any` / `unknown`.
+// Every built-in gets its author's types without reporting; only the helpers that walk any value, or take a caught error, keep `any` / `unknown`.
 func TestMarker_BuiltinsTypedText(t *testing.T) {
 	root, err := runTypesRoot()
 	if err != nil {
@@ -1004,7 +1004,8 @@ func TestMarker_BuiltinsTypedText(t *testing.T) {
 	if err != nil || len(diags) != 0 || len(entries) == 0 {
 		t.Fatalf("extract: err=%v diags=%+v entries=%d", err, diags, len(entries))
 	}
-	dynamicByDesign := map[string]bool{"canonicalJson": true, "uniqueArrayItems": true, "uniqueSetMembers": true, "uniqueMapEntries": true, "findCycle": true}
+	dynamicByDesign := map[string]bool{"canonicalJson": true, "uniqueArrayItems": true, "uniqueSetMembers": true, "uniqueMapEntries": true, "findCycle": true,
+		"mockLoopRetry": true}
 	untyped := regexp.MustCompile(`\bany\b|\bunknown\b`)
 	for _, entry := range entries {
 		if entry.TypedCode == "" {

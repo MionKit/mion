@@ -38,6 +38,7 @@ const (
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
 	MockItemContext         = "_rt:IchESYk-PK"
 	IsTimeStringHHmmss      = "_rt:IyjvBbz0zS"
+	MockLoopArm             = "_rt:JjpjUCpjpm"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
 	IsTimeStringISO         = "_rt:OCJ1B0-ZCA"
 	IsTimeStringISOTZ       = "_rt:OXVO2EpSFv"
@@ -75,10 +76,12 @@ const (
 	MockBoolean             = "_rt:tsnuqeL7wd"
 	IsIdnaLabel             = "_rt:u0Mw9bizvB"
 	IsTimeZone              = "_rt:vPNeWxcCkj"
+	MockPastLimit           = "_rt:wI8Iaf13cl"
 	IsLocalHost             = "_rt:wSBaXrUNw9"
 	CanonicalJson           = "_rt:wqZZGwHyH0"
 	MockSymbol              = "_rt:x3_Z6H7M5Q"
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
+	MockLoopRetry           = "_rt:zOkVrba-vM"
 	IsIdnHostname           = "_rt:zaCgqTB_lJ"
 )
 
@@ -127,8 +130,11 @@ var ids = map[string]bool{
 	MockEnter:               true,
 	MockInt:                 true,
 	MockItemContext:         true,
+	MockLoopArm:             true,
+	MockLoopRetry:           true,
 	MockNestedCap:           true,
 	MockNumber:              true,
+	MockPastLimit:           true,
 	MockPropertyProbability: true,
 	MockRecursionLimit:      true,
 	MockSlotContext:         true,
@@ -193,8 +199,11 @@ var names = map[string]string{
 	MockEnter:               "mockEnter",
 	MockInt:                 "mockInt",
 	MockItemContext:         "mockItemContext",
+	MockLoopArm:             "mockLoopArm",
+	MockLoopRetry:           "mockLoopRetry",
 	MockNestedCap:           "mockNestedCap",
 	MockNumber:              "mockNumber",
+	MockPastLimit:           "mockPastLimit",
 	MockPropertyProbability: "mockPropertyProbability",
 	MockRecursionLimit:      "mockRecursionLimit",
 	MockSlotContext:         "mockSlotContext",

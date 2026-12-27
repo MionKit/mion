@@ -94,6 +94,8 @@ export interface ResolvedMockOptions {
   minIndexKeys?: number;
   /** Set below a delayed promise: the nodes the mock was inside when it made the promise. **/
   earlierVisits?: readonly RunType[];
+  /** See `MockCall.ending`. **/
+  ending?: boolean;
   hook?: MockNodeHook;
   hookCursor?: unknown;
 }
@@ -112,6 +114,8 @@ export interface MockCall {
   visit?: MockVisit;
   /** The node just entered was visited more than `maxMockRecursion` times. **/
   pastLimit?: boolean;
+  /** Set below a union that met the limit: every union that can reach a loop takes its soonest ending arm. **/
+  ending?: boolean;
 }
 
 /** Internal: one visit of a node that a mock can reach again from inside it. **/

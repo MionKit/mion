@@ -147,7 +147,7 @@ const UNION_TYPES = [
   '{p: {b: string} | {c: number; go(): void}; q?: number | null}',
   '{a: never} | string',
 ];
-const LOOP_TYPES = ['TreeNode', 'Json', 'Author', 'Book', 'Maybe', 'Slots', 'Rest'].map(
+const LOOP_TYPES = ['TreeNode', 'Json', 'Author', 'Book', 'Maybe', 'Slots', 'Rest', 'Expr'].map(
   (name) => `import('./models.ts').${name}`
 );
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
@@ -283,7 +283,6 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
   // Unseeded, one in ten is not valid: past the depth limit \`l\` or \`r\` is undefined.
-  expression: createMockDataFn<import('./models.ts').Expr>()({mock: {unionIndex: 0}}).k,
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
   absentSlot: [absentSlot.length, absentSlot[1] === undefined],
   fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],
@@ -417,7 +416,6 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           unionMocks: UNION_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
-          expression: 'lit',
           valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],
