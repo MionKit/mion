@@ -675,7 +675,9 @@ function buildObjectLiteral(
     const memberOpts = withHookStep(options, {kind: 'property', name});
     const value = mockRunType(member, memberOpts, stack);
     // Drawn first, so the members after a dropped one do not move.
-    if (!isDroppedName(name)) parent[name] = value;
+    // `validate` reads an own `stack: undefined` as a present one.
+    const isAbsentStack = value === undefined && member.optional && member.nonEnumerable;
+    if (!isDroppedName(name) && !isAbsentStack) parent[name] = value;
   }
   // Record mocks deal out dozens of index keys, so rejection sampling in mockSwitch alone cannot converge.
   // Shapes the trims and top-up cannot fix (a closed literal below its minProperties) reach its loud give-up.
