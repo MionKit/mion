@@ -1,7 +1,7 @@
 import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
-import type {GeneratedMockCase} from './types.ts';
+import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
 enum Letter {
   A = 'a',

@@ -38,7 +38,7 @@ type AnyStandardSchema = StandardSchemaV1<unknown>;
 type StandardSchemaThunk = Thunk<AnyStandardSchema>;
 
 /** Widened to `=> unknown` because `DataOnly<T>` is checked invariantly across `MockTypeFn<T>` instantiations. **/
-export type AnyMockTypeFn = (options?: Parameters<MockTypeFn>[0]) => unknown;
+type AnyMockTypeFn = (options?: Parameters<MockTypeFn>[0]) => unknown;
 type MockTypeThunk = Thunk<AnyMockTypeFn>;
 
 /** One atomic-type case in the shared suite.

@@ -6,7 +6,7 @@ import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.genera
 import {KIND_NAMES} from '../../util/kindRows.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
 import {GENERATED_MOCKS} from './index.ts';
-import type {MockShape} from './types.ts';
+import type {MockShape} from '../../util/generatedMockCase.ts';
 
 const WALKER = 'mocks on the walker: no generated code yet';
 const INSIDE = 'never a root: mocked inside its parent';
