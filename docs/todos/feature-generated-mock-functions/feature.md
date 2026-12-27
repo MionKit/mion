@@ -197,7 +197,7 @@ generated functions give the same wrong value as the old code, on purpose: the t
 
 | Todo                                                    | Wrong today                                                              | When                                         |
 | ------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
-| `mocks-of-recursive-unions`                             | `Expr` mocks can be invalid; a list with a minimum can get huge          | first half in part 5, the size after part 10 |
+| `mocks-of-recursive-unions`                             | a recursive type with a list minimum can get huge                        | after part 10, waits for the owner           |
 | `mocks-leave-out-an-empty-property-name`                | the mock of `{'': string}` lacks `''`                                    | with part 10                                 |
 | `date-bounds-leftovers-1-mock-reads-bounds-differently` | five rare spellings of a date limit                                      | after part 10                                |
 | `date-bounds-leftovers-3-layouts-with-a-gap`            | a limited date-time whose layout has no day or hour: about 1 in 15 wrong | after part 10                                |
