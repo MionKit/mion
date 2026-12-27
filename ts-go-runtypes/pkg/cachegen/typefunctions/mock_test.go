@@ -9,7 +9,6 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -188,43 +187,37 @@ func TestMock_PlaceholderKinds(t *testing.T) {
 	}
 }
 
-// arrayMockEmitter also covers an array, so a parent can call a child MockEmitter has no code for.
-type arrayMockEmitter struct {
+// dateMockEmitter can write a date in its own entry, so an array calls a child MockEmitter has no code for.
+type dateMockEmitter struct {
 	MockEmitter
-	coversDate bool
+	ownEntry, coversDate bool
 }
 
-func (emitter arrayMockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
-	if rt.Kind == reflection.KindArray {
-		return RTCode{Node: codenode.Code("[", ctx.CompileChild(rt.Child, CodeE).Node, "]"), Type: CodeE}
-	}
+func (emitter dateMockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
 	if emitter.coversDate && rt.Kind == reflection.KindClass {
 		return expr("new Date(0)")
 	}
 	return emitter.MockEmitter.EmitVisitor(rt, ctx, expected)
 }
 
-// IsRTInlined keeps a date child in its own entry.
-func (arrayMockEmitter) IsRTInlined(ctx *InlineContext) bool {
-	return ctx.RT.Kind != reflection.KindClass && DefaultIsRTInlined(ctx)
+func (emitter dateMockEmitter) IsRTInlined(ctx *InlineContext) bool {
+	return !(emitter.ownEntry && ctx.RT.Kind == reflection.KindClass) && DefaultIsRTInlined(ctx)
 }
 
 // TestMock_MissingKindsAndDiskCache: no mock code leaves no entry, diagnostic or file, so a later build with it works.
 func TestMock_MissingKindsAndDiskCache(t *testing.T) {
-	inline := reflection.RunType{ID: "str", Kind: reflection.KindString}
 	date := reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
 	for _, row := range []struct {
-		name    string
-		child   reflection.RunType
-		emitter Emitter
-		missing string
-		later   int
+		name     string
+		ownEntry bool
+		missing  string
+		later    int
 	}{
-		{"array", inline, MockEmitter{}, "list", 1},
-		{"parent of a missing child", date, arrayMockEmitter{}, "date", 2},
+		{"inlined child", false, "list", 1},
+		{"child with its own entry", true, "date", 2},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			child := row.child
+			child := date
 			dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "list", Kind: reflection.KindArray, Child: makeRef(child.ID)}, &child}}
 			lookup := newFakeLookup()
 			lookup.setEach("list", child.ID)
@@ -242,15 +235,15 @@ func TestMock_MissingKindsAndDiskCache(t *testing.T) {
 				}
 				return joinEntries(t, graph), len(graph)
 			}
-			cold, _ := collect(row.emitter)
-			warm, _ := collect(row.emitter)
+			cold, _ := collect(dateMockEmitter{ownEntry: row.ownEntry})
+			warm, _ := collect(dateMockEmitter{ownEntry: row.ownEntry})
 			if strings.Contains(cold, "_list'") || strings.Contains(cold, "_date'") || cold != warm {
 				t.Errorf("a missing kind must leave no entry\ncold: %s\nwarm: %s", cold, warm)
 			}
 			if files, _ := filepath.Glob(filepath.Join(root, "fp", row.missing, "*")); len(files) > 0 {
 				t.Errorf("a missing kind must leave no file, got %v", files)
 			}
-			if later, count := collect(arrayMockEmitter{coversDate: true}); count != row.later || !strings.Contains(later, "_list'") {
+			if later, count := collect(dateMockEmitter{ownEntry: row.ownEntry, coversDate: true}); count != row.later || !strings.Contains(later, "_list'") {
 				t.Errorf("a build with the code must emit %d entries, got %d: %s", row.later, count, later)
 			}
 		})
@@ -262,6 +255,7 @@ var purefnLocalNames = func() *strings.Replacer {
 	for name, id := range map[string]string{
 		"mockInt": purefnids.MockInt, "mockNumber": purefnids.MockNumber, "mockBigint": purefnids.MockBigint,
 		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString, "mockSymbol": purefnids.MockSymbol,
+		"mockAbsent": purefnids.MockAbsent, "mockItemContext": purefnids.MockItemContext, "mockSlotContext": purefnids.MockSlotContext,
 	} {
 		pairs = append(pairs, pureFnAliasFor(id), name)
 	}

@@ -187,23 +187,28 @@ func TestMockMarker_FormEquivalence(t *testing.T) {
 	}
 }
 
-// TestMockMarker_EntriesByKind: an unformatted atomic type gets a mock function, another one a missing stub.
+// TestMockMarker_EntriesByKind: an unformatted atomic type and a list of them get a mock function, another one a missing stub.
 func TestMockMarker_EntriesByKind(t *testing.T) {
 	resp := scopeScan(t, mockMarkerHeader+`createMockDataFn<string>(); createMockDataFn<number>(); createMockDataFn<boolean>();
 declare const tag: unique symbol; declare const list: string[];
 createMockDataFn(str); createMockDataFn(list);
-createMockDataFn<string[]>(); createMockDataFn<{a: string}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>();`)
-	covered := 0
+createMockDataFn<string[]>(); createMockDataFn<[string, number?, ...boolean[]]>();
+createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>();`)
+	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 5 {
+		t.Errorf("got %d mock functions, want 5, and diagnostics %+v", covered, resp.Diagnostics)
+	}
+}
+
+// mockFunctionKeys are the mock entries that hold a function: a missing stub starts with a number, not its family tag.
+func mockFunctionKeys(resp protocol.Response) []string {
+	var keys []string
 	for _, key := range familyEntryKeys(resp, "mock") {
 		entry := moduleConsts(resp.EntryModules[key])[constants.EntryBindingPrefix+key]
-		// A missing stub starts with a number, a function with its family tag.
 		if ast.IsStringLiteral(entry.AsArrayLiteralExpression().Elements.Nodes[0]) {
-			covered++
+			keys = append(keys, key)
 		}
 	}
-	if len(resp.Diagnostics) > 0 || covered != 3 {
-		t.Errorf("got %d mock functions, want 3, and diagnostics %+v", covered, resp.Diagnostics)
-	}
+	return keys
 }
 
 func TestMockMarker_BrokenFormatReportedOnce(t *testing.T) {

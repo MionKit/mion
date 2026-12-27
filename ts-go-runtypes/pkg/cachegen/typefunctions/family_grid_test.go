@@ -62,7 +62,7 @@ var kindRoot = map[reflection.ReflectionKind]func() []*reflection.RunType{
 	reflection.KindCallSignature:     bareRoot(reflection.KindCallSignature),
 }
 
-// gridShapes are the shapes of one kind the format transform column must tell apart.
+// gridShapes are the shapes of one kind a column must tell apart: the busy object hides a container's own answer.
 var gridShapes = map[string]func() []*reflection.RunType{
 	"record": busyRoot(
 		&reflection.RunType{ID: "index", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("busy")},
@@ -74,6 +74,13 @@ var gridShapes = map[string]func() []*reflection.RunType{
 	"Set": busyRoot(
 		&reflection.RunType{ID: "item", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: new(0), Child: makeRef("busy")},
 		&reflection.RunType{ID: "root", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{makeRef("item")}}),
+	"array of strings": func() []*reflection.RunType {
+		return []*reflection.RunType{mkStr(), {ID: "root", Kind: reflection.KindArray, Child: makeRef("str")}}
+	},
+	"tuple of strings": func() []*reflection.RunType {
+		return []*reflection.RunType{mkStr(), {ID: "slot", Kind: reflection.KindTupleMember, Position: new(0), Child: makeRef("str")},
+			{ID: "root", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("slot")}}}
+	},
 }
 
 func bareRoot(kind reflection.ReflectionKind) func() []*reflection.RunType {
@@ -222,9 +229,11 @@ var gridRows = map[reflection.ReflectionKind][]string{
 }
 
 var gridShapeRows = map[string][]string{
-	"record": {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
-	"Map":    {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
-	"Set":    {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"record":           {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"Map":              {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"Set":              {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"array of strings": {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},
+	"tuple of strings": {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},
 }
 
 // TestFamilyEmitters_EveryKindHasARow pins each family's base variant per kind through the walker, front door included.
