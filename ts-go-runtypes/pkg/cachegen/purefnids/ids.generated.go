@@ -26,6 +26,7 @@ const (
 	DateStrToMs             = "_rt:48oE15DA6j"
 	PunycodeEncode          = "_rt:5oCqd7YyfA"
 	IsSecondsWithMs         = "_rt:6E7qWsIwaF"
+	MockBigint              = "_rt:7BnQZA3T5s"
 	IsDateString            = "_rt:8AgZCCAhyw"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
 	PunycodeDecode          = "_rt:GA20s6bj41"
@@ -39,9 +40,11 @@ const (
 	UniqueMapEntries        = "_rt:PGSqEKDx2T"
 	MatchesCardNetwork      = "_rt:PZzwu-J2YB"
 	IsEcmaRegex             = "_rt:Qd_9GJQlOC"
+	MockNumber              = "_rt:SXBPUDMq6-"
 	IsDateStringMDY         = "_rt:T48n0wyjPx"
 	LuhnSum                 = "_rt:VJiknJ2exR"
 	CodePointLength         = "_rt:Z2sc5xQPKB"
+	MockInt                 = "_rt:brekKBSnpI"
 	RelativeNowKey          = "_rt:c0j1ij6KGw"
 	IsUUID                  = "_rt:cK87_2eKQW"
 	IsMinutes               = "_rt:cgwpjq6rGs"
@@ -54,16 +57,19 @@ const (
 	GetUnknownKeysFromArray = "_rt:kSLD_nEHux"
 	IsSecondsWithLeap       = "_rt:lFYcgG5ZSI"
 	FindCycle               = "_rt:lnd0vugawp"
+	MockString              = "_rt:mtnKftGy3E"
 	IsDateStringDM          = "_rt:nLaf1XVvS4"
 	IsSeconds               = "_rt:n_ZOWff4X3"
 	CardNetworkRules        = "_rt:nsU8QeJCuC"
 	IsDateStringYM          = "_rt:oUfCfYMODo"
 	IsIPV6                  = "_rt:t3CflNaUUJ"
 	HasUnknownKeysFromArray = "_rt:tfRjnFZVF8"
+	MockBoolean             = "_rt:tsnuqeL7wd"
 	IsIdnaLabel             = "_rt:u0Mw9bizvB"
 	IsTimeZone              = "_rt:vPNeWxcCkj"
 	IsLocalHost             = "_rt:wSBaXrUNw9"
 	CanonicalJson           = "_rt:wqZZGwHyH0"
+	MockSymbol              = "_rt:x3_Z6H7M5Q"
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
 	IsIdnHostname           = "_rt:zaCgqTB_lJ"
 )
@@ -107,6 +113,12 @@ var ids = map[string]bool{
 	IsUUID:                  true,
 	LuhnSum:                 true,
 	MatchesCardNetwork:      true,
+	MockBigint:              true,
+	MockBoolean:             true,
+	MockInt:                 true,
+	MockNumber:              true,
+	MockString:              true,
+	MockSymbol:              true,
 	NewRunTypeErr:           true,
 	PunycodeDecode:          true,
 	PunycodeEncode:          true,
@@ -159,6 +171,12 @@ var names = map[string]string{
 	IsUUID:                  "isUUID",
 	LuhnSum:                 "luhnSum",
 	MatchesCardNetwork:      "matchesCardNetwork",
+	MockBigint:              "mockBigint",
+	MockBoolean:             "mockBoolean",
+	MockInt:                 "mockInt",
+	MockNumber:              "mockNumber",
+	MockString:              "mockString",
+	MockSymbol:              "mockSymbol",
 	NewRunTypeErr:           "newRunTypeErr",
 	PunycodeDecode:          "punycodeDecode",
 	PunycodeEncode:          "punycodeEncode",

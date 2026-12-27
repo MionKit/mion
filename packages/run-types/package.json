@@ -12,6 +12,8 @@
         "./dist/builders/**",
         "./src/mocking/mock*Format.ts",
         "./dist/mocking/mock*Format.js",
+        "./src/mocking/mockDraw-pure-fns.ts",
+        "./dist/mocking/mockDraw-pure-fns.js",
         "./src/createRTFunctions.ts",
         "./dist/createRTFunctions.js"
     ],
