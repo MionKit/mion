@@ -295,7 +295,7 @@ change.
 **The union.** Part 4's `switch` is wrapped in every union with two or more arms (blocker 6):
 
 ```ts
-const n = rndUnionArm(c.r, c.o.unionIndex, 3);
+const n = mockUnionArm(c.r, c.o.unionIndex, 3);
 for (let k = 0; ; k++) {
   try {
     switch ((n + k) % 3) { … }        // part 4's cases, unchanged
