@@ -200,3 +200,29 @@ describe('a Temporal format with no parameter has no bounds', () => {
     expect(validate('2020-06-15')).toBe(false);
   });
 });
+
+describe('TFT.PlainYearMonth relative to now in weeks and days', () => {
+  it('shifts today, then takes the month', () => {
+    const plainDateISO = T.Now.plainDateISO;
+    T.Now.plainDateISO = () => T.PlainDate.from('2023-11-14');
+    try {
+      type Days = TFT.PlainYearMonth<{min: 'now-P30D'}>;
+      const days = createValidateFn<Days>();
+      expect(days(T.PlainYearMonth.from('2023-09'))).toBe(false);
+      expect(days(T.PlainYearMonth.from('2023-10'))).toBe(true);
+      expect(createGetValidationErrorsFn<Days>()(T.PlainYearMonth.from('2023-10'))).toEqual([]);
+      expectValidMocks(days, createMockDataFn<Days>());
+      const weeks = createValidateFn<TFT.PlainYearMonth<{max: 'now+P2W'}>>();
+      expect(weeks(T.PlainYearMonth.from('2023-11'))).toBe(true);
+      expect(weeks(T.PlainYearMonth.from('2023-12'))).toBe(false);
+      const months = createValidateFn<TFT.PlainYearMonth<{max: 'now+P1Y1M'}>>();
+      expect(months(T.PlainYearMonth.from('2024-12'))).toBe(true);
+      expect(months(T.PlainYearMonth.from('2025-01'))).toBe(false);
+      const current = createValidateFn<TFT.PlainYearMonth<{max: 'now'}>>();
+      expect(current(T.PlainYearMonth.from('2023-11'))).toBe(true);
+      expect(current(T.PlainYearMonth.from('2023-12'))).toBe(false);
+    } finally {
+      T.Now.plainDateISO = plainDateISO;
+    }
+  });
+});

@@ -99,14 +99,14 @@ func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound 
 	}
 	rest := bound[len("now"):]
 	if rest == "" {
-		return codenode.Text(e.info.NowExpr) // bare `now`
+		return codenode.Text(e.info.NowExpr + e.info.NowCast) // bare `now`
 	}
 	op := "add"
 	if rest[0] == '-' {
 		op = "subtract"
 	}
 	duration := formats.HoistText(ctx, "tDur", "Temporal.Duration.from("+strconv.Quote(rest[1:])+")")
-	return codenode.Wrap(e.info.NowExpr+"."+op+"(", duration, ")")
+	return codenode.Wrap(e.info.NowExpr+"."+op+"(", duration, ")"+e.info.NowCast)
 }
 
 func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, v *codenode.Accessor, bound, op string) *codenode.Node {
