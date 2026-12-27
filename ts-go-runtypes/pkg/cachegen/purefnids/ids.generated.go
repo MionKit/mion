@@ -24,6 +24,7 @@ const (
 	IsTimeStringMmss        = "_rt:2xtQHAMu-y"
 	IsDateStringYMD         = "_rt:3RndhrueRD"
 	DateStrToMs             = "_rt:48oE15DA6j"
+	MockPropertyProbability = "_rt:4eJV98FTJ4"
 	PunycodeEncode          = "_rt:5oCqd7YyfA"
 	IsSecondsWithMs         = "_rt:6E7qWsIwaF"
 	MockSlotContext         = "_rt:6n9Q6XfK_8"
@@ -122,6 +123,7 @@ var ids = map[string]bool{
 	MockItemContext:         true,
 	MockNestedCap:           true,
 	MockNumber:              true,
+	MockPropertyProbability: true,
 	MockSlotContext:         true,
 	MockString:              true,
 	MockSymbol:              true,
@@ -183,6 +185,7 @@ var names = map[string]string{
 	MockItemContext:         "mockItemContext",
 	MockNestedCap:           "mockNestedCap",
 	MockNumber:              "mockNumber",
+	MockPropertyProbability: "mockPropertyProbability",
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
 	MockSymbol:              "mockSymbol",

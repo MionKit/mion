@@ -16,6 +16,7 @@ export const isIPV4Id = '_rt:0yJQ37XnmN';
 export const isTimeString_mmssId = '_rt:2xtQHAMu-y';
 export const isDateString_YMDId = '_rt:3RndhrueRD';
 export const dateStrToMsId = '_rt:48oE15DA6j';
+export const mockPropertyProbabilityId = '_rt:4eJV98FTJ4';
 export const punycodeEncodeId = '_rt:5oCqd7YyfA';
 export const isSecondsWithMsId = '_rt:6E7qWsIwaF';
 export const mockSlotContextId = '_rt:6n9Q6XfK_8';
