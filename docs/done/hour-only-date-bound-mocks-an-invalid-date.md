@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: trivial
-status: ready
+final-size: trivial
+status: done
 created: 2026-12-27
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-27
 ## Size
 
 `trivial`: one expression in the mock generator, plus tests.
+
+Final: `trivial`, as planned.
 
 ## Intent
 
