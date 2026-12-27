@@ -2,13 +2,16 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
 # Generated mocks part 1: the mock family, its typed signature, pure draw helpers, and every atomic kind
 
 ## Size
+
+Final size: as sized.
 
 `complex`: one PR across Go and TS. It adds a new generated function family (an operation, a cache module, an emitter,
 a signature row, a resolver demand), the public marker name `'mock'`, a set of pure draw helpers in run-types that
@@ -189,13 +192,15 @@ the type's own one, and its dependency list brings the `mk` entry beside `fmt`. 
 - **What a mock site loads is one list in the resolver**, the same for `createMockDataFn` and for a helper. Later parts
   add or drop a line there and never touch the marker: part 9 adds the invalid mock (`mi`), so `invalid: true` works
   inside a helper too, and part 10 drops `fmt`.
-- `isMockOnlySite` now asks "does the site's only marker name `mock`?", in place of matching one exact demand. Otherwise
-  every mock-only site loses its format diagnostics here, and again in each part that changes the list. The
-  `reflectionSiteDemandKeys` comment widens to every entry of the list.
-- *Proof.* Prototyped in a copy with the `fmt` demand: static, value and schema calls, a helper, a helper with two
+- `isMockOnlySite`, now `isMockSite`, asks "does the site inject the type's own entry and demand functions?", in place of
+  matching one exact demand. Otherwise every mock site loses its format diagnostics here, and again in each part that
+  changes the list. It counts beside another function too: `'jsonEncoder', 'mock'` checks no sample but the mock's. Beside
+  `validate` both report the same problem, and the build keeps one. `reflectionSiteDemandKeys` takes every demand flagged
+  `LoadedByTypeEntry`.
+- *Proof.* With the `fmt` demand: static, value and schema calls, a helper, a helper with two
   markers, and `'validate', 'mock'` in both orders each get the right entry and list, in all three module modes. The
   existing Go tests of the resolver, the entry modules and the source rewrite pass unchanged, but for the pinned count
-  of operations (blocker 6). No program was run from it yet.
+  of operations (blocker 6).
 
 Rejected:
 - the options slot as the signal, as today: a helper that takes no options would have to declare one, and a helper with
@@ -213,7 +218,8 @@ through a structural type is less likely to stay static than a call on the class
 function, and `MockRandom` stays public for good (user format functions and hooks receive one), so its methods need the
 same arithmetic. Solution: **the method's body moves into the pure function, and the method calls it.** The precedent is
 `credit-card-pure-fns.ts`, whose exported functions (`luhnCheckDigit`, `getCardNetworkRules`) read a pure function from
-the registry for ordinary code.
+the registry for ordinary code. Here the methods of `MockRandom` read the registry themselves. One side effect: a
+subclass that overrides `int` no longer changes `number`, `bigint`, `string` and `symbol`, one that overrides `float` does.
 - *It works in a consumer build.* Only the files listed in `BUILTIN_FILES` of `scripts/core/hollow-builtin-purefns.mjs`
   lose their bodies in `dist`. The draw file stays off that list, like the card file, so the bodies are always there,
   mk entry or not. Update that script's comment, which names the card file as the only one left whole.
@@ -246,8 +252,8 @@ cast once to its `T_<id>`.
 
 **6. A family needs rows in shared tables, or gates fail.** Each of these, found by reading:
 - the operations registry: `FnKey: 'mock'`, so the marker can name it, but `Public: false`, a `Doc`, `Factory:
-  createMockDataFn`. The precedent is `classSerializerReg`. Non-public rows stay out of the catalog, the hash mirror,
-  `getRTFunction` and overrides. The fn hash test re-checks the 4-character length and pins the number of operations;
+  createMockDataFn`. The precedent is `classSerializerReg`. Non-public rows stay out of the catalog, the
+  `JIT_FUNCTION_IDS` mirror, `getRTFunction` and overrides. The fn hash test re-checks the 4-character length and pins the number of operations;
 - `CacheModules` (tag `mk`): `gen-ts-constants` and `gen-fn-hashes` regenerate the TS mirrors;
 - `Families`: the count test goes 26 → 27, and validate stays the last row;
 - the signature table (`TestTsSignature_EveryFamilyHasARow`);
@@ -268,7 +274,8 @@ inner function from the signature, else add one form whose loose answer is alway
 yet answers `CodeNS` and stays on the walker (blocker 1).
 
 **8. Disk cache.** The new tag writes new files (`<type>/mk.json`), and no existing family's bytes change, so
-`FormatVersion` stays. Entries skipped by blocker 1 are never written. If the build finds an existing tag's persisted
+`FormatVersion` stays. A type with no code writes no file. A parent that calls one writes its own right code, and is
+dropped while the child is missing. If the build finds an existing tag's persisted
 bytes changing, bump to main + 1 (coordinate with #928).
 
 **9. Draw order.** Seeded values depend on the exact sequence of `float()` calls. Solution: the generated code calls
@@ -298,8 +305,7 @@ the wire.
 **The typed signature.** `(c: MockCall) => T_<id>` in TS emit, `function mk_…(c)` in JS emit, from one row in the
 signature table: input = the context type, inner argument = the context type, result = the value type, not loose.
 - The context type is an interface in the mocking subtree, exported type-only from `@mionjs/run-types/mocking`.
-  `MockCall` is a suggested name: pick one that does not clash with the public `MockNodeContext`. It is marked internal
-  in its doc comment.
+  It is `MockCall`, marked internal in its doc comment.
 - Part 1 fields:
   - `r: MockRandom`, the random source, one for the whole call. The one exception comes with part 2: a `tupleOptions` /
     `paramsOptions` slot bag that sets the internal `random` option gets it for that slot, as in the walker
@@ -337,7 +343,7 @@ signature table: input = the context type, inner argument = the context type, re
 - **Rule for later parts**: a draw that `MockRandom` or a format mock already has is moved into a helper and called from
   its old place, never copied (date, uuid, regexp, the format generators).
 
-**Atomic arms** (EmitVisitor, one case per kind; formatted atomics answer `CodeNS` inside their case until part 7):
+**Atomic arms** (EmitVisitor, one case per kind; a type with a format answers `CodeNS` before the switch until part 7):
 - string, number, bigint, boolean, symbol: the walker's call with the same arguments, read from `c.o`;
 - any / unknown: the inline pool read above;
 - enum: a hoisted typed list with per-value casts (blocker 5), indexed by `c.o.enumIndex ?? int(0, n - 1)`. An empty
@@ -347,8 +353,8 @@ signature table: input = the context type, inner argument = the context type, re
 - null, undefined, void: the constant;
 - never: a block throwing `new Error('Cannot mock never type.')`, with no build diagnostic (today has none);
 - template literal: texts and placeholders concatenated left to right, so the draws keep the walker's order. Texts
-  are escaped as user text. The placeholder switch is its own small helper labelled `//mion:kind-subset`, like
-  `spanRegexPattern`. A literal placeholder is written as its JS literal, and JS turns it into text. validate's
+  are escaped as user text. The placeholder switch is its own small helper labelled `//mion:every-kind
+  TestMock_PlaceholderKinds`. A literal placeholder is written as its JS literal, and JS turns it into text. validate's
   own stringify rule prints 1000000 as `1e+06`, so it is not used. The
   result is cast to `T_<id>` in TS emit, and a missing layout gives `''`, as in the walker;
 - every other kind answers `CodeNS` (a later part's arm): object, class (Date, Map, Set, URL, Temporal, user classes,
@@ -380,8 +386,8 @@ function check<T>(fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): boolean {
 - **What the build does.** `'mock'` is the one name that answers with the type's own entry (an empty function id, the
   binding a `getRunTypeId<T>()` site gets) and adds the mock list, here `fmt` + `mk`. In a marker with several names each
   name is judged on its own. Five places skip every site that has a function id: the three that gather the type entries,
-  the one that stamps each site's module, and `isMockOnlySite`. They ask one shared question, "does this site inject the
-  type's own entry?".
+  the one that stamps each site's module, and `isMockSite`. They now ask one shared question, "does this site inject the
+  type's own entry?", but for the demand list, which reads a flag on each demand.
 - **The slot's type.** The handle for `'mock'` is typed like the one of `InjectRunTypeId`, the others as today. In a
   marker with several names that include `'mock'`, the slot is a tuple with one place per name, so `fns?.[1]` has the
   right type:
@@ -401,7 +407,7 @@ function check<T>(fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): boolean {
 
 **Runtime.** `createMockDataFn` keeps its other parameters and `MockTypeFn<T>`.
 - When the factory is created, after the injected entry is registered, it looks up the generated function once with
-  `findRTForType('mk', effectiveId)`. The function is typed `(c: MockCall) => DataOnly<T>` and held as `unknown`
+  `findRTForType('mk', effectiveId)`. The function is typed `(call: MockCall) => unknown` and held as `unknown`
   first, the way `resolveEntryTupleFn` casts.
 - Each call merges the options and sets the random source as today. It then runs the generated function with
   `{r: random, o: merged.mock, d: defaultMockOptions}` when all of these hold:
@@ -465,8 +471,7 @@ other family. Part 7 flips the busy cells.
   literal, enum, template literal) and `unsupported` for every other kind and for the record / Map / Set shape rows.
   The shared row helpers (`rootless`, the non-data `refusedRoot` rows) gain the mock cell.
 - `TestEmitVisitor_UnwalkedKindsKeepTheirAnswer` gains the mock family (`CodeNS`).
-- The template placeholder helper is labelled `kind-subset`. The owner asked for a row test on every new kind walk, so
-  it also gets a small row test over every kind as a placeholder kind: code for literal, number, bigint, string, any
+- The template placeholder helper lists every kind and gets a small row test over every kind as a placeholder kind: code for literal, number, bigint, string, any
   and unknown, and `''` otherwise.
 - No package needs a new `visitorcontract.Check` call: both switches live in typefunctions, which already calls it.
 
@@ -484,7 +489,7 @@ other family. Part 7 flips the busy cells.
 3. **Atomic arms.** The arms above, the grid cells flipped to `code`, the Go typed-output tests. Still no site demands
    `mk`, so nothing changes at run time.
 4. **Marker, demand and dispatch.** First the marker, with today's `fmt` list only: the slot type, the signature of
-   `createMockDataFn`, the shared question about a site, `isMockOnlySite`. Every existing test passes. Then the `mk`
+   `createMockDataFn`, the shared question about a site, `isMockSite`. Every existing test passes. Then the `mk`
    demand, the `createMockDataFn` lookup and the dispatch conditions. Then the same-values checker, the
    parity suite and the fuzz fixture's mock site over it, the "really ran" check, the strictest typecheck site, and the
    scriptc suites.
@@ -504,7 +509,7 @@ other family. Part 7 flips the busy cells.
   A bigint literal that is not a decimal panics, as in validate.
 - **Go, seam.** A formatted string, a `unique symbol` literal, an array of strings and an object render no `mk` entry
   and report no diagnostic. A parent depending on a missing child is dropped. The resolver demands `fmt` + `mk` on a
-  mock site, and `isMockOnlySite` still recognises it. A mock-only site with a broken format sample still reports its
+  mock site, and `isMockSite` recognises it. A mock site with a broken format sample still reports its
   format diagnostic.
 - **Go, the marker**, static, value and schema calls, in the three module modes: `createMockDataFn` itself, a helper, a
   helper that takes a value, two markers of two types, `'validate', 'mock'` in both orders. Each slot gets its own type's
@@ -547,7 +552,7 @@ other family. Part 7 flips the busy cells.
 - **Strict typed output.** The devtools `compile-cli-ts` test type-checks the emitted TS tree under the strictest
   tsconfig. Add `createMockDataFn<…>()` sites there for a string, a number, a string enum, a numeric enum, a template
   literal, a bigint literal, `never` and `symbol`, and the three helpers of the Design, so the mock entries and the
-  marker's bindings are type-checked strict from this part on, in the three module modes. One scriptc suite calls a
+  marker's bindings are type-checked strict from this part on, in the three module modes (the enums not in `allModules`, see Limits). One scriptc suite calls a
   helper. The
   scriptc suites (`pnpm miondevx core scriptc-suites`, the mocking suites and `validation/Atomic`) keep their pins, none
   raised.
@@ -613,7 +618,7 @@ has an `mk` entry, in the `types` and `nondata` lanes:
 - It runs before the behaviour tier's early exit for recursive types, so part 5's types join as soon as they have an
   entry.
 - The report gives the number of types compared. The floor above covers it.
-- A budgeted run prints the line of every type, a normal run only the differences and the total.
+- A budgeted run prints the line of every type, a normal run only the differences. The budgeted summary gives the total.
 
 The lanes' own oracles (a mock must validate and round trip) run on top. No new lane. `docs/FUZZING.md` and the fuzz
 README get a few lines on the mock site, its floor and the walker comparison. In part 10 the comparison goes with the
@@ -684,14 +689,15 @@ functions only.
 - Both preconditions are on main, their tests pass.
 - The walker fixes did not touch the six draws. The option checks run in the merge, before the dispatch.
 - Added: the cast on literals and the JS literal for a placeholder (Design). For the placeholder, a test with 1000000, a
-  negative number, a fraction and a bigint, compared with the walker.
+  negative number, a fraction and a bigint: the Go test pins the code, the JS test compares that code with the walker.
 - Added: a branded template literal collapses to the template and a branded enum member to its literal, so each gets a
   case. A branded enum is a union of its members, so it waits for part 4.
 - Added: partial coverage and the disk cache. A cold then a warm build of `string[]` and of a parent that calls a missing
-  child: no entry, no diagnostic, no file, and the site mocks on the walker. A later part never reads an old answer.
+  child. The type with no code leaves no entry, no diagnostic and no file, and the site mocks on the walker. The parent
+  keeps a file with its own right code, but its entry is dropped, cold and warm, until the child has one.
 - Added: the recording source of `checkSameValues` stays seeded (`isSeeded`, the fixed `now()`), with its own test.
 - Added: `'validate', 'mock'` keeps validate's own entry in its slot in the three module modes, and the same marker
-  without `mock` gives today's output byte for byte.
+  without `mock` keeps today's modules in each mode.
 
 ## Owner questions
 
