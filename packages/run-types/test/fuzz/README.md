@@ -151,9 +151,9 @@ so any run replays from a single number.
   primitive kinds / discriminant tags) so the strong oracles stay sound;
   intersections use disjoint member property names so the merge is inhabitable.
   `pruneUnreachableDecls` drops any declaration the root can't reach, and
-  `isRecursive` flags cyclic types (a drawn value of one may not conform, so
-  recursive types are restricted to the resolver/emit oracles and the comparison
-  of generated mocks with the walker).
+  `isRecursive` flags recursive types. A drawn value of one may not conform, so
+  they run only the resolver/emit oracles and the comparison of generated mocks
+  with the walker.
 
 ## The fuzz modes
 
@@ -266,10 +266,10 @@ The fixture holds a real `createMockDataFn<T>()` site, so a type whose kind has 
 generated mock function runs it. **GM1**: when the build served one, a drawn mock
 ran it, not the walker. **GM2** (both lanes): it gives the walker's values from the
 walker's draws (`test/util/sameValues.ts`), and a budgeted run prints one line per
-compared type. A run of 100 types that hold themselves compares those too, with small
-options: such a value grows fast. **GM3**: such a mock throws at the depth limit when no finite value fits the
-type, and never when every part has one. `GENERATED_MOCK_FLOOR` keeps a lane that runs too few from passing,
-and `generatedMock.smoke.test.ts` checks fixed shapes.
+compared type. 100 recursive types get their own run, with small options because
+their values grow fast. **GM3**: a recursive mock throws at the depth limit when no finite
+value fits the type, and never when every part has one. `GENERATED_MOCK_FLOOR` keeps a lane
+that runs too few from passing, and `generatedMock.smoke.test.ts` checks fixed shapes.
 
 - `typeFuzzHarness.ts` / `typeFuzzRunner.ts` — compile-a-type harness + the
   per-iteration oracle driver.
