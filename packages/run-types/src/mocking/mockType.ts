@@ -637,6 +637,7 @@ function buildObjectLiteral(
   const declaredMembers = new Map<string, RunType>();
   let indexMember: RunType | undefined;
   for (const member of children) {
+    if (member.isStatic) continue;
     const memberKind = member.kind as number;
     const name = member.name as string | number | undefined;
     if (name !== undefined) declaredMembers.set(String(name), member);
