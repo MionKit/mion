@@ -552,7 +552,7 @@ other family. Part 7 flips the busy cells.
 - **Strict typed output.** The devtools `compile-cli-ts` test type-checks the emitted TS tree under the strictest
   tsconfig. Add `createMockDataFn<…>()` sites there for a string, a number, a string enum, a numeric enum, a template
   literal, a bigint literal, `never` and `symbol`, and the three helpers of the Design, so the mock entries and the
-  marker's bindings are type-checked strict from this part on, in the three module modes (the enums not in `allModules`, see Limits). One scriptc suite calls a
+  marker's bindings are type-checked strict from this part on, in the three module modes. One scriptc suite calls a
   helper. The
   scriptc suites (`pnpm miondevx core scriptc-suites`, the mocking suites and `validation/Atomic`) keep their pins, none
   raised.
@@ -655,10 +655,6 @@ functions only.
 - The context type is a new type-only export of `@mionjs/run-types/mocking`, internal by its doc comment, listed in
   the PR.
 
-- An enum mock site is not type-checked strict in the `allModules` mode: an enum's own type node fails there, mocked or
-  not. `declare enum Level {Low = 1}` with `getRunTypeId<Level>()` writes
-  `c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6}`, and `RunType` declares no `family` (TS2353).
-  Reported to the owner. The other two modes check it.
 - A type whose only value is NaN (`enum Only {A = 0 / 0}`, or one member `Bad.A`) stays on the walker: its NaN is not in the
   type graph. **It must be fixed before part 10**, where the walker goes away; then the check in `mock.go` goes too.
 - In a scriptc build, `createMockDataFn<symbol>()()` gives no value, as before: its public type is `DataOnly<symbol>`,
