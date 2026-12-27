@@ -84,3 +84,6 @@ export const STRONG_ORACLE_FLOOR = 0.1;
 
 /** Share of types compared through a generated mock: 36 draws of 100 types gave 20% to 44%. **/
 export const GENERATED_MOCK_FLOOR = 0.15;
+
+/** The same share in the non-data lane: draws of 100 types ran 78 and compared 90 and more. **/
+export const NONDATA_GENERATED_MOCK_FLOOR = 0.6;
