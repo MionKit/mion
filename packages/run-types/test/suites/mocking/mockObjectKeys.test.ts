@@ -109,3 +109,14 @@ describe('an absent stack of an Error leaves no key', () => {
     expectSeedsValid(createMockDataFn<NamedToString>(), createValidateFn<NamedToString>());
   });
 });
+
+describe('a renamed key never lands on a declared name', () => {
+  type Renamed = TF.FormattedObject<
+    {b?: number; [k: string]: string | number | undefined},
+    {maxProperties: 1; propertyNames: 'b' | 'c'}
+  >;
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<Renamed>(), createValidateFn<Renamed>());
+  });
+});
