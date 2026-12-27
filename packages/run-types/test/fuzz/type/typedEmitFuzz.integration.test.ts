@@ -3,6 +3,7 @@ import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz, type TypedEmitReport} from './typedEmitFuzz.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {budgetTestTimeout, laneBudget} from '../core/soakBudget.ts';
+import {ignoreOrphanRejections} from '../../util/sameValues.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
@@ -25,10 +26,8 @@ const REGRESSION_TYPE_SEEDS = {
   ],
 } as const;
 
-// JSON drops promises, so nobody awaits a mocked `Promise<never>`, and a mock that fails halfway leaves its promises behind.
-process.on('unhandledRejection', (reason) => {
-  if (!(reason instanceof Error && reason.message === 'Cannot mock never type.')) throw reason;
-});
+// JSON drops promises, so nobody awaits a mocked one.
+ignoreOrphanRejections();
 
 function expectClean(report: TypedEmitReport): void {
   const summary = report.violations

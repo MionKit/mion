@@ -19,6 +19,7 @@ const OBJECT: TypeShape = {
 };
 
 const required = (name: string, shape: TypeShape) => ({name, optional: false, readonly: false, method: false, shape});
+const maybe = (name: string, shape: TypeShape) => ({...required(name, shape), optional: true});
 const TEXT_OR_NUMBER: TypeShape = {kind: 'union', members: [STRING, NUMBER]};
 const OBJECTS: TypeShape = {kind: 'union', members: [OBJECT, {kind: 'object', props: [required('on', BOOLEAN)]}]};
 
@@ -62,6 +63,21 @@ const GENERATED: Record<string, GeneratedType> = {
     },
   },
   'string | number': root(TEXT_OR_NUMBER),
+  'Date | string': root({kind: 'union', members: [{kind: 'date'}, STRING]}),
+  'Date | (() => string)': root({kind: 'union', members: [{kind: 'date'}, {kind: 'function', params: [], ret: STRING}]}),
+  'Map<string, Set<number>>': root({kind: 'map', key: STRING, value: {kind: 'set', elem: NUMBER}}),
+  '{later: Promise<number>; pattern: RegExp; bytes?: ArrayBuffer}': root({
+    kind: 'object',
+    props: [
+      required('later', {kind: 'promise', value: NUMBER}),
+      required('pattern', {kind: 'regexp'}),
+      maybe('bytes', {kind: 'arraybuffer'}),
+    ],
+  }),
+  'a class with a date': {
+    decls: [{kind: 'class', name: 'Visit', props: [required('at', {kind: 'date'})]}],
+    root: {kind: 'ref', name: 'Visit'},
+  },
   '{a: string; b?: number} | {on: boolean}': root(OBJECTS),
   "{kind: 'on'; a: string} | {kind: 'off'}": root({
     kind: 'union',
@@ -84,7 +100,6 @@ const GENERATED: Record<string, GeneratedType> = {
 
 const type = (name: string, shape: TypeShape): Decl => ({kind: 'type', name, shape});
 const ref = (name: string): TypeShape => ({kind: 'ref', name});
-const maybe = (name: string, shape: TypeShape) => ({...required(name, shape), optional: true});
 const LOOPS: Record<string, GeneratedType> = {
   'Tree: {v: string; next?: Tree}': {
     decls: [type('Tree', {kind: 'object', props: [required('v', STRING), maybe('next', ref('Tree'))]})],
@@ -109,11 +124,10 @@ const LOOPS: Record<string, GeneratedType> = {
 };
 
 const WALKED: Record<string, GeneratedType> = {
-  'Date[]': root({kind: 'array', elem: {kind: 'date'}}),
-  'Date | string': root({kind: 'union', members: [{kind: 'date'}, STRING]}),
+  'a list of a formatted string': root({kind: 'array', elem: {kind: 'format', name: 'maxLen8'}}),
   'a formatted string': root({kind: 'format', name: 'maxLen8'}),
-  'a loop that holds a Date': {
-    decls: [type('Log', {kind: 'object', props: [required('at', {kind: 'date'}), maybe('next', ref('Log'))]})],
+  'a loop that holds a formatted string': {
+    decls: [type('Log', {kind: 'object', props: [required('at', {kind: 'format', name: 'maxLen8'}), maybe('next', ref('Log'))]})],
     root: ref('Log'),
   },
 };

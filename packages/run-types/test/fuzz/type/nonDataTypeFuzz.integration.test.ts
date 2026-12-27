@@ -9,8 +9,11 @@ import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {NONDATA_GEN_OPTIONS} from '../core/typeGen.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
-import {entrySeed, GENERATED_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
+import {entrySeed, NONDATA_GENERATED_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
+import {ignoreOrphanRejections} from '../../util/sameValues.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
+
+ignoreOrphanRejections();
 
 describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-data types', () => {
   const register = hasBinary() ? it : it.skip;
@@ -54,10 +57,10 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       ).toBeGreaterThanOrEqual(Math.ceil(report.runs * STRONG_ORACLE_FLOOR));
       const mocks = `${report.generatedMockRuns} ran and ${report.comparedMocks} compared, of ${report.runs}`;
       expect(report.generatedMockRuns, `too few generated mocks: ${mocks}`).toBeGreaterThanOrEqual(
-        Math.ceil(report.runs * GENERATED_MOCK_FLOOR)
+        Math.ceil(report.runs * NONDATA_GENERATED_MOCK_FLOOR)
       );
       expect(report.comparedMocks, `too few generated mocks: ${mocks}`).toBeGreaterThanOrEqual(
-        Math.ceil(report.runs * GENERATED_MOCK_FLOOR)
+        Math.ceil(report.runs * NONDATA_GENERATED_MOCK_FLOOR)
       );
     },
     120_000

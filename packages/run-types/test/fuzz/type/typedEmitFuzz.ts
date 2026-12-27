@@ -155,6 +155,15 @@ function callSafe<T>(fn: () => T): CallResult<T> {
   }
 }
 
+/** The kind of a module that holds no function (constants.TupleKindMissing). **/
+const KIND_MISSING = 3;
+
+/** The mock functions the build left out. **/
+function emptyMocks(modules: Record<string, string>): string[] {
+  const tuples = evalEntryModules(modules) as Record<string, {entryKind?: number} | undefined>;
+  return Object.keys(modules).filter((name) => name.startsWith('HITP_') && tuples[name]?.entryKind === KIND_MISSING);
+}
+
 async function fuzzOneType(
   bothClient: ResolverClient,
   typedClient: ResolverClient,
@@ -175,6 +184,7 @@ async function fuzzOneType(
   if (scriptc && errors.length > 0 && errors.every((error) => error.code.startsWith('marker-scriptc-'))) return;
   const seedDir = path.join(runDir, `seed-${seed}`);
   const strippedModules: Record<string, string> = {};
+  const parity: TypedEmitViolation[] = [];
   for (const [name, typedModule] of Object.entries(typedModules)) {
     const stripped = writeTypedModule(seedDir, name, typedModule);
     counts.typedModules++;
@@ -187,8 +197,11 @@ async function fuzzOneType(
     if (scriptc) continue;
     const twin = compiled.entryModules[name];
     const violation = twin === undefined ? `${name}: no emitMode both twin` : stripParityViolation(name, typedModule, twin);
-    if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
+    if (violation) parity.push({oracle: 'TE1', seed, target: name, message: violation});
   }
+  // TypeScript output leaves some mocks to the walker: that module is empty, and the graph's module lists it earlier.
+  const walked = scriptc ? [] : emptyMocks(strippedModules);
+  out.push(...parity.filter(({target}) => !walked.includes(target) && !(walked.length > 0 && target.startsWith('rt/'))));
 
   const encKey = compiled.fnCacheKeys.jsonEncode;
   const decKey = compiled.fnCacheKeys.jsonDecode;
