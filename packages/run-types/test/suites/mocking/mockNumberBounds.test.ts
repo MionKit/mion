@@ -143,3 +143,20 @@ describe('number limits past the default range, or closer than the step of gt an
     expect(seeded(createMockDataFn<TF.Number<{gt: 5; lt: 10}>>())).toEqual([6.60349195310846, 8.301512108417228]);
   });
 });
+
+describe('bigint with an inclusive and an exclusive limit takes the stricter one', () => {
+  type Min = TF.BigInt<{min: 5n; gt: 0n; max: 9n}>;
+  type Max = TF.BigInt<{max: -5n; lt: 0n; min: -9n}>;
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<Min>(), createValidateFn<Min>());
+    expectSeedsValid(createMockDataFn<Max>(), createValidateFn<Max>());
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    const min = TF.bigInt({min: 5n, gt: 0n, max: 9n});
+    expectSeedsValid(createMockDataFn(min), createValidateFn(min));
+    const max = TF.bigInt({max: -5n, lt: 0n, min: -9n});
+    expectSeedsValid(createMockDataFn(max), createValidateFn(max));
+  });
+});
