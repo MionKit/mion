@@ -45,7 +45,7 @@ const numbers: Partial<MockOptions>[] = [
 ];
 const enums: Partial<MockOptions>[] = [{enumIndex: 0}, {enumIndex: 1}, {enumIndex: 9}];
 
-export const ATOMIC = {
+export const ATOMIC: Record<string, GeneratedMockCase> = {
   string: {
     title: 'string',
     kind: 'string',
@@ -215,4 +215,4 @@ export const ATOMIC = {
     static: () => ({mock: createMockDataFn<BrandedPath>(), runType: getRunType<BrandedPath>()}),
     value: () => ({mock: createMockDataFn('id-1' as BrandedPath), runType: getRunType('id-1' as BrandedPath)}),
   },
-} satisfies Record<string, GeneratedMockCase>;
+};

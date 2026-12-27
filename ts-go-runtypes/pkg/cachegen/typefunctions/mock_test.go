@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ func TestMock_AtomicBodies(t *testing.T) {
 		{"void", kind(reflection.KindVoid), "return undefined", "return undefined"},
 		{"never", kind(reflection.KindNever), "throw new Error('Cannot mock never type.')", "throw new Error('Cannot mock never type.')"},
 		{"empty enum", enumFixture()(), "throw new Error('Cannot mock enum without values.')", "throw new Error('Cannot mock enum without values.')"},
-		{"enum", enumFixture("a", 1.0)(), "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)]", "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)]!"},
+		{"enum", enumFixture("a", 1.0)(), "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)]", "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)] as T_root"},
 		{"string literal", literalFixture("it's\n")(), `return 'it\'s\n'`, `return 'it\'s\n' as T_root`},
 		{"bigint literal", literalFixture("-12", "bigint")(), "return -12n", "return -12n as T_root"},
 		{"template", mockTemplateFixture([]any{"a'", "-", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
@@ -77,6 +78,43 @@ func TestMock_AtomicBodies(t *testing.T) {
 			t.Errorf("%s, typed:\n got %s\nwant %s", row.name, got, row.typed)
 		}
 	}
+}
+
+// TestMock_TypedOutput: no part 1 entry holds an untyped word, and each pure function is fetched with its type.
+func TestMock_TypedOutput(t *testing.T) {
+	nodes := map[string][]*reflection.RunType{
+		"enum":     enumFixture("a", 1.0)(),
+		"literal":  literalFixture("x")(),
+		"bigint":   literalFixture("-12", "bigint")(),
+		"template": mockTemplateFixture([]any{"a", "b", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
+	}
+	for _, kind := range []reflection.ReflectionKind{
+		reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindUndefined, reflection.KindNull, reflection.KindNever,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt, reflection.KindSymbol,
+	} {
+		nodes[fmt.Sprintf("kind %d", kind)] = []*reflection.RunType{{ID: "root", Kind: kind}}
+	}
+	for name, dump := range nodes {
+		for _, opts := range []RenderOpts{{EmitMode: constants.EmitTS}, {EmitMode: constants.EmitTS, Profile: scriptcProfile()}} {
+			_, factory, found := strings.Cut(joinEntries(t, FamilyByKey("mock").Collect(protocol.Dump{RunTypes: dump}, opts, nil)), "function g_")
+			if !found || untypedWord.MatchString(factory) {
+				t.Errorf("%s: missing or untyped: %s", name, factory)
+			}
+			if strings.Count(factory, "getPureFn") != strings.Count(factory, "getPureFn<__rt_pf") {
+				t.Errorf("%s: untyped pure function: %s", name, factory)
+			}
+		}
+	}
+}
+
+// TestMock_BadBigintLiteral: a bigint literal that is not a decimal never reaches the code.
+func TestMock_BadBigintLiteral(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("a bigint literal of `1;x` rendered")
+		}
+	}()
+	mockBody(t, literalFixture("1;x", "bigint")(), RenderOpts{EmitMode: constants.EmitFunctions})
 }
 
 // TestMock_PlaceholderKinds pins mockPlaceholder over every kind: one it does not name adds no text, as in the walker.
