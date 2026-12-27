@@ -12,10 +12,10 @@
  *  built-in is told apart from a consumer's pure fn by this prefix, never by a list. */
 export const RUN_TYPES_PURE_FN_ID_PREFIX = '_rt:';
 
-export const relativeNowKeyId = '_rt:-3fkAID_79';
 export const isIPV4Id = '_rt:0yJQ37XnmN';
 export const isTimeString_mmssId = '_rt:2xtQHAMu-y';
 export const isDateString_YMDId = '_rt:3RndhrueRD';
+export const dateStrToMsId = '_rt:48oE15DA6j';
 export const punycodeEncodeId = '_rt:5oCqd7YyfA';
 export const isSecondsWithMsId = '_rt:6E7qWsIwaF';
 export const isDateStringId = '_rt:8AgZCCAhyw';
@@ -31,13 +31,13 @@ export const isTimeString_ISO_TZId = '_rt:OXVO2EpSFv';
 export const uniqueMapEntriesId = '_rt:PGSqEKDx2T';
 export const matchesCardNetworkId = '_rt:PZzwu-J2YB';
 export const isEcmaRegexId = '_rt:Qd_9GJQlOC';
+export const relativeNowKeyId = '_rt:SyfU3frr8N';
 export const isDateString_MDYId = '_rt:T48n0wyjPx';
 export const luhnSumId = '_rt:VJiknJ2exR';
 export const codePointLengthId = '_rt:Z2sc5xQPKB';
 export const isUUIDId = '_rt:cK87_2eKQW';
 export const isMinutesId = '_rt:cgwpjq6rGs';
 export const isHoursId = '_rt:d8U9HjmMsN';
-export const dateStrToMsId = '_rt:eglb1lzTW9';
 export const isDateString_DMYId = '_rt:eupKgBrCGt';
 export const isEmailAddressId = '_rt:gNpMnJMAUE';
 export const isTimeString_HHmmId = '_rt:hiotRbfSKF';

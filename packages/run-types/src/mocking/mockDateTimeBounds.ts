@@ -94,13 +94,18 @@ function resolveRelative(spec: string, scale: RelScale, random: MockRandom): num
     result.setTime(result.getTime() + sign * (d.hours * MS_PER_HOUR + d.minutes * MS_PER_MIN + d.seconds * MS_PER_SEC));
   }
   if (scale === 'epochDate') {
-    return Date.UTC(result.getUTCFullYear(), result.getUTCMonth(), result.getUTCDate(), 0, 0, 0, 0);
+    result.setUTCHours(0, 0, 0, 0);
   }
   return result.getTime();
 }
 
 // ───────────────────────── absolute literal parsing ─────────────────────────
 // Mirrors of dateStrToMs / timeStrToMs / dateTimeEpochMs.
+
+// `Date.UTC` reads the years 0 to 99 as 1900 to 1999. 400 years are always the same number of days.
+function utcMidnight(year: number, month: number, day: number): number {
+  return Date.UTC(year + 400, month - 1, day) - 146097 * MS_PER_DAY;
+}
 
 function dateLiteralToMs(value: string, layout: DateFmt): number {
   const parts = value.split('-');
@@ -135,7 +140,7 @@ function dateLiteralToMs(value: string, layout: DateFmt): number {
       month = Number(parts[1]);
       day = Number(parts[2]);
   }
-  return Date.UTC(year, month - 1, day, 0, 0, 0, 0);
+  return utcMidnight(year, month, day);
 }
 
 function timeLiteralToMs(value: string, layout: TimeFmt): number {
