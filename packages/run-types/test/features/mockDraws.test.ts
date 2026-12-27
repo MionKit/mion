@@ -3,6 +3,9 @@
 
 import {describe, it, expect} from 'vitest';
 import {MockRandom} from '@mionjs/run-types/mocking';
+import {mockUnionArm} from '../../src/mocking/mockDraw-pure-fns.ts';
+import type {UnionArm} from '../../src/mocking/mockDraw-pure-fns.ts';
+import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
 const SEEDS = [1, 2, 42];
 
@@ -192,5 +195,45 @@ const PINNED: Record<string, string[]> = {
 describe('each MockRandom draw gives its pinned values', () => {
   for (const [name, draw] of Object.entries(CASES)) {
     it(name, () => expect(drawn(draw)).toEqual(PINNED[name]));
+  }
+});
+
+/** The arm the walker picked for seeds 1 to 200, by number of arms, recorded before it shared the helper. **/
+const ARMS: Record<number, string> = {
+  1: '00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+  2: '01000010000101101100100111110001111011100011010000001001111011001001010010110110010100111001010011100100111101111100001010110001001110101001110000101110110000100001110000111100011011111001111010111111',
+  3: '02111121010102111200211221121002212021111121121100102112221121102002120010120221020200212002021121200101122212122101011120211002011221201012210001111221220110210102110010211101022012212101222010222111',
+  4: '03111121110213212301211322221003323132211132121100103113322132103013120020230331030300322003031132310211232312233201012130321002012331302013320001212331330111310102221011322211022023322102323121333222',
+  5: '13122232120213222401321332232004424143222242232210114114433242204014130020240442140400433104041132410211243413344302022140422003112442402114320002222442430221311203231021432212033134423112434121343332',
+};
+
+describe('the pick of a union arm', () => {
+  const unionArm = getRTUtils().getPureFn(mockUnionArm) as UnionArm;
+
+  for (const [name, picks] of Object.entries(ARMS)) {
+    const count = Number(name);
+    it(`${name} arms: one draw`, () => {
+      let picked = '';
+      for (let seed = 1; seed <= picks.length; seed++) {
+        const random = new MockRandom(seed);
+        picked += unionArm(random, undefined, count);
+        const once = new MockRandom(seed);
+        once.float();
+        expect(random.float()).toBe(once.float());
+      }
+      expect(picked).toBe(picks);
+    });
+
+    it(`${name} arms, one asked for: no draw, and an index with no arm throws`, () => {
+      const random = new MockRandom(1);
+      expect(unionArm(random, 0, count)).toBe(0);
+      expect(unionArm(random, count - 1, count)).toBe(count - 1);
+      for (const index of [-1, count, 0.5, NaN]) {
+        expect(() => unionArm(random, index, count)).toThrow(
+          'unionIndex must be between 0 and the number of types in the union.'
+        );
+      }
+      expect(random.float()).toBe(new MockRandom(1).float());
+    });
   }
 });

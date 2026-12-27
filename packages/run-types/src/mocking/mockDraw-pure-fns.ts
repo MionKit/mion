@@ -13,6 +13,7 @@ import {
   mockSlotContextId,
   mockStringId,
   mockSymbolId,
+  mockUnionArmId,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -34,6 +35,7 @@ export type PropertyProbability = (
   probability: number,
   byName: Record<string | number, number> | undefined
 ) => number;
+export type UnionArm = (random: MockRandom, forced: number | undefined, count: number) => number;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 
 /** Inclusive random integer in [min, max]. **/
@@ -136,3 +138,14 @@ export const mockPropertyProbability = registerPureFnFactory(function () {
     return own ?? probability;
   };
 }, mockPropertyProbabilityId);
+
+/** A forced index is checked, a drawn one costs one draw, also for a single arm. **/
+export const mockUnionArm = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
+  return function _mock_union_arm(random: MockRandom, forced: number | undefined, count: number): number {
+    if (forced === undefined) return int(random, 0, count - 1);
+    if (!Number.isInteger(forced) || forced < 0 || forced >= count)
+      throw new Error('unionIndex must be between 0 and the number of types in the union.');
+    return forced;
+  };
+}, mockUnionArmId);

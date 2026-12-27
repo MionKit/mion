@@ -22,8 +22,8 @@ import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
-import {mockNestedCap, mockPropertyProbability, mockSlotContext} from './mockDraw-pure-fns.ts';
-import type {NestedCap, PropertyProbability, SlotContext} from './mockDraw-pure-fns.ts';
+import {mockNestedCap, mockPropertyProbability, mockSlotContext, mockUnionArm} from './mockDraw-pure-fns.ts';
+import type {NestedCap, PropertyProbability, SlotContext, UnionArm} from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
@@ -555,11 +555,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const survivors = mockableArms(runType, mOps.nonDataTypes);
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
-      const forced = mOps.unionIndex;
-      if (forced !== undefined && (!Number.isInteger(forced) || forced < 0 || forced >= children.length)) {
-        throw new Error('unionIndex must be between 0 and the number of types in the union.');
-      }
-      const index = mOps.unionIndex ?? random.int(0, children.length - 1);
+      const unionArm = getRTUtils().getPureFn(mockUnionArm) as UnionArm;
+      const index = unionArm(random, mOps.unionIndex, children.length);
       // An explicit unionIndex is the author's pick — no silent fallback.
       if (mOps.unionIndex !== undefined) return mockRunType(children[index], options, stack);
       // A constrained arm can exhaust its sampling while its siblings are fine; only an all-arms failure surfaces.
