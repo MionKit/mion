@@ -190,8 +190,7 @@ func mockItemCount(ctx *EmitContext, call *codenode.Accessor) *codenode.Node {
 		call.Member("o", true).Member("maxRandomItemsLength", true), ")")
 }
 
-// mockItems takes the collection's own context as call, and answers false when item has no code.
-// write adds one drawn value to the collection, or has no code for it.
+// mockItems takes the collection's own context as call; write adds one drawn value. False: item or write has no code.
 func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, write func(index *codenode.Accessor, value *codenode.Node) RTCode) bool {
 	// The count is drawn all the same, so the values after an always empty list do not move.
 	if mockHasNoValue(item, ctx) {
@@ -307,7 +306,7 @@ func mockTupleMember(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return expr(drawFloat, "()>", mockOption(ctx, "optionalProbability"), "?undefined:", present.Node)
 }
 
-// mockProperty is the property's value, `undefined` for an absent one; the object's arm writes the key.
+// mockProperty is the value alone, `undefined` when absent; the object's arm writes the key.
 func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeNS}
@@ -332,14 +331,14 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 // objectMock is an object's literal, and what is written after it.
 type objectMock struct {
 	literal codenode.List
-	// drawn holds the values of members with no key: drawn all the same, or every later value would move.
+	// drawn: values of members with no key, still drawn or every later value would move.
 	drawn []*codenode.Node
-	// asType says TypeScript refuses the literal without a cast: an absent optional member holds `undefined`.
+	// asType: an absent optional member holds `undefined`, which TypeScript refuses without a cast.
 	asType     bool
 	signatures []*reflection.RunType
 }
 
-// mockObject writes the members in one literal, in the graph's order: JavaScript draws and lists them in that order too.
+// mockObject keeps the graph's order in one literal: JavaScript draws and lists the members in that order.
 func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	object := objectMock{literal: codenode.List{Separator: ","}}
 	for _, ref := range rt.Children {
@@ -424,7 +423,7 @@ func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitConte
 	return true
 }
 
-// afterDrawn is value once the values with no key before it are drawn.
+// afterDrawn draws the values with no key before value.
 func (object *objectMock) afterDrawn(value *codenode.Node) *codenode.Node {
 	if len(object.drawn) == 0 {
 		return value
@@ -447,12 +446,12 @@ func mockHasNoKey(name string) bool {
 	return reflection.IsUnsafePropertyName(name) || strings.HasPrefix(name, "\xFE@")
 }
 
-// mockIsMisread: the walker takes the first name for no name and the second for a symbol, so only it can mock them.
+// mockIsMisread: the walker reads an empty name as none and `þ@` as a symbol, so only it can mock them.
 func mockIsMisread(name string) bool {
 	return name == "" || strings.HasPrefix(name, "þ@")
 }
 
-// mockRecord puts literal in a local, then draws what follows it: the last values with no key, then the index keys.
+// mockRecord draws after the literal: the last values with no key, then the index keys.
 func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMock, ctx *EmitContext) RTCode {
 	var body codeBuilder
 	types := ctx.walker.ts()

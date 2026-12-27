@@ -125,7 +125,7 @@ export const mockSlotContext = registerPureFnFactory(function () {
   };
 }, mockSlotContextId);
 
-/** How likely an optional property is present. Own entries only: a plain table inherits `toString`. **/
+/** Own entries only: a plain table inherits `toString`. **/
 export const mockPropertyProbability = registerPureFnFactory(function () {
   return function _mock_property_probability(
     name: string,

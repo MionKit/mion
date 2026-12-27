@@ -187,7 +187,7 @@ func TestMockMarker_FormEquivalence(t *testing.T) {
 	}
 }
 
-// TestMockMarker_EntriesByKind: unformatted atomic types, and lists and objects of them, get a mock function, others a missing stub.
+// TestMockMarker_EntriesByKind: unformatted atomic types, their lists and objects get a mock function, others a missing stub.
 func TestMockMarker_EntriesByKind(t *testing.T) {
 	resp := scopeScan(t, mockMarkerHeader+`createMockDataFn<string>(); createMockDataFn<number>(); createMockDataFn<boolean>();
 declare const tag: unique symbol; declare const list: string[]; declare const obj: {a: string};
