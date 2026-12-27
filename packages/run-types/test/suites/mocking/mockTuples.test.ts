@@ -75,7 +75,8 @@ describe('a maximum on a tuple never cuts a required slot', () => {
 
   it('cuts the rest from its end: the rest keeps its first item', () => {
     const cut = createMockDataFn<MaxMidRest>();
-    const whole = createMockDataFn<[boolean, ...string[], number]>();
+    type Whole = [boolean, ...string[], number];
+    const whole = createMockDataFn<Whole>();
     for (let seed = 1; seed <= 20; seed++) {
       const full = whole({mock: {seed}}) as unknown[];
       const expected = full.length <= 3 ? full : [full[0], full[1], full[full.length - 1]];

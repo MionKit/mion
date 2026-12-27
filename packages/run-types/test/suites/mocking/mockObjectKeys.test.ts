@@ -78,7 +78,8 @@ describe('a property named by a symbol is left out', () => {
   });
 
   it('a method named by one is left out under nonDataTypes too', () => {
-    const mock = createMockDataFn<{[mockKeyTag](): void; run(): void}>();
+    type TaggedMethod = {[mockKeyTag](): void; run(): void};
+    const mock = createMockDataFn<TaggedMethod>();
     expectSeedsValid(mock, (value) => JSON.stringify(Reflect.ownKeys(value as object)) === '["run"]', {nonDataTypes: true});
   });
 
