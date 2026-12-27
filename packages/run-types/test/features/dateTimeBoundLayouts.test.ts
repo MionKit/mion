@@ -204,3 +204,13 @@ describe('years 0000 to 0099 are read as written', () => {
     validMocks(createValidateFn<Native>(), createMockDataFn<Native>());
   });
 });
+
+describe('mocks of a layout with no day or no year', () => {
+  it('gt on YYYY-MM starts at the next month', () => {
+    type Month = TF.StringDate<{format: 'YYYY-MM'; gt: '2020-01'; max: '2020-06'}>;
+    const months = [...validMocks(createValidateFn<Month>(), createMockDataFn<Month>())].sort();
+    expect(months.slice(0, 4)).toEqual(['2020-02', '2020-03', '2020-04', '2020-05']);
+    type OneLeft = TF.StringDate<{format: 'YYYY-MM'; gt: '2019-12'; max: '2020-01'}>;
+    expect([...validMocks(createValidateFn<OneLeft>(), createMockDataFn<OneLeft>())]).toEqual(['2020-01']);
+  });
+});

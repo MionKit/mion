@@ -264,6 +264,11 @@ function dateStart(hi: number): number {
   return hi < DATE_MIN_MS ? Math.min(utcMidnight(0, 1, 1), hi) : DATE_MIN_MS;
 }
 
+function nextMonth(ms: number): number {
+  const date = new Date(ms);
+  return utcMidnight(date.getUTCFullYear(), date.getUTCMonth() + 2, 1);
+}
+
 // Max ms-of-day per time layout (the layout's grid ceiling).
 function timeMaxMs(layout: TimeFmt): number {
   switch (layout) {
@@ -315,20 +320,21 @@ interface BoundInputs {
 }
 
 // `resolve` maps a bound string to its key on the scale, startFor(hi)/defaultHi back the absent edges, and grid is
-// one representable step for the exclusive nudge.
+// one representable step for the exclusive nudge. `after` is the first key a gt bound accepts.
 function resolveRange(
   bounds: BoundInputs,
   resolve: (bound: string) => number,
   startFor: (hi: number) => number,
   defaultHi: number,
-  grid: number
+  grid: number,
+  after = (key: number) => key + grid
 ): {lo: number; hi: number} {
   let hi = defaultHi;
   if (bounds.max !== undefined) hi = Math.min(hi, resolve(bounds.max));
   if (bounds.lt !== undefined) hi = Math.min(hi, resolve(bounds.lt) - grid);
   let lo = startFor(hi);
   if (bounds.min !== undefined) lo = Math.max(lo, resolve(bounds.min));
-  if (bounds.gt !== undefined) lo = Math.max(lo, resolve(bounds.gt) + grid);
+  if (bounds.gt !== undefined) lo = Math.max(lo, after(resolve(bounds.gt)));
   // A contradictory or relative-clock bound set can invert the range; collapse it so randInt stays well-defined.
   if (hi < lo) hi = lo;
   return {lo, hi};
@@ -338,7 +344,9 @@ function resolveRange(
 
 // mockBoundedDate: each bound is optional, an absolute literal or a relative now±P.
 export function mockBoundedDate(layout: DateFmt, bounds: BoundInputs, random: MockRandom): string {
-  const {lo, hi} = resolveRange(bounds, (b) => resolveDateKey(b, layout, random), dateStart, DATE_MAX_MS, MS_PER_DAY);
+  const resolve = (bound: string): number => resolveDateKey(bound, layout, random);
+  const after = layout === 'YYYY-MM' ? nextMonth : undefined;
+  const {lo, hi} = resolveRange(bounds, resolve, dateStart, DATE_MAX_MS, MS_PER_DAY, after);
   return formatDate(randInt(lo, hi, random), layout);
 }
 
