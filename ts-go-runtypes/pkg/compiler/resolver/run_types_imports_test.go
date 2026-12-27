@@ -10,7 +10,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
-const everyFactory = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createBinaryEncoderFn, createBinaryDecoderFn, createParseFn, createJsonParseFn, createJsonSchemaFn, getRunTypeId} from '@mionjs/run-types';
+const everyFactory = `import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createBinaryEncoderFn, createBinaryDecoderFn, createParseFn, createJsonParseFn, createJsonSchemaFn, getRunTypeId} from '@mionjs/run-types';
 import type {Email} from '@mionjs/run-types/formats';
 import {registerPureFn, registerPureFnFactory, registerClassSerializer, type RTUtils} from '@mionjs/run-types/runtime';
 export const slugify = registerPureFn((s: string): string => s.toLowerCase());
@@ -55,14 +56,14 @@ func expectEveryModuleImportsItsNames(t *testing.T, use string) {
 
 func TestRunTypesImports_EveryModule_Static(t *testing.T) {
 	expectEveryModuleImportsItsNames(t, `export const all = [createValidateFn<Node>(), createGetValidationErrorsFn<Node>(), createJsonEncoderFn<Node>(), createJsonDecoderFn<Node>(),
-  createBinaryEncoderFn<Node>(), createBinaryDecoderFn<Node>(), createParseFn<Node>(), createJsonParseFn<Node>(), createJsonSchemaFn<Node>(), getRunTypeId<Node>()];
+  createBinaryEncoderFn<Node>(), createBinaryDecoderFn<Node>(), createParseFn<Node>(), createJsonParseFn<Node>(), createJsonSchemaFn<Node>(), getRunTypeId<Node>(), createMockDataFn<number>()];
 `)
 }
 
 func TestRunTypesImports_EveryModule_Value(t *testing.T) {
 	expectEveryModuleImportsItsNames(t, `export function all(node: Node) {
   return [createValidateFn(node), createGetValidationErrorsFn(node), createJsonEncoderFn(node), createJsonDecoderFn(node),
-    createBinaryEncoderFn(node), createBinaryDecoderFn(node), createParseFn(node), createJsonParseFn(node), createJsonSchemaFn(node), getRunTypeId(node)];
+    createBinaryEncoderFn(node), createBinaryDecoderFn(node), createParseFn(node), createJsonParseFn(node), createJsonSchemaFn(node), getRunTypeId(node), createMockDataFn(1 as number)];
 }
 `)
 }

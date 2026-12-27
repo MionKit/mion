@@ -248,9 +248,11 @@ func (RemoveUnknownKeysEmitter) DiagLabelForLeaf(leaf *reflection.RunType) strin
 func (FormatTransformEmitter) DiagCodeFor(DiagSlot) string                                { return "" }
 func (JsonSchemaDocEmitter) DiagCodeFor(DiagSlot) string                                  { return "" }
 func (ClassSerializerRegEmitter) DiagCodeFor(DiagSlot) string                             { return "" }
+func (MockEmitter) DiagCodeFor(DiagSlot) string                                           { return "" }
 func (FormatTransformEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string    { return "" }
 func (JsonSchemaDocEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string      { return "" }
 func (ClassSerializerRegEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string { return "" }
+func (MockEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string               { return "" }
 func (PrepareForJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                 { return "" }
 func (PrepareForJsonCloneEmitter) DiagLabelForLeaf(*reflection.RunType) string            { return "" }
 func (RestoreFromJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                { return "" }
@@ -263,3 +265,4 @@ func (ValidationErrorsEmitter) DiagLabelForLeaf(*reflection.RunType) string     
 func (FormatTransformEmitter) DiagLabelForLeaf(*reflection.RunType) string                { return "" }
 func (JsonSchemaDocEmitter) DiagLabelForLeaf(*reflection.RunType) string                  { return "" }
 func (ClassSerializerRegEmitter) DiagLabelForLeaf(*reflection.RunType) string             { return "" }
+func (MockEmitter) DiagLabelForLeaf(*reflection.RunType) string                           { return "" }

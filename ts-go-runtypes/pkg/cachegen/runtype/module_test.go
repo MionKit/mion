@@ -399,7 +399,7 @@ func TestCollectEntries_SoftDepsScopedToFile(t *testing.T) {
 	graph := CollectEntries(protocol.Dump{
 		RunTypes: []*reflection.RunType{{ID: "root1", Kind: reflection.KindString}},
 		Sites: []protocol.Site{
-			{ID: "root1", File: "mocks", Demand: []protocol.SiteDemand{{FnHash: "fmtx"}}},
+			{ID: "root1", File: "mocks", Demand: []protocol.SiteDemand{{FnHash: "fmtx", LoadedByTypeEntry: true}}},
 			{ID: "root1", File: "plain"},
 		},
 	}, RowOptions{}, func(site protocol.Site) string { return "rt/" + site.File }, nil)

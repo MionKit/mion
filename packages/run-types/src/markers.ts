@@ -58,6 +58,15 @@ export interface RunTypeIdEntry {
 /** What the build injects for one function family of an `InjectTypeFnArgs` slot: its fn entry, or a missing stub. **/
 export interface TypeFnSlotEntry extends Partial<FnTypeEntry>, Partial<MissingEntry> {}
 
+type SlotEntry<F> = F extends 'mock' ? RunTypeIdEntry : TypeFnSlotEntry;
+
+/** One place per name, so the `'mock'` handle and the function handles keep their own types. **/
+type SlotEntries<F extends readonly string[]> = F extends readonly [infer First, ...infer Rest extends readonly string[]]
+  ? [First] extends [never]
+    ? readonly []
+    : readonly [SlotEntry<First>, ...SlotEntries<Rest>]
+  : readonly [];
+
 /**
  * `T` is phantom. At run time the value is the root's entry carrying `T`'s type graph, not a hash string: resolve it
  * as the file header says. The Go scanner finds the slot by the brand property's name.
@@ -75,6 +84,9 @@ export type InjectRunTypeId<T> = RunTypeIdEntry & {
  *
  * SINGLE function (the common case) — `InjectTypeFnArgs<T, 'validate'>`: the injected value is the
  * family's entry, resolved by the one `createX`.
+ *
+ * MOCKING — `InjectTypeFnArgs<T, 'mock'>`: the injected value is `T`'s own entry, the one `InjectRunTypeId<T>` gets, and
+ * the build also loads what a mock of `T` needs. Forward it to `createMockDataFn`; `getRTFunction` does not take it.
  *
  * JSON value families (`prepareForJsonClone`, `compactFromJson`, …) recover via `getRTFunction<Key>(fns?.[i])`.
  *
@@ -125,7 +137,12 @@ export type InjectTypeFnArgs<
   F10 extends string = never,
   F11 extends string = never,
   F12 extends string = never,
-> = ([F2] extends [never] ? TypeFnSlotEntry : readonly TypeFnSlotEntry[]) & {
+> = ([F2] extends [never]
+  ? SlotEntry<F1>
+  : // Not `'mock' extends F1 | …`: over names a generic helper computes, two such types never compare equal.
+    [Extract<F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12, 'mock'>] extends [never]
+    ? readonly TypeFnSlotEntry[]
+    : SlotEntries<[F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12]>) & {
   readonly __rtInjectTypeFnArgsBrand?: T;
   readonly __rtInjectTypeFnArgsFns?: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12];
 };

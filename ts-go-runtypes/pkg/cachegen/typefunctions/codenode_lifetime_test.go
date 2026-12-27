@@ -235,6 +235,16 @@ var lifetimeRows = []lifetimeRow{
 		walkerDepth: 13,
 		graphDepth:  13,
 	},
+	// Every kind mock covers has no child, so an enum is the deepest graph.
+	{
+		familyKeys: []string{"mock"},
+		variants: []lifetimeVariant{{name: "plain"}, {name: "ts", ts: true, ctxWants: []string{" as T_root"}},
+			{name: "scriptc", scriptc: true, ctxWants: []string{" as T_root"}}},
+		dump:        mockEnumDump,
+		rootIDs:     []string{"root"},
+		walkerDepth: 3,
+		graphDepth:  3,
+	},
 	// The body is one text node.
 	{
 		familyKeys:  []string{"classSerializerReg", "jsonSchema"},
@@ -328,6 +338,10 @@ func unknownKeysDump(withMethod bool) protocol.Dump {
 		root.Children = append(root.Children, makeRef("mRun"))
 	}
 	return protocol.Dump{RunTypes: append(nodes, root)}
+}
+
+func mockEnumDump() protocol.Dump {
+	return protocol.Dump{RunTypes: enumFixture("a", "b")()}
 }
 
 func classCardDump() protocol.Dump {

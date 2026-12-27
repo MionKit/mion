@@ -14,6 +14,7 @@ export const CACHE_MODULES = {
   compactFromJson: {name: 'compactFromJsonModule', varPrefix: 'g_cjr_', tag: 'cjr'},
   formatTransform: {name: 'formatTransformModule', varPrefix: 'g_fmt_', tag: 'fmt'},
   jsonSchema: {name: 'jsonSchemaModule', varPrefix: 'g_jsc_', tag: 'jsc'},
+  mock: {name: 'mockModule', varPrefix: 'g_mk_', tag: 'mk'},
   parseClone: {name: 'parseCloneModule', varPrefix: 'g_prs_', tag: 'prs'},
   parseCloneStrict: {name: 'parseCloneStrictModule', varPrefix: 'g_prst_', tag: 'prst'},
   parseCloneUnionKeys: {name: 'parseCloneUnionKeysModule', varPrefix: 'g_pruk_', tag: 'pruk'},
@@ -54,6 +55,9 @@ export const FORMATTRANSFORM_TAG = 'fmt';
 export const JSONSCHEMA_VAR_PREFIX = 'g_jsc_';
 export const JSONSCHEMA_MODULE_NAME = 'jsonSchemaModule';
 export const JSONSCHEMA_TAG = 'jsc';
+export const MOCK_VAR_PREFIX = 'g_mk_';
+export const MOCK_MODULE_NAME = 'mockModule';
+export const MOCK_TAG = 'mk';
 export const PARSECLONE_VAR_PREFIX = 'g_prs_';
 export const PARSECLONE_MODULE_NAME = 'parseCloneModule';
 export const PARSECLONE_TAG = 'prs';

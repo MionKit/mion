@@ -649,6 +649,10 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 	walker, compiled := compileEntry(setup)
 	if compiled.isUnsupported {
+		if walker.options.partialCoverage {
+			// No args, so no entry. Never disk-cached: a later build may have the code.
+			return entryRender{}
+		}
 		// Report the alwaysThrow's code at build time too, so the user sees the cause before runtime.
 		diagLeaf := walker.UnsupportedLeaf
 		diagCode := diagnostics.CodeUnsupportedLeafNoCode

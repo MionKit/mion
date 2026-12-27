@@ -150,6 +150,7 @@ var corpusNonData = map[string]bool{
 var corpusExempt = map[string]string{
 	"jsc":  "its one diagnostic is a warning about the document, never a throw or a dropped value (a `RegExp` or `symbol[]` property checks nothing and stays silent); json_schema_left_out_test.go pins it",
 	"csr":  "internal to registerClassSerializer, it carries a class name only",
+	"mk":   "a type it has no code for leaves no entry and no diagnostic; mock sites have their own format checks",
 	"prs":  "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
 	"prst": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
 	"pruk": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",

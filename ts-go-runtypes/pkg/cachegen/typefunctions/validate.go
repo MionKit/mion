@@ -878,19 +878,7 @@ func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v *co
 // buildTemplateLiteralRegex rebuilds the anchored regex from rt.Literal's `{templateLiteral: {texts, placeholders}}` wire shape.
 // Returns false when the payload is missing or malformed, and the caller degrades to a plain typeof-string check.
 func buildTemplateLiteralRegex(rt *reflection.RunType) (string, bool) {
-	if rt.Literal == nil {
-		return "", false
-	}
-	envelope, ok := rt.Literal.(map[string]any)
-	if !ok {
-		return "", false
-	}
-	inner, ok := envelope["templateLiteral"].(map[string]any)
-	if !ok {
-		return "", false
-	}
-	textsAny, _ := inner["texts"].([]any)
-	placeholdersAny, _ := inner["placeholders"].([]any)
+	textsAny, placeholdersAny := templateLiteralLayout(rt)
 	if len(textsAny) == 0 {
 		return "", false
 	}
@@ -900,31 +888,45 @@ func buildTemplateLiteralRegex(rt *reflection.RunType) (string, bool) {
 		text, _ := textAny.(string)
 		body.WriteString(escapeRegex(text))
 		if i < len(placeholdersAny) {
-			placeholder, _ := placeholdersAny[i].(map[string]any)
-			body.WriteString(spanRegexPattern(placeholder))
+			body.WriteString(spanRegexPattern(templateSpan(placeholdersAny, i)))
 		}
 	}
 	body.WriteByte('$')
 	return body.String(), true
 }
 
+// templateLiteralLayout is empty for a missing or malformed payload.
+func templateLiteralLayout(rt *reflection.RunType) (texts, placeholders []any) {
+	envelope, _ := rt.Literal.(map[string]any)
+	inner, _ := envelope["templateLiteral"].(map[string]any)
+	texts, _ = inner["texts"].([]any)
+	placeholders, _ = inner["placeholders"].([]any)
+	return texts, placeholders
+}
+
+func templateSpan(placeholders []any, index int) map[string]any {
+	span, _ := placeholders[index].(map[string]any)
+	return span
+}
+
+// templateSpanKind is zero (KindRef) for a missing or malformed span.
+func templateSpanKind(span map[string]any) reflection.ReflectionKind {
+	switch kind := span["kind"].(type) {
+	case int:
+		return reflection.ReflectionKind(kind)
+	case int64:
+		return reflection.ReflectionKind(kind)
+	case float64:
+		return reflection.ReflectionKind(kind)
+	}
+	return 0
+}
+
 // spanRegexPattern returns the regex source for one template-literal placeholder span.
 //
 //mion:kind-subset
 func spanRegexPattern(span map[string]any) string {
-	if span == nil {
-		return `[\s\S]*`
-	}
-	var kind int
-	switch v := span["kind"].(type) {
-	case int:
-		kind = v
-	case float64:
-		kind = int(v)
-	case int64:
-		kind = int(v)
-	}
-	switch reflection.ReflectionKind(kind) {
+	switch templateSpanKind(span) {
 	case reflection.KindLiteral:
 		if lit, ok := span["literal"]; ok {
 			return escapeRegex(stringifyLiteral(lit))
@@ -1218,34 +1220,31 @@ func (ValidateEmitter) EmitDependencyCall(rt *reflection.RunType, childID string
 // emitLiteral reads rt.Literal as pkg/cachegen/runtype/serialize.go encodes it: Flags=["bigint"] with a decimal string,
 // Flags=["symbol"] with {"symbol": name}, or a plain bool / int64 / float64 / string.
 func emitLiteral(rt *reflection.RunType, v *codenode.Accessor) RTCode {
-	flagSet := make(map[string]bool, len(rt.Flags))
-	for _, flag := range rt.Flags {
-		flagSet[flag] = true
+	if hasFlag(rt.Flags, "symbol") {
+		// A unique symbol is still a symbol, which DataOnly strips.
+		return RTCode{Type: CodeNS}
 	}
-	literal := rt.Literal
+	return expr(v, "==="+literalText(rt))
+}
 
-	if flagSet["bigint"] {
-		decimal, ok := literal.(string)
+// literalText is the JS literal of any literal type but a unique symbol.
+func literalText(rt *reflection.RunType) string {
+	if hasFlag(rt.Flags, "bigint") {
+		decimal, ok := rt.Literal.(string)
 		if !ok {
-			panic(fmt.Sprintf("typefns: bigint literal expected decimal string, got %T", literal))
+			panic(fmt.Sprintf("typefns: bigint literal expected decimal string, got %T", rt.Literal))
 		}
 		if !IsDecimalInteger(decimal) {
 			// The one type-derived value emitted unquoted: never trust its shape.
 			panic(fmt.Sprintf("typefns: bigint literal %q is not a decimal integer", decimal))
 		}
-		return expr(v, "==="+decimal+"n")
+		return decimal + "n"
 	}
-
-	if flagSet["symbol"] {
-		// A unique symbol is still a symbol, which DataOnly strips.
-		return RTCode{Type: CodeNS}
-	}
-
-	lit, err := jsLiteralFromAny(literal)
+	literal, err := jsLiteralFromAny(rt.Literal)
 	if err != nil {
-		panic(fmt.Sprintf("typefns: validate literal emit: %v", err))
+		panic(fmt.Sprintf("typefns: literal emit: %v", err))
 	}
-	return expr(v, "==="+lit)
+	return literal
 }
 
 // enumCheck is `v === a || v === b`.

@@ -31,6 +31,8 @@ type FamilyOptions struct {
 	carriesJson bool
 	// The typed body the family writes, which its TS annotations and loose-body checks follow.
 	typedBody typedBodyForm
+	// A type holding a kind the family has no code for leaves no entry and reports nothing: its caller does without.
+	partialCoverage bool
 }
 
 type typedBodyForm int
@@ -92,6 +94,7 @@ func (FormatTransformEmitter) FamilyOptions() FamilyOptions {
 }
 func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
 func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (MockEmitter) FamilyOptions() FamilyOptions               { return FamilyOptions{partialCoverage: true} }
 
 // family builds one registry row, binding Settings to the CacheModules key.
 func family(key string, emitter Emitter) FamilySpec {
@@ -128,6 +131,8 @@ var Families = []FamilySpec{
 	family("jsonSchema", JsonSchemaDocEmitter{}),
 	// registerClassSerializer's build-time class-name card (class_serializer_reg.go): inline at the root, no deps.
 	family("classSerializerReg", ClassSerializerRegEmitter{}),
+	// The random value generator behind createMockDataFn<T>.
+	family("mock", MockEmitter{}),
 	// The fused validators (`{checkUnknowns: true}`): one walk answers "valid, no undeclared keys" (validate_strict.go).
 	// Placed BEFORE validate: the registry's last row must stay `validate`.
 	family("validateStrict", ValidateEmitter{keyCheck: keyCheckAll}),

@@ -199,6 +199,7 @@ jpMU|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc
 jpMUS|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
 jpMUU|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
 jsc|()=>JsonSchemaDoc | takes  | returns any
+mk|(c:MockCall)=>T_abc1234 | takes :MockCall | returns T_abc1234
 pj|(v:T_abc1234)=>unknown | takes :any | returns unknown | lookup (v:any)=>unknown
 pjs|(v:T_abc1234)=>W_abc1234 | takes :T_abc1234 | returns W_abc1234
 prc|(v:unknown)=>T_abc1234 | takes :any | returns any

@@ -1,6 +1,7 @@
 // Public surface for the mock-value generator, kept out of `createRTFunctions.ts` so bundlers can drop the whole
 // mock subtree from bundles that don't reference `createMockDataFn`.
-// Mock has no per-type RT cache: the walker reads `runTypesCache` and generates values at runtime.
+// A type with an `mk` entry mocks through its generated function; the walker (mockType.ts) reads `runTypesCache` and mocks
+// every other one, and any call with a hook or `invalid`.
 
 import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
 import {entryTupleKey, initFromTuple, isEntryTuple} from '../runtypes/entryTuple.ts';
@@ -10,12 +11,14 @@ import './mockStringFormat.ts';
 import './mockNumberFormat.ts';
 import './mockBigIntFormat.ts';
 import type {RunType} from '../runtypes/types.ts';
-import type {CompTimeHints, InjectRunTypeId} from '../index.ts';
+import type {CompTimeHints, InjectTypeFnArgs} from '../index.ts';
 import {mockRunType} from './mockType.ts';
 import {mockRunTypeInvalid} from './mockInvalid.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {defaultMockOptions} from './constants.mock.ts';
-import type {MockOptions, MockTypeFn, RunTypeMockOptions, ResolvedMockOptions, DeepPartial} from './mockTypes.ts';
+import type {MockCall, MockOptions, MockTypeFn, RunTypeMockOptions, ResolvedMockOptions, DeepPartial} from './mockTypes.ts';
+
+type GeneratedMockFn = (call: MockCall) => unknown;
 
 function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunTypeMockOptions<T>, id?: unknown): MockTypeFn<T> {
   const injectedId = injectedIdOf(id);
@@ -33,21 +36,23 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     );
   }
   const factoryOpts = mergeMockOptions(defaultResolvedOptions, options as DeepPartial<RunTypeMockOptions> | undefined);
-  // The walker returns `unknown`; only the public MockTypeFn<T> type names `DataOnly<T>`.
+  const generated = utils.findRTForType('mk', effectiveId)?.fn as GeneratedMockFn | undefined;
+  // Both answer `unknown`; only the public MockTypeFn<T> type names `DataOnly<T>`.
   return ((callOpts: DeepPartial<RunTypeMockOptions> | undefined): unknown => {
     const merged = mergeMockOptions(factoryOpts, callOpts);
     const mockOpts = merged.mock;
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
     if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []);
+    if (generated && !merged.hook) return generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions});
     return mockRunType(runType, merged, []);
   }) as MockTypeFn<T>;
 }
 
 // An interface, not a function type: scriptc calls an inline `createMockDataFn<T>()()` statically only through one.
 interface CreateMockDataFn {
-  <T>(runType: RunType<T>, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>): MockTypeFn<T>;
-  <T>(val?: T, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>): MockTypeFn<T>;
+  <T>(runType: RunType<T>, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectTypeFnArgs<T, 'mock'>): MockTypeFn<T>;
+  <T>(val?: T, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectTypeFnArgs<T, 'mock'>): MockTypeFn<T>;
 }
 
 /** Returns a mock-value generator for `T`; each call produces a fresh value that passes `validate<T>`.

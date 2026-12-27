@@ -487,10 +487,16 @@ const noopErrors = (_v: unknown, _pth: unknown, er: unknown) => er || []; // scr
 const noopStringify = (v: unknown) => JSON.stringify(v);
 const noopParse = (s: unknown) => JSON.parse(s as string); // scriptc-allow SC6107
 
+const noopMock = (_call: unknown): unknown => {
+  throw new Error('[mion] a mock function is never a noop.');
+};
+
 const valueArgs = () => ({vλl: 'v'}) as CompiledFnArgs;
 const valueDefaults = (): CompiledFnArgs => ({vλl: ''});
 const errorArgs = () => ({vλl: 'v', pλth: 'pth', εrr: 'er'}) as CompiledFnArgs;
 const errorDefaults = (): CompiledFnArgs => ({vλl: '', pλth: '[]', εrr: '[]'});
+
+const mockArgs = () => ({vλl: 'c'}) as CompiledFnArgs;
 
 const valueShaped = (fnID: string, noop: AnyFn): FamilyMeta => ({fnID, args: valueArgs, defaultParamValues: valueDefaults, noop});
 
@@ -526,6 +532,8 @@ export const familyMeta: Record<string, FamilyMeta> = {
   // Name card: its typeName slot carries the build-time class name registerClassSerializer's name lane keys on.
   csr: valueShaped('csr', noopIdentity),
   fmt: valueShaped('fmt', noopIdentity),
+  // The argument is the mock call, not a value.
+  mk: {fnID: 'mk', args: mockArgs, defaultParamValues: valueDefaults, noop: noopMock},
   // jsonSchema documents: the fn RETURNS the document (its `v` arg is unused); a noop would say "any value".
   jsc: valueShaped('jsc', () => ({})), // scriptc-allow SC6107
   // JSON composites: encoder tags host on pj metadata, decoder tags on rj, but their noop is native JSON.

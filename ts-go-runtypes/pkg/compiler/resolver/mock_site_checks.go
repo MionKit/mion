@@ -57,12 +57,9 @@ func (sess *Session) mockSiteFormatDiagnostics(sites []protocol.Site) []diagnost
 	return out
 }
 
-// isMockOnlySite is a site demanding only scan.go's mockFormatTransformDemand: no validator is compiled for it.
+// isMockOnlySite: beside other functions, their own compile reports the formats.
 func isMockOnlySite(site protocol.Site) bool {
-	if site.ID == "" || site.FnId != "" || len(site.FnIds) != 0 || len(site.Demand) != 1 {
-		return false
-	}
-	return site.Demand[0].FamilyTag == mockFormatTransformDemand()[0].FamilyTag
+	return site.ID != "" && len(site.FnIds) == 0 && site.InjectsTypeEntry() && len(site.Demand) > 0
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.

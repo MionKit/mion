@@ -7,6 +7,7 @@ package protocol
 import (
 	"encoding/json"
 	"io"
+	"slices"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -227,7 +228,7 @@ type Site struct {
 	// InjectTypeFnArgs<T, F1, F2, …> marker names more than one family (createStandardSchema's <T,'val','verr'>).
 	// The rewrite injects an ARRAY of entry-tuple bindings at the single ParamIndex, in this order. Present only
 	// when len > 1; single-fn / reflection sites leave it nil and carry the lone value in FnId (the byte-stable
-	// 1-fn wire), which mirrors FnIds[0] when both are set.
+	// 1-fn wire), which mirrors FnIds[0] when both are set. The name 'mock' puts "" in its place: the type's own entry.
 	FnIds []string `json:"fnIds,omitempty"`
 	// Demand is the set of cache entries this createX site requires, computed by the scanner from the operation
 	// registry. The emitter renders from it directly rather than reverse-parsing FnId, which a hash forbids. One
@@ -257,6 +258,15 @@ type Site struct {
 	DataOnlyDepth int `json:"-"`
 	// ClassReg is a `registerClassSerializer` site's registration. Resolver-internal and never serialized.
 	ClassReg *ClassRegistration `json:"-"`
+}
+
+// InjectsTypeEntry says the site injects the type's own entry, alone or beside function entries: a reflection site, or an
+// InjectTypeFnArgs marker naming 'mock'. That entry's function id is empty.
+func (site Site) InjectsTypeEntry() bool {
+	if len(site.FnIds) == 0 {
+		return site.FnId == ""
+	}
+	return slices.Contains(site.FnIds, "")
 }
 
 // ClassRegistration is one `registerClassSerializer(cls, handler?)` call as scriptc's typed class arm needs it.
@@ -293,6 +303,9 @@ type SiteDemand struct {
 	RejectCircular bool `json:"rejectCircular,omitempty"`
 	// ComposedBy names the JSON composite operation a primitive demand exists for; empty for a direct demand.
 	ComposedBy string `json:"composedBy,omitempty"`
+	// LoadedByTypeEntry marks an entry the site never injects: the type's own entry lists it as a dependency.
+	// Resolver-internal and never serialized.
+	LoadedByTypeEntry bool `json:"-"`
 }
 
 // PureFnSite is one generated pure-fn entry, reported for host tooling that relocates pure-fn bodies across

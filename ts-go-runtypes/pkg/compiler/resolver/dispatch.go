@@ -534,12 +534,19 @@ func siteFamilyTag(site protocol.Site, fnId string) string {
 // collection stamps identically to the dump path. Stamping returns a copy.
 // A multi-fn site spans SEVERAL families, each with its own allSingle bundle, which the scalar Module cannot
 // address: every fnId gets a basename in Modules, and Module keeps mirroring FnIds[0] so the single-fn wire is unchanged.
+// A multi-fn site naming 'mock' gets Modules in the default mode too: its type entry sits in the file's module.
 func (sess *Session) stampSiteModules(sites []protocol.Site) []protocol.Site {
 	if sess.opts.ModuleMode == constants.ModuleModeAllModules || len(sites) == 0 {
 		return sites
 	}
 	allSingle := sess.opts.ModuleMode == constants.ModuleModeAllSingle
 	bundleFor := func(site protocol.Site, fnId string) string {
+		if fnId == "" {
+			return sess.reflectionModuleFor(site)
+		}
+		if !allSingle {
+			return fnId + "_" + site.ID // its own module, or it would fall back to the site's Module
+		}
 		if tag := siteFamilyTag(site, fnId); tag != "" {
 			return constants.FnsBundleDir + "/" + tag
 		}
@@ -551,11 +558,7 @@ func (sess *Session) stampSiteModules(sites []protocol.Site) []protocol.Site {
 		if out[i].ID == "" {
 			continue
 		}
-		if out[i].FnId == "" {
-			out[i].Module = sess.reflectionModuleFor(out[i])
-			continue
-		}
-		if !allSingle {
+		if !allSingle && !out[i].InjectsTypeEntry() {
 			continue
 		}
 		out[i].Module = bundleFor(out[i], out[i].FnId)

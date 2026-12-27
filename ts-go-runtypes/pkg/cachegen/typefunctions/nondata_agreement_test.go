@@ -81,8 +81,8 @@ func TestNonDataAgreement_RootThrowsWithItsOwnCode(t *testing.T) {
 	for name, build := range shapeRoots {
 		roots[name] = build
 	}
-	// Their DiagCodeForLeaf answers "": they have no root code to throw with.
-	noRootCodes := map[string]bool{"formatTransform": true, "jsonSchema": true, "classSerializerReg": true}
+	// Their DiagCodeForLeaf answers "": they have no root code to throw with (a mock can hold non-data).
+	noRootCodes := map[string]bool{"formatTransform": true, "jsonSchema": true, "classSerializerReg": true, "mock": true}
 	for _, spec := range Families {
 		for name, build := range roots {
 			nodes := build()

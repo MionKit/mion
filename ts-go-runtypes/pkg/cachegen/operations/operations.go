@@ -115,6 +115,8 @@ var registry = []Operation{
 	// classSerializerReg backs registerClassSerializer's trailing marker: the entry is a name card carrying the source class name,
 	// so registration reads the build-time name WITHOUT demanding the type's reflection graph. Nothing to override or recover.
 	{Name: "classSerializerReg", Doc: "Carries a class's build-time name so it can be registered without pulling in the whole type graph. Internal to registerClassSerializer.", Factory: "registerClassSerializer", FamilyTag: "csr", Axis: AxisNone, Public: false, FnKey: "classSerializerReg"},
+	// mock is named by a marker, but its site injects the type's own entry: the raw function takes an internal argument.
+	{Name: "mock", Doc: "Draws a random value of the type. Internal to createMockDataFn, which picks the random source and the options.", Factory: "createMockDataFn", FamilyTag: "mk", Axis: AxisNone, Public: false, FnKey: "mock"},
 
 	// The composite JSON encoder / decoder (JsonStrategy axis): FamilyTag is empty, each strategy renders its own entry under a
 	// per-strategy tag in constants.CacheModules.

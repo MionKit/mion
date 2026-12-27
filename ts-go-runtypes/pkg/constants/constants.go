@@ -120,6 +120,11 @@ var CacheModules = CacheModuleGroup{
 		VarPrefix: "g_csr_",
 		Tag:       "csr",
 	},
+	"mock": {
+		Name:      "mockModule",
+		VarPrefix: "g_mk_",
+		Tag:       "mk",
+	},
 	"parseClone": {
 		Name:      "parseCloneModule",
 		VarPrefix: "g_prs_",
