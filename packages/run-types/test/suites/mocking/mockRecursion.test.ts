@@ -71,3 +71,33 @@ describe('optionalPropertyProbability is 0 at the last level', () => {
     expectSeedsValid(createMockDataFn<MockTableLoop>(), createValidateFn<MockTableLoop>(), {...options, maxMockRecursion: 1});
   });
 });
+
+describe('a promise of its own type ends', () => {
+  interface MockPromiseLoop {
+    p: Promise<MockPromiseLoop>;
+    n: number;
+  }
+
+  it('stops at maxMockRecursion', async () => {
+    let current = createMockDataFn<MockPromiseLoop>()({mock: {seed: 1, maxMockRecursion: 4}}) as unknown as
+      | MockPromiseLoop
+      | undefined;
+    let levels = 0;
+    while (current && levels < 50) {
+      current = await current.p;
+      levels++;
+    }
+    expect(levels).toBe(4);
+  });
+
+  it('keeps the values of a promise that does not loop', async () => {
+    const seeded = {mock: {seed: 3, maxRandomItemsLength: 9}};
+    const [later] = await Promise.all(
+      createMockDataFn<Promise<number[][]>[]>()({mock: {...seeded.mock, promiseTimeOut: 1}}) as never[]
+    );
+    const [now] = await Promise.all(
+      createMockDataFn<Promise<number[][]>[]>()({mock: {...seeded.mock, promiseTimeOut: 1}}) as never[]
+    );
+    expect(later).toEqual(now);
+  });
+});
