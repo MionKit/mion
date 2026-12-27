@@ -17,8 +17,14 @@ import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
 import {childMatchError, childSchemaMatches, hasFlag, hasNoValue, memberChild, mockableArms, restElement} from './childMatch.ts';
 import {isRecursionError, isSamplingError, samplingError} from './samplingError.ts';
-import {closedAllowsKey, isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
-import type {FormattedCollectionParams} from '../formats/structural.ts';
+import {
+  closedAllowsKey,
+  isStructuralFormat,
+  structuralFormatAccepts,
+  structuralParamsOf,
+  uniqueTracker,
+} from './structuralFormat.ts';
+import type {ItemBoundsParams} from './structuralFormat.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -936,23 +942,6 @@ function keyRuleError(ruleTypes: RunType[] | undefined, place: string): Error {
       ? `no value found for ${place} that fits patternProperties and its own type`
       : `closed or propertyNames refuses ${place}`
   );
-}
-
-/** The collection bounds a formattedArray / formattedSet / formattedMap annotation carries. **/
-type ItemBoundsParams = Pick<FormattedCollectionParams, 'minItems' | 'maxItems' | 'uniqueItems'>;
-
-function structuralParamsOf(runType: RunType, name: string): ItemBoundsParams | undefined {
-  const annotation = runType.formatAnnotation;
-  if (annotation?.name !== name) return undefined;
-  const params = annotation.params;
-  const minItems = params?.minItems;
-  const maxItems = params?.maxItems;
-  const uniqueItems = params?.uniqueItems;
-  return {
-    minItems: typeof minItems === 'number' ? minItems : undefined,
-    maxItems: typeof maxItems === 'number' ? maxItems : undefined,
-    uniqueItems: uniqueItems === true ? true : undefined,
-  };
 }
 
 // How many times a matched draw may be redrawn after collapsing on insert.
