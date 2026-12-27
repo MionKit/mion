@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -1250,6 +1251,11 @@ func jsLiteralFromAny(value any) (string, error) {
 	case int64:
 		return fmt.Sprintf("%d", lit), nil
 	case float64:
+		if math.IsInf(lit, 0) {
+			// Go prints `+Inf`, a name JavaScript does not know.
+			text, _ := schemadoc.FormatNumberLiteral(lit)
+			return text, nil
+		}
 		// Go's %v drops the ".0" suffix on whole-number floats, matching the JSON Number → JS Number round-trip.
 		return fmt.Sprintf("%v", lit), nil
 	case string:

@@ -1,6 +1,7 @@
 package runtype
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -864,6 +865,28 @@ func TestQuoteJS_OtherTextsKeepTheirBytes(t *testing.T) {
 	for _, value := range []string{"", "\xff", "a\xed\xa0\x80b"} {
 		if got := quoteJS(value); got != goForm(value) {
 			t.Errorf("quoteJS(%q) = %s, want %s", value, got, goForm(value))
+		}
+	}
+}
+
+// TestWriteJSLiteral_Numbers — an infinite number is a literal JavaScript reads as one, and every other keeps its JSON form.
+func TestWriteJSLiteral_Numbers(t *testing.T) {
+	for _, row := range []struct {
+		value any
+		want  string
+	}{
+		{math.Inf(1), "1e999"},
+		{math.Inf(-1), "-1e999"},
+		{[]any{math.Inf(1), int64(2)}, "[1e999,2]"},
+		{map[string]any{"Up": math.Inf(1)}, "{'Up':1e999}"},
+		{1.5, "1.5"},
+		{float64(1000000), "1000000"},
+		{1e21, "1e+21"},
+		{1e-7, "1e-7"},
+		{math.Copysign(0, -1), "-0"},
+	} {
+		if got := mustJSLiteral(row.value); got != row.want {
+			t.Errorf("mustJSLiteral(%v) = %s, want %s", row.value, got, row.want)
 		}
 	}
 }
