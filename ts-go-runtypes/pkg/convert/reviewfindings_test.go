@@ -230,3 +230,20 @@ func TestOutsideSet_BuilderPropertyReferenceErrors(t *testing.T) {
 		t.Fatalf("expected convert-outside-set for the builder property-position reference, got %+v", result.Diags)
 	}
 }
+
+func TestRefusedFormat_IsNotConverted(t *testing.T) {
+	for spelled, message := range map[string]string{
+		"TF.Email & TF.UUIDv4":                "`TF.Email` and `TF.UUIDv4` are joined",
+		"{a: TF.Number<{min: 5} & {min: 6}>}": "`TF.Number` has two values",
+		"TF.FormattedObject<{a: string}, {minProperties: 1} & {minProperties: 2}>": "`TF.FormattedObject` has two values",
+	} {
+		source := "import * as TF from '@mionjs/run-types/formats';\nexport type Joined = " + spelled + ";\n"
+		output, diags := convertOne(t, source, convert.Options{Target: convert.TargetBuilders})
+		if len(diags) != 1 || diags[0].Code != convert.CodeUnsupportedKind || !strings.Contains(diags[0].Message, message) {
+			t.Errorf("%s: want the refusal, got %+v", spelled, diags)
+		}
+		if !strings.Contains(output, "export type Joined = "+spelled+";") {
+			t.Errorf("the refused declaration must stay untouched:\n%s", output)
+		}
+	}
+}

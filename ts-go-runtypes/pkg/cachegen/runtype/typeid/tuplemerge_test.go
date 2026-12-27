@@ -130,24 +130,41 @@ getRunTypeId<[string, ...unknown[]] & number[]>();
 // from the formats module graph — same trick the fuzz generator's preamble uses.
 const foldBrands = `import {getRunTypeId} from '@mionjs/run-types';
 type Min3 = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
-type Min5 = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 5}};
+type Max5 = number & {__rtFormatName?: 'number'; __rtFormatParams?: {max: 5}};
+type Both = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3; max: 5}};
 `
 
 // TestTupleMerge_ContendedSlotFoldsItsAnnotations — two applicators constraining
-// ONE position with different bounds is a conjunction, not a conflict: the slot
-// folds to the base wearing the tightened annotation. Every slot that reaches
-// this path used to project `never`, so nothing that resolves today can move.
+// ONE position with different params keep them all: the slot folds to the base
+// wearing the merged annotation.
 func TestTupleMerge_ContendedSlotFoldsItsAnnotations(t *testing.T) {
-	_, folded := rootFor(t, foldBrands+`getRunTypeId<[Min3?, ...unknown[]] & Min5[]>();
+	_, folded := rootFor(t, foldBrands+`getRunTypeId<[Min3?, ...unknown[]] & Max5[]>();
 `)
 	if folded.Kind != reflection.KindTuple {
 		t.Fatalf("contended slot: expected KindTuple, got %d (id %s)", folded.Kind, folded.ID)
 	}
-	// `min: 3 ∧ min: 5` is `min: 5`, so the merged slot IS the tighter bound.
-	_, tighter := rootFor(t, foldBrands+`getRunTypeId<[Min5?, ...Min5[]]>();
+	_, both := rootFor(t, foldBrands+`getRunTypeId<[Both?, ...Max5[]]>();
 `)
-	if folded.ID != tighter.ID {
-		t.Errorf("annotation fold: merged %s != tightened %s", folded.ID, tighter.ID)
+	if folded.ID != both.ID {
+		t.Errorf("annotation fold: merged %s != hand-written %s", folded.ID, both.ID)
+	}
+}
+
+// Two values for one param refuse the slot, they do not empty the tuple.
+func TestTupleMerge_TwoValuesForOneParamRefuseTheSlot(t *testing.T) {
+	const types = foldBrands + "type Min4 = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 4}};\n"
+	for _, call := range []string{"getRunTypeId<[Min3] & [Min4]>();\n", "declare const value: [Min3] & [Min4];\ngetRunTypeId(value);\n"} {
+		res, joined := rootFor(t, types+call)
+		if joined.Kind != reflection.KindTuple {
+			t.Fatalf("%s: want a tuple, got kind %d", call, joined.Kind)
+		}
+		refused := false
+		for _, node := range res.Cache().NodesView() {
+			refused = refused || node.FormatAnnotation.Refused() != ""
+		}
+		if !refused {
+			t.Errorf("%s: want a refused slot", call)
+		}
 	}
 }
 
@@ -155,17 +172,18 @@ func TestTupleMerge_ContendedSlotFoldsItsAnnotations(t *testing.T) {
 // The slot is optional too, so its union drops `undefined` and keeps `null`.
 func TestTupleMerge_ContendedUnionSlotFoldsArmwise(t *testing.T) {
 	unions := foldBrands + `type U3 = string | Min3 | boolean | null | unknown[] | Record<string, unknown>;
-type U5 = string | Min5 | boolean | null | unknown[] | Record<string, unknown>;
+type U5 = string | Max5 | boolean | null | unknown[] | Record<string, unknown>;
+type UBoth = string | Both | boolean | null | unknown[] | Record<string, unknown>;
 `
 	_, folded := rootFor(t, unions+`getRunTypeId<[U3?, ...unknown[]] & U5[]>();
 `)
 	if folded.Kind != reflection.KindTuple {
 		t.Fatalf("union slot: expected KindTuple, got %d (id %s)", folded.Kind, folded.ID)
 	}
-	_, tighter := rootFor(t, unions+`getRunTypeId<[U5?, ...U5[]]>();
+	_, both := rootFor(t, unions+`getRunTypeId<[UBoth?, ...U5[]]>();
 `)
-	if folded.ID != tighter.ID {
-		t.Errorf("armwise fold: merged %s != tightened %s", folded.ID, tighter.ID)
+	if folded.ID != both.ID {
+		t.Errorf("armwise fold: merged %s != hand-written %s", folded.ID, both.ID)
 	}
 }
 
@@ -196,8 +214,8 @@ func TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin(t *testing.T) {
 	const twins = foldBrands + `type Flat = number & Readonly<{id: string; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
 type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
 `
-	_, flattened := rootFor(t, twins+"getRunTypeId<[Flat?, ...unknown[]] & Min5[]>();\n")
-	_, apart := rootFor(t, twins+"getRunTypeId<[Apart?, ...unknown[]] & Min5[]>();\n")
+	_, flattened := rootFor(t, twins+"getRunTypeId<[Flat?, ...unknown[]] & Max5[]>();\n")
+	_, apart := rootFor(t, twins+"getRunTypeId<[Apart?, ...unknown[]] & Max5[]>();\n")
 	if flattened.Kind != apart.Kind || flattened.ID != apart.ID {
 		t.Errorf("flattened slot: kind %d id %s, want its twin's kind %d id %s", flattened.Kind, flattened.ID, apart.Kind, apart.ID)
 	}
@@ -207,8 +225,8 @@ func TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin_Reflect(t *testing.T)
 	const twins = foldBrands + `type Flat = number & Readonly<{id: string; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
 type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
 `
-	_, flattened := rootFor(t, twins+"declare const value: [Flat?, ...unknown[]] & Min5[];\ngetRunTypeId(value);\n")
-	_, apart := rootFor(t, twins+"declare const value: [Apart?, ...unknown[]] & Min5[];\ngetRunTypeId(value);\n")
+	_, flattened := rootFor(t, twins+"declare const value: [Flat?, ...unknown[]] & Max5[];\ngetRunTypeId(value);\n")
+	_, apart := rootFor(t, twins+"declare const value: [Apart?, ...unknown[]] & Max5[];\ngetRunTypeId(value);\n")
 	if flattened.Kind != apart.Kind || flattened.ID != apart.ID {
 		t.Errorf("flattened slot: kind %d id %s, want its twin's kind %d id %s", flattened.Kind, flattened.ID, apart.Kind, apart.ID)
 	}

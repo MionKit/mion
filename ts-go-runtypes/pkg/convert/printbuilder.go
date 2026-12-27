@@ -54,6 +54,9 @@ func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diag
 		return ctx.names.TF + "." + call, nil
 	}
 	if annotation := node.FormatAnnotation; annotation != nil && !annotation.IsStructural() {
+		if diag := refusedFormatDiag(annotation, ctx.decl); diag != nil {
+			return "", diag
+		}
 		family, params, known := leafFormat(annotation)
 		if !known {
 			return "", unsupportedFormatDiag(annotation.Name, ctx.decl)

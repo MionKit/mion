@@ -403,7 +403,9 @@ export const isB = createValidateFn<B>();
 	}
 }
 
-const leastNumber = "type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n"
+const leastNumber = "type Least = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};\n" +
+	"type Most = number & {__rtFormatName?: 'number'; __rtFormatParams?: {max: 5}};\n" +
+	"type Between = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3; max: 5}};\n"
 
 // overridePositions hold the overridden type behind a `?`, in a merged tuple or as a copy of it.
 var overridePositions = []struct {
@@ -416,13 +418,13 @@ var overridePositions = []struct {
 	{"parameter", "", "string | null", "(a?: string | null) => void", reflection.KindParameter},
 	{"tuple slot", "", "string | null", "[(string | null)?]", reflection.KindTupleMember},
 	{"merged slot", "", "string | null", "[unknown?] & (string | null)[]", reflection.KindTupleMember},
-	{"folded slot", leastNumber, "Least<5>", "[Least<3>] & [Least<5>]", reflection.KindTupleMember},
-	{"folded union slot", leastNumber, "Least<5> | string", "[Least<3> | string] & [(Least<5> | string)?]", reflection.KindTupleMember},
+	{"folded slot", leastNumber, "Between", "[Least] & [Most]", reflection.KindTupleMember},
+	{"folded union slot", leastNumber, "Between | string", "[Least | string] & [(Most | string)?]", reflection.KindTupleMember},
 	{"property of a cycle", "interface A {next?: A | null}\n", "A | null", "A", reflection.KindPropertySignature},
 	{"parameter of a cycle", "interface A {run: (a?: A | null) => void}\n", "A | null", "A", reflection.KindParameter},
 	{"tuple slot of a cycle", "interface A {next: [(A | null)?]}\n", "A | null", "A", reflection.KindTupleMember},
 	{"copy that refers to the original", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "A", "B[]", reflection.KindArray},
-	{"folded slot of a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Least<5>]}\n", "A | Least<5>", "A", reflection.KindTupleMember},
+	{"folded slot of a cycle", leastNumber + "interface A {t: [A | Least] & [A | Most]}\n", "A | Between", "A", reflection.KindTupleMember},
 }
 
 func requireOverrideAt(t *testing.T, call func(typeName string) string) {

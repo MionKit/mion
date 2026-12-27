@@ -20,7 +20,7 @@ type TupleMergePick struct {
 	Rest     bool
 }
 
-// foldSlotTypes conjoins the contenders arm by arm: `minimum: 3 ∧ minimum: 5` is `minimum: 5`.
+// foldSlotTypes joins the contenders arm by arm: `{min: 3}` with `{max: 5}` keeps both limits.
 // A pair it cannot express is dropped: that narrows the slot, so it can only over-reject.
 func foldSlotTypes(typeChecker *checker.Checker, contenders [][]*checker.Type, equalTypes func(a, b *checker.Type) bool) (*checker.Type, bool) {
 	if len(contenders) < 2 {
@@ -84,10 +84,10 @@ func foldArmPair(
 	if len(annotations) == 0 {
 		return leftBase, false, true
 	}
-	if merged, mergeOK := MergeFormatAnnotations(annotations); !mergeOK || merged == nil {
+	if slices.ContainsFunc(annotations, func(annotation *reflection.FormatAnnotation) bool { return annotation.Name != annotations[0].Name }) {
 		return nil, false, false
 	}
-	// The collapse merges the annotations of an intersection by the same rule.
+	// The collapse of the intersection merges the annotations, or refuses them.
 	return checkerIntersectionType(typeChecker, []*checker.Type{left, right}), true, true
 }
 

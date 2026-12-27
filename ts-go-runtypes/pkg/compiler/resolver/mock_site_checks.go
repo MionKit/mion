@@ -25,22 +25,32 @@ var mockRelevantFormatCodes = map[string]bool{
 	diagnostics.CodeFMTGeneratorInvalid: true,
 }
 
-// mockSiteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
+// siteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
 // The mock walks the whole graph, so every reachable format is checked; Dedupe drops the same report from a validator.
-func (sess *Session) mockSiteFormatDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
+func (sess *Session) siteFormatDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil
 	}
 	refTable := sess.cache.NodesView()
+	// Each call reports a refused format, also one whose function checks nothing: walking every graph costs only then.
+	refused := false
+	for _, node := range refTable {
+		refused = refused || node.FormatAnnotation.Refused() != ""
+	}
 	var out []diagnostics.Diagnostic
 	for _, site := range sites {
 		root := refTable[site.ID]
-		if !isMockSite(site) || root == nil {
+		if root == nil || !refused && !isMockSite(site) {
 			continue
 		}
-		recorder := &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, refTable: refTable, seen: map[string]bool{}}
+		recorder := &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, refTable: refTable, seen: map[string]bool{}, members: map[string]string{}}
 		reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
-			recorder.check(node)
+			if refused {
+				recorder.checkRefused(node)
+			}
+			if isMockSite(site) {
+				recorder.check(node)
+			}
 			return reflection.WalkContinue
 		})
 		if len(recorder.findings) == 0 {
@@ -69,6 +79,17 @@ type formatProblemRecorder struct {
 	refTable map[string]*reflection.RunType
 	findings []diskcache.CachedDiagnostic
 	seen     map[string]bool
+	members  map[string]string
+}
+
+// checkRefused reports a refused format once, under the first member that holds it.
+func (recorder *formatProblemRecorder) checkRefused(node *reflection.RunType) {
+	if member := reflection.ResolveRef(node.Child, recorder.refTable); member != nil && node.Name != "" && recorder.members[member.ID] == "" {
+		recorder.members[member.ID] = "`" + node.Name + "`: "
+	}
+	if reason := node.FormatAnnotation.Refused(); reason != "" {
+		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, recorder.members[node.ID]+reason)
+	}
 }
 
 func (recorder *formatProblemRecorder) check(node *reflection.RunType) {

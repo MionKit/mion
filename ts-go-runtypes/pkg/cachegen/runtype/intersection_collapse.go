@@ -2,7 +2,6 @@ package runtype
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
@@ -95,16 +94,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		}
 		// Same-family annotations merge (a `$ref` to a branded base ∧ a local constraint keyword).
 		// Cross-family stacks and param contradictions fail the build: last-wins would drop a declared constraint.
-		if merged, ok := typeid.MergeFormatAnnotations(annotations); ok {
-			node.FormatAnnotation = merged
-		} else {
-			names := make([]string, 0, len(annotations))
-			for _, annotation := range annotations {
-				names = append(names, annotation.Name)
-			}
-			panic("mion: conflicting format annotations on one intersection (" + strings.Join(names, " & ") +
-				") — merging across format families is not supported yet; spell the constraints in one brand")
-		}
+		node.FormatAnnotation, _ = typeid.MergeFormatAnnotations(annotations)
 		return
 	}
 
@@ -153,16 +143,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			soleRest = restMembers[0]
 		}
 		// Same-family merge + loud cross-family failure as in the primitive branch: a brand must never drop.
-		if merged, ok := typeid.MergeFormatAnnotations(annotations); ok {
-			node.FormatAnnotation = merged
-		} else {
-			names := make([]string, 0, len(annotations))
-			for _, annotation := range annotations {
-				names = append(names, annotation.Name)
-			}
-			panic("mion: conflicting format annotations on one intersection (" + strings.Join(names, " & ") +
-				") — merging across format families is not supported yet; spell the constraints in one brand")
-		}
+		node.FormatAnnotation, _ = typeid.MergeFormatAnnotations(annotations)
 		if restCount == 1 && haveTupleLabels && checker.IsTupleType(soleRest) &&
 			len(tupleLabels) == len(cache.typeChecker.GetTypeArguments(soleRest)) {
 			// The shared id needs the exact node the type-first labeled tuple projects.

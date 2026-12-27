@@ -150,9 +150,13 @@ type PropNamesSlot<P> = P extends {propertyNames: infer N} ? {readonly [__rtProp
 
 /** An object/record base carrying every object keyword in `P`. **/
 export type FormattedObject<Base extends object, P extends FormattedObjectParams> = Base &
-  ([keyof ObjectLiteralPart<P>] extends [never] ? unknown : StructuralBrand<typeof FORMATTED_OBJECT_NAME, ObjectLiteralPart<P>>) &
-  PatternPropsSlot<P> &
-  PropNamesSlot<P>;
+  ([P] extends [never]
+    ? StructuralBrand<typeof FORMATTED_OBJECT_NAME, never>
+    : ([keyof ObjectLiteralPart<P>] extends [never]
+        ? unknown
+        : StructuralBrand<typeof FORMATTED_OBJECT_NAME, ObjectLiteralPart<P>>) &
+        PatternPropsSlot<P> &
+        PropNamesSlot<P>);
 
 // #endregion structural-slice
 
