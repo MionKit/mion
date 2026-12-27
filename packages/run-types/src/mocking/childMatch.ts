@@ -246,6 +246,16 @@ export function hasFlag(flags: unknown, flag: string): boolean {
   return false;
 }
 
+/** No value of the type can exist (`never`, `{a: never}`): the build marks its row (reflection.NoValueIDs). **/
+export function hasNoValue(node: RunType | undefined): boolean {
+  return node !== undefined && hasFlag(node.flags, 'noValue');
+}
+
+/** The union arms a mock may pick: `validate` drops the ones DataOnly strips, and some can never exist. **/
+export function mockableArms(union: RunType): RunType[] {
+  return (union.children ?? []).filter((arm) => !arm.notSupported && !hasNoValue(arm));
+}
+
 function literalMatches(value: unknown, node: RunType): boolean {
   const literal = node.literal;
   if (hasFlag(node.flags, 'bigint')) {

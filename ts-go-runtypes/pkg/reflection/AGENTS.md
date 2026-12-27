@@ -19,7 +19,7 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
 - A kind-aware check over a graph is a visitor entered through `CheckWalk` ([checkwalk.go](checkwalk.go)): it resolves
   refs, guards cycles, asks the pre-answers (non-data, memo). Exception: `jsonKindsVisitor` (typefunctions): no guard;
   recursion ends in `unionKindsOf`.
-- Three exceptions, each a visitor because it mirrors per-kind cases elsewhere:
+- Four exceptions, each a visitor because it mirrors per-kind cases elsewhere:
   - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's
     arms), entered through `CheckWalk`;
   - `NonDataPositions` ([nondata_positions.go](nondata_positions.go)): DataOnly's mapped slots only, never a parent
@@ -27,6 +27,9 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
   - `ValueNonData` ([value_nondata.go](value_nondata.go)): the positions every emitter skips (member, index
     signature, union arm) vs those it cannot (array, tuple, Map and Set items). Its row test runs every kind
     (`valueNonDataVisitor`).
+  - `NoValueIDs` ([no_value.go](no_value.go)): the types no value can exist for (`{a: never}`), found bottom-up over
+    all nodes at once. The one copy: the mock reads the `noValue` mark it puts on a row.
+    Its row test runs every kind (`noValueVisitor`).
 - Their object members go through `objectMembers`: THE member list a codec walks
   (declared children + patternProperties entries as synthetic index signatures).
 

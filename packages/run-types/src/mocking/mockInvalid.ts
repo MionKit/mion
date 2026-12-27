@@ -13,6 +13,7 @@ import type {RunType} from '../runtypes/types.ts';
 import type {ResolvedMockOptions} from './mockTypes.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
+import {mockableArms} from './childMatch.ts';
 import {mockRunType} from './mockType.ts';
 import {negativeForStringFormat} from './mockStringFormat.ts';
 
@@ -107,7 +108,7 @@ function kindMatchesValue(node: RunType, candidate: unknown): boolean {
 // Best effort: resolving the union member matching `value` is what makes descent find the right children.
 function memberForValue(node: RunType | undefined, value: unknown): RunType | undefined {
   if (!node || kindOf(node) !== K.union) return node;
-  const members = (node.children ?? []).filter((member) => !member.notSupported);
+  const members = mockableArms(node);
   return members.find((member) => kindMatchesValue(member, value)) ?? members[0] ?? node;
 }
 
@@ -149,8 +150,8 @@ function typeofInverse(value: unknown): unknown {
 const UNION_CANDIDATES: readonly unknown[] = ['rt-invalid', 1234.5, true, {rtInvalid: true}, [], null];
 
 // A value rejected by every union member; falls back to a runtime-type inverse when all candidates are accepted.
-function negativeForUnion(members: RunType[], value: unknown): unknown {
-  const live = members.filter((member) => !member.notSupported);
+function negativeForUnion(union: RunType, value: unknown): unknown {
+  const live = mockableArms(union);
   for (const candidate of UNION_CANDIDATES) {
     if (!live.some((member) => kindMatchesValue(member, candidate))) return candidate;
   }
@@ -169,7 +170,7 @@ export function negativeFor(node: RunType | undefined, value: unknown, random: M
   const kind = kindOf(node);
   switch (kind) {
     case K.union:
-      return negativeForUnion(node.children ?? [], value);
+      return negativeForUnion(node, value);
     case K.string: {
       // A format's negative (a card failing its checksum) tests more than `123`; coin-flipped so a run produces both.
       // Not merged with the cases below: they share only the return value and carry no string-format annotation.
