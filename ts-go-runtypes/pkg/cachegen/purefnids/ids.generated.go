@@ -38,6 +38,7 @@ const (
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
 	MockItemContext         = "_rt:IchESYk-PK"
 	IsTimeStringHHmmss      = "_rt:IyjvBbz0zS"
+	MockInstance            = "_rt:JPbDOW6cS-"
 	MockLoopArm             = "_rt:JjpjUCpjpm"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
 	IsTimeStringISO         = "_rt:OCJ1B0-ZCA"
@@ -128,6 +129,7 @@ var ids = map[string]bool{
 	MockBoolean:             true,
 	MockDecay:               true,
 	MockEnter:               true,
+	MockInstance:            true,
 	MockInt:                 true,
 	MockItemContext:         true,
 	MockLoopArm:             true,
@@ -197,6 +199,7 @@ var names = map[string]string{
 	MockBoolean:             "mockBoolean",
 	MockDecay:               "mockDecay",
 	MockEnter:               "mockEnter",
+	MockInstance:            "mockInstance",
 	MockInt:                 "mockInt",
 	MockItemContext:         "mockItemContext",
 	MockLoopArm:             "mockLoopArm",
