@@ -67,5 +67,5 @@ func (emitter collectionEmitter) ValidateParams(annotation *reflection.FormatAnn
 	if annotation == nil {
 		return nil
 	}
-	return boundsContradiction(annotation.Params, emitter.publicName)
+	return formats.ValidateCounts(annotation.Params, emitter.publicName, "minItems", "maxItems")
 }

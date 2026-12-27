@@ -1,0 +1,141 @@
+package resolver_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+)
+
+// limitCase is one type in both spellings, an empty builder when there is none, and a part of the message it must give.
+type limitCase struct{ typed, builder, message string }
+
+var refusedLimits = []limitCase{
+	{"TF.Number<{min: 5; max: 0}>", "TF.number({min: 5, max: 0})", "NumberFormat: no value fits both `min: 5` and `max: 0`"},
+	{"TF.Number<{min: 0; max: -5}>", "TF.number({min: 0, max: -5})", "`min: 0` and `max: -5`"},
+	{"TF.Number<{gt: 5; lt: 0}>", "TF.number({gt: 5, lt: 0})", "`gt: 5` and `lt: 0`"},
+	{"TF.Number<{gt: 0; lt: 0}>", "TF.number({gt: 0, lt: 0})", "`gt: 0` and `lt: 0`"},
+	{"TF.Number<{min: 5; lt: 3}>", "TF.number({min: 5, lt: 3})", "`min: 5` and `lt: 3`"},
+	{"TF.Number<{min: 5; lt: 5}>", "TF.number({min: 5, lt: 5})", "`min: 5` and `lt: 5`"},
+	{"TF.Number<{gt: 5; max: 5}>", "TF.number({gt: 5, max: 5})", "`gt: 5` and `max: 5`"},
+	{"TF.Number<{min: 0; gt: 5; max: 3}>", "TF.number({min: 0, gt: 5, max: 3})", "`gt: 5` and `max: 3`"},
+	{"TF.Number<{minimum: 5; maximum: 0}>", "TF.number({minimum: 5, maximum: 0})", "`min: 5` and `max: 0`"},
+	{"TF.Number<{gt: 5; lt: 6; integer: true}>", "TF.number({gt: 5, lt: 6, integer: true})", "no whole number fits both `gt: 5` and `lt: 6`"},
+	{"TF.Number<{min: -5.8; max: -5.2; integer: true}>", "TF.number({min: -5.8, max: -5.2, integer: true})", "no whole number"},
+	{"TF.Number<{min: 11; max: 19; multipleOf: 10}>", "TF.number({min: 11, max: 19, multipleOf: 10})", "no multiple of 10 fits both `min: 11` and `max: 19`"},
+	{"TF.Number<{gt: 0; lt: 10; multipleOf: 10}>", "TF.number({gt: 0, lt: 10, multipleOf: 10})", "no multiple of 10"},
+	{"TF.Number<{min: 5}> & TF.Number<{max: 0}>", "", "`min: 5` and `max: 0`"},
+	{"TF.Positive & TF.Number<{lt: 0}>", "", "`min: 0` and `lt: 0`"},
+	{"TF.Number<{min: 5; max: 0}> | string", "RT.union([TF.number({min: 5, max: 0}), TF.string()])", "no value fits"},
+	{"{a?: TF.Number<{min: 5; max: 0}>}", "RT.object({a: RT.optional(TF.number({min: 5, max: 0}))})", "no value fits"},
+	{"TF.Number<{min: 5; max: 0}>[]", "RT.array(TF.number({min: 5, max: 0}))", "no value fits"},
+
+	{"TF.BigInt<{min: 5n; max: 0n}>", "TF.bigInt({min: 5n, max: 0n})", "BigIntFormat: no value fits both `min: 5n` and `max: 0n`"},
+	{"TF.BigInt<{min: 5n; lt: 3n}>", "TF.bigInt({min: 5n, lt: 3n})", "`min: 5n` and `lt: 3n`"},
+	{"TF.BigInt<{gt: 5n; lt: 6n}>", "TF.bigInt({gt: 5n, lt: 6n})", "no whole number fits both `gt: 5n` and `lt: 6n`"},
+	{"TF.BigInt<{gt: 9007199254740993n; max: 9007199254740993n}>", "TF.bigInt({gt: 9007199254740993n, max: 9007199254740993n})", "no value fits"},
+	{"TF.BigInt<{min: 11n; max: 19n; multipleOf: 10n}>", "TF.bigInt({min: 11n, max: 19n, multipleOf: 10n})", "no multiple of 10n"},
+
+	{"TF.String<{maxLength: -1}>", "TF.string({maxLength: -1})", "StringFormat: `maxLength` must be a whole number, 0 or more"},
+	{"TF.String<{minLength: -1}>", "TF.string({minLength: -1})", "`minLength` must be"},
+	{"TF.String<{maxLength: 2.5}>", "TF.string({maxLength: 2.5})", "`maxLength` must be"},
+	{"TF.String<{length: 1.5}>", "TF.string({length: 1.5})", "`length` must be"},
+	{"TF.String<{minLength: 5; maxLength: 0}>", "TF.string({minLength: 5, maxLength: 0})", "`maxLength` cannot be less than `minLength`"},
+	{"TF.String<{allowedValues: {val: []}}>", "TF.string({allowedValues: {val: []}})", "`allowedValues` is empty"},
+	{"TF.String<{allowedChars: {val: ''}}>", "TF.string({allowedChars: {val: ''}})", "`allowedChars` is empty"},
+	{"TF.String<{disallowedValues: {val: []; mockSamples: ['a']}}>", "TF.string({disallowedValues: {val: [], mockSamples: ['a']}})", "`disallowedValues` is empty"},
+	{"TF.String<{disallowedChars: {val: ''; mockSamples: 'a'}}>", "TF.string({disallowedChars: {val: '', mockSamples: 'a'}})", "`disallowedChars` is empty"},
+	{"TF.EmailAddress<{minLength: 50; maxLength: 10}>", "TF.emailAddress({minLength: 50, maxLength: 10})", "FormatEmail: `maxLength` cannot be less"},
+	{"TF.EmailParts<{maxLength: 9.5}>", "TF.emailParts({maxLength: 9.5})", "FormatEmail: `maxLength` must be"},
+	{"TF.Hostname<{minLength: 50; maxLength: 10}>", "TF.hostname({minLength: 50, maxLength: 10})", "FormatDomain: `maxLength` cannot be less"},
+	{"TF.DomainParts<{minParts: 5; maxParts: 3}>", "TF.domainParts({minParts: 5, maxParts: 3})", "`maxParts` cannot be less than `minParts`"},
+	{"TF.DomainParts<{maxParts: 2.5}>", "TF.domainParts({maxParts: 2.5})", "`maxParts` must be"},
+	{"TF.StringUrl<{maxLength: -1}>", "TF.stringUrl({maxLength: -1})", "FormatUrl: `maxLength` must be"},
+	{"TF.Url<{maxLength: -1}>", "TF.url({maxLength: -1})", "Url: `maxLength` must be"},
+
+	{"TF.FormattedArray<string[], {maxItems: -1}>", "RT.array(TF.string(), {maxItems: -1})", "FormattedArray: `maxItems` must be"},
+	{"TF.FormattedArray<string[], {minItems: 1.5}>", "RT.array(TF.string(), {minItems: 1.5})", "`minItems` must be"},
+	{"TF.FormattedArray<string[], {contains: string; minContains: -1}>", "RT.array(TF.string(), {contains: TF.string(), minContains: -1})", "`minContains` must be"},
+	{"TF.FormattedArray<string[], {contains: string; maxContains: -1}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: -1})", "`maxContains` must be"},
+	{"TF.FormattedArray<string[], {contains: string; maxContains: 1.5}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: 1.5})", "`maxContains` must be"},
+	{"TF.FormattedSet<Set<string>, {maxItems: -1}>", "RT.set(TF.string(), {maxItems: -1})", "FormattedSet: `maxItems` must be"},
+	{"TF.FormattedMap<Map<string, string>, {maxItems: -1}>", "RT.map(TF.string(), TF.string(), {maxItems: -1})", "FormattedMap: `maxItems` must be"},
+	{"TF.FormattedObject<{a?: string}, {maxProperties: -1}>", "RT.object({a: RT.optional(TF.string())}, {maxProperties: -1})", "FormattedObject: `maxProperties` must be"},
+}
+
+var acceptedLimits = []limitCase{
+	{"TF.Number<{min: 0}>", "TF.number({min: 0})", ""},
+	{"TF.Number<{max: 0}>", "TF.number({max: 0})", ""},
+	{"TF.Number<{min: 0; max: 0}>", "TF.number({min: 0, max: 0})", ""},
+	{"TF.Number<{min: -5; max: 0}>", "TF.number({min: -5, max: 0})", ""},
+	{"TF.Number<{min: 5; max: 5; integer: true}>", "TF.number({min: 5, max: 5, integer: true})", ""},
+	{"TF.Number<{gt: 5; lt: 5.5}>", "TF.number({gt: 5, lt: 5.5})", ""},
+	{"TF.Number<{gt: 5; max: 6; integer: true}>", "TF.number({gt: 5, max: 6, integer: true})", ""},
+	{"TF.Number<{gt: -5; lt: 5; multipleOf: 10}>", "TF.number({gt: -5, lt: 5, multipleOf: 10})", ""},
+	{"TF.Number<{gt: 0; max: 0.3; multipleOf: 0.1}>", "TF.number({gt: 0, max: 0.3, multipleOf: 0.1})", ""},
+	{"TF.Number<{min: 0.11; max: 0.19; multipleOf: 0.1}>", "TF.number({min: 0.11, max: 0.19, multipleOf: 0.1})", ""},
+	{"TF.Number<{min: 5; gt: 0}>", "TF.number({min: 5, gt: 0})", ""},
+	{"TF.Positive & TF.Number<{gt: 5}>", "", ""},
+	{"TF.PositiveInt & TF.Number<{gt: 5; lt: 9}>", "", ""},
+	{"TF.Negative & TF.Number<{lt: -5}>", "", ""},
+	{"TF.BigInt<{min: 5n; gt: 0n}>", "TF.bigInt({min: 5n, gt: 0n})", ""},
+	{"TF.BigInt<{gt: 5n; lt: 7n}>", "TF.bigInt({gt: 5n, lt: 7n})", ""},
+	{"TF.String<{length: 0}>", "TF.string({length: 0})", ""},
+	{"TF.String<{maxLength: 2.0}>", "TF.string({maxLength: 2.0})", ""},
+	{"TF.EmailParts<{maxLength: 20}>", "TF.emailParts({maxLength: 20})", ""},
+	{"TF.DomainParts<{minParts: 3; maxParts: 3}>", "TF.domainParts({minParts: 3, maxParts: 3})", ""},
+	{"TF.FormattedArray<string[], {maxItems: 0}>", "RT.array(TF.string(), {maxItems: 0})", ""},
+	{"TF.FormattedArray<string[], {contains: string; minContains: 0; maxContains: 0}>", "RT.array(TF.string(), {contains: TF.string(), minContains: 0, maxContains: 0})", ""},
+	// A limit wider than one value is not read, so it cannot clash.
+	{"TF.Number<{min: number; max: 3}>", "", ""},
+	{"TF.String<{minLength: 5; maxLength: number}>", "", ""},
+	{"TF.String<{allowedValues: {val: string[]}}>", "", ""},
+	{"TF.String<{allowedChars: {val: string}}>", "", ""},
+}
+
+func limitMessagesOf(t *testing.T, argument string) []string {
+	t.Helper()
+	var messages []string
+	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn} from '@mionjs/run-types';
+import * as RT from '@mionjs/run-types/builders';
+import * as TF from '@mionjs/run-types/formats';
+export const _ = createValidateFn`+argument+`;
+`) {
+		if diag.Severity != diagnostics.SeverityError {
+			t.Errorf("%s: %v is not an error", argument, diag.Args)
+		}
+		messages = append(messages, strings.Join(diag.Args, " "))
+	}
+	return messages
+}
+
+func eachSpelling(row limitCase, run func(argument string)) {
+	run("<" + row.typed + ">()")
+	if row.builder != "" {
+		run("(" + row.builder + ")")
+	}
+}
+
+func TestFormatLimits_Refused(t *testing.T) {
+	for _, row := range refusedLimits {
+		eachSpelling(row, func(argument string) {
+			t.Run(argument, func(t *testing.T) {
+				if messages := limitMessagesOf(t, argument); !strings.Contains(strings.Join(messages, "\n"), row.message) {
+					t.Errorf("want %q, got %q", row.message, messages)
+				}
+			})
+		})
+	}
+}
+
+func TestFormatLimits_Accepted(t *testing.T) {
+	for _, row := range acceptedLimits {
+		eachSpelling(row, func(argument string) {
+			t.Run(argument, func(t *testing.T) {
+				if messages := limitMessagesOf(t, argument); len(messages) != 0 {
+					t.Errorf("want no message, got %q", messages)
+				}
+			})
+		})
+	}
+}

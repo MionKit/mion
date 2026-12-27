@@ -75,17 +75,6 @@ func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, p
 	}
 }
 
-// boundsContradiction is the build-time `maxItems < minItems` check shared by the collection families;
-// `publicName` is the type-first wrapper the diagnostic names.
-func boundsContradiction(params map[string]any, publicName string) []string {
-	maxValue, hasMax := formats.ReadNumberParam(params, "maxItems")
-	minValue, hasMin := formats.ReadNumberParam(params, "minItems")
-	if hasMax && hasMin && maxValue < minValue {
-		return []string{publicName + ": `maxItems` cannot be less than `minItems`"}
-	}
-	return nil
-}
-
 func collectionValidateCheck(annotation *reflection.FormatAnnotation, v, length *codenode.Accessor, pureFnID string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
@@ -130,5 +119,5 @@ func (formattedArrayEmitter) ValidateParams(annotation *reflection.FormatAnnotat
 	if annotation == nil {
 		return nil
 	}
-	return boundsContradiction(annotation.Params, "FormattedArray")
+	return formats.ValidateCounts(annotation.Params, "FormattedArray", "minItems", "maxItems")
 }

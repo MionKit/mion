@@ -104,8 +104,6 @@ func TestNumberValidate_FractionalMultipleOf(t *testing.T) {
 	}
 }
 
-// TestValidateParams covers the spec-faithful invariants (including the
-// filter(Boolean) quirk where a 0 bound escapes the range checks).
 func TestValidateParams(t *testing.T) {
 	number := numberFormatEmitter{}
 	bigint := bigintFormatEmitter{}
@@ -157,9 +155,9 @@ func TestValidateParams(t *testing.T) {
 	if errs := number.ValidateParams(annotation(numberFormatName, map[string]any{"multipleOf": 5.0, "float": true})); len(errs) != 0 {
 		t.Errorf("expected multipleOf+float to be accepted (float is annotation-only), got %v", errs)
 	}
-	// The filter(Boolean) quirk: {min:0, gt:0} both falsy → no error.
+	// A 0 does not count as a second limit of its side: TF.Positive is {min: 0}.
 	if errs := number.ValidateParams(annotation(numberFormatName, map[string]any{"min": 0.0, "gt": 0.0})); len(errs) != 0 {
-		t.Errorf("expected no error for {min:0, gt:0} (filter(Boolean) quirk), got %v", errs)
+		t.Errorf("expected no error for {min:0, gt:0}, got %v", errs)
 	}
 	// bigint: multipleOf <= 0 rejected.
 	if errs := bigint.ValidateParams(annotation(bigintFormatName, map[string]any{"multipleOf": "0n"})); len(errs) == 0 {

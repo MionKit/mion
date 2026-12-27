@@ -36,10 +36,10 @@ func (urlEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v
 	return formats.EmitStringTransform(annotation.Params, v)
 }
 
-// ValidateParams: the only cross-param rule a URL carries is the shape of its `transform` block.
+// ValidateParams checks the lengths and the shape of the `transform` block.
 func (urlEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
 	}
-	return formats.ValidateTransformParams(annotation.Params, "FormatUrl")
+	return append(validateTextLimits(annotation.Params, "FormatUrl"), formats.ValidateTransformParams(annotation.Params, "FormatUrl")...)
 }

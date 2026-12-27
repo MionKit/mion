@@ -1,6 +1,9 @@
 package formats
 
-import "strconv"
+import (
+	"math"
+	"strconv"
+)
 
 // ParamVal unwraps the `{val, errorMessage, desc}` param meta-object.
 // The current TS param surfaces declare plain literals, so the unwrap is defensive parity, kept in ONE place.
@@ -81,4 +84,28 @@ func ReadCharParam(params map[string]any, key string) (val, flags string, ok boo
 		flags = "i"
 	}
 	return val, flags, true
+}
+
+// ValidateCounts checks a pair of lengths or counts, and any single ones in alsoKeys: whole, 0 or more, minimum not above
+// maximum. A value ReadNumberParam cannot read is skipped.
+func ValidateCounts(params map[string]any, label, minKey, maxKey string, alsoKeys ...string) []string {
+	var messages []string
+	for _, key := range append([]string{minKey, maxKey}, alsoKeys...) {
+		if value, ok := ReadNumberParam(params, key); ok {
+			messages = append(messages, ValidateCount(value, label, key)...)
+		}
+	}
+	minValue, hasMin := ReadNumberParam(params, minKey)
+	maxValue, hasMax := ReadNumberParam(params, maxKey)
+	if len(messages) == 0 && hasMin && hasMax && maxValue < minValue {
+		messages = append(messages, label+": `"+maxKey+"` cannot be less than `"+minKey+"`")
+	}
+	return messages
+}
+
+func ValidateCount(value float64, label, key string) []string {
+	if value >= 0 && value == math.Trunc(value) {
+		return nil
+	}
+	return []string{label + ": `" + key + "` must be a whole number, 0 or more"}
 }

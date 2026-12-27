@@ -1,6 +1,8 @@
 package numeric
 
 import (
+	"math/big"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -75,9 +77,7 @@ func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	return statements.Done()
 }
 
-// ValidateParams enforces that {min,gt} and {max,lt} are mutually exclusive, min<=max, gt<lt and multipleOf>0.
-// A `0n` bound is falsy in the JS spelling these checks follow and so escapes them: that is what bigTruthy and
-// the explicit non-zero guards reproduce.
+// ValidateParams enforces that {min,gt} and {max,lt} are mutually exclusive, that a value fits, and multipleOf>0.
 func (bigintFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
@@ -92,24 +92,27 @@ func (bigintFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 		errs = append(errs, "BigIntFormat: cannot specify more than one of `max` or `lt`")
 	}
 
-	min, hasMin := readBigIntParam(params, "min")
-	max, hasMax := readBigIntParam(params, "max")
-	if hasMin && min.Sign() != 0 && hasMax && max.Sign() != 0 && min.Cmp(max) > 0 {
-		errs = append(errs, "BigIntFormat: `min` cannot be greater than `max`")
+	step := big.NewRat(1, 1)
+	if multipleOf, ok := readBigIntParam(params, "multipleOf"); ok {
+		if multipleOf.Sign() > 0 {
+			step.SetInt(multipleOf)
+		} else {
+			errs = append(errs, "BigIntFormat: `multipleOf` must be greater than 0")
+		}
 	}
-	gt, hasGt := readBigIntParam(params, "gt")
-	lt, hasLt := readBigIntParam(params, "lt")
-	if hasGt && gt.Sign() != 0 && hasLt && lt.Sign() != 0 && gt.Cmp(lt) >= 0 {
-		errs = append(errs, "BigIntFormat: `gt` cannot be greater than or equal to `lt`")
-	}
-
-	if multipleOf, ok := readBigIntParam(params, "multipleOf"); ok && multipleOf.Sign() <= 0 {
-		errs = append(errs, "BigIntFormat: `multipleOf` must be greater than 0")
-	}
-	return errs
+	return append(errs, limitMessages("BigIntFormat", func(key string) (*big.Rat, bool) {
+		value, ok := readBigIntParam(params, key)
+		if !ok {
+			return nil, false
+		}
+		return new(big.Rat).SetInt(value), true
+	}, func(key string) string {
+		literal, _ := bigIntLiteral(params, key)
+		return literal
+	}, step)...)
 }
 
-// bigTruthy returns 1 when the bigint param is present AND non-zero, matching the JS `filter(Boolean)` drop of 0n.
+// bigTruthy returns 1 when the bigint param is present AND non-zero: see numberTruthy.
 func bigTruthy(params map[string]any, key string) int {
 	if value, ok := readBigIntParam(params, key); ok && value.Sign() != 0 {
 		return 1
