@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -13,6 +14,8 @@ created: 2026-12-26
 `complex`: small fixes in one area, but in both Go (the build and `validate`) and TypeScript (the mock generator), and they
 change `validate` answers and seeded mocks for the types listed below. One build error is new (row 12, breaking, approved by
 the owner). One commit and one test per bug.
+
+Final: `complex`. One commit per row as planned, no row dropped.
 
 ## Intent
 
@@ -139,6 +142,24 @@ Row 9 in detail, on 2023-11-14 at 22:13:20:
   - `TF.DateFuture` always mocks the current instant. The value is valid;
   - a time bound that passes midnight can mock `24:13`: `{format: 'HH:mm'; min: 'now+PT2H'}` with a seed;
   - one-sided Temporal bounds stay close to the bound, microseconds for an `Instant`.
+- Found while building, reported to the owner and not touched:
+  - a fixed bound with only the hour, on a `Date` or an ISO date-time: `TF.Date<{min: '2020-01-01T10'}>` mocks an
+    `Invalid Date`. `validate` is right;
+  - a fixed bound of a date-time with no year keeps the year it is written with, and the value is in 2000:
+    `{date: {format: 'MM-DD'}; time: {format: 'ISO'}; min: '2020-02-01T00:00:00Z'}` refuses every value,
+    `min: '2000-02-01T00:00:00Z'` works;
+  - a time half with two parts on an ISO time: `min: '2020-01-01T30:15'` is 30 min 15 s in `validate` and 30 hours in
+    the mock;
+  - a fixed bound finer than the layout: `HH:mm` with `min: '2020-01-01T10:30:15'` can mock `10:30`, below it;
+  - a layout with no hour and a window that crosses the hour, `{format: 'mm'; min: 'now-PT20M'; max: 'now+PT50M'}`: it can
+    hold no value, like `MM-DD` in December;
+  - a Temporal type near the first or last date it can hold: `TFT.PlainDate<{max: '-271800-01-01'}>` throws for 117 of 200
+    mocks, the missing edge is past the end;
+  - a bad bound on `TF.Date` is reported as `FormatStringDateTime`;
+  - the build step that empties the pure function bodies takes the `/` in `shown / unit` for a regular expression, because
+    the word ends in `n`, and stops with "unbalanced".
+- A value that is refused for its format can get one bound error more or less in the report than before: `2020-01-05` on
+  `MM-DD-YYYY` is read as year 5, no longer 1905.
 
 ## Docs
 
@@ -161,3 +182,106 @@ this change touched, review its report against the code, and commit it as its ow
 - Every validation, mocking, format and fuzz test passes. No scriptc pin was raised.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: all twelve rows (approved 2026-12-27)
+
+Built as written, with these additions from the approval:
+
+- Row 12 names the bound as the user wrote it, `minimum` too: an empty alias is not renamed. A type with `''` that a cache
+  still holds from before is refused.
+- Rows 3 and 9: one test runs the mock's copy and the validator's copy of the date functions on the same bounds and
+  compares the numbers.
+- The bound with only an hour is not built, it waits for the owner. A bound with a year on a layout with no year is a limit.
+
+### Change, in build order (one commit per row, no shared commit)
+
+Files: Go `pkg/cachegen/typefunctions/formats/datetime/*`, `pkg/reflection/temporal.go`; TS
+`formats/datetime/dateTime-pure-fns.ts`, `formats/datetime/temporalFormats.ts`, `mocking/mockDateTimeBounds.ts`,
+`mocking/mockTemporal.ts`.
+
+- Row 1: default parameter of the six Temporal types becomes `{}`.
+- Row 12: one Go helper `emptyBounds(params, name)`, run first by `validateMinMax` and by the Temporal `ValidateParams`.
+  Message: "FormatX: `min` cannot be empty (leave it out for no bound)". The dead "empty = absent" tests go (build
+  check, string and Temporal emit).
+- Row 6: the PlainYearMonth clock is `Temporal.Now.plainDateISO()`, then the shift, then `.toPlainYearMonth()`. The
+  table row splits its expression in two fields. A bare `now` prints the same text as today.
+- Row 2: the Go functions that take `layout string` take a small struct `boundLayout{date, time, split}` (today a
+  date-time passes only its separator there). The value's date half is read in the declared layout. The bound's date
+  half stays ISO.
+- Row 3: same struct. The bound's time half is read in the declared layout first, else by today's tolerant list
+  (`T10:30` with `HH` still builds). The value's time half: the declared layout only for `mm`, `ss`, `mm:ss`; for all
+  others today's ISO reading is already right and prints the same text. The mock reads the time half in the declared
+  layout when the number of `:` parts fits, else as today.
+- Row 5: the 1901 start is used only when the maximum is not below it, else `min(year 0, maximum)`. The constant keeps
+  its value.
+- Row 4: years are built without the JS "0 to 99 means 1900 to 1999" rule, in `dateStrToMs` and in its mock copy. (After
+  row 5, its mocks need it.)
+- Row 7: `gt` on `YYYY-MM` starts at the first day of the next month.
+- Row 8: on `MM-DD` / `DD-MM` with at least one bound, a missing edge is 2000-01-01 or 2000-12-31.
+- Row 9: `relativeNowKey(spec, dateLayout, timeLayout)` replaces `(spec, scale)`: shift, then cut to what the layout
+  shows (`YYYY-MM` day 1; no year = 2000; time rounded down to the layout's unit; `mm`, `ss`, `mm:ss` keep only their
+  own part of the clock; `HH…` may still pass midnight). The mock's own copy gets the same rule.
+- Row 10: PlainTime's missing edge is kept inside the day.
+- Row 11: month index divided rounding down, not toward zero.
+- Then the disk cache line, docs, the spec.
+
+What changes per row. V = `validate` and the error report, M = seeded mock value, D = number of draws.
+
+| Row | build | V | M | D |
+| --- | --- | --- | --- | --- |
+| 1 | accepts more | no | no (did not build) | no |
+| 2 | no | yes | no | no |
+| 3 | accepts more | yes, `mm` `ss` `mm:ss` | yes, `HH` `mm` `ss` `mm:ss` | same, 0 when both edges are equal |
+| 4 | no | yes, a value or bound in years 0-99 | yes, same bounds | same |
+| 5 | no | no | yes | 0 becomes 1 |
+| 6 | no | yes, throws today | no | no |
+| 7 | no | no | yes | 1, or 0 when one month is left |
+| 8 | no | no | yes | 1, or 0 when one day is left |
+| 9 | no | yes | yes | 1, or 0 when one value is left |
+| 10 | no | no | only when the edge passed midnight | may be fewer |
+| 11 | no | no | throws become values, months before year 0 become right | same |
+| 12 | refuses `''` | - | - | - |
+
+What stays exactly as today: no bound, ISO layouts, `HH:mm` and the like with fixed bounds, `YYYY-MM` with fixed `min` /
+`max` / `lt`, `Date` and Temporal outside rows 4, 5, 6, 10, 11.
+Proof: a scratch file compiled and run on main and on the branch. Every layout x bound set not listed, 200 seeds, 3
+clocks: mock value, number of draws, `validate` and error report over a pool of good and broken values. The diff must be
+empty. The same run over the listed types shows only the table above. Plus `behaviour-compare` locally and in CI. Plus a
+few seeded values of unlisted types pinned in a test.
+
+Disk cache: yes, `FormatVersion` 51 to 52 (main + 1 at merge), one line. It is raised in the first commit that changes a
+validator's text (row 6).
+
+### Reuse and new
+
+Extended: `validateMinMax`, `comparableLiteral`, `lenientTimeMs`, `valueKeyExpr`, `boundExpr`, `resolveRange`, the
+Temporal adapter. New, all private: the struct `boundLayout` (three layouts cannot travel in one string), `emptyBounds`
+(Temporal has no shared bound check to hang it on), one field on `TemporalInfo`, one "cut to the layout" function in the
+mock (the package build empties the pure function file, so the mock cannot call it there, the reason a copy already
+exists). No new file in src, flag, diagnostic or public API.
+
+### Risks
+
+- Breaking: row 12 only. Checked: no `''` bound in the repo.
+- Emitted text: every validator with a `now` bound or a string date with a bound names a new function id. Answers are
+  proven by the compare above.
+- Speed of a date check: no `Date` object added, year + 400 with a fixed ms correction. For ISO the relative clock does
+  no extra work beyond two tests decided once.
+- scriptc strict pins: run `features/inlineFactoryCalls` and the DateTime suites before the push. Pins never raised.
+- Error report of a broken value: `mm:ss`, `mm`, `ss` and non ISO dates only (listed types). For `HH:mm` and the like
+  the text stays, so the report stays.
+- Merge order with part 1: whoever is second rebases, only the cache number and the generated ids can clash.
+
+### Tests
+
+Each seen failing first.
+
+- `test/features/dateTimeBoundLayouts.test.ts`, new, in the scriptc list: rows 2, 3, 4, 5, 7, 8 with fixed bounds.
+  `validate`, error report, 200 seeded mocks. Plus the pinned unlisted values.
+- `test/features/formatRelativeBounds.test.ts` (JS only today, fake clock): row 9, each line of the detail table,
+  date-times included.
+- `test/features/temporalFormat.test.ts`: rows 1, 6, 10, 11. The file has no scriptc build (no Temporal), its count of
+  not compiled tests goes up by the new tests, no pin.
+- Go: `bounds_test.go` and the resolver matrix `datetime_bound_validation_test.go`: rows 1, 3 (build), 12: per family
+  and per bound name, the JSON Schema names too, as a type and as a value builder.
+- Type and value call shapes both, one pair per file.
