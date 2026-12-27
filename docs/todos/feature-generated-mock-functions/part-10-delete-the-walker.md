@@ -64,6 +64,8 @@ This plan was written against the todos of the other parts. Nothing was built ye
 - **Two kind tables in the invalid walker**, plain switches over every kind: the wrong value per kind, and which arm
   takes a candidate. Part 9 prints both from Go and leaves these two for this part to delete. The pick and the card's
   wrong value already have one copy, which generated mocks use too.
+- **Which types loop** (`isRecursive` in `mocking/recursion.ts`): used by the walker only. Go's `MockLoopIDs` answers the same
+  for generated mocks, and a comment beside each names the other. The file goes, and so does that line of the Go comment.
 - **Helpers reached mostly through these**: Temporal mocks (315 lines, walker only), date bounds (370, walker and the
   string format mock), decimal multiple check (matcher and number format mock), string params check
   (`stringParamsAccept.ts`, matcher only after 7b). Which of them generated code still calls is known only when 7a and

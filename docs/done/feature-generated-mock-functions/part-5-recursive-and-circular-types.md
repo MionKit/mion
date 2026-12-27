@@ -2,7 +2,8 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -10,9 +11,31 @@ created: 2026-12-26
 
 ## Size
 
+Final size: as sized.
+
 `complex`: one PR across Go and TS. It adds a graph question (which nodes sit on a cycle), a new field of the mock call
-context, one pure helper for the recursion count, moves the walker's option decay into a second one, adds a rule in the
+context, one pure helper for the recursion count, moves the walker's limit and option decay into two more, adds a rule in the
 emitter for every child of a cycle, and removes the refusal of circular types. No new diagnostic, flag or public option.
+
+## Todo check
+
+Against `main` with parts 1 to 4 merged. Where the text below was planned another way, it now says what is built.
+
+- **A tuple member can pass the limit before its owner.** A slot bag may carry a lower `maxMockRecursion` than the tuple:
+  `[number, ...T[]]` with `tupleOptions: [bag, {maxMockRecursion: 1}]`. So a tuple member is checked like any other child.
+  A property and an index signature read their owner's options and need no check.
+- **Three pure helpers, not two**: the limit (`max(1, floor(maxMockRecursion))`) is its own, used by the walker, the decay
+  and the count. All three are typed through `MockCall['o']`: naming the options type would copy it, `unknown` fields
+  included, into every typed build.
+- **Names built**: the context fields are `visit` (`{id, level, up}`) and `pastLimit`, the helpers `mockRecursionLimit`,
+  `mockDecay` and `mockEnter`, the Go question `MockLoopIDs`, and one Go function, `mockPastLimit`, prints the answer past
+  the limit.
+- **`T | undefined` in a required place** takes a plain `undefined` past the limit, as an optional one does.
+- **The fuzz lanes compare types that hold themselves with small options only.** A type that must hold itself five times
+  gives millions of objects with the defaults, on the walker too. A run of 100 such types per lane fails when it compares
+  none.
+- **The runner's comment was wrong**: functions that call each other load in the test harness. The check that every
+  function loads now covers types that hold themselves.
 
 ## Problem
 
@@ -68,8 +91,7 @@ Facts, each checked on the real walker:
 - **Wrapper nodes count too.** Property, tuple member and index signature nodes are entered like any other, each with
   its own level and its own division. `interface Tree {next?: Tree}` divides twice per round: once for `Tree`, once
   for the property. Their ids hold the owner's id and slot, so a member belongs to one owner: its level never passes
-  the owner's, and a member never reaches the limit first. In the model below: 0 members past the limit, about 456,000
-  other nodes.
+  the owner's. A property then never reaches the limit first. A tuple member can: its slot bag may hold a lower limit.
 - **A property's level is not its owner's level.** For `{left?: T; right?: T}`, on the path left, right: `T` is at 3,
   each property at 1. So the count is per node, never per function.
 - **Not entered, so not counted**: the key / value / item wrappers of Map and Set (the walker mocks the type inside them
@@ -259,7 +281,8 @@ of circular types).
 - **Reflection**: "is this node on a cycle a mock can walk", with no test of the kind, memoised per node id.
 - **Context**: one optional field, the innermost frame (`{id: string; level: number; up?: frame}`), next to `r`, `o`,
   `d` and `itemLevel`, internal like the rest of the context type. Atomic bodies are unchanged.
-- **Two pure helpers** (names free):
+- **Three pure helpers**:
+  - the limit, at least 1;
   - the decay, moved out of the walker: the rules above, `arrayLength` left out when it was not set, input options never
     mutated;
   - "enter a node" (`mockEnter` above): takes the context and a node id, returns a new context with the frame pushed and
@@ -267,8 +290,8 @@ of circular types).
 - **The walker** calls the decay helper. Its values do not change.
 - **Emitter**: the shared "mock this child" step. Child not on a cycle → as before. On a cycle → enter it from the
   context the arm hands over (slot bag or item shrink already applied), make the new context the child's accessor,
-  and, unless it is a member, guard it with the limit check. The answer past the limit: `undefined` where the position
-  accepts it, else `undefined!`. A member needs no check (it cannot get there first).
+  and, unless it is a property or an index signature, guard it with the limit check. The answer past the limit: `undefined`
+  where the position accepts it, else `undefined!`.
 - **Order at each kind of child**, the walker's:
   - property: enter the property, its presence draw, enter the value;
   - tuple slot: slot context (the bag), enter the member, its presence draw or rest length, then the child. A rest makes
