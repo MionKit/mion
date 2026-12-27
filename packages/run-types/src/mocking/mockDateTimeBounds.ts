@@ -159,12 +159,12 @@ function timeLiteralToMs(value: string, layout: TimeFmt): number {
   const parts = body.split(':');
   if (layout === 'HH:mm') return Number(parts[0]) * MS_PER_HOUR + Number(parts[1]) * MS_PER_MIN;
   if (layout === 'mm:ss') return Number(parts[0]) * MS_PER_MIN + Number(parts[1]) * MS_PER_SEC;
-  // HH:mm:ss, HH:mm:ss[.mmm], ISO: three segments, the seconds one absent when a dateTime bound's time half uses
-  // a coarser layout (an 'HH:mm' time joined under a dateTime literal parsed leniently as ISO).
+  // HH:mm:ss, HH:mm:ss[.mmm], ISO: three segments, the last ones absent when a dateTime bound's time half uses
+  // a coarser layout ('10:30' or '10' read leniently as ISO).
   const secParts = (parts[2] ?? '').split('.');
   return (
     Number(parts[0]) * MS_PER_HOUR +
-    Number(parts[1]) * MS_PER_MIN +
+    Number(parts[1] ?? 0) * MS_PER_MIN +
     (secParts[0] ? Number(secParts[0]) : 0) * MS_PER_SEC +
     (secParts[1] ? Number(secParts[1]) : 0)
   );

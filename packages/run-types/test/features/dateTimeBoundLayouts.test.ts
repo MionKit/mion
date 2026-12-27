@@ -181,6 +181,46 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
   });
 });
 
+describe('a bound with only an hour is mocked inside the bounds', () => {
+  it('Date, as a type', () => {
+    type Both = TF.Date<{min: '2020-01-01T10'; max: '2020-01-02T20'}>;
+    expect(createValidateFn<Both>()(new Date('2020-01-01T09:59:59.999Z'))).toBe(false);
+    expect(createValidateFn<Both>()(new Date('2020-01-01T10:00:00Z'))).toBe(true);
+    expectSeedsValid(createMockDataFn<Both>(), createValidateFn<Both>());
+    type Exclusive = TF.Date<{gt: '2020-01-01T10'; lt: '2020-01-01T11'}>;
+    expectSeedsValid(createMockDataFn<Exclusive>(), createValidateFn<Exclusive>());
+    type Min = TF.Date<{min: '2020-01-01T10'}>;
+    expectSeedsValid(createMockDataFn<Min>(), createValidateFn<Min>());
+    type Max = TF.Date<{max: '2020-01-01T10'}>;
+    expectSeedsValid(createMockDataFn<Max>(), createValidateFn<Max>());
+    type Gt = TF.Date<{gt: '2020-01-01T10'}>;
+    expectSeedsValid(createMockDataFn<Gt>(), createValidateFn<Gt>());
+    type Lt = TF.Date<{lt: '2020-01-01T10'}>;
+    expectSeedsValid(createMockDataFn<Lt>(), createValidateFn<Lt>());
+  });
+
+  it('Date, as a builder', () => {
+    const both = TF.date({min: '2020-01-01T10', max: '2020-01-02T20'});
+    expectSeedsValid(createMockDataFn(both), createValidateFn(both));
+    const exclusive = TF.date({gt: '2020-01-01T10', lt: '2020-01-01T11'});
+    expectSeedsValid(createMockDataFn(exclusive), createValidateFn(exclusive));
+  });
+
+  it('date-time, as a type', () => {
+    type Iso = TF.StringDateTime<{min: '2020-01-01T10'; max: '2020-01-02T20'}>;
+    expectSeedsValid(createMockDataFn<Iso>(), createValidateFn<Iso>());
+    type Minutes = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'HH:mm'}; gt: '2020-01-01T10'; lt: '2020-01-01T11'}>;
+    expectSeedsValid(createMockDataFn<Minutes>(), createValidateFn<Minutes>());
+    type NoHour = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'mm:ss'}; min: '2020-01-01T10'}>;
+    expectSeedsValid(createMockDataFn<NoHour>(), createValidateFn<NoHour>());
+  });
+
+  it('date-time, as a builder', () => {
+    const iso = TF.stringDateTime({min: '2020-01-01T10', max: '2020-01-02T20'});
+    expectSeedsValid(createMockDataFn(iso), createValidateFn(iso));
+  });
+});
+
 describe('a maximum before 1901 is mocked inside the bounds', () => {
   it('date, date-time and Date', () => {
     type Day = TF.StringDate<{max: '1850-01-01'}>;
