@@ -14,7 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// mockRelevantFormatCodes make a mock throw or come out invalid; a mock-only site has no validator to raise them.
+// mockRelevantFormatCodes make a mock throw or come out invalid; a site may have no validator to raise them.
 var mockRelevantFormatCodes = map[string]bool{
 	diagnostics.CodeFMTInvalidParams:    true,
 	diagnostics.CodeFMTSampleBounds:     true,
@@ -26,7 +26,8 @@ var mockRelevantFormatCodes = map[string]bool{
 }
 
 // mockSiteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
-// No family walker covers a mock-only site, and the mock walks the whole graph, so every reachable format is checked.
+// The mock walks the whole graph, so every reachable format is checked. A validator beside it may report one too:
+// the two reports are the same, and Dedupe keeps one.
 func (sess *Session) mockSiteFormatDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil
@@ -35,7 +36,7 @@ func (sess *Session) mockSiteFormatDiagnostics(sites []protocol.Site) []diagnost
 	var out []diagnostics.Diagnostic
 	for _, site := range sites {
 		root := refTable[site.ID]
-		if !isMockOnlySite(site) || root == nil {
+		if !isMockSite(site) || root == nil {
 			continue
 		}
 		recorder := &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, refTable: refTable, seen: map[string]bool{}}
@@ -57,9 +58,9 @@ func (sess *Session) mockSiteFormatDiagnostics(sites []protocol.Site) []diagnost
 	return out
 }
 
-// isMockOnlySite: beside other functions, their own compile reports the formats.
-func isMockOnlySite(site protocol.Site) bool {
-	return site.ID != "" && len(site.FnIds) == 0 && site.InjectsTypeEntry() && len(site.Demand) > 0
+// isMockSite: only a mock demands functions beside the type's own entry.
+func isMockSite(site protocol.Site) bool {
+	return site.ID != "" && site.InjectsTypeEntry() && len(site.Demand) > 0
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.

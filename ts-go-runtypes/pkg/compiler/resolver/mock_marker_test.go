@@ -1,12 +1,13 @@
 package resolver_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/microsoft/typescript-go/shim/ast"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -15,7 +16,7 @@ import (
 
 const mockMarkerHeader = `import {createValidateFn, createGetValidationErrorsFn, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import type {CompTimeHints, InjectRunTypeId, InjectTypeFnArgs} from '@mionjs/run-types';
+import type {CompTimeHints, InjectRunTypeId, InjectTypeFnArgs, RunType} from '@mionjs/run-types';
 import * as TF from '@mionjs/run-types/formats';
 declare const str: string;
 declare const num: number;
@@ -27,6 +28,11 @@ declare function check<T>(fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): boolea
 declare function checkValue<T>(value: T, fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): boolean;
 declare function mockFirst<T>(fns?: InjectTypeFnArgs<T, 'mock', 'validate'>): boolean;
 declare function mockFirstValue<T>(value: T, fns?: InjectTypeFnArgs<T, 'mock', 'validate'>): boolean;
+declare function likeSchema<T>(schema: RunType<T>, id?: InjectTypeFnArgs<T, 'mock'>): T;
+declare function encodeAndMock<T>(fns?: InjectTypeFnArgs<T, 'jsonEncoder', 'mock'>): T;
+declare function errorsAndMock<T>(fns?: InjectTypeFnArgs<T, 'validationErrors', 'mock'>): T;
+declare function errorsAndMockValue<T>(value: T, fns?: InjectTypeFnArgs<T, 'validationErrors', 'mock'>): T;
+declare function idAndOptionsValue<T>(value: T, options?: CompTimeHints<{mock?: {seed?: number}}>, id?: InjectRunTypeId<T>): T;
 declare function idOnly<T>(id?: InjectRunTypeId<T>): T;
 declare function idAndOptions<T>(options?: CompTimeHints<{mock?: {seed?: number}}>, id?: InjectRunTypeId<T>): T;
 `
@@ -40,10 +46,7 @@ func expectMockSlots(t *testing.T, code string, wantDeps []string, want ...mockS
 	t.Helper()
 	for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle, constants.ModuleModeAllModules} {
 		t.Run(mode, func(t *testing.T) {
-			session := setupInlineWith(t, map[string]string{"a.ts": mockMarkerHeader + code}, func(_ *program.Options, opts *resolver.Options) {
-				opts.ModuleMode = mode
-			})
-			resp := scanWithModules(t, session, []string{"a.ts"})
+			resp := scanMockMarker(t, mode, code)
 			if len(resp.Sites) != len(want) {
 				t.Fatalf("got %d sites, want %d: %+v", len(resp.Sites), len(want), resp.Sites)
 			}
@@ -116,33 +119,70 @@ func TestMockMarker_Value(t *testing.T) {
 }
 
 func TestMockMarker_Schema(t *testing.T) {
-	expectMockSlots(t, `const schema = TF.string({maxLength: 5}); createMockDataFn(schema);`, mockDeps, mockSlots{"type"}, mockSlots{"type"})
+	expectMockSlots(t, `const schema = TF.string({maxLength: 5}); createMockDataFn(schema); likeSchema(schema);`, mockDeps,
+		mockSlots{"type"}, mockSlots{"type"}, mockSlots{"type"})
 }
 
 // The type graph alone loads no mock function; the options bag beside it still brings the transform.
 func TestMockMarker_RunTypeIdHelpers(t *testing.T) {
 	expectMockSlots(t, `idOnly<string>(); getRunTypeId(num);`, nil, mockSlots{"type"}, mockSlots{"type"})
-	expectMockSlots(t, `idAndOptions<string>();`, []string{"formatTransform"}, mockSlots{"type"})
+	expectMockSlots(t, `idAndOptions<string>(); idAndOptionsValue(num);`, []string{"formatTransform"}, mockSlots{"type"}, mockSlots{"type"})
 }
 
 // TestMockMarker_ValidateKeepsItsOutput: 'mock' beside 'validate' changes nothing in validate's own module.
 func TestMockMarker_ValidateKeepsItsOutput(t *testing.T) {
 	for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle, constants.ModuleModeAllModules} {
-		scan := func(code string) protocol.Response {
-			session := setupInlineWith(t, map[string]string{"a.ts": mockMarkerHeader + code}, func(_ *program.Options, opts *resolver.Options) {
-				opts.ModuleMode = mode
-			})
-			return scanWithModules(t, session, []string{"a.ts"})
-		}
-		alone, both := scan(`createValidateFn<string>();`), scan(`check<string>();`)
-		basename := sourcerewrite.SiteImports(alone.Sites[0])[0].Basename
-		if alone.EntryModules[basename] == "" || alone.EntryModules[basename] != both.EntryModules[basename] {
-			t.Errorf("%s: validate's module moved:\n%s\n%s", mode, alone.EntryModules[basename], both.EntryModules[basename])
-		}
-		for name := range alone.EntryModules {
-			if strings.Contains(name, keyPrefixFor("mock")) || strings.HasSuffix(name, "/mk") {
-				t.Errorf("%s: a site without 'mock' loads %s", mode, name)
+		for name, pair := range map[string][2]string{
+			"static": {`createValidateFn<string>();`, `check<string>();`},
+			"value":  {`createValidateFn(str);`, `checkValue(str);`},
+		} {
+			alone, both := scanMockMarker(t, mode, pair[0]), scanMockMarker(t, mode, pair[1])
+			basename := sourcerewrite.SiteImports(alone.Sites[0])[0].Basename
+			if alone.EntryModules[basename] == "" || alone.EntryModules[basename] != both.EntryModules[basename] {
+				t.Errorf("%s, %s: validate's module moved:\n%s\n%s", mode, name, alone.EntryModules[basename], both.EntryModules[basename])
 			}
+			for module := range alone.EntryModules {
+				if strings.Contains(module, keyPrefixFor("mock")) || strings.HasSuffix(module, "/mk") {
+					t.Errorf("%s, %s: a site without 'mock' loads %s", mode, name, module)
+				}
+			}
+		}
+	}
+}
+
+// TestMockMarker_SeveralNamesWithoutMock pins the modules of a marker that names several functions and no 'mock'.
+func TestMockMarker_SeveralNamesWithoutMock(t *testing.T) {
+	for mode, want := range map[string][]string{
+		constants.ModuleModeDefault:    nil,
+		constants.ModuleModeAllSingle:  {"fns/val", "fns/verr"},
+		constants.ModuleModeAllModules: nil,
+	} {
+		for _, code := range []string{`two<string>();`, `twoValue(str);`} {
+			site := scanMockMarker(t, mode, `declare function two<T>(fns?: InjectTypeFnArgs<T, 'validate', 'validationErrors'>): T;
+declare function twoValue<T>(value: T, fns?: InjectTypeFnArgs<T, 'validate', 'validationErrors'>): T;
+`+code).Sites[0]
+			if !slices.Equal(site.Modules, want) || (want == nil) != (site.Module == "") {
+				t.Errorf("%s, %s: module %q, modules %v, want %v", mode, code, site.Module, site.Modules, want)
+			}
+		}
+	}
+}
+
+func scanMockMarker(t *testing.T, mode, code string) protocol.Response {
+	t.Helper()
+	return scanWithModules(t, setupInlineMode(t, map[string]string{"a.ts": mockMarkerHeader + code}, mode), []string{"a.ts"})
+}
+
+// TestMockMarker_FormEquivalence: a type and a value of it give one id and one demand.
+func TestMockMarker_FormEquivalence(t *testing.T) {
+	for _, pair := range [][2]string{
+		{`createMockDataFn<string>();`, `createMockDataFn(str);`},
+		{`fakeOf<string>();`, `like(str);`},
+		{`check<string>();`, `checkValue(str);`},
+	} {
+		static, value := scanMockMarker(t, constants.ModuleModeDefault, pair[0]).Sites[0], scanMockMarker(t, constants.ModuleModeDefault, pair[1]).Sites[0]
+		if static.ID != value.ID || !reflect.DeepEqual(static.FnIds, value.FnIds) || !reflect.DeepEqual(static.Demand, value.Demand) {
+			t.Errorf("%s and %s differ:\n%+v\n%+v", pair[0], pair[1], static, value)
 		}
 	}
 }
@@ -150,10 +190,14 @@ func TestMockMarker_ValidateKeepsItsOutput(t *testing.T) {
 // TestMockMarker_EntriesByKind: an unformatted atomic type gets a mock function, another one a missing stub.
 func TestMockMarker_EntriesByKind(t *testing.T) {
 	resp := scopeScan(t, mockMarkerHeader+`createMockDataFn<string>(); createMockDataFn<number>(); createMockDataFn<boolean>();
-createMockDataFn<string[]>(); createMockDataFn<{a: string}>(); createMockDataFn<TF.Lowercase>();`)
+declare const tag: unique symbol; declare const list: string[];
+createMockDataFn(str); createMockDataFn(list);
+createMockDataFn<string[]>(); createMockDataFn<{a: string}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>();`)
 	covered := 0
 	for _, key := range familyEntryKeys(resp, "mock") {
-		if resp.EntryModules[key] != "export const "+constants.EntryBindingPrefix+key+"=[3,,,'"+key+"'];\n" {
+		entry := moduleConsts(resp.EntryModules[key])[constants.EntryBindingPrefix+key]
+		// A missing stub starts with a number, a function with its family tag.
+		if ast.IsStringLiteral(entry.AsArrayLiteralExpression().Elements.Nodes[0]) {
 			covered++
 		}
 	}
@@ -162,26 +206,22 @@ createMockDataFn<string[]>(); createMockDataFn<{a: string}>(); createMockDataFn<
 	}
 }
 
-func diagCount(resp protocol.Response, code string) int {
-	count := 0
-	for _, diagnostic := range resp.Diagnostics {
-		if diagnostic.Code == code {
-			count++
-		}
-	}
-	return count
-}
-
 func TestMockMarker_BrokenFormatReportedOnce(t *testing.T) {
 	for name, code := range map[string]string{
 		"mock":            `fakeOf<Code>();`,
 		"validate + mock": `check<Code>();`,
 		"mock + validate": `mockFirst<Code>();`,
 		"value":           `checkValue(code);`,
+		// No other function here checks the samples.
+		"errors + mock":        `errorsAndMock<Code>();`,
+		"errors + mock, value": `errorsAndMockValue(code);`,
+		"encoder + mock":       `encodeAndMock<Code>();`,
+		"id + options":         `idAndOptions<Code>();`,
+		"id + options, value":  `idAndOptionsValue(code);`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp := scopeScan(t, mockMarkerHeader+tooLongSamples+"\ndeclare const code: Code;\n"+code)
-			if count := diagCount(resp, diagnostics.CodeFMTSampleBounds); count != 1 {
+			if count := countCode(resp.Diagnostics, diagnostics.CodeFMTSampleBounds); count != 1 {
 				t.Errorf("reported %d times: %+v", count, resp.Diagnostics)
 			}
 		})
@@ -189,24 +229,29 @@ func TestMockMarker_BrokenFormatReportedOnce(t *testing.T) {
 }
 
 func TestMockMarker_WrongNames(t *testing.T) {
-	twice := scopeScan(t, mockMarkerHeader+`declare function twice<T>(fns?: InjectTypeFnArgs<T, 'mock', 'mock'>): T;
-twice<string>();`)
-	if diagCount(twice, diagnostics.CodeMarkerDuplicateFnKey) != 1 {
-		t.Errorf("'mock' twice: %+v", twice.Diagnostics)
-	}
-	unknown := scopeScan(t, mockMarkerHeader+`declare function mok<T>(fns?: InjectTypeFnArgs<T, 'mok'>): T;
-mok<string>();`)
-	if found := findDiag(unknown, diagnostics.CodeMarkerUnresolvedFnName); found == nil || !strings.Contains(strings.Join(found.Args, " "), "`mock`") {
-		t.Errorf("'mok': %+v", unknown.Diagnostics)
+	for _, call := range []string{`<string>();`, `(str);`} {
+		twice := scopeScan(t, mockMarkerHeader+`declare function twice<T>(value?: T, fns?: InjectTypeFnArgs<T, 'mock', 'mock'>): T;
+twice`+call)
+		if countCode(twice.Diagnostics, diagnostics.CodeMarkerDuplicateFnKey) != 1 {
+			t.Errorf("'mock' twice%s: %+v", call, twice.Diagnostics)
+		}
+		unknown := scopeScan(t, mockMarkerHeader+`declare function mok<T>(value?: T, fns?: InjectTypeFnArgs<T, 'mok'>): T;
+mok`+call)
+		if found := findDiag(unknown, diagnostics.CodeMarkerUnresolvedFnName); found == nil || !strings.Contains(strings.Join(found.Args, " "), "`mock`") {
+			t.Errorf("'mok'%s: %+v", call, unknown.Diagnostics)
+		}
 	}
 }
 
 // TestMockMarker_TwoMarkersBrokenFormat pins what two separate markers of one call report.
 func TestMockMarker_TwoMarkersBrokenFormat(t *testing.T) {
-	resp := scopeScan(t, mockMarkerHeader+tooLongSamples+`
-declare function both<T>(a?: InjectTypeFnArgs<T, 'validate'>, b?: InjectTypeFnArgs<T, 'mock'>): T;
-both<Code>();`)
-	if count := diagCount(resp, diagnostics.CodeFMTSampleBounds); count != 1 {
-		t.Errorf("reported %d times: %+v", count, resp.Diagnostics)
+	for _, call := range []string{`<Code>();`, `(code);`} {
+		resp := scopeScan(t, mockMarkerHeader+tooLongSamples+`
+declare const code: Code;
+declare function both<T>(value?: T, a?: InjectTypeFnArgs<T, 'validate'>, b?: InjectTypeFnArgs<T, 'mock'>): T;
+both`+call)
+		if count := countCode(resp.Diagnostics, diagnostics.CodeFMTSampleBounds); count != 1 {
+			t.Errorf("both%s reported %d times: %+v", call, count, resp.Diagnostics)
+		}
 	}
 }
