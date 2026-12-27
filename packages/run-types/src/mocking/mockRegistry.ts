@@ -19,7 +19,10 @@ const builtins = new Map<number, MockFormatFn>();
 
 /** A registered function runs before the built-in one of its kind, and defers to it by returning `undefined`. **/
 export function registerMockingFunction(kind: RunTypeKindValue, fn: MockFormatFn): void {
-  registry.set(kind as number, fn);
+  registry.set(kind as number, (annotation, random, options) => {
+    const mocked = fn(annotation, random, options);
+    return mocked === undefined ? builtins.get(kind as number)?.(annotation, random, options) : mocked;
+  });
 }
 
 /** The built-in format mocks call this once per kind at module load. **/
@@ -28,11 +31,5 @@ export function registerBuiltinMock(kind: RunTypeKindValue, fn: MockFormatFn): v
 }
 
 export function getMockingFunction(kind: RunTypeKindValue): MockFormatFn | undefined {
-  const registered = registry.get(kind as number);
-  const builtin = builtins.get(kind as number);
-  if (!registered || !builtin) return registered ?? builtin;
-  return (annotation, random, options) => {
-    const mocked = registered(annotation, random, options);
-    return mocked === undefined ? builtin(annotation, random, options) : mocked;
-  };
+  return registry.get(kind as number) ?? builtins.get(kind as number);
 }

@@ -59,6 +59,13 @@ describe('custom mock generators', () => {
     expect(() => mock()).toThrow(/`neverRegistered` is not registered; call registerMockGenerator/);
   });
 
+  it('throw on such a name in a union too: the next arm is not tried', () => {
+    const mock = createMockDataFn<TF.String<{generator: 'neverRegistered'}> | number>();
+    expect(() => {
+      for (let seed = 1; seed <= 50; seed++) mock({mock: {seed}});
+    }).toThrow('`neverRegistered` is not registered');
+  });
+
   it('throw on a value that is not a string', () => {
     registerMockGenerator('returnsNumber', () => 42 as unknown as string);
     expect(() => createMockDataFn<TF.String<{generator: 'returnsNumber'}>>()()).toThrow(

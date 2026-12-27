@@ -1,8 +1,9 @@
 import {describe, expect, it} from 'vitest';
-import {createValidateFn} from '@mionjs/run-types';
+import {createValidateFn, getRunType} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
+import {negativeFor} from '../../../src/mocking/mockInvalid.ts';
 import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
 
 describe('a union arm that can never exist is never picked', () => {
@@ -46,6 +47,7 @@ describe('a union arm that can never exist is never picked', () => {
 describe('a union arm with nothing but non-data is never picked', () => {
   type SymbolArm = {a: symbol} | string;
   type SymbolListArm = symbol[] | string;
+  type DeadText = {a: never} | string;
   type PromiseArm = {p: Promise<number>} | string;
 
   it('static createMockDataFn<T>()', () => {
@@ -66,6 +68,11 @@ describe('a union arm with nothing but non-data is never picked', () => {
 
   it('invalid mocks ignore the arm too', () => {
     expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
+    expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>(), {nonDataTypes: true});
+    // Read as the object arm, the text would be replaced by 'not-an-object', which is a text.
+    const union = getRunType<SymbolArm>();
+    expect(typeof negativeFor(union, 'text')).not.toBe('string');
+    expect(typeof negativeFor(getRunType<DeadText>(), 'text')).not.toBe('string');
   });
 });
 
@@ -77,12 +84,12 @@ describe('an optional member that can never exist is always absent', () => {
     expectSeedsValid(createMockDataFn<DeadOptional>(), createValidateFn<DeadOptional>());
     expectSeedsValid(createMockDataFn<DeadOptional>(), (value) => (value as {b?: unknown}).b === undefined);
     expectSeedsValid(createMockDataFn<DeadSlot>(), createValidateFn<DeadSlot>());
+    expectSeedsValid(createMockDataFn<{a: number; b?: never}>(), createValidateFn<{a: number; b?: never}>());
   });
 
   it('value-first createMockDataFn(schema)', () => {
     const schema = RT.object({a: TF.number(), b: RT.optional(RT.object({x: RT.never()}))});
     expectSeedsValid(createMockDataFn(schema), createValidateFn(schema));
-    expectSeedsValid(createMockDataFn<{a: number; b?: never}>(), createValidateFn<{a: number; b?: never}>());
   });
 
   it('keeps the presence draw, so the next member does not move', () => {
@@ -165,9 +172,31 @@ describe('a member that is not data is left out', () => {
     expectSeedsValid(createMockDataFn<WithBuffer>(), (value) => !('b' in (value as object)));
     expectSeedsValid(createMockDataFn<OptionalBuffer>(), (value) => (value as OptionalBuffer).b === undefined);
     expectSeedsValid(createMockDataFn<OptionalBuffer>(), createValidateFn<OptionalBuffer>());
+    expectSeedsValid(createMockDataFn<{a: string; l: ArrayBufferLike}>(), (value) => !('l' in (value as object)));
+    expectSeedsValid(createMockDataFn<{a: string; l: Uint8Array | (() => void)}>(), (value) => !('l' in (value as object)));
+  });
+
+  it('an Error member', () => {
     expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), createValidateFn<{a: string; e: Error}>());
     expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), (value) => !('e' in (value as object)));
-    expectSeedsValid(createMockDataFn<{a: string; l: ArrayBufferLike}>(), (value) => !('l' in (value as object)));
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    const schema = RT.object({a: TF.string(), b: RT.classType(Uint8Array)});
+    expectSeedsValid(createMockDataFn(schema), (value) => !('b' in (value as object)));
+  });
+
+  it('a hook can supply it', () => {
+    const hook: MockNodeHook<string> = {
+      root: '',
+      descend: (_cursor, step) => (step.kind === 'property' ? String(step.name) : ''),
+      value: (cursor) => (cursor === 'b' ? {value: new Uint8Array([7])} : undefined),
+      present: () => true,
+    };
+    const required = createMockDataFn<WithBuffer>()({mock: {seed: 1}, hook}) as {b?: unknown};
+    const optional = createMockDataFn<OptionalBuffer>()({mock: {seed: 1}, hook}) as {b?: unknown};
+    expect(required.b).toEqual(new Uint8Array([7]));
+    expect(optional.b).toEqual(new Uint8Array([7]));
   });
 
   it('an optional one keeps its presence draw, so the next member does not move', () => {

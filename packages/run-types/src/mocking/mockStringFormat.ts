@@ -30,6 +30,7 @@ import type {DateParams, DateTimeParams, TimeParams} from '../formats/datetime/s
 import {mockBoundedDate, mockBoundedTime, mockBoundedDateTime} from './mockDateTimeBounds.ts';
 import {codePointLength} from './stringParamsAccept.ts';
 import {mockFromGenerator} from './generators/index.ts';
+import {samplingError} from './samplingError.ts';
 
 // Returns undefined for an unrecognised name so the walker falls back to the kind-default (a plain random string).
 // `random` defaults to the shared native instance so a call without one still works.
@@ -304,7 +305,7 @@ function lengthFiltered(params: object, draw: () => string): string {
       return candidate;
     }
   }
-  throw new Error(
+  throw samplingError(
     'Cannot mock format: no sample satisfied the minLength/maxLength bounds after 32 attempts — widen the bounds or provide mockSamples that fit.'
   );
 }

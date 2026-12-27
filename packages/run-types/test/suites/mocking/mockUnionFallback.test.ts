@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import {createValidateFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
@@ -12,6 +13,8 @@ describe('a union tries its next arm after every sampling failure', () => {
   type ContradictorySet = TF.FormattedSet<Set<number>, {contains: boolean}> | string;
   type CollapsedSet = TF.FormattedSet<Set<1 | number>, {contains: 1; minContains: 2}> | string;
   type FewContains = TF.FormattedArray<number[], {contains: 1; minContains: 2; uniqueItems: true}> | string;
+  type TupleContains = TF.FormattedArray<[string | number, string | number], {contains: string; minContains: 0; maxContains: 1}>;
+  type LongDomain = TF.Domain<{minLength: 200}>;
   type RequiredSlots = TF.FormattedArray<[string, string, string], {maxItems: 2}> | string;
   const isText = (value: unknown): boolean => typeof value === 'string';
 
@@ -23,6 +26,9 @@ describe('a union tries its next arm after every sampling failure', () => {
     expectSeedsValid(createMockDataFn<CollapsedSet>(), isText);
     expectSeedsValid(createMockDataFn<FewContains>(), isText);
     expectSeedsValid(createMockDataFn<RequiredSlots>(), isText);
+    // @mion-downgrade-error format-sample-out-of-bounds
+    expectSeedsValid(createMockDataFn<LongDomain | number>(), (value) => typeof value === 'number');
+    expectSeedsValid(createMockDataFn<TupleContains | boolean>(), createValidateFn<TupleContains | boolean>());
   });
 
   it('value-first createMockDataFn(schema)', () => {
@@ -32,8 +38,7 @@ describe('a union tries its next arm after every sampling failure', () => {
 
   it('an explicit unionIndex has no next arm', () => {
     const mock = createMockDataFn<TooFewDistinct>();
-    const listIndex = isText(mock({mock: {seed: 1, unionIndex: 0}, hook: {root: 0, value: () => undefined}} as never)) ? 1 : 0;
-    expect(() => mock({mock: {seed: 1, unionIndex: listIndex}})).toThrow('cannot produce 5 distinct values');
+    expect(() => mock({mock: {seed: 1, unionIndex: 1}})).toThrow('cannot produce 5 distinct values');
   });
 
   it('a schema that is empty on paper still throws', () => {

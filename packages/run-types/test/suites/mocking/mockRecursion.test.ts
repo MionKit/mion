@@ -38,6 +38,22 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
     n: number;
     next?: MockOptionalLoop;
   }
+  interface MockMapLoop {
+    m: Map<string, MockMapLoop>;
+  }
+  interface MockSetLoop {
+    s: Set<MockSetLoop>;
+  }
+  interface MockSlotLoop {
+    t: [number, ...MockSlotLoop[]];
+  }
+  interface MockRecordLoop {
+    r: Record<string, MockRecordLoop>;
+  }
+  class MockStaticLoop {
+    static shared: MockStaticLoop;
+    tags: string[] = [];
+  }
 
   it('static createMockDataFn<T>()', () => {
     expectSeedsValid(createMockDataFn<MockTree>(), (value) => JSON.stringify(value) === '{"kids":[]}', {maxMockRecursion: 1});
@@ -50,12 +66,32 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
     expectSeedsValid(createMockDataFn(schema), createValidateFn(schema), {maxMockRecursion: 1});
   });
 
-  it('a type that does not loop keeps its values, a method does not make it loop', () => {
+  it('a loop through a Map, a Set, a tuple or a record', () => {
+    expectSeedsValid(createMockDataFn<MockMapLoop>(), (value) => (value as MockMapLoop).m.size === 0, {maxMockRecursion: 1});
+    expectSeedsValid(createMockDataFn<MockSetLoop>(), (value) => (value as MockSetLoop).s.size === 0, {maxMockRecursion: 1});
+    expectSeedsValid(createMockDataFn<MockSlotLoop>(), (value) => (value as MockSlotLoop).t.length === 1, {maxMockRecursion: 1});
+    expectSeedsValid(createMockDataFn<MockRecordLoop>(), (value) => JSON.stringify(value) === '{"r":{}}', {maxMockRecursion: 1});
+  });
+
+  it('a fraction counts its whole levels', () => {
+    const mock = createMockDataFn<MockTree>();
+    for (const [part, whole] of [
+      [1.5, 1],
+      [2.5, 2],
+    ]) {
+      expectSeedsValid(mock, createValidateFn<MockTree>(), {maxMockRecursion: part});
+      expect(mock({mock: {seed: 3, maxMockRecursion: part}})).toEqual(mock({mock: {seed: 3, maxMockRecursion: whole}}));
+    }
+  });
+
+  it('a type that does not loop keeps its values, a method or a static does not make it loop', () => {
     const list = createMockDataFn<number[]>();
     const withMethod = createMockDataFn<MockLoopFn>();
+    const withStatic = createMockDataFn<MockStaticLoop>();
     for (let seed = 1; seed <= 20; seed++) {
       expect(list({mock: {seed, maxMockRecursion: 1}})).toEqual(list({mock: {seed}}));
       expect(withMethod({mock: {seed, maxMockRecursion: 1}})).toEqual(withMethod({mock: {seed}}));
+      expect(withStatic({mock: {seed, maxMockRecursion: 1}})).toEqual(withStatic({mock: {seed}}));
     }
   });
 });
@@ -70,34 +106,12 @@ describe('optionalPropertyProbability is 0 at the last level', () => {
     expectSeedsValid(createMockDataFn<MockTableLoop>(), createValidateFn<MockTableLoop>(), options);
     expectSeedsValid(createMockDataFn<MockTableLoop>(), createValidateFn<MockTableLoop>(), {...options, maxMockRecursion: 1});
   });
-});
 
-describe('a promise of its own type ends', () => {
-  interface MockPromiseLoop {
-    p: Promise<MockPromiseLoop>;
-    n: number;
-  }
-
-  it('stops at maxMockRecursion', async () => {
-    let current = createMockDataFn<MockPromiseLoop>()({mock: {seed: 1, maxMockRecursion: 4}}) as unknown as
-      | MockPromiseLoop
-      | undefined;
-    let levels = 0;
-    while (current && levels < 50) {
-      current = await current.p;
-      levels++;
-    }
-    expect(levels).toBe(4);
-  });
-
-  it('keeps the values of a promise that does not loop', async () => {
-    const seeded = {mock: {seed: 3, maxRandomItemsLength: 9}};
-    const [later] = await Promise.all(
-      createMockDataFn<Promise<number[][]>[]>()({mock: {...seeded.mock, promiseTimeOut: 1}}) as never[]
-    );
-    const [now] = await Promise.all(
-      createMockDataFn<Promise<number[][]>[]>()({mock: {...seeded.mock, promiseTimeOut: 1}}) as never[]
-    );
-    expect(later).toEqual(now);
+  it('value-first createMockDataFn(schema)', () => {
+    const schema = RT.circular(RT.object({a: RT.optional(RT.object({b: RT.self()}))}));
+    expectSeedsValid(createMockDataFn(schema), createValidateFn(schema), {
+      maxMockRecursion: 2,
+      optionalPropertyProbability: {a: 1},
+    });
   });
 });

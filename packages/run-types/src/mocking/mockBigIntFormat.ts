@@ -22,6 +22,8 @@ const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const DEFAULT_WIDTH = 199998n;
 
 function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): bigint {
+  const hasMin = params.min !== undefined || params.gt !== undefined;
+  const hasMax = params.max !== undefined || params.lt !== undefined;
   let min = params.min !== undefined ? toBig(params.min) : -99999n;
   let max = params.max !== undefined ? toBig(params.max) : 99999n;
 
@@ -29,8 +31,8 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
   if (params.lt !== undefined) max = toBig(params.lt) - 1n;
 
   if (min > max) {
-    if (params.max === undefined && params.lt === undefined) max = min + DEFAULT_WIDTH;
-    else if (params.min === undefined && params.gt === undefined) min = max - DEFAULT_WIDTH;
+    if (!hasMax) max = min + DEFAULT_WIDTH;
+    else if (!hasMin) min = max - DEFAULT_WIDTH;
   }
 
   const result = drawBetween(min, max, random);
@@ -39,10 +41,7 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
     const multipleOf = toBig(params.multipleOf);
     const snapped = (result / multipleOf) * multipleOf;
     // Snapping can leave the bounds: the nearest multiple inside is taken then. None inside: the snapped one.
-    const lower = params.min !== undefined || params.gt !== undefined ? min : undefined;
-    const upper = params.max !== undefined || params.lt !== undefined ? max : undefined;
-    const isInside = (value: bigint): boolean =>
-      (lower === undefined || value >= lower) && (upper === undefined || value <= upper);
+    const isInside = (value: bigint): boolean => (!hasMin || value >= min) && (!hasMax || value <= max);
     if (isInside(snapped)) return snapped;
     return [snapped + multipleOf, snapped - multipleOf].find(isInside) ?? snapped;
   }

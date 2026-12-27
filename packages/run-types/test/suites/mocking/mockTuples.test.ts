@@ -25,7 +25,10 @@ describe('a rest that is not last is flattened where it sits', () => {
   it('counts and key rules read the slot each item sits in', () => {
     type Counted = TF.FormattedArray<MidRest, {minItems: 4}>;
     type Ruled = TF.FormattedObject<[boolean, ...unknown[], number], {patternProperties: {'^1$': number}; minProperties: 3}>;
+    type EndedRest = TF.FormattedObject<MidRest, {patternProperties: {'^1$': number}}>;
     expectSeedsValid(createMockDataFn<Counted>(), createValidateFn<Counted>());
+    // No string fits the rule at index 1, so the rest ends and the number moves there.
+    expectSeedsValid(createMockDataFn<EndedRest>(), (value) => (value as unknown[]).length === 2);
     expectSeedsValid(createMockDataFn<Ruled>(), createValidateFn<Ruled>());
   });
 
@@ -36,6 +39,13 @@ describe('a rest that is not last is flattened where it sits', () => {
 
   it('invalid mocks are refused', () => {
     expectSeedsInvalid(createMockDataFn<MidRest>(), createValidateFn<MidRest>());
+  });
+
+  it('invalid mocks of a closing rest keep their values', () => {
+    const mock = createMockDataFn<[string, ...number[]]>();
+    const options = {invalid: true, maxRandomItemsLength: 4, maxRandomStringLength: 3, stringCharSet: 'ab'};
+    expect(mock({mock: {...options, seed: 7}})).toEqual([123, 4723, 9090, 1859]);
+    expect(mock({mock: {...options, seed: 12}})).toEqual(['aa', 5798, 'not-a-number', 5560]);
   });
 });
 
