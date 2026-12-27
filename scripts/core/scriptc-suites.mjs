@@ -734,6 +734,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/mocking/mockSeededNow.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'features/mockFormatSideEffects.test.ts', reason: 'spawns Vite production builds and dynamically imports outputs'},
   {file: 'features/mockPromiseTimer.test.ts', reason: 'natively a mock of never is a never-returning stub'},
+  {file: 'features/mockRegisteredClasses.test.ts', reason: 'checks the instance, which scriptc 0.5.1 copies into the data-only return; scriptcStrictMockClass covers it there'},
   {file: 'features/nativeDateFormatRelative.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'features/nonDataMembersSkipped.test.ts', reason: 'its samples hold symbols, functions and Map<string, symbol>, which scriptc 0.5.1 cannot hold'},
   {file: 'features/parseFailureFromScriptc.test.ts', reason: 'reads the pinned scriptc version from the root package.json via node:fs'},

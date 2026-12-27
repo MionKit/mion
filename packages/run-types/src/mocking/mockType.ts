@@ -30,6 +30,7 @@ import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
 import {
   mockDecay,
+  mockInstance,
   mockNestedCap,
   mockPropertyProbability,
   mockRecursionLimit,
@@ -40,6 +41,7 @@ import {
 } from './mockDraw-pure-fns.ts';
 import type {
   Decay,
+  Instance,
   LoopArm,
   LoopRetry,
   NestedCap,
@@ -319,7 +321,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         if (mOps.nonDataTypes) return mockNonSerializableNative(runType);
         throw new Error('Mock is disabled for non-serializable types.');
       }
-      return buildObjectLiteral(runType, options, stack, mOps);
+      return asInstance(runType, buildObjectLiteral(runType, options, stack, mOps));
     }
     case RunTypeKind.array: {
       const child = runType.child as RunType | undefined;
@@ -630,6 +632,22 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       );
     }
   }
+}
+
+/** An instance when the class is registered with `registerClassSerializer`. **/
+// oxfmt-ignore
+function asInstance(runType: RunType, data: Record<string | number, unknown>): object { // scriptc-allow SC6107
+  const {typeName} = runType;
+  // TypeScript's name for a class without one starts with \xFE.
+  if (typeof typeName !== 'string' || typeName === '' || typeName.startsWith('\xFE')) return data;
+  const entry = getRTUtils().getClassSerializer(runType.id, typeName);
+  if (!entry) return data;
+  const methodNames: string[] = [];
+  for (const member of (runType.children ?? []) as RunType[]) {
+    const isMethod = member.kind === RunTypeKind.method || member.kind === RunTypeKind.methodSignature;
+    if (isMethod && !member.isStatic) methodNames.push(String(member.name));
+  }
+  return (getRTUtils().getPureFn(mockInstance) as Instance)(entry, data, methodNames, Reflect.set);
 }
 
 /** Builds a plain object from an objectLiteral / intersection / user-class, collecting index signatures into it. **/

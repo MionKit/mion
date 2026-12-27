@@ -7,6 +7,7 @@ import {
   mockBooleanId,
   mockDecayId,
   mockEnterId,
+  mockInstanceId,
   mockIntId,
   mockItemContextId,
   mockLoopArmId,
@@ -35,6 +36,12 @@ export type StringDraw = (
   disallowedChars?: string
 ) => string;
 export type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
+export type Instance = (
+  entry: Parameters<RTUtils['newClassInstance']>[0],
+  data: object,
+  methodNames: string[],
+  set: (target: object, key: PropertyKey, value: unknown) => boolean
+) => object;
 export type NestedCap = (cap: number, itemLevel: number) => number;
 export type PropertyProbability = (
   name: string,
@@ -109,6 +116,41 @@ export const mockSymbol = registerPureFnFactory(function (utl: RTUtils) {
     return Symbol(name ?? string(random, length, charSet));
   };
 }, mockSymbolId);
+
+/** A registered class's instance: built as its decoder builds one, then given the drawn values.
+ *  `set` is `Reflect.set`, which skips a member that refuses writes; no pure function may name it. **/
+export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
+  function construct(entry: Parameters<RTUtils['newClassInstance']>[0]): object {
+    if (!entry.serialize) return utl.newClassInstance(entry);
+    try {
+      return utl.newClassInstance(entry);
+    } catch (error) {
+      const {cause} = error as Error;
+      const name = entry.cls.name || '<anonymous>';
+      throw new Error(
+        `[mock-class-constructor-failed] Cannot mock class "${name}": \`new ${name}()\` failed, and its \`deserialize\` ` +
+          'reads the serialized value, which a mock does not have. Supply the value with a mock hook. ' +
+          `Original error: ${cause instanceof Error ? cause.message : String(cause)}`,
+        {cause}
+      );
+    }
+  }
+  // oxfmt-ignore
+  return function _mock_instance( // scriptc-allow SC6107
+    entry: Parameters<RTUtils['newClassInstance']>[0],
+    data: object,
+    methodNames: string[],
+    set: (target: object, key: PropertyKey, value: unknown) => boolean
+  ): object {
+    const drawn: Record<PropertyKey, unknown> = {...data};
+    for (const name of methodNames) delete drawn[name];
+    const instance = entry.deserialize && !entry.serialize ? (entry.deserialize({...drawn}) as object) : construct(entry);
+    for (const key of [...Object.keys(drawn), ...Object.getOwnPropertySymbols(drawn)]) {
+      if (drawn[key] !== undefined) set(instance, key, drawn[key]);
+    }
+    return instance;
+  };
+}, mockInstanceId);
 
 /** A flat cap would multiply per level: 60^4 entries at four levels. **/
 export const mockNestedCap = registerPureFnFactory(function () {
