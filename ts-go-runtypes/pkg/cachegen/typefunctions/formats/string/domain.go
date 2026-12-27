@@ -96,16 +96,17 @@ func (domainEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []s
 	if (hasNames || hasTld) && hasPattern {
 		errs = append(errs, "FormatDomain: cannot combine `pattern` with `names`/`tld`")
 	}
-	errs = append(errs, validateDomainLimits(params, "FormatDomain")...)
-	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok && value > 253 {
+	limits := validateDomainLimits(params, "FormatDomain")
+	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok && value > 253 && len(limits) == 0 {
 		errs = append(errs, "FormatDomain: `maxLength` cannot be greater than 253")
 	}
-	if value, ok := formats.ReadNumberParam(params, "maxParts"); ok && value < 2 {
+	if value, ok := formats.ReadNumberParam(params, "maxParts"); ok && value < 2 && len(limits) == 0 {
 		errs = append(errs, "FormatDomain: `maxParts` cannot be less than 2")
 	}
-	if value, ok := formats.ReadNumberParam(params, "minParts"); ok && value < 2 {
+	if value, ok := formats.ReadNumberParam(params, "minParts"); ok && value < 2 && len(limits) == 0 {
 		errs = append(errs, "FormatDomain: `minParts` cannot be less than 2")
 	}
+	errs = append(errs, limits...)
 	errs = append(errs, formats.ValidateTransformParams(params, "FormatDomain")...)
 	return errs
 }
