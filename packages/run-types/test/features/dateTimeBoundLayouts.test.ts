@@ -2,20 +2,9 @@ import {describe, expect, it} from 'vitest';
 import * as TF from '@mionjs/run-types/formats';
 import {createGetValidationErrorsFn, createValidateFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {expectSeedsValid} from '../util/mockSeeds.ts';
 
-const SEEDS = 200;
-
-// Every seeded mock passes the generated validator. Returns the distinct values.
-function validMocks<T>(validate: (value: unknown) => boolean, mock: (options: {mock: {seed: number}}) => T): Set<string> {
-  const seen = new Set<string>();
-  for (let seed = 1; seed <= SEEDS; seed++) {
-    const value = mock({mock: {seed}});
-    const text = String(value);
-    expect(validate(value), `seed ${seed}: ${text}`).toBe(true);
-    seen.add(text);
-  }
-  return seen;
-}
+const distinct = (values: unknown[]): Set<string> => new Set(values.map(String));
 
 describe('a bounded date-time reads the date half of the value in its own layout', () => {
   type Dmy = TF.StringDateTime<{
@@ -31,7 +20,7 @@ describe('a bounded date-time reads the date half of the value in its own layout
     expect(validate('14-03-2019T10:11:47.411Z')).toBe(true);
     expect(validate('01-01-2020T00:00:00.000Z')).toBe(true);
     expect(validate('01-01-2020T00:00:00.001Z')).toBe(false);
-    validMocks(validate, createMockDataFn<Dmy>());
+    expectSeedsValid(createMockDataFn<Dmy>(), validate);
   });
 
   it('DD-MM-YYYY, reflection', () => {
@@ -49,7 +38,7 @@ describe('a bounded date-time reads the date half of the value in its own layout
     expect(errors('14-03-2019T10:11:47.411Z')).toEqual([]);
     expect(errors('14-03-2025T10:11:47.411Z').map((error) => error.format?.formatPath)).toEqual([['max']]);
     type Min = TF.StringDateTime<{date: {format: 'DD-MM-YYYY'}; time: {format: 'ISO'}; min: '2020-01-01T00:00:00Z'}>;
-    validMocks(createValidateFn<Min>(), createMockDataFn<Min>());
+    expectSeedsValid(createMockDataFn<Min>(), createValidateFn<Min>());
   });
 
   it('MM-DD-YYYY', () => {
@@ -58,7 +47,7 @@ describe('a bounded date-time reads the date half of the value in its own layout
     expect(validate('01-01-2020T10:00')).toBe(false);
     expect(validate('01-01-2020T10:01')).toBe(true);
     expect(validate('12-31-2019T10:01')).toBe(false);
-    validMocks(validate, createMockDataFn<Mdy>());
+    expectSeedsValid(createMockDataFn<Mdy>(), validate);
   });
 
   it('YYYY-MM is the first day, MM-DD and DD-MM are in 2000', () => {
@@ -103,7 +92,7 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
     const errors = createGetValidationErrorsFn<Window>();
     expect(errors('2020-01-01T10:30')).toEqual([]);
     expect(errors('2020-01-01T10:29').map((error) => error.format?.formatPath)).toEqual([['min']]);
-    validMocks(validate, createMockDataFn<Window>());
+    expectSeedsValid(createMockDataFn<Window>(), validate);
   });
 
   it('mm', () => {
@@ -117,7 +106,7 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
     expect(validate('2020-01-01T29')).toBe(false);
     expect(validate('2020-01-01T30')).toBe(true);
     expect(validate('2020-01-01T51')).toBe(false);
-    expect(validMocks(validate, createMockDataFn<Window>()).size).toBeGreaterThan(15);
+    expect(distinct(expectSeedsValid(createMockDataFn<Window>(), validate)).size).toBeGreaterThan(15);
   });
 
   it('ss', () => {
@@ -126,7 +115,7 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
     expect(validate('2020-01-01T30')).toBe(false);
     expect(validate('2020-01-01T31')).toBe(true);
     expect(validate('2020-01-01T50')).toBe(false);
-    expect(validMocks(validate, createMockDataFn<Window>()).size).toBeGreaterThan(15);
+    expect(distinct(expectSeedsValid(createMockDataFn<Window>(), validate)).size).toBeGreaterThan(15);
   });
 
   it('HH', () => {
@@ -135,7 +124,7 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
     expect(validate('2020-01-01T09')).toBe(false);
     expect(validate('2020-01-01T10')).toBe(true);
     expect(validate('2020-01-02T21')).toBe(false);
-    expect(validMocks(validate, createMockDataFn<Window>()).size).toBeGreaterThan(25);
+    expect(distinct(expectSeedsValid(createMockDataFn<Window>(), validate)).size).toBeGreaterThan(25);
   });
 
   it('a bound that is not in the declared layout is read as hours and minutes', () => {
@@ -153,7 +142,7 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
     const errors = createGetValidationErrorsFn<Window>();
     expect(errors('2020-01-01T12')).toEqual([]);
     expect(errors('2020-01-01T13').map((error) => error.format?.formatPath)).toEqual([['max']]);
-    expect([...validMocks(validate, createMockDataFn<Window>())].sort()).toEqual([
+    expect([...distinct(expectSeedsValid(createMockDataFn<Window>(), validate))].sort()).toEqual([
       '2020-01-01T10',
       '2020-01-01T11',
       '2020-01-01T12',
@@ -164,15 +153,15 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
 describe('a maximum before 1901 is mocked inside the bounds', () => {
   it('date, date-time and Date', () => {
     type Day = TF.StringDate<{max: '1850-01-01'}>;
-    expect(validMocks(createValidateFn<Day>(), createMockDataFn<Day>()).size).toBeGreaterThan(100);
+    expect(distinct(expectSeedsValid(createMockDataFn<Day>(), createValidateFn<Day>())).size).toBeGreaterThan(100);
     type Moment = TF.StringDateTime<{max: '1850-01-01T00:00:00Z'}>;
-    expect(validMocks(createValidateFn<Moment>(), createMockDataFn<Moment>()).size).toBeGreaterThan(100);
+    expect(distinct(expectSeedsValid(createMockDataFn<Moment>(), createValidateFn<Moment>())).size).toBeGreaterThan(100);
     type Native = TF.Date<{max: '1850-01-01T00:00:00Z'}>;
-    expect(validMocks(createValidateFn<Native>(), createMockDataFn<Native>()).size).toBeGreaterThan(100);
+    expect(distinct(expectSeedsValid(createMockDataFn<Native>(), createValidateFn<Native>())).size).toBeGreaterThan(100);
     type Range = TF.StringDate<{min: '1800-01-01'; max: '1850-01-01'}>;
-    validMocks(createValidateFn<Range>(), createMockDataFn<Range>());
+    expectSeedsValid(createMockDataFn<Range>(), createValidateFn<Range>());
     type BeforeYearZero = TF.Date<{max: 'now-P3000Y'}>;
-    validMocks(createValidateFn<BeforeYearZero>(), createMockDataFn<BeforeYearZero>());
+    expectSeedsValid(createMockDataFn<BeforeYearZero>(), createValidateFn<BeforeYearZero>());
   });
 });
 
@@ -183,46 +172,46 @@ describe('years 0000 to 0099 are read as written', () => {
     expect(validate('0055-01-01')).toBe(true);
     expect(validate('0049-12-31')).toBe(false);
     expect(validate('1955-01-01')).toBe(false);
-    validMocks(validate, createMockDataFn<Day>());
+    expectSeedsValid(createMockDataFn<Day>(), validate);
   });
 
   it('a single bound', () => {
     type Max = TF.StringDate<{max: '0060-01-01'}>;
     expect(createValidateFn<Max>()('0045-01-01')).toBe(true);
     expect(createValidateFn<Max>()('0000-02-29')).toBe(true);
-    validMocks(createValidateFn<Max>(), createMockDataFn<Max>());
+    expectSeedsValid(createMockDataFn<Max>(), createValidateFn<Max>());
     type Min = TF.StringDate<{min: '0050-01-01'}>;
     expect(createValidateFn<Min>()('0049-12-31')).toBe(false);
-    validMocks(createValidateFn<Min>(), createMockDataFn<Min>());
+    expectSeedsValid(createMockDataFn<Min>(), createValidateFn<Min>());
   });
 
   it('date-time and Date', () => {
     type Moment = TF.StringDateTime<{min: '0050-01-01T00:00:00Z'; max: '0060-01-01T00:00:00Z'}>;
     expect(createValidateFn<Moment>()('0055-01-01T00:00:00Z')).toBe(true);
-    validMocks(createValidateFn<Moment>(), createMockDataFn<Moment>());
+    expectSeedsValid(createMockDataFn<Moment>(), createValidateFn<Moment>());
     type Native = TF.Date<{min: '0050-01-01T00:00:00Z'; max: '0060-01-01T00:00:00Z'}>;
-    validMocks(createValidateFn<Native>(), createMockDataFn<Native>());
+    expectSeedsValid(createMockDataFn<Native>(), createValidateFn<Native>());
   });
 });
 
 describe('mocks of a layout with no day or no year', () => {
   it('gt on YYYY-MM starts at the next month', () => {
     type Month = TF.StringDate<{format: 'YYYY-MM'; gt: '2020-01'; max: '2020-06'}>;
-    const months = [...validMocks(createValidateFn<Month>(), createMockDataFn<Month>())].sort();
+    const months = [...distinct(expectSeedsValid(createMockDataFn<Month>(), createValidateFn<Month>()))].sort();
     expect(months.slice(0, 4)).toEqual(['2020-02', '2020-03', '2020-04', '2020-05']);
     type OneLeft = TF.StringDate<{format: 'YYYY-MM'; gt: '2019-12'; max: '2020-01'}>;
-    expect([...validMocks(createValidateFn<OneLeft>(), createMockDataFn<OneLeft>())]).toEqual(['2020-01']);
+    expect([...distinct(expectSeedsValid(createMockDataFn<OneLeft>(), createValidateFn<OneLeft>()))]).toEqual(['2020-01']);
   });
 
   it('one bound on MM-DD or DD-MM ends at the edge of the year', () => {
     type Max = TF.StringDate<{format: 'MM-DD'; max: '02-29'}>;
-    validMocks(createValidateFn<Max>(), createMockDataFn<Max>());
+    expectSeedsValid(createMockDataFn<Max>(), createValidateFn<Max>());
     type Min = TF.StringDate<{format: 'MM-DD'; min: '02-01'}>;
-    validMocks(createValidateFn<Min>(), createMockDataFn<Min>());
+    expectSeedsValid(createMockDataFn<Min>(), createValidateFn<Min>());
     type Gt = TF.StringDate<{format: 'DD-MM'; gt: '30-12'}>;
-    expect([...validMocks(createValidateFn<Gt>(), createMockDataFn<Gt>())]).toEqual(['31-12']);
+    expect([...distinct(expectSeedsValid(createMockDataFn<Gt>(), createValidateFn<Gt>()))]).toEqual(['31-12']);
     type Lt = TF.StringDate<{format: 'DD-MM'; lt: '02-01'}>;
-    expect([...validMocks(createValidateFn<Lt>(), createMockDataFn<Lt>())]).toEqual(['01-01']);
+    expect([...distinct(expectSeedsValid(createMockDataFn<Lt>(), createValidateFn<Lt>()))]).toEqual(['01-01']);
   });
 });
 

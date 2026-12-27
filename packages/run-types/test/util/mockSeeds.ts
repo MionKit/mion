@@ -14,12 +14,19 @@ export function seedsWhere<T>(
   return found;
 }
 
+/** `validate` accepts every mock. Returns them. **/
 export function expectSeedsValid<T>(
   mock: MockTypeFn<T>,
   validate: (value: unknown) => boolean,
   options: Partial<MockOptions> = {}
-): void {
-  expect(seedsWhere(mock, (value) => !validate(value), options)).toEqual([]);
+): unknown[] {
+  const values: unknown[] = [];
+  const refused = (value: unknown): boolean => {
+    values.push(value);
+    return !validate(value);
+  };
+  expect(seedsWhere(mock, refused, options)).toEqual([]);
+  return values;
 }
 
 /** `invalid: true` mocks: `validate` refuses every one. **/

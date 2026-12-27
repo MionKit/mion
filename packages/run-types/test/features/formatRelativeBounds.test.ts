@@ -15,6 +15,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createGetValidationErrorsFn, createValidateFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import '@mionjs/run-types/formats';
+import {expectSeedsValid} from '../util/mockSeeds.ts';
 
 // Pin "now" to 2026-06-15T12:00:00Z for every test.
 const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
@@ -275,13 +276,6 @@ describe('a now bound is written in the layout, then read like a value', () => {
     vi.setSystemTime(SEEDED_NOW);
   });
 
-  function expectValidMocks(validate: (value: unknown) => boolean, mock: (options: {mock: {seed: number}}) => unknown): void {
-    for (let seed = 1; seed <= 200; seed++) {
-      const value = mock({mock: {seed}});
-      expect(validate(value), `seed ${seed}: ${String(value)}`).toBe(true);
-    }
-  }
-
   it('YYYY-MM accepts the current month', () => {
     type Months = TF.StringDate<{format: 'YYYY-MM'; min: 'now'; max: 'now+P2M'}>;
     const validate = createValidateFn<Months>();
@@ -292,7 +286,7 @@ describe('a now bound is written in the layout, then read like a value', () => {
     const errors = createGetValidationErrorsFn<Months>();
     expect(errors('2023-11')).toEqual([]);
     expect(errors('2023-10').map((error) => error.format?.formatPath)).toEqual([['min']]);
-    expectValidMocks(validate, createMockDataFn<Months>());
+    expectSeedsValid(createMockDataFn<Months>(), validate);
   });
 
   it('YYYY-MM accepts the current month, reflection', () => {
@@ -304,11 +298,11 @@ describe('a now bound is written in the layout, then read like a value', () => {
     type Before = TF.StringDate<{format: 'YYYY-MM'; lt: 'now'}>;
     expect(createValidateFn<Before>()('2023-11')).toBe(false);
     expect(createValidateFn<Before>()('2023-10')).toBe(true);
-    expectValidMocks(createValidateFn<Before>(), createMockDataFn<Before>());
+    expectSeedsValid(createMockDataFn<Before>(), createValidateFn<Before>());
     type After = TF.StringDate<{format: 'YYYY-MM'; gt: 'now'}>;
     expect(createValidateFn<After>()('2023-11')).toBe(false);
     expect(createValidateFn<After>()('2023-12')).toBe(true);
-    expectValidMocks(createValidateFn<After>(), createMockDataFn<After>());
+    expectSeedsValid(createMockDataFn<After>(), createValidateFn<After>());
   });
 
   it('MM-DD and DD-MM compare inside one year', () => {
@@ -317,19 +311,19 @@ describe('a now bound is written in the layout, then read like a value', () => {
     expect(min('10-13')).toBe(false);
     expect(min('10-14')).toBe(true);
     expect(min('12-31')).toBe(true);
-    expectValidMocks(min, createMockDataFn<Min>());
+    expectSeedsValid(createMockDataFn<Min>(), min);
     type Max = TF.StringDate<{format: 'MM-DD'; max: 'now'}>;
     const max = createValidateFn<Max>();
     expect(max('11-14')).toBe(true);
     expect(max('11-15')).toBe(false);
     expect(max('12-25')).toBe(false);
-    expectValidMocks(max, createMockDataFn<Max>());
+    expectSeedsValid(createMockDataFn<Max>(), max);
     type DayMonth = TF.StringDate<{format: 'DD-MM'; min: 'now-P1M'; max: 'now'}>;
     const dayMonth = createValidateFn<DayMonth>();
     expect(dayMonth('14-10')).toBe(true);
     expect(dayMonth('14-11')).toBe(true);
     expect(dayMonth('15-11')).toBe(false);
-    expectValidMocks(dayMonth, createMockDataFn<DayMonth>());
+    expectSeedsValid(createMockDataFn<DayMonth>(), dayMonth);
   });
 
   it('MM-DD: the shift comes first, across a year and onto 02-29', () => {
@@ -354,14 +348,14 @@ describe('a now bound is written in the layout, then read like a value', () => {
     expect(validate('22:13')).toBe(true);
     expect(validate('23:13')).toBe(true);
     expect(validate('23:14')).toBe(false);
-    expectValidMocks(validate, createMockDataFn<Hour>());
+    expectSeedsValid(createMockDataFn<Hour>(), validate);
   });
 
   it('HH and HH:mm:ss are cut to their own unit', () => {
     type Hours = TF.StringTime<{format: 'HH'; min: 'now'}>;
     expect(createValidateFn<Hours>()('21')).toBe(false);
     expect(createValidateFn<Hours>()('22')).toBe(true);
-    expectValidMocks(createValidateFn<Hours>(), createMockDataFn<Hours>());
+    expectSeedsValid(createMockDataFn<Hours>(), createValidateFn<Hours>());
     vi.setSystemTime(SEEDED_NOW + 999);
     const seconds = createValidateFn<TF.StringTime<{format: 'HH:mm:ss'; min: 'now'}>>();
     expect(seconds('22:13:19')).toBe(false);
@@ -373,16 +367,16 @@ describe('a now bound is written in the layout, then read like a value', () => {
     expect(createValidateFn<Minutes>()('12')).toBe(false);
     expect(createValidateFn<Minutes>()('13')).toBe(true);
     expect(createValidateFn<Minutes>()('59')).toBe(true);
-    expectValidMocks(createValidateFn<Minutes>(), createMockDataFn<Minutes>());
+    expectSeedsValid(createMockDataFn<Minutes>(), createValidateFn<Minutes>());
     type Seconds = TF.StringTime<{format: 'ss'; max: 'now'}>;
     expect(createValidateFn<Seconds>()('20')).toBe(true);
     expect(createValidateFn<Seconds>()('21')).toBe(false);
-    expectValidMocks(createValidateFn<Seconds>(), createMockDataFn<Seconds>());
+    expectSeedsValid(createMockDataFn<Seconds>(), createValidateFn<Seconds>());
     type Both = TF.StringTime<{format: 'mm:ss'; gt: 'now-PT10S'; lt: 'now+PT10S'}>;
     expect(createValidateFn<Both>()('13:10')).toBe(false);
     expect(createValidateFn<Both>()('13:11')).toBe(true);
     expect(createValidateFn<Both>()('13:30')).toBe(false);
-    expectValidMocks(createValidateFn<Both>(), createMockDataFn<Both>());
+    expectSeedsValid(createMockDataFn<Both>(), createValidateFn<Both>());
     vi.setSystemTime(Date.UTC(2023, 10, 14, 0, 5, 0));
     const wrapped = createValidateFn<TF.StringTime<{format: 'mm'; min: 'now-PT10M'}>>();
     expect(wrapped('54')).toBe(false);
@@ -404,7 +398,7 @@ describe('a now bound is written in the layout, then read like a value', () => {
     expect(validate('2023-11-14T22:13')).toBe(true);
     expect(validate('2023-11-14T22:23')).toBe(true);
     expect(validate('2023-11-14T22:24')).toBe(false);
-    expectValidMocks(validate, createMockDataFn<TenMinutes>());
+    expectSeedsValid(createMockDataFn<TenMinutes>(), validate);
     const partial =
       createValidateFn<TF.StringDateTime<{date: {format: 'MM-DD'}; time: {format: 'mm'}; min: 'now'; max: 'now'}>>();
     expect(partial('11-14T12')).toBe(false);
