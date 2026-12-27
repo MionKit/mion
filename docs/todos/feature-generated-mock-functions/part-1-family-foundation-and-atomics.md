@@ -659,6 +659,15 @@ functions only.
   not. `declare enum Level {Low = 1}` with `getRunTypeId<Level>()` writes
   `c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6}`, and `RunType` declares no `family` (TS2353).
   Reported to the owner. The other two modes check it.
+- Two kinds of literal stay on the walker, because the type graph writes them wrong and a right mock would change the
+  value (`graphMisspells` in `mock.go`). Both are older bugs, reported to the owner. **They must be fixed before part 10**,
+  where the walker goes away; then the check goes too.
+  - A text with a bell character, or an unprintable one past U+FFFF: `createMockDataFn<'\x07'>()()` gives `"a"`, and
+    `'\u{E0067}'` gives `"U000e0067"`. `quoteJS` in `pkg/cachegen/runtype/module.go` uses Go's `strconv.Quote`, whose `\a`
+    and `\U000e0067` are plain letters to JavaScript. Smallest fix: write only those as `\u` escapes.
+  - A number that is not finite: `createMockDataFn<1e999>()()` gives `undefined`, the graph cannot hold it. And
+    `createValidateFn<1e999>()` throws `Inf is not defined`: `jsLiteralFromAny` in `validate.go` prints Go's `+Inf`.
+    Smallest fix: print `1e999` and `-1e999`, as `schemadoc.FormatNumberLiteral` does.
 - In a scriptc build, `createMockDataFn<symbol>()()` gives no value, as before: its public type is `DataOnly<symbol>`,
   which is `never`. And `enumIndex` past the end throws there, where JS gives `undefined`.
 
