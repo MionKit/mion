@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"maps"
+	"math"
 	"regexp"
 	"strings"
 	"testing"
@@ -180,13 +181,13 @@ func TestMock_ContainerContexts(t *testing.T) {
 // TestMock_ContainersOnTheWalker: a type with an item the family has no code for gets no entry and no diagnostic.
 func TestMock_ContainersOnTheWalker(t *testing.T) {
 	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
-	misspelled := &reflection.RunType{ID: "bell", Kind: reflection.KindLiteral, Literal: "\a"}
+	notANumber := &reflection.RunType{ID: "nan", Kind: reflection.KindLiteral, Literal: math.NaN()}
 	rows := map[string][]*reflection.RunType{
 		"Date[]":                 mockGraph(date, mockArrayOf("root", "date")),
 		"[boolean, Date?]":       mockGraph(append(mockTupleOf("root", "boo", "date?"), date)...),
 		"[boolean, ...Date[]]":   mockGraph(append(mockTupleOf("root", "boo", "...date"), date)...),
-		"misspelled[]":           mockGraph(misspelled, mockArrayOf("root", "bell")),
-		"[boolean, misspelled]":  mockGraph(append(mockTupleOf("root", "boo", "bell"), misspelled)...),
+		"NaN[]":                  mockGraph(notANumber, mockArrayOf("root", "nan")),
+		"[boolean, NaN]":         mockGraph(append(mockTupleOf("root", "boo", "nan"), notANumber)...),
 		"an array with no child": mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindArray}),
 	}
 	rule := map[string]func(node *reflection.RunType){
