@@ -1,0 +1,211 @@
+package typefunctions
+
+import (
+	"maps"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
+)
+
+// mockSlot is a tuple slot: `boo`, `boo?` or `...boo`, boo being the id of its type.
+func mockSlot(id, slot string, position int) *reflection.RunType {
+	member := &reflection.RunType{ID: id, Kind: reflection.KindTupleMember, Position: &position}
+	if name, ok := strings.CutPrefix(slot, "..."); ok {
+		slot, member.Flags = name, []string{"rest"}
+	} else if name, ok := strings.CutSuffix(slot, "?"); ok {
+		slot, member.Optional = name, true
+	}
+	member.Child = makeRef(slot)
+	return member
+}
+
+// mockGraph holds the atomic `boo`, `nul` and `nvr`, and the given nodes.
+func mockGraph(nodes ...*reflection.RunType) []*reflection.RunType {
+	return append([]*reflection.RunType{
+		{ID: "boo", Kind: reflection.KindBoolean}, {ID: "nul", Kind: reflection.KindNull}, {ID: "nvr", Kind: reflection.KindNever},
+		{ID: "any", Kind: reflection.KindAny},
+	}, nodes...)
+}
+
+func mockArrayOf(id, item string) *reflection.RunType {
+	return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: makeRef(item)}
+}
+
+func mockTupleOf(id string, slots ...string) []*reflection.RunType {
+	tuple := &reflection.RunType{ID: id, Kind: reflection.KindTuple}
+	nodes := []*reflection.RunType{tuple}
+	for i, slot := range slots {
+		member := mockSlot(string(rune('a'+i))+id, slot, i)
+		tuple.Children = append(tuple.Children, makeRef(member.ID))
+		nodes = append(nodes, member)
+	}
+	return nodes
+}
+
+func mockReadonly(nodes []*reflection.RunType) []*reflection.RunType {
+	nodes[0].Readonly = true
+	return nodes
+}
+
+func mockArrayNamed(id, item, name string) *reflection.RunType {
+	array := mockArrayOf(id, item)
+	array.TypeName = name
+	return array
+}
+
+// mockContainerEntry is root's function with the functions hoisted for it, "" for no entry.
+func mockContainerEntry(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
+	t.Helper()
+	var sink []diagnostics.Diagnostic
+	opts.DiagSink = &sink
+	graph := FamilyByKey("mock").Collect(protocol.Dump{RunTypes: nodes}, opts, []ExtraRoot{{ID: "root"}})
+	graph.Cascade()
+	if len(sink) > 0 {
+		t.Errorf("a mock reports nothing: %v", sink)
+	}
+	_, text, _ := strings.Cut(joinEntries(t, graph), "_root',")
+	_, text, _ = strings.Cut(text, "function g_")
+	text, _, _ = strings.Cut(text, "});")
+	return purefnLocalNames.Replace(text)
+}
+
+func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
+	t.Helper()
+	_, text, _ := strings.Cut(mockContainerEntry(t, nodes, opts), "function HITP_root")
+	return strings.TrimSuffix(text, "return HITP_root")
+}
+
+const (
+	mockListLength = "mockInt(c.r,0,c.o.maxRandomItemsLength)"
+	mockSlotLength = "mockInt(slot1.r,0,slot1.o.maxRandomItemsLength)"
+	mockSlots2     = "const slot0=mockSlotContext(c,0);const slot1=mockSlotContext(c,1);"
+	mockBooleans   = "const item0=mockItemContext(%);for(let i0=0;i0<n0;i0++){items0.push(mockBoolean(item0.r))}"
+)
+
+// TestMock_ContainerBodies pins the arms.
+func TestMock_ContainerBodies(t *testing.T) {
+	booleansOf := func(call string) string { return strings.Replace(mockBooleans, "%", call, 1) }
+	for _, row := range []struct {
+		name         string
+		nodes        []*reflection.RunType
+		plain, typed string
+	}{
+		{"boolean[]", mockGraph(mockArrayOf("root", "boo")),
+			"const items0=[];const n0=c.o.arrayLength??" + mockListLength + ";" + booleansOf("c") + "return items0",
+			"const items0:T_boo[]=[];const n0=c.o.arrayLength??" + mockListLength + ";" + booleansOf("c") + "return items0"},
+		// The items read no context, so none is made.
+		{"null[]", mockGraph(mockArrayOf("root", "nul")),
+			"const items0=[];const n0=c.o.arrayLength??" + mockListLength + ";for(let i0=0;i0<n0;i0++){items0.push(null)}return items0",
+			"const items0:T_nul[]=[];const n0=c.o.arrayLength??" + mockListLength + ";for(let i0=0;i0<n0;i0++){items0.push(null)}return items0"},
+		{"never[]", mockGraph(mockArrayOf("root", "nvr")),
+			"const items0=[];c.o.arrayLength??" + mockListLength + ";return items0",
+			"const items0:T_nvr[]=[];c.o.arrayLength??" + mockListLength + ";return items0"},
+		{"[]", mockGraph(mockTupleOf("root")...), "return []", "return [] as T_root"},
+		{"[boolean, null]", mockGraph(mockTupleOf("root", "boo", "nul")...),
+			"const slot0=mockSlotContext(c,0);return [mockBoolean(slot0.r),null]",
+			"const slot0=mockSlotContext(c,0);return [mockBoolean(slot0.r),null] as T_root"},
+		{"[boolean?, never?]", mockGraph(mockTupleOf("root", "boo?", "nvr?")...),
+			mockSlots2 + "return [mockAbsent(slot0.r,slot0.o.optionalProbability)?undefined:mockBoolean(slot0.r),mockAbsent(slot1.r,slot1.o.optionalProbability)?undefined:undefined]",
+			mockSlots2 + "return [mockAbsent(slot0.r,slot0.o.optionalProbability)?undefined:mockBoolean(slot0.r),mockAbsent(slot1.r,slot1.o.optionalProbability)?undefined:undefined] as T_root"},
+		{"[boolean, ...boolean[], null]", mockGraph(mockTupleOf("root", "boo", "...boo", "nul")...),
+			mockSlots2 + "const items0=[mockBoolean(slot0.r)];const n0=" + mockSlotLength + ";" + booleansOf("slot1") + "items0.push(null);return items0",
+			mockSlots2 + "const items0:T_root[number][]=[mockBoolean(slot0.r)];const n0=" + mockSlotLength + ";" + booleansOf("slot1") + "items0.push(null);return items0 as T_root"},
+		{"readonly [null, ...never[]]", mockGraph(mockReadonly(mockTupleOf("root", "nul", "...nvr"))...),
+			"const slot1=mockSlotContext(c,1);const items0=[null];" + mockSlotLength + ";return items0",
+			"const slot1=mockSlotContext(c,1);const items0:T_root[number][]=[null];" + mockSlotLength + ";return items0 as ReadonlyArray<T_root[number]> as T_root"},
+	} {
+		if got := mockRootBody(t, row.nodes, RenderOpts{EmitMode: constants.EmitFunctions}); got != "(c){"+row.plain+"}" {
+			t.Errorf("%s, plain:\n got %s\nwant (c){%s}", row.name, got, row.plain)
+		}
+		// optional-rest-tuple-value changes nothing here, fixed or not.
+		for name, profile := range map[string]target.Profile{"node": {}, "scriptc": scriptcProfile(), "scriptc fixed": scriptcProfile().WithFixed("optional-rest-tuple-value")} {
+			got := mockRootBody(t, row.nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: profile})
+			if got != "(c:MockCall):T_root{"+row.typed+"}" && got != "(_c:MockCall):T_root{"+row.typed+"}" {
+				t.Errorf("%s, %s:\n got %s\nwant %s", row.name, name, got, row.typed)
+			}
+		}
+	}
+}
+
+// mockContainerRows are types with an entry.
+var mockContainerRows = map[string][]*reflection.RunType{
+	"any[]":                          mockGraph(mockArrayOf("root", "any")),
+	"boolean[][]":                    mockGraph(mockArrayOf("root", "arr"), mockArrayOf("arr", "boo")),
+	"[never]":                        mockGraph(mockTupleOf("root", "nvr")...),
+	"[boolean, never][]":             mockGraph(append(mockTupleOf("in", "boo", "nvr"), mockArrayOf("root", "in"))...),
+	"[...boolean[], null]":           mockGraph(mockTupleOf("root", "...boo", "nul")...),
+	"[boolean?, ...any[]]":           mockGraph(mockTupleOf("root", "boo?", "...any")...),
+	"[boolean[], [any]][]":           mockGraph(append(append(mockTupleOf("in", "arr", "tup"), mockTupleOf("tup", "any")...), mockArrayOf("arr", "boo"), mockArrayOf("root", "in"))...),
+	"[Row, Row]":                     mockGraph(append(mockTupleOf("root", "row", "row"), mockArrayNamed("row", "boo", "Row"))...),
+	"readonly [any, ...[boolean][]]": mockGraph(append(mockReadonly(mockTupleOf("root", "any", "...in")), mockTupleOf("in", "boo")...)...),
+}
+
+// TestMock_ContainersTyped: no untyped word, a hoisted item function's context included.
+func TestMock_ContainersTyped(t *testing.T) {
+	for name, nodes := range mockContainerRows {
+		for _, profile := range []target.Profile{{}, scriptcProfile()} {
+			text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: profile})
+			if text == "" || untypedWord.MatchString(strings.ReplaceAll(text, "T_any", "")) {
+				t.Errorf("%s: missing or untyped: %s", name, text)
+			}
+		}
+	}
+}
+
+// TestMock_ContainerContexts: an inlined child reads its own context; `c` is the root's.
+func TestMock_ContainerContexts(t *testing.T) {
+	text := mockContainerEntry(t, mockContainerRows["[boolean[], [any]][]"], RenderOpts{EmitMode: constants.EmitFunctions})
+	hoisted, root, _ := strings.Cut(text, "_root(c){")
+	if regexp.MustCompile(`\bc[.,)]`).MatchString(hoisted) {
+		t.Errorf("a nested mock reads the root's context: %s", hoisted)
+	}
+	want := "const items0=[];const n0=c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);"
+	if !strings.HasPrefix(root, want) || strings.Contains(strings.TrimPrefix(root, want), "c.") {
+		t.Errorf("got %s, want only %s to read the root's context", root, want)
+	}
+	named := mockContainerEntry(t, mockContainerRows["[Row, Row]"], RenderOpts{EmitMode: constants.EmitFunctions})
+	if !strings.Contains(named, "_row.fn(slot0)") || !strings.Contains(named, "_row.fn(slot1)") {
+		t.Errorf("a named array is called with its slot's context: %s", named)
+	}
+}
+
+// TestMock_ContainersOnTheWalker: a type with an item the family has no code for gets no entry and no diagnostic.
+func TestMock_ContainersOnTheWalker(t *testing.T) {
+	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
+	misspelled := &reflection.RunType{ID: "bell", Kind: reflection.KindLiteral, Literal: "\a"}
+	rows := map[string][]*reflection.RunType{
+		"Date[]":                 mockGraph(date, mockArrayOf("root", "date")),
+		"[boolean, Date?]":       mockGraph(append(mockTupleOf("root", "boo", "date?"), date)...),
+		"[boolean, ...Date[]]":   mockGraph(append(mockTupleOf("root", "boo", "...date"), date)...),
+		"misspelled[]":           mockGraph(misspelled, mockArrayOf("root", "bell")),
+		"[boolean, misspelled]":  mockGraph(append(mockTupleOf("root", "boo", "bell"), misspelled)...),
+		"an array with no child": mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindArray}),
+	}
+	rule := map[string]func(node *reflection.RunType){
+		"format": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray"}
+		},
+		"contains": func(node *reflection.RunType) { node.Contains = []*reflection.ContainsCheck{{Child: makeRef("boo")}} },
+		"patternProperties": func(node *reflection.RunType) {
+			node.PatternProps = []*reflection.PatternPropCheck{{Value: makeRef("boo")}}
+		},
+		"propertyNames": func(node *reflection.RunType) { node.PropNames = []*reflection.RunType{makeRef("boo")} },
+	}
+	for name, add := range rule {
+		array, tuple := mockArrayOf("root", "boo"), mockTupleOf("root", "boo")
+		add(array)
+		add(tuple[0])
+		maps.Copy(rows, map[string][]*reflection.RunType{"array, " + name: mockGraph(array), "tuple, " + name: mockGraph(tuple...)})
+	}
+	for name, nodes := range rows {
+		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+}

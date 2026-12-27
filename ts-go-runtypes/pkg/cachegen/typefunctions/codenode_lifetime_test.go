@@ -235,12 +235,11 @@ var lifetimeRows = []lifetimeRow{
 		walkerDepth: 13,
 		graphDepth:  13,
 	},
-	// Every kind mock covers has no child, so an enum is the deepest graph.
 	{
 		familyKeys: []string{"mock"},
-		variants: []lifetimeVariant{{name: "plain"}, {name: "ts", ts: true, ctxWants: []string{" as T_root"}},
-			{name: "scriptc", scriptc: true, ctxWants: []string{" as T_root"}}},
-		dump:        mockEnumDump,
+		variants: []lifetimeVariant{{name: "plain"}, {name: "ts", ts: true, ctxWants: []string{" as T_letter"}},
+			{name: "scriptc", scriptc: true, ctxWants: []string{" as T_letter"}}},
+		dump:        mockTupleDump,
 		rootIDs:     []string{"root"},
 		walkerDepth: 3,
 		graphDepth:  3,
@@ -340,8 +339,11 @@ func unknownKeysDump(withMethod bool) protocol.Dump {
 	return protocol.Dump{RunTypes: append(nodes, root)}
 }
 
-func mockEnumDump() protocol.Dump {
-	return protocol.Dump{RunTypes: enumFixture("a", "b")()}
+// mockTupleDump is `[Letter, Letter?, ...Letter[][]]`, Letter an enum.
+func mockTupleDump() protocol.Dump {
+	letter := enumFixture("a", "b")()[0]
+	letter.ID = "letter"
+	return protocol.Dump{RunTypes: mockGraph(append(mockTupleOf("root", "letter", "letter?", "...list"), letter, mockArrayOf("list", "letter"))...)}
 }
 
 func classCardDump() protocol.Dump {

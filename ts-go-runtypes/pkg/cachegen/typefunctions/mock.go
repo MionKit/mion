@@ -61,6 +61,12 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		// Formats have no code yet, whatever the kind.
 		return RTCode{Type: CodeNS}
 	}
+	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
+		return RTCode{Type: CodeNS}
+	}
+	if ctx.IsRoot() && mockReachesLoop(ctx) {
+		return RTCode{Type: CodeNS}
+	}
 	switch rt.Kind {
 	case reflection.KindString:
 		return RTCode{Node: mockStringDraw(ctx), Type: CodeE}
@@ -101,15 +107,162 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	case reflection.KindNever:
 		return mockThrow("Cannot mock never type.")
 
+	case reflection.KindArray:
+		return mockArray(rt, ctx)
+
+	case reflection.KindTuple:
+		return mockTuple(rt, ctx)
+
+	case reflection.KindTupleMember:
+		return mockTupleMember(rt, ctx)
+
 	case reflection.KindObject, reflection.KindRegexp, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
 		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
-		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
-		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
-		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
-		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Type: CodeNS}
 	}
 	panic("unreachable")
+}
+
+// mockReachesLoop: a type that leads to a loop stays on the walker, as generated code has no depth guard.
+// Asked of the whole type: the flag sits on one node per loop, and which one depends on the scan order.
+func mockReachesLoop(ctx *EmitContext) bool {
+	return ctx.walker.hasReachableNode(func(node *reflection.RunType) bool { return node.IsCircular })
+}
+
+// mockChild is the one way to a child's value, call being the context the child gets.
+func mockChild(child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
+	ctx.SetChildAccessor(call)
+	code := ctx.CompileChild(child, CodeE)
+	if code.IsEmpty() {
+		return RTCode{Type: CodeNS}
+	}
+	return code
+}
+
+// mockHasNoValue asks what the walker reads from the node's `noValue` flag.
+func mockHasNoValue(rt *reflection.RunType, ctx *EmitContext) bool {
+	resolved := ctx.ResolveRef(rt)
+	if resolved == nil {
+		return false
+	}
+	nodes := map[string]*reflection.RunType{}
+	reflection.WalkGraphResolved(resolved, ctx.walker.resolveRef, func(node *reflection.RunType) reflection.WalkAction {
+		nodes[node.ID] = node
+		return reflection.WalkContinue
+	})
+	return reflection.NoValueIDs(nodes)[resolved.ID]
+}
+
+// mockContext allocates the local of a child's context.
+func mockContext(ctx *EmitContext, prefix string) *codenode.Accessor {
+	local := ctx.element(prefix, ctx.Accessor())
+	ctx.walker.setLocalType(local.Text(), ctx.walker.ts().name(codenode.MockCall))
+	return local
+}
+
+func mockItemCount(ctx *EmitContext, call *codenode.Accessor) *codenode.Node {
+	return codenode.Atom(ctx.UsePureFn(purefnids.MockInt), "(", call.Member("r", true), ",0,",
+		call.Member("o", true).Member("maxRandomItemsLength", true), ")")
+}
+
+// mockItems pushes count mocks of item into list, call being the collection's own context; false when item has no code.
+func mockItems(body *codeBuilder, list *codenode.Accessor, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext) bool {
+	// The count is drawn all the same, so the values after an always empty list do not move.
+	if mockHasNoValue(item, ctx) {
+		body.add(count, ";")
+		return true
+	}
+	itemCall, length := mockContext(ctx, "item"), textNode(ctx.NextLocalVar("n"))
+	value := mockChild(item, itemCall, ctx)
+	if value.Type == CodeNS {
+		return false
+	}
+	body.add("const ", length, "=", count, ";")
+	if codenode.ReadsLocal(value.Node, itemCall) {
+		body.add("const ", itemCall, "=", ctx.UsePureFn(purefnids.MockItemContext), "(", call, ");")
+	}
+	body.code(countLoop(ctx.counter("i"), length, statements(list, ".push(", value.Node, ")")))
+	return true
+}
+
+func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	if rt.Child == nil {
+		return RTCode{Type: CodeNS}
+	}
+	var body codeBuilder
+	list := ctx.element("items", nil)
+	body.add("const ", list, codenode.Annotation(ctx.valueType(ctx.ResolveRef(rt.Child)).Array(), false), "=[];")
+	count := codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor()))
+	if !mockItems(&body, list, rt.Child, count, ctx.Accessor(), ctx) {
+		return RTCode{Type: CodeNS}
+	}
+	body.add("return ", list)
+	return body.done(CodeRB)
+}
+
+// mockTuple fills a list when there is a rest: scriptc refuses a tuple literal with a spread (optional-rest-tuple-value).
+func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	members := tupleMembers(rt, ctx)
+	values, calls := make([]RTCode, len(members)), make([]*codenode.Accessor, len(members))
+	restIndex := tupleRestIndex(members)
+	var contexts, rest codeBuilder
+	list := ctx.element("items", nil)
+	for i, member := range members {
+		calls[i] = mockContext(ctx, "slot")
+		reads := i == restIndex
+		if reads {
+			if !mockItems(&rest, list, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx) {
+				return RTCode{Type: CodeNS}
+			}
+		} else {
+			values[i] = mockChild(member, calls[i], ctx)
+			if values[i].Type == CodeNS {
+				return values[i]
+			}
+			reads = codenode.ReadsLocal(values[i].Node, calls[i])
+		}
+		if reads {
+			contexts.add("const ", calls[i], "=", ctx.UsePureFn(purefnids.MockSlotContext), "(", ctx.Accessor(), ","+strconv.Itoa(i)+");")
+		}
+	}
+	tuple := ctx.valueType(rt)
+	if restIndex < 0 {
+		contexts.add("return ", codenode.Cast(codenode.Code("[", commaCodes(values).Node, "]"), tuple, 0))
+		return contexts.done(CodeRB)
+	}
+	contexts.add("const ", list, codenode.Annotation(tuple.Items().Array(), false), "=[", commaCodes(values[:restIndex]).Node, "];")
+	contexts.code(rest.done(CodeS))
+	for _, value := range values[restIndex+1:] {
+		contexts.add(list, ".push(", value.Node, ");")
+	}
+	filled := list.Node()
+	if rt.Readonly {
+		// TypeScript refuses the direct cast from a list to a readonly tuple.
+		filled = codenode.Cast(filled, codenode.GenericType("ReadonlyArray", tuple.Items()), 0)
+	}
+	contexts.add("return ", codenode.Cast(filled, tuple, 0))
+	return contexts.done(CodeRB)
+}
+
+// mockTupleMember is a slot that holds one value; the tuple's arm writes a rest.
+func mockTupleMember(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	if rt.Child == nil || isRestTupleMember(rt) {
+		return RTCode{Type: CodeNS}
+	}
+	if !rt.Optional {
+		return mockChild(rt.Child, ctx.Accessor(), ctx)
+	}
+	present := expr("undefined")
+	if !mockHasNoValue(rt.Child, ctx) {
+		present = mockChild(rt.Child, ctx.Accessor(), ctx)
+	}
+	if present.Type == CodeNS {
+		return present
+	}
+	return expr(mockDraw(ctx, purefnids.MockAbsent, mockOption(ctx, "optionalProbability")), "?undefined:", present.Node)
 }
 
 // mockOption reads one option as it is, unset included.
