@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -24,7 +23,7 @@ func mockUnionGraph(nodes ...*reflection.RunType) []*reflection.RunType {
 	graph := mockObjectOf("obj", mockMember{name: "a", item: "nul"})
 	graph = append(graph, mockObjectOf("hid", mockMember{name: "a", item: "usy"})...)
 	graph = append(graph, mockObjectOf("imp", mockMember{name: "a", item: "nvr"})...)
-	return mockGraph(append(append(graph, nodes...),
+	return mockGraph(append(append(graph, nodes...), mkStr(),
 		&reflection.RunType{ID: "usy", Kind: reflection.KindSymbol, NotSupported: true},
 		&reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: `it's \`},
 		&reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},
@@ -38,9 +37,6 @@ func mockPick(call, count string) string {
 func TestMock_UnionBodies(t *testing.T) {
 	reordered := mockUnionOf("root", "nul", "obj", "boo")
 	reordered.SafeUnionChildren = []*reflection.RunType{makeRef("obj"), makeRef("boo"), makeRef("nul")}
-	list := func(annotation string) string {
-		return "const items0" + annotation + "=[];const n0=c.o.arrayLength??" + mockListLength + ";" + strings.Replace(mockBooleans, "%", "c", 1) + "return items0"
-	}
 	for _, row := range []struct {
 		name         string
 		nodes        []*reflection.RunType
@@ -74,7 +70,7 @@ func TestMock_UnionBodies(t *testing.T) {
 		}
 	}
 	hoisted := mockContainerEntry(t, mockUnionGraph(mockUnionOf("root", "arr", "nul"), mockArrayOf("arr", "boo")), RenderOpts{EmitMode: constants.EmitTS})
-	if !strings.Contains(hoisted, "=function(c:MockCall){"+list(":T_boo[]")+"}") {
+	if !strings.Contains(hoisted, "=function(c:MockCall){const items0:T_boo[]=[];const n0=c.o.arrayLength??"+mockListLength+";"+strings.Replace(mockBooleans, "%", "c", 1)+"return items0}") {
 		t.Errorf("the list arm keeps its own type: %s", hoisted)
 	}
 	throws := mockRootBody(t, mockUnionGraph(append(mockObjectOf("im2", mockMember{name: "b", item: "nvr"}), mockUnionOf("root", "imp", "im2"))...), RenderOpts{EmitMode: constants.EmitFunctions})
@@ -90,10 +86,10 @@ var mockUnionParents = map[string]func() []*reflection.RunType{
 	"item":     func() []*reflection.RunType { return []*reflection.RunType{mockArrayOf("root", "uni")} },
 	"slot":     func() []*reflection.RunType { return mockTupleOf("root", "uni") },
 	"value": func() []*reflection.RunType {
-		return append(mockObjectOf("root", mockMember{item: "uni", change: mockIndexed("str")}), &reflection.RunType{ID: "str", Kind: reflection.KindString})
+		return mockObjectOf("root", mockMember{item: "uni", change: mockIndexed("str")})
 	},
 	"value beside a member": func() []*reflection.RunType {
-		return append(mockObjectOf("root", mockMember{name: "a", item: "boo"}, mockMember{item: "uni", change: mockIndexed("str")}), &reflection.RunType{ID: "str", Kind: reflection.KindString})
+		return mockObjectOf("root", mockMember{name: "a", item: "boo"}, mockMember{item: "uni", change: mockIndexed("str")})
 	},
 }
 
@@ -141,10 +137,7 @@ func TestMock_UnionsOnTheWalker(t *testing.T) {
 			rows[parent] = append(nodes(), mockUnionOf("uni", arms...))
 		}
 		for place, nodes := range rows {
-			if name == "an arm missing from the dump" && place != "root" {
-				continue
-			}
-			if text := mockContainerEntry(t, mockUnionGraph(slices.Clone(nodes)...), RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
+			if text := mockContainerEntry(t, mockUnionGraph(nodes...), RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
 				t.Errorf("%s, %s: %s", name, place, text)
 			}
 		}

@@ -12,14 +12,10 @@ import (
 func mockUnionScan(t *testing.T, types string) string {
 	t.Helper()
 	var sources []string
-	for shape, site := range map[string]string{
-		"static": `createMockDataFn<T>(); getRunTypeId<T>();`,
-		"value":  `declare const value: T; createMockDataFn(value); getRunTypeId(value);`,
-	} {
+	for shape, site := range mockCallShapes {
 		resp := scopeScan(t, mockCircularHeader+types+"\n"+site)
 		if len(resp.Sites) != 2 || resp.Sites[0].ID != resp.Sites[1].ID || len(resp.Diagnostics) > 0 {
-			t.Errorf("%s, %s: want one id and no diagnostic: %+v, %+v", types, shape, resp.Sites, resp.Diagnostics)
-			continue
+			t.Fatalf("%s, %s: want one id and no diagnostic: %+v, %+v", types, shape, resp.Sites, resp.Diagnostics)
 		}
 		key := keyPrefixFor("mock") + resp.Sites[0].ID
 		if !slices.Contains(mockFunctionKeys(resp), key) {
@@ -30,7 +26,7 @@ func mockUnionScan(t *testing.T, types string) string {
 		_, code, _ := strings.Cut(resp.EntryModules[key], ",'const ")
 		sources = append(sources, code)
 	}
-	if len(sources) == 2 && sources[0] != sources[1] {
+	if sources[0] != sources[1] {
 		t.Errorf("%s: the call shapes differ:\n%s\n%s", types, sources[0], sources[1])
 	}
 	return sources[0]
@@ -66,8 +62,6 @@ func TestMockUnion_StaysOnTheWalker(t *testing.T) {
 		`type T = {f(): void} | string;`,
 		`type T = symbol | (() => void);`,
 		`type T = {p?: {a: symbol} | string};`,
-		`type T = Date | string;`,
-		`type T = (Date | string)[];`,
 	} {
 		if source := mockUnionScan(t, types); source != "" {
 			t.Errorf("%s: %s", types, source)
@@ -92,15 +86,13 @@ func expectMockFollowsArmOrder(t *testing.T, uses string) {
 	if before, after := mocks(first), mocks(second); before == "" || before == after {
 		t.Fatalf("the swap must change the mock: %q", before)
 	}
-	for _, mode := range []constants.EmitMode{constants.EmitTS, constants.EmitCode} {
-		expectWarmEqualsCold(t, first, second, mode, 0)
-	}
+	expectSwappedUnionMisses(t, first, second)
 }
 
 func TestMockUnion_CachedArmOrder_Static(t *testing.T) {
-	expectMockFollowsArmOrder(t, `createMockDataFn<T>(); getRunTypeId<T>();`)
+	expectMockFollowsArmOrder(t, mockCallShapes["static"])
 }
 
 func TestMockUnion_CachedArmOrder_Value(t *testing.T) {
-	expectMockFollowsArmOrder(t, `declare const value: T; createMockDataFn(value); getRunTypeId(value);`)
+	expectMockFollowsArmOrder(t, mockCallShapes["value"])
 }

@@ -141,7 +141,7 @@ const UNION_TYPES = [
   '{a: never} | string',
 ];
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
-const VALUE_TYPES = ['{a: string; b?: number}', '{[k: string]: number}', '{n: number; [k: `id-${number}`]: string}'];
+const VALUE_TYPES = [PETS, '{a: string; b?: number}', '{[k: string]: number}', '{n: number; [k: `id-${number}`]: string}'];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 
 const MAIN_TS = `import {

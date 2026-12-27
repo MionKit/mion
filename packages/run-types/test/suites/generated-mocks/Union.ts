@@ -1,6 +1,7 @@
 import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
+import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import {LISTS, MEMBERS, runTypeOf} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
@@ -44,6 +45,7 @@ type MixedUnion = {id: string | number; [k: string]: string | number};
 type MixedReadonly = {id: number; readonly [k: string]: string | number};
 type Spread = {a: string} & ({b: number} | {c: number});
 type Branded = (string | number) & {__brand: 'x'};
+type BrandedTemplate = (`id-${number}` & {__brand: 'x'}) | number;
 type BrandedEnum = Level & {__brand: 'level'};
 
 const atomic = 'x' as string | number;
@@ -52,6 +54,7 @@ const literals = 'a' as Literals;
 const levels = 'x' as Level | string;
 const plans = 1 as Plan | number;
 const template = 1 as `id-${number}` | number;
+const brandedTemplate = 1 as BrandedTemplate;
 const oneArm = 'x' as string | symbol;
 const noValue = 'x' as {a: never} | string | number;
 const pet = {kind: 'cat', lives: 9} as Cat | Dog;
@@ -72,16 +75,16 @@ const spread = {a: 'x', b: 1} as Spread;
 const branded = 'x' as Branded;
 const brandedEnum = 1 as BrandedEnum;
 
-/** Every arm of a union of two, then an index with no arm. */
-export const TWO_ARMS: Partial<MockOptions>[] = [
-  {unionIndex: 0},
-  {unionIndex: 1},
-  {unionIndex: 2},
-  {unionIndex: -1},
-  {unionIndex: 0.5},
-  {unionIndex: NaN},
-];
+/** Every arm, then an index with none. */
 const everyArm = (count: number): Partial<MockOptions>[] => Array.from({length: count + 1}, (_, unionIndex) => ({unionIndex}));
+export const TWO_ARMS: Partial<MockOptions>[] = [...everyArm(2), {unionIndex: -1}, {unionIndex: 0.5}, {unionIndex: NaN}];
+/** Each slot reads its own pick. */
+const slotBags: Partial<MockOptions> = {
+  tupleOptions: [
+    {...defaultMockOptions, unionIndex: 1},
+    {...defaultMockOptions, unionIndex: 0},
+  ],
+};
 
 export const UNION: Record<string, GeneratedMockCase> = {
   atomic: {
@@ -129,12 +132,19 @@ export const UNION: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(template), runType: runTypeOf(getRunTypeId(template))}),
     options: TWO_ARMS,
   },
+  branded_template: {
+    title: 'a branded template literal arm',
+    kind: 'union',
+    static: () => ({mock: createMockDataFn<BrandedTemplate>(), runType: runTypeOf(getRunTypeId<BrandedTemplate>())}),
+    value: () => ({mock: createMockDataFn(brandedTemplate), runType: runTypeOf(getRunTypeId(brandedTemplate))}),
+    options: TWO_ARMS,
+  },
   one_arm: {
     title: 'one arm left, still one draw',
     kind: 'union',
     static: () => ({mock: createMockDataFn<string | symbol>(), runType: runTypeOf(getRunTypeId<string | symbol>())}),
     value: () => ({mock: createMockDataFn(oneArm), runType: runTypeOf(getRunTypeId(oneArm))}),
-    options: TWO_ARMS,
+    options: [...TWO_ARMS, {nonDataTypes: true}],
   },
   no_value_arm: {
     title: 'an arm no value fits is never picked',
@@ -207,7 +217,7 @@ export const UNION: Record<string, GeneratedMockCase> = {
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<Slots>(), runType: runTypeOf(getRunTypeId<Slots>())}),
     value: () => ({mock: createMockDataFn(slots), runType: runTypeOf(getRunTypeId(slots))}),
-    options: everyArm(3),
+    options: [...everyArm(3), slotBags],
   },
   values: {
     title: 'a record of a union',

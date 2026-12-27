@@ -173,12 +173,17 @@ func mockHasNoValue(rt *reflection.RunType, ctx *EmitContext) bool {
 	if resolved == nil {
 		return false
 	}
+	return mockNoValues(resolved, ctx)[resolved.ID]
+}
+
+// mockNoValues are the ids no value fits, among all that rt reaches.
+func mockNoValues(rt *reflection.RunType, ctx *EmitContext) map[string]bool {
 	nodes := map[string]*reflection.RunType{}
-	reflection.WalkGraphResolved(resolved, ctx.walker.resolveRef, func(node *reflection.RunType) reflection.WalkAction {
+	reflection.WalkGraphResolved(rt, ctx.walker.resolveRef, func(node *reflection.RunType) reflection.WalkAction {
 		nodes[node.ID] = node
 		return reflection.WalkContinue
 	})
-	return reflection.NoValueIDs(nodes)[resolved.ID]
+	return reflection.NoValueIDs(nodes)
 }
 
 // mockContext allocates the local of a child's context.
@@ -598,24 +603,21 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	last := len(arms) - 1
 	pick := mockDraw(ctx, purefnids.MockUnionArm, mockOption(ctx, "unionIndex"), textNode(strconv.Itoa(len(arms))))
-	var body codeBuilder
+	open, label, end := codenode.Code("switch(", pick, "){"), "default:", "}"
 	if last == 0 {
-		body.add(pick, ";")
-	} else {
-		body.add("switch(", pick, "){")
+		open, label, end = codenode.Code(pick, ";"), "", ""
 	}
+	var body codeBuilder
+	body.add(open)
 	for i, arm := range arms {
 		value := mockChild(arm, ctx.Accessor(), ctx)
 		if value.Type == CodeNS {
 			return value
 		}
-		switch {
-		case i < last:
+		if i < last {
 			body.add("case "+strconv.Itoa(i)+":return ", value.Node, ";")
-		case last > 0:
-			body.add("default:return ", value.Node, "}")
-		default:
-			body.add("return ", value.Node)
+		} else {
+			body.add(label+"return ", value.Node, end)
 		}
 	}
 	return body.done(CodeRB)
@@ -624,15 +626,15 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 // mockUnionArms are the walker's (mockableArms, childMatch.ts), in its order, so never SafeUnionChildren.
 // None: the walker mocks an arm that `T_<id>` lacks, or picks one only with nonDataTypes.
 func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
-	var all, kept []*reflection.RunType
-	lacksArm := false
+	var kept []*reflection.RunType
+	noValue, lacksArm := mockNoValues(rt, ctx), false
 	for _, ref := range rt.Children {
 		arm := ctx.ResolveRef(ref)
 		if arm == nil {
 			return nil
 		}
 		isData := reflection.ValueNonData(arm, ctx.ResolveRef) == reflection.Data
-		isSkipped := arm.NotSupported || mockHasNoValue(arm, ctx)
+		isSkipped := arm.NotSupported || noValue[arm.ID]
 		if !isSkipped && !isData {
 			return nil
 		}
@@ -640,15 +642,11 @@ func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunTy
 			kept = append(kept, arm)
 		}
 		lacksArm = lacksArm || !isData
-		all = append(all, arm)
 	}
-	if len(kept) > 0 {
+	if len(kept) > 0 || lacksArm {
 		return kept
 	}
-	if lacksArm {
-		return nil
-	}
-	return all
+	return rt.Children
 }
 
 // mockOption reads one option as it is, unset included.
