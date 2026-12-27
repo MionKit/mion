@@ -72,6 +72,20 @@ export const RECORD: Record<string, GeneratedMockCase> = {
     },
     options: lists,
   },
+  // scriptc lists the numbers after `n`, Node before it: the native check compares them sorted.
+  number_after_name: {
+    title: 'number keys next to a named member',
+    kind: 'objectLiteral',
+    static: () => ({
+      mock: createMockDataFn<{n: string; [k: number]: string}>(),
+      runType: runTypeOf(getRunTypeId<{n: string; [k: number]: string}>()),
+    }),
+    value: () => {
+      const value = {n: 'x'} as {n: string; [k: number]: string};
+      return {mock: createMockDataFn(value), runType: runTypeOf(getRunTypeId(value))};
+    },
+    options: lists,
+  },
   literal_number: {
     title: 'a numbered member keeps its value',
     kind: 'objectLiteral',
