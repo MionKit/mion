@@ -136,8 +136,8 @@ The built-in formats sit in the same registry as the user's functions, one funct
 | `domain` | allowed values, or a name and a tld from their samples, or samples, or `example.com` |
 | `email` | local part (a `stringFormat`) `@` domain, or samples, or `john@example.com` |
 | `url`, `nativeUrl` | samples, or `https://example.com`. The object form wraps it in `new URL` |
-| `numberFormat` | the bounds merged (`-99999` to `99999` when missing; `gt` / `lt` move by 1, by 0.01 with `float`), then an `int` or a float in the range, then the multiple |
-| `bigintFormat` | the same through a safe integer |
+| `numberFormat` | the bounds merged (`-99999` to `99999` when missing; `gt` / `lt` move by 1, by 0.01 with `float`), then an `int` or a float in the range, then the multiple. With no `multipleOf`, a crossed range that leaves the limits is replaced by the one between them (`uncrossRange`) |
+| `bigintFormat` | the bounds merged (the stricter of `min` and `gt`, of `max` and `lt`; a one-sided bound past ±99999 gets a range 199998 wide), then the same through a safe integer, or one draw spread over a wider range, then the multiple |
 
 - An empty own list (`mockSamples: []`) hides the pattern's samples and throws (checked). Keep that. Go's own sample reader falls through to the
   pattern there, so do not reuse its order.
@@ -281,7 +281,7 @@ lower0(ask('dn', 'A'))                                   // a rewrite wraps ever
 - A pick from one sample still draws. An empty `allowedValues` gives `''`.
 - A pool is hoisted once per function and per content. Samples and character sets go through the existing literal quoting.
 - `int` in the first `ip` branches stays `floor(float * 0xffff)` for a v6 group: an `int` would change the values.
-- Bounds are numbers printed by Go: the merge of `min` with `gt`, the 0.01 or 1 step, `ceil` / `floor` for an integer. A bigint bound is reduced as the
+- Bounds are numbers printed by Go: the merge of `min` with `gt`, the 0.01 or 1 step, `ceil` / `floor` for an integer, and the range `uncrossRange` answers: it depends on the parameters only. A bigint bound is reduced as the
   fixed walker does it.
 
 ### One copy of each draw

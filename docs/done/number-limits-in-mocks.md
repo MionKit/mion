@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-27
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-27
 ## Size
 
 `small`: one helper in the number mock and two lines in the bigint one, plus tests.
+
+Final: `small`, as planned.
 
 ## Intent
 
@@ -60,4 +63,6 @@ Owner, 2026-12-27: fix them. Seeded values may change only for types that can gi
 - Limits that no value fits (`{gt: 5; lt: 5.5; integer: true}`) still give an invalid mock.
 - `{min: 200000; multipleOf: 10}` always gives 200000. Right, so it stays.
 - Found, not built: the build does not count a limit of `0`, so `{min: 5; max: 0}` builds and no value can pass it.
-- Found, not built: two close limits on very large numbers, `{gt: 1e16; lt: 1e16 + 4}`, can mock the limit itself.
+- Found, not built: two exclusive limits only a few representable numbers apart, `{gt: 1e16; lt: 1e16 + 4}` or
+  `{gt: 5; lt: 5.00000000000002}`, can mock the limit itself. Every mock of these was invalid before.
+- Crossed limits that stay as they are, `{gt: 5; lt: 6}`, give the limit itself only for one draw in four billion.
