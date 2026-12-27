@@ -10,7 +10,7 @@ function validMocks<T>(validate: (value: unknown) => boolean, mock: (options: {m
   const seen = new Set<string>();
   for (let seed = 1; seed <= SEEDS; seed++) {
     const value = mock({mock: {seed}});
-    const text = value instanceof Date ? value.toISOString() : String(value);
+    const text = String(value);
     expect(validate(value), `seed ${seed}: ${text}`).toBe(true);
     seen.add(text);
   }
@@ -223,5 +223,25 @@ describe('mocks of a layout with no day or no year', () => {
     expect([...validMocks(createValidateFn<Gt>(), createMockDataFn<Gt>())]).toEqual(['31-12']);
     type Lt = TF.StringDate<{format: 'DD-MM'; lt: '02-01'}>;
     expect([...validMocks(createValidateFn<Lt>(), createMockDataFn<Lt>())]).toEqual(['01-01']);
+  });
+});
+
+describe('seeded mocks of these types never move', () => {
+  const seeded = (mock: (options: {mock: {seed: number}}) => string): string =>
+    [1, 2].map((seed) => mock({mock: {seed}})).join(' ');
+
+  it('no bound, ISO bounds and full layouts', () => {
+    expect(seeded(createMockDataFn<TF.StringDate>())).toBe('3530-03-24 8114-04-25');
+    expect(seeded(createMockDataFn<TF.StringDate<{format: 'MM-DD'}>>())).toBe('03-24 04-25');
+    expect(seeded(createMockDataFn<TF.StringDate<{min: '2020-02-01'}>>())).toBe('3625-05-10 8142-01-15');
+    expect(seeded(createMockDataFn<TF.StringDate<{format: 'YYYY-MM'; min: '2020-02'; max: '2024-06'}>>())).toBe(
+      '2020-12 2023-05'
+    );
+    expect(seeded(createMockDataFn<TF.StringTime<{format: 'HH:mm'; gt: '08:00'; lt: '17:00'}>>())).toBe('09:49 14:53');
+    expect(seeded(createMockDataFn<TF.StringDateTime<{max: '2020-06-10T17:45:50Z'}>>())).toBe(
+      '1925-01-10T22:15:54.322Z 1992-08-19T09:21:13.582Z'
+    );
+    const native = createMockDataFn<TF.Date<{min: '2020-02-01T08:30:10'}>>();
+    expect([1, 2].map((seed) => native({mock: {seed}}).getTime())).toEqual([1604575690810, 1672187564896]);
   });
 });
