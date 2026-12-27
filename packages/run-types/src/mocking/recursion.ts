@@ -1,12 +1,7 @@
-// What `maxMockRecursion` counts: how often a mock re-enters one node of a looping type.
+// Which types loop: the mock counts their visits against `maxMockRecursion`.
+// Twin of `MockLoopIDs` (ts-go-runtypes/pkg/reflection/mock_loops.go), which generated mocks go by.
 
 import type {RunType} from '../runtypes/types.ts';
-import type {MockOptions} from './mockTypes.ts';
-
-/** The first visit of a node counts, so 0 or less means 1; a fraction counts its whole levels. **/
-export function recursionLimit(mock: MockOptions): number {
-  return Math.max(1, Math.floor(mock.maxMockRecursion));
-}
 
 const recursiveNodes = new WeakMap<RunType, boolean>();
 

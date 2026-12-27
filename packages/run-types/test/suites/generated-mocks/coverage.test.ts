@@ -11,7 +11,15 @@ import type {MockShape} from '../../util/generatedMockCase.ts';
 
 type Hidden = {a: symbol} | string;
 type HiddenOnly = symbol | (() => void);
-type Loop = [number, Loop?];
+interface MapLoop {
+  kids: Map<string, MapLoop>;
+}
+interface SetLoop {
+  kids?: Set<SetLoop>;
+}
+class ClassLoop {
+  constructor(public next?: ClassLoop) {}
+}
 type Few = FormattedArray<string[], {maxItems: 2}>;
 
 const WALKER = 'mocks on the walker: no generated code yet';
@@ -61,7 +69,9 @@ describe('generated mocks: coverage', () => {
   it('a type with no generated code yet has no generated mock, and still mocks', async () => {
     const text = 'x' as Lowercase;
     const texts = ['x'] as Lowercase[];
-    const loop = [1] as Loop;
+    const mapLoop = {kids: new Map()} as MapLoop;
+    const setLoop = {} as SetLoop;
+    const classLoop = new ClassLoop();
     const few = ['x'] as Few;
     const dated = [{a: new Date(0)}] as {a: Date}[];
     const walked: MockShape[] = [
@@ -69,11 +79,15 @@ describe('generated mocks: coverage', () => {
       {mock: createMockDataFn(text), runType: getRunType(text)},
       {mock: createMockDataFn<{a: Date}[]>(), runType: getRunType<{a: Date}[]>()},
       {mock: createMockDataFn(dated), runType: getRunType(dated)},
-      // A list or object that holds one on the walker, a loop or a rule is on the walker as a whole.
+      // A list or object that holds one on the walker or a rule is on the walker as a whole.
       {mock: createMockDataFn<Lowercase[]>(), runType: getRunType<Lowercase[]>()},
       {mock: createMockDataFn(texts), runType: getRunType(texts)},
-      {mock: createMockDataFn<Loop>(), runType: getRunType<Loop>()},
-      {mock: createMockDataFn(loop), runType: getRunType(loop)},
+      {mock: createMockDataFn<MapLoop>(), runType: getRunType<MapLoop>()},
+      {mock: createMockDataFn(mapLoop), runType: getRunType(mapLoop)},
+      {mock: createMockDataFn<SetLoop>(), runType: getRunType<SetLoop>()},
+      {mock: createMockDataFn(setLoop), runType: getRunType(setLoop)},
+      {mock: createMockDataFn<ClassLoop>(), runType: getRunType<ClassLoop>()},
+      {mock: createMockDataFn(classLoop), runType: getRunType(classLoop)},
       {mock: createMockDataFn<Few>(), runType: getRunType<Few>()},
       {mock: createMockDataFn(few), runType: getRunType(few)},
     ];

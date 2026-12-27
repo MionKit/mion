@@ -165,6 +165,7 @@ const (
 	factNoopCompactFromJson
 	factNoopRemoveUnknownKeys
 	factRestoreKeyGuard
+	factMockLoop
 	factCount
 )
 

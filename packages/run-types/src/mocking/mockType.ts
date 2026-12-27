@@ -1,7 +1,7 @@
 // Walks a `runTypesCache` graph to a value that passes `validate<T>`, for every type with no generated `mk` function.
 // For a type that has one, it must draw the same values in the same order.
-// Cyclic types terminate through `decayOptionsForNesting`, which divides `optionalProbability` and
-// `maxRandomItemsLength` by the re-entry count, and `mockRunType` bailing out past `maxMockRecursion`.
+// Cyclic types terminate through `mockDecay`, which divides `optionalProbability` and `maxRandomItemsLength` by the
+// re-entry count, and `mockRunType` bailing out past `maxMockRecursion`.
 
 import type {
   MockNodeContext,
@@ -22,25 +22,32 @@ import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
-import {mockNestedCap, mockPropertyProbability, mockSlotContext, mockUnionArm} from './mockDraw-pure-fns.ts';
-import type {NestedCap, PropertyProbability, SlotContext, UnionArm} from './mockDraw-pure-fns.ts';
+import {
+  mockDecay,
+  mockNestedCap,
+  mockPropertyProbability,
+  mockRecursionLimit,
+  mockSlotContext,
+  mockUnionArm,
+} from './mockDraw-pure-fns.ts';
+import type {Decay, NestedCap, PropertyProbability, RecursionLimit, SlotContext, UnionArm} from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
 import {mockUrlObject} from './mockStringFormat.ts';
 import {mockFromGenerator} from './generators/index.ts';
-import {isRecursive, recursionLimit} from './recursion.ts';
+import {isRecursive} from './recursion.ts';
 
 /** The cycle detector is reference identity, since the runTypes cache shares one object per cyclic ref. **/
 export function mockRunType(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
   stack.push(runType);
   try {
     const nestLevel = visitsOf(runType, options, stack);
-    const limit = recursionLimit(options.mock);
+    const limit = (getRTUtils().getPureFn(mockRecursionLimit) as RecursionLimit)(options.mock);
     if (nestLevel > limit) return undefined;
     // With a limit of 1 the first visit of a looping node is also its last.
     const decays = nestLevel > 1 || (limit < 2 && isRecursive(runType));
-    const decayed = decays ? decayOptionsForNesting(options, nestLevel) : options;
+    const decayed = decays ? {...options, mock: (getRTUtils().getPureFn(mockDecay) as Decay)(options.mock, nestLevel)} : options;
     let mocked = mockSwitch(runType, decayed, stack);
     // Apply the format's declared `transform` (trim / case / replace / stripSeparators) so the mock is the
     // canonical value; it is the `formatTransform` RT fn compiled for this type, noop when none is declared.
@@ -80,37 +87,6 @@ function countOccurrences(stack: readonly RunType[], target: RunType): number {
 /** How often the mock is inside `target`, the visits above a delayed promise included. **/
 function visitsOf(target: RunType, options: ResolvedMockOptions, stack: RunType[]): number {
   return countOccurrences(stack, target) + countOccurrences(options.earlierVisits ?? [], target);
-}
-
-/** Reduces optional-probability and item-length by nesting depth so cyclic types bottom out.
- *  Returns a shallow copy, sharing the read-only inner pools; mirrors `getMockOptionsForNestedElements`. **/
-function decayOptionsForNesting(options: ResolvedMockOptions, nestLevel: number): ResolvedMockOptions {
-  const mOps = options.mock;
-  const maxDepth = recursionLimit(mOps);
-  const divisor = nestLevel;
-  const newProv = nestLevel >= maxDepth ? 0 : mOps.optionalProbability / divisor;
-  const newMaxLength = nestLevel >= maxDepth ? 0 : decayItemsLength(mOps.maxRandomItemsLength, nestLevel);
-  const next: MockOptions = {
-    ...mOps,
-    optionalProbability: newProv,
-    maxRandomItemsLength: newMaxLength,
-  };
-  if (mOps.optionalPropertyProbability) {
-    // The reference source double-divides (a typo); port the intent, matching the global `optionalProbability` decay.
-    const entries = Object.entries(mOps.optionalPropertyProbability).map(([key, value]) => {
-      const decayed = nestLevel >= maxDepth ? 0 : value / divisor;
-      return [key, decayed] as const;
-    });
-    next.optionalPropertyProbability = Object.fromEntries(entries);
-  }
-  if (mOps.arrayLength !== undefined) {
-    next.arrayLength = nestLevel >= maxDepth ? 0 : decayItemsLength(mOps.arrayLength, nestLevel);
-  }
-  return {...options, mock: next};
-}
-
-function decayItemsLength(length: number, nestLevel: number): number {
-  return Math.round(length / nestLevel);
 }
 
 /** A node with a variable item count. **/
@@ -636,7 +612,7 @@ function buildObjectLiteral(
   const visits = visitsOf(runType, options, stack);
   // Index keys count up from 0, so a record shrunk below its minimum never fills.
   // Fails before drawing values, or every level of a looping record would retry the ones below.
-  const drawnNames = declaredMembers.size + decayItemsLength(mOps.maxRandomItemsLength, visits);
+  const drawnNames = declaredMembers.size + Math.round(mOps.maxRandomItemsLength / visits);
   if (visits > 1 && drawnNames < minKeys && !options.hook && children.some(hasCountedKeys)) {
     throw samplingError(
       `Cannot mock a record inside itself: ${minKeys} keys are needed, ${drawnNames} are left at this depth. ` +

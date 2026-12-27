@@ -1,15 +1,18 @@
-// Random draws and item / slot options, registered so generated mock functions and the walker run the same body.
+// Random draws and the options a child reads, registered so generated mock functions and the walker run the same body.
 // A draw goes only through `random.float()`, the one place that reads the platform source live.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
   mockBigintId,
   mockBooleanId,
+  mockDecayId,
+  mockEnterId,
   mockIntId,
   mockItemContextId,
   mockNestedCapId,
   mockNumberId,
   mockPropertyProbabilityId,
+  mockRecursionLimitId,
   mockSlotContextId,
   mockStringId,
   mockSymbolId,
@@ -36,6 +39,9 @@ export type PropertyProbability = (
   byName: Record<string | number, number> | undefined
 ) => number;
 export type UnionArm = (random: MockRandom, forced: number | undefined, count: number) => number;
+// `MockCall['o']`: typed output would copy a named MockOptions into the function, its `unknown` fields included.
+export type RecursionLimit = (options: MockCall['o']) => number;
+export type Decay = (options: MockCall['o'], level: number) => MockCall['o'];
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 
 /** Inclusive random integer in [min, max]. **/
@@ -126,6 +132,52 @@ export const mockSlotContext = registerPureFnFactory(function () {
     return {...call, r: random, o: {...bag, random}};
   };
 }, mockSlotContextId);
+
+/** The first visit of a node counts, so 0 or less means 1; a fraction counts its whole levels. NaN, no limit, when unset. **/
+export const mockRecursionLimit = registerPureFnFactory(function () {
+  return function _mock_recursion_limit(options: MockCall['o']): number {
+    return Math.max(1, Math.floor(options.maxMockRecursion));
+  };
+}, mockRecursionLimitId);
+
+/** The options at the `level`-th visit of a looping node: optional members and lists thin out, and end at the last level. **/
+export const mockDecay = registerPureFnFactory(function (utl: RTUtils) {
+  const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;
+  return function _mock_decay(options: MockCall['o'], level: number): MockCall['o'] {
+    const isLast = level >= recursionLimit(options);
+    const share = (value: number): number => (isLast ? 0 : value / level);
+    const next: MockCall['o'] = {
+      ...options,
+      optionalProbability: share(options.optionalProbability),
+      maxRandomItemsLength: Math.round(share(options.maxRandomItemsLength)),
+    };
+    if (options.optionalPropertyProbability) {
+      const byName = Object.entries(options.optionalPropertyProbability).map(([name, value]): [string, number] => [
+        name,
+        share(value),
+      ]);
+      next.optionalPropertyProbability = Object.fromEntries(byName);
+    }
+    if (options.arrayLength !== undefined) next.arrayLength = Math.round(share(options.arrayLength));
+    return next;
+  };
+}, mockDecayId);
+
+/** Counts a visit of node `id`; past the limit the caller must not mock the node. **/
+export const mockEnter = registerPureFnFactory(function (utl: RTUtils) {
+  const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;
+  const decay = utl.getPureFn(mockDecay) as Decay;
+  return function _mock_enter(call: MockCall, id: string): MockCall {
+    let last = call.visit;
+    while (last && last.id !== id) last = last.up;
+    const level = last ? last.level + 1 : 1;
+    const limit = recursionLimit(call.o);
+    const pastLimit = level > limit;
+    // With a limit of 1 the first visit is also the last.
+    const decays = !pastLimit && (level > 1 || limit < 2);
+    return {...call, o: decays ? decay(call.o, level) : call.o, visit: {id, level, up: call.visit}, pastLimit};
+  };
+}, mockEnterId);
 
 /** Own entries only: a plain table inherits `toString`. **/
 export const mockPropertyProbability = registerPureFnFactory(function () {

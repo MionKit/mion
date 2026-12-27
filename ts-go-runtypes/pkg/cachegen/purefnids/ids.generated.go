@@ -31,6 +31,7 @@ const (
 	MockBigint              = "_rt:7BnQZA3T5s"
 	IsDateString            = "_rt:8AgZCCAhyw"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
+	MockRecursionLimit      = "_rt:D6dsXqRJGa"
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
@@ -55,6 +56,7 @@ const (
 	IsHours                 = "_rt:d8U9HjmMsN"
 	IsDateStringDMY         = "_rt:eupKgBrCGt"
 	IsEmailAddress          = "_rt:gNpMnJMAUE"
+	MockEnter               = "_rt:gShZpoQfFx"
 	IsTimeStringHHmm        = "_rt:hiotRbfSKF"
 	CountEnumKeys           = "_rt:i-jWpjiwhL"
 	TimeStrToMs             = "_rt:jKlKNzqG2-"
@@ -68,6 +70,7 @@ const (
 	CardNetworkRules        = "_rt:nsU8QeJCuC"
 	IsDateStringYM          = "_rt:oUfCfYMODo"
 	IsIPV6                  = "_rt:t3CflNaUUJ"
+	MockDecay               = "_rt:tdhmuCpnSO"
 	HasUnknownKeysFromArray = "_rt:tfRjnFZVF8"
 	MockBoolean             = "_rt:tsnuqeL7wd"
 	IsIdnaLabel             = "_rt:u0Mw9bizvB"
@@ -120,11 +123,14 @@ var ids = map[string]bool{
 	MatchesCardNetwork:      true,
 	MockBigint:              true,
 	MockBoolean:             true,
+	MockDecay:               true,
+	MockEnter:               true,
 	MockInt:                 true,
 	MockItemContext:         true,
 	MockNestedCap:           true,
 	MockNumber:              true,
 	MockPropertyProbability: true,
+	MockRecursionLimit:      true,
 	MockSlotContext:         true,
 	MockString:              true,
 	MockSymbol:              true,
@@ -183,11 +189,14 @@ var names = map[string]string{
 	MatchesCardNetwork:      "matchesCardNetwork",
 	MockBigint:              "mockBigint",
 	MockBoolean:             "mockBoolean",
+	MockDecay:               "mockDecay",
+	MockEnter:               "mockEnter",
 	MockInt:                 "mockInt",
 	MockItemContext:         "mockItemContext",
 	MockNestedCap:           "mockNestedCap",
 	MockNumber:              "mockNumber",
 	MockPropertyProbability: "mockPropertyProbability",
+	MockRecursionLimit:      "mockRecursionLimit",
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
 	MockSymbol:              "mockSymbol",

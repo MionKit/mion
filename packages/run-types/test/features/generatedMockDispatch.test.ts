@@ -10,6 +10,11 @@ import {checkSameValues} from '../util/sameValues.ts';
 import {pathId, wordId, type ReflectedPath, type ReflectedWord} from '../support/reflectedAtomics.ts';
 
 type Path = `dispatch-${number}`;
+interface Tree {
+  name: string;
+  next?: Tree;
+  kids: Tree[];
+}
 
 let restore: (() => void) | undefined;
 
@@ -38,6 +43,18 @@ describe('createMockDataFn runs the generated function', () => {
     const runs = countGenerated(getRunTypeId(value));
     expect(createMockDataFn(value)()).toMatch(/^dispatch-/);
     expect(runs()).toBe(1);
+  });
+
+  it('a type that holds itself, in both call shapes', () => {
+    const tree = {name: 'x', kids: []} as Tree;
+    expect(getRunTypeId(tree)).toBe(getRunTypeId<Tree>());
+    const isTree = createValidateFn<Tree>();
+    const runs = countGenerated(getRunTypeId<Tree>());
+    for (const create of [() => createMockDataFn<Tree>(), () => createMockDataFn(tree)]) {
+      const before = runs();
+      expect(isTree(create()({mock: {seed: 1}}))).toBe(true);
+      expect(runs()).toBeGreaterThan(before);
+    }
   });
 
   it('through a helper that declares the marker', () => {

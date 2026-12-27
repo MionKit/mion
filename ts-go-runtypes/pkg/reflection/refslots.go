@@ -37,6 +37,18 @@ func (runType *RunType) EachRefSlot(visit func(*RunType)) {
 	runType.SchemaChecks.eachRefSlot(visit)
 }
 
+// eachMockedSlot is EachRefSlot less the slots no mock follows. The mock walker's `mockedParts` (recursion.ts) names the ones it reads.
+// It lists what to skip: a new slot is followed, as a loop missed here is a mock that never ends.
+func (runType *RunType) eachMockedSlot(visit func(*RunType)) {
+	mocked := *runType
+	// A signature's types and an index key.
+	mocked.Return, mocked.Parameters, mocked.Index = nil, nil, nil
+	// What a type was made from: its members are already copied, and a brand has no value.
+	mocked.IndexT, mocked.TypeMeta, mocked.TypeArguments = nil, nil, nil
+	mocked.ExtendsArguments, mocked.Implements, mocked.Extends = nil, nil, nil
+	mocked.EachRefSlot(visit)
+}
+
 // eachRefSlot visits every child-bearing slot of the sentinel-lifted schema checks; the entries are full nodes,
 // each reachable only from the check-bearing node. Called from EachRefSlot only, so the one-enumeration
 // contract extends through here: a slot added to SchemaChecks is wired in by extending this method alone.

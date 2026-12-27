@@ -3,6 +3,7 @@ import {createValidateFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import type {MockOptions} from '@mionjs/run-types/mocking';
 import {expectSeedsValid} from '../../util/mockSeeds.ts';
 
 interface MockTree {
@@ -113,5 +114,39 @@ describe('optionalPropertyProbability is 0 at the last level', () => {
       maxMockRecursion: 2,
       optionalPropertyProbability: {a: 1},
     });
+  });
+});
+
+describe('a type that can end is always valid, at any depth limit', () => {
+  interface MockFolder {
+    name: string;
+    parent?: MockFolder;
+    files: string[];
+    kids: MockFolder[];
+    links: {[key: string]: MockFolder};
+  }
+  type MockJson = string | MockJson[] | {[key: string]: MockJson};
+  const bags: Partial<MockOptions>[] = [
+    {maxMockRecursion: 0},
+    {maxMockRecursion: 1},
+    {maxMockRecursion: 2, maxRandomItemsLength: 3},
+    {maxMockRecursion: 3, maxRandomItemsLength: 3, optionalPropertyProbability: {parent: 1}},
+    {maxRandomItemsLength: 2},
+  ];
+
+  it('static createMockDataFn<T>()', () => {
+    for (const bag of bags) {
+      expectSeedsValid(createMockDataFn<MockFolder>(), createValidateFn<MockFolder>(), bag);
+      expectSeedsValid(createMockDataFn<MockJson>(), createValidateFn<MockJson>(), bag);
+    }
+  });
+
+  it('value createMockDataFn(value)', () => {
+    const folder = {name: 'x', files: [], kids: [], links: {}} as MockFolder;
+    const json = 'x' as MockJson;
+    for (const bag of bags) {
+      expectSeedsValid(createMockDataFn(folder), createValidateFn(folder), bag);
+      expectSeedsValid(createMockDataFn(json), createValidateFn(json), bag);
+    }
   });
 });
