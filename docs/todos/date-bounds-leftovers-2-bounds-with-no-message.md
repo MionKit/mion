@@ -17,6 +17,17 @@ created: 2026-12-27
 A bound the user writes must work or be refused with a clear message. Two spellings do neither, one message names the
 wrong format, and one line of the docs misleads.
 
+## Built, not merged
+
+Paused by the owner on 2026-12-27, to finish the generated mocks first. The code, tests and docs page are on the branch
+`fix/validate-date-and-time-limits`, reviewed, with no PR. Left to do there:
+
+1. Rebase, then the full test runs, lint, the native suites and the docs examples: none ran on the final code.
+2. Its spec (already in `docs/done/`): wide types, and any text that does not start like a date, keep building.
+3. Its limits gain three types that still build: `YYYY-MM` with `{min: 'now+P1M'; max: 'now'}`, `ZonedDateTime` limits with
+   a zone name less than two days apart, a limit from now past the year 9999.
+4. The simplify-comments pass, then the PR with the list of refusals and their messages.
+
 ## Context
 
 Checked on `main`, 2026-12-27:

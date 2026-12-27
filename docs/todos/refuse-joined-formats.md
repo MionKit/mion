@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+status: blocked
 created: 2026-12-27
 ---
 
@@ -19,6 +19,20 @@ formats adds nothing. Today some joins merge, some crash the build, and a param 
 
 Owner, 2026-12-27: "I don't think we should support joined formats [...] no reason to join two formats, that should be
 considered an error, same thing when any format has the same param twice".
+
+Later the same day: "joining objects or unions is a separate issue [...] maybe should work". So this todo is only about
+formats joined **directly** (`TF.A & TF.B`), and it waits for the owner: generated mocks come first.
+
+## Joined objects and unions keep working
+
+Run on `main` (24 joins; validate, mocks, JSON, JSON schema): 18 work everywhere, such as
+`{a: TF.Number<{min: 1}>} & {a: TF.Number<{max: 5}>}` and `(TF.Email | number) & TF.Email`. They must still build. The rest:
+
+- Members that are two lists or two Maps, `{a: TF.Email[]} & {a: string[]}`: a build error, though values fit.
+- `(TF.Email | TF.UUIDv4) & TF.Email`: the compiler crashes. TypeScript turns it into `TF.Email | (TF.UUIDv4 & TF.Email)`.
+- `{k: 'x'} & {k: 'y'}`: no value fits, and validate accepts every value.
+
+A joined member reaches the build as `TF.A & TF.B` too. Telling it from a direct join is the first thing to plan.
 
 ## Context
 
@@ -54,7 +68,7 @@ Run on `main`, 2026-12-27:
 4. **Params that are `never` are a build error** that says a param has two values.
 5. **The pair rule stays**, and sees a 0 too: `{min: 0; gt: 5}` is refused like `{min: 1; gt: 5}`. Same for `max` / `lt`,
    bigints and dates.
-6. The merge code goes away: the param merge, the stricter-limit pick, the least common multiple, and their tests.
+6. The merge code stays only as far as joined members need it.
 7. The `contains` message: `TF.FormattedArray<string[], {contains: string; maxContains: 0}>` says "`minContains` cannot be
    greater than `maxContains`", though only `maxContains` was written. Say that `minContains` is 1 by default, and to
    write `minContains: 0` for none.
@@ -94,8 +108,8 @@ change touched, review its report against the code, and commit it as its own com
 
 ## Done when
 
-- No join of formats crashes the build, and none merges.
+- No join of formats crashes the build, and no direct join merges.
 - No param written twice is dropped in silence.
-- The merge code is gone.
+- Every join in the section on objects and unions that works today still works.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
