@@ -778,7 +778,10 @@ function buildObjectLiteral(
 
 /** An index signature whose mocked names are numbered; a template key draws a new name each time. **/
 function hasCountedKeys(member: RunType): boolean {
-  return (member.kind as number) === RunTypeKind.indexSignature && member.index?.kind !== RunTypeKind.templateLiteral;
+  return (
+    (member.kind as number) === RunTypeKind.indexSignature &&
+    (member.index?.kind as number | undefined) !== RunTypeKind.templateLiteral
+  );
 }
 
 /** A mock value for a function-typed position when nonDataTypes is on, so the mock carries the non-data member. **/
@@ -795,7 +798,7 @@ function isDroppedName(name: string | number): boolean {
 function isNonSerializable(node: RunType | undefined): boolean {
   if (!node) return false;
   if ((node.kind as number) === RunTypeKind.union) return Boolean(node.notSupported && node.children?.some(isNonSerializable));
-  return (node.kind as number) === RunTypeKind.class && node.subKind === RunTypeSubKind.nonSerializable;
+  return (node.kind as number) === RunTypeKind.class && (node.subKind as number | undefined) === RunTypeSubKind.nonSerializable;
 }
 
 /** A mock instance for a non-serialisable native when nonDataTypes is on, picked from the class name and
