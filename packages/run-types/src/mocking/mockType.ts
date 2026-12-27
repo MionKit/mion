@@ -670,10 +670,12 @@ function buildObjectLiteral(
     }
     if (name === undefined) continue;
     if (!member.optional && !mOps.nonDataTypes && isNonSerializable(member.child as RunType | undefined)) continue;
+    if (isSymbolName(name) && hasNoValue(member.child as RunType | undefined)) continue;
     // The property / propertySignature arm threads these options through to the member's child value.
     const memberOpts = withHookStep(options, {kind: 'property', name});
     const value = mockRunType(member, memberOpts, stack);
-    parent[name] = value;
+    // Drawn first, so the members after a dropped one do not move.
+    if (!isSymbolName(name)) parent[name] = value;
   }
   // Record mocks deal out dozens of index keys, so rejection sampling in mockSwitch alone cannot converge.
   // Shapes the trims and top-up cannot fix (a closed literal below its minProperties) reach its loud give-up.
@@ -768,6 +770,11 @@ function buildObjectLiteral(
 /** A mock value for a function-typed position when nonDataTypes is on, so the mock carries the non-data member. **/
 function mockNonDataFunction(): () => undefined {
   return () => undefined;
+}
+
+/** The graph names a symbol key `\xFE@tag` and never holds the symbol, and `validate` skips such a member. **/
+function isSymbolName(name: string | number): boolean {
+  return typeof name === 'string' && name.startsWith('\xFE@');
 }
 
 /** A buffer, an `Error` or another native with no data form, or a union of only those (`ArrayBufferLike`). **/

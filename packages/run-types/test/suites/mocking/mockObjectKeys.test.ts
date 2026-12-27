@@ -1,4 +1,4 @@
-import {describe, it} from 'vitest';
+import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -51,5 +51,22 @@ describe('optionalPropertyProbability counts only its own entries', () => {
     const absent = (value: unknown): boolean => (value as Record<string, unknown>).toString === undefined;
     expectSeedsValid(mock, absent, {optionalPropertyProbability, optionalProbability: 0});
     expectSeedsValid(mock, (value) => !absent(value), {optionalPropertyProbability: {toString: 1} as never});
+  });
+});
+
+const mockKeyTag: unique symbol = Symbol('mockKeyTag');
+describe('a property named by a symbol is left out', () => {
+  type Tagged = {[mockKeyTag]: string; a: number};
+
+  it('static createMockDataFn<T>()', () => {
+    const mock = createMockDataFn<Tagged>();
+    expectSeedsValid(mock, (value) => JSON.stringify(Reflect.ownKeys(value as object)) === '["a"]');
+    expectSeedsInvalid(mock, createValidateFn<Tagged>());
+  });
+
+  it('keeps its draws, so the next member does not move', () => {
+    const tagged = createMockDataFn<Tagged>();
+    const plain = createMockDataFn<{tag: string; a: number}>();
+    for (let seed = 1; seed <= 20; seed++) expect(tagged({mock: {seed}}).a).toBe(plain({mock: {seed}}).a);
   });
 });
