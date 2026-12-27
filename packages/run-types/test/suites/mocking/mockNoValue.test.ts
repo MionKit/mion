@@ -122,3 +122,36 @@ describe('a list of values that can never exist is always empty', () => {
     );
   });
 });
+
+describe('a collection of values that can never exist is always empty', () => {
+  const isEmpty = (value: unknown): boolean =>
+    value instanceof Map || value instanceof Set ? value.size === 0 : Object.keys(value as object).length === 0;
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<Set<never>>(), isEmpty);
+    expectSeedsValid(createMockDataFn<Map<string, never>>(), isEmpty);
+    expectSeedsValid(createMockDataFn<Map<never, string>>(), isEmpty);
+    expectSeedsValid(createMockDataFn<Record<string, never>>(), isEmpty);
+    expectSeedsValid(createMockDataFn<{a: never}[]>(), isEmpty);
+    expectSeedsValid(createMockDataFn<Set<{a: never}>>(), isEmpty, {arrayLength: 3});
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    expectSeedsValid(createMockDataFn(RT.set(RT.never())), isEmpty);
+    expectSeedsValid(createMockDataFn(RT.map(TF.string(), RT.never())), isEmpty);
+    expectSeedsValid(createMockDataFn(RT.record(TF.string(), RT.never())), isEmpty);
+  });
+
+  it('keeps the size draw, so the next member does not move', () => {
+    const dead = createMockDataFn<{list: Record<string, never>; z: number}>();
+    const plain = createMockDataFn<{list: Record<string, null>; z: number}>();
+    for (let seed = 1; seed <= 20; seed++) expect(dead({mock: {seed}}).z).toBe(plain({mock: {seed}}).z);
+  });
+
+  it('a minimum still throws', () => {
+    const minSet = createMockDataFn<TF.FormattedSet<Set<never>, {minItems: 1}>>();
+    const minRecord = createMockDataFn<TF.FormattedObject<Record<string, never>, {minProperties: 1}>>();
+    expect(() => minSet({mock: {seed: 1}})).toThrow('Cannot mock a structural format: 32 candidates');
+    expect(() => minRecord({mock: {seed: 1}})).toThrow('Cannot mock a structural format: 32 candidates');
+  });
+});

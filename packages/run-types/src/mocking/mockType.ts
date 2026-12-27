@@ -519,7 +519,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const child = runType.child as RunType | undefined;
       const keyType = runType.index as RunType | undefined;
       if (!child || !keyType) return {};
-      const length = random.int(0, mOps.maxRandomItemsLength);
+      const length = itemCount(random.int(0, mOps.maxRandomItemsLength), child);
       const valueOpts = withoutHook(shrinkForNestedItems(options, stack));
       const parent: Record<string | number, unknown> = {};
       const keyKind = keyType.kind as number;
@@ -790,8 +790,8 @@ function mergeChildOptions(options: ResolvedMockOptions, childMock: MockOptions)
 }
 
 /** The count is drawn first, so the values after an always empty collection do not move. **/
-function itemCount(drawn: number, item: RunType): number {
-  return hasNoValue(item) ? 0 : drawn;
+function itemCount(drawn: number, ...parts: RunType[]): number {
+  return parts.some(hasNoValue) ? 0 : drawn;
 }
 
 /** Clamp a collection draw into a structural annotation's `minItems` / `maxItems`, shared by the formattedArray /
@@ -958,7 +958,11 @@ function mockMap(runType: RunType, options: ResolvedMockOptions, stack: RunType[
   const keyOpts = withHookStep(entryOpts, {kind: 'mapKey'});
   const valueOpts = withHookStep(entryOpts, {kind: 'mapValue'});
   const entries = drawCollectionEntries<[unknown, unknown]>({
-    length: clampToItemBounds(mapParams, mOps.arrayLength ?? random.int(0, mOps.maxRandomItemsLength)),
+    length: itemCount(
+      clampToItemBounds(mapParams, mOps.arrayLength ?? random.int(0, mOps.maxRandomItemsLength)),
+      keyType,
+      valueType
+    ),
     containsChecks: (runType.contains ?? []) as ContainsEntry[],
     unique: mapParams?.uniqueItems === true,
     // The contains child is a tuple over `[key, value]`; an `unknown` slot means "skip this half".
@@ -998,7 +1002,7 @@ function mockSet(runType: RunType, options: ResolvedMockOptions, stack: RunType[
   // A contains draw is one of the members it must hold, reached as an item.
   const containsOpts = withHookStep(setOpts, {kind: 'item'});
   const members = drawCollectionEntries<unknown>({
-    length: clampToItemBounds(setParams, mOps.arrayLength ?? random.int(0, mOps.maxRandomItemsLength)),
+    length: itemCount(clampToItemBounds(setParams, mOps.arrayLength ?? random.int(0, mOps.maxRandomItemsLength)), elementType),
     containsChecks: (runType.contains ?? []) as ContainsEntry[],
     unique: setParams?.uniqueItems === true,
     drawMatch: (child) => {
