@@ -97,10 +97,8 @@ describe('how likely an optional property is present', () => {
     expect(propertyProbability('1', 0.3, {1: 0.7})).toBe(0.7);
   });
 
-  it('no entry, or an unset one: the general probability', () => {
+  it('no entry: the general probability', () => {
     expect(propertyProbability('nick', 0.3, {other: 1})).toBe(0.3);
-    const unset = {nick: undefined} as unknown as Record<string, number>;
-    expect(propertyProbability('nick', 0.3, unset)).toBe(0.3);
   });
 
   it('an inherited name is no entry', () => {

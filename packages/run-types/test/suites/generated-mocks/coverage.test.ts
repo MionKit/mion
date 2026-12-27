@@ -45,6 +45,17 @@ describe('generated mocks: coverage', () => {
     }
   });
 
+  it('an unset entry by name falls back to the general probability', () => {
+    const optionalPropertyProbability = {nick: undefined} as unknown as Record<string, number>;
+    const value = {} as {nick?: string};
+    for (const mock of [createMockDataFn<{nick?: string}>(), createMockDataFn(value)]) {
+      for (let seed = 1; seed <= 5; seed++) {
+        expect(mock({mock: {seed, optionalProbability: 0, optionalPropertyProbability}})).toEqual({nick: undefined});
+        expect(mock({mock: {seed, optionalProbability: 1, optionalPropertyProbability}}).nick).toBeTypeOf('string');
+      }
+    }
+  });
+
   it('a type with no generated code yet has no generated mock, and still mocks', async () => {
     const text = 'x' as Lowercase;
     const texts = ['x'] as Lowercase[];
