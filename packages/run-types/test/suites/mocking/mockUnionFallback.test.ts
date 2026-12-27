@@ -1,0 +1,60 @@
+import {describe, expect, it} from 'vitest';
+import * as RT from '@mionjs/run-types/builders';
+import * as TF from '@mionjs/run-types/formats';
+import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
+import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {expectSeedsValid, seedsWhere} from '../../util/mockSeeds.ts';
+
+describe('a union tries its next arm after every sampling failure', () => {
+  type TooFewDistinct = TF.FormattedArray<(1 | 2)[], {minItems: 5; uniqueItems: true}> | string;
+  type NoCandidate = TF.FormattedArray<never[], {minItems: 1}> | string;
+  type Contradictory = TF.FormattedArray<number[], {contains: boolean}> | string;
+  type ContradictorySet = TF.FormattedSet<Set<number>, {contains: boolean}> | string;
+  type CollapsedSet = TF.FormattedSet<Set<1 | number>, {contains: 1; minContains: 2}> | string;
+  type FewContains = TF.FormattedArray<number[], {contains: 1; minContains: 2; uniqueItems: true}> | string;
+  type RequiredSlots = TF.FormattedArray<[string, string, string], {maxItems: 2}> | string;
+  const isText = (value: unknown): boolean => typeof value === 'string';
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<TooFewDistinct>(), isText);
+    expectSeedsValid(createMockDataFn<NoCandidate>(), isText);
+    expectSeedsValid(createMockDataFn<Contradictory>(), isText);
+    expectSeedsValid(createMockDataFn<ContradictorySet>(), isText);
+    expectSeedsValid(createMockDataFn<CollapsedSet>(), isText);
+    expectSeedsValid(createMockDataFn<FewContains>(), isText);
+    expectSeedsValid(createMockDataFn<RequiredSlots>(), isText);
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    const list = RT.array(RT.union([RT.literal(1), RT.literal(2)]), {minItems: 5, uniqueItems: true});
+    expectSeedsValid(createMockDataFn(RT.union([list, TF.string()])), isText);
+  });
+
+  it('an explicit unionIndex has no next arm', () => {
+    const mock = createMockDataFn<TooFewDistinct>();
+    const listIndex = isText(mock({mock: {seed: 1, unionIndex: 0}, hook: {root: 0, value: () => undefined}} as never)) ? 1 : 0;
+    expect(() => mock({mock: {seed: 1, unionIndex: listIndex}})).toThrow('cannot produce 5 distinct values');
+  });
+
+  it('a schema that is empty on paper still throws', () => {
+    type Empty = TF.FormattedArray<number[], {contains: number; minContains: 3; maxContains: 2}> | string;
+    // @mion-downgrade-error format-invalid-params
+    const mock = createMockDataFn<Empty>();
+    const attempt = (): number[] => seedsWhere(mock, () => true);
+    expect(attempt).toThrow('minContains exceeds maxContains');
+  });
+
+  it('an error of the caller still throws', () => {
+    const hook: MockNodeHook<number> = {
+      root: 0,
+      value: (_cursor, node) => {
+        if (node.runType.kind === RunTypeKind.array) throw new Error('from the caller');
+        return undefined;
+      },
+    };
+    const mock = createMockDataFn<number[] | string>();
+    expect(() => {
+      for (let seed = 1; seed <= 50; seed++) mock({mock: {seed}, hook});
+    }).toThrow('from the caller');
+  });
+});
