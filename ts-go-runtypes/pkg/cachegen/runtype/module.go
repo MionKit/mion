@@ -7,6 +7,7 @@ package runtype
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // renderFactoryArgs builds the positional-arg slice for one `rt(…)` call. An absent slot renders as "", so the
@@ -537,6 +539,12 @@ func writeJSLiteral(builder *strings.Builder, value any) {
 		}
 		builder.WriteByte('}')
 	default:
+		if number, ok := value.(float64); ok && math.IsInf(number, 0) {
+			// JSON has no infinite number.
+			text, _ := schemadoc.FormatNumberLiteral(number)
+			builder.WriteString(text)
+			return
+		}
 		encoded, err := json.Marshal(typed)
 		if err != nil {
 			fmt.Fprintf(builder, "/* json err: %v */ undefined", err)
