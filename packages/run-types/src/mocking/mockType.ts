@@ -734,7 +734,8 @@ function buildObjectLiteral(
       delete parent[key];
       for (let attempt = 0; attempt < 8 && !noNameFits; attempt++) {
         const renamed = mockRunType(propNames[0], options, stack);
-        if (typeof renamed !== 'string' || renamed in parent || !namesAllowKey(propNames, renamed)) continue;
+        if (typeof renamed !== 'string' || renamed in parent || declaredMembers.has(renamed)) continue;
+        if (!namesAllowKey(propNames, renamed)) continue;
         parent[renamed] = entryValue;
         break;
       }
