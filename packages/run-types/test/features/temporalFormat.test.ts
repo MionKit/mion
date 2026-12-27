@@ -226,3 +226,14 @@ describe('TFT.PlainYearMonth relative to now in weeks and days', () => {
     }
   });
 });
+
+describe('TFT.PlainTime with one bound near midnight', () => {
+  it('the mock stays inside the day', () => {
+    type Max = TFT.PlainTime<{max: '00:00'}>;
+    expect(new Set(expectValidMocks(createValidateFn<Max>(), createMockDataFn<Max>()))).toEqual(new Set(['00:00:00']));
+    type Min = TFT.PlainTime<{min: '23:59:59.999995'}>;
+    expectValidMocks(createValidateFn<Min>(), createMockDataFn<Min>());
+    type Lt = TFT.PlainTime<{lt: '00:00:00.000005'}>;
+    expectValidMocks(createValidateFn<Lt>(), createMockDataFn<Lt>());
+  });
+});
