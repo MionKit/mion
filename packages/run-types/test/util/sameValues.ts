@@ -126,14 +126,43 @@ export async function compareSides(
   return {title, generated: true, seeds: seeds.length, calls, draws, throws, pastLimit, line};
 }
 
-type Outcome = {value: unknown} | {thrown: string};
+type Outcome = {value: unknown; settled: Settled} | {thrown: string};
+
+/** How each promise of a value ended, and as which one. */
+type Settled = Map<object, {position: number; end: 'resolves to' | 'rejects with'; result: unknown}>;
 
 async function outcome(side: MockSide, random: MockRandom, options: MockOptions): Promise<Outcome> {
   try {
-    return {value: side(random, options)};
+    const value = side(random, options);
+    return {value, settled: await settledPromises(value)};
   } catch (error) {
     return {thrown: error instanceof Error ? error.message : String(error)};
   }
+}
+
+/** Waits for every promise in value, and for those in what they resolve to. */
+async function settledPromises(value: unknown): Promise<Settled> {
+  const settled: Settled = new Map();
+  const seen = new Set<object>();
+  const waits: Promise<void>[] = [];
+  const visit = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null || seen.has(node)) return;
+    seen.add(node);
+    if (node instanceof Promise) {
+      const end = (how: 'resolves to' | 'rejects with') => (result: unknown) => {
+        settled.set(node, {position: settled.size, end: how, result});
+        visit(result);
+      };
+      waits.push(node.then(end('resolves to'), end('rejects with')));
+    } else if (node instanceof Map || node instanceof Set) {
+      for (const entry of node instanceof Map ? [...node].flat() : node) visit(entry);
+    } else if (!ArrayBuffer.isView(node)) {
+      for (const key of Reflect.ownKeys(node)) visit(Reflect.get(node, key));
+    }
+  };
+  visit(value);
+  for (let i = 0; i < waits.length; i++) await waits[i];
+  return settled;
 }
 
 function differenceOf(expected: Outcome, actual: Outcome): string | undefined {
@@ -144,7 +173,8 @@ function differenceOf(expected: Outcome, actual: Outcome): string | undefined {
     const same = 'thrown' in expected && 'thrown' in actual && expected.thrown === actual.thrown;
     return same ? undefined : `at $: walker ${walker}, generated ${generated}`;
   }
-  return valueDifference(expected.value, actual.value, '$', {partners: new Map(), taken: new Set()});
+  const settled: Settled = new Map([...expected.settled, ...actual.settled]);
+  return valueDifference(expected.value, actual.value, '$', {partners: new Map(), taken: new Set(), settled});
 }
 
 function drawDifference(walker: readonly number[], generated: readonly number[], from: number): string | undefined {
@@ -159,6 +189,7 @@ function drawDifference(walker: readonly number[], generated: readonly number[],
 interface SeenPairs {
   partners: Map<object, object>;
   taken: Set<object>;
+  settled: Settled;
 }
 
 /** The first difference between two values, strict: key order, holes, `-0`, shared references and cycles count. */
@@ -192,10 +223,52 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
     if (entries) return entries;
   } else if (Array.isArray(walker) && Array.isArray(generated)) {
     if (walker.length !== generated.length) return `at ${at}.length: walker ${walker.length}, generated ${generated.length}`;
+  } else if (walker instanceof Promise && generated instanceof Promise) {
+    const [first, second] = [seen.settled.get(walker), seen.settled.get(generated)];
+    if (!first || !second) return `at ${at}: a promise nobody waited for`;
+    if (first.position !== second.position) {
+      return `at ${at}: walker settles as number ${first.position + 1}, generated as number ${second.position + 1}`;
+    }
+    if (first.end !== second.end) {
+      return `at ${at}: walker ${first.end} ${show(first.result)}, generated ${second.end} ${show(second.result)}`;
+    }
+    const result = valueDifference(first.result, second.result, `${at}<settled>`, seen);
+    if (result) return result;
+  } else if (textOfBuiltin(walker) !== undefined) {
+    if (textOfBuiltin(walker) !== textOfBuiltin(generated)) return differs();
+  } else if (bytesOf(walker)) {
+    if (String(bytesOf(walker)) !== String(bytesOf(generated))) return differs();
+  } else if (walker instanceof Error) {
+    if (String(walker) !== String(generated)) return differs();
   } else if (Object.prototype.toString.call(walker) !== '[object Object]') {
     return `at ${at}: cannot compare two ${Object.prototype.toString.call(walker)}`;
   }
-  return keysDifference(walker, generated, at, seen);
+  return keysDifference(walker, generated, at, seen) ?? gettersDifference(walker, generated, at, seen);
+}
+
+/** The text that holds all of the value; the constructors are compared before. */
+function textOfBuiltin(value: object): string | undefined {
+  if (value instanceof RegExp || value instanceof URL) return String(value);
+  return Object.prototype.toString.call(value).startsWith('[object Temporal.') ? String(value) : undefined;
+}
+
+function bytesOf(value: object): Uint8Array | undefined {
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  const isBuffer = value instanceof ArrayBuffer || value instanceof SharedArrayBuffer;
+  return isBuffer ? new Uint8Array(value) : undefined;
+}
+
+/** A class instance: a `#private` value shows only through its getters. */
+function gettersDifference(walker: object, generated: object, at: string, seen: SeenPairs): string | undefined {
+  if (Object.prototype.toString.call(walker) !== '[object Object]') return undefined;
+  for (let proto = Object.getPrototypeOf(walker); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
+    for (const [name, {get}] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
+      if (!get) continue;
+      const found = valueDifference(get.call(walker), get.call(generated), `${at}.${name}`, seen);
+      if (found) return found;
+    }
+  }
+  return undefined;
 }
 
 /** The shape of every mocked method or function. */
@@ -216,6 +289,8 @@ function keysDifference(walker: object, generated: object, at: string, seen: See
     return `at ${at}: walker keys [${walkerNames}], generated keys [${generatedNames}]`;
   }
   for (const [i, key] of walkerKeys.entries()) {
+    // Where the constructor ran, which is never the same place.
+    if (key === 'stack' && walker instanceof Error) continue;
     const found = valueDifference(
       Reflect.get(walker, key),
       Reflect.get(generated, generatedKeys[i]),
@@ -233,5 +308,7 @@ function show(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value);
   if (typeof value !== 'object' || value === null) return String(value);
   if (value instanceof Date) return `Date ${value.getTime()}`;
+  const text = textOfBuiltin(value) ?? bytesOf(value)?.join(', ') ?? (value instanceof Error ? value.message : undefined);
+  if (text !== undefined) return `${value.constructor.name} ${text}`;
   return `${value.constructor?.name ?? 'object'} {${Reflect.ownKeys(value).map(String).join(', ')}}`;
 }

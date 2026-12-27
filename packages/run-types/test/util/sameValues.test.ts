@@ -134,12 +134,90 @@ describe('checkSameValues finds', () => {
     expect(await firstDifference(cycle, cycle)).toBeUndefined();
   });
 
-  it('a value it cannot compare', async () => {
-    const regexps = await firstDifference(
-      () => /a/,
-      () => /a/
+  it('Temporal values, URLs, RegExps, errors and bytes', async () => {
+    const pairs: [unknown, unknown, string | undefined][] = [
+      [Temporal.PlainDate.from('2020-01-02'), Temporal.PlainDate.from('2020-01-02'), undefined],
+      [
+        Temporal.PlainDate.from('2020-01-02'),
+        Temporal.PlainDate.from('2020-01-03'),
+        'at $: walker PlainDate 2020-01-02, generated PlainDate 2020-01-03',
+      ],
+      [
+        Temporal.PlainYearMonth.from('2020-01'),
+        Temporal.PlainMonthDay.from('01-02'),
+        'at $: walker PlainYearMonth 2020-01, generated PlainMonthDay 01-02',
+      ],
+      [new URL('https://a.b/c'), new URL('https://a.b/c'), undefined],
+      [new URL('https://a.b/c'), new URL('https://a.b/d'), 'at $: walker URL https://a.b/c, generated URL https://a.b/d'],
+      [/a/g, /a/g, undefined],
+      [/a/g, /a/i, 'at $: walker RegExp /a/g, generated RegExp /a/i'],
+      [new Error('a'), new Error('a'), undefined],
+      [new Error('a'), new Error('b'), 'at $: walker Error a, generated Error b'],
+      [new Uint8Array([1, 2]), new Uint8Array([1, 2]), undefined],
+      [new Uint8Array([1, 2]), new Uint8Array([1, 3]), 'at $: walker Uint8Array 1, 2, generated Uint8Array 1, 3'],
+      [new Uint8Array(1), new Int8Array(1), 'at $: walker Uint8Array 0, generated Int8Array 0'],
+      [new DataView(new ArrayBuffer(1)), new DataView(new ArrayBuffer(2)), 'at $: walker DataView 0, generated DataView 0, 0'],
+      [new ArrayBuffer(1), new ArrayBuffer(1), undefined],
+      [new ArrayBuffer(1), new SharedArrayBuffer(1), 'at $: walker ArrayBuffer 0, generated SharedArrayBuffer 0'],
+      [new SharedArrayBuffer(1), new SharedArrayBuffer(2), 'at $: walker SharedArrayBuffer 0, generated SharedArrayBuffer 0, 0'],
+    ];
+    for (const [walker, generated, want] of pairs) {
+      const difference = await firstDifference(
+        () => walker,
+        () => generated
+      );
+      expect(difference).toBe(want && `seed 1, call 1, ${want}`);
+    }
+  });
+
+  it('what a promise ends with, and which one ends first', async () => {
+    const resolves = (value: unknown) => () => Promise.resolve(value);
+    expect(await firstDifference(resolves(1), resolves(1))).toBeUndefined();
+    expect(await firstDifference(resolves(1), resolves(2))).toBe('seed 1, call 1, at $<settled>: walker 1, generated 2');
+    expect(await firstDifference(resolves(1), () => Promise.reject(1))).toBe(
+      'seed 1, call 1, at $: walker resolves to 1, generated rejects with 1'
     );
-    expect(regexps).toBe('seed 1, call 1, at $: cannot compare two [object RegExp]');
+    const nested = (value: unknown) => () => ({a: Promise.resolve([Promise.reject(new Error(String(value)))])});
+    expect(await firstDifference(nested(1), nested(1))).toBeUndefined();
+    expect(await firstDifference(nested(1), nested(2))).toBe(
+      'seed 1, call 1, at $.a<settled>.0<settled>: walker Error 1, generated Error 2'
+    );
+    const after = (delay: number) => new Promise<number>((resolve) => setTimeout(() => resolve(1), delay));
+    const order = await firstDifference(
+      () => [after(1), after(8)],
+      () => [after(8), after(1)]
+    );
+    expect(order).toBe('seed 1, call 1, at $.0: walker settles as number 1, generated as number 2');
+  });
+
+  it('a draw made after the call, in a timer', async () => {
+    const late = (extra: number) => (random: MockRandom) =>
+      new Promise((resolve) => setTimeout(() => (Array.from({length: extra}, () => random.float()), resolve(1)), 1));
+    expect(await firstDifference(late(1), late(1))).toBeUndefined();
+    expect(await firstDifference(late(1), late(2))).toMatch(/^seed 1, call 1, draw 2: walker none, generated 0\.\d+/);
+  });
+
+  it('instances that differ only behind a getter', async () => {
+    class SameValuesHidden {
+      #kept: number;
+      constructor(kept: number) {
+        this.#kept = kept;
+      }
+      get kept(): number {
+        return this.#kept;
+      }
+    }
+    const make = (kept: number) => () => new SameValuesHidden(kept);
+    expect(await firstDifference(make(1), make(1))).toBeUndefined();
+    expect(await firstDifference(make(1), make(2))).toBe('seed 1, call 1, at $.kept: walker 1, generated 2');
+  });
+
+  it('a value it cannot compare', async () => {
+    const maps = await firstDifference(
+      () => new WeakMap(),
+      () => new WeakMap()
+    );
+    expect(maps).toBe('seed 1, call 1, at $: cannot compare two [object WeakMap]');
     const functions = await firstDifference(
       () => () => 1,
       () => () => 1
