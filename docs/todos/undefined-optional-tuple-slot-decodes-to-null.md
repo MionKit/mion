@@ -1,0 +1,75 @@
+---
+type: fix
+spec: guidelines
+size: medium
+status: ready
+created: 2026-12-27
+---
+
+# An `undefined` optional tuple slot comes back as `null`
+
+## Size
+
+`medium`: one rule in the JSON decoder, for each kind of slot, plus the disk cache version.
+
+## Intent
+
+What the JSON encoder writes, the decoder must read back as a valid value. For an optional tuple slot that holds
+`undefined` it gives `null`, which the type does not allow.
+
+## Context
+
+Run on `main`, 2026-12-27, default options:
+
+```ts
+type Pair = [number, number?];
+const json = createJsonEncoderFn<Pair>()([0, undefined]); // '[0,null]', right
+const back = createJsonDecoderFn<Pair>()(json); // [0, null]
+createValidateFn<Pair>()(back); // false
+```
+
+| slot                                           | decoder                   | `createJsonParseFn`                |
+| ---------------------------------------------- | ------------------------- | ---------------------------------- |
+| `number?`, `string?`, `boolean?`, `'x'?`       | **`null`, invalid**       | `undefined`, right                 |
+| `(string \| number)?`                          | **`null`, invalid**       | `undefined`, right                 |
+| `Date?`, `{a: number}?`, `number \| undefined` | `undefined`, right        | `undefined`, right                 |
+| `(number \| null)?` holding `undefined`        | `null`, valid but changed | `undefined`, right                 |
+| `(number \| null)?` holding `null`             | `null`, right             | **`undefined`**, valid but changed |
+
+- The guide says that `undefined` in a tuple is written as `null` so the positions stay the same. That part is meant.
+- The decoder leaves plain JSON kinds alone, since they need no change. An optional slot does need one: `null` back to
+  `undefined`.
+- It is easy to meet: mocks put `undefined` in an absent optional slot. A tuple that is simply shorter, `[0]`, works.
+- With the `fixedTuples` option a missing item has its own stand-in value. Not checked here.
+- No prior discussion.
+
+## Direction
+
+1. In the decoder, an optional slot whose type does not hold `null` turns `null` into `undefined`, the same rule the
+   parse function follows. Use one rule for both, not two.
+2. `(number | null)?`: JSON cannot tell the two apart. Decoder and parse should at least agree. Recommended: `null` stays
+   `null`, since it is what the JSON says. Ask the owner, because it changes what the parse function gives today.
+3. Check every JSON strategy, a slot in a nested tuple, and `Parameters<typeof fn>`, which is a tuple too: an optional
+   route parameter may be hit.
+
+Speed matters here: tuples with no optional slot must keep the same code. The disk cache version goes up, main's
+value + 1 at merge time. The implementer plans the details.
+
+## Limits
+
+`undefined` in a slot that also allows `null` cannot come back as `undefined`.
+
+## Docs
+
+The page on the JSON round trip, existing list of what changes on the way: one line on the optional slot.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
+change touched, review its report against the code, and commit it as its own commit.
+
+## Done when
+
+- Every invalid row above gives `undefined`, through both call shapes, in JavaScript and in a scriptc build.
+- The round trip fuzz test draws tuples with `undefined` in an optional slot.
+- Code of tuples with no optional slot is unchanged.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.
