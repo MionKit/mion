@@ -32,6 +32,7 @@ const (
 	IsDateString            = "_rt:8AgZCCAhyw"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
 	MockRecursionLimit      = "_rt:D6dsXqRJGa"
+	MockDate                = "_rt:EXISzLnkBU"
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
@@ -46,6 +47,7 @@ const (
 	UniqueMapEntries        = "_rt:PGSqEKDx2T"
 	MatchesCardNetwork      = "_rt:PZzwu-J2YB"
 	IsEcmaRegex             = "_rt:Qd_9GJQlOC"
+	MockRegExp              = "_rt:RG4u1gfz82"
 	MockNumber              = "_rt:SXBPUDMq6-"
 	IsDateStringMDY         = "_rt:T48n0wyjPx"
 	LuhnSum                 = "_rt:VJiknJ2exR"
@@ -59,6 +61,8 @@ const (
 	IsDateStringDMY         = "_rt:eupKgBrCGt"
 	IsEmailAddress          = "_rt:gNpMnJMAUE"
 	MockEnter               = "_rt:gShZpoQfFx"
+	MockDateText            = "_rt:ghBrGlOpAU"
+	MockNeedsTemporal       = "_rt:ha7_nFfiBQ"
 	IsTimeStringHHmm        = "_rt:hiotRbfSKF"
 	CountEnumKeys           = "_rt:i-jWpjiwhL"
 	TimeStrToMs             = "_rt:jKlKNzqG2-"
@@ -71,11 +75,13 @@ const (
 	IsSeconds               = "_rt:n_ZOWff4X3"
 	CardNetworkRules        = "_rt:nsU8QeJCuC"
 	IsDateStringYM          = "_rt:oUfCfYMODo"
+	MockDurationText        = "_rt:rWJyqsjp3Z"
 	IsIPV6                  = "_rt:t3CflNaUUJ"
 	MockDecay               = "_rt:tdhmuCpnSO"
 	HasUnknownKeysFromArray = "_rt:tfRjnFZVF8"
 	MockBoolean             = "_rt:tsnuqeL7wd"
 	IsIdnaLabel             = "_rt:u0Mw9bizvB"
+	MockTimeText            = "_rt:uluvde05SQ"
 	IsTimeZone              = "_rt:vPNeWxcCkj"
 	MockPastLimit           = "_rt:wI8Iaf13cl"
 	IsLocalHost             = "_rt:wSBaXrUNw9"
@@ -127,21 +133,27 @@ var ids = map[string]bool{
 	MatchesCardNetwork:      true,
 	MockBigint:              true,
 	MockBoolean:             true,
+	MockDate:                true,
+	MockDateText:            true,
 	MockDecay:               true,
+	MockDurationText:        true,
 	MockEnter:               true,
 	MockInstance:            true,
 	MockInt:                 true,
 	MockItemContext:         true,
 	MockLoopArm:             true,
 	MockLoopRetry:           true,
+	MockNeedsTemporal:       true,
 	MockNestedCap:           true,
 	MockNumber:              true,
 	MockPastLimit:           true,
 	MockPropertyProbability: true,
 	MockRecursionLimit:      true,
+	MockRegExp:              true,
 	MockSlotContext:         true,
 	MockString:              true,
 	MockSymbol:              true,
+	MockTimeText:            true,
 	MockUnionArm:            true,
 	NewRunTypeErr:           true,
 	PunycodeDecode:          true,
@@ -197,21 +209,27 @@ var names = map[string]string{
 	MatchesCardNetwork:      "matchesCardNetwork",
 	MockBigint:              "mockBigint",
 	MockBoolean:             "mockBoolean",
+	MockDate:                "mockDate",
+	MockDateText:            "mockDateText",
 	MockDecay:               "mockDecay",
+	MockDurationText:        "mockDurationText",
 	MockEnter:               "mockEnter",
 	MockInstance:            "mockInstance",
 	MockInt:                 "mockInt",
 	MockItemContext:         "mockItemContext",
 	MockLoopArm:             "mockLoopArm",
 	MockLoopRetry:           "mockLoopRetry",
+	MockNeedsTemporal:       "mockNeedsTemporal",
 	MockNestedCap:           "mockNestedCap",
 	MockNumber:              "mockNumber",
 	MockPastLimit:           "mockPastLimit",
 	MockPropertyProbability: "mockPropertyProbability",
 	MockRecursionLimit:      "mockRecursionLimit",
+	MockRegExp:              "mockRegExp",
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
 	MockSymbol:              "mockSymbol",
+	MockTimeText:            "mockTimeText",
 	MockUnionArm:            "mockUnionArm",
 	NewRunTypeErr:           "newRunTypeErr",
 	PunycodeDecode:          "punycodeDecode",

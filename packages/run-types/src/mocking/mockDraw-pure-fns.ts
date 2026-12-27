@@ -5,21 +5,27 @@ import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
   mockBigintId,
   mockBooleanId,
+  mockDateId,
+  mockDateTextId,
   mockDecayId,
+  mockDurationTextId,
   mockEnterId,
   mockInstanceId,
   mockIntId,
   mockItemContextId,
   mockLoopArmId,
   mockLoopRetryId,
+  mockNeedsTemporalId,
   mockNestedCapId,
   mockNumberId,
   mockPastLimitId,
   mockPropertyProbabilityId,
   mockRecursionLimitId,
+  mockRegExpId,
   mockSlotContextId,
   mockStringId,
   mockSymbolId,
+  mockTimeTextId,
   mockUnionArmId,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
@@ -36,6 +42,10 @@ export type StringDraw = (
   disallowedChars?: string
 ) => string;
 export type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
+export type DateDraw = (random: MockRandom, minDate?: Date | number, maxDate?: Date | number) => Date;
+export type RegExpDraw = (random: MockRandom, list: RegExp[]) => RegExp;
+export type TextDraw = (random: MockRandom) => string;
+export type NeedsTemporal = () => void;
 export type Instance = (
   entry: Parameters<RTUtils['newClassInstance']>[0],
   data: object,
@@ -116,6 +126,60 @@ export const mockSymbol = registerPureFnFactory(function (utl: RTUtils) {
     return Symbol(name ?? string(random, length, charSet));
   };
 }, mockSymbolId);
+
+/** An omitted `maxDate` defaults to `now()`, which is fixed under a seed. **/
+export const mockDate = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
+  return function _mock_date(random: MockRandom, minDate: Date | number = new Date(0), maxDate?: Date | number): Date {
+    const min = typeof minDate === 'number' ? minDate : minDate.getTime();
+    const max = maxDate === undefined ? random.now() : typeof maxDate === 'number' ? maxDate : maxDate.getTime();
+    if (min > max) throw new Error('minDate cannot be greater than maxDate');
+    return new Date(int(random, min, max));
+  };
+}, mockDateId);
+
+export const mockRegExp = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
+  return function _mock_reg_exp(random: MockRandom, list: RegExp[]): RegExp {
+    return list[int(random, 0, list.length - 1)];
+  };
+}, mockRegExpId);
+
+/** Days stop at 28, which every month has. **/
+export const mockDateText = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return function _mock_date_text(random: MockRandom): string {
+    return `${int(random, 1970, 2099)}-${pad(int(random, 1, 12))}-${pad(int(random, 1, 28))}`;
+  };
+}, mockDateTextId);
+
+export const mockTimeText = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return function _mock_time_text(random: MockRandom): string {
+    return `${pad(int(random, 0, 23))}:${pad(int(random, 0, 59))}:${pad(int(random, 0, 59))}`;
+  };
+}, mockTimeTextId);
+
+export const mockDurationText = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
+  return function _mock_duration_text(random: MockRandom): string {
+    const date = `P${int(random, 0, 5)}Y${int(random, 0, 11)}M${int(random, 0, 27)}D`;
+    return `${date}T${int(random, 0, 23)}H${int(random, 0, 59)}M${int(random, 0, 59)}S`;
+  };
+}, mockDurationTextId);
+
+export const mockNeedsTemporal = registerPureFnFactory(function () {
+  return function _mock_needs_temporal(): void {
+    if (typeof Temporal !== 'undefined') return;
+    throw new Error(
+      '[mion] Temporal is not available in this runtime. ' +
+        'Temporal ships natively in Node 26+ / modern browsers; on older runtimes install a polyfill ' +
+        "(e.g. `globalThis.Temporal = require('temporal-polyfill').Temporal`)."
+    );
+  };
+}, mockNeedsTemporalId);
 
 /** A registered class's instance: built as its decoder builds one, then given the drawn values.
  *  `set` is `Reflect.set`, which skips a member that refuses writes; no pure function may name it. **/

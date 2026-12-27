@@ -12,8 +12,8 @@
 
 import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
-import {mockBigint, mockBoolean, mockInt, mockNumber, mockString, mockSymbol} from './mockDraw-pure-fns.ts';
-import type {BigintDraw, BooleanDraw, NumberDraw, StringDraw, SymbolDraw} from './mockDraw-pure-fns.ts';
+import {mockBigint, mockBoolean, mockDate, mockInt, mockNumber, mockRegExp, mockString, mockSymbol} from './mockDraw-pure-fns.ts';
+import type {BigintDraw, BooleanDraw, DateDraw, NumberDraw, RegExpDraw, StringDraw, SymbolDraw} from './mockDraw-pure-fns.ts';
 
 // splitmix32 folds a raw seed into a well-distributed 32-bit state so small seeds (0, 1, 2, …) still stream well.
 function splitmix32(seed: number): number {
@@ -81,15 +81,12 @@ export class MockRandom {
   }
 
   regExp(list: RegExp[] = mockRegExpsList): RegExp {
-    return list[this.int(0, list.length - 1)];
+    return (getRTUtils().getPureFn(mockRegExp) as RegExpDraw)(this, list);
   }
 
   /** An omitted `maxDate` defaults to `now()`, which is fixed under a seed. **/
-  date(minDate: Date | number = new Date(0), maxDate?: Date | number): Date {
-    const min = typeof minDate === 'number' ? minDate : minDate.getTime();
-    const max = maxDate === undefined ? this.now() : typeof maxDate === 'number' ? maxDate : maxDate.getTime();
-    if (min > max) throw new Error('minDate cannot be greater than maxDate');
-    return new Date(this.int(min, max));
+  date(minDate?: Date | number, maxDate?: Date | number): Date {
+    return (getRTUtils().getPureFn(mockDate) as DateDraw)(this, minDate, maxDate);
   }
 
   any(anyList: unknown[] = anyValuesList): unknown {

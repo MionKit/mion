@@ -10,6 +10,9 @@
 // v1 keeps mocks in the ISO calendar + UTC time zone; calendar / time-zone variety is out of scope.
 
 import {RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
+import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {mockDateText, mockDurationText, mockNeedsTemporal, mockTimeText} from './mockDraw-pure-fns.ts';
+import type {NeedsTemporal, TextDraw} from './mockDraw-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 
@@ -42,66 +45,37 @@ interface ZonedLike {
 }
 
 function temporal(): TemporalLike {
-  const t = (globalThis as unknown as {Temporal?: TemporalLike}).Temporal;
-  if (!t) {
-    throw new Error(
-      '[mion] Temporal is not available in this runtime. ' +
-        'Temporal ships natively in Node 26+ / modern browsers; on older runtimes install a polyfill ' +
-        "(e.g. `globalThis.Temporal = require('temporal-polyfill').Temporal`)."
-    );
-  }
-  return t;
+  (getRTUtils().getPureFn(mockNeedsTemporal) as NeedsTemporal)();
+  return (globalThis as unknown as {Temporal: TemporalLike}).Temporal;
 }
 
-const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
-
-// Day ≤ 28 avoids month-length edge cases: every month has 28 days.
-function randomDateParts(random: MockRandom): {year: number; month: number; day: number} {
-  return {year: random.int(1970, 2099), month: random.int(1, 12), day: random.int(1, 28)};
-}
-function randomTimeParts(random: MockRandom): {hour: number; minute: number; second: number} {
-  return {hour: random.int(0, 23), minute: random.int(0, 59), second: random.int(0, 59)};
-}
+const dateText = (random: MockRandom): string => (getRTUtils().getPureFn(mockDateText) as TextDraw)(random);
+const timeText = (random: MockRandom): string => (getRTUtils().getPureFn(mockTimeText) as TextDraw)(random);
 
 function mockPlainDate(random: MockRandom): unknown {
-  const d = randomDateParts(random);
-  return temporal().PlainDate.from(`${pad(d.year, 4)}-${pad(d.month)}-${pad(d.day)}`);
+  return temporal().PlainDate.from(dateText(random));
 }
 function mockPlainTime(random: MockRandom): unknown {
-  const tm = randomTimeParts(random);
-  return temporal().PlainTime.from(`${pad(tm.hour)}:${pad(tm.minute)}:${pad(tm.second)}`);
+  return temporal().PlainTime.from(timeText(random));
 }
 function mockPlainDateTime(random: MockRandom): unknown {
-  const d = randomDateParts(random);
-  const tm = randomTimeParts(random);
-  return temporal().PlainDateTime.from(
-    `${pad(d.year, 4)}-${pad(d.month)}-${pad(d.day)}T${pad(tm.hour)}:${pad(tm.minute)}:${pad(tm.second)}`
-  );
+  return temporal().PlainDateTime.from(dateText(random) + 'T' + timeText(random));
 }
 function mockPlainYearMonth(random: MockRandom): unknown {
-  const d = randomDateParts(random);
-  return temporal().PlainYearMonth.from(`${pad(d.year, 4)}-${pad(d.month)}`);
+  return temporal().PlainYearMonth.from(dateText(random).slice(0, 7));
 }
 function mockPlainMonthDay(random: MockRandom): unknown {
-  const d = randomDateParts(random);
-  return temporal().PlainMonthDay.from(`${pad(d.month)}-${pad(d.day)}`);
+  return temporal().PlainMonthDay.from(dateText(random).slice(5));
 }
 function mockInstant(random: MockRandom): unknown {
   // Random epoch ms within a few decades around the epoch.
   return temporal().Instant.fromEpochMilliseconds(random.int(0, 4102444800000));
 }
 function mockZonedDateTime(random: MockRandom): unknown {
-  const d = randomDateParts(random);
-  const tm = randomTimeParts(random);
-  return temporal().ZonedDateTime.from(
-    `${pad(d.year, 4)}-${pad(d.month)}-${pad(d.day)}T${pad(tm.hour)}:${pad(tm.minute)}:${pad(tm.second)}[UTC]`
-  );
+  return temporal().ZonedDateTime.from(dateText(random) + 'T' + timeText(random) + '[UTC]');
 }
 function mockDuration(random: MockRandom): unknown {
-  // A simple, always-valid positive duration.
-  return temporal().Duration.from(
-    `P${random.int(0, 5)}Y${random.int(0, 11)}M${random.int(0, 27)}DT${random.int(0, 23)}H${random.int(0, 59)}M${random.int(0, 59)}S`
-  );
+  return temporal().Duration.from((getRTUtils().getPureFn(mockDurationText) as TextDraw)(random));
 }
 
 // ───────────────────────────── bounded mocking ─────────────────────────────
