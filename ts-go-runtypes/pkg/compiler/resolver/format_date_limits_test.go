@@ -49,6 +49,8 @@ var refusedDateLimits = []limitCase{
 }
 
 var acceptedDateLimits = []limitCase{
+	{"TFT.PlainDate<{min: string}>", "", ""},
+	{"TFT.PlainDate<{min: string; max: '2020-01-01'}>", "", ""},
 	{"TF.StringDate<{format: 'ISO'; min: '2020-01-01'; max: '2020-01-01'}>", "TF.stringDate({format: 'ISO', min: '2020-01-01', max: '2020-01-01'})", ""},
 	{"TF.StringDate<{format: 'ISO'; gt: '2020-01-01'; max: '2020-01-02'}>", "TF.stringDate({format: 'ISO', gt: '2020-01-01', max: '2020-01-02'})", ""},
 	{"TF.StringDate<{format: 'ISO'; min: '9999-12-31'}>", "TF.stringDate({format: 'ISO', min: '9999-12-31'})", ""},

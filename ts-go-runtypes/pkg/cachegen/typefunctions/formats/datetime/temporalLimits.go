@@ -29,6 +29,9 @@ const (
 
 // readTemporalLimit reads a fixed limit as the times it can stand for: a time zone the build cannot look up leaves a range.
 func readTemporalLimit(typeName, limit string) (earliest, latest time.Time, reading limitReading) {
+	if limit == "string" {
+		return time.Time{}, time.Time{}, limitUnsure // typed as plain string: createJsonSchemaFn works with it
+	}
 	if !temporalText.MatchString(limit) {
 		return time.Time{}, time.Time{}, limitRefused
 	}

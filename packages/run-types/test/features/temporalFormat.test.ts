@@ -103,6 +103,7 @@ describe('Temporal bounds — parsed once, clock read per call', () => {
 
   // A bad literal is parsed when the validator is built, so creation throws, before any value reaches it.
   it('a malformed absolute bound throws when the validator is created', () => {
+    // @mion-downgrade-error format-invalid-params
     expect(() => createValidateFn<{a?: TFT.PlainDate<{min: '2020-1-1'}>}>()).toThrow(RangeError);
   });
 });

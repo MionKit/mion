@@ -202,6 +202,7 @@ const SUITES = [
   {name: 'features/dataOnlyOptionalMember', noCompile: 0, noRun: 0},
   {name: 'features/dataonly-union-drop', noCompile: 0, noRun: 0},
   {name: 'features/datetime-splitchar-lane-disagreement', noCompile: 0, noRun: 0},
+  {name: 'features/dateLimits', noCompile: 0, noRun: 0},
   {name: 'features/dateTimeBoundLayouts', noCompile: 0, noRun: 0},
   {name: 'features/decoderSafeMode', noCompile: 0, noRun: 0},
   {name: 'features/deepErrorLists', noCompile: 0, noRun: 0},
