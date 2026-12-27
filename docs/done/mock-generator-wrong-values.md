@@ -136,11 +136,11 @@ that check exact, with no list of known wrong values.
   `validate`, which reads the live clock, refuses it. The price of a value that repeats.
 - A hook that answers only for one arm of a member that is a union of buffers (`ArrayBufferLike`) is not asked for that
   arm: only the member's own node is.
-- With the owner, still open: `TF.Number<{min: 200000}>` (a one-sided bound past the default range, always invalid),
-  `TF.Number<{gt: 5; lt: 5.5}>` (bounds move by 1 and cross, 118 of 200 invalid), and `Record<string, Uint8Array>`,
-  `Uint8Array[]` and `[string, Uint8Array?]`, which still throw.
-- Found while building, reported only: `integer: true` with `multipleOf: 1.5` can give a fraction; on a bigint, `gt`
-  replaces a higher `min`; `type A = string | FormattedArray<A[], {minItems: 5}>` runs away (over 3 million draws), on the
+- Decided by the owner, 2026-12-27: `Record<string, Uint8Array>`, `Uint8Array[]` and `[string, Uint8Array?]` keep throwing
+  with `nonDataTypes` off, and the mocking guide says so.
+- Decided by the owner, 2026-12-27, fixed after this: `TF.Number<{min: 200000}>`, `TF.Number<{gt: 5; lt: 5.5}>`, and a bigint
+  whose `gt` replaces a higher `min`. `integer: true` with `multipleOf: 1.5` needs no fix: the build refuses it.
+- Found while building, reported only: `type A = string | FormattedArray<A[], {minItems: 5}>` runs away (over 3 million draws), on the
   code before this fix too.
 
 ## Docs
