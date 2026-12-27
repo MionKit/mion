@@ -188,7 +188,7 @@ the settle step, never before it, or every later draw of the mock shifts.
 **3. Members that `T_<id>` drops.** The walker writes a key for a RegExp, Promise or optional function member, and
 `T_<id>` has none. Solution: part 3's form, unchanged (Context). An optional one keeps its presence draw, with
 `nonDataTypes` on and off:
-`...({f: rndAbsent(…) ? undefined : c.o.nonDataTypes ? () => undefined : undefined} as {})`. A buffer member is written
+`...({f: <r>.float() > … ? undefined : c.o.nonDataTypes ? () => undefined : undefined} as {})`. A buffer member is written
 only with `nonDataTypes` on, like a method, so its key sits in a conditional spread. For an optional buffer member, take
 the presence draw and the absent key from the fixed walker. In the scriptc data-only profile no key is written, but the
 draws stay. Rejected: leaving out the members the walker writes, which changes `Object.keys` and the draws.

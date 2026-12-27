@@ -15,7 +15,7 @@ one runtime dispatch condition, one type-only alias, grid shape rows, and a pari
 diagnostic change. It does not need a split.
 
 Preconditions: the walker's known wrong values are fixed on main (listed under Context, "Fixed before part 1"); part 1 (family, helpers, dispatch, parity suite) and part 2 (the shared "mock this child" step, the
-item context that shrinks nested collections, the absent draw, circular types kept on the walker). Names from parts 1
+item context that shrinks nested collections, circular types kept on the walker). Names from parts 1
 and 2 below are their plans' suggestions: take the real ones from the merged code.
 
 ## Problem
@@ -29,7 +29,7 @@ type User = {id: number; nick?: string; home: Address};
 function mk_User(c: MockCall): T_User {
   return {
     id: rndNumber(c.r, c.o.minNumber, c.o.maxNumber),
-    nick: rndAbsent(c.r, propProbability('nick', c.o.optionalProbability, c.o.optionalPropertyProbability))
+    nick: c.r.float() > propProbability('nick', c.o.optionalProbability, c.o.optionalPropertyProbability)
       ? undefined : rndString(…),
     home: mk_Address.fn(c),
   } as T_User;
@@ -119,7 +119,8 @@ graph in ways the emitter must handle:
 
 - `itemContext(c)`: the context for the items of a collection (one level deeper, item cap divided). Atomic bodies and
   arms never shrink anything themselves.
-- `rndAbsent(random, probability)`: `random.float() > probability`, one draw.
+- The presence draw is written in place, `r.float() > probability`, one draw: a helper that takes the random source adds a
+  finding to a strict scriptc suite whose limit may not go up.
 - The context: `r`, `o` and `d` (the default options) from part 1, plus `itemLevel` from part 2. A child context keeps
   every field it does not replace.
 - Optional and rest tuples are generated in every output mode, so an object holding one is generated too.
@@ -187,7 +188,7 @@ entries only, no existing family's bytes change). If one is needed, it is main +
 
 **1. Draw order, key order and evaluation order must all be the walker's.** Solution: print one object literal with the
 members in the graph's order. JavaScript evaluates a literal top to bottom, so the draws, the keys and the walker agree
-by construction. An optional property stays in place: `nick: rndAbsent(…) ? undefined : <child>`. Contexts made before
+by construction. An optional property stays in place: `nick: <r>.float() > … ? undefined : <child>`. Contexts made before
 the literal draw nothing, so they do not move any draw. An optional `never` prints `(void <presence draw>, undefined!)`,
 or just the `undefined!` if the walker's fix dropped the draw.
 Rejected:
@@ -311,7 +312,7 @@ Members in graph order:
 | Member                                               | Printed                                                                |
 | ---------------------------------------------------- | ---------------------------------------------------------------------- |
 | required property                                    | `name: <child>`, through the shared step (blocker 9)                   |
-| optional property                                    | `name: rndAbsent(…, propProbability('name', …)) ? undefined : <child>` |
+| optional property                                    | `name: <r>.float() > propProbability('name', …) ? undefined : <child>` |
 | method, method signature                             | blocker 4                                                              |
 | property or symbol-keyed member the value type drops | blocker 4                                                              |
 | optional `never`                                     | always `undefined` (blocker 1)                                         |
@@ -339,7 +340,7 @@ object arm uses the same code for the value and adds the key.
 ### Probability helper
 
 One pure registered helper next to part 1's: `propProbability(name, probability, table | undefined)`. The table's **own**
-entry when it is `!== undefined`, else the general probability. It draws nothing. Part 2's `rndAbsent` then makes the
+entry when it is `!== undefined`, else the general probability. It draws nothing. The comparison with `r.float()` then makes the
 draw. **The only copy**: the expression moves out of the walker, and the walker calls the helper from its old place, as
 part 1 does for draws. With an `undefined` probability (a slot bag that sets none) the draw says present, as
 today.
