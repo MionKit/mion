@@ -36,7 +36,6 @@ func (urlEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v
 	return formats.EmitStringTransform(annotation.Params, v)
 }
 
-// ValidateParams checks the lengths and the shape of the `transform` block.
 func (urlEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil

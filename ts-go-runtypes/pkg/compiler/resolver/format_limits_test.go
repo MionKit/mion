@@ -7,7 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
-// limitCase is one type in both spellings, an empty builder when there is none, and a part of the message it must give.
+// limitCase is one type in both spellings: no builder when only the type is tested, no message when it is accepted.
 type limitCase struct{ typed, builder, message string }
 
 var refusedLimits = []limitCase{

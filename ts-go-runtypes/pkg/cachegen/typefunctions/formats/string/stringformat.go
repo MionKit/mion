@@ -259,8 +259,7 @@ func (stringFormatEmitter) EmitFormatTransform(annotation *reflection.FormatAnno
 	return formats.EmitStringTransform(annotation.Params, v)
 }
 
-// ValidateParams checks length mutual-exclusivity, the text limits, the value-set caps, the single-complex-param
-// rule and the disallowed* mockSamples requirement, one message per violation (CodeFMTInvalidParams).
+// ValidateParams returns one message per violation, surfaced as CodeFMTInvalidParams.
 func (stringFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
@@ -300,7 +299,7 @@ func (stringFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 	return errs
 }
 
-// validateTextLimits checks the lengths and value sets every string-family format and its parts share.
+// validateTextLimits checks the lengths and value sets of a format, or of one part like `localPart`.
 func validateTextLimits(params map[string]any, label string) []string {
 	messages := formats.ValidateCounts(params, label, "minLength", "maxLength", "length")
 	for _, key := range []string{"allowedChars", "allowedValues", "disallowedChars", "disallowedValues"} {

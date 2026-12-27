@@ -77,7 +77,7 @@ func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	return statements.Done()
 }
 
-// ValidateParams enforces that {min,gt} and {max,lt} are mutually exclusive, that a value fits, and multipleOf>0.
+// ValidateParams enforces at most one non-zero limit per side, limits that some value fits, and multipleOf>0.
 func (bigintFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
@@ -112,7 +112,7 @@ func (bigintFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 	}, step)...)
 }
 
-// bigTruthy returns 1 when the bigint param is present AND non-zero: see numberTruthy.
+// bigTruthy ignores 0n for the same reason numberTruthy ignores 0.
 func bigTruthy(params map[string]any, key string) int {
 	if value, ok := readBigIntParam(params, key); ok && value.Sign() != 0 {
 		return 1

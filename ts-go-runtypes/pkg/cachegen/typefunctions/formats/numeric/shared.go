@@ -86,8 +86,7 @@ func malformedBigIntParams(params map[string]any) []string {
 	return bad
 }
 
-// limitMessages reports limits that leave no value. read is exact, literal is how the author wrote the limit, and step is
-// the distance between the values the format takes, nil when any number is.
+// limitMessages reports limits that no value fits; step is the gap between allowed values, nil when none or inexact.
 func limitMessages(label string, read func(key string) (*big.Rat, bool), literal func(key string) string, step *big.Rat) []string {
 	stricter := func(inclusive, exclusive string, sign int) (*big.Rat, string) {
 		limit, hasLimit := read(inclusive)
