@@ -2,10 +2,10 @@ package formats
 
 import (
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
 // TransformParamsKey is the ONE params key every string-family format reads its value rewrite from.
@@ -70,7 +70,7 @@ func readReplaceParam(transform map[string]any, key string) (search, replace str
 	if !hasSearch || !hasReplace {
 		return "", "", false
 	}
-	return strconv.Quote(searchValue), strconv.Quote(replaceValue), true
+	return jsquote.GoForm(searchValue), jsquote.GoForm(replaceValue), true
 }
 
 // ValidateTransformParams is the format-invalid-params shape check for params["transform"]; formatLabel ("FormatEmail") prefixes each message.

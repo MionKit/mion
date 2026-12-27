@@ -57,6 +57,21 @@ export const STRING_FORMAT = {
       {input: 'a b', expected: 'a b'},
     ],
   },
+  replace_bell: {
+    title: 'TF.String transform replace — a bell is searched for, not the letter `a`',
+    formatTransform: () =>
+      createFormatTransformFn<TF.String<{transform: {replace: {searchValue: '\x07'; replaceValue: '\u{E0067}'}}}>>(),
+    getCases: () => [
+      {input: 'a\x07', expected: 'a\u{E0067}'},
+      {input: 'banana', expected: 'banana'},
+    ],
+  },
+  replaceAll_half_character: {
+    title: 'TF.String transform replaceAll — half a character is searched for',
+    formatTransform: () =>
+      createFormatTransformFn<TF.String<{transform: {replaceAll: {searchValue: '\ud800'; replaceValue: '?'}}}>>(),
+    getCases: () => [{input: 'a\ud800b\ud800', expected: 'a?b?'}],
+  },
   keys_as_written: {
     title: 'Object keys with two spaces or semicolons in a row — each value transformed under its key as written',
     formatTransform: () => createFormatTransformFn<{'first  name': TF.Lowercase; 'a;;b': TF.Uppercase}>(),
