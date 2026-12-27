@@ -255,9 +255,14 @@ function formatTime(msOfDay: number, layout: TimeFmt): string {
 
 // ─────────────────────── default (unbounded) ranges ───────────────────────
 
-// Year 1 .. 9999, matching the validator's accepted range so an absent bound spans everything.
-const DATE_MIN_MS = Date.UTC(1, 0, 1, 0, 0, 0, 0);
+// Not year 0: an earlier start would change every seeded date.
+const DATE_MIN_MS = Date.UTC(1901, 0, 1, 0, 0, 0, 0);
 const DATE_MAX_MS = Date.UTC(9999, 11, 31, 0, 0, 0, 0);
+
+// dateStart is where a range with no lower bound starts, whose upper key is hi. A Date can end before year 0.
+function dateStart(hi: number): number {
+  return hi < DATE_MIN_MS ? Math.min(utcMidnight(0, 1, 1), hi) : DATE_MIN_MS;
+}
 
 // Max ms-of-day per time layout (the layout's grid ceiling).
 function timeMaxMs(layout: TimeFmt): number {
@@ -309,21 +314,21 @@ interface BoundInputs {
   lt?: string;
 }
 
-// `resolve` maps a bound string to its key on the scale, defaultLo/defaultHi back the absent edges, and grid is
+// `resolve` maps a bound string to its key on the scale, startFor(hi)/defaultHi back the absent edges, and grid is
 // one representable step for the exclusive nudge.
 function resolveRange(
   bounds: BoundInputs,
   resolve: (bound: string) => number,
-  defaultLo: number,
+  startFor: (hi: number) => number,
   defaultHi: number,
   grid: number
 ): {lo: number; hi: number} {
-  let lo = defaultLo;
   let hi = defaultHi;
-  if (bounds.min !== undefined) lo = Math.max(lo, resolve(bounds.min));
-  if (bounds.gt !== undefined) lo = Math.max(lo, resolve(bounds.gt) + grid);
   if (bounds.max !== undefined) hi = Math.min(hi, resolve(bounds.max));
   if (bounds.lt !== undefined) hi = Math.min(hi, resolve(bounds.lt) - grid);
+  let lo = startFor(hi);
+  if (bounds.min !== undefined) lo = Math.max(lo, resolve(bounds.min));
+  if (bounds.gt !== undefined) lo = Math.max(lo, resolve(bounds.gt) + grid);
   // A contradictory or relative-clock bound set can invert the range; collapse it so randInt stays well-defined.
   if (hi < lo) hi = lo;
   return {lo, hi};
@@ -333,7 +338,7 @@ function resolveRange(
 
 // mockBoundedDate: each bound is optional, an absolute literal or a relative now±P.
 export function mockBoundedDate(layout: DateFmt, bounds: BoundInputs, random: MockRandom): string {
-  const {lo, hi} = resolveRange(bounds, (b) => resolveDateKey(b, layout, random), DATE_MIN_MS, DATE_MAX_MS, MS_PER_DAY);
+  const {lo, hi} = resolveRange(bounds, (b) => resolveDateKey(b, layout, random), dateStart, DATE_MAX_MS, MS_PER_DAY);
   return formatDate(randInt(lo, hi, random), layout);
 }
 
@@ -341,7 +346,13 @@ export function mockBoundedDate(layout: DateFmt, bounds: BoundInputs, random: Mo
 // its own grid-aligned value.
 export function mockBoundedTime(layout: TimeFmt, bounds: BoundInputs, random: MockRandom): string {
   const grid = timeGridMs(layout);
-  const {lo, hi} = resolveRange(bounds, (b) => resolveTimeKey(b, layout, random), 0, timeMaxMs(layout), grid);
+  const {lo, hi} = resolveRange(
+    bounds,
+    (b) => resolveTimeKey(b, layout, random),
+    () => 0,
+    timeMaxMs(layout),
+    grid
+  );
   return formatTime(randInt(lo, hi, random), layout);
 }
 
@@ -357,7 +368,7 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
   const {lo, hi} = resolveRange(
     bounds,
     (b) => resolveEpochKey(b, timeLayout, splitChar, random),
-    DATE_MIN_MS,
+    dateStart,
     DATE_MAX_MS + timeMaxMs(timeLayout),
     timeGridMs(timeLayout)
   );
@@ -372,6 +383,6 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
 // mockBoundedNativeDate works on full UTC epoch ms, with a 1 ms exclusive grid step, a Date's resolution.
 export function mockBoundedNativeDate(bounds: BoundInputs, random: MockRandom): Date {
   // `random.now()` for the default upper bound: live `Date.now()` natively, a fixed instant under a seed.
-  const {lo, hi} = resolveRange(bounds, (b) => resolveEpochKey(b, 'ISO', 'T', random), DATE_MIN_MS, random.now(), 1);
+  const {lo, hi} = resolveRange(bounds, (b) => resolveEpochKey(b, 'ISO', 'T', random), dateStart, random.now(), 1);
   return new Date(randInt(lo, hi, random));
 }
