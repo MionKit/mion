@@ -39,10 +39,5 @@ func (nativeUrlEmitter) ValidateParams(annotation *reflection.FormatAnnotation) 
 	if _, present := params["transform"]; present {
 		errs = append(errs, "Url: `transform` is not supported, a URL object is never rewritten")
 	}
-	maxLen, hasMax := formats.ReadNumberParam(params, "maxLength")
-	minLen, hasMin := formats.ReadNumberParam(params, "minLength")
-	if hasMax && hasMin && maxLen < minLen {
-		errs = append(errs, "Url: `maxLength` cannot be less than `minLength`")
-	}
-	return errs
+	return append(errs, validateTextLimits(params, "Url")...)
 }

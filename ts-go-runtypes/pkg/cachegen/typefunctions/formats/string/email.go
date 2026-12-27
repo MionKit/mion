@@ -211,11 +211,13 @@ func (emailEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []st
 	if emailHasRfc(params) && (hasLocalPart || hasDomain) {
 		errs = append(errs, "FormatEmail: cannot combine `emailRfc` with `localPart`/`domain`")
 	}
+	errs = append(errs, validateTextLimits(params, "FormatEmail")...)
 	if localPartParams, ok := params["localPart"].(map[string]any); ok {
+		errs = append(errs, validateTextLimits(localPartParams, "FormatEmail localPart")...)
 		errs = append(errs, formats.ValidateTransformParams(localPartParams, "FormatEmail localPart")...)
 	}
 	if domainParams, ok := params["domain"].(map[string]any); ok {
-		errs = append(errs, partsBoundsWithoutNames(domainParams, "FormatEmail domain")...)
+		errs = append(errs, validateDomainLimits(domainParams, "FormatEmail domain")...)
 		errs = append(errs, formats.ValidateTransformParams(domainParams, "FormatEmail domain")...)
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok && value > 254 {

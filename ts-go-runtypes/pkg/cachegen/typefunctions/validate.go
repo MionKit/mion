@@ -274,6 +274,10 @@ func containsContradictions(rt *reflection.RunType) []string {
 	label := structuralWrapperName(rt)
 	var errs []string
 	for _, containsCheck := range rt.Contains {
+		errs = append(errs, formats.ValidateCount(containsCheck.Min, label, "minContains")...)
+		if containsCheck.Max != reflection.UnboundedContains {
+			errs = append(errs, formats.ValidateCount(containsCheck.Max, label, "maxContains")...)
+		}
 		if containsCheck.Max >= 0 && containsCheck.Min > containsCheck.Max {
 			errs = append(errs, label+": `minContains` cannot be greater than `maxContains`")
 		}

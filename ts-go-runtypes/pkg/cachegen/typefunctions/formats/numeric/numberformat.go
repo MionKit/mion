@@ -2,6 +2,7 @@ package numeric
 
 import (
 	"math"
+	"math/big"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -108,18 +109,26 @@ func (numberFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 		errs = append(errs, label+": cannot specify more than one of `max` or `lt`")
 	}
 
-	min, hasMin := formats.ReadNumberParam(params, "min")
-	max, hasMax := formats.ReadNumberParam(params, "max")
-	if hasMin && min != 0 && hasMax && max != 0 && min > max {
-		errs = append(errs, label+": `min` cannot be greater than `max`")
-	}
-	gt, hasGt := formats.ReadNumberParam(params, "gt")
-	lt, hasLt := formats.ReadNumberParam(params, "lt")
-	if hasGt && gt != 0 && hasLt && lt != 0 && gt >= lt {
-		errs = append(errs, label+": `gt` cannot be greater than or equal to `lt`")
-	}
-
 	multipleOf, hasMultipleOf := formats.ReadNumberParam(params, "multipleOf")
+	// A fractional step has a rounding tolerance, so its multiples are not exact.
+	var step *big.Rat
+	if hasMultipleOf && multipleOf > 0 && isWholeNumber(multipleOf) {
+		step = new(big.Rat).SetFloat64(multipleOf)
+	} else if integer {
+		step = big.NewRat(1, 1)
+	}
+	errs = append(errs, limitMessages(label, func(key string) (*big.Rat, bool) {
+		value, ok := formats.ReadNumberParam(params, key)
+		if !ok {
+			return nil, false
+		}
+		exact := new(big.Rat).SetFloat64(value)
+		return exact, exact != nil
+	}, func(key string) string {
+		value, _ := formats.ReadNumberParam(params, key)
+		return formats.FormatNumber(value)
+	}, step)...)
+
 	if hasMultipleOf {
 		if multipleOf <= 0 {
 			errs = append(errs, label+": `multipleOf` must be greater than 0")
@@ -167,7 +176,7 @@ func isWholeNumber(value float64) bool {
 	return value == math.Trunc(value)
 }
 
-// numberTruthy returns 1 when the param is present AND non-zero, matching the JS `filter(Boolean)` drop of 0.
+// numberTruthy returns 1 when the param is present AND non-zero: `Positive` is `{min: 0}`, so it can be joined with `{gt: 5}`.
 func numberTruthy(params map[string]any, key string) int {
 	if value, ok := formats.ReadNumberParam(params, key); ok && value != 0 {
 		return 1

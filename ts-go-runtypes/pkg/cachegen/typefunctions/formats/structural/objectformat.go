@@ -265,12 +265,5 @@ func (formattedObjectEmitter) ValidateParams(annotation *reflection.FormatAnnota
 	if annotation == nil {
 		return nil
 	}
-	params := annotation.Params
-	var errs []string
-	maxValue, hasMax := formats.ReadNumberParam(params, "maxProperties")
-	minValue, hasMin := formats.ReadNumberParam(params, "minProperties")
-	if hasMax && hasMin && maxValue < minValue {
-		errs = append(errs, "FormattedObject: `maxProperties` cannot be less than `minProperties`")
-	}
-	return errs
+	return formats.ValidateCounts(annotation.Params, "FormattedObject", "minProperties", "maxProperties")
 }

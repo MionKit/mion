@@ -259,7 +259,7 @@ func (stringFormatEmitter) EmitFormatTransform(annotation *reflection.FormatAnno
 	return formats.EmitStringTransform(annotation.Params, v)
 }
 
-// ValidateParams checks length mutual-exclusivity, bound ordering, the value-set caps, the single-complex-param
+// ValidateParams checks length mutual-exclusivity, the text limits, the value-set caps, the single-complex-param
 // rule and the disallowed* mockSamples requirement, one message per violation (CodeFMTInvalidParams).
 func (stringFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
@@ -268,14 +268,12 @@ func (stringFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 	params := annotation.Params
 	var errs []string
 	_, hasLength := formats.ReadNumberParam(params, "length")
-	maxLen, hasMax := formats.ReadNumberParam(params, "maxLength")
-	minLen, hasMin := formats.ReadNumberParam(params, "minLength")
+	_, hasMax := formats.ReadNumberParam(params, "maxLength")
+	_, hasMin := formats.ReadNumberParam(params, "minLength")
 	if hasLength && (hasMax || hasMin) {
 		errs = append(errs, "StringFormat: `length` cannot be combined with `maxLength` or `minLength`")
 	}
-	if hasMax && hasMin && maxLen < minLen {
-		errs = append(errs, "StringFormat: `maxLength` cannot be less than `minLength`")
-	}
+	errs = append(errs, validateTextLimits(params, "StringFormat")...)
 	if vals, _, ok := readValuesParam(params, "allowedValues"); ok && len(vals) > 100 {
 		errs = append(errs, "StringFormat: `allowedValues` cannot have more than 100 values")
 	}
@@ -300,6 +298,19 @@ func (stringFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotatio
 	}
 	errs = append(errs, formats.ValidateTransformParams(params, "StringFormat")...)
 	return errs
+}
+
+// validateTextLimits checks the lengths and value sets every string-family format and its parts share.
+func validateTextLimits(params map[string]any, label string) []string {
+	messages := formats.ValidateCounts(params, label, "minLength", "maxLength", "length")
+	for _, key := range []string{"allowedChars", "allowedValues", "disallowedChars", "disallowedValues"} {
+		set, _ := params[key].(map[string]any)
+		list, isList := set["val"].([]any)
+		if set["val"] == "" || isList && len(list) == 0 {
+			messages = append(messages, label+": `"+key+"` is empty, so it checks nothing: fill it or leave it out")
+		}
+	}
+	return messages
 }
 
 // paramHasMockSamples reports a non-empty `mockSamples`, either a char-set string or an array of samples.

@@ -410,7 +410,7 @@ func ContainsSpecFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	if specType == nil {
 		return nil, 0, 0, false
 	}
-	minCount, maxCount = 1, -1
+	minCount, maxCount = 1, reflection.UnboundedContains
 	for _, specProp := range typeChecker.GetPropertiesOfType(specType) {
 		switch specProp.Name {
 		case containsChildKey:
@@ -423,6 +423,10 @@ func ContainsSpecFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 		case containsMaxKey:
 			if value, isNumber := literalNumberOf(typeChecker, specProp); isNumber {
 				maxCount = value
+				if value == reflection.UnboundedContains {
+					// Kept apart from an absent one, so the build can refuse it.
+					maxCount = reflection.UnboundedContains - 1
+				}
 			}
 		}
 	}

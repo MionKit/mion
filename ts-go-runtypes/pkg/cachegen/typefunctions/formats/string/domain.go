@@ -96,7 +96,7 @@ func (domainEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []s
 	if (hasNames || hasTld) && hasPattern {
 		errs = append(errs, "FormatDomain: cannot combine `pattern` with `names`/`tld`")
 	}
-	errs = append(errs, partsBoundsWithoutNames(params, "FormatDomain")...)
+	errs = append(errs, validateDomainLimits(params, "FormatDomain")...)
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok && value > 253 {
 		errs = append(errs, "FormatDomain: `maxLength` cannot be greater than 253")
 	}
@@ -108,6 +108,18 @@ func (domainEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []s
 	}
 	errs = append(errs, formats.ValidateTransformParams(params, "FormatDomain")...)
 	return errs
+}
+
+func validateDomainLimits(params map[string]any, label string) []string {
+	messages := partsBoundsWithoutNames(params, label)
+	messages = append(messages, validateTextLimits(params, label)...)
+	messages = append(messages, formats.ValidateCounts(params, label, "minParts", "maxParts")...)
+	for _, key := range []string{"names", "tld"} {
+		if part, ok := params[key].(map[string]any); ok {
+			messages = append(messages, validateTextLimits(part, label+" "+key)...)
+		}
+	}
+	return messages
 }
 
 // partsBoundsWithoutNames rejects maxParts / minParts without names/tld, where nothing counts labels to check them.

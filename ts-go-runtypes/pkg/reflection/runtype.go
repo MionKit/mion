@@ -278,8 +278,11 @@ func (annotation *FormatAnnotation) IsStructural() bool {
 	return false
 }
 
+// UnboundedContains is a ContainsCheck.Max nobody wrote.
+const UnboundedContains = -1
+
 // ContainsCheck is one contains assertion on an array-shaped node: at least Min and at most Max of the items
-// validate against Child, Max of -1 meaning unbounded.
+// validate against Child, any negative Max meaning unbounded.
 type ContainsCheck struct {
 	Child *RunType `json:"child"`
 	Min   float64  `json:"min"`
