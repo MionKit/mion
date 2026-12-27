@@ -63,6 +63,17 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   );
 
   register(
+    'mocks a type that holds itself as the walker does',
+    async () => {
+      const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, onlyLoops: true});
+      expect(report.violations.map((v) => `[${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)).toEqual([]);
+      if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
+      expect(report.comparedLoopMocks, `compared of ${report.runs}`).toBeGreaterThan(0);
+    },
+    120_000
+  );
+
+  register(
     'every pinned seed passes every oracle',
     async () => {
       const violations = await replayTypeFuzzSeeds(PINNED_SEEDS);
@@ -80,7 +91,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
         console.error(`[type-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(
-        `[type-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
+        `[type-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.comparedLoopMocks} of a type that holds itself, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));

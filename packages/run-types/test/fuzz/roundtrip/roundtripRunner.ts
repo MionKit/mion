@@ -136,8 +136,7 @@ async function fuzzOne(
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
 
-  // Recursive types: the in-process linker can't run a cyclic factory graph
-  // (the real CircularRefs suite covers their runtime), so skip — same exclusion
+  // A drawn value of a recursive type may not conform, so skip: same exclusion
   // typeFuzz's behaviour tier makes.
   if (isRecursive(generated)) {
     stats.skipped++;

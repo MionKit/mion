@@ -91,6 +91,8 @@ export interface TypeFuzzOptions {
    *  or `'mock'` (the DataOnly non-data lane: REAL createMockDataFn values +
    *  diagnostics-driven serialize/fail tiering). **/
   valueSource?: ValueSource;
+  /** Draws only types that hold themselves: about one in ten of all, too few to count on. **/
+  onlyLoops?: boolean;
 }
 
 export interface TypeFuzzReport {
@@ -107,6 +109,8 @@ export interface TypeFuzzReport {
   comparedMocks: number;
   /** Of those, the types that are an array or a tuple. **/
   comparedListMocks: number;
+  /** Of those, the types that hold themselves, compared with `maxMockRecursion: 1` too. **/
+  comparedLoopMocks: number;
   iterations: number;
   seed: number;
   violations: Violation[];
@@ -132,6 +136,7 @@ interface FuzzStats {
   generatedMockRuns: number;
   comparedMocks: number;
   comparedListMocks: number;
+  comparedLoopMocks: number;
 }
 
 const newStats = (): FuzzStats => ({
@@ -140,6 +145,7 @@ const newStats = (): FuzzStats => ({
   generatedMockRuns: 0,
   comparedMocks: 0,
   comparedListMocks: 0,
+  comparedLoopMocks: 0,
 });
 
 const DEFAULT_ITERATIONS = 60;
@@ -179,7 +185,9 @@ export async function runTypeFuzz(options: TypeFuzzOptions = {}): Promise<TypeFu
   const holder = new ClientHolder();
   try {
     const loop = await runFuzzLoop<Violation>({seed: options.seed, defaultSeed: 0x7ee5, rounds: iterations}, (round) =>
-      round.run('type', round.round, (iterSeed) => fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats))
+      round.run('type', round.round, (iterSeed) =>
+        fuzzOneType(holder, options.onlyLoops ? loopSeed(iterSeed, gen) : iterSeed, gen, valueSource, violations, stats)
+      )
     );
     return {runs: loop.runs, iterations, seed: loop.seed, violations, crashes: loop.crashes, ...stats};
   } finally {
@@ -228,6 +236,13 @@ export async function runTypeFuzzBudgeted(
   } finally {
     holder.close();
   }
+}
+
+/** The first seed after `seed` whose type holds itself. **/
+function loopSeed(seed: number, gen: GenOptions): number {
+  let next = seed;
+  for (let i = 0; !isRecursive(withSeededRandom(next, () => genType(gen))); i++) next = mixSeed(seed, 'loop', i);
+  return next;
 }
 
 async function fuzzOneType(
@@ -312,24 +327,26 @@ function checkResolverTier(compiled: CompiledType, seed: number, out: Violation[
   }
   // TR4: a clean type (no Error diagnostics) must wire every factory. A
   // non-serialisable type legitimately degrades to alwaysThrow — allowed.
-  // Recursive types are exempt: the in-process linker can't materialise a cyclic
-  // function graph (the real CircularRefs suite covers their runtime), so wiring
-  // them in-process is a harness limitation, not a product defect.
-  if (!isRecursive(compiled.gen)) {
-    for (const key of FN_KEYS) {
-      const err = compiled.wireErrors[key];
-      // A CONTROLLED alwaysThrow (`[CODE] …`) is the contract for a
-      // non-serialisable type — expected. Only an UNCONTROLLED wire failure is a
-      // bug (e.g. a TypeError from the runtime / a malformed factory).
-      if (err && !controlledCode(err)) {
-        out.push({oracle: 'TR4', message: `factory ${key} failed to wire with an uncontrolled error: ${err}`, ...base});
-      }
+  for (const key of FN_KEYS) {
+    const err = compiled.wireErrors[key];
+    // A CONTROLLED alwaysThrow (`[CODE] …`) is the contract for a
+    // non-serialisable type — expected. Only an UNCONTROLLED wire failure is a
+    // bug (e.g. a TypeError from the runtime / a malformed factory).
+    if (err && !controlledCode(err)) {
+      out.push({oracle: 'TR4', message: `factory ${key} failed to wire with an uncontrolled error: ${err}`, ...base});
     }
   }
 }
 
 const COMPARED_SEEDS = 3;
 const COMPARED_CALLS = 3;
+const COMPARED_OPTIONS = [{nonDataTypes: true}, {}];
+// Small: a type that must hold itself five times gives five times more objects at each visit.
+const LOOP_OPTIONS = [
+  {nonDataTypes: true, maxMockRecursion: 3, maxRandomItemsLength: 2},
+  {maxMockRecursion: 2, maxRandomItemsLength: 4},
+  {maxMockRecursion: 1},
+];
 
 // Runs on recursive types too, which the behaviour tier skips.
 async function checkGeneratedMock(
@@ -344,7 +361,8 @@ async function checkGeneratedMock(
   const runType = getRunType(undefined, typeId as never) as RunType;
   const seeds = Array.from({length: COMPARED_SEEDS}, (_, i) => mixSeed(seed, 'same-values', i));
   let compared = true;
-  for (const options of [{nonDataTypes: true}, {}]) {
+  const loops = isRecursive(compiled.gen);
+  for (const options of loops ? LOOP_OPTIONS : COMPARED_OPTIONS) {
     const title = `${compiled.title} ${JSON.stringify(options)}`;
     const report = await checkSameValues(runType, {title, seeds, calls: COMPARED_CALLS, options});
     if (print) console.error(`[same-values] ${report.line}`);
@@ -361,6 +379,7 @@ async function checkGeneratedMock(
   }
   if (!compared) return;
   stats.comparedMocks++;
+  if (loops) stats.comparedLoopMocks++;
   if (runType.kind === RunTypeKind.array || runType.kind === RunTypeKind.tuple) stats.comparedListMocks++;
 }
 
@@ -391,7 +410,7 @@ function checkBehaviourTier(
   stats: FuzzStats
 ): void {
   if (compiled.resolverError || compiled.evalError) return;
-  // The in-process linker can't run a cyclic function graph; the CircularRefs suite covers that runtime.
+  // A mock of such a type can be invalid (`{next: Self}` has no finite value), which every check here would report.
   if (isRecursive(compiled.gen)) return;
   // Values come from the real product mock, the serialize/fail tier from the resolver's own diagnostics.
   if (valueSource === 'mock') {

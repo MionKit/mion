@@ -3,7 +3,7 @@
 import {describe, expect, it} from 'vitest';
 import {runIfBinary} from '../../../../devtools/test/helpers/inline.ts';
 import {compileType, openClient} from './typeFuzzHarness.ts';
-import type {GeneratedType, TypeShape} from '../core/typeGen.ts';
+import type {Decl, GeneratedType, TypeShape} from '../core/typeGen.ts';
 
 const root = (shape: TypeShape): GeneratedType => ({decls: [], root: shape});
 
@@ -82,10 +82,40 @@ const GENERATED: Record<string, GeneratedType> = {
   }),
 };
 
+const type = (name: string, shape: TypeShape): Decl => ({kind: 'type', name, shape});
+const ref = (name: string): TypeShape => ({kind: 'ref', name});
+const maybe = (name: string, shape: TypeShape) => ({...required(name, shape), optional: true});
+const LOOPS: Record<string, GeneratedType> = {
+  'Tree: {v: string; next?: Tree}': {
+    decls: [type('Tree', {kind: 'object', props: [required('v', STRING), maybe('next', ref('Tree'))]})],
+    root: ref('Tree'),
+  },
+  'A: {b?: B}, B: {a: A[]}': {
+    decls: [
+      type('A', {kind: 'object', props: [maybe('b', ref('B'))]}),
+      type('B', {kind: 'object', props: [required('a', {kind: 'array', elem: ref('A')})]}),
+    ],
+    root: ref('A'),
+  },
+  'J: string | J[] | {[key: string]: J}': {
+    decls: [
+      type('J', {
+        kind: 'union',
+        members: [STRING, {kind: 'array', elem: ref('J')}, {kind: 'object', props: [], index: ref('J'), indexKey: ['string']}],
+      }),
+    ],
+    root: ref('J'),
+  },
+};
+
 const WALKED: Record<string, GeneratedType> = {
   'Date[]': root({kind: 'array', elem: {kind: 'date'}}),
   'Date | string': root({kind: 'union', members: [{kind: 'date'}, STRING]}),
   'a formatted string': root({kind: 'format', name: 'maxLen8'}),
+  'a loop that holds a Date': {
+    decls: [type('Log', {kind: 'object', props: [required('at', {kind: 'date'}), maybe('next', ref('Log'))]})],
+    root: ref('Log'),
+  },
 };
 
 describe('the mock of the type fuzz fixture', () => {
@@ -94,7 +124,7 @@ describe('the mock of the type fuzz fixture', () => {
     async () => {
       const client = openClient();
       try {
-        for (const [title, gen] of Object.entries(GENERATED)) {
+        for (const [title, gen] of Object.entries({...GENERATED, ...LOOPS})) {
           const {wired, generatedMock} = await compileType(client, gen);
           wired.mock!();
           wired.mockFull!();
