@@ -9,6 +9,7 @@ import {
   mockItemContextId,
   mockNestedCapId,
   mockNumberId,
+  mockPropertyProbabilityId,
   mockSlotContextId,
   mockStringId,
   mockSymbolId,
@@ -28,6 +29,11 @@ export type StringDraw = (
 ) => string;
 export type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
 export type NestedCap = (cap: number, itemLevel: number) => number;
+export type PropertyProbability = (
+  name: string,
+  probability: number,
+  byName: Record<string | number, number> | undefined
+) => number;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 
 /** Inclusive random integer in [min, max]. **/
@@ -118,3 +124,15 @@ export const mockSlotContext = registerPureFnFactory(function () {
     return {...call, r: random, o: {...bag, random}};
   };
 }, mockSlotContextId);
+
+/** How likely an optional property is present. Own entries only: a plain table inherits `toString`. **/
+export const mockPropertyProbability = registerPureFnFactory(function () {
+  return function _mock_property_probability(
+    name: string,
+    probability: number,
+    byName: Record<string | number, number> | undefined
+  ): number {
+    const own = byName && Object.prototype.hasOwnProperty.call(byName, name) ? byName[name] : undefined;
+    return own ?? probability;
+  };
+}, mockPropertyProbabilityId);

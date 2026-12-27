@@ -1,14 +1,15 @@
-// What an item or a tuple slot makes of its parent's options: the walker and the generated mocks share these helpers.
+// What an item, a tuple slot or an optional property makes of its parent's options: the walker and the generated mocks share these helpers.
 
 import {describe, expect, it} from 'vitest';
 import {MockRandom, type MockCall, type MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
-import {mockItemContext, mockNestedCap, mockSlotContext} from '../../src/mocking/mockDraw-pure-fns.ts';
-import type {NestedCap} from '../../src/mocking/mockDraw-pure-fns.ts';
+import {mockItemContext, mockNestedCap, mockPropertyProbability, mockSlotContext} from '../../src/mocking/mockDraw-pure-fns.ts';
+import type {NestedCap, PropertyProbability} from '../../src/mocking/mockDraw-pure-fns.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
 const nestedCap = getRTUtils().getPureFn(mockNestedCap) as NestedCap;
 const itemContext = getRTUtils().getPureFn(mockItemContext) as (call: MockCall) => MockCall;
+const propertyProbability = getRTUtils().getPureFn(mockPropertyProbability) as PropertyProbability;
 const slotContext = getRTUtils().getPureFn(mockSlotContext) as (call: MockCall, index: number) => MockCall;
 
 function callWith(options: Partial<MockOptions>, itemLevel = 0): MockCall {
@@ -82,5 +83,28 @@ describe('a tuple slot with an options bag', () => {
     const slot = slotContext(callWith({tupleOptions: [{...bag, random: own}]}), 0);
     expect(slot.r).toBe(own);
     expect(slot.o.random).toBe(own);
+  });
+});
+
+describe('how likely an optional property is present', () => {
+  it('no table: the general probability', () => {
+    expect(propertyProbability('nick', 0.3, undefined)).toBe(0.3);
+  });
+
+  it('the entry of the property wins, 0 included', () => {
+    expect(propertyProbability('nick', 0.3, {nick: 1})).toBe(1);
+    expect(propertyProbability('nick', 0.3, {nick: 0})).toBe(0);
+    expect(propertyProbability('1', 0.3, {1: 0.7})).toBe(0.7);
+  });
+
+  it('no entry, or an unset one: the general probability', () => {
+    expect(propertyProbability('nick', 0.3, {other: 1})).toBe(0.3);
+    const unset = {nick: undefined} as unknown as Record<string, number>;
+    expect(propertyProbability('nick', 0.3, unset)).toBe(0.3);
+  });
+
+  it('an inherited name is no entry', () => {
+    expect(propertyProbability('toString', 0.3, {other: 1})).toBe(0.3);
+    expect(propertyProbability('constructor', 0, {})).toBe(0);
   });
 });

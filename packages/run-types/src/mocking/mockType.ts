@@ -22,8 +22,8 @@ import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
-import {mockNestedCap, mockSlotContext} from './mockDraw-pure-fns.ts';
-import type {NestedCap, SlotContext} from './mockDraw-pure-fns.ts';
+import {mockNestedCap, mockPropertyProbability, mockSlotContext} from './mockDraw-pure-fns.ts';
+import type {NestedCap, PropertyProbability, SlotContext} from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
@@ -490,13 +490,10 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     case RunTypeKind.propertySignature: {
       const child = runType.child as RunType | undefined;
       if (!child) return undefined;
-      const name = runType.name as string | number | undefined;
-      const perPropProb = mOps.optionalPropertyProbability;
-      // Own entries only: a plain table inherits `toString`.
-      const hasEntry = perPropProb && name !== undefined && Object.prototype.hasOwnProperty.call(perPropProb, name);
-      const probability = (hasEntry ? perPropProb[name] : undefined) ?? mOps.optionalProbability;
       if (runType.optional) {
         const present = hookPresence(runType, options, random);
+        const probabilityOf = getRTUtils().getPureFn(mockPropertyProbability) as PropertyProbability;
+        const probability = probabilityOf(String(runType.name), mOps.optionalProbability, mOps.optionalPropertyProbability);
         if (present === false || (present === undefined && random.float() > probability)) return undefined;
         if (hasNoValue(child)) return undefined;
       }
