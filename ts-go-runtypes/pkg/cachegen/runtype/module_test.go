@@ -802,3 +802,20 @@ func TestRowBytes_FollowsTupleWireMode(t *testing.T) {
 func TestVisitorContract(t *testing.T) {
 	visitorcontract.Check(t, nil)
 }
+
+// TestInlineNode_ShipsNoInternalField — an enum's index type is written in place, in both layouts, with the fields
+// `RunType` declares.
+func TestInlineNode_ShipsNoInternalField(t *testing.T) {
+	indexType := &reflection.RunType{ID: "_enumIdx_number", Kind: reflection.KindNumber}
+	reflection.PopulateFamily(indexType, func(ref *reflection.RunType) *reflection.RunType { return ref })
+	const want = "{'id':'_enumIdx_number','kind':6}"
+	if got := derefExpr(indexType); got != want {
+		t.Errorf("per-node module: got %s, want %s", got, want)
+	}
+	if got := relRef(indexType, nil); got != want {
+		t.Errorf("bundle: got %s, want %s", got, want)
+	}
+	if indexType.Family != reflection.FamilyAtomic {
+		t.Errorf("rendering changed the node: family %q", indexType.Family)
+	}
+}
