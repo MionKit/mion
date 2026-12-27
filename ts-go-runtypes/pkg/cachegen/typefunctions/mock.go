@@ -2,8 +2,6 @@ package typefunctions
 
 import (
 	"fmt"
-	"math"
-	"slices"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
@@ -55,8 +53,8 @@ func (MockEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base R
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt.FormatAnnotation != nil || holdsNaN(rt.Literal) || slices.ContainsFunc(rt.Values, holdsNaN) {
-		// Formats have no code yet, whatever the kind.
+	if rt.FormatAnnotation != nil || reflection.IsNaN(rt.Literal) {
+		// Formats have no code yet, whatever the kind. A NaN literal is not in the type graph.
 		return RTCode{Type: CodeNS}
 	}
 	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
@@ -407,21 +405,4 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 		return nil
 	}
 	panic("unreachable")
-}
-
-// holdsNaN: the NaN of an enum's `0 / 0` is not in the type graph, so its type stays on the walker.
-func holdsNaN(literal any) bool {
-	switch value := literal.(type) {
-	case float64:
-		return math.IsNaN(value)
-	case []any:
-		return slices.ContainsFunc(value, holdsNaN)
-	case map[string]any:
-		for _, member := range value {
-			if holdsNaN(member) {
-				return true
-			}
-		}
-	}
-	return false
 }

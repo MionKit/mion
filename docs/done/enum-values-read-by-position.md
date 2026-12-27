@@ -77,8 +77,6 @@ cache version goes up: main's value + 1 at merge time. The implementer plans the
 - An enum member whose value is only known at run time stays unchecked against its real value.
 - NaN (`enum Bad {A = 0 / 0, B = 1}`): the enum's accepted values leave it out, so `validate` and mocks take only 1. A
   lone `Bad.A`, and an enum that holds only NaN, still stop with the internal error in emit mode `ts`.
-- Infinity (`enum E {A = 1 / 0, B = 1}`): the value is read right, but the check of a literal Infinity is written as `Inf`
-  and throws, also for 1, until `jsLiteralFromAny` writes `1e999`. That is another change, and this one merges after it.
 - The JSON answer of the binary spells such members as the texts `"NaN"`, `"Infinity"` and `"-Infinity"`, so a text member
   `'NaN'` looks the same there. A lone literal (`1e999`, `Bad.A`) still fails that answer.
 - An enum declared in two files orders its members by position in each file. Two at the same position could swap.

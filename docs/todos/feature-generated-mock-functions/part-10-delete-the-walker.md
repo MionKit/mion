@@ -39,8 +39,8 @@ stays as it is. Before anything else, the build session checks these facts, each
 
 - Every reason a call still reaches the walker is on the list in blocker 9. Another one is a hole in an earlier part,
   reported, not filled here. The same for a mock grid cell that is still `unsupported`.
-- A NaN enum value, `enum Bad {A = 0 / 0}`, is read and generated: `holdsNaN` in `mock.go` is gone (part 1, Limits). It
-  belongs to how enum values are read.
+- A type whose only value is NaN, `enum Only {A = 0 / 0}`, is read and generated: the NaN check in `mock.go` is gone (part 1,
+  Limits).
 - `createMockDataFn` has only one condition left: "no generated function exists".
 - With a temporary throw in place of the fallback, the whole test suite fails only in the places this todo lists ("Calls
   that have no generated function" and "Tests that call the internals"). Run this first: it is the cheapest proof that

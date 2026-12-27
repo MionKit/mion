@@ -659,8 +659,8 @@ functions only.
   not. `declare enum Level {Low = 1}` with `getRunTypeId<Level>()` writes
   `c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6}`, and `RunType` declares no `family` (TS2353).
   Reported to the owner. The other two modes check it.
-- `enum Bad {A = 0 / 0}` stays on the walker (`holdsNaN` in `mock.go`): its NaN is not in the type graph. It belongs to how
-  enum values are read. **It must be fixed before part 10**, where the walker goes away; then the check goes too.
+- A type whose only value is NaN (`enum Only {A = 0 / 0}`, or one member `Bad.A`) stays on the walker: its NaN is not in the
+  type graph. **It must be fixed before part 10**, where the walker goes away; then the check in `mock.go` goes too.
 - In a scriptc build, `createMockDataFn<symbol>()()` gives no value, as before: its public type is `DataOnly<symbol>`,
   which is `never`. And `enumIndex` past the end throws there, where JS gives `undefined`.
 
