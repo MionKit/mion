@@ -27,7 +27,9 @@ of any shape. Replace it with a generated mock function per type, like every oth
 mion prints a small typed function for each type, and nested types call each other.
 
 ```ts
-function mock_Address(r: MockRandom): Address { return {city: randomString(r)}; }
+function mock_Address(r: MockRandom): Address {
+  return {city: randomString(r)};
+}
 function mock_User(r: MockRandom): User {
   return {name: randomString(r), age: randomInt(r), home: mock_Address(r)};
 }
@@ -42,7 +44,7 @@ compile. Its values have no static type, so they sit on scriptc's dynamic tier, 
 mocks fails (every validation suite mocks each case). Options weighed and not taken:
 
 - **Type the walker with one closed recursive value type** (`MockValue = string | number | ... | MockValue[] |
-  {[key: string]: MockValue}`), converted to `T` once per call. Named properties become dictionary keys inside the
+{[key: string]: MockValue}`), converted to `T` once per call. Named properties become dictionary keys inside the
   walker, the conversion to an interface like `User` was never proven to compile statically, and the walk stays an
   interpreter. This was the scriptc feature's first plan for mocking.
 - **Keep the walker as a test-only exception and cast its value once into the real type** (with the generated parse
@@ -185,7 +187,28 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    `part-9-invalid-mocks.md`
 10. **Delete the walker**: the runtime walker, the loose matcher and the invalid walker removed; fuzz oracle and
     suites on the generated functions; guide page and generated files table. `complex`. open.
-   `part-10-delete-the-walker.md`
+    `part-10-delete-the-walker.md`
+
+## Follow-ups
+
+Wrong mocks that are known and not fixed yet, checked on 2026-12-27. Each has its own todo in `docs/todos/`. Until its fix lands, the
+generated functions give the same wrong value as the old code, on purpose: the two are compared.
+
+| Todo                                                    | Wrong today                                                              | When                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
+| `mocks-of-recursive-unions`                             | `Expr` mocks can be invalid; a list with a minimum can get huge          | first half in part 5, the size after part 10 |
+| `mocks-leave-out-an-empty-property-name`                | the mock of `{'': string}` lacks `''`                                    | with part 10                                 |
+| `date-bounds-leftovers-1-mock-reads-bounds-differently` | five rare spellings of a date limit                                      | after part 10                                |
+| `date-bounds-leftovers-3-layouts-with-a-gap`            | a limited date-time whose layout has no day or hour: about 1 in 15 wrong | after part 10                                |
+| `date-times-with-fractions-and-offsets`                 | `.5` seconds read as 5 ms, for `validate` and mocks alike                | after part 10                                |
+| `template-joined-to-a-string-format`                    | `` `id-${string}` & TF.String<{maxLength: 6}> ``: nearly all wrong       | after part 10                                |
+| `record-key-formats-are-never-checked`                  | keys of `Record<TF.Email, number>` are no emails                         | after part 10                                |
+| `invalid-mock-wrong-value-for-every-union-member`       | the wrong value of an invalid mock can fit another member                | after part 10, waits for the owner           |
+| `uppercase-text-types-accept-any-value`                 | the mock of `Uppercase<string>` can be any value                         | after part 10, waits for the owner           |
+| `scriptc-mock-and-brand-differences`                    | a symbol and an enum index past the end differ in native programs        | after part 10                                |
+| `small-finds-of-the-generated-mocks`                    | `Infinity` for huge limits, and other small ones, not run again yet      | after part 10                                |
+
+After part 10 there is one place to fix instead of two. The owner picks which ones to build and in what order.
 
 ## Docs
 
