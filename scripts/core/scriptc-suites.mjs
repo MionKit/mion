@@ -169,6 +169,8 @@ const SUITES = [
   {name: 'mocking/perElementOptions', noCompile: 0, noRun: 0},
   {name: 'mocking/respectCollectionKeywords', noCompile: 0, noRun: 0},
   {name: 'mocking/symbolIndexKeys', noCompile: 0, noRun: 1},
+  {name: 'features/mockMarkerHelpers', noCompile: 0, noRun: 0},
+  {name: 'generated-mocks/AtomicNative', noCompile: 0, noRun: 1},
   {name: 'features/boundAliases', noCompile: 0, noRun: 0},
   {name: 'features/brand', noCompile: 0, noRun: 0},
   {name: 'features/builderStandIn', noCompile: 0, noRun: 0},
@@ -442,6 +444,8 @@ const NO_RUN_TESTS = {
     '=JsonValueFns — prepare / restore round-trip the overridden type, clone, mutate and compact',
     '=JsonValueFns — prepare / restore round-trip the overridden type nested in a parent',
   ],
+  // `MockTypeFn<symbol>` answers `DataOnly<symbol>`, which is `never`: the binary drops the value.
+  'generated-mocks/AtomicNative': ['=symbol'],
   'mocking/mockCreditCard': ['=the mock generator and the validator read the SAME rules object'],
   'mocking/mockNoValue': [
     '=a union arm that can never exist is never picked > a type held only by its own loop still mocks down to the last level',
@@ -693,6 +697,9 @@ const JS_ONLY_FILES = [
   {file: 'features/entryTuplePureFn.test.ts', reason: 'tests new Function code-string reconstruction of pure fns'},
   {file: 'features/formatRelativeBounds.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'features/generatedCodeAudit.test.ts', reason: 'audits emitted JS code strings via Function.prototype.toString()'},
+  {file: 'features/generatedMockDispatch.test.ts', reason: 'wraps a cached function to count its runs; the native build copies the cache entry'},
+  {file: 'suites/generated-mocks/Atomic.test.ts', reason: 'async cases, which the native runner does not wait for; AtomicNative covers it there'},
+  {file: 'suites/generated-mocks/coverage.test.ts', reason: 'async cases, which the native runner does not wait for'},
   {file: 'features/jsonSchemaAgreement.test.ts', reason: 'runs the documents through Ajv, which compiles its checks with new Function'},
   {file: 'features/jsonSchemaTupleAgreement.test.ts', reason: 'runs the documents through Ajv, which compiles its checks with new Function'},
   {file: 'features/jsonSchemaDialectSpecCoverage.test.ts', reason: 'reads spec markdown and test file from repo via node:fs'},

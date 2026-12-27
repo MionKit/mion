@@ -6,6 +6,7 @@ import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.genera
 import {KIND_NAMES} from '../../util/kindRows.ts';
 import {checkSameValues, staleAllowedDifferences} from '../../util/sameValues.ts';
 import {GENERATED_MOCKS} from './index.ts';
+import type {MockShape} from './types.ts';
 
 const WALKER = 'mocks on the walker: no generated code yet';
 const INSIDE = 'never a root: mocked inside its parent';
@@ -46,7 +47,7 @@ describe('generated mocks: coverage', () => {
 
   it('a type with no generated code yet has no generated mock, and still mocks', async () => {
     const text = 'x' as Lowercase;
-    const walked = [
+    const walked: MockShape[] = [
       {mock: createMockDataFn<Lowercase>(), runType: getRunType<Lowercase>()},
       {mock: createMockDataFn(text), runType: getRunType(text)},
       {mock: createMockDataFn<string[]>(), runType: getRunType<string[]>()},

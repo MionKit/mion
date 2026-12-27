@@ -166,7 +166,8 @@ func mockEnum(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	})
 	last := textNode(strconv.Itoa(len(rt.Values) - 1))
 	picked := codenode.Atom(values, "[", mockOption(ctx, "enumIndex"), "??", mockDraw(ctx, purefnids.MockInt, textNode("0"), last), "]")
-	return RTCode{Node: ctx.walker.ts().nonNull(picked), Type: CodeE}
+	// A cast, not `!`: past the end scriptc then throws instead of ending the program.
+	return RTCode{Node: codenode.Cast(picked, enumType, 0), Type: CodeE}
 }
 
 // mockLiteral casts the value: TypeScript refuses a plain string where a string enum member is asked for.

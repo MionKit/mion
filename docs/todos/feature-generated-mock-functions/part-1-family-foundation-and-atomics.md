@@ -239,7 +239,8 @@ Rejected:
 - a concatenated template string compiles with `as T_t` (string narrows to a template literal type by cast);
 - a bigint literal `12n`, a `throw` in a `never` function, `undefined` for `void` and `Symbol(...)` for `symbol` all
   compile as typed returns;
-- `ev[i ?? draw()]!` compiles over a typed list.
+- `ev[i ?? draw()] as T_e` compiles over a typed list. Not `!`: with `enumIndex` past the end, a scriptc build ended the
+  whole program there, and the cast makes it a normal error.
 Solution: the enum list is one hoisted, typed declaration with per-value casts in TS emit. The template result is
 cast once to its `T_<id>`.
 
@@ -648,6 +649,13 @@ functions only.
 - The type of `createMockDataFn`'s last parameter changes. Users only forward a handle there, and both handles fit.
 - The context type is a new type-only export of `@mionjs/run-types/mocking`, internal by its doc comment, listed in
   the PR.
+
+- An enum mock site is not type-checked strict in the `allModules` mode: an enum's own type node fails there, mocked or
+  not. `declare enum Level {Low = 1}` with `getRunTypeId<Level>()` writes
+  `c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6}`, and `RunType` declares no `family` (TS2353).
+  Reported to the owner. The other two modes check it.
+- In a scriptc build, `createMockDataFn<symbol>()()` gives no value, as before: its public type is `DataOnly<symbol>`,
+  which is `never`. And `enumIndex` past the end throws there, where JS gives `undefined`.
 
 ## Done when
 

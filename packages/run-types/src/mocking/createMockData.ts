@@ -36,7 +36,9 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     );
   }
   const factoryOpts = mergeMockOptions(defaultResolvedOptions, options as DeepPartial<RunTypeMockOptions> | undefined);
-  const generated = utils.findRTForType('mk', effectiveId)?.fn as GeneratedMockFn | undefined;
+  // Through `unknown`: a direct cast is one more untyped function under scriptc.
+  const generatedFn: unknown = utils.findRTForType('mk', effectiveId)?.fn;
+  const generated = generatedFn as GeneratedMockFn | undefined;
   // Both answer `unknown`; only the public MockTypeFn<T> type names `DataOnly<T>`.
   return ((callOpts: DeepPartial<RunTypeMockOptions> | undefined): unknown => {
     const merged = mergeMockOptions(factoryOpts, callOpts);

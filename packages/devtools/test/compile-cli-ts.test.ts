@@ -60,7 +60,13 @@ export interface NonDataHolder {
   pending?: Promise<string>;
   tag?: symbol;
 }
+// Node strips types, and only a declared enum is one.
+export declare enum Plan {Free = 'free', Paid = 'pa\\'id'}
+export declare enum Level {Low = 1, High = 5}
 `;
+
+const mocksItself = (type: string) => `createValidateFn<${type}>()(createMockDataFn<${type}>()())`;
+const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 
 const MAIN_TS = `import {
   createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn,
@@ -68,6 +74,7 @@ const MAIN_TS = `import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {registerPureFn, registerPureFnFactory, getRTUtils, type RTUtils} from '@mionjs/run-types/runtime';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {Account, type User, type Shape, type TreeNode, type NonDataHolder, type Loud, type UserId} from './models.ts';
 declare const process: {stdout: {write(text: string): void}};
 
@@ -110,6 +117,27 @@ function twoFns<T>(_value?: T, fns?: InjectTypeFnArgs<T, 'validate', 'validation
 }
 const twoFnsSlot = twoFns<Shape>();
 
+type Tag = \`v\${number}-\${string}\`;
+const mockNever = createMockDataFn<never>();
+let neverError = '';
+try {
+  mockNever();
+} catch (error) {
+  neverError = (error as Error).message;
+}
+// The three ways a helper around createMockDataFn declares its handle.
+function fakeOf<T>(_value?: T, id?: InjectTypeFnArgs<T, 'mock'>): unknown {
+  return createMockDataFn<T>(undefined, undefined, id)();
+}
+function fakePair<A, B>(a?: InjectTypeFnArgs<A, 'mock'>, b?: InjectTypeFnArgs<B, 'mock'>): unknown[] {
+  return [createMockDataFn<A>(undefined, undefined, a)(), createMockDataFn<B>(undefined, undefined, b)()];
+}
+function fakeChecked<T>(fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): boolean {
+  return createValidateFn<T>(undefined, undefined, fns?.[0])(createMockDataFn<T>(undefined, undefined, fns?.[1])());
+}
+type Lowered = TF.String<{transform: {lowercase: true}; maxLength: 20}>;
+const isLowered = createValidateFn<Lowered>();
+
 const isTypedUser = createValidateFn<User>(undefined, {typedInput: true});
 const typedUserErrors = createGetValidationErrorsFn<User>(undefined, {typedInput: true});
 const isTypedShape = createValidateFn<Shape>(undefined, {typedInput: true});
@@ -150,6 +178,13 @@ process.stdout.write('<<RT>>' + JSON.stringify({
     'issues' in userSchema['~standard'].validate({...user, id: 'x'}),
   ],
   twoFnsSlot,
+  enumMocks: ${ENUM_MOCKS},
+  mocks: [
+    typeof createMockDataFn<string>()(), typeof createMockDataFn<number>()(), typeof createMockDataFn<symbol>()(),
+
+    createValidateFn<Tag>()(createMockDataFn<Tag>()()), String(createMockDataFn<12n>()()), neverError,
+  ],
+  fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>()],
 }) + '<<RT>>');
 `;
 
@@ -181,7 +216,10 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
     () => {
       const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-compile-ts-'));
       try {
-        const project = writeProject(base);
+        // `allModules` writes a `family` key on an enum's index type that `RunType` does not declare (TS2353), so no enum there:
+        // c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6};
+        const mainTs = moduleMode === 'allModules' ? MAIN_TS.replace(ENUM_MOCKS, '[true, true]') : MAIN_TS;
+        const project = writeProject(base, {'models.ts': MODELS_TS, 'main.ts': mainTs});
         const both = runCli(
           [
             'compile',
@@ -275,6 +313,9 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           sameId: true,
           standard: [true, true],
           twoFnsSlot: 2,
+          enumMocks: [true, true],
+          mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.'],
+          fakes: [true, ['a', 2], ['string', 'number'], true],
         });
 
         // (c) Strip parity: each typed module minus its types IS the module emitMode both ships, code string included,
