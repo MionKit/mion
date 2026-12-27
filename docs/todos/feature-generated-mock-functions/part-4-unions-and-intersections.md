@@ -10,8 +10,20 @@ created: 2026-12-26
 
 ## Size
 
-`complex`, one PR: one new arm in the mock emitter, one pure helper, a result type for hoisted functions, and tests in
-Go and TS. No new layer, option or diagnostic. Intersections need no code.
+`complex`, one PR: one new arm in the mock emitter, one pure helper, and tests in Go and TS. No new
+layer, option or diagnostic. Intersections need no code.
+
+## Todo check
+
+Against `main` at 0bdc2a3 (parts 1 to 3 merged as #943, #948 and #952). Where the text below was planned another way, it
+now says what is built.
+
+- **No result type for hoisted functions** (blocker 2): part 1 prints a literal as `'cat' as T_<id>`, so nothing widens.
+- **No rule to move** (blocker 3): each skip rule already has one Go copy, and the walker reads marks printed from it.
+- **The pick list depends on an option**: with `nonDataTypes: true` the walker keeps an arm like `{a: symbol}`. Decided at
+  the plan's approval: a union with such an arm stays on the walker until part 6, so a native program keeps its answer.
+- **A branded enum is generated**: `Level & {__brand: 'x'}` is a union of its members' values, a union arm like any other.
+- An arm that is a block is hoisted by the shared step, not printed inside its `case`.
 
 ## Problem
 
@@ -27,9 +39,9 @@ createMockDataFn<Owner>()(); // walker, only because of the unions
 
 ```ts
 return function mk_x_Pet(c: MockCall): T_Pet {
-  switch (rndUnionArm(c.r, c.o.unionIndex, 2)) {
-    case 0: return {kind: 'cat', lives: rndNumber(c.r, …)};
-    default: return {kind: 'dog', name: rndString(c.r, …)};
+  switch (mockUnionArm(c.r, c.o.unionIndex, 2)) {
+    case 0: return {kind: 'cat', lives: mockNumber(c.r, …)};
+    default: return {kind: 'dog', name: mockString(c.r, …)};
   }
 }
 ```
@@ -55,11 +67,11 @@ Read the merged fixes before building. If one is not on main, stop: this plan re
 - Family tag `mk`, signature `(c: MockCall) => T_<id>`. `c.r` is the random source, `c.o` the options bag the walker
   would hold at that node. The value is an expression (`CodeE`) or a self-returning block (`CodeRB`).
 - `CodeNS` = no entry, no diagnostic: that type, and every type that reaches it, runs on the walker.
-- `c.d` is the default options bag. Draws are pure registered helpers that take the `MockRandom` first (`rndInt`, …).
+- `c.d` is the default options bag. Draws are pure registered helpers that take the `MockRandom` first (`mockInt`, …).
   Each is the only copy: the walker calls it too.
 - `checkSameValues`: the one check of values and draw logs against the walker, on fixed and random types.
   `ALLOWED_DIFFERENCES` is empty and stays empty here.
-- Part 2: the one shared **"mock this child" step**, `itemContext` / `slotContext`, and the root check that refuses any
+- Part 2: the one shared **"mock this child" step**, `mockItemContext` / `mockSlotContext`, and the root check that refuses any
   type reaching a circular node. That check already covers circular unions: this part adds nothing for them.
 - Part 3: objects, and the forms for index signatures, the mixed object under scriptc included.
 - **Assumption**: part 1's two owner questions follow its recommendations (exact seeded parity with the walker,
@@ -130,30 +142,20 @@ parity suite with `unionIndex` 0 to n-1, on the types of the table. Rejected: so
 seeded output); reading the order from the JS graph at run time (the generated code must not need the graph, part 10
 removes it from the bundle).
 
-**2. A hoisted function has no result type, so literals widen.** A block inside an expression (`{p: <union block>}`) is
-moved to a function by `wrapAsCtxFn`. For a family like this one it gets no result annotation, so TypeScript infers it
-and `kind: 'cat'` becomes `string`: TS2322 at the property. A union of object literals is the first child that needs
-it. Solution: a hoisted mock function is annotated with the `T_<id>` of the node on top of the walker's stack, which at
-that point is the hoisted child (`handleCodeInterpolation` runs before the pop). Make it a new row kind in the
-signature table ("the value type of the current node"), used by `mk` only, so no other family's text changes. The type
-import follows by itself. Checked on a throwaway copy with `removeUnknownKeys`: `function(v:any):T_xOHtT9a{…}` for a
-property, an optional property, an array item and a tuple slot, each with its own type and import. Its parameters: part
-2 already records the type of each context local. Rejected: a cast on each arm (hides real mismatches, needed on every
-literal object); `as const` (makes arrays and objects readonly, refused by a mutable `T_`).
+**2. A hoisted function has no result type.** None is needed: a literal is printed with its own `T_<id>`, so
+`kind: 'cat'` does not widen to `string`. Checked with 26 union types under the strictest tsconfig (`compile-cli-ts`).
 
-**3. The generated code must skip the same arms as the walker.** Three reasons to skip, and the emitter must know each
-at build time:
+**3. The generated code must skip the same arms as the walker.** Each rule has one copy, in Go, which the emitter asks
+and the walker's mark is printed from:
 
-- *Marked `notSupported`*: the flag is on the node already.
-- *All members non-data*: `ValueNonData(arm) != Data`, the rule the type printer uses to drop an arm from `T_<id>`
-  (`IsNonDataArm`). So every arm left is one `T_<id>` has, and its value types. It covers `notSupported` too.
-- *Can never exist*: `{a: never}`, or an object holding one through required members only. `T_<id>` keeps such an arm.
-  Leaving it out types fine, but the emitter needs the rule.
+| reason to skip            | Go                                                        | the walker reads |
+| ------------------------- | --------------------------------------------------------- | ---------------- |
+| marked not supported      | `NotSupported` on the node                                | `notSupported`   |
+| all members non-data      | `reflection.ValueNonData`, the type printer's rule too    | `nonDataValue`   |
+| can never exist           | `reflection.NoValueIDs`                                   | `noValue`        |
 
-Solution: one copy of the rule. If the merged fix marks the arm on the run type at build time, the emitter reads that
-mark. If the walker works it out at run time, this part moves the rule into the serializer, as a mark next to
-`notSupported`, and the walker reads it. That walk over kinds is a visitor with a labelled switch and a row test.
-Rejected: a second copy of the rule in Go beside the walker's; they would drift, and a seed would give another arm.
+- `string | symbol` and `{a: never} | string` have one list whatever the options: generated.
+- `{a: symbol} | string` has two, by `nonDataTypes`: the union answers `CodeNS`, and part 6 generates it.
 
 **Every arm skipped.** The walker then picks among all of them. When `T_<id>` has them all (`{a: never} | {b: never}`),
 the union is generated like any other, and throws as the walker does. When it does not (`symbol | (() => void)`), an
@@ -182,16 +184,15 @@ family's bytes change), the wire, public types, scriptc (Limits).
 One shape for every union, always a self-returning block:
 
 ```ts
-switch (rndUnionArm(c.r, c.o.unionIndex, 3)) {
+switch (mockUnionArm(c.r, c.o.unionIndex, 3)) {
   case 0: return <arm 0>;
-  case 1: { const _r: T_rec = {}; …; return _r; }   // an arm that is a block keeps its statements
+  case 1: return ctxFn0(c);                         // an arm that is a block is a function of its own
   default: return <arm 2>;                          // the last arm, so every path returns
 }
 ```
 
-- **Arms**: blocker 1's list. **Refusals**: a pick list with an arm `T_<id>` drops (blocker 3), then any arm that
-  answers `CodeNS`.
-- **One arm left** (`string | symbol`, `{a: never} | string`): `rndUnionArm(…, 1); return <arm>;`. The draw stays, and
+- **Arms**: blocker 1's list. **Refusals**: blocker 3's, then any arm that answers `CodeNS`.
+- **One arm left** (`string | symbol`, `{a: never} | string`): `mockUnionArm(…, 1); return <arm>;`. The draw stays, and
   so does the range check.
 - **No arm at all**: the checker has no such type (it is `never`), so there is no case for it.
 - **Arms go through part 2's shared "mock this child" step**, with the union's own context **unchanged**. A union is
@@ -210,7 +211,7 @@ switch (rndUnionArm(c.r, c.o.unionIndex, 3)) {
 
 ### The pick helper
 
-`rndUnionArm(random, index, count)`, a pure function in part 1's helpers file. **It is moved out of the walker, not
+`mockUnionArm(random, index, count)`, a pure function in part 1's helpers file. **It is moved out of the walker, not
 copied**: the walker's pick and its range check become this helper, and the walker calls it with the length of its pick
 list.
 
@@ -226,7 +227,7 @@ union with two or more arms**. There is no check "can this arm fail": a hook can
 arm left has no next arm and stays as it is.
 
 ```ts
-const n = rndUnionArm(c.r, c.o.unionIndex, 3);
+const n = mockUnionArm(c.r, c.o.unionIndex, 3);
 for (let k = 0; ; k++) {
   try {
     switch ((n + k) % 3) { … }                      // the same cases
@@ -249,18 +250,15 @@ gives the same values in Node and in the native build.
 
 ### Stages (each leaves the tree working)
 
-1. **Helper and result type.** `rndUnionArm` moved out of the walker, ids regenerated
-   (`pnpm miondevx core codegen builtinpurefns`), its tests. The signature table's new row kind for hoisted functions,
-   with its test.
-2. **The skip rule.** One place for it (blocker 3), with its row test if a walk is needed.
-3. **The arm.** The refusals first, with their tests, then the `switch`, the grid's shape row, the Go output tests.
-4. **Parity and typed builds.** The parity group, the strict typecheck sites, the scriptc suites, the fuzz smoke test
+1. **Helper.** `mockUnionArm` moved out of the walker, ids regenerated (`pnpm miondevx core codegen builtinpurefns`), its
+   tests, recorded before the move.
+2. **The arm.** The refusals, the `switch`, the grid's shape row, the Go output tests.
+3. **Parity and typed builds.** The parity group, the strict typecheck sites, the scriptc suites, the fuzz smoke test
    and floor.
-5. **Passes.** simplify-comments over every touched source file, committed on its own.
+4. **Passes.** simplify-comments over every touched source file, committed on its own.
 
-It fills one case of the mock `EmitVisitor`, which is already under the visitor contract test. The only new walk over
-kinds is blocker 3's, and only if the merged fix left the rule in the walker. It is then a visitor with a labelled
-switch and a row test (`ts-go-runtypes/AGENTS.md`).
+It fills one case of the mock `EmitVisitor`, which is already under the visitor contract test. There is no new walk
+over kinds.
 
 **Seeded output: unchanged.** Every draw stays where the walker makes it. `mockSeed.test.ts` passes as it is.
 
@@ -280,15 +278,14 @@ switch and a row test (`ts-go-runtypes/AGENTS.md`).
 - **Go, arm order**: the cases follow `Children`, for a union whose `SafeUnionChildren` order differs
   (`{a: string} | {a: string; b: number}`).
 - **Go, typed output**, plain TS and scriptc profiles: no `\b(any|unknown)\b` in the entry. A union in a property, an
-  optional property, an item, a slot and an index value is a hoisted function with its own `T_<id>` result. No other
-  family's text changes.
+  optional property, an item, a slot and an index value is a hoisted function. No other family's text changes.
 - **Go, shared step**: the union and each arm reach the step, inlined and called. In a list, no arm prints the literal
   `c`.
 - **Go, JS output**: literal arms with quotes and backslashes are escaped, no type syntax leaks.
 - **Go, seam**: no `mk` entry and no diagnostic for a union with a formatted arm, a `Date` arm, a circular arm, no data
   arm at all; nor for an object holding one of them.
-- **Go, skipped arms**: `{a: symbol} | string`, `{f(): void} | string`, `{a: {b: never}} | string`,
-  `{a: never} | {b: never}`: the cases, their count and their order.
+- **Go, skipped arms**: `string | symbol`, `{a: {b: never}} | string`, `{a: never} | {b: never}`: the cases, their count
+  and their order. `{a: symbol} | string` and `{f(): void} | string`: no entry.
 - **Go, intersections**: extend `TestIntersection_NeverEmitsKindIntersection` with the table's rows.
 - **JS, the helper**: before the move, record what the walker picks for seeds 1..200, counts 1 to 5, index undefined,
   0, the last, -1, the count, `0.5`, `NaN`, and keep it as a table test: same value, same number of draws, same error
@@ -297,10 +294,12 @@ switch and a row test (`ts-go-runtypes/AGENTS.md`).
 - **JS, generated vs walker** (part 1's parity suite, a new `Unions` group): every case goes through `checkSameValues`,
   both call shapes (`createMockDataFn<T>()` and `createMockDataFn(value)`), seeds 1..50, 5 calls each. Assert that the
   generated function ran. Unions make no new kind of value, so the checker needs no new comparison.
-  - A branded enum: the build reads it as a union of its members, so part 1 leaves it on the walker.
+  - A branded enum: the build reads it as a union of its members, so it is generated here.
   - Atomics: `string | number`; with `boolean`, `null`, `undefined`, `bigint`, a numeric and a string enum; string,
     number and mixed literals; a template literal arm, plain and branded; `string | symbol` (one arm left).
-  - Skipped arms: `{a: symbol} | string`, `{a: never} | string | number`, alone and in a property.
+  - Skipped arms: `{a: never} | string | number`, and the throw of `{a: never} | {b: never}`.
+  - Still on the walker: `{a: symbol} | string`, alone and in a property, with `nonDataTypes` on and off and `unionIndex`
+    unset, 0 and 1. Part 6 moves these rows.
   - Objects: with a discriminator, without one, overlapping, with optional members, named and unnamed; 8 arms and more.
   - Containers as arms: two array types, a tuple, a record.
   - Unions in a property, an optional property (`p?: string | number`), an item, a tuple slot with its own bag, a
@@ -330,30 +329,32 @@ must validate. This part:
 
 - moves its shapes (`string | number`, a union of objects with and without a discriminator, a union in a property, an
   object whose index value is a union) to "has a generated function" in the smoke test;
-- raises the floor of the `nondata` lane to just under the measured share;
+- raises the floor of generated mocks to 18%: 36 draws of 100 types gave 20% to 44%;
 - adds nothing to the allowed differences.
 
 ## Out of scope
 
 - Circular unions, the recursion count, what an arm at the last level gives: part 5.
 - `Date`, `Map`, `Set`, class, `Promise` and function arms, unions with no data arm: part 6.
+- Unions with an arm only `nonDataTypes: true` brings in (`{a: symbol} | string`): part 6.
 - Formatted arms and structural rules: part 7 (7a to 7e). The next arm after a sampling failure: part 7b.
 - Hooks on a union or its arm: part 8. `invalid: true`: part 9.
 - Deleting the walker's union and dead intersection cases: part 10.
 
 ## Limits
 
-- A union with an arm no part has covered yet keeps its whole type on the walker.
+- A union with an arm no part has covered yet keeps its whole type on the walker, `{a: symbol} | string` included.
+- The union suite has no strict native row: a trial was refused, mostly for walker and test runner code. So it is not
+  proven that every generated union function is clean under strict scriptc.
 - Under strict scriptc, an object mixing declared properties with an index signature of another type is on the dynamic
-  tier (scriptc bug 11, part 3). A plain build gives the same values as Node. All other shapes here build under strict
-  scriptc and match Node.
+  tier (scriptc bug 11, part 3). A plain build gives the same values as Node. All shapes of the suite build and match Node.
 - Two spellings of one union in the same build share the first one's arm order, in the walker too.
 - Two programs built apart can order the arms of one union differently, when two arms have the same name, or none, and
   come from different files. One seed can then give two values. The walker does the same.
 
 ## Done when
 
-- Every union of generated arms runs a generated, typed function, alone and nested, in both call shapes, with the
+- Every union of generated arms, but one with an arm only `nonDataTypes: true` brings in, runs a generated, typed function, alone and nested, in both call shapes, with the
   walker's values for the same seed and options. So do the types that came from an intersection.
 - Every other type still mocks through the walker, with no new diagnostic, throw or value change.
 - `checkSameValues` finds no difference, in values or draws, on the fixed and the random types. `ALLOWED_DIFFERENCES`
@@ -370,5 +371,5 @@ must validate. This part:
 
 ## Owner questions
 
-None open. What this plan asked before is decided: the skipped arms, the `unionIndex` check and the cache order are
-fixed before part 1, outside this part.
+None open. Decided: the skipped arms, the `unionIndex` check and the cache order are fixed before part 1, outside this
+part. A union with an arm only `nonDataTypes: true` brings in stays on the walker until part 6.
