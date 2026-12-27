@@ -41,6 +41,7 @@ example first, and strike the rows that are not a bug.
 | 16  | the JavaScript of a mock for a list grew: 737 to 3430 bytes for `string[]`, of which 1.8 kB is shared by all mocks              |
 | 17  | `lint:directives` calls a `@mion-downgrade-error` comment on a wrong Temporal limit unused, though the build reports that error |
 | 18  | an object joined with a primitive loses the object in silence, see below                                                        |
+| 19  | fuzz runs with close seeds repeat each other: `mixSeed(1..3, 'type', 0..3)` gives the same four seeds in another order          |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 
