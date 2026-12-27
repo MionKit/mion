@@ -143,12 +143,14 @@ Row 9 in detail, on 2023-11-14 at 22:13:20:
   - a time bound that passes midnight can mock `24:13`: `{format: 'HH:mm'; min: 'now+PT2H'}` with a seed;
   - one-sided Temporal bounds stay close to the bound, microseconds for an `Instant`.
 - Found while building, reported to the owner and not touched:
-  - a fixed bound with only the hour, on a `Date` or an ISO date-time: `TF.Date<{min: '2020-01-01T10'}>` mocks an
-    `Invalid Date`. `validate` is right;
+  - a fixed bound with only the hour, on a `Date` or a date-time whose time layout is not `HH`, `mm` or `ss`:
+    `TF.Date<{min: '2020-01-01T10'}>` mocks an `Invalid Date`. `validate` is right;
+  - a fixed bound with a lowercase separator, `min: '2020-01-01t10:30'`: it builds and `validate` is right, the mock reads
+    it in local time, or not at all on a short layout;
   - a fixed bound of a date-time with no year keeps the year it is written with, and the value is in 2000:
     `{date: {format: 'MM-DD'}; time: {format: 'ISO'}; min: '2020-02-01T00:00:00Z'}` refuses every value,
     `min: '2000-02-01T00:00:00Z'` works;
-  - a time half with two parts on an ISO time: `min: '2020-01-01T30:15'` is 30 min 15 s in `validate` and 30 hours in
+  - a time half with two parts on any time layout but `mm:ss`: `min: '2020-01-01T30:15'` is 30 min 15 s in `validate` and 30 hours in
     the mock;
   - a fixed bound finer than the layout: `HH:mm` with `min: '2020-01-01T10:30:15'` can mock `10:30`, below it;
   - a layout with no hour and a window that crosses the hour, `{format: 'mm'; min: 'now-PT20M'; max: 'now+PT50M'}`: it can
@@ -195,7 +197,8 @@ Built as written, with these additions from the approval:
 
 ### Change, in build order (one commit per row, no shared commit)
 
-Files: Go `pkg/cachegen/typefunctions/formats/datetime/*`, `pkg/reflection/temporal.go`; TS
+Files: Go `pkg/cachegen/typefunctions/formats/datetime/*`, `pkg/reflection/temporal.go`,
+`pkg/cachegen/runtype/typeid/formats.go`; TS
 `formats/datetime/dateTime-pure-fns.ts`, `formats/datetime/temporalFormats.ts`, `mocking/mockDateTimeBounds.ts`,
 `mocking/mockTemporal.ts`.
 
@@ -211,11 +214,11 @@ Files: Go `pkg/cachegen/typefunctions/formats/datetime/*`, `pkg/reflection/tempo
 - Row 3: same struct. The bound's time half is read in the declared layout first, else by today's tolerant list
   (`T10:30` with `HH` still builds). The value's time half: the declared layout only for `mm`, `ss`, `mm:ss`; for all
   others today's ISO reading is already right and prints the same text. The mock reads the time half in the declared
-  layout when the number of `:` parts fits, else as today.
+  layout when it is a short one of the same length (`10:30Z` is not `HH:mm`), else as today.
+- Row 4: years are built without the JS "0 to 99 means 1900 to 1999" rule, in `dateStrToMs` and in its mock copy. (Its
+  range mocks need row 5, so they are tested there.)
 - Row 5: the 1901 start is used only when the maximum is not below it, else `min(year 0, maximum)`. The constant keeps
   its value.
-- Row 4: years are built without the JS "0 to 99 means 1900 to 1999" rule, in `dateStrToMs` and in its mock copy. (After
-  row 5, its mocks need it.)
 - Row 7: `gt` on `YYYY-MM` starts at the first day of the next month.
 - Row 8: on `MM-DD` / `DD-MM` with at least one bound, a missing edge is 2000-01-01 or 2000-12-31.
 - Row 9: `relativeNowKey(spec, dateLayout, timeLayout)` replaces `(spec, scale)`: shift, then cut to what the layout
@@ -255,7 +258,7 @@ validator's text (row 6).
 ### Reuse and new
 
 Extended: `validateMinMax`, `comparableLiteral`, `lenientTimeMs`, `valueKeyExpr`, `boundExpr`, `resolveRange`, the
-Temporal adapter. New, all private: the struct `boundLayout` (three layouts cannot travel in one string), `emptyBounds`
+Temporal adapter. New, all private, mainly: the struct `boundLayout` (three layouts cannot travel in one string), `emptyBounds`
 (Temporal has no shared bound check to hang it on), one field on `TemporalInfo`, one "cut to the layout" function in the
 mock (the package build empties the pure function file, so the mock cannot call it there, the reason a copy already
 exists). No new file in src, flag, diagnostic or public API.
