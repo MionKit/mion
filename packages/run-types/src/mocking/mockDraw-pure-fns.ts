@@ -184,21 +184,6 @@ export const mockNeedsTemporal = registerPureFnFactory(function () {
 /** A registered class's instance: built as its decoder builds one, then given the drawn values.
  *  `set` is `Reflect.set`, which skips a member that refuses writes; no pure function may name it. **/
 export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
-  function construct(entry: Parameters<RTUtils['newClassInstance']>[0]): object {
-    if (!entry.serialize) return utl.newClassInstance(entry);
-    try {
-      return utl.newClassInstance(entry);
-    } catch (error) {
-      const {cause} = error as Error;
-      const name = entry.cls.name || '<anonymous>';
-      throw new Error(
-        `[mock-class-constructor-failed] Cannot mock class "${name}": \`new ${name}()\` failed, and its \`deserialize\` ` +
-          'reads the serialized value, which a mock does not have. Supply the value with a mock hook. ' +
-          `Original error: ${cause instanceof Error ? cause.message : String(cause)}`,
-        {cause}
-      );
-    }
-  }
   // oxfmt-ignore
   return function _mock_instance( // scriptc-allow SC6107
     entry: Parameters<RTUtils['newClassInstance']>[0],
@@ -208,10 +193,22 @@ export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
   ): object {
     const drawn: Record<PropertyKey, unknown> = {...data};
     for (const name of methodNames) delete drawn[name];
-    const instance = entry.deserialize && !entry.serialize ? (entry.deserialize({...drawn}) as object) : construct(entry);
-    for (const key of [...Object.keys(drawn), ...Object.getOwnPropertySymbols(drawn)]) {
-      if (drawn[key] !== undefined) set(instance, key, drawn[key]);
+    let instance: object;
+    try {
+      instance = entry.deserialize && !entry.serialize ? (entry.deserialize({...drawn}) as object) : utl.newClassInstance(entry);
+    } catch (error) {
+      if (!entry.serialize) throw error;
+      const cause = (error as {cause?: unknown}).cause;
+      const name = entry.cls.name || '<anonymous>';
+      throw new Error(
+        `[mock-class-constructor-failed] Cannot mock class "${name}": \`new ${name}()\` failed, and its \`deserialize\` ` +
+          'reads the serialized value, which a mock does not have. Supply the value with a mock hook. ' +
+          `Original error: ${cause instanceof Error ? cause.message : String(cause)}`,
+        {cause}
+      );
     }
+    for (const key of Object.keys(drawn)) if (drawn[key] !== undefined) set(instance, key, drawn[key]);
+    for (const key of Object.getOwnPropertySymbols(drawn)) if (drawn[key] !== undefined) set(instance, key, drawn[key]);
     return instance;
   };
 }, mockInstanceId);
