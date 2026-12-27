@@ -13,7 +13,7 @@ created: 2026-12-27
 
 `complex`: a new build error for types that build today, in both twins that read a joined type, plus code that goes away.
 
-Final: `complex`. Shipped code +189 / -135 in Go and types, no new visitor, no new diagnostic code, no cache version bump.
+Final: `complex`. Shipped code +202 / -162, comments included, in Go and types, no new visitor, no new diagnostic code, no cache version bump.
 
 ## Intent
 
