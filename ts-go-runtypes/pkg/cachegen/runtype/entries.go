@@ -351,12 +351,7 @@ type RowOptions struct {
 // `validate` drops such a value from a union though the node itself is data (`{a: symbol}`).
 func mockMarks(nodes map[string]*reflection.RunType) map[string]string {
 	marks := map[string]string{}
-	resolve := func(node *reflection.RunType) *reflection.RunType {
-		if node != nil && node.Kind == reflection.KindRef {
-			return nodes[node.ID]
-		}
-		return node
-	}
+	resolve := func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, nodes) }
 	for id, node := range nodes {
 		if !node.NotSupported && reflection.ValueNonData(node, resolve) != reflection.Data {
 			marks[id] = "nonDataValue"
