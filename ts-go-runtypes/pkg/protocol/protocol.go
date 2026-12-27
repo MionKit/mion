@@ -7,6 +7,8 @@ package protocol
 import (
 	"encoding/json"
 	"io"
+	"maps"
+	"math"
 	"slices"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
@@ -451,7 +453,44 @@ type Dump struct {
 func (dump Dump) WriteJSON(writer io.Writer) error {
 	encoder := json.NewEncoder(writer)
 	encoder.SetIndent("", "  ")
+	dump.RunTypes = jsonRunTypes(dump.RunTypes)
 	return encoder.Encode(dump)
+}
+
+// jsonRunTypes spells the NaN and infinite members of an enum as texts: one of them fails the whole answer.
+func jsonRunTypes(nodes []*reflection.RunType) []*reflection.RunType {
+	out := slices.Clone(nodes)
+	for i, node := range nodes {
+		if node == nil || node.Kind != reflection.KindEnum {
+			continue
+		}
+		enum := *node
+		enum.EnumVal = maps.Clone(node.EnumVal)
+		for name, value := range enum.EnumVal {
+			enum.EnumVal[name] = jsonEnumValue(value)
+		}
+		enum.Values = slices.Clone(node.Values)
+		for j, value := range enum.Values {
+			enum.Values[j] = jsonEnumValue(value)
+		}
+		out[i] = &enum
+	}
+	return out
+}
+
+func jsonEnumValue(value any) any {
+	number, ok := value.(float64)
+	switch {
+	case !ok:
+		return value
+	case math.IsNaN(number):
+		return "NaN"
+	case math.IsInf(number, 1):
+		return "Infinity"
+	case math.IsInf(number, -1):
+		return "-Infinity"
+	}
+	return value
 }
 
 // responseAddedFlags is the wire contract for the added-flag Response fields.
@@ -474,7 +513,7 @@ func (response Response) MarshalJSON() ([]byte, error) {
 		out["ok"] = true
 	}
 	if len(response.Added) > 0 {
-		out["added"] = response.Added
+		out["added"] = jsonRunTypes(response.Added)
 	}
 	for _, flag := range responseAddedFlags {
 		if flag.get(&response) {
@@ -497,7 +536,7 @@ func (response Response) MarshalJSON() ([]byte, error) {
 		out["batchSites"] = response.BatchSites
 	}
 	if len(response.RunTypes) > 0 {
-		out["runTypes"] = response.RunTypes
+		out["runTypes"] = jsonRunTypes(response.RunTypes)
 	}
 	if len(response.EntryModules) > 0 {
 		out["entryModules"] = response.EntryModules

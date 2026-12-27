@@ -422,6 +422,9 @@ func (printer *DeclPrinter) expandEnumDecl(key string, node *reflection.RunType)
 	parts := make([]string, 0, len(names))
 	for _, name := range names {
 		valueText, ok := typeprint.EnumValueText(node.EnumVal[name])
+		if reflection.IsNaN(node.EnumVal[name]) {
+			valueText, ok = "0 / 0", true
+		}
 		if !ok {
 			return unsupportedDiag(node, printedDeclLabel)
 		}
