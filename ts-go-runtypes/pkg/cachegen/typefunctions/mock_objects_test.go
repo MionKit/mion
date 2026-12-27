@@ -174,14 +174,31 @@ func TestMock_ObjectsOnTheWalker(t *testing.T) {
 	childless := func(member *reflection.RunType) { member.Child = nil }
 	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
 	formatted := &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
-	for name, nodes := range map[string][]*reflection.RunType{
+	rows := map[string][]*reflection.RunType{
 		"{a: Date}":                    append(mockObjectGraph(mockMember{name: "a", item: "date"}), date),
 		"{a: null, b?: Date}":          append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "date"}), date),
 		"Record<string, Date>":         append(mockObjectGraph(mockMember{item: "date", change: mockIndexed("str")}), date),
 		"Record<Email, null>":          append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), formatted),
 		"a property with no child":     mockObjectGraph(mockMember{name: "a", change: childless}),
 		"a key kind with no numbering": mockObjectGraph(mockMember{item: "nul", change: mockIndexed("boo")}),
+		"{a: boolean | null}": append(mockObjectGraph(mockMember{name: "a", item: "uni"}),
+			&reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("boo"), makeRef("nul")}}),
+		"{a?: () => void}": mockObjectGraph(mockMember{name: "a?", item: "fun"}),
+	}
+	for name, add := range map[string]func(node *reflection.RunType){
+		"format": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject"}
+		},
+		"patternProperties": func(node *reflection.RunType) {
+			node.PatternProps = []*reflection.PatternPropCheck{{Value: makeRef("boo")}}
+		},
+		"propertyNames": func(node *reflection.RunType) { node.PropNames = []*reflection.RunType{makeRef("boo")} },
 	} {
+		object := mockObjectOf("root", mockMember{name: "a", item: "boo"})
+		add(object[0])
+		rows["object, "+name] = mockGraph(object...)
+	}
+	for name, nodes := range rows {
 		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
 			t.Errorf("%s: %s", name, text)
 		}
@@ -207,5 +224,23 @@ func TestMock_ObjectsTyped(t *testing.T) {
 	if text := mockRootBody(t, mixed, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}); !strings.Contains(text, "const indexed0:Record<string,T_boo>={};") ||
 		!strings.HasSuffix(text, "return {...record0,...indexed0} as T_root}") {
 		t.Errorf("mixed-index-signature-write keeps the index keys apart: %s", text)
+	}
+}
+
+// TestMock_ObjectContexts: a member reads its object's context, an index value the item's; `c` is the root's.
+func TestMock_ObjectContexts(t *testing.T) {
+	object := mockObjectOf("in", mockMember{name: "a", item: "boo"}, mockMember{name: "b?", item: "boo"}, mockMember{name: "\xFE@tag", item: "boo"},
+		mockMember{item: "boo", change: mockIndexed("str")})
+	nodes := append(mockGraph(append(object, mockArrayOf("root", "in"))...), &reflection.RunType{ID: "str", Kind: reflection.KindString})
+	text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+	hoisted, root, _ := strings.Cut(text, "_root(c){")
+	if regexp.MustCompile(`\bc[.,)]`).MatchString(hoisted) {
+		t.Errorf("a nested object reads the root's context: %s", hoisted)
+	}
+	for _, want := range []string{"a:mockBoolean(item0.r)", "item0.r.float()>mockPropertyProbability('b',item0.o.", "mockInt(item0.r,0,item0.o.maxRandomItemsLength)",
+		"=mockItemContext(item0)", "record0['key'+i0]=mockBoolean(item1.r)"} {
+		if !strings.Contains(hoisted+root, want) {
+			t.Errorf("no %s in %s", want, text)
+		}
 	}
 }
