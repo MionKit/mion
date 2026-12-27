@@ -43,7 +43,7 @@ import {isRecursive, recursionLimit} from './recursion.ts';
 export function mockRunType(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
   stack.push(runType);
   try {
-    const nestLevel = countOccurrences(stack, runType);
+    const nestLevel = countOccurrences(stack, runType) + (options.earlierVisits?.get(runType) ?? 0);
     const limit = recursionLimit(options.mock);
     if (nestLevel > limit) return undefined;
     // With a limit of 1 the first visit of a looping node is also its last.
@@ -83,6 +83,12 @@ function countOccurrences(stack: RunType[], target: RunType): number {
     if (stack[i] === target) count++;
   }
   return count;
+}
+
+function visitCounts(stack: RunType[], options: ResolvedMockOptions): Map<RunType, number> {
+  const counts = new Map(options.earlierVisits);
+  for (const node of stack) counts.set(node, (counts.get(node) ?? 0) + 1);
+  return counts;
 }
 
 /** Reduces optional-probability and item-length by nesting depth so cyclic types bottom out.
@@ -595,7 +601,9 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     case RunTypeKind.promise: {
       const child = runType.child as RunType | undefined;
       const timeOut = mOps.promiseTimeOut || 0;
-      const resolveInner = () => (child ? mockRunType(child, options, stack) : undefined);
+      // The stack is empty again when a timer fires.
+      const innerOptions = timeOut > 0 ? {...options, earlierVisits: visitCounts(stack, options)} : options;
+      const resolveInner = () => (child ? mockRunType(child, innerOptions, stack) : undefined);
       return new Promise((resolve, reject) => {
         const finish = () => {
           if (mOps.promiseReject) return reject(mOps.promiseReject);
