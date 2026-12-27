@@ -38,3 +38,15 @@ describe('a rest that is not last is flattened where it sits', () => {
     expectSeedsInvalid(createMockDataFn<MidRest>(), createValidateFn<MidRest>());
   });
 });
+
+describe('uniqueItems over a tuple never moves a slot', () => {
+  type TwoDigits = TF.FormattedArray<[1 | 2 | 3, 1 | 2 | 3], {uniqueItems: true}>;
+  type Optionals = TF.FormattedArray<[string?, string?, number?], {uniqueItems: true}>;
+  type RestDigits = TF.FormattedArray<[1 | 2, ...(1 | 2 | 3)[], 'end'], {uniqueItems: true}>;
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<TwoDigits>(), createValidateFn<TwoDigits>());
+    expectSeedsValid(createMockDataFn<Optionals>(), createValidateFn<Optionals>());
+    expectSeedsValid(createMockDataFn<RestDigits>(), createValidateFn<RestDigits>());
+  });
+});
