@@ -17,6 +17,8 @@ import {
   type RemoveUnknownKeysFn,
 } from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
+import {initFromTuple} from '../../../src/runtypes/entryTuple.ts';
 import {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 import {
   MARKER_PACKAGE_OVERLAY,
@@ -174,10 +176,12 @@ export interface CompiledType {
   wireErrors: Partial<Record<keyof WiredFns, string>>;
   /** The line of each function's call site in `source`, where its diagnostics are reported. **/
   siteLines: Partial<Record<keyof WiredFns, number>>;
-  /** The reflection ids of `getRunTypeId<T>()` and `getRunTypeId<DataOnly<T>>()`. **/
+  /** The reflection ids of `createMockDataFn<T>()` and `getRunTypeId<DataOnly<T>>()`. **/
   reflectionIds: {type?: string; dataOnly?: string};
   /** The generated modules by name, as the resolver served them. **/
   entryModules: Record<string, string>;
+  /** Set when the build served a generated mock for T: `runs` counts how often `mock` and `mockFull` called it. **/
+  generatedMock?: {runs: number};
   /** Each wired function's cache key, which names its module. **/
   fnCacheKeys: Partial<Record<keyof WiredFns, string>>;
 }
@@ -204,7 +208,8 @@ export async function generateModules(
   return {modules: resp.entryModules ?? {}, errors: (resp.diagnostics ?? []).filter((d) => d.severity === Severity.Error)};
 }
 
-/** One call site per family, then the T and DataOnly<T> reflection sites: compileType tells them apart by order. **/
+/** One call site per family, then the T and DataOnly<T> reflection sites: compileType tells them apart by order.
+ *  The T one is a mock site, so the build also loads what a mock of T needs. **/
 export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?: string} = {name: 'DataOnly'}): string {
   const {decls, rootExpr} = renderGenerated(gen);
   return `import {
@@ -212,10 +217,11 @@ export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?
   getRunTypeId,
   type DataOnly,
 } from '@mionjs/run-types';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 ${decls}${dataOnly.decl ? `\n${dataOnly.decl}` : ''}
 type T = ${rootExpr};
 ${FIXTURE_SITES.map((site) => `${renderSite(site)};`).join('\n')}
-getRunTypeId<T>();
+createMockDataFn<T>();
 ${renderSite(VALIDATE_DATA_ONLY, dataOnly.name)};
 getRunTypeId<${dataOnly.name}<T>>();
 `;
@@ -309,7 +315,10 @@ export async function compileType(
   // nonDataTypes:true makes the value carry the stripped members, so the encoders exercise their drop / fail paths.
   const reflectionId = reflectionSites[0]?.id;
   const reflectionTuple = reflectionId !== undefined ? tuples[reflectionId] : undefined;
-  if (reflectionTuple !== undefined) {
+  let generatedMock: CompiledType['generatedMock'];
+  if (reflectionId !== undefined && reflectionTuple !== undefined) {
+    const counter = countGeneratedMock(reflectionId, reflectionTuple, tuples);
+    generatedMock = counter?.generatedMock;
     wire(wired, wireErrors, 'mock', () => {
       const mockFn = createMockDataFn(undefined, {mock: {nonDataTypes: true}}, reflectionTuple as never);
       return (() => mockFn()) as WiredFns['mock'];
@@ -318,9 +327,32 @@ export async function compileType(
       const mockFn = createMockDataFn(undefined, {mock: {nonDataTypes: true, optionalProbability: 1}}, reflectionTuple as never);
       return (() => mockFn()) as WiredFns['mockFull'];
     });
+    counter?.restore();
   }
 
-  return {...partial, wired, wireErrors, siteLines, reflectionIds, fnCacheKeys};
+  return {...partial, wired, wireErrors, siteLines, reflectionIds, fnCacheKeys, generatedMock};
+}
+
+/** Counts the root calls of T's generated mock in every mock function created before `restore`: the registry outlives
+ *  one type, so the wrapper must not stay. Undefined when the build served none. **/
+function countGeneratedMock(
+  typeId: string,
+  typeTuple: readonly unknown[],
+  tuples: Record<string, readonly unknown[]>
+): {generatedMock: {runs: number}; restore: () => void} | undefined {
+  // A kind with no generated mock leaves a stub, whose first place is a number.
+  if (!Object.entries(tuples).some(([key, tuple]) => tuple[0] === 'mk' && key.endsWith(`_${typeId}`))) return undefined;
+  const generatedMock = {runs: 0};
+  initFromTuple(typeTuple as never);
+  const entry = getRTUtils().findRTForType('mk', typeId);
+  // Served but not found: `runs` stays 0, which the runner reports.
+  if (!entry) return {generatedMock, restore: () => {}};
+  const original = entry.fn;
+  entry.fn = ((call: unknown) => {
+    generatedMock.runs++;
+    return (original as (call: unknown) => unknown)(call);
+  }) as never;
+  return {generatedMock, restore: () => void (entry.fn = original)};
 }
 
 function wire<K extends keyof WiredFns>(

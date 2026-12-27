@@ -66,6 +66,8 @@ export interface FuzzTarget {
 //   TR3 emit-valid       every demanded entry module evaluates (the emitted
 //                        factory code is valid JS) with no dangling refs
 //   TR4 wire-ok          the real createX factories materialise from the tuples
+//   GM1 mock-generated   createMockDataFn ran the generated mock the build served, not the walker
+//   GM2 mock-same-values a generated mock gives the walker's values from the walker's draws
 //   O12 cross-wire      jsonEncode(compactDecode(compactEncode v)) === jsonEncode(v)
 //                       — the clone and compact wires must agree on the same
 //                       DataOnly value (model-free: no projection oracle needed)
@@ -123,6 +125,8 @@ export type OracleId =
   | 'TR2'
   | 'TR3'
   | 'TR4'
+  | 'GM1'
+  | 'GM2'
   | 'D1'
   | 'D2'
   | 'D3'
