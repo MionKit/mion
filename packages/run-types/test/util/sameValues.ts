@@ -14,6 +14,9 @@ interface SameValuesReport {
   seeds: number;
   calls: number;
   draws: number;
+  /** The calls where both sides threw, and those of them at the depth limit. */
+  throws: number;
+  pastLimit: number;
   /** The first difference no allowed entry matches. */
   difference?: string;
   line: string;
@@ -62,7 +65,16 @@ export async function checkSameValues(runType: RunType, input: SameValuesInput):
   const fn = getRTUtils().findRTForType('mk', runType.id)?.fn as GeneratedMockFn | undefined;
   if (!fn) {
     const {title} = input;
-    return {title, generated: false, seeds: 0, calls: 0, draws: 0, line: `walk  ${title}: no generated mock`};
+    return {
+      title,
+      generated: false,
+      seeds: 0,
+      calls: 0,
+      draws: 0,
+      throws: 0,
+      pastLimit: 0,
+      line: `walk  ${title}: no generated mock`,
+    };
   }
   const walker: MockSide = (random, mock) => mockRunType(runType, {mock: {...mock, random}}, []);
   const generated: MockSide = (random, mock) => fn({r: random, o: {...mock, random}, d: defaultMockOptions, itemLevel: 0});
@@ -76,6 +88,8 @@ export async function compareSides(
   allowed: readonly AllowedDifference[] = ALLOWED_DIFFERENCES
 ): Promise<SameValuesReport> {
   let draws = 0;
+  let throws = 0;
+  let pastLimit = 0;
   for (const seed of seeds) {
     const walkerRandom = new RecordingRandom(seed);
     const generatedRandom = new RecordingRandom(seed);
@@ -84,6 +98,8 @@ export async function compareSides(
       const expected = await outcome(walker, walkerRandom, {...defaultMockOptions, ...options});
       const actual = await outcome(generated, generatedRandom, {...defaultMockOptions, ...options});
       const found = differenceOf(expected, actual) ?? drawDifference(walkerRandom.log, generatedRandom.log, drawsBefore);
+      if ('thrown' in expected) throws++;
+      if ('thrown' in expected && expected.thrown.includes('maxMockRecursion')) pastLimit++;
       if (!found) continue;
       const allowance = allowed.find((entry) => entry.matches(title, found));
       if (allowance) {
@@ -92,12 +108,22 @@ export async function compareSides(
         break;
       }
       const difference = `seed ${seed}, call ${call}, ${found}`;
-      return {title, generated: true, seeds: seeds.length, calls, draws, difference, line: `DIFF  ${title}: ${difference}`};
+      return {
+        title,
+        generated: true,
+        seeds: seeds.length,
+        calls,
+        draws,
+        throws,
+        pastLimit,
+        difference,
+        line: `DIFF  ${title}: ${difference}`,
+      };
     }
     draws += walkerRandom.log.length;
   }
   const line = `same  ${title}: ${seeds.length} seeds x ${calls} calls, ${draws} draws`;
-  return {title, generated: true, seeds: seeds.length, calls, draws, line};
+  return {title, generated: true, seeds: seeds.length, calls, draws, throws, pastLimit, line};
 }
 
 type Outcome = {value: unknown} | {thrown: string};

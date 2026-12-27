@@ -9,8 +9,11 @@ import {
   mockEnterId,
   mockIntId,
   mockItemContextId,
+  mockLoopArmId,
+  mockLoopRetryId,
   mockNestedCapId,
   mockNumberId,
+  mockPastLimitId,
   mockPropertyProbabilityId,
   mockRecursionLimitId,
   mockSlotContextId,
@@ -42,6 +45,9 @@ export type UnionArm = (random: MockRandom, forced: number | undefined, count: n
 // `MockCall['o']`: typed output would copy a named MockOptions into the function, its `unknown` fields included.
 export type RecursionLimit = (options: MockCall['o']) => number;
 export type Decay = (options: MockCall['o'], level: number) => MockCall['o'];
+export type PastLimit = (options: MockCall['o']) => never;
+export type LoopArm = (call: MockCall, count: number, soonest: number) => number;
+export type LoopRetry = (call: MockCall, error: unknown, arm: number, soonest: number) => MockCall;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 
 /** Inclusive random integer in [min, max]. **/
@@ -201,3 +207,34 @@ export const mockUnionArm = registerPureFnFactory(function (utl: RTUtils) {
     return forced;
   };
 }, mockUnionArmId);
+
+export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
+  const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;
+  return function _mock_past_limit(options: MockCall['o']): never {
+    const error = new Error(
+      `Cannot mock this type: maxMockRecursion (${recursionLimit(options)}) was reached where a value is required. ` +
+        'Make the property optional, or supply its value with a mock hook.'
+    );
+    error.name = 'MockRecursionError';
+    throw error;
+  };
+}, mockPastLimitId);
+
+/** The arm of a union that can reach a loop. `soonest` is its arm with the shortest way to an end, -1 when no arm ends. **/
+export const mockLoopArm = registerPureFnFactory(function (utl: RTUtils) {
+  const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
+  return function _mock_loop_arm(call: MockCall, count: number, soonest: number): number {
+    if (call.ending && soonest >= 0 && call.o.unionIndex === undefined) return soonest;
+    return unionArm(call.r, call.o.unionIndex, count);
+  };
+}, mockLoopArmId);
+
+/** The context to mock the union again with, after `arm` failed. Throws `error` when the soonest arm cannot help. **/
+export const mockLoopRetry = registerPureFnFactory(function () {
+  return function _mock_loop_retry(call: MockCall, error: unknown, arm: number, soonest: number): MockCall {
+    const metLimit = error instanceof Error && error.name === 'MockRecursionError';
+    // One retry only: trying the arms in turn at every level doubles the time per level.
+    if (!metLimit || call.ending || soonest < 0 || arm === soonest || call.o.unionIndex !== undefined) throw error;
+    return {...call, ending: true};
+  };
+}, mockLoopRetryId);

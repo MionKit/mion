@@ -192,20 +192,18 @@ func mockInside(child *reflection.RunType, call *codenode.Accessor, ctx *EmitCon
 	if isProperty || !mockOnLoop(resolved, ctx) {
 		return code
 	}
-	return expr(call.Member("pastLimit", true), "?", mockPastLimit(ctx.walker.peekStack().RT, resolved, ctx), ":", code.Node)
+	return expr(call.Member("pastLimit", true), "?", mockPastLimit(ctx.walker.peekStack().RT, resolved, call, ctx), ":", code.Node)
 }
 
-// mockPastLimit is the walker's answer. Where the place takes no `undefined` the mock is not valid,
-// and scriptc throws a TypeError at an object member.
-func mockPastLimit(parent, child *reflection.RunType, ctx *EmitContext) *codenode.Node {
+// mockPastLimit is the walker's answer: `undefined` where the place takes it, else a throw. call is child's own context.
+func mockPastLimit(parent, child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	takesUndefined := func(rt *reflection.RunType) bool {
 		return rt != nil && (rt.Optional || acceptsUndefined(rt, ctx))
 	}
-	undefined := textNode("undefined")
 	if takesUndefined(parent) || takesUndefined(child) || child.Kind == reflection.KindTupleMember && takesUndefined(ctx.ResolveRef(child.Child)) {
-		return undefined
+		return textNode("undefined")
 	}
-	return ctx.walker.ts().nonNull(undefined)
+	return codenode.Atom(ctx.UsePureFn(purefnids.MockPastLimit), "(", call.Member("o", true), ")")
 }
 
 // mockHasNoValue asks what the walker reads from the node's `noValue` flag.
@@ -219,12 +217,16 @@ func mockHasNoValue(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // mockNoValues are the ids no value fits, among all that rt reaches.
 func mockNoValues(rt *reflection.RunType, ctx *EmitContext) map[string]bool {
+	return reflection.NoValueIDs(mockReachable(rt, ctx))
+}
+
+func mockReachable(rt *reflection.RunType, ctx *EmitContext) map[string]*reflection.RunType {
 	nodes := map[string]*reflection.RunType{}
 	reflection.WalkGraphResolved(rt, ctx.walker.resolveRef, func(node *reflection.RunType) reflection.WalkAction {
 		nodes[node.ID] = node
 		return reflection.WalkContinue
 	})
-	return reflection.NoValueIDs(nodes)
+	return nodes
 }
 
 // mockContext allocates the local of a child's context.
@@ -301,7 +303,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		if reads {
 			onLoop := mockOnLoop(member, ctx)
 			if onLoop {
-				rest.add("if(", calls[i].Member("pastLimit", true), ")", list, ".push(", mockPastLimit(rt, member, ctx), ");else{")
+				rest.add("if(", calls[i].Member("pastLimit", true), ")", list, ".push(", mockPastLimit(rt, member, calls[i], ctx), ");else{")
 			}
 			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockPush(list)) {
 				return RTCode{Type: CodeNS}
@@ -657,15 +659,26 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return RTCode{Type: CodeNS}
 	}
 	last := len(arms) - 1
-	pick := mockDraw(ctx, purefnids.MockUnionArm, mockOption(ctx, "unionIndex"), textNode(strconv.Itoa(len(arms))))
+	count := strconv.Itoa(len(arms))
+	call, soonest, arm := ctx.Accessor(), "", ""
+	var body codeBuilder
+	var pick *codenode.Node
+	loops := last > 0 && mockReachesLoop(rt, ctx)
+	if loops {
+		call, soonest, arm = mockContext(ctx, "call"), mockSoonestArm(rt, arms, ctx), ctx.NextLocalVar("arm")
+		drawn := codenode.Atom(ctx.UsePureFn(purefnids.MockLoopArm), "(", call, ","+count+","+soonest+")")
+		body.add("let ", call, "=", ctx.Accessor(), ";for(;;){const "+arm+"=", drawn, ";try{")
+		pick = textNode(arm)
+	} else {
+		pick = mockDraw(ctx, purefnids.MockUnionArm, mockOption(ctx, "unionIndex"), textNode(count))
+	}
 	open, label, end := codenode.Code("switch(", pick, "){"), "default:", "}"
 	if last == 0 {
 		open, label, end = codenode.Code(pick, ";"), "", ""
 	}
-	var body codeBuilder
 	body.add(open)
 	for i, arm := range arms {
-		value := mockChild(arm, ctx.Accessor(), ctx)
+		value := mockChild(arm, call, ctx)
 		if value.Type == CodeNS {
 			return value
 		}
@@ -675,7 +688,32 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			body.add(label+"return ", value.Node, end)
 		}
 	}
+	if loops {
+		retry := codenode.Atom(ctx.UsePureFn(purefnids.MockLoopRetry), "(", call, ",e,"+arm+","+soonest+")")
+		body.add("}catch(e){", call, "=", retry, "}}")
+	}
 	return body.done(CodeRB)
+}
+
+// mockReachesLoop: a mock of rt can meet `maxMockRecursion`.
+func mockReachesLoop(rt *reflection.RunType, ctx *EmitContext) bool {
+	for _, node := range mockReachable(rt, ctx) {
+		if mockOnLoop(node, ctx) {
+			return true
+		}
+	}
+	return false
+}
+
+// mockSoonestArm is the index of the arm with the shortest way to an end, the first of equals, "-1" when none ends.
+func mockSoonestArm(rt *reflection.RunType, arms []*reflection.RunType, ctx *EmitContext) string {
+	steps, soonest, least := reflection.MockSteps(mockReachable(rt, ctx)), -1, reflection.MockNeverEnds
+	for i, arm := range arms {
+		if of := steps[ctx.ResolveRef(arm).ID]; of < least {
+			soonest, least = i, of
+		}
+	}
+	return strconv.Itoa(soonest)
 }
 
 // mockUnionArms are the walker's (mockableArms, childMatch.ts), in its order, so never SafeUnionChildren.

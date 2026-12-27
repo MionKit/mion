@@ -38,9 +38,9 @@ describe('a union arm that can never exist is never picked', () => {
     expectSeedsInvalid(createMockDataFn<DeadArm>(), createValidateFn<DeadArm>());
   });
 
-  it('a type held only by its own loop still mocks down to the last level', () => {
-    const mocked = createMockDataFn<MockNoValueLoop>()({mock: {seed: 1, maxMockRecursion: 2}});
-    expect(mocked).toEqual({a: {a: undefined}});
+  it('a type held only by its own loop throws at the last level', () => {
+    const mock = createMockDataFn<MockNoValueLoop>();
+    expect(() => mock({mock: {seed: 1, maxMockRecursion: 2}})).toThrow('maxMockRecursion (2) was reached');
   });
 });
 

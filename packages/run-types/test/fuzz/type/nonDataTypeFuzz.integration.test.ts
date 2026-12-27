@@ -77,6 +77,9 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.skippedInvalidTypes).toBeLessThanOrEqual(Math.ceil(report.runs * SUPPRESSION_CEILING));
       expect(report.comparedLoopMocks, `compared of ${report.runs}`).toBeGreaterThan(0);
+      console.error(
+        `[nondata-fuzz] ${report.comparedLoopMocks} looping types compared, ${report.endlessMocks} with an endless part`
+      );
     },
     120_000
   );
@@ -94,7 +97,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
         }
       );
       console.error(
-        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.comparedLoopMocks} of a type that holds itself, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
+        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.comparedLoopMocks} of a type that holds itself (${report.endlessMocks} with an endless part), ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));

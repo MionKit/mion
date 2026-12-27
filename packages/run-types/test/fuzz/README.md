@@ -267,7 +267,8 @@ generated mock function runs it. **GM1**: when the build served one, a drawn moc
 ran it, not the walker. **GM2** (both lanes): it gives the walker's values from the
 walker's draws (`test/util/sameValues.ts`), and a budgeted run prints one line per
 compared type. A run of 100 types that hold themselves compares those too, with small
-options: such a value grows fast. `GENERATED_MOCK_FLOOR` keeps a lane that runs too few from passing,
+options: such a value grows fast. **GM3**: such a mock throws at the depth limit when no finite value fits the
+type, and never when every part has one. `GENERATED_MOCK_FLOOR` keeps a lane that runs too few from passing,
 and `generatedMock.smoke.test.ts` checks fixed shapes.
 
 - `typeFuzzHarness.ts` / `typeFuzzRunner.ts` — compile-a-type harness + the

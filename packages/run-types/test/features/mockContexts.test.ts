@@ -7,12 +7,21 @@ import {
   mockDecay,
   mockEnter,
   mockItemContext,
+  mockLoopArm,
+  mockLoopRetry,
   mockNestedCap,
   mockPropertyProbability,
   mockRecursionLimit,
   mockSlotContext,
 } from '../../src/mocking/mockDraw-pure-fns.ts';
-import type {Decay, NestedCap, PropertyProbability, RecursionLimit} from '../../src/mocking/mockDraw-pure-fns.ts';
+import type {
+  Decay,
+  LoopArm,
+  LoopRetry,
+  NestedCap,
+  PropertyProbability,
+  RecursionLimit,
+} from '../../src/mocking/mockDraw-pure-fns.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
 const nestedCap = getRTUtils().getPureFn(mockNestedCap) as NestedCap;
@@ -214,5 +223,33 @@ describe('the visits of a type that holds itself', () => {
     const slot = slotContext(enter(callWith({tupleOptions: [bag]}), 'a'), 0);
     expect(slot.visit).toEqual({id: 'a', level: 1, up: undefined});
     expect(enter(slot, 'a').pastLimit).toBe(true);
+  });
+});
+
+describe('a union that can reach a loop', () => {
+  const loopArm = getRTUtils().getPureFn(mockLoopArm) as LoopArm;
+  const loopRetry = getRTUtils().getPureFn(mockLoopRetry) as LoopRetry;
+  const metLimit = new Error('limit');
+  metLimit.name = 'MockRecursionError';
+
+  it('draws its arm, and takes the soonest one without a draw once it ends', () => {
+    const call = callWith({});
+    const drawn = [1, 2, 3, 4, 5, 6, 7, 8].map(() => loopArm(call, 3, 2));
+    expect(new Set(drawn).size).toBe(3);
+    const ending = {...call, r: new MockRandom(1), ending: true};
+    expect([1, 2, 3, 4].map(() => loopArm(ending, 3, 2))).toEqual([2, 2, 2, 2]);
+    expect(ending.r.float()).toBe(new MockRandom(1).float());
+    expect(loopArm({...callWith({unionIndex: 1}), ending: true}, 3, 2)).toBe(1);
+  });
+
+  it('is mocked again once, after the limit and only when another arm ends', () => {
+    const call = callWith({});
+    expect(loopRetry(call, metLimit, 0, 1)).toEqual({...call, ending: true});
+    expect(call.ending).toBeUndefined();
+    expect(() => loopRetry(call, metLimit, 1, 1)).toThrow(metLimit);
+    expect(() => loopRetry(call, metLimit, 0, -1)).toThrow(metLimit);
+    expect(() => loopRetry({...call, ending: true}, metLimit, 0, 1)).toThrow(metLimit);
+    expect(() => loopRetry(callWith({unionIndex: 0}), metLimit, 0, 1)).toThrow(metLimit);
+    expect(() => loopRetry(call, new Error('other'), 0, 1)).toThrow('other');
   });
 });

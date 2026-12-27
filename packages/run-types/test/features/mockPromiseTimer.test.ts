@@ -19,15 +19,18 @@ describe('mock soundness — a delayed promise mock rejects when its inner mock 
 
 describe('a promise of its own type ends', () => {
   interface MockPromiseLoop {
-    p: Promise<MockPromiseLoop>;
+    p: Promise<MockPromiseLoop | null>;
     n: number;
   }
+  interface MockPromiseEndless {
+    p: Promise<MockPromiseEndless>;
+  }
+  type MockPromiseArm = {p: Promise<MockPromiseArm>} | 'end';
 
-  const levelsOf = async (promiseTimeOut: number): Promise<number> => {
-    const mock = createMockDataFn<MockPromiseLoop>();
-    let current: MockPromiseLoop | undefined = mock({mock: {seed: 1, maxMockRecursion: 4, promiseTimeOut}}) as unknown as
-      | MockPromiseLoop
-      | undefined;
+  const levelsOf = async (promiseTimeOut: number, seed: number): Promise<number> => {
+    let current: MockPromiseLoop | null = createMockDataFn<MockPromiseLoop>()({
+      mock: {seed, maxMockRecursion: 4, promiseTimeOut},
+    }) as unknown as MockPromiseLoop;
     let levels = 0;
     while (current && levels < 50) {
       current = await current.p;
@@ -37,14 +40,33 @@ describe('a promise of its own type ends', () => {
   };
 
   it('stops at maxMockRecursion, delayed or not', async () => {
-    expect(await levelsOf(1)).toBe(4);
-    expect(await levelsOf(0)).toBe(4);
+    const delayed: number[] = [];
+    const direct: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      delayed.push(await levelsOf(1, seed));
+      direct.push(await levelsOf(0, seed));
+    }
+    expect(Math.max(...delayed)).toBe(4);
+    expect(Math.max(...direct)).toBe(4);
   });
 
-  it('value-first createMockDataFn(schema)', async () => {
-    const schema = RT.circular(RT.object({p: RT.promise(RT.self())}));
-    const first = createMockDataFn(schema)({mock: {seed: 1, maxMockRecursion: 1}}) as unknown as {p: Promise<unknown>};
-    expect(await first.p).toBeUndefined();
+  it('a promise no finite value fits throws in the caller, delayed or not', () => {
+    const fromType = createMockDataFn<MockPromiseEndless>();
+    const fromSchema = createMockDataFn(RT.circular(RT.object({p: RT.promise(RT.self())})));
+    for (const promiseTimeOut of [0, 1]) {
+      expect(() => fromType({mock: {seed: 1, promiseTimeOut}})).toThrow('maxMockRecursion (10) was reached');
+      expect(() => fromSchema({mock: {seed: 1, promiseTimeOut, maxMockRecursion: 1}})).toThrow(
+        'maxMockRecursion (1) was reached'
+      );
+    }
+  });
+
+  it('a union above the promise takes the arm that ends', async () => {
+    const mock = createMockDataFn<MockPromiseArm>();
+    for (let seed = 1; seed <= 40; seed++) {
+      let current = mock({mock: {seed, maxMockRecursion: 2}}) as unknown as MockPromiseArm;
+      while (current !== 'end') current = await current.p;
+    }
   });
 
   // Fixed values: the depth of the lists around a promise must not reach the lists it resolves to.

@@ -1,9 +1,12 @@
 import {describe, expect, it} from 'vitest';
-import {createValidateFn} from '@mionjs/run-types';
+import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createMockDataFn, MockRandom} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
+import {getRTUtils} from '@mionjs/run-types/runtime';
+import type {GeneratedMockFn} from '../../../src/mocking/mockTypes.ts';
+import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import {expectSeedsValid} from '../../util/mockSeeds.ts';
 
 interface MockTree {
@@ -148,5 +151,82 @@ describe('a type that can end is always valid, at any depth limit', () => {
       expectSeedsValid(createMockDataFn(folder), createValidateFn(folder), bag);
       expectSeedsValid(createMockDataFn(json), createValidateFn(json), bag);
     }
+  });
+});
+
+describe('a union takes an arm that ends once the limit is met', () => {
+  type MockExpr = {k: 'lit'; v: number} | {k: 'add'; l: MockExpr; r: MockExpr};
+  type MockTrio = string | number | {items: [MockTrio, MockTrio, MockTrio]};
+  interface MockLinked {
+    next: MockLinked | null;
+  }
+  interface MockEndless {
+    next: MockEndless;
+  }
+  /** Tried arm by arm at every level, a mock of these four ran for minutes. */
+  type MockEast = {w: MockWest} | {s: MockSouth} | {n: MockNorth};
+  type MockWest = {e: MockEast} | {s: MockSouth} | {n: MockNorth};
+  type MockSouth = {e: MockEast} | {w: MockWest} | {n: MockNorth};
+  type MockNorth = {n: MockNorth} | {e: MockEast} | {w: MockWest} | {s: MockSouth} | 'end';
+  type MockPing = {q: MockPong} | {r: MockPing};
+  type MockPong = {p: MockPing} | {q: MockPong};
+  type MockTerm = {t: 'id'; n: string} | {t: 'call'; f: MockTerm; a: MockTerm[]} | {t: 'fn'; b: MockStep};
+  type MockStep = {t: 'ret'; e: MockTerm} | {t: 'if'; c: MockTerm; a: MockStep; b?: MockStep} | {t: 'seq'; s: MockStep[]};
+
+  class CappedRandom extends MockRandom {
+    left = 50_000;
+    override float(): number {
+      if (this.left-- <= 0) throw new Error('the mock runs away');
+      return super.float();
+    }
+  }
+  /** The generated function called directly: the public one makes its own random source. */
+  const drawn = (id: string, seed: number): unknown => {
+    const fn: unknown = getRTUtils().findRTForType('mk', id)?.fn;
+    const random = new CappedRandom(seed);
+    return (fn as GeneratedMockFn)({r: random, o: {...defaultMockOptions, random}, d: defaultMockOptions, itemLevel: 0});
+  };
+
+  it('every mock is valid at the default limit, and ends', () => {
+    createMockDataFn<MockExpr>();
+    createMockDataFn<MockTrio>();
+    createMockDataFn<MockLinked>();
+    createMockDataFn<MockEast>();
+    createMockDataFn<MockTerm>();
+    for (let seed = 1; seed <= 200; seed++) {
+      expect(createValidateFn<MockExpr>()(drawn(getRunTypeId<MockExpr>(), seed))).toBe(true);
+      expect(createValidateFn<MockTrio>()(drawn(getRunTypeId<MockTrio>(), seed))).toBe(true);
+      expect(createValidateFn<MockLinked>()(drawn(getRunTypeId<MockLinked>(), seed))).toBe(true);
+      expect(createValidateFn<MockEast>()(drawn(getRunTypeId<MockEast>(), seed))).toBe(true);
+      expect(createValidateFn<MockTerm>()(drawn(getRunTypeId<MockTerm>(), seed))).toBe(true);
+    }
+  });
+
+  it('value createMockDataFn(value)', () => {
+    const expr = {k: 'lit', v: 1} as MockExpr;
+    const linked = {next: null} as MockLinked;
+    for (const maxMockRecursion of [1, 2, 10]) {
+      expectSeedsValid(createMockDataFn(expr), createValidateFn(expr), {maxMockRecursion});
+      expectSeedsValid(createMockDataFn(linked), createValidateFn(linked), {maxMockRecursion});
+    }
+  });
+
+  it('a type no finite value fits throws, soon', () => {
+    createMockDataFn<MockEndless>();
+    createMockDataFn<{list: [MockEndless]}>();
+    createMockDataFn<MockPing>();
+    createMockDataFn<{p: MockPing} | 'end'>();
+    const limit = 'Cannot mock this type: maxMockRecursion (10) was reached where a value is required.';
+    expect(() => drawn(getRunTypeId<MockEndless>(), 1)).toThrow(limit);
+    expect(() => drawn(getRunTypeId<{list: [MockEndless]}>(), 1)).toThrow(limit);
+    for (let seed = 1; seed <= 20; seed++) {
+      expect(() => drawn(getRunTypeId<MockPing>(), seed)).toThrow(limit);
+      expect(drawn(getRunTypeId<{p: MockPing} | 'end'>(), seed)).toBe('end');
+    }
+  });
+
+  it('a forced arm is never swapped', () => {
+    const mock = createMockDataFn<MockExpr>();
+    expect(() => mock({mock: {seed: 1, unionIndex: 1, maxMockRecursion: 2}})).toThrow('maxMockRecursion (2) was reached');
   });
 });

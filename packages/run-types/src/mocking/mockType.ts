@@ -3,6 +3,7 @@
 // Cyclic types end through `mockDecay`, and `mockRunType` bailing out past `maxMockRecursion`.
 
 import type {
+  MockCall,
   MockNodeContext,
   MockOptions,
   MockStep,
@@ -15,7 +16,7 @@ import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
 import {childMatchError, childSchemaMatches, hasFlag, hasNoValue, memberChild, mockableArms, restElement} from './childMatch.ts';
-import {isSamplingError, samplingError} from './samplingError.ts';
+import {isRecursionError, isSamplingError, samplingError} from './samplingError.ts';
 import {closedAllowsKey, isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
 import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
@@ -27,15 +28,26 @@ import {
   mockPropertyProbability,
   mockRecursionLimit,
   mockSlotContext,
-  mockUnionArm,
+  mockLoopArm,
+  mockLoopRetry,
+  mockPastLimit,
 } from './mockDraw-pure-fns.ts';
-import type {Decay, NestedCap, PropertyProbability, RecursionLimit, SlotContext, UnionArm} from './mockDraw-pure-fns.ts';
+import type {
+  Decay,
+  LoopArm,
+  LoopRetry,
+  NestedCap,
+  PastLimit,
+  PropertyProbability,
+  RecursionLimit,
+  SlotContext,
+} from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
 import {mockUrlObject} from './mockStringFormat.ts';
 import {mockFromGenerator} from './generators/index.ts';
-import {isRecursive} from './recursion.ts';
+import {isRecursive, mockSteps, soonestArm} from './recursion.ts';
 
 /** The cycle detector is reference identity, since the runTypes cache shares one object per cyclic ref. **/
 export function mockRunType(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
@@ -43,7 +55,10 @@ export function mockRunType(runType: RunType, options: ResolvedMockOptions, stac
   try {
     const nestLevel = visitsOf(runType, options, stack);
     const limit = (getRTUtils().getPureFn(mockRecursionLimit) as RecursionLimit)(options.mock);
-    if (nestLevel > limit) return undefined;
+    if (nestLevel > limit) {
+      if (takesUndefined(runType) || takesUndefined(stack[stack.length - 2])) return undefined;
+      (getRTUtils().getPureFn(mockPastLimit) as PastLimit)(options.mock);
+    }
     // With a limit of 1 the first visit of a looping node is also its last.
     const decays = nestLevel > 1 || (limit < 2 && isRecursive(runType));
     const decayed = decays ? {...options, mock: (getRTUtils().getPureFn(mockDecay) as Decay)(options.mock, nestLevel)} : options;
@@ -57,6 +72,17 @@ export function mockRunType(runType: RunType, options: ResolvedMockOptions, stac
   } finally {
     stack.pop();
   }
+}
+
+/** Twin of `mockPastLimit` (ts-go-runtypes/pkg/cachegen/typefunctions/mock.go). **/
+function takesUndefined(node: RunType | undefined): boolean {
+  if (!node) return false;
+  const kind = node.kind as number;
+  if (node.optional || kind === RunTypeKind.any || kind === RunTypeKind.unknown) return true;
+  if (kind === RunTypeKind.undefined || kind === RunTypeKind.void) return true;
+  if (kind === RunTypeKind.union) return (node.children ?? []).some(takesUndefined);
+  const isMember = kind === RunTypeKind.tupleMember || kind === RunTypeKind.property || kind === RunTypeKind.propertySignature;
+  return isMember && takesUndefined(node.child);
 }
 
 // The formatTransform family tag, mirroring the Go CacheModule tag in pkg/constants/constants.go.
@@ -529,17 +555,22 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const survivors = mockableArms(runType, mOps.nonDataTypes);
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
-      const unionArm = getRTUtils().getPureFn(mockUnionArm) as UnionArm;
-      const index = unionArm(random, mOps.unionIndex, children.length);
+      const soonest = soonestArm(runType, children);
+      const call: MockCall = {r: random, o: mOps, d: mOps, itemLevel: 0, ending: options.ending};
+      const index = (getRTUtils().getPureFn(mockLoopArm) as LoopArm)(call, children.length, soonest);
       // An explicit unionIndex is the author's pick — no silent fallback.
       if (mOps.unionIndex !== undefined) return mockRunType(children[index], options, stack);
       // A constrained arm can exhaust its sampling while its siblings are fine; only an all-arms failure surfaces.
       let samplingFailure: unknown;
       for (let offset = 0; offset < children.length; offset++) {
-        const arm = children[(index + offset) % children.length];
+        const arm = (index + offset) % children.length;
         try {
-          return mockRunType(arm, options, stack);
+          return mockRunType(children[arm], options, stack);
         } catch (error) {
+          if (isRecursionError(error)) {
+            const {ending} = (getRTUtils().getPureFn(mockLoopRetry) as LoopRetry)(call, error, arm, soonest);
+            return mockRunType(children[soonest], {...options, ending}, stack);
+          }
           if (!isSamplingError(error)) throw error;
           samplingFailure = error;
         }
@@ -554,19 +585,27 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       // The stack is empty again when a timer fires.
       const innerOptions = timeOut > 0 ? {...options, earlierVisits: [...(options.earlierVisits ?? []), ...stack]} : options;
       const resolveInner = () => (child ? mockRunType(child, innerOptions, stack) : undefined);
-      return new Promise((resolve, reject) => {
+      // After the delay no caller is left to catch it.
+      if (timeOut > 0 && !options.hook && isRecursive(runType) && mockSteps(runType) === Infinity)
+        (getRTUtils().getPureFn(mockPastLimit) as PastLimit)(mOps);
+      let pastLimit: unknown;
+      const promise = new Promise((resolve, reject) => {
         const finish = () => {
           if (mOps.promiseReject) return reject(mOps.promiseReject);
           // On a timer a throw escapes uncaught: it rejects instead.
           try {
             resolve(resolveInner());
           } catch (error) {
-            reject(error);
+            if (timeOut > 0 || !isRecursionError(error)) return reject(error);
+            pastLimit = error;
           }
         };
         if (timeOut > 0) setTimeout(finish, timeOut);
         else finish();
       });
+      // Thrown here, a union above can still take another arm.
+      if (pastLimit) throw pastLimit;
+      return promise;
     }
     case RunTypeKind.function:
     case RunTypeKind.callSignature:
