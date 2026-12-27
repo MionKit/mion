@@ -134,9 +134,7 @@ type Max5 = number & {__rtFormatName?: 'number'; __rtFormatParams?: {max: 5}};
 type Both = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3; max: 5}};
 `
 
-// TestTupleMerge_ContendedSlotFoldsItsAnnotations — two applicators constraining
-// ONE position with different params keep them all: the slot folds to the base
-// wearing the merged annotation.
+// TestTupleMerge_ContendedSlotFoldsItsAnnotations: different params on one position are all kept.
 func TestTupleMerge_ContendedSlotFoldsItsAnnotations(t *testing.T) {
 	_, folded := rootFor(t, foldBrands+`getRunTypeId<[Min3?, ...unknown[]] & Max5[]>();
 `)

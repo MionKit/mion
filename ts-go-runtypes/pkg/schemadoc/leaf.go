@@ -51,8 +51,7 @@ var FormatFamilies = map[string]FormatFamily{
 	"dateTime":     {TypeAlias: "StringDateTime", Exact: true, Base: "string"},
 	"nativeDate":   {BuilderFn: "date", TypeAlias: "Date", Base: "Date"},
 	"nativeUrl":    {BuilderFn: "url", TypeAlias: "Url", Base: "URL"},
-	// The orderable Temporal families (registry: pkg/reflection/temporal.go);
-	// PlainMonthDay / Duration carry no brand (no-params only).
+	// Orderable Temporal types only (pkg/reflection/temporal.go): PlainMonthDay / Duration take no params, so no brand.
 	"temporalInstant":        {BuilderFn: "instant", TypeAlias: "Instant", Temporal: true},
 	"temporalZonedDateTime":  {BuilderFn: "zonedDateTime", TypeAlias: "ZonedDateTime", Temporal: true},
 	"temporalPlainDate":      {BuilderFn: "plainDate", TypeAlias: "PlainDate", Temporal: true},

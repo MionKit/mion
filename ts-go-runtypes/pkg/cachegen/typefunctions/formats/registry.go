@@ -131,8 +131,7 @@ func Lookup(kind reflection.ReflectionKind, name string) (Emitter, bool) {
 	return emitter, ok
 }
 
-// LookupForRunType wraps Lookup, keyed off the RunType's Kind + FormatAnnotation.Name.
-// A refused format has no rule to emit; each call that names it reports it (siteFormatDiagnostics).
+// LookupForRunType finds nothing for a refused format: each call that names it reports it (siteFormatDiagnostics).
 func LookupForRunType(rt *reflection.RunType) (Emitter, bool) {
 	if rt == nil || rt.FormatAnnotation == nil || rt.FormatAnnotation.Refused() != "" {
 		return nil, false
