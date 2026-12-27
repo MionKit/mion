@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: complex
-status: ready
+final-size: medium
+status: done
 created: 2026-12-27
 ---
 
@@ -47,7 +48,7 @@ Run on `main`, 2026-12-27. All of these build with no message:
    Used by text, email, domain, URL, array, set, map and object, the halves of an email and the parts of a domain, and
    `minContains` / `maxContains`.
 3. `formats/string`: an empty set of values or characters is reported.
-4. Same diagnostic, `format-invalid-params`. Each message names the params that clash.
+4. Same diagnostic, `format-invalid-params`. One message per mistake, and it shows the values that clash, since a preset or a joined type may hold one.
 
 What keeps building, with a test:
 
@@ -58,6 +59,8 @@ What keeps building, with a test:
 
 ## Limits
 
+- An arm of a union that a joined limit makes impossible is refused, though the other arm fits:
+  `(TF.Positive | TF.Negative) & TF.Number<{gt: 5}>`. The build already did this for limits other than `0`.
 - A fractional `multipleOf` is not checked against the limits: its rounding is not exact.
 - `gt` and `lt` so close that JavaScript has no number between them still build.
 - Limits that clash with the shape of the type still build: `[string, string]` with `minItems: 3`, `{a: string}` with
@@ -79,6 +82,6 @@ change touched, review its report against the code, and commit it as its own com
   list.
 - What keeps building does, with a test.
 - The full test run and the docs examples build, and every existing type that is refused is reported to the owner.
-- The release notes name the new errors.
+- The release notes name the new errors: the commit is a breaking one, and the changelog is written from commits.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
