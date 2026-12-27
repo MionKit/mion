@@ -94,3 +94,18 @@ describe('a property named __proto__ leaves the prototype alone', () => {
     expect(seedsWhere(mock, (value) => typeof value === 'object' && !isPlain(value), {invalid: true})).toEqual([]);
   });
 });
+
+describe('an absent stack of an Error leaves no key', () => {
+  class MockOwnError extends Error {}
+  type NamedToString = {n: number; toString?: string};
+
+  it('static createMockDataFn<T>()', () => {
+    const mock = createMockDataFn<MockOwnError>();
+    expectSeedsValid(mock, createValidateFn<MockOwnError>());
+    expect(Object.keys(mock({mock: {seed: 1, optionalProbability: 0}}))).toEqual(['name', 'message']);
+  });
+
+  it('an absent toString stays valid', () => {
+    expectSeedsValid(createMockDataFn<NamedToString>(), createValidateFn<NamedToString>());
+  });
+});
