@@ -1,11 +1,10 @@
 import type {RunType} from '@mionjs/run-types';
-import type {MockOptions} from '@mionjs/run-types/mocking';
-import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
-import type {AnyMockTypeFn} from '../validation/types.ts';
+import type {MockOptions, MockTypeFn} from '@mionjs/run-types/mocking';
+import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
 
 /** `createMockDataFn` brings the generated function, `getRunType` the node the walker reads. */
 export interface MockShape {
-  mock: AnyMockTypeFn;
+  mock: (options?: Parameters<MockTypeFn>[0]) => unknown;
   runType: RunType<unknown>;
 }
 

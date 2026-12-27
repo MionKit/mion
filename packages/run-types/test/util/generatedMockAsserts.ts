@@ -5,7 +5,7 @@ import type {MockOptions} from '../../src/mocking/mockTypes.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {RunTypeKind} from '../../src/go-generated/runTypeKind.generated.ts';
-import type {GeneratedMockCase} from '../suites/generated-mocks/types.ts';
+import type {GeneratedMockCase} from './generatedMockCase.ts';
 import {checkSameValues, compareSides} from './sameValues.ts';
 
 const SEEDS = Array.from({length: 50}, (_, i) => i + 1);
