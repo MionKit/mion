@@ -31,13 +31,12 @@ interface TemporalLike {
   ZonedDateTime: {from(s: string): unknown};
   Instant: {fromEpochMilliseconds(ms: number): unknown; fromEpochNanoseconds(ns: bigint): unknown; from(s: string): unknown};
   Duration: {from(s: string): unknown};
-  Now: {
-    instant(): unknown;
-    zonedDateTimeISO(): unknown;
-    plainDateISO(): unknown;
-    plainTimeISO(): unknown;
-    plainDateTimeISO(): unknown;
-  };
+}
+
+interface ZonedLike {
+  toPlainDate(): unknown;
+  toPlainTime(): unknown;
+  toPlainDateTime(): unknown;
 }
 
 function temporal(): TemporalLike {
@@ -139,11 +138,13 @@ function instantFromNs(ns: bigint): {toZonedDateTimeISO(tz: string): unknown} {
 
 function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undefined {
   const T = temporal();
+  // The seeded clock, read in UTC like the validator's.
+  const utcNow = (): ZonedLike => instantFromNs(BigInt(random.now()) * 1_000_000n).toZonedDateTimeISO('UTC') as ZonedLike;
   switch (subKind) {
     case RunTypeSubKind.temporalInstant:
       return {
         grid: 1n,
-        now: () => T.Now.instant(),
+        now: () => T.Instant.fromEpochMilliseconds(random.now()),
         fromLiteral: (s) => T.Instant.from(s),
         key: (i) => (i as {epochNanoseconds: bigint}).epochNanoseconds,
         fromKey: (k) => T.Instant.fromEpochNanoseconds(k),
@@ -152,7 +153,7 @@ function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undef
     case RunTypeSubKind.temporalZonedDateTime:
       return {
         grid: 1n,
-        now: () => T.Now.zonedDateTimeISO(),
+        now: utcNow,
         fromLiteral: (s) => T.ZonedDateTime.from(s),
         key: (i) => (i as {epochNanoseconds: bigint}).epochNanoseconds,
         fromKey: (k) => instantFromNs(k).toZonedDateTimeISO('UTC'),
@@ -161,7 +162,7 @@ function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undef
     case RunTypeSubKind.temporalPlainDate:
       return {
         grid: NS_PER_DAY,
-        now: () => T.Now.plainDateISO(),
+        now: () => utcNow().toPlainDate(),
         fromLiteral: (s) => T.PlainDate.from(s),
         key: (i) => (i as {toZonedDateTime(tz: string): {epochNanoseconds: bigint}}).toZonedDateTime('UTC').epochNanoseconds,
         fromKey: (k) => (instantFromNs(k).toZonedDateTimeISO('UTC') as {toPlainDate(): unknown}).toPlainDate(),
@@ -170,7 +171,7 @@ function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undef
     case RunTypeSubKind.temporalPlainTime:
       return {
         grid: 1n,
-        now: () => T.Now.plainTimeISO(),
+        now: () => utcNow().toPlainTime(),
         fromLiteral: (s) => T.PlainTime.from(s),
         key: (i) =>
           (T.PlainDate.from(REF_DATE) as {toPlainDateTime(t: unknown): {toZonedDateTime(tz: string): {epochNanoseconds: bigint}}})
@@ -182,7 +183,7 @@ function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undef
     case RunTypeSubKind.temporalPlainDateTime:
       return {
         grid: 1n,
-        now: () => T.Now.plainDateTimeISO(),
+        now: () => utcNow().toPlainDateTime(),
         fromLiteral: (s) => T.PlainDateTime.from(s),
         key: (i) => (i as {toZonedDateTime(tz: string): {epochNanoseconds: bigint}}).toZonedDateTime('UTC').epochNanoseconds,
         fromKey: (k) => (instantFromNs(k).toZonedDateTimeISO('UTC') as {toPlainDateTime(): unknown}).toPlainDateTime(),
@@ -191,7 +192,7 @@ function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undef
     case RunTypeSubKind.temporalPlainYearMonth:
       return {
         grid: 1n, // one month
-        now: () => T.Now.plainDateISO(),
+        now: () => utcNow().toPlainDate(),
         fromLiteral: (s) => T.PlainYearMonth.from(s),
         key: (i) => {
           const ym = i as {year: number; month: number};
