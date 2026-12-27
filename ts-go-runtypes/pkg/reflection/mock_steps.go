@@ -11,7 +11,7 @@ const MockNeverEnds = math.MaxInt32
 // MockSteps counts the levels of each node's smallest value: past `maxMockRecursion` a union takes the arm with the fewest.
 // Must agree with the walker's `mockSteps` (packages/run-types/src/mocking/recursion.ts), or their values differ.
 func MockSteps(nodes map[string]*RunType) map[string]int {
-	walk := &mockStepsWalk{nodes: nodes, steps: make(map[string]int, len(nodes))}
+	walk := &mockStepsWalk{nodes: nodes, steps: make(map[string]int, len(nodes)), noValue: NoValueIDs(nodes)}
 	for id := range nodes {
 		walk.steps[id] = MockNeverEnds
 	}
@@ -31,6 +31,8 @@ func MockSteps(nodes map[string]*RunType) map[string]int {
 type mockStepsWalk struct {
 	nodes map[string]*RunType
 	steps map[string]int
+	// noValue are the ids no value fits.
+	noValue map[string]bool
 }
 
 func (walk *mockStepsWalk) of(node *RunType) int {
@@ -58,11 +60,13 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 	case KindNever:
 		return MockNeverEnds
 	case KindUnion:
+		arms := slices.DeleteFunc(slices.Clone(node.Children), walk.isSkippedArm)
+		if len(arms) == 0 {
+			arms = node.Children
+		}
 		least := MockNeverEnds
-		for _, arm := range node.Children {
-			if resolved := ResolveRef(arm, walk.nodes); resolved != nil && !resolved.NotSupported {
-				least = min(least, walk.of(arm))
-			}
+		for _, arm := range arms {
+			least = min(least, walk.of(arm))
 		}
 		return least
 	case KindProperty, KindPropertySignature, KindTupleMember, KindParameter:
@@ -81,6 +85,13 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 		return 0
 	}
 	panic("unreachable")
+}
+
+// isSkippedArm: a mock picks the arm only when every other one is skipped too.
+func (walk *mockStepsWalk) isSkippedArm(ref *RunType) bool {
+	resolve := func(node *RunType) *RunType { return ResolveRef(node, walk.nodes) }
+	arm := resolve(ref)
+	return arm == nil || arm.NotSupported || walk.noValue[arm.ID] || ValueNonData(arm, resolve) != Data
 }
 
 // needed leaves out what a record needs for `minProperties`.

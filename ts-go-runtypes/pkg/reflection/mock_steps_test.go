@@ -77,6 +77,8 @@ func TestMockSteps(t *testing.T) {
 		"T[] that contains a T":        {list(func(node *RunType) { node.Contains = []*ContainsCheck{{Child: self, Min: 1}} }), MockNeverEnds},
 		"T[] that may contain a T":     {list(func(node *RunType) { node.Contains = []*ContainsCheck{{Child: self}} }), 1},
 		"a union arm that is not data": {union(&RunType{Kind: KindFunction, NotSupported: true}, object(str)), 1},
+		"a union arm of non-data":      {object(union(object(self), &RunType{Kind: KindFunction})), MockNeverEnds},
+		"a union of only non-data":     {object(union(&RunType{Kind: KindSymbol}, &RunType{Kind: KindFunction})), 1},
 	} {
 		row.root.ID = "root"
 		if got := MockSteps(map[string]*RunType{"root": row.root})["root"]; got != row.want {
