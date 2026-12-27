@@ -520,9 +520,6 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
           ? perPropProb[name]
           : undefined;
       const probability = tableProbability !== undefined ? tableProbability : mOps.optionalProbability;
-      if (probability < 0 || probability > 1) {
-        throw new Error('optionalProbability must be between 0 and 1');
-      }
       if (runType.optional) {
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > probability)) return undefined;

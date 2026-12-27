@@ -71,6 +71,7 @@ const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
  *  A `hook` seeds `hookCursor` from its `root`. **/
 function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions {
   const optsMock = opts?.mock as Partial<MockOptions> | undefined;
+  checkProbabilities(optsMock);
   const result: ResolvedMockOptions = {mock: {...base.mock, ...optsMock}};
   const hook = opts?.hook ?? base.hook;
   if (hook !== undefined) {
@@ -78,4 +79,22 @@ function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMo
     result.hookCursor = hook.root;
   }
   return result;
+}
+
+/** Checks a bag and the slot bags below it, whether the mocked type reads them or not. **/
+function checkProbabilities(bag: Partial<MockOptions> | undefined, seen = new Set<Partial<MockOptions>>()): void {
+  // A slot list may have empty places, and a bag may hold itself.
+  if (!bag || seen.has(bag)) return;
+  seen.add(bag);
+  checkProbability('optionalProbability', bag.optionalProbability);
+  for (const probability of Object.values(bag.optionalPropertyProbability ?? {})) {
+    checkProbability('optionalProbability', probability);
+  }
+  checkProbability('invalidLeafProbability', bag.invalidLeafProbability);
+  for (const slot of [...(bag.tupleOptions ?? []), ...(bag.paramsOptions ?? [])]) checkProbabilities(slot, seen);
+}
+
+function checkProbability(name: string, probability: number | undefined): void {
+  if (probability === undefined || (probability >= 0 && probability <= 1)) return;
+  throw new Error(`${name} must be between 0 and 1`);
 }
