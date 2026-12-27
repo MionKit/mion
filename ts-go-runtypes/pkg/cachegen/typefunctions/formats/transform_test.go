@@ -41,6 +41,18 @@ func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
 	}
 }
 
+// TestEmitStringTransform_TextsJavaScriptReads — Go's `\a`, `\U000e0067` and `\xed\xa0\x80` are other texts to JavaScript.
+func TestEmitStringTransform_TextsJavaScriptReads(t *testing.T) {
+	params := transformParams(map[string]any{
+		"replace":    map[string]any{"searchValue": "\a", "replaceValue": "\U000E0067"},
+		"replaceAll": map[string]any{"searchValue": "\xed\xa0\x80", "replaceValue": "it's \"é\"\n"},
+	})
+	want := `v.replace("\u0007","` + "\U000E0067" + `").replaceAll("\ud800","it's \"é\"\n")`
+	if got := EmitStringTransform(params, codenode.Argument("v")).Src(); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
 // TestValidateTransformParams — the format-invalid-params shape check is the only guard
 // against a typo inside the block, so it must reject unknown keys.
 func TestValidateTransformParams(t *testing.T) {
