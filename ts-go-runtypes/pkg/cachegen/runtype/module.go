@@ -20,8 +20,8 @@ import (
 // comma-join leaves a JS array HOLE that reads back as undefined under the runtime's index-only access at zero
 // bytes. Trailing holes are trimmed; the first two args (`id`, `kind`) are always present.
 // Non-roots pass the zero rootFacts; fixedTuples adds the fixed-length tuple wire slots (22, 23);
-// noValue holds the ids reflection.NoValueIDs gave.
-func renderFactoryArgs(runType *reflection.RunType, root rootFacts, noValue map[string]bool, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
+// marks is mockMarks' answer.
+func renderFactoryArgs(runType *reflection.RunType, root rootFacts, marks map[string]string, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
 	jsonMaxArg := ""
 	if root.jsonMax > 0 {
 		jsonMaxArg = strconv.Itoa(root.jsonMax)
@@ -30,8 +30,8 @@ func renderFactoryArgs(runType *reflection.RunType, root rootFacts, noValue map[
 	if root.encoderOnly {
 		flags = append(slices.Clip(flags), "encoderOnly")
 	}
-	if noValue[runType.ID] {
-		flags = append(slices.Clip(flags), "noValue")
+	if mark := marks[runType.ID]; mark != "" {
+		flags = append(slices.Clip(flags), mark)
 	}
 	args := []string{
 		quoteJS(runType.ID),                    // 0: id
