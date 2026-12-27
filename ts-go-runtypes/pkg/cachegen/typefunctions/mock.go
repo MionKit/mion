@@ -2,7 +2,9 @@ package typefunctions
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -118,13 +120,10 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		return mockProperty(rt, ctx)
 
-	case reflection.KindIndexSignature:
-		return mockRecord(rt, textNode("{}"), objectMock{signatures: []*reflection.RunType{rt}}, ctx)
-
 	case reflection.KindObject, reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction,
 		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
 		reflection.KindUnion, reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
-		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		reflection.KindIndexSignature, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Type: CodeNS}
 	}
 	panic("unreachable")
@@ -321,7 +320,7 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	absent := codenode.Code(ctx.Accessor().Member("r", true).Member("float", true), "()>", probability)
 	if mockHasNoValue(rt.Child, ctx) {
 		// TypeScript refuses a plain undefined for a type with no value.
-		return expr("(void (", absent, "),", ctx.walker.ts().nonNull(textNode("undefined")), ")")
+		return expr("(void(", absent, "),", ctx.walker.ts().nonNull(textNode("undefined")), ")")
 	}
 	present := mockChild(rt.Child, ctx.Accessor(), ctx)
 	if present.Type == CodeNS {
@@ -338,8 +337,6 @@ type objectMock struct {
 	// asType says TypeScript refuses the literal without a cast: an absent optional member holds `undefined`.
 	asType     bool
 	signatures []*reflection.RunType
-	// names are the declared ones, which an index key never overwrites.
-	names []string
 }
 
 // mockObject writes the members in one literal, in the graph's order: JavaScript draws and lists them in that order too.
@@ -365,9 +362,6 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 //
 //mion:kind-subset
 func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext) bool {
-	if member.Name != "" {
-		object.names = append(object.names, member.Name)
-	}
 	switch member.Kind {
 	case reflection.KindIndexSignature:
 		object.signatures = append(object.signatures, member)
@@ -375,6 +369,9 @@ func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext
 	case reflection.KindCallSignature:
 		return true
 	case reflection.KindMethod, reflection.KindMethodSignature:
+		if mockIsMisread(member.Name) {
+			return false
+		}
 		if !mockHasNoKey(member.Name) && !ctx.Profile().DataOnlyValues() {
 			key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
 			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":()=>undefined}:{})"), ctx)
@@ -386,6 +383,9 @@ func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext
 }
 
 func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitContext) bool {
+	if mockIsMisread(member.Name) {
+		return false
+	}
 	hasNoKey := mockHasNoKey(member.Name)
 	if hasNoKey && mockHasNoValue(member.Child, ctx) {
 		return true
@@ -401,14 +401,21 @@ func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitConte
 		return true
 	}
 	key, value := jsonObjectKeyLiteral(member.Name, member.IsSafeName), object.afterDrawn(code.Node)
+	// `validate` reads an own `undefined` key as present there.
+	leavesNoKey := member.Optional && member.NonEnumerable && !isInheritedPropertyName(member.Name)
+	var spread *codenode.Node
+	if leavesNoKey {
+		own := ctx.element("own", nil)
+		spread = ctx.AsExpression(RTCode{Type: CodeRB, Node: codenode.Code("const ", own, "=", value,
+			";return ", own, "===undefined?{}:{", key, ":", own, "}")}).Node
+	}
 	switch {
+	case !isData && leavesNoKey:
+		object.spreadHidden(spread, ctx)
 	case !isData:
 		object.spreadHidden(codenode.Code("{", key, ":", value, "}"), ctx)
-	case member.Optional && member.NonEnumerable && !isInheritedPropertyName(member.Name):
-		// `validate` reads an own `undefined` key as present there.
-		own := ctx.element("own", nil)
-		object.literal.Add("...", ctx.AsExpression(RTCode{Type: CodeRB, Node: codenode.Code("const ", own, "=", value,
-			";return ", own, "===undefined?{}:{", key, ":", own, "}")}).Node)
+	case leavesNoKey:
+		object.literal.Add("...", spread)
 		object.asType = true
 	default:
 		object.literal.Add(key, ":", value)
@@ -424,7 +431,7 @@ func (object *objectMock) afterDrawn(value *codenode.Node) *codenode.Node {
 	}
 	list := codenode.List{Separator: ","}
 	for _, drawn := range object.drawn {
-		list.Add("void (", drawn, ")")
+		list.Add("void(", drawn, ")")
 	}
 	object.drawn = nil
 	return codenode.Code("(", list.Done(), ",", codenode.Group(value), ")")
@@ -438,6 +445,11 @@ func (object *objectMock) spreadHidden(hidden *codenode.Node, ctx *EmitContext) 
 // mockHasNoKey: `validate` skips a symbol key, and `__proto__` would swap the mock's prototype.
 func mockHasNoKey(name string) bool {
 	return reflection.IsUnsafePropertyName(name) || strings.HasPrefix(name, "\xFE@")
+}
+
+// mockIsMisread: the walker takes the first name for no name and the second for a symbol, so only it can mock them.
+func mockIsMisread(name string) bool {
+	return name == "" || strings.HasPrefix(name, "þ@")
 }
 
 // mockRecord puts literal in a local, then draws what follows it: the last values with no key, then the index keys.
@@ -462,8 +474,9 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 		body.add("const ", target, codenode.Annotation(types.only(mockIndexedType(object.signatures, ctx)), false), "={};")
 		result = codenode.Cast(codenode.Code("{...", record, ",...", target, "}"), ctx.valueType(rt), 0)
 	}
+	names := collectSiblingNamedKeys(rt, ctx)
 	for _, signature := range object.signatures {
-		if !mockIndexSignature(&body, target, signature, object.names, ctx.Accessor(), ctx) {
+		if !mockIndexSignature(&body, target, signature, names, ctx) {
 			return RTCode{Type: CodeNS}
 		}
 	}
@@ -484,8 +497,8 @@ func mockIndexedType(signatures []*reflection.RunType, ctx *EmitContext) *codeno
 	return codenode.GenericType("Record", codenode.UnionType(keys...), codenode.UnionType(values...))
 }
 
-// mockIndexSignature takes the signature's own context as call, and answers false when its key or value has no code.
-func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, names []string, call *codenode.Accessor, ctx *EmitContext) bool {
+// mockIndexSignature answers false when the signature's key or value has no code.
+func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, names []string, ctx *EmitContext) bool {
 	index := ctx.ResolveRef(signature.Index)
 	if index == nil || index.FormatAnnotation != nil || signature.Child == nil {
 		return false
@@ -493,13 +506,13 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 	var template RTCode
 	var used *codenode.Accessor
 	if index.Kind == reflection.KindTemplateLiteral && !mockHasNoValue(signature.Child, ctx) {
-		if template = mockChild(index, call, ctx); template.Type == CodeNS {
+		if template = mockChild(index, ctx.Accessor(), ctx); template.Type == CodeNS {
 			return false
 		}
 		used = ctx.element("used", nil)
 		body.add("const ", used, "=new Set", codenode.TypeArguments(ctx.walker.ts().only(typeString)), "();")
 	}
-	return mockItems(body, signature.Child, mockItemCount(ctx, call), call, ctx, func(counter *codenode.Accessor, value *codenode.Node) RTCode {
+	return mockItems(body, signature.Child, mockItemCount(ctx, ctx.Accessor()), ctx.Accessor(), ctx, func(counter *codenode.Accessor, value *codenode.Node) RTCode {
 		var loop codeBuilder
 		key := mockCountedKey(index, counter)
 		if used != nil {
@@ -545,6 +558,10 @@ func mockCountedKey(index *reflection.RunType, counter *codenode.Accessor) *code
 //mion:kind-subset
 func mockTakenNames(index *reflection.RunType, names []string) []string {
 	var taken []string
+	if index.Kind == reflection.KindTemplateLiteral {
+		// Its write would swap the mock's prototype.
+		names = append(slices.Clip(names), reflection.UnsafePropertyNames...)
+	}
 	for _, name := range names {
 		switch index.Kind {
 		case reflection.KindString:
