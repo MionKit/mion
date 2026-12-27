@@ -18,17 +18,6 @@ created: 2026-12-27
 A bound the user writes must work or be refused with a clear message. Two spellings do neither, one message names the
 wrong format, and one line of the docs misleads.
 
-## Built, not merged
-
-Paused by the owner on 2026-12-27, to finish the generated mocks first. The code, tests and docs page are on the branch
-`fix/validate-date-and-time-limits`, reviewed, with no PR. Left to do there:
-
-1. Rebase, then the full test runs, lint, the native suites and the docs examples: none ran on the final code.
-2. Its spec (already in `docs/done/`): wide types, and any text that does not start like a date, keep building.
-3. Its limits gain three types that still build: `YYYY-MM` with `{min: 'now+P1M'; max: 'now'}`, `ZonedDateTime` limits with
-   a zone name less than two days apart, a limit from now past the year 9999.
-4. The simplify-comments pass, then the PR with the list of refusals and their messages.
-
 ## Context
 
 Checked on `main`, 2026-12-27:
@@ -69,9 +58,9 @@ limit reads. `temporalLimits.go` reads the usual spelling of a Temporal limit.
 | crossed limits, and equal ones when one is exclusive       | `{min: '2020-01-01'; lt: '2020-01-01'}`                        |
 | neighbours, by the step of the layout                      | `HH:mm {gt: '10:00'; lt: '10:01'}`                             |
 | past the end of the layout                                 | `MM-DD {gt: '12-31'}`, `HH:mm {gt: '23:59'}`                   |
-| two limits from now that fit at no moment                  | `{min: 'now+P2D'; max: 'now+P1D'}`                             |
+| two limits from now that fit at no moment                  | `{min: 'now+P2D'; max: 'now+P1D'}`, `now+P1Y` and `now+P1M`     |
 | a limit from now on a time of day, always past its end     | `HH:mm {min: 'now+PT24H'}`: the sum does not wrap at midnight  |
-| a Temporal limit that `from()` throws on                   | `PlainDate {min: '2020-13-01'}`                                |
+| a Temporal limit written like a date that `from()` refuses | `PlainDate {min: '2020-13-01'}`                                |
 | a limit inside the date or time half of a date-time        | `{date: {format: 'ISO'; min: '2020-01-01'}}`                   |
 | a year other than 2000 on a date-time layout with no year  | `MM-DD`, `min: '2020-02-01T00:00:00Z'`                         |
 
@@ -85,8 +74,12 @@ What is not certain still builds:
 - `PlainYearMonth` `{gt: '2020-01'; lt: '2020-02'}`: a month of another calendar can lie between.
 - Limits from now on a layout that wraps (`MM-DD`, `mm:ss`), unless both are the same: around new year they can fit.
 - A month against days, `now+P1M` and `now+P30D`, and a fixed date against one from now.
-- A Temporal limit in a rare spelling, such as `'20200101'`.
-- A Temporal limit typed as plain `string`: validators throw at run time, the JSON Schema function works.
+- `YYYY-MM` `{min: 'now+P1M'; max: 'now'}`, though nothing fits. `now+P2M` with `now` is refused.
+- Crossed `ZonedDateTime` limits with a zone name, less than two days apart: a clock change can reorder them.
+- A limit from now past the year 9999, such as `{min: 'now+P9000Y'}`.
+- Crossed Temporal limits in a rare spelling, such as `'20200101'`.
+- A Temporal limit that does not start like a date, or whose type is wider than one value (`string`, `any`,
+  `'2020-01-01' | '2021-01-01'`): validators throw at run time, the JSON Schema function works.
 
 ## Docs
 
