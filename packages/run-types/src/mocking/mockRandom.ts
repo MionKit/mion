@@ -103,6 +103,10 @@ export class MockRandom {
     return anyList[this.int(0, anyList.length - 1)];
   }
 
+  get isSeeded(): boolean {
+    return this.next !== undefined;
+  }
+
   /** Current time in ms; seeded returns a fixed reference instant so time-based defaults don't drift run to run. **/
   now(): number {
     return this.next ? SEEDED_NOW_MS : Date.now();

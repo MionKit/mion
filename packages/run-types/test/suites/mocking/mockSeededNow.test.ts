@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
-import type * as TFT from '@mionjs/run-types/formats/temporal';
+import * as TFT from '@mionjs/run-types/formats/temporal';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 
 describe('a seeded Temporal bound on now does not read the live clock', () => {
@@ -34,9 +34,32 @@ describe('a seeded Temporal bound on now does not read the live clock', () => {
     }
   });
 
-  it('without a seed it still follows the live clock', () => {
-    const mock = createMockDataFn<TFT.Instant<{max: 'now'}>>();
-    const isValid = createValidateFn<TFT.Instant<{max: 'now'}>>();
-    for (let round = 0; round < 50; round++) expect(isValid(mock())).toBe(true);
+  it('value-first createMockDataFn(schema)', () => {
+    const mock = createMockDataFn(TFT.instant({max: 'now'}));
+    const [now, later] = twoYearsApart(() => mock({mock: {seed: 1}}));
+    expect(later).toBe(now);
+  });
+
+  it('without a seed it follows the live clock, in the zone of the host as the validator does', () => {
+    const instant = createMockDataFn<TFT.Instant<{max: 'now'}>>();
+    expect(Math.abs(instant().epochMilliseconds - Date.now())).toBeLessThan(60_000);
+    const hostZone = process.env.TZ;
+    try {
+      for (const zone of ['America/Los_Angeles', 'Asia/Tokyo', 'UTC']) {
+        process.env.TZ = zone;
+        for (let round = 0; round < 20; round++) {
+          expect(createValidateFn<TFT.PlainDateTime<{max: 'now'}>>()(createMockDataFn<TFT.PlainDateTime<{max: 'now'}>>()())).toBe(
+            true
+          );
+          expect(createValidateFn<TFT.PlainDate<{max: 'now'}>>()(createMockDataFn<TFT.PlainDate<{max: 'now'}>>()())).toBe(true);
+        }
+        const start = createMockDataFn<TFT.PlainDateTime<{min: 'now'}>>()();
+        const behind = start.until(Temporal.Now.plainDateTimeISO()).total('minutes');
+        expect(Math.abs(behind)).toBeLessThan(1);
+      }
+    } finally {
+      if (hostZone === undefined) delete process.env.TZ;
+      else process.env.TZ = hostZone;
+    }
   });
 });
