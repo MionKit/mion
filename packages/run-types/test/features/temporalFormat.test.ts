@@ -14,6 +14,7 @@ import type * as TFT from '@mionjs/run-types/formats/temporal';
 import {describe, expect, it} from 'vitest';
 import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {expectSeedsValid} from '../util/mockSeeds.ts';
 
 const T = (globalThis as {Temporal: typeof Temporal}).Temporal;
 
@@ -161,35 +162,25 @@ describe('TFT.X mock — every generated value satisfies its bounds', () => {
   });
 });
 
-function expectValidMocks(validate: (value: unknown) => boolean, mock: (options: {mock: {seed: number}}) => unknown): string[] {
-  const values: string[] = [];
-  for (let seed = 1; seed <= 200; seed++) {
-    const value = mock({mock: {seed}});
-    expect(validate(value), `seed ${seed}: ${String(value)}`).toBe(true);
-    values.push(String(value));
-  }
-  return values;
-}
-
 describe('a Temporal format with no parameter has no bounds', () => {
   it('static: accepts any value of the type, and mocks like the plain type', () => {
-    expect(expectValidMocks(createValidateFn<TFT.Instant>(), createMockDataFn<TFT.Instant>())).toEqual(
-      expectValidMocks(createValidateFn<Temporal.Instant>(), createMockDataFn<Temporal.Instant>())
+    expect(expectSeedsValid(createMockDataFn<TFT.Instant>(), createValidateFn<TFT.Instant>()).map(String)).toEqual(
+      expectSeedsValid(createMockDataFn<Temporal.Instant>(), createValidateFn<Temporal.Instant>()).map(String)
     );
-    expect(expectValidMocks(createValidateFn<TFT.ZonedDateTime>(), createMockDataFn<TFT.ZonedDateTime>())).toEqual(
-      expectValidMocks(createValidateFn<Temporal.ZonedDateTime>(), createMockDataFn<Temporal.ZonedDateTime>())
+    expect(expectSeedsValid(createMockDataFn<TFT.ZonedDateTime>(), createValidateFn<TFT.ZonedDateTime>()).map(String)).toEqual(
+      expectSeedsValid(createMockDataFn<Temporal.ZonedDateTime>(), createValidateFn<Temporal.ZonedDateTime>()).map(String)
     );
-    expect(expectValidMocks(createValidateFn<TFT.PlainDate>(), createMockDataFn<TFT.PlainDate>())).toEqual(
-      expectValidMocks(createValidateFn<Temporal.PlainDate>(), createMockDataFn<Temporal.PlainDate>())
+    expect(expectSeedsValid(createMockDataFn<TFT.PlainDate>(), createValidateFn<TFT.PlainDate>()).map(String)).toEqual(
+      expectSeedsValid(createMockDataFn<Temporal.PlainDate>(), createValidateFn<Temporal.PlainDate>()).map(String)
     );
-    expect(expectValidMocks(createValidateFn<TFT.PlainTime>(), createMockDataFn<TFT.PlainTime>())).toEqual(
-      expectValidMocks(createValidateFn<Temporal.PlainTime>(), createMockDataFn<Temporal.PlainTime>())
+    expect(expectSeedsValid(createMockDataFn<TFT.PlainTime>(), createValidateFn<TFT.PlainTime>()).map(String)).toEqual(
+      expectSeedsValid(createMockDataFn<Temporal.PlainTime>(), createValidateFn<Temporal.PlainTime>()).map(String)
     );
-    expect(expectValidMocks(createValidateFn<TFT.PlainDateTime>(), createMockDataFn<TFT.PlainDateTime>())).toEqual(
-      expectValidMocks(createValidateFn<Temporal.PlainDateTime>(), createMockDataFn<Temporal.PlainDateTime>())
+    expect(expectSeedsValid(createMockDataFn<TFT.PlainDateTime>(), createValidateFn<TFT.PlainDateTime>()).map(String)).toEqual(
+      expectSeedsValid(createMockDataFn<Temporal.PlainDateTime>(), createValidateFn<Temporal.PlainDateTime>()).map(String)
     );
-    expect(expectValidMocks(createValidateFn<TFT.PlainYearMonth>(), createMockDataFn<TFT.PlainYearMonth>())).toEqual(
-      expectValidMocks(createValidateFn<Temporal.PlainYearMonth>(), createMockDataFn<Temporal.PlainYearMonth>())
+    expect(expectSeedsValid(createMockDataFn<TFT.PlainYearMonth>(), createValidateFn<TFT.PlainYearMonth>()).map(String)).toEqual(
+      expectSeedsValid(createMockDataFn<Temporal.PlainYearMonth>(), createValidateFn<Temporal.PlainYearMonth>()).map(String)
     );
   });
 
@@ -211,7 +202,7 @@ describe('TFT.PlainYearMonth relative to now in weeks and days', () => {
       expect(days(T.PlainYearMonth.from('2023-09'))).toBe(false);
       expect(days(T.PlainYearMonth.from('2023-10'))).toBe(true);
       expect(createGetValidationErrorsFn<Days>()(T.PlainYearMonth.from('2023-10'))).toEqual([]);
-      expectValidMocks(days, createMockDataFn<Days>());
+      expectSeedsValid(createMockDataFn<Days>(), days);
       const weeks = createValidateFn<TFT.PlainYearMonth<{max: 'now+P2W'}>>();
       expect(weeks(T.PlainYearMonth.from('2023-11'))).toBe(true);
       expect(weeks(T.PlainYearMonth.from('2023-12'))).toBe(false);
@@ -230,20 +221,22 @@ describe('TFT.PlainYearMonth relative to now in weeks and days', () => {
 describe('TFT.PlainTime with one bound near midnight', () => {
   it('the mock stays inside the day', () => {
     type Max = TFT.PlainTime<{max: '00:00'}>;
-    expect(new Set(expectValidMocks(createValidateFn<Max>(), createMockDataFn<Max>()))).toEqual(new Set(['00:00:00']));
+    expect(new Set(expectSeedsValid(createMockDataFn<Max>(), createValidateFn<Max>()).map(String))).toEqual(
+      new Set(['00:00:00'])
+    );
     type Min = TFT.PlainTime<{min: '23:59:59.999995'}>;
-    expectValidMocks(createValidateFn<Min>(), createMockDataFn<Min>());
+    expectSeedsValid(createMockDataFn<Min>(), createValidateFn<Min>());
     type Lt = TFT.PlainTime<{lt: '00:00:00.000005'}>;
-    expectValidMocks(createValidateFn<Lt>(), createMockDataFn<Lt>());
+    expectSeedsValid(createMockDataFn<Lt>(), createValidateFn<Lt>());
   });
 });
 
 describe('TFT.PlainYearMonth before year 0', () => {
   it('is mocked with the right month', () => {
     type Max = TFT.PlainYearMonth<{max: '1000-01'}>;
-    expectValidMocks(createValidateFn<Max>(), createMockDataFn<Max>());
+    expectSeedsValid(createMockDataFn<Max>(), createValidateFn<Max>());
     type Range = TFT.PlainYearMonth<{min: '-000001-11'; max: '-000001-12'}>;
-    expect(new Set(expectValidMocks(createValidateFn<Range>(), createMockDataFn<Range>()))).toEqual(
+    expect(new Set(expectSeedsValid(createMockDataFn<Range>(), createValidateFn<Range>()).map(String))).toEqual(
       new Set(['-000001-11', '-000001-12'])
     );
   });
