@@ -37,6 +37,35 @@ Against `main` with parts 1 to 4 merged. Where the text below was planned anothe
 - **The runner's comment was wrong**: functions that call each other load in the test harness. The check that every
   function loads now covers types that hold themselves.
 
+## Decision of 2026-12-27: past the limit a required place throws
+
+It replaces "the fix is decided after the feature" and "this part changes no seeded output", which the plan below was
+written with. The owner: a type whose recursive member is always required "forces an infinite recursion", so "the error
+should be everywhere, node and native".
+
+- **Past the limit, a place whose type takes no `undefined` throws**, in the walker, in JS and TS output and on scriptc:
+  `Cannot mock this type: maxMockRecursion (10) was reached where a value is required. Make the property optional, or
+  supply its value with a mock hook.` It is a sampling error (`MockRecursionError`), written once in the pure helper
+  `mockPastLimit`. Where `undefined` fits (an optional member, a union with `undefined`) nothing changes.
+- **A union that can reach a loop then takes the arm that ends soonest** (`mockLoopArm`, `mockLoopRetry`). The drawn arm
+  is tried first, so a mock that was valid keeps its value. After the error the union, and every such union below it, takes its
+  soonest arm with no draw. With `unionIndex` set it throws.
+- **The build knows the soonest arm**: `MockSteps` counts the levels of the smallest value of each type, with optional members
+  left out and lists at their minimum. Equal arms: the first. It prints a constant. The walker's twin is `mockSteps`.
+- **Why not "try the next arm"**: every level then retries every arm, so the time doubles per level. Four unions with one
+  arm that ends (`late_end` in the parity cases) ran past 3 million nodes. With the soonest arm it takes 126.
+- **No throw at the first step for a type with no finite value**: it fails after one path down, and a hook may still
+  supply the value.
+- **A Promise of itself** (walker only until part 6) throws in the caller, not in the promise, so a union above can take
+  another arm. With `promiseTimeOut` set, one that can end may rarely reject at the limit.
+
+| type, 2000 seeds, default options          | invalid before | after          |
+| ------------------------------------------ | -------------- | -------------- |
+| `Expr` below                               | 263            | 0              |
+| `interface L {next: L \| null}`            | 4              | 0              |
+| `interface N {next: N}`                    | all            | always throws  |
+| `{p?: N}`, when `p` is drawn               | all            | throws         |
+
 ## Problem
 
 After parts 1 to 4 a circular type still runs on the walker, because generated code with no depth limit would never
@@ -59,7 +88,7 @@ function mk_Tree(c: MockCall): T_Tree {
 An absent `next` keeps its key, holding `undefined`, in declaration order, as the walker writes it (part 3's object
 form).
 
-Same seed, same value as the walker. **This part changes no seeded output.**
+Same seed, same value as the walker. Only mocks that were not valid change (the decision above).
 
 **Precondition: the walker's known wrong values are fixed on main.** That work lands before part 1 and settles the
 recursion rules below. This part copies the fixed rules and decides none of them.
@@ -244,11 +273,11 @@ own type.
 - Measured on a real build with default options: `type Expr = {k: 'lit'; v: number} | {k: 'add'; l: Expr; r: Expr}`
   gives an invalid mock 267 times in 2000 (20 of seeds 1 to 200). `interface L {next: L | null}`: 21 in 20,000.
 
-Solution in this part: keep today's answer (parity). Typed with no `any` / `unknown`: `undefined!` has type `never` and
+Planned, replaced by the decision above: keep today's answer (parity). Typed with no `any` / `unknown`: `undefined!` has type `never` and
 is accepted for any `T_<id>` under the strictest tsconfig, while `undefined as T` is refused (TS2352). On the scriptc
 target the same code compiles but throws the TypeError above at run time, only in the cases where the JS mock is
-invalid. Owner, 2026-12-26: the fix of the recursive `Expr` union is decided after the feature.
-Rejected here: a different value (rules 2 and 3, and the owner's answer); widening the result to `T_<id> | undefined`
+invalid.
+Rejected: widening the result to `T_<id> | undefined`
 (every caller would need a check, and it changes the signature).
 
 **5. A location for the member's context.** A member on a cycle needs its decayed options before its own presence
@@ -292,7 +321,7 @@ of circular types).
 - **Emitter**: the shared "mock this child" step. Child not on a cycle → as before. On a cycle → enter it from the
   context the arm hands over (slot bag or item shrink already applied), make the new context the child's accessor,
   and, unless it is a property or an index signature, guard it with the limit check. The answer past the limit: `undefined`
-  where the position accepts it, else `undefined!`.
+  where the position accepts it, else a throw.
 - **Order at each kind of child**, the walker's:
   - property: enter the property, its presence draw, enter the value;
   - tuple slot: slot context (the bag), enter the member, its presence draw or rest length, then the child. A rest makes
@@ -327,7 +356,7 @@ of circular types).
     an optional slot, a rest and an item after the rest (same body in every mode), an inlined anonymous object on a
     cycle: a frame for each node the walker enters and no other; none for an acyclic type, nor for an acyclic member
     of a circular one;
-  - the limit answer is a plain `undefined` in an optional slot and a union with `undefined`, `undefined!` elsewhere;
+  - the limit answer is a plain `undefined` in an optional slot and a union with `undefined`, a throw elsewhere;
   - an absent optional property on a cycle keeps its key, in declaration order;
   - a slot bag or item shrink is applied before the child's frame, and the frame survives both;
   - no `\b(any|unknown)\b` in the entry; a function on a cycle enters itself only when the context has
@@ -342,7 +371,7 @@ of circular types).
   keys and their order, and the draw log; both call shapes; seeds 1..50, 1..5 for lists in lists; `ALLOWED_DIFFERENCES` gets no entry):
   - types: self object; `left` / `right`; mutual pair from each side; three types in a ring; `type A = A[]`;
     `interface T {kids: T[]}`; a root `T[]`; `J` above; `Record<string, R>` with a named member; tuples with optional
-    and rest members; `Expr` and `L` above (invalid mocks included); a type with no finite value; `F` above; two
+    and rest members; `Expr` and `L` above; types with no finite value, throws included; `F` above; two
     cycles sharing a type; a circular type under an acyclic root; a large unnamed object held twice, which gets a function of
     its own; template keys over a value that can never exist. Dates, Map and Set wait for part 6;
   - bags: defaults; `maxMockRecursion` 0, -1, 1, 2, 3 at the root and in a slot bag (`tupleOptions`, `paramsOptions`, a
@@ -356,15 +385,13 @@ of circular types).
   `maxMockRecursion` 0, 1, 2 and the default, and with `optionalPropertyProbability` 1. Lists are capped at 2 or 3 above
   a limit of 1.
 - **Strict typed output**: a self object, a mutual pair, `J` and `Expr` join the `compile-cli-ts` sites.
-- **scriptc**: a self object and a mutual pair join the mocking suites. A type that reaches the limit in a required
-  object member stays out, with the reason (blocker 4). A tuple slot and a list item take the `undefined` there.
+- **scriptc**: the parity cases run natively too, the ones that throw included.
 - **Unchanged**: every mocking suite, `mockSeed.test.ts`, the validation suites' mock passes, the cloning fuzz
   (`CircTree`).
 
 ## Docs
 
-Docs: none, because nothing a user sees changes. The mocking page says `maxMockRecursion` is "how deep a recursive type
-is followed before stopping", still true.
+The `maxMockRecursion` row of the mocking guide says when the mock throws.
 
 ## Fuzzing
 
@@ -372,8 +399,7 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
 - **Random recursive types join by themselves** once they have an entry: part 1 runs the comparison before the lanes
   skip recursive types. Check in the report that some were compared.
 - Functions that import each other load through `evalEntryModules`; the runner's comment that said otherwise is corrected.
-- Leave the skip of the lanes' own checks as it is: with it lifted, "a mock validates" would fail on types like `Expr`,
-  whose fix is decided after the feature.
+- **GM3**: a mock throws at the limit when no finite value fits the type, and never when every part of it has one.
 - Smoke test: a self object, a mutual pair and `J` move to "runs the generated function". The `nondata` floor stays at
   15%: ten seeds measured 26% to 44% of 100 types, and a floor close to that fails by chance.
 - The cloning fuzz mocks a circular tree through `createMockDataFn` and validates it: it now runs the generated path.
@@ -383,20 +409,19 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
 - Map, Set, user classes and Promise on a cycle: part 6. Two rules from here hold there: no frame for the Map / Set key,
   value and item wrappers, and the frames survive a Promise's timer. Its Promise arm passes `{...c, itemLevel: 0}`: only
   the collection level restarts. Part 6 builds and tests it, `interface Loop {p: Promise<Loop>; n: number}` included:
-  past the limit the Promise resolves to `undefined`, and on the scriptc target it rejects with a `TypeError`.
+  it throws in the caller.
 - Formats: parts 7a to 7c. Structural bounds: 7d. Key rules and `contains`: 7e. A redraw enters the node again from the
   same context. The union's next arm after a failed sampling: 7b.
 - Hooks on a circular type: part 8. `invalid: true`: part 9.
 - The check that a probability is in 0..1: the walker fixes own it, unchanged here.
 - Deleting the walker and its stack: part 10. The decay helper stays, generated code uses it.
-- Any fix of the finding below: decided after the feature (owner, 2026-12-26).
 
 ## Limits
 
-- A mock of a type that recurses through a required union arm can still be invalid, exactly as today (its fix
-  is decided after the feature). On the scriptc target it throws a TypeError instead of returning that invalid value.
-- On the scriptc target, a union arm that loops inside an optional tuple slot can throw past the limit where Node answers a
-  valid `undefined`: `type S = [S | string, (S | string)?]` with a slot bag that forces the slot.
+- A type with no finite value throws, and so does an optional member of such a type when it is drawn. Before, both gave
+  an invalid value.
+- A record that needs `minProperties` keys of its own type is not counted when the soonest arm is picked.
+- A type that must hold itself several times still gives huge mocks: `type Rows = string | TF.FormattedArray<Rows[], {minItems: 5}>`.
 - A strict scriptc build (`--strict --tier static-only`) refuses any code holding an optional or rest tuple type,
   circular or not, mock or not (scriptc bug 13). A normal scriptc build compiles it.
 - A circular type that also holds a kind not generated yet stays on the walker until that kind's part.
@@ -409,10 +434,10 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
 - The option decay exists once, called by the walker and by generated code.
 - The `mk` entries of circular types hold no `any` / `unknown`, pass the strictest tsconfig, and the listed ones run
   under scriptc.
-- No seeded output changed: `checkSameValues` finds no difference for the fixed cases or for random recursive types, and
+- Only mocks that were not valid changed: `checkSameValues` finds no difference for the fixed cases or for random recursive types, and
   `ALLOWED_DIFFERENCES` has no entry from this part. The smoke test and the fuzz floors pass.
 - Go, mocking, validation, parity and cloning fuzz tests pass.
-- The simplify-docs pass ran on every touched page (none expected) and the simplify-comments pass on every touched
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched
   source file, each committed on its own.
 
 ## Owner questions
@@ -421,10 +446,4 @@ None left.
 
 ## Findings for the owner (rule 2, not built)
 
-- **Invalid mocks through required unions.** Owner, 2026-12-26: decided after the feature, so nothing changes here.
-  `Expr` above: 13% of default mocks fail `validate<Expr>`, one `l` or `r` being `undefined`. On scriptc the generated
-  function throws instead. Kept for that decision, the fix this part recommends: at the last level a union picks only
-  among the arms that end soonest (`lit`, `null`, a list). The build can know them: count, per node, the steps to a
-  finished value when optionals are absent and lists empty. Checked on a throwaway model: `Expr` goes from 263 invalid
-  of 2000 to 0, and only those 263 values change. Of 3152 random types that have a finite value, 304 reach the limit
-  today (maximum 2), none with the rule. A type with no finite value (`interface N {next: N}`) has no valid mock.
+- **Invalid mocks through required unions**: built after all, see the decision of 2026-12-27.

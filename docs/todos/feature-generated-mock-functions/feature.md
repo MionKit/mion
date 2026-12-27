@@ -142,7 +142,8 @@ survives a warm cache. Before part 7c: the date formats with bounds give right a
 - 2026-12-26, kept: `node.generate` and `node.runType` in hooks, with their bytes in every app that mocks. A cached build checks
   edited `mockSamples` for mocks only.
 - 2026-12-26, later, each its own decision: a wrong value for every member of a union in an invalid mock, an honest type for
-  invalid mocks, and recursion through required members (`type Expr = {k: 'lit'} | {k: 'add'; l: Expr; r: Expr}`).
+  invalid mocks, and huge mocks of recursive types with a list minimum. Decided on 2026-12-27 instead of later: past the
+  depth limit a required place throws, and a union takes its arm that ends soonest (part 5).
 
 Every part that covers a kind also: adds it to the walker parity suite, moves its shape over in the type fuzz smoke
 test, and raises the `nondata` fuzz floor (part 1 adds all three), so random types prove the generated function ran.

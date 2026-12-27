@@ -292,7 +292,14 @@ change.
 - What a user can see: the error's `name`, printed in front of the text in a stack trace. The class was never exported.
 - After this part the walker's own sampling failures (the ones fixed before part 1) go through the same helper, so 7d and 7e only call it.
 
-**The union.** Part 4's `switch` is wrapped in every union with two or more arms (blocker 6):
+**The union.** Part 4's `switch` is wrapped in every union with two or more arms (blocker 6).
+
+**Already there from part 5**: a union that can reach a loop has its own `for (;;) { try … catch }`. Its arm comes from
+`mockLoopArm`, and `mockLoopRetry` answers the depth limit (an error named `MockRecursionError`) with the arm that ends
+soonest. Any other error is thrown again. This part adds the next arm there too: a failure to sample goes round the arms,
+the depth limit keeps the soonest arm, as the walker does. A `MockRecursionError` is a sampling failure for
+`isSamplingError`, so the test below takes both names. `mockLoopRetry` already has `unknown` in its signature, for the
+caught error. The other unions still have the plain `switch`:
 
 ```ts
 const n = mockUnionArm(c.r, c.o.unionIndex, 3);
