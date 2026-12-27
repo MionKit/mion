@@ -62,22 +62,20 @@ func splitIndex(value, splitChar string) (index, width int) {
 	}
 }
 
-// dateTimeParts resolves the date pure-fn, time pure-fn, and split char.
-func dateTimeParts(params map[string]any) (dateFn, timeFn, splitChar string, ok bool) {
-	splitChar = "T"
+// dateTimeParts resolves the date pure-fn, the time pure-fn and the declared layouts.
+func dateTimeParts(params map[string]any) (dateFn, timeFn string, layout boundLayout, ok bool) {
+	layout = boundLayout{date: nestedFormat(params, "date", "ISO"), time: nestedFormat(params, "time", "ISO"), split: "T"}
 	if raw, present := params["splitChar"]; present {
 		if value, isString := raw.(string); isString && value != "" {
-			splitChar = value
+			layout.split = value
 		}
 	}
-	dateFormat := nestedFormat(params, "date", "ISO")
-	timeFormat := nestedFormat(params, "time", "ISO")
-	dateFn, dok := dateFormatPureFn(dateFormat)
-	timeFn, tok := timeFormatPureFn(timeFormat)
+	dateFn, dok := dateFormatPureFn(layout.date)
+	timeFn, tok := timeFormatPureFn(layout.time)
 	if !dok || !tok {
-		return "", "", "", false
+		return "", "", boundLayout{}, false
 	}
-	return dateFn, timeFn, splitChar, true
+	return dateFn, timeFn, layout, true
 }
 
 // nestedFormat reads params[key].format, defaulting to `fallback`.
@@ -101,34 +99,33 @@ func nestedFormat(params map[string]any, key, fallback string) string {
 }
 
 // ValidateParams checks the nested date/time layouts resolve and validates the top-level bounds.
-// The splitChar is the layout key for the best-effort static bound parse.
 func (dateTimeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
 	}
-	_, _, splitChar, ok := dateTimeParts(annotation.Params)
+	_, _, layout, ok := dateTimeParts(annotation.Params)
 	if !ok {
 		return []string{"FormatStringDateTime: unknown date or time `format`"}
 	}
-	return validateMinMax(annotation.Params, dateTimeKind, splitChar)
+	return validateMinMax(annotation.Params, dateTimeKind, layout)
 }
 
 func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
-	dateFn, timeFn, splitChar, ok := dateTimeParts(annotation.Params)
+	dateFn, timeFn, layout, ok := dateTimeParts(annotation.Params)
 	if !ok {
 		return nil
 	}
 	// A function, so the split position is computed once for both substring validators.
 	value := codenode.Argument("s")
-	structural := formats.HoistCall(ctx, "okDateTime", strconv.Quote(splitChar)+dateFn+","+timeFn, formats.Param(ctx, value, "string"), v, func() *codenode.Node {
-		return codenode.Code("const dtp=", splitSearch(ctx, value, splitChar), ";return dtp!==-1&&", pureFnAlias(ctx, dateFn), "(", value,
+	structural := formats.HoistCall(ctx, "okDateTime", strconv.Quote(layout.split)+dateFn+","+timeFn, formats.Param(ctx, value, "string"), v, func() *codenode.Node {
+		return codenode.Code("const dtp=", splitSearch(ctx, value, layout.split), ";return dtp!==-1&&", pureFnAlias(ctx, dateFn), "(", value,
 			".substring(0,dtp))&&", pureFnAlias(ctx, timeFn), "(", value, ".substring(dtp+1))")
 	})
 	bounds := codenode.List{Separator: "&&"}
-	boundValidateChecks(&bounds, ctx, annotation.Params, v, dateTimeKind, splitChar)
+	boundValidateChecks(&bounds, ctx, annotation.Params, v, dateTimeKind, layout)
 	boundChecks := bounds.Done()
 	if boundChecks == nil {
 		return structural
@@ -140,18 +137,18 @@ func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAn
 	if annotation == nil {
 		return nil
 	}
-	dateFn, timeFn, splitChar, ok := dateTimeParts(annotation.Params)
+	dateFn, timeFn, layout, ok := dateTimeParts(annotation.Params)
 	if !ok {
 		return nil
 	}
-	split := strconv.Quote(splitChar)
+	split := strconv.Quote(layout.split)
 	errFor := func(paramName string) *codenode.Node {
 		return formats.FormatErrCall(ctx, path, errorsArr, "string", "dateTime", paramName, split)
 	}
 	statements := codenode.Statements{}
-	statements.Add("const dtSplit=", splitSearch(ctx, v, splitChar), ";if(dtSplit===-1)", errFor("splitChar"),
+	statements.Add("const dtSplit=", splitSearch(ctx, v, layout.split), ";if(dtSplit===-1)", errFor("splitChar"),
 		";else{if(", codenode.Not(codenode.Atom(pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtSplit))")), ")", errFor("date"),
 		";if(", codenode.Not(codenode.Atom(pureFnAlias(ctx, timeFn), "(", v, ".substring(dtSplit+1))")), ")", errFor("time"), "}")
-	boundTypeErrorChecks(&statements, ctx, annotation.Params, v, codenode.Text("dtSplit"), path, errorsArr, "dateTime", dateTimeKind, splitChar)
+	boundTypeErrorChecks(&statements, ctx, annotation.Params, v, codenode.Text("dtSplit"), path, errorsArr, "dateTime", dateTimeKind, layout)
 	return statements.Done()
 }

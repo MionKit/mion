@@ -22,13 +22,12 @@ func (nativeDateEmitter) Kind() reflection.ReflectionKind { return reflection.Ki
 
 func (nativeDateEmitter) ErrorKeys() []string { return boundErrorKeys(boundOps) }
 
-// ValidateParams validates the min/max bounds with dateTimeKind; the layout key "T" is only read by the
-// best-effort static ordering parse for absolute dateTime literals.
+// ValidateParams validates the min/max bounds with dateTimeKind.
 func (nativeDateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
 	}
-	return validateMinMax(annotation.Params, dateTimeKind, "T")
+	return validateMinMax(annotation.Params, dateTimeKind, instantLayout)
 }
 
 // EmitValidateCheck adds only the bound guard: the host class arm emits the base Date check itself.
@@ -36,7 +35,7 @@ func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotati
 	if annotation == nil {
 		return nil
 	}
-	bounds := renderBounds(ctx, annotation.Params, dateTimeKind, "T")
+	bounds := renderBounds(ctx, annotation.Params, dateTimeKind, instantLayout)
 	if len(bounds) == 0 {
 		return nil
 	}
@@ -49,7 +48,7 @@ func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 	if annotation == nil {
 		return nil
 	}
-	bounds := renderBounds(ctx, annotation.Params, dateTimeKind, "T")
+	bounds := renderBounds(ctx, annotation.Params, dateTimeKind, instantLayout)
 	if len(bounds) == 0 {
 		return nil
 	}

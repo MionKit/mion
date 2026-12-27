@@ -66,7 +66,7 @@ func (dateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	if _, known := dateFormatPureFn(format); !known {
 		return []string{"FormatStringDate: unknown `format` " + strconv.Quote(format)}
 	}
-	return validateMinMax(annotation.Params, dateKind, format)
+	return validateMinMax(annotation.Params, dateKind, boundLayout{date: format})
 }
 
 func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
@@ -81,7 +81,7 @@ func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v 
 	if !ok {
 		return nil
 	}
-	return layoutValidate(ctx, annotation.Params, fnID, v, dateKind, format)
+	return layoutValidate(ctx, annotation.Params, fnID, v, dateKind, boundLayout{date: format})
 }
 
 func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
@@ -96,5 +96,5 @@ func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if !ok {
 		return nil
 	}
-	return layoutErrors(ctx, annotation.Params, fnID, v, path, errorsArr, "date", dateKind, format)
+	return layoutErrors(ctx, annotation.Params, fnID, v, path, errorsArr, "date", dateKind, boundLayout{date: format})
 }

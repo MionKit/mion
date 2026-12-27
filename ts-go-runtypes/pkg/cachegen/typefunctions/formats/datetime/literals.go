@@ -20,12 +20,12 @@ import (
 const defaultFillYear = 2000
 
 // layoutLabel is the human-facing name of the expected literal shape.
-func layoutLabel(kind boundKind, layout string) string {
+func layoutLabel(kind boundKind, layout boundLayout) string {
 	switch kind {
 	case dateKind:
-		return normalizeDateLayout(layout)
+		return normalizeDateLayout(layout.date)
 	case timeKind:
-		return layout
+		return layout.time
 	default:
 		return "dateTime"
 	}
@@ -39,20 +39,20 @@ func normalizeDateLayout(layout string) string {
 }
 
 // isValidLiteral reports whether `value` is a valid absolute literal.
-func isValidLiteral(value string, kind boundKind, layout string) bool {
+func isValidLiteral(value string, kind boundKind, layout boundLayout) bool {
 	_, ok := comparableLiteral(value, kind, layout)
 	return ok
 }
 
 // comparableLiteral parses an absolute literal into its comparison key: epoch ms, or ms-of-day for time.
-func comparableLiteral(value string, kind boundKind, layout string) (float64, bool) {
+func comparableLiteral(value string, kind boundKind, layout boundLayout) (float64, bool) {
 	switch kind {
 	case dateKind:
-		return dateEpochMs(value, layout)
+		return dateEpochMs(value, layout.date)
 	case timeKind:
-		return timeOfDayMs(value, layout)
+		return timeOfDayMs(value, layout.time)
 	default:
-		return dateTimeEpochMs(value, layout)
+		return dateTimeEpochMs(value, layout.split)
 	}
 }
 

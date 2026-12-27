@@ -27,7 +27,7 @@ func scaleFor(kind boundKind) string {
 }
 
 // boundExpr renders a bound: a baked number if absolute, a call to the hoisted relativeNowKey fn if relative.
-func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout string) *codenode.Node {
+func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout boundLayout) *codenode.Node {
 	bound, present := stringParam(params, key)
 	if !present {
 		return nil
@@ -52,15 +52,14 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 
 // valueKeyExpr mirrors Go's dateTimeEpochMs, never Date.parse: that reads a 'T'-joined value as local time, not UTC.
 // split is where a dateTime separates its halves, read by that kind alone.
-func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind, layout string, split *codenode.Node) *codenode.Node {
+func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind, layout boundLayout, split *codenode.Node) *codenode.Node {
 	if kind == timeKind {
-		return codenode.Atom(pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ","+strconv.Quote(layout)+")")
+		return codenode.Atom(pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ","+strconv.Quote(layout.time)+")")
 	}
 	if kind == dateKind {
-		return codenode.Atom(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ","+strconv.Quote(layout)+")")
+		return codenode.Atom(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ","+strconv.Quote(layout.date)+")")
 	}
-	// dateTime: layout here is the splitChar, and the static bake defaults the nested layouts to ISO too.
-	return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,", split, "),'ISO')+",
+	return codenode.Code(pureFnAlias(ctx, purefnids.DateStrToMs), "(", v, ".substring(0,", split, "),'"+layout.date+"')+",
 		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(", split, "+1),'ISO')")
 }
 
@@ -91,7 +90,7 @@ type renderedBound struct {
 }
 
 // renderBounds leaves out a bound nobody can parse: format-invalid-params reports it.
-func renderBounds(ctx formats.EmitContext, params map[string]any, kind boundKind, layout string) []renderedBound {
+func renderBounds(ctx formats.EmitContext, params map[string]any, kind boundKind, layout boundLayout) []renderedBound {
 	var bounds []renderedBound
 	for _, bound := range boundOps {
 		if limit := boundExpr(ctx, params, bound.key, kind, layout); limit != nil {
@@ -112,20 +111,20 @@ func addBoundChecks(checks *codenode.List, bounds []renderedBound, valueKey *cod
 }
 
 // boundValidateChecks reads the value key once: two bounds go into one hoisted function.
-func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, kind boundKind, layout string) {
+func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, kind boundKind, layout boundLayout) {
 	bounds := renderBounds(ctx, params, kind, layout)
 	if len(bounds) == 0 {
 		return
 	}
 	split := codenode.Text("dtp")
 	if len(bounds) > 1 {
-		value, key := codenode.Argument("s"), formats.ParamsKey(map[string]any{"kind": kind, "layout": layout, "params": params})
+		value, key := codenode.Argument("s"), formats.ParamsKey(map[string]any{"kind": kind, "params": params})
 		checks.Item("", formats.HoistCall(ctx, "inBounds", key, formats.Param(ctx, value, "string"), v, func() *codenode.Node {
 			inRange := codenode.List{Separator: "&&"}
 			addBoundChecks(&inRange, bounds, codenode.Text("key"))
 			var body codenode.Builder
 			if kind == dateTimeKind {
-				body.Add("const ", split, "=", splitSearch(ctx, value, layout), ";")
+				body.Add("const ", split, "=", splitSearch(ctx, value, layout.split), ";")
 			}
 			body.Add("const key=", valueKeyExpr(ctx, value, kind, layout, split), ";return ", inRange.Done())
 			return body.Done()
@@ -135,8 +134,8 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 	var key *codenode.Node
 	if kind == dateTimeKind {
 		value := codenode.Argument("s")
-		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout), formats.Param(ctx, value, "string"), v, func() *codenode.Node {
-			return codenode.Code("const ", split, "=", splitSearch(ctx, value, layout), ";return ", valueKeyExpr(ctx, value, kind, layout, split))
+		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout.split)+layout.date, formats.Param(ctx, value, "string"), v, func() *codenode.Node {
+			return codenode.Code("const ", split, "=", splitSearch(ctx, value, layout.split), ";return ", valueKeyExpr(ctx, value, kind, layout, split))
 		})
 	} else {
 		key = valueKeyExpr(ctx, v, kind, layout, split)
@@ -145,7 +144,7 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 }
 
 // boundTypeErrorChecks pushes one error per failed bound, the bound's key in its formatPath.
-func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, split *codenode.Node, path, errorsArr *codenode.Accessor, fmtName string, kind boundKind, layout string) {
+func boundTypeErrorChecks(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, split *codenode.Node, path, errorsArr *codenode.Accessor, fmtName string, kind boundKind, layout boundLayout) {
 	bounds := renderBounds(ctx, params, kind, layout)
 	if len(bounds) == 0 {
 		return
