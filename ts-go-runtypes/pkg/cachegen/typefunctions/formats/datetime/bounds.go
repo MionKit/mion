@@ -31,6 +31,8 @@ type relativeDuration struct {
 	bare        bool
 	hasDatePart bool
 	hasTimePart bool
+	// amounts are the signed parts.
+	amounts amounts
 	// raw is the original spec, passed verbatim to the runtime pure fn so JS owns the calendar arithmetic.
 	raw string
 }
@@ -57,23 +59,23 @@ func parseRelative(spec string) (parsed relativeDuration, isRelative bool, err s
 		return relativeDuration{raw: spec}, true, "relative bound must be 'now', 'now+P…' or 'now-P…'"
 	}
 	duration := rest[1:]
-	hasDate, hasTime, durErr := parseISODuration(duration)
+	hasDate, hasTime, parts, durErr := parseISODuration(duration)
 	if durErr != "" {
 		return relativeDuration{raw: spec}, true, durErr
 	}
-	return relativeDuration{sign: sign, hasDatePart: hasDate, hasTimePart: hasTime, raw: spec}, true, ""
+	return relativeDuration{sign: sign, hasDatePart: hasDate, hasTimePart: hasTime, amounts: parts.times(float64(sign)), raw: spec}, true, ""
 }
 
 // parseISODuration validates an ISO-8601 duration (`P[n]Y[n]M[n]W[n]D` then optional `T[n]H[n]M[n]S`).
 // `M` is months before the `T` and minutes after it, so splitting on `T` first is what makes the per-kind
 // restriction precise.
-func parseISODuration(duration string) (hasDate, hasTime bool, err string) {
+func parseISODuration(duration string) (hasDate, hasTime bool, parts amounts, err string) {
 	if !strings.HasPrefix(duration, "P") {
-		return false, false, "duration must start with 'P' (ISO-8601)"
+		return false, false, amounts{}, "duration must start with 'P' (ISO-8601)"
 	}
 	body := duration[1:]
 	if body == "" {
-		return false, false, "duration 'P' must specify at least one component"
+		return false, false, amounts{}, "duration 'P' must specify at least one component"
 	}
 	datePart := body
 	timePart := ""
@@ -81,30 +83,30 @@ func parseISODuration(duration string) (hasDate, hasTime bool, err string) {
 		datePart = body[:idx]
 		timePart = body[idx+1:]
 		if timePart == "" {
-			return false, false, "duration 'T' must be followed by a time component"
+			return false, false, amounts{}, "duration 'T' must be followed by a time component"
 		}
 	}
 	if datePart != "" {
-		if msg := scanComponents(datePart, "YMWD"); msg != "" {
-			return false, false, msg
+		if msg := scanComponents(datePart, "YMWD", parts.addDate); msg != "" {
+			return false, false, amounts{}, msg
 		}
 		hasDate = true
 	}
 	if timePart != "" {
-		if msg := scanComponents(timePart, "HMS"); msg != "" {
-			return false, false, msg
+		if msg := scanComponents(timePart, "HMS", parts.addTime); msg != "" {
+			return false, false, amounts{}, msg
 		}
 		hasTime = true
 	}
 	if !hasDate && !hasTime {
-		return false, false, "duration specifies no components"
+		return false, false, amounts{}, "duration specifies no components"
 	}
-	return hasDate, hasTime, ""
+	return hasDate, hasTime, parts, ""
 }
 
 // scanComponents verifies `part` is a sequence of `<number><designator>` pairs, each designator in `allowed`,
-// in any order and at most once. Returns a message on the first problem.
-func scanComponents(part, allowed string) string {
+// in any order and at most once, and hands each to add. Returns a message on the first problem.
+func scanComponents(part, allowed string, add func(designator byte, count float64)) string {
 	seen := map[byte]bool{}
 	i := 0
 	for i < len(part) {
@@ -126,6 +128,8 @@ func scanComponents(part, allowed string) string {
 			return "duration repeats the '" + string(designator) + "' component"
 		}
 		seen[designator] = true
+		count, _ := strconv.ParseFloat(part[start:i], 64)
+		add(designator, count)
 		i++
 	}
 	return ""

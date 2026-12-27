@@ -14,8 +14,8 @@ const day = 24 * time.Hour
 type valueSet struct {
 	// read gives the earliest and latest time a limit can stand for; ok is false when that is not certain.
 	read func(limit string) (earliest, latest time.Time, ok bool)
-	// next is the first value at or after t, false when there is none.
-	next func(t time.Time) (time.Time, bool)
+	// next is the first value at or after moment, false when there is none.
+	next func(moment time.Time) (time.Time, bool)
 	// tick is the smallest distance between two limits.
 	tick time.Duration
 	// relative says how `now` limits compare with each other.
@@ -36,20 +36,23 @@ type relativeScale struct {
 func limitMessages(params map[string]any, label string, values valueSet) []string {
 	lowerKey, lower, lowerExclusive := edge(params, "min", "gt")
 	upperKey, upper, upperExclusive := edge(params, "max", "lt")
-	first, _ := values.next(time.Date(-400000, 1, 1, 0, 0, 0, 0, time.UTC))
-	hasFirst := true
+	veryFirst, _ := values.next(time.Date(-400000, 1, 1, 0, 0, 0, 0, time.UTC))
+	first := veryFirst
 	if start, _, ok := values.read(lower); lowerKey != "" && ok {
 		if lowerExclusive {
 			start = start.Add(values.tick)
 		}
-		if first, hasFirst = values.next(start); !hasFirst {
+		next, found := values.next(start)
+		if !found {
 			return []string{fmt.Sprintf("%s: no value fits `%s: %q`", label, lowerKey, lower)}
 		}
+		first = next
 	}
 	if upperKey == "" {
 		return nil
 	}
-	if lowerKey != "" && relativesNeverFit(lower, upper, lowerExclusive, upperExclusive, values.relative) {
+	sameOne := lower == upper && (lowerExclusive || upperExclusive) && !maybeType(lower)
+	if lowerKey != "" && (sameOne || relativesNeverFit(lower, upper, lowerExclusive, upperExclusive, values.relative)) {
 		return []string{fmt.Sprintf("%s: no value fits both `%s: %q` and `%s: %q`", label, lowerKey, lower, upperKey, upper)}
 	}
 	_, end, ok := values.read(upper)
@@ -62,10 +65,15 @@ func limitMessages(params map[string]any, label string, values valueSet) []strin
 	if !first.After(end) {
 		return nil
 	}
-	if veryFirst, _ := values.next(time.Date(-400000, 1, 1, 0, 0, 0, 0, time.UTC)); lowerKey == "" || veryFirst.After(end) {
+	if lowerKey == "" || veryFirst.After(end) {
 		return []string{fmt.Sprintf("%s: no value fits `%s: %q`", label, upperKey, upper)}
 	}
 	return []string{fmt.Sprintf("%s: no value fits both `%s: %q` and `%s: %q`", label, lowerKey, lower, upperKey, upper)}
+}
+
+// maybeType: a limit wider than one value, such as `string` or `'a' | 'b'`, reaches the build as the text of its type.
+func maybeType(limit string) bool {
+	return !strings.HasPrefix(limit, "now") && strings.IndexAny(limit, "0123456789+-") != 0
 }
 
 // edge is the limit written for one side; ValidateParams refuses two before it gets here.
@@ -80,7 +88,7 @@ func edge(params map[string]any, inclusiveKey, exclusiveKey string) (key, limit 
 }
 
 // relativesNeverFit compares two `now` limits by the most steps the upper one can ever be ahead of the lower one.
-// Years and months vary in length, so they only count when the lower limit has at least as many of each.
+// Months vary in length, so they only count when the lower limit has at least as many of them.
 func relativesNeverFit(lower, upper string, lowerExclusive, upperExclusive bool, scale relativeScale) bool {
 	from, okFrom := relativeAmounts(lower)
 	to, okTo := relativeAmounts(upper)
@@ -98,15 +106,20 @@ func relativesNeverFit(lower, upper string, lowerExclusive, upperExclusive bool,
 		return needed > 0
 	}
 	years, months, days := from.years-to.years, from.months-to.months, to.days-from.days
-	if scale.shortStep == 0 || years < 0 || months < 0 {
+	months += years * 12
+	if scale.shortStep == 0 || months < 0 {
 		return false
+	}
+	// The least days between two dates that many months apart: the 31st plus a month can be the 3rd of the next one.
+	monthDays := math.Max(months*30-3, 0)
+	if years != 0 {
+		monthDays -= 3 // from 29 February, a year and a month end on another day than 13 months
 	}
 	dayLength := scale.longDay
 	if days < 0 {
 		dayLength = scale.shortDay
 	}
-	// Every year has more than 360 days and two dates a month apart more than 27.
-	ahead := days*float64(dayLength) + to.exact - from.exact - (years*360+months*27)*float64(day)
+	ahead := days*float64(dayLength) + to.exact - from.exact - monthDays*float64(day)
 	step := scale.shortStep
 	if ahead < 0 {
 		step = scale.longStep
@@ -120,50 +133,42 @@ func relativesNeverFit(lower, upper string, lowerExclusive, upperExclusive bool,
 // amounts is a `now` limit in signed parts; exact holds the hours, minutes and seconds, in nanoseconds.
 type amounts struct{ years, months, days, exact float64 }
 
-// relativeAmounts reads a limit parseRelative accepts; ok is false for a fixed one, or one too large to count exactly.
+func (parts *amounts) addDate(designator byte, count float64) {
+	switch designator {
+	case 'Y':
+		parts.years += count
+	case 'M':
+		parts.months += count
+	case 'W':
+		parts.days += count * 7
+	case 'D':
+		parts.days += count
+	}
+}
+
+func (parts *amounts) addTime(designator byte, count float64) {
+	switch designator {
+	case 'H':
+		parts.exact += count * float64(time.Hour)
+	case 'M':
+		parts.exact += count * float64(time.Minute)
+	case 'S':
+		parts.exact += count * float64(time.Second)
+	}
+}
+
+func (parts amounts) times(sign float64) amounts {
+	return amounts{years: parts.years * sign, months: parts.months * sign, days: parts.days * sign, exact: parts.exact * sign}
+}
+
+// relativeAmounts reads a limit relative to now; ok is false for a fixed one, or one too large to count exactly.
 func relativeAmounts(limit string) (parts amounts, ok bool) {
 	parsed, isRelative, message := parseRelative(limit)
-	if !isRelative || message != "" {
-		return amounts{}, false
-	}
-	if parsed.bare {
-		return amounts{}, true
-	}
-	inTime := false
-	number := ""
-	for _, char := range limit[len("now+P"):] {
-		if char >= '0' && char <= '9' {
-			number += string(char)
-			continue
-		}
-		if char == 'T' {
-			inTime = true
-			continue
-		}
-		count, err := strconv.Atoi(number)
-		if err != nil || count > 1_000_000 {
-			return amounts{}, false
-		}
-		number = ""
-		value := float64(count * parsed.sign)
-		switch {
-		case char == 'Y':
-			parts.years = value
-		case char == 'M' && !inTime:
-			parts.months = value
-		case char == 'W':
-			parts.days += value * 7
-		case char == 'D':
-			parts.days += value
-		case char == 'H':
-			parts.exact += value * float64(time.Hour)
-		case char == 'M':
-			parts.exact += value * float64(time.Minute)
-		case char == 'S':
-			parts.exact += value * float64(time.Second)
-		}
-	}
-	return parts, true
+	parts = parsed.amounts
+	const most = 1_000_000
+	fits := math.Abs(parts.years) <= most && math.Abs(parts.months) <= most && math.Abs(parts.days) <= most &&
+		math.Abs(parts.exact) <= most*float64(time.Hour)
+	return parts, isRelative && message == "" && fits
 }
 
 // timeGrid is what a time layout can write in one day: every step up to last. An ISO time has any number of fraction
@@ -227,7 +232,7 @@ func textValues(kind boundKind, layout boundLayout) valueSet {
 	times := timeGridOf(layout.time)
 	set := valueSet{
 		tick: time.Millisecond,
-		next: func(t time.Time) (time.Time, bool) { return nextText(t, dates, times) },
+		next: func(moment time.Time) (time.Time, bool) { return nextText(moment, dates, times) },
 	}
 	set.read = func(limit string) (time.Time, time.Time, bool) {
 		if parts, isRelative := relativeAmounts(limit); isRelative && kind == timeKind {
@@ -239,8 +244,8 @@ func textValues(kind boundKind, layout boundLayout) valueSet {
 			return earliest.Truncate(times.step), earliest.Add(day - time.Millisecond).Truncate(times.step), true
 		}
 		key, ok := comparableLiteral(limit, kind, layout)
-		moment := time.UnixMilli(int64(key)).UTC()
-		return moment, moment, ok
+		at := time.UnixMilli(int64(key)).UTC()
+		return at, at, ok
 	}
 	set.relative = relativeScale{shortDay: day, longDay: day}
 	switch {
@@ -253,29 +258,26 @@ func textValues(kind boundKind, layout boundLayout) valueSet {
 	return set
 }
 
-func nextText(t time.Time, dates dateGrid, times timeGrid) (time.Time, bool) {
-	if t.Before(dates.first) {
+func nextText(moment time.Time, dates dateGrid, times timeGrid) (time.Time, bool) {
+	if moment.Before(dates.first) {
 		return dates.first, true
 	}
 	current := dates.last
-	if t.Before(dates.last) {
-		current = date(t.Year(), int(t.Month()), t.Day())
+	if moment.Before(dates.last) {
+		current = date(moment.Year(), int(moment.Month()), moment.Day())
 		if dates.months > 0 {
-			current = date(t.Year(), int(t.Month()), 1)
+			current = date(moment.Year(), int(moment.Month()), 1)
 		}
 	}
 	if times.endless {
-		return t, true
+		return moment, true
 	}
-	// t can be years after the last date, more than a Duration holds.
-	if t.Before(current.AddDate(0, 2, 0)) {
-		offset := t.Sub(current)
-		if rest := offset % times.step; rest > 0 {
-			offset += times.step - rest
-		}
-		if offset <= times.last {
-			return current.Add(offset), true
-		}
+	offset := moment.Sub(current)
+	if rest := offset % times.step; rest > 0 {
+		offset += times.step - rest
+	}
+	if offset <= times.last {
+		return current.Add(offset), true
 	}
 	next := current.AddDate(0, dates.months, dates.days)
 	return next, next.After(current) && !next.After(dates.last)
@@ -284,7 +286,7 @@ func nextText(t time.Time, dates dateGrid, times timeGrid) (time.Time, bool) {
 // instantValues are the values of a native Date: every millisecond.
 func instantValues() valueSet {
 	set := textValues(dateTimeKind, instantLayout)
-	set.next = func(t time.Time) (time.Time, bool) { return t, true }
+	set.next = func(moment time.Time) (time.Time, bool) { return moment, true }
 	return set
 }
 
@@ -294,8 +296,9 @@ func nestedLimits(params map[string]any, label string) []string {
 	for _, half := range []string{"date", "time"} {
 		nested, _ := params[half].(map[string]any)
 		for _, key := range boundSpellings {
-			if _, ok := nested[key]; ok {
+			if limit, ok := nested[key]; ok && limit != "undefined" {
 				messages = append(messages, label+": `"+key+"` inside `"+half+"` is not checked: write it next to `"+half+"`, on the whole date-time")
+				break
 			}
 		}
 	}
