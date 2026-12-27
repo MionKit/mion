@@ -6,7 +6,6 @@ interface User {
   name: string;
 }
 
-// One random value of the type, for a test.
 export function fakeOf<T>(id?: InjectTypeFnArgs<T, 'mock'>) {
   return createMockDataFn<T>(undefined, undefined, id)();
 }
