@@ -62,13 +62,12 @@ function snapToMultiple(value: number, multipleOf: number, tolerance: number | u
 // Snapping can leave the bounds: the multiple nearest to the crossed bound is taken then. None inside: the snapped one.
 function multipleInBounds(value: number, params: NumberParams, multipleOf: number, tolerance: number | undefined): number {
   const snapped = snapToMultiple(value, multipleOf, tolerance);
-  const above = [params.min, params.gt].filter((bound) => bound !== undefined).map(numVal);
-  const below = [params.max, params.lt].filter((bound) => bound !== undefined).map(numVal);
-  const isInside = (candidate: number): boolean =>
-    above.every((bound) => candidate >= bound) &&
-    below.every((bound) => candidate <= bound) &&
-    (params.gt === undefined || candidate > numVal(params.gt)) &&
-    (params.lt === undefined || candidate < numVal(params.lt));
+  const bound = (param: unknown, open: number): number => (param === undefined ? open : numVal(param));
+  const min = bound(params.min, -Infinity);
+  const gt = bound(params.gt, -Infinity);
+  const max = bound(params.max, Infinity);
+  const lt = bound(params.lt, Infinity);
+  const isInside = (candidate: number): boolean => candidate >= min && candidate > gt && candidate <= max && candidate < lt;
   if (isInside(snapped)) return snapped;
   const isWhole = Number.isInteger(multipleOf);
   const nearest = (start: number, direction: 1 | -1): number | undefined => {
@@ -80,9 +79,9 @@ function multipleInBounds(value: number, params: NumberParams, multipleOf: numbe
     }
     return undefined;
   };
-  const fromBelow = above.length > 0 ? nearest(Math.floor(Math.max(...above) / multipleOf), 1) : undefined;
-  if (fromBelow !== undefined) return fromBelow;
-  return (below.length > 0 ? nearest(Math.ceil(Math.min(...below) / multipleOf), -1) : undefined) ?? snapped;
+  return (
+    nearest(Math.floor(Math.max(min, gt) / multipleOf), 1) ?? nearest(Math.ceil(Math.min(max, lt) / multipleOf), -1) ?? snapped
+  );
 }
 
 // numVal unwraps the `{val, …}` paramVal form: NumberParams is plain `number`, but the wire may carry a meta object.

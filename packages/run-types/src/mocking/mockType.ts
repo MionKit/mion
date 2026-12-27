@@ -16,16 +16,7 @@ import type {RunType} from '../runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
-import {
-  childMatchError,
-  childSchemaMatches,
-  hasFlag,
-  hasNoValue,
-  memberChild,
-  mockableArms,
-  restElement,
-  slotAt,
-} from './childMatch.ts';
+import {childMatchError, childSchemaMatches, hasFlag, hasNoValue, memberChild, mockableArms, restElement} from './childMatch.ts';
 import {isSamplingError, samplingError} from './samplingError.ts';
 import {closedAllowsKey, isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
 import type {FormattedCollectionParams} from '../formats/structural.ts';
@@ -43,7 +34,7 @@ import {isRecursive, recursionLimit} from './recursion.ts';
 export function mockRunType(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
   stack.push(runType);
   try {
-    const nestLevel = countOccurrences(stack, runType) + (options.earlierVisits?.get(runType) ?? 0);
+    const nestLevel = visitsOf(runType, options, stack);
     const limit = recursionLimit(options.mock);
     if (nestLevel > limit) return undefined;
     // With a limit of 1 the first visit of a looping node is also its last.
@@ -77,7 +68,7 @@ function lookupFormatTransform(id: string): ((value: unknown) => unknown) | unde
 }
 
 /** Reference identity; the hand-rolled loop avoids a `.filter().length` allocation on the hot path. **/
-function countOccurrences(stack: RunType[], target: RunType): number {
+function countOccurrences(stack: readonly RunType[], target: RunType): number {
   let count = 0;
   for (let i = 0; i < stack.length; i++) {
     if (stack[i] === target) count++;
@@ -85,10 +76,9 @@ function countOccurrences(stack: RunType[], target: RunType): number {
   return count;
 }
 
-function visitCounts(stack: RunType[], options: ResolvedMockOptions): Map<RunType, number> {
-  const counts = new Map(options.earlierVisits);
-  for (const node of stack) counts.set(node, (counts.get(node) ?? 0) + 1);
-  return counts;
+/** How often the mock is inside `target`, the visits above a delayed promise included. **/
+function visitsOf(target: RunType, options: ResolvedMockOptions, stack: RunType[]): number {
+  return countOccurrences(stack, target) + countOccurrences(options.earlierVisits ?? [], target);
 }
 
 /** Reduces optional-probability and item-length by nesting depth so cyclic types bottom out.
@@ -229,10 +219,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
   const kind = runType.kind as RunTypeKindValue;
   // A caller hook's value comes before the format and kind defaults.
   const hookNode = isWrapperKind(kind) ? undefined : hookNodeContext(runType, options, random);
-  if (hookNode && options.hook!.value) {
-    const supplied = options.hook!.value(options.hookCursor, hookNode);
-    if (supplied) return supplied.value;
-  }
+  const supplied = hookNode && options.hook!.value?.(options.hookCursor, hookNode);
+  if (supplied) return supplied.value;
 
   // Pattern formats draw from mockSamples (a regex can't be reversed); undefined falls through to the kind default.
   if (runType.formatAnnotation) {
@@ -429,31 +417,25 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         const baseOpts = withHookStep(options, {kind: 'slot', index});
         return perElemOptions?.[index] ? mergeChildOptions(baseOpts, perElemOptions[index]) : baseOpts;
       };
-      const flattened: unknown[] = [];
+      let items: TupleItem[] = [];
       for (let slot = 0; slot < children.length; slot++) {
         const value = mockRunType(children[slot], slotOptions(slot), stack);
-        if (isRestTupleMember(children[slot]) && Array.isArray(value)) flattened.push(...(value as unknown[]));
-        else flattened.push(value);
+        const values = restElement(children[slot]) && Array.isArray(value) ? (value as unknown[]) : [value];
+        for (const item of values) items.push({slot, value: item});
       }
       // Dedupe, then cap, so the mockSwitch rejection loop converges; what may not be dropped fails there and re-rolls.
-      let shaped = flattened;
       const arrayParams = arrayBoundsOf(runType);
-      if (arrayParams) {
-        if (arrayParams.uniqueItems === true) {
-          shaped = dropTupleRepeats(children, shaped);
-        }
-        if (typeof arrayParams.maxItems === 'number') shaped = cutTupleToMax(children, shaped, arrayParams.maxItems);
-      }
-      const ruled: unknown[] = [];
+      if (arrayParams?.uniqueItems === true) items = dropTupleRepeats(children, items);
+      if (typeof arrayParams?.maxItems === 'number') items = cutTupleToMax(children, items, arrayParams.maxItems);
+      const shaped: unknown[] = [];
       let endedRest: RunType | undefined;
-      for (let i = 0; i < shaped.length; i++) {
-        const slot = slotAt(children, i, shaped.length);
+      for (const {slot, value} of items) {
         const member = children[slot];
         if (member === endedRest) continue;
-        const index = ruled.length;
+        const index = shaped.length;
         const ruleTypes = keyRuleTypes(runType, String(index));
         if (ruleTypes?.length === 0) {
-          ruled.push(shaped[i]);
+          shaped.push(value);
           continue;
         }
         const restType = restElement(member);
@@ -462,17 +444,16 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
           : slotOptions(slot);
         const drawn = ruleTypes && drawFitting(ruleTypes, restType ?? memberChild(member), slotOpts, stack);
         if (!drawn && !member.optional && !restType) throw keyRuleError(ruleTypes, `index ${index}`);
-        if (drawn) ruled.push(drawn.value);
+        if (drawn) shaped.push(drawn.value);
         else if (restType) endedRest = member;
         else break;
       }
-      shaped = ruled;
       // Fixed tuple slots cannot be spliced: contains passes only if provably met (min 0, loose over-count in max).
       const tupleContains = (runType.contains ?? []) as ContainsEntry[];
       for (const entry of tupleContains) {
         const overCount = shaped.filter((item) => childSchemaMatches(item, entry.child)).length;
         if (entry.min > 0 || (entry.max >= 0 && overCount > entry.max)) {
-          throw new Error('Cannot mock contains over a tuple (prefixItems) base. Supply its values with a mock hook.');
+          throw samplingError('Cannot mock contains over a tuple (prefixItems) base. Supply its values with a mock hook.');
         }
       }
       return shaped;
@@ -489,7 +470,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         for (let i = 0; i < length; i++) items.push(mockRunType(child, itemOpts, stack));
         return items;
       }
-      if (runType.optional && !isRestTupleMember(runType)) {
+      if (runType.optional && !restElement(runType)) {
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > mOps.optionalProbability)) return undefined;
         if (hasNoValue(child)) return undefined;
@@ -515,15 +496,17 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const name = runType.name as string | number | undefined;
       const perPropProb = mOps.optionalPropertyProbability;
       // Own entries only: a plain table inherits `toString`.
-      const tableProbability =
-        perPropProb && name !== undefined && Object.prototype.hasOwnProperty.call(perPropProb, name)
-          ? perPropProb[name]
-          : undefined;
-      const probability = tableProbability !== undefined ? tableProbability : mOps.optionalProbability;
+      const hasEntry = perPropProb && name !== undefined && Object.prototype.hasOwnProperty.call(perPropProb, name);
+      const probability = (hasEntry ? perPropProb[name] : undefined) ?? mOps.optionalProbability;
       if (runType.optional) {
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > probability)) return undefined;
-        if (hasNoValue(child) || (!mOps.nonDataTypes && isNonSerializable(child))) return undefined;
+        if (hasNoValue(child)) return undefined;
+      }
+      // Only a hook has a value for it: asked here, as the walk below would throw.
+      if (!mOps.nonDataTypes && isNonSerializable(child)) {
+        const childNode = hookNodeContext(child, options, random);
+        return childNode && options.hook!.value?.(options.hookCursor, childNode)?.value;
       }
       return mockRunType(child, options, stack);
     }
@@ -531,7 +514,11 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const child = runType.child as RunType | undefined;
       const keyType = runType.index as RunType | undefined;
       if (!child || !keyType) return {};
-      const maxKeys = Math.max(mOps.maxRandomItemsLength, options.minIndexKeys ?? 0);
+      // A slot bag may hold no `maxRandomItemsLength`, and `Math.max` would turn that into NaN.
+      const maxKeys =
+        options.minIndexKeys === undefined
+          ? mOps.maxRandomItemsLength
+          : Math.max(mOps.maxRandomItemsLength ?? 0, options.minIndexKeys);
       const length = itemCount(random.int(0, maxKeys), child);
       const valueOpts = {...withoutHook(shrinkForNestedItems(options, stack)), minIndexKeys: undefined};
       const parent: Record<string | number, unknown> = {};
@@ -600,7 +587,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const child = runType.child as RunType | undefined;
       const timeOut = mOps.promiseTimeOut || 0;
       // The stack is empty again when a timer fires.
-      const innerOptions = timeOut > 0 ? {...options, earlierVisits: visitCounts(stack, options)} : options;
+      const innerOptions = timeOut > 0 ? {...options, earlierVisits: [...(options.earlierVisits ?? []), ...stack]} : options;
       const resolveInner = () => (child ? mockRunType(child, innerOptions, stack) : undefined);
       return new Promise((resolve, reject) => {
         const finish = () => {
@@ -653,15 +640,24 @@ function buildObjectLiteral(
     const name = member.name as string | number | undefined;
     if (!member.isStatic && name !== undefined) declaredMembers.set(String(name), member);
   }
+  const params = objectParamsOf(runType);
+  const minKeys = typeof params.minProperties === 'number' ? params.minProperties : 0;
+  const visits = visitsOf(runType, options, stack);
+  // Index keys count up from 0, so a record shrunk below its minimum never fills. It fails before it draws its values:
+  // every level of a looping record would retry the ones below.
+  const drawnNames = declaredMembers.size + decayItemsLength(mOps.maxRandomItemsLength, visits);
+  if (visits > 1 && drawnNames < minKeys && !options.hook && children.some(hasCountedKeys)) {
+    throw samplingError(
+      `Cannot mock a record inside itself: ${minKeys} keys are needed, ${drawnNames} are left at this depth. ` +
+        'Supply its value with a mock hook.'
+    );
+  }
   // A declared property keeps its own value under an index key of the same name.
   const addIndexed = (indexed: unknown): void => {
     if (!indexed || typeof indexed !== 'object') return;
-    const source = indexed as Record<string, unknown>;
-    for (const key of Reflect.ownKeys(source)) {
-      // A symbol key needs Reflect: the mock record is typed by string and number keys only.
-      if (typeof key === 'symbol') Reflect.set(parent, key, Reflect.get(source, key));
-      else if (!declaredMembers.has(key)) parent[key] = source[key];
-    }
+    const added = {...(indexed as Record<string, unknown>)};
+    for (const name of declaredMembers.keys()) delete added[name];
+    Object.assign(parent, added);
   };
   let indexMember: RunType | undefined;
   for (const member of children) {
@@ -679,19 +675,18 @@ function buildObjectLiteral(
       continue;
     }
     if (name === undefined) continue;
-    if (!member.optional && !mOps.nonDataTypes && isNonSerializable(member.child as RunType | undefined)) continue;
     if (isDroppedName(name) && hasNoValue(member.child as RunType | undefined)) continue;
     // The property / propertySignature arm threads these options through to the member's child value.
     const memberOpts = withHookStep(options, {kind: 'property', name});
     const value = mockRunType(member, memberOpts, stack);
     // Drawn first, so the members after a dropped one do not move.
+    const isLeftOut = value === undefined && !member.optional && !mOps.nonDataTypes && isNonSerializable(member.child);
     // `validate` reads an own `stack: undefined` as a present one; an inherited name (`toString`) needs the own `undefined`.
     const isAbsentStack = value === undefined && member.optional && member.nonEnumerable && !(name in parent);
-    if (!isDroppedName(name) && !isAbsentStack) parent[name] = value;
+    if (!isDroppedName(name) && !isLeftOut && !isAbsentStack) parent[name] = value;
   }
   // Record mocks deal out dozens of index keys, so rejection sampling in mockSwitch alone cannot converge.
   // Shapes the trims and top-up cannot fix (a closed literal below its minProperties) reach its loud give-up.
-  const params = objectParamsOf(runType);
   const isOptional = (key: string) => Boolean(declaredMembers.get(key)?.optional);
   const isAbsent = (key: string) => isOptional(key) && parent[key] === undefined;
   // An index signature on a closed object deals out keys `closed` refuses, so this runs after every index draw.
@@ -713,14 +708,15 @@ function buildObjectLiteral(
   };
   trimDisallowedKeys();
   trimToMaxKeys();
-  const minKeys = typeof params.minProperties === 'number' ? params.minProperties : 0;
   // `{}` takes any key, like `object`.
   if ((runType.kind as number) === RunTypeKind.object || children.length === 0) {
     for (let i = 0; Object.keys(parent).length < minKeys && i < minKeys; i++) parent['key' + i] = i;
     trimDisallowedKeys();
   } else if (indexMember) {
+    // Inside itself a record keeps the shrunk size, or each level would multiply the keys of the one above.
+    const minIndexKeys = visits > 1 ? undefined : minKeys;
     for (let attempt = 0; Object.keys(parent).length < minKeys && attempt < 32; attempt++) {
-      addIndexed(mockRunType(indexMember, {...options, minIndexKeys: minKeys}, stack));
+      addIndexed(mockRunType(indexMember, {...options, minIndexKeys}, stack));
       trimDisallowedKeys();
     }
     trimToMaxKeys();
@@ -780,6 +776,11 @@ function buildObjectLiteral(
   return parent;
 }
 
+/** An index signature whose mocked names are numbered; a template key draws a new name each time. **/
+function hasCountedKeys(member: RunType): boolean {
+  return (member.kind as number) === RunTypeKind.indexSignature && member.index?.kind !== RunTypeKind.templateLiteral;
+}
+
 /** A mock value for a function-typed position when nonDataTypes is on, so the mock carries the non-data member. **/
 function mockNonDataFunction(): () => undefined {
   return () => undefined;
@@ -791,11 +792,10 @@ function isDroppedName(name: string | number): boolean {
   return name === '__proto__' || (typeof name === 'string' && name.startsWith('\xFE@'));
 }
 
-/** A buffer, an `Error` or another native with no data form, or a union of only those (`ArrayBufferLike`). **/
+/** A buffer, an `Error` or another native with no data form, or a union with one and no data arm (`ArrayBufferLike`). **/
 function isNonSerializable(node: RunType | undefined): boolean {
   if (!node) return false;
-  if ((node.kind as number) === RunTypeKind.union)
-    return Boolean(node.children?.length) && node.children!.every(isNonSerializable);
+  if ((node.kind as number) === RunTypeKind.union) return Boolean(node.notSupported && node.children?.some(isNonSerializable));
   return (node.kind as number) === RunTypeKind.class && node.subKind === RunTypeSubKind.nonSerializable;
 }
 
@@ -822,39 +822,27 @@ function mockNonSerializableNative(runType: RunType): unknown {
   }
 }
 
-/** True iff `member` is a tuple/parameter wrapper around RunTypeKind.rest. **/
-function isRestTupleMember(member: RunType): boolean {
-  if ((member.kind as number) === RunTypeKind.rest) return true;
-  if (hasFlag(member.flags, 'rest')) return true;
-  const child = member.child as RunType | undefined;
-  return child !== undefined && (child.kind as number) === RunTypeKind.rest;
-}
+/** A tuple mock's item, with the slot it was drawn for. **/
+type TupleItem = {slot: number; value: unknown};
 
 /** Drops the repeats that move no other slot: rest items, then optional slots at the very end. **/
-function dropTupleRepeats(slots: RunType[], items: unknown[]): unknown[] {
-  const isRestItem = items.map((_, index) => isRestTupleMember(slots[slotAt(slots, index, items.length)]));
+function dropTupleRepeats(slots: RunType[], items: TupleItem[]): TupleItem[] {
+  const isRest = (item: TupleItem): boolean => restElement(slots[item.slot]) !== undefined;
   const isNew = uniqueTracker();
   // The other slots are read first: a rest item gives way to them.
-  const repeats = items.map((item, index) => !isRestItem[index] && !isNew(item));
-  const kept: {value: unknown; repeat: boolean}[] = [];
-  items.forEach((value, index) => {
-    if (!isRestItem[index] || isNew(value)) kept.push({value, repeat: repeats[index]});
-  });
-  while (kept.length > 0 && kept[kept.length - 1].repeat && slots[slotAt(slots, kept.length - 1, kept.length)].optional)
-    kept.pop();
-  return kept.map((entry) => entry.value);
+  const repeats = new Set(items.filter((item) => !isRest(item) && !isNew(item.value)));
+  const kept = items.filter((item) => !isRest(item) || isNew(item.value));
+  while (kept.length > 0 && repeats.has(kept[kept.length - 1]) && slots[kept[kept.length - 1].slot].optional) kept.pop();
+  return kept;
 }
 
 /** Cuts rest items first, then optional slots at the end, never a required slot. **/
-function cutTupleToMax(slots: RunType[], items: unknown[], max: number): unknown[] {
+function cutTupleToMax(slots: RunType[], items: TupleItem[], max: number): TupleItem[] {
   const cut = [...items];
-  const rest = slots.findIndex(isRestTupleMember);
-  if (rest >= 0 && cut.length > max) {
-    const restItems = Math.max(0, cut.length - (slots.length - 1));
-    const dropped = Math.min(restItems, cut.length - max);
-    cut.splice(rest + restItems - dropped, dropped);
+  for (let i = cut.length - 1; i >= 0 && cut.length > max; i--) {
+    if (restElement(slots[cut[i].slot])) cut.splice(i, 1);
   }
-  while (cut.length > max && slots[cut.length - 1].optional) cut.pop();
+  while (cut.length > max && slots[cut[cut.length - 1].slot].optional) cut.pop();
   return cut;
 }
 

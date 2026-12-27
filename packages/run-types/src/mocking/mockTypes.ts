@@ -92,8 +92,8 @@ export interface ResolvedMockOptions {
   mock: MockOptions;
   /** Set for one index signature draw: it may make this many keys whatever `maxRandomItemsLength` says. **/
   minIndexKeys?: number;
-  /** Set below a delayed promise: how often the mock was inside each node when it made the promise. **/
-  earlierVisits?: ReadonlyMap<RunType, number>;
+  /** Set below a delayed promise: the nodes the mock was inside when it made the promise. **/
+  earlierVisits?: readonly RunType[];
   hook?: MockNodeHook;
   hookCursor?: unknown;
 }
