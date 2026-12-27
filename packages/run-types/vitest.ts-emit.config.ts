@@ -26,6 +26,7 @@ export default defineConfig({
   ],
   test: {
     name: 'runtypes-ts',
+    provide: {emitsTypes: true},
     globals: true,
     environment: 'node',
     // The suites `pnpm miondevx core scriptc-suites` also runs as scriptc binaries.

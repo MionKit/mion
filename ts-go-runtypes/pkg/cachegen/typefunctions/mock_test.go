@@ -187,26 +187,26 @@ func TestMock_PlaceholderKinds(t *testing.T) {
 	}
 }
 
-// dateMockEmitter can write a date in its own entry, so an array calls a child MockEmitter has no code for.
-type dateMockEmitter struct {
+// emailMockEmitter can write an email in its own entry, so an array calls a child MockEmitter has no code for.
+type emailMockEmitter struct {
 	MockEmitter
-	ownEntry, coversDate bool
+	ownEntry, coversEmail bool
 }
 
-func (emitter dateMockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
-	if emitter.coversDate && rt.Kind == reflection.KindClass {
-		return expr("new Date(0)")
+func (emitter emailMockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
+	if emitter.coversEmail && rt.FormatAnnotation != nil {
+		return expr("'a@b.c'")
 	}
 	return emitter.MockEmitter.EmitVisitor(rt, ctx, expected)
 }
 
-func (emitter dateMockEmitter) IsRTInlined(ctx *InlineContext) bool {
-	return !(emitter.ownEntry && ctx.RT.Kind == reflection.KindClass) && DefaultIsRTInlined(ctx)
+func (emitter emailMockEmitter) IsRTInlined(ctx *InlineContext) bool {
+	return !(emitter.ownEntry && ctx.RT.FormatAnnotation != nil) && DefaultIsRTInlined(ctx)
 }
 
 // TestMock_MissingKindsAndDiskCache: no mock code leaves no entry, diagnostic or file, so a later build with it works.
 func TestMock_MissingKindsAndDiskCache(t *testing.T) {
-	date := reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
+	email := reflection.RunType{ID: "email", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
 	for _, row := range []struct {
 		name     string
 		ownEntry bool
@@ -214,10 +214,10 @@ func TestMock_MissingKindsAndDiskCache(t *testing.T) {
 		later    int
 	}{
 		{"inlined child", false, "list", 1},
-		{"child with its own entry", true, "date", 2},
+		{"child with its own entry", true, "email", 2},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			child := date
+			child := email
 			dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "list", Kind: reflection.KindArray, Child: makeRef(child.ID)}, &child}}
 			lookup := newFakeLookup()
 			lookup.setEach("list", child.ID)
@@ -235,15 +235,15 @@ func TestMock_MissingKindsAndDiskCache(t *testing.T) {
 				}
 				return joinEntries(t, graph), len(graph)
 			}
-			cold, _ := collect(dateMockEmitter{ownEntry: row.ownEntry})
-			warm, _ := collect(dateMockEmitter{ownEntry: row.ownEntry})
-			if strings.Contains(cold, "_list'") || strings.Contains(cold, "_date'") || cold != warm {
+			cold, _ := collect(emailMockEmitter{ownEntry: row.ownEntry})
+			warm, _ := collect(emailMockEmitter{ownEntry: row.ownEntry})
+			if strings.Contains(cold, "_list'") || strings.Contains(cold, "_email'") || cold != warm {
 				t.Errorf("a missing kind must leave no entry\ncold: %s\nwarm: %s", cold, warm)
 			}
 			if files, _ := filepath.Glob(filepath.Join(root, "fp", row.missing, "*")); len(files) > 0 {
 				t.Errorf("a missing kind must leave no file, got %v", files)
 			}
-			if later, count := collect(dateMockEmitter{ownEntry: row.ownEntry, coversDate: true}); count != row.later || !strings.Contains(later, "_list'") {
+			if later, count := collect(emailMockEmitter{ownEntry: row.ownEntry, coversEmail: true}); count != row.later || !strings.Contains(later, "_list'") {
 				t.Errorf("a build with the code must emit %d entries, got %d: %s", row.later, count, later)
 			}
 		})
@@ -258,6 +258,9 @@ var purefnLocalNames = func() *strings.Replacer {
 		"mockItemContext": purefnids.MockItemContext, "mockSlotContext": purefnids.MockSlotContext,
 		"mockPropertyProbability": purefnids.MockPropertyProbability, "mockUnionArm": purefnids.MockUnionArm, "mockEnter": purefnids.MockEnter,
 		"mockPastLimit": purefnids.MockPastLimit, "mockLoopArm": purefnids.MockLoopArm, "mockLoopRetry": purefnids.MockLoopRetry,
+		"mockDate": purefnids.MockDate, "mockDateText": purefnids.MockDateText, "mockTimeText": purefnids.MockTimeText,
+		"mockDurationText": purefnids.MockDurationText, "mockNeedsTemporal": purefnids.MockNeedsTemporal,
+		"mockRegExp": purefnids.MockRegExp, "mockInstance": purefnids.MockInstance,
 	} {
 		pairs = append(pairs, pureFnAliasFor(id), name)
 	}

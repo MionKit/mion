@@ -14,7 +14,7 @@ const register = hasBinary() ? it : it.skip;
 // The models hold functions and a Promise on purpose (shared, not copied), so `onlyDataTypes` is off.
 const TSCONFIG = `{
   "compilerOptions": {
-    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2023"], "types": [],
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2023", "esnext.temporal"], "types": [],
     "rootDir": "src", "outDir": "dist", "strict": true, "skipLibCheck": true,
     "allowImportingTsExtensions": true, "rewriteRelativeImportExtensions": true,
     "plugins": [{"name": "mion", "onlyDataTypes": false}]
@@ -150,6 +150,30 @@ const UNION_TYPES = [
 const LOOP_TYPES = ['TreeNode', 'Json', 'Author', 'Book', 'Maybe', 'Slots', 'Rest', 'Expr'].map(
   (name) => `import('./models.ts').${name}`
 );
+const CLASS_TYPES = [
+  'Date',
+  '{at: Date; left?: Date}',
+  'Date | string | null',
+  'Map<string, number>',
+  'Map<string, Set<number>>[]',
+  'Map<string, never>',
+  'object',
+  "import('./models.ts').User",
+  "import('./models.ts').Account",
+  "import('./models.ts').Account | null",
+  '{when: Temporal.PlainDate; span?: Temporal.Duration}',
+  '{later: Promise<number>; pattern: RegExp; bytes: Uint8Array; run: () => void; more?: () => void; n: number}',
+];
+const NON_DATA_TYPES = [
+  'RegExp',
+  '() => void',
+  '{(): string}',
+  'Uint8Array',
+  'SharedArrayBuffer',
+  'Promise<string>',
+  'Promise<void>',
+];
+const mocksNonData = (type: string) => `typeof createMockDataFn<${type}>()({mock: {nonDataTypes: true, promiseTimeOut: 0}})`;
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
 const VALUE_TYPES = [
   PETS,
@@ -282,6 +306,8 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   unionMocks: [${UNION_TYPES.map(mocksItself).join(', ')}],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
+  classMocks: [${CLASS_TYPES.map(mocksItself).join(', ')}],
+  nonDataMocks: [${NON_DATA_TYPES.map(mocksNonData).join(', ')}],
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
   absentSlot: [absentSlot.length, absentSlot[1] === undefined],
   fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],
@@ -415,6 +441,8 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           unionMocks: UNION_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
+          classMocks: CLASS_TYPES.map(() => true),
+          nonDataMocks: ['object', 'function', 'function', 'object', 'object', 'object', 'object'],
           valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],

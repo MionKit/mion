@@ -91,16 +91,21 @@ export async function compareSides(
   let throws = 0;
   let pastLimit = 0;
   for (const seed of seeds) {
-    const walkerRandom = new RecordingRandom(seed);
-    const generatedRandom = new RecordingRandom(seed);
+    let walkerRandom = new RecordingRandom(seed);
+    let generatedRandom = new RecordingRandom(seed);
     for (let call = 1; call <= calls; call++) {
       const drawsBefore = walkerRandom.log.length;
       const expected = await outcome(walker, walkerRandom, {...defaultMockOptions, ...options});
       const actual = await outcome(generated, generatedRandom, {...defaultMockOptions, ...options});
       const found = differenceOf(expected, actual) ?? drawDifference(walkerRandom.log, generatedRandom.log, drawsBefore);
+      draws += walkerRandom.log.length - drawsBefore;
       if ('thrown' in expected) throws++;
       if ('thrown' in expected && expected.thrown.includes('maxMockRecursion')) pastLimit++;
-      if (!found) continue;
+      if (!found) {
+        // The delayed promises of a mock that threw still draw, at no fixed time.
+        if ('thrown' in expected) [walkerRandom, generatedRandom] = [0, 0].map(() => new RecordingRandom(seed + call));
+        continue;
+      }
       const allowance = allowed.find((entry) => entry.matches(title, found));
       if (allowance) {
         usedAllowances.add(allowance);
@@ -120,10 +125,18 @@ export async function compareSides(
         line: `DIFF  ${title}: ${difference}`,
       };
     }
-    draws += walkerRandom.log.length;
   }
   const line = `same  ${title}: ${seeds.length} seeds x ${calls} calls, ${draws} draws`;
   return {title, generated: true, seeds: seeds.length, calls, draws, throws, pastLimit, line};
+}
+
+const ORPHANS = ['Mock is disabled for non-serializable types.', 'Cannot mock never type.', 'maxMockRecursion'];
+
+/** A mock that throws leaves its delayed promises behind, and nobody can catch them. Vitest reports none while this listens. */
+export function ignoreOrphanRejections(): void {
+  process.on('unhandledRejection', (reason) => {
+    if (!(reason instanceof Error && ORPHANS.some((text) => reason.message.includes(text)))) throw reason;
+  });
 }
 
 type Outcome = {value: unknown; settled: Settled} | {thrown: string};

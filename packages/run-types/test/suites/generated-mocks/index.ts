@@ -1,7 +1,10 @@
 import {ARRAY} from './Array.ts';
 import {ATOMIC} from './Atomic.ts';
+import {CLASS} from './Class.ts';
+import {CLASS_NODE} from './ClassNode.ts';
 import {OBJECT} from './Object.ts';
 import {OBJECT_NODE} from './ObjectNode.ts';
+import {PROMISE} from './Promise.ts';
 import {RECORD} from './Record.ts';
 import {RECURSIVE} from './Recursive.ts';
 import {RECURSIVE_NODE} from './RecursiveNode.ts';
@@ -16,8 +19,11 @@ export const GENERATED_MOCKS: Record<string, Record<string, GeneratedMockCase>> 
   ATOMIC,
   ARRAY,
   TUPLE,
+  CLASS,
+  CLASS_NODE,
   OBJECT,
   OBJECT_NODE,
+  PROMISE,
   RECORD,
   RECURSIVE,
   RECURSIVE_NODE,

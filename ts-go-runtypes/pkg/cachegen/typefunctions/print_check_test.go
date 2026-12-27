@@ -210,8 +210,9 @@ func checkBindings(sourceFile *ast.SourceFile, fail func(problem string)) {
 				if ast.IsBindingPattern(param.Name()) {
 					continue
 				}
-				// The factory's utl is typed by the entry it stands in.
-				if param.Type() == nil && (node.Parent != sourceFile.AsNode() || i > 0) {
+				// The factory's utl is typed by the entry it stands in, a Promise's executor by its type argument.
+				isTypedByContext := node.Parent == sourceFile.AsNode() && i == 0 || ast.IsNewExpression(node.Parent)
+				if param.Type() == nil && !isTypedByContext {
 					fail("the parameter " + strings.TrimPrefix(param.Name().Text(), "_") + " has no type")
 				}
 				checkUnread("parameter", param.Name(), read)

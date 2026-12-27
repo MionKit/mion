@@ -38,6 +38,10 @@ export interface GeneratedMockCase {
   value: () => MockShape;
   /** How many lists sit in each other, when more than one. */
   levels?: number;
+  /** It waits on a timer, or draws until a key is new: fewer seeds, and no unset cap. */
+  slow?: true;
+  /** TypeScript output leaves it to the walker: a native program could not take the generated value. */
+  jsOnly?: true;
   /** Compared too, after the defaults. */
   options?: Partial<MockOptions>[];
 }
