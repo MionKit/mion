@@ -35,10 +35,9 @@ const CLOCKS = [
   Date.UTC(2024, 2, 31, 12),
 ];
 
-const pureFn = (id: typeof dateStrToMs) => getRTUtils().getPureFn(id);
-const dateKey = pureFn(dateStrToMs) as (value: string, layout: string) => number;
-const timeKey = pureFn(timeStrToMs) as (value: string, layout: string) => number;
-const nowKey = pureFn(relativeNowKey) as (spec: string, dateLayout: string, timeLayout: string) => () => number;
+const dateKey = getRTUtils().getPureFn(dateStrToMs) as (value: string, layout: string) => number;
+const timeKey = getRTUtils().getPureFn(timeStrToMs) as (value: string, layout: string) => number;
+const nowKey = getRTUtils().getPureFn(relativeNowKey) as (spec: string, dateLayout: string, timeLayout: string) => () => number;
 
 describe('the mock and the validator turn a bound into the same number', () => {
   const random = new MockRandom();
