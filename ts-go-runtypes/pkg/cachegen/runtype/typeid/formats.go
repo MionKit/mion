@@ -147,10 +147,11 @@ var boundAliasCanonical = map[string]string{
 // exclusiveMaximum) to the engine's canonical short key (min/max/gt/lt), so a format written with EITHER
 // spelling folds to one structural id and the emitters — which read only the short keys — work unchanged.
 // A canonical key already present wins, so a redundant double-spelling never overwrites it.
+// An empty bound never builds and keeps its spelling, so the error names what the user wrote.
 func canonicalizeBoundAliases(params map[string]any) {
 	for alias, canonical := range boundAliasCanonical {
 		value, hasAlias := params[alias]
-		if !hasAlias {
+		if !hasAlias || value == "" {
 			continue
 		}
 		delete(params, alias)

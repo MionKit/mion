@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,4 +129,57 @@ func diagArgs(diags []diagnostics.Diagnostic) []string {
 		}
 	}
 	return out
+}
+
+// TestEmptyBound_RefusedForEachFormat: an empty bound is one error, named as the user wrote it, as a type and as a builder.
+func TestEmptyBound_RefusedForEachFormat(t *testing.T) {
+	families := []struct{ namespace, typeName, builder, messageName string }{
+		{"TF", "StringDate", "stringDate", "FormatStringDate"},
+		{"TF", "StringTime", "stringTime", "FormatStringTime"},
+		{"TF", "StringDateTime", "stringDateTime", "FormatStringDateTime"},
+		{"TF", "Date", "date", "FormatStringDateTime"},
+		{"TFT", "Instant", "instant", "FormatTemporalInstant"},
+		{"TFT", "ZonedDateTime", "zonedDateTime", "FormatTemporalZonedDateTime"},
+		{"TFT", "PlainDate", "plainDate", "FormatTemporalPlainDate"},
+		{"TFT", "PlainTime", "plainTime", "FormatTemporalPlainTime"},
+		{"TFT", "PlainDateTime", "plainDateTime", "FormatTemporalPlainDateTime"},
+		{"TFT", "PlainYearMonth", "plainYearMonth", "FormatTemporalPlainYearMonth"},
+	}
+	names := []string{"min", "max", "gt", "lt", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}
+	const header = `import {createValidateFn} from '@mionjs/run-types';
+import * as TF from '@mionjs/run-types/formats';
+import * as TFT from '@mionjs/run-types/formats/temporal';
+`
+	for _, family := range families {
+		t.Run(family.typeName, func(t *testing.T) {
+			typeForm, builderForm := header, header
+			var want []string
+			for _, name := range names {
+				typeForm += "export const " + name + "_ = createValidateFn<" + family.namespace + "." + family.typeName + "<{" + name + ": ''}>>();\n"
+				builderForm += "export const " + name + "_ = createValidateFn(" + family.namespace + "." + family.builder + "({" + name + ": ''}));\n"
+				want = append(want, family.messageName+": `"+name+"` cannot be empty (leave it out for no bound)")
+			}
+			for form, code := range map[string]string{"type": typeForm, "builder": builderForm} {
+				got := diagArgs(scanForFormatParamDiagnostics(t, code))
+				slices.Sort(got)
+				sorted := slices.Sorted(slices.Values(want))
+				if !slices.Equal(got, sorted) {
+					t.Errorf("%s form:\ngot  %q\nwant %q", form, got, sorted)
+				}
+			}
+		})
+	}
+}
+
+func TestEmptyBound_IsReportedAlone(t *testing.T) {
+	for _, tc := range []struct{ format, params string }{
+		{"date", `{format: 'ISO'; min: ''; gt: '2020-01-01'; max: 'bad'}`},
+		{"time", `{format: 'HH:mm'; min: ''; gt: '08:00'}`},
+		{"dateTime", `{min: ''; gt: '2020-01-01T00:00:00Z'}`},
+	} {
+		got := diagArgs(scanBoundCase(t, tc.format, tc.params))
+		if len(got) != 1 || !strings.Contains(got[0], "`min` cannot be empty") {
+			t.Errorf("%s %s: got %q", tc.format, tc.params, got)
+		}
+	}
 }

@@ -29,7 +29,7 @@ func scaleFor(kind boundKind) string {
 // boundExpr renders a bound: a baked number if absolute, a call to the hoisted relativeNowKey fn if relative.
 func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout string) *codenode.Node {
 	bound, present := stringParam(params, key)
-	if !present || bound == "" {
+	if !present {
 		return nil
 	}
 	if _, isRelative, relErr := parseRelative(bound); isRelative {
