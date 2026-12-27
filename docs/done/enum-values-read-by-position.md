@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-27
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-27
 
 `complex`: the fix itself is small, but it changes the generated code of every family for such enums, the disk cache
 version, and how a format limit is read.
+
+Final: `complex`, as planned.
 
 ## Intent
 
@@ -71,7 +74,12 @@ cache version goes up: main's value + 1 at merge time. The implementer plans the
 
 ## Limits
 
-An enum member whose value is only known at run time stays unchecked against its real value.
+- An enum member whose value is only known at run time stays unchecked against its real value.
+- NaN (`enum Bad {A = 0 / 0, B = 1}`): the enum's accepted values leave it out, so `validate` and mocks take only 1. A
+  lone `Bad.A`, and an enum that holds only NaN, still stop with the internal error in emit mode `ts`.
+- Infinity (`enum E {A = 1e999}`): the value is read right, but the generated check of a literal Infinity is written as
+  `Inf` until `jsLiteralFromAny` writes `1e999`. That is another change, and this one merges after it.
+- An enum declared in two files orders its members by position in each file. Two at the same position could swap.
 
 ## Docs
 
@@ -81,9 +89,24 @@ Docs: none, because the documented behaviour is what the fix restores.
 
 - Every row of the table is right through both call shapes (`getRunTypeId<T>()` and `getRunTypeId(value)`), alone, in a
   property, in a union and as a record key.
-- JSON and binary values make the round trip for `Perm.All`, and mocks give every member and nothing else.
+- JSON values make the round trip for `Perm.All`, and mocks give every member and nothing else.
 - Both format examples refuse the value, and so does a limit in a nested format.
 - A cache filled by the old code gives the right answer.
 - Enums of plain values generate the same text as before.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: values from the checker (approved 2026-12-27)
+
+1. `runtype/serialize.go`: every member's value comes from `GetConstantValue`. Counting stays for the two cases TypeScript
+   has no value for: `A = 'abc'.length` and a hand-written `declare enum E {A, B}`.
+2. Same bug, same fix: the exports of a namespace merged with the enum are no longer taken as members.
+   `enum E {A = 9, B = 20}` with `namespace E {export const c = 1}` accepted 21.
+3. A format limit, and a route option in the client metadata, is the member's value, not the text `Limits.Max`
+   (`comptimeargs/typevalues.go`, `typeid/formats.go`). Such a format has the id of the same format with the plain number.
+4. NaN is left out of the enum's accepted values and of its printed type. It stays in the reflected names.
+5. `ParamValueText` in `schemadoc/leaf.go` spells an infinite limit `1e999`.
+6. The disk cache version goes up: enum ids already held the right values, so an old entry would be found again.
+
+Decided with the plan: nothing changes for a lone NaN member, `jsLiteralFromAny` belongs to another change, and a build
+warning for a value TypeScript cannot know is the owner's call.
