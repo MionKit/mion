@@ -269,7 +269,7 @@ type FormatAnnotation struct {
 	Params map[string]any `json:"params,omitempty"`
 }
 
-// refusedParam replaces the params of a type that says no single thing, so its id differs from every format that builds.
+// refusedParam is a refused format's only param, so its id differs from every format that builds.
 const refusedParam = "rt$refused"
 
 // RefusedFormat is a format the build refuses, with the reason the user reads.

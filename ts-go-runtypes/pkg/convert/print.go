@@ -327,9 +327,8 @@ func (ctx *printContext) exactBrandType(annotation *reflection.FormatAnnotation,
 	return fmt.Sprintf("%s<%s, %s, %s>", ctx.names.TypeFormat, family.Base, quoteSingle(annotation.Name), paramsText), true
 }
 
-// rawStructuralBrandType spells a brand whose params sit outside the public bag surface as the raw
-// sentinel intersection, matching the reflected annotation byte for byte so the id cannot move. A
-// child-carrying slot beside such a payload has no raw spelling and refuses.
+// rawStructuralBrandType spells params the public types do not take, byte for byte as reflected, so the id cannot move.
+// A child-carrying slot beside them has no raw spelling and refuses.
 func (ctx *printContext) rawStructuralBrandType(node *reflection.RunType, baseText string) (string, *Diagnostic) {
 	if diag := refusedFormatDiag(node.FormatAnnotation, ctx.decl); diag != nil {
 		return "", diag

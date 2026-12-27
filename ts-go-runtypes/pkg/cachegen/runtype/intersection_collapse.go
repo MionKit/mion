@@ -92,8 +92,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			}
 			node.TypeMeta = append(node.TypeMeta, cache.Serialize(objectMember))
 		}
-		// Same-family annotations merge (a `$ref` to a branded base ∧ a local constraint keyword).
-		// Cross-family stacks and param contradictions fail the build: last-wins would drop a declared constraint.
+		// A `$ref` to a branded base beside a local keyword carries two: last-wins would drop a declared constraint.
 		node.FormatAnnotation = typeid.MergeFormatAnnotations(annotations)
 		return
 	}
@@ -142,7 +141,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		if restCount == 1 {
 			soleRest = restMembers[0]
 		}
-		// Same-family merge + loud cross-family failure as in the primitive branch: a brand must never drop.
+		// As in the primitive branch, a brand must never drop.
 		node.FormatAnnotation = typeid.MergeFormatAnnotations(annotations)
 		if restCount == 1 && haveTupleLabels && checker.IsTupleType(soleRest) &&
 			len(tupleLabels) == len(cache.typeChecker.GetTypeArguments(soleRest)) {

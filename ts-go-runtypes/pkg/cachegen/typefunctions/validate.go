@@ -289,7 +289,7 @@ func containsContradictions(rt *reflection.RunType) []string {
 				errs = append(errs, label+": `minContains` cannot be greater than `maxContains`")
 			}
 		}
-		// A collection of at most N entries cannot hold more than N matching ones, so a larger minContains can never be met.
+		// N entries hold at most N matching ones.
 		if rt.FormatAnnotation == nil {
 			continue
 		}

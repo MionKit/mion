@@ -98,9 +98,7 @@ func IsFormatBrandMember(typeChecker *checker.Checker, tsType *checker.Type) boo
 	return isSentinelProp(properties[0].Name, formatBrandProp)
 }
 
-// FormatAnnotationFromType returns the canonical FormatAnnotation when an object-literal type carries both
-// sentinel properties (formatNameProp / formatParamsProp), well-formed. nil when the input is not a format
-// brand — callers route those through the normal TypeMeta path.
+// FormatAnnotationFromType is nil unless tsType has both format sentinels and a literal name.
 func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type) *reflection.FormatAnnotation {
 	if tsType == nil || typeChecker == nil {
 		return nil
@@ -118,10 +116,7 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	if nameSymbol == nil || paramsSymbol == nil {
 		return nil
 	}
-	// The sentinel props are declared OPTIONAL on TypeFormat (so an unbranded format stays assignable from its
-	// base primitive — `FormatString<P>` ≡ `string`), so tsgo types the symbols as `Name | undefined` /
-	// `Params | undefined`; strip the `undefined` before reading. GetNonNullableType is a no-op on the
-	// already-non-nullable (required-prop) shape, so this stays correct either way.
+	// The sentinels are optional, so a `string` stays assignable to an unbranded format: drop their `undefined`.
 	nameType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(nameSymbol))
 	if nameType == nil || nameType.Flags()&checker.TypeFlagsStringLiteral == 0 {
 		return nil
@@ -152,9 +147,7 @@ var boundAliasCanonical = map[string]string{
 	"exclusiveMaximum": "lt",
 }
 
-// canonicalizeBoundAliases renames a JSON Schema bound keyword (minimum/maximum/exclusiveMinimum/
-// exclusiveMaximum) to the engine's canonical short key (min/max/gt/lt), so a format written with EITHER
-// spelling folds to one structural id and the emitters — which read only the short keys — work unchanged.
+// canonicalizeBoundAliases gives both spellings of a bound one id; the emitters read only the short keys.
 // It returns the short key whose two spellings hold different values, empty when none do.
 // An empty bound never builds and keeps its spelling, so the error names what the user wrote.
 func canonicalizeBoundAliases(params map[string]any) (twice string) {
@@ -417,16 +410,11 @@ func literalNumberOf(typeChecker *checker.Checker, symbol *ast.Symbol) (float64,
 	return value, true
 }
 
-// literalParamsFromType walks an object-literal type into the FormatAnnotation.Params map via the generic
-// comptimeargs type-literal walk, bound to the format-domain policy: the registerFormatPattern escape hatch
-// (pattern params ride `typeof p` / value initializers — a regex source can't live at the type level) and
-// the TypeToString fallback (non-literal property values keep the canonical type string, so params stay
-// JSON-serialisable and cache-differentiating).
-//
+// literalParamsFromType keeps a non-literal value as its type string: params stay JSON-serialisable and tell ids apart.
 // twice says what was written twice, empty when nothing: TypeScript turns that param, or all of them, into `never`.
 func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Type) (params map[string]any, twice string) {
-	// An intersection that reads as `never` keeps its own flags and has no property. A named string format maps over
-	// its params: `never` gives it index signatures only.
+	// An intersection that reads as `never` keeps its own flags and has no property.
+	// A named string format maps over its params: `never` gives index signatures only.
 	if paramsType != nil && (paramsType.Flags()&checker.TypeFlagsNever != 0 || len(typeChecker.GetPropertiesOfType(paramsType)) == 0 &&
 		(paramsType.Flags()&checker.TypeFlagsIntersection != 0 || len(typeChecker.GetIndexInfosOfType(paramsType)) > 0)) {
 		return nil, "one param"

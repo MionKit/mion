@@ -32,7 +32,7 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site) []diagnostics.
 		return nil
 	}
 	refTable := sess.cache.NodesView()
-	// Each call reports a refused format, also one whose function checks nothing: walking every graph costs only then.
+	// Even a call that checks nothing reports a refused format; without one, only mocks need a walk.
 	refused := false
 	for _, node := range refTable {
 		refused = refused || node.FormatAnnotation.Refused() != ""
