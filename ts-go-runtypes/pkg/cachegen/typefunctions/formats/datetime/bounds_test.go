@@ -70,7 +70,7 @@ func TestValidateBound_ComponentRestriction(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := validateBound(tc.bound, "min", tc.kind, tc.layout)
+			errs := validateBound(tc.bound, "FormatX", "min", tc.kind, tc.layout)
 			if (len(errs) > 0) != tc.wantErr {
 				t.Fatalf("got %+v wantErr %v", errs, tc.wantErr)
 			}
@@ -99,7 +99,7 @@ func TestValidateBound_AbsoluteLiteral(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := validateBound(tc.bound, "min", tc.kind, tc.layout)
+			errs := validateBound(tc.bound, "FormatX", "min", tc.kind, tc.layout)
 			if (len(errs) > 0) != tc.wantErr {
 				t.Fatalf("bound %q: got %+v wantErr %v", tc.bound, errs, tc.wantErr)
 			}
@@ -107,19 +107,21 @@ func TestValidateBound_AbsoluteLiteral(t *testing.T) {
 	}
 }
 
+var ymd = boundLayout{date: "YYYY-MM-DD"}
+
 func TestValidateMinMax_Ordering(t *testing.T) {
 	// Two absolute literals, min > max → error.
-	errs := validateMinMax(map[string]any{"min": "2020-06-01", "max": "2020-01-01"}, dateKind, boundLayout{date: "YYYY-MM-DD"})
+	errs := validateMinMax(map[string]any{"min": "2020-06-01", "max": "2020-01-01"}, "FormatStringDate", dateKind, ymd, textValues(dateKind, ymd))
 	if len(errs) == 0 {
 		t.Fatalf("expected min>max error")
 	}
 	// min < max → ok.
-	if errs := validateMinMax(map[string]any{"min": "2020-01-01", "max": "2020-06-01"}, dateKind, boundLayout{date: "YYYY-MM-DD"}); len(errs) != 0 {
+	if errs := validateMinMax(map[string]any{"min": "2020-01-01", "max": "2020-06-01"}, "FormatStringDate", dateKind, ymd, textValues(dateKind, ymd)); len(errs) != 0 {
 		t.Fatalf("expected no error, got %+v", errs)
 	}
 	// Relative min vs absolute max → ordering skipped (not statically
 	// comparable), each still individually valid → no error.
-	if errs := validateMinMax(map[string]any{"min": "now-P1Y", "max": "2020-01-01"}, dateKind, boundLayout{date: "YYYY-MM-DD"}); len(errs) != 0 {
+	if errs := validateMinMax(map[string]any{"min": "now-P1Y", "max": "2020-01-01"}, "FormatStringDate", dateKind, ymd, textValues(dateKind, ymd)); len(errs) != 0 {
 		t.Fatalf("expected ordering skipped, got %+v", errs)
 	}
 }
@@ -136,7 +138,7 @@ func TestValidateMinMax_LtGtOrdering(t *testing.T) {
 	}{
 		{"gt < lt ok", map[string]any{"gt": "2020-01-01", "lt": "2020-06-01"}, false},
 		{"gt > lt err", map[string]any{"gt": "2020-06-01", "lt": "2020-01-01"}, true},
-		{"gt == lt err", map[string]any{"gt": "2020-01-01", "lt": "2020-01-01"}, false}, // equal isn't "greater than"
+		{"gt == lt err", map[string]any{"gt": "2020-01-01", "lt": "2020-01-01"}, true},
 		{"min > lt err", map[string]any{"min": "2020-06-01", "lt": "2020-01-01"}, true},
 		{"gt > max err", map[string]any{"gt": "2020-06-01", "max": "2020-01-01"}, true},
 		// inclusive⊕exclusive: a lower (or upper) edge can't be both.
@@ -150,7 +152,7 @@ func TestValidateMinMax_LtGtOrdering(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := validateMinMax(tc.params, dateKind, boundLayout{date: "YYYY-MM-DD"})
+			errs := validateMinMax(tc.params, "FormatStringDate", dateKind, ymd, textValues(dateKind, ymd))
 			if (len(errs) > 0) != tc.wantErr {
 				t.Fatalf("got %+v wantErr %v", errs, tc.wantErr)
 			}

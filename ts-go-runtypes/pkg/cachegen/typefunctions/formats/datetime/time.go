@@ -58,7 +58,7 @@ func (timeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	if _, known := timeFormatPureFn(format); !known {
 		return []string{"FormatStringTime: unknown `format` " + strconv.Quote(format)}
 	}
-	return validateMinMax(annotation.Params, timeKind, boundLayout{time: format})
+	return validateMinMax(annotation.Params, "FormatStringTime", timeKind, boundLayout{time: format}, textValues(timeKind, boundLayout{time: format}))
 }
 
 func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {

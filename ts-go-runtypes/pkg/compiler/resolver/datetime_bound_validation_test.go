@@ -53,7 +53,7 @@ func TestDateTimeBounds_Matrix(t *testing.T) {
 		{"date_abs_bad_calendar", "date", `{format: 'YYYY-MM-DD'; min: '2020-13-01'}`, true, "valid"},
 		{"date_abs_dmy_ok", "date", `{format: 'DD-MM-YYYY'; min: '01-01-2020'}`, false, ""},
 		// ── date: min > max ──
-		{"date_min_gt_max", "date", `{format: 'YYYY-MM-DD'; min: '2020-06-01'; max: '2020-01-01'}`, true, "greater than"},
+		{"date_min_gt_max", "date", `{format: 'YYYY-MM-DD'; min: '2020-06-01'; max: '2020-01-01'}`, true, "no value fits"},
 		{"date_min_lt_max_ok", "date", `{format: 'YYYY-MM-DD'; min: '2020-01-01'; max: '2020-06-01'}`, false, ""},
 
 		// ── time: date components rejected in relative bounds ──
@@ -66,14 +66,14 @@ func TestDateTimeBounds_Matrix(t *testing.T) {
 		{"time_abs_ok", "time", `{format: 'HH:mm'; min: '08:30'}`, false, ""},
 		{"time_abs_date_literal", "time", `{format: 'HH:mm'; min: '2020-01-01'}`, true, "valid"},
 		{"time_abs_bad_clock", "time", `{format: 'HH:mm'; min: '25:00'}`, true, "valid"},
-		{"time_min_gt_max", "time", `{format: 'HH:mm'; min: '18:00'; max: '06:00'}`, true, "greater than"},
+		{"time_min_gt_max", "time", `{format: 'HH:mm'; min: '18:00'; max: '06:00'}`, true, "no value fits"},
 
 		// ── dateTime: BOTH component kinds accepted (positive control) ──
 		{"datetime_rel_both_ok", "dateTime", `{date: {format: 'YYYY-MM-DD'}; time: {format: 'HH:mm'}; min: 'now-P1DT2H'}`, false, ""},
 		{"datetime_abs_ok", "dateTime", `{date: {format: 'YYYY-MM-DD'}; time: {format: 'HH:mm:ss'}; min: '2020-01-01T08:30:00'}`, false, ""},
 
 		// ── dateTime: the time half is read in its declared layout first ──
-		{"datetime_mmss_min_gt_max", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm:ss'}; min: '2020-01-01T45:00'; max: '2020-01-01T10:15'}`, true, "greater than"},
+		{"datetime_mmss_min_gt_max", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm:ss'}; min: '2020-01-01T45:00'; max: '2020-01-01T10:15'}`, true, "no value fits"},
 		{"datetime_hh_no_minutes", "dateTime", `{date: {format: 'ISO'}; time: {format: 'HH'}; min: '2020-01-01T50'}`, true, "valid"},
 
 		// ── malformed durations ──
@@ -83,9 +83,9 @@ func TestDateTimeBounds_Matrix(t *testing.T) {
 
 		// ── exclusive bounds gt/lt: same validation surface as min/max ──
 		{"date_gt_lt_ok", "date", `{format: 'YYYY-MM-DD'; gt: '2020-01-01'; lt: '2020-12-31'}`, false, ""},
-		{"date_gt_gt_lt", "date", `{format: 'YYYY-MM-DD'; gt: '2020-06-01'; lt: '2020-01-01'}`, true, "greater than"},
-		{"date_min_gt_lt", "date", `{format: 'YYYY-MM-DD'; min: '2020-06-01'; lt: '2020-01-01'}`, true, "greater than"},
-		{"date_gt_gt_max", "date", `{format: 'YYYY-MM-DD'; gt: '2020-06-01'; max: '2020-01-01'}`, true, "greater than"},
+		{"date_gt_gt_lt", "date", `{format: 'YYYY-MM-DD'; gt: '2020-06-01'; lt: '2020-01-01'}`, true, "no value fits"},
+		{"date_min_gt_lt", "date", `{format: 'YYYY-MM-DD'; min: '2020-06-01'; lt: '2020-01-01'}`, true, "no value fits"},
+		{"date_gt_gt_max", "date", `{format: 'YYYY-MM-DD'; gt: '2020-06-01'; max: '2020-01-01'}`, true, "no value fits"},
 		// inclusive⊕exclusive: a lower (or upper) edge is one or the other.
 		{"date_min_and_gt_rejected", "date", `{format: 'YYYY-MM-DD'; min: '2020-01-01'; gt: '2020-02-01'}`, true, "both `min` and `gt`"},
 		{"date_max_and_lt_rejected", "date", `{format: 'YYYY-MM-DD'; max: '2020-12-01'; lt: '2020-11-01'}`, true, "both `max` and `lt`"},
@@ -154,7 +154,7 @@ func refusesEmptyBounds(t *testing.T, call func(namespace, typeName, builder, bo
 		{"TF", "StringDate", "stringDate", "FormatStringDate"},
 		{"TF", "StringTime", "stringTime", "FormatStringTime"},
 		{"TF", "StringDateTime", "stringDateTime", "FormatStringDateTime"},
-		{"TF", "Date", "date", "FormatStringDateTime"},
+		{"TF", "Date", "date", "FormatDate"},
 		{"TFT", "Instant", "instant", "FormatTemporalInstant"},
 		{"TFT", "ZonedDateTime", "zonedDateTime", "FormatTemporalZonedDateTime"},
 		{"TFT", "PlainDate", "plainDate", "FormatTemporalPlainDate"},

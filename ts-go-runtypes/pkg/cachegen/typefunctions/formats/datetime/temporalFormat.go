@@ -43,12 +43,13 @@ func (e temporalFormatEmitter) relBoundKind() boundKind {
 }
 
 // ValidateParams checks relative `now±P…` grammar and per-type units: calendar units on Instant throw in `.add()`.
-// Absolute literals (rich tz + calendar grammar) are left to the hoisted `.from()`, which throws at validator creation.
+// A fixed limit is refused when `.from()` surely throws on it; one the build cannot read is left to that call.
 func (e temporalFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
 	}
-	errs := emptyBounds(annotation.Params, "Format"+temporalTitle(e.info))
+	label := "Format" + temporalTitle(e.info)
+	errs := emptyBounds(annotation.Params, label)
 	if len(errs) != 0 {
 		return errs
 	}
@@ -59,23 +60,29 @@ func (e temporalFormatEmitter) ValidateParams(annotation *reflection.FormatAnnot
 		}
 		parsed, isRelative, relErr := parseRelative(bound)
 		if !isRelative {
-			continue // absolute literal, validated at runtime by from()
+			if _, _, reading := readTemporalLimit(e.info.Name, bound); reading == limitRefused {
+				errs = append(errs, label+": `"+key+"` "+strconv.Quote(bound)+" is not a valid "+e.info.Name+" value")
+			}
+			continue
 		}
 		if relErr != "" {
-			errs = append(errs, "Format"+temporalTitle(e.info)+": `"+key+"` "+strconv.Quote(bound)+
+			errs = append(errs, label+": `"+key+"` "+strconv.Quote(bound)+
 				" is not a valid relative bound — "+relErr)
 			continue
 		}
-		errs = append(errs, restrictComponents(parsed, key, e.relBoundKind())...)
+		errs = append(errs, restrictComponents(parsed, label, key, e.relBoundKind())...)
 	}
 	// Same rule as the string-date and number/bigint families: one edge is inclusive or exclusive, never both.
 	if hasBound(annotation.Params, "min") && hasBound(annotation.Params, "gt") {
-		errs = append(errs, "Format"+temporalTitle(e.info)+": cannot specify both `min` and `gt` (a lower bound is inclusive or exclusive, not both)")
+		errs = append(errs, label+": cannot specify both `min` and `gt` (a lower bound is inclusive or exclusive, not both)")
 	}
 	if hasBound(annotation.Params, "max") && hasBound(annotation.Params, "lt") {
-		errs = append(errs, "Format"+temporalTitle(e.info)+": cannot specify both `max` and `lt` (an upper bound is inclusive or exclusive, not both)")
+		errs = append(errs, label+": cannot specify both `max` and `lt` (an upper bound is inclusive or exclusive, not both)")
 	}
-	return errs
+	if len(errs) != 0 {
+		return errs
+	}
+	return limitMessages(annotation.Params, label, temporalValues(e.info.Name))
 }
 
 // temporalBoundOps maps each bound param to the sign the static `compare` result must satisfy to PASS.

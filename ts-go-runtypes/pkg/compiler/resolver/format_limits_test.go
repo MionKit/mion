@@ -112,6 +112,7 @@ func limitMessagesOf(t *testing.T, argument string) []string {
 	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn, type TypeFormat} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
+import * as TFT from '@mionjs/run-types/formats/temporal';
 export const _ = createValidateFn`+argument+`;
 `) {
 		if diag.Severity != diagnostics.SeverityError {
@@ -130,7 +131,7 @@ func eachSpelling(row limitCase, run func(argument string)) {
 }
 
 func TestFormatLimits_Refused(t *testing.T) {
-	for _, row := range refusedLimits {
+	for _, row := range append(refusedLimits, refusedDateLimits...) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 1 || !strings.Contains(messages[0], row.message) {
@@ -142,7 +143,7 @@ func TestFormatLimits_Refused(t *testing.T) {
 }
 
 func TestFormatLimits_Accepted(t *testing.T) {
-	for _, row := range acceptedLimits {
+	for _, row := range append(acceptedLimits, acceptedDateLimits...) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 0 {
