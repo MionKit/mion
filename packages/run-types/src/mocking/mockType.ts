@@ -37,15 +37,18 @@ import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
 import {mockUrlObject} from './mockStringFormat.ts';
 import {mockFromGenerator} from './generators/index.ts';
-import {recursionLimit} from './recursion.ts';
+import {isRecursive, recursionLimit} from './recursion.ts';
 
 /** The cycle detector is reference identity, since the runTypes cache shares one object per cyclic ref. **/
 export function mockRunType(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
   stack.push(runType);
   try {
     const nestLevel = countOccurrences(stack, runType);
-    if (nestLevel > recursionLimit(options.mock)) return undefined;
-    const decayed = nestLevel > 1 ? decayOptionsForNesting(options, nestLevel) : options;
+    const limit = recursionLimit(options.mock);
+    if (nestLevel > limit) return undefined;
+    // With a limit of 1 the first visit of a looping node is also its last.
+    const decays = nestLevel > 1 || (limit < 2 && isRecursive(runType));
+    const decayed = decays ? decayOptionsForNesting(options, nestLevel) : options;
     let mocked = mockSwitch(runType, decayed, stack);
     // Apply the format's declared `transform` (trim / case / replace / stripSeparators) so the mock is the
     // canonical value; it is the `formatTransform` RT fn compiled for this type, noop when none is declared.
