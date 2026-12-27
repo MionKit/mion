@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
 import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
 
 describe('a union arm that can never exist is never picked', () => {
@@ -66,5 +66,33 @@ describe('a union arm with nothing but non-data is never picked', () => {
 
   it('invalid mocks ignore the arm too', () => {
     expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
+  });
+});
+
+describe('an optional member that can never exist is always absent', () => {
+  type DeadOptional = {a: number; b?: {x: never}; z: number};
+  type DeadSlot = [number, {x: never}?];
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<DeadOptional>(), createValidateFn<DeadOptional>());
+    expectSeedsValid(createMockDataFn<DeadOptional>(), (value) => (value as {b?: unknown}).b === undefined);
+    expectSeedsValid(createMockDataFn<DeadSlot>(), createValidateFn<DeadSlot>());
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    const schema = RT.object({a: TF.number(), b: RT.optional(RT.object({x: RT.never()}))});
+    expectSeedsValid(createMockDataFn(schema), createValidateFn(schema));
+    expectSeedsValid(createMockDataFn<{a: number; b?: never}>(), createValidateFn<{a: number; b?: never}>());
+  });
+
+  it('keeps the presence draw, so the next member does not move', () => {
+    const dead = createMockDataFn<DeadOptional>();
+    const plain = createMockDataFn<{a: number; b?: null; z: number}>();
+    for (let seed = 1; seed <= 20; seed++) expect(dead({mock: {seed}}).z).toBe(plain({mock: {seed}}).z);
+  });
+
+  it('a hook cannot bring it back', () => {
+    const hook: MockNodeHook<number> = {root: 0, present: () => true};
+    expect(createMockDataFn<DeadOptional>()({mock: {seed: 1}, hook}).b).toBeUndefined();
   });
 });

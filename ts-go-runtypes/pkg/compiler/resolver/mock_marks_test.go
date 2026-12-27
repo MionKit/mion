@@ -1,8 +1,13 @@
 package resolver_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
 const markTypes = `import {getRunTypeId} from '@mionjs/run-types';
@@ -67,6 +72,35 @@ getRunTypeId<Tree>();
 	for _, mark := range []string{"noValue", "nonDataValue"} {
 		if got := markedRows(modules, mark); got != 0 {
 			t.Errorf("rows marked %s = %d, want none", mark, got)
+		}
+	}
+}
+
+// `b?: never` keeps its `never` only without strictNullChecks: a strict project reads it as `undefined`, which mocks
+// fine unmarked, exactOptionalPropertyTypes or not.
+func TestMockMarks_OptionalNeverByStrictness(t *testing.T) {
+	for options, want := range map[string]int{
+		`"strict": false`: 1,
+		`"strict": true`:  0,
+		`"strict": true, "exactOptionalPropertyTypes": true`: 0,
+	} {
+		session := setupInlineWith(t, map[string]string{"a.ts": `import {getRunTypeId} from '@mionjs/run-types';
+getRunTypeId<{a: number; b?: never}>();
+`}, func(programOpts *program.Options, _ *resolver.Options) {
+			writeDisk(t, filepath.Join(programOpts.Cwd, "tsconfig.json"), `{"compilerOptions": {"module": "esnext", "target": "esnext",
+				"moduleResolution": "bundler", "customConditions": ["source"], `+options+`}}`)
+			config, err := program.ParseInferredConfig(programOpts.Cwd, "tsconfig.json")
+			if err != nil {
+				t.Fatalf("ParseInferredConfig: %v", err)
+			}
+			programOpts.Config = config
+		})
+		response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+		if response.Error != "" {
+			t.Fatalf("scan: %s", response.Error)
+		}
+		if got := markedRows(response.EntryModules, "noValue"); got != want {
+			t.Errorf("%s: rows marked noValue = %d, want %d", options, got, want)
 		}
 	}
 }
