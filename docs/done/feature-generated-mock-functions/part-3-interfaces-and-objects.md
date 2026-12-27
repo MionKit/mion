@@ -52,8 +52,8 @@ A separate PR fixes the walker first. This plan is written against the walker **
 - **An optional `never` is always absent.** `{a: number; b?: never}` never throws.
 - **The probability table counts its own keys only.** `{toString?: string}` with `{other: 1}` uses the general
   probability.
-- **A property named by a unique symbol** (`{[tag]: string}`) is no longer written under an internal text key. That PR
-  settles whether it is written under its symbol or left out.
+- **A property named by a unique symbol** (`{[tag]: string}`) is no longer written under an internal text key:
+  it is left out, and its value is still drawn.
 - **A property named `__proto__` holding an object leaves the mock's prototype alone**, with the same draws.
 - **A member holding a buffer is left out when `nonDataTypes` is off** (`{a: string; b: Uint8Array}`), instead of a throw.
 - `maxMockRecursion: 0` means the same as 1.
@@ -198,8 +198,8 @@ entries only, no existing family's bytes change). If one is needed, it is main +
 **1. Draw order, key order and evaluation order must all be the walker's.** Solution: print one object literal with the
 members in the graph's order. JavaScript evaluates a literal top to bottom, so the draws, the keys and the walker agree
 by construction. An optional property stays in place: `nick: <r>.float() > … ? undefined : <child>`. Contexts made before
-the literal draw nothing, so they do not move any draw. An optional `never` prints `(void <presence draw>, undefined!)`,
-or just the `undefined!` if the walker's fix dropped the draw.
+the literal draw nothing, so they do not move any draw. An optional `never` prints `undefined` after the presence draw,
+which the walker still makes.
 Rejected:
 
 - removeUnknownKeys' shape (required properties in the literal, optional ones assigned after): changes the draw order
@@ -239,7 +239,7 @@ Three cases need more:
   different values): scriptc bug 11, `mixed-index-signature-write`. When the profile says so
   (`LooseMixedIndexSignatures` and `hasMixedIndexSigObject`, both exist), the loop writes into a second record typed by
   the index value alone, and the block returns `{...record0, ...indexed0} as T`. Same keys, same draws, still no `any` / `unknown`.
-  A strict scriptc build puts that function on the dynamic tier: pinned, named by the registry entry. The scriptc
+  A strict scriptc build puts that function on the dynamic tier. No strict suite holds one, so nothing is pinned. The scriptc
   strict feature's part 3c may retire bug 11, and this form with it. The existing check compares type ids, so it is a
   little wider than the bug (`{a: 'x'; [k: string]: string}` would build static either way): accepted, one shared check.
   Most mixed types have a union as index value and stay on the walker until part 4. Test this form here with a literal,
@@ -263,9 +263,7 @@ both cases, keeps the key order and the draws, and prints as a plain spread in J
   still comes last: `const record0 = {…}; <child>; return record0`. A spread (`...(void <child>, {})`) type-checks but
   scriptc refuses it (SC2002).
 - An optional dropped property keeps its presence draw inside that expression.
-- **A property named by a unique symbol** follows the walker's fix. Left out → no key, and only the draws the walker
-  still makes. Written under its symbol → the same spread with a computed key, `...({[<symbol>]: <child>} as {})`,
-  reaching the symbol the way the fix does.
+- **A property named by a unique symbol** gets no key, like in the walker: only its draws are printed.
 - A buffer member keeps its object on the walker until part 6 gives it a form. Part 6 prints it like a method: a key only
   with `nonDataTypes` on.
 
@@ -297,10 +295,10 @@ index signature) and its value type, inlined or called alike:
 - the step returns the context the child uses, and the arm reads **everything** of that member from it: the presence
   draw, the probability, an index signature's count, its template keys, its `mockItemContext`. Nothing prints the literal
   parameter `c`. In this part that context is the object's own, so the output shows `c`;
-- the arm must accept context locals before the literal (part 5 makes one per member on a cycle). The object then prints
-  as a block, `const c1 = …; return {…} as T`, and nothing else moves;
-- an index signature is one member (entered once by the object), and each of its values is a child entered from the
-  `mockItemContext`.
+- part 5 adds context locals before the literal (one per member on a cycle). The object then prints as a block,
+  `const c1 = …; return {…} as T`, and nothing else moves;
+- an index signature is one member. `mockIndexSignature` reads its context in one place, where part 5 enters it, and
+  compiles each value through the shared step from the `mockItemContext`.
 
 Part 2's step already takes the member node, so there is nothing to widen.
 Rejected: letting part 5 find the member from the child's type (the same type sits under many properties); leaving the
@@ -330,7 +328,8 @@ Members in graph order:
 | optional `never`                                     | always `undefined` (blocker 1)                                         |
 | `__proto__`                                          | draws only (blocker 5)                                                 |
 | call signature                                       | nothing                                                                |
-| absent non-enumerable optional member                | no key: a spread of `own0 === undefined ? {} : {name: own0}`           |
+| absent non-enumerable optional member                | no key: a spread of `own0 === undefined ? {} : {name: own0}`, a `symbol` one too |
+| property or method named `''` or `þ@…`               | `CodeNS`: the walker reads these names in its own way (Limits)         |
 | property without a child                             | `CodeNS`: the type stays on the walker                                 |
 
 - **Names.** Quote through the existing literal-key helper (`jsonObjectKeyLiteral`), which quotes any name that is not a
@@ -378,11 +377,12 @@ record0[key0] = <value>; // with the skip of blocker 3 when a declared name matc
 That is 1 + up to 5 draws and then an overwrite, as today. A plain "does `record0` have it" test would be shorter, but it
 also sees declared names (`{'id-1': string; [k: `id-${number}`]: string}`) and would change the draws there.
 
-- The key-kind switch is its own small helper (`mockCountedKey`), labelled `//mion:kind-subset`, with a row per key
-  kind: code for string, number, symbol and template literal, `CodeNS` otherwise. The walker throws for the others, so the throw stays
-  the walker's.
+- The key-kind switch is its own small helper (`mockCountedKey`), labelled `//mion:kind-subset`: code for string, number
+  and symbol. `mockIndexSignature` builds the template key. Any other kind answers `CodeNS`, so the walker's throw stays the
+  walker's. A row test runs every kind as a key.
+- A template that can match `__proto__` never writes that key: it would swap the mock's prototype.
 - A key with a format annotation answers `CodeNS` (part 7).
-- The index signature arm as a root (the grid asks for it) prints the same block over an empty object.
+- An index signature as a root answers `CodeNS`: only its object prints it.
 
 An object with only an index signature is the same block with an empty literal.
 
@@ -431,7 +431,8 @@ Later parts that list keys (7d, 7e) must not read them off the merged object.
   both call shapes. This part adds the comparison for objects: values strictly (an `undefined` key is not a missing key),
   `Object.keys` in order, the symbol keys, the prototype. `ALLOWED_DIFFERENCES` stays empty.
   - The cases sit in three files. `Object` and `Record` also run in a native build; `ObjectNode` holds the types scriptc
-    refuses in a test file (symbol and template keys, an optional or rest tuple as a member, a callable interface).
+    refuses in a test file (symbol and template keys, two signatures, an optional or rest tuple as a member, a callable interface, a member
+    named `__proto__`, an object of only a symbol).
   - Types: `{}`; required and optional mix; all optional; readonly; nested unnamed and named; interface with `extends`;
     a large object (40+ properties); the same large unnamed object twice; an object in an array, a tuple and a record;
     names `a-b`, `1`, `toString`, `constructor`, `__proto__`; a method; a call signature with properties; a `symbol`
@@ -444,15 +445,19 @@ Later parts that list keys (7d, 7e) must not read them off the merged object.
     next to a string signature and `0` next to a number one (the declared value stays, also for an absent optional
     `key0?`); an index next to a
     method.
+  - Non-enumerable members: one that is data, a `symbol`, one in a record, one next to an index.
+  - The shared runner also changed for parts 1 and 2: two mocked functions are equal when both take nothing and return
+    `undefined`; unset options run with a list cap of 5, plus one row with every option unset; a list of thousands runs 2
+    seeds.
   - Options: `optionalProbability` 0 and 1; a table by name, with an unknown name; `nonDataTypes`;
     `maxRandomItemsLength` 0 and 3; `arrayLength` (a record ignores it); an object in a tuple slot with its own bag.
 - **JS, options**: a type that runs generated code throws for a probability out of range (global, by name, in a slot bag),
   so the generated path does not skip the check of the options.
-- **Oracle**: every mocked type above that is plain data validates, the declared-name collisions included.
+- **Oracle**: the strict typed output test and the fuzz lanes validate what they mock.
 - **Strict typed output** (devtools `compile-cli-ts`): mock sites for an optional property, a readonly optional one, a
   readonly index, a mixed object, symbol / number / template keys, quoted names, a method, a method next to an index.
 - **scriptc key order**: one native case, number keys next to a named member. The native check compares the members
-  sorted by name, with a comment naming the limit.
+  sorted by name, with a comment naming the limit. Dates, regexps, maps and sets still compare as text.
 - **scriptc suites**: `generated-mocks/ObjectNative` and `RecordNative` build and pass with no pin. The strict suites keep
   their pins. The record cases read their type by id (`getRunTypeId`): a `getRunType` call with a record crashes the
   binary (bug 15, Limits).
@@ -468,7 +473,7 @@ Docs: none, because nothing a user sees changes. Part 10 rewrites the mocking pa
 No new lane. Part 1's fuzz fixture mocks random types through a real `createMockDataFn<T>()` site and compares each one
 that has a generated function with the walker. This part:
 
-- moves its shapes (a plain object, one with optional properties, a record, an object with an index signature) to "has a
+- moves its shapes (a plain object with an optional property, an array of it, a record, an object with an index signature) to "has a
   generated function" in the smoke test;
 - raises `GENERATED_MOCK_FLOOR` from 0.1 to 0.15. Measured over 5 seeds of 100 types: 28% to 51% in the first lane, 26% to
   33% in the `nondata` one;
@@ -493,7 +498,9 @@ that has a generated function with the walker. This part:
   write and with the merge. Values and draws are the same ("Nothing reads the built object to decide a draw").
 - Under strict scriptc, a mixed index signature object is on the dynamic tier (bug 11). A symbol index signature and
   two signatures with different values do not compile there at all, whatever mion prints.
-
+- The walker skips a property named `''` with no draw, and takes a text name that starts with `þ@` for a symbol. Such an
+  object stays on the walker, so its mock does not change.
+- `optionalPropertyProbability` under mion's internal name of a symbol member (`þ@tag`) is not looked up.
 - A native program that holds a record mock as `unknown` and also calls `getRunType` with a record crashes (scriptc bug
   15): `typeof` on the mock is a segmentation fault. It worked before, because the walker's record was not typed.
   No cast in the printed function helps (four tried), only an untyped return would.
