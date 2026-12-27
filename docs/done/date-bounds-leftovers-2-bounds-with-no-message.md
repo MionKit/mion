@@ -58,7 +58,7 @@ limit reads. `temporalLimits.go` reads the usual spelling of a Temporal limit.
 | crossed limits, and equal ones when one is exclusive       | `{min: '2020-01-01'; lt: '2020-01-01'}`                        |
 | neighbours, by the step of the layout                      | `HH:mm {gt: '10:00'; lt: '10:01'}`                             |
 | past the end of the layout                                 | `MM-DD {gt: '12-31'}`, `HH:mm {gt: '23:59'}`                   |
-| two limits from now that fit at no moment                  | `{min: 'now+P2D'; max: 'now+P1D'}`, `now+P1Y` and `now+P1M`     |
+| two limits from now that fit at no moment                  | `{min: 'now+P2D'; max: 'now+P1D'}`, `now+P1Y` and `now+P1M`    |
 | a limit from now on a time of day, always past its end     | `HH:mm {min: 'now+PT24H'}`: the sum does not wrap at midnight  |
 | a Temporal limit written like a date that `from()` refuses | `PlainDate {min: '2020-13-01'}`                                |
 | a limit inside the date or time half of a date-time        | `{date: {format: 'ISO'; min: '2020-01-01'}}`                   |

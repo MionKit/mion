@@ -101,10 +101,9 @@ describe('Temporal bounds — parsed once, clock read per call', () => {
     expect(validate(soon)).toBe(true);
   });
 
-  // A bad literal is parsed when the validator is built, so creation throws, before any value reaches it.
+  // The build only refuses text that starts like a date. The rest is parsed when the validator is created.
   it('a malformed absolute bound throws when the validator is created', () => {
-    // @mion-downgrade-error format-invalid-params
-    expect(() => createValidateFn<{a?: TFT.PlainDate<{min: '2020-1-1'}>}>()).toThrow(RangeError);
+    expect(() => createValidateFn<{a?: TFT.PlainDate<{min: 'tomorrow'}>}>()).toThrow(RangeError);
   });
 });
 
