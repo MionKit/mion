@@ -28,11 +28,18 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
 
   const minNum = Number(min > MIN_SAFE ? min : MIN_SAFE);
   const maxNum = Number(max < MAX_SAFE ? max : MAX_SAFE);
-  let result = BigInt(random.int(minNum, maxNum));
+  const result = BigInt(random.int(minNum, maxNum));
 
   if (params.multipleOf !== undefined) {
     const multipleOf = toBig(params.multipleOf);
-    result = (result / multipleOf) * multipleOf;
+    const snapped = (result / multipleOf) * multipleOf;
+    // Snapping can leave the bounds: the nearest multiple inside is taken then. None inside: the snapped one.
+    const lower = params.min !== undefined || params.gt !== undefined ? min : undefined;
+    const upper = params.max !== undefined || params.lt !== undefined ? max : undefined;
+    const isInside = (value: bigint): boolean =>
+      (lower === undefined || value >= lower) && (upper === undefined || value <= upper);
+    if (isInside(snapped)) return snapped;
+    return [snapped + multipleOf, snapped - multipleOf].find(isInside) ?? snapped;
   }
   return result;
 }
