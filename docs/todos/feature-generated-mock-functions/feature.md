@@ -151,8 +151,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    any / unknown / never / void). `complex`. done (#943).
    `docs/done/feature-generated-mock-functions/part-1-family-foundation-and-atomics.md`
 2. **Arrays and tuples**: lengths and bounds, optional and rest elements, `tupleOptions` /
-   `paramsOptions`, the nested collection shrink, nested calls. Circular types stay on the walker until part 5. `complex`. open.
-   `part-2-arrays-and-tuples.md`
+   `paramsOptions`, the nested collection shrink, nested calls. Circular types stay on the walker until part 5. `complex`. done (#948).
+   `docs/done/feature-generated-mock-functions/part-2-arrays-and-tuples.md`
 3. **Interfaces and objects**: properties, optional presence and `optionalPropertyProbability`, index signatures,
    object literals, class-less interfaces, methods skipped or mocked as today. `complex`. open.
    `part-3-interfaces-and-objects.md`
