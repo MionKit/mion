@@ -156,8 +156,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
 3. **Interfaces and objects**: properties, optional presence and `optionalPropertyProbability`, index signatures,
    object literals, class-less interfaces, methods skipped or mocked as today. `complex`. done (#952).
    `docs/done/feature-generated-mock-functions/part-3-interfaces-and-objects.md`
-4. **Unions and intersections**: arm pick, literal unions, discriminated unions, nested unions. `complex`. open.
-   `part-4-unions-and-intersections.md`
+4. **Unions and intersections**: arm pick, literal unions, discriminated unions, nested unions. `complex`. done (#954).
+   `docs/done/feature-generated-mock-functions/part-4-unions-and-intersections.md`
 5. **Recursive and circular types**: depth bounds, self and mutual references between generated functions. `complex`. open.
    `part-5-recursive-and-circular-types.md`
 6. **Native types**: Date, Map, Set, user classes, Promise (`promiseReject`), Temporal, URL, the non-data mocks,
