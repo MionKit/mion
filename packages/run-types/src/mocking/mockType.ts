@@ -101,7 +101,7 @@ function decayOptionsForNesting(options: ResolvedMockOptions, nestLevel: number)
   if (mOps.optionalPropertyProbability) {
     // The reference source double-divides (a typo); port the intent, matching the global `optionalProbability` decay.
     const entries = Object.entries(mOps.optionalPropertyProbability).map(([key, value]) => {
-      const decayed = nestLevel > maxDepth ? 0 : value / divisor;
+      const decayed = nestLevel >= maxDepth ? 0 : value / divisor;
       return [key, decayed] as const;
     });
     next.optionalPropertyProbability = Object.fromEntries(entries);

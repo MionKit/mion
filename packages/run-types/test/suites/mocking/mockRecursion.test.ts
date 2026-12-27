@@ -59,3 +59,15 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
     }
   });
 });
+
+describe('optionalPropertyProbability is 0 at the last level', () => {
+  interface MockTableLoop {
+    a?: {b: MockTableLoop};
+  }
+
+  it('static createMockDataFn<T>()', () => {
+    const options = {maxMockRecursion: 2, optionalPropertyProbability: {a: 1}};
+    expectSeedsValid(createMockDataFn<MockTableLoop>(), createValidateFn<MockTableLoop>(), options);
+    expectSeedsValid(createMockDataFn<MockTableLoop>(), createValidateFn<MockTableLoop>(), {...options, maxMockRecursion: 1});
+  });
+});
