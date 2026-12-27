@@ -10,7 +10,7 @@ import {clearClassSerializers, unregisterClassSerializer} from '../../src/runtyp
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {runTypeOf} from '../util/generatedMockCase.ts';
-import {RecordingRandom} from '../util/sameValues.ts';
+import {checkSameValues, RecordingRandom} from '../util/sameValues.ts';
 
 class MockedCounter {
   count = 0;
@@ -294,6 +294,41 @@ describe('a mock of a registered class is an instance', () => {
       });
     });
   }
+
+  it('the generated mock and the walker give the same instance', async () => {
+    registerClassSerializer(MockedCounter);
+    registerClassSerializer(MockedAccount);
+    registerClassSerializer(MockedTemperature);
+    registerClassSerializer(MockedTools);
+    registerClassSerializer(MockedNode);
+    registerClassSerializer(MockedClosed);
+    registerClassSerializer<MockedPoint>(MockedPoint, {deserialize: ({x, y}) => new MockedPoint(x, y)});
+    registerClassSerializer<MockedStored, string>(MockedStored, {
+      serialize: (stored) => String(stored.amount),
+      deserialize: (wire) => new MockedStored(Number(wire)),
+    });
+    createMockDataFn<
+      [MockedCounter, MockedAccount, MockedTemperature, MockedTools, MockedNode, MockedClosed, MockedPoint, MockedStored]
+    >();
+    const ids = {
+      MockedCounter: getRunTypeId<MockedCounter>(),
+      MockedAccount: getRunTypeId<MockedAccount>(),
+      MockedTemperature: getRunTypeId<MockedTemperature>(),
+      MockedTools: getRunTypeId<MockedTools>(),
+      MockedNode: getRunTypeId<MockedNode>(),
+      MockedClosed: getRunTypeId<MockedClosed>(),
+      MockedPoint: getRunTypeId<MockedPoint>(),
+      MockedStored: getRunTypeId<MockedStored>(),
+    };
+    const seeds = Array.from({length: 20}, (_, i) => i + 1);
+    for (const [title, id] of Object.entries(ids)) {
+      for (const options of [{}, {nonDataTypes: true, promiseTimeOut: 0}, {optionalProbability: 1, maxMockRecursion: 3}]) {
+        const report = await checkSameValues(runTypeOf(id), {title, seeds, calls: 3, options});
+        expect(report.generated, title).toBe(true);
+        expect(report.difference, title).toBeUndefined();
+      }
+    }
+  });
 
   it('a hook value for the class is used as it is, one for a member lands in the instance', () => {
     let built = 0;

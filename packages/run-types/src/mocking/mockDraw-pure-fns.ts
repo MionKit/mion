@@ -141,7 +141,7 @@ export const mockDate = registerPureFnFactory(function (utl: RTUtils) {
 export const mockRegExp = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   return function _mock_reg_exp(random: MockRandom, list: RegExp[]): RegExp {
-    return list[int(random, 0, list.length - 1)];
+    return list[int(random, 0, list.length - 1)] as RegExp;
   };
 }, mockRegExpId);
 

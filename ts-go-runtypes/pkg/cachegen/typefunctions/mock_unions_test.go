@@ -129,12 +129,7 @@ func TestMock_UnionsInAParent(t *testing.T) {
 // TestMock_UnionsOnTheWalker: no entry and no diagnostic.
 func TestMock_UnionsOnTheWalker(t *testing.T) {
 	for name, arms := range map[string][]string{
-		"a Date arm":                   {"nul", "date"},
 		"a formatted arm":              {"boo", "fmt"},
-		"{a: symbol} | null":           {"hid", "nul"},
-		"{a: symbol} | {a: never}":     {"hid", "imp"},
-		"symbol | {a: never}":          {"usy", "imp"},
-		"only a symbol":                {"usy"},
 		"no arm":                       {},
 		"an arm missing from the dump": {"nul", "gone"},
 	} {

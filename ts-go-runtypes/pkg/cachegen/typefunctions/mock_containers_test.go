@@ -180,12 +180,12 @@ func TestMock_ContainerContexts(t *testing.T) {
 
 // TestMock_ContainersOnTheWalker: a type with an item the family has no code for gets no entry and no diagnostic.
 func TestMock_ContainersOnTheWalker(t *testing.T) {
-	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
+	email := &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
 	notANumber := &reflection.RunType{ID: "nan", Kind: reflection.KindLiteral, Literal: math.NaN()}
 	rows := map[string][]*reflection.RunType{
-		"Date[]":                 mockGraph(date, mockArrayOf("root", "date")),
-		"[boolean, Date?]":       mockGraph(append(mockTupleOf("root", "boo", "date?"), date)...),
-		"[boolean, ...Date[]]":   mockGraph(append(mockTupleOf("root", "boo", "...date"), date)...),
+		"Email[]":                mockGraph(email, mockArrayOf("root", "fmt")),
+		"[boolean, Email?]":      mockGraph(append(mockTupleOf("root", "boo", "fmt?"), email)...),
+		"[boolean, ...Email[]]":  mockGraph(append(mockTupleOf("root", "boo", "...fmt"), email)...),
 		"NaN[]":                  mockGraph(notANumber, mockArrayOf("root", "nan")),
 		"[boolean, NaN]":         mockGraph(append(mockTupleOf("root", "boo", "nan"), notANumber)...),
 		"an array with no child": mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindArray}),

@@ -176,19 +176,17 @@ func TestMock_IndexKeySkipsDeclaredNames(t *testing.T) {
 // TestMock_ObjectsOnTheWalker: a member the family has no code for leaves the whole object without entry or diagnostic.
 func TestMock_ObjectsOnTheWalker(t *testing.T) {
 	childless := func(member *reflection.RunType) { member.Child = nil }
-	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
-	formatted := &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
+	email := &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
 	rows := map[string][]*reflection.RunType{
-		"{a: Date}":                    append(mockObjectGraph(mockMember{name: "a", item: "date"}), date),
-		"{a: null, b?: Date}":          append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "date"}), date),
-		"Record<string, Date>":         append(mockObjectGraph(mockMember{item: "date", change: mockIndexed("str")}), date),
-		"Record<Email, null>":          append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), formatted),
+		"{a: Email}":                   append(mockObjectGraph(mockMember{name: "a", item: "fmt"}), email),
+		"{a: null, b?: Email}":         append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "fmt"}), email),
+		"Record<string, Email>":        append(mockObjectGraph(mockMember{item: "fmt", change: mockIndexed("str")}), email),
+		"Record<Email, null>":          append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), email),
 		"a property with no child":     mockObjectGraph(mockMember{name: "a", change: childless}),
 		"a key kind with no numbering": mockObjectGraph(mockMember{item: "nul", change: mockIndexed("boo")}),
 		"{'': null}":                   mockObjectGraph(mockMember{name: "", item: "nul"}),
 		"{'þ@x': null}":                mockObjectGraph(mockMember{name: "þ@x", item: "nul"}),
 		"{'þ@x'(): void}":              mockObjectGraph(mockMember{name: "þ@x", change: mockMethodMember}),
-		"{a?: () => void}":             mockObjectGraph(mockMember{name: "a?", item: "fun"}),
 	}
 	for name, add := range map[string]func(node *reflection.RunType){
 		"format": func(node *reflection.RunType) {

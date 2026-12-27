@@ -172,7 +172,9 @@ const SUITES = [
   {name: 'features/mockMarkerHelpers', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/ArrayNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/AtomicNative', noCompile: 0, noRun: 1},
+  {name: 'generated-mocks/ClassNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/ObjectNative', noCompile: 0, noRun: 0},
+  {name: 'generated-mocks/PromiseNative', noCompile: 0, noRun: 4},
   {name: 'generated-mocks/RecordNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/RecursiveNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/RecursiveRequiredNative', noCompile: 0, noRun: 0},
@@ -289,6 +291,7 @@ const SUITES = [
   {name: 'features/infiniteLiteral', noCompile: 0, noRun: 0},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0},
+  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 1},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
@@ -356,6 +359,8 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Its SC6107s: the native runner plus each class's handler, whose instance the decode entry returns through untyped code.
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
+  // The mock runtime is untyped, as in inlineFactoryCalls, and each class adds its own.
+  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 3, SC6101: 2, SC6107: 161}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
@@ -456,9 +461,15 @@ const NO_RUN_TESTS = {
     '=JsonValueFns — prepare / restore round-trip the overridden type, clone, mutate and compact',
     '=JsonValueFns — prepare / restore round-trip the overridden type nested in a parent',
   ],
-  // `MockTypeFn<symbol>` answers `DataOnly<symbol>`, which is `never`: the binary drops the value.
+  // `MockTypeFn<symbol>` answers `DataOnly<symbol>`, which is `never`, as for a Promise: the binary drops the value.
   'generated-mocks/ArrayNative': ['=symbol[]'],
   'generated-mocks/AtomicNative': ['=symbol'],
+  'generated-mocks/PromiseNative': [
+    '=a Promise',
+    '=a list of Promises of lists',
+    '=a Promise of nothing',
+    '=a Promise of a union',
+  ],
   // A key the types do not know, which a binary does not carry.
   'features/mockContexts': [
     '=a context field these helpers do not know is kept',
@@ -717,8 +728,11 @@ const JS_ONLY_FILES = [
   {file: 'features/generatedMockDispatch.test.ts', reason: 'wraps a cached function to count its runs; the native build copies the cache entry'},
   {file: 'suites/generated-mocks/Array.test.ts', reason: 'async cases, which the native runner does not wait for; ArrayNative covers it there'},
   {file: 'suites/generated-mocks/Atomic.test.ts', reason: 'async cases, which the native runner does not wait for; AtomicNative covers it there'},
+  {file: 'suites/generated-mocks/Class.test.ts', reason: 'async cases, which the native runner does not wait for; ClassNative covers it there'},
+  {file: 'suites/generated-mocks/ClassNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/Object.test.ts', reason: 'async cases, which the native runner does not wait for; ObjectNative covers it there'},
   {file: 'suites/generated-mocks/ObjectNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
+  {file: 'suites/generated-mocks/Promise.test.ts', reason: 'async cases, which the native runner does not wait for; PromiseNative covers it there'},
   {file: 'suites/generated-mocks/Record.test.ts', reason: 'async cases, which the native runner does not wait for; RecordNative covers it there'},
   {file: 'suites/generated-mocks/Recursive.test.ts', reason: 'async cases, which the native runner does not wait for; RecursiveNative covers it there'},
   {file: 'suites/generated-mocks/RecursiveRequired.test.ts', reason: 'async cases, which the native runner does not wait for; RecursiveRequiredNative covers it there'},

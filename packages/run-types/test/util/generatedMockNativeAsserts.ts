@@ -11,8 +11,9 @@ const SEEDS = [1, 2, 3, 4, 5];
 
 function textOf(value: unknown): string {
   if (typeof value === 'function') return `function ${textOf(value())}`;
-  if (value instanceof Date || value instanceof RegExp || value instanceof Map || value instanceof Set)
-    return `object ${String(value)}`;
+  if (value instanceof Date || value instanceof RegExp || value instanceof Promise) return `object ${String(value)}`;
+  if (value instanceof Set) return `Set ${textOf([...(value as Set<unknown>)])}`;
+  if (value instanceof Map) return `Map ${textOf([...(value as Map<unknown, unknown>)])}`;
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     const members: string[] = [];
     // Sorted: scriptc lists an integer-like key after the declared ones.
@@ -40,7 +41,9 @@ export function assertGeneratedMockNative(testCase: GeneratedMockCase): void {
   for (const {mock, runType} of [testCase.static(), testCase.value()]) {
     // Past the end JS gives undefined and a native build throws.
     const inRange = (testCase.options ?? []).filter(({enumIndex}) => enumIndex === undefined || enumIndex < 2);
-    const bags: Partial<MockOptions>[] = [{}, ...inRange];
+    // Nothing here awaits a mock, and a rejection nobody catches ends the run.
+    const settled = inRange.filter(({promiseReject}) => promiseReject === undefined);
+    const bags: Partial<MockOptions>[] = [{}, ...settled];
     for (const options of bags) {
       for (const seed of SEEDS) {
         const walked = {...defaultMockOptions, ...options, random: new MockRandom(seed)};

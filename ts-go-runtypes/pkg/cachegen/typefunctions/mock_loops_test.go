@@ -119,8 +119,8 @@ func TestMock_ParentOfALoop(t *testing.T) {
 }
 
 func TestMock_LoopWithAKindOnTheWalker(t *testing.T) {
-	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
-	nodes := append(mockObjectGraph(mockMember{"next?", "root", nil}, mockMember{"at", "date", nil}), date)
+	email := &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
+	nodes := append(mockObjectGraph(mockMember{"next?", "root", nil}, mockMember{"at", "fmt", nil}), email)
 	if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
 		t.Errorf("want no entry: %s", text)
 	}

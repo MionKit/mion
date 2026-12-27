@@ -202,7 +202,7 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindAny:     {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity, code},
 	reflection.KindUnknown: {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity, code},
 	reflection.KindVoid:    {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
-	reflection.KindObject:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, unsupported},
+	reflection.KindObject:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindString:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindNumber:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindBoolean: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
@@ -211,13 +211,13 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindNull:    {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// undefined: the JSON families write and read the absent marker.
 	reflection.KindUndefined:       {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
-	reflection.KindRegexp:          refusedRoot("non-data", code),
+	reflection.KindRegexp:          append(refusedRoot("non-data", code)[:13], code),
 	reflection.KindLiteral:         {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindTemplateLiteral: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// A member renders as its own entry: its child's work. prepareForJsonMutate leaves a Date to JSON.stringify.
 	reflection.KindProperty:      {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
 	reflection.KindMethod:        refusedRoot("function", code),
-	reflection.KindFunction:      refusedRoot("function", code),
+	reflection.KindFunction:      append(refusedRoot("function", code)[:13], code),
 	reflection.KindParameter:     rootless,
 	reflection.KindPromise:       refusedRoot("non-data", code),
 	reflection.KindClass:         {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
@@ -237,7 +237,7 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
 	reflection.KindMethodSignature:   refusedRoot("function", code),
 	reflection.KindInfer:             rootless, // never built
-	reflection.KindCallSignature:     refusedRoot("function", code),
+	reflection.KindCallSignature:     append(refusedRoot("function", code)[:13], code),
 }
 
 var gridShapeRows = map[string][]string{
