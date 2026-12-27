@@ -27,10 +27,8 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
   let min = params.min !== undefined ? toBig(params.min) : -99999n;
   let max = params.max !== undefined ? toBig(params.max) : 99999n;
 
-  const above = params.gt !== undefined ? toBig(params.gt) + 1n : min;
-  if (params.min === undefined || above > min) min = above;
-  const below = params.lt !== undefined ? toBig(params.lt) - 1n : max;
-  if (params.max === undefined || below < max) max = below;
+  if (params.gt !== undefined && (params.min === undefined || toBig(params.gt) >= min)) min = toBig(params.gt) + 1n;
+  if (params.lt !== undefined && (params.max === undefined || toBig(params.lt) <= max)) max = toBig(params.lt) - 1n;
 
   if (min > max) {
     if (!hasMax) max = min + DEFAULT_WIDTH;
