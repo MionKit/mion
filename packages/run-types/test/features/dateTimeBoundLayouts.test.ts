@@ -213,4 +213,15 @@ describe('mocks of a layout with no day or no year', () => {
     type OneLeft = TF.StringDate<{format: 'YYYY-MM'; gt: '2019-12'; max: '2020-01'}>;
     expect([...validMocks(createValidateFn<OneLeft>(), createMockDataFn<OneLeft>())]).toEqual(['2020-01']);
   });
+
+  it('one bound on MM-DD or DD-MM ends at the edge of the year', () => {
+    type Max = TF.StringDate<{format: 'MM-DD'; max: '02-29'}>;
+    validMocks(createValidateFn<Max>(), createMockDataFn<Max>());
+    type Min = TF.StringDate<{format: 'MM-DD'; min: '02-01'}>;
+    validMocks(createValidateFn<Min>(), createMockDataFn<Min>());
+    type Gt = TF.StringDate<{format: 'DD-MM'; gt: '30-12'}>;
+    expect([...validMocks(createValidateFn<Gt>(), createMockDataFn<Gt>())]).toEqual(['31-12']);
+    type Lt = TF.StringDate<{format: 'DD-MM'; lt: '02-01'}>;
+    expect([...validMocks(createValidateFn<Lt>(), createMockDataFn<Lt>())]).toEqual(['01-01']);
+  });
 });

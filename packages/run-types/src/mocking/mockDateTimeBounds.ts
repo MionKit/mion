@@ -319,6 +319,10 @@ interface BoundInputs {
   lt?: string;
 }
 
+function hasBounds(bounds: BoundInputs): boolean {
+  return bounds.min !== undefined || bounds.max !== undefined || bounds.gt !== undefined || bounds.lt !== undefined;
+}
+
 // `resolve` maps a bound string to its key on the scale, startFor(hi)/defaultHi back the absent edges, and grid is
 // one representable step for the exclusive nudge. `after` is the first key a gt bound accepts.
 function resolveRange(
@@ -346,7 +350,11 @@ function resolveRange(
 export function mockBoundedDate(layout: DateFmt, bounds: BoundInputs, random: MockRandom): string {
   const resolve = (bound: string): number => resolveDateKey(bound, layout, random);
   const after = layout === 'YYYY-MM' ? nextMonth : undefined;
-  const {lo, hi} = resolveRange(bounds, resolve, dateStart, DATE_MAX_MS, MS_PER_DAY, after);
+  // With no bound a yearless date keeps the full range: its seeded values would change.
+  const inFillYear = hasBounds(bounds) && (layout === 'MM-DD' || layout === 'DD-MM');
+  const start = inFillYear ? () => utcMidnight(FILL_YEAR, 1, 1) : dateStart;
+  const end = inFillYear ? utcMidnight(FILL_YEAR, 12, 31) : DATE_MAX_MS;
+  const {lo, hi} = resolveRange(bounds, resolve, start, end, MS_PER_DAY, after);
   return formatDate(randInt(lo, hi, random), layout);
 }
 
@@ -370,7 +378,7 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
   const timeLayout = (params.time?.format ?? 'ISO') as TimeFmt;
   const splitChar = params.splitChar ?? 'T';
   const bounds: BoundInputs = {min: params.min, max: params.max, gt: params.gt, lt: params.lt};
-  if (bounds.min === undefined && bounds.max === undefined && bounds.gt === undefined && bounds.lt === undefined) {
+  if (!hasBounds(bounds)) {
     return `${mockBoundedDate(dateLayout, {}, random)}${splitChar}${mockBoundedTime(timeLayout, {}, random)}`;
   }
   const {lo, hi} = resolveRange(
