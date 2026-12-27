@@ -121,8 +121,11 @@ const NS_PER_DAY = 86_400_000_000_000n;
 // A BoundAdapter maps an orderable Temporal type to one comparable bigint key and back, plus the grid step for
 // exclusive-bound nudging and the `now` / `from(literal)` constructors resolving relative + absolute bounds.
 // Instant-like keys are epoch nanoseconds via the UTC zone; PlainYearMonth uses a month index.
+// first / last are the keys of a type that has an end, PlainTime: its missing edge stays inside the day.
 interface BoundAdapter {
   grid: bigint;
+  first?: bigint;
+  last?: bigint;
   now(): unknown;
   fromLiteral(literal: string): unknown;
   key(instance: unknown): bigint;
@@ -174,6 +177,8 @@ function boundAdapter(subKind: number, random: MockRandom): BoundAdapter | undef
     case RunTypeSubKind.temporalPlainTime:
       return {
         grid: 1n,
+        first: 0n,
+        last: NS_PER_DAY - 1n,
         now: () => zonedNow().toPlainTime(),
         fromLiteral: (s) => T.PlainTime.from(s),
         key: (i) =>
@@ -265,8 +270,14 @@ function mockBoundedTemporal(adapter: BoundAdapter, bounds: TemporalBounds, rand
   if (lo === undefined && hi === undefined) return adapter.fallback();
   // Back the absent edge off the present one by ~50 years so an open-ended bound still yields varied values.
   const spread = adapter.grid * 18_250n;
-  if (lo === undefined) lo = (hi as bigint) - spread;
-  if (hi === undefined) hi = lo + spread;
+  if (lo === undefined) {
+    lo = (hi as bigint) - spread;
+    if (adapter.first !== undefined && lo < adapter.first) lo = adapter.first;
+  }
+  if (hi === undefined) {
+    hi = lo + spread;
+    if (adapter.last !== undefined && hi > adapter.last) hi = adapter.last;
+  }
   if (hi < lo) hi = lo; // contradictory bounds — collapse to the lower edge
   return adapter.fromKey(randBigInt(lo, hi, random));
 }
