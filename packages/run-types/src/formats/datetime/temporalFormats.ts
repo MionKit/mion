@@ -50,32 +50,35 @@ type TPlainYearMonth = TemporalInstanceOf<'PlainYearMonth'>;
 type TPlainMonthDay = TemporalInstanceOf<'PlainMonthDay'>;
 type TDuration = TemporalInstanceOf<'Duration'>;
 
-export type Instant<P extends MinMax = MinMax> = TInstant & {
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+type NoBounds = {};
+
+export type Instant<P extends MinMax = NoBounds> = TInstant & {
   readonly [__rtFormatName]?: 'temporalInstant';
   readonly [__rtFormatParams]?: P;
 };
 
-export type ZonedDateTime<P extends MinMax = MinMax> = TZonedDateTime & {
+export type ZonedDateTime<P extends MinMax = NoBounds> = TZonedDateTime & {
   readonly [__rtFormatName]?: 'temporalZonedDateTime';
   readonly [__rtFormatParams]?: P;
 };
 
-export type PlainDate<P extends MinMax = MinMax> = TPlainDate & {
+export type PlainDate<P extends MinMax = NoBounds> = TPlainDate & {
   readonly [__rtFormatName]?: 'temporalPlainDate';
   readonly [__rtFormatParams]?: P;
 };
 
-export type PlainTime<P extends MinMax = MinMax> = TPlainTime & {
+export type PlainTime<P extends MinMax = NoBounds> = TPlainTime & {
   readonly [__rtFormatName]?: 'temporalPlainTime';
   readonly [__rtFormatParams]?: P;
 };
 
-export type PlainDateTime<P extends MinMax = MinMax> = TPlainDateTime & {
+export type PlainDateTime<P extends MinMax = NoBounds> = TPlainDateTime & {
   readonly [__rtFormatName]?: 'temporalPlainDateTime';
   readonly [__rtFormatParams]?: P;
 };
 
-export type PlainYearMonth<P extends MinMax = MinMax> = TPlainYearMonth & {
+export type PlainYearMonth<P extends MinMax = NoBounds> = TPlainYearMonth & {
   readonly [__rtFormatName]?: 'temporalPlainYearMonth';
   readonly [__rtFormatParams]?: P;
 };

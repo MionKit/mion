@@ -160,3 +160,43 @@ describe('TFT.X mock — every generated value satisfies its bounds', () => {
     for (let i = 0; i < ITERATIONS; i++) expect(validate(mock()), `iter ${i}`).toBe(true);
   });
 });
+
+function expectValidMocks(validate: (value: unknown) => boolean, mock: (options: {mock: {seed: number}}) => unknown): string[] {
+  const values: string[] = [];
+  for (let seed = 1; seed <= 200; seed++) {
+    const value = mock({mock: {seed}});
+    expect(validate(value), `seed ${seed}: ${String(value)}`).toBe(true);
+    values.push(String(value));
+  }
+  return values;
+}
+
+describe('a Temporal format with no parameter has no bounds', () => {
+  it('static: accepts any value of the type, and mocks like the plain type', () => {
+    expect(expectValidMocks(createValidateFn<TFT.Instant>(), createMockDataFn<TFT.Instant>())).toEqual(
+      expectValidMocks(createValidateFn<Temporal.Instant>(), createMockDataFn<Temporal.Instant>())
+    );
+    expect(expectValidMocks(createValidateFn<TFT.ZonedDateTime>(), createMockDataFn<TFT.ZonedDateTime>())).toEqual(
+      expectValidMocks(createValidateFn<Temporal.ZonedDateTime>(), createMockDataFn<Temporal.ZonedDateTime>())
+    );
+    expect(expectValidMocks(createValidateFn<TFT.PlainDate>(), createMockDataFn<TFT.PlainDate>())).toEqual(
+      expectValidMocks(createValidateFn<Temporal.PlainDate>(), createMockDataFn<Temporal.PlainDate>())
+    );
+    expect(expectValidMocks(createValidateFn<TFT.PlainTime>(), createMockDataFn<TFT.PlainTime>())).toEqual(
+      expectValidMocks(createValidateFn<Temporal.PlainTime>(), createMockDataFn<Temporal.PlainTime>())
+    );
+    expect(expectValidMocks(createValidateFn<TFT.PlainDateTime>(), createMockDataFn<TFT.PlainDateTime>())).toEqual(
+      expectValidMocks(createValidateFn<Temporal.PlainDateTime>(), createMockDataFn<Temporal.PlainDateTime>())
+    );
+    expect(expectValidMocks(createValidateFn<TFT.PlainYearMonth>(), createMockDataFn<TFT.PlainYearMonth>())).toEqual(
+      expectValidMocks(createValidateFn<Temporal.PlainYearMonth>(), createMockDataFn<Temporal.PlainYearMonth>())
+    );
+  });
+
+  it('reflection', () => {
+    const day: TFT.PlainDate = T.PlainDate.from('2020-06-15');
+    const validate = createValidateFn(day);
+    expect(validate(day)).toBe(true);
+    expect(validate('2020-06-15')).toBe(false);
+  });
+});
