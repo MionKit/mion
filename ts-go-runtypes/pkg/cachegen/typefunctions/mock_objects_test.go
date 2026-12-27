@@ -185,12 +185,10 @@ func TestMock_ObjectsOnTheWalker(t *testing.T) {
 		"Record<Email, null>":          append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), formatted),
 		"a property with no child":     mockObjectGraph(mockMember{name: "a", change: childless}),
 		"a key kind with no numbering": mockObjectGraph(mockMember{item: "nul", change: mockIndexed("boo")}),
-		"{a: boolean | null}": append(mockObjectGraph(mockMember{name: "a", item: "uni"}),
-			&reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("boo"), makeRef("nul")}}),
-		"{'': null}":       mockObjectGraph(mockMember{name: "", item: "nul"}),
-		"{'þ@x': null}":    mockObjectGraph(mockMember{name: "þ@x", item: "nul"}),
-		"{'þ@x'(): void}":  mockObjectGraph(mockMember{name: "þ@x", change: mockMethodMember}),
-		"{a?: () => void}": mockObjectGraph(mockMember{name: "a?", item: "fun"}),
+		"{'': null}":                   mockObjectGraph(mockMember{name: "", item: "nul"}),
+		"{'þ@x': null}":                mockObjectGraph(mockMember{name: "þ@x", item: "nul"}),
+		"{'þ@x'(): void}":              mockObjectGraph(mockMember{name: "þ@x", change: mockMethodMember}),
+		"{a?: () => void}":             mockObjectGraph(mockMember{name: "a?", item: "fun"}),
 	}
 	for name, add := range map[string]func(node *reflection.RunType){
 		"format": func(node *reflection.RunType) {

@@ -29,6 +29,8 @@ var mockCircularTypes = map[string]string{
 	"member through an array":       `interface T {name: string; kids: T[]}`,
 	"record of itself":              `interface T {[key: string]: T}`,
 	"parent of a record of itself":  `interface Loop {[key: string]: Loop} type T = {loop?: Loop};`,
+	"union arm":                     `type T = string | T[];`,
+	"parent of a union arm":         `type Loop = null | {next: Loop}; type T = Loop[];`,
 	"mutual pair of objects":        `interface T {b?: B} interface B {a?: T}`,
 }
 

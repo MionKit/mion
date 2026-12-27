@@ -120,9 +120,12 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		return mockProperty(rt, ctx)
 
+	case reflection.KindUnion:
+		return mockUnion(rt, ctx)
+
 	case reflection.KindObject, reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction,
 		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
-		reflection.KindUnion, reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindIndexSignature, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Type: CodeNS}
 	}
@@ -585,6 +588,67 @@ func mockTakenNames(index *reflection.RunType, names []string) []string {
 func isLoopCount(text string) bool {
 	count, err := strconv.ParseUint(text, 10, 32)
 	return err == nil && strconv.FormatUint(count, 10) == text
+}
+
+// mockUnion switches on the walker's pick; the last arm is the default, so every path returns.
+func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	arms := mockUnionArms(rt, ctx)
+	if len(arms) == 0 {
+		return RTCode{Type: CodeNS}
+	}
+	last := len(arms) - 1
+	pick := mockDraw(ctx, purefnids.MockUnionArm, mockOption(ctx, "unionIndex"), textNode(strconv.Itoa(len(arms))))
+	var body codeBuilder
+	if last == 0 {
+		body.add(pick, ";")
+	} else {
+		body.add("switch(", pick, "){")
+	}
+	for i, arm := range arms {
+		value := mockChild(arm, ctx.Accessor(), ctx)
+		if value.Type == CodeNS {
+			return value
+		}
+		switch {
+		case i < last:
+			body.add("case "+strconv.Itoa(i)+":return ", value.Node, ";")
+		case last > 0:
+			body.add("default:return ", value.Node, "}")
+		default:
+			body.add("return ", value.Node)
+		}
+	}
+	return body.done(CodeRB)
+}
+
+// mockUnionArms are the walker's (mockableArms, childMatch.ts), in its order, so never SafeUnionChildren.
+// None: the walker mocks an arm that `T_<id>` lacks, or picks one only with nonDataTypes.
+func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	var all, kept []*reflection.RunType
+	lacksArm := false
+	for _, ref := range rt.Children {
+		arm := ctx.ResolveRef(ref)
+		if arm == nil {
+			return nil
+		}
+		isData := reflection.ValueNonData(arm, ctx.ResolveRef) == reflection.Data
+		isSkipped := arm.NotSupported || mockHasNoValue(arm, ctx)
+		if !isSkipped && !isData {
+			return nil
+		}
+		if !isSkipped {
+			kept = append(kept, arm)
+		}
+		lacksArm = lacksArm || !isData
+		all = append(all, arm)
+	}
+	if len(kept) > 0 {
+		return kept
+	}
+	if lacksArm {
+		return nil
+	}
+	return all
 }
 
 // mockOption reads one option as it is, unset included.

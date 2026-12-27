@@ -5,7 +5,8 @@ import type {MockOptions} from '../../src/mocking/mockTypes.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {RunTypeKind} from '../../src/go-generated/runTypeKind.generated.ts';
-import type {GeneratedMockCase} from './generatedMockCase.ts';
+import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
+import type {GeneratedMockCase, MockShape} from './generatedMockCase.ts';
 import {checkSameValues, compareSides} from './sameValues.ts';
 
 const SEEDS = Array.from({length: 50}, (_, i) => i + 1);
@@ -26,12 +27,14 @@ const ATOMIC_OPTIONS: (keyof MockOptions)[] = [
   'enumIndex',
   'stringLength',
 ];
+const PARENT_KINDS: RunTypeKindName[] = ['array', 'tuple', 'objectLiteral', 'union'];
 const PARENT_OPTIONS: (keyof MockOptions)[] = [
   'arrayLength',
   'maxRandomItemsLength',
   'optionalProbability',
   'optionalPropertyProbability',
   'nonDataTypes',
+  'unionIndex',
   'tupleOptions',
   'paramsOptions',
 ];
@@ -43,9 +46,19 @@ function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
   return [...oneByOne, allUnset, {...allUnset, maxRandomItemsLength: 5}];
 }
 
+/** The public function against the walker, for a type with a generated mock or without one. */
+export function comparePublicMock({mock, runType}: MockShape, title: string, options: Partial<MockOptions> = {}) {
+  const seed = 11;
+  return compareSides(
+    (_, resolved) => mockRunType(runType, {mock: {...resolved, random: new MockRandom(seed)}}, []),
+    () => mock({mock: {...options, seed}}),
+    {title, seeds: [seed], calls: 2, options}
+  );
+}
+
 export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<void> {
   const {levels = 1} = testCase;
-  const hasChildren = testCase.kind === 'array' || testCase.kind === 'tuple' || testCase.kind === 'objectLiteral';
+  const hasChildren = PARENT_KINDS.includes(testCase.kind);
   const unset = unsetOptions(hasChildren ? PARENT_OPTIONS : ATOMIC_OPTIONS);
   for (const shape of ['static', 'value'] as const) {
     const {runType, mock} = testCase[shape]();
@@ -61,12 +74,7 @@ export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<
       expect(report.difference, `${title} ${Object.keys(options)}`).toBeUndefined();
     }
     // The public function gives the same values too.
-    const seed = 11;
-    const report = await compareSides(
-      (_, options) => mockRunType(runType, {mock: {...options, random: new MockRandom(seed)}}, []),
-      () => mock({mock: {seed}}),
-      {title, seeds: [seed], calls: 2}
-    );
+    const report = await comparePublicMock({mock, runType}, title);
     expect(report.difference, `${title} through createMockDataFn`).toBeUndefined();
   }
 }
