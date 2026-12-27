@@ -185,7 +185,7 @@ exactly that. So a missing literal never proves the site will not ask.
 
 ### Seams with the other parts
 
-- Part 1: family pattern, call context `{r, o, d}`, pure draw helpers, `isMockOnlySite`, the parity suite with
+- Part 1: family pattern, call context `{r, o, d}`, pure draw helpers, `isMockSite`, the parity suite with
   `checkSameValues` and `ALLOWED_DIFFERENCES`, the real mock site in the type fuzz fixture, the type name list.
 - Part 5: a type that recurses through a required union arm can still hold `undefined` there at the recursion limit.
   Part 8: a hook can supply any value. So a container must not trust its input's shape (blocker 6).
@@ -419,7 +419,7 @@ kind tables stay exempt until part 10 deletes them.
    calls them (blocker 8, ids regenerated). Every existing invalid mock test passes unchanged.
 2. **Family skeleton.** Operation, cache module, tables, signature row, grid column. Every arm answers "not generated".
 3. **Arms**: leaves and unions of leaves, then containers, then unions with containers, with the Go output tests.
-4. **Demand and dispatch.** The demand, `isMockOnlySite`, the runtime path, the invalid mode of `checkSameValues`, the
+4. **Demand and dispatch.** The demand, `isMockSite`, the runtime path, the invalid mode of `checkSameValues`, the
    parity and validator suites, the fuzz oracle, one real `invalid: true` call on a scriptc target, the size numbers
    (before and after for the `User` app and the run-types test build time) in the PR.
 5. **Docs and passes**, each its own commit.

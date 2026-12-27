@@ -297,6 +297,7 @@ switch and a row test (`ts-go-runtypes/AGENTS.md`).
 - **JS, generated vs walker** (part 1's parity suite, a new `Unions` group): every case goes through `checkSameValues`,
   both call shapes (`createMockDataFn<T>()` and `createMockDataFn(value)`), seeds 1..50, 5 calls each. Assert that the
   generated function ran. Unions make no new kind of value, so the checker needs no new comparison.
+  - A branded enum: the build reads it as a union of its members, so part 1 leaves it on the walker.
   - Atomics: `string | number`; with `boolean`, `null`, `undefined`, `bigint`, a numeric and a string enum; string,
     number and mixed literals; a template literal arm, plain and branded; `string | symbol` (one arm left).
   - Skipped arms: `{a: symbol} | string`, `{a: never} | string | number`, alone and in a property.
