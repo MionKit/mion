@@ -325,7 +325,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       // Clamping the draw and filling unique-aware lets mockSwitch's rejection loop converge.
       const arrayParams = arrayBoundsOf(runType);
       const hookLength = hookNode ? options.hook!.length?.(options.hookCursor, hookNode) : undefined;
-      const length = clampToItemBounds(arrayParams, hookLength ?? mOps.arrayLength ?? random.int(0, mOps.maxRandomItemsLength));
+      const drawnLength = hookLength ?? mOps.arrayLength ?? random.int(0, mOps.maxRandomItemsLength);
+      const length = itemCount(clampToItemBounds(arrayParams, drawnLength), child);
       const childOpts = withHookStep(shrinkForNestedItems(options, stack), {kind: 'item'});
       const minItems = arrayParams?.minItems ?? 0;
       // `undefined` when no value fits the index: the array ends there.
@@ -471,7 +472,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const child = runType.child as RunType | undefined;
       if (!child) return undefined;
       if (hasFlag(runType.flags, 'rest') && (child.kind as number) !== RunTypeKind.rest) {
-        const length = random.int(0, mOps.maxRandomItemsLength);
+        const length = itemCount(random.int(0, mOps.maxRandomItemsLength), child);
         const itemOpts = withHookStep(shrinkForNestedItems(options, stack), {kind: 'item'});
         const items: unknown[] = [];
         for (let i = 0; i < length; i++) items.push(mockRunType(child, itemOpts, stack));
@@ -487,7 +488,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     case RunTypeKind.rest: {
       const child = runType.child as RunType | undefined;
       if (!child) return [];
-      const length = random.int(0, mOps.maxRandomItemsLength);
+      const length = itemCount(random.int(0, mOps.maxRandomItemsLength), child);
       const itemOpts = withHookStep(shrinkForNestedItems(options, stack), {kind: 'item'});
       const items: unknown[] = [];
       for (let i = 0; i < length; i++) items.push(mockRunType(child, itemOpts, stack));
@@ -786,6 +787,11 @@ function isRestTupleMember(member: RunType): boolean {
 function mergeChildOptions(options: ResolvedMockOptions, childMock: MockOptions): ResolvedMockOptions {
   const parentMock = options.mock;
   return {...options, mock: {...childMock, random: childMock.random ?? parentMock.random}};
+}
+
+/** The count is drawn first, so the values after an always empty collection do not move. **/
+function itemCount(drawn: number, item: RunType): number {
+  return hasNoValue(item) ? 0 : drawn;
 }
 
 /** Clamp a collection draw into a structural annotation's `minItems` / `maxItems`, shared by the formattedArray /
