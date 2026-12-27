@@ -123,14 +123,21 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     for (const [enumIndex, value] of [Loud.Bell, Loud.Endless].entries()) {
       expect(createMockDataFn<Loud>()({mock: {enumIndex}})).toBe(value);
       expect(createMockDataFn(Loud.Bell as Loud)({mock: {enumIndex}})).toBe(value);
-      expect(getRunType<Loud>().values?.[enumIndex]).toBe(value);
+      expect(Object.values(getRunType<Loud>().values ?? {})[enumIndex]).toBe(value);
       expect(createValidateFn<Loud>()(value)).toBe(true);
     }
     expect(createValidateFn<Loud>()('a')).toBe(false);
   });
 
-  it('half a character stays on the walker', () => {
-    expect(getRTUtils().findRTForType('mk', getRunTypeId<'\ud800'>())).toBeUndefined();
-    expect(getRTUtils().findRTForType('mk', getRunTypeId('\ud800' as const))).toBeUndefined();
+  it('half a character', () => {
+    expect(getRTUtils().findRTForType('mk', getRunTypeId<'\ud800'>())).toBeDefined();
+    expect(getRTUtils().findRTForType('mk', getRunTypeId('\ud800' as const))).toBeDefined();
+    expect(createMockDataFn<'\ud800'>()()).toBe('\ud800');
+    expect(getRunType<'\ud800'>().literal).toBe('\ud800');
+    const validate = createValidateFn<'\ud800'>();
+    expect([validate('\ud800'), validate('\ud801'), validate('\ufffd\ufffd\ufffd')]).toEqual([true, false, false]);
+    expect(createMockDataFn<`a\udfff${number}`>()()).toMatch(/^a\udfff\d+$/);
+    const named = createValidateFn<{'\ud800': 1}>();
+    expect([named({'\ud800': 1}), named({'\ufffd': 1} as unknown)]).toEqual([true, false]);
   });
 });

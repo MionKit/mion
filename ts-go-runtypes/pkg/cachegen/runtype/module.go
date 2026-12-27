@@ -462,11 +462,7 @@ func joinRefs(runTypes []*reflection.RunType) string {
 // quoteJS renders a Go string as a SINGLE-quoted JS string literal: the resolver protocol JSON-encodes the
 // body, so every `"` would cost an extra escape byte on the wire.
 func quoteJS(value string) string {
-	// Go's `\a` and `\U000e0067` are plain letters to JavaScript.
-	if strings.ContainsFunc(value, func(char rune) bool { return char == '\a' || char > 0xffff && !strconv.IsPrint(char) }) {
-		return jsquote.Single(value)
-	}
-	quoted := strconv.Quote(value)
+	quoted := jsquote.GoForm(value)
 	inner := quoted[1 : len(quoted)-1]
 	inner = strings.ReplaceAll(inner, `\"`, `"`)
 	inner = strings.ReplaceAll(inner, `'`, `\'`)

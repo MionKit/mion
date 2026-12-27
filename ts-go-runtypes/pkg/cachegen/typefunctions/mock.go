@@ -5,7 +5,6 @@ import (
 	"math"
 	"slices"
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -56,7 +55,7 @@ func (MockEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base R
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt.FormatAnnotation != nil || unwritableLiteral(rt.Literal) || slices.ContainsFunc(rt.Values, unwritableLiteral) {
+	if rt.FormatAnnotation != nil || holdsNaN(rt.Literal) || slices.ContainsFunc(rt.Values, holdsNaN) {
 		// Formats have no code yet, whatever the kind.
 		return RTCode{Type: CodeNS}
 	}
@@ -410,19 +409,16 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 	panic("unreachable")
 }
 
-// unwritableLiteral: a literal no printer here writes as JavaScript reads it, so its type stays on the walker: a text with
-// half a character, `'\ud800'`, and the NaN of an enum's `0 / 0`, which the type graph does not hold.
-func unwritableLiteral(literal any) bool {
+// holdsNaN: the NaN of an enum's `0 / 0` is not in the type graph, so its type stays on the walker.
+func holdsNaN(literal any) bool {
 	switch value := literal.(type) {
 	case float64:
 		return math.IsNaN(value)
-	case string:
-		return !utf8.ValidString(value)
 	case []any:
-		return slices.ContainsFunc(value, unwritableLiteral)
+		return slices.ContainsFunc(value, holdsNaN)
 	case map[string]any:
 		for _, member := range value {
-			if unwritableLiteral(member) {
+			if holdsNaN(member) {
 				return true
 			}
 		}

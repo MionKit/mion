@@ -823,12 +823,14 @@ func TestInlineNode_ShipsNoInternalField(t *testing.T) {
 	}
 }
 
-// TestQuoteJS_CharactersJavaScriptReads — Go's `\a` and `\U000e0067` are plain letters to JavaScript.
+// TestQuoteJS_CharactersJavaScriptReads — Go's `\a` and `\U000e0067` are plain letters to JavaScript, `\xed\xa0\x80` three characters.
 func TestQuoteJS_CharactersJavaScriptReads(t *testing.T) {
 	for _, row := range []struct{ value, want string }{
 		{"\a", `'\u0007'`},
 		{"\U000E0067", "'\U000E0067'"},
 		{"\U0010FFFF", "'\U0010FFFF'"},
+		{"\xed\xa0\x80", `'\ud800'`},
+		{"it's\xed\xbf\xbf\n", `'it\'s\udfff\n'`},
 		{"it's\a\\a\\U\n\U000E0067!", `'it\'s\u0007\\a\\U\n` + "\U000E0067" + `!'`},
 	} {
 		if got := quoteJS(row.value); got != row.want {
@@ -862,7 +864,7 @@ func TestQuoteJS_OtherTextsKeepTheirBytes(t *testing.T) {
 	if respelled == 0 {
 		t.Error("no character was respelled")
 	}
-	for _, value := range []string{"", "\xff", "a\xed\xa0\x80b"} {
+	for _, value := range []string{"", "\xff", "\uFFFD", "\xed\x9f\xbf"} {
 		if got := quoteJS(value); got != goForm(value) {
 			t.Errorf("quoteJS(%q) = %s, want %s", value, got, goForm(value))
 		}

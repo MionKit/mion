@@ -1,9 +1,14 @@
 package jsquote
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
+
+// Go holds `'\ud800'` and `'\udfff'`, half a character each, as these bytes.
+const halfHigh, halfLow = "\xed\xa0\x80", "\xed\xbf\xbf"
 
 // Every emitted string literal in the cache modules goes through Single or
 // Double, so the pair is the one place a type-derived name or literal could
@@ -28,6 +33,12 @@ func TestSingle(t *testing.T) {
 		{"del\x7f", "'del\\u007f'"},
 		{"ls\u2028ps\u2029", "'ls\\u2028ps\\u2029'"},
 		{"caf\u00e9 \u4e2d \U0001F600", "'caf\u00e9 \u4e2d \U0001F600'"},
+		{halfHigh, "'\\ud800'"},
+		{"a" + halfLow + "b" + halfHigh, "'a\\udfffb\\ud800'"},
+		{halfHigh + halfLow, "'\\ud800\\udfff'"},
+		{"\xed\xa0", "'\uFFFD\uFFFD'"},
+		{"\xed\x9f\xbf\xff\uFFFD", "'\uD7FF\uFFFD\uFFFD'"},
+		{"\xa0\x80" + halfHigh + "\x80", "'\uFFFD\uFFFD\\ud800\uFFFD'"},
 	}
 	for _, c := range cases {
 		if got := Single(c.in); got != c.want {
@@ -67,6 +78,36 @@ func TestNoRawControlOrTerminator(t *testing.T) {
 			if r < 0x20 || r == 0x7f || r == 0x2028 || r == 0x2029 {
 				t.Fatalf("quoted output carries raw %U: %s", r, quoted)
 			}
+		}
+	}
+}
+
+// GoForm differs from strconv.Quote only where JavaScript would read another text.
+func TestGoForm(t *testing.T) {
+	for _, row := range []struct{ in, want string }{
+		{"\a", `"\u0007"`},
+		{"\U000E0067", "\"\U000E0067\""},
+		{"\U0010FFFF", "\"\U0010FFFF\""},
+		{halfHigh, `"\ud800"`},
+		{"it's \"\a\\a\n" + halfLow, `"it's \"\u0007\\a\n\udfff"`},
+	} {
+		if got := GoForm(row.in); got != row.want {
+			t.Errorf("GoForm(%q) = %s, want %s", row.in, got, row.want)
+		}
+	}
+	for char := rune(0); char <= utf8.MaxRune; char++ {
+		if !utf8.ValidRune(char) || char == '\a' || char > 0xffff && !strconv.IsPrint(char) {
+			continue
+		}
+		for _, value := range []string{string(char), `x"\a` + string(char) + `'é`} {
+			if got := GoForm(value); got != strconv.Quote(value) {
+				t.Fatalf("GoForm(%q) = %s, want strconv's form", value, got)
+			}
+		}
+	}
+	for _, value := range []string{"", "\xff", "\xed\xa0", "\uFFFD", "\xed\x9f\xbf"} {
+		if got := GoForm(value); got != strconv.Quote(value) {
+			t.Errorf("GoForm(%q) = %s, want strconv's form", value, got)
 		}
 	}
 }
