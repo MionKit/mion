@@ -236,7 +236,7 @@ expects). Ids come from `pnpm miondevx core codegen builtinpurefns`. It holds:
   generates.
 - `stringAccepts` also keeps today's `isRegex` and `contentMediaType` tests: a format cannot combine them with a generator, but a
   hook can pass them to `node.generate`.
-- Deleted, with no trace: `builtins.ts`, `compose.ts`, `fit.ts`, `words/*`, `MockGeneratorExhaustedError`.
+- Deleted, with no trace: `builtins.ts`, `compose.ts`, `fit.ts`, `words/*`.
 - `stringParamsAccept.ts` stays, for the walker's loose matcher only, and goes with it (part 10). A comment there says so. The
   fuzz lane uses it as the second opinion meanwhile.
 
