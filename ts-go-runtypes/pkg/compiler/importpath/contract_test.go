@@ -32,10 +32,11 @@ func eachSource(t *testing.T, mode parser.Mode, visit func(path string, file *as
 	}
 }
 
-// regexpFiles may import regexp: neither reads generated code.
+// regexpFiles may import regexp: none reads generated code.
 var regexpFiles = map[string]string{
-	"../../cachegen/purefunctions/hash.go": "evens out the spaces of an author's body before its hash",
-	"../marker/marker.go":                  "checks a package name",
+	"../../cachegen/purefunctions/hash.go":                            "evens out the spaces of an author's body before its hash",
+	"../../cachegen/typefunctions/formats/datetime/temporalLimits.go": "reads a Temporal date or time",
+	"../marker/marker.go":                                             "checks a package name",
 }
 
 // No code is matched as text: imports come from recorded names, import paths from data.

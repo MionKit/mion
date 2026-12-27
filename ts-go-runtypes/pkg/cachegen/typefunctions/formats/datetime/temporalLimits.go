@@ -29,8 +29,8 @@ const (
 
 // readTemporalLimit reads a fixed limit as the times it can stand for: a time zone the build cannot look up leaves a range.
 func readTemporalLimit(typeName, limit string) (earliest, latest time.Time, reading limitReading) {
-	if limit == "string" {
-		return time.Time{}, time.Time{}, limitUnsure // typed as plain string: createJsonSchemaFn works with it
+	if maybeType(limit) {
+		return time.Time{}, time.Time{}, limitUnsure // createJsonSchemaFn works with it
 	}
 	if !temporalText.MatchString(limit) {
 		return time.Time{}, time.Time{}, limitRefused
@@ -127,7 +127,7 @@ func number(digits string) int {
 // temporalValues are the values of one Temporal type. A PlainYearMonth steps by day: `compare` also reads the day that a
 // month of another calendar starts on.
 func temporalValues(typeName string) valueSet {
-	set := valueSet{tick: time.Nanosecond, next: func(t time.Time) (time.Time, bool) { return t, true }}
+	set := valueSet{tick: time.Nanosecond, next: func(moment time.Time) (time.Time, bool) { return moment, true }}
 	set.read = func(limit string) (time.Time, time.Time, bool) {
 		if strings.HasPrefix(limit, "now") {
 			return time.Time{}, time.Time{}, false
@@ -139,17 +139,17 @@ func temporalValues(typeName string) valueSet {
 	switch typeName {
 	case "PlainTime":
 		midnight := time.UnixMilli(0).UTC()
-		set.next = func(t time.Time) (time.Time, bool) {
-			if t.Before(midnight) {
+		set.next = func(moment time.Time) (time.Time, bool) {
+			if moment.Before(midnight) {
 				return midnight, true
 			}
-			return t, t.Before(midnight.Add(day))
+			return moment, moment.Before(midnight.Add(day))
 		}
 		set.relative = relativeScale{} // add() wraps at midnight
 	case "PlainDate", "PlainYearMonth":
-		set.next = func(t time.Time) (time.Time, bool) {
-			midnight := date(t.Year(), int(t.Month()), t.Day())
-			if midnight.Before(t) {
+		set.next = func(moment time.Time) (time.Time, bool) {
+			midnight := date(moment.Year(), int(moment.Month()), moment.Day())
+			if midnight.Before(moment) {
 				midnight = midnight.AddDate(0, 0, 1)
 			}
 			return midnight, true
