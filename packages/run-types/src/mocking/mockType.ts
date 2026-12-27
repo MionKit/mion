@@ -426,13 +426,12 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         if (isRestTupleMember(children[slot]) && Array.isArray(value)) flattened.push(...(value as unknown[]));
         else flattened.push(value);
       }
-      // Dedupe, then cap, so the mockSwitch rejection loop converges.
-      // A dedupe that starves a REQUIRED slot just fails validate and re-rolls up there.
+      // Dedupe, then cap, so the mockSwitch rejection loop converges; what may not be dropped fails there and re-rolls.
       let shaped = flattened;
       const arrayParams = arrayBoundsOf(runType);
       if (arrayParams) {
         if (arrayParams.uniqueItems === true) {
-          shaped = shaped.filter(uniqueTracker());
+          shaped = dropTupleRepeats(children, shaped);
         }
         if (typeof arrayParams.maxItems === 'number' && shaped.length > arrayParams.maxItems) {
           shaped = shaped.slice(0, arrayParams.maxItems);
@@ -794,6 +793,21 @@ function isRestTupleMember(member: RunType): boolean {
   if (hasFlag(member.flags, 'rest')) return true;
   const child = member.child as RunType | undefined;
   return child !== undefined && (child.kind as number) === RunTypeKind.rest;
+}
+
+/** Drops the repeats that move no other slot: rest items, then optional slots at the very end. **/
+function dropTupleRepeats(slots: RunType[], items: unknown[]): unknown[] {
+  const isRestItem = items.map((_, index) => isRestTupleMember(slots[slotAt(slots, index, items.length)]));
+  const isNew = uniqueTracker();
+  // The other slots are read first: a rest item gives way to them.
+  const repeats = items.map((item, index) => !isRestItem[index] && !isNew(item));
+  const kept: {value: unknown; repeat: boolean}[] = [];
+  items.forEach((value, index) => {
+    if (!isRestItem[index] || isNew(value)) kept.push({value, repeat: repeats[index]});
+  });
+  while (kept.length > 0 && kept[kept.length - 1].repeat && slots[slotAt(slots, kept.length - 1, kept.length)].optional)
+    kept.pop();
+  return kept.map((entry) => entry.value);
 }
 
 /** The element options REPLACE the mock bag, so carry the seeded random source over when they omit it, or a
