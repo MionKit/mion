@@ -301,14 +301,28 @@ switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return (({a:
 
 - Proven in a throwaway copy during part 4: values and draws match the walker, with the option on and off, for every
   `unionIndex`, alone and in a member.
-- Open, under the scriptc target: part 3 leaves non-data out there. With this arm left out too, the same seed gives another
-  arm than Node when `nonDataTypes` is on.
-- Open, in a native build of the plain output: picking such an arm should throw (SC9002, table above). Not measured.
+- Measured 2026-12-27, in a native build of the plain output and under the scriptc target: picking such an arm throws
+  `expected string at $, got object`, where the walker gives the value.
 - **A native program keeps today's answer** (owner, 2026-12-27). So measure the two open points first. Where generated code
-  would answer another way in a native program, that union stays on the walker there, and the plan tells the owner which
-  types stay: part 10 deletes the walker and needs an answer for them.
+  would answer another way in a native program, that union stays on the walker there, and part 10, which deletes the
+  walker, needs an answer for it.
+- So such a union has no entry in **any TypeScript output** (approved 2026-12-27): the resolver cannot tell a plain
+  TypeScript output that is then built natively. JavaScript output generates them all.
 
-With both measured the same, no refusal is left in the union arm, and part 10 finds no union without a mock.
+**12. Shapes a native program cannot take from generated code.** Measured 2026-12-27 with scriptc 0.5.1:
+
+| Shape                                                                  | Generated, in a native program                                                             | Stays on the walker in  |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------- |
+| a union with an arm its `T_<id>` lacks (blocker 11)                    | throws at the pick                                                                         | every TypeScript output |
+| a Map or Set on a loop, `interface T {kids: Map<string, T>}`           | throws `expected map<…> at $.kids, got Map`, as the JSON decoder of the type does today    | every TypeScript output |
+| a Set item or Map key of `undefined`, `void` or RegExp                 | does not build (SC1090)                                                                    | every TypeScript output |
+| a RegExp, function or buffer as a root or an item                      | throws, or does not build inside a Set                                                     | the scriptc target      |
+| a class with its own `serialize`                                       | no way into its handler (blocker 7)                                                        | the scriptc target      |
+
+**13. The Go loop facts pick other arms than the walker.** For a union, `MockSteps` skips only the arms that are not
+supported. The walker also skips an arm no value fits and one with nothing but non-data. So
+`interface L {p: Promise<L> | (() => void); n: number}` ends in the walker and gives `undefined` in generated code.
+Smallest fix, its own commit: the same arms in both.
 
 None found for: the cache format (no other family's bytes change), the wire, the public API, bundle size (helpers are
 served only to entries that call them).
@@ -328,9 +342,10 @@ Moved into part 1's draw file, not copied. The old place calls the helper, and i
   signatures. `Instant` uses the int helper;
 - **the Temporal check** (blocker 10).
 
-New, and not pure: **the instance step** `(entry, data, methodNames) => instance`, next to the registry's
-`newClassInstance` and offered to generated code the same way. The walker and the js / ts arm both call it, so the rules
-of blocker 7 exist once. Its result has the type of `data`, so the entries still hold no `any` / `unknown`.
+New: **the instance step** `(entry, data, methodNames, set) => instance`, a pure helper, so a client that mocks nothing
+does not carry it. A pure function cannot name `Reflect`, so `set` is `Reflect.set`, passed in. The walker and the js / ts
+arm both call it, so the rules of blocker 7 exist once. Its result is cast to the type of `data`, so the entries still hold
+no `any` / `unknown`.
 
 No helper for the URL, the `objectList` pick (`list[int(...)]!` over the int helper, like the `any` pool in part 1), the
 Promise context or the buffers.
@@ -529,7 +544,8 @@ instances are proven by the fixed cases above.
 - Every type of the Context table runs a generated, typed `mk` function, alone and nested, except the Limits.
 - The parity suite passes for all of them, with `nonDataTypes` on and off and `promiseTimeOut` 0 and above 0, on a
   cycle and off it.
-- No union is refused any more, except for an arm with a format or structural rule.
+- No union is refused any more in JavaScript output, except for an arm with a format or structural rule. TypeScript output
+  refuses the shapes of blocker 12.
 - An object with an optional function property has an `mk` entry, with the walker's keys and draws.
 - The Map / Set wrappers get no recursion frame. A delayed Promise keeps its frames and its shrunk options and restarts
   `itemLevel` at 0. Each has its test, and `Loop` ends.
