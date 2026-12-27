@@ -511,7 +511,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       if (runType.optional) {
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > probability)) return undefined;
-        if (hasNoValue(child)) return undefined;
+        if (hasNoValue(child) || (!mOps.nonDataTypes && isNonSerializable(child))) return undefined;
       }
       return mockRunType(child, options, stack);
     }
@@ -650,6 +650,7 @@ function buildObjectLiteral(
       continue;
     }
     if (name === undefined) continue;
+    if (!member.optional && !mOps.nonDataTypes && isNonSerializable(member.child as RunType | undefined)) continue;
     // The property / propertySignature arm threads these options through to the member's child value.
     const memberOpts = withHookStep(options, {kind: 'property', name});
     const value = mockRunType(member, memberOpts, stack);
@@ -749,6 +750,14 @@ function buildObjectLiteral(
 /** A mock value for a function-typed position when nonDataTypes is on, so the mock carries the non-data member. **/
 function mockNonDataFunction(): () => undefined {
   return () => undefined;
+}
+
+/** A buffer, an `Error` or another native with no data form, or a union of only those (`ArrayBufferLike`). **/
+function isNonSerializable(node: RunType | undefined): boolean {
+  if (!node) return false;
+  if ((node.kind as number) === RunTypeKind.union)
+    return Boolean(node.children?.length) && node.children!.every(isNonSerializable);
+  return (node.kind as number) === RunTypeKind.class && node.subKind === RunTypeSubKind.nonSerializable;
 }
 
 /** A mock instance for a non-serialisable native when nonDataTypes is on, picked from the class name and

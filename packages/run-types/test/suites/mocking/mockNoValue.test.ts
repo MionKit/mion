@@ -155,3 +155,29 @@ describe('a collection of values that can never exist is always empty', () => {
     expect(() => minRecord({mock: {seed: 1}})).toThrow('Cannot mock a structural format: 32 candidates');
   });
 });
+
+describe('a member that is not data is left out', () => {
+  type WithBuffer = {a: string; b: Uint8Array; z: number};
+  type OptionalBuffer = {a: string; b?: Uint8Array; z: number};
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<WithBuffer>(), createValidateFn<WithBuffer>());
+    expectSeedsValid(createMockDataFn<WithBuffer>(), (value) => !('b' in (value as object)));
+    expectSeedsValid(createMockDataFn<OptionalBuffer>(), (value) => (value as OptionalBuffer).b === undefined);
+    expectSeedsValid(createMockDataFn<OptionalBuffer>(), createValidateFn<OptionalBuffer>());
+    expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), createValidateFn<{a: string; e: Error}>());
+    expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), (value) => !('e' in (value as object)));
+    expectSeedsValid(createMockDataFn<{a: string; l: ArrayBufferLike}>(), (value) => !('l' in (value as object)));
+  });
+
+  it('an optional one keeps its presence draw, so the next member does not move', () => {
+    const buffer = createMockDataFn<OptionalBuffer>();
+    const plain = createMockDataFn<{a: string; b?: null; z: number}>();
+    for (let seed = 1; seed <= 20; seed++) expect(buffer({mock: {seed}}).z).toBe(plain({mock: {seed}}).z);
+  });
+
+  it('nonDataTypes still writes it', () => {
+    const mocked = createMockDataFn<WithBuffer>()({mock: {seed: 1, nonDataTypes: true}}) as {b?: unknown};
+    expect(mocked.b).toBeInstanceOf(Uint8Array);
+  });
+});
