@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -22,14 +24,30 @@ func mockUnionScan(t *testing.T, types string) string {
 			sources = append(sources, "")
 			continue
 		}
-		// The type's label before the code differs: only the static form names it.
-		_, code, _ := strings.Cut(resp.EntryModules[key], ",'const ")
-		sources = append(sources, code)
+		entry := moduleConsts(resp.EntryModules[key])[constants.EntryBindingPrefix+key].AsArrayLiteralExpression().Elements.Nodes
+		// The type's label, entry[4], differs: only the static form names it.
+		sources = append(sources, strings.ReplaceAll(entry[5].Text(), entry[3].Text(), "mock"))
 	}
 	if sources[0] != sources[1] {
 		t.Errorf("%s: the call shapes differ:\n%s\n%s", types, sources[0], sources[1])
 	}
 	return sources[0]
+}
+
+// mockPickCounts are the number of arms of each pick in the code of a mock.
+func mockPickCounts(code string) (counts []string) {
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if ast.IsCallExpression(node) {
+			args := node.AsCallExpression().Arguments.Nodes
+			if len(args) == 3 && ast.IsPropertyAccessExpression(args[1]) && args[1].Name().Text() == "unionIndex" {
+				counts = append(counts, args[2].Text())
+			}
+		}
+		return node.ForEachChild(visit)
+	}
+	visit(moduleConsts("const code=function(utl){" + code + "}")["code"])
+	return counts
 }
 
 func TestMockUnion_Arms(t *testing.T) {
@@ -44,15 +62,15 @@ func TestMockUnion_Arms(t *testing.T) {
 		{`type T = {a: string} & ({b: 1} | {c: 2});`, "2"},
 		{`type T = (string | number) & {__brand: 'x'};`, "2"},
 	} {
-		if source := mockUnionScan(t, row.types); !strings.Contains(source, ".o.unionIndex,"+row.count+")") {
+		if source := mockUnionScan(t, row.types); !slices.Equal(mockPickCounts(source), []string{row.count}) {
 			t.Errorf("%s: want a pick among %s arms: %s", row.types, row.count, source)
 		}
 	}
 	// The JSON families reorder these two.
-	source := mockUnionScan(t, `type T = {a: string} | {a: string; b: number};`)
-	first, last, ok := strings.Cut(source, "default:return ")
-	if !ok || strings.Contains(first, "b:") || !strings.Contains(last, "b:") {
-		t.Errorf("the arms follow the checker's order: %s", source)
+	want := "const WLVH24fa6M=utl.getPureFn('" + purefnids.MockUnionArm + "');" +
+		"function mock(c){switch(WLVH24fa6M(c.r,c.o.unionIndex,2)){case 0:return ({a:null});default:return ({a:null,b:true})}}return mock"
+	if source := mockUnionScan(t, `type T = {a: null} | {a: null; b: true};`); source != want {
+		t.Errorf("the arms follow the checker's order:\n got %s\nwant %s", source, want)
 	}
 }
 
@@ -74,14 +92,9 @@ func expectMockFollowsArmOrder(t *testing.T, uses string) {
 	t.Helper()
 	source := func(union string) string { return mockCircularHeader + "type T = " + union + ";\n" + uses }
 	first, second := source("{a: string}[] | {b: number}[]"), source("{b: number}[] | {a: string}[]")
-	mocks := func(src string) (text string) {
+	mocks := func(src string) string {
 		modules, _ := driftScan(t, src, "", constants.EmitTS, 0)
-		for key, module := range modules {
-			if strings.HasPrefix(key, keyPrefixFor("mock")) && strings.Contains(module, ".o.unionIndex,2)") {
-				text = module
-			}
-		}
-		return text
+		return modules[keyPrefixFor("mock")+scopeScan(t, src).Sites[0].ID]
 	}
 	if before, after := mocks(first), mocks(second); before == "" || before == after {
 		t.Fatalf("the swap must change the mock: %q", before)
