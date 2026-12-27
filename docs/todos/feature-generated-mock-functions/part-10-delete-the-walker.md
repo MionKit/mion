@@ -118,6 +118,16 @@ These import a walker function directly, most with hand-built nodes no compiler 
 
 `core/runTypeGen.ts`, the generator of random hand-built graphs, serves only `mockSeedFuzz`.
 
+Added after this table was written, by the fixes of the walker's wrong values (checked 2026-12-27). Every one of those fixes has a
+test, and all others go through `createMockDataFn`, so they check the generated functions with no change:
+
+- `mockNoValue`: two lines call `negativeFor` of the invalid walker, on a union no value fits. Part 9 or this part moves them to an
+  invalid mock made through the public API.
+- `mockDateBoundKeys`: calls the bound readers `resolveDateKey`, `resolveTimeKey` and `resolveEpochKey`. It stays while they are the
+  shared helpers, else its spellings move to mocks with those bounds.
+
+Before the deletion, list again every test file that imports the walker: later parts may have added more.
+
 `mockSeed.test.ts` uses the public API, but its helper takes `schema: RunType<unknown>`: see below.
 
 ### Calls that have no generated function

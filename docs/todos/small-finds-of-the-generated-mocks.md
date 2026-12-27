@@ -21,24 +21,25 @@ Things seen on the way and not built. Kept in one list, so that none is lost.
 Noted by the sessions that built the mocks and the format limits, 2026-12-26 and 27. **Not run again for this list**: run each
 example first, and strike the rows that are not a bug.
 
-| #   | what                                                                                                               |
-| --- | ------------------------------------------------------------------------------------------------------------------ |
-| 1   | `TF.Number<{min: -1e308; max: 1e308}>` mocks `Infinity`                                                            |
-| 2   | `TF.Number<{gt: 1e17; multipleOf: 1}>` gives invalid mocks, and so do close limits on very large numbers           |
-| 3   | `maxRandomItemsLength: undefined` gives lists of up to 10000 items                                                 |
-| 4   | `optionalProbability: undefined` makes every optional member present                                               |
-| 5   | a `generator: 'nope'` builds, and throws only in the mock                                                          |
-| 6   | a call that only makes a serializer never reports a wrong format param                                             |
-| 7   | the name of the module or namespace counts in the type id of an enum                                               |
-| 8   | an enum declared in two files can order members at the same position differently                                   |
-| 9   | the JSON schema of an enum with `Infinity` holds `null`, and `1e999` in JSON becomes `null`                        |
-| 10  | a text member named `þ@x` is taken for a symbol                                                                    |
-| 11  | a mock of `Error[]` can throw with `nonDataTypes` off                                                              |
-| 12  | scriptc: `[number, string?, ...boolean[]]` in one validation test stops the build with `SC2009`                    |
-| 13  | scriptc: `[number, never]` is read as another type, "expected number at $[1]"                                      |
-| 14  | scriptc: `getRunType<Record<...>>` next to a record mock held as `unknown` crashes the native program              |
-| 15  | `mock_containers_test.go` and `mock_objects_test.go` search the generated code as text, which `AGENTS.md` forbids  |
-| 16  | the JavaScript of a mock for a list grew: 737 to 3430 bytes for `string[]`, of which 1.8 kB is shared by all mocks |
+| #   | what                                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `TF.Number<{min: -1e308; max: 1e308}>` mocks `Infinity`                                                                         |
+| 2   | `TF.Number<{gt: 1e17; multipleOf: 1}>` gives invalid mocks, and so do close limits on very large numbers                        |
+| 3   | `maxRandomItemsLength: undefined` gives lists of up to 10000 items                                                              |
+| 4   | `optionalProbability: undefined` makes every optional member present                                                            |
+| 5   | a `generator: 'nope'` builds, and throws only in the mock                                                                       |
+| 6   | a call that only makes a serializer never reports a wrong format param                                                          |
+| 7   | the name of the module or namespace counts in the type id of an enum                                                            |
+| 8   | an enum declared in two files can order members at the same position differently                                                |
+| 9   | the JSON schema of an enum with `Infinity` holds `null`, and `1e999` in JSON becomes `null`                                     |
+| 10  | a text member named `þ@x` is taken for a symbol                                                                                 |
+| 11  | a mock of `Error[]` can throw with `nonDataTypes` off                                                                           |
+| 12  | scriptc: `[number, string?, ...boolean[]]` in one validation test stops the build with `SC2009`                                 |
+| 13  | scriptc: `[number, never]` is read as another type, "expected number at $[1]"                                                   |
+| 14  | scriptc: `getRunType<Record<...>>` next to a record mock held as `unknown` crashes the native program                           |
+| 15  | `mock_containers_test.go` and `mock_objects_test.go` search the generated code as text, which `AGENTS.md` forbids               |
+| 16  | the JavaScript of a mock for a list grew: 737 to 3430 bytes for `string[]`, of which 1.8 kB is shared by all mocks              |
+| 17  | `lint:directives` calls a `@mion-downgrade-error` comment on a wrong Temporal limit unused, though the build reports that error |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 
