@@ -22,7 +22,7 @@ const pair = node(RunTypeKind.objectLiteral, {
 });
 /** `Node = {name: string; next?: Node}` **/
 const linked = node(RunTypeKind.objectLiteral, {children: [property('name', text)]});
-linked.children!.push(property('next', linked));
+linked.children!.push(node(RunTypeKind.property, {name: 'next', child: linked, optional: true}));
 
 const drawn = (id: string): CorpusType => planCorpus(7, 40).find((type) => type.id === id)!;
 

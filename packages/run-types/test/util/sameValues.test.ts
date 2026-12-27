@@ -168,6 +168,8 @@ describe('checkSameValues reports', () => {
       seeds: 3,
       calls: 4,
       draws: 12,
+      throws: 0,
+      pastLimit: 0,
       line: 'same  flag: 3 seeds x 4 calls, 12 draws',
     });
   });
