@@ -65,7 +65,7 @@ export async function checkSameValues(runType: RunType, input: SameValuesInput):
     return {title, generated: false, seeds: 0, calls: 0, draws: 0, line: `walk  ${title}: no generated mock`};
   }
   const walker: MockSide = (random, mock) => mockRunType(runType, {mock: {...mock, random}}, []);
-  const generated: MockSide = (random, mock) => fn({r: random, o: {...mock, random}, d: defaultMockOptions});
+  const generated: MockSide = (random, mock) => fn({r: random, o: {...mock, random}, d: defaultMockOptions, itemLevel: 0});
   return compareSides(walker, generated, input);
 }
 

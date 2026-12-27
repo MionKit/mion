@@ -51,7 +51,7 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
     if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []);
-    if (generated && !merged.hook) return generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions});
+    if (generated && !merged.hook) return generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, itemLevel: 0});
     return mockRunType(runType, merged, []);
   }) as MockTypeFn<T>;
 }

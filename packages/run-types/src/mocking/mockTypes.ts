@@ -106,6 +106,8 @@ export interface MockCall {
   o: MockOptions;
   /** `defaultMockOptions`, for the pools and the character set an unset option falls back to. **/
   d: MockOptions;
+  /** How many item collections are above this node. **/
+  itemLevel: number;
 }
 
 /** Internal: a type's `mk` function. **/

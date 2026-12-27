@@ -22,6 +22,8 @@ import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
+import {mockAbsent, mockNestedCap, mockSlotOptions} from './mockDraw-pure-fns.ts';
+import type {AbsentDraw, NestedCap, SlotOptions} from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
@@ -107,7 +109,6 @@ function decayOptionsForNesting(options: ResolvedMockOptions, nestLevel: number)
   return {...options, mock: next};
 }
 
-/** Shared by recursive re-entry and nested collections. **/
 function decayItemsLength(length: number, nestLevel: number): number {
   return Math.round(length / nestLevel);
 }
@@ -133,15 +134,13 @@ function isWrapperKind(kind: number): boolean {
   );
 }
 
-// Step 1 (60, 30, 10, 3) mocked a four-level Record / Set / Map in ~80 ms, step 2 (60, 20, 4, 1) in ~10 ms.
-const COLLECTION_LEVEL_STEP = 2;
-
-/** A flat cap multiplies per level (60^4 entries at four levels); an explicit `arrayLength` or hook length wins. **/
+/** An explicit `arrayLength` or hook length wins over the cap. **/
 function shrinkForNestedItems(options: ResolvedMockOptions, stack: RunType[]): ResolvedMockOptions {
-  let nestLevel = 1;
-  for (let i = 0; i < stack.length; i++) if (isItemCollection(stack[i])) nestLevel += COLLECTION_LEVEL_STEP;
+  let itemLevel = 0;
+  for (let i = 0; i < stack.length; i++) if (isItemCollection(stack[i])) itemLevel++;
+  const nestedCap = getRTUtils().getPureFn(mockNestedCap) as NestedCap;
   const mOps = options.mock;
-  return {...options, mock: {...mOps, maxRandomItemsLength: decayItemsLength(mOps.maxRandomItemsLength, nestLevel)}};
+  return {...options, mock: {...mOps, maxRandomItemsLength: nestedCap(mOps.maxRandomItemsLength, itemLevel)}};
 }
 
 // ─────────────────────── MockNodeHook cursor threading ───────────────────────
@@ -471,7 +470,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       }
       if (runType.optional && !restElement(runType)) {
         const present = hookPresence(runType, options, random);
-        if (present === false || (present === undefined && random.float() > mOps.optionalProbability)) return undefined;
+        const absent = getRTUtils().getPureFn(mockAbsent) as AbsentDraw;
+        if (present === false || (present === undefined && absent(random, mOps.optionalProbability))) return undefined;
         if (hasNoValue(child)) return undefined;
       }
       return mockRunType(child, options, stack);
@@ -850,8 +850,8 @@ function cutTupleToMax(slots: RunType[], items: TupleItem[], max: number): Tuple
 /** The element options REPLACE the mock bag, so carry the seeded random source over when they omit it, or a
  *  `{seed}` + `tupleOptions` / `paramsOptions` mock loses determinism for the overridden slots. **/
 function mergeChildOptions(options: ResolvedMockOptions, childMock: MockOptions): ResolvedMockOptions {
-  const parentMock = options.mock;
-  return {...options, mock: {...childMock, random: childMock.random ?? parentMock.random}};
+  const slotOptions = getRTUtils().getPureFn(mockSlotOptions) as SlotOptions;
+  return {...options, mock: slotOptions(childMock, options.mock.random)};
 }
 
 /** The count is drawn first, so the values after an always empty collection do not move. **/

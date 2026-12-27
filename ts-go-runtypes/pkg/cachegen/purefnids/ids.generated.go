@@ -29,12 +29,15 @@ const (
 	MockBigint              = "_rt:7BnQZA3T5s"
 	IsDateString            = "_rt:8AgZCCAhyw"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
+	MockSlotOptions         = "_rt:DlTMwUbHPe"
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
+	MockItemContext         = "_rt:IchESYk-PK"
 	IsTimeStringHHmmss      = "_rt:IyjvBbz0zS"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
+	MockAbsent              = "_rt:NcVG2R67Wz"
 	IsTimeStringISO         = "_rt:OCJ1B0-ZCA"
 	IsTimeStringISOTZ       = "_rt:OXVO2EpSFv"
 	UniqueMapEntries        = "_rt:PGSqEKDx2T"
@@ -49,6 +52,7 @@ const (
 	IsUUID                  = "_rt:cK87_2eKQW"
 	IsMinutes               = "_rt:cgwpjq6rGs"
 	IsHours                 = "_rt:d8U9HjmMsN"
+	MockSlotContext         = "_rt:d9cCtD0N_c"
 	IsDateStringDMY         = "_rt:eupKgBrCGt"
 	IsEmailAddress          = "_rt:gNpMnJMAUE"
 	IsTimeStringHHmm        = "_rt:hiotRbfSKF"
@@ -57,6 +61,7 @@ const (
 	GetUnknownKeysFromArray = "_rt:kSLD_nEHux"
 	IsSecondsWithLeap       = "_rt:lFYcgG5ZSI"
 	FindCycle               = "_rt:lnd0vugawp"
+	MockNestedCap           = "_rt:mpEIkHlS6P"
 	MockString              = "_rt:mtnKftGy3E"
 	IsDateStringDM          = "_rt:nLaf1XVvS4"
 	IsSeconds               = "_rt:n_ZOWff4X3"
@@ -113,10 +118,15 @@ var ids = map[string]bool{
 	IsUUID:                  true,
 	LuhnSum:                 true,
 	MatchesCardNetwork:      true,
+	MockAbsent:              true,
 	MockBigint:              true,
 	MockBoolean:             true,
 	MockInt:                 true,
+	MockItemContext:         true,
+	MockNestedCap:           true,
 	MockNumber:              true,
+	MockSlotContext:         true,
+	MockSlotOptions:         true,
 	MockString:              true,
 	MockSymbol:              true,
 	NewRunTypeErr:           true,
@@ -171,10 +181,15 @@ var names = map[string]string{
 	IsUUID:                  "isUUID",
 	LuhnSum:                 "luhnSum",
 	MatchesCardNetwork:      "matchesCardNetwork",
+	MockAbsent:              "mockAbsent",
 	MockBigint:              "mockBigint",
 	MockBoolean:             "mockBoolean",
 	MockInt:                 "mockInt",
+	MockItemContext:         "mockItemContext",
+	MockNestedCap:           "mockNestedCap",
 	MockNumber:              "mockNumber",
+	MockSlotContext:         "mockSlotContext",
+	MockSlotOptions:         "mockSlotOptions",
 	MockString:              "mockString",
 	MockSymbol:              "mockSymbol",
 	NewRunTypeErr:           "newRunTypeErr",
