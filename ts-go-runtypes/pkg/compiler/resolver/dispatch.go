@@ -528,13 +528,9 @@ func siteFamilyTag(site protocol.Site, fnId string) string {
 	return ""
 }
 
-// stampSiteModules annotates sites with the bundle basename their entry rides in under allSingle mode, and passes
-// them through untouched in other modes. The mapping is mode-static (reflection sites point at the runtypes
-// bundle, createX sites at their demand family's bundle), so a plain transform scan with no entry-module
-// collection stamps identically to the dump path. Stamping returns a copy.
-// A multi-fn site spans SEVERAL families, each with its own allSingle bundle, which the scalar Module cannot
-// address: every fnId gets a basename in Modules, and Module keeps mirroring FnIds[0] so the single-fn wire is unchanged.
-// A multi-fn site naming 'mock' gets Modules in the default mode too: its type entry sits in the file's module.
+// stampSiteModules returns a copy naming the module each binding is imported from; it stamps a plain scan the same as a dump.
+// A multi-fn site needs one per fnId, in Modules; Module mirrors the first, so the single-fn wire is unchanged.
+// Naming 'mock' needs Modules in the default mode too: its type entry sits in the file's module.
 func (sess *Session) stampSiteModules(sites []protocol.Site) []protocol.Site {
 	if sess.opts.ModuleMode == constants.ModuleModeAllModules || len(sites) == 0 {
 		return sites

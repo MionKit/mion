@@ -52,7 +52,6 @@ export const mockBoolean = registerPureFnFactory(function () {
   };
 }, mockBooleanId);
 
-/** `length` defaults to a random 0..30. **/
 export const mockString = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   return function _mock_string(

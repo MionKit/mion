@@ -1,7 +1,7 @@
 // Public surface for the mock-value generator, kept out of `createRTFunctions.ts` so bundlers can drop the whole
 // mock subtree from bundles that don't reference `createMockDataFn`.
-// A type with an `mk` entry mocks through its generated function; the walker (mockType.ts) reads `runTypesCache` and mocks
-// every other one, and any call with a hook or `invalid`.
+// A type with an `mk` entry runs its generated function; the walker (mockType.ts) mocks the rest, and any call with a hook
+// or `invalid`.
 
 import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
 import {entryTupleKey, initFromTuple, isEntryTuple} from '../runtypes/entryTuple.ts';

@@ -85,8 +85,8 @@ describe('each mock site finds its own generated function', () => {
   });
 });
 
-// The type graph spells these literals wrong and the walker reads them there, so its values here are wrong too: the
-// generated function waits for the graph to be right.
+// The walker reads these literals as the type graph misspells them, so its values here are wrong too: no generated function
+// until the graph is right.
 describe('a literal the type graph spells wrong stays on the walker', () => {
   enum Bell {
     Ring = '\x07',

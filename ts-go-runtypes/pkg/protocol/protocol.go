@@ -224,11 +224,8 @@ type Site struct {
 	// through the InjectTypeFnArgs<T, Fn> marker. Empty for reflection-only InjectRunTypeId sites (getRunTypeId /
 	// builders), which inject the bare id string.
 	FnId string `json:"fnId,omitempty"`
-	// FnIds carries every fnId a MULTI-FUNCTION createX site injects, when its trailing
-	// InjectTypeFnArgs<T, F1, F2, …> marker names more than one family (createStandardSchema's <T,'val','verr'>).
-	// The rewrite injects an ARRAY of entry-tuple bindings at the single ParamIndex, in this order. Present only
-	// when len > 1; single-fn / reflection sites leave it nil and carry the lone value in FnId (the byte-stable
-	// 1-fn wire), which mirrors FnIds[0] when both are set. The name 'mock' puts "" in its place: the type's own entry.
+	// FnIds lists, in marker order, every fnId of a site whose InjectTypeFnArgs marker names several; the rewrite injects an array.
+	// Nil for one function, which FnId carries (it mirrors FnIds[0]). The name 'mock' puts "" in its place: the type's own entry.
 	FnIds []string `json:"fnIds,omitempty"`
 	// Demand is the set of cache entries this createX site requires, computed by the scanner from the operation
 	// registry. The emitter renders from it directly rather than reverse-parsing FnId, which a hash forbids. One
@@ -239,16 +236,11 @@ type Site struct {
 	TrailingComma bool `json:"trailingComma,omitempty"`
 	// NoArgList marks a paren-less `new X`: Pos is the expression's end and the injector wraps its args in `(...)`.
 	NoArgList bool `json:"noArgList,omitempty"`
-	// Module, when non-empty, is the bundle-module BASENAME this site's entry rides in (allSingle mode): the
-	// rewrite imports the binding from `rtmod:/<Module>.js` instead of the entry's own module, with an identical
-	// clause shape either way (export name == the binding). Empty in default/allModules mode. Derived statically
-	// from mode + site shape, so it rides every scanFiles response, the transform path that skips entry-module
-	// collection included. Mirrors Modules[0] when both are set.
+	// Module is the basename of the module the rewrite imports this site's binding from, empty for the entry's own module.
+	// It derives from mode + site shape alone, so a scan without entry modules carries it too. Mirrors Modules[0] when both are set.
 	Module string `json:"module,omitempty"`
-	// Modules carries the bundle basename of EVERY fnId a multi-function site injects, positionally mirroring
-	// FnIds: its fnIds span several families and under allSingle each family is its OWN bundle, so one basename
-	// cannot address them all. Present only for a multi-fn site under allSingle; single-fn / reflection sites
-	// leave it nil and carry the lone value in Module (the byte-stable 1-fn wire).
+	// Modules is one basename per fnId, positional with FnIds: a multi-fn site under allSingle, or naming 'mock' in default mode.
+	// Nil otherwise: Module carries the lone value.
 	Modules []string `json:"modules,omitempty"`
 	// MockSeed is the literal `mock.seed` hint read from a CompTimeHints options slot (createMockDataFn) as
 	// canonical decimal text, "" when the site carries none; it seeds the pattern mockSample pools for the types
@@ -260,8 +252,7 @@ type Site struct {
 	ClassReg *ClassRegistration `json:"-"`
 }
 
-// InjectsTypeEntry says the site injects the type's own entry, alone or beside function entries: a reflection site, or an
-// InjectTypeFnArgs marker naming 'mock'. That entry's function id is empty.
+// InjectsTypeEntry is true for a reflection site and for a marker naming 'mock': the type's own entry has an empty function id.
 func (site Site) InjectsTypeEntry() bool {
 	if len(site.FnIds) == 0 {
 		return site.FnId == ""
@@ -303,8 +294,7 @@ type SiteDemand struct {
 	RejectCircular bool `json:"rejectCircular,omitempty"`
 	// ComposedBy names the JSON composite operation a primitive demand exists for; empty for a direct demand.
 	ComposedBy string `json:"composedBy,omitempty"`
-	// LoadedByTypeEntry marks an entry the site never injects: the type's own entry lists it as a dependency.
-	// Resolver-internal and never serialized.
+	// LoadedByTypeEntry marks an entry the type's own entry loads as a dependency, never injected by the site or serialized.
 	LoadedByTypeEntry bool `json:"-"`
 }
 

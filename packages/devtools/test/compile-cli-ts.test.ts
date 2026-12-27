@@ -221,8 +221,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
     () => {
       const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-compile-ts-'));
       try {
-        // `allModules` writes a `family` key on an enum's index type that `RunType` does not declare (TS2353), so no enum there:
-        // c('KHkT1Ni').indexType = {'family':'A','id':'_enumIdx_number','kind':6};
+        // `allModules` writes a `family` key on an enum's index type that `RunType` does not declare (TS2353), so no enum there.
         const mainTs = mainSource(moduleMode === 'allModules' ? '[true, true]' : ENUM_MOCKS);
         const project = writeProject(base, {'models.ts': MODELS_TS, 'main.ts': mainTs});
         const both = runCli(

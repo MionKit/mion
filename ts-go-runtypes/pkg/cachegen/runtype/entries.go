@@ -292,9 +292,8 @@ const moduleKeySeparator = "#"
 
 const dataEntryName = "rts"
 
-// reflectionSiteDemandKeys maps each reflection root id to the deduped, sorted cache-entry keys its sites demand
-// BEYOND the runtype graph: the ones a mock needs (scan.go mockDemand). They ride the facade's SoftDeps; an entry the
-// emitter dropped degrades to a KindMissing stub, so the import still resolves and the runtime finds no function.
+// reflectionSiteDemandKeys maps each reflection root id to the entry keys a mock needs beside the type graph (scan.go mockDemand).
+// They ride the facade's SoftDeps: a dropped entry becomes a KindMissing stub, so the import still resolves.
 func reflectionSiteDemandKeys(sites []protocol.Site) map[string][]string {
 	byRoot := map[string]map[string]bool{}
 	for _, site := range sites {
@@ -431,8 +430,7 @@ func rootRowFacts(roots []string, nodes map[string]*reflection.RunType, opts Row
 	return out
 }
 
-// reflectionRoots returns the deduped, sorted ids of every site injecting the type's own entry: getRunTypeId /
-// value-first builders / createMockDataFn. createX sites demand fn entries instead.
+// reflectionRoots returns the sorted ids of the sites injecting a type entry: getRunTypeId, value-first builders, createMockDataFn.
 func reflectionRoots(sites []protocol.Site) []string {
 	var roots []string
 	seen := make(map[string]bool)

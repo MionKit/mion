@@ -26,8 +26,7 @@ var mockRelevantFormatCodes = map[string]bool{
 }
 
 // mockSiteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
-// The mock walks the whole graph, so every reachable format is checked. A validator beside it may report one too:
-// the two reports are the same, and Dedupe keeps one.
+// The mock walks the whole graph, so every reachable format is checked; Dedupe drops the same report from a validator.
 func (sess *Session) mockSiteFormatDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil

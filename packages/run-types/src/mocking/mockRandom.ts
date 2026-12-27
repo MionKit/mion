@@ -35,8 +35,7 @@ export function mulberry32(state: number): () => number {
   };
 }
 
-/** Every mock-random operation is a method, so all randomness sits in one object passed through the mock context.
- *  A draw is looked up per call: an importer may load before the draws are registered. **/
+/** All mock randomness sits in this one object. A draw is looked up per call: an importer may load before it is registered. **/
 export class MockRandom {
   // Undefined in native mode; the presence of a stream is what switches every method to seeded behavior.
   private readonly next: (() => number) | undefined;
@@ -72,7 +71,7 @@ export class MockRandom {
     return (getRTUtils().getPureFn(mockNumber) as NumberDraw)(this, min, max);
   }
 
-  /** `length` defaults to a random 0..30, matching the former `mockString`. **/
+  /** `length` defaults to a random 0..30. **/
   string(length?: number, allowedChars: string = stringCharSet, disallowedChars?: string): string {
     return (getRTUtils().getPureFn(mockString) as StringDraw)(this, length, allowedChars, disallowedChars);
   }
