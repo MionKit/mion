@@ -9,11 +9,11 @@ import {generateMock} from '../type/mockSeedFuzz.ts';
 import {callType} from './callType.ts';
 
 const node = (kind: number, extra: object): RunType => ({id: `n${kind}`, kind, ...extra}) as unknown as RunType;
-/** `Node = {name: string; next: Node}`, which the mock ends at `maxMockRecursion`. **/
+/** `Node = {name: string; next?: Node}` **/
 const linked = node(RunTypeKind.objectLiteral, {children: []});
 linked.children!.push(
   node(RunTypeKind.property, {name: 'name', child: node(RunTypeKind.string, {})}),
-  node(RunTypeKind.property, {name: 'next', child: linked})
+  node(RunTypeKind.property, {name: 'next', child: linked, optional: true})
 );
 
 function hasCycle(value: unknown, above: readonly unknown[] = []): boolean {
@@ -30,7 +30,7 @@ describe('callType', () => {
       (hasCycle(input) ? withCycle : withTree).add(id);
       return true;
     });
-    const mock = (options: RunTypeMockOptions): unknown => generateMock(linked, options.mock?.seed);
+    const mock = (options: RunTypeMockOptions): unknown => generateMock(linked, options.mock?.seed, 1);
     const module = {sites, runType: () => linked, mock: () => mock};
     callType({id: 'linked', preset: 'fixed', source: ''}, module, {seed: 7, fixedTuples: false}, () => {});
 

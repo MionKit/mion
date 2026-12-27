@@ -17,10 +17,10 @@ import '../../../src/formats/index.ts';
 /** Generate a mock for `runType` exactly as createMockDataFn would seed it: a
  *  fresh `MockRandom(seed)` on the options bag (native when `seed` is
  *  undefined). Small collection / string caps keep generations fast. **/
-export function generateMock(runType: RunType, seed: number | undefined): unknown {
+export function generateMock(runType: RunType, seed: number | undefined, optionalProbability = 0.5): unknown {
   const random = seed === undefined ? undefined : new MockRandom(seed);
   const options: ResolvedMockOptions = {
-    mock: {...defaultMockOptions, seed, random, maxRandomItemsLength: 6, maxRandomStringLength: 12},
+    mock: {...defaultMockOptions, seed, random, optionalProbability, maxRandomItemsLength: 6, maxRandomStringLength: 12},
   };
   return mockRunType(runType, options, []);
 }
