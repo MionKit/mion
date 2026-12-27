@@ -61,6 +61,14 @@ describe('a promise of its own type ends', () => {
     }
   });
 
+  it('a promise set to reject never draws its value', async () => {
+    const mock = createMockDataFn<MockPromiseEndless>();
+    for (const promiseTimeOut of [0, 1]) {
+      const {p} = mock({mock: {seed: 1, promiseTimeOut, promiseReject: 'no'}}) as unknown as MockPromiseEndless;
+      await expect(p).rejects.toBe('no');
+    }
+  });
+
   it('a union above the promise takes the arm that ends', async () => {
     const mock = createMockDataFn<MockPromiseArm>();
     for (let seed = 1; seed <= 40; seed++) {

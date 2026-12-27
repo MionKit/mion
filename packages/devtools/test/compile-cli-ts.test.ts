@@ -282,7 +282,6 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   unionMocks: [${UNION_TYPES.map(mocksItself).join(', ')}],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
-  // Unseeded, one in ten is not valid: past the depth limit \`l\` or \`r\` is undefined.
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
   absentSlot: [absentSlot.length, absentSlot[1] === undefined],
   fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],

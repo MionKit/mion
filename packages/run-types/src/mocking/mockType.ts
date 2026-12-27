@@ -586,7 +586,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const innerOptions = timeOut > 0 ? {...options, earlierVisits: [...(options.earlierVisits ?? []), ...stack]} : options;
       const resolveInner = () => (child ? mockRunType(child, innerOptions, stack) : undefined);
       // After the delay no caller is left to catch it.
-      if (timeOut > 0 && !options.hook && isRecursive(runType) && mockSteps(runType) === Infinity)
+      if (timeOut > 0 && !mOps.promiseReject && !options.hook && isRecursive(runType) && mockSteps(runType) === Infinity)
         (getRTUtils().getPureFn(mockPastLimit) as PastLimit)(mOps);
       let pastLimit: unknown;
       const promise = new Promise((resolve, reject) => {

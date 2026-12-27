@@ -48,7 +48,7 @@ should be everywhere, node and native".
   supply its value with a mock hook.` It is a sampling error (`MockRecursionError`), written once in the pure helper
   `mockPastLimit`. Where `undefined` fits (an optional member, a union with `undefined`) nothing changes.
 - **A union that can reach a loop then takes the arm that ends soonest** (`mockLoopArm`, `mockLoopRetry`). The drawn arm
-  is tried first, so a mock that was valid keeps its value. After the error the union, and every such union below it, takes its
+  is tried first, so a mock that never meets the limit keeps its value. After the error the union, and every such union below it, takes its
   soonest arm with no draw. With `unionIndex` set it throws.
 - **The build knows the soonest arm**: `MockSteps` counts the levels of the smallest value of each type, with optional members
   left out and lists at their minimum. Equal arms: the first. It prints a constant. The walker's twin is `mockSteps`.
@@ -88,7 +88,7 @@ function mk_Tree(c: MockCall): T_Tree {
 An absent `next` keeps its key, holding `undefined`, in declaration order, as the walker writes it (part 3's object
 form).
 
-Same seed, same value as the walker. Only mocks that were not valid change (the decision above).
+Same seed, same value as the walker. Only mocks that meet the depth limit change (the decision above).
 
 **Precondition: the walker's known wrong values are fixed on main.** That work lands before part 1 and settles the
 recursion rules below. This part copies the fixed rules and decides none of them.
@@ -418,6 +418,10 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
 
 ## Limits
 
+- A mock that was valid by luck at the limit can change or throw: in `{v: number; next: List} | {v: number; next?: undefined}` the
+  `undefined` of the first arm fitted the second. None of 200 seeds at the default limit, 21 at a limit of 3; with `unionIndex: 0` it always throws.
+- A union can still throw where one arm always works: `{p?: N} | {a: {b: string}}`. The first arm counts as the soonest, since `p` can
+  be left out, and `p` may be drawn. Before, that was an invalid value.
 - A type with no finite value throws, and so does an optional member of such a type when it is drawn. Before, both gave
   an invalid value.
 - A record that needs `minProperties` keys of its own type is not counted when the soonest arm is picked.
@@ -434,7 +438,7 @@ Oracle: the walker, through `checkSameValues` on random types in the `types` and
 - The option decay exists once, called by the walker and by generated code.
 - The `mk` entries of circular types hold no `any` / `unknown`, pass the strictest tsconfig, and the listed ones run
   under scriptc.
-- Only mocks that were not valid changed: `checkSameValues` finds no difference for the fixed cases or for random recursive types, and
+- Only mocks that meet the depth limit changed: `checkSameValues` finds no difference for the fixed cases or for random recursive types, and
   `ALLOWED_DIFFERENCES` has no entry from this part. The smoke test and the fuzz floors pass.
 - Go, mocking, validation, parity and cloning fuzz tests pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched

@@ -191,7 +191,7 @@ the settle step, never before it, or every later draw of the mock shifts.
 
 - Past the limit the inner mock throws (part 5). As in the walker: with no timer the throw reaches the caller, not the
   promise, so a union above can take another arm. With a timer, a loop no finite value fits throws before the promise is
-  made, and any other rejects.
+  made (not with `promiseReject` set, which draws no inner value), and any other rejects.
 - Rejected: a fresh context without the frames. A type like `interface Loop {p: Promise<Loop>; n: number}` would schedule
   timers for ever.
 

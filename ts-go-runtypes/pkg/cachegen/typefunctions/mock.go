@@ -697,12 +697,9 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 // mockReachesLoop: a mock of rt can meet `maxMockRecursion`.
 func mockReachesLoop(rt *reflection.RunType, ctx *EmitContext) bool {
-	for _, node := range mockReachable(rt, ctx) {
-		if mockOnLoop(node, ctx) {
-			return true
-		}
-	}
-	return false
+	return reflection.MockReaches(rt, ctx.walker.resolveRef, func(node *reflection.RunType) bool {
+		return mockOnLoop(node, ctx)
+	})
 }
 
 // mockSoonestArm is the index of the arm with the shortest way to an end, the first of equals, "-1" when none ends.
