@@ -152,20 +152,25 @@ func TestTupleMerge_ContendedSlotFoldsItsAnnotations(t *testing.T) {
 
 // Two values for one param refuse the slot, they do not empty the tuple.
 func TestTupleMerge_TwoValuesForOneParamRefuseTheSlot(t *testing.T) {
-	const types = foldBrands + "type Min4 = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 4}};\n"
-	for _, call := range []string{"getRunTypeId<[Min3] & [Min4]>();\n", "declare const value: [Min3] & [Min4];\ngetRunTypeId(value);\n"} {
-		res, joined := rootFor(t, types+call)
-		if joined.Kind != reflection.KindTuple {
-			t.Fatalf("%s: want a tuple, got kind %d", call, joined.Kind)
-		}
-		refused := false
-		for _, node := range res.Cache().NodesView() {
-			refused = refused || node.FormatAnnotation.Refused() != ""
-		}
-		if !refused {
-			t.Errorf("%s: want a refused slot", call)
+	requireRefusedSlot(t, "getRunTypeId<[Min3] & [Min4]>();\n")
+}
+
+func TestTupleMerge_TwoValuesForOneParamRefuseTheSlot_Reflect(t *testing.T) {
+	requireRefusedSlot(t, "declare const value: [Min3] & [Min4];\ngetRunTypeId(value);\n")
+}
+
+func requireRefusedSlot(t *testing.T, call string) {
+	t.Helper()
+	session, joined := rootFor(t, foldBrands+"type Min4 = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 4}};\n"+call)
+	if joined.Kind != reflection.KindTuple {
+		t.Fatalf("want a tuple, got kind %d", joined.Kind)
+	}
+	for _, node := range session.Cache().NodesView() {
+		if node.FormatAnnotation.Refused() != "" {
+			return
 		}
 	}
+	t.Error("want a refused slot")
 }
 
 // A type-less JSON Schema keyword gives each side the six-kind union, and only the number arm differs.

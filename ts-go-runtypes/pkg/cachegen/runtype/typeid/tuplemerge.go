@@ -11,6 +11,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // TupleMergePick can still hold `undefined` if optional and taken from a rest type: callers apply OptionalChildType.
@@ -84,7 +85,9 @@ func foldArmPair(
 	if len(annotations) == 0 {
 		return leftBase, false, true
 	}
-	if slices.ContainsFunc(annotations, func(annotation *reflection.FormatAnnotation) bool { return annotation.Name != annotations[0].Name }) {
+	if slices.ContainsFunc(annotations, func(annotation *reflection.FormatAnnotation) bool {
+		return schemadoc.FormatTypeName(annotation) != schemadoc.FormatTypeName(annotations[0])
+	}) {
 		return nil, false, false
 	}
 	// The collapse of the intersection merges the annotations, or refuses them.

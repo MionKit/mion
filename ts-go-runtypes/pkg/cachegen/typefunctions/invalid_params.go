@@ -22,10 +22,6 @@ func InvalidParams(rt *reflection.RunType, resolve RefResolver) []string {
 	if rt == nil {
 		return nil
 	}
-	// Each call that names the type reports it (siteFormatDiagnostics).
-	if rt.FormatAnnotation.Refused() != "" {
-		return nil
-	}
 	var messages []string
 	if emitter, ok := formats.LookupForRunType(rt); ok {
 		if validator, ok := emitter.(formats.ParamValidator); ok {

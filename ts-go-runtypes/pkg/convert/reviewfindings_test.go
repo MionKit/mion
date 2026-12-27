@@ -247,3 +247,11 @@ func TestRefusedFormat_IsNotConverted(t *testing.T) {
 		}
 	}
 }
+
+func TestRefusedFormat_IsNotConvertedToATypeEither(t *testing.T) {
+	source := buildersHeader + "export const Joined = RT.intersection(TF.email(), TF.uuidv4());\nexport type Joined = InferType<typeof Joined>;\n"
+	_, diags := convertOne(t, source, convert.Options{Target: convert.TargetType})
+	if len(diags) != 1 || !strings.Contains(diags[0].Message, "`TF.Email` and `TF.UUIDv4` are joined") {
+		t.Errorf("want the refusal, got %+v", diags)
+	}
+}

@@ -72,7 +72,7 @@ var refusedLimits = []limitCase{
 	{"TF.FormattedArray<string[], {contains: string; maxContains: 1.5}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: 1.5})", "`maxContains` must be"},
 	{"TF.FormattedArray<string[], {contains: string; minContains: 1.5; maxContains: 1}>", "RT.array(TF.string(), {contains: TF.string(), minContains: 1.5, maxContains: 1})", "`minContains` must be"},
 	{"TF.FormattedArray<string[], {contains: string; maxItems: -1}>", "RT.array(TF.string(), {contains: TF.string(), maxItems: -1})", "`maxItems` must be"},
-	{"TF.FormattedArray<string[], {contains: string; maxContains: 0}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: 0})", "`maxContains: 0` is less than `minContains`, which is 1 by default. Write `minContains: 0` for none"},
+	{"TF.FormattedArray<string[], {contains: string; maxContains: 0}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: 0})", "`maxContains: 0` is less than `minContains`, which is 1 when not written. Write `minContains: 0` for none"},
 	{"TF.FormattedArray<string[], {contains: string; minContains: 3; maxContains: 2}>", "RT.array(TF.string(), {contains: TF.string(), minContains: 3, maxContains: 2})", "`minContains` cannot be greater than `maxContains`"},
 	{"TF.FormattedSet<Set<string>, {maxItems: -1}>", "RT.set(TF.string(), {maxItems: -1})", "FormattedSet: `maxItems` must be"},
 	{"TF.FormattedMap<Map<string, string>, {maxItems: -1}>", "RT.map(TF.string(), TF.string(), {maxItems: -1})", "FormattedMap: `maxItems` must be"},

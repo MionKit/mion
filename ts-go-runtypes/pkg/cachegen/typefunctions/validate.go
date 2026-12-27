@@ -284,7 +284,7 @@ func containsContradictions(rt *reflection.RunType) []string {
 		}
 		if containsCheck.Max >= 0 && containsCheck.Min > containsCheck.Max {
 			if containsCheck.Min == 1 {
-				errs = append(errs, label+": `maxContains: 0` is less than `minContains`, which is 1 by default. Write `minContains: 0` for none")
+				errs = append(errs, label+": `maxContains: 0` is less than `minContains`, which is 1 when not written. Write `minContains: 0` for none")
 			} else {
 				errs = append(errs, label+": `minContains` cannot be greater than `maxContains`")
 			}

@@ -540,6 +540,8 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 		source   string
 		warnings []Warning
 	}{
+		{"a refused format", &reflection.RunType{Kind: reflection.KindString, FormatAnnotation: reflection.RefusedFormat("email", "reason")}, "{type:'string'}",
+			[]Warning{{"the type", "the `email` format"}}},
 		{"object rules on an array", closedArray, "{type:'array',items:{type:'string'}}",
 			[]Warning{{"the type", "`closed` on an array"}, {"the type", "`propertyNames` on an array"}}},
 		{"collection rules on an array", withParams(array(text), "formattedArray", map[string]any{"minItems": 1.0}), "{type:'array',items:{type:'string'},minItems:1}", nil},

@@ -137,7 +137,9 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	if twice != "" {
 		return paramTwice(annotation, twice)
 	}
-	canonicalizeBoundAliases(params)
+	if key := canonicalizeBoundAliases(params); key != "" {
+		return paramTwice(annotation, "`"+key+"`")
+	}
 	return annotation
 }
 
@@ -153,46 +155,49 @@ var boundAliasCanonical = map[string]string{
 // canonicalizeBoundAliases renames a JSON Schema bound keyword (minimum/maximum/exclusiveMinimum/
 // exclusiveMaximum) to the engine's canonical short key (min/max/gt/lt), so a format written with EITHER
 // spelling folds to one structural id and the emitters — which read only the short keys — work unchanged.
-// A canonical key already present wins, so a redundant double-spelling never overwrites it.
+// It returns the short key whose two spellings hold different values, empty when none do.
 // An empty bound never builds and keeps its spelling, so the error names what the user wrote.
-func canonicalizeBoundAliases(params map[string]any) {
+func canonicalizeBoundAliases(params map[string]any) (twice string) {
 	for alias, canonical := range boundAliasCanonical {
 		value, hasAlias := params[alias]
 		if !hasAlias || value == "" {
 			continue
 		}
 		delete(params, alias)
-		if _, hasCanonical := params[canonical]; !hasCanonical {
+		if existing, hasCanonical := params[canonical]; !hasCanonical {
 			params[canonical] = value
+		} else if existing != "" && existing != value {
+			twice = canonical
 		}
 	}
+	return twice
 }
 
 // MergeFormatAnnotations merges the formats one value carries: joining two objects joins their members' formats.
-// Two that do not merge give a format the build refuses and ok=false.
-func MergeFormatAnnotations(annotations []*reflection.FormatAnnotation) (*reflection.FormatAnnotation, bool) {
+// Two that do not merge give a format the build refuses.
+func MergeFormatAnnotations(annotations []*reflection.FormatAnnotation) *reflection.FormatAnnotation {
 	if len(annotations) == 0 {
-		return nil, true
+		return nil
 	}
 	merged := &reflection.FormatAnnotation{Name: annotations[0].Name, Params: map[string]any{}}
 	for _, annotation := range annotations {
 		if annotation.Refused() != "" {
-			return annotation, false
+			return annotation
 		}
 		if first, second := schemadoc.FormatTypeName(annotations[0]), schemadoc.FormatTypeName(annotation); first != second {
 			return reflection.RefusedFormat(merged.Name, "`"+first+"` and `"+second+
-				"` are joined on one value. Write one format with all its params, for example `TF.Email<{maxLength: 20}>`"), false
+				"` are joined on one value. Write one format with all its params, for example `TF.Email<{maxLength: 20}>`")
 		}
 		for _, key := range slices.Sorted(maps.Keys(annotation.Params)) {
 			value := annotation.Params[key]
 			existing, exists := merged.Params[key]
 			if exists && !reflect.DeepEqual(existing, value) {
-				return paramTwice(annotation, "`"+key+"`"+valuesText(merged.Name, existing, value)), false
+				return paramTwice(annotation, "`"+key+"`"+valuesText(merged.Name, existing, value))
 			}
 			merged.Params[key] = value
 		}
 	}
-	return merged, true
+	return merged
 }
 
 // valuesText shows both values, unless they are long, such as two patterns.

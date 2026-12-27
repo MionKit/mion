@@ -225,7 +225,7 @@ func (computer *Computer) rulesKey(rules liftedRules) string {
 	if len(rules.propNamesIDs) > 0 {
 		key += "pn{" + computer.sortedJoin(rules.propNamesIDs) + "}"
 	}
-	if merged, _ := MergeFormatAnnotations(rules.annotations); merged != nil {
+	if merged := MergeFormatAnnotations(rules.annotations); merged != nil {
 		key += FormatAnnotationStructuralKey(merged)
 	}
 	return key

@@ -70,18 +70,18 @@ Budgets may only ever be lowered.
 | container | `record(number())` | 77 | 77 | 9 | 9 |
 | container | `object({optional(...)})` | 261 | 261 | 91 | 91 |
 | structural | `array(item, {params})` | 475 | 475 | 99 | 99 |
-| structural | `record(value, {params})` | 517 | 571 | 118 | 118 |
-| structural | `object(config, {params})` | 661 | 715 | 194 | 194 |
-| structural | `intersection(a, b)` | 844 | 954 | 123 | 123 |
+| structural | `record(value, {params})` | 517 | 517 | 118 | 118 |
+| structural | `object(config, {params})` | 661 | 661 | 194 | 194 |
+| structural | `intersection(a, b)` | 844 | 844 | 123 | 123 |
 | datetime | `temporal.instant({min})` | 132 | 162 | 34 | 37 |
 | refine | `MergeFormat<Email, P>` | 211 | 211 | 21 | 21 |
-| utility | `partial(object)` | 795 | 905 | 77 | 77 |
-| utility | `required(object)` | 856 | 966 | 127 | 127 |
-| utility | `readonly(object)` | 795 | 905 | 77 | 77 |
+| utility | `partial(object)` | 795 | 795 | 77 | 77 |
+| utility | `required(object)` | 856 | 856 | 127 | 127 |
+| utility | `readonly(object)` | 795 | 795 | 77 | 77 |
 | utility | `nonNullable(union)` | 140 | 140 | 56 | 56 |
 | misc | `templateLiteral()` | 211 | 211 | 52 | 52 |
 | misc | `func()` | 122 | 122 | 45 | 45 |
-| misc | `circular(self())` | 1249 | 1359 | 331 | 331 |
+| misc | `circular(self())` | 1249 | 1249 | 331 | 331 |
 
 ## Per member
 
