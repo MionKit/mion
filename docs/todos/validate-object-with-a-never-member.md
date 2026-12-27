@@ -29,16 +29,19 @@ type U = {a: never} | {b: string};
 createValidateFn<U>()({b: 123}); // true, should be false
 ```
 
-| type                                                   | value              | today                       | expected |
-| ------------------------------------------------------ | ------------------ | --------------------------- | -------- |
-| `{a: never} \| {b: string}`                            | `{b: 123}`, `{}`   | `true`, no validation error | `false`  |
-| same, `createJsonParseFn`                              | `{"b":123}`        | gives `{}`                  | throws   |
-| `{a: never}`                                           | `{}`, `{a: 1}`     | `true`                      | `false`  |
-| `{a: never; c: number}`                                | `{c: 1}`           | `true`                      | `false`  |
-| `Record<string, never>`                                | `{a: 1}`           | `true`                      | `false`  |
-| `{id: string; n: string} & {id: number; n: string}`    | `{n: 'x'}`         | `true`                      | `false`  |
+| type                                                | value            | today                       | expected |
+| --------------------------------------------------- | ---------------- | --------------------------- | -------- |
+| `{a: never} \| {b: string}`                         | `{b: 123}`, `{}` | `true`, no validation error | `false`  |
+| same, `createJsonParseFn`                           | `{"b":123}`      | gives `{}`                  | throws   |
+| `{a: never}`                                        | `{}`, `{a: 1}`   | `true`                      | `false`  |
+| `{a: never; c: number}`                             | `{c: 1}`         | `true`                      | `false`  |
+| `Record<string, never>`                             | `{a: 1}`         | `true`                      | `false`  |
+| `{id: string; n: string} & {id: number; n: string}` | `{n: 'x'}`       | `true`                      | `false`  |
 
 The last row is how it happens by accident: two types that disagree on `id` make `id` a `never`.
+
+Two objects that clash on a literal, `{k: 'x'} & {k: 'y'}`, are `never` as a whole. `validate` accepts every value there
+too, `{k: 'x'}` included, and the build reports nothing (run 2026-12-27).
 
 By default the build does report it: the error `data-only-types-non-data` and the warning
 `validate-non-data-property-dropped` ("Property `a` is `never`, so it holds no data: `validate` drops it, so this
@@ -63,12 +66,12 @@ property is silently not validated"). `mion compile` exits 1 but still writes th
 
 ## Direction
 
-| option                                                                                       | for                                                              | against                                                     |
-| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
-| a. An object with a required `never` has no valid value: refused alone, never matched in a union | what TypeScript says, and what `[never]` already does        | `DataOnly<T>` must follow; validators that passed now refuse |
-| b. Read it as an optional `never`: the key must be absent                                    | `{c: 1}` still passes `{a: never; c: number}`                    | `{}` still passes the union above; accepts what TypeScript refuses |
-| c. Only skip such a member in a union                                                        | cures the example, smallest                                      | `{a: never}` alone still accepts anything                   |
-| d. Keep the behaviour, make the message an error with `onlyDataTypes: false` too             | no value changes                                                 | the function that is written is still wrong                 |
+| option                                                                                           | for                                                   | against                                                            |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------ |
+| a. An object with a required `never` has no valid value: refused alone, never matched in a union | what TypeScript says, and what `[never]` already does | `DataOnly<T>` must follow; validators that passed now refuse       |
+| b. Read it as an optional `never`: the key must be absent                                        | `{c: 1}` still passes `{a: never; c: number}`         | `{}` still passes the union above; accepts what TypeScript refuses |
+| c. Only skip such a member in a union                                                            | cures the example, smallest                           | `{a: never}` alone still accepts anything                          |
+| d. Keep the behaviour, make the message an error with `onlyDataTypes: false` too                 | no value changes                                      | the function that is written is still wrong                        |
 
 Recommended: **a**. When every member of a union is such an object, the union refuses everything.
 

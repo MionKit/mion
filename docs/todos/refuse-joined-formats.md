@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
-status: blocked
+status: ready
 created: 2026-12-27
 ---
 
@@ -21,14 +21,15 @@ Owner, 2026-12-27: "I don't think we should support joined formats [...] no reas
 considered an error, same thing when any format has the same param twice".
 
 Later the same day: "joining objects or unions is a separate issue [...] maybe should work". So this todo is only about
-formats joined **directly** (`TF.A & TF.B`), and it waits for the owner: generated mocks come first.
+formats joined **directly** (`TF.A & TF.B`), and it is built after `date-bounds-leftovers-2`, which edits the same files.
 
 ## Joined objects and unions keep working
 
 Run on `main` (24 joins; validate, mocks, JSON, JSON schema): 18 work everywhere, such as
 `{a: TF.Number<{min: 1}>} & {a: TF.Number<{max: 5}>}` and `(TF.Email | number) & TF.Email`. They must still build. The rest:
 
-- Members that are two lists or two Maps, `{a: TF.Email[]} & {a: string[]}`: a build error, though values fit.
+- Members that are two lists or two Maps, `{a: TF.Email[]} & {a: string[]}`: a build error, though values fit
+  (`joined-lists-and-maps-do-not-build.md`).
 - `(TF.Email | TF.UUIDv4) & TF.Email`: the compiler crashes. TypeScript turns it into `TF.Email | (TF.UUIDv4 & TF.Email)`.
 - `{k: 'x'} & {k: 'y'}`: no value fits, and validate accepts every value.
 
