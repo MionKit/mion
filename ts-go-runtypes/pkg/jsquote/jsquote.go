@@ -1,5 +1,5 @@
 // Package jsquote renders Go strings as JS string literals for the emitted cache modules.
-// runtype/module.go keeps its own quoteJS over GoForm on purpose: the runTypes module bytes depend on that form.
+// runtype/module.go keeps its own quoteJS over GoForm: the runTypes module bytes depend on that form.
 // C0 controls (NUL included), DEL and U+2028 / U+2029 become `\uXXXX`, so no emitted .js carries a raw control byte or ends a line inside a literal.
 package jsquote
 
@@ -50,8 +50,8 @@ func quote(s string, delimiter rune) string {
 	return b.String()
 }
 
-// GoForm renders s as strconv.Quote does, for output whose bytes depend on that form, unless JavaScript would read another
-// text: `\a` and `\U000e0067` are plain letters there, and `\xed\xa0\x80` three characters. Such a text takes Double's form.
+// GoForm is strconv.Quote, for output whose bytes depend on that form, except for escapes JavaScript misreads:
+// `\a` and `\U000e0067` are plain letters there, `\xed\xa0\x80` three characters.
 func GoForm(s string) string {
 	quoted := strconv.Quote(s)
 	if len(quoted) == len(s)+2 {
@@ -65,7 +65,7 @@ func GoForm(s string) string {
 	return quoted
 }
 
-// halfCharacter finds the first half of a surrogate pair, `'\ud800'`, which Go holds as three bytes that are not UTF-8.
+// halfCharacter finds the first surrogate half (`'\ud800'`), which Go holds as three bytes that are not UTF-8.
 func halfCharacter(s string) (at int, unit rune) {
 	for i := strings.IndexByte(s, 0xed); i >= 0 && i+2 < len(s); i++ {
 		if s[i] == 0xed && s[i+1]&0xe0 == 0xa0 && s[i+2]&0xc0 == 0x80 {

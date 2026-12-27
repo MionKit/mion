@@ -806,8 +806,7 @@ func TestVisitorContract(t *testing.T) {
 	visitorcontract.Check(t, nil)
 }
 
-// TestInlineNode_ShipsNoInternalField — an enum's index type is written in place, in both layouts, with the fields
-// `RunType` declares.
+// TestInlineNode_ShipsNoInternalField — an enum's index type is written in place, and `RunType` declares no `family`.
 func TestInlineNode_ShipsNoInternalField(t *testing.T) {
 	indexType := &reflection.RunType{ID: "_enumIdx_number", Kind: reflection.KindNumber}
 	reflection.PopulateFamily(indexType, func(ref *reflection.RunType) *reflection.RunType { return ref })
@@ -823,7 +822,7 @@ func TestInlineNode_ShipsNoInternalField(t *testing.T) {
 	}
 }
 
-// TestQuoteJS_CharactersJavaScriptReads — Go's `\a` and `\U000e0067` are plain letters to JavaScript, `\xed\xa0\x80` three characters.
+// TestQuoteJS_CharactersJavaScriptReads — GoForm names the escapes JavaScript misreads.
 func TestQuoteJS_CharactersJavaScriptReads(t *testing.T) {
 	for _, row := range []struct{ value, want string }{
 		{"\a", `'\u0007'`},
@@ -839,7 +838,7 @@ func TestQuoteJS_CharactersJavaScriptReads(t *testing.T) {
 	}
 }
 
-// TestQuoteJS_OtherTextsKeepTheirBytes — every other character keeps strconv.Quote's form, alone and between others.
+// TestQuoteJS_OtherTextsKeepTheirBytes — every other character keeps strconv.Quote's form.
 func TestQuoteJS_OtherTextsKeepTheirBytes(t *testing.T) {
 	goForm := func(value string) string {
 		quoted := strconv.Quote(value)
@@ -871,7 +870,7 @@ func TestQuoteJS_OtherTextsKeepTheirBytes(t *testing.T) {
 	}
 }
 
-// TestWriteJSLiteral_Numbers — an infinite number is a literal JavaScript reads as one, and every other keeps its JSON form.
+// TestWriteJSLiteral_Numbers — JSON has no infinite number; every other keeps its JSON form.
 func TestWriteJSLiteral_Numbers(t *testing.T) {
 	for _, row := range []struct {
 		value any

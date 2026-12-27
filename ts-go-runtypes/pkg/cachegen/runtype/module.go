@@ -294,8 +294,7 @@ func relRef(child *reflection.RunType, indexOf map[string]int) string {
 	return inlineNode(child)
 }
 
-// inlineNode renders a node written in place of a ref, an enum's index type, as an object literal of its set fields.
-// `family` stays out: the `RunType` this lands in does not declare it.
+// inlineNode renders a non-ref child (an enum's index type) without `family`, which the TS `RunType` does not declare.
 func inlineNode(runType *reflection.RunType) string {
 	shipped := *runType
 	shipped.Family = reflection.FamilyUnknown
@@ -438,9 +437,7 @@ func footerLiteralExpr(runType *reflection.RunType) string {
 	return mustJSLiteral(runType.Literal)
 }
 
-// derefExpr renders a single child slot for the per-node footer: refs become `c('<id>')` lookups, inline
-// (non-ref) Types an object literal.
-// The data bundle uses relationSlots / relRef instead.
+// derefExpr renders one child slot for the per-node footer; the data bundle uses relationSlots / relRef instead.
 func derefExpr(runType *reflection.RunType) string {
 	if runType == nil {
 		return "undefined"
