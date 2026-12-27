@@ -30,8 +30,15 @@ export function isRecursive(target: RunType): boolean {
 
 /** A signature keeps its nodes in slots not read here, so a method is no way in. **/
 function mockedParts(node: RunType): RunType[] {
-  const parts = [node.child, ...(node.children ?? []), ...(node.arguments ?? []), ...(node.propNames ?? [])];
-  for (const entry of node.contains ?? []) parts.push(entry.child);
-  for (const entry of node.patternProps ?? []) parts.push(entry.value);
-  return parts.filter((part): part is RunType => part !== undefined && !part.isStatic);
+  const parts: RunType[] = [];
+  const add = (part: RunType | undefined): void => {
+    if (part && !part.isStatic) parts.push(part);
+  };
+  add(node.child);
+  for (const child of node.children ?? []) add(child);
+  for (const argument of node.arguments ?? []) add(argument);
+  for (const name of node.propNames ?? []) add(name);
+  for (const entry of node.contains ?? []) add(entry.child);
+  for (const entry of node.patternProps ?? []) add(entry.value);
+  return parts;
 }

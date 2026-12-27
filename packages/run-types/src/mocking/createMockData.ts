@@ -82,16 +82,33 @@ function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMo
 }
 
 /** Checks the slot bags too, whether the mocked type reads them or not. **/
-function checkProbabilities(bag: Partial<MockOptions> | undefined, seen = new Set<Partial<MockOptions>>()): void {
-  // A slot list may have empty places, and a bag may hold itself.
-  if (!bag || seen.has(bag)) return;
-  seen.add(bag);
-  checkProbability('optionalProbability', bag.optionalProbability);
-  for (const probability of Object.values(bag.optionalPropertyProbability ?? {})) {
-    checkProbability('optionalProbability', probability);
+function checkProbabilities(mock: Partial<MockOptions> | undefined): void {
+  if (!mock) return;
+  checkOwnProbabilities(mock.optionalProbability, mock.optionalPropertyProbability, mock.invalidLeafProbability);
+  const seen = new Set<MockOptions>();
+  checkSlotBags(mock.tupleOptions, seen);
+  checkSlotBags(mock.paramsOptions, seen);
+}
+
+function checkSlotBags(slots: MockOptions[] | undefined, seen: Set<MockOptions>): void {
+  for (const slot of slots ?? []) {
+    // A slot list may have empty places, and a bag may hold itself.
+    if (!slot || seen.has(slot)) continue;
+    seen.add(slot);
+    checkOwnProbabilities(slot.optionalProbability, slot.optionalPropertyProbability, slot.invalidLeafProbability);
+    checkSlotBags(slot.tupleOptions, seen);
+    checkSlotBags(slot.paramsOptions, seen);
   }
-  checkProbability('invalidLeafProbability', bag.invalidLeafProbability);
-  for (const slot of [...(bag.tupleOptions ?? []), ...(bag.paramsOptions ?? [])]) checkProbabilities(slot, seen);
+}
+
+function checkOwnProbabilities(
+  optional: number | undefined,
+  byName: MockOptions['optionalPropertyProbability'],
+  invalidLeaf: number | undefined
+): void {
+  checkProbability('optionalProbability', optional);
+  for (const probability of Object.values(byName ?? {})) checkProbability('optionalProbability', probability);
+  checkProbability('invalidLeafProbability', invalidLeaf);
 }
 
 function checkProbability(name: string, probability: number | undefined): void {
