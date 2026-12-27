@@ -1,12 +1,12 @@
-// Apart from Recursive.ts: past the limit a native build throws where Node gives `undefined`, and a bag there cannot lack the limit.
+// Apart from Recursive.ts: past the limit a native build throws where Node puts `undefined` in an object member, and a bag there cannot lack the limit.
 
 import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
-import {ARMS, LIMITS, SLOT_BAGS, likely} from './Recursive.ts';
+import {ARMS, LIMITS, likely, rest} from './Recursive.ts';
 import {runTypeOf} from '../../util/generatedMockCase.ts';
-import type {Rest, Slots} from './Recursive.ts';
+import type {Rest} from './Recursive.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
 type Expr = {k: 'lit'; v: number} | {k: 'add'; l: Expr; r: Expr};
@@ -21,8 +21,6 @@ interface Endless {
 const expr = {k: 'lit', v: 1} as Expr;
 const linked = {next: null} as Linked;
 const endless = {n: 1} as Endless;
-const slots = ['x', null] as Slots;
-const rest = [1] as Rest;
 
 const {maxMockRecursion: _limit, ...noLimit} = {...defaultMockOptions, maxRandomItemsLength: 1};
 const unlimited = noLimit as MockOptions;
@@ -48,13 +46,6 @@ export const RECURSIVE_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<Endless>(), runType: runTypeOf(getRunTypeId<Endless>())}),
     value: () => ({mock: createMockDataFn(endless), runType: runTypeOf(getRunTypeId(endless))}),
     options: LIMITS,
-  },
-  tuple_limits: {
-    title: 'a tuple that must hold itself, by its slot bags',
-    kind: 'tuple',
-    static: () => ({mock: createMockDataFn<Slots>(), runType: runTypeOf(getRunTypeId<Slots>())}),
-    value: () => ({mock: createMockDataFn(slots), runType: runTypeOf(getRunTypeId(slots))}),
-    options: [...SLOT_BAGS.slice(0, 4), {unionIndex: 1, maxMockRecursion: 3}],
   },
   rest_no_limit: {
     title: 'a rest of itself, a slot bag without a limit',

@@ -196,13 +196,10 @@ func mockInside(child *reflection.RunType, call *codenode.Accessor, ctx *EmitCon
 }
 
 // mockPastLimit is the walker's answer past the limit. Where the place takes no `undefined` the mock is not valid,
-// and scriptc throws a TypeError.
+// and scriptc throws a TypeError at an object member.
 func mockPastLimit(parent, child *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	takesUndefined := func(rt *reflection.RunType) bool {
-		return rt != nil && (rt.Optional || rt.Kind == reflection.KindUnion && slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool {
-			arm := ctx.ResolveRef(ref)
-			return arm != nil && (arm.Kind == reflection.KindUndefined || arm.Kind == reflection.KindVoid)
-		}))
+		return rt != nil && (rt.Optional || acceptsUndefined(rt, ctx))
 	}
 	undefined := textNode("undefined")
 	if takesUndefined(parent) || takesUndefined(child) || child.Kind == reflection.KindTupleMember && takesUndefined(ctx.ResolveRef(child.Child)) {

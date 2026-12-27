@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
 const mockCircularHeader = `import {getRunTypeId} from '@mionjs/run-types';
@@ -19,6 +19,8 @@ var mockCallShapes = map[string]string{
 	"static": `createMockDataFn<T>(); getRunTypeId<T>();`,
 	"value":  `declare const value: T; createMockDataFn(value); getRunTypeId(value);`,
 }
+
+var mockEnterKey = "pf/" + strings.Replace(purefnids.MockEnter, ":", "/", 1)
 
 // Each `T` reaches a loop.
 var mockCircularTypes = map[string]string{
@@ -48,16 +50,7 @@ var mockCircularNoLoop = map[string]string{
 	"parent interface": `interface Base {make(): T; name: string} interface T extends Base {extra: boolean}`,
 }
 
-func mockSource(resp protocol.Response) string {
-	var source strings.Builder
-	for _, key := range mockFunctionKeys(resp) {
-		source.WriteString(resp.EntryModules[key])
-	}
-	return source.String()
-}
-
 func TestMockCircular_Generated(t *testing.T) {
-	enters := purefnids.MockEnter
 	for _, group := range []struct {
 		types map[string]string
 		loops bool
@@ -71,7 +64,7 @@ func TestMockCircular_Generated(t *testing.T) {
 				if !slices.Contains(mockFunctionKeys(resp), keyPrefixFor("mock")+resp.Sites[0].ID) || len(resp.Diagnostics) > 0 {
 					t.Errorf("%s, %s: got mock functions %v and diagnostics %+v", name, shape, mockFunctionKeys(resp), resp.Diagnostics)
 				}
-				if got := strings.Contains(mockSource(resp), enters); got != group.loops {
+				if _, got := resp.EntryModules[mockEnterKey]; got != group.loops {
 					t.Errorf("%s, %s: counts visits = %v, want %v", name, shape, got, group.loops)
 				}
 			}
@@ -135,13 +128,21 @@ declare const a: A; declare const b: B;
 			for key, source := range modules {
 				if strings.HasPrefix(key, keyPrefixFor("mock")) && strings.Contains(source, "function ") {
 					builds[build][key] = source
-					if !strings.Contains(source, ".visit?") {
-						t.Errorf("%s, build %d: %s does not count its own visit", shape, build, source)
-					}
 				}
 			}
-			if len(builds[build]) != 2 {
-				t.Errorf("%s, build %d: %d mock functions, want 2", shape, build, len(builds[build]))
+			if _, enters := modules[mockEnterKey]; !enters || len(builds[build]) != 2 {
+				t.Errorf("%s, build %d: %d mock functions, want 2 that count their visits", shape, build, len(builds[build]))
+			}
+			if build == 0 {
+				saved := 0
+				walkCacheEntries(t, cacheDir, func(path string, _ diskcache.RTEntry) {
+					if strings.HasSuffix(path, "mk.json") {
+						saved++
+					}
+				})
+				if saved < 2 {
+					t.Errorf("%s: %d saved mocks, so the second build reads no cache", shape, saved)
+				}
 			}
 		}
 		if !maps.Equal(builds[0], builds[1]) || !maps.Equal(builds[1], builds[2]) {

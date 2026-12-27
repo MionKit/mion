@@ -75,7 +75,7 @@ export declare enum Plan {Free = 'free', Paid = 'pa\\'id'}
 export declare enum Level {Low = 1, High = 5}
 `;
 
-const mocksItself = (type: string) => `createValidateFn<${type}>()(createMockDataFn<${type}>()())`;
+const mocksItself = (type: string) => `createValidateFn<${type}>()(createMockDataFn<${type}>()({mock: {seed: 1}}))`;
 const LIST_TYPES = [
   'string[]',
   'number[][]',
@@ -151,7 +151,13 @@ const LOOP_TYPES = ['TreeNode', 'Json', 'Author', 'Book', 'Maybe', 'Slots', 'Res
   (name) => `import('./models.ts').${name}`
 );
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
-const VALUE_TYPES = [PETS, '{a: string; b?: number}', '{[k: string]: number}', '{n: number; [k: `id-${number}`]: string}'];
+const VALUE_TYPES = [
+  PETS,
+  "import('./models.ts').TreeNode",
+  '{a: string; b?: number}',
+  '{[k: string]: number}',
+  '{n: number; [k: `id-${number}`]: string}',
+];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 
 const MAIN_TS = `import {

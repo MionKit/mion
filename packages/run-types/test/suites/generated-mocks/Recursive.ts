@@ -44,7 +44,7 @@ interface Tagged {
 interface Keyed {
   [key: `k-${number}`]: Keyed;
 }
-export type Slots = [string, Slots | null, Slots?];
+type Slots = [string, Slots | null, Slots?];
 export type Rest = [number, ...Rest[]];
 type RestMiddle = [boolean, ...RestMiddle[], number];
 interface WithSlots {
@@ -82,6 +82,56 @@ interface Boxed {
   box: Box<Boxed>;
   tags: string[];
 }
+interface HasCell {
+  cell: {
+    a0: boolean;
+    a1: boolean;
+    a2: boolean;
+    a3: boolean;
+    a4: boolean;
+    a5: boolean;
+    a6: boolean;
+    a7: boolean;
+    a8: boolean;
+    b0: null;
+    b1: null;
+    b2: null;
+    b3: null;
+    b4: null;
+    b5: null;
+    b6: null;
+    b7: null;
+    b8: null;
+    c0: 1;
+    c1: 1;
+    c2: 1;
+    c3: 1;
+    c4: 1;
+    c5: 1;
+    c6: 1;
+    c7: 1;
+    c8: 1;
+    d0: 'x';
+    d1: 'x';
+    d2: 'x';
+    d3: 'x';
+    d4: 'x';
+    d5: 'x';
+    d6: 'x';
+    d7: 'x';
+    d8: 'x';
+    back?: Grid;
+  };
+}
+/** The cell has no name and is held twice: for its size it gets a function of its own. */
+interface Grid {
+  left?: HasCell['cell'];
+  right?: HasCell['cell'];
+}
+/** Only the keys are drawn: no value fits. */
+interface NoValue {
+  [key: `k-${number}`]: {a: never; self: NoValue};
+}
 interface Base {
   child?: Derived;
   tags: string[];
@@ -101,7 +151,7 @@ const json = 'x' as Json;
 const tagged = {id: 1, children: {}} as Tagged;
 const keyed = {} as Keyed;
 const slots = ['x', null] as Slots;
-const rest = [1] as Rest;
+export const rest = [1] as Rest;
 const restMiddle = [true, 1] as RestMiddle;
 const withSlots = {pair: [undefined, 1], tags: []} as WithSlots;
 const maybeSelf = {self: undefined} as MaybeSelf;
@@ -111,6 +161,8 @@ const folders = [] as Folder[];
 const holder = {tree: {v: 'x'}, tags: []} as {tree: Tree; tags: string[]};
 const cloned: Cloned = {clone: () => cloned, tags: ['x']};
 const boxed: Boxed = {box: {tags: [], take: () => undefined}, tags: []};
+const grid = {} as Grid;
+const noValue = {} as NoValue;
 const derived = {extra: true, tags: []} as Derived;
 
 export const LIMITS: Partial<MockOptions>[] = [0, -1, 1, 1.5, 2, 3].map((maxMockRecursion) => ({maxMockRecursion}));
@@ -124,7 +176,7 @@ const FIXED_LENGTH: Partial<MockOptions>[] = [{arrayLength: 2, maxMockRecursion:
 
 const last: MockOptions = {...defaultMockOptions, maxMockRecursion: 1};
 export const likely: MockOptions = {...defaultMockOptions, optionalProbability: 1, maxRandomItemsLength: 3, maxMockRecursion: 3};
-export const SLOT_BAGS: Partial<MockOptions>[] = [
+const SLOT_BAGS: Partial<MockOptions>[] = [
   {tupleOptions: [last, last, last]},
   {tupleOptions: [likely, likely, last]},
   {paramsOptions: [likely, {...likely, maxMockRecursion: 0}]},
@@ -227,7 +279,7 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<Slots>(), runType: runTypeOf(getRunTypeId<Slots>())}),
     value: () => ({mock: createMockDataFn(slots), runType: runTypeOf(getRunTypeId(slots))}),
-    options: [...LIMITS.slice(0, 5), ...LIKELY.slice(0, 1)],
+    options: [...LIMITS.slice(0, 5), ...LIKELY.slice(0, 1), ...SLOT_BAGS, {unionIndex: 1, maxMockRecursion: 3}],
   },
   rest: {
     title: 'a rest of itself',
@@ -277,6 +329,21 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
     }),
     value: () => ({mock: createMockDataFn(holder), runType: runTypeOf(getRunTypeId(holder))}),
     options: [...LIMITS, ...LIKELY],
+  },
+  large_unnamed: {
+    title: 'a large unnamed object on the loop, held twice',
+    kind: 'objectLiteral',
+    levels: 3,
+    static: () => ({mock: createMockDataFn<Grid>(), runType: runTypeOf(getRunTypeId<Grid>())}),
+    value: () => ({mock: createMockDataFn(grid), runType: runTypeOf(getRunTypeId(grid))}),
+    options: LIMITS,
+  },
+  no_value: {
+    title: 'template keys over a value that can never exist',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<NoValue>(), runType: runTypeOf(getRunTypeId<NoValue>())}),
+    value: () => ({mock: createMockDataFn(noValue), runType: runTypeOf(getRunTypeId(noValue))}),
+    options: FEW_ITEMS,
   },
   method: {
     title: 'a method that returns the object is no loop',

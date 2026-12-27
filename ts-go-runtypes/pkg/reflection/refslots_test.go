@@ -2,6 +2,7 @@ package reflection_test
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -152,5 +153,30 @@ func TestWalkGraphResolved_UsesTheResolver(t *testing.T) {
 	})
 	if got := strings.Join(order, ","); got != "root,leaf" {
 		t.Errorf("order = %s, want root,leaf", got)
+	}
+}
+
+// slotsNoMockFollows: a new slot fails here until it is listed or the mock walker's `mockedParts` (recursion.ts) reads it too.
+var slotsNoMockFollows = []string{
+	"Extends", "ExtendsArguments", "Implements", "Index", "IndexT", "Parameters", "Return", "TypeArguments", "TypeMeta",
+}
+
+func TestMockLoopIDs_SkippedSlots(t *testing.T) {
+	root := &reflection.RunType{ID: "root"}
+	slots := map[string]bool{}
+	// Each slot points back at root, so a followed one is on a loop.
+	childslots.Fill(reflect.ValueOf(root).Elem(), "", slots, func(path string) *reflection.RunType {
+		return &reflection.RunType{ID: path, Child: reflection.NewRef("root")}
+	})
+	loops := reflection.MockLoopIDs(root, func(*reflection.RunType) *reflection.RunType { return root })
+	var skipped []string
+	for path := range slots {
+		if !loops[path] {
+			skipped = append(skipped, path)
+		}
+	}
+	sort.Strings(skipped)
+	if !slices.Equal(skipped, slotsNoMockFollows) {
+		t.Errorf("slots no mock follows:\n got %v\nwant %v", skipped, slotsNoMockFollows)
 	}
 }

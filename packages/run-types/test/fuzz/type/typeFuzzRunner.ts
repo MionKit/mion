@@ -185,9 +185,17 @@ export async function runTypeFuzz(options: TypeFuzzOptions = {}): Promise<TypeFu
   const holder = new ClientHolder();
   try {
     const loop = await runFuzzLoop<Violation>({seed: options.seed, defaultSeed: 0x7ee5, rounds: iterations}, (round) =>
-      round.run('type', round.round, (iterSeed) =>
-        fuzzOneType(holder, options.onlyLoops ? loopSeed(iterSeed, gen) : iterSeed, gen, valueSource, violations, stats)
-      )
+      round.run('type', round.round, async (iterSeed) => {
+        const seed = options.onlyLoops ? loopSeed(iterSeed, gen) : iterSeed;
+        try {
+          await fuzzOneType(holder, seed, gen, valueSource, violations, stats);
+        } catch (error) {
+          // The report prints iterSeed, which makes another type.
+          if (seed !== iterSeed)
+            throw new Error(`type seed ${seed}: ${error instanceof Error ? error.message : error}`, {cause: error});
+          throw error;
+        }
+      })
     );
     return {runs: loop.runs, iterations, seed: loop.seed, violations, crashes: loop.crashes, ...stats};
   } finally {
@@ -240,9 +248,11 @@ export async function runTypeFuzzBudgeted(
 
 /** The first seed after `seed` whose type holds itself. **/
 function loopSeed(seed: number, gen: GenOptions): number {
-  let next = seed;
-  for (let i = 0; !isRecursive(withSeededRandom(next, () => genType(gen))); i++) next = mixSeed(seed, 'loop', i);
-  return next;
+  for (let i = 0; i < 1000; i++) {
+    const next = i ? mixSeed(seed, 'loop', i) : seed;
+    if (isRecursive(withSeededRandom(next, () => genType(gen)))) return next;
+  }
+  throw new Error('no type that holds itself in 1000 draws');
 }
 
 async function fuzzOneType(
