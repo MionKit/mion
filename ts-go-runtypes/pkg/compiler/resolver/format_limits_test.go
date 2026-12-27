@@ -26,6 +26,7 @@ var refusedLimits = []limitCase{
 	{"TF.Number<{gt: 0; lt: 10; multipleOf: 10}>", "TF.number({gt: 0, lt: 10, multipleOf: 10})", "no multiple of 10"},
 	{"TF.Number<{min: 5}> & TF.Number<{max: 0}>", "", "`min: 5` and `max: 0`"},
 	{"TF.Positive & TF.Number<{lt: 0}>", "", "`min: 0` and `lt: 0`"},
+	{"(TF.Positive | TF.Negative) & TF.Number<{gt: 5}>", "", "`gt: 5` and `max: 0`"},
 	{"TF.Number<{min: 5; max: 0}> | string", "RT.union([TF.number({min: 5, max: 0}), TF.string()])", "no value fits"},
 	{"{a?: TF.Number<{min: 5; max: 0}>}", "RT.object({a: RT.optional(TF.number({min: 5, max: 0}))})", "no value fits"},
 	{"TF.Number<{min: 5; max: 0}>[]", "RT.array(TF.number({min: 5, max: 0}))", "no value fits"},
