@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-27
 ---
 
@@ -56,7 +57,7 @@ One commit each, each test seen failing first.
 - Go test over every code point and mixed texts: `jsquote.GoForm` equals `strconv.Quote`, and `jsquote.quote` and
   `escapeRegex` equal their old output, except for the texts above.
 - No new code in a generated function, only the text of these literals. A benchmark of the three functions on ordinary
-  texts stays within noise.
+  texts differs by less than 10 nanoseconds per text.
 - The committed suites compiled with the binary of `main` and with this one, three module modes: the only lines that differ
   are the enum index types and the literals above.
 - The seeded walker comparison and the "same behaviour as the base" job.
