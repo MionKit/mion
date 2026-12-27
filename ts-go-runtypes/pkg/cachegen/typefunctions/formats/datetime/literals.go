@@ -303,7 +303,7 @@ func parseSecondsWithMs(seg string) (float64, bool) {
 	return float64(secs*1000 + ms), true
 }
 
-// dateTimeEpochMs parses the date half as ISO whatever the declared layout, the time half in the declared one first.
+// dateTimeEpochMs parses the date half as ISO whatever the declared layout.
 func dateTimeEpochMs(value string, layout boundLayout) (float64, bool) {
 	idx, width := splitIndex(value, layout.split)
 	if idx < 0 {

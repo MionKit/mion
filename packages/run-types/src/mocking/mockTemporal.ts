@@ -121,7 +121,7 @@ const NS_PER_DAY = 86_400_000_000_000n;
 // A BoundAdapter maps an orderable Temporal type to one comparable bigint key and back, plus the grid step for
 // exclusive-bound nudging and the `now` / `from(literal)` constructors resolving relative + absolute bounds.
 // Instant-like keys are epoch nanoseconds via the UTC zone; PlainYearMonth uses a month index.
-// first / last are the keys of a type that has an end, PlainTime: its missing edge stays inside the day.
+// first / last cap a missing edge. Only PlainTime sets them, to stay inside the day.
 interface BoundAdapter {
   grid: bigint;
   first?: bigint;

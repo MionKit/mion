@@ -407,8 +407,7 @@ export const timeStrToMs = registerPureFnFactory(function () {
       mins = Number(parts[0]);
       secMs = Number(parts[1]) * 1000;
     } else {
-      // A dateTime value in a layout that starts with the hour is read as 'ISO' too, so it may carry
-      // fewer segments (an 'HH:mm' time → '14:30'): absent segments are 0.
+      // A dateTime reads every hour-first layout as 'ISO', so 'HH:mm' sends '14:30' here: absent segments are 0.
       hours = Number(parts[0]);
       mins = parts[1] ? Number(parts[1]) : 0;
       if (parts[2]) {
@@ -421,8 +420,8 @@ export const timeStrToMs = registerPureFnFactory(function () {
 }, timeStrToMsId);
 
 // Parses a `now` or `now±P…` spec once; the validator hoists the returned fn and calls it per check.
-// The shifted instant is cut to what the layouts can write, so a value of the current month passes `min: 'now'` on YYYY-MM.
-// An empty layout is an absent half. With no date half the date components are ignored: they are rejected at build time.
+// The result is cut to what the layouts can write, so the current month passes `min: 'now'` on YYYY-MM.
+// An empty layout is an absent half. With no date half, date components are ignored: the build rejects them.
 export const relativeNowKey = registerPureFnFactory(function () {
   function parseDuration(tail: string) {
     const out = {years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0};
@@ -448,7 +447,7 @@ export const relativeNowKey = registerPureFnFactory(function () {
     }
     return out;
   }
-  // What a time layout shows of ms: the hour it hides is dropped, then the units below its last one.
+  // Keeps only the units the layout writes: mm:ss drops the hour, HH the minutes.
   function cutTime(ms: number, layout: string): number {
     const hidden = layout === 'ss' ? 60000 : layout === 'mm' || layout === 'mm:ss' ? 3600000 : 0;
     const shownMs = hidden === 0 ? ms : ((ms % hidden) + hidden) % hidden;

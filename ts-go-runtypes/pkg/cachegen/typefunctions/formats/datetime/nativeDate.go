@@ -22,7 +22,6 @@ func (nativeDateEmitter) Kind() reflection.ReflectionKind { return reflection.Ki
 
 func (nativeDateEmitter) ErrorKeys() []string { return boundErrorKeys(boundOps) }
 
-// ValidateParams validates the min/max bounds with dateTimeKind.
 func (nativeDateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil

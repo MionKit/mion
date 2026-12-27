@@ -18,7 +18,7 @@ const (
 	dateTimeKind
 )
 
-// boundLayout holds the layouts a kind reads: a date format sets date, a time format time, a dateTime all three.
+// boundLayout: a date format sets date, a time format time, a dateTime all three.
 type boundLayout struct{ date, time, split string }
 
 // instantLayout reads a native Date's bounds.

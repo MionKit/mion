@@ -66,7 +66,7 @@ function parseDuration(tail: string): {
   return out;
 }
 
-// What a time layout shows of ms: the hour it hides is dropped, then the units below its last one.
+// Keeps only the units the layout writes: mm:ss drops the hour, HH the minutes.
 function cutTime(ms: number, layout: TimeFmt | ''): number {
   if (layout === '') return 0;
   const hidden = layout === 'ss' ? MS_PER_MIN : layout === 'mm' || layout === 'mm:ss' ? MS_PER_HOUR : 0;
@@ -176,8 +176,8 @@ function dateTimeLiteralToMs(value: string, timeLayout: TimeFmt, splitChar: stri
   if (idx < 0) return Date.parse(value);
   const dateMs = dateLiteralToMs(value.substring(0, idx), 'YYYY-MM-DD');
   const timeHalf = value.substring(idx + sep.length);
-  // A bound that does not fit the declared layout still builds, read from its hour like Go's lenientTimeMs. ISO reads
-  // every longer layout, and drops a zone.
+  // A bound in another layout still builds, read from its hour like Go's lenientTimeMs.
+  // ISO reads every layout over 5 characters, and drops a zone.
   const fitsLayout = timeHalf.length <= 5 && timeHalf.length === timeLayout.length;
   const timeMs = timeLiteralToMs(timeHalf, fitsLayout ? timeLayout : 'ISO');
   return dateMs + timeMs;
@@ -266,7 +266,7 @@ function formatTime(msOfDay: number, layout: TimeFmt): string {
 const DATE_MIN_MS = Date.UTC(1901, 0, 1, 0, 0, 0, 0);
 const DATE_MAX_MS = Date.UTC(9999, 11, 31, 0, 0, 0, 0);
 
-// dateStart is where a range with no lower bound starts, whose upper key is hi. A Date can end before year 0.
+// hi is the range's upper key. A Date can end before year 0, hence the min.
 function dateStart(hi: number): number {
   return hi < DATE_MIN_MS ? Math.min(utcMidnight(0, 1, 1), hi) : DATE_MIN_MS;
 }
@@ -330,8 +330,7 @@ function hasBounds(bounds: BoundInputs): boolean {
   return bounds.min !== undefined || bounds.max !== undefined || bounds.gt !== undefined || bounds.lt !== undefined;
 }
 
-// `resolve` maps a bound string to its key on the scale, startFor(hi)/defaultHi back the absent edges, and grid is
-// one representable step for the exclusive nudge. `after` is the first key a gt bound accepts.
+// startFor(hi) / defaultHi back the absent edges, grid is one representable step, after is the first key a gt accepts.
 function resolveRange(
   bounds: BoundInputs,
   resolve: (bound: string) => number,
@@ -357,7 +356,7 @@ function resolveRange(
 export function mockBoundedDate(layout: DateFmt, bounds: BoundInputs, random: MockRandom): string {
   const resolve = (bound: string): number => resolveDateKey(bound, layout, random);
   const after = layout === 'YYYY-MM' ? nextMonth : undefined;
-  // With no bound a yearless date keeps the full range: its seeded values would change.
+  // An unbounded yearless date keeps the full range, or its seeded values would change.
   const inFillYear = hasBounds(bounds) && (layout === 'MM-DD' || layout === 'DD-MM');
   const start = inFillYear ? () => utcMidnight(FILL_YEAR, 1, 1) : dateStart;
   const end = inFillYear ? utcMidnight(FILL_YEAR, 12, 31) : DATE_MAX_MS;

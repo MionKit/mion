@@ -35,7 +35,7 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 	return codenode.Text(strconv.FormatInt(int64(keyVal), 10))
 }
 
-// valueKeyExpr mirrors Go's dateTimeEpochMs, never Date.parse: that reads a 'T'-joined value as local time, not UTC.
+// valueKeyExpr keeps dateTimeEpochMs's scale, not Date.parse: that reads a 'T'-joined value as local time, not UTC.
 // split is where a dateTime separates its halves, read by that kind alone.
 func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind, layout boundLayout, split *codenode.Node) *codenode.Node {
 	if kind == timeKind {
@@ -48,8 +48,7 @@ func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind,
 		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(", split, "+1),'"+valueTimeLayout(layout)+"')")
 }
 
-// valueTimeLayout answers ISO for a layout that starts with the hour: that reading takes missing parts as 0, so a value with a
-// broken time half gets one error, not one per bound too.
+// valueTimeLayout is ISO for hour-first layouts: missing parts read as 0, so a broken time half adds no error per bound.
 func valueTimeLayout(layout boundLayout) string {
 	switch layout.time {
 	case "mm", "ss", "mm:ss":
