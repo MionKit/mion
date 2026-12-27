@@ -66,7 +66,7 @@ This plan was written against the todos of the other parts. Nothing was built ye
   wrong value already have one copy, which generated mocks use too.
 - **Which types loop, and which union arm ends soonest** (`isRecursive`, `soonestArm` and `mockSteps` in
   `mocking/recursion.ts`): used by the walker only. Go's `MockLoopIDs` and `MockSteps` answer the same for generated mocks, and a comment beside each names the other. The file goes, and so do the Go
-  comment lines that name it (`mock_loops.go`, `mock_steps.go`, `refslots.go`), and the GM3 fuzz check moves to Go's answer.
+  comment lines that name it (`mock_loops.go`, `mock_steps.go`, `refslots.go`) and the one in `mock.go` that names `takesUndefined`, and the GM3 fuzz check moves to Go's answer.
 - **Helpers reached mostly through these**: Temporal mocks (315 lines, walker only), date bounds (370, walker and the
   string format mock), decimal multiple check (matcher and number format mock), string params check
   (`stringParamsAccept.ts`, matcher only after 7b). Which of them generated code still calls is known only when 7a and
