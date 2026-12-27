@@ -36,7 +36,8 @@ When this part is done, each of them has a typed generated mock, with today's se
 - **Precondition**: the date and time formats give right answers with bounds. That fix PR is merged after the one above and
   before this part, and it changes `validate`, the build check and the walker together:
   - a dateTime value is read in its declared date and time layouts (`DD-MM-YYYY`, `HH`, `mm:ss`). Its bound has an ISO
-    date, then a time in the declared layout, or in hours and minutes when it does not fit that one;
+    date, then a time in the declared layout or, when it does not fit, in the first full layout that does (`HH:mm:ss`,
+    `HH:mm`, `mm:ss`, `HH`);
   - years 0000 to 0099 are read as written, and a range that ends before 1901 is mocked;
   - a `now±P` bound is written in the field's layout and read back, so it sits on the layout's grid;
   - `gt` on `YYYY-MM` moves one month, and a missing bound on `MM-DD` / `DD-MM` is the edge of the year 2000;
@@ -155,7 +156,8 @@ may bump the disk cache format: whichever merges second takes main + 1.
 
 **1. Two readers of a fixed bound: the walker's own parser and the validator's in Go.** Solution, confirmed by the owner
 (2026-12-26): the mock takes **the validator's keys**, printed by Go. After the date fix PR both readers agree on every bound
-that builds, so no value changes. Rejected: a run time parser for generated code. It would be a second parser of the same
+that builds, so no value changes, except three the walker still reads wrong: only an hour (`T10`), a time that
+fits only `mm:ss` (`T30:15`) on another layout, and a lowercase separator (`t10:30`). Rejected: a run time parser for generated code. It would be a second parser of the same
 text and outlive the walker.
 
 **2. A relative bound needs the seeded clock, and `relativeNowKey` reads the live one.** Solution: the clock function it
