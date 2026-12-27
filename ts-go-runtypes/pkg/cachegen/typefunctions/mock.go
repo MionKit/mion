@@ -128,8 +128,27 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 
 // mockReachesLoop: a type that leads to a loop stays on the walker, as generated code has no depth guard.
 // Asked of the whole type: the flag sits on one node per loop, and which one depends on the scan order.
+// Type arguments are left out: no value comes from them, and those of a labeled `RT.tuple` loop.
 func mockReachesLoop(ctx *EmitContext) bool {
-	return ctx.walker.hasReachableNode(func(node *reflection.RunType) bool { return node.IsCircular })
+	valueNode := func(node *reflection.RunType) *reflection.RunType {
+		if node == nil || len(node.TypeArguments) == 0 {
+			return node
+		}
+		bare := *node
+		bare.TypeArguments = nil
+		return &bare
+	}
+	found := false
+	reflection.WalkGraphResolved(valueNode(ctx.walker.RootType), func(ref *reflection.RunType) *reflection.RunType {
+		return valueNode(ctx.walker.resolveRef(ref))
+	}, func(node *reflection.RunType) reflection.WalkAction {
+		if node.IsCircular {
+			found = true
+			return reflection.WalkStop
+		}
+		return reflection.WalkContinue
+	})
+	return found
 }
 
 // mockChild is the one way to a child's value, call being the context the child gets.

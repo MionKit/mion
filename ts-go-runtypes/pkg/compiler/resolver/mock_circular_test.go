@@ -58,6 +58,24 @@ func TestMockCircular_RepeatedTypeIsNoLoop(t *testing.T) {
 	}
 }
 
+// The type arguments of a labeled `RT.tuple` loop, its value does not: it has a generated mock.
+func TestMockCircular_LoopInATypeArgumentIsNoLoop(t *testing.T) {
+	const labeled = mockCircularHeader + `import type {InferType} from '@mionjs/run-types';
+import * as RT from '@mionjs/run-types/builders';
+const labeled = RT.tuple({required: [RT.slot('size', RT.boolean())]});
+`
+	for shape, sites := range map[string]string{
+		"static": `type T = InferType<typeof labeled>; createMockDataFn<T>(); getRunTypeId<T>();`,
+		"value":  `createMockDataFn(labeled); getRunTypeId(labeled);`,
+	} {
+		resp := scopeScan(t, labeled+sites)
+		demanded := resp.Sites[len(resp.Sites)-1].ID
+		if !slices.Contains(mockFunctionKeys(resp), keyPrefixFor("mock")+demanded) || len(resp.Diagnostics) > 0 {
+			t.Errorf("%s: want a mock function for %s, got %v and diagnostics %+v", shape, demanded, mockFunctionKeys(resp), resp.Diagnostics)
+		}
+	}
+}
+
 // TestMockCircular_ScanOrderAndDiskCache: scan order picks the flagged end of the pair, and a cached body keeps no flag.
 // Checking one node's flag would ship a pair with no depth guard.
 func TestMockCircular_ScanOrderAndDiskCache(t *testing.T) {
