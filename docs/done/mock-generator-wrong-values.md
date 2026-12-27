@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-26
 
 `complex`: many small fixes in one area (the runtime mock generator of run-types), but they change mock values, seeded
 ones included, for the types listed below. One commit and one test per bug.
+
+Final: `complex`. As planned: 28 rows, plus a review round that closed gaps the rows themselves had left.
 
 ## Intent
 
@@ -52,7 +55,7 @@ that check exact, with no list of known wrong values.
 | 14 | Property named `__proto__` holding an object: `{['__proto__']: {x: number}; a: number}` | the mock's prototype is swapped, `mock.x` is a number | the prototype is left alone, same draws |
 | 15 | Function from `registerMockingFunction` that returns `undefined` | random text, although the guide says it defers to the built-in mock | the built-in mock of that format runs |
 | 16 | Temporal with a `now` bound and a seed | reads the live clock, so seed 1 gives two different values | uses the seeded clock, as the text and `Date` formats do |
-| 17 | Object with a buffer member and `nonDataTypes` off: `{a: string; b: Uint8Array}` | the whole mock throws | the member is left out, as the guide says. An optional one keeps its presence draw and is always absent, like row 4 |
+| 17 | Object with a buffer member and `nonDataTypes` off: `{a: string; b: Uint8Array}`. The same for `Error`, `Blob`, `WeakMap` and a union with one of them and no data arm | the whole mock throws | the member is left out, as the guide says. An optional one keeps its presence draw and is always absent, like row 4 |
 | 18 | Union arm whose members are all non-data: `{a: symbol} \| string` | the arm can be picked, giving `{a: Symbol()}` | that arm is never picked |
 | 19 | Union arm that can never exist: `{a: never} \| string` | throws half the seeds | that arm is never picked |
 | 20 | Union option that is not a whole number: `unionIndex: 0.5` | crashes inside the generator | the same clear range error as an index outside the union |
@@ -63,7 +66,7 @@ that check exact, with no list of known wrong values.
 | 25 | `maxItems` on a tuple: `FormattedArray<[boolean, ...string[], number], {maxItems: 3}>` | the end is cut, whatever sits there. `[string, string, string]` with `maxItems: 2` gives `['a', 'b']`, invalid 200 of 200. The first type is hidden by row 1 today (invalid 200 of 200); with only row 1 fixed it gives `[true, 'a', 'b']`, the number is gone, 775 of 800 | rest items are cut first, then optional slots at the end, never a required slot. Still too long → the attempt fails and draws again. The same for `maxProperties` on a tuple |
 | 26 | Probability outside 0..1: `optionalProbability: 2`, or an entry as in `optionalPropertyProbability: {a: -1}` | throws only when a property picks that number: `{a: number}` 200 of 200, `{a?: number} \| string` 103 of 200. Accepted 200 of 200 by `string`, `number[]`, `[number, string?]` (also in its slot bag), and by `{a?: number}` for an entry of another name | always throws `optionalProbability must be between 0 and 1` when it is passed, for every type, used or not. `invalidLeafProbability` too, never checked today (2 acts like 1, -1 like 0), with its own name in the message |
 | 27 | Empty collections of `never`: `Set<never>`, `Map<string, never>`, `Record<string, never>`, `{a: never}[]` | throws "Cannot mock never type." for 197 of 200 seeds | always empty. The size is still drawn, so later draws do not move, like row 24 |
-| 28 | Absent optional property that `validate` wants missing, not `undefined`: `class E extends Error {}` through `stack`. (`{n: number; toString?: string}` was wrong too, #928 fixed it) | written as `{…, stack: undefined}`, which `validate` refuses: 106 of 200 seeds | the key is left out, same draws |
+| 28 | Absent optional property that `validate` wants missing, not `undefined`: `class E extends Error {}` through `stack`. (`{n: number; toString?: string}` was wrong too, #928 fixed it) | written as `{…, stack: undefined}`, which `validate` refuses: 106 of 200 seeds. The same mark sits on `cause` and on any optional member tagged `@nonEnumerable` | the key is left out, same draws |
 
 ### Decided with the owner
 
@@ -129,6 +132,16 @@ that check exact, with no list of known wrong values.
   the bound.
 - An explicit `optionalProbability: undefined` keeps meaning "always present" instead of the default 0.5, and so does a slot
   bag that does not name it. Reported only.
+- A seeded Temporal `min: 'now'` starts at the seeded clock (November 2023), as the text and `Date` formats do, so
+  `validate`, which reads the live clock, refuses it. The price of a value that repeats.
+- A hook that answers only for one arm of a member that is a union of buffers (`ArrayBufferLike`) is not asked for that
+  arm: only the member's own node is.
+- With the owner, still open: `TF.Number<{min: 200000}>` (a one-sided bound past the default range, always invalid),
+  `TF.Number<{gt: 5; lt: 5.5}>` (bounds move by 1 and cross, 118 of 200 invalid), and `Record<string, Uint8Array>`,
+  `Uint8Array[]` and `[string, Uint8Array?]`, which still throw.
+- Found while building, reported only: `integer: true` with `multipleOf: 1.5` can give a fraction; on a bigint, `gt`
+  replaces a higher `min`; `type A = string | FormattedArray<A[], {minItems: 5}>` runs away (over 3 million draws), on the
+  code before this fix too.
 
 ## Docs
 
@@ -179,16 +192,16 @@ All TS paths are in `packages/run-types/src/mocking/`. One commit per row unless
 | 14 | 28 | absent optional with the `nonEnumerable` mark (`stack`): key left out | same |
 | 15 | 17 | buffer member with `nonDataTypes` off left out; optional keeps its presence draw | same where it did not throw |
 | 16 | 23 | rename skips declared names | change only when a rename hit one |
-| 17 | 22 | a top-up draw may make up to `minProperties` keys; values keep the node's cap | only top-up draws |
+| 17 | 22 | a top-up draw may make up to `minProperties` keys; values keep the node's cap. A record inside itself keeps the shrunk size and fails at once when that is too small | only top-up draws |
 | 18 | 7 | `Math.max(1, maxMockRecursion)`, root and slot | only for 0 or less |
 | 19 | 8 | last level rules also at level 1, only for a node on a loop (`isRecursive`, follows only what a mock follows, remembered per node) | only looping types with maximum 0 or 1 |
 | 20 | 9 | table entry counts as 0 at the last level (`nestLevel >= max`) | same count at that property, fewer below it |
-| 21 | 10 | Promise timer carries only the per-node counts, not the stack | same until the maximum |
+| 21 | 10 | Promise timer carries only the nodes the mock was inside, for the recursion count, not the stack | same at the first level; from the second visit on the usual recursion shrinking applies |
 | 22 | 11 | one helper `samplingError(message)`: plain `Error`, `name = 'MockSamplingError'`, messages unchanged; replaces class + prefix test | same, then the next arm is drawn instead of a throw |
 | 23 | 12 | number, integer, bigint: value outside the bounds after snapping moves to the nearest multiple inside | same, values already inside do not move |
-| 24 | 13 | bigint: one draw, spread over the real range | same; ranges inside the safe numbers keep their value |
+| 24 | 13 | bigint: one draw, spread over the real range | same; a range inside the safe numbers keeps its value. A one-sided bound past ±99999 gets a range as wide as the default one |
 | 25 | 15 | registry keeps the built-in beside the user function; `undefined` runs the built-in | same without a user function |
-| 26 | 16 | Temporal `now` from `random.now()`, in UTC | same count, value now fixed by the seed |
+| 26 | 16 | Temporal `now` from `random.now()`, in UTC under a seed, in the host's zone without one, as validate | the count can change next to a fixed date |
 | 27 | 20 | also needs `Number.isInteger(unionIndex)`, same message | same |
 | 28 | 26 | one check in `mergeMockOptions`, at factory and call, tables, slot bags at any depth, seen-set; check in the property arm goes | same |
 | 29 | - | docs page | - |
@@ -212,7 +225,8 @@ New:
 - `no_value.go`, one kind walk with every kind listed and its row test. `ValueNonData` cannot answer it: it treats `{a: never}` as data on purpose.
 - Two marks in the existing flags slot. No new slot in the wire.
 - `samplingError.ts`: today recognition is a class plus a message prefix, which misses 3 kinds of failure.
-- `isRecursive(node)` in TS: nothing says today that a node is on a loop.
+- `isRecursive(node)` in TS: the row's `isCircular` counts loops through a method too, so it cannot answer. Not a kind
+  switch: the question is the same for every kind.
 - Small helpers: slot of a value index, options check, union arm list.
 - No new public API, option or diagnostic.
 
@@ -231,7 +245,7 @@ New:
 - No wire, validator or encoder change. No source read as text.
 
 ### 7. Tests
-- `packages/run-types/test/suites/mocking/mockWrongValues.test.ts` (split by topic if long), registered in the scriptc lists. One block per row, seen failing first: 200 seeds checked with the generated validator, or the exact value or message.
+- `packages/run-types/test/suites/mocking/`, one file per topic (`mockNoValue`, `mockTuples`, `mockObjectKeys`, `mockRecursion`, `mockUnionFallback`, `mockNumberBounds`, `mockSeededNow`, `mockRegisteredFn`, `mockOptionsCheck`), and `features/mockPromiseTimer.test.ts` for delayed promises, registered in the scriptc lists. One block per row, seen failing first: 200 seeds checked with the generated validator, or the exact value or message.
 - Both call shapes (`createMockDataFn<T>()` and value-first) wherever the value-first builders can write the type.
 - `invalid: true` checks for 1, 2, 3, 6, 14, 18, 19.
 - Go: row test for the new rule, loop cases, mark present and absent in the rendered row, both `getRunTypeId` shapes.
@@ -239,7 +253,7 @@ New:
 - **Proof the rest did not move:** the same script on main and on the branch, over about 150 unlisted types (every kind, formats, recursion, Promise, options), 50 seeds each, recording the value AND the number of draws. Must be equal. Run locally, result in the PR, script not kept: it needs two versions of the code. The `behaviour-compare` CI job runs as well.
 
 ### 8. Docs
-`07.mocking.md`, existing sections: `maxMockRecursion` 0 means 1 and what 1 does; probabilities outside 0..1 always throw; `invalidLeafProbability` too. I run the site and look at the page. Not a breaking commit.
+`07.mocking.md`, existing sections: `maxMockRecursion` 0 means 1 and what 1 does; probabilities outside 0..1 always throw; `invalidLeafProbability` too. I run the site and look at the page. The docs commit is not breaking, row 26 is.
 
 ### 9. Fuzzing
 No new test: the type fuzz lanes already check "mock passes validate" over random types, and the seed lane checks "same seed, same value". The rows are exact cases, pinned one by one. I run both lanes longer once locally.
@@ -270,3 +284,12 @@ The supervising session approved the plan with these points:
 - A type held only by its own loop (`interface A {a: A}`) counts as "can exist": today's result is pinned.
 - No cache version bump, proven: a warm cache from main and a cold build give the same output.
 - The before and after compare covers every option, hooks, `invalid: true` and formats.
+- Q4, Q5 and Q7 went to the owner, see Limits.
+
+What shipped differently:
+
+- `b?: never` keeps its `never` only with `strict: false`; in a strict project TypeScript hands over `undefined`, with
+  `exactOptionalPropertyTypes` or not. The fix covers both.
+- Row 11 covers every draw that can fail, the length draw of a text format and `contains` over a tuple included.
+- A fractional `maxMockRecursion` counts its whole levels.
+- Proof: 0 of 31,816 seeded values and draw counts differ for 194 unlisted types.
