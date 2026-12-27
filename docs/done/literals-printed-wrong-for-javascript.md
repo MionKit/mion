@@ -54,8 +54,8 @@ One commit each, each test seen failing first.
 
 ## Nothing else moves
 
-- Go test over every code point and mixed texts: `jsquote.GoForm` equals `strconv.Quote`, and `jsquote.quote` and
-  `escapeRegex` equal their old output, except for the texts above.
+- Committed Go test over every code point and mixed texts: `jsquote.GoForm` and `quoteJS` keep `strconv.Quote`'s form,
+  except for the texts above. `jsquote.quote` and `escapeRegex` were compared with their old code the same way, once.
 - No new code in a generated function, only the text of these literals. A benchmark of the three functions on ordinary
   texts differs by less than 10 nanoseconds per text.
 - The committed suites compiled with the binary of `main` and with this one, three module modes: the only lines that differ
@@ -69,7 +69,9 @@ One commit each, each test seen failing first.
   Schema says `{"const": null}`.
 - `mion convert` writes a bell inside a template text as the raw byte. The value is right.
 - A raw type dump of an infinite number probably fails, since Go's JSON writer refuses it. Read, not run: no build uses it.
-- A date-time `splitChar: '\x07'` and an infinite bound in a number format are still wrong. Another todo has them.
+- Other printers still get such a text or an infinite number wrong: format params (a date-time `splitChar`, credit card
+  `separators`, character and value lists, an infinite bound), the JSON Schema pattern and the printed TypeScript type of a
+  template text. Another todo has them.
 - `mion convert` still writes `'\ud800'` as three U+FFFD: it reads and prints the source text, no code of this change.
 - `enum Bad {A = 0 / 0}` is NaN: its validator refuses NaN, the type graph holds `undefined`, and its mock stays on the
   walker. A typed function of it stops `--emit-mode ts` with an internal error that asks for an issue.
