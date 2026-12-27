@@ -182,8 +182,10 @@ function dateTimeLiteralToMs(value: string, timeLayout: TimeFmt, splitChar: stri
   if (idx < 0) return Date.parse(value);
   const dateMs = dateLiteralToMs(value.substring(0, idx), 'YYYY-MM-DD');
   const timeHalf = value.substring(idx + sep.length);
-  // A bound that does not fit the declared layout still builds, read from its hour like Go's lenientTimeMs.
-  const fitsLayout = timeHalf.split(':').length === timeLayout.split(':').length;
+  // A bound that does not fit the declared layout still builds, read from its hour like Go's lenientTimeMs. With three
+  // parts ISO reads every layout, and drops a zone the layout does not have.
+  const parts = timeHalf.split(':').length;
+  const fitsLayout = parts < 3 && parts === timeLayout.split(':').length;
   const timeMs = timeLiteralToMs(timeHalf, fitsLayout ? timeLayout : 'ISO');
   return dateMs + timeMs;
 }

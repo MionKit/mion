@@ -103,6 +103,8 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
       max: '2020-01-01T50';
     }>;
     const validate = createValidateFn<Window>();
+    const errors = createGetValidationErrorsFn<Window>();
+    expect(errors('2020-01-01T29').map((error) => error.format?.formatPath)).toEqual([['min']]);
     expect(validate('2020-01-01T29')).toBe(false);
     expect(validate('2020-01-01T30')).toBe(true);
     expect(validate('2020-01-01T51')).toBe(false);
@@ -112,6 +114,8 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
   it('ss', () => {
     type Window = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'ss'}; gt: '2020-01-01T30'; lt: '2020-01-01T50'}>;
     const validate = createValidateFn<Window>();
+    const errors = createGetValidationErrorsFn<Window>();
+    expect(errors('2020-01-01T30').map((error) => error.format?.formatPath)).toEqual([['gt']]);
     expect(validate('2020-01-01T30')).toBe(false);
     expect(validate('2020-01-01T31')).toBe(true);
     expect(validate('2020-01-01T50')).toBe(false);
@@ -125,6 +129,33 @@ describe('a bounded date-time reads the time half of bound, value and mock in it
     expect(validate('2020-01-01T10')).toBe(true);
     expect(validate('2020-01-02T21')).toBe(false);
     expect(distinct(expectSeedsValid(createMockDataFn<Window>(), validate)).size).toBeGreaterThan(25);
+  });
+
+  it('a zone on a layout that has none', () => {
+    type Window = TF.StringDateTime<{
+      date: {format: 'ISO'};
+      time: {format: 'HH:mm:ss'};
+      min: '2020-01-01T10:30:15Z';
+      max: '2020-01-03T10:30:15Z';
+    }>;
+    expectSeedsValid(createMockDataFn<Window>(), createValidateFn<Window>());
+  });
+
+  it('another separator, value builder', () => {
+    const window = TF.stringDateTime({
+      date: {format: 'DD-MM-YYYY'},
+      time: {format: 'mm:ss'},
+      splitChar: ' ',
+      min: '2020-01-01 10:30',
+      max: '2020-01-01 45:00',
+    });
+    const validate = createValidateFn(window);
+    expect(validate('01-01-2020 10:30')).toBe(true);
+    expect(validate('01-01-2020 10:29')).toBe(false);
+    expect(validate('01-01-2020 45:01')).toBe(false);
+    const errors = createGetValidationErrorsFn(window);
+    expect(errors('01-01-2020 45:01').map((error) => error.format?.formatPath)).toEqual([['max']]);
+    expectSeedsValid(createMockDataFn(window), validate);
   });
 
   it('a bound that is not in the declared layout is read as hours and minutes', () => {
