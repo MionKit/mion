@@ -41,7 +41,7 @@ func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
 	}
 }
 
-// TestEmitStringTransform_TextsJavaScriptReads — Go's `\a`, `\U000e0067` and `\xed\xa0\x80` are other texts to JavaScript.
+// TestEmitStringTransform_TextsJavaScriptReads — JavaScript misreads Go's `\a`, `\U000e0067` and `\xed\xa0\x80`.
 func TestEmitStringTransform_TextsJavaScriptReads(t *testing.T) {
 	params := transformParams(map[string]any{
 		"replace":    map[string]any{"searchValue": "\a", "replaceValue": "\U000E0067"},
