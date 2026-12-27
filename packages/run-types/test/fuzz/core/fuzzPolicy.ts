@@ -83,5 +83,5 @@ export const SUPPRESSION_CEILING = 0.1;
 export const STRONG_ORACLE_FLOOR = 0.1;
 
 /** Floor on the share of generated types that must run, and be compared through, their generated mock function.
- *  It covers the types whose root has one, about 30% of the draw. **/
-export const GENERATED_MOCK_FLOOR = 0.1;
+ *  It covers the types whose root has one, 26% to 51% of a lane's draw. **/
+export const GENERATED_MOCK_FLOOR = 0.15;
