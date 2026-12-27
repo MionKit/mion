@@ -1756,9 +1756,7 @@ function declRefs(decl: Decl): Set<string> {
   return out;
 }
 
-/** True when the type's declarations contain a reference cycle (a recursive /
- *  circular type). A drawn value of one may not conform, so the runners keep
- *  such types from the value oracles. **/
+/** A drawn value of a type with a reference cycle may not conform, so runners keep it from the value oracles. **/
 export function isRecursive(gen: GeneratedType): boolean {
   const byName = new Map(gen.decls.map((d) => [d.name, d] as const));
   const reachesSelf = (start: string): boolean => {

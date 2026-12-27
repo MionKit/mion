@@ -118,7 +118,7 @@ export interface MockCall {
 interface MockVisit {
   /** The node's type id. **/
   id: string;
-  /** How many visits of this node the mock is inside, this one included. **/
+  /** Visits of this node the mock is inside, this one included. **/
   level: number;
   up: MockVisit | undefined;
 }

@@ -1,4 +1,5 @@
-// Apart from Recursive.ts: past the limit a native build throws where Node puts `undefined` in an object member, and a bag there cannot lack the limit.
+// Apart from Recursive.ts: past the limit a native build throws where Node puts `undefined` in a member,
+// and its bags cannot lack the limit.
 
 import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';

@@ -119,7 +119,7 @@ describe('how likely an optional property is present', () => {
   });
 });
 
-// Written by hand: the walker and the generated code share these helpers, so comparing the two cannot find a mistake here.
+// Written by hand: the walker and the generated mocks share these helpers, so comparing them finds no mistake here.
 describe('options thin out at each visit of a type that holds itself', () => {
   it('the limit: at least 1, a fraction counts its whole levels', () => {
     const limits = [-1, 0, 1, 1.5, 2, 3, 10].map((maxMockRecursion) => recursionLimit({...defaultMockOptions, maxMockRecursion}));

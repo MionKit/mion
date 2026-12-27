@@ -4,7 +4,7 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/loops"
 
 // MockLoopIDs says for every node root reaches whether a mock of that node reaches it again.
 // The answers hold for any other root too: a loop's nodes all reach each other.
-// Twin of the mock walker's `isRecursive` (packages/run-types/src/mocking/recursion.ts): a node they disagree on mocks another value.
+// Must agree with the walker's `isRecursive` (packages/run-types/src/mocking/recursion.ts), or their values differ.
 func MockLoopIDs(root *RunType, resolve func(ref *RunType) *RunType) map[string]bool {
 	var nodes []*RunType
 	indexOf := map[string]int{}

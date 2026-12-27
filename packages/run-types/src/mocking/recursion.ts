@@ -1,4 +1,4 @@
-// Which types loop: the mock counts their visits against `maxMockRecursion`.
+// Which types loop, for `maxMockRecursion`.
 // Twin of `MockLoopIDs` (ts-go-runtypes/pkg/reflection/mock_loops.go), which generated mocks go by.
 
 import type {RunType} from '../runtypes/types.ts';

@@ -133,14 +133,14 @@ export const mockSlotContext = registerPureFnFactory(function () {
   };
 }, mockSlotContextId);
 
-/** The first visit of a node counts, so 0 or less means 1; a fraction counts its whole levels. NaN, no limit, when unset. **/
+/** The first visit counts, so 0 or less means 1. Unset gives NaN: no limit. **/
 export const mockRecursionLimit = registerPureFnFactory(function () {
   return function _mock_recursion_limit(options: MockCall['o']): number {
     return Math.max(1, Math.floor(options.maxMockRecursion));
   };
 }, mockRecursionLimitId);
 
-/** The options at the `level`-th visit of a looping node: optional members and lists thin out, and end at the last level. **/
+/** Optional members and lists thin out at each visit of a looping node, and end at the last level. **/
 export const mockDecay = registerPureFnFactory(function (utl: RTUtils) {
   const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;
   return function _mock_decay(options: MockCall['o'], level: number): MockCall['o'] {
@@ -163,7 +163,7 @@ export const mockDecay = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockDecayId);
 
-/** Counts a visit of node `id`; past the limit the caller must not mock the node. **/
+/** With `pastLimit` set, the caller must not mock the node. **/
 export const mockEnter = registerPureFnFactory(function (utl: RTUtils) {
   const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;
   const decay = utl.getPureFn(mockDecay) as Decay;

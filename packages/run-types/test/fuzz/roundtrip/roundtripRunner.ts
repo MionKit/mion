@@ -136,14 +136,12 @@ async function fuzzOne(
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
 
-  // A drawn value of a recursive type may not conform, so skip: same exclusion
-  // typeFuzz's behaviour tier makes.
+  // A drawn value of a recursive type may not conform; typeFuzz's behaviour tier skips these too.
   if (isRecursive(generated)) {
     stats.skipped++;
     return;
   }
-  // Only clean serialisable types: the all-strategy round-trip oracle needs a
-  // value that provably conforms (valueOracleSafe) and that every codec accepts.
+  // The round-trip oracle needs a value that provably conforms and that every codec accepts.
   if (!valueOracleSafe(generated)) {
     stats.skipped++;
     return;
@@ -152,13 +150,12 @@ async function fuzzOne(
   const before = out.length;
   const compiled = await compileWithTimeout(holder, generated, seed, out);
   if (!compiled) {
-    // a TR1-style hang was recorded as a violation; the TS-gate below decides.
+    // The hang was recorded as a violation; the TS gate decides if it stays.
     applyTsGate(generated, out, before, stats);
     return;
   }
 
-  // A resolver/eval failure or any Error-severity diagnostic means this isn't a
-  // clean serialisable type for the oracle — skip (typeFuzz polices those).
+  // Not a clean serialisable type; typeFuzz polices these failures.
   if (compiled.resolverError || compiled.evalError || compiled.errorDiagnostics.length > 0) {
     stats.skipped++;
     return;
@@ -166,14 +163,12 @@ async function fuzzOne(
 
   const {value, floored} = withSeededRandom(mixSeed(seed, 'value', 0), () => genValidValue(generated));
   if (floored) {
-    // A truncated recursive/fan-out value may not fully conform — skip rather
-    // than risk a false RT-IDENTITY.
+    // A truncated recursive or fan-out value may not conform, and would report a false RT-IDENTITY.
     stats.skipped++;
     return;
   }
 
-  // A type that passed the gates above wires every lane. A lane that did not is a lane checking
-  // nothing while the suite still reports green, so each one is a finding, whichever lane it is.
+  // Past the gates above every lane must wire: one that did not checks nothing while the suite stays green.
   for (const [key, message] of Object.entries(compiled.wireErrors)) {
     out.push({
       oracle: 'RT-THROW',
@@ -184,8 +179,7 @@ async function fuzzOne(
       value: '',
     });
   }
-  // validate and the clone wire anchor every round-trip check, so without them there is nothing
-  // further to run.
+  // validate and the clone wire anchor every round-trip check.
   if (compiled.validate && compiled.codecs.clone) {
     stats.checked++;
     checkRoundtrip(compiled, value, seed, out);
