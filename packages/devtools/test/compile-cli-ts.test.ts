@@ -66,6 +66,20 @@ export declare enum Level {Low = 1, High = 5}
 `;
 
 const mocksItself = (type: string) => `createValidateFn<${type}>()(createMockDataFn<${type}>()())`;
+const LIST_TYPES = [
+  'string[]',
+  'number[][]',
+  '[string, number]',
+  'readonly [string, readonly number[]]',
+  '[]',
+  '[number, string?]',
+  '[number, ...string[]]',
+  '[number, string?, ...boolean[]]',
+  'readonly [number, ...string[]]',
+  '[boolean, ...string[], number]',
+  '[number, [never]?]',
+  'readonly [number, {x: never}?, boolean?]',
+];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 
 const mainSource = (enumMocks: string) => `import {
@@ -126,6 +140,7 @@ try {
 } catch (error) {
   neverError = (error as Error).message;
 }
+const absentSlot = createMockDataFn<[number, string?]>()({mock: {optionalProbability: 0}});
 // The three ways a helper around createMockDataFn declares its handle.
 function fakeOf<T>(_value?: T, id?: InjectTypeFnArgs<T, 'mock'>): unknown {
   return createMockDataFn<T>(undefined, undefined, id)();
@@ -186,6 +201,8 @@ process.stdout.write('<<RT>>' + JSON.stringify({
     createValidateFn<Tag>()(createMockDataFn<Tag>()()), String(createMockDataFn<12n>()()), neverError,
     createValidateFn<Tag>()(createMockDataFn(tag)()),
   ],
+  listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
+  absentSlot: [absentSlot.length, absentSlot[1] === undefined],
   fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],
 }) + '<<RT>>');
 `;
@@ -319,6 +336,8 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           twoFnsSlot: 2,
           enumMocks: [true, true],
           mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.', true],
+          listMocks: LIST_TYPES.map(() => true),
+          absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],
         });
 

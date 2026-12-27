@@ -105,6 +105,8 @@ export interface TypeFuzzReport {
   generatedMockRuns: number;
   /** The types whose generated mock was compared with the walker. **/
   comparedMocks: number;
+  /** Of those, the types that are an array or a tuple. **/
+  comparedListMocks: number;
   iterations: number;
   seed: number;
   violations: Violation[];
@@ -129,9 +131,16 @@ interface FuzzStats {
   strongOracleRuns: number;
   generatedMockRuns: number;
   comparedMocks: number;
+  comparedListMocks: number;
 }
 
-const newStats = (): FuzzStats => ({skippedInvalidTypes: 0, strongOracleRuns: 0, generatedMockRuns: 0, comparedMocks: 0});
+const newStats = (): FuzzStats => ({
+  skippedInvalidTypes: 0,
+  strongOracleRuns: 0,
+  generatedMockRuns: 0,
+  comparedMocks: 0,
+  comparedListMocks: 0,
+});
 
 const DEFAULT_ITERATIONS = 60;
 // Owns the inline-server resolver and can restart it after a hang (a single
@@ -350,7 +359,9 @@ async function checkGeneratedMock(
         value: snapshot(compiled.source),
       });
   }
-  if (compared) stats.comparedMocks++;
+  if (!compared) return;
+  stats.comparedMocks++;
+  if (runType.kind === RunTypeKind.array || runType.kind === RunTypeKind.tuple) stats.comparedListMocks++;
 }
 
 function checkGeneratedMockRan(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {

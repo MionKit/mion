@@ -15,6 +15,8 @@ export interface GeneratedMockCase {
   static: () => MockShape;
   /** `createMockDataFn(value)`. */
   value: () => MockShape;
+  /** How many lists sit in each other, when more than one. */
+  levels?: number;
   /** Compared too, after the defaults. */
   options?: Partial<MockOptions>[];
 }

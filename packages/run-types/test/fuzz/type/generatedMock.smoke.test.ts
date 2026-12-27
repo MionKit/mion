@@ -7,6 +7,14 @@ import type {GeneratedType, TypeShape} from '../core/typeGen.ts';
 
 const root = (shape: TypeShape): GeneratedType => ({decls: [], root: shape});
 
+const NUMBER: TypeShape = {kind: 'number'};
+const STRING: TypeShape = {kind: 'string'};
+const BOOLEAN: TypeShape = {kind: 'boolean'};
+const OBJECT: TypeShape = {
+  kind: 'object',
+  props: [{name: 'a', optional: false, readonly: false, method: false, shape: STRING}],
+};
+
 const GENERATED: Record<string, GeneratedType> = {
   string: root({kind: 'string'}),
   literal: root({kind: 'literal', value: 'on'}),
@@ -23,10 +31,24 @@ const GENERATED: Record<string, GeneratedType> = {
     ],
     root: {kind: 'ref', name: 'Level'},
   },
+  'string[]': root({kind: 'array', elem: STRING}),
+  'string[][]': root({kind: 'array', elem: {kind: 'array', elem: STRING}}),
+  '[number, string?]': root({kind: 'tuple', elems: [NUMBER, STRING], optionalFrom: 1}),
+  '[number, ...string[]]': root({kind: 'tuple', elems: [NUMBER], rest: STRING}),
+  'a named array in a tuple': {
+    decls: [{kind: 'type', name: 'Row', shape: {kind: 'array', elem: STRING}}],
+    root: {
+      kind: 'tuple',
+      elems: [
+        {kind: 'ref', name: 'Row'},
+        {kind: 'ref', name: 'Row'},
+      ],
+    },
+  },
 };
 
 const WALKED: Record<string, GeneratedType> = {
-  'string[]': root({kind: 'array', elem: {kind: 'string'}}),
+  '{a: string}[]': root({kind: 'array', elem: OBJECT}),
   'a formatted string': root({kind: 'format', name: 'maxLen8'}),
 };
 
