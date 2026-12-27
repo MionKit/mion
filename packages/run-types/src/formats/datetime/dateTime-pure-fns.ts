@@ -471,6 +471,7 @@ export const relativeNowKey = registerPureFnFactory(function () {
         return cutTime(msOfDay(new Date()) + timeMs, timeLayout);
       };
     }
+    const isExact = dateLayout === 'ISO' && timeLayout === 'ISO';
     return function () {
       const result = new Date();
       if (!isPlainNow) {
@@ -480,6 +481,7 @@ export const relativeNowKey = registerPureFnFactory(function () {
         result.setUTCDate(result.getUTCDate() + sign * (duration.weeks * 7 + duration.days));
         result.setTime(result.getTime() + timeMs);
       }
+      if (isExact) return result.getTime();
       const time = timeLayout === '' ? 0 : cutTime(msOfDay(result), timeLayout);
       // The same fills as dateStrToMs.
       if (dateLayout === 'MM-DD' || dateLayout === 'DD-MM') result.setUTCFullYear(2000);

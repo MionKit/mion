@@ -67,6 +67,7 @@ describe('the mock and the validator turn a bound into the same number', () => {
     const cases: [string, TimeFmt, number][] = [
       ['10:30:15Z', 'HH:mm:ss', 37815000],
       ['10:30:15.123Z', 'HH:mm:ss[.mmm]', 37815123],
+      ['10:30Z', 'HH:mm', 37800000],
       ['10:30', 'HH', 37800000],
       ['10:30', 'mm', 37800000],
     ];
