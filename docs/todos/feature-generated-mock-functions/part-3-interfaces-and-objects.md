@@ -86,12 +86,13 @@ Read in `packages/run-types/src/mocking/mockType.ts` (`buildObjectLiteral` and t
   signatures (the Go serializer writes the list in that order, `projectMembersInto`). So a declared member is always
   drawn before an index signature.
 - **Property**: every named property gets a key, also when it is absent: `{a?: number}` absent mocks as
-  `{a: undefined}` (reproduced), not `{}`.
+  `{a: undefined}` (reproduced), not `{}`. One exception: an absent **non-enumerable** optional member leaves no key
+  (`/** @nonEnumerable */ secret?: string`, or the `stack?` of an `Error`), unless `Object.prototype` has that name.
 - **Optional property**: one `float()` before the child. Absent when `float() > probability`. The probability is
   `optionalPropertyProbability[name]` when that is not `undefined`, else `optionalProbability` (default 0.5). A
   required property makes no such draw.
 - **Method** (and any pure function-typed required property, which the graph stores as a method): no key and no draw.
-  With `nonDataTypes: true`, a key holding `() => undefined`, still no draw.
+  With `nonDataTypes: true`, a key holding `() => undefined`, still no draw. A symbol-named method never gets a key.
 - **Call signature** on an object: skipped.
 - **Index signature**: builds its own record, then `Object.assign`s it over the object.
   - Count: `int(0, maxRandomItemsLength)`, with the object's own options (not shrunk).
@@ -99,10 +100,15 @@ Read in `packages/run-types/src/mocking/mockType.ts` (`buildObjectLiteral` and t
     string for a template literal key.
   - A template key equal to one already in **this index signature's own record** is drawn again, up to 5 more times.
     After that it overwrites. A declared name does not trigger a redraw: its value is drawn, then not written.
+    Declared names include methods and absent optional members.
+  - A value type with no possible value (`Record<string, never>`) still draws the count, and writes nothing.
   - The key is drawn before its value. The value uses the shrunk options (nested collection shrink, part 2); the
     template key uses the unshrunk ones.
 - `{}` mocks as `{}`.
-- A property named `__proto__` never gets a key, but its value is drawn.
+- A property named `__proto__` or by a unique symbol never gets a key, but its value is drawn. It is not drawn when its
+  type has no possible value.
+- A property node without a child draws nothing. The type graph never builds one from TypeScript code, only a graph
+  written by hand holds it: it stays on the walker.
 
 ### What the value type (`T_<id>`) looks like
 
@@ -219,8 +225,8 @@ Three cases need more:
 
 - **A key that is a declared name** is drawn with its value but not written, as the fixed walker does:
   `const v0 = <value>; if (k0 !== 'id-1') _r[k0] = v0;`. The build knows the declared names and the shape of the keys
-  (`key<n>`, an integer, the template's pattern), so the test prints only for names the signature can produce: most
-  objects print none. The skipped key still counts as used for the template redraw. A key from an **earlier index
+  (`key<n>`, an integer, the first and last text of the template; no regexp may be used there), so most objects print
+  none. A name that only looks like a template key costs one compare and changes nothing. The skipped key still counts as used for the template redraw. A key from an **earlier index
   signature** is still overwritten in place.
 - **Readonly index signature** (TS2542): the local is typed `Mutable<T>`, a one-line type-only alias
   (`{-readonly [K in keyof T]: T[K]}`) in the mocking subtree, imported by name like part 1's context type. Only used
@@ -249,7 +255,9 @@ both cases, keeps the key order and the draws, and prints as a plain spread in J
 - A method prints `...((c.o.nonDataTypes ? {greet: () => undefined} : {}) as {})`.
 - Under the scriptc data-only profile (`DataOnlyValues`) the key is not written, as in every other family there, and a
   method prints nothing. A dropped property still makes its draws, so a seed gives the same data on both targets:
-  `(void <child>, <next property's value>)`, or a `void <child>;` statement before the return when nothing follows.
+  `(void <child>, <next property's value>)`. When nothing follows, the literal goes to a local first, so the draw
+  still comes last: `const record0 = {…}; <child>; return record0`. A spread (`...(void <child>, {})`) type-checks but
+  scriptc refuses it (SC2002).
 - An optional dropped property keeps its presence draw inside that expression.
 - **A property named by a unique symbol** follows the walker's fix. Left out → no key, and only the draws the walker
   still makes. Written under its symbol → the same spread with a computed key, `...({[<symbol>]: <child>} as {})`,
@@ -290,7 +298,7 @@ index signature) and its value type, inlined or called alike:
 - an index signature is one member (entered once by the object), and each of its values is a child entered from the
   `itemContext`.
 
-If part 2's step takes only the value type, widening it is the first commit of this part.
+Part 2's step already takes the member node, so there is nothing to widen.
 Rejected: letting part 5 find the member from the child's type (the same type sits under many properties); leaving the
 property out when it is inlined.
 
@@ -318,7 +326,8 @@ Members in graph order:
 | optional `never`                                     | always `undefined` (blocker 1)                                         |
 | `__proto__`                                          | draws only (blocker 5)                                                 |
 | call signature                                       | nothing                                                                |
-| property without a child                             | `undefined`, with the presence draw when optional                      |
+| absent non-enumerable optional member                | no key: `...(<value> === undefined ? {} : {name: <value>})`             |
+| property without a child                             | `CodeNS`: the type stays on the walker                                 |
 
 - **Names.** Quote through the existing literal-key helper (`jsonObjectKeyLiteral`), which quotes any name that is not a
   safe identifier (`'a-b'`, `'1'`). `toString` and `constructor` are ordinary own keys in a literal. Every declared key
@@ -393,7 +402,7 @@ Later parts that list keys (7d, 7e) must not read them off the merged object.
 
 ### Stages (each leaves the tree working)
 
-1. **Shared step** told the member node, if part 2's is not (blocker 9); **probability helper**.
+1. **Probability helper**.
    With their tests. No type changes path.
 2. **Objects**: declared properties, optional ones, names, `__proto__`, methods, dropped members. An object with an
    index signature still answers `CodeNS`. Grid shape row, Go output tests, parity suite.
