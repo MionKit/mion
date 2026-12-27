@@ -28,7 +28,7 @@ function mk_Tree(c: MockCall): T_Tree {
   const c2 = mockEnter(c1, 'id of Tree');               // no draw
   return {
     v: rndString(...),
-    next: rndAbsent(c1.r, c1.o.optionalProbability) || pastLimit(c2) ? undefined : mk_Tree(c2),
+    next: c1.r.float() > c1.o.optionalProbability || pastLimit(c2) ? undefined : mk_Tree(c2),
   } as T_Tree;
 }
 ```

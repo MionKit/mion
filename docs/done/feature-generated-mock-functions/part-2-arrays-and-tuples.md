@@ -2,13 +2,16 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
 # Generated mocks part 2: arrays and tuples
 
 ## Size
+
+Final size: as sized.
 
 `complex`: one PR across Go and TS. Two container arms and the tuple slot arm in the mock emitter, one new field on the
 mock call context, a few small draw/context helpers shared with the walker, one refusal rule for circular types. No new
@@ -34,7 +37,7 @@ return function mk_x_tup(c: MockCall): T_tup {
   const c0 = mockSlotContext(c, 0), c1 = mockSlotContext(c, 1), c2 = mockSlotContext(c, 2);
   const items: T_tup[number][] = [
     mockNumber(c0.r, …),
-    mockAbsent(c1.r, c1.o.optionalProbability) ? undefined : mockString(c1.r, …),
+    c1.r.float() > c1.o.optionalProbability ? undefined : mockString(c1.r, …),
   ];
   const n = mockInt(c2.r, 0, c2.o.maxRandomItemsLength);
   const ci: MockCall = mockItemContext(c2);
@@ -214,7 +217,7 @@ one way of writing it. Run on scriptc 0.5.1 (pinned) and 0.6.0, same result on b
 
 Solution: **optional and rest tuples are generated in every emit mode**, with the same body in all of them: a tuple with
 a rest slot, wherever it sits, fills a list and casts it once, any other tuple is a literal cast once. A readonly tuple
-with a rest needs two casts, `items as readonly T[number][] as T` (one gives TS2352). The list type is
+with a rest needs two casts, `items as ReadonlyArray<T[number]> as T` (one gives TS2352). The list type is
 `T_<id>[number][]`, so no union has to be written out. This family reads no scriptc capability: there is nothing to
 switch when the bug is fixed. A one-line comment in the tuple arm says why it is not a spread and names the registry
 entry.
@@ -249,8 +252,8 @@ are on the walker until part 5. The parity suite runs 0 and 1 at the root and in
 if the walker's fix for 1 also empties lists of types that are not on a loop.
 
 **8. No second copy of what the walker does.** The shrink, the slot bag and the presence draw exist in the walker
-today. Solution, part 1's rule: each moves into a pure helper, and the walker calls it from its old place (Design). The
-helpers then have one copy now, and lose one caller in part 10.
+today. Solution, part 1's rule: the shrink and the slot bag move into pure helpers, and the walker calls them from their old
+place (Design). The presence draw is one comparison, `float() > optionalProbability`: no helper.
 
 None found for: bundle size (mock entries are demanded only by mock sites), the wire, public types.
 
@@ -291,8 +294,8 @@ How later parts use it (facts of the walker, so they need no new design):
 **Entering a tuple slot**: one pure helper, `mockSlotContext(c, index)`:
 
 - no bag at that index in `c.o.tupleOptions ?? c.o.paramsOptions` → `c` itself;
-- a bag → a new context: `o` = a copy of the bag with `random` = the bag's own, else the current one; `r` = the bag's own
-  `random`, else `c.r`; **every other field is kept**.
+- a bag → a new context: `r` = the bag's own `random`, else `c.r`; `o` = a copy of the bag holding that same `random`;
+  **every other field is kept**.
 
 Both helpers build the new context by copying the whole old one and replacing only the fields named here. So `itemLevel`
 and `d` survive any context copy, a slot bag included, and a field added later survives both helpers without touching
@@ -307,13 +310,13 @@ option is marked internal, so no caller should set it.
 
 ### Helpers (added to part 1's pure functions file)
 
-- `mockItemContext`, `mockSlotContext`: above. They draw nothing. Only generated code calls them, as the walker has no context.
-- What they compute is shared with the walker, each a pure helper it calls from its old place:
-  - the nested cap, from a cap and the number of collections entered: `Math.round(cap / (1 + 2 × count))`. The walker
-    counts its stack, `mockItemContext` passes the new `itemLevel`;
-  - the options of a slot with a bag: the bag, with `random` = its own, else the current one.
-- `mockAbsent(r, probability)`: `r.float() > probability`, one draw. The walker's tuple slot calls it too. Part 3 uses it
-  for optional properties, after the range check only properties have.
+- `mockItemContext`, `mockSlotContext`: above. They draw nothing.
+- `mockNestedCap(cap, count)`: `Math.round(cap / (1 + 2 × count))`. The walker counts its stack, `mockItemContext` passes
+  the new `itemLevel`.
+- The walker's tuple arm calls `mockSlotContext` too, with a context made of its own options, and takes the options back.
+- Each helper that takes the random source adds one finding to the strict suite `features/inlineFactoryCalls`, whose limit
+  may not go up. So there is no helper for the presence draw or for a slot's options alone, and `mockStringFormat.ts` lost
+  a second copy of its random string function.
 
 ### The "mock this child" step
 
@@ -339,10 +342,12 @@ puts its recursion count inside it.
 - **tuple member**: an expression.
   - rest: no expression of its own. The tuple runs the array's shared loop for it, pushing into the tuple's list, with
     the length drawn without `arrayLength`;
-  - optional: `mockAbsent(…) ? undefined : <child>`;
+  - optional: `<r>.float() > <o>.optionalProbability ? undefined : <child>`;
   - required: the child, through the shared step like the other two.
 - **tuple**: one slot context per member (they draw nothing, so building them first changes nothing), then:
   - no rest slot: one array literal of the members in order, cast to `T_<id>`. `[]` for no members;
+  - no rest slot, but an optional slot with no possible value (`[number, [never]?]`): the list form below, as the strictest
+    type check refuses the cast of the literal (TS2352);
   - a rest slot, first, last or in the middle: a list started with a literal of the slots before it, then the rest's
     length, its item context and its loop, then one `push` per slot after it, then the cast (blocker 3).
 
@@ -393,9 +398,10 @@ the walker through part 1's seam.
 - **JS, helpers**: before stage 1, record the walker's caps for 60, 1, 0 and 7 over five levels and keep them as a
   table. The shared cap helper and `mockItemContext` must give the same. `mockSlotContext`: no table, no bag at the index,
   `tupleOptions` before `paramsOptions`, a bag with and without `random`, an extra context field kept, the input context
-  unchanged. `mockAbsent` against `float() > p` for 0, 0.5, 1 and `undefined`.
+  unchanged.
 - **JS, parity** with the walker (part 1's suite, new `Array` and `Tuple` files), both call shapes, every case through
-  `checkSameValues`, seeds 1..50, 5 calls each:
+  `checkSameValues`, seeds 1..50, 5 calls each. 5 seeds and 2 calls where a list has thousands of items: the cap unset, or
+  three or more levels. No unset cap at two or more levels, as each level draws up to 10000 items. Types and options:
   - types: arrays of each atomic, `X[][]` to five levels, readonly, required / optional / several optionals / rest /
     optional then rest / rest first / rest in the middle / labelled / empty / readonly tuples, tuples in arrays and
     arrays in tuples, a named array reached at two levels, `Parameters<typeof fn>`;
@@ -417,9 +423,11 @@ the walker through part 1's seam.
 - **scriptc suites** (run them after stage 3, pins not raised except as said here):
   - `validation/Tuple` already mocks and validates `[number, bigint?, boolean?, number?]` twice and
     `[number, ...string[]]`, both call shapes, in the native binary. Its zero compile failures now cover the generated
-    bodies. Add three cases, `[number, string?, ...boolean[]]`, `readonly [number, ...string[]]` and
-    `[boolean, ...string[], number]`: `noRun` goes from 48 to 60, four per case for the forms that rebuild a function from
-    text, as for every case. The mock bodies of all three were built and run while planning, their validators were not;
+    bodies. One case added, `readonly [number, ...string[]]`: `noRun` goes from 48 to 52, for the four forms that rebuild
+    a function from text. `[number, string?, ...boolean[]]` and `[boolean, ...string[], number]` are not cases there: with
+    either one, mocked or not, scriptc 0.5.1 refuses or breaks another case of that suite;
+  - `generated-mocks/TupleNative` mocks and validates those two types natively, beside the parity cases, and
+    `generated-mocks/ArrayNative` does the arrays. `symbol[]` is `no-run` there, as `symbol` was in part 1;
   - `mocking/perElementOptions`, once driven through `createMockDataFn` (above): add the absent slot check, `undefined` at
     its index and the length kept, so it runs natively too;
   - `validation/Array` and the strict suites keep their pins.
@@ -437,8 +445,7 @@ Part 1's fuzz checks cover this part with no change to the fixture: the lanes `t
 on every random type with an `mk` entry, and every mock must validate. To add:
 
 - **Smoke test**: `string[]` moves from the walker list to the generated list, with `string[][]`, `[number, string?]`,
-  `[number, ...string[]]`, `[boolean, ...string[], number]` and a named array inside a tuple. `{a: string}[]` joins the
-  walker list, for part 3 to move.
+  `[number, ...string[]]` and a named array inside a tuple. `{a: string}[]` joins the walker list, for part 3 to move.
 - **Floor of the `nondata` lane: stays at 10%.** Arrays and tuples add little: over 3 × 2000 types drawn with the lane's
   generator, 22 to 24% are atomic and 24 to 25% are atomic or arrays and tuples of atomics. Raising it could not tell the
   two apart. So the report counts array and tuple roots on their own line, and the smoke test is what fails when they
@@ -471,7 +478,7 @@ on every random type with an `mk` entry, and every mock must validate. To add:
   walker, with no new diagnostic, throw or value change.
 - `checkSameValues` finds no difference, in values or draws, for these types and for the random ones of the fuzz lanes.
   `ALLOWED_DIFFERENCES` is still empty.
-- The cap formula, the slot bag and the presence draw have one copy each, called by the walker and the generated code.
+- The cap formula and the slot bag have one copy each, called by the walker and the generated code.
 - `createMockDataFn` has no condition on `maxMockRecursion` from this part, and 0 or 1 changes no value here.
 - One place refuses circular types, with one test listing them. None has an `mk` entry, whatever the scan order and with a
   warm disk cache.
