@@ -42,6 +42,10 @@ example first, and strike the rows that are not a bug.
 | 17  | `lint:directives` calls a `@mion-downgrade-error` comment on a wrong Temporal limit unused, though the build reports that error |
 | 18  | an object joined with a primitive loses the object in silence, see below                                                        |
 | 19  | fuzz runs with close seeds repeat each other: `mixSeed(1..3, 'type', 0..3)` gives the same four seeds in another order          |
+| 20  | `ReadonlyMap<string, number>` counts as non-serializable: its mock throws, or is a `Uint8Array` with `nonDataTypes` on |
+| 21  | a `BigInt64Array` prints as `BigInt64Array<never>` in the emitted `T_` types, so no real one is assignable to it |
+| 22  | `createMockDataFn<object>()({mock: {objectList: undefined}})` throws `Cannot read properties of undefined (reading 'length')` |
+| 23  | `{n: number; toString?: string}` mocks as `{n: 2011, toString: undefined}`, which `validate` refuses: 90 of 200 seeds |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 

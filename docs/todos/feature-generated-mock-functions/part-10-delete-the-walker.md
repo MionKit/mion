@@ -333,7 +333,7 @@ and that check would be empty.
 | intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)                               |
 | index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text                               |
 | an object with a member named `''` or `þ@…`                                           | here    | generated, `docs/todos/mocks-leave-out-an-empty-property-name.md` |
-| on a native build, a union part 6 left on the walker to keep today's values           | here    | owner decides, from part 6's list                                 |
+| the shapes part 6 left on the walker in TypeScript output                             | here    | owner decides (blocker 12)                                        |
 | tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                                                   |
 
 Gone before this part. Check that none is left:
@@ -420,6 +420,22 @@ for nobody.
 - Test with a built package outside the repo's `source` condition: a hook that calls every `MockRandom` method and
   `mockFromGenerator`, for a type that draws none of them itself. A body emptied by mistake throws there.
 - Rejected: emptying all of them (the methods would find nothing).
+
+**12. The shapes part 6 left on the walker need an answer.** Part 6 has no generated code for the shapes below, so each would throw
+once the walker is gone. Measured 2026-12-27 with scriptc 0.5.1. "Every TypeScript output" holds `emitMode: 'ts'` run on
+Node, since the resolver cannot tell whether that output is built natively later.
+
+| Shape                                                                                       | Generated, in a native program                                          | Stays on the walker in  |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------- |
+| a union with an arm its `T_<id>` lacks, `{a: symbol} \| string`                             | throws `expected string at $, got object` at the pick                   | every TypeScript output |
+| a Map or Set on a loop, `interface T {kids: Map<string, T>}`                                | throws `expected map<…> at $.kids, got Map`, as its JSON decoder does   | every TypeScript output |
+| a Set item or Map key of `undefined`, `void` or RegExp, `Set<RegExp>`                       | does not build (SC1090)                                                 | every TypeScript output |
+| a RegExp, function or buffer as a root or an item, `RegExp[]`                               | throws, or does not build inside a Set                                  | the scriptc target      |
+| a registered class with its own `serialize`                                                 | its handler reads the wire, which a mock does not have                  | the scriptc target      |
+
+- On Node nothing speaks against generating the first three in TypeScript output. A flag that says the output is for a native
+  build would settle them there.
+- In a native program the walker gives a value for the first three today, so a throw there is a change the owner decides.
 
 ## Design
 
