@@ -168,7 +168,7 @@ func mockItemCount(ctx *EmitContext, call *codenode.Accessor) *codenode.Node {
 		call.Member("o", true).Member("maxRandomItemsLength", true), ")")
 }
 
-// mockItems pushes count mocks of item into list, call being the collection's own context; false when item has no code.
+// mockItems takes the collection's own context as call, and answers false when item has no code.
 func mockItems(body *codeBuilder, list *codenode.Accessor, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext) bool {
 	// The count is drawn all the same, so the values after an always empty list do not move.
 	if mockHasNoValue(item, ctx) {
@@ -203,8 +203,8 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return body.done(CodeRB)
 }
 
-// mockTuple fills a list, not a literal, when there is a rest (scriptc refuses the spread: optional-rest-tuple-value) or
-// an optional slot with no value (TypeScript refuses the cast).
+// mockTuple fills a list, not a literal, for a rest: scriptc refuses the spread (optional-rest-tuple-value).
+// An optional slot with no value needs one too: TypeScript refuses the cast.
 func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	members := tupleMembers(rt, ctx)
 	values, calls := make([]RTCode, len(members)), make([]*codenode.Accessor, len(members))

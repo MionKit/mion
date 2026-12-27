@@ -129,7 +129,7 @@ function drawDifference(walker: readonly number[], generated: readonly number[],
   return undefined;
 }
 
-/** The objects already met: the walker's with its generated partner, and every generated one. */
+/** The objects already met; `taken` holds the generated ones. */
 interface SeenPairs {
   partners: Map<object, object>;
   taken: Set<object>;
