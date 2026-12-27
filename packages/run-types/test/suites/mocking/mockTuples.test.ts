@@ -50,3 +50,30 @@ describe('uniqueItems over a tuple never moves a slot', () => {
     expectSeedsValid(createMockDataFn<RestDigits>(), createValidateFn<RestDigits>());
   });
 });
+
+describe('a maximum on a tuple never cuts a required slot', () => {
+  type MaxMidRest = TF.FormattedArray<[boolean, ...string[], number], {maxItems: 3}>;
+  type MaxMidRestKeys = TF.FormattedObject<[boolean, ...string[], number], {maxProperties: 3}>;
+  type MaxOptionals = TF.FormattedArray<[string, number?, boolean?], {maxItems: 2}>;
+  type TooShort = TF.FormattedArray<[string, string, string], {maxItems: 2}>;
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<MaxMidRest>(), createValidateFn<MaxMidRest>());
+    expectSeedsValid(createMockDataFn<MaxMidRestKeys>(), createValidateFn<MaxMidRestKeys>());
+    expectSeedsValid(createMockDataFn<MaxOptionals>(), createValidateFn<MaxOptionals>());
+  });
+
+  it('cuts the rest from its end: the rest keeps its first item', () => {
+    const cut = createMockDataFn<MaxMidRest>();
+    const whole = createMockDataFn<[boolean, ...string[], number]>();
+    for (let seed = 1; seed <= 20; seed++) {
+      const full = whole({mock: {seed}}) as unknown[];
+      const expected = full.length <= 3 ? full : [full[0], full[1], full[full.length - 1]];
+      expect(cut({mock: {seed}})).toEqual(expected);
+    }
+  });
+
+  it('fails when the required slots alone pass the maximum', () => {
+    expect(() => createMockDataFn<TooShort>()({mock: {seed: 1}})).toThrow('Cannot mock a structural format: 32 candidates');
+  });
+});
