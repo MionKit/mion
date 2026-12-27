@@ -457,7 +457,7 @@ func (dump Dump) WriteJSON(writer io.Writer) error {
 	return encoder.Encode(dump)
 }
 
-// jsonRunTypes spells the NaN and infinite members of an enum as texts: one of them fails the whole answer.
+// jsonRunTypes spells an enum's NaN and infinite members as texts: a raw one would fail the whole answer.
 func jsonRunTypes(nodes []*reflection.RunType) []*reflection.RunType {
 	out := slices.Clone(nodes)
 	for i, node := range nodes {

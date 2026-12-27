@@ -37,7 +37,7 @@ func TestResponseExt_MarshalsSortedUnderExt(t *testing.T) {
 	}
 }
 
-// JSON holds no NaN or Infinity: one such enum member failed the whole answer.
+// JSON holds no NaN or Infinity: one raw member would fail the answer.
 func TestRunTypesJSON_EnumMembersWithNoPlainNumber(t *testing.T) {
 	enum := &reflection.RunType{ID: "E", Kind: reflection.KindEnum,
 		EnumVal: map[string]any{"Low": math.Inf(-1), "None": math.NaN(), "One": int64(1), "Top": math.Inf(1)},
