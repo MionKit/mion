@@ -35,7 +35,8 @@ When this part is done, each of them has a typed generated mock, with today's se
   built-in mock.
 - **Precondition**: the date and time formats give right answers with bounds. That fix PR is merged after the one above and
   before this part, and it changes `validate`, the build check and the walker together:
-  - a dateTime bound and value are read in the declared date and time layouts (`DD-MM-YYYY`, `HH`, `mm:ss`);
+  - a dateTime value is read in its declared date and time layouts (`DD-MM-YYYY`, `HH`, `mm:ss`). Its bound has an ISO
+    date, then a time in the declared layout, or in hours and minutes when it does not fit that one;
   - years 0000 to 0099 are read as written, and a range that ends before 1901 is mocked;
   - a `now±P` bound is written in the field's layout and read back, so it sits on the layout's grid;
   - `gt` on `YYYY-MM` moves one month, and a missing bound on `MM-DD` / `DD-MM` is the edge of the year 2000;
@@ -76,8 +77,8 @@ the value is written back as text or as an instance.
 | `dateTime` | epoch ms | 1901-01-01 to 9999-12-31 plus the time layout's last value | the time layout's step |
 | native `Date` | epoch ms | 1901-01-01 to `r.now()` | 1 |
 
-- 1901 is not a typo: the code asks for year 1 with `Date.UTC(1, 0, 1)`, and JS reads years 0 to 99 as 1900 to 1999. It
-  stays, or every seeded date would change. When `hi` is below it, it is not used: `lo` is the given bound, else year 0.
+- 1901 is not a typo: it stays, or every seeded date would change. When `hi` is below it, it is not used: `lo` is the given
+  bound, else 0000-01-01, or `hi` itself for a `Date` that ends before year 0.
 - Last value of a time layout: `HH` 23 h; `mm` 59 min; `ss` 59 s; `HH:mm` 23:59; `mm:ss` 59:59; `HH:mm:ss` 23:59:59; the ones
   with milliseconds 23:59:59.999. `ISO` and `HH:mm:ss[.mmm]TZ` always end in `Z` and always write the milliseconds.
 - **`dateTime` with no bound draws twice**: a date over the date range, then a time over the time range. With any bound it
@@ -111,7 +112,9 @@ the value is written back as text or as an instance.
 - **String dates, times, `Date`.** Go parses each absolute bound at build time and prints the key as a number. It also checks
   it: a literal that does not match the layout, `min` above `max`, or both `min` and `gt` is a build error
   (`format-invalid-params`), at mock sites too. A relative bound becomes a clock function made once by the pure function
-  `relativeNowKey` (from the spec, and what the date fix PR made it take of the layout) and called at each check. It reads the live clock. The package build empties the file it
+  `relativeNowKey(spec, dateLayout, timeLayout)`, `''` for the half a format does not have, and called at each check. It
+  shifts the clock, then cuts it to what the layouts write (`YYYY-MM` gives day 1, `MM-DD` the year 2000, `mm` the minute
+  of its hour). `mockDateBoundKeys.test.ts` compares it with the walker's copy. It reads the live clock. The package build empties the file it
   lives in (`dateTime-pure-fns`, in the hollow list), so ordinary code such as the walker cannot call it in a consumer
   app. That is why the walker has its own two parsers, of literals and of `now±P`.
 - **Temporal.** Go has no Temporal parser. It checks only the `now±P` grammar and units. Absolute bounds are parsed once by
@@ -274,8 +277,8 @@ const draw0 = (c: MockCall): Temporal.PlainDate => {
 - **Go, typed output**, plain TS and scriptc profiles: no `any` / `unknown`, no cast, for each format, bounded and not.
 - **Go, cache**: a validator and a mock with a `now` bound render the same cold and from the cache.
 - **JS, the clock**: `relativeNowKey` called with an instant equals the call with no argument under fake timers
-  set to that instant. Specs: `now`, each unit, both signs, `P1Y1M` from February 29, `P1M` from January 31; the three
-  scales.
+  set to that instant. Specs: `now`, each unit, both signs, `P1Y1M` from February 29, `P1M` from January 31; every
+  layout, alone and in a dateTime.
 - **JS, one copy of each draw.** Before stage 2, record what the walker's date, time, dateTime, `Date` and Temporal mocks give
   for a few seeds and a spread of bounds. After it, the same calls give the same values.
 - **JS, helpers**: a collapsed range draws nothing (the next draw is the same), date text at 1901-01-01 and 9999-12-31,
