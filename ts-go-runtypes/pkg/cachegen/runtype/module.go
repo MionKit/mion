@@ -288,13 +288,21 @@ func relRef(child *reflection.RunType, indexOf map[string]int) string {
 		}
 		return quoteJS(child.ID)
 	}
-	encoded, err := json.Marshal(child)
+	return inlineNode(child)
+}
+
+// inlineNode renders a node written in place of a ref, an enum's index type, as an object literal of its set fields.
+// `family` stays out: the `RunType` this lands in does not declare it.
+func inlineNode(runType *reflection.RunType) string {
+	shipped := *runType
+	shipped.Family = reflection.FamilyUnknown
+	encoded, err := json.Marshal(&shipped)
 	if err != nil {
-		return "undefined"
+		return fmt.Sprintf("/* json err: %v */ undefined", err)
 	}
 	var generic any
 	if err := json.Unmarshal(encoded, &generic); err != nil {
-		return "undefined"
+		return fmt.Sprintf("/* json err: %v */ undefined", err)
 	}
 	return mustJSLiteral(generic)
 }
@@ -428,7 +436,7 @@ func footerLiteralExpr(runType *reflection.RunType) string {
 }
 
 // derefExpr renders a single child slot for the per-node footer: refs become `c('<id>')` lookups, inline
-// (non-ref) Types round-trip through JSON into the any-tree shape mustJSLiteral understands.
+// (non-ref) Types an object literal.
 // The data bundle uses relationSlots / relRef instead.
 func derefExpr(runType *reflection.RunType) string {
 	if runType == nil {
@@ -437,15 +445,7 @@ func derefExpr(runType *reflection.RunType) string {
 	if runType.Kind == reflection.KindRef {
 		return cacheRef(runType.ID)
 	}
-	encoded, err := json.Marshal(runType)
-	if err != nil {
-		return fmt.Sprintf("/* json err: %v */ undefined", err)
-	}
-	var generic any
-	if err := json.Unmarshal(encoded, &generic); err != nil {
-		return fmt.Sprintf("/* json err: %v */ undefined", err)
-	}
-	return mustJSLiteral(generic)
+	return inlineNode(runType)
 }
 
 func joinRefs(runTypes []*reflection.RunType) string {
