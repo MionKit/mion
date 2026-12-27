@@ -18,7 +18,9 @@ registerMockingFunction(RunTypeKind.bigint, mockBigIntFormat);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
-// Random generation clamps to the safe-integer Number range (documented limitation).
+// As wide as the default range, for a one-sided bound past its other end.
+const DEFAULT_WIDTH = 199998n;
+
 function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): bigint {
   let min = params.min !== undefined ? toBig(params.min) : -99999n;
   let max = params.max !== undefined ? toBig(params.max) : 99999n;
@@ -26,9 +28,12 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
   if (params.gt !== undefined) min = toBig(params.gt) + 1n;
   if (params.lt !== undefined) max = toBig(params.lt) - 1n;
 
-  const minNum = Number(min > MIN_SAFE ? min : MIN_SAFE);
-  const maxNum = Number(max < MAX_SAFE ? max : MAX_SAFE);
-  const result = BigInt(random.int(minNum, maxNum));
+  if (min > max) {
+    if (params.max === undefined && params.lt === undefined) max = min + DEFAULT_WIDTH;
+    else if (params.min === undefined && params.gt === undefined) min = max - DEFAULT_WIDTH;
+  }
+
+  const result = drawBetween(min, max, random);
 
   if (params.multipleOf !== undefined) {
     const multipleOf = toBig(params.multipleOf);
@@ -42,6 +47,13 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
     return [snapped + multipleOf, snapped - multipleOf].find(isInside) ?? snapped;
   }
   return result;
+}
+
+// One draw either way, spread over the whole range.
+function drawBetween(min: bigint, max: bigint, random: MockRandom): bigint {
+  if (min >= MIN_SAFE && max <= MAX_SAFE) return BigInt(random.int(Number(min), Number(max)));
+  const fraction = BigInt(Math.floor(random.float() * 2 ** 53));
+  return min > max ? min : min + (fraction * (max - min + 1n)) / 2n ** 53n;
 }
 
 // toBig coerces a wire param to a bigint: the string wire form has its trailing `n` stripped, a meta object is unwrapped.
