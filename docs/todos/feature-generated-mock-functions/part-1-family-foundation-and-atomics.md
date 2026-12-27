@@ -342,12 +342,13 @@ signature table: input = the context type, inner argument = the context type, re
 - enum: a hoisted typed list with per-value casts (blocker 5), indexed by `c.o.enumIndex ?? int(0, n - 1)`. An empty
   enum compiles to the walker's throw;
 - literal: the JS literal through the existing literal quoting (a bigint literal as its checked decimal plus `n`, as
-  validate's literal arm does). A `unique symbol` literal answers `CodeNS` (non-data, part 6);
+  validate's literal arm does), cast to `T_<id>` in TS emit: a string enum member type refuses its plain string. A `unique symbol` literal answers `CodeNS` (non-data, part 6);
 - null, undefined, void: the constant;
 - never: a block throwing `new Error('Cannot mock never type.')`, with no build diagnostic (today has none);
 - template literal: texts and placeholders concatenated left to right, so the draws keep the walker's order. Texts
   are escaped as user text. The placeholder switch is its own small helper labelled `//mion:kind-subset`, like
-  `spanRegexPattern`. A literal placeholder bakes `String(lit)` at build time, through the same stringify rule. The
+  `spanRegexPattern`. A literal placeholder is written as its JS literal, and JS turns it into text. validate's
+  own stringify rule prints 1000000 as `1e+06`, so it is not used. The
   result is cast to `T_<id>` in TS emit, and a missing layout gives `''`, as in the walker;
 - every other kind answers `CodeNS` (a later part's arm): object, class (Date, Map, Set, URL, Temporal, user classes,
   non-serializable), regexp, array, tuple, tuple member, rest, object literal, index signature, property, property
@@ -667,6 +668,21 @@ functions only.
 - No seeded output changed.
 - The simplify-docs pass ran on every touched page and example and the simplify-comments pass on every touched source
   file, each committed on its own.
+
+## Check against main (2026-12-27, `42ff397..b06233f`)
+
+52 commits in the areas. Scope, size, order and owner decisions: no change.
+
+- Both preconditions are on main, their tests pass.
+- The walker fixes did not touch the six draws. The option checks run in the merge, before the dispatch.
+- Added: the cast on literals and the JS literal for a placeholder (Design). For the placeholder, a test with 1000000, a
+  negative number, a fraction and a bigint, compared with the walker.
+- Added: a branded template literal and a branded enum now collapse to the template and the enum, so each gets a case.
+- Added: partial coverage and the disk cache. A cold then a warm build of `string[]` and of a parent that calls a missing
+  child: no entry, no diagnostic, no file, and the site mocks on the walker. A later part never reads an old answer.
+- Added: the recording source of `checkSameValues` stays seeded (`isSeeded`, the fixed `now()`), with its own test.
+- Added: `'validate', 'mock'` keeps validate's own entry in its slot in the three module modes, and the same marker
+  without `mock` gives today's output byte for byte.
 
 ## Owner questions
 
