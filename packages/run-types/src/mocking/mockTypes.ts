@@ -90,6 +90,8 @@ export interface RunTypeMockOptions<T = unknown> {
 /** Internal: `RunTypeMockOptions` resolved over `defaultMockOptions` once per call, so the walker reads a full bag. **/
 export interface ResolvedMockOptions {
   mock: MockOptions;
+  /** Set for one index signature draw: it may make this many keys whatever `maxRandomItemsLength` says. **/
+  minIndexKeys?: number;
   hook?: MockNodeHook;
   hookCursor?: unknown;
 }

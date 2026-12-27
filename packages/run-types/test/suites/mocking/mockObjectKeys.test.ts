@@ -120,3 +120,19 @@ describe('a renamed key never lands on a declared name', () => {
     expectSeedsValid(createMockDataFn<Renamed>(), createValidateFn<Renamed>());
   });
 });
+
+describe('a record reaches its minimum size at any depth', () => {
+  type Sized = TF.FormattedObject<Record<string, number>, {minProperties: 5}>;
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<Sized[][]>(), createValidateFn<Sized[][]>(), {maxRandomItemsLength: 20});
+    expectSeedsValid(createMockDataFn<Sized>(), createValidateFn<Sized>(), {maxRandomItemsLength: 3});
+  });
+
+  it('the values of a topped up record keep the size limit', () => {
+    type Nested = TF.FormattedObject<Record<string, string[]>, {minProperties: 5}>;
+    const longest = (value: unknown): number =>
+      Math.max(...Object.values(value as Record<string, string[]>).map((list) => list.length));
+    expectSeedsValid(createMockDataFn<Nested>(), (value) => longest(value) <= 3, {maxRandomItemsLength: 3});
+  });
+});

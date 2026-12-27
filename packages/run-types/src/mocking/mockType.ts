@@ -525,8 +525,9 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const child = runType.child as RunType | undefined;
       const keyType = runType.index as RunType | undefined;
       if (!child || !keyType) return {};
-      const length = itemCount(random.int(0, mOps.maxRandomItemsLength), child);
-      const valueOpts = withoutHook(shrinkForNestedItems(options, stack));
+      const maxKeys = Math.max(mOps.maxRandomItemsLength, options.minIndexKeys ?? 0);
+      const length = itemCount(random.int(0, maxKeys), child);
+      const valueOpts = {...withoutHook(shrinkForNestedItems(options, stack)), minIndexKeys: undefined};
       const parent: Record<string | number, unknown> = {};
       const keyKind = keyType.kind as number;
       for (let i = 0; i < length; i++) {
@@ -675,8 +676,8 @@ function buildObjectLiteral(
     const memberOpts = withHookStep(options, {kind: 'property', name});
     const value = mockRunType(member, memberOpts, stack);
     // Drawn first, so the members after a dropped one do not move.
-    // `validate` reads an own `stack: undefined` as a present one.
-    const isAbsentStack = value === undefined && member.optional && member.nonEnumerable;
+    // `validate` reads an own `stack: undefined` as a present one; an inherited name (`toString`) needs the own `undefined`.
+    const isAbsentStack = value === undefined && member.optional && member.nonEnumerable && !(name in parent);
     if (!isDroppedName(name) && !isAbsentStack) parent[name] = value;
   }
   // Record mocks deal out dozens of index keys, so rejection sampling in mockSwitch alone cannot converge.
@@ -710,7 +711,7 @@ function buildObjectLiteral(
     trimDisallowedKeys();
   } else if (indexMember) {
     for (let attempt = 0; Object.keys(parent).length < minKeys && attempt < 32; attempt++) {
-      addIndexed(mockRunType(indexMember, options, stack));
+      addIndexed(mockRunType(indexMember, {...options, minIndexKeys: minKeys}, stack));
       trimDisallowedKeys();
     }
     trimToMaxKeys();
