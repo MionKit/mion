@@ -18,6 +18,10 @@ const OBJECT: TypeShape = {
   ],
 };
 
+const required = (name: string, shape: TypeShape) => ({name, optional: false, readonly: false, method: false, shape});
+const TEXT_OR_NUMBER: TypeShape = {kind: 'union', members: [STRING, NUMBER]};
+const OBJECTS: TypeShape = {kind: 'union', members: [OBJECT, {kind: 'object', props: [required('on', BOOLEAN)]}]};
+
 const GENERATED: Record<string, GeneratedType> = {
   string: root({kind: 'string'}),
   literal: root({kind: 'literal', value: 'on'}),
@@ -57,10 +61,30 @@ const GENERATED: Record<string, GeneratedType> = {
       ],
     },
   },
+  'string | number': root(TEXT_OR_NUMBER),
+  '{a: string; b?: number} | {on: boolean}': root(OBJECTS),
+  "{kind: 'on'; a: string} | {kind: 'off'}": root({
+    kind: 'union',
+    members: [
+      {kind: 'object', props: [required('kind', {kind: 'literal', value: 'on'}), required('a', STRING)]},
+      {kind: 'object', props: [required('kind', {kind: 'literal', value: 'off'})]},
+    ],
+  }),
+  '{u: string | number; o: {a: string; b?: number} | {on: boolean}}': root({
+    kind: 'object',
+    props: [required('u', TEXT_OR_NUMBER), required('o', OBJECTS)],
+  }),
+  '{a: string; [k: string]: string | number}': root({
+    kind: 'object',
+    props: [required('a', STRING)],
+    index: TEXT_OR_NUMBER,
+    indexKey: ['string'],
+  }),
 };
 
 const WALKED: Record<string, GeneratedType> = {
   'Date[]': root({kind: 'array', elem: {kind: 'date'}}),
+  'Date | string': root({kind: 'union', members: [{kind: 'date'}, STRING]}),
   'a formatted string': root({kind: 'format', name: 'maxLen8'}),
 };
 
