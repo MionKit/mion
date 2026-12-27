@@ -31,7 +31,7 @@ export function isRecursive(target: RunType): boolean {
 }
 
 /** The nodes a mock of `node` draws from; a method or a static member is never one. **/
-function mockedPartsVisitor(node: RunType): RunType[] {
+export function mockedPartsVisitor(node: RunType): RunType[] {
   const kind = node.kind as RunTypeKindValue;
   switch (kind) {
     case RunTypeKind.array:
