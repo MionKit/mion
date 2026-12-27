@@ -87,8 +87,7 @@ func ReadCharParam(params map[string]any, key string) (val, flags string, ok boo
 	return val, flags, true
 }
 
-// ValidateCounts checks a pair of lengths or counts, and any single ones in alsoKeys: whole, 0 or more, minimum not above
-// maximum. A value ReadNumberParam cannot read is skipped.
+// ValidateCounts checks that each readable value is whole and 0 or more, and that the minimum is not above the maximum.
 func ValidateCounts(params map[string]any, label, minKey, maxKey string, alsoKeys ...string) []string {
 	var messages []string
 	for _, key := range append([]string{minKey, maxKey}, alsoKeys...) {

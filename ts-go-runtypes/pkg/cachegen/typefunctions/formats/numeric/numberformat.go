@@ -85,8 +85,6 @@ func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 }
 
 // ValidateParams returns one message per violation, surfaced as CodeFMTInvalidParams.
-// A `0` bound is falsy in the JS spelling these checks follow and so escapes them: that is what numberTruthy
-// reproduces.
 func (numberFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	const label = "NumberFormat"
 	if annotation == nil {
@@ -176,7 +174,7 @@ func isWholeNumber(value float64) bool {
 	return value == math.Trunc(value)
 }
 
-// numberTruthy returns 1 when the param is present AND non-zero: `Positive` is `{min: 0}`, so it can be joined with `{gt: 5}`.
+// numberTruthy ignores 0: `Positive` is `{min: 0}` and must still join with `{gt: 5}`.
 func numberTruthy(params map[string]any, key string) int {
 	if value, ok := formats.ReadNumberParam(params, key); ok && value != 0 {
 		return 1

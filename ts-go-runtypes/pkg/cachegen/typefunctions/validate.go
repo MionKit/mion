@@ -269,7 +269,7 @@ func noneFits(check *reflection.ContainsCheck) bool {
 }
 
 // containsContradictions covers `contains` bounds: they ride the `__rtContains` sentinel, so no format emitter sees them.
-// Only provable emptiness: `minContains: 0` is legal 2020-12, and a child the entry type rejects is undecidable here.
+// Only wrong counts and provable emptiness: `minContains: 0` is legal 2020-12, and a child the entry type rejects is undecidable here.
 func containsContradictions(rt *reflection.RunType) []string {
 	label := structuralWrapperName(rt)
 	var errs []string
