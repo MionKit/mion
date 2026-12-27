@@ -75,6 +75,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       });
       expect(report.violations.map((v) => `[${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)).toEqual([]);
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
+      expect(report.skippedInvalidTypes).toBeLessThanOrEqual(Math.ceil(report.runs * SUPPRESSION_CEILING));
       expect(report.comparedLoopMocks, `compared of ${report.runs}`).toBeGreaterThan(0);
     },
     120_000

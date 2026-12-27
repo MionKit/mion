@@ -459,7 +459,11 @@ const NO_RUN_TESTS = {
   'generated-mocks/ArrayNative': ['=symbol[]'],
   'generated-mocks/AtomicNative': ['=symbol'],
   // A key the types do not know, which a binary does not carry.
-  'features/mockContexts': ['=a context field these helpers do not know is kept', '=options thin out at each visit of a type that holds itself > an unset limit never ends'],
+  'features/mockContexts': [
+    '=a context field these helpers do not know is kept',
+    // A required number left out, which a binary cannot hold.
+    '=options thin out at each visit of a type that holds itself > an unset limit never ends',
+  ],
   'mocking/mockCreditCard': ['=the mock generator and the validator read the SAME rules object'],
   'mocking/mockNoValue': [
     '=a union arm that can never exist is never picked > a type held only by its own loop still mocks down to the last level',
@@ -719,7 +723,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/ObjectNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/Record.test.ts', reason: 'async cases, which the native runner does not wait for; RecordNative covers it there'},
   {file: 'suites/generated-mocks/Recursive.test.ts', reason: 'async cases, which the native runner does not wait for; RecursiveNative covers it there'},
-  {file: 'suites/generated-mocks/RecursiveNode.test.ts', reason: 'past maxMockRecursion a native build throws where no undefined fits, and async cases'},
+  {file: 'suites/generated-mocks/RecursiveNode.test.ts', reason: 'past maxMockRecursion a native build throws at an object member that takes no undefined, and async cases'},
   {file: 'suites/generated-mocks/Tuple.test.ts', reason: 'async cases, which the native runner does not wait for; TupleNative covers it there'},
   {file: 'suites/generated-mocks/Union.test.ts', reason: 'async cases, which the native runner does not wait for; UnionNative covers it there'},
   {file: 'suites/generated-mocks/UnionNode.test.ts', reason: 'a native build throws on a cast to a type no value fits, and async cases'},

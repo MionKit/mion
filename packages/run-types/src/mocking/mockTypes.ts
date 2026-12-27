@@ -115,7 +115,7 @@ export interface MockCall {
 }
 
 /** Internal: one visit of a node that a mock can reach again from inside it. **/
-export interface MockVisit {
+interface MockVisit {
   /** The node's type id. **/
   id: string;
   /** How many visits of this node the mock is inside, this one included. **/

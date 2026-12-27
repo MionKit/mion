@@ -612,7 +612,8 @@ function buildObjectLiteral(
   const visits = visitsOf(runType, options, stack);
   // Index keys count up from 0, so a record shrunk below its minimum never fills.
   // Fails before drawing values, or every level of a looping record would retry the ones below.
-  const drawnNames = declaredMembers.size + Math.round(mOps.maxRandomItemsLength / visits);
+  const decay = getRTUtils().getPureFn(mockDecay) as Decay;
+  const drawnNames = declaredMembers.size + decay(mOps, visits).maxRandomItemsLength;
   if (visits > 1 && drawnNames < minKeys && !options.hook && children.some(hasCountedKeys)) {
     throw samplingError(
       `Cannot mock a record inside itself: ${minKeys} keys are needed, ${drawnNames} are left at this depth. ` +

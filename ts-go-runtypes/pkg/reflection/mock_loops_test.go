@@ -14,14 +14,12 @@ func loopNode(id string, change func(node *RunType)) *RunType {
 	return node
 }
 
-func refTo(id string) *RunType { return &RunType{ID: id, Kind: KindRef} }
-
-func childOf(id string) func(node *RunType) { return func(node *RunType) { node.Child = refTo(id) } }
+func childOf(id string) func(node *RunType) { return func(node *RunType) { node.Child = NewRef(id) } }
 
 func childrenOf(ids ...string) func(node *RunType) {
 	return func(node *RunType) {
 		for _, id := range ids {
-			node.Children = append(node.Children, refTo(id))
+			node.Children = append(node.Children, NewRef(id))
 		}
 	}
 }
@@ -43,11 +41,12 @@ func TestMockLoopIDs(t *testing.T) {
 		"no loop, one type twice": {[]*RunType{loopNode("root", childrenOf("a", "b")), loopNode("a", childOf("end")), loopNode("b", childOf("end")), loopNode("end", nil)}, nil},
 		"a static member":         {[]*RunType{loopNode("root", childrenOf("static")), static}, nil},
 		"a function result": {[]*RunType{loopNode("root", func(node *RunType) {
-			node.Return, node.Parameters = refTo("root"), []*RunType{refTo("root")}
+			node.Return, node.Parameters = NewRef("root"), []*RunType{NewRef("root")}
 		})}, nil},
-		"a type argument": {[]*RunType{loopNode("root", func(node *RunType) { node.TypeArguments = []*RunType{refTo("root")} })}, nil},
+		"a Map value":     {[]*RunType{loopNode("root", func(node *RunType) { node.Arguments = []*RunType{NewRef("root")} })}, []string{"root"}},
+		"a type argument": {[]*RunType{loopNode("root", func(node *RunType) { node.TypeArguments = []*RunType{NewRef("root")} })}, nil},
 		"a parent type": {[]*RunType{loopNode("root", func(node *RunType) {
-			node.Extends, node.Implements = []*RunType{refTo("root")}, []*RunType{refTo("root")}
+			node.Extends, node.Implements = []*RunType{NewRef("root")}, []*RunType{NewRef("root")}
 		})}, nil},
 	} {
 		table := map[string]*RunType{}
@@ -63,7 +62,7 @@ func TestMockLoopIDs(t *testing.T) {
 				}
 			}
 		}
-		if answers := MockLoopIDs(row.nodes[0], resolve); name != "a static member" && name != "a function result" && len(answers) != len(row.nodes) {
+		if answers := MockLoopIDs(row.nodes[0], resolve); len(answers) != len(row.nodes) {
 			t.Errorf("%s: answers for %v only", name, slices.Sorted(maps.Keys(answers)))
 		}
 	}
