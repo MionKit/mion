@@ -128,6 +128,14 @@ const UNSUPPORTED: readonly UnsupportedCase[] = [
     says: 'closes on a tuple slot',
     keeps: 'createValidateFn<DataOnly<Pair>>()',
   },
+  {
+    title: 'a tuple whose rest is not its last item (RT.tuple takes a rest only at the end)',
+    files: {'main.ts': 'export type Scores = [boolean, ...string[], number];\n'},
+    target: 'builders',
+    code: 'convert-unsupported-kind',
+    says: 'a tuple is not convertible yet',
+    keeps: 'export type Scores = [boolean, ...string[], number];',
+  },
 
   // ── Cross-file references the run cannot see ──────────────────────────
   {
