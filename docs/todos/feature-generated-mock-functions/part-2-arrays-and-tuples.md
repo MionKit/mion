@@ -22,23 +22,23 @@ on the runtime walker. This part generates them:
 ```ts
 // createMockDataFn<string[]>(), TS emit (sketch: the names are the build's)
 return function mk_x_arr(c: MockCall): T_arr {
-  const n = c.o.arrayLength ?? rndInt(c.r, 0, c.o.maxRandomItemsLength);
-  const ci: MockCall = itemContext(c);
+  const n = c.o.arrayLength ?? mockInt(c.r, 0, c.o.maxRandomItemsLength);
+  const ci: MockCall = mockItemContext(c);
   const out: T_str[] = [];
-  for (let i = 0; i < n; i++) out.push(rndString(ci.r, …));
+  for (let i = 0; i < n; i++) out.push(mockString(ci.r, …));
   return out;
 };
 
 // createMockDataFn<[number, string?, ...boolean[]]>()
 return function mk_x_tup(c: MockCall): T_tup {
-  const c0 = slotContext(c, 0), c1 = slotContext(c, 1), c2 = slotContext(c, 2);
+  const c0 = mockSlotContext(c, 0), c1 = mockSlotContext(c, 1), c2 = mockSlotContext(c, 2);
   const items: T_tup[number][] = [
-    rndNumber(c0.r, …),
-    rndAbsent(c1.r, c1.o.optionalProbability) ? undefined : rndString(c1.r, …),
+    mockNumber(c0.r, …),
+    mockAbsent(c1.r, c1.o.optionalProbability) ? undefined : mockString(c1.r, …),
   ];
-  const n = rndInt(c2.r, 0, c2.o.maxRandomItemsLength);
-  const ci: MockCall = itemContext(c2);
-  for (let i = 0; i < n; i++) items.push(rndBoolean(ci.r));
+  const n = mockInt(c2.r, 0, c2.o.maxRandomItemsLength);
+  const ci: MockCall = mockItemContext(c2);
+  for (let i = 0; i < n; i++) items.push(mockBoolean(ci.r));
   return items as T_tup;
 };
 ```
@@ -54,8 +54,11 @@ generated functions and the walker give the same values and draws for the same s
 The fixes that meet this part, planned here as facts of the walker:
 - the items of a rest are flattened **where the rest sits**, with the same draws: `[boolean, ...string[], number]` gives
   `[true, 81]` (seed 3, small caps), where it gave `[true, [], 81]`;
-- a list of `never` always has length 0, `arrayLength` or not: `never[]` and the rest of `[number, ...never[]]` (owner,
-  2026-12-26). The length is still drawn, so later draws do not move. The array and rest arms do the same;
+- a list whose item type has no possible value always has length 0, `arrayLength` or not: `never[]`, `[never][]`,
+  `{a: never}[]` and the rest of `[number, ...never[]]`. The length is still drawn, so later draws do not move. An optional
+  slot of such a type draws its presence and is always `undefined`; a required one still throws. The walker reads the
+  `noValue` flag, which Go sets through `reflection.NoValueIDs`; the emitter asks that same function (approved
+  2026-12-27). So `{a: never}[]` has an entry already: its item code is never needed;
 - `maxMockRecursion: 0` means the same as 1, at the root and in a slot bag. It no longer makes a slot `undefined`;
 - `maxMockRecursion: 1` applies the last level's zeros at level 1, so `interface Tree {kids: Tree[]}` gives `{kids: []}`.
   **Check first that this hits only types on a loop**: `string[]` with a maximum of 0 or 1 must keep the items it has with
@@ -264,7 +267,7 @@ None found for: bundle size (mock entries are demanded only by mock sites), the 
 written into a copy of the bag. A context is never changed in place: a child context is a new object, so siblings never
 see each other's changes.
 
-**Entering a collection**: one pure helper, `itemContext(c)`, used by every item collection for its items:
+**Entering a collection**: one pure helper, `mockItemContext(c)`, used by every item collection for its items:
 
 - `itemLevel` = the parent's + 1;
 - `o` = a copy of the parent's bag with
@@ -274,18 +277,18 @@ see each other's changes.
 The length is always drawn from the collection's **own** context, before the shrink. 60 → 20 → 4 → 1 → 0.
 
 How later parts use it (facts of the walker, so they need no new design):
-- part 3, index signature: `itemContext` for its values. Its length ignores `arrayLength`, like a rest slot;
-- part 6, `Map` / `Set`: one `itemContext` shared by key and value. The length reads `arrayLength` first, like an array;
+- part 3, index signature: `mockItemContext` for its values. Its length ignores `arrayLength`, like a rest slot;
+- part 6, `Map` / `Set`: one `mockItemContext` shared by key and value. The length reads `arrayLength` first, like an array;
 - part 7e, `patternProperties` values and the redraw of a rest item under a key rule: the walker shrinks there while the
   object or the tuple is on top of its stack, so it divides by `1 + 2 × itemLevel` **without** raising the level. That is
-  its own context, not `itemContext`, over the same cap formula;
+  its own context, not `mockItemContext`, over the same cap formula;
 - part 7d, structural sampling: the second half of the attempts sets `arrayLength` in the node's bag, and the whole
   subtree sees it;
 - part 6, a Promise resolved from a timer (`promiseTimeOut` above 0, the default is 1): the walker's stack is empty by
   then, so its inner value starts again at `itemLevel` 0, with the bag as it was, shrunk cap included. Every other field
   is kept.
 
-**Entering a tuple slot**: one pure helper, `slotContext(c, index)`:
+**Entering a tuple slot**: one pure helper, `mockSlotContext(c, index)`:
 
 - no bag at that index in `c.o.tupleOptions ?? c.o.paramsOptions` → `c` itself;
 - a bag → a new context: `o` = a copy of the bag with `random` = the bag's own, else the current one; `r` = the bag's own
@@ -304,12 +307,12 @@ option is marked internal, so no caller should set it.
 
 ### Helpers (added to part 1's pure functions file)
 
-- `itemContext`, `slotContext`: above. They draw nothing. Only generated code calls them, as the walker has no context.
+- `mockItemContext`, `mockSlotContext`: above. They draw nothing. Only generated code calls them, as the walker has no context.
 - What they compute is shared with the walker, each a pure helper it calls from its old place:
   - the nested cap, from a cap and the number of collections entered: `Math.round(cap / (1 + 2 × count))`. The walker
-    counts its stack, `itemContext` passes the new `itemLevel`;
+    counts its stack, `mockItemContext` passes the new `itemLevel`;
   - the options of a slot with a bag: the bag, with `random` = its own, else the current one.
-- `rndAbsent(r, probability)`: `r.float() > probability`, one draw. The walker's tuple slot calls it too. Part 3 uses it
+- `mockAbsent(r, probability)`: `r.float() > probability`, one draw. The walker's tuple slot calls it too. Part 3 uses it
   for optional properties, after the range check only properties have.
 
 ### The "mock this child" step
@@ -320,7 +323,7 @@ a call to its own function) and returns the expression. No arm compiles a child 
 Parts 3, 4 and 6 use the same step for properties, index signature values, union arms and collection members. Part 5
 puts its recursion count inside it.
 
-- The arm makes the context first (`itemContext`, `slotContext`, or its own accessor unchanged), then takes the step. That
+- The arm makes the context first (`mockItemContext`, `mockSlotContext`, or its own accessor unchanged), then takes the step. That
   is the walker's order: a slot bag or a shrink is applied before the child is entered.
 - A tuple member is a child of the tuple, and its type a child of the member: two steps, because the walker enters both
   nodes.
@@ -336,7 +339,7 @@ puts its recursion count inside it.
 - **tuple member**: an expression.
   - rest: no expression of its own. The tuple runs the array's shared loop for it, pushing into the tuple's list, with
     the length drawn without `arrayLength`;
-  - optional: `rndAbsent(…) ? undefined : <child>`;
+  - optional: `mockAbsent(…) ? undefined : <child>`;
   - required: the child, through the shared step like the other two.
 - **tuple**: one slot context per member (they draw nothing, so building them first changes nothing), then:
   - no rest slot: one array literal of the members in order, cast to `T_<id>`. `[]` for no members;
@@ -388,9 +391,9 @@ the walker through part 1's seam.
   element reads the item or slot context.
 - **Go, refusals**: an array and a tuple with each structural rule give no `mk` entry and no diagnostic.
 - **JS, helpers**: before stage 1, record the walker's caps for 60, 1, 0 and 7 over five levels and keep them as a
-  table. The shared cap helper and `itemContext` must give the same. `slotContext`: no table, no bag at the index,
+  table. The shared cap helper and `mockItemContext` must give the same. `mockSlotContext`: no table, no bag at the index,
   `tupleOptions` before `paramsOptions`, a bag with and without `random`, an extra context field kept, the input context
-  unchanged. `rndAbsent` against `float() > p` for 0, 0.5, 1 and `undefined`.
+  unchanged. `mockAbsent` against `float() > p` for 0, 0.5, 1 and `undefined`.
 - **JS, parity** with the walker (part 1's suite, new `Array` and `Tuple` files), both call shapes, every case through
   `checkSameValues`, seeds 1..50, 5 calls each:
   - types: arrays of each atomic, `X[][]` to five levels, readonly, required / optional / several optionals / rest /
