@@ -20,6 +20,7 @@ import {
   childMatchError,
   childSchemaMatches,
   hasFlag,
+  hasNoValue,
   isMockSamplingError,
   memberChild,
   mockableArms,
@@ -479,6 +480,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       if (runType.optional && !isRestTupleMember(runType)) {
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > mOps.optionalProbability)) return undefined;
+        if (hasNoValue(child)) return undefined;
       }
       return mockRunType(child, options, stack);
     }
@@ -508,6 +510,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       if (runType.optional) {
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > probability)) return undefined;
+        if (hasNoValue(child)) return undefined;
       }
       return mockRunType(child, options, stack);
     }
