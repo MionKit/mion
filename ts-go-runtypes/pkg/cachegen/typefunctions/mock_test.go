@@ -116,14 +116,14 @@ func TestMock_TypedOutput(t *testing.T) {
 	}
 }
 
-// TestMock_MisspelledLiterals: a literal the type graph spells wrong gets no entry; one it spells right gets one.
-func TestMock_MisspelledLiterals(t *testing.T) {
+// TestMock_HalfCharacter: only a text with half a character gets no entry.
+func TestMock_HalfCharacter(t *testing.T) {
 	for _, row := range []struct {
 		value   any
 		covered bool
 	}{
-		{"\a", false}, {"\U000E0067", false}, {"\xed\xa0\x80", false},
-		{math.Inf(1), false}, {math.Inf(-1), false}, {math.NaN(), false},
+		{"\xed\xa0\x80", false}, {"a\xed\xbf\xbfb", false},
+		{"\a", true}, {"\U000E0067", true}, {math.Inf(1), true}, {math.Inf(-1), true},
 		{"\x00\b\v\f\x7f\u2028\ue000", true}, {"💩", true}, {1e300, true},
 	} {
 		for name, nodes := range map[string][]*reflection.RunType{

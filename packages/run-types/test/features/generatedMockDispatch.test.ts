@@ -85,9 +85,7 @@ describe('each mock site finds its own generated function', () => {
   });
 });
 
-// The walker reads these literals as the type graph misspells them, so its values here are wrong too: no generated function
-// until the graph is right.
-describe('a literal the type graph spells wrong stays on the walker', () => {
+describe('a literal Go spells another way than JavaScript gets a generated function', () => {
   enum Bell {
     Ring = '\x07',
   }
@@ -102,17 +100,22 @@ describe('a literal the type graph spells wrong stays on the walker', () => {
     ['-Infinity', getRunTypeId<-1e999>(), createMockDataFn<-1e999>(), createMockDataFn(-1e999 as const), -Infinity],
     ['enum number', getRunTypeId<Endless>(), createMockDataFn<Endless>(), createMockDataFn(Endless.Up as Endless), Infinity],
   ];
-  for (const [title, id, ofType, ofValue, walked] of literals) {
+  for (const [title, id, ofType, ofValue, value] of literals) {
     it(title, () => {
-      expect(getRTUtils().findRTForType('mk', id)).toBeUndefined();
-      expect(ofType()).toBe(walked);
-      expect(ofValue()).toBe(walked);
+      expect(getRTUtils().findRTForType('mk', id)).toBeDefined();
+      expect(ofType()).toBe(value);
+      expect(ofValue()).toBe(value);
     });
   }
 
   it('a template text with a placeholder', () => {
-    expect(getRTUtils().findRTForType('mk', getRunTypeId<`\x07${number}`>())).toBeUndefined();
+    expect(getRTUtils().findRTForType('mk', getRunTypeId<`\x07${number}`>())).toBeDefined();
     expect(createMockDataFn<`\x07${number}`>()()).toMatch(/^\x07\d+$/);
     expect(createMockDataFn('\x071' as `\x07${number}`)()).toMatch(/^\x07\d+$/);
+  });
+
+  it('half a character stays on the walker', () => {
+    expect(getRTUtils().findRTForType('mk', getRunTypeId<'\ud800'>())).toBeUndefined();
+    expect(getRTUtils().findRTForType('mk', getRunTypeId('\ud800' as const))).toBeUndefined();
   });
 });
