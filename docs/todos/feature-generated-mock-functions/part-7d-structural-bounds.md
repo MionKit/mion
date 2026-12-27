@@ -189,8 +189,8 @@ such a key.
   With two keys there and three missing, a draw of up to three keys gives `key0` to `key2` again: never five.
 - **Circular types** (100 seeds each on the walker): `interface N {v: 1 | 2; kids?: FormattedArray<N[], {minItems: 1}>}`
   is always valid. A required list with `minItems: 1` has no finite value, and `type J = string |
-  FormattedArray<J[], {minItems: 2}>` hits the recursion limit in 17 of 100: both hold an `undefined` there and are
-  invalid, as part 5 describes for any required position. The clamp is why: the last level asks for 0 items, and the
+  FormattedArray<J[], {minItems: 2}>` hits the recursion limit in 17 of 100. Part 5 made the first throw and the
+  second take its string arm there; both held an `undefined` before. The clamp is why: the last level asks for 0 items, and the
   minimum raises it.
 - **Typing and scriptc 0.5.1** (`tsc` strict with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`; each run
   compared with Node):

@@ -189,8 +189,9 @@ not drop them.** `c.o` keeps its shrunk and decayed values. With `promiseTimeOut
 context. The inner type then goes through the shared step in both cases, where part 5 enters it. The draw sits inside
 the settle step, never before it, or every later draw of the mock shifts.
 
-- Past the limit the Promise resolves to `undefined`, as in the walker. On the scriptc target it rejects with a
-  `TypeError` there, since the slot has no room for `undefined` (part 5's limit, seen from inside a Promise).
+- Past the limit the inner mock throws (part 5). As in the walker: with no timer the throw reaches the caller, not the
+  promise, so a union above can take another arm. With a timer, a loop no finite value fits throws before the promise is
+  made, and any other rejects.
 - Rejected: a fresh context without the frames. A type like `interface Loop {p: Promise<Loop>; n: number}` would schedule
   timers for ever.
 
@@ -452,8 +453,8 @@ object or union that waited on one of these kinds becomes generated with no code
   - On a cycle, with `maxMockRecursion` 1, 2, 3 and `optionalProbability` 1: `N` above, a Set of itself, a class with an
     optional field of its own type. An extra frame on a wrapper must make a case fail: try it once.
   - Promises: `Promise<number>[]` with a timer (settle order), `Promise<number[][]>[]` with 0 and 1 (the level), an object
-    with a Promise before a string (with a timer the string is drawn first), and `Loop` with a timer and without: both end
-    at `maxMockRecursion`, for 1, 2, 3 and the default.
+    with a Promise before a string (with a timer the string is drawn first), and `Loop` with a timer and without: both throw
+    in the caller. `{p: Promise<Loop | null>}` ends at `maxMockRecursion`, for 1, 2, 3 and the default.
 - **JS, one test each**: the pool object is the same object, two function draws differ, the `unique symbol` is stable
   across calls, the missing Temporal message is unchanged.
 - **Existing, unchanged**: `mockSeed`, `mockPromiseTimer`, `uniqueItemsMockCallables`, `regexpNotData`, `urlObject`,
