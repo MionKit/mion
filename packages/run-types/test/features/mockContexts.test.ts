@@ -3,12 +3,11 @@
 import {describe, expect, it} from 'vitest';
 import {MockRandom, type MockCall, type MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
-import {mockAbsent, mockItemContext, mockNestedCap, mockSlotContext} from '../../src/mocking/mockDraw-pure-fns.ts';
-import type {AbsentDraw, NestedCap} from '../../src/mocking/mockDraw-pure-fns.ts';
+import {mockItemContext, mockNestedCap, mockSlotContext} from '../../src/mocking/mockDraw-pure-fns.ts';
+import type {NestedCap} from '../../src/mocking/mockDraw-pure-fns.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
 const nestedCap = getRTUtils().getPureFn(mockNestedCap) as NestedCap;
-const absent = getRTUtils().getPureFn(mockAbsent) as AbsentDraw;
 const itemContext = getRTUtils().getPureFn(mockItemContext) as (call: MockCall) => MockCall;
 const slotContext = getRTUtils().getPureFn(mockSlotContext) as (call: MockCall, index: number) => MockCall;
 
@@ -39,7 +38,7 @@ describe('nested collections shrink the item cap', () => {
   }
 
   it('the item context keeps every other field and leaves its parent alone', () => {
-    const call = {...callWith({arrayLength: 2}), later: 'kept'};
+    const call = callWith({arrayLength: 2});
     const before = {...call, o: {...call.o}};
     const item = itemContext(call);
     expect(item).toEqual({...before, itemLevel: 1, o: {...before.o, maxRandomItemsLength: 20}});
@@ -59,12 +58,18 @@ describe('a tuple slot with an options bag', () => {
   });
 
   it('the bag replaces every option, and only the random source carries over', () => {
-    const call = {...callWith({tupleOptions: [bag], maxNumber: 7}, 3), later: 'kept'};
+    const call = callWith({tupleOptions: [bag], maxNumber: 7}, 3);
     const slot = slotContext(call, 0);
     expect(slot.o).toEqual({...bag, random: call.r});
     expect(slot.o.tupleOptions).toBeUndefined();
     expect(slot).toEqual({...call, o: slot.o});
     expect(bag.random).toBeUndefined();
+  });
+
+  it('a context field these helpers do not know is kept', () => {
+    const call = {...callWith({tupleOptions: [bag]}), later: 'kept'};
+    expect(itemContext(call)).toHaveProperty('later', 'kept');
+    expect(slotContext(call, 0)).toHaveProperty('later', 'kept');
   });
 
   it('tupleOptions win over paramsOptions', () => {
@@ -77,15 +82,5 @@ describe('a tuple slot with an options bag', () => {
     const slot = slotContext(callWith({tupleOptions: [{...bag, random: own}]}), 0);
     expect(slot.r).toBe(own);
     expect(slot.o.random).toBe(own);
-  });
-});
-
-describe('an optional value is left out', () => {
-  it('when one float is above the probability', () => {
-    for (const probability of [0, 0.5, 1, undefined as unknown as number]) {
-      const drawn = new MockRandom(4);
-      const floats = new MockRandom(4);
-      for (let i = 0; i < 20; i++) expect(absent(drawn, probability)).toBe(floats.float() > probability);
-    }
   });
 });

@@ -99,7 +99,7 @@ function mockStringParams(params: StringParams, random: MockRandom): string {
         'requires declaring mockSamples explicitly.'
     );
   }
-  return randomString(pickMockLength(params, random), random);
+  return randomStringFrom(MOCK_CHARS, pickMockLength(params, random), random);
 }
 
 // patternSampleList returns a pattern's `mockSamples` as a string[]: the Go scanner emits an array even when the
@@ -158,11 +158,6 @@ function pickMockLength(params: StringParams, random: MockRandom): number {
 }
 
 const MOCK_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-function randomString(length: number, random: MockRandom): string {
-  let out = '';
-  for (let i = 0; i < length; i++) out += MOCK_CHARS[random.int(0, MOCK_CHARS.length - 1)];
-  return out;
-}
 
 // ─────────────────────────────── UUID ───────────────────────────────
 

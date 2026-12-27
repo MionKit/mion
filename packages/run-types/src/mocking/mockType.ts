@@ -22,8 +22,8 @@ import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
-import {mockAbsent, mockNestedCap, mockSlotOptions} from './mockDraw-pure-fns.ts';
-import type {AbsentDraw, NestedCap, SlotOptions} from './mockDraw-pure-fns.ts';
+import {mockNestedCap, mockSlotContext} from './mockDraw-pure-fns.ts';
+import type {NestedCap, SlotContext} from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
@@ -409,11 +409,10 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     }
     case RunTypeKind.tuple: {
       const children = (runType.children ?? []) as RunType[];
-      // `paramsOptions` applies here too: `Parameters<typeof fn>` reflects as a tuple.
-      const perElemOptions = mOps.tupleOptions ?? mOps.paramsOptions;
+      const slotContext = getRTUtils().getPureFn(mockSlotContext) as SlotContext;
       const slotOptions = (index: number): ResolvedMockOptions => {
         const baseOpts = withHookStep(options, {kind: 'slot', index});
-        return perElemOptions?.[index] ? mergeChildOptions(baseOpts, perElemOptions[index]) : baseOpts;
+        return {...baseOpts, mock: slotContext({r: random, o: mOps, d: mOps, itemLevel: 0}, index).o};
       };
       let items: TupleItem[] = [];
       for (let slot = 0; slot < children.length; slot++) {
@@ -470,8 +469,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       }
       if (runType.optional && !restElement(runType)) {
         const present = hookPresence(runType, options, random);
-        const absent = getRTUtils().getPureFn(mockAbsent) as AbsentDraw;
-        if (present === false || (present === undefined && absent(random, mOps.optionalProbability))) return undefined;
+        if (present === false || (present === undefined && random.float() > mOps.optionalProbability)) return undefined;
         if (hasNoValue(child)) return undefined;
       }
       return mockRunType(child, options, stack);
@@ -845,13 +843,6 @@ function cutTupleToMax(slots: RunType[], items: TupleItem[], max: number): Tuple
   }
   while (cut.length > max && slots[cut[cut.length - 1].slot].optional) cut.pop();
   return cut;
-}
-
-/** The element options REPLACE the mock bag, so carry the seeded random source over when they omit it, or a
- *  `{seed}` + `tupleOptions` / `paramsOptions` mock loses determinism for the overridden slots. **/
-function mergeChildOptions(options: ResolvedMockOptions, childMock: MockOptions): ResolvedMockOptions {
-  const slotOptions = getRTUtils().getPureFn(mockSlotOptions) as SlotOptions;
-  return {...options, mock: slotOptions(childMock, options.mock.random)};
 }
 
 /** The count is drawn first, so the values after an always empty collection do not move. **/

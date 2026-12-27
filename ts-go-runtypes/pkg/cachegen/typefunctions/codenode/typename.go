@@ -32,7 +32,6 @@ var (
 	JsonSchemaDoc                = TypeName{RunTypesType, "JsonSchemaDoc"}
 	MissingEntry                 = TypeName{RunTypesType, "MissingEntry"}
 	MockCall                     = TypeName{RunTypesType, "MockCall"}
-	MockOptions                  = TypeName{RunTypesType, "MockOptions"}
 	MockRandom                   = TypeName{RunTypesType, "MockRandom"}
 	PureFnEntry                  = TypeName{RunTypesType, "PureFnEntry"}
 	PureFnId                     = TypeName{RunTypesType, "PureFnId"}
