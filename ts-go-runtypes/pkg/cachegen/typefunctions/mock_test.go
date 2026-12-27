@@ -90,7 +90,7 @@ func TestMock_AtomicBodies(t *testing.T) {
 	}
 }
 
-// TestMock_TypedOutput: no part 1 entry holds an untyped word, and each pure function is fetched with its type.
+// TestMock_TypedOutput: no entry holds an untyped word, and each pure function is fetched with its type.
 func TestMock_TypedOutput(t *testing.T) {
 	nodes := map[string][]*reflection.RunType{
 		"enum":     enumFixture("a", 1.0)(),
@@ -209,8 +209,7 @@ func (arrayMockEmitter) IsRTInlined(ctx *InlineContext) bool {
 	return ctx.RT.Kind != reflection.KindClass && DefaultIsRTInlined(ctx)
 }
 
-// TestMock_MissingKindsAndDiskCache: a type mock has no code for leaves no entry, no diagnostic and no file, cold and warm,
-// and a build that has the code finds no old answer.
+// TestMock_MissingKindsAndDiskCache: no mock code leaves no entry, diagnostic or file, so a later build with it works.
 func TestMock_MissingKindsAndDiskCache(t *testing.T) {
 	inline := reflection.RunType{ID: "str", Kind: reflection.KindString}
 	date := reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}

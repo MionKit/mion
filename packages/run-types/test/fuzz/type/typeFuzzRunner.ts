@@ -239,13 +239,8 @@ async function fuzzOneType(
     await checkGeneratedMock(compiled, seed, out, stats, printComparisons);
     withSeededRandom(mixSeed(seed, 'value', 0), () => checkBehaviourTier(compiled, seed, out, valueSource, stats));
   }
-  // TS-validity gate. A violation recorded for this type (compile hang, resolver/
-  // emit, or behaviour) is a FALSE POSITIVE when the generated type does not
-  // actually compile: tsgo is lenient and still produces a RunType for invalid
-  // input, but the pipeline's behaviour on a non-compilable type is undefined, so
-  // it must not be reported as a bug. Drop those violations (and count them). The
-  // typecheck runs ONLY when a violation fired, so a clean run pays nothing; if
-  // the check itself throws we KEEP the violation (never hide a real bug).
+  // tsgo makes a RunType for invalid input too, where any behaviour is allowed: a violation on such a type is dropped.
+  // Checked only when one fired; if the check itself throws, the violation stays.
   if (out.length > before) {
     let valid = true;
     try {
@@ -385,12 +380,9 @@ function checkBehaviourTier(
   stats: FuzzStats
 ): void {
   if (compiled.resolverError || compiled.evalError) return;
-  // Recursive types: resolve/emit/reflection were already policed (TR1–TR3);
-  // their runtime is covered by the real CircularRefs suite. The in-process
-  // linker can't execute a cyclic function graph, so skip the behaviour tier.
+  // The in-process linker can't run a cyclic function graph; the CircularRefs suite covers that runtime.
   if (isRecursive(compiled.gen)) return;
-  // DataOnly non-data lane: values come from the REAL product mock and the
-  // serialize/fail tier is read off the resolver's own diagnostics.
+  // Values come from the real product mock, the serialize/fail tier from the resolver's own diagnostics.
   if (valueSource === 'mock') {
     // One draw for every check: a mock can be slow.
     const drawn = drawMock(compiled.wired.mock);
@@ -404,8 +396,7 @@ function checkBehaviourTier(
   const target = asFuzzTarget(compiled);
 
   if (serialisable && target) {
-    // A truncated (floored) recursive value may not fully conform — fall back to
-    // the robustness probe rather than risk a false O1.
+    // A floored recursive value may not fully conform, so a strong oracle could report a false O1.
     const {value, floored} = genValidValue(compiled.gen);
     if (floored) runRobustnessProbe(compiled, seed, out);
     else {

@@ -14,17 +14,15 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// MockEmitter writes the function that draws a random value of T. Its one argument is the mock call (`MockCall`:
-// random source, options, defaults), never a value. The draws and their order are the mock walker's
-// (packages/run-types/src/mocking/mockType.ts), so one seed gives one value from either.
-// A kind with no code here answers CodeNS: partialCoverage then leaves no entry, and the walker mocks the type.
+// MockEmitter draws in the walker's order (packages/run-types/src/mocking/mockType.ts), so a seed gives one value from either.
+// Its argument is the mock call (`MockCall`), never a value. A kind with no code answers CodeNS: the walker mocks that type.
 type MockEmitter struct{}
 
 func (MockEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Name: "c", Default: ""}}
 }
 
-// Supports is true for every node, so a child with no code always reaches EmitVisitor and drops its parents' entry too.
+// Supports is true for every node: a child with no code must reach EmitVisitor to drop its parents' entry too.
 func (MockEmitter) Supports(rt *reflection.RunType) bool {
 	return rt != nil
 }
@@ -123,7 +121,6 @@ func mockDefault(ctx *EmitContext, name string) *codenode.Node {
 	return ctx.Accessor().Member("d", true).Member(name, true).Node()
 }
 
-// mockDraw calls a registered draw, the random source first.
 func mockDraw(ctx *EmitContext, id string, args ...*codenode.Node) *codenode.Node {
 	list := codenode.List{Separator: ","}
 	list.Add(ctx.Accessor().Member("r", true))
@@ -140,7 +137,6 @@ func mockStringDraw(ctx *EmitContext) *codenode.Node {
 		codenode.Code(mockOption(ctx, "stringCharSet"), "||", mockDefault(ctx, "stringCharSet")))
 }
 
-// mockBoundedDraw is a number or bigint between the options' bounds.
 func mockBoundedDraw(ctx *EmitContext, id string) *codenode.Node {
 	return mockDraw(ctx, id, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
 }
@@ -235,9 +231,8 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 	panic("unreachable")
 }
 
-// graphMisspells: the type graph writes this literal in a form JavaScript reads as another value, and the walker gives
-// that one. Such a type keeps the walker until the graph writes it right: a text with `\a` or `\U000e0067`, a number
-// that is not finite.
+// graphMisspells: the type graph writes `\a`, `\U000e0067` and non-finite numbers in a form JavaScript reads as another value.
+// Such a type stays on the walker, which gives that value too, until the graph writes it right.
 func graphMisspells(literal any) bool {
 	switch value := literal.(type) {
 	case float64:

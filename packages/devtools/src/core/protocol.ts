@@ -134,8 +134,8 @@ export interface Site {
   // allSingle mode: the bundle-module BASENAME to import the binding from (`rtmod:/<module>.js`) instead of the entry's
   // own module; the clause shape is identical either way. Mirrors modules[0] when both are set.
   module?: string;
-  // One bundle basename per fnId, positional with fnIds: allSingle gives each family its own bundle, so a single
-  // `module` cannot address a multi-fn site. Present only for multi-fn allSingle sites.
+  // One module basename per fnId, positional with fnIds: a multi-fn site under allSingle, where each family has its own
+  // bundle, or one naming 'mock' in default mode. Absent otherwise.
   modules?: string[];
 }
 

@@ -94,7 +94,7 @@ export const mocks = [createMockDataFn(low), createMockDataFn(up)];
 `
 )
 
-// assertMockFacadeDeps: each mock entry lists its own transform and mock function only, and plain entries share `rtL` when hoisted.
+// assertMockFacadeDeps: a mock entry lists only its own transform and mock function; plain entries share `rtL` when hoisted.
 func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bool) {
 	t.Helper()
 	for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle} {

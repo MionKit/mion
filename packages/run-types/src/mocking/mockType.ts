@@ -1,6 +1,5 @@
-// Runtime mock-value generator: walks a RunType graph and produces a value that passes `validate<T>`, a direct
-// port of the reference mockType.ts. It interprets `runTypesCache` for every type with no generated `mk` function, which
-// must draw the same values in the same order for the types that have one.
+// Walks a `runTypesCache` graph to a value that passes `validate<T>`, for every type with no generated `mk` function.
+// For a type that has one, it must draw the same values in the same order.
 // Cyclic types terminate through `decayOptionsForNesting`, which divides `optionalProbability` and
 // `maxRandomItemsLength` by the re-entry count, and `mockRunType` bailing out past `maxMockRecursion`.
 
