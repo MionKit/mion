@@ -21,12 +21,12 @@ import {
   childSchemaMatches,
   hasFlag,
   hasNoValue,
-  isMockSamplingError,
   memberChild,
   mockableArms,
   restElement,
   slotAt,
 } from './childMatch.ts';
+import {isSamplingError, samplingError} from './samplingError.ts';
 import {closedAllowsKey, isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
 import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
@@ -210,7 +210,7 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
     if (!structuralFormatAccepts(candidate, structural)) continue;
     return candidate;
   }
-  throw new Error(
+  throw samplingError(
     `Cannot mock a structural format: ${STRUCTURAL_MOCK_ATTEMPTS} candidates all failed the ${String(runType.formatAnnotation?.name)} constraints. ` +
       'Supply its values with a mock hook that satisfies them.'
   );
@@ -357,7 +357,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
           for (let n = 0; n < entry.min; n++) {
             const item = mockRunType(entry.child, childOpts, stack);
             if (!childSchemaMatches(item, child)) {
-              throw new Error(
+              throw samplingError(
                 'Cannot mock contains: the contains child and the items type are contradictory. ' +
                   'Supply its values with a mock hook.'
               );
@@ -368,7 +368,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         const unique = arrayParams?.uniqueItems === true;
         const isNew = uniqueTracker();
         if (unique && !matched.every(isNew)) {
-          throw new Error(
+          throw samplingError(
             'Cannot mock contains with uniqueItems: the contains child cannot produce enough distinct values. ' +
               'Supply its values with a mock hook.'
           );
@@ -406,7 +406,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
           items.push(item.value);
         }
         if (items.length < minItems) {
-          throw new Error(
+          throw samplingError(
             `Cannot mock a uniqueItems array: the element type cannot produce ${minItems} distinct values. ` +
               'Supply enough distinct values with a mock hook.'
           );
@@ -590,7 +590,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         try {
           return mockRunType(arm, options, stack);
         } catch (error) {
-          if (!isMockSamplingError(error)) throw error;
+          if (!isSamplingError(error)) throw error;
           samplingFailure = error;
         }
       }
@@ -936,7 +936,7 @@ function drawFitting(
         const value = mockRunType(drawType, options, stack);
         if (others.every((other) => childSchemaMatches(value, other))) return {value};
       } catch (error) {
-        if (!isMockSamplingError(error)) throw error;
+        if (!isSamplingError(error)) throw error;
         break;
       }
     }
@@ -1009,7 +1009,7 @@ function drawCollectionEntries<T>(spec: {
     for (let n = 0; n < check.min; n++) {
       let placed = false;
       for (let attempt = 0; attempt < COLLECTION_DRAW_ATTEMPTS && !placed; attempt++) placed = keep(spec.drawMatch(check.child));
-      if (!placed) throw new Error(spec.collapseError);
+      if (!placed) throw samplingError(spec.collapseError);
     }
   }
   let attempts = 0;
@@ -1050,7 +1050,7 @@ function mockMap(runType: RunType, options: ResolvedMockOptions, stack: RunType[
       if (!childSchemaMatches(pair[0], keyType)) pair[0] = mockRunType(keyType, keyOpts, stack);
       if (!childSchemaMatches(pair[1], valueType)) pair[1] = mockRunType(valueType, valueOpts, stack);
       if (!childSchemaMatches(pair, child)) {
-        throw new Error(
+        throw samplingError(
           'Cannot mock contains: the contains child and the Map entry type are contradictory (a Map entry is its ' +
             '[key, value] pair). Supply its values with a mock hook.'
         );
@@ -1086,7 +1086,7 @@ function mockSet(runType: RunType, options: ResolvedMockOptions, stack: RunType[
     drawMatch: (child) => {
       const item = mockRunType(child, containsOpts, stack);
       if (!childSchemaMatches(item, elementType)) {
-        throw new Error(
+        throw samplingError(
           'Cannot mock contains: the contains child and the Set member type are contradictory. ' +
             'Supply its values with a mock hook.'
         );

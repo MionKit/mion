@@ -4,6 +4,7 @@ import type {CustomMockGenerators} from '../../formats/index.ts';
 import type {BuiltinMockGenerators} from '../../go-generated/builtinMockGenerators.generated.ts';
 import type {StringParams} from '../../formats/string/stringFormats.ts';
 import type {MockRandom} from '../mockRandom.ts';
+import {samplingError} from '../samplingError.ts';
 import {stringParamsAccept} from '../stringParamsAccept.ts';
 import {fitCandidates, fitContext} from './fit.ts';
 import {BUILTIN_GENERATORS} from './builtins.ts';
@@ -15,9 +16,6 @@ export type {GeneratorContext, GeneratorFn} from './types.ts';
 const MAX_ATTEMPTS = 64;
 
 const customGenerators = new Map<string, GeneratorFn>();
-
-/** Thrown when every draw failed the format; a union mock falls through to a sibling arm on it. **/
-export class MockGeneratorExhaustedError extends Error {}
 
 /** Declare the name on CustomMockGenerators first. A built-in name throws; registering a name again replaces it, so a
  *  reloaded setup module (Vite HMR, a shared test worker) can register again. **/
@@ -51,7 +49,7 @@ export function mockFromGenerator(name: string, params: StringParams, random: Mo
       if (accepts(candidate)) return candidate;
     }
   }
-  throw new MockGeneratorExhaustedError(
+  throw samplingError(
     `Mock generator \`${name}\`: ${MAX_ATTEMPTS} values failed the format's pattern, allowedChars or disallowedChars; ` +
       'relax them or drop the generator.'
   );
