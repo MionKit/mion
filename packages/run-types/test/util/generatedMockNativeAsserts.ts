@@ -10,6 +10,14 @@ import type {GeneratedMockCase} from './generatedMockCase.ts';
 const SEEDS = [1, 2, 3, 4, 5];
 
 function textOf(value: unknown): string {
+  if (typeof value === 'function') return `function ${textOf(value())}`;
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const members: string[] = [];
+    // Sorted: scriptc lists an integer-like key after the declared ones.
+    for (const key of Object.keys(value).sort()) members.push(`${key}: ${textOf((value as Record<string, unknown>)[key])}`);
+    for (const key of Object.getOwnPropertySymbols(value)) members.push(`${String(key)}: ${textOf(Reflect.get(value, key))}`);
+    return `{${members.join(', ')}}`;
+  }
   if (!Array.isArray(value)) return `${typeof value} ${String(value)}`;
   const items: string[] = [];
   for (const item of value as unknown[]) items.push(textOf(item));

@@ -1,4 +1,5 @@
 import type {RunType} from '@mionjs/run-types';
+import {getRTUtils} from '@mionjs/run-types/runtime';
 import type {MockOptions, MockTypeFn} from '@mionjs/run-types/mocking';
 import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
 
@@ -6,6 +7,13 @@ import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated
 export interface MockShape {
   mock: (options?: Parameters<MockTypeFn>[0]) => unknown;
   runType: RunType<unknown>;
+}
+
+/** The node of a `getRunTypeId` call: a native build crashes on a record held as `unknown` where `getRunType` reads one. */
+export function runTypeOf(id: string): RunType<unknown> {
+  const runType = getRTUtils().getRunType(id);
+  if (!runType) throw new Error(`no RunType for ${id}`);
+  return runType;
 }
 
 export interface GeneratedMockCase {

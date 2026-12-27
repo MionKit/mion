@@ -60,6 +60,8 @@ export interface NonDataHolder {
   pending?: Promise<string>;
   tag?: symbol;
 }
+export interface Tagged {tag: symbol; id: string; more?: symbol}
+export interface Hidden extends Error {id?: string}
 // Node strips types, and only a declared enum is one.
 export declare enum Plan {Free = 'free', Paid = 'pa\\'id'}
 export declare enum Level {Low = 1, High = 5}
@@ -79,6 +81,33 @@ const LIST_TYPES = [
   '[boolean, ...string[], number]',
   '[number, [never]?]',
   'readonly [number, {x: never}?, boolean?]',
+  '{a: string; b?: number}',
+  '{readonly a?: string; readonly b: {c?: string}}',
+  '{readonly [k: string]: string}',
+  '{readonly a?: string; readonly [k: `id-${number}`]: string}',
+  '{n: number; o?: boolean; [k: `id-${number}`]: string}',
+  '{a: number; [k: string]: number}',
+  '{key0?: string; [k: string]: any}',
+  '{key0: "lit"; [k: string]: string}',
+  '{[k: number]: string}',
+  '{0: "x"; [k: number]: string}',
+  '{[k: symbol]: string}',
+  '{[k: string]: string; [k: symbol]: number}',
+  '{[k: `id-${number}`]: string}',
+  '{"id-1": string; [k: `id-${number}`]: string}',
+  '{"a-b": string; 1: number; toString: string; "q\'": string}',
+  '{a: string; greet(): void; b: number}',
+  '{greet(): void; a: string; [k: string]: any}',
+  '{greet(): void; [k: `a${number}`]: string}',
+  '{["__proto__"]?: {x: number}; a: string}',
+  '{a: number; b?: never; c: number}',
+  '{t: [number, string?]; r: [number, ...string[]]}',
+  'Record<string, {a?: string}>',
+  'Record<string, Record<string, string[]>>',
+  '{r: Record<string, never>; a: string}',
+  '{a: string; [Symbol.toStringTag]?: string; b: string}',
+  "Pick<import('./models.ts').Tagged, 'id' | 'tag' | 'more'>",
+  "import('./models.ts').Hidden",
 ];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 

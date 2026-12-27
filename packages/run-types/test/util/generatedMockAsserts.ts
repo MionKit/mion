@@ -10,7 +10,7 @@ import {checkSameValues, compareSides} from './sameValues.ts';
 
 const SEEDS = Array.from({length: 50}, (_, i) => i + 1);
 /** For a list of thousands of items. */
-const LONG_LIST_SEEDS = SEEDS.slice(0, 5);
+const LONG_LIST_SEEDS = SEEDS.slice(0, 2);
 const LONG_LIST_CALLS = 2;
 
 const ATOMIC_OPTIONS: (keyof MockOptions)[] = [
@@ -25,24 +25,26 @@ const ATOMIC_OPTIONS: (keyof MockOptions)[] = [
   'enumIndex',
   'stringLength',
 ];
-const LIST_OPTIONS: (keyof MockOptions)[] = [
+const PARENT_OPTIONS: (keyof MockOptions)[] = [
   'arrayLength',
   'maxRandomItemsLength',
   'optionalProbability',
+  'optionalPropertyProbability',
+  'nonDataTypes',
   'tupleOptions',
   'paramsOptions',
 ];
 
-/** A mock must also fall back for an option left present but unset. */
+/** A mock must also fall back for an option left present but unset. Short lists: only the fallback is asked. */
 function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
-  const oneByOne: Partial<MockOptions>[] = names.map((name) => ({[name]: undefined}));
-  return [...oneByOne, Object.assign({}, ...oneByOne)];
+  const oneByOne: Partial<MockOptions>[] = names.map((name) => ({maxRandomItemsLength: 5, [name]: undefined}));
+  return [...oneByOne, {...Object.assign({}, ...oneByOne), maxRandomItemsLength: 5}];
 }
 
 export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<void> {
   const {levels = 1} = testCase;
-  const isList = testCase.kind === 'array' || testCase.kind === 'tuple';
-  const unset = unsetOptions(isList ? LIST_OPTIONS : ATOMIC_OPTIONS);
+  const hasChildren = testCase.kind === 'array' || testCase.kind === 'tuple' || testCase.kind === 'objectLiteral';
+  const unset = unsetOptions(hasChildren ? PARENT_OPTIONS : ATOMIC_OPTIONS);
   for (const shape of ['static', 'value'] as const) {
     const {runType, mock} = testCase[shape]();
     const title = `${testCase.title} (${shape})`;

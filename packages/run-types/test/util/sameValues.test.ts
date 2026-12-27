@@ -146,6 +146,13 @@ describe('checkSameValues finds', () => {
     );
     expect(functions).toBe('seed 1, call 1, at $: cannot compare two functions');
   });
+
+  it('two functions that take and answer nothing are the same value', async () => {
+    const empty = () => () => undefined;
+    expect(await firstDifference(empty, empty)).toBeUndefined();
+    const withParameter = await firstDifference(empty, () => (_given: unknown) => undefined);
+    expect(withParameter).toBe('seed 1, call 1, at $: cannot compare two functions');
+  });
 });
 
 describe('checkSameValues reports', () => {
