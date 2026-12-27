@@ -114,6 +114,12 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     expect(createMockDataFn('\x071' as `\x07${number}`)()).toMatch(/^\x07\d+$/);
   });
 
+  it('a list of one', () => {
+    expect(getRTUtils().findRTForType('mk', getRunTypeId<'\x07'[]>())).toBeDefined();
+    expect(createMockDataFn<'\x07'[]>()({mock: {arrayLength: 2}})).toEqual(['\x07', '\x07']);
+    expect(createMockDataFn(['\x07'] as '\x07'[])({mock: {arrayLength: 2}})).toEqual(['\x07', '\x07']);
+  });
+
   it('an enum of both kinds', () => {
     enum Loud {
       Bell = '\x07',
