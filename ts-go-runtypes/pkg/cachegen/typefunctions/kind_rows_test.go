@@ -77,6 +77,7 @@ func TestEmitVisitor_UnwalkedKindsKeepTheirAnswer(t *testing.T) {
 		{"restoreFromJsonClone", RestoreFromJsonCloneEmitter{}, CodeNS},
 		{"compact", CompactForJsonEmitter{}, CodeNS},
 		{"compactRestore", CompactFromJsonEmitter{}, CodeNS},
+		{"mock", MockEmitter{}, CodeNS},
 		{"formatTransform", FormatTransformEmitter{}, CodeS},
 		{"removeUnknownKeys", RemoveUnknownKeysEmitter{}, CodeS},
 	}

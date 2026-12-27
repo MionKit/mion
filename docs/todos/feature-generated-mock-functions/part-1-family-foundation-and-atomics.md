@@ -677,7 +677,8 @@ functions only.
 - The walker fixes did not touch the six draws. The option checks run in the merge, before the dispatch.
 - Added: the cast on literals and the JS literal for a placeholder (Design). For the placeholder, a test with 1000000, a
   negative number, a fraction and a bigint, compared with the walker.
-- Added: a branded template literal and a branded enum now collapse to the template and the enum, so each gets a case.
+- Added: a branded template literal collapses to the template and a branded enum member to its literal, so each gets a
+  case. A branded enum is a union of its members, so it waits for part 4.
 - Added: partial coverage and the disk cache. A cold then a warm build of `string[]` and of a parent that calls a missing
   child: no entry, no diagnostic, no file, and the site mocks on the walker. A later part never reads an old answer.
 - Added: the recording source of `checkSameValues` stays seeded (`isSeeded`, the fixed `now()`), with its own test.

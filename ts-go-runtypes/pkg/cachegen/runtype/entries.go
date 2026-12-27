@@ -171,12 +171,12 @@ func CollectEntries(dump protocol.Dump, opts RowOptions, moduleOf func(protocol.
 	return graph
 }
 
-// groupReflectionSites buckets the reflection-only sites by the module their file maps to.
+// groupReflectionSites buckets the sites injecting a type entry by the module their file maps to.
 func groupReflectionSites(dump protocol.Dump, moduleOf func(protocol.Site) string) map[string][]protocol.Site {
 	sitesByModule := map[string][]protocol.Site{}
 	for _, site := range dump.Sites {
 		// Circular createX types add no rows: their guard is a path skeleton baked into the armed factory.
-		if site.ID == "" || site.FnId != "" {
+		if site.ID == "" || !site.InjectsTypeEntry() {
 			continue
 		}
 		module := constants.RunTypesBundleBasename
@@ -293,18 +293,16 @@ const moduleKeySeparator = "#"
 const dataEntryName = "rts"
 
 // reflectionSiteDemandKeys maps each reflection root id to the deduped, sorted cache-entry keys its sites demand
-// BEYOND the runtype graph: today the fmt (formatTransform) entry a createMockDataFn-shaped site needs so
-// generated mocks apply declared format transforms (see scan.go mockFormatTransformDemand). They ride the
-// facade's SoftDeps; an entry the emitter dropped degrades to a KindMissing stub, so the import still resolves
-// and the mock walker simply finds no transform.
+// BEYOND the runtype graph: the ones a mock needs (scan.go mockDemand). They ride the facade's SoftDeps; an entry the
+// emitter dropped degrades to a KindMissing stub, so the import still resolves and the runtime finds no function.
 func reflectionSiteDemandKeys(sites []protocol.Site) map[string][]string {
 	byRoot := map[string]map[string]bool{}
 	for _, site := range sites {
-		if site.ID == "" || site.FnId != "" || len(site.Demand) == 0 {
+		if site.ID == "" {
 			continue
 		}
 		for _, demand := range site.Demand {
-			if demand.FnHash == "" {
+			if !demand.LoadedByTypeEntry {
 				continue
 			}
 			if byRoot[site.ID] == nil {
@@ -433,13 +431,13 @@ func rootRowFacts(roots []string, nodes map[string]*reflection.RunType, opts Row
 	return out
 }
 
-// reflectionRoots returns the deduped, sorted ids of every reflection-only site, one injecting the bare id
-// (FnId empty): getRunTypeId / value-first builders / createMockDataFn. createX sites demand fn entries instead.
+// reflectionRoots returns the deduped, sorted ids of every site injecting the type's own entry: getRunTypeId /
+// value-first builders / createMockDataFn. createX sites demand fn entries instead.
 func reflectionRoots(sites []protocol.Site) []string {
 	var roots []string
 	seen := make(map[string]bool)
 	for _, site := range sites {
-		if site.ID == "" || site.FnId != "" || seen[site.ID] {
+		if site.ID == "" || !site.InjectsTypeEntry() || seen[site.ID] {
 			continue
 		}
 		seen[site.ID] = true

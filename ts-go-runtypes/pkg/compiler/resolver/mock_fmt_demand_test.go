@@ -1,12 +1,7 @@
 package resolver_test
 
-// Pins the createMockDataFn fmt demand: a mock-shaped reflection site (a
-// signature with a CompTimeHints options param) demands the fmt
-// (formatTransform) family alongside the runtype graph — riding the facade's
-// SoftDeps — so generated mocks resolve declared format transforms without a
-// separate createFormatTransformFn call site. Plain getRunTypeId reflection
-// stays fmt-free (the demand keys off the signature shape, not reflection
-// itself).
+// Pins what a createMockDataFn site loads beside the runtype graph: its type's fmt (formatTransform) and mock functions,
+// as SoftDeps of the type's own entry, so a mock needs no createFormatTransformFn call. Plain getRunTypeId loads neither.
 
 import (
 	"slices"
@@ -57,9 +52,7 @@ export const mock = createMockDataFn<Tag>();
 	}
 }
 
-// TestGetRunTypeId_NoFormatTransformDemand — plain reflection does NOT inherit
-// the mock site's fmt demand: the signal is the CompTimeHints options param on
-// the callee's signature, which getRunTypeId does not have.
+// TestGetRunTypeId_NoFormatTransformDemand: plain reflection does not inherit the mock site's demand.
 func TestGetRunTypeId_NoFormatTransformDemand(t *testing.T) {
 	resp := scopeScan(t, `import {getRunTypeId} from '@mionjs/run-types';
 import type {Lowercase} from '@mionjs/run-types/formats';
@@ -101,7 +94,7 @@ export const mocks = [createMockDataFn(low), createMockDataFn(up)];
 `
 )
 
-// assertMockFacadeDeps: each mock entry lists its own transform only, and plain entries share `rtL` when hoisted.
+// assertMockFacadeDeps: each mock entry lists its own transform and mock function only, and plain entries share `rtL` when hoisted.
 func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bool) {
 	t.Helper()
 	for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle} {
@@ -115,21 +108,23 @@ func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bo
 				mocks := 0
 				for _, site := range resp.Sites {
 					shared, deps := facadeDeps(t, resp, site.ID)
-					var transforms []string
+					var own []string
 					for _, dep := range deps {
-						if strings.HasPrefix(dep, constants.EntryBindingPrefix+keyPrefixFor("formatTransform")) {
-							transforms = append(transforms, dep)
+						if strings.HasSuffix(dep, "_"+site.ID) {
+							own = append(own, dep)
 						}
 					}
 					var want []string
 					wantShared := wantHoist
 					if len(site.Demand) > 0 {
 						mocks++
-						want = []string{constants.EntryBindingPrefix + keyPrefixFor("formatTransform") + site.ID}
+						want = []string{slotBinding("formatTransform", site.ID), slotBinding("mock", site.ID)}
+						slices.Sort(want)
+						slices.Sort(own)
 						wantShared = false
 					}
-					if !slices.Equal(transforms, want) || shared != wantShared || len(deps) != len(want)+1 {
-						t.Errorf("entry %s: deps %v shared %v, want transforms %v shared %v", site.ID, deps, shared, want, wantShared)
+					if !slices.Equal(own, want) || shared != wantShared || len(deps) != len(want)+1 {
+						t.Errorf("entry %s: deps %v shared %v, want its own %v shared %v", site.ID, deps, shared, want, wantShared)
 					}
 				}
 				if mocks != wantMocks {

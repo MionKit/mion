@@ -652,12 +652,9 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			return nil, diags
 		}
 		pending.mockSeed = mockSeed
-		// A mock site is reflection-only (bare-id injection, no fnId), but its generated values must still pass
-		// through the type's declared format transforms to be canonical, and the walker resolves the compiled
-		// fn at generation time (mockType.ts lookupFormatTransform). Demanding the fmt family here is what
-		// makes that entry exist without a separate createFormatTransformFn call site.
-		if pending.fnId == "" && len(pending.fnIds) == 0 && mockShaped {
-			pending.demand = mockFormatTransformDemand()
+		// A wrapper with the options bag that still declares InjectRunTypeId: its mocks run on the graph and the transform.
+		if mockShaped && len(injecting[0].fnKeys) == 0 {
+			pending.demand = []protocol.SiteDemand{typeEntryDemand("formatTransform")}
 		}
 		// Unused-builder-const elision: a value-first builder call whose result is provably unused in its own
 		// file (discarded, or bound to a non-exported const referenced only via `typeof` in type position)
@@ -1053,15 +1050,17 @@ func dedupeFnKeys(keys []string) (deduped []string, firstDup string, hadDup bool
 	return deduped, firstDup, true
 }
 
-// mockFormatTransformDemand is the fmt-family demand a createMockDataFn-shaped reflection site carries: the plain
-// formatTransform entry for the site's type, so generated mocks resolve the same compiled transform a
-// createFormatTransformFn<T>() site would compile. The site's FnId stays empty, the injection still being the bare
-// runtype tuple, and entries.go loads the entry through the facade's SoftDeps.
-func mockFormatTransformDemand() []protocol.SiteDemand {
-	return []protocol.SiteDemand{{
-		FamilyTag: "fmt",
-		FnHash:    operations.PlainHash("formatTransform"),
-	}}
+// mockFnKey is the one name in InjectTypeFnArgs that injects the type's own entry, not a function's.
+const mockFnKey = "mock"
+
+// mockDemand is everything a mock of T loads beside its type graph. The mock runtime finds each by the type's id.
+func mockDemand() []protocol.SiteDemand {
+	return []protocol.SiteDemand{typeEntryDemand("formatTransform"), typeEntryDemand(mockFnKey)}
+}
+
+func typeEntryDemand(operationName string) protocol.SiteDemand {
+	op, _ := operations.ByName(operationName)
+	return protocol.SiteDemand{FamilyTag: op.FamilyTag, FnHash: operations.PlainHash(op.Name), LoadedByTypeEntry: true}
 }
 
 // unresolvedFnNameDiagnostic (marker-unknown-function-family) makes a misspelled family a build failure, not a silently missing function.
@@ -1085,6 +1084,9 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 	if !known {
 		// Without this an unknown family is silent: no fnId, and the wrapper's empty slot fails only at runtime.
 		return "", nil, []diagnostics.Diagnostic{unresolvedFnNameDiagnostic(file, call, fnKey)}, false
+	}
+	if fnKey == mockFnKey {
+		return "", mockDemand(), nil, false
 	}
 	// Word options are site-only, never a project default.
 	// Runs before validatorFamilyOperation so `strategy` picks the base parse family first.

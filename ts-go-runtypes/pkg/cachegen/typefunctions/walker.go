@@ -552,6 +552,9 @@ func (JsonSchemaDocEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Nod
 func (ClassSerializerRegEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
+func (MockEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
 
 func (w *Walker) circularGuard() *codenode.Node {
 	ctx := w.getEmitContext(w.accessor)

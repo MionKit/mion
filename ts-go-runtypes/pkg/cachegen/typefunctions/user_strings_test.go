@@ -55,6 +55,7 @@ var userStringRows = map[string][]string{
 	"removeUnknownKeysShared":   userPropNames,
 	"removeUnknownKeysRefuse":   userPropNames,
 	"formatTransform":           {fmtName},
+	"mock":                      {userLiteral},
 	"classSerializerReg":        nil, // names a registered class only, never a type's strings
 }
 

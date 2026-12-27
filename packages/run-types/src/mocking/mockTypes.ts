@@ -98,6 +98,16 @@ export interface ResolvedMockOptions {
   hookCursor?: unknown;
 }
 
+/** Internal: what a generated mock function reads. Later options become fields here, never new parameters. **/
+export interface MockCall {
+  /** Every draw of the call goes through this one source. **/
+  r: MockRandom;
+  /** The options at this node, unset ones included: the generated code falls back as the walker does. **/
+  o: MockOptions;
+  /** `defaultMockOptions`, for the pools and the character set an unset option falls back to. **/
+  d: MockOptions;
+}
+
 /** Lets a caller supply or shape a node's value while the walker descends; every member but `root` is optional. **/
 export interface MockNodeHook<C = unknown> {
   /** The cursor at the walk's root. **/

@@ -43,6 +43,7 @@ export type FnHashName =
   | 'jsonParseMutateStrict'
   | 'jsonParseMutateUnionKeys'
   | 'jsonSchema'
+  | 'mock'
   | 'parseClone'
   | 'parseCloneStrict'
   | 'parseCloneUnionKeys'
@@ -86,6 +87,7 @@ export const FN_HASHES: Readonly<Record<FnHashName, FnHashEntry>> = {
   jsonParseMutateStrict: {axis: 'validateOptions', variants: {'': 'mxVK', NM: 'g4Bj', NT: 'uH50'}},
   jsonParseMutateUnionKeys: {axis: 'validateOptions', variants: {'': 'Bbq8', NM: 'xOqK', NT: 'M0pu'}},
   jsonSchema: {axis: 'none', variants: {'': 'VwiH'}},
+  mock: {axis: 'none', variants: {'': 'HITP'}},
   parseClone: {
     axis: 'validateOptions',
     circularGuarded: true,
@@ -255,6 +257,7 @@ export const FAMILY_TAG_TO_FN_KEY = {
   csr: 'classSerializerReg',
   fmt: 'formatTransform',
   jsc: 'jsonSchema',
+  mk: 'mock',
   pj: 'prepareForJsonMutate',
   pjs: 'prepareForJsonClone',
   prc: 'parseCompact',

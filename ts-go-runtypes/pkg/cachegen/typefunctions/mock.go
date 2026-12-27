@@ -1,0 +1,231 @@
+package typefunctions
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// MockEmitter writes the function that draws a random value of T. Its one argument is the mock call (`MockCall`:
+// random source, options, defaults), never a value. The draws and their order are the mock walker's
+// (packages/run-types/src/mocking/mockType.ts), so one seed gives one value from either.
+// A kind with no code here answers CodeNS: partialCoverage then leaves no entry, and the walker mocks the type.
+type MockEmitter struct{}
+
+func (MockEmitter) Args() []ArgSpec {
+	return []ArgSpec{{Name: "c", Default: ""}}
+}
+
+// Supports is true for every node, so a child with no code always reaches EmitVisitor and drops its parents' entry too.
+func (MockEmitter) Supports(rt *reflection.RunType) bool {
+	return rt != nil
+}
+
+func (MockEmitter) IsRTInlined(ctx *InlineContext) bool {
+	return DefaultIsRTInlined(ctx)
+}
+
+// IsNoopType is false: a mock never returns its argument.
+func (MockEmitter) IsNoopType(*reflection.RunType, *EmitContext) bool {
+	return false
+}
+
+func (MockEmitter) Finalize(codenode.Value, *codenode.Accessor) (*codenode.Node, bool) {
+	return nil, false
+}
+
+func (MockEmitter) ReturnName() string {
+	return "c"
+}
+
+// EmitDependencyCall is an expression: the child returns its value.
+func (MockEmitter) EmitDependencyCall(_ *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
+	return ctx.emitDepCall(childID, ctx.Accessor())
+}
+
+func (MockEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
+// EmitVisitor returns CodeE or a self-returning CodeRB: after a CodeS body the walker returns the argument, the mock call.
+//
+//mion:visitor TestFamilyEmitters_EveryKindHasARow
+func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	if rt.FormatAnnotation != nil {
+		// Formats have no code yet, whatever the kind.
+		return RTCode{Type: CodeNS}
+	}
+	switch rt.Kind {
+	case reflection.KindString:
+		return RTCode{Node: mockStringDraw(ctx), Type: CodeE}
+
+	case reflection.KindNumber:
+		return RTCode{Node: mockNumberDraw(ctx), Type: CodeE}
+
+	case reflection.KindBigInt:
+		return RTCode{Node: mockBigintDraw(ctx), Type: CodeE}
+
+	case reflection.KindBoolean:
+		return RTCode{Node: mockDraw(ctx, purefnids.MockBoolean), Type: CodeE}
+
+	case reflection.KindSymbol:
+		return RTCode{Node: mockDraw(ctx, purefnids.MockSymbol, mockOption(ctx, "symbolName"), mockOption(ctx, "symbolLength"),
+			codenode.Code(mockOption(ctx, "symbolCharSet"), "??", mockDefault(ctx, "stringCharSet"))), Type: CodeE}
+
+	case reflection.KindAny, reflection.KindUnknown:
+		pool := ctx.NextLocalVar("pool")
+		return RTCode{Type: CodeRB, Node: codenode.Code("const "+pool+"=", mockOption(ctx, "anyValuesList"), "??", mockDefault(ctx, "anyValuesList"),
+			";return "+pool+"[", mockDraw(ctx, purefnids.MockInt, textNode("0"), textNode(pool+".length-1")), "]")}
+
+	case reflection.KindEnum:
+		return mockEnum(rt, ctx)
+
+	case reflection.KindLiteral:
+		return mockLiteral(rt, ctx)
+
+	case reflection.KindTemplateLiteral:
+		return mockTemplateLiteral(rt, ctx)
+
+	case reflection.KindNull:
+		return expr("null")
+
+	case reflection.KindUndefined, reflection.KindVoid:
+		return expr("undefined")
+
+	case reflection.KindNever:
+		return mockThrow("Cannot mock never type.")
+
+	case reflection.KindObject, reflection.KindRegexp, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return RTCode{Type: CodeNS}
+	}
+	panic("unreachable")
+}
+
+// mockOption reads one option as it is, unset included.
+func mockOption(ctx *EmitContext, name string) *codenode.Node {
+	return ctx.Accessor().Member("o", true).Member(name, true).Node()
+}
+
+func mockDefault(ctx *EmitContext, name string) *codenode.Node {
+	return ctx.Accessor().Member("d", true).Member(name, true).Node()
+}
+
+// mockDraw calls a registered draw, the random source first.
+func mockDraw(ctx *EmitContext, id string, args ...*codenode.Node) *codenode.Node {
+	list := codenode.List{Separator: ","}
+	list.Add(ctx.Accessor().Member("r", true))
+	for _, arg := range args {
+		list.Add(arg)
+	}
+	return codenode.Atom(ctx.UsePureFn(id), "(", list.Done(), ")")
+}
+
+func mockStringDraw(ctx *EmitContext) *codenode.Node {
+	length := mockDraw(ctx, purefnids.MockInt, textNode("1"), mockOption(ctx, "maxRandomStringLength"))
+	return mockDraw(ctx, purefnids.MockString,
+		codenode.Code(mockOption(ctx, "stringLength"), "??", length),
+		codenode.Code(mockOption(ctx, "stringCharSet"), "||", mockDefault(ctx, "stringCharSet")))
+}
+
+func mockNumberDraw(ctx *EmitContext) *codenode.Node {
+	return mockDraw(ctx, purefnids.MockNumber, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
+}
+
+func mockBigintDraw(ctx *EmitContext) *codenode.Node {
+	return mockDraw(ctx, purefnids.MockBigint, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
+}
+
+func mockThrow(message string) RTCode {
+	return RTCode{Node: textNode("throw new Error(" + quoteJS(message) + ")"), Type: CodeRB}
+}
+
+// mockEnum casts each value: TypeScript refuses a plain string where a string enum is asked for.
+func mockEnum(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	if len(rt.Values) == 0 {
+		return mockThrow("Cannot mock enum without values.")
+	}
+	enumType := ctx.valueType(rt)
+	values := ctx.Hoist("enumValues", rt.ID, func() *codenode.Node {
+		list := codenode.List{Separator: ","}
+		for _, value := range rt.Values {
+			literal, err := jsLiteralFromAny(value)
+			if err != nil {
+				panic(fmt.Sprintf("typefns: mock enum: %v", err))
+			}
+			list.Add(codenode.Cast(textNode(literal), enumType, 0))
+		}
+		return codenode.Code("[", list.Done(), "]")
+	})
+	last := textNode(strconv.Itoa(len(rt.Values) - 1))
+	picked := codenode.Atom(values, "[", mockOption(ctx, "enumIndex"), "??", mockDraw(ctx, purefnids.MockInt, textNode("0"), last), "]")
+	return RTCode{Node: ctx.walker.ts().nonNull(picked), Type: CodeE}
+}
+
+// mockLiteral casts the value: TypeScript refuses a plain string where a string enum member is asked for.
+func mockLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	if hasFlag(rt.Flags, "symbol") {
+		return RTCode{Type: CodeNS}
+	}
+	return RTCode{Node: codenode.Cast(textNode(literalText(rt)), ctx.valueType(rt), 0), Type: CodeE}
+}
+
+// mockTemplateLiteral joins texts and placeholders left to right, the walker's draw order.
+func mockTemplateLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	texts, placeholders := templateLiteralLayout(rt)
+	// It always starts with a text, so every `+` joins strings.
+	joined := codenode.List{Separator: "+"}
+	joined.Add(textNode(quoteJS(textAt(texts, 0))))
+	for i := range placeholders {
+		if i >= len(texts) {
+			break
+		}
+		if value := mockPlaceholder(templateSpan(placeholders, i), ctx); value != nil {
+			joined.Add(value)
+		}
+		if text := textAt(texts, i+1); text != "" {
+			joined.Add(textNode(quoteJS(text)))
+		}
+	}
+	return RTCode{Node: codenode.Cast(joined.Done(), ctx.valueType(rt), codenode.GroupsChild), Type: CodeE}
+}
+
+func textAt(texts []any, index int) string {
+	if index >= len(texts) {
+		return ""
+	}
+	text, _ := texts[index].(string)
+	return text
+}
+
+// mockPlaceholder is one placeholder's value, nil for a kind that adds no text.
+//
+//mion:kind-subset
+func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
+	switch templateSpanKind(span) {
+	case reflection.KindLiteral:
+		if span["literal"] == nil {
+			return nil
+		}
+		// A number stays a number in the code: JavaScript, not Go, turns it into text.
+		literal, err := jsLiteralFromAny(span["literal"])
+		if err != nil {
+			panic(fmt.Sprintf("typefns: mock template literal: %v", err))
+		}
+		return textNode(literal)
+	case reflection.KindNumber:
+		return mockNumberDraw(ctx)
+	case reflection.KindBigInt:
+		return mockBigintDraw(ctx)
+	case reflection.KindString, reflection.KindAny, reflection.KindUnknown:
+		return mockStringDraw(ctx)
+	}
+	return nil
+}

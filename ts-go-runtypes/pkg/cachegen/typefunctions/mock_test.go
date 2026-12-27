@@ -1,0 +1,187 @@
+package typefunctions
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+func mockTemplateFixture(texts []any, placeholders ...any) []*reflection.RunType {
+	return []*reflection.RunType{{ID: "root", Kind: reflection.KindTemplateLiteral, Literal: map[string]any{
+		"templateLiteral": map[string]any{"texts": texts, "placeholders": placeholders},
+	}}}
+}
+
+func literalSpan(value any) map[string]any {
+	return map[string]any{"kind": int(reflection.KindLiteral), "literal": value}
+}
+
+// mockBody is the body of root's entry, its pure function names replaced by the registered ones.
+func mockBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
+	t.Helper()
+	text := joinEntries(t, FamilyByKey("mock").Collect(protocol.Dump{RunTypes: nodes}, opts, nil))
+	if opts.EmitMode == constants.EmitTS {
+		_, text, _ = strings.Cut(text, "function g_")
+	}
+	start, end := strings.LastIndex(text, "_root("), strings.LastIndex(text, "return ")
+	if start < 0 || end < 0 {
+		t.Fatalf("no mock entry in %q", text)
+	}
+	return strings.TrimPrefix(purefnLocalNames.Replace(text[start:end]), "_root")
+}
+
+// TestMock_AtomicBodies pins each body in plain and typed output.
+func TestMock_AtomicBodies(t *testing.T) {
+	plain := RenderOpts{EmitMode: constants.EmitFunctions}
+	typed := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
+	const text = "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"
+	const number = "mockNumber(c.r,c.o.minNumber,c.o.maxNumber)"
+	kind := func(kind reflection.ReflectionKind) []*reflection.RunType {
+		return []*reflection.RunType{{ID: "root", Kind: kind}}
+	}
+	for _, row := range []struct {
+		name         string
+		nodes        []*reflection.RunType
+		plain, typed string
+	}{
+		{"string", kind(reflection.KindString), "return " + text, "return " + text},
+		{"number", kind(reflection.KindNumber), "return " + number, "return " + number},
+		{"bigint", kind(reflection.KindBigInt), "return mockBigint(c.r,c.o.minNumber,c.o.maxNumber)", "return mockBigint(c.r,c.o.minNumber,c.o.maxNumber)"},
+		{"boolean", kind(reflection.KindBoolean), "return mockBoolean(c.r)", "return mockBoolean(c.r)"},
+		{"void", kind(reflection.KindVoid), "return undefined", "return undefined"},
+		{"never", kind(reflection.KindNever), "throw new Error('Cannot mock never type.')", "throw new Error('Cannot mock never type.')"},
+		{"empty enum", enumFixture()(), "throw new Error('Cannot mock enum without values.')", "throw new Error('Cannot mock enum without values.')"},
+		{"enum", enumFixture("a", 1.0)(), "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)]", "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)]!"},
+		{"string literal", literalFixture("it's\n")(), `return 'it\'s\n'`, `return 'it\'s\n' as T_root`},
+		{"bigint literal", literalFixture("-12", "bigint")(), "return -12n", "return -12n as T_root"},
+		{"template", mockTemplateFixture([]any{"a'", "-", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
+			`return 'a\''+` + number + "+'-'+" + text, `return ('a\''+` + number + "+'-'+" + text + ") as T_root"},
+		// 1e+06 is a number in the code, so JavaScript turns it into `1000000`.
+		{"template literals", mockTemplateFixture([]any{"", "|", "|", "|", ""}, literalSpan(1000000.0), literalSpan(-5.0), literalSpan(1.5), literalSpan("12")),
+			"return ''+1e+06+'|'+-5+'|'+1.5+'|'+'12'", "return (''+1e+06+'|'+-5+'|'+1.5+'|'+'12') as T_root"},
+		{"template without layout", kind(reflection.KindTemplateLiteral), "return ''", "return ('') as T_root"},
+	} {
+		if got := mockBody(t, row.nodes, plain); got != "(c){"+row.plain+"}" {
+			t.Errorf("%s, plain:\n got %s\nwant (c){%s}", row.name, got, row.plain)
+		}
+		got := mockBody(t, row.nodes, typed)
+		if got != "(c:MockCall):T_root{"+row.typed+"}" && got != "(_c:MockCall):T_root{"+row.typed+"}" {
+			t.Errorf("%s, typed:\n got %s\nwant %s", row.name, got, row.typed)
+		}
+	}
+}
+
+// TestMock_PlaceholderKinds pins mockPlaceholder over every kind: one it does not name adds no text, as in the walker.
+func TestMock_PlaceholderKinds(t *testing.T) {
+	covered := map[reflection.ReflectionKind]string{
+		reflection.KindLiteral: "'x'",
+		reflection.KindNumber:  "mockNumber(",
+		reflection.KindBigInt:  "mockBigint(",
+		reflection.KindString:  "mockString(",
+		reflection.KindAny:     "mockString(",
+		reflection.KindUnknown: "mockString(",
+	}
+	for kind := reflection.KindRef; kind < reflection.NumKinds; kind++ {
+		span := map[string]any{"kind": int(kind), "literal": "x"}
+		body := mockBody(t, mockTemplateFixture([]any{"<", ">"}, span), RenderOpts{EmitMode: constants.EmitFunctions})
+		want, ok := covered[kind]
+		if !ok {
+			if body != "(c){return '<'+'>'}" {
+				t.Errorf("kind %d: got %s", kind, body)
+			}
+			continue
+		}
+		if !strings.HasPrefix(body, "(c){return '<'+"+want) || !strings.HasSuffix(body, "+'>'}") {
+			t.Errorf("kind %d: got %s, want %s", kind, body, want)
+		}
+	}
+}
+
+// arrayMockEmitter also covers an array, so a parent can call a child MockEmitter has no code for.
+type arrayMockEmitter struct {
+	MockEmitter
+	coversDate bool
+}
+
+func (emitter arrayMockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
+	if rt.Kind == reflection.KindArray {
+		return RTCode{Node: codenode.Code("[", ctx.CompileChild(rt.Child, CodeE).Node, "]"), Type: CodeE}
+	}
+	if emitter.coversDate && rt.Kind == reflection.KindClass {
+		return expr("new Date(0)")
+	}
+	return emitter.MockEmitter.EmitVisitor(rt, ctx, expected)
+}
+
+// IsRTInlined keeps a date child in its own entry.
+func (arrayMockEmitter) IsRTInlined(ctx *InlineContext) bool {
+	return ctx.RT.Kind != reflection.KindClass && DefaultIsRTInlined(ctx)
+}
+
+// TestMock_MissingKindsAndDiskCache: a type mock has no code for leaves no entry, no diagnostic and no file, cold and warm,
+// and a build that has the code finds no old answer.
+func TestMock_MissingKindsAndDiskCache(t *testing.T) {
+	inline := reflection.RunType{ID: "str", Kind: reflection.KindString}
+	date := reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}
+	for _, row := range []struct {
+		name    string
+		child   reflection.RunType
+		emitter Emitter
+		missing string
+		later   int
+	}{
+		{"array", inline, MockEmitter{}, "list", 1},
+		{"parent of a missing child", date, arrayMockEmitter{}, "date", 2},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			child := row.child
+			dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "list", Kind: reflection.KindArray, Child: makeRef(child.ID)}, &child}}
+			lookup := newFakeLookup()
+			lookup.setEach("list", child.ID)
+			root := t.TempDir()
+			spec := FamilyByKey("mock")
+			collect := func(emitter Emitter) (string, int) {
+				var sink []diagnostics.Diagnostic
+				sites := map[string][]diagnostics.Site{ProvenanceKey("list", spec.Settings.Tag): {{FilePath: "/x.ts", StartLine: 1, StartCol: 1}}}
+				spec.Emitter = emitter
+				opts := RenderOpts{EmitMode: constants.EmitFunctions, Store: diskcache.New(root, "fp"), Lookup: lookup, DiagSink: &sink, ProvenanceSites: sites, RootedSites: sites}
+				graph := spec.Collect(dump, opts, []ExtraRoot{{ID: "list"}})
+				graph.Cascade()
+				if len(sink) > 0 {
+					t.Errorf("a missing kind is no finding: %v", sink)
+				}
+				return joinEntries(t, graph), len(graph)
+			}
+			cold, _ := collect(row.emitter)
+			warm, _ := collect(row.emitter)
+			if strings.Contains(cold, "_list'") || strings.Contains(cold, "_date'") || cold != warm {
+				t.Errorf("a missing kind must leave no entry\ncold: %s\nwarm: %s", cold, warm)
+			}
+			if files, _ := filepath.Glob(filepath.Join(root, "fp", row.missing, "*")); len(files) > 0 {
+				t.Errorf("a missing kind must leave no file, got %v", files)
+			}
+			if later, count := collect(arrayMockEmitter{coversDate: true}); count != row.later || !strings.Contains(later, "_list'") {
+				t.Errorf("a build with the code must emit %d entries, got %d: %s", row.later, count, later)
+			}
+		})
+	}
+}
+
+var purefnLocalNames = func() *strings.Replacer {
+	var pairs []string
+	for name, id := range map[string]string{
+		"mockInt": purefnids.MockInt, "mockNumber": purefnids.MockNumber, "mockBigint": purefnids.MockBigint,
+		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString,
+	} {
+		pairs = append(pairs, pureFnAliasFor(id), name)
+	}
+	return strings.NewReplacer(pairs...)
+}()

@@ -62,6 +62,7 @@ var (
 	rowSchemaDoc         = rowType{fixed: codenode.NameType(codenode.JsonSchemaDoc)}
 	rowErrorPath         = rowType{fixed: codenode.NameType(codenode.RTValidationErrorPathSegment).Array()}
 	rowErrorList         = rowType{fixed: codenode.NameType(codenode.RTValidationError).Array()}
+	rowMockCall          = rowType{fixed: codenode.NameType(codenode.MockCall)}
 	rowValue             = rowType{slot: slotValue}
 	rowIsValue           = rowType{slot: slotIsValue}
 	rowWire              = rowType{slot: slotWire}
@@ -121,6 +122,7 @@ var (
 	// recursive-json-union-literal keeps it loose.
 	sigJsonSchema = tsSignature{result: rowSchemaDoc, loose: typedOutput.LooseJsonSchemaBuilder()}
 	sigClassName  = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowStringOrNull}
+	sigMock       = tsSignature{param: "c", input: rowMockCall, innerArgs: []rowType{rowMockCall}, result: rowValue}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
@@ -134,6 +136,7 @@ var familySignatures = map[string]tsSignature{
 	"jdCL": sigDecoder, "jdMU": sigDecoderLoose, "jdCO": sigDecoder,
 	"jsc": sigJsonSchema,
 	"csr": sigClassName,
+	"mk":  sigMock,
 	"prs": sigFromJson, "prst": sigFromJson, "pruk": sigFromJson,
 	"prm": sigFromJson, "prmt": sigFromJson, "prmk": sigFromJson,
 	"prc": sigFromJson, "prck": sigFromJson,

@@ -126,6 +126,7 @@ var gridColumns = []struct {
 	{JsonSchemaDocEmitter{}, "jsonSchema"},
 	{ClassSerializerRegEmitter{}, "classSerializerReg"},
 	{ParseEmitter{}, "parseClone"},
+	{MockEmitter{}, "mock"},
 }
 
 // gridAnswer reduces a family's root entry to one cell; no root entry means the family's Supports refused it.
@@ -162,7 +163,7 @@ func refusedRoot(class, removeUnknownKeys string) []string {
 		refused("json-prepare-" + class + "-root"), refused("json-restore-" + class + "-root"),
 		refused("json-prepare-clone-" + class + "-root"), refused("json-restore-" + class + "-root"),
 		refused("json-prepare-clone-" + class + "-root"), refused("json-restore-" + class + "-root"),
-		removeUnknownKeys, identity, code, code, refused("json-restore-" + class + "-root"),
+		removeUnknownKeys, identity, code, code, refused("json-restore-" + class + "-root"), unsupported,
 	}
 }
 
@@ -171,59 +172,59 @@ func refusedRoot(class, removeUnknownKeys string) []string {
 // compiles it to a throw with no code of its own.
 var rootless = []string{
 	unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported,
-	identity, code, code, refused("internal-kind-not-compilable"),
+	identity, code, code, refused("internal-kind-not-compilable"), unsupported,
 }
 
 // gridRows: one cell per gridColumns entry, in order; never-built kinds pin today's answer, no user type reaches them.
 var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindNever: {code, code, refused("json-prepare-never-root"), refused("json-restore-never-root"),
 		refused("json-prepare-clone-never-root"), refused("json-restore-never-root"), refused("json-prepare-clone-never-root"),
-		refused("json-restore-never-root"), identity, identity, code, code, refused("json-restore-never-root")},
-	reflection.KindAny:     {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity},
-	reflection.KindUnknown: {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity},
-	reflection.KindVoid:    {code, code, code, code, code, code, code, code, identity, identity, code, code, code},
-	reflection.KindObject:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
-	reflection.KindString:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
-	reflection.KindNumber:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
-	reflection.KindBoolean: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
-	reflection.KindSymbol:  refusedRoot("symbol", identity),
-	reflection.KindBigInt:  {code, code, code, code, code, code, code, code, identity, identity, code, code, code},
-	reflection.KindNull:    {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
+		refused("json-restore-never-root"), identity, identity, code, code, refused("json-restore-never-root"), code},
+	reflection.KindAny:     {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity, code},
+	reflection.KindUnknown: {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity, code},
+	reflection.KindVoid:    {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
+	reflection.KindObject:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, unsupported},
+	reflection.KindString:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
+	reflection.KindNumber:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
+	reflection.KindBoolean: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
+	reflection.KindSymbol:  append(refusedRoot("symbol", identity)[:13], code), // a mock holds any symbol
+	reflection.KindBigInt:  {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
+	reflection.KindNull:    {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// undefined: the JSON families write and read the absent marker.
-	reflection.KindUndefined:       {code, code, code, code, code, code, code, code, identity, identity, code, code, code},
+	reflection.KindUndefined:       {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
 	reflection.KindRegexp:          refusedRoot("non-data", code),
-	reflection.KindLiteral:         {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
-	reflection.KindTemplateLiteral: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
+	reflection.KindLiteral:         {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
+	reflection.KindTemplateLiteral: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// A member renders as its own entry: its child's work. prepareForJsonMutate leaves a Date to JSON.stringify.
-	reflection.KindProperty:      {code, code, identity, code, code, code, code, code, code, code, code, code, code},
+	reflection.KindProperty:      {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
 	reflection.KindMethod:        refusedRoot("function", code),
 	reflection.KindFunction:      refusedRoot("function", code),
 	reflection.KindParameter:     rootless,
 	reflection.KindPromise:       refusedRoot("non-data", code),
-	reflection.KindClass:         {code, code, identity, code, code, code, code, code, code, code, code, code, code},
+	reflection.KindClass:         {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
 	reflection.KindTypeParameter: rootless, // never built
-	reflection.KindEnum:          {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
+	reflection.KindEnum:          {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// busy | null. removeUnknownKeys refuses a union with an object member: it cannot tell which shape to rebuild.
-	reflection.KindUnion: {code, code, code, code, code, code, code, code, refused("unknown-keys-object-union"), code, code, code, code},
+	reflection.KindUnion: {code, code, code, code, code, code, code, code, refused("unknown-keys-object-union"), code, code, code, code, unsupported},
 	// never built: collapsed in Go before the wire.
-	reflection.KindIntersection:      {unsupported, unsupported, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code},
-	reflection.KindArray:             {code, code, identity, code, code, code, code, code, code, code, code, code, code},
-	reflection.KindTuple:             {code, code, identity, code, code, code, code, code, code, code, code, code, code},
-	reflection.KindTupleMember:       {code, code, identity, code, code, code, code, code, code, code, code, code, code},
+	reflection.KindIntersection:      {unsupported, unsupported, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, unsupported},
+	reflection.KindArray:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindTuple:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindTupleMember:       {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
 	reflection.KindEnumMember:        rootless, // never built
 	reflection.KindRest:              rootless, // never built
-	reflection.KindObjectLiteral:     {code, code, identity, code, code, code, code, code, code, code, code, code, code},
-	reflection.KindIndexSignature:    {code, code, identity, code, code, code, code, code, code, code, code, code, code},
-	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code},
+	reflection.KindObjectLiteral:     {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindIndexSignature:    {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
 	reflection.KindMethodSignature:   refusedRoot("function", code),
 	reflection.KindInfer:             rootless, // never built
 	reflection.KindCallSignature:     refusedRoot("function", code),
 }
 
 var gridShapeRows = map[string][]string{
-	"record": {code, code, identity, code, code, code, code, code, code, code, code, code, code},
-	"Map":    {code, code, code, code, code, code, code, code, code, code, code, code, code},
-	"Set":    {code, code, code, code, code, code, code, code, code, code, code, code, code},
+	"record": {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"Map":    {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"Set":    {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
 }
 
 // TestFamilyEmitters_EveryKindHasARow pins each family's base variant per kind through the walker, front door included.
