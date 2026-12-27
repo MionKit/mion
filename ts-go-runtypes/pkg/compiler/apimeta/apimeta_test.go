@@ -375,7 +375,7 @@ func TestWalkApi_ReadsResolvedOptionsAndDropsUndefinedKeys(t *testing.T) {
 	}
 }
 
-// A number enum member reaches the client as its number, not as the text `Size.Big`.
+// The client must get the number, not the text `Size.Big`.
 func TestWalkApi_EnumMemberOptionIsItsValue(t *testing.T) {
 	overlay := setupOverlay(t, map[string]string{"a.ts": `import {initClient} from '@mionjs/client';
 enum Size {Big = 1 << 10}

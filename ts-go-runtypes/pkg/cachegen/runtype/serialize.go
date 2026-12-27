@@ -1283,8 +1283,6 @@ func (cache *Cache) projectEnum(tsType *checker.Type, node *reflection.RunType) 
 	node.Kind = reflection.KindEnum
 	if symbol := tsType.Symbol(); symbol != nil {
 		node.TypeName = symbol.Name
-		// For TypeFlagsEnum the type is the enum container: its symbol's Exports hold the members, whose
-		// ValueDeclaration is the EnumMember node.
 		members := enumMembers(cache.typeChecker, tsType)
 		if len(members) > 0 {
 			node.EnumVal = make(map[string]any, len(members))
@@ -1335,14 +1333,13 @@ func enumMembers(typeChecker *checker.Checker, tsType *checker.Type) []enumMembe
 		}
 		out = append(out, enumMember{name: name, value: enumMemberValue(typeChecker, memberSymbol.ValueDeclaration)})
 	}
-	// Declaration order, not alphabetical: the pass below needs each member's real predecessor.
+	// Declaration order: the pass below needs each member's real predecessor.
 	sort.Slice(out, func(i, j int) bool {
 		ai := declarationPos(symbol.Exports[out[i].name])
 		bi := declarationPos(symbol.Exports[out[j].name])
 		return ai < bi
 	})
-	// TypeScript knows no value for `A = 'abc'.length` or a hand-written `declare enum E {A, B}`: those count on
-	// from the member before, which is what the declared one usually holds at run time.
+	// TypeScript knows no value for `'abc'.length` or `declare enum E {A, B}`; counting on usually fits the declared one.
 	var nextAuto int64
 	for i := range out {
 		switch existing := out[i].value.(type) {

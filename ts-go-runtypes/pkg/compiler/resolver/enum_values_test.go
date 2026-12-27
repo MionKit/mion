@@ -19,10 +19,10 @@ import (
 
 const enumImport = "import {getRunTypeId} from '@mionjs/run-types';\n"
 
-// resolveEnumShapes resolves the enum E of decls through both call shapes and checks they share one id.
+// resolveEnumShapes checks that both call shapes give enum E the same id and values.
 func resolveEnumShapes(t *testing.T, decls string) *reflection.RunType {
 	t.Helper()
-	// Declared, not assigned: an assigned member would narrow the value to that member.
+	// Declared, not assigned: an assigned member would narrow `v` to it.
 	_, static := resolveInline(t, enumImport+decls+"\ngetRunTypeId<E>();\n")
 	_, value := resolveInline(t, enumImport+decls+"\ndeclare const v: E;\ngetRunTypeId(v);\n")
 	if static.Kind != reflection.KindEnum || value.Kind != reflection.KindEnum {
