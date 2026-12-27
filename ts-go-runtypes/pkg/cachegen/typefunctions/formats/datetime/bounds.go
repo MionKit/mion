@@ -128,9 +128,6 @@ func scanComponents(part, allowed string) string {
 // validateBound validates one bound for `kind`: an absolute literal against the field's own layout, a relative
 // spec against the per-kind component restriction.
 func validateBound(bound, paramName string, kind boundKind, layout string) []string {
-	if bound == "" {
-		return nil
-	}
 	parsed, isRelative, relErr := parseRelative(bound)
 	if isRelative {
 		if relErr != "" {
@@ -164,11 +161,27 @@ func restrictComponents(parsed relativeDuration, paramName string, kind boundKin
 	return nil
 }
 
+// boundSpellings lists the JSON Schema names too: an empty bound keeps the name the user wrote.
+var boundSpellings = []string{"min", "minimum", "max", "maximum", "gt", "exclusiveMinimum", "lt", "exclusiveMaximum"}
+
+func emptyBounds(params map[string]any, formatName string) []string {
+	var errs []string
+	for _, key := range boundSpellings {
+		if bound, has := stringParam(params, key); has && bound == "" {
+			errs = append(errs, formatName+": `"+key+"` cannot be empty (leave it out for no bound)")
+		}
+	}
+	return errs
+}
+
 // validateMinMax validates the min/max/gt/lt bounds individually, then their combination.
 // An edge given twice (min AND gt) is rejected because one silently dominates, mirroring the number/bigint families.
 // Lower must not exceed upper; a pair involving a relative bound is skipped, its ordering depends on the runtime clock.
 func validateMinMax(params map[string]any, kind boundKind, layout string) []string {
-	var errs []string
+	errs := emptyBounds(params, prefix(kind))
+	if len(errs) != 0 {
+		return errs
+	}
 	for _, key := range []string{"min", "max", "gt", "lt"} {
 		if bound, has := stringParam(params, key); has {
 			errs = append(errs, validateBound(bound, key, kind, layout)...)
@@ -199,8 +212,8 @@ func validateMinMax(params map[string]any, kind boundKind, layout string) []stri
 }
 
 func hasBound(params map[string]any, key string) bool {
-	bound, has := stringParam(params, key)
-	return has && bound != ""
+	_, has := stringParam(params, key)
+	return has
 }
 
 // orderingErr reports lowerKey exceeding upperKey, only when both are present, absolute and comparable.

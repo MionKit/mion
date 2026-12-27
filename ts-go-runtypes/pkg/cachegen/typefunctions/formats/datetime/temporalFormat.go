@@ -48,10 +48,13 @@ func (e temporalFormatEmitter) ValidateParams(annotation *reflection.FormatAnnot
 	if annotation == nil {
 		return nil
 	}
-	var errs []string
+	errs := emptyBounds(annotation.Params, "Format"+temporalTitle(e.info))
+	if len(errs) != 0 {
+		return errs
+	}
 	for _, key := range []string{"min", "max", "gt", "lt"} {
 		bound, ok := stringParam(annotation.Params, key)
-		if !ok || bound == "" {
+		if !ok {
 			continue
 		}
 		parsed, isRelative, relErr := parseRelative(bound)
@@ -116,7 +119,7 @@ func (e temporalFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAn
 	}
 	checks := codenode.List{Separator: "&&"}
 	for _, bound := range temporalBoundOps {
-		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
+		if value, ok := stringParam(annotation.Params, bound.key); ok {
 			checks.Add(e.boundCompare(ctx, v, value, bound.op))
 		}
 	}
@@ -129,7 +132,7 @@ func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.
 	}
 	statements := codenode.Statements{}
 	for _, bound := range temporalBoundOps {
-		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
+		if value, ok := stringParam(annotation.Params, bound.key); ok {
 			statements.Add("if(", codenode.Not(e.boundCompare(ctx, v, value, bound.op)), ")",
 				formats.FormatErrCall(ctx, path, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
 		}
