@@ -148,8 +148,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
 1. **Family foundation and atomics**: the Go mock family modelled on the closest family, the typed signature and
    options binding, random draws as pure registered helpers, `createMockDataFn` picking the generated function,
    every atomic kind (string, number, bigint, boolean, literals, template literals, enums, null, undefined, symbol,
-   any / unknown / never / void). `complex`. open.
-   `part-1-family-foundation-and-atomics.md`
+   any / unknown / never / void). `complex`. done (#943).
+   `docs/done/feature-generated-mock-functions/part-1-family-foundation-and-atomics.md`
 2. **Arrays and tuples**: lengths and bounds, optional and rest elements, `tupleOptions` /
    `paramsOptions`, the nested collection shrink, nested calls. Circular types stay on the walker until part 5. `complex`. open.
    `part-2-arrays-and-tuples.md`
