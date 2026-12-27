@@ -10,15 +10,19 @@ import {
   mockStringId,
   mockSymbolId,
 } from '../runtypes/pure-fn-ids.generated.ts';
-import {getRTUtils} from '../runtypes/rtUtils.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
 import type {MockRandom} from './mockRandom.ts';
 
-type NumberDraw = (random: MockRandom, min?: number, max?: number) => number;
-type BigintDraw = (random: MockRandom, min?: number, max?: number) => bigint;
-type BooleanDraw = (random: MockRandom) => boolean;
-type StringDraw = (random: MockRandom, length: number | undefined, allowedChars: string, disallowedChars?: string) => string;
-type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
+export type NumberDraw = (random: MockRandom, min?: number, max?: number) => number;
+export type BigintDraw = (random: MockRandom, min?: number, max?: number) => bigint;
+export type BooleanDraw = (random: MockRandom) => boolean;
+export type StringDraw = (
+  random: MockRandom,
+  length: number | undefined,
+  allowedChars: string,
+  disallowedChars?: string
+) => string;
+export type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
 
 /** Inclusive random integer in [min, max]. **/
 export const mockInt = registerPureFnFactory(function () {
@@ -80,29 +84,3 @@ export const mockSymbol = registerPureFnFactory(function (utl: RTUtils) {
     return Symbol(name ?? string(random, length, charSet));
   };
 }, mockSymbolId);
-
-// The doors `MockRandom` calls, looked up per call: an importer may load before the registrations above run.
-
-export function drawInt(random: MockRandom, min?: number, max?: number): number {
-  return (getRTUtils().getPureFn(mockInt) as NumberDraw)(random, min, max);
-}
-
-export function drawNumber(random: MockRandom, min?: number, max?: number): number {
-  return (getRTUtils().getPureFn(mockNumber) as NumberDraw)(random, min, max);
-}
-
-export function drawBigint(random: MockRandom, min?: number, max?: number): bigint {
-  return (getRTUtils().getPureFn(mockBigint) as BigintDraw)(random, min, max);
-}
-
-export function drawBoolean(random: MockRandom): boolean {
-  return (getRTUtils().getPureFn(mockBoolean) as BooleanDraw)(random);
-}
-
-export function drawString(random: MockRandom, length: number | undefined, chars: string, disallowedChars?: string): string {
-  return (getRTUtils().getPureFn(mockString) as StringDraw)(random, length, chars, disallowedChars);
-}
-
-export function drawSymbol(random: MockRandom, name: string | undefined, length: number | undefined, charSet: string): symbol {
-  return (getRTUtils().getPureFn(mockSymbol) as SymbolDraw)(random, name, length, charSet);
-}

@@ -4,28 +4,26 @@ import {expect} from 'vitest';
 import type {MockOptions} from '../../src/mocking/mockTypes.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
-import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {RunTypeKind} from '../../src/go-generated/runTypeKind.generated.ts';
 import type {GeneratedMockCase} from '../suites/generated-mocks/types.ts';
 import {checkSameValues, compareSides} from './sameValues.ts';
 
 const SEEDS = Array.from({length: 50}, (_, i) => i + 1);
 
+const OPTION_NAMES: (keyof MockOptions)[] = [
+  'anyValuesList',
+  'maxRandomStringLength',
+  'minNumber',
+  'maxNumber',
+  'stringCharSet',
+  'symbolName',
+  'symbolLength',
+  'symbolCharSet',
+  'enumIndex',
+  'stringLength',
+];
 /** Every option a mock falls back for, left present but unset: one at a time, then all at once. */
-const UNSET_OPTIONS: Partial<MockOptions>[] = (
-  [
-    'anyValuesList',
-    'maxRandomStringLength',
-    'minNumber',
-    'maxNumber',
-    'stringCharSet',
-    'symbolName',
-    'symbolLength',
-    'symbolCharSet',
-    'enumIndex',
-    'stringLength',
-  ] as const
-).map((name) => ({[name]: undefined}));
+const UNSET_OPTIONS: Partial<MockOptions>[] = OPTION_NAMES.map((name) => ({[name]: undefined}));
 UNSET_OPTIONS.push(Object.assign({}, ...UNSET_OPTIONS));
 
 export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<void> {
@@ -43,7 +41,7 @@ export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<
     const report = await compareSides(
       (_, options) => mockRunType(runType, {mock: {...options, random: new MockRandom(seed)}}, []),
       () => mock({mock: {seed}}),
-      {title, seeds: [seed], calls: 2, options: defaultMockOptions}
+      {title, seeds: [seed], calls: 2}
     );
     expect(report.difference, `${title} through createMockDataFn`).toBeUndefined();
   }

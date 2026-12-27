@@ -1,0 +1,37 @@
+// The runner of test/suites/generated-mocks for a native build, which does not wait for async cases.
+
+import {expect} from 'vitest';
+import type {MockOptions} from '../../src/mocking/mockTypes.ts';
+import {mockRunType} from '../../src/mocking/mockType.ts';
+import {MockRandom} from '../../src/mocking/mockRandom.ts';
+import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
+import type {GeneratedMockCase} from '../suites/generated-mocks/types.ts';
+
+const SEEDS = [1, 2, 3, 4, 5];
+
+/** A value as text, so two symbols of one name count as equal; a throw as its message. */
+export function mockedText(mock: () => unknown): string {
+  try {
+    const value = mock();
+    return `${typeof value} ${String(value)}`;
+  } catch (error) {
+    return `throws ${(error as Error).message}`;
+  }
+}
+
+/** The public function gives the walker's values, in both call shapes. */
+export function assertGeneratedMockNative(testCase: GeneratedMockCase): void {
+  for (const {mock, runType} of [testCase.static(), testCase.value()]) {
+    // Past the end JS gives undefined and a native build throws.
+    const inRange = (testCase.options ?? []).filter(({enumIndex}) => enumIndex === undefined || enumIndex < 2);
+    const bags: Partial<MockOptions>[] = [{}, ...inRange];
+    for (const options of bags) {
+      for (const seed of SEEDS) {
+        const walked = {...defaultMockOptions, ...options, random: new MockRandom(seed)};
+        expect(mockedText(() => mock({mock: {...options, seed}}))).toBe(
+          mockedText(() => mockRunType(runType, {mock: walked}, []))
+        );
+      }
+    }
+  }
+}

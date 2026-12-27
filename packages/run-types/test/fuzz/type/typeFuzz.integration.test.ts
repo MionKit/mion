@@ -76,11 +76,11 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   it.runIf(budget !== undefined)(
     'budgeted run — generate types continuously and log all findings',
     async () => {
-      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('types'), printComparisons: true}, (v) => {
+      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('types')}, (v) => {
         console.error(`[type-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(
-        `[type-fuzz] soak finished: ${report.runs} types, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
+        `[type-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));

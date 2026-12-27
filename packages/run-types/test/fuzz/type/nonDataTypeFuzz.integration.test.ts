@@ -70,13 +70,13 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
     async () => {
       const report = await runTypeFuzzBudgeted(
         budget!,
-        {seed: entrySeed('nondata'), gen: NONDATA_GEN_OPTIONS, valueSource: 'mock', printComparisons: true},
+        {seed: entrySeed('nondata'), gen: NONDATA_GEN_OPTIONS, valueSource: 'mock'},
         (v) => {
           console.error(`[nondata-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
         }
       );
       console.error(
-        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
+        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));

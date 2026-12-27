@@ -16,9 +16,14 @@ import {mockRunType} from './mockType.ts';
 import {mockRunTypeInvalid} from './mockInvalid.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {defaultMockOptions} from './constants.mock.ts';
-import type {MockCall, MockOptions, MockTypeFn, RunTypeMockOptions, ResolvedMockOptions, DeepPartial} from './mockTypes.ts';
-
-type GeneratedMockFn = (call: MockCall) => unknown;
+import type {
+  GeneratedMockFn,
+  MockOptions,
+  MockTypeFn,
+  RunTypeMockOptions,
+  ResolvedMockOptions,
+  DeepPartial,
+} from './mockTypes.ts';
 
 function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunTypeMockOptions<T>, id?: unknown): MockTypeFn<T> {
   const injectedId = injectedIdOf(id);

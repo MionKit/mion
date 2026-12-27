@@ -4,6 +4,7 @@ import {assertGeneratedMock} from '../../util/generatedMockAsserts.ts';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {staleAllowedDifferences} from '../../util/sameValues.ts';
 import {rtNode} from '../../util/kindRows.ts';
 
 describe('generated mocks: atomic types', () => {
@@ -19,5 +20,10 @@ describe('generated mocks: atomic types', () => {
     const node = rtNode(RunTypeKind.templateLiteral, {literal: {templateLiteral: {texts, placeholders}}});
     const generated = '' + 1e6 + '|' + -5 + '|' + 1.5 + '|' + 12n + '|' + 'x' + '|' + true;
     expect(mockRunType(node, {mock: defaultMockOptions}, [])).toBe(generated);
+  });
+
+  // Last, and in this file: an entry counts as used only once a case here matched it.
+  it('no allowed difference is stale', () => {
+    expect(staleAllowedDifferences()).toEqual([]);
   });
 });

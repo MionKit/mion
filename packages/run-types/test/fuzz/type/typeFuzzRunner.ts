@@ -91,8 +91,6 @@ export interface TypeFuzzOptions {
    *  or `'mock'` (the DataOnly non-data lane: REAL createMockDataFn values +
    *  diagnostics-driven serialize/fail tiering). **/
   valueSource?: ValueSource;
-  /** Prints the walker comparison of every type, not only the differences. **/
-  printComparisons?: boolean;
 }
 
 export interface TypeFuzzReport {
@@ -206,9 +204,7 @@ export async function runTypeFuzzBudgeted(
   const holder = new ClientHolder(compileGuard(budget));
   try {
     const loop = await runFuzzLoop<Violation>({seed: options.seed, ...budget, violations, onViolation}, (round) =>
-      round.run('type', round.round, (iterSeed) =>
-        fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats, options.printComparisons)
-      )
+      round.run('type', round.round, (iterSeed) => fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats, true))
     );
     return {
       runs: loop.runs,
@@ -232,6 +228,7 @@ async function fuzzOneType(
   valueSource: ValueSource,
   out: Violation[],
   stats: FuzzStats,
+  /** Prints the walker comparison of every type, not only the differences. **/
   printComparisons = false
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
@@ -362,7 +359,7 @@ async function checkGeneratedMock(
 }
 
 function checkGeneratedMockRan(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
-  if (!compiled.generatedMock || !compiled.wired.mock) return;
+  if (!compiled.generatedMock) return;
   if (compiled.generatedMock.runs > 0) {
     stats.generatedMockRuns++;
     return;
@@ -372,7 +369,9 @@ function checkGeneratedMockRan(compiled: CompiledType, seed: number, out: Violat
     target: compiled.title,
     seed,
     phase: 'valid',
-    message: 'the build served a generated mock, but the walker answered createMockDataFn<T>()',
+    message: compiled.wired.mock
+      ? 'the build served a generated mock, but the walker answered createMockDataFn<T>()'
+      : `the build served a generated mock, but createMockDataFn<T>() threw: ${compiled.wireErrors.mock}`,
     value: snapshot(compiled.source),
   });
 }

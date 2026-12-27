@@ -108,6 +108,9 @@ export interface MockCall {
   d: MockOptions;
 }
 
+/** Internal: a type's `mk` function. **/
+export type GeneratedMockFn = (call: MockCall) => unknown;
+
 /** Lets a caller supply or shape a node's value while the walker descends; every member but `root` is optional. **/
 export interface MockNodeHook<C = unknown> {
   /** The cursor at the walk's root. **/

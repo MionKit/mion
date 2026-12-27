@@ -9,9 +9,6 @@ async function firstDifference(walker: MockSide, generated: MockSide): Promise<s
   return (await compareSides(walker, generated, {title: 'pair', seeds})).difference;
 }
 
-/** Both sides give a constant and draw nothing. */
-const constants = (walker: () => unknown, generated: () => unknown) => firstDifference(walker, generated);
-
 describe('checkSameValues finds', () => {
   it('two draws swapped', async () => {
     const difference = await firstDifference(
@@ -34,7 +31,7 @@ describe('checkSameValues finds', () => {
 
   it('a value that differs from the third call on', async () => {
     let calls = 0;
-    const difference = await constants(
+    const difference = await firstDifference(
       () => 1,
       () => (++calls > 2 ? 2 : 1)
     );
@@ -42,20 +39,33 @@ describe('checkSameValues finds', () => {
   });
 
   it('keys in another order', async () => {
-    const difference = await constants(
+    const difference = await firstDifference(
       () => ({a: 1, b: 2}),
       () => ({b: 2, a: 1})
     );
-    expect(difference).toBe('seed 1, call 1, at $: walker keys [a, b], generated keys [b, a]');
+    expect(difference).toBe('seed 1, call 1, at $: walker keys ["a", "b"], generated keys ["b", "a"]');
+  });
+
+  it('keys whose names read the same together', async () => {
+    const joined = await firstDifference(
+      () => ({'a, b': 1}),
+      () => ({a: 1, b: 1})
+    );
+    expect(joined).toBe('seed 1, call 1, at $: walker keys ["a, b"], generated keys ["a", "b"]');
+    const symbol = await firstDifference(
+      () => ({[Symbol('a')]: 1}),
+      () => ({'Symbol(a)': 1})
+    );
+    expect(symbol).toBe('seed 1, call 1, at $: walker keys [Symbol(a)], generated keys ["Symbol(a)"]');
   });
 
   it('-0 against 0, but not NaN against NaN', async () => {
-    const zero = await constants(
+    const zero = await firstDifference(
       () => -0,
       () => 0
     );
     expect(zero).toBe('seed 1, call 1, at $: walker -0, generated 0');
-    const nan = await constants(
+    const nan = await firstDifference(
       () => NaN,
       () => NaN
     );
@@ -63,25 +73,27 @@ describe('checkSameValues finds', () => {
   });
 
   it('a missing key against an undefined one, and a hole against undefined', async () => {
-    const key = await constants(
+    const key = await firstDifference(
       () => ({}),
       () => ({a: undefined})
     );
-    expect(key).toBe('seed 1, call 1, at $: walker keys [], generated keys [a]');
-    const hole = await constants(
+    expect(key).toBe('seed 1, call 1, at $: walker keys [], generated keys ["a"]');
+    const hole = await firstDifference(
       () => new Array(1),
       () => [undefined]
     );
-    expect(hole).toBe('seed 1, call 1, at $: walker keys [length], generated keys [0, length]');
+    expect(hole).toBe('seed 1, call 1, at $: walker keys ["length"], generated keys ["0", "length"]');
   });
 
   it('another message, and a throw against a value', async () => {
     const fail = (message: string) => () => {
       throw new Error(message);
     };
-    expect(await constants(fail('one'), fail('one'))).toBeUndefined();
-    expect(await constants(fail('one'), fail('two'))).toBe('seed 1, call 1, at $: walker throw "one", generated throw "two"');
-    expect(await constants(fail('one'), () => 'one')).toBe('seed 1, call 1, at $: walker throw "one", generated "one"');
+    expect(await firstDifference(fail('one'), fail('one'))).toBeUndefined();
+    expect(await firstDifference(fail('one'), fail('two'))).toBe(
+      'seed 1, call 1, at $: walker throw "one", generated throw "two"'
+    );
+    expect(await firstDifference(fail('one'), () => 'one')).toBe('seed 1, call 1, at $: walker throw "one", generated "one"');
   });
 
   it('symbols, dates, collections and classes', async () => {
@@ -99,7 +111,7 @@ describe('checkSameValues finds', () => {
       [1n, 1, 'at $: walker 1n, generated 1'],
     ];
     for (const [walker, generated, want] of pairs) {
-      const difference = await constants(
+      const difference = await firstDifference(
         () => walker,
         () => generated
       );
@@ -109,7 +121,7 @@ describe('checkSameValues finds', () => {
 
   it('other shared references, and equal cycles are equal', async () => {
     const shared = {a: 1};
-    const difference = await constants(
+    const difference = await firstDifference(
       () => [shared, shared],
       () => [{a: 1}, {a: 1}]
     );
@@ -119,16 +131,16 @@ describe('checkSameValues finds', () => {
       node.self = node;
       return node;
     };
-    expect(await constants(cycle, cycle)).toBeUndefined();
+    expect(await firstDifference(cycle, cycle)).toBeUndefined();
   });
 
   it('a value it cannot compare', async () => {
-    const regexps = await constants(
+    const regexps = await firstDifference(
       () => /a/,
       () => /a/
     );
     expect(regexps).toBe('seed 1, call 1, at $: cannot compare two [object RegExp]');
-    const functions = await constants(
+    const functions = await firstDifference(
       () => () => 1,
       () => () => 1
     );

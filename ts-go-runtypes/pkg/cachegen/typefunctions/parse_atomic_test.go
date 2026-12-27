@@ -320,7 +320,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 			Literal: map[string]any{
 				"templateLiteral": map[string]any{
 					"texts":        []any{"user_", ""},
-					"placeholders": []any{"number"},
+					"placeholders": []any{map[string]any{"kind": float64(reflection.KindNumber)}},
 				},
 			},
 		}

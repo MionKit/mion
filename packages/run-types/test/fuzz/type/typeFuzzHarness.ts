@@ -19,6 +19,7 @@ import {
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {initFromTuple} from '../../../src/runtypes/entryTuple.ts';
+import type {GeneratedMockFn, MockCall} from '../../../src/mocking/mockTypes.ts';
 import {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 import {
   MARKER_PACKAGE_OVERLAY,
@@ -343,15 +344,20 @@ function countGeneratedMock(
   // A kind with no generated mock leaves a stub, whose first place is a number.
   if (!Object.entries(tuples).some(([key, tuple]) => tuple[0] === 'mk' && key.endsWith(`_${typeId}`))) return undefined;
   const generatedMock = {runs: 0};
-  initFromTuple(typeTuple as never);
-  const entry = getRTUtils().findRTForType('mk', typeId);
+  let entry: ReturnType<ReturnType<typeof getRTUtils>['findRTForType']>;
+  try {
+    initFromTuple(typeTuple);
+    entry = getRTUtils().findRTForType('mk', typeId);
+  } catch {
+    // Building the mock below fails the same way, and that failure is recorded.
+  }
   // Served but not found: `runs` stays 0, which the runner reports.
   if (!entry) return {generatedMock, restore: () => {}};
-  const original = entry.fn;
-  entry.fn = ((call: unknown) => {
+  const original = entry.fn as GeneratedMockFn;
+  entry.fn = (call: MockCall) => {
     generatedMock.runs++;
-    return (original as (call: unknown) => unknown)(call);
-  }) as never;
+    return original(call);
+  };
   return {generatedMock, restore: () => void (entry.fn = original)};
 }
 

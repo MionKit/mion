@@ -4,7 +4,7 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {Lowercase} from '@mionjs/run-types/formats';
 import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {KIND_NAMES} from '../../util/kindRows.ts';
-import {checkSameValues, staleAllowedDifferences} from '../../util/sameValues.ts';
+import {checkSameValues} from '../../util/sameValues.ts';
 import {GENERATED_MOCKS} from './index.ts';
 import type {MockShape} from './types.ts';
 
@@ -58,9 +58,5 @@ describe('generated mocks: coverage', () => {
       expect(report.generated).toBe(false);
       expect(mock({mock: {seed: 1}})).toEqual(mock({mock: {seed: 1}}));
     }
-  });
-
-  it('no allowed difference is stale', () => {
-    expect(staleAllowedDifferences()).toEqual([]);
   });
 });
