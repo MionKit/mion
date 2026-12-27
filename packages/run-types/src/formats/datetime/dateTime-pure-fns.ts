@@ -374,7 +374,8 @@ export const dateStrToMs = registerPureFnFactory(function () {
         month = Number(parts[1]);
         break;
     }
-    return Date.UTC(year, month - 1, day, 0, 0, 0, 0);
+    // `Date.UTC` reads the years 0 to 99 as 1900 to 1999. 400 years are always the same number of ms.
+    return Date.UTC(year + 400, month - 1, day, 0, 0, 0, 0) - 12622780800000;
   };
 }, dateStrToMsId);
 
@@ -474,7 +475,7 @@ export const relativeNowKey = registerPureFnFactory(function () {
       }
       if (scale === 'epochDate') {
         // Same scale as dateStrToMs, which builds dates at 00:00:00Z.
-        return Date.UTC(result.getUTCFullYear(), result.getUTCMonth(), result.getUTCDate(), 0, 0, 0, 0);
+        result.setUTCHours(0, 0, 0, 0);
       }
       return result.getTime();
     };
