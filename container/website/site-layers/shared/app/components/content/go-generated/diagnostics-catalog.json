@@ -1028,7 +1028,7 @@
       "subsystem": "formats",
       "level": "devError",
       "headline": "Invalid type-format params: {reason}",
-      "summary": "A format's settings break one of its rules, so its validator would be wrong or would throw. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Change the settings the message names.",
+      "summary": "A format's settings break one of its rules, so its validator would be wrong or would throw. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Two different formats on one value (`TF.Email & TF.String<{maxLength: 20}>`) and one param with two values (`TF.Number<{min: 5}> & TF.Number<{min: 8}>`) are refused: put every param in one format, `TF.Email<{maxLength: 20}>`. Change the settings the message names.",
       "fix": null,
       "example": null
     },

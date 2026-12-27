@@ -164,7 +164,9 @@ type Wrap<T> = {a: {b: {c: {d: {e: {f: {g: T}}}}}}};
 	}
 }
 
-const leastNumber = "type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n"
+const leastNumber = "type Least<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: N}};\n" +
+	"type Most<N extends number> = number & {__rtFormatName?: 'number'; __rtFormatParams?: {max: N}};\n" +
+	"type Between = number & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3; max: 5}};\n"
 
 // C and D are one type: both merges are never, as E and F differ.
 const differing = `interface E {k: string}
@@ -182,7 +184,7 @@ var longTwins = []struct{ name, source, left, right string }{
 	{"tuple merge", wideObject("P", 90), "[P, unknown] & [unknown, P]", "[P, P]"},
 	{"folded tuple slot", longLiterals("L", 200) +
 		leastNumber,
-		"[L | Least<3>] & [L | Least<5>]", "[L | Least<5>]"},
+		"[L | Least<3>] & [L | Most<5>]", "[L | Between]"},
 	{"duplicated members of a cycle", `interface Self {own: string; left: Left; right: Right}
 interface Left {pad: Self[]; back?: Self | null}
 interface Right {pad: Self[]; back?: Self | null}
@@ -211,17 +213,17 @@ interface R {t: [X] & [Y]}
 interface S {t: [{m: never}]}
 `, "R", "S"},
 	{"types that are one because two others differ", differing, "[C] & [D]", "[C]"},
-	{"the same types inside another merge", differing + leastNumber + `interface A {t: [C | Least<3> | E] & [D | Least<5> | F]}
-interface B {t: [C | Least<3> | E] & [C | Least<5> | F]}
+	{"the same types inside another merge", differing + leastNumber + `interface A {t: [C | Least<3> | E] & [D | Most<5> | F]}
+interface B {t: [C | Least<3> | E] & [C | Most<5> | F]}
 `, "[A] & [B]", "[B]"},
-	{"slot three tuples fold", leastNumber, "[Least<3>] & [Least<5>] & [Least<4>]", "[Least<5>]"},
+	{"slot three tuples fold", leastNumber, "[Least<3>] & [Most<5>] & [Least<3>]", "[Between]"},
 	{"whole boolean and a formatted one", "type Flag = boolean & {__rtFormatName?: 'flag'; __rtFormatParams?: {}};\n", "[boolean] & [Flag]", "[Flag]"},
-	{"folded slot that closes a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Least<5>]}\ninterface B {t: [B | Least<5>]}\n", "A", "B"},
+	{"folded slot that closes a cycle", leastNumber + "interface A {t: [A | Least<3>] & [A | Most<5>]}\ninterface B {t: [B | Between]}\n", "A", "B"},
 	{"optional slot that closes a cycle", "interface C {t: [unknown?] & (C | null)[]}\ninterface D {t: [(D | null)?]}\n", "C", "D"},
 	{"optional slot reaching a cycle from outside", "interface E {x: E | null}\n", "[unknown?] & (E | null)[]", "[(E | null)?]"},
 	{"merge of two optional slots keeping null", "", "[(string | null)?] & [(string | null)?, ...unknown[]]", "[(string | null)?]"},
 	{"required slot from an optional one keeping null", "", "[(string | null)?] & [unknown]", "[string | null]"},
-	{"folded slot with a whole boolean", leastNumber, "[boolean | Least<3> | null] & [(boolean | Least<5> | null)?]", "[boolean | Least<5> | null]"},
+	{"folded slot with a whole boolean", leastNumber, "[boolean | Least<3> | null] & [(boolean | Most<5> | null)?]", "[boolean | Between | null]"},
 	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface N {next: L}\ntype M = M[] & {x: string};\n", "L", "M"},
 	{"copy that refers to the original", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "A", "B"},
 	{"merge with a copy", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "[A] & [B]", "[A]"},
@@ -236,8 +238,8 @@ interface B2 {next: B; self: A2}
 	{"copy that refers to the original inside an object", "interface A {n: A; m: {x: A}}\ninterface B {n: B; m: {x: A}}\n", "{a: A}", "{a: B}"},
 	{"first turn of the original written out in a copy", "interface A {n: A; m: {x: A}}\ninterface B {n: {n: B; m: {x: B}}; m: {x: A}}\n", "A", "B"},
 	{"copy past the length limit", cycleOfThree("N", "N") + "interface M extends NOwn {a: M; b: NB & {n: M}; c: NC & {n: N}}\n", "N", "M"},
-	{"folded slot of a copy", leastNumber + `interface A {t: [A | Least<3>] & [A | Least<5>]}
-interface B {t: [B | Least<3>] & [A | Least<5>]}
+	{"folded slot of a copy", leastNumber + `interface A {t: [A | Least<3>] & [A | Most<5>]}
+interface B {t: [B | Least<3>] & [A | Most<5>]}
 `, "A", "B"},
 	{"copy that refers to two loops", `interface D {d: D}
 interface A {d: D; m: A; n: A}
@@ -620,9 +622,9 @@ func (cycle *randomCycle) expression(depth int) string {
 		return "Map<string, " + cycle.expression(depth-1) + ">"
 	case 8:
 		if cycle.written {
-			return "[" + cycle.ref(node) + " | Least<5>]"
+			return "[" + cycle.ref(node) + " | Between]"
 		}
-		return "([" + cycle.ref(node) + " | Least<3>] & [" + cycle.ref(node) + " | Least<5>])"
+		return "([" + cycle.ref(node) + " | Least<3>] & [" + cycle.ref(node) + " | Most<5>])"
 	case 9:
 		if cycle.written {
 			return "[(" + cycle.ref(node) + " | null)?]"

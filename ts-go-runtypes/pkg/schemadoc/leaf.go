@@ -41,14 +41,14 @@ var FormatFamilies = map[string]FormatFamily{
 	"stringFormat": {BuilderFn: "string", TypeAlias: "String", Base: "string"},
 	"numberFormat": {BuilderFn: "number", TypeAlias: "Number", Base: "number"},
 	"bigintFormat": {BuilderFn: "bigInt", TypeAlias: "BigInt", BigintParams: true, Base: "bigint"},
-	"email":        {Exact: true, Base: "string"},
-	"ip":           {Exact: true, Base: "string"},
-	"creditCard":   {Exact: true, Base: "string"},
-	"domain":       {Exact: true, Base: "string"},
-	"url":          {Exact: true, Base: "string"},
-	"date":         {Exact: true, Base: "string"},
-	"time":         {Exact: true, Base: "string"},
-	"dateTime":     {Exact: true, Base: "string"},
+	"email":        {TypeAlias: "Email", Exact: true, Base: "string"},
+	"ip":           {TypeAlias: "IP", Exact: true, Base: "string"},
+	"creditCard":   {TypeAlias: "CreditCard", Exact: true, Base: "string"},
+	"domain":       {TypeAlias: "Domain", Exact: true, Base: "string"},
+	"url":          {TypeAlias: "StringUrl", Exact: true, Base: "string"},
+	"date":         {TypeAlias: "StringDate", Exact: true, Base: "string"},
+	"time":         {TypeAlias: "StringTime", Exact: true, Base: "string"},
+	"dateTime":     {TypeAlias: "StringDateTime", Exact: true, Base: "string"},
 	"nativeDate":   {BuilderFn: "date", TypeAlias: "Date", Base: "Date"},
 	"nativeUrl":    {BuilderFn: "url", TypeAlias: "Url", Base: "URL"},
 	// The orderable Temporal families (registry: pkg/reflection/temporal.go);
@@ -66,6 +66,24 @@ var UUIDSpellings = map[string]FormatFamily{
 	"any": {BuilderFn: "uuid", TypeAlias: "UUID"},
 	"4":   {BuilderFn: "uuidv4", TypeAlias: "UUIDv4"},
 	"7":   {BuilderFn: "uuidv7", TypeAlias: "UUIDv7"},
+}
+
+// FormatTypeName is the type a message names a format by; a format mion does not ship keeps its own name.
+func FormatTypeName(annotation *reflection.FormatAnnotation) string {
+	family, known := FormatFamilies[annotation.Name]
+	if annotation.Name == "uuid" {
+		version, _ := annotation.Params["version"].(string)
+		family, known = UUIDSpellings[version]
+	}
+	switch {
+	case annotation.IsStructural():
+		return "TF." + strings.ToUpper(annotation.Name[:1]) + annotation.Name[1:]
+	case !known:
+		return annotation.Name
+	case family.Temporal:
+		return "TFT." + family.TypeAlias
+	}
+	return "TF." + family.TypeAlias
 }
 
 // GenericParamKeys lists each generic family's PUBLIC params surface (StringParamsValueFirst /

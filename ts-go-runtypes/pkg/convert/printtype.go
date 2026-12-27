@@ -38,6 +38,9 @@ func (ctx *printContext) formatBrand(node *reflection.RunType) (string, bool, er
 	if annotation == nil || annotation.IsStructural() {
 		return "", false, nil
 	}
+	if diag := refusedFormatDiag(annotation, ctx.decl); diag != nil {
+		return "", true, diag
+	}
 	family, params, known := leafFormat(annotation)
 	if !known {
 		return "", true, unsupportedFormatDiag(annotation.Name, ctx.decl)

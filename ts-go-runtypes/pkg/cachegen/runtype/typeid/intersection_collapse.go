@@ -225,14 +225,7 @@ func (computer *Computer) rulesKey(rules liftedRules) string {
 	if len(rules.propNamesIDs) > 0 {
 		key += "pn{" + computer.sortedJoin(rules.propNamesIDs) + "}"
 	}
-	if merged, ok := MergeFormatAnnotations(rules.annotations); !ok {
-		// The serialize side fails the build on an unmergeable stack; the sorted keys keep this id stable in the meantime.
-		keys := make([]string, 0, len(rules.annotations))
-		for _, annotation := range rules.annotations {
-			keys = append(keys, FormatAnnotationStructuralKey(annotation))
-		}
-		key += computer.sortedJoin(keys)
-	} else if merged != nil {
+	if merged, _ := MergeFormatAnnotations(rules.annotations); merged != nil {
 		key += FormatAnnotationStructuralKey(merged)
 	}
 	return key

@@ -3,8 +3,9 @@ package typeid
 import (
 	"encoding/json"
 	"fmt"
-	"math"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // Sentinel property names that mark a brand-shaped object literal as a TypeFormat brand. The JS-side
@@ -129,9 +131,14 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 		return nil
 	}
 	paramsType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(paramsSymbol))
-	params := literalParamsFromType(typeChecker, paramsType)
+	annotation := &reflection.FormatAnnotation{Name: name}
+	params, twice := literalParamsFromType(typeChecker, paramsType)
+	annotation.Params = params
+	if twice != "" {
+		return paramTwice(annotation, twice)
+	}
 	canonicalizeBoundAliases(params)
-	return &reflection.FormatAnnotation{Name: name, Params: params}
+	return annotation
 }
 
 // boundAliasCanonical maps the JSON Schema bound keyword spellings to the
@@ -161,90 +168,46 @@ func canonicalizeBoundAliases(params map[string]any) {
 	}
 }
 
-// MergeFormatAnnotations merges the format annotations of one collapsed intersection. Same-name
-// annotations merge their param maps (the sibling conjunction case: a `$ref` to a branded number ∧ a local
-// `maximum`); ok=false when the names differ (cross-family stacking needs sub-format nesting that does not
-// exist yet) or when one param key carries two values that cannot be conjoined — a genuine contradiction
-// the caller must surface LOUDLY, since the historical behavior silently kept the LAST annotation and
-// dropped a constraint the schema declared.
+// MergeFormatAnnotations merges the formats one value carries: joining two objects joins their members' formats.
+// Two that do not merge give a format the build refuses and ok=false.
 func MergeFormatAnnotations(annotations []*reflection.FormatAnnotation) (*reflection.FormatAnnotation, bool) {
 	if len(annotations) == 0 {
 		return nil, true
 	}
 	merged := &reflection.FormatAnnotation{Name: annotations[0].Name, Params: map[string]any{}}
-	for key, value := range annotations[0].Params {
-		merged.Params[key] = value
-	}
-	for _, annotation := range annotations[1:] {
-		if annotation.Name != merged.Name {
-			return nil, false
+	for _, annotation := range annotations {
+		if annotation.Refused() != "" {
+			return annotation, false
 		}
-		for key, value := range annotation.Params {
+		if first, second := schemadoc.FormatTypeName(annotations[0]), schemadoc.FormatTypeName(annotation); first != second {
+			return reflection.RefusedFormat(merged.Name, "`"+first+"` and `"+second+
+				"` are joined on one value. Write one format with all its params, for example `TF.Email<{maxLength: 20}>`"), false
+		}
+		for _, key := range slices.Sorted(maps.Keys(annotation.Params)) {
+			value := annotation.Params[key]
 			existing, exists := merged.Params[key]
-			if !exists || reflect.DeepEqual(existing, value) {
-				merged.Params[key] = value
-				continue
+			if exists && !reflect.DeepEqual(existing, value) {
+				return paramTwice(annotation, "`"+key+"`"+valuesText(merged.Name, existing, value)), false
 			}
-			tightened, ok := mergeParamValue(key, existing, value)
-			if !ok {
-				return nil, false
-			}
-			merged.Params[key] = tightened
+			merged.Params[key] = value
 		}
 	}
 	return merged, true
 }
 
-// mergeParamValue resolves ONE param key two same-family annotations disagree on. A conjunction of
-// constraints is the TIGHTER of the two — `min: 20 ∧ min: 30` is `min: 30` — so bound keys fold by max
-// (lower bounds) or min (upper bounds) and `multipleOf` by least common multiple. Every other key must
-// agree exactly; ok=false hands the clash back to the caller. The shape reaching here is ordinary schema
-// authoring: `allOf: [{minimum: 20}, {minimum: 30}]` lowers to two number brands.
-func mergeParamValue(key string, existing, incoming any) (any, bool) {
-	left, leftOK := existing.(float64)
-	right, rightOK := incoming.(float64)
-	if !leftOK || !rightOK {
-		return nil, false
+// valuesText shows both values, unless they are long, such as two patterns.
+func valuesText(name string, first, second any) string {
+	bigintValues := schemadoc.FormatFamilies[name].BigintParams
+	left, leftOK := schemadoc.ParamValueText(first, bigintValues, " ")
+	right, rightOK := schemadoc.ParamValueText(second, bigintValues, " ")
+	if !leftOK || !rightOK || len(left)+len(right) > 80 {
+		return ""
 	}
-	switch key {
-	case "min", "gt", "minLength", "minItems", "minProperties", "minContains":
-		return math.Max(left, right), true
-	case "max", "lt", "maxLength", "maxItems", "maxProperties", "maxContains":
-		return math.Min(left, right), true
-	case "multipleOf":
-		return leastCommonMultiple(left, right)
-	}
-	return nil, false
+	return ": " + left + " and " + right
 }
 
-// leastCommonMultiple folds two `multipleOf` constraints into one: a value divisible by BOTH is exactly a
-// value divisible by their least common multiple. Positive integers only — a fractional multipleOf would
-// need exact rational arithmetic and a product past the exact-integer range would silently lose precision,
-// so both stay clashes the caller reports.
-func leastCommonMultiple(left, right float64) (any, bool) {
-	if left <= 0 || right <= 0 || left != math.Trunc(left) || right != math.Trunc(right) {
-		return nil, false
-	}
-	if left > float64(maxExactInteger) || right > float64(maxExactInteger) {
-		return nil, false
-	}
-	leftInt, rightInt := int64(left), int64(right)
-	reduced := leftInt / greatestCommonDivisor(leftInt, rightInt)
-	if reduced > maxExactInteger/rightInt {
-		return nil, false
-	}
-	return float64(reduced * rightInt), true
-}
-
-// maxExactInteger is the largest integer a float64 represents exactly (JS Number.MAX_SAFE_INTEGER + 1);
-// past it, a folded multiple would not round-trip through the wire.
-const maxExactInteger = int64(1) << 53
-
-func greatestCommonDivisor(left, right int64) int64 {
-	for right != 0 {
-		left, right = right, left%right
-	}
-	return left
+func paramTwice(annotation *reflection.FormatAnnotation, param string) *reflection.FormatAnnotation {
+	return reflection.RefusedFormat(annotation.Name, "`"+schemadoc.FormatTypeName(annotation)+"` has two values for "+param+". Write it once")
 }
 
 // sentinelProps lists every run-types metadata key. None carries user data, so one match marks metadata.
@@ -454,8 +417,29 @@ func literalNumberOf(typeChecker *checker.Checker, symbol *ast.Symbol) (float64,
 // (pattern params ride `typeof p` / value initializers — a regex source can't live at the type level) and
 // the TypeToString fallback (non-literal property values keep the canonical type string, so params stay
 // JSON-serialisable and cache-differentiating).
-func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Type) map[string]any {
-	return comptimeargs.TypeLiteralObject(typeChecker, paramsType, formatTypeValueOptions(typeChecker))
+//
+// twice says what was written twice, empty when nothing: TypeScript turns that param, or all of them, into `never`.
+func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Type) (params map[string]any, twice string) {
+	// An intersection that reads as `never` keeps its own flags and has no property. A named string format maps over
+	// its params: `never` gives it index signatures only.
+	if paramsType != nil && (paramsType.Flags()&checker.TypeFlagsNever != 0 || len(typeChecker.GetPropertiesOfType(paramsType)) == 0 &&
+		(paramsType.Flags()&checker.TypeFlagsIntersection != 0 || len(typeChecker.GetIndexInfosOfType(paramsType)) > 0)) {
+		return nil, "one param"
+	}
+	options := formatTypeValueOptions(typeChecker)
+	readProperty := options.PropertyOverride
+	options.PropertyOverride = func(symbol *ast.Symbol) (any, bool) {
+		if value, ok := readProperty(symbol); ok {
+			return value, true
+		}
+		// Two objects or lists stay an intersection.
+		if typeChecker.GetTypeOfSymbol(symbol).Flags()&(checker.TypeFlagsNever|checker.TypeFlagsIntersection) != 0 {
+			twice = "`" + symbol.Name + "`"
+		}
+		return nil, false
+	}
+	params = comptimeargs.TypeLiteralObject(typeChecker, paramsType, options)
+	return params, twice
 }
 
 // formatTypeValueOptions binds the format-domain knobs into the generic walk.

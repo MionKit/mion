@@ -283,7 +283,11 @@ func containsContradictions(rt *reflection.RunType) []string {
 			continue
 		}
 		if containsCheck.Max >= 0 && containsCheck.Min > containsCheck.Max {
-			errs = append(errs, label+": `minContains` cannot be greater than `maxContains`")
+			if containsCheck.Min == 1 {
+				errs = append(errs, label+": `maxContains: 0` is less than `minContains`, which is 1 by default. Write `minContains: 0` for none")
+			} else {
+				errs = append(errs, label+": `minContains` cannot be greater than `maxContains`")
+			}
 		}
 		// A collection of at most N entries cannot hold more than N matching ones, so a larger minContains can never be met.
 		if rt.FormatAnnotation == nil {

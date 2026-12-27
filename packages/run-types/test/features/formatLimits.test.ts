@@ -44,3 +44,39 @@ describe('limits no value fits', () => {
     expect([3, 'a'].map((value) => isText(value))).toEqual([false, true]);
   });
 });
+
+describe('formats joined on one value', () => {
+  // A downgraded call checks the base type only.
+  it('two different formats are a build error in a type', () => {
+    // @mion-downgrade-error format-invalid-params
+    const isText = createValidateFn<TF.Email & TF.String<{maxLength: 20}>>();
+    expect(['a', 1].map((value) => isText(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
+    const isMember = createValidateFn<{a: TF.Email} & {a: TF.UUIDv4}>();
+    expect([{a: 'a'}, {a: 1}].map((value) => isMember(value))).toEqual([true, false]);
+  });
+
+  it('two different formats are a build error in a builder', () => {
+    // @mion-downgrade-error format-invalid-params
+    const isText = createValidateFn(RT.intersection(TF.email(), TF.string({maxLength: 20})));
+    expect(['a', 1].map((value) => isText(value))).toEqual([true, false]);
+  });
+
+  it('a param written twice is a build error', () => {
+    // @mion-downgrade-error format-invalid-params
+    const isNumber = createValidateFn<TF.Number<{min: 5} & {min: 6}>>();
+    expect([1, 'a'].map((value) => isNumber(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
+    const isMember = createValidateFn<{a: TF.Number<{min: 5}>} & {a: TF.Number<{min: 8}>}>();
+    expect([{a: 1}, {a: 'a'}].map((value) => isMember(value))).toEqual([true, false]);
+  });
+
+  it('joined objects keep the limits of both members', () => {
+    type Joined = {a: TF.Number<{min: 1}>} & {a: TF.Number<{max: 5}>};
+    const isJoined = createValidateFn<Joined>();
+    expect([0, 1, 5, 6].map((a) => isJoined({a}))).toEqual([false, true, true, false]);
+    type SameId = {id: TF.UUIDv4} & {id: TF.UUIDv4};
+    const isSame = createValidateFn<SameId>();
+    expect([isSame({id: 'b7e6c2a4-6f0d-4c1e-9a53-0d8f5b1e2c37'}), isSame({id: 'x'})]).toEqual([true, false]);
+  });
+});

@@ -331,6 +331,9 @@ func (ctx *printContext) exactBrandType(annotation *reflection.FormatAnnotation,
 // sentinel intersection, matching the reflected annotation byte for byte so the id cannot move. A
 // child-carrying slot beside such a payload has no raw spelling and refuses.
 func (ctx *printContext) rawStructuralBrandType(node *reflection.RunType, baseText string) (string, *Diagnostic) {
+	if diag := refusedFormatDiag(node.FormatAnnotation, ctx.decl); diag != nil {
+		return "", diag
+	}
 	if len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0 {
 		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 			Message: "structural params outside the public builder surface beside contains/patternProperties/propertyNames are not convertible"}
@@ -450,6 +453,14 @@ func (ctx *printContext) escapeTypeText(node *reflection.RunType) (string, *Diag
 	ctx.needs.merge(sub.needs)
 	ctx.escapeCycle = ctx.escapeCycle || sub.escapeCycle
 	return text, diag
+}
+
+// refusedFormatDiag reports a format the build refuses, nil for any other.
+func refusedFormatDiag(annotation *reflection.FormatAnnotation, decl *declaration) *Diagnostic {
+	if annotation.Refused() == "" {
+		return nil
+	}
+	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(decl), Message: annotation.Refused()}
 }
 
 // unsupportedFormatDiag reports a format family this phase cannot print.

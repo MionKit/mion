@@ -269,6 +269,23 @@ type FormatAnnotation struct {
 	Params map[string]any `json:"params,omitempty"`
 }
 
+// refusedParam replaces the params of a type that says no single thing, so its id differs from every format that builds.
+const refusedParam = "rt$refused"
+
+// RefusedFormat is a format the build refuses, with the reason the user reads.
+func RefusedFormat(name, reason string) *FormatAnnotation {
+	return &FormatAnnotation{Name: name, Params: map[string]any{refusedParam: reason}}
+}
+
+// Refused returns why the build refuses the format, empty when it does not.
+func (annotation *FormatAnnotation) Refused() string {
+	if annotation == nil {
+		return ""
+	}
+	reason, _ := annotation.Params[refusedParam].(string)
+	return reason
+}
+
 // IsStructural tells the collection and object formats from the leaf ones; printers handle them per kind.
 func (annotation *FormatAnnotation) IsStructural() bool {
 	switch annotation.Name {
