@@ -163,7 +163,7 @@ describe('a union takes an arm that ends once the limit is met', () => {
   interface MockEndless {
     next: MockEndless;
   }
-  /** Tried arm by arm at every level, a mock of these four ran for minutes. */
+  /** Trying every arm at every level took minutes on these four. */
   type MockEast = {w: MockWest} | {s: MockSouth} | {n: MockNorth};
   type MockWest = {e: MockEast} | {s: MockSouth} | {n: MockNorth};
   type MockSouth = {e: MockEast} | {w: MockWest} | {n: MockNorth};

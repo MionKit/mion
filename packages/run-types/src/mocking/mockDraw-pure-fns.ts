@@ -220,7 +220,7 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockPastLimitId);
 
-/** The arm of a union that can reach a loop. `soonest` is its arm with the shortest way to an end, -1 when no arm ends. **/
+/** `soonest` is the arm with the shortest way to an end, -1 for none. **/
 export const mockLoopArm = registerPureFnFactory(function (utl: RTUtils) {
   const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
   return function _mock_loop_arm(call: MockCall, count: number, soonest: number): number {
@@ -229,7 +229,7 @@ export const mockLoopArm = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockLoopArmId);
 
-/** The context to mock the union again with, after `arm` failed. Throws `error` when the soonest arm cannot help. **/
+/** The context to mock the union again with; throws `error` when the soonest arm cannot help. **/
 export const mockLoopRetry = registerPureFnFactory(function () {
   return function _mock_loop_retry(call: MockCall, error: unknown, arm: number, soonest: number): MockCall {
     const metLimit = error instanceof Error && error.name === 'MockRecursionError';

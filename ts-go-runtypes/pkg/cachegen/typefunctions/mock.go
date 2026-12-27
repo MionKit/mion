@@ -195,7 +195,7 @@ func mockInside(child *reflection.RunType, call *codenode.Accessor, ctx *EmitCon
 	return expr(call.Member("pastLimit", true), "?", mockPastLimit(ctx.walker.peekStack().RT, resolved, call, ctx), ":", code.Node)
 }
 
-// mockPastLimit is the walker's answer: `undefined` where the place takes it, else a throw. call is child's own context.
+// mockPastLimit answers as the walker's `takesUndefined` does (mockType.ts). call is child's own context.
 func mockPastLimit(parent, child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	takesUndefined := func(rt *reflection.RunType) bool {
 		return rt != nil && (rt.Optional || acceptsUndefined(rt, ctx))
@@ -702,7 +702,7 @@ func mockReachesLoop(rt *reflection.RunType, ctx *EmitContext) bool {
 	})
 }
 
-// mockSoonestArm is the index of the arm with the shortest way to an end, the first of equals, "-1" when none ends.
+// mockSoonestArm is the arm with the shortest way to an end, the first of equals, "-1" when none ends.
 func mockSoonestArm(rt *reflection.RunType, arms []*reflection.RunType, ctx *EmitContext) string {
 	steps, soonest, least := reflection.MockSteps(mockReachable(rt, ctx)), -1, reflection.MockNeverEnds
 	for i, arm := range arms {
