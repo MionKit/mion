@@ -577,7 +577,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const survivors = mockableArms(runType, mOps.nonDataTypes);
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
-      if (mOps.unionIndex !== undefined && (mOps.unionIndex < 0 || mOps.unionIndex >= children.length)) {
+      const forced = mOps.unionIndex;
+      if (forced !== undefined && (!Number.isInteger(forced) || forced < 0 || forced >= children.length)) {
         throw new Error('unionIndex must be between 0 and the number of types in the union.');
       }
       const index = mOps.unionIndex ?? random.int(0, children.length - 1);

@@ -58,3 +58,17 @@ describe('a union tries its next arm after every sampling failure', () => {
     }).toThrow('from the caller');
   });
 });
+
+describe('unionIndex must be a whole number', () => {
+  const message = 'unionIndex must be between 0 and the number of types in the union.';
+
+  it('static createMockDataFn<T>()', () => {
+    const mock = createMockDataFn<string | number>();
+    for (const unionIndex of [0.5, 1.5, NaN, -0.5]) expect(() => mock({mock: {unionIndex}})).toThrow(message);
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    const mock = createMockDataFn(RT.union([TF.string(), TF.number()]));
+    expect(() => mock({mock: {unionIndex: 0.5}})).toThrow(message);
+  });
+});
