@@ -237,3 +237,14 @@ describe('TFT.PlainTime with one bound near midnight', () => {
     expectValidMocks(createValidateFn<Lt>(), createMockDataFn<Lt>());
   });
 });
+
+describe('TFT.PlainYearMonth before year 0', () => {
+  it('is mocked with the right month', () => {
+    type Max = TFT.PlainYearMonth<{max: '1000-01'}>;
+    expectValidMocks(createValidateFn<Max>(), createMockDataFn<Max>());
+    type Range = TFT.PlainYearMonth<{min: '-000001-11'; max: '-000001-12'}>;
+    expect(new Set(expectValidMocks(createValidateFn<Range>(), createMockDataFn<Range>()))).toEqual(
+      new Set(['-000001-11', '-000001-12'])
+    );
+  });
+});
