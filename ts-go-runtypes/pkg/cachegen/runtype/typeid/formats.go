@@ -432,14 +432,13 @@ func ContainsSpecFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	return child, minCount, maxCount, true
 }
 
-// literalNumberOf reads a number-literal property's value via the canonical
-// type string (the same robust route projectPrimitiveInto takes).
+// literalNumberOf reads a number-literal property's value, an enum member's included.
 func literalNumberOf(typeChecker *checker.Checker, symbol *ast.Symbol) (float64, bool) {
 	numberType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(symbol))
 	if numberType == nil || numberType.Flags()&checker.TypeFlagsNumberLiteral == 0 {
 		return 0, false
 	}
-	value, err := strconv.ParseFloat(typeChecker.TypeToString(numberType), 64)
+	value, err := strconv.ParseFloat(LiteralString(numberType, typeChecker), 64)
 	if err != nil {
 		return 0, false
 	}

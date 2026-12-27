@@ -2,6 +2,7 @@ package schemadoc
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -689,5 +690,17 @@ func TestRender_ChecksOverPairsLeaveTheDocument(t *testing.T) {
 		if doc := RenderDocumentWire(tc.node, derefOver(nil), hooks); doc.Source != tc.want || len(doc.Warnings) != tc.warnings {
 			t.Errorf("%s:\n got %s\nwant %s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
 		}
+	}
+}
+
+// `Infinity` is no literal type, but a number past the largest one is.
+func TestParamValueText_NumbersAreLiterals(t *testing.T) {
+	for value, want := range map[float64]string{1.5: "1.5", 1e21: "1e+21", math.Inf(1): "1e999", math.Inf(-1): "-1e999"} {
+		if got, ok := ParamValueText(value, false, ""); !ok || got != want {
+			t.Errorf("ParamValueText(%v) = %q, %v, want %q", value, got, ok, want)
+		}
+	}
+	if got, ok := ParamValueText(math.NaN(), false, ""); ok {
+		t.Errorf("NaN has no literal, got %q", got)
 	}
 }

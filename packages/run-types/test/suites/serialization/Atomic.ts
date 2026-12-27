@@ -299,6 +299,84 @@ export const ATOMIC = {
       return {values: [Color.Red, Color.Green]};
     },
   },
+  enum_computed: {
+    title: 'enum with computed values',
+    description: 'An enum whose members are written as an expression round-trips the values TypeScript gives them.',
+    // As in `enum_color`.
+    idDivergent: true,
+    mutateEncoder: () => {
+      enum Perm {
+        None = -1,
+        Read = 1 << 0,
+        Write = 1 << 1,
+        Exec = 1 << 2,
+        All = Read | Write | Exec,
+      }
+      return createJsonEncoderFn<Perm>(undefined, {strategy: 'mutate'});
+    },
+    cloneEncoder: () => {
+      enum Perm {
+        None = -1,
+        Read = 1 << 0,
+        Write = 1 << 1,
+        Exec = 1 << 2,
+        All = Read | Write | Exec,
+      }
+      return createJsonEncoderFn<Perm>(undefined, {strategy: 'clone'});
+    },
+    compactEncoder: () => {
+      enum Perm {
+        None = -1,
+        Read = 1 << 0,
+        Write = 1 << 1,
+        Exec = 1 << 2,
+        All = Read | Write | Exec,
+      }
+      return createJsonEncoderFn<Perm>(undefined, {strategy: 'compact'});
+    },
+    cloneDecoder: () => {
+      enum Perm {
+        None = -1,
+        Read = 1 << 0,
+        Write = 1 << 1,
+        Exec = 1 << 2,
+        All = Read | Write | Exec,
+      }
+      return createJsonDecoderFn<Perm>();
+    },
+    mutateDecoder: () => {
+      enum Perm {
+        None = -1,
+        Read = 1 << 0,
+        Write = 1 << 1,
+        Exec = 1 << 2,
+        All = Read | Write | Exec,
+      }
+      return createJsonDecoderFn<Perm>(undefined, {strategy: 'mutate'});
+    },
+    compactDecoder: () => {
+      enum Perm {
+        None = -1,
+        Read = 1 << 0,
+        Write = 1 << 1,
+        Exec = 1 << 2,
+        All = Read | Write | Exec,
+      }
+      return createJsonDecoderFn<Perm>(undefined, {strategy: 'compact'});
+    },
+    schemaEncoder: () => createJsonEncoderFn(RT.enum({None: -1, Read: 1, Write: 2, Exec: 4, All: 7})),
+    schemaDecoder: () => createJsonDecoderFn(RT.enum({None: -1, Read: 1, Write: 2, Exec: 4, All: 7})),
+    getTestData: () => {
+      enum Perm {
+        None = -1,
+        Read = 1 << 0,
+        Write = 1 << 1,
+        Exec = 1 << 2,
+        All = Read | Write | Exec,
+      }
+      return {values: [Perm.None, Perm.Read, Perm.All]};
+    },
+  },
   symbol: {
     title: 'symbol',
     description:

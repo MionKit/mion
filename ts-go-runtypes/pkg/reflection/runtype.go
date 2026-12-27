@@ -8,6 +8,8 @@
 // their declaration order or alias name.
 package reflection
 
+import "math"
+
 // ReflectionKind enumerates the discriminator values for every RunType variant. New values must be APPENDED:
 // the integer values are the wire form and stay stable across releases.
 type ReflectionKind int
@@ -296,4 +298,10 @@ type PatternPropCheck struct {
 // NewRef returns a sentinel RunType pointing at id; the TS artifact emitter resolves it to a const reference.
 func NewRef(id string) *RunType {
 	return &RunType{Kind: KindRef, ID: id}
+}
+
+// IsNaN reports a number value that is NaN.
+func IsNaN(value any) bool {
+	number, ok := value.(float64)
+	return ok && math.IsNaN(number)
 }

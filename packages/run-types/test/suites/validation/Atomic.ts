@@ -12,6 +12,13 @@ enum Color {
   Green = 'green',
   Blue = 2,
 }
+enum Perm {
+  None = -1,
+  Read = 1 << 0,
+  Write = 1 << 1,
+  Exec = 1 << 2,
+  All = Read | Write | Exec,
+}
 
 export const ATOMIC = {
   any: {
@@ -290,6 +297,77 @@ export const ATOMIC = {
       [{path: [], expected: 'enum'}],
       [{path: [], expected: 'enum'}],
       [{path: [], expected: 'enum'}],
+      [{path: [], expected: 'enum'}],
+      [{path: [], expected: 'enum'}],
+      [{path: [], expected: 'enum'}],
+      [{path: [], expected: 'enum'}],
+      [{path: [], expected: 'enum'}],
+      [{path: [], expected: 'enum'}],
+    ],
+  },
+  enum_computed: {
+    title: 'Enum with computed values',
+    description: 'An enum whose members are written as an expression validates the values TypeScript gives them.',
+    validateNotes: ['`All = Read | Write | Exec` is 7, and only 7: a member is never counted by its position.'],
+    // `RT.enum` carries the union of the values, as in `enum_mixed`.
+    idDivergent: true,
+    validate: () => {
+      return createValidateFn<Perm>();
+    },
+    standardSchema: () => {
+      return createStandardSchema<Perm>();
+    },
+    validateDataOnly: () => {
+      return createValidateFn<DataOnly<Perm>>();
+    },
+    validateSchema: () => {
+      return createValidateFn(RT.enum(Perm));
+    },
+    deserializeValidate: () => {
+      return deserializeValidate<Perm>();
+    },
+    validateReflect: () => {
+      const v = Perm.Read as Perm;
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v = Perm.Read as Perm;
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => {
+      return createGetValidationErrorsFn<Perm>();
+    },
+    getValidationErrorsDataOnly: () => {
+      return createGetValidationErrorsFn<DataOnly<Perm>>();
+    },
+    getValidationErrorsSchema: () => {
+      return createGetValidationErrorsFn(RT.enum(Perm));
+    },
+    deserializeGetValidationErrors: () => {
+      return deserializeGetValidationErrors<Perm>();
+    },
+    getValidationErrorsReflect: () => {
+      const v = Perm.Read as Perm;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v = Perm.Read as Perm;
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => {
+      return createMockDataFn<Perm>();
+    },
+    mockTypeReflect: () => {
+      const v = Perm.Read as Perm;
+      return createMockDataFn(v);
+    },
+    getSamples: () => {
+      return {
+        valid: [Perm.None, Perm.Read, Perm.Write, Perm.Exec, Perm.All, -1, 1, 2, 4, 7],
+        invalid: [0, 3, 5, 6, 'All', null],
+      };
+    },
+    getExpectedErrors: () => [
       [{path: [], expected: 'enum'}],
       [{path: [], expected: 'enum'}],
       [{path: [], expected: 'enum'}],

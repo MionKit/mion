@@ -72,7 +72,8 @@ import "encoding/json"
 // v50 adds each union's member order to NodeRefs: a v49 entry replays the functions of another order.
 // v51 compares a branded enum with its member values under the same id: a v50 entry compares with the member names.
 // v52 compares dates and times in the field's layout, keeps years 0 to 99, refuses an empty bound: a v51 entry does not.
-const FormatVersion = 52
+// v53 reads every enum member's value from TypeScript under the same id: a v52 entry counts computed members by position.
+const FormatVersion = 53
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
