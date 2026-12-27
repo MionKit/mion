@@ -137,6 +137,9 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     const validate = createValidateFn<'\ud800'>();
     expect([validate('\ud800'), validate('\ud801'), validate('\ufffd\ufffd\ufffd')]).toEqual([true, false, false]);
     expect(createMockDataFn<`a\udfff${number}`>()()).toMatch(/^a\udfff\d+$/);
+    const template = createValidateFn<`a\udfff${number}`>();
+    expect([template('a\udfff1'), template('a\ufffd\ufffd\ufffd1')]).toEqual([true, false]);
+    expect(template(createMockDataFn<`a\udfff${number}`>()())).toBe(true);
     const named = createValidateFn<{'\ud800': 1}>();
     expect([named({'\ud800': 1}), named({'\ufffd': 1} as unknown)]).toEqual([true, false]);
   });

@@ -1115,3 +1115,17 @@ func TestJSLiteralFromAny_Numbers(t *testing.T) {
 		}
 	}
 }
+
+// TestEscapeRegex: half a character is written as its escape, and every other text as before.
+func TestEscapeRegex(t *testing.T) {
+	for _, row := range []struct{ in, want string }{
+		{"a\xed\xbf\xbf.b\xed\xa0\x80", `a\udfff\.b\ud800`},
+		{"a.b*c/\\d", `a\.b\*c\/\\d`},
+		{"\a\U000E0067\uD7FFé", "\a\U000E0067\uD7FFé"},
+		{"\xff\uFFFD", "\uFFFD\uFFFD"},
+	} {
+		if got := escapeRegex(row.in); got != row.want {
+			t.Errorf("escapeRegex(%q) = %q, want %q", row.in, got, row.want)
+		}
+	}
+}

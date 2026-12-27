@@ -30,6 +30,7 @@ createValidateFn<1e999>();      // calling it throws: Inf is not defined
    `module.go` falls back to `json.Marshal`, which refuses it, so the graph holds `undefined`.
 4. **Half a character.** Go holds `'\ud800'` as the bytes `ed a0 80`. `jsquote.quote`, which every generated function uses,
    writes three U+FFFD, and `quoteJS` writes `\xed\xa0\x80`: `createValidateFn<'\ud800'>()` refuses its own value.
+   `escapeRegex` in `typefunctions/validate.go` loses it the same way in the validator of a template text.
 5. **Replace rule.** `readReplaceParam` in `typefunctions/formats/transform.go` uses `strconv.Quote` too:
    `searchValue: '\x07'` replaces the letter `a`.
 
@@ -43,7 +44,8 @@ One commit each, each test seen failing first.
    U+FFFF or half a character. Such a text takes the form every generated function has.
 3. `jsLiteralFromAny` and `writeJSLiteral`: an infinite number is `1e999` or `-1e999`, the spelling
    `schemadoc.FormatNumberLiteral` already has. Every other number keeps its line of code.
-4. `jsquote.quote` writes `\ud800` for half a character. One byte search finds it, so every other text runs today's code.
+4. `jsquote.quote` and `escapeRegex` write `\ud800` for half a character. One byte search finds it
+   (`jsquote.HalfCharacter`), so every other text runs today's code.
 5. `readReplaceParam` uses `jsquote.GoForm`.
 6. `mock.go`: the check that kept these literals on the walker shrinks to NaN (`holdsNaN`). The literals join the cases
    compared with the walker, as a literal, an enum value and a template text.
@@ -51,10 +53,10 @@ One commit each, each test seen failing first.
 
 ## Nothing else moves
 
-- Go test over every code point and mixed texts: `jsquote.GoForm` equals `strconv.Quote`, and `jsquote.quote` equals its
-  old output, except for the texts above.
-- No new code in a generated function, only the text of these literals. A benchmark of both quoting functions on ordinary
-  texts gives the same time.
+- Go test over every code point and mixed texts: `jsquote.GoForm` equals `strconv.Quote`, and `jsquote.quote` and
+  `escapeRegex` equal their old output, except for the texts above.
+- No new code in a generated function, only the text of these literals. A benchmark of the three functions on ordinary
+  texts stays within noise.
 - The committed suites compiled with the binary of `main` and with this one, three module modes: the only lines that differ
   are the enum index types and the literals above.
 - The seeded walker comparison and the "same behaviour as the base" job.
