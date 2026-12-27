@@ -2,10 +2,8 @@ package typefunctions
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
@@ -57,7 +55,7 @@ func (MockEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base R
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt.FormatAnnotation != nil || graphMisspells(rt.Literal) || slices.ContainsFunc(rt.Values, graphMisspells) {
+	if rt.FormatAnnotation != nil || holdsHalfCharacter(rt.Literal) || slices.ContainsFunc(rt.Values, holdsHalfCharacter) {
 		// Formats have no code yet, whatever the kind.
 		return RTCode{Type: CodeNS}
 	}
@@ -411,21 +409,17 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 	panic("unreachable")
 }
 
-// graphMisspells: the type graph writes `\a`, `\U000e0067` and non-finite numbers in a form JavaScript reads as another value.
-// Such a type stays on the walker, which gives that value too, until the graph writes it right.
-func graphMisspells(literal any) bool {
+// holdsHalfCharacter: a text with one half of a pair, `'\ud800'`, which Go holds as bytes no quoting function writes right.
+// Such a type stays on the walker.
+func holdsHalfCharacter(literal any) bool {
 	switch value := literal.(type) {
-	case float64:
-		return math.IsInf(value, 0) || math.IsNaN(value)
 	case string:
-		return !utf8.ValidString(value) || strings.ContainsFunc(value, func(char rune) bool {
-			return char == '\a' || char > 0xffff && !strconv.IsPrint(char)
-		})
+		return !utf8.ValidString(value)
 	case []any:
-		return slices.ContainsFunc(value, graphMisspells)
+		return slices.ContainsFunc(value, holdsHalfCharacter)
 	case map[string]any:
 		for _, member := range value {
-			if graphMisspells(member) {
+			if holdsHalfCharacter(member) {
 				return true
 			}
 		}

@@ -16,6 +16,10 @@ enum Perm {
   Write = 1 << 1,
   All = Read | Write,
 }
+enum Loud {
+  Bell = '\x07',
+  Endless = 1e999,
+}
 enum Mixed {
   Yes = 'yes',
   No = 0,
@@ -23,6 +27,7 @@ enum Mixed {
 type Path = `/v${number}/${string}?big=${bigint}&any=${any}`;
 type Escaped = `a'b\\c\${d}
 ${number}`;
+type Rung = `\x07${number}`;
 type Folded = `${number}|${1000000}|${-5}|${1.5}|${12n}|${true}`;
 type BrandedPath = `id-${number}` & {readonly __brand: 'PathId'};
 type BrandedLetter = Letter.A & {readonly __brand: 'LetterId'};
@@ -142,6 +147,24 @@ export const ATOMIC: Record<string, GeneratedMockCase> = {
       runType: getRunType('it\'s "a" \\ ${x}\n' as const),
     }),
   },
+  bell_literal: {
+    title: 'string literal with a bell',
+    kind: 'literal',
+    static: () => ({mock: createMockDataFn<'a\x07b'>(), runType: getRunType<'a\x07b'>()}),
+    value: () => ({mock: createMockDataFn('a\x07b' as const), runType: getRunType('a\x07b' as const)}),
+  },
+  unprintable_literal: {
+    title: 'string literal with an unprintable character past U+FFFF',
+    kind: 'literal',
+    static: () => ({mock: createMockDataFn<'\u{E0067}'>(), runType: getRunType<'\u{E0067}'>()}),
+    value: () => ({mock: createMockDataFn('\u{E0067}' as const), runType: getRunType('\u{E0067}' as const)}),
+  },
+  infinite_literal: {
+    title: 'number literal past the largest number',
+    kind: 'literal',
+    static: () => ({mock: createMockDataFn<1e999>(), runType: getRunType<1e999>()}),
+    value: () => ({mock: createMockDataFn(-1e999 as const), runType: getRunType(-1e999 as const)}),
+  },
   number_literal: {
     title: 'number literal',
     kind: 'literal',
@@ -194,6 +217,13 @@ export const ATOMIC: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(mixed), runType: getRunType(mixed)}),
     options: enums,
   },
+  respelled_enum: {
+    title: 'enum of a bell and an infinite number',
+    kind: 'enum',
+    static: () => ({mock: createMockDataFn<Loud>(), runType: getRunType<Loud>()}),
+    value: () => ({mock: createMockDataFn(Loud.Bell as Loud), runType: getRunType(Loud.Bell as Loud)}),
+    options: enums,
+  },
   branded_enum_member: {
     title: 'branded enum member',
     kind: 'literal',
@@ -212,6 +242,12 @@ export const ATOMIC: Record<string, GeneratedMockCase> = {
     kind: 'templateLiteral',
     static: () => ({mock: createMockDataFn<Escaped>(), runType: getRunType<Escaped>()}),
     value: () => ({mock: createMockDataFn("a'b\\c${d}\n1" as Escaped), runType: getRunType("a'b\\c${d}\n1" as Escaped)}),
+  },
+  template_literal_bell: {
+    title: 'template literal with a bell',
+    kind: 'templateLiteral',
+    static: () => ({mock: createMockDataFn<Rung>(), runType: getRunType<Rung>()}),
+    value: () => ({mock: createMockDataFn('\x071' as Rung), runType: getRunType('\x071' as Rung)}),
   },
   template_literal_folded: {
     title: 'template literal with literal placeholders',
