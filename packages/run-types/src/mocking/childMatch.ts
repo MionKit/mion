@@ -72,18 +72,15 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
       if (!structuralFormatAccepts(value, node.formatAnnotation)) return false;
       if (!containsSatisfied(value, node, depth) || !patternKeysSatisfied(value, node, depth)) return false;
       const members = node.children ?? [];
-      const lastMember = members[members.length - 1];
-      const restMember = lastMember !== undefined && restElement(lastMember) !== undefined ? lastMember : undefined;
-      const fixed = restMember === undefined ? members : members.slice(0, -1);
-      const required = fixed.filter((member) => !member.optional).length;
+      const isOpen = members.some((member) => restElement(member) !== undefined);
+      const required = members.filter((member) => !member.optional && restElement(member) === undefined).length;
       if (value.length < required) return false;
       // An OPEN tuple ([A, B, ...rest]) accepts any longer array; only a closed tuple bounds the length.
       // Under-matching here would let the sampler keep candidates the real validator rejects.
-      if (restMember === undefined && value.length > fixed.length) return false;
+      if (!isOpen && value.length > members.length) return false;
       return value.every((item, i) => {
-        if (i < fixed.length) return fixed[i] ? childMatchVisitor(item, memberChild(fixed[i]), depth + 1) : false;
-        const element = restElement(restMember as RunType);
-        return element === undefined ? true : childMatchVisitor(item, element, depth + 1);
+        const member = members[slotAt(members, i, value.length)];
+        return childMatchVisitor(item, restElement(member) ?? memberChild(member), depth + 1);
       });
     }
     case RunTypeKind.union:
@@ -238,6 +235,14 @@ export function restElement(member: RunType): RunType | undefined {
   const child = member.child as RunType | undefined;
   if (child && (child.kind as number) === RunTypeKind.rest) return child.child as RunType | undefined;
   return undefined;
+}
+
+/** The slot that holds item `index` of a tuple value of `count` items: a rest takes every item the others leave. **/
+export function slotAt(slots: readonly RunType[], index: number, count: number): number {
+  const rest = slots.findIndex((slot) => restElement(slot) !== undefined);
+  if (rest < 0 || index < rest) return index;
+  const fromEnd = count - index;
+  return fromEnd < slots.length - rest ? slots.length - fromEnd : rest;
 }
 
 export function hasFlag(flags: unknown, flag: string): boolean {

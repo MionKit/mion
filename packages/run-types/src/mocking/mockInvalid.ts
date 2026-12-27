@@ -13,7 +13,7 @@ import type {RunType} from '../runtypes/types.ts';
 import type {ResolvedMockOptions} from './mockTypes.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
-import {mockableArms} from './childMatch.ts';
+import {memberChild, mockableArms, restElement, slotAt} from './childMatch.ts';
 import {mockRunType} from './mockType.ts';
 import {negativeForStringFormat} from './mockStringFormat.ts';
 
@@ -126,12 +126,18 @@ function propChildNode(node: RunType | undefined, key: string | number): RunType
   return undefined;
 }
 
-// The node describing element `i` of an array / tuple value.
-function elemNodeAt(node: RunType | undefined, i: number): RunType | undefined {
+// The node describing element `i` of an array / tuple value of `count` items.
+function elemNodeAt(node: RunType | undefined, i: number, count: number): RunType | undefined {
   if (!node) return undefined;
   if (kindOf(node) === K.tuple) {
-    const member = (node.children ?? [])[i];
-    return member?.child ?? member;
+    const slots = node.children ?? [];
+    const slot = slotAt(slots, i, count);
+    const member = slots[slot];
+    if (!member) return undefined;
+    const restType = restElement(member);
+    // The later items of a closing rest have no node: giving them one moves the seeded draws.
+    if (restType && slot === slots.length - 1 && i > slot) return undefined;
+    return restType ?? memberChild(member);
   }
   return node.child;
 }
@@ -242,7 +248,7 @@ function collect(value: unknown, node: RunType | undefined, path: readonly (stri
   if (leaf) return;
   const resolved = memberForValue(node, value);
   if (Array.isArray(value)) {
-    value.forEach((child, index) => collect(child, elemNodeAt(resolved, index), [...path, index], out));
+    value.forEach((child, index) => collect(child, elemNodeAt(resolved, index, value.length), [...path, index], out));
     return;
   }
   const container = value as Record<string, unknown>;
