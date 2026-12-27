@@ -139,7 +139,7 @@ export const mockPropertyProbability = registerPureFnFactory(function () {
   };
 }, mockPropertyProbabilityId);
 
-/** A forced index is checked, a drawn one costs one draw, also for a single arm. **/
+/** With no forced index, even a single arm costs one draw. **/
 export const mockUnionArm = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   return function _mock_union_arm(random: MockRandom, forced: number | undefined, count: number): number {

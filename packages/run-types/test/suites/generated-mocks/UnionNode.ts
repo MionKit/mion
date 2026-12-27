@@ -1,4 +1,4 @@
-// No value of these types exists, and a native build throws on the cast that stands in for one.
+// Apart from Union.ts: a native build throws on a cast to a type no value fits.
 import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {TWO_ARMS} from './Union.ts';
