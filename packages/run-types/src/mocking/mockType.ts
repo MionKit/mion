@@ -557,7 +557,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     }
     case RunTypeKind.union: {
       const allChildren = (runType.children ?? []) as RunType[];
-      // With no arm left the full list stays: it throws anyway.
+      // With no arm left the full list stays, so an all-non-data union still mocks.
       const survivors = mockableArms(runType, mOps.nonDataTypes);
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
@@ -643,8 +643,8 @@ function buildObjectLiteral(
   const params = objectParamsOf(runType);
   const minKeys = typeof params.minProperties === 'number' ? params.minProperties : 0;
   const visits = visitsOf(runType, options, stack);
-  // Index keys count up from 0, so a record shrunk below its minimum never fills. It fails before it draws its values:
-  // every level of a looping record would retry the ones below.
+  // Index keys count up from 0, so a record shrunk below its minimum never fills.
+  // Fails before drawing values, or every level of a looping record would retry the ones below.
   const drawnNames = declaredMembers.size + decayItemsLength(mOps.maxRandomItemsLength, visits);
   if (visits > 1 && drawnNames < minKeys && !options.hook && children.some(hasCountedKeys)) {
     throw samplingError(
@@ -681,7 +681,7 @@ function buildObjectLiteral(
     const value = mockRunType(member, memberOpts, stack);
     // Drawn first, so the members after a dropped one do not move.
     const isLeftOut = value === undefined && !member.optional && !mOps.nonDataTypes && isNonSerializable(member.child);
-    // `validate` reads an own `stack: undefined` as a present one; an inherited name (`toString`) needs the own `undefined`.
+    // `validate` reads an own `stack: undefined` as present; an inherited name (`toString`) needs the own `undefined`.
     const isAbsentStack = value === undefined && member.optional && member.nonEnumerable && !(name in parent);
     if (!isDroppedName(name) && !isLeftOut && !isAbsentStack) parent[name] = value;
   }
@@ -786,8 +786,7 @@ function mockNonDataFunction(): () => undefined {
   return () => undefined;
 }
 
-/** `validate` skips both: a symbol key, which the graph only names (`\xFE@tag`), and `__proto__`, whose write would swap
- *  the mock's prototype. **/
+/** `validate` skips a symbol key (`\xFE@tag` in the graph) and `__proto__`, whose write would swap the mock's prototype. **/
 function isDroppedName(name: string | number): boolean {
   return name === '__proto__' || (typeof name === 'string' && name.startsWith('\xFE@'));
 }

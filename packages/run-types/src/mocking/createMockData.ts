@@ -81,7 +81,7 @@ function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMo
   return result;
 }
 
-/** Checks a bag and the slot bags below it, whether the mocked type reads them or not. **/
+/** Checks the slot bags too, whether the mocked type reads them or not. **/
 function checkProbabilities(bag: Partial<MockOptions> | undefined, seen = new Set<Partial<MockOptions>>()): void {
   // A slot list may have empty places, and a bag may hold itself.
   if (!bag || seen.has(bag)) return;
