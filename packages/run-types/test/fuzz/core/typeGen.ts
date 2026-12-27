@@ -1757,9 +1757,8 @@ function declRefs(decl: Decl): Set<string> {
 }
 
 /** True when the type's declarations contain a reference cycle (a recursive /
- *  circular type). The in-process harness linker can't faithfully execute a
- *  cyclic function graph (the real pipeline's CircularRefs suite covers that),
- *  so the runner restricts recursive types to the resolver/emit oracles. **/
+ *  circular type). A drawn value of one may not conform, so the runners keep
+ *  such types from the value oracles. **/
 export function isRecursive(gen: GeneratedType): boolean {
   const byName = new Map(gen.decls.map((d) => [d.name, d] as const));
   const reachesSelf = (start: string): boolean => {

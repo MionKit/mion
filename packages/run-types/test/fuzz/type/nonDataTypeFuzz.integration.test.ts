@@ -63,6 +63,23 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
     120_000
   );
 
+  register(
+    'mocks a type that holds itself as the walker does',
+    async () => {
+      const report = await runTypeFuzz({
+        seed: entrySeed('nondata'),
+        iterations: 100,
+        gen: NONDATA_GEN_OPTIONS,
+        valueSource: 'mock',
+        onlyLoops: true,
+      });
+      expect(report.violations.map((v) => `[${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)).toEqual([]);
+      if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
+      expect(report.comparedLoopMocks, `compared of ${report.runs}`).toBeGreaterThan(0);
+    },
+    120_000
+  );
+
   // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_NONDATA_ROUNDS', 'MION_FUZZ_NONDATA_SOAK_MS');
   it.runIf(budget !== undefined)(
@@ -76,7 +93,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
         }
       );
       console.error(
-        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
+        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.comparedLoopMocks} of a type that holds itself, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
