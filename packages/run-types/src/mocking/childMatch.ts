@@ -256,8 +256,8 @@ export function hasNoValue(node: RunType | undefined): boolean {
   return node !== undefined && hasFlag(node.flags, 'noValue');
 }
 
-/** The union arms a mock may pick: `validate` drops an arm that is not data or holds nothing else (the build's
- *  `nonDataValue` mark), and some can never exist. `nonDataTypes` keeps the marked ones: it asks for non-data. **/
+/** `validate` drops an arm that is not data, or holds only non-data (the build's `nonDataValue` mark).
+ *  `nonDataTypes` asks for non-data, so it keeps the marked ones. **/
 export function mockableArms(union: RunType, nonDataTypes = false): RunType[] {
   return (union.children ?? []).filter(
     (arm) => !arm.notSupported && !hasNoValue(arm) && (nonDataTypes || !hasFlag(arm.flags, 'nonDataValue'))

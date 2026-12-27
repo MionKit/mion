@@ -347,8 +347,8 @@ type RowOptions struct {
 	FixedTuples bool
 }
 
-// mockMarks is the flag a row carries for the mock, by id: `noValue` when no value can exist, `nonDataValue` when
-// `validate` drops such a value from a union though the node itself is data (`{a: symbol}`).
+// mockMarks is each row's flag for the mock, by id: `noValue` when no value can exist.
+// `nonDataValue`: `validate` drops the value from a union though the node itself is data (`{a: symbol}`).
 func mockMarks(nodes map[string]*reflection.RunType) map[string]string {
 	marks := map[string]string{}
 	resolve := func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, nodes) }

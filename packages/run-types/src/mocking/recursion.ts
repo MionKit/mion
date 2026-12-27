@@ -28,7 +28,7 @@ export function isRecursive(target: RunType): boolean {
   return found;
 }
 
-/** The nodes a mock of `node` draws from. A signature keeps its nodes in slots not read here, so a method is no way in. **/
+/** A signature keeps its nodes in slots not read here, so a method is no way in. **/
 function mockedParts(node: RunType): RunType[] {
   const parts = [node.child, ...(node.children ?? []), ...(node.arguments ?? []), ...(node.propNames ?? [])];
   for (const entry of node.contains ?? []) parts.push(entry.child);

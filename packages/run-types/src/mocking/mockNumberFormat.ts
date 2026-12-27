@@ -59,7 +59,7 @@ function snapToMultiple(value: number, multipleOf: number, tolerance: number | u
   return 0;
 }
 
-// Snapping can leave the bounds: the multiple nearest to the crossed bound is taken then. None inside: the snapped one.
+// Snapping can leave the bounds.
 function multipleInBounds(value: number, params: NumberParams, multipleOf: number, tolerance: number | undefined): number {
   const snapped = snapToMultiple(value, multipleOf, tolerance);
   const bound = (param: unknown, open: number): number => (param === undefined ? open : numVal(param));

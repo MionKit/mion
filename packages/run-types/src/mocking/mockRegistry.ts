@@ -1,6 +1,5 @@
-// Per-kind mock-fn registry: ONE built-in and ONE registered mock function per ReflectionKind
-// (every string format is a single switch keyed by the format name), and the mock walker consults it
-// before the kind-default mock.
+// ONE built-in and ONE registered mock function per ReflectionKind (all string formats share one, a switch on the
+// format name); the mock walker asks here before the kind-default mock.
 
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';

@@ -1,6 +1,6 @@
 const SAMPLING_ERROR = 'MockSamplingError';
 
-/** No value found for a type that may have one: a union mock tries its next arm on it. A plain `Error`, told apart by name. **/
+/** No value found for a type that may have one: a union mock tries its next arm on it. **/
 export function samplingError(message: string): Error {
   const error = new Error(message);
   error.name = SAMPLING_ERROR;

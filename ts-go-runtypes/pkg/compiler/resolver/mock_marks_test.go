@@ -17,7 +17,6 @@ interface Live {a?: Dead; b: never[]; c: string}
 interface Box {dead: Dead | string; loop: Loop; live: Live}
 `
 
-// markedRows counts the rows carrying mark over every rendered module.
 func markedRows(modules map[string]string, mark string) int {
 	count := 0
 	for _, text := range modules {
@@ -26,7 +25,6 @@ func markedRows(modules map[string]string, mark string) int {
 	return count
 }
 
-// Two rows can never hold a value: `Dead` and `never`.
 func assertNoValueMarks(t *testing.T, site string) {
 	t.Helper()
 	if got := markedRows(scanEntryModules(t, markTypes+site), "noValue"); got != 2 {
@@ -48,7 +46,7 @@ interface Mixed {a: symbol; b: string}
 interface Box {silent: Silent | string; list: symbol[] | string; mixed: Mixed | string}
 `
 
-// Two arms hold nothing but non-data: `Silent` and `symbol[]`. `symbol` itself is notSupported already.
+// `symbol` itself gets no mark: it is notSupported already.
 func assertNonDataMarks(t *testing.T, site string) {
 	t.Helper()
 	if got := markedRows(scanEntryModules(t, nonDataTypes+site), "nonDataValue"); got != 2 {
@@ -94,8 +92,7 @@ func TestMockMarks_OrdinaryTypeHasNoneReflection(t *testing.T) {
 	assertNoMarks(t, `declare const tree: Tree; getRunTypeId(tree);`)
 }
 
-// `b?: never` keeps its `never` only without strictNullChecks: a strict project reads it as `undefined`, which mocks
-// fine unmarked, exactOptionalPropertyTypes or not.
+// `b?: never` keeps its `never` only without strictNullChecks: strict reads it as `undefined`, which mocks fine unmarked.
 func assertOptionalNeverByStrictness(t *testing.T, site string) {
 	t.Helper()
 	for options, want := range map[string]int{

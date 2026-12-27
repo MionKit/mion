@@ -40,7 +40,7 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
   if (params.multipleOf !== undefined) {
     const multipleOf = toBig(params.multipleOf);
     const snapped = (result / multipleOf) * multipleOf;
-    // Snapping can leave the bounds: the nearest multiple inside is taken then. None inside: the snapped one.
+    // Snapping can leave the bounds.
     const isInside = (value: bigint): boolean => (!hasMin || value >= min) && (!hasMax || value <= max);
     if (isInside(snapped)) return snapped;
     return [snapped + multipleOf, snapped - multipleOf].find(isInside) ?? snapped;
