@@ -4,7 +4,7 @@
 // Bigint params arrive on the wire as STRINGS (tsgo's TypeToString, e.g. "9223372036854775807n").
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
-import {registerMockingFunction} from './mockRegistry.ts';
+import {registerBuiltinMock} from './mockRegistry.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
 
@@ -13,7 +13,7 @@ const mockBigIntFormat = (annotation: FormatAnnotation, random: MockRandom = nat
   return mockBigIntParams(annotation.params ?? {}, random);
 };
 
-registerMockingFunction(RunTypeKind.bigint, mockBigIntFormat);
+registerBuiltinMock(RunTypeKind.bigint, mockBigIntFormat);
 
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);

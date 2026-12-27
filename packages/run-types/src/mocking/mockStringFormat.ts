@@ -2,7 +2,7 @@
 // the format name. The value-transform (lowercase/trim) is applied by the mock walker AFTER this returns, so the
 // functions here produce the base valid value.
 
-import {registerMockingFunction} from './mockRegistry.ts';
+import {registerBuiltinMock} from './mockRegistry.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
 import type {MockOptions} from './mockTypes.ts';
@@ -65,7 +65,7 @@ function mockStringFormat(annotation: FormatAnnotation, random: MockRandom = nat
   }
 }
 
-registerMockingFunction(RunTypeKind.string, mockStringFormat);
+registerBuiltinMock(RunTypeKind.string, mockStringFormat);
 
 // ─────────────────────────── StringFormat ───────────────────────────
 
