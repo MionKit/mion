@@ -433,9 +433,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         if (arrayParams.uniqueItems === true) {
           shaped = dropTupleRepeats(children, shaped);
         }
-        if (typeof arrayParams.maxItems === 'number' && shaped.length > arrayParams.maxItems) {
-          shaped = shaped.slice(0, arrayParams.maxItems);
-        }
+        if (typeof arrayParams.maxItems === 'number') shaped = cutTupleToMax(children, shaped, arrayParams.maxItems);
       }
       const ruled: unknown[] = [];
       let endedRest: RunType | undefined;
@@ -808,6 +806,19 @@ function dropTupleRepeats(slots: RunType[], items: unknown[]): unknown[] {
   while (kept.length > 0 && kept[kept.length - 1].repeat && slots[slotAt(slots, kept.length - 1, kept.length)].optional)
     kept.pop();
   return kept.map((entry) => entry.value);
+}
+
+/** Cuts rest items first, then optional slots at the end, never a required slot. **/
+function cutTupleToMax(slots: RunType[], items: unknown[], max: number): unknown[] {
+  const cut = [...items];
+  const rest = slots.findIndex(isRestTupleMember);
+  if (rest >= 0 && cut.length > max) {
+    const restItems = Math.max(0, cut.length - (slots.length - 1));
+    const dropped = Math.min(restItems, cut.length - max);
+    cut.splice(rest + restItems - dropped, dropped);
+  }
+  while (cut.length > max && slots[cut.length - 1].optional) cut.pop();
+  return cut;
 }
 
 /** The element options REPLACE the mock bag, so carry the seeded random source over when they omit it, or a
