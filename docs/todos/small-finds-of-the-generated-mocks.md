@@ -40,8 +40,23 @@ example first, and strike the rows that are not a bug.
 | 15  | `mock_containers_test.go` and `mock_objects_test.go` search the generated code as text, which `AGENTS.md` forbids               |
 | 16  | the JavaScript of a mock for a list grew: 737 to 3430 bytes for `string[]`, of which 1.8 kB is shared by all mocks              |
 | 17  | `lint:directives` calls a `@mion-downgrade-error` comment on a wrong Temporal limit unused, though the build reports that error |
+| 18  | an object joined with a primitive loses the object in silence, see below                                                        |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
+
+### Row 18: an object joined with a primitive
+
+Run on `main`, 2026-12-27. The validator checks the primitive only, and `a` is never looked at:
+
+```ts
+type Mixed = {a: TF.Number<{min: 5}>} & TF.Number<{min: 8}>; // accepts 9, refuses {a: 9}
+type Plain = {a: string} & number; // accepts 9
+```
+
+Owner, 2026-12-27: this "should be never or fail compilation from mion, we can't mix and object with an atomic format".
+
+What to settle first: a brand has the same shape, `string & {readonly __brand: 'Id'}`, and must keep building. The build needs a
+rule that tells the two apart, for example: a brand holds only names that start with `__`, or only literal members.
 
 ## Direction
 
