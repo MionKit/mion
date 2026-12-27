@@ -27,6 +27,16 @@ type South = {e: East} | {w: West} | {n: North};
 type North = {n: North} | {e: East} | {w: West} | {s: South} | 'end';
 type Term = {t: 'id'; n: string} | {t: 'call'; f: Term; a: Term[]} | {t: 'fn'; b: Step} | {t: 'bin'; l: Term; r: Term};
 type Step = {t: 'ret'; e: Term} | {t: 'if'; c: Term; a: Step; b?: Step} | {t: 'seq'; s: Step[]} | {t: 'x'; e: Term};
+/** The members of `leaf` lead back only through a method, which a mock never follows. */
+interface Leaf {
+  kind: 1;
+  owner(): Branch;
+}
+interface OtherLeaf {
+  kind: 2;
+  owner(): Branch;
+}
+type Branch = {leaf: Leaf | OtherLeaf} | {l: Branch; r: Branch};
 /** Each member is one type of its own, held by both objects of the loop. */
 interface Left {
   next: Left | Right | undefined;
@@ -59,10 +69,11 @@ class PingNode {
 }
 
 const endless: Endless = new EndlessNode();
-const endlessUnions: Ping = new PingNode();
+const endlessUnions = new PingNode() as Ping;
 const expression = {k: 'lit', v: 1} as Expr;
 const trio = 'x' as Trio;
 const linked = {next: null} as Linked;
+const branch = {leaf: {kind: 1, owner: () => branch}} as Branch;
 const twoOwners = {next: undefined} as Left;
 const syntaxTree = {t: 'id', n: 'x'} as Term;
 const lateEnd = {n: 'end'} as East;
@@ -93,6 +104,13 @@ export const RECURSIVE_REQUIRED: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<Linked>(), runType: runTypeOf(getRunTypeId<Linked>())}),
     value: () => ({mock: createMockDataFn(linked), runType: runTypeOf(getRunTypeId(linked))}),
     options: [...LIMITS, ...ARMS],
+  },
+  method_in_union: {
+    title: 'a union that leads back only through a method',
+    kind: 'union',
+    static: () => ({mock: createMockDataFn<Branch>(), runType: runTypeOf(getRunTypeId<Branch>())}),
+    value: () => ({mock: createMockDataFn(branch), runType: runTypeOf(getRunTypeId(branch))}),
+    options: LIMITS,
   },
   two_owners: {
     title: 'members two objects of the loop share',

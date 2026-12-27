@@ -31,3 +31,26 @@ func MockLoopIDs(root *RunType, resolve func(ref *RunType) *RunType) map[string]
 	}
 	return answers
 }
+
+// MockReaches: a mock of root holds a node that matches, root included.
+func MockReaches(root *RunType, resolve func(ref *RunType) *RunType, matches func(node *RunType) bool) bool {
+	pending := []*RunType{root}
+	seen := map[string]bool{}
+	for len(pending) > 0 {
+		node := resolve(pending[len(pending)-1])
+		pending = pending[:len(pending)-1]
+		if node == nil || seen[node.ID] {
+			continue
+		}
+		if matches(node) {
+			return true
+		}
+		seen[node.ID] = true
+		node.eachMockedSlot(func(slot *RunType) {
+			if part := resolve(slot); part != nil && !part.IsStatic {
+				pending = append(pending, part)
+			}
+		})
+	}
+	return false
+}
