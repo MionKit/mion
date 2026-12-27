@@ -11,6 +11,7 @@
 // import from `src/` but not the reverse. `splitmix32` folds the seed before the class draws from it.
 
 import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
+import {drawBigint, drawBoolean, drawInt, drawNumber, drawString, drawSymbol} from './mockDraw-pure-fns.ts';
 
 // splitmix32 folds a raw seed into a well-distributed 32-bit state so small seeds (0, 1, 2, …) still stream well.
 function splitmix32(seed: number): number {
@@ -46,9 +47,9 @@ export class MockRandom {
     return this.next ? this.next() : Math.random();
   }
 
-  /** Inclusive random integer in [min, max]. **/
-  int(min: number = 0, max: number = 10000): number {
-    return Math.floor(this.float() * (max - min + 1)) + min;
+  /** Inclusive random integer in [min, max], 0..10000 by default. **/
+  int(min?: number, max?: number): number {
+    return drawInt(this, min, max);
   }
 
   /** Pick a random item from a non-empty array. **/
@@ -57,34 +58,24 @@ export class MockRandom {
   }
 
   boolean(): boolean {
-    return this.float() < 0.5;
+    return drawBoolean(this);
   }
 
-  bigint(min: number = 0, max: number = 10000): bigint {
-    return BigInt(this.int(min, max));
+  bigint(min?: number, max?: number): bigint {
+    return drawBigint(this, min, max);
   }
 
-  number(min: number = 0, max: number = 10000): number {
-    if (min > max) throw new Error('min cannot be greater than max');
-    return this.int(min, max);
+  number(min?: number, max?: number): number {
+    return drawNumber(this, min, max);
   }
 
   /** `length` defaults to a random 0..30, matching the former `mockString`. **/
-  string(length?: number, allowedChars: string = stringCharSet, disallowedChars: string = ''): string {
-    const len = length ?? this.int(0, 30);
-    if (allowedChars.length === 0) throw new Error('Can not generate random string as allowedChars cannot be empty');
-    const allowedCharSet = allowedChars
-      .split('')
-      .filter((char) => !disallowedChars.includes(char))
-      .join('');
-    if (allowedCharSet.length === 0)
-      throw new Error('Can not generate random string as allowedChars and disallowedChars are mutually exclusive');
-    return Array.from({length: len}, () => allowedCharSet[this.int(0, allowedCharSet.length - 1)]).join('');
+  string(length?: number, allowedChars: string = stringCharSet, disallowedChars?: string): string {
+    return drawString(this, length, allowedChars, disallowedChars);
   }
 
-  symbol(name?: string, length?: number, charsSet?: string): symbol {
-    const symbolName = name ?? this.string(length, charsSet);
-    return Symbol(symbolName);
+  symbol(name?: string, length?: number, charsSet: string = stringCharSet): symbol {
+    return drawSymbol(this, name, length, charsSet);
   }
 
   regExp(list: RegExp[] = mockRegExpsList): RegExp {

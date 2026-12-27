@@ -29,7 +29,7 @@ import {
   rmSync,
   realpathSync,
 } from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve, dirname, join, posix, relative} from 'node:path';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {patchFiles} from '../../../scripts/lib/tsgolint.mjs';
@@ -215,6 +215,21 @@ describe('@mionjs/run-types publishes the artifact its built-in pure fns are ser
       const [owner, hash] = row.id.split(':');
       expect(existsSync(join(packageDir, 'dist', 'mion-pure-fns', ...owner.split('/'), `${hash}.js`))).toBe(true);
     }
+  });
+
+  // A draw file added to the hollow list would leave `MockRandom` with nothing to call. Skipped on an unbuilt host too.
+  it('keeps the bodies of the mock draws, which MockRandom calls with no build plugin', () => {
+    const entry = join(packageDir, 'dist', 'mocking', 'index.js');
+    if (!existsSync(entry)) return;
+    const script = `const {MockRandom} = await import(process.argv[1]);
+      const random = new MockRandom(1);
+      const drawn = [random.int(1, 9), random.number(), random.bigint(), random.boolean(), random.string(3), random.symbol('s')];
+      console.log(drawn.map((value) => typeof value).join(' '));`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(entry).href], {
+      encoding: 'utf8',
+    });
+    expect(result.stderr).toBe('');
+    expect(result.stdout.trim()).toBe('number number bigint boolean string symbol');
   });
 });
 
