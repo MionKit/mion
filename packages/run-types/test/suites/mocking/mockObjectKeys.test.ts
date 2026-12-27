@@ -41,3 +41,15 @@ describe('a declared property wins over an index key', () => {
     expectSeedsInvalid(createMockDataFn<NamedKey>(), createValidateFn<NamedKey>());
   });
 });
+
+describe('optionalPropertyProbability counts only its own entries', () => {
+  type NamedToString = {toString?: string; n: number};
+  const optionalPropertyProbability = {other: 1};
+
+  it('an inherited name falls back to optionalProbability', () => {
+    const mock = createMockDataFn<NamedToString>();
+    const absent = (value: unknown): boolean => (value as Record<string, unknown>).toString === undefined;
+    expectSeedsValid(mock, absent, {optionalPropertyProbability, optionalProbability: 0});
+    expectSeedsValid(mock, (value) => !absent(value), {optionalPropertyProbability: {toString: 1} as never});
+  });
+});

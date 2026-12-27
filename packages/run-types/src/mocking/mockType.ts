@@ -505,8 +505,12 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       if (!child) return undefined;
       const name = runType.name as string | number | undefined;
       const perPropProb = mOps.optionalPropertyProbability;
-      const probability =
-        perPropProb && name !== undefined && perPropProb[name] !== undefined ? perPropProb[name] : mOps.optionalProbability;
+      // Own entries only: a plain table inherits `toString`.
+      const tableProbability =
+        perPropProb && name !== undefined && Object.prototype.hasOwnProperty.call(perPropProb, name)
+          ? perPropProb[name]
+          : undefined;
+      const probability = tableProbability !== undefined ? tableProbability : mOps.optionalProbability;
       if (probability < 0 || probability > 1) {
         throw new Error('optionalProbability must be between 0 and 1');
       }
