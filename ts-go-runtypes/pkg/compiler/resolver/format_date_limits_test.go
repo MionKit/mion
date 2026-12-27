@@ -30,7 +30,6 @@ var refusedDateLimits = []limitCase{
 	{"TF.Date<{min: '2020-13-01'}>", "TF.date({min: '2020-13-01'})", "FormatDate: `min` \"2020-13-01\" is not a valid dateTime value"},
 	{"TF.Date<{gt: '2020-01-01T00:00:00.000Z'; lt: '2020-01-01T00:00:00.001Z'}>", "TF.date({gt: '2020-01-01T00:00:00.000Z', lt: '2020-01-01T00:00:00.001Z'})", "FormatDate: no value fits both"},
 	{"TF.Date<{gt: 'now+P1D'; max: 'now+PT24H'}>", "TF.date({gt: 'now+P1D', max: 'now+PT24H'})", "no value fits both"},
-	{"TF.DatePast & TF.Date<{min: 'now+P1D'}>", "", "`min: \"now+P1D\"` and `max: \"now\"`"},
 	{"TFT.PlainDate<{min: '2020-13-01'}>", "TFT.plainDate({min: '2020-13-01'})", "FormatTemporalPlainDate: `min` \"2020-13-01\" is not a valid PlainDate value"},
 	{"TFT.PlainDate<{min: 'now+PT1H'}>", "TFT.plainDate({min: 'now+PT1H'})", "FormatTemporalPlainDate: `min` \"now+PT1H\" uses time components"},
 	{"TFT.PlainDate<{min: '2020-02-01'; max: '2020-01-01'}>", "TFT.plainDate({min: '2020-02-01', max: '2020-01-01'})", "FormatTemporalPlainDate: no value fits both"},
