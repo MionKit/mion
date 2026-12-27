@@ -3,7 +3,7 @@ import {createValidateFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {expectSeedsValid, expectSeedsInvalid} from '../../util/mockSeeds.ts';
+import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
 
 describe('a union arm that can never exist is never picked', () => {
   type DeadArm = {a: never} | string;
@@ -40,5 +40,31 @@ describe('a union arm that can never exist is never picked', () => {
   it('a type held only by its own loop still mocks down to the last level', () => {
     const mocked = createMockDataFn<MockNoValueLoop>()({mock: {seed: 1, maxMockRecursion: 2}});
     expect(mocked).toEqual({a: {a: undefined}});
+  });
+});
+
+describe('a union arm with nothing but non-data is never picked', () => {
+  type SymbolArm = {a: symbol} | string;
+  type SymbolListArm = symbol[] | string;
+  type PromiseArm = {p: Promise<number>} | string;
+
+  it('static createMockDataFn<T>()', () => {
+    expectSeedsValid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
+    expectSeedsValid(createMockDataFn<SymbolListArm>(), createValidateFn<SymbolListArm>());
+    expectSeedsValid(createMockDataFn<PromiseArm>(), createValidateFn<PromiseArm>());
+  });
+
+  it('value-first createMockDataFn(schema)', () => {
+    const schema = RT.union([RT.object({a: RT.symbol()}), TF.string()]);
+    expectSeedsValid(createMockDataFn(schema), (value) => typeof value === 'string');
+  });
+
+  it('nonDataTypes keeps the arm, as it carries non-data on purpose', () => {
+    const picked = seedsWhere(createMockDataFn<SymbolArm>(), (value) => typeof value === 'object', {nonDataTypes: true});
+    expect(picked.length).toBeGreaterThan(50);
+  });
+
+  it('invalid mocks ignore the arm too', () => {
+    expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
   });
 });

@@ -554,7 +554,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     case RunTypeKind.union: {
       const allChildren = (runType.children ?? []) as RunType[];
       // With no arm left the full list stays: it throws anyway.
-      const survivors = mockableArms(runType);
+      const survivors = mockableArms(runType, mOps.nonDataTypes);
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
       if (mOps.unionIndex !== undefined && (mOps.unionIndex < 0 || mOps.unionIndex >= children.length)) {

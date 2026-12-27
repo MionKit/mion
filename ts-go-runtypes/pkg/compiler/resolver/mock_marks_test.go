@@ -37,12 +37,36 @@ func TestMockMarks_NoValueReflection(t *testing.T) {
 	assertNoValueMarks(t, `declare const box: Box; getRunTypeId(box);`)
 }
 
+const nonDataTypes = `import {getRunTypeId} from '@mionjs/run-types';
+interface Silent {a: symbol; run(): void}
+interface Mixed {a: symbol; b: string}
+interface Box {silent: Silent | string; list: symbol[] | string; mixed: Mixed | string}
+`
+
+// Two arms hold nothing but non-data: `Silent` and `symbol[]`. `symbol` itself is notSupported already.
+func assertNonDataMarks(t *testing.T, site string) {
+	t.Helper()
+	if got := markedRows(scanEntryModules(t, nonDataTypes+site), "nonDataValue"); got != 2 {
+		t.Errorf("rows marked nonDataValue = %d, want 2 (Silent and symbol[])", got)
+	}
+}
+
+func TestMockMarks_NonDataStatic(t *testing.T) {
+	assertNonDataMarks(t, `getRunTypeId<Box>();`)
+}
+
+func TestMockMarks_NonDataReflection(t *testing.T) {
+	assertNonDataMarks(t, `declare const box: Box; getRunTypeId(box);`)
+}
+
 func TestMockMarks_OrdinaryTypeHasNone(t *testing.T) {
 	modules := scanEntryModules(t, `import {getRunTypeId} from '@mionjs/run-types';
 interface Tree {v: string; kids: Tree[]; next?: Tree}
 getRunTypeId<Tree>();
 `)
-	if got := markedRows(modules, "noValue"); got != 0 {
-		t.Errorf("rows marked noValue = %d, want none", got)
+	for _, mark := range []string{"noValue", "nonDataValue"} {
+		if got := markedRows(modules, mark); got != 0 {
+			t.Errorf("rows marked %s = %d, want none", mark, got)
+		}
 	}
 }
