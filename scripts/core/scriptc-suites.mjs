@@ -161,6 +161,7 @@ const SUITES = [
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
   {name: 'mocking/mockObjectKeys', noCompile: 0, noRun: 0},
   {name: 'mocking/mockRecursion', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockRegisteredFn', noCompile: 0, noRun: 0},
   {name: 'mocking/mockSeed', noCompile: 1, noRun: 0},
   {name: 'mocking/mockSeededNow', noCompile: 0, noRun: 0},
   {name: 'mocking/mockTuples', noCompile: 0, noRun: 0},

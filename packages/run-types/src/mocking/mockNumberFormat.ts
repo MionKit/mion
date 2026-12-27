@@ -3,7 +3,7 @@
 // Ports the reference NumberRunTypeFormat._mock (numberFormat.runtype.ts:193-232).
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
-import {registerMockingFunction} from './mockRegistry.ts';
+import {registerBuiltinMock} from './mockRegistry.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
 import type {NumberParams} from '../formats/numberFormats.ts';
@@ -15,7 +15,7 @@ const mockNumberFormat = (annotation: FormatAnnotation, random: MockRandom = nat
   return mockNumberParams((annotation.params ?? {}) as NumberParams, random);
 };
 
-registerMockingFunction(RunTypeKind.number, mockNumberFormat);
+registerBuiltinMock(RunTypeKind.number, mockNumberFormat);
 
 // Returns a number satisfying every constraint, so the mock round-trips through validate; mirrors the reference _mock.
 function mockNumberParams(params: NumberParams, random: MockRandom): number {
