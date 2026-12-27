@@ -58,7 +58,7 @@ func (timeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	if _, known := timeFormatPureFn(format); !known {
 		return []string{"FormatStringTime: unknown `format` " + strconv.Quote(format)}
 	}
-	return validateMinMax(annotation.Params, timeKind, format)
+	return validateMinMax(annotation.Params, timeKind, boundLayout{time: format})
 }
 
 func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
@@ -73,7 +73,7 @@ func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v 
 	if !ok {
 		return nil
 	}
-	return layoutValidate(ctx, annotation.Params, fnID, v, timeKind, format)
+	return layoutValidate(ctx, annotation.Params, fnID, v, timeKind, boundLayout{time: format})
 }
 
 func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v, path, errorsArr *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
@@ -88,5 +88,5 @@ func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if !ok {
 		return nil
 	}
-	return layoutErrors(ctx, annotation.Params, fnID, v, path, errorsArr, "time", timeKind, format)
+	return layoutErrors(ctx, annotation.Params, fnID, v, path, errorsArr, "time", timeKind, boundLayout{time: format})
 }

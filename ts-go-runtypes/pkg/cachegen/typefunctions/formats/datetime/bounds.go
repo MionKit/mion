@@ -18,6 +18,12 @@ const (
 	dateTimeKind
 )
 
+// boundLayout holds the layouts a kind reads: a date format sets date, a time format time, a dateTime all three.
+type boundLayout struct{ date, time, split string }
+
+// instantLayout reads a native Date's bounds.
+var instantLayout = boundLayout{date: "ISO", time: "ISO", split: "T"}
+
 // relativeDuration captures which component groups an ISO-8601 duration uses; only presence is needed, to apply
 // the per-kind restriction. Ordering invariants are checked while parsing.
 type relativeDuration struct {
@@ -127,7 +133,7 @@ func scanComponents(part, allowed string) string {
 
 // validateBound validates one bound for `kind`: an absolute literal against the field's own layout, a relative
 // spec against the per-kind component restriction.
-func validateBound(bound, paramName string, kind boundKind, layout string) []string {
+func validateBound(bound, paramName string, kind boundKind, layout boundLayout) []string {
 	parsed, isRelative, relErr := parseRelative(bound)
 	if isRelative {
 		if relErr != "" {
@@ -177,7 +183,7 @@ func emptyBounds(params map[string]any, formatName string) []string {
 // validateMinMax validates the min/max/gt/lt bounds individually, then their combination.
 // An edge given twice (min AND gt) is rejected because one silently dominates, mirroring the number/bigint families.
 // Lower must not exceed upper; a pair involving a relative bound is skipped, its ordering depends on the runtime clock.
-func validateMinMax(params map[string]any, kind boundKind, layout string) []string {
+func validateMinMax(params map[string]any, kind boundKind, layout boundLayout) []string {
 	errs := emptyBounds(params, prefix(kind))
 	if len(errs) != 0 {
 		return errs
@@ -217,7 +223,7 @@ func hasBound(params map[string]any, key string) bool {
 }
 
 // orderingErr reports lowerKey exceeding upperKey, only when both are present, absolute and comparable.
-func orderingErr(params map[string]any, kind boundKind, layout, lowerKey, upperKey string) string {
+func orderingErr(params map[string]any, kind boundKind, layout boundLayout, lowerKey, upperKey string) string {
 	lowerStr, hasLower := stringParam(params, lowerKey)
 	upperStr, hasUpper := stringParam(params, upperKey)
 	if !hasLower || !hasUpper {

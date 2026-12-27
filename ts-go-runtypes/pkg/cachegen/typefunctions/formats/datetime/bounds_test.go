@@ -56,17 +56,17 @@ func TestValidateBound_ComponentRestriction(t *testing.T) {
 		name    string
 		bound   string
 		kind    boundKind
-		layout  string
+		layout  boundLayout
 		wantErr bool
 	}{
-		{"date rejects time", "now+PT1H", dateKind, "YYYY-MM-DD", true},
-		{"date accepts date", "now+P1Y", dateKind, "YYYY-MM-DD", false},
-		{"date rejects mixed", "now+P1DT5M", dateKind, "YYYY-MM-DD", true},
-		{"time rejects date", "now+P1D", timeKind, "HH:mm", true},
-		{"time accepts time", "now-PT30M", timeKind, "HH:mm", false},
-		{"dateTime accepts both", "now+P1DT2H", dateTimeKind, "T", false},
-		{"bare now always ok (date)", "now", dateKind, "YYYY-MM-DD", false},
-		{"bare now always ok (time)", "now", timeKind, "HH:mm", false},
+		{"date rejects time", "now+PT1H", dateKind, boundLayout{date: "YYYY-MM-DD"}, true},
+		{"date accepts date", "now+P1Y", dateKind, boundLayout{date: "YYYY-MM-DD"}, false},
+		{"date rejects mixed", "now+P1DT5M", dateKind, boundLayout{date: "YYYY-MM-DD"}, true},
+		{"time rejects date", "now+P1D", timeKind, boundLayout{time: "HH:mm"}, true},
+		{"time accepts time", "now-PT30M", timeKind, boundLayout{time: "HH:mm"}, false},
+		{"dateTime accepts both", "now+P1DT2H", dateTimeKind, instantLayout, false},
+		{"bare now always ok (date)", "now", dateKind, boundLayout{date: "YYYY-MM-DD"}, false},
+		{"bare now always ok (time)", "now", timeKind, boundLayout{time: "HH:mm"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,19 +83,19 @@ func TestValidateBound_AbsoluteLiteral(t *testing.T) {
 		name    string
 		bound   string
 		kind    boundKind
-		layout  string
+		layout  boundLayout
 		wantErr bool
 	}{
-		{"date ymd ok", "2020-01-01", dateKind, "YYYY-MM-DD", false},
-		{"date dmy ok", "31-12-2020", dateKind, "DD-MM-YYYY", false},
-		{"date wrong layout", "08:30", dateKind, "YYYY-MM-DD", true},
-		{"date bad month", "2020-13-01", dateKind, "YYYY-MM-DD", true},
-		{"date feb29 leap ok", "2020-02-29", dateKind, "YYYY-MM-DD", false},
-		{"date feb29 non-leap", "2021-02-29", dateKind, "YYYY-MM-DD", true},
-		{"time hhmm ok", "08:30", timeKind, "HH:mm", false},
-		{"time bad hour", "25:00", timeKind, "HH:mm", true},
-		{"time iso tz ok", "08:30:00.000Z", timeKind, "ISO", false},
-		{"time date literal", "2020-01-01", timeKind, "HH:mm", true},
+		{"date ymd ok", "2020-01-01", dateKind, boundLayout{date: "YYYY-MM-DD"}, false},
+		{"date dmy ok", "31-12-2020", dateKind, boundLayout{date: "DD-MM-YYYY"}, false},
+		{"date wrong layout", "08:30", dateKind, boundLayout{date: "YYYY-MM-DD"}, true},
+		{"date bad month", "2020-13-01", dateKind, boundLayout{date: "YYYY-MM-DD"}, true},
+		{"date feb29 leap ok", "2020-02-29", dateKind, boundLayout{date: "YYYY-MM-DD"}, false},
+		{"date feb29 non-leap", "2021-02-29", dateKind, boundLayout{date: "YYYY-MM-DD"}, true},
+		{"time hhmm ok", "08:30", timeKind, boundLayout{time: "HH:mm"}, false},
+		{"time bad hour", "25:00", timeKind, boundLayout{time: "HH:mm"}, true},
+		{"time iso tz ok", "08:30:00.000Z", timeKind, boundLayout{time: "ISO"}, false},
+		{"time date literal", "2020-01-01", timeKind, boundLayout{time: "HH:mm"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,17 +109,17 @@ func TestValidateBound_AbsoluteLiteral(t *testing.T) {
 
 func TestValidateMinMax_Ordering(t *testing.T) {
 	// Two absolute literals, min > max → error.
-	errs := validateMinMax(map[string]any{"min": "2020-06-01", "max": "2020-01-01"}, dateKind, "YYYY-MM-DD")
+	errs := validateMinMax(map[string]any{"min": "2020-06-01", "max": "2020-01-01"}, dateKind, boundLayout{date: "YYYY-MM-DD"})
 	if len(errs) == 0 {
 		t.Fatalf("expected min>max error")
 	}
 	// min < max → ok.
-	if errs := validateMinMax(map[string]any{"min": "2020-01-01", "max": "2020-06-01"}, dateKind, "YYYY-MM-DD"); len(errs) != 0 {
+	if errs := validateMinMax(map[string]any{"min": "2020-01-01", "max": "2020-06-01"}, dateKind, boundLayout{date: "YYYY-MM-DD"}); len(errs) != 0 {
 		t.Fatalf("expected no error, got %+v", errs)
 	}
 	// Relative min vs absolute max → ordering skipped (not statically
 	// comparable), each still individually valid → no error.
-	if errs := validateMinMax(map[string]any{"min": "now-P1Y", "max": "2020-01-01"}, dateKind, "YYYY-MM-DD"); len(errs) != 0 {
+	if errs := validateMinMax(map[string]any{"min": "now-P1Y", "max": "2020-01-01"}, dateKind, boundLayout{date: "YYYY-MM-DD"}); len(errs) != 0 {
 		t.Fatalf("expected ordering skipped, got %+v", errs)
 	}
 }
@@ -150,7 +150,7 @@ func TestValidateMinMax_LtGtOrdering(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := validateMinMax(tc.params, dateKind, "YYYY-MM-DD")
+			errs := validateMinMax(tc.params, dateKind, boundLayout{date: "YYYY-MM-DD"})
 			if (len(errs) > 0) != tc.wantErr {
 				t.Fatalf("got %+v wantErr %v", errs, tc.wantErr)
 			}
