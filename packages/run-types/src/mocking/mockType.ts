@@ -1,7 +1,6 @@
 // Walks a `runTypesCache` graph to a value that passes `validate<T>`, for every type with no generated `mk` function.
 // For a type that has one, it must draw the same values in the same order.
-// Cyclic types terminate through `mockDecay`, which divides `optionalProbability` and `maxRandomItemsLength` by the
-// re-entry count, and `mockRunType` bailing out past `maxMockRecursion`.
+// Cyclic types end through `mockDecay`, and `mockRunType` bailing out past `maxMockRecursion`.
 
 import type {
   MockNodeContext,
@@ -49,8 +48,7 @@ export function mockRunType(runType: RunType, options: ResolvedMockOptions, stac
     const decays = nestLevel > 1 || (limit < 2 && isRecursive(runType));
     const decayed = decays ? {...options, mock: (getRTUtils().getPureFn(mockDecay) as Decay)(options.mock, nestLevel)} : options;
     let mocked = mockSwitch(runType, decayed, stack);
-    // Apply the format's declared `transform` (trim / case / replace / stripSeparators) so the mock is the
-    // canonical value; it is the `formatTransform` RT fn compiled for this type, noop when none is declared.
+    // The format's declared `transform` (trim / case / replace / stripSeparators) makes the mock the canonical value.
     if (runType.formatAnnotation && mocked !== undefined) {
       const transform = lookupFormatTransform(runType.id);
       if (transform) mocked = transform(mocked);

@@ -87,9 +87,7 @@ export interface TypeFuzzOptions {
   seed?: number;
   iterations?: number;
   gen?: Partial<GenOptions>;
-  /** Value source for the behaviour tier — `'shape'` (default, the WILD lane)
-   *  or `'mock'` (the DataOnly non-data lane: REAL createMockDataFn values +
-   *  diagnostics-driven serialize/fail tiering). **/
+  /** `'shape'` (the default) is the WILD lane; `'mock'` is the DataOnly non-data lane, tiered by diagnostics. **/
   valueSource?: ValueSource;
   /** Draws only types that hold themselves: about one in ten of all, too few to count on. **/
   onlyLoops?: boolean;
@@ -97,11 +95,8 @@ export interface TypeFuzzOptions {
 
 export interface TypeFuzzReport {
   runs: number;
-  /** How many generated types actually reached the STRONG oracles (the value
-   *  tier, or the mock lane's serialize tier) rather than the robustness probe.
-   *  `runs` alone only proves the loop turned; this proves the lane asserted
-   *  something non-trivial, so a generator regression that produced only
-   *  robustness-probed types cannot pass as green. **/
+  /** Types that reached the value tier or the mock lane's serialize tier.
+   *  With `runs` alone, a generator that makes only robustness-probed types would pass as green. **/
   strongOracleRuns: number;
   /** The types whose drawn mock ran the generated function. **/
   generatedMockRuns: number;
@@ -114,22 +109,15 @@ export interface TypeFuzzReport {
   iterations: number;
   seed: number;
   violations: Violation[];
-  /** Hard failures captured by the crash guard (core/crashGuard.ts), each with
-   *  its replay seed. **/
+  /** Hard failures caught by the crash guard (core/crashGuard.ts), each with its replay seed. **/
   crashes: CrashRecord[];
-  /** How many generated types had violations that were DROPPED because the type
-   *  did not actually compile (invalid TypeScript). tsgo is lenient and still
-   *  produces a RunType for non-compilable input, so a violation there is a
-   *  false positive, not a pipeline bug. See the TS-validity gate in fuzzOneType. **/
+  /** Types whose violations were dropped as invalid TypeScript; see the end of fuzzOneType. **/
   skippedInvalidTypes: number;
-  /** Duration runs only: the slowest single iteration and its zero-based round,
-   *  for the soak pathology tripwire (SOAK_ITERATION_CEILING_MS). **/
+  /** Duration runs only, for the soak pathology tripwire (SOAK_ITERATION_CEILING_MS); the round is zero-based. **/
   slowestIterationMs?: number;
   slowestIterationRound?: number;
 }
 
-/** Mutable counter threaded into fuzzOneType so the report can surface how many
- *  false positives the TS-validity gate filtered. **/
 interface FuzzStats {
   skippedInvalidTypes: number;
   strongOracleRuns: number;
@@ -246,7 +234,6 @@ export async function runTypeFuzzBudgeted(
   }
 }
 
-/** The first seed after `seed` whose type holds itself. **/
 function loopSeed(seed: number, gen: GenOptions): number {
   for (let i = 0; i < 1000; i++) {
     const next = i ? mixSeed(seed, 'loop', i) : seed;
@@ -335,13 +322,10 @@ function checkResolverTier(compiled: CompiledType, seed: number, out: Violation[
   if (compiled.entryModuleCount === 0) {
     out.push({oracle: 'TR3', message: 'no entry modules emitted for a type with call sites', ...base});
   }
-  // TR4: a clean type (no Error diagnostics) must wire every factory. A
-  // non-serialisable type legitimately degrades to alwaysThrow — allowed.
+  // TR4: every factory must wire, or fail with the controlled alwaysThrow (`[CODE] ...`) of a non-serialisable type.
   for (const key of FN_KEYS) {
     const err = compiled.wireErrors[key];
-    // A CONTROLLED alwaysThrow (`[CODE] …`) is the contract for a
-    // non-serialisable type — expected. Only an UNCONTROLLED wire failure is a
-    // bug (e.g. a TypeError from the runtime / a malformed factory).
+    // An uncontrolled failure is a bug: a TypeError from the runtime, or a malformed factory.
     if (err && !controlledCode(err)) {
       out.push({oracle: 'TR4', message: `factory ${key} failed to wire with an uncontrolled error: ${err}`, ...base});
     }

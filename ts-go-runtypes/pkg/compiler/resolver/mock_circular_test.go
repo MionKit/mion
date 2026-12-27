@@ -104,7 +104,7 @@ const labeled = RT.tuple({required: [RT.slot('size', RT.boolean())]});
 	}
 }
 
-// TestMockCircular_ScanOrderAndDiskCache: scan order picks the end of the pair met first; both ends count their visits all the same.
+// TestMockCircular_ScanOrderAndDiskCache: both ends of the pair count their visits, whichever the scan meets first.
 func TestMockCircular_ScanOrderAndDiskCache(t *testing.T) {
 	const pair = mockCircularHeader + `type A = [n: number, b?: B]; type B = [s: string, a?: A];
 declare const a: A; declare const b: B;

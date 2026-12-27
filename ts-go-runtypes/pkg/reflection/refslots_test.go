@@ -156,7 +156,7 @@ func TestWalkGraphResolved_UsesTheResolver(t *testing.T) {
 	}
 }
 
-// slotsNoMockFollows: a new slot fails here until it is listed or the mock walker's `mockedParts` (recursion.ts) reads it too.
+// slotsNoMockFollows: the slots eachMockedSlot skips; the walker's `mockedParts` (recursion.ts) must not read them.
 var slotsNoMockFollows = []string{
 	"Extends", "ExtendsArguments", "Implements", "Index", "IndexT", "Parameters", "Return", "TypeArguments", "TypeMeta",
 }

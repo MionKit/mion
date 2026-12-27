@@ -82,7 +82,7 @@ var mockLoopRows = []struct {
 		"function HITP_root(c:MockCall):T_root{" + mockEnterRoot + "const record0:T_root={};const call0=mockEnter(c,'aroot');const n0=mockInt(call0.r,0,call0.o.maxRandomItemsLength);const item0=mockEnter(mockItemContext(call0),'root');for(let i0=0;i0<n0;i0++){record0['key'+i0]=item0.pastLimit?undefined!:HITP_root(item0)}return record0}"},
 }
 
-// TestMock_LoopBodies: one visit for every node on the loop and for no other. The text starts after the last pure function.
+// TestMock_LoopBodies: one visit per node on the loop, none for others. The text starts after the last pure function.
 func TestMock_LoopBodies(t *testing.T) {
 	body := func(nodes []*reflection.RunType, opts RenderOpts) string {
 		text := mockContainerEntry(t, nodes, opts)

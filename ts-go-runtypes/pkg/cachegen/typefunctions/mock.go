@@ -195,7 +195,7 @@ func mockInside(child *reflection.RunType, call *codenode.Accessor, ctx *EmitCon
 	return expr(call.Member("pastLimit", true), "?", mockPastLimit(ctx.walker.peekStack().RT, resolved, ctx), ":", code.Node)
 }
 
-// mockPastLimit is the walker's answer past the limit. Where the place takes no `undefined` the mock is not valid,
+// mockPastLimit is the walker's answer. Where the place takes no `undefined` the mock is not valid,
 // and scriptc throws a TypeError at an object member.
 func mockPastLimit(parent, child *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	takesUndefined := func(rt *reflection.RunType) bool {
