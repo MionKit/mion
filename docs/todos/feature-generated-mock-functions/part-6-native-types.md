@@ -58,7 +58,8 @@ instance, where today it is a plain object with no methods.
 - Part 3: the object arm, and its form for a member that `T_<id>` drops: spread in place as `...({m: <child>} as {})`,
   or, under the scriptc data-only profile, draws only and no key.
 - Part 4: a union with an arm not generated yet stays on the walker until this part. So does a union whose arms are all
-  skipped when its `T_<id>` lacks at least one of them (`symbol | (() => void)`, `{a: never} | {b: symbol}`).
+  skipped when its `T_<id>` lacks at least one of them (`symbol | (() => void)`, `{a: never} | {b: symbol}`),
+  and one with an arm only `nonDataTypes: true` brings in (`{a: symbol} | string`).
 - Part 5: a recursion frame per entered node on a cycle, pushed inside the shared step. The frames are a context field
   that survives any copy of the context.
 - Seeded output is exactly the walker's, and template literals are in part 1.
@@ -277,8 +278,24 @@ so the text exists once. Part 7c reuses it.
 arm has no type to be cast to. Solution: this part generates **every** such union, with the walker's pick among all the
 arms. An arm that `T_<id>` has needs no cast. An arm it lacks is cast through `object` to the union's own type, `never` or
 the arms that are left: `{b: Symbol('k')} as object as {a: never}`, checked with tsc. The throw of a `never` member stays.
-No refusal is left in the union arm, so part 10 finds no union without a mock. A union with an arm that is not skipped
-keeps part 4's rule.
+
+The same cast covers the second case part 4 leaves on the walker: **an arm only `nonDataTypes: true` brings in**
+(`{a: symbol} | string | number`). The pick list then depends on a run time option, so the code holds both lists of
+positions:
+
+```ts
+const arms0=c.o.nonDataTypes?[0,1,2]:[1,2];
+switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return (({a:…}) as object) as never;…}
+```
+
+- Proven in a throwaway copy during part 4: values and draws match the walker, with the option on and off, for every
+  `unionIndex`, alone and in a member.
+- Open, under the scriptc target: part 3 leaves non-data out there. With this arm left out too, the same seed gives another
+  arm than Node when `nonDataTypes` is on.
+- Open, in a native build of the plain output: picking such an arm should throw (SC9002, table above). Not measured.
+- **A native program must not get another answer than today without the owner's word.** Today the walker answers.
+
+No refusal is left in the union arm, so part 10 finds no union without a mock.
 
 None found for: the cache format (no other family's bytes change), the wire, the public API, bundle size (helpers are
 served only to entries that call them).
@@ -413,7 +430,8 @@ object or union that waited on one of these kinds becomes generated with no code
     value, all of them registered and not registered, `{b?: Uint8Array; n: number}`, a union with a Date arm, and with a
     function arm.
   - Unions whose arms are all skipped: `symbol | (() => void)`, `RegExp | Promise<string>`, `{a: never} | {b: symbol}`
-    (values and throws), alone, as a member and in an array, with `unionIndex` unset, 0 and 1.
+    (values and throws), alone, as a member and in an array, with `unionIndex` unset, 0 and 1. The rows of
+    `{a: symbol} | string` move here from the walker rows of `coverage.test.ts`, `nonDataTypes` on and off.
   - `{f?: () => void; n: number}`, with `nonDataTypes` on and off, `optionalProbability` 0, 0.5 and 1, and
     `optionalPropertyProbability: {f: 1}`: the value after `f` proves the presence draw.
   - On a cycle, with `maxMockRecursion` 1, 2, 3 and `optionalProbability` 1: `N` above, a Set of itself, a class with an
