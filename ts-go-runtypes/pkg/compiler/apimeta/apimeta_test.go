@@ -375,6 +375,24 @@ func TestWalkApi_ReadsResolvedOptionsAndDropsUndefinedKeys(t *testing.T) {
 	}
 }
 
+// A number enum member reaches the client as its number, not as the text `Size.Big`.
+func TestWalkApi_EnumMemberOptionIsItsValue(t *testing.T) {
+	overlay := setupOverlay(t, map[string]string{"a.ts": `import {initClient} from '@mionjs/client';
+enum Size {Big = 1 << 10}
+type Api = {r: {type: 1; handler: (n: number) => Promise<number>; options: {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: true; maxBodySize: Size.Big}; types?: {params: [n: number]; return: number; headers: never; isAsync: false}}};
+const {routes} = initClient<Api>({});
+export const a = routes.r(1).call();
+`})
+	sites, _ := overlay.extract()
+	tree, problem := WalkApi(sites[0].Checker, sites[0].ApiType)
+	if problem != "" {
+		t.Fatalf("WalkApi: %s", problem)
+	}
+	if size := tree.ById["r"].Options["maxBodySize"]; size != float64(1024) {
+		t.Errorf("maxBodySize %#v, want 1024", size)
+	}
+}
+
 func TestWalkApi_WidenedOptionIsReportedNotGuessed(t *testing.T) {
 	overlay := setupOverlay(t, map[string]string{"a.ts": `import {initClient} from '@mionjs/client';
 type Api = {r: {type: 1; handler: (n: number) => Promise<number>; options: {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: boolean}; types?: {params: [n: number]; return: number; headers: never; isAsync: false}}};

@@ -1284,15 +1284,18 @@ func (cache *Cache) projectEnum(tsType *checker.Type, node *reflection.RunType) 
 	if symbol := tsType.Symbol(); symbol != nil {
 		node.TypeName = symbol.Name
 		// For TypeFlagsEnum the type is the enum container: its symbol's Exports hold the members, whose
-		// ValueDeclaration is the EnumMember node carrying the literal value.
-		members := enumMembers(tsType)
+		// ValueDeclaration is the EnumMember node.
+		members := enumMembers(cache.typeChecker, tsType)
 		if len(members) > 0 {
 			node.EnumVal = make(map[string]any, len(members))
 			node.Values = make([]any, 0, len(members))
 			allString, allNumber := true, true
 			for _, member := range members {
 				node.EnumVal[member.name] = member.value
-				node.Values = append(node.Values, member.value)
+				// `===` never matches NaN, so it is no accepted value.
+				if !reflection.IsNaN(member.value) {
+					node.Values = append(node.Values, member.value)
+				}
 				if _, ok := member.value.(string); !ok {
 					allString = false
 				}
@@ -1319,28 +1322,27 @@ type enumMember struct {
 	value any
 }
 
-func enumMembers(tsType *checker.Type) []enumMember {
+func enumMembers(typeChecker *checker.Checker, tsType *checker.Type) []enumMember {
 	symbol := tsType.Symbol()
 	if symbol == nil || symbol.Exports == nil {
 		return nil
 	}
 	out := make([]enumMember, 0, len(symbol.Exports))
 	for name, memberSymbol := range symbol.Exports {
-		if memberSymbol == nil || memberSymbol.ValueDeclaration == nil {
+		// A namespace merged with the enum exports its own names too.
+		if memberSymbol == nil || memberSymbol.ValueDeclaration == nil || memberSymbol.ValueDeclaration.Kind != ast.KindEnumMember {
 			continue
 		}
-		out = append(out, enumMember{name: name, value: readEnumMemberValue(memberSymbol)})
+		out = append(out, enumMember{name: name, value: enumMemberValue(typeChecker, memberSymbol.ValueDeclaration)})
 	}
-	// Declaration order, not alphabetical: the auto-increment pass below needs each member's real predecessor
-	// (`enum E { A, B = 'x', C }`).
+	// Declaration order, not alphabetical: the pass below needs each member's real predecessor.
 	sort.Slice(out, func(i, j int) bool {
 		ai := declarationPos(symbol.Exports[out[i].name])
 		bi := declarationPos(symbol.Exports[out[j].name])
 		return ai < bi
 	})
-	// Auto-increment pass, as TypeScript's enum semantics require: a member with no initializer takes the
-	// previous numeric value + 1, starting from 0, so `enum Color {Red, Green='green', Blue=2}` validates
-	// Red as 0 rather than null.
+	// TypeScript knows no value for `A = 'abc'.length` or a hand-written `declare enum E {A, B}`: those count on
+	// from the member before, which is what the declared one usually holds at run time.
 	var nextAuto int64
 	for i := range out {
 		switch existing := out[i].value.(type) {
@@ -1408,29 +1410,17 @@ func uniqueSymbolDescription(typeChecker *checker.Checker, tsType *checker.Type)
 	return fallback
 }
 
-func readEnumMemberValue(symbol *ast.Symbol) any {
-	declaration := symbol.ValueDeclaration
-	if declaration == nil || declaration.Kind != ast.KindEnumMember {
+// enumMemberValue is nil when TypeScript cannot know the value.
+func enumMemberValue(typeChecker *checker.Checker, member *ast.Node) any {
+	switch value := typeChecker.GetConstantValue(member).(type) {
+	case nil:
 		return nil
+	case string:
+		return value
+	default:
+		// The checker's number type prints as JavaScript does.
+		return parseNumberLiteral(fmt.Sprint(value))
 	}
-	enumMemberNode := declaration.AsEnumMember()
-	if enumMemberNode == nil || enumMemberNode.Initializer == nil {
-		// nil is the sentinel the auto-increment pass in enumMembers looks for.
-		return nil
-	}
-	initializer := enumMemberNode.Initializer
-	switch initializer.Kind {
-	case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral:
-		return initializer.Text()
-	case ast.KindNumericLiteral:
-		// Best effort — preserve the original textual form.
-		return parseNumberLiteral(initializer.Text())
-	case ast.KindTrueKeyword:
-		return true
-	case ast.KindFalseKeyword:
-		return false
-	}
-	return nil
 }
 
 // ---------------------------------------------------------------------------

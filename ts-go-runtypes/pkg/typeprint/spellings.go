@@ -45,7 +45,11 @@ func EnumValueText(value any) (string, bool) {
 // EnumValues spells an enum's data projection, the union of its member values.
 func EnumValues(n *reflection.RunType) (string, error) {
 	names := make([]string, 0, len(n.EnumVal))
-	for name := range n.EnumVal {
+	for name, value := range n.EnumVal {
+		// No function accepts NaN, and it has no type to print.
+		if reflection.IsNaN(value) {
+			continue
+		}
 		names = append(names, name)
 	}
 	sort.Strings(names)

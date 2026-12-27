@@ -231,7 +231,7 @@ func ParamValueText(value any, bigintValues bool, gap string) (string, bool) {
 		}
 		return QuoteSingle(typed), true
 	case float64:
-		return strconv.FormatFloat(typed, 'g', -1, 64), true
+		return FormatNumberLiteral(typed)
 	case int:
 		return strconv.Itoa(typed), true
 	case int64:

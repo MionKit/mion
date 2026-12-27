@@ -20,3 +20,9 @@ export const UserSchema = RT.object({id: TF.number(), name: TF.string()});
 export const mutatePreset = {strategy: 'mutate'} as const;
 
 export type WithBigint = {n: bigint};
+
+export enum FarPerm {
+  Read = 1 << 0,
+  Exec = 1 << 2,
+  All = Read | Exec,
+}

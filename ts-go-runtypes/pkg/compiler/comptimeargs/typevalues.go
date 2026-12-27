@@ -6,6 +6,7 @@ package comptimeargs
 // flag. Domain policy stays with the caller through TypeValueOptions.
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -62,9 +63,8 @@ func TypeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts T
 			return value
 		}
 	case flags&checker.TypeFlagsNumberLiteral != 0:
-		// tsgo stores number literals as their string repr; float64 when parseable keeps JSON
-		// serialisation stable, and a very large / bigint-shaped one stays a string.
-		raw := typeChecker.TypeToString(tsType)
+		// The value, not TypeToString: an enum member prints as its name (`Limits.Max`).
+		raw := fmt.Sprint(tsType.AsLiteralType().Value())
 		if value, err := strconv.ParseFloat(raw, 64); err == nil {
 			return value
 		}

@@ -11,6 +11,11 @@ enum Level {
   Low = -1,
   High = 2.5,
 }
+enum Perm {
+  Read = 1 << 0,
+  Write = 1 << 1,
+  All = Read | Write,
+}
 enum Mixed {
   Yes = 'yes',
   No = 0,
@@ -25,6 +30,7 @@ type BrandedLetter = Letter.A & {readonly __brand: 'LetterId'};
 const letter = Letter.A as Letter;
 const quote = Letter.Quote as const;
 const level = Level.Low as Level;
+const perm = Perm.All as Perm;
 const mixed = Mixed.Yes as Mixed;
 const text = 'x' as string;
 const path = '/v1/x?big=1&any=x' as Path;
@@ -172,6 +178,13 @@ export const ATOMIC: Record<string, GeneratedMockCase> = {
     kind: 'enum',
     static: () => ({mock: createMockDataFn<Level>(), runType: getRunType<Level>()}),
     value: () => ({mock: createMockDataFn(level), runType: getRunType(level)}),
+    options: enums,
+  },
+  computed_enum: {
+    title: 'enum with computed values',
+    kind: 'enum',
+    static: () => ({mock: createMockDataFn<Perm>(), runType: getRunType<Perm>()}),
+    value: () => ({mock: createMockDataFn(perm), runType: getRunType(perm)}),
     options: enums,
   },
   mixed_enum: {
