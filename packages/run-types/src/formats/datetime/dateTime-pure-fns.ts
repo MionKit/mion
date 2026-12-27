@@ -406,9 +406,8 @@ export const timeStrToMs = registerPureFnFactory(function () {
       mins = Number(parts[0]);
       secMs = Number(parts[1]) * 1000;
     } else {
-      // A dateTime bound parses its time half as 'ISO' regardless of the declared nested layout, so
-      // the value may legitimately carry fewer segments (an 'HH:mm' nested time → '14:30'). The
-      // structural check already validated it, so a tolerant key is enough: absent segments are 0.
+      // A dateTime value in a layout that starts with the hour is read as 'ISO' too, so it may carry
+      // fewer segments (an 'HH:mm' time → '14:30'): absent segments are 0.
       hours = Number(parts[0]);
       mins = parts[1] ? Number(parts[1]) : 0;
       if (parts[2]) {

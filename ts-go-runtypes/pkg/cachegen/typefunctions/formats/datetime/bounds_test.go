@@ -157,3 +157,32 @@ func TestValidateMinMax_LtGtOrdering(t *testing.T) {
 		})
 	}
 }
+
+// The declared layout is tried first, then any other: `10:30` is minutes and seconds under mm:ss, hours and minutes under HH.
+func TestDateTimeLiteral_TimeHalfInItsLayout(t *testing.T) {
+	const minute, hour = 60_000, 3_600_000
+	midnight := epochMs(2020, 1, 1, 0)
+	cases := []struct {
+		timeHalf, layout string
+		want             float64
+	}{
+		{"10:30", "mm:ss", 10*minute + 30_000},
+		{"10:30", "HH:mm", 10*hour + 30*minute},
+		{"10:30", "HH", 10*hour + 30*minute},
+		{"10:30", "mm", 10*hour + 30*minute},
+		{"10", "HH", 10 * hour},
+		{"10", "mm", 10 * minute},
+		{"50", "ss", 50_000},
+		{"10", "ISO", 10 * hour},
+		{"10:30:15Z", "mm:ss", 10*hour + 30*minute + 15_000},
+	}
+	for _, tc := range cases {
+		got, ok := comparableLiteral("2020-01-01T"+tc.timeHalf, dateTimeKind, boundLayout{date: "ISO", time: tc.layout, split: "T"})
+		if !ok || got != midnight+tc.want {
+			t.Errorf("%s as %s: got %v (ok %v), want %v", tc.timeHalf, tc.layout, got-midnight, ok, tc.want)
+		}
+	}
+	if _, ok := comparableLiteral("2020-01-01T50", dateTimeKind, instantLayout); ok {
+		t.Error("T50 is no hour: want it refused outside mm and ss")
+	}
+}

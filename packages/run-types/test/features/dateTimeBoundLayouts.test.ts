@@ -86,3 +86,77 @@ describe('a bounded date-time reads the date half of the value in its own layout
     expect(dayMonth('01-03T10:00:00Z')).toBe(false);
   });
 });
+
+describe('a bounded date-time reads the time half of bound, value and mock in its own layout', () => {
+  it('mm:ss', () => {
+    type Window = TF.StringDateTime<{
+      date: {format: 'ISO'};
+      time: {format: 'mm:ss'};
+      min: '2020-01-01T10:30';
+      max: '2020-01-01T45:00';
+    }>;
+    const validate = createValidateFn<Window>();
+    expect(validate('2020-01-01T10:30')).toBe(true);
+    expect(validate('2020-01-01T10:29')).toBe(false);
+    expect(validate('2020-01-01T45:00')).toBe(true);
+    expect(validate('2020-01-01T45:01')).toBe(false);
+    const errors = createGetValidationErrorsFn<Window>();
+    expect(errors('2020-01-01T10:30')).toEqual([]);
+    expect(errors('2020-01-01T10:29').map((error) => error.format?.formatPath)).toEqual([['min']]);
+    validMocks(validate, createMockDataFn<Window>());
+  });
+
+  it('mm', () => {
+    type Window = TF.StringDateTime<{
+      date: {format: 'ISO'};
+      time: {format: 'mm'};
+      min: '2020-01-01T30';
+      max: '2020-01-01T50';
+    }>;
+    const validate = createValidateFn<Window>();
+    expect(validate('2020-01-01T29')).toBe(false);
+    expect(validate('2020-01-01T30')).toBe(true);
+    expect(validate('2020-01-01T51')).toBe(false);
+    expect(validMocks(validate, createMockDataFn<Window>()).size).toBeGreaterThan(15);
+  });
+
+  it('ss', () => {
+    type Window = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'ss'}; gt: '2020-01-01T30'; lt: '2020-01-01T50'}>;
+    const validate = createValidateFn<Window>();
+    expect(validate('2020-01-01T30')).toBe(false);
+    expect(validate('2020-01-01T31')).toBe(true);
+    expect(validate('2020-01-01T50')).toBe(false);
+    expect(validMocks(validate, createMockDataFn<Window>()).size).toBeGreaterThan(15);
+  });
+
+  it('HH', () => {
+    type Window = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'HH'}; min: '2020-01-01T10'; max: '2020-01-02T20'}>;
+    const validate = createValidateFn<Window>();
+    expect(validate('2020-01-01T09')).toBe(false);
+    expect(validate('2020-01-01T10')).toBe(true);
+    expect(validate('2020-01-02T21')).toBe(false);
+    expect(validMocks(validate, createMockDataFn<Window>()).size).toBeGreaterThan(25);
+  });
+
+  it('a bound that is not in the declared layout is read as hours and minutes', () => {
+    type Window = TF.StringDateTime<{
+      date: {format: 'ISO'};
+      time: {format: 'HH'};
+      min: '2020-01-01T10:00';
+      max: '2020-01-01T12:30';
+    }>;
+    const validate = createValidateFn<Window>();
+    expect(validate('2020-01-01T09')).toBe(false);
+    expect(validate('2020-01-01T10')).toBe(true);
+    expect(validate('2020-01-01T12')).toBe(true);
+    expect(validate('2020-01-01T13')).toBe(false);
+    const errors = createGetValidationErrorsFn<Window>();
+    expect(errors('2020-01-01T12')).toEqual([]);
+    expect(errors('2020-01-01T13').map((error) => error.format?.formatPath)).toEqual([['max']]);
+    expect([...validMocks(validate, createMockDataFn<Window>())].sort()).toEqual([
+      '2020-01-01T10',
+      '2020-01-01T11',
+      '2020-01-01T12',
+    ]);
+  });
+});

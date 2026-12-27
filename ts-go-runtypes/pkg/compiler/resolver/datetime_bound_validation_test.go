@@ -72,6 +72,14 @@ func TestDateTimeBounds_Matrix(t *testing.T) {
 		{"datetime_rel_both_ok", "dateTime", `{date: {format: 'YYYY-MM-DD'}; time: {format: 'HH:mm'}; min: 'now-P1DT2H'}`, false, ""},
 		{"datetime_abs_ok", "dateTime", `{date: {format: 'YYYY-MM-DD'}; time: {format: 'HH:mm:ss'}; min: '2020-01-01T08:30:00'}`, false, ""},
 
+		// ── dateTime: the time half is read in its declared layout first ──
+		{"datetime_mmss_window_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm:ss'}; min: '2020-01-01T10:15'; max: '2020-01-01T45:00'}`, false, ""},
+		{"datetime_mm_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm'}; min: '2020-01-01T50'}`, false, ""},
+		{"datetime_ss_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'ss'}; max: '2020-01-01T50'}`, false, ""},
+		{"datetime_hh_finer_bound_ok", "dateTime", `{date: {format: 'ISO'}; time: {format: 'HH'}; min: '2020-01-01T10:30'}`, false, ""},
+		{"datetime_mmss_min_gt_max", "dateTime", `{date: {format: 'ISO'}; time: {format: 'mm:ss'}; min: '2020-01-01T45:00'; max: '2020-01-01T10:15'}`, true, "greater than"},
+		{"datetime_hh_no_minutes", "dateTime", `{date: {format: 'ISO'}; time: {format: 'HH'}; min: '2020-01-01T50'}`, true, "valid"},
+
 		// ── malformed durations ──
 		{"rel_missing_P", "date", `{format: 'YYYY-MM-DD'; min: 'now+1Y'}`, true, "valid relative"},
 		{"rel_no_sign", "date", `{format: 'YYYY-MM-DD'; min: 'nowP1Y'}`, true, "valid relative"},

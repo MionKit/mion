@@ -166,13 +166,15 @@ function timeLiteralToMs(value: string, layout: TimeFmt): number {
   );
 }
 
-function dateTimeLiteralToMs(value: string, splitChar: string): number {
+function dateTimeLiteralToMs(value: string, timeLayout: TimeFmt, splitChar: string): number {
   const sep = splitChar || 'T';
   const idx = value.indexOf(sep);
   if (idx < 0) return Date.parse(value);
   const dateMs = dateLiteralToMs(value.substring(0, idx), 'YYYY-MM-DD');
-  // Lenient parse: the time half can be any valid time layout, and the ISO/TZ parser handles the superset.
-  const timeMs = timeLiteralToMs(value.substring(idx + sep.length), 'ISO');
+  const timeHalf = value.substring(idx + sep.length);
+  // A bound that does not fit the declared layout still builds, read from its hour like Go's lenientTimeMs.
+  const fitsLayout = timeHalf.split(':').length === timeLayout.split(':').length;
+  const timeMs = timeLiteralToMs(timeHalf, fitsLayout ? timeLayout : 'ISO');
   return dateMs + timeMs;
 }
 
@@ -187,8 +189,8 @@ function resolveTimeKey(bound: string, layout: TimeFmt, random: MockRandom): num
   return isRelative(bound) ? resolveRelative(bound, 'timeOfDay', random) : timeLiteralToMs(bound, layout);
 }
 
-function resolveEpochKey(bound: string, splitChar: string, random: MockRandom): number {
-  return isRelative(bound) ? resolveRelative(bound, 'epoch', random) : dateTimeLiteralToMs(bound, splitChar);
+function resolveEpochKey(bound: string, timeLayout: TimeFmt, splitChar: string, random: MockRandom): number {
+  return isRelative(bound) ? resolveRelative(bound, 'epoch', random) : dateTimeLiteralToMs(bound, timeLayout, splitChar);
 }
 
 // ───────────────────────────── formatting ─────────────────────────────
@@ -349,7 +351,7 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
   }
   const {lo, hi} = resolveRange(
     bounds,
-    (b) => resolveEpochKey(b, splitChar, random),
+    (b) => resolveEpochKey(b, timeLayout, splitChar, random),
     DATE_MIN_MS,
     DATE_MAX_MS + timeMaxMs(timeLayout),
     timeGridMs(timeLayout)
@@ -365,6 +367,6 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
 // mockBoundedNativeDate works on full UTC epoch ms, with a 1 ms exclusive grid step, a Date's resolution.
 export function mockBoundedNativeDate(bounds: BoundInputs, random: MockRandom): Date {
   // `random.now()` for the default upper bound: live `Date.now()` natively, a fixed instant under a seed.
-  const {lo, hi} = resolveRange(bounds, (b) => resolveEpochKey(b, 'T', random), DATE_MIN_MS, random.now(), 1);
+  const {lo, hi} = resolveRange(bounds, (b) => resolveEpochKey(b, 'ISO', 'T', random), DATE_MIN_MS, random.now(), 1);
   return new Date(randInt(lo, hi, random));
 }

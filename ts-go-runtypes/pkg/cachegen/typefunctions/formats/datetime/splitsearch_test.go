@@ -119,11 +119,11 @@ func TestSplitIndex_MatchesSplitSearch(t *testing.T) {
 
 // A bound literal written with a lowercase separator is baked, not rejected.
 func TestDateTimeEpochMs_AcceptsALowercaseSeparator(t *testing.T) {
-	upper, ok := dateTimeEpochMs("1963-06-19T08:30:06", "T")
+	upper, ok := dateTimeEpochMs("1963-06-19T08:30:06", instantLayout)
 	if !ok {
 		t.Fatalf("dateTimeEpochMs rejected the upper-case spelling")
 	}
-	lower, ok := dateTimeEpochMs("1963-06-19t08:30:06", "T")
+	lower, ok := dateTimeEpochMs("1963-06-19t08:30:06", instantLayout)
 	if !ok {
 		t.Fatalf("dateTimeEpochMs rejected the lowercase spelling RFC 3339 allows")
 	}
