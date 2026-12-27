@@ -62,6 +62,7 @@ export interface NonDataHolder {
 }
 export interface Tagged {tag: symbol; id: string; more?: symbol}
 export interface Hidden extends Error {id?: string}
+export interface HiddenSymbol {a: string; /** @nonEnumerable */ s?: symbol}
 // Node strips types, and only a declared enum is one.
 export declare enum Plan {Free = 'free', Paid = 'pa\\'id'}
 export declare enum Level {Low = 1, High = 5}
@@ -86,6 +87,7 @@ const LIST_TYPES = [
   '{readonly [k: string]: string}',
   '{readonly a?: string; readonly [k: `id-${number}`]: string}',
   '{n: number; o?: boolean; [k: `id-${number}`]: string}',
+  '{n: number; readonly [k: `id-${number}`]: string}',
   '{a: number; [k: string]: number}',
   '{key0?: string; [k: string]: any}',
   '{key0: "lit"; [k: string]: string}',
@@ -108,7 +110,10 @@ const LIST_TYPES = [
   '{a: string; [Symbol.toStringTag]?: string; b: string}',
   "Pick<import('./models.ts').Tagged, 'id' | 'tag' | 'more'>",
   "import('./models.ts').Hidden",
+  "import('./models.ts').HiddenSymbol",
 ];
+const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
+const VALUE_TYPES = ['{a: string; b?: number}', '{[k: string]: number}', '{n: number; [k: `id-${number}`]: string}'];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 
 const mainSource = (enumMocks: string) => `import {
@@ -231,6 +236,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
     createValidateFn<Tag>()(createMockDataFn(tag)()),
   ],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
+  valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
   absentSlot: [absentSlot.length, absentSlot[1] === undefined],
   fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],
 }) + '<<RT>>');
@@ -366,6 +372,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           enumMocks: [true, true],
           mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.', true],
           listMocks: LIST_TYPES.map(() => true),
+          valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],
         });

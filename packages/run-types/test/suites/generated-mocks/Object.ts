@@ -2,6 +2,7 @@ import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
+import {LISTS, MEMBERS, NON_DATA} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
 const tag: unique symbol = Symbol('tag');
@@ -18,6 +19,11 @@ interface Hidden {
   /** @nonEnumerable */
   toString?: any;
   b: string;
+}
+interface HiddenSymbol {
+  a: string;
+  /** @nonEnumerable */
+  s?: symbol;
 }
 interface Large {
   a1: string;
@@ -66,79 +72,46 @@ interface Large {
   e8: string;
   e9: string;
 }
-const largeValue: Large = {
-  a1: 'x',
-  a2: 'x',
-  a3: 1,
-  a4: 'x',
-  a5: 'x',
-  a6: 'x',
-  a7: 1,
-  a8: 'x',
-  a9: 'x',
-  b1: 'x',
-  b2: 'x',
-  b3: 1,
-  b4: 'x',
-  b5: 'x',
-  b6: 'x',
-  b7: 1,
-  b8: 'x',
-  b9: 'x',
-  c1: 'x',
-  c2: 'x',
-  c3: 1,
-  c4: 'x',
-  c5: 'x',
-  c6: 'x',
-  c7: 1,
-  c8: 'x',
-  c9: 'x',
-  d1: 'x',
-  d2: 'x',
-  d3: 1,
-  d4: 'x',
-  d5: 'x',
-  d6: 'x',
-  d7: 1,
-  d8: 'x',
-  d9: 'x',
-  e1: 'x',
-  e2: 'x',
-  e3: 1,
-  e4: 'x',
-  e5: 'x',
-  e6: 'x',
-  e7: 1,
-  e8: 'x',
-  e9: 'x',
-};
+const largeValue = {} as Large;
 
-const members: Partial<MockOptions>[] = [
-  {optionalProbability: 0},
-  {optionalProbability: 1},
-  {optionalPropertyProbability: {a: 0, b: 1, nick: 1, secret: 0, unknown: 1}},
-  {optionalProbability: 0, optionalPropertyProbability: {unknown: 1}},
-];
-const lists: Partial<MockOptions>[] = [
-  {maxRandomItemsLength: 0},
-  {maxRandomItemsLength: 3},
-  {arrayLength: 2, maxRandomItemsLength: 4},
-];
-const nonData: Partial<MockOptions>[] = [{nonDataTypes: true}, {nonDataTypes: true, optionalProbability: 1}];
 const short: MockOptions = {...defaultMockOptions, stringLength: 1, maxRandomItemsLength: 2, optionalProbability: 1};
 const byName: MockOptions = {...defaultMockOptions, optionalPropertyProbability: {nick: 1, a: 0}};
 const bags: Partial<MockOptions>[] = [{tupleOptions: [short, byName]}, {tupleOptions: [byName]}];
+
+const empty = {} as {};
+const requiredAndOptional = {a: 'x', c: true} as {a: string; b?: number; c: boolean};
+const allOptional = {} as {a?: string; b?: number};
+const readonlyMembers = {b: 1} as {readonly a?: string; readonly b: number};
+const nested = {x: {y: {}}, e: {id: 1}} as {x: {y: {z?: string}; w?: {q: number}}; e: Extended};
+const extended = {id: 1} as Extended;
+const largeTwice = {one: largeValue, two: largeValue} as {one: Pick<Large, keyof Large>; two: Pick<Large, keyof Large>};
+const inArray = [{id: 1}] as Extended[];
+const inTuple = [{id: 1}, {}] as [Extended, {a?: string}];
+const quotedNames = {'a-b': 'x', 1: 1, toString: 'x', constructor: 1, "q'\\": 'x'} as {
+  'a-b': string;
+  1: number;
+  toString: string;
+  constructor: number;
+  "q'\\": string;
+  $x?: string;
+};
+const inheritedOptional = {n: 1} as {toString?: string; n: number};
+const method = {a: 'x', greet() {}, 'x-y': () => {}, b: 1} as {a: string; greet(): void; 'x-y': () => void; b: number};
+const symbolFirst = {s: Symbol('s'), a: 'x'} as {s: symbol; a: string};
+const symbolMiddle = {a: 'x', b: 'x'} as {a: string; s?: symbol; b: string};
+const symbolLast = {s: Symbol('s')} as {a?: string; s: symbol};
+const symbolName = {a: 'x', [tag]: 'x', b: 'x'} as {a: string; [tag]: string; b: string};
+const optionalNever = {a: 1, c: 1} as {a: number; b?: never; c: number};
+const nonEnumerable = {a: 'x', b: 'x'} as Hidden;
+const symbolTrailingName = {[tag]: 'x'} as {a?: string; [tag]: string};
+const nonEnumerableSymbol = {a: 'x'} as HiddenSymbol;
 
 export const OBJECT: Record<string, GeneratedMockCase> = {
   empty: {
     title: 'an empty object',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<{}>(), runType: getRunType<{}>()}),
-    value: () => {
-      const value = {} as {};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
+    value: () => ({mock: createMockDataFn(empty), runType: getRunType(empty)}),
   },
   required_and_optional: {
     title: 'required and optional members',
@@ -147,21 +120,15 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{a: string; b?: number; c: boolean}>(),
       runType: getRunType<{a: string; b?: number; c: boolean}>(),
     }),
-    value: () => {
-      const value = {a: 'x', c: true} as {a: string; b?: number; c: boolean};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(requiredAndOptional), runType: getRunType(requiredAndOptional)}),
+    options: MEMBERS,
   },
   all_optional: {
     title: 'only optional members',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<{a?: string; b?: number}>(), runType: getRunType<{a?: string; b?: number}>()}),
-    value: () => {
-      const value = {} as {a?: string; b?: number};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(allOptional), runType: getRunType(allOptional)}),
+    options: MEMBERS,
   },
   readonly_members: {
     title: 'readonly members',
@@ -170,11 +137,8 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{readonly a?: string; readonly b: number}>(),
       runType: getRunType<{readonly a?: string; readonly b: number}>(),
     }),
-    value: () => {
-      const value = {b: 1} as {readonly a?: string; readonly b: number};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(readonlyMembers), runType: getRunType(readonlyMembers)}),
+    options: MEMBERS,
   },
   nested: {
     title: 'nested unnamed objects',
@@ -183,30 +147,21 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{x: {y: {z?: string}; w?: {q: number}}; e: Extended}>(),
       runType: getRunType<{x: {y: {z?: string}; w?: {q: number}}; e: Extended}>(),
     }),
-    value: () => {
-      const value = {x: {y: {}}, e: {id: 1}} as {x: {y: {z?: string}; w?: {q: number}}; e: Extended};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(nested), runType: getRunType(nested)}),
+    options: MEMBERS,
   },
   extended: {
     title: 'an interface that extends another',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<Extended>(), runType: getRunType<Extended>()}),
-    value: () => {
-      const value = {id: 1} as Extended;
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(extended), runType: getRunType(extended)}),
+    options: MEMBERS,
   },
   large: {
     title: 'more than 40 members',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<Large>(), runType: getRunType<Large>()}),
-    value: () => {
-      const value = largeValue as Large;
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
+    value: () => ({mock: createMockDataFn(largeValue), runType: getRunType(largeValue)}),
   },
   large_twice: {
     title: 'one large unnamed type twice',
@@ -215,29 +170,20 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{one: Pick<Large, keyof Large>; two: Pick<Large, keyof Large>}>(),
       runType: getRunType<{one: Pick<Large, keyof Large>; two: Pick<Large, keyof Large>}>(),
     }),
-    value: () => {
-      const value = {one: largeValue, two: largeValue} as {one: Pick<Large, keyof Large>; two: Pick<Large, keyof Large>};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
+    value: () => ({mock: createMockDataFn(largeTwice), runType: getRunType(largeTwice)}),
   },
   in_array: {
     title: 'an array of objects',
     kind: 'array',
     static: () => ({mock: createMockDataFn<Extended[]>(), runType: getRunType<Extended[]>()}),
-    value: () => {
-      const value = [{id: 1}] as Extended[];
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: lists,
+    value: () => ({mock: createMockDataFn(inArray), runType: getRunType(inArray)}),
+    options: LISTS,
   },
   in_tuple: {
     title: 'a tuple of objects, each slot with its own bag',
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<[Extended, {a?: string}]>(), runType: getRunType<[Extended, {a?: string}]>()}),
-    value: () => {
-      const value = [{id: 1}, {}] as [Extended, {a?: string}];
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
+    value: () => ({mock: createMockDataFn(inTuple), runType: getRunType(inTuple)}),
     options: bags,
   },
   quoted_names: {
@@ -247,18 +193,8 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{'a-b': string; 1: number; toString: string; constructor: number; "q'\\": string; $x?: string}>(),
       runType: getRunType<{'a-b': string; 1: number; toString: string; constructor: number; "q'\\": string; $x?: string}>(),
     }),
-    value: () => {
-      const value = {'a-b': 'x', 1: 1, toString: 'x', constructor: 1, "q'\\": 'x'} as {
-        'a-b': string;
-        1: number;
-        toString: string;
-        constructor: number;
-        "q'\\": string;
-        $x?: string;
-      };
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(quotedNames), runType: getRunType(quotedNames)}),
+    options: MEMBERS,
   },
   inherited_optional: {
     title: 'an optional member named like an inherited one',
@@ -267,11 +203,8 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{toString?: string; n: number}>(),
       runType: getRunType<{toString?: string; n: number}>(),
     }),
-    value: () => {
-      const value = {n: 1} as {toString?: string; n: number};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(inheritedOptional), runType: getRunType(inheritedOptional)}),
+    options: MEMBERS,
   },
   method: {
     title: 'methods and function members',
@@ -280,21 +213,14 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{a: string; greet(): void; 'x-y': () => void; b: number}>(),
       runType: getRunType<{a: string; greet(): void; 'x-y': () => void; b: number}>(),
     }),
-    value: () => {
-      const value = {a: 'x', greet() {}, 'x-y': () => {}, b: 1} as {a: string; greet(): void; 'x-y': () => void; b: number};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: nonData,
+    value: () => ({mock: createMockDataFn(method), runType: getRunType(method)}),
+    options: NON_DATA,
   },
   symbol_first: {
     title: 'a symbol first',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<{s: symbol; a: string}>(), runType: getRunType<{s: symbol; a: string}>()}),
-    value: () => {
-      const value = {s: Symbol('s'), a: 'x'} as {s: symbol; a: string};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(symbolFirst), runType: getRunType(symbolFirst)}),
   },
   symbol_middle: {
     title: 'an optional symbol in the middle',
@@ -303,21 +229,15 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{a: string; s?: symbol; b: string}>(),
       runType: getRunType<{a: string; s?: symbol; b: string}>(),
     }),
-    value: () => {
-      const value = {a: 'x', b: 'x'} as {a: string; s?: symbol; b: string};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(symbolMiddle), runType: getRunType(symbolMiddle)}),
+    options: MEMBERS,
   },
   symbol_last: {
     title: 'a symbol last',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<{a?: string; s: symbol}>(), runType: getRunType<{a?: string; s: symbol}>()}),
-    value: () => {
-      const value = {s: Symbol('s')} as {a?: string; s: symbol};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(symbolLast), runType: getRunType(symbolLast)}),
+    options: MEMBERS,
   },
   symbol_name: {
     title: 'a member named by a unique symbol',
@@ -326,11 +246,7 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{a: string; [tag]: string; b: string}>(),
       runType: getRunType<{a: string; [tag]: string; b: string}>(),
     }),
-    value: () => {
-      const value = {a: 'x', [tag]: 'x', b: 'x'} as {a: string; [tag]: string; b: string};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(symbolName), runType: getRunType(symbolName)}),
   },
   optional_never: {
     title: 'an optional never',
@@ -339,30 +255,28 @@ export const OBJECT: Record<string, GeneratedMockCase> = {
       mock: createMockDataFn<{a: number; b?: never; c: number}>(),
       runType: getRunType<{a: number; b?: never; c: number}>(),
     }),
-    value: () => {
-      const value = {a: 1, c: 1} as {a: number; b?: never; c: number};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(optionalNever), runType: getRunType(optionalNever)}),
+    options: MEMBERS,
   },
   non_enumerable: {
     title: 'an absent non-enumerable member',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<Hidden>(), runType: getRunType<Hidden>()}),
-    value: () => {
-      const value = {a: 'x', b: 'x'} as Hidden;
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(nonEnumerable), runType: getRunType(nonEnumerable)}),
+    options: MEMBERS,
   },
   symbol_trailing_name: {
     title: 'a unique symbol last',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<{a?: string; [tag]: string}>(), runType: getRunType<{a?: string; [tag]: string}>()}),
-    value: () => {
-      const value = {[tag]: 'x'} as {a?: string; [tag]: string};
-      return {mock: createMockDataFn(value), runType: getRunType(value)};
-    },
-    options: members,
+    value: () => ({mock: createMockDataFn(symbolTrailingName), runType: getRunType(symbolTrailingName)}),
+    options: MEMBERS,
+  },
+  non_enumerable_symbol: {
+    title: 'a non-enumerable optional symbol',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<HiddenSymbol>(), runType: getRunType<HiddenSymbol>()}),
+    value: () => ({mock: createMockDataFn(nonEnumerableSymbol), runType: getRunType(nonEnumerableSymbol)}),
+    options: MEMBERS,
   },
 };

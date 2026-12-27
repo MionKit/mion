@@ -40,6 +40,12 @@ const GENERATED: Record<string, GeneratedType> = {
   '[number, ...string[]]': root({kind: 'tuple', elems: [NUMBER], rest: STRING}),
   '{a: string; b?: number}': root(OBJECT),
   '{a: string; b?: number}[]': root({kind: 'array', elem: OBJECT}),
+  '{a: string; [k: string]: string}': root({
+    kind: 'object',
+    props: [{name: 'a', optional: false, readonly: false, method: false, shape: STRING}],
+    index: STRING,
+    indexKey: ['string'],
+  }),
   'Record<string, number>': root({kind: 'record', value: NUMBER}),
   'a named array in a tuple': {
     decls: [{kind: 'type', name: 'Row', shape: {kind: 'array', elem: STRING}}],

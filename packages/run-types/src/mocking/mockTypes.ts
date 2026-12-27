@@ -113,9 +113,6 @@ export interface MockCall {
 /** Internal: a type's `mk` function. **/
 export type GeneratedMockFn = (call: MockCall) => unknown;
 
-/** Internal: a generated mock fills a readonly index signature through it. **/
-export type MockMutable<T> = {-readonly [K in keyof T]: T[K]};
-
 /** Lets a caller supply or shape a node's value while the walker descends; every member but `root` is optional. **/
 export interface MockNodeHook<C = unknown> {
   /** The cursor at the walk's root. **/

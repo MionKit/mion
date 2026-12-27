@@ -11,6 +11,8 @@ const SEEDS = [1, 2, 3, 4, 5];
 
 function textOf(value: unknown): string {
   if (typeof value === 'function') return `function ${textOf(value())}`;
+  if (value instanceof Date || value instanceof RegExp || value instanceof Map || value instanceof Set)
+    return `object ${String(value)}`;
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     const members: string[] = [];
     // Sorted: scriptc lists an integer-like key after the declared ones.

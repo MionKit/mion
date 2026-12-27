@@ -9,6 +9,19 @@ export interface MockShape {
   runType: RunType<unknown>;
 }
 
+export const MEMBERS: Partial<MockOptions>[] = [
+  {optionalProbability: 0},
+  {optionalProbability: 1},
+  {optionalPropertyProbability: {a: 0, b: 1, nick: 1, secret: 0, unknown: 1}},
+  {optionalProbability: 0, optionalPropertyProbability: {unknown: 1}},
+];
+export const LISTS: Partial<MockOptions>[] = [
+  {maxRandomItemsLength: 0},
+  {maxRandomItemsLength: 3},
+  {arrayLength: 2, maxRandomItemsLength: 4},
+];
+export const NON_DATA: Partial<MockOptions>[] = [{nonDataTypes: true}, {nonDataTypes: true, optionalProbability: 1}];
+
 /** The node of a `getRunTypeId` call: a native build crashes on a record held as `unknown` where `getRunType` reads one. */
 export function runTypeOf(id: string): RunType<unknown> {
   const runType = getRTUtils().getRunType(id);
