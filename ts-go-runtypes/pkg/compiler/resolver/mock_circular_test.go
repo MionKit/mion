@@ -13,6 +13,11 @@ const mockCircularHeader = `import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 `
 
+var mockCallShapes = map[string]string{
+	"static": `createMockDataFn<T>(); getRunTypeId<T>();`,
+	"value":  `declare const value: T; createMockDataFn(value); getRunTypeId(value);`,
+}
+
 // mockCircularTypes stay on the walker: each `T` reaches a loop.
 var mockCircularTypes = map[string]string{
 	"array of itself":               `type T = T[];`,
@@ -36,10 +41,7 @@ var mockCircularTypes = map[string]string{
 
 func TestMockCircular_StaysOnTheWalker(t *testing.T) {
 	for name, types := range mockCircularTypes {
-		for shape, site := range map[string]string{
-			"static": `createMockDataFn<T>(); getRunTypeId<T>();`,
-			"value":  `declare const value: T; createMockDataFn(value); getRunTypeId(value);`,
-		} {
+		for shape, site := range mockCallShapes {
 			resp := scopeScan(t, mockCircularHeader+types+"\n"+site)
 			if len(resp.Sites) != 2 || resp.Sites[0].ID != resp.Sites[1].ID {
 				t.Errorf("%s, %s: the two sites must share one id: %+v", name, shape, resp.Sites)

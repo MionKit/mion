@@ -716,7 +716,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/Record.test.ts', reason: 'async cases, which the native runner does not wait for; RecordNative covers it there'},
   {file: 'suites/generated-mocks/Tuple.test.ts', reason: 'async cases, which the native runner does not wait for; TupleNative covers it there'},
   {file: 'suites/generated-mocks/Union.test.ts', reason: 'async cases, which the native runner does not wait for; UnionNative covers it there'},
-  {file: 'suites/generated-mocks/UnionNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
+  {file: 'suites/generated-mocks/UnionNode.test.ts', reason: 'a native build throws on a cast to a type no value fits, and async cases'},
   {file: 'suites/generated-mocks/coverage.test.ts', reason: 'async cases, which the native runner does not wait for'},
   {file: 'features/jsonSchemaAgreement.test.ts', reason: 'runs the documents through Ajv, which compiles its checks with new Function'},
   {file: 'features/jsonSchemaTupleAgreement.test.ts', reason: 'runs the documents through Ajv, which compiles its checks with new Function'},

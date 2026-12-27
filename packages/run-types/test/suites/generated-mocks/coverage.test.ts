@@ -96,11 +96,11 @@ describe('generated mocks: coverage', () => {
       {mock: createMockDataFn<HiddenOnly>(), runType: getRunType<HiddenOnly>()},
       {mock: createMockDataFn(hiddenOnly), runType: getRunType(hiddenOnly)},
     ];
-    for (const shape of walked) {
-      expect((await checkSameValues(shape.runType, {title: 'walked', seeds: [1]})).generated).toBe(false);
+    for (const [index, shape] of walked.entries()) {
+      expect((await checkSameValues(shape.runType, {title: 'walked', seeds: [1]})).generated, `row ${index}`).toBe(false);
       for (const nonDataTypes of [false, true]) {
         for (const unionIndex of [undefined, 0, 1]) {
-          const title = `nonDataTypes ${nonDataTypes}, unionIndex ${unionIndex}`;
+          const title = `row ${index}, nonDataTypes ${nonDataTypes}, unionIndex ${unionIndex}`;
           const report = await comparePublicMock(shape, title, {nonDataTypes, unionIndex});
           expect(report.difference, title).toBeUndefined();
         }

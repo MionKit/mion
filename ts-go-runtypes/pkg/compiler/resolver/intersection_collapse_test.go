@@ -466,6 +466,10 @@ getRunTypeId<C>();
 getRunTypeId<D>();
 getRunTypeId<E>();
 getRunTypeId<F>();
+declare const e: E;
+declare const f: F;
+getRunTypeId(e);
+getRunTypeId(f);
 `
 	r := setupInline(t, map[string]string{"test.ts": code})
 	r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"test.ts"}})
