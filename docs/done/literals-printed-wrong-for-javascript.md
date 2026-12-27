@@ -42,9 +42,9 @@ One commit each, each test seen failing first.
 3. `jsquote.quote` and `escapeRegex` write `\ud800` for half a character. One byte search finds it
    (`jsquote.HalfCharacter`), so every other text runs today's code.
 4. `readReplaceParam` uses `jsquote.GoForm`.
-5. `mock.go`: the check that kept these literals on the walker shrinks to NaN (`holdsNaN`). The literals join the cases
+5. `mock.go`: the check that kept these literals on the walker shrinks to a lone NaN literal. The literals join the cases
    compared with the walker, as a literal, an enum value and a template text.
-6. Disk cache 53: a stored validator of an infinite number holds `+Inf`.
+6. Disk cache 54: a stored validator of an infinite number holds `+Inf`.
 
 ## Nothing else moves
 
@@ -58,7 +58,6 @@ One commit each, each test seen failing first.
 
 ## Limits
 
-- `-1e999` as an enum value is still wrong: only a plain literal is read from an enum's source.
 - JSON cannot hold an infinite number: `createJsonEncoderFn<1e999>()` writes `null`, it decodes to `null`, and the JSON
   Schema says `{"const": null}`.
 - `mion convert` writes a bell inside a template text as the raw byte. The value is right.
@@ -67,8 +66,8 @@ One commit each, each test seen failing first.
   `separators`, character and value lists, an infinite bound), the JSON Schema pattern and the printed TypeScript type of a
   template text. Another todo has them.
 - `mion convert` still writes `'\ud800'` as three U+FFFD: it reads and prints the source text, no code of this change.
-- `enum Bad {A = 0 / 0}` is NaN: its validator refuses NaN, the type graph holds `undefined`, and its mock stays on the
-  walker. A typed function of it stops `--emit-mode ts` with an internal error that asks for an issue.
+- A type whose only value is NaN (`enum Only {A = 0 / 0}`, or one member `Bad.A`): the type graph holds `undefined`, and its
+  mock stays on the walker. A typed function of it stops `--emit-mode ts` with an internal error that asks for an issue.
 
 ## Done when
 

@@ -6,6 +6,7 @@ import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
+import {checkSameValues} from '../util/sameValues.ts';
 import {pathId, wordId, type ReflectedPath, type ReflectedWord} from '../support/reflectedAtomics.ts';
 
 type Path = `dispatch-${number}`;
@@ -133,6 +134,32 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
       expect(createValidateFn<Loud>()(value)).toBe(true);
     }
     expect(createValidateFn<Loud>()('a')).toBe(false);
+  });
+
+  it('an enum with an infinite member', async () => {
+    enum Endless {
+      A = 1 / 0,
+      B = 1,
+    }
+    for (const validate of [createValidateFn<Endless>(), createValidateFn(Endless.A as Endless)]) {
+      const values = [Infinity, 1, -Infinity, 0, NaN, 'Infinity', undefined];
+      expect(values.map((value) => validate(value))).toEqual([true, true, false, false, false, false, false]);
+    }
+    expect(createMockDataFn<Endless>()({mock: {enumIndex: 0}})).toBe(Infinity);
+    expect(createMockDataFn(Endless.A as Endless)({mock: {enumIndex: 0}})).toBe(Infinity);
+    const report = await checkSameValues(getRunType<Endless>(), {title: 'Endless', seeds: [1, 2]});
+    expect(report.generated).toBe(true);
+  });
+
+  it('an enum with a NaN member, which is no accepted value', async () => {
+    enum Bad {
+      A = 0 / 0,
+      B = 1,
+    }
+    for (const mock of [createMockDataFn<Bad>(), createMockDataFn(Bad.B as Bad)]) expect(mock()).toBe(1);
+    const report = await checkSameValues(getRunType<Bad>(), {title: 'Bad', seeds: [1, 2]});
+    expect(report.generated).toBe(true);
+    expect(getRTUtils().findRTForType('mk', getRunTypeId<Bad.A>())).toBeUndefined();
   });
 
   it('half a character', () => {
