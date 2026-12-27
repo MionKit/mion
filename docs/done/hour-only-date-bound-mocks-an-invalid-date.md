@@ -28,11 +28,15 @@ reader. Nothing else.
 
 ## Tests
 
-- `min` with `max`, `min`, `max`, `gt` and `lt` alone, on `TF.Date` and date-times, as a type and as a builder.
+- `TF.Date`: `min` with `max`, `gt` with `lt`, and each of the four alone. The two pairs also as a builder.
+- Date-times: `min` with `max` (also as a builder), `gt` with `lt` on `HH:mm`, `min` alone on `mm:ss`.
 - The mock and the validator turn the bound into the same number.
 
 ## Limits
 
 - A time layout with no hour (`mm:ss`) and a range of a few days can still mock an invalid value: a mock on the first day
   cannot show that it is past 10:00. Known, for every bound with an hour there.
-- Values that move: only those that are invalid today.
+- Values that move: only those that are invalid today, and the seeded values after one whose two bounds are equal (it
+  now takes no draw, like a full bound).
+- Found, not built: a time half with one digit where the layout writes two, `min: '2020-01-01T5'` on `mm`, is 5 minutes in
+  `validate` and 5 hours in the mock. The same for `T5:30` on `mm:ss`.

@@ -156,8 +156,8 @@ may bump the disk cache format: whichever merges second takes main + 1.
 
 **1. Two readers of a fixed bound: the walker's own parser and the validator's in Go.** Solution, confirmed by the owner
 (2026-12-26): the mock takes **the validator's keys**, printed by Go. After the date fix PR both readers agree on every bound
-that builds, so no value changes, except two the walker still reads wrong: a time that fits only `mm:ss`
-(`T30:15`) on another layout, and a lowercase separator (`t10:30`). Rejected: a run time parser for generated code. It would be a second parser of the same
+that builds, so no value changes, except three the walker still reads wrong: a time that fits only `mm:ss`
+(`T30:15`) on another layout, a one-digit part on a layout with no hour (`T5` on `mm`), and a lowercase separator (`t10:30`). Rejected: a run time parser for generated code. It would be a second parser of the same
 text and outlive the walker.
 
 **2. A relative bound needs the seeded clock, and `relativeNowKey` reads the live one.** Solution: the clock function it
