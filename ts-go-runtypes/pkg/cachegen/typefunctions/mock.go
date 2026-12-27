@@ -112,10 +112,18 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	case reflection.KindTupleMember:
 		return mockTupleMember(rt, ctx)
 
-	case reflection.KindObject, reflection.KindRegexp, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+	case reflection.KindObjectLiteral:
+		return mockObject(rt, ctx)
+
+	case reflection.KindProperty, reflection.KindPropertySignature:
+		return mockProperty(rt, ctx)
+
+	case reflection.KindIndexSignature:
+		return mockRecord(rt, textNode("{}"), objectMock{signatures: []*reflection.RunType{rt}}, ctx)
+
+	case reflection.KindObject, reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction,
 		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
 		reflection.KindUnion, reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
-		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Type: CodeNS}
 	}
@@ -184,7 +192,8 @@ func mockItemCount(ctx *EmitContext, call *codenode.Accessor) *codenode.Node {
 }
 
 // mockItems takes the collection's own context as call, and answers false when item has no code.
-func mockItems(body *codeBuilder, list *codenode.Accessor, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext) bool {
+// write adds one drawn value to the collection, or has no code for it.
+func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, write func(index *codenode.Accessor, value *codenode.Node) RTCode) bool {
 	// The count is drawn all the same, so the values after an always empty list do not move.
 	if mockHasNoValue(item, ctx) {
 		body.add(count, ";")
@@ -199,8 +208,19 @@ func mockItems(body *codeBuilder, list *codenode.Accessor, item *reflection.RunT
 	if codenode.ReadsLocal(value.Node, itemCall) {
 		body.add("const ", itemCall, "=", ctx.UsePureFn(purefnids.MockItemContext), "(", call, ");")
 	}
-	body.code(countLoop(ctx.counter("i"), length, statements(list, ".push(", value.Node, ")")))
+	index := ctx.counter("i")
+	written := write(index, value.Node)
+	if written.Type == CodeNS {
+		return false
+	}
+	body.code(countLoop(index, length, written))
 	return true
+}
+
+func mockPush(list *codenode.Accessor) func(*codenode.Accessor, *codenode.Node) RTCode {
+	return func(_ *codenode.Accessor, value *codenode.Node) RTCode {
+		return statements(list, ".push(", value, ")")
+	}
 }
 
 func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
@@ -211,7 +231,7 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	list := ctx.element("items", nil)
 	body.add("const ", list, codenode.Annotation(ctx.valueType(ctx.ResolveRef(rt.Child)).Array(), false), "=[];")
 	count := codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor()))
-	if !mockItems(&body, list, rt.Child, count, ctx.Accessor(), ctx) {
+	if !mockItems(&body, rt.Child, count, ctx.Accessor(), ctx, mockPush(list)) {
 		return RTCode{Type: CodeNS}
 	}
 	body.add("return ", list)
@@ -231,7 +251,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		calls[i] = mockContext(ctx, "slot")
 		reads := i == restIndex
 		if reads {
-			if !mockItems(&rest, list, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx) {
+			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockPush(list)) {
 				return RTCode{Type: CodeNS}
 			}
 		} else {
@@ -286,6 +306,269 @@ func mockTupleMember(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	drawFloat := ctx.Accessor().Member("r", true).Member("float", true)
 	return expr(drawFloat, "()>", mockOption(ctx, "optionalProbability"), "?undefined:", present.Node)
+}
+
+// mockProperty is the property's value, `undefined` for an absent one; the object's arm writes the key.
+func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	if rt.Child == nil {
+		return RTCode{Type: CodeNS}
+	}
+	if !rt.Optional {
+		return mockChild(rt.Child, ctx.Accessor(), ctx)
+	}
+	probability := codenode.Atom(ctx.UsePureFn(purefnids.MockPropertyProbability), "(", quoteJS(rt.Name), ",",
+		mockOption(ctx, "optionalProbability"), ",", mockOption(ctx, "optionalPropertyProbability"), ")")
+	absent := codenode.Code(ctx.Accessor().Member("r", true).Member("float", true), "()>", probability)
+	if mockHasNoValue(rt.Child, ctx) {
+		// TypeScript refuses a plain undefined for a type with no value.
+		return expr("(void (", absent, "),", ctx.walker.ts().nonNull(textNode("undefined")), ")")
+	}
+	present := mockChild(rt.Child, ctx.Accessor(), ctx)
+	if present.Type == CodeNS {
+		return present
+	}
+	return expr(absent, "?undefined:", present.Node)
+}
+
+// objectMock is an object's literal, and what is written after it.
+type objectMock struct {
+	literal codenode.List
+	// drawn holds the values of members with no key: drawn all the same, or every later value would move.
+	drawn []*codenode.Node
+	// asType says TypeScript refuses the literal without a cast: an absent optional member holds `undefined`.
+	asType     bool
+	signatures []*reflection.RunType
+	// names are the declared ones, which an index key never overwrites.
+	names []string
+}
+
+// mockObject writes the members in one literal, in the graph's order: JavaScript draws and lists them in that order too.
+func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	object := objectMock{literal: codenode.List{Separator: ","}}
+	for _, ref := range rt.Children {
+		member := ctx.ResolveRef(ref)
+		if member == nil || !object.addMember(member, ctx) {
+			return RTCode{Type: CodeNS}
+		}
+	}
+	literal := codenode.Code("{", object.literal.Done(), "}")
+	if object.asType {
+		literal = codenode.Cast(literal, ctx.valueType(rt), 0)
+	}
+	if len(object.signatures) > 0 || len(object.drawn) > 0 {
+		return mockRecord(rt, literal, object, ctx)
+	}
+	return RTCode{Node: codenode.Group(literal), Type: CodeE}
+}
+
+// addMember answers false when the member has no code.
+//
+//mion:kind-subset
+func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext) bool {
+	if member.Name != "" {
+		object.names = append(object.names, member.Name)
+	}
+	switch member.Kind {
+	case reflection.KindIndexSignature:
+		object.signatures = append(object.signatures, member)
+		return true
+	case reflection.KindCallSignature:
+		return true
+	case reflection.KindMethod, reflection.KindMethodSignature:
+		if !mockHasNoKey(member.Name) && !ctx.Profile().DataOnlyValues() {
+			key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
+			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":()=>undefined}:{})"), ctx)
+		}
+		return true
+	default:
+		return object.addProperty(member, ctx)
+	}
+}
+
+func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitContext) bool {
+	hasNoKey := mockHasNoKey(member.Name)
+	if hasNoKey && mockHasNoValue(member.Child, ctx) {
+		return true
+	}
+	code := mockChild(member, ctx.Accessor(), ctx)
+	if code.Type == CodeNS {
+		return false
+	}
+	isData := !reflection.IsSymbolKeyedName(member.Name) &&
+		reflection.ValueNonData(ctx.ResolveRef(member.Child), ctx.ResolveRef) == reflection.Data
+	if hasNoKey || !isData && ctx.Profile().DataOnlyValues() {
+		object.drawn = append(object.drawn, code.Node)
+		return true
+	}
+	key, value := jsonObjectKeyLiteral(member.Name, member.IsSafeName), object.afterDrawn(code.Node)
+	switch {
+	case !isData:
+		object.spreadHidden(codenode.Code("{", key, ":", value, "}"), ctx)
+	case member.Optional && member.NonEnumerable && !isInheritedPropertyName(member.Name):
+		// `validate` reads an own `undefined` key as present there.
+		own := ctx.element("own", nil)
+		object.literal.Add("...", ctx.AsExpression(RTCode{Type: CodeRB, Node: codenode.Code("const ", own, "=", value,
+			";return ", own, "===undefined?{}:{", key, ":", own, "}")}).Node)
+		object.asType = true
+	default:
+		object.literal.Add(key, ":", value)
+		object.asType = object.asType || member.Optional
+	}
+	return true
+}
+
+// afterDrawn is value once the values with no key before it are drawn.
+func (object *objectMock) afterDrawn(value *codenode.Node) *codenode.Node {
+	if len(object.drawn) == 0 {
+		return value
+	}
+	list := codenode.List{Separator: ","}
+	for _, drawn := range object.drawn {
+		list.Add("void (", drawn, ")")
+	}
+	object.drawn = nil
+	return codenode.Code("(", list.Done(), ",", codenode.Group(value), ")")
+}
+
+// spreadHidden adds a key the value type does not have, which TypeScript refuses in a literal and next to an index.
+func (object *objectMock) spreadHidden(hidden *codenode.Node, ctx *EmitContext) {
+	object.literal.Add("...(", codenode.Cast(hidden, ctx.walker.ts().only(codenode.WordType("object")), 0), ")")
+}
+
+// mockHasNoKey: `validate` skips a symbol key, and `__proto__` would swap the mock's prototype.
+func mockHasNoKey(name string) bool {
+	return reflection.IsUnsafePropertyName(name) || strings.HasPrefix(name, "\xFE@")
+}
+
+// mockRecord puts literal in a local, then draws what follows it: the last values with no key, then the index keys.
+func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMock, ctx *EmitContext) RTCode {
+	var body codeBuilder
+	types := ctx.walker.ts()
+	record := ctx.element("record", nil)
+	recordType := ctx.valueType(rt)
+	// mixed-index-signature-write: the keys go to a record of their own.
+	apart := looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef)
+	isReadonly := func(signature *reflection.RunType) bool { return signature.Readonly }
+	if !apart && slices.ContainsFunc(object.signatures, isReadonly) {
+		recordType = types.only(codenode.GenericNameType(codenode.MockMutable, recordType))
+	}
+	body.add("const ", record, codenode.Annotation(recordType, false), "=", literal, ";")
+	for _, drawn := range object.drawn {
+		body.add(drawn, ";")
+	}
+	target, result := record, record.Node()
+	if apart {
+		target = ctx.element("indexed", nil)
+		body.add("const ", target, codenode.Annotation(types.only(mockIndexedType(object.signatures, ctx)), false), "={};")
+		result = codenode.Cast(codenode.Code("{...", record, ",...", target, "}"), ctx.valueType(rt), 0)
+	}
+	for _, signature := range object.signatures {
+		if !mockIndexSignature(&body, target, signature, object.names, ctx.Accessor(), ctx) {
+			return RTCode{Type: CodeNS}
+		}
+	}
+	body.add("return ", result)
+	return body.done(CodeRB)
+}
+
+// mockIndexedType is a record of the index keys alone.
+func mockIndexedType(signatures []*reflection.RunType, ctx *EmitContext) *codenode.TSType {
+	var keys, values []*codenode.TSType
+	for _, signature := range signatures {
+		key := typeString
+		if isSymbolKeyedIndexSig(signature, ctx) {
+			key = codenode.WordType("symbol")
+		}
+		keys, values = append(keys, key), append(values, ctx.valueType(ctx.ResolveRef(signature.Child)))
+	}
+	return codenode.GenericType("Record", codenode.UnionType(keys...), codenode.UnionType(values...))
+}
+
+// mockIndexSignature takes the signature's own context as call, and answers false when its key or value has no code.
+func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, names []string, call *codenode.Accessor, ctx *EmitContext) bool {
+	index := ctx.ResolveRef(signature.Index)
+	if index == nil || index.FormatAnnotation != nil || signature.Child == nil {
+		return false
+	}
+	var template RTCode
+	var used *codenode.Accessor
+	if index.Kind == reflection.KindTemplateLiteral && !mockHasNoValue(signature.Child, ctx) {
+		if template = mockChild(index, call, ctx); template.Type == CodeNS {
+			return false
+		}
+		used = ctx.element("used", nil)
+		body.add("const ", used, "=new Set", codenode.TypeArguments(ctx.walker.ts().only(typeString)), "();")
+	}
+	return mockItems(body, signature.Child, mockItemCount(ctx, call), call, ctx, func(counter *codenode.Accessor, value *codenode.Node) RTCode {
+		var loop codeBuilder
+		key := mockCountedKey(index, counter)
+		if used != nil {
+			drawn, attempt := ctx.element("key", nil), ctx.NextLocalVar("attempt")
+			loop.add("let ", drawn, codenode.Annotation(ctx.walker.ts().only(typeString), false), ","+attempt+"=0;")
+			loop.add("do ", drawn, "=", template.Node, ";while("+attempt+"++<5&&", used, ".has(", drawn, "));")
+			loop.add(used, ".add(", drawn, ");")
+			key = drawn.Node()
+		}
+		if key == nil {
+			return RTCode{Type: CodeNS}
+		}
+		if taken := mockTakenNames(index, names); len(taken) > 0 {
+			drawn, isFree := ctx.element("value", nil), codenode.List{Separator: "&&"}
+			for _, name := range taken {
+				isFree.Add(key, "!==", name)
+			}
+			loop.add("const ", drawn, "=", value, ";if(", isFree.Done(), ")")
+			value = drawn.Node()
+		}
+		loop.add(record, "[", key, "]=", value)
+		return loop.done(CodeS)
+	})
+}
+
+// mockCountedKey is the key of a signature that numbers its keys, nil for another kind.
+//
+//mion:kind-subset
+func mockCountedKey(index *reflection.RunType, counter *codenode.Accessor) *codenode.Node {
+	switch index.Kind {
+	case reflection.KindString:
+		return codenode.Code("'key'+", counter)
+	case reflection.KindNumber:
+		return counter.Node()
+	case reflection.KindSymbol:
+		return codenode.Code("Symbol.for('key'+", counter, ")")
+	}
+	return nil
+}
+
+// mockTakenNames are the declared names a key may equal, as literals. A name too many only costs a compare.
+//
+//mion:kind-subset
+func mockTakenNames(index *reflection.RunType, names []string) []string {
+	var taken []string
+	for _, name := range names {
+		switch index.Kind {
+		case reflection.KindString:
+			if count, ok := strings.CutPrefix(name, "key"); ok && isLoopCount(count) {
+				taken = append(taken, quoteJS(name))
+			}
+		case reflection.KindNumber:
+			if isLoopCount(name) {
+				taken = append(taken, name)
+			}
+		case reflection.KindTemplateLiteral:
+			texts, _, ok := schemadoc.TemplateParts(index)
+			if !ok || strings.HasPrefix(name, texts[0]) && strings.HasSuffix(name, texts[len(texts)-1]) {
+				taken = append(taken, quoteJS(name))
+			}
+		}
+	}
+	return taken
+}
+
+// isLoopCount reports a whole number as JavaScript writes it.
+func isLoopCount(text string) bool {
+	count, err := strconv.ParseUint(text, 10, 32)
+	return err == nil && strconv.FormatUint(count, 10) == text
 }
 
 // mockOption reads one option as it is, unset included.

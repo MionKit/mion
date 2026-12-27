@@ -25,6 +25,11 @@ var mockCircularTypes = map[string]string{
 	"mutual pair, other end":        `type A = [n: number, b?: T]; type T = [s: string, a?: A];`,
 	"parent of a mutual pair":       `type A = [n: number, b?: B]; type B = [s: string, a?: A]; type T = [B, A][];`,
 	"parent of a loop through data": `interface Node {next?: Node} type T = Node[];`,
+	"optional member":               `interface T {next?: T}`,
+	"member through an array":       `interface T {name: string; kids: T[]}`,
+	"record of itself":              `interface T {[key: string]: T}`,
+	"parent of a record of itself":  `interface Loop {[key: string]: Loop} type T = {loop?: Loop};`,
+	"mutual pair of objects":        `interface T {b?: B} interface B {a?: T}`,
 }
 
 func TestMockCircular_StaysOnTheWalker(t *testing.T) {
@@ -46,8 +51,8 @@ func TestMockCircular_StaysOnTheWalker(t *testing.T) {
 
 func TestMockCircular_RepeatedTypeIsNoLoop(t *testing.T) {
 	for name, site := range map[string]string{
-		"static": `createMockDataFn<string[][]>(); createMockDataFn<[Row, Row]>(); getRunTypeId<[Row, Row]>();`,
-		"value":  `declare const lists: string[][]; declare const rows: [Row, Row]; createMockDataFn(lists); createMockDataFn(rows); getRunTypeId(rows);`,
+		"static": `createMockDataFn<string[][]>(); createMockDataFn<[Row, Row]>(); createMockDataFn<{a: Row; b?: Row}>(); getRunTypeId<[Row, Row]>();`,
+		"value":  `declare const lists: string[][]; declare const rows: [Row, Row]; declare const both: {a: Row; b?: Row}; createMockDataFn(lists); createMockDataFn(rows); createMockDataFn(both); getRunTypeId(rows);`,
 	} {
 		resp := scopeScan(t, mockCircularHeader+"type Row = string[];\n"+site)
 		for _, demanded := range resp.Sites {

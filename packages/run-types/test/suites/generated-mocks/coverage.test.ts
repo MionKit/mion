@@ -21,7 +21,6 @@ const UNCOVERED: Partial<Record<RunTypeKindName, string>> = {
   class: WALKER,
   union: WALKER,
   intersection: WALKER,
-  objectLiteral: WALKER,
   function: WALKER,
   method: INSIDE,
   methodSignature: INSIDE,
@@ -51,12 +50,13 @@ describe('generated mocks: coverage', () => {
     const texts = ['x'] as Lowercase[];
     const loop = [1] as Loop;
     const few = ['x'] as Few;
+    const dated = [{a: new Date(0)}] as {a: Date}[];
     const walked: MockShape[] = [
       {mock: createMockDataFn<Lowercase>(), runType: getRunType<Lowercase>()},
       {mock: createMockDataFn(text), runType: getRunType(text)},
-      {mock: createMockDataFn<{a: string}[]>(), runType: getRunType<{a: string}[]>()},
-      {mock: createMockDataFn([{a: 'x'}] as {a: string}[]), runType: getRunType([{a: 'x'}] as {a: string}[])},
-      // A list with an item on the walker, a loop or a rule is on the walker as a whole.
+      {mock: createMockDataFn<{a: Date}[]>(), runType: getRunType<{a: Date}[]>()},
+      {mock: createMockDataFn(dated), runType: getRunType(dated)},
+      // A list or object that holds one on the walker, a loop or a rule is on the walker as a whole.
       {mock: createMockDataFn<Lowercase[]>(), runType: getRunType<Lowercase[]>()},
       {mock: createMockDataFn(texts), runType: getRunType(texts)},
       {mock: createMockDataFn<Loop>(), runType: getRunType<Loop>()},

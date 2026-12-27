@@ -144,7 +144,9 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
   if (typeof walker !== 'object' || typeof generated !== 'object' || walker === null || generated === null) {
     // One function or symbol from the options' pools is the same value on both sides.
     if (Object.is(walker, generated)) return undefined;
-    if (typeof walker === 'function' && typeof generated === 'function') return `at ${at}: cannot compare two functions`;
+    if (typeof walker === 'function' && typeof generated === 'function') {
+      return isEmptyFunction(walker) && isEmptyFunction(generated) ? undefined : `at ${at}: cannot compare two functions`;
+    }
     return differs();
   }
   const partner = seen.partners.get(walker);
@@ -168,6 +170,11 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
     return `at ${at}: cannot compare two ${Object.prototype.toString.call(walker)}`;
   }
   return keysDifference(walker, generated, at, seen);
+}
+
+/** A mocked method or function: no parameter, answers `undefined`. */
+function isEmptyFunction(fn: Function): boolean {
+  return fn.length === 0 && fn() === undefined;
 }
 
 function keysDifference(walker: object, generated: object, at: string, seen: SeenPairs): string | undefined {

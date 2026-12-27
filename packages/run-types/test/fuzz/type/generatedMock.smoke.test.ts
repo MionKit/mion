@@ -12,7 +12,10 @@ const STRING: TypeShape = {kind: 'string'};
 const BOOLEAN: TypeShape = {kind: 'boolean'};
 const OBJECT: TypeShape = {
   kind: 'object',
-  props: [{name: 'a', optional: false, readonly: false, method: false, shape: STRING}],
+  props: [
+    {name: 'a', optional: false, readonly: false, method: false, shape: STRING},
+    {name: 'b', optional: true, readonly: false, method: false, shape: NUMBER},
+  ],
 };
 
 const GENERATED: Record<string, GeneratedType> = {
@@ -35,6 +38,9 @@ const GENERATED: Record<string, GeneratedType> = {
   'string[][]': root({kind: 'array', elem: {kind: 'array', elem: STRING}}),
   '[number, string?]': root({kind: 'tuple', elems: [NUMBER, STRING], optionalFrom: 1}),
   '[number, ...string[]]': root({kind: 'tuple', elems: [NUMBER], rest: STRING}),
+  '{a: string; b?: number}': root(OBJECT),
+  '{a: string; b?: number}[]': root({kind: 'array', elem: OBJECT}),
+  'Record<string, number>': root({kind: 'record', value: NUMBER}),
   'a named array in a tuple': {
     decls: [{kind: 'type', name: 'Row', shape: {kind: 'array', elem: STRING}}],
     root: {
@@ -48,7 +54,7 @@ const GENERATED: Record<string, GeneratedType> = {
 };
 
 const WALKED: Record<string, GeneratedType> = {
-  '{a: string}[]': root({kind: 'array', elem: OBJECT}),
+  'Date[]': root({kind: 'array', elem: {kind: 'date'}}),
   'a formatted string': root({kind: 'format', name: 'maxLen8'}),
 };
 

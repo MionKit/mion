@@ -45,6 +45,13 @@ func TestConstructorType_IsNotAbstract(t *testing.T) {
 	}
 }
 
+func TestGenericNameType_ImportsItsName(t *testing.T) {
+	got, names := PrintAs(Annotation(GenericNameType(MockMutable, NameType(TypeName{ValueType, "a"})), false), TS)
+	if want := []TypeName{MockMutable, {ValueType, "a"}}; got != ":MockMutable<T_a>" || !slices.Equal(names, want) {
+		t.Errorf("got %q naming %v", got, names)
+	}
+}
+
 func TestTypeWalks_KnowEveryKind(t *testing.T) {
 	names := func() (*TSType, *TSType) {
 		return NameType(TypeName{ValueType, "a"}), NameType(TypeName{WireType, "b"})

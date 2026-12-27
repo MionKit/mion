@@ -6,6 +6,7 @@ export type {
   MockOptions,
   MockTypeFn,
   RunTypeMockOptions,
+  MockMutable,
   MockNodeHook,
   MockStep,
   MockNodeContext,

@@ -122,6 +122,11 @@ func GenericType(name string, arguments ...*TSType) *TSType {
 	return composed(TSGeneric, name, unnamed(arguments), nil)
 }
 
+// GenericNameType is GenericType over a type the text must import.
+func GenericNameType(name TypeName, arguments ...*TSType) *TSType {
+	return composedAround(TSGeneric, "", unnamed(arguments), NameType(name))
+}
+
 func ObjectType(members ...TSItem) *TSType { return composed(TSObject, "", members, nil) }
 
 func sameType(one, other *TSType) bool {
@@ -177,6 +182,9 @@ func (out *printer) typeVisitor(of *TSType) {
 		return
 	case TSGeneric:
 		out.write(of.text)
+		if of.inner != nil {
+			out.typeVisitor(of.inner)
+		}
 		out.write("<")
 		out.typeItems(of.items, ",")
 		out.write(">")
