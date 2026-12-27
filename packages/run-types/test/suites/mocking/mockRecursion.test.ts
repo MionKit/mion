@@ -170,6 +170,10 @@ describe('a union takes an arm that ends once the limit is met', () => {
   type MockNorth = {n: MockNorth} | {e: MockEast} | {w: MockWest} | {s: MockSouth} | 'end';
   type MockPing = {q: MockPong} | {r: MockPing};
   type MockPong = {p: MockPing} | {q: MockPong};
+  interface MockEndlessList {
+    list: [MockEndless];
+  }
+  type MockPingOrEnd = {p: MockPing} | 'end';
   type MockTerm = {t: 'id'; n: string} | {t: 'call'; f: MockTerm; a: MockTerm[]} | {t: 'fn'; b: MockStep};
   type MockStep = {t: 'ret'; e: MockTerm} | {t: 'if'; c: MockTerm; a: MockStep; b?: MockStep} | {t: 'seq'; s: MockStep[]};
 
@@ -213,15 +217,15 @@ describe('a union takes an arm that ends once the limit is met', () => {
 
   it('a type no finite value fits throws, soon', () => {
     createMockDataFn<MockEndless>();
-    createMockDataFn<{list: [MockEndless]}>();
+    createMockDataFn<MockEndlessList>();
     createMockDataFn<MockPing>();
-    createMockDataFn<{p: MockPing} | 'end'>();
+    createMockDataFn<MockPingOrEnd>();
     const limit = 'Cannot mock this type: maxMockRecursion (10) was reached where a value is required.';
     expect(() => drawn(getRunTypeId<MockEndless>(), 1)).toThrow(limit);
-    expect(() => drawn(getRunTypeId<{list: [MockEndless]}>(), 1)).toThrow(limit);
+    expect(() => drawn(getRunTypeId<MockEndlessList>(), 1)).toThrow(limit);
     for (let seed = 1; seed <= 20; seed++) {
       expect(() => drawn(getRunTypeId<MockPing>(), seed)).toThrow(limit);
-      expect(drawn(getRunTypeId<{p: MockPing} | 'end'>(), seed)).toBe('end');
+      expect(drawn(getRunTypeId<MockPingOrEnd>(), seed)).toBe('end');
     }
   });
 

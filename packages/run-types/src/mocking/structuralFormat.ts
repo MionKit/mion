@@ -1,6 +1,8 @@
 // Runtime twins of the structural format checks the Go emitters compile (pkg/cachegen/typefunctions/formats/structural),
 // so the mock walker can answer them at generation time. The generated VALIDATORS never import this, their checks are compiled.
+import type {FormattedCollectionParams} from '../formats/structural.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
+import type {RunType} from '../runtypes/types.ts';
 
 // 2020-12 JSON equality: numbers by mathematical value (0 and -0 collide), objects by unordered key set, arrays by order.
 // Twin of the `canonicalJson` pure fn (runtypes/pure-fns-utils.ts); the two MUST agree or mocks drift from validators.
@@ -122,4 +124,21 @@ export function structuralFormatAccepts(value: unknown, annotation: FormatAnnota
     return keys.every((key) => closedAllowsKey(params, key));
   }
   return true;
+}
+
+/** The collection bounds a formattedArray / formattedSet / formattedMap annotation carries. **/
+export type ItemBoundsParams = Pick<FormattedCollectionParams, 'minItems' | 'maxItems' | 'uniqueItems'>;
+
+export function structuralParamsOf(runType: RunType, name: string): ItemBoundsParams | undefined {
+  const annotation = runType.formatAnnotation;
+  if (annotation?.name !== name) return undefined;
+  const params = annotation.params;
+  const minItems = params?.minItems;
+  const maxItems = params?.maxItems;
+  const uniqueItems = params?.uniqueItems;
+  return {
+    minItems: typeof minItems === 'number' ? minItems : undefined,
+    maxItems: typeof maxItems === 'number' ? maxItems : undefined,
+    uniqueItems: uniqueItems === true ? true : undefined,
+  };
 }

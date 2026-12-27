@@ -5,13 +5,28 @@ import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import type {RunType} from '../runtypes/types.ts';
 import {hasFlag, mockableArms} from './childMatch.ts';
+import {structuralParamsOf} from './structuralFormat.ts';
 
-const recursiveNodes = new WeakMap<RunType, boolean>();
+interface LoopFacts {
+  recursive?: boolean;
+  reachesLoop?: boolean;
+  steps?: number;
+}
+
+const factsByNode = new WeakMap<RunType, LoopFacts>();
+
+function factsOf(node: RunType): LoopFacts {
+  const known = factsByNode.get(node);
+  if (known) return known;
+  const facts: LoopFacts = {};
+  factsByNode.set(node, facts);
+  return facts;
+}
 
 /** True when a mock of `target` can reach `target` again. **/
 export function isRecursive(target: RunType): boolean {
-  const known = recursiveNodes.get(target);
-  if (known !== undefined) return known;
+  const facts = factsOf(target);
+  if (facts.recursive !== undefined) return facts.recursive;
   const seen = new Set<RunType>();
   const pending = mockedParts(target);
   let found = false;
@@ -22,7 +37,7 @@ export function isRecursive(target: RunType): boolean {
     seen.add(node);
     pending.push(...mockedParts(node));
   }
-  recursiveNodes.set(target, found);
+  facts.recursive = found;
   return found;
 }
 
@@ -41,9 +56,6 @@ export function mockedParts(node: RunType): RunType[] {
   return parts;
 }
 
-const loopReachers = new WeakMap<RunType, boolean>();
-const stepsToEnd = new WeakMap<RunType, number>();
-
 /** The arm with the shortest way to an end, the first of equals; -1 for none. **/
 export function soonestArm(union: RunType, arms: RunType[]): number {
   if (arms.length < 2 || !reachesLoop(union)) return -1;
@@ -53,11 +65,9 @@ export function soonestArm(union: RunType, arms: RunType[]): number {
 }
 
 function reachesLoop(root: RunType): boolean {
-  const known = loopReachers.get(root);
-  if (known !== undefined) return known;
-  const reaches = reachable(root).some(isRecursive);
-  loopReachers.set(root, reaches);
-  return reaches;
+  const facts = factsOf(root);
+  facts.reachesLoop ??= reachable(root).some(isRecursive);
+  return facts.reachesLoop;
 }
 
 function reachable(root: RunType): RunType[] {
@@ -68,7 +78,7 @@ function reachable(root: RunType): RunType[] {
 
 /** The levels of the smallest value of `root`, Infinity when no finite value fits. **/
 export function mockSteps(root: RunType): number {
-  const known = stepsToEnd.get(root);
+  const known = factsOf(root).steps;
   if (known !== undefined) return known;
   const steps = new Map<RunType, number>();
   const nodes = reachable(root);
@@ -81,8 +91,8 @@ export function mockSteps(root: RunType): number {
       changed = true;
     }
   }
-  for (const node of nodes) stepsToEnd.set(node, steps.get(node) ?? Infinity);
-  return stepsToEnd.get(root) as number;
+  for (const node of nodes) factsOf(node).steps = steps.get(node) ?? Infinity;
+  return steps.get(root) ?? Infinity;
 }
 
 function mockStepsVisitor(node: RunType, stepsOf: (part: RunType | undefined) => number): number {
@@ -144,7 +154,7 @@ function mockStepsVisitor(node: RunType, stepsOf: (part: RunType | undefined) =>
 function neededParts(node: RunType): RunType[] {
   const parts = (node.children ?? []).filter((member) => !member.isStatic);
   for (const entry of node.contains ?? []) if (entry.min > 0) parts.push(entry.child);
-  const minItems = node.formatAnnotation?.params?.minItems;
-  if (typeof minItems !== 'number' || minItems <= 0) return parts;
+  const {minItems = 0} = structuralParamsOf(node, node.formatAnnotation?.name ?? '') ?? {};
+  if (minItems <= 0) return parts;
   return [...parts, ...(node.child ? [node.child] : []), ...(node.arguments ?? [])];
 }
