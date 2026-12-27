@@ -310,16 +310,18 @@ and that check would be empty.
 
 **9. Everything that still reaches the walker after part 9.** The full list. No option is on it.
 
-| Why the call lands on the walker                                                      | Ends in | How                                         |
-| ------------------------------------------------------------------------------------- | ------- | ------------------------------------------- |
-| the type is only known at run time (`RunType<unknown>`, a node picked from the graph) | here    | throws at creation (blocker 1)              |
-| a wrapper that declares only `InjectRunTypeId<T>`                                     | here    | throws at creation (blocker 1)              |
-| a class with its own `serialize`, scriptc target only, and any type that holds one    | here    | a generated throw naming the way out, below |
-| `invalid: true` on a scriptc target                                                   | here    | a clear error, below                        |
-| type parameter, infer, ref, enum member: never a node of their own                    | here    | internal error at build (blocker 6)         |
-| intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)         |
-| index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text         |
-| tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                             |
+| Why the call lands on the walker                                                      | Ends in | How                                                               |
+| ------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------- |
+| the type is only known at run time (`RunType<unknown>`, a node picked from the graph) | here    | throws at creation (blocker 1)                                    |
+| a wrapper that declares only `InjectRunTypeId<T>`                                     | here    | throws at creation (blocker 1)                                    |
+| a class with its own `serialize`, scriptc target only, and any type that holds one    | here    | a generated throw naming the way out, below                       |
+| `invalid: true` on a scriptc target                                                   | here    | a clear error, below                                              |
+| type parameter, infer, ref, enum member: never a node of their own                    | here    | internal error at build (blocker 6)                               |
+| intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)                               |
+| index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text                               |
+| an object with a member named `''` or `þ@…`                                           | here    | generated, `docs/todos/mocks-leave-out-an-empty-property-name.md` |
+| on a native build, a union part 6 left on the walker to keep today's values           | here    | owner decides, from part 6's list                                 |
+| tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                                                   |
 
 Gone before this part. Check that none is left:
 

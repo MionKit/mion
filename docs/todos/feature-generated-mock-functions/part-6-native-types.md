@@ -23,7 +23,11 @@ type that holds a `Date`, a `Map`, a class, a `Promise` or a function still has 
 type around it:
 
 ```ts
-interface Order {id: string; at: Date; lines: Map<string, number>}
+interface Order {
+  id: string;
+  at: Date;
+  lines: Map<string, number>;
+}
 createMockDataFn<Order>()(); // one Date member keeps the whole type on the walker
 ```
 
@@ -66,20 +70,20 @@ instance, where today it is a plain object with no methods.
 
 ### What the walker does today, in draw order
 
-| Type | Draws and value |
-| --- | --- |
-| `Date` | one `int(min, max)` over `minDate` (default 1970) and `maxDate` (default `random.now()`, fixed under a seed). Both take a `Date` or a number. min > max throws `minDate cannot be greater than maxDate` |
-| `URL` | no draw, always a fresh `https://example.com/` |
-| `Temporal.*` | integers, then the `from` text. Date parts: year 1970..2099, month 1..12, day 1..28. Time parts: h, m, s. `PlainDateTime` and `ZonedDateTime` (suffix `[UTC]`): date then time. `PlainYearMonth` and `PlainMonthDay` still draw all three date parts. `Instant`: one `int(0, 4102444800000)`, epoch ms. `Duration`: Y 0..5, M 0..11, D 0..27, H 0..23, M 0..59, S 0..59 |
-| `Map`, `Set` | a length (`arrayLength ?? int(0, maxRandomItemsLength)`, from the collection's own options, before the shrink), then entries (below) |
-| `object` | `objectList[int(0, n - 1)]`: the pool's own object, not a copy |
-| user class | the object literal of its instance members, no statics: a plain object, never an instance. Changes in stage 1 for a registered class (blocker 7) |
-| `Promise<T>` | below |
-| `RegExp` | `nonDataTypes` on: `regexpList[int(0, n - 1)]`, an `undefined` list = the default list. Off: `undefined`, no draw |
-| function, call signature | `nonDataTypes` on: a fresh `() => undefined`. Off: `undefined`. No draw |
-| non-serializable native | `nonDataTypes` on: a fixed value by type name (`ArrayBuffer(8)`, `SharedArrayBuffer(8)` or an `ArrayBuffer` when the runtime has none, `DataView`, `Int8Array`, `Int32Array`, `Float64Array`, and `Uint8Array [1,2,3]` for every other name). Off: throws `Mock is disabled for non-serializable types.` as a root or an item, and is left out as a member. No draw |
-| `unique symbol` literal | the run type's one cached symbol, the same on every call |
-| enum member, type parameter, infer, ref | throws. These nodes never reach a mock (blocker 8) |
+| Type                                    | Draws and value                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Date`                                  | one `int(min, max)` over `minDate` (default 1970) and `maxDate` (default `random.now()`, fixed under a seed). Both take a `Date` or a number. min > max throws `minDate cannot be greater than maxDate`                                                                                                                                                                 |
+| `URL`                                   | no draw, always a fresh `https://example.com/`                                                                                                                                                                                                                                                                                                                          |
+| `Temporal.*`                            | integers, then the `from` text. Date parts: year 1970..2099, month 1..12, day 1..28. Time parts: h, m, s. `PlainDateTime` and `ZonedDateTime` (suffix `[UTC]`): date then time. `PlainYearMonth` and `PlainMonthDay` still draw all three date parts. `Instant`: one `int(0, 4102444800000)`, epoch ms. `Duration`: Y 0..5, M 0..11, D 0..27, H 0..23, M 0..59, S 0..59 |
+| `Map`, `Set`                            | a length (`arrayLength ?? int(0, maxRandomItemsLength)`, from the collection's own options, before the shrink), then entries (below)                                                                                                                                                                                                                                    |
+| `object`                                | `objectList[int(0, n - 1)]`: the pool's own object, not a copy                                                                                                                                                                                                                                                                                                          |
+| user class                              | the object literal of its instance members, no statics: a plain object, never an instance. Changes in stage 1 for a registered class (blocker 7)                                                                                                                                                                                                                        |
+| `Promise<T>`                            | below                                                                                                                                                                                                                                                                                                                                                                   |
+| `RegExp`                                | `nonDataTypes` on: `regexpList[int(0, n - 1)]`, an `undefined` list = the default list. Off: `undefined`, no draw                                                                                                                                                                                                                                                       |
+| function, call signature                | `nonDataTypes` on: a fresh `() => undefined`. Off: `undefined`. No draw                                                                                                                                                                                                                                                                                                 |
+| non-serializable native                 | `nonDataTypes` on: a fixed value by type name (`ArrayBuffer(8)`, `SharedArrayBuffer(8)` or an `ArrayBuffer` when the runtime has none, `DataView`, `Int8Array`, `Int32Array`, `Float64Array`, and `Uint8Array [1,2,3]` for every other name). Off: throws `Mock is disabled for non-serializable types.` as a root or an item, and is left out as a member. No draw     |
+| `unique symbol` literal                 | the run type's one cached symbol, the same on every call                                                                                                                                                                                                                                                                                                                |
+| enum member, type parameter, infer, ref | throws. These nodes never reach a mock (blocker 8)                                                                                                                                                                                                                                                                                                                      |
 
 - **Map and Set.** While fewer entries than the length are kept, and for at most `max(length, 1) * 32` attempts, it
   draws the key, then the value, then keeps the entry only if the key is new. A Map draws the value even when the key
@@ -102,10 +106,11 @@ instance, where today it is a plain object with no methods.
 
   ```ts
   createMockDataFn<{f?: () => void; n: number}>()({mock: {seed: 1}}); // {f: undefined, n: 9737}
-  createMockDataFn<{f: () => void; n: number}>()({mock: {seed: 1}});  // {n: 2011}, as with no f at all
+  createMockDataFn<{f: () => void; n: number}>()({mock: {seed: 1}}); // {n: 2011}, as with no f at all
   ```
 
   With `nonDataTypes` on, seed 1 gives `f` a function and seed 2 leaves it `undefined`, with the same `n` as when off.
+
 - **`nonDataTypes` does not cover everything non-data.** A Promise member and a symbol member are drawn even when it is
   off.
 - **A union whose arms are all skipped** picks among all of them, since none is left. An arm is skipped when it is
@@ -117,6 +122,7 @@ instance, where today it is a plain object with no methods.
 ### How `T_<id>` prints for these types
 
 Read from emitted type modules (js, ts and scriptc targets):
+
 - **User class**: a plain data shape. Private, protected and accessor members are in (`#private` is in neither the type
   nor the mock). Statics, methods, and function / RegExp / Promise / symbol / buffer members are out. A plain object
   literal of the data members types against it with no cast.
@@ -136,19 +142,19 @@ With `tsc --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes` (6.0
 `scriptc build --strict --tier static-only` (0.5.1). Re-check: write the few lines and run both. If scriptc says its
 native installation is incomplete, its install script did not run (`pnpm rebuild scriptc`).
 
-| Form | tsc | scriptc |
-| --- | --- | --- |
-| typed `new Map<K, V>()` / `new Set<T>()` filled in a loop, returned as Map or ReadonlyMap | ok | ok, runs |
-| `new URL('https://example.com')`, `.href` | ok | **ok, static, runs**: the umbrella's "no lowering" is true of Temporal, not of this |
-| `new Promise<T>((resolve, reject) => …)` with `setTimeout`, the inner context `{...c, itemLevel: 0}`, frames kept | ok | ok, runs. A recursive Promise ends at the maximum, as in Node |
-| `undefined as RegExp`, `() => undefined` for `() => string`, a buffer for `Blob` | **error** | |
-| the same through object: `undefined as object \| undefined as RegExp`, `x as object as T` | ok | builds. The `undefined` one throws at run time: `undefined is not representable in a 'RegExp' slot` |
-| a value of a `never` union: `Symbol('k') as never`, `(x as object) as never`, also `undefined` | ok | builds, throws at run time (SC9002) |
-| extra keys in an untyped `const r = {a, f, p}`, then `return r` as `{a}` | ok, keys kept in order (error when all members of the type are optional) | ok, static, keys kept |
-| a plain object cast to a class type | ok | **error** SC2002 |
-| a class handler called on typed data, then the public members set on the result | ok | ok, returns an instance |
-| any function that takes or returns `object` | ok | SC6107 under `--strict` only |
-| anything naming a Temporal type, even an interface member | ok | **error** SC2020 / SC2009 |
+| Form                                                                                                              | tsc                                                                      | scriptc                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| typed `new Map<K, V>()` / `new Set<T>()` filled in a loop, returned as Map or ReadonlyMap                         | ok                                                                       | ok, runs                                                                                            |
+| `new URL('https://example.com')`, `.href`                                                                         | ok                                                                       | **ok, static, runs**: the umbrella's "no lowering" is true of Temporal, not of this                 |
+| `new Promise<T>((resolve, reject) => …)` with `setTimeout`, the inner context `{...c, itemLevel: 0}`, frames kept | ok                                                                       | ok, runs. A recursive Promise ends at the maximum, as in Node                                       |
+| `undefined as RegExp`, `() => undefined` for `() => string`, a buffer for `Blob`                                  | **error**                                                                |                                                                                                     |
+| the same through object: `undefined as object \| undefined as RegExp`, `x as object as T`                         | ok                                                                       | builds. The `undefined` one throws at run time: `undefined is not representable in a 'RegExp' slot` |
+| a value of a `never` union: `Symbol('k') as never`, `(x as object) as never`, also `undefined`                    | ok                                                                       | builds, throws at run time (SC9002)                                                                 |
+| extra keys in an untyped `const r = {a, f, p}`, then `return r` as `{a}`                                          | ok, keys kept in order (error when all members of the type are optional) | ok, static, keys kept                                                                               |
+| a plain object cast to a class type                                                                               | ok                                                                       | **error** SC2002                                                                                    |
+| a class handler called on typed data, then the public members set on the result                                   | ok                                                                       | ok, returns an instance                                                                             |
+| any function that takes or returns `object`                                                                       | ok                                                                       | SC6107 under `--strict` only                                                                        |
+| anything naming a Temporal type, even an interface member                                                         | ok                                                                       | **error** SC2020 / SC2009                                                                           |
 
 ### Owner rules for this feature (strict, 2026-12-26)
 
@@ -182,6 +188,7 @@ along with the copy, so a recursive Promise ends at `maxMockRecursion`: **part 5
 not drop them.** `c.o` keeps its shrunk and decayed values. With `promiseTimeOut` 0, the inner mock gets the parent's
 context. The inner type then goes through the shared step in both cases, where part 5 enters it. The draw sits inside
 the settle step, never before it, or every later draw of the mock shifts.
+
 - Past the limit the Promise resolves to `undefined`, as in the walker. On the scriptc target it rejects with a
   `TypeError` there, since the slot has no room for `undefined` (part 5's limit, seen from inside a Promise).
 - Rejected: a fresh context without the frames. A type like `interface Loop {p: Promise<Loop>; n: number}` would schedule
@@ -214,7 +221,9 @@ what the class's decoder builds from that data, then set the random properties o
 ```ts
 class Money {
   cents = 0;
-  half() {return this.cents / 2;}
+  half() {
+    return this.cents / 2;
+  }
 }
 registerClassSerializer(Money);
 createMockDataFn<Money>()({mock: {seed: 3}}); // today {cents: 3585}, then Money {cents: 3585}, half() works
@@ -294,9 +303,11 @@ switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return (({a:
 - Open, under the scriptc target: part 3 leaves non-data out there. With this arm left out too, the same seed gives another
   arm than Node when `nonDataTypes` is on.
 - Open, in a native build of the plain output: picking such an arm should throw (SC9002, table above). Not measured.
-- **A native program must not get another answer than today without the owner's word.** Today the walker answers.
+- **A native program keeps today's answer** (owner, 2026-12-27). So measure the two open points first. Where generated code
+  would answer another way in a native program, that union stays on the walker there, and the plan tells the owner which
+  types stay: part 10 deletes the walker and needs an answer for them.
 
-No refusal is left in the union arm, so part 10 finds no union without a mock.
+With both measured the same, no refusal is left in the union arm, and part 10 finds no union without a mock.
 
 None found for: the cache format (no other family's bytes change), the wire, the public API, bundle size (helpers are
 served only to entries that call them).
@@ -306,6 +317,7 @@ served only to entries that call them).
 ### Helpers
 
 Moved into part 1's draw file, not copied. The old place calls the helper, and its public signature does not change:
+
 - **date** `(r, min?, max?)`: the body of `MockRandom.date`, its defaults, `r.now()` and its throw included;
 - **regExp** `(r, list)`: the body of `MockRandom.regExp`. The list is required: the method passes its default constant,
   and generated code passes `c.o.regexpList ?? c.d.regexpList`. So the default list keeps one home;
@@ -344,6 +356,7 @@ format or a structural rule answers `CodeNS` first (part 7).
 
   The key and the value share one `itemContext`. Both types go through the shared step (blocker 1). A missing key, value
   or item type gives an empty collection.
+
 - **User class**: **part 3's object arm, reused**, not a second builder. It gets the class's members in order, private,
   protected and accessors included, statics skipped as in the walker. Then blocker 7: on js and ts, the data goes
   through the instance step if the registry has the class, else it is the mock. An anonymous class has no lookup. On
@@ -532,16 +545,18 @@ instances are proven by the fixed cases above.
 
 ## Owner questions
 
-- **Open, from part 4**: may a native program answer another way than today for `{a: symbol} | string` with `nonDataTypes`
-  on (blocker 11)? Recommended: no, so measure first, and keep the walker there if it would change.
+None left. Decided:
 
-Decided. Owner, 2026-12-26: a class with its own `serialize` whose `new Cls()` throws has no wire to give its `deserialize`, so its mock
-**throws** and says to supply the value with a mock hook, on Node too (today: a plain object, so breaking for such classes). It needs its own
-text: today's constructor message says to register a `deserialize`, which this class has.
+- Owner, 2026-12-27: a native program keeps today's answer for `{a: symbol} | string` with `nonDataTypes` on (blocker 11).
+- Owner, 2026-12-26: a class with its own `serialize` whose `new Cls()` throws has no wire to give its `deserialize`, so its mock
+  **throws** and says to supply the value with a mock hook, on Node too (today: a plain object, so breaking for such classes). It needs its own
+  text: today's constructor message says to register a `deserialize`, which this class has.
 
 ```ts
 class Price {
-  constructor(readonly amount: number) {if (typeof amount !== 'number') throw new Error('amount');}
+  constructor(readonly amount: number) {
+    if (typeof amount !== 'number') throw new Error('amount');
+  }
 }
 registerClassSerializer<Price, string>(Price, {serialize: (p) => String(p.amount), deserialize: (w) => new Price(Number(w))});
 createMockDataFn<Price>()(); // throws: supply it with a mock hook
@@ -554,9 +569,9 @@ createMockDataFn<Price>()(); // throws: supply it with a mock hook
   fine.
 - **B: a `BigInt64Array` prints as `BigInt64Array<never>` in the emitted `T_` types**, so no real one is assignable to it.
 - **C: `objectList: undefined` crashes.** `createMockDataFn<object>()({mock: {objectList: undefined}})` throws `Cannot
-  read properties of undefined (reading 'length')`, while an undefined `anyValuesList` or `regexpList` falls back to the
+read properties of undefined (reading 'length')`, while an undefined `anyValuesList` or `regexpList` falls back to the
   default pool. Generated code keeps it, by parity.
 - **D: an absent optional member named like an `Object.prototype` or error member fails `validate`.** The walker writes
   the key holding `undefined`, and the check for those names sees it as present: `{n: number; toString?: string}` gives
   `{n: 2011, toString: undefined}`, refused for 90 of 200 seeds, and `class E extends Error {}` gives `stack:
-  undefined`, refused for 106 of 200. Smallest fix: leave the key out for those names, same draws.
+undefined`, refused for 106 of 200. Smallest fix: leave the key out for those names, same draws.
