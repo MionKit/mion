@@ -116,13 +116,13 @@ func TestMock_TypedOutput(t *testing.T) {
 	}
 }
 
-// TestMock_HalfCharacter: only a text with half a character gets no entry.
-func TestMock_HalfCharacter(t *testing.T) {
+// TestMock_UnwritableLiterals: only a text with half a character, and NaN, get no entry.
+func TestMock_UnwritableLiterals(t *testing.T) {
 	for _, row := range []struct {
 		value   any
 		covered bool
 	}{
-		{"\xed\xa0\x80", false}, {"a\xed\xbf\xbfb", false},
+		{"\xed\xa0\x80", false}, {"a\xed\xbf\xbfb", false}, {math.NaN(), false},
 		{"\a", true}, {"\U000E0067", true}, {math.Inf(1), true}, {math.Inf(-1), true},
 		{"\x00\b\v\f\x7f\u2028\ue000", true}, {"💩", true}, {1e300, true},
 	} {

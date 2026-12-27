@@ -655,11 +655,11 @@ functions only.
 - The context type is a new type-only export of `@mionjs/run-types/mocking`, internal by its doc comment, listed in
   the PR.
 
-- A text with half a character stays on the walker (`holdsHalfCharacter` in `mock.go`): `createMockDataFn<'\ud800'>()()`
+- A text with half a character stays on the walker (`unwritableLiteral` in `mock.go`): `createMockDataFn<'\ud800'>()()`
   gives three wrong characters, and `createValidateFn<'\ud800'>()` refuses its own value. Go holds it as the bytes
   `ed a0 80`, which `jsquote.quote` writes as three U+FFFD and `quoteJS` in `runtype/module.go` as `\xed\xa0\x80`. An older
   bug, reported to the owner. **It must be fixed before part 10**, where the walker goes away; then the check goes too.
-  Smallest fix: write `\ud800` in both.
+  Smallest fix: write `\ud800` in both. The same check covers `enum Bad {A = 0 / 0}`: its NaN is not in the type graph.
 - In a scriptc build, `createMockDataFn<symbol>()()` gives no value, as before: its public type is `DataOnly<symbol>`,
   which is `never`. And `enumIndex` past the end throws there, where JS gives `undefined`.
 
