@@ -203,12 +203,14 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return body.done(CodeRB)
 }
 
-// mockTuple fills a list when there is a rest: scriptc refuses a tuple literal with a spread (optional-rest-tuple-value).
+// mockTuple fills a list, not a literal, when there is a rest (scriptc refuses the spread: optional-rest-tuple-value) or
+// an optional slot with no value (TypeScript refuses the cast).
 func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	members := tupleMembers(rt, ctx)
 	values, calls := make([]RTCode, len(members)), make([]*codenode.Accessor, len(members))
 	restIndex := tupleRestIndex(members)
-	var contexts, rest codeBuilder
+	fillsList := restIndex >= 0
+	var body, rest codeBuilder
 	list := ctx.element("items", nil)
 	for i, member := range members {
 		calls[i] = mockContext(ctx, "slot")
@@ -223,28 +225,33 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 				return values[i]
 			}
 			reads = codenode.ReadsLocal(values[i].Node, calls[i])
+			fillsList = fillsList || member.Optional && mockHasNoValue(member.Child, ctx)
 		}
 		if reads {
-			contexts.add("const ", calls[i], "=", ctx.UsePureFn(purefnids.MockSlotContext), "(", ctx.Accessor(), ","+strconv.Itoa(i)+");")
+			body.add("const ", calls[i], "=", ctx.UsePureFn(purefnids.MockSlotContext), "(", ctx.Accessor(), ","+strconv.Itoa(i)+");")
 		}
 	}
 	tuple := ctx.valueType(rt)
-	if restIndex < 0 {
-		contexts.add("return ", codenode.Cast(codenode.Code("[", commaCodes(values).Node, "]"), tuple, 0))
-		return contexts.done(CodeRB)
+	if !fillsList {
+		body.add("return ", codenode.Cast(codenode.Code("[", commaCodes(values).Node, "]"), tuple, 0))
+		return body.done(CodeRB)
 	}
-	contexts.add("const ", list, codenode.Annotation(tuple.Items().Array(), false), "=[", commaCodes(values[:restIndex]).Node, "];")
-	contexts.code(rest.done(CodeS))
-	for _, value := range values[restIndex+1:] {
-		contexts.add(list, ".push(", value.Node, ");")
+	beforeRest, afterRest := values, []RTCode(nil)
+	if restIndex >= 0 {
+		beforeRest, afterRest = values[:restIndex], values[restIndex+1:]
+	}
+	body.add("const ", list, codenode.Annotation(tuple.Items().Array(), false), "=[", commaCodes(beforeRest).Node, "];")
+	body.code(rest.done(CodeS))
+	for _, value := range afterRest {
+		body.add(list, ".push(", value.Node, ");")
 	}
 	filled := list.Node()
 	if rt.Readonly {
 		// TypeScript refuses the direct cast from a list to a readonly tuple.
 		filled = codenode.Cast(filled, codenode.GenericType("ReadonlyArray", tuple.Items()), 0)
 	}
-	contexts.add("return ", codenode.Cast(filled, tuple, 0))
-	return contexts.done(CodeRB)
+	body.add("return ", codenode.Cast(filled, tuple, 0))
+	return body.done(CodeRB)
 }
 
 // mockTupleMember is a slot that holds one value; the tuple's arm writes a rest.
@@ -262,7 +269,8 @@ func mockTupleMember(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if present.Type == CodeNS {
 		return present
 	}
-	return expr(mockDraw(ctx, purefnids.MockAbsent, mockOption(ctx, "optionalProbability")), "?undefined:", present.Node)
+	drawFloat := ctx.Accessor().Member("r", true).Member("float", true)
+	return expr(drawFloat, "()>", mockOption(ctx, "optionalProbability"), "?undefined:", present.Node)
 }
 
 // mockOption reads one option as it is, unset included.

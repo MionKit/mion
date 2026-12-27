@@ -993,7 +993,7 @@ var runtimeTypeModules = []struct {
 	{marker.DefaultModule, []codenode.TypeName{codenode.RTValidationError, codenode.RTValidationErrorPathSegment}},
 	{marker.DefaultModule + "/runtime", []codenode.TypeName{codenode.FnTypeEntry, codenode.JsonSchemaDoc, codenode.MissingEntry, codenode.PureFnEntry,
 		codenode.PureFnId, codenode.RTUtils, codenode.RunTypeBundleEntry, codenode.RunTypeEntry, codenode.RunTypeFacadeEntry}},
-	{marker.DefaultModule + "/mocking", []codenode.TypeName{codenode.MockCall, codenode.MockOptions, codenode.MockRandom}},
+	{marker.DefaultModule + "/mocking", []codenode.TypeName{codenode.MockCall, codenode.MockRandom}},
 }
 
 var runtimeTypes = func() map[string]codenode.TypeName {

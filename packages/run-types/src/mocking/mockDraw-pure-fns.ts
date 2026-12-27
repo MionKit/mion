@@ -4,7 +4,6 @@
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
-  mockAbsentId,
   mockBigintId,
   mockBooleanId,
   mockIntId,
@@ -12,13 +11,12 @@ import {
   mockNestedCapId,
   mockNumberId,
   mockSlotContextId,
-  mockSlotOptionsId,
   mockStringId,
   mockSymbolId,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
 import type {MockRandom} from './mockRandom.ts';
-import type {MockCall, MockOptions} from './mockTypes.ts';
+import type {MockCall} from './mockTypes.ts';
 
 export type NumberDraw = (random: MockRandom, min?: number, max?: number) => number;
 export type BigintDraw = (random: MockRandom, min?: number, max?: number) => bigint;
@@ -30,9 +28,8 @@ export type StringDraw = (
   disallowedChars?: string
 ) => string;
 export type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
-export type AbsentDraw = (random: MockRandom, probability: number) => boolean;
 export type NestedCap = (cap: number, itemLevel: number) => number;
-export type SlotOptions = (bag: MockOptions, random: MockRandom | undefined) => MockOptions;
+export type SlotContext = (call: MockCall, index: number) => MockCall;
 
 /** Inclusive random integer in [min, max]. **/
 export const mockInt = registerPureFnFactory(function () {
@@ -94,13 +91,6 @@ export const mockSymbol = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockSymbolId);
 
-/** Whether an optional value is left out. **/
-export const mockAbsent = registerPureFnFactory(function () {
-  return function _mock_absent(random: MockRandom, probability: number): boolean {
-    return random.float() > probability;
-  };
-}, mockAbsentId);
-
 /** The item cap inside the `itemLevel`th nested collection: a flat cap multiplies per level (60^4 entries at four levels). **/
 export const mockNestedCap = registerPureFnFactory(function () {
   // A step of 1 (60, 30, 10, 3) mocked a four-level Record / Set / Map in ~80 ms, 2 (60, 20, 4, 1) in ~10 ms.
@@ -109,13 +99,6 @@ export const mockNestedCap = registerPureFnFactory(function () {
     return Math.round(cap / (1 + levelStep * itemLevel));
   };
 }, mockNestedCapId);
-
-/** A slot's own bag replaces every option; only the random source carries over. **/
-export const mockSlotOptions = registerPureFnFactory(function () {
-  return function _mock_slot_options(bag: MockOptions, random: MockRandom | undefined): MockOptions {
-    return {...bag, random: bag.random ?? random};
-  };
-}, mockSlotOptionsId);
 
 /** The context of a collection's items. **/
 export const mockItemContext = registerPureFnFactory(function (utl: RTUtils) {
@@ -127,14 +110,14 @@ export const mockItemContext = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockItemContextId);
 
-/** The context of a tuple slot: the tuple's own, unless the slot has an options bag. **/
-export const mockSlotContext = registerPureFnFactory(function (utl: RTUtils) {
-  const slotOptions = utl.getPureFn(mockSlotOptions) as SlotOptions;
+/** The context of a tuple slot: the tuple's own, unless the slot has an options bag. The bag replaces every option and
+ *  only the random source carries over, or a seeded mock is no longer repeatable in that slot. **/
+export const mockSlotContext = registerPureFnFactory(function () {
   return function _mock_slot_context(call: MockCall, index: number): MockCall {
     // `Parameters<typeof fn>` is a tuple too, so its options come under either name.
     const bag = (call.o.tupleOptions ?? call.o.paramsOptions)?.[index];
     if (!bag) return call;
-    const o = slotOptions(bag, call.r);
-    return {...call, r: o.random ?? call.r, o};
+    const random = bag.random ?? call.r;
+    return {...call, r: random, o: {...bag, random}};
   };
 }, mockSlotContextId);
