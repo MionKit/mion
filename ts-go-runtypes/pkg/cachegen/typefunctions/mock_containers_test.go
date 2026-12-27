@@ -72,14 +72,14 @@ func mockContainerEntry(t *testing.T, nodes []*reflection.RunType, opts RenderOp
 	}
 	_, text, _ := strings.Cut(joinEntries(t, graph), "_root',")
 	_, text, _ = strings.Cut(text, "function g_")
-	text, _, _ = strings.Cut(text, "});")
+	text, _, _ = strings.Cut(text, "return HITP_root}")
 	return purefnLocalNames.Replace(text)
 }
 
 func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
 	t.Helper()
 	_, text, _ := strings.Cut(mockContainerEntry(t, nodes, opts), "function HITP_root")
-	return strings.TrimSuffix(text, "return HITP_root")
+	return text
 }
 
 const (

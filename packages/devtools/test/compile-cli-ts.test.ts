@@ -112,6 +112,34 @@ const LIST_TYPES = [
   "import('./models.ts').Hidden",
   "import('./models.ts').HiddenSymbol",
 ];
+const PETS = "{kind: 'cat'; lives: number} | {kind: 'dog'; name?: string}";
+const UNION_TYPES = [
+  'string | number',
+  'boolean | bigint | null | undefined',
+  "'a' | 'b' | 3 | true | null",
+  '`id-${number}` | number',
+  "import('./models.ts').Plan | number",
+  "import('./models.ts').Level | {level: import('./models.ts').Level.High}",
+  PETS,
+  `{pet: ${PETS}; other?: ${PETS}}`,
+  `(${PETS})[]`,
+  `[${PETS}, (${PETS})?]`,
+  `Record<string, ${PETS}>`,
+  '{ok: true; value: number} | {ok: false; error: string}',
+  '{a: string} | {a: string; b: number} | {a: string; c?: boolean}',
+  'string[] | (number | null)[] | null',
+  'readonly string[] | {readonly a: number} | readonly [string, number?]',
+  '[number, string] | Record<string, number> | boolean',
+  '{a: string} | {[k: string]: number}',
+  '{id: number; [k: string]: string | number}',
+  '{id: string | number; [k: string]: string | number}',
+  '{id: number; readonly [k: string]: string | number}',
+  '{id: number; [k: string]: string | number}[]',
+  '{a: string} & ({b: number} | {c: number})',
+  'string | symbol',
+  '{p: {b: string} | {c: number; go(): void}; q?: number | null}',
+  '{a: never} | string',
+];
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
 const VALUE_TYPES = ['{a: string; b?: number}', '{[k: string]: number}', '{n: number; [k: `id-${number}`]: string}'];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
@@ -235,6 +263,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
     createValidateFn<Tag>()(createMockDataFn<Tag>()()), String(createMockDataFn<12n>()()), neverError,
     createValidateFn<Tag>()(createMockDataFn(tag)()),
   ],
+  unionMocks: [${UNION_TYPES.map(mocksItself).join(', ')}],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
   absentSlot: [absentSlot.length, absentSlot[1] === undefined],
@@ -366,6 +395,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           twoFnsSlot: 2,
           enumMocks: [true, true],
           mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.', true],
+          unionMocks: UNION_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
           valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],

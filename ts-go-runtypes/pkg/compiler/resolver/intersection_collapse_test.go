@@ -458,10 +458,14 @@ type A = {a: string} & {b: number};
 type B = string & {readonly __brand: 'Email'};
 type C = string & number;
 type D = ('a' | 'b') & string;
+type E = {a: string} & ({b: 1} | {c: 2});
+type F = (string | number) & {__brand: 'x'};
 getRunTypeId<A>();
 getRunTypeId<B>();
 getRunTypeId<C>();
 getRunTypeId<D>();
+getRunTypeId<E>();
+getRunTypeId<F>();
 `
 	r := setupInline(t, map[string]string{"test.ts": code})
 	r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"test.ts"}})

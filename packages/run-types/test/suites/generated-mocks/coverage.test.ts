@@ -5,9 +5,12 @@ import type {FormattedArray, Lowercase} from '@mionjs/run-types/formats';
 import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {KIND_NAMES} from '../../util/kindRows.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
+import {comparePublicMock} from '../../util/generatedMockAsserts.ts';
 import {GENERATED_MOCKS} from './index.ts';
 import type {MockShape} from '../../util/generatedMockCase.ts';
 
+type Hidden = {a: symbol} | string;
+type HiddenOnly = symbol | (() => void);
 type Loop = [number, Loop?];
 type Few = FormattedArray<string[], {maxItems: 2}>;
 
@@ -19,8 +22,7 @@ const UNCOVERED: Partial<Record<RunTypeKindName, string>> = {
   regexp: WALKER,
   promise: WALKER,
   class: WALKER,
-  union: WALKER,
-  intersection: WALKER,
+  intersection: 'the build turns it into an object, a union, its base type or never',
   function: WALKER,
   method: INSIDE,
   methodSignature: INSIDE,
@@ -79,6 +81,30 @@ describe('generated mocks: coverage', () => {
       const report = await checkSameValues(runType, {title: 'walked', seeds: [1]});
       expect(report.generated).toBe(false);
       expect(mock({mock: {seed: 1}})).toEqual(mock({mock: {seed: 1}}));
+    }
+  });
+
+  it('a union with an arm its data type lacks has no generated mock, whatever the options', async () => {
+    const hidden = 'x' as Hidden;
+    const holder = {p: 'x'} as {p?: Hidden};
+    const hiddenOnly = Symbol('x') as HiddenOnly;
+    const walked: MockShape[] = [
+      {mock: createMockDataFn<Hidden>(), runType: getRunType<Hidden>()},
+      {mock: createMockDataFn(hidden), runType: getRunType(hidden)},
+      {mock: createMockDataFn<{p?: Hidden}>(), runType: getRunType<{p?: Hidden}>()},
+      {mock: createMockDataFn(holder), runType: getRunType(holder)},
+      {mock: createMockDataFn<HiddenOnly>(), runType: getRunType<HiddenOnly>()},
+      {mock: createMockDataFn(hiddenOnly), runType: getRunType(hiddenOnly)},
+    ];
+    for (const shape of walked) {
+      expect((await checkSameValues(shape.runType, {title: 'walked', seeds: [1]})).generated).toBe(false);
+      for (const nonDataTypes of [false, true]) {
+        for (const unionIndex of [undefined, 0, 1]) {
+          const title = `nonDataTypes ${nonDataTypes}, unionIndex ${unionIndex}`;
+          const report = await comparePublicMock(shape, title, {nonDataTypes, unionIndex});
+          expect(report.difference, title).toBeUndefined();
+        }
+      }
     }
   });
 });

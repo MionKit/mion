@@ -90,6 +90,9 @@ var gridShapes = map[string]func() []*reflection.RunType{
 		return []*reflection.RunType{mkStr(), {ID: "index", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
 			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("index")}}}
 	},
+	"union of atomics": func() []*reflection.RunType {
+		return []*reflection.RunType{mkStr(), {ID: "nul", Kind: reflection.KindNull}, mockUnionOf("root", "nul", "str")}
+	},
 }
 
 func bareRoot(kind reflection.ReflectionKind) func() []*reflection.RunType {
@@ -245,6 +248,7 @@ var gridShapeRows = map[string][]string{
 	"object of strings": {code, code, identity, identity, code, code, code, code, code, identity, code, code, code, code},
 	"record of strings": {code, code, identity, code, code, code, code, code, code, identity, code, code, code, code},
 	"tuple of strings":  {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},
+	"union of atomics":  {code, code, identity, identity, code, identity, code, identity, identity, identity, code, code, code, code},
 }
 
 // TestFamilyEmitters_EveryKindHasARow pins each family's base variant per kind through the walker, front door included.
