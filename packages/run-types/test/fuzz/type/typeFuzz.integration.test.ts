@@ -80,7 +80,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
         console.error(`[type-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(
-        `[type-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
+        `[type-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));

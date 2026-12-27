@@ -118,7 +118,7 @@ function differenceOf(expected: Outcome, actual: Outcome): string | undefined {
     const same = 'thrown' in expected && 'thrown' in actual && expected.thrown === actual.thrown;
     return same ? undefined : `at $: walker ${walker}, generated ${generated}`;
   }
-  return valueDifference(expected.value, actual.value, '$', new Map());
+  return valueDifference(expected.value, actual.value, '$', {partners: new Map(), taken: new Set()});
 }
 
 function drawDifference(walker: readonly number[], generated: readonly number[], from: number): string | undefined {
@@ -129,8 +129,14 @@ function drawDifference(walker: readonly number[], generated: readonly number[],
   return undefined;
 }
 
+/** The objects already met: the walker's with its generated partner, and every generated one. */
+interface SeenPairs {
+  partners: Map<object, object>;
+  taken: Set<object>;
+}
+
 /** The first difference between two values, strict: key order, holes, `-0`, shared references and cycles count. */
-function valueDifference(walker: unknown, generated: unknown, at: string, seen: Map<object, object>): string | undefined {
+function valueDifference(walker: unknown, generated: unknown, at: string, seen: SeenPairs): string | undefined {
   const differs = () => `at ${at}: walker ${show(walker)}, generated ${show(generated)}`;
   if (typeof walker === 'symbol' && typeof generated === 'symbol') {
     return walker.description === generated.description ? undefined : differs();
@@ -141,10 +147,11 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
     if (typeof walker === 'function' && typeof generated === 'function') return `at ${at}: cannot compare two functions`;
     return differs();
   }
-  const partner = seen.get(walker);
+  const partner = seen.partners.get(walker);
   if (partner) return partner === generated ? undefined : `at ${at}: walker and generated share references differently`;
-  if ([...seen.values()].includes(generated)) return `at ${at}: walker and generated share references differently`;
-  seen.set(walker, generated);
+  if (seen.taken.has(generated)) return `at ${at}: walker and generated share references differently`;
+  seen.partners.set(walker, generated);
+  seen.taken.add(generated);
   if (walker === generated) return undefined;
   if (walker.constructor !== generated.constructor) return differs();
   if (walker instanceof Date && generated instanceof Date) {
@@ -163,7 +170,7 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
   return keysDifference(walker, generated, at, seen);
 }
 
-function keysDifference(walker: object, generated: object, at: string, seen: Map<object, object>): string | undefined {
+function keysDifference(walker: object, generated: object, at: string, seen: SeenPairs): string | undefined {
   const walkerKeys = Reflect.ownKeys(walker);
   const generatedKeys = Reflect.ownKeys(generated);
   // One by one: joined names lose where a key ends, and a symbol from a string.

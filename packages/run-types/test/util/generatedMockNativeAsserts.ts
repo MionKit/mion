@@ -9,11 +9,17 @@ import type {GeneratedMockCase} from './generatedMockCase.ts';
 
 const SEEDS = [1, 2, 3, 4, 5];
 
+function textOf(value: unknown): string {
+  if (!Array.isArray(value)) return `${typeof value} ${String(value)}`;
+  const items: string[] = [];
+  for (const item of value as unknown[]) items.push(textOf(item));
+  return `[${items.join(', ')}]`;
+}
+
 /** A value as text, so two symbols of one name count as equal; a throw as its message. */
 export function mockedText(mock: () => unknown): string {
   try {
-    const value = mock();
-    return `${typeof value} ${String(value)}`;
+    return textOf(mock());
   } catch (error) {
     return `throws ${(error as Error).message}`;
   }

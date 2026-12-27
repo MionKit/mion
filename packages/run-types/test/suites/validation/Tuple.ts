@@ -859,4 +859,53 @@ export const TUPLE = {
       [{path: [], expected: 'tuple'}],
     ],
   },
+
+  readonly_tuple_rest: {
+    title: 'Readonly tuple rest',
+    // DataOnly's tuple mapping widens a rest, so its verdicts differ.
+    dataOnlyDivergent: true,
+    description: 'A `readonly` tuple with a rest.',
+    validateNotes: 'The `readonly` modifier has no effect at runtime: the validator is the one of the mutable tuple.',
+    validate: () => createValidateFn<readonly [number, ...string[]]>(),
+    standardSchema: () => createStandardSchema<readonly [number, ...string[]]>(),
+    validateDataOnly: () => createValidateFn<DataOnly<readonly [number, ...string[]]>>(),
+    validateSchema: () => createValidateFn(RT.readonly(RT.tuple({required: [TF.number()], rest: TF.string()}))),
+    deserializeValidate: () => deserializeValidate<readonly [number, ...string[]]>(),
+    validateReflect: () => {
+      const v: readonly [number, ...string[]] = [3];
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: readonly [number, ...string[]] = [3];
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<readonly [number, ...string[]]>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<readonly [number, ...string[]]>>(),
+    getValidationErrorsSchema: () =>
+      createGetValidationErrorsFn(RT.readonly(RT.tuple({required: [TF.number()], rest: TF.string()}))),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<readonly [number, ...string[]]>(),
+    getValidationErrorsReflect: () => {
+      const v: readonly [number, ...string[]] = [3];
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: readonly [number, ...string[]] = [3];
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<readonly [number, ...string[]]>(),
+    mockTypeReflect: () => {
+      const v: readonly [number, ...string[]] = [3];
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [[3], [3, 'a'], [3, 'a', 'b']],
+      invalid: [[3, 4], ['x'], [], null],
+    }),
+    getExpectedErrors: () => [
+      [{path: [1], expected: 'string'}],
+      [{path: [0], expected: 'number'}],
+      [{path: [0], expected: 'number'}],
+      [{path: [], expected: 'tuple'}],
+    ],
+  },
 } as const satisfies Record<string, ValidationCase>;
