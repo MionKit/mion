@@ -419,7 +419,7 @@ export const timeStrToMs = registerPureFnFactory(function () {
   };
 }, timeStrToMsId);
 
-// Parses a `now` or `now±P…` spec once; the validator hoists the returned fn and calls it per check.
+// Parses a `now` or `now±P…` spec once; the validator hoists the returned fn and calls it per check, a mock with its own clock.
 // The result is cut to what the layouts can write, so the current month passes `min: 'now'` on YYYY-MM.
 // An empty layout is an absent half. With no date half, date components are ignored: the build rejects them.
 export const relativeNowKey = registerPureFnFactory(function () {
@@ -460,19 +460,19 @@ export const relativeNowKey = registerPureFnFactory(function () {
   function msOfDay(date: Date): number {
     return date.getUTCHours() * 3600000 + date.getUTCMinutes() * 60000 + date.getUTCSeconds() * 1000 + date.getUTCMilliseconds();
   }
-  return function _relative_now_key(spec: string, dateLayout: string, timeLayout: string): () => number {
+  return function _relative_now_key(spec: string, dateLayout: string, timeLayout: string): (at?: number) => number {
     const isPlainNow = spec === 'now';
     const sign = spec[3] === '-' ? -1 : 1;
     const duration = parseDuration(spec.substring(4));
     const timeMs = sign * (duration.hours * 3600000 + duration.minutes * 60000 + duration.seconds * 1000);
     if (dateLayout === '') {
-      return function () {
-        return cutTime(msOfDay(new Date()) + timeMs, timeLayout);
+      return function (at?: number) {
+        return cutTime(msOfDay(at === undefined ? new Date() : new Date(at)) + timeMs, timeLayout);
       };
     }
     const isExact = dateLayout === 'ISO' && timeLayout === 'ISO';
-    return function () {
-      const result = new Date();
+    return function (at?: number) {
+      const result = at === undefined ? new Date() : new Date(at);
       if (!isPlainNow) {
         // Calendar-correct: Y/M first (months vary in length), then W/D and time as fixed offsets.
         result.setUTCFullYear(result.getUTCFullYear() + sign * duration.years);
