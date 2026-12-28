@@ -37,6 +37,7 @@ var regexpFiles = map[string]string{
 	"../../cachegen/purefunctions/hash.go":                            "evens out the spaces of an author's body before its hash",
 	"../../cachegen/typefunctions/formats/datetime/mock.go":           "reads a limit's time",
 	"../../cachegen/typefunctions/formats/datetime/temporalLimits.go": "reads a Temporal date or time",
+
 	"../marker/marker.go": "checks a package name",
 }
 
