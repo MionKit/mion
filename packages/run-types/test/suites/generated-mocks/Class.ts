@@ -158,6 +158,7 @@ export const CLASS: Record<string, GeneratedMockCase> = {
   },
   map_of_class: {
     title: 'a Map of a class',
+    jsOnly: true,
     kind: 'class',
     static: () => ({
       mock: createMockDataFn<Map<string, ClassMockAccount>>(),

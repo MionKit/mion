@@ -22,7 +22,7 @@ const UNSUPPORTED_LIST = path.join(PACKAGE_ROOT, 'test/features/unsupported-conv
 // Every expected refusal is a row in packages/run-types/test/features/unsupported-conversion.test.ts.
 // A builder must be a TypeScript expression, so a shape with no factory spelling is refused.
 const TARGETS = [
-  {name: 'builders', dir: path.join(PACKAGE_ROOT, 'test/converted-builders'), expectedRefusals: 33},
+  {name: 'builders', dir: path.join(PACKAGE_ROOT, 'test/converted-builders'), expectedRefusals: 34},
 ];
 
 // The `says` fragments of the documented list, read off the test file itself so
