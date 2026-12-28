@@ -58,6 +58,14 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 	return runType.Overrides[opKey]
 }
 
+// TransformsByOverride: this formatted collection or object, or a part of it, has a user's transform override.
+// Only then does the mock run it on a drawn value: the walker alone misses the override of a type with no format.
+func TransformsByOverride(runType *reflection.RunType, resolve func(ref *reflection.RunType) *reflection.RunType) bool {
+	return runType.FormatAnnotation != nil && runType.FormatAnnotation.IsStructural() && reflection.MockReaches(runType, resolve, func(node *reflection.RunType) bool {
+		return overrideHashForTag(node, "fmt") != ""
+	})
+}
+
 // buildRedirectEntry mirrors collectJsonCompositeEntry's arg assembly.
 // SoftDeps makes initFromTuple register the custom function's module before the redirect materializes.
 // usePureFn, not getPureFn, throws on a missing module, so an emitter bug never degrades to the family identity.

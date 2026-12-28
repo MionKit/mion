@@ -15,6 +15,15 @@ import {RECORD} from './Record.ts';
 import {RECURSIVE} from './Recursive.ts';
 import {RECURSIVE_NODE} from './RecursiveNode.ts';
 import {RECURSIVE_REQUIRED} from './RecursiveRequired.ts';
+import {
+  STRUCTURAL_COLLECTION,
+  STRUCTURAL_LIST,
+  STRUCTURAL_LOOP,
+  STRUCTURAL_OBJECT,
+  STRUCTURAL_THROWS,
+  STRUCTURAL_TUPLE,
+} from './Structural.ts';
+import {STRUCTURAL_NODE} from './StructuralNode.ts';
 import {TUPLE} from './Tuple.ts';
 import {UNION} from './Union.ts';
 import {UNION_NODE} from './UnionNode.ts';
@@ -48,6 +57,13 @@ export const GENERATED_MOCKS: Record<string, Record<string, GeneratedMockCase>> 
   RECURSIVE,
   RECURSIVE_NODE,
   RECURSIVE_REQUIRED,
+  STRUCTURAL_COLLECTION,
+  STRUCTURAL_LIST,
+  STRUCTURAL_LOOP,
+  STRUCTURAL_NODE,
+  STRUCTURAL_OBJECT,
+  STRUCTURAL_THROWS,
+  STRUCTURAL_TUPLE,
   UNION,
   UNION_NODE,
 };

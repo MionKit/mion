@@ -29,10 +29,12 @@ import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
 import {
+  mockAttemptContext,
   mockDecay,
   mockInstance,
   mockNestedCap,
   mockPropertyProbability,
+  mockRecordFits,
   mockRecursionLimit,
   mockSlotContext,
   mockUnionNext,
@@ -40,11 +42,13 @@ import {
   mockPastLimit,
 } from './mockDraw-pure-fns.ts';
 import type {
+  AttemptContext,
   Decay,
   Instance,
   NestedCap,
   PastLimit,
   PropertyProbability,
+  RecordFits,
   RecursionLimit,
   SlotContext,
   UnionNext,
@@ -85,20 +89,6 @@ function takesUndefined(node: RunType | undefined): boolean {
   if (kind === RunTypeKind.union) return (node.children ?? []).some(takesUndefined);
   const isMember = kind === RunTypeKind.tupleMember || kind === RunTypeKind.property || kind === RunTypeKind.propertySignature;
   return isMember && takesUndefined(node.child);
-}
-
-// The formatTransform family tag, mirroring the Go CacheModule tag in pkg/constants/constants.go.
-// Compiled entries register under `<fmtFnHash>_<typeId>`, and the 3-char fnHash folds the binary version, which
-// the runtime can't reconstruct: the lookup must go through findRTForType, never a literal `'fmt_' + id` key.
-const FORMAT_TRANSFORM_FAMILY = 'fmt';
-
-/** Resolve the compiled formatTransform fn for a type id, or undefined
- *  when the format declares no transform (noop) or no entry exists. **/
-function lookupFormatTransform(id: string): ((value: unknown) => unknown) | undefined {
-  const entry = getRTUtils().findRTForType(FORMAT_TRANSFORM_FAMILY, id);
-  if (!entry || entry.isNoop || !entry.fn) return undefined;
-  const fn: unknown = entry.fn;
-  return fn as (value: unknown) => unknown;
 }
 
 /** Reference identity; the hand-rolled loop avoids a `.filter().length` allocation on the hot path. **/
@@ -193,11 +183,13 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
   const annotation = runType.formatAnnotation;
   const structural = isStructuralFormat(annotation) ? annotation : undefined;
   const kind = runType.kind as RunTypeKindValue;
+  const attemptContext = getRTUtils().getPureFn(mockAttemptContext) as AttemptContext;
   for (let attempt = 0; attempt < (structural ? STRUCTURAL_MOCK_ATTEMPTS : 1); attempt++) {
-    // Short and empty arrays dodge contains / minItems constraints long random ones keep failing (a ~1e-4 flake).
-    const attemptOptions: ResolvedMockOptions =
-      attempt < STRUCTURAL_MOCK_ATTEMPTS / 2 ? options : {...options, mock: {...options.mock, arrayLength: attempt % 3}};
-    const random = attemptOptions.mock.random ?? nativeMockRandom;
+    const mOps = options.mock;
+    const random = mOps.random ?? nativeMockRandom;
+    const attemptOptions = structural
+      ? {...options, mock: attemptContext({r: random, o: mOps, d: mOps, f: userMocks, itemLevel: 0}, attempt).o}
+      : options;
     // The caller's hook comes before the format; pattern formats draw from mockSamples (a regex can't be reversed).
     const hookNode = isWrapperKind(kind) ? undefined : hookNodeContext(runType, attemptOptions, random);
     const hooked = hookNode && options.hook!.value?.(options.hookCursor, hookNode);
@@ -209,8 +201,7 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
     // Drawn parts are rewritten already, and a second `replaceAll` can change them again.
     if (structural && isDrawn && !hasFlag(runType.flags, 'transformOverride')) return candidate;
     // The format's transform, declared or overridden, makes the mock the canonical value.
-    const transform = annotation && candidate !== undefined ? lookupFormatTransform(runType.id) : undefined;
-    return transform ? transform(candidate) : candidate;
+    return annotation && candidate !== undefined ? userMocks.rewrite(candidate, runType.id) : candidate;
   }
   throw samplingError(
     `Cannot mock a structural format: ${STRUCTURAL_MOCK_ATTEMPTS} candidates all failed the ${String(runType.formatAnnotation?.name)} constraints. ` +
@@ -649,15 +640,8 @@ function buildObjectLiteral(
   const params = objectParamsOf(runType);
   const minKeys = typeof params.minProperties === 'number' ? params.minProperties : 0;
   const visits = visitsOf(runType, options, stack);
-  // Index keys count up from 0, so a record shrunk below its minimum never fills.
-  // Fails before drawing values, or every level of a looping record would retry the ones below.
-  const decay = getRTUtils().getPureFn(mockDecay) as Decay;
-  const drawnNames = declaredMembers.size + decay(mOps, visits).maxRandomItemsLength;
-  if (visits > 1 && drawnNames < minKeys && !options.hook && children.some(hasCountedKeys)) {
-    throw samplingError(
-      `Cannot mock a record inside itself: ${minKeys} keys are needed, ${drawnNames} are left at this depth. ` +
-        'Supply its value with a mock hook.'
-    );
+  if (!options.hook && children.some(hasCountedKeys)) {
+    (getRTUtils().getPureFn(mockRecordFits) as RecordFits)(mOps, visits, declaredMembers.size, minKeys);
   }
   // A declared property keeps its own value under an index key of the same name.
   const addIndexed = (indexed: unknown): void => {
@@ -695,21 +679,24 @@ function buildObjectLiteral(
   // Record mocks deal out dozens of index keys, so rejection sampling in mockSwitch alone cannot converge.
   // Shapes the trims and top-up cannot fix (a closed literal below its minProperties) reach its loud give-up.
   const isOptional = (key: string) => Boolean(declaredMembers.get(key)?.optional);
-  const isAbsent = (key: string) => isOptional(key) && parent[key] === undefined;
   // An index signature on a closed object deals out keys `closed` refuses, so this runs after every index draw.
   const trimDisallowedKeys = (): void => {
     for (const key of Object.keys(parent)) {
       if ((!declaredMembers.has(key) || isOptional(key)) && !closedAllowsKey(params, key)) delete parent[key];
     }
   };
-  // Absent optional keys go first: one holding `undefined` still counts as a key.
+  // Absent optional keys go first, as one holding `undefined` still counts as a key. Then undeclared keys, then the other optional ones.
   const trimToMaxKeys = (): void => {
     const maxKeys = params.maxProperties;
     if (typeof maxKeys !== 'number') return;
-    for (const droppable of [isAbsent, (key: string) => !declaredMembers.has(key), isOptional]) {
+    for (const pass of ['absent', 'undeclared', 'optional']) {
       for (const key of Object.keys(parent)) {
         if (Object.keys(parent).length <= maxKeys) return;
-        if (droppable(key)) delete parent[key];
+        const goes =
+          pass === 'undeclared'
+            ? !declaredMembers.has(key)
+            : isOptional(key) && (pass === 'optional' || parent[key] === undefined);
+        if (goes) delete parent[key];
       }
     }
   };
@@ -765,7 +752,8 @@ function buildObjectLiteral(
     for (const key of Object.keys(parent)) {
       const ruleTypes = patternValueTypes(runType, key);
       if (ruleTypes.length === 0) continue;
-      const drawn = isAbsent(key) ? undefined : drawUnder(key, ruleTypes);
+      const isAbsent = isOptional(key) && parent[key] === undefined;
+      const drawn = isAbsent ? undefined : drawUnder(key, ruleTypes);
       if (drawn) parent[key] = drawn.value;
       else dropKey(key, ruleTypes);
     }

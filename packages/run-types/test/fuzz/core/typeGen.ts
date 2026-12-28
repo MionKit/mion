@@ -665,6 +665,9 @@ export interface GenOptions {
    *  the value lanes' generators don't enforce the constraints, so a
    *  valid-value draw could violate them. **/
   structuralFormats?: boolean;
+  /** Sometimes give a list, Set, Map or record only the rules a mock always meets: counts and `uniqueItems`. The
+   *  values must come from the mock, as the shape's own value generator reads no rule. **/
+  countRules?: boolean;
   /** Emit only types whose JSON size has a maximum: every string leaf is a
    *  bounded format, every array carries `maxItems`, every Map / Set a
    *  `maxSize`, and the open-ended kinds (records, bigint) are never drawn.
@@ -1334,12 +1337,35 @@ function genLiteral(): TypeShape {
   return {kind: 'literal', value: chance(0.5)};
 }
 
+/** No minimum over a named part: past the recursion limit nothing is left to fill it with. **/
+function holdsNamed(shapes: TypeShape[]): boolean {
+  return shapes.some((shape) => shape.kind === 'ref' || holdsNamed(childShapes(shape)));
+}
+function withCountRules(shape: TypeShape & {kind: 'array' | 'set' | 'map'}): TypeShape {
+  if (!chance(0.4)) return shape;
+  const structural: CollectionStructural = {};
+  if (chance(0.5)) structural.uniqueItems = true;
+  // One item always differs from the ones before it, two may not.
+  if (chance(0.5) && !holdsNamed(childShapes(shape)))
+    structural.minItems = shape.kind === 'array' && !structural.uniqueItems ? 1 + int(3) : 1;
+  if (chance(0.6) || Object.keys(structural).length === 0) structural.maxItems = 3 + int(3);
+  return {...shape, structural};
+}
+function withKeyCounts(shape: TypeShape & {kind: 'record'}): TypeShape {
+  if (!chance(0.4)) return shape;
+  const structural: ObjectStructural = {};
+  if (chance(0.5) && !holdsNamed(childShapes(shape))) structural.minProperties = 1 + int(3);
+  if (chance(0.6) || Object.keys(structural).length === 0) structural.maxProperties = 3 + int(3);
+  return {...shape, structural};
+}
+
 /** Sometimes decorate an array / record with structural params
  *  (structuralFormats lanes only). Small bounds; the convergence oracle
  *  never draws values. **/
 function withArrayStructural(ctx: Ctx, shape: TypeShape & {kind: 'array'}): TypeShape {
   // the bounded lane draws values, so only the bound the product mock honours
   if (ctx.opts.boundedSizes) return {...shape, structural: {maxItems: 1 + int(4)}};
+  if (ctx.opts.countRules) return withCountRules(shape);
   if (!ctx.opts.structuralFormats || !chance(0.3)) return shape;
   const structural: CollectionStructural = {};
   if (chance(0.6)) structural.uniqueItems = true;
@@ -1358,6 +1384,7 @@ function withArrayStructural(ctx: Ctx, shape: TypeShape & {kind: 'array'}): Type
 function withSetStructural(ctx: Ctx, shape: TypeShape & {kind: 'set'}): TypeShape {
   // the bounded lane draws values, so only the bound the product mock honours
   if (ctx.opts.boundedSizes) return {...shape, structural: {maxItems: 1 + int(4)}};
+  if (ctx.opts.countRules) return withCountRules(shape);
   if (!ctx.opts.structuralFormats || !chance(0.3)) return shape;
   const structural: CollectionStructural = {};
   if (chance(0.5)) structural.uniqueItems = true;
@@ -1371,6 +1398,7 @@ function withSetStructural(ctx: Ctx, shape: TypeShape & {kind: 'set'}): TypeShap
 function withMapStructural(ctx: Ctx, shape: TypeShape & {kind: 'map'}): TypeShape {
   // the bounded lane draws values, so only the bound the product mock honours
   if (ctx.opts.boundedSizes) return {...shape, structural: {maxItems: 1 + int(4)}};
+  if (ctx.opts.countRules) return withCountRules(shape);
   if (!ctx.opts.structuralFormats || !chance(0.3)) return shape;
   const structural: CollectionStructural = {};
   if (chance(0.4)) structural.uniqueItems = true;
@@ -1381,6 +1409,7 @@ function withMapStructural(ctx: Ctx, shape: TypeShape & {kind: 'map'}): TypeShap
   return {...shape, structural};
 }
 function withRecordStructural(ctx: Ctx, shape: TypeShape & {kind: 'record'}): TypeShape {
+  if (ctx.opts.countRules) return withKeyCounts(shape);
   if (!ctx.opts.structuralFormats || !chance(0.3)) return shape;
   const structural: ObjectStructural = {};
   if (chance(0.6)) structural.minProperties = int(3);

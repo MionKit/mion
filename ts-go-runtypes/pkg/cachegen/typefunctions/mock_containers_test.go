@@ -196,8 +196,17 @@ func TestMock_ContainersOnTheWalker(t *testing.T) {
 		"an array with no child": mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindArray}),
 	}
 	rule := map[string]func(node *reflection.RunType){
-		"format": func(node *reflection.RunType) {
-			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray"}
+		"counts no value meets": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"minItems": 3.0, "maxItems": 1.0}}
+		},
+		"count that is a text": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"maxItems": "2"}}
+		},
+		"uniqueItems that is a number": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"uniqueItems": 1.0}}
+		},
+		"format of another kind": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedSet"}
 		},
 		"contains": func(node *reflection.RunType) { node.Contains = []*reflection.ContainsCheck{{Child: makeRef("boo")}} },
 		"patternProperties": func(node *reflection.RunType) {

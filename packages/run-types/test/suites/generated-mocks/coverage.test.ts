@@ -8,7 +8,8 @@ import {checkSameValues} from '../../util/sameValues.ts';
 import {GENERATED_MOCKS} from './index.ts';
 import type {MockShape} from '../../util/generatedMockCase.ts';
 
-type Few = FormattedArray<string[], {maxItems: 2}>;
+// `contains` has no generated code.
+type Few = FormattedArray<string[], {contains: string; maxItems: 2}>;
 
 const INSIDE = 'never a root: mocked inside its parent';
 

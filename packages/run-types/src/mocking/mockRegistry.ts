@@ -20,7 +20,7 @@ const registry = new Map<number, MockFormatFn>();
 const builtins = new Map<number, MockFormatFn>();
 
 /** `MockCall.f`: one object, the same for every call. **/
-export const userMocks: UserMocks = {format: undefined, generator: mockWithUserGenerator};
+export const userMocks: UserMocks = {format: undefined, rewrite, generator: mockWithUserGenerator};
 
 /** A registered function runs before the built-in one of its kind, and defers to it by returning `undefined`. **/
 export function registerMockingFunction(kind: RunTypeKindValue, fn: MockFormatFn): void {
@@ -48,6 +48,16 @@ function mockWithUserFormat<T>(call: MockCall, id: string): T | undefined {
   const runType = getRTUtils().getRunType(id);
   if (!runType?.formatAnnotation) return undefined;
   return registry.get(runType.kind as number)?.(runType.formatAnnotation, call.r, call.o) as T | undefined;
+}
+
+// The 3-char hash in a compiled key folds the binary version, so the lookup goes by the Go family tag, never by a key.
+const FORMAT_TRANSFORM_FAMILY = 'fmt';
+
+function rewrite<T>(value: T, id: string): T {
+  const entry = getRTUtils().findRTForType(FORMAT_TRANSFORM_FAMILY, id);
+  if (!entry || entry.isNoop || !entry.fn) return value;
+  const fn: unknown = entry.fn;
+  return (fn as (value: unknown) => unknown)(value) as T;
 }
 
 // The params come from the node, so the generator gets the very object the walker hands it.

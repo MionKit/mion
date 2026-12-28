@@ -6,6 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // mockClass mocks a class by what the graph knows it as.
@@ -77,7 +78,8 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		}
 		hasNoItems = hasNoItems || mockHasNoValue(of, ctx)
 	}
-	count := codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor()))
+	bounds := mockBoundsOf(rt)
+	count := bounds.clamp(codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor())))
 	var body, loop codeBuilder
 	if hasNoItems {
 		body.add(count, ";return ", fresh)
@@ -100,8 +102,19 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		drawn.Add(local)
 		needsCall = needsCall || codenode.ReadsLocal(value.Node, itemCall)
 	}
-	loop.add("if(!", result, ".has(", key, "))", result, add, drawn.Done(), ")")
+	isNew := codenode.Code("!", result, ".has(", key, ")")
 	body.add("const "+length+"=", count, ",", result, "=", fresh, ";")
+	entry := drawn.Done()
+	// Two different primitives are never equal by value.
+	if bounds.unique && !schemadoc.HoldsOnlyPrimitives(inner[0], ctx.ResolveRef) {
+		tracker, pair := ctx.element("isNew", nil), entry
+		if isMap {
+			pair = codenode.Code("[", entry, "]")
+		}
+		body.add("const ", tracker, "=", ctx.UsePureFn(purefnids.MockIsNew), "();")
+		isNew = codenode.Code(isNew, "&&", tracker, "(", pair, ")")
+	}
+	loop.add("if(", isNew, ")", result, add, entry, ")")
 	if needsCall {
 		body.add("const ", itemCall, "=", codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "(", ctx.Accessor(), ")"), ";")
 	}

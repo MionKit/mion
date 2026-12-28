@@ -25,6 +25,7 @@ const (
 	FullNameShapes          = "_rt:1o3wGcTzE9"
 	IsTimeStringMmss        = "_rt:2xtQHAMu-y"
 	EmailShapes             = "_rt:2zShqCxAxK"
+	MockRecordFits          = "_rt:30f0ppMP9z"
 	IsDateStringYMD         = "_rt:3RndhrueRD"
 	DateStrToMs             = "_rt:48oE15DA6j"
 	MockPropertyProbability = "_rt:4eJV98FTJ4"
@@ -44,6 +45,7 @@ const (
 	MockTimeLayout          = "_rt:Clv6I2zAM3"
 	MockRecursionLimit      = "_rt:D6dsXqRJGa"
 	MockDate                = "_rt:EXISzLnkBU"
+	MockAttemptContext      = "_rt:FL6AooyLlx"
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
 	MockUnionNext           = "_rt:Gf4HxKwdC1"
@@ -78,6 +80,7 @@ const (
 	CityShapes              = "_rt:YEmRGWNIg3"
 	MockBigintRange         = "_rt:YW7_fea3O3"
 	CodePointLength         = "_rt:Z2sc5xQPKB"
+	MockIsNew               = "_rt:ZZY4j1S4l7"
 	StringAccepts           = "_rt:bQwXVo_I--"
 	MockNeedsTemporal       = "_rt:bphyf5am-R"
 	MockInt                 = "_rt:brekKBSnpI"
@@ -191,6 +194,7 @@ var ids = map[string]bool{
 	LuhnCheckDigit:          true,
 	LuhnSum:                 true,
 	MatchesCardNetwork:      true,
+	MockAttemptContext:      true,
 	MockBigint:              true,
 	MockBigintMultiple:      true,
 	MockBigintRange:         true,
@@ -211,6 +215,7 @@ var ids = map[string]bool{
 	MockInstance:            true,
 	MockInt:                 true,
 	MockIp:                  true,
+	MockIsNew:               true,
 	MockItemContext:         true,
 	MockMultiple:            true,
 	MockNeedsTemporal:       true,
@@ -221,6 +226,7 @@ var ids = map[string]bool{
 	MockPastLimit:           true,
 	MockPick:                true,
 	MockPropertyProbability: true,
+	MockRecordFits:          true,
 	MockRecursionLimit:      true,
 	MockRedraw:              true,
 	MockRegExp:              true,
@@ -311,6 +317,7 @@ var names = map[string]string{
 	LuhnCheckDigit:          "luhnCheckDigit",
 	LuhnSum:                 "luhnSum",
 	MatchesCardNetwork:      "matchesCardNetwork",
+	MockAttemptContext:      "mockAttemptContext",
 	MockBigint:              "mockBigint",
 	MockBigintMultiple:      "mockBigintMultiple",
 	MockBigintRange:         "mockBigintRange",
@@ -331,6 +338,7 @@ var names = map[string]string{
 	MockInstance:            "mockInstance",
 	MockInt:                 "mockInt",
 	MockIp:                  "mockIp",
+	MockIsNew:               "mockIsNew",
 	MockItemContext:         "mockItemContext",
 	MockMultiple:            "mockMultiple",
 	MockNeedsTemporal:       "mockNeedsTemporal",
@@ -341,6 +349,7 @@ var names = map[string]string{
 	MockPastLimit:           "mockPastLimit",
 	MockPick:                "mockPick",
 	MockPropertyProbability: "mockPropertyProbability",
+	MockRecordFits:          "mockRecordFits",
 	MockRecursionLimit:      "mockRecursionLimit",
 	MockRedraw:              "mockRedraw",
 	MockRegExp:              "mockRegExp",

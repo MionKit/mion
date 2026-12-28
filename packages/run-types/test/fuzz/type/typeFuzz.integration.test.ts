@@ -70,6 +70,18 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   );
 
   register(
+    'mocks counts and unique items as the walker does',
+    async () => {
+      const gen = {...GEN, countRules: true};
+      const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, gen, valueSource: 'mock'});
+      expect(report.violations.map((v) => `[${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)).toEqual([]);
+      if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
+      expect(report.comparedMocks).toBeGreaterThanOrEqual(Math.ceil(report.runs * GENERATED_MOCK_FLOOR));
+    },
+    120_000
+  );
+
+  register(
     'mocks a type that holds itself as the walker does',
     async () => {
       const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, gen: GEN, onlyLoops: true});

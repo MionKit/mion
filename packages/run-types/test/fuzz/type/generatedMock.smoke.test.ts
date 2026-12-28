@@ -61,6 +61,10 @@ const GENERATED: Record<string, GeneratedType> = {
     indexKey: ['string'],
   }),
   'Record<string, number>': root({kind: 'record', value: NUMBER}),
+  'a short list of different texts': root({kind: 'array', elem: STRING, structural: {maxItems: 2, uniqueItems: true}}),
+  'a short Set': root({kind: 'set', elem: STRING, structural: {maxItems: 2}}),
+  'a short Map': root({kind: 'map', key: STRING, value: NUMBER, structural: {minItems: 1, maxItems: 2}}),
+  'a record of one or two keys': root({kind: 'record', value: NUMBER, structural: {minProperties: 1, maxProperties: 2}}),
   'a named array in a tuple': {
     decls: [{kind: 'type', name: 'Row', shape: {kind: 'array', elem: STRING}}],
     root: {
@@ -137,13 +141,13 @@ const LOOPS: Record<string, GeneratedType> = {
   },
 };
 
-// Its rules have no generated mock.
-const FEW: TypeShape = {kind: 'array', elem: STRING, structural: {maxItems: 2}};
+// `contains` has no generated mock.
+const HOLDER: TypeShape = {kind: 'array', elem: NUMBER, structural: {contains: {min: 1}}};
 const WALKED: Record<string, GeneratedType> = {
-  'a list of a short list': root({kind: 'array', elem: FEW}),
-  'a short list': root(FEW),
-  'a loop that holds a short list': {
-    decls: [type('Log', {kind: 'object', props: [required('at', FEW), maybe('next', ref('Log'))]})],
+  'a list of a list with contains': root({kind: 'array', elem: HOLDER}),
+  'a list with contains': root(HOLDER),
+  'a loop that holds a list with contains': {
+    decls: [type('Log', {kind: 'object', props: [required('at', HOLDER), maybe('next', ref('Log'))]})],
     root: ref('Log'),
   },
 };
