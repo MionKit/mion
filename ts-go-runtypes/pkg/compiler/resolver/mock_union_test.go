@@ -74,7 +74,7 @@ func TestMockUnion_Arms(t *testing.T) {
 	}
 }
 
-// TypeScript output may be built natively, where a value must fit `T_<id>`: it leaves the arm to the walker.
+// TypeScript output may be built natively, where a value must fit `T_<id>`: the walker mocks the union.
 func TestMockUnion_ArmTheTypeLacks(t *testing.T) {
 	for _, types := range []string{
 		`type T = {a: symbol} | string;`,

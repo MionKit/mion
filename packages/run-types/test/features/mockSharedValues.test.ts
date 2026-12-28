@@ -10,7 +10,6 @@ import {runTypeOf} from '../util/generatedMockCase.ts';
 
 const mark: unique symbol = Symbol('mark');
 
-/** Two mocks of one type. */
 type Pair = (options?: Partial<MockOptions>) => [unknown, unknown];
 const calls =
   (mock: (options: {mock: Partial<MockOptions>}) => unknown): Pair =>
