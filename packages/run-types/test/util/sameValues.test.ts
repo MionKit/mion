@@ -230,6 +230,8 @@ describe('checkSameValues finds', () => {
     expect(await firstDifference(empty, empty)).toBeUndefined();
     const withParameter = await firstDifference(empty, () => (_given: unknown) => undefined);
     expect(withParameter).toBe('seed 1, call 1, at $: cannot compare two functions');
+    const named = await firstDifference(empty, () => ({go: () => undefined}).go);
+    expect(named).toBe('seed 1, call 1, at $: walker function "", generated "go"');
   });
 });
 

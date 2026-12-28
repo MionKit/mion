@@ -143,10 +143,10 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		return mockPromise(rt, ctx)
 
 	case reflection.KindRegexp, reflection.KindFunction, reflection.KindCallSignature:
-		if ctx.Profile().DataOnlyValues() {
+		if ctx.Profile().RefusesMockNonDataValues() {
 			return RTCode{Type: CodeNS}
 		}
-		return mockNonData(rt, ctx)
+		return expr(mockNonData(rt, ctx))
 
 	// No mock starts from these or steps into one.
 	case reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
@@ -411,7 +411,7 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 // mockPropertyValue writes a RegExp or function uncast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
 func mockPropertyValue(child *reflection.RunType, ctx *EmitContext) RTCode {
 	if resolved := ctx.ResolveRef(child); resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction) {
-		return expr(codenode.Group(mockOption(ctx, "nonDataTypes"), "?", mockNonDataValue(resolved, ctx), ":undefined"))
+		return expr(codenode.Group(mockNonData(resolved, ctx)))
 	}
 	return mockChild(child, ctx.Accessor(), ctx)
 }
@@ -464,12 +464,7 @@ func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext
 		}
 		if !mockHasNoKey(member.Name) && !ctx.Profile().DataOnlyValues() {
 			key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
-			function := "()=>undefined"
-			if member.Kind == reflection.KindMethod {
-				// The walker's function has no name, and a property would give it one.
-				function = "(0,()=>undefined)"
-			}
-			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":", function, "}:{})"), ctx)
+			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":", codenode.Atom(ctx.UsePureFn(purefnids.MockFunction), "()"), "}:{})"), ctx)
 		}
 		return true
 	default:

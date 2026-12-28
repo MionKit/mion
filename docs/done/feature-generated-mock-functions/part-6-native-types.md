@@ -32,6 +32,10 @@ then stages 5 and 6.
 - The random types that hold non-data now run their generated mock in 78 of 100 cases, so that lane has a floor of its
   own, 0.6.
 - The shapes of blocker 12 are listed in part 10's todo, which has to answer them.
+- A mocked function comes from the pure helper `mockFunction`, so no property gives it its name. That also takes the name
+  part 3 gave the methods of an interface, which the walker never had.
+- A RegExp or function that is a root, an item or a Promise's value has no entry in any TypeScript output, not only on the
+  scriptc target: a native build of plain output throws on the cast of `undefined`.
 - The typed emit fuzz (TE1) skips the mocks TypeScript output leaves out, at most 30% of the types.
 - Two existing Go tests changed: `mock_marker_test` counts 9 mock entries, was 7, and `mock_union_test` expects an entry
   for the unions this part generates, where it expected none.
@@ -337,7 +341,8 @@ switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return {a:�
 | a Map or Set on a loop, `interface T {kids: Map<string, T>}`           | throws `expected map<…> at $.kids, got Map`, as the JSON decoder of the type does today    | every TypeScript output |
 | a Map or Set of a class with a private or protected member | throws `expected map<…> at $, got Map` | every TypeScript output |
 | a Set item or Map key of `undefined`, `void` or RegExp                 | does not build (SC1090)                                                                    | every TypeScript output |
-| a RegExp, function or buffer as a root, an item or a Promise's value, and any object with a buffer member | throws, or does not build inside a Set | the scriptc target |
+| a RegExp or function as a root, an item or a Promise's value, `RegExp[]` | throws on the cast of `undefined` | every TypeScript output |
+| a buffer as a root, an item or a Promise's value, and any object with a buffer member, `{b: Uint8Array}` | throws, or does not build inside a Set | the scriptc target |
 | a class with its own `serialize`                                       | no way into its handler (blocker 7)                                                        | the scriptc target      |
 
 **13. The Go loop facts pick other arms than the walker.** For a union, `MockSteps` skips only the arms that are not

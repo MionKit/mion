@@ -21,6 +21,7 @@ import {
   mockPastLimitId,
   mockPropertyProbabilityId,
   mockRecursionLimitId,
+  mockFunctionId,
   mockRegExpId,
   mockSlotContextId,
   mockStringId,
@@ -180,6 +181,13 @@ export const mockNeedsTemporal = registerPureFnFactory(function () {
     );
   };
 }, mockNeedsTemporalId);
+
+/** Returned by a call, so the property it is written to does not name it. */
+export const mockFunction = registerPureFnFactory(function () {
+  return function _mock_function(): () => undefined {
+    return () => undefined;
+  };
+}, mockFunctionId);
 
 /** With a `serialize`, `deserialize` reads the wire, which a mock does not have.
  *  `set` is `Reflect.set`, which skips a member that refuses writes; no pure function may name it. **/

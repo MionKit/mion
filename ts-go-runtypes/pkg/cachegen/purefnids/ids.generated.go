@@ -35,6 +35,7 @@ const (
 	MockDate                = "_rt:EXISzLnkBU"
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
+	MockFunction            = "_rt:Gq3r9Qpu9m"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
 	MockItemContext         = "_rt:IchESYk-PK"
@@ -138,6 +139,7 @@ var ids = map[string]bool{
 	MockDecay:               true,
 	MockDurationText:        true,
 	MockEnter:               true,
+	MockFunction:            true,
 	MockInstance:            true,
 	MockInt:                 true,
 	MockItemContext:         true,
@@ -214,6 +216,7 @@ var names = map[string]string{
 	MockDecay:               "mockDecay",
 	MockDurationText:        "mockDurationText",
 	MockEnter:               "mockEnter",
+	MockFunction:            "mockFunction",
 	MockInstance:            "mockInstance",
 	MockInt:                 "mockInt",
 	MockItemContext:         "mockItemContext",

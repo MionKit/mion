@@ -152,6 +152,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   regexp: {
     title: 'a RegExp',
+    jsOnly: true,
     kind: 'regexp',
     static: () => ({mock: createMockDataFn<RegExp>(), runType: getRunType<RegExp>()}),
     value: () => ({mock: createMockDataFn(regexp), runType: getRunType(regexp)}),
@@ -159,6 +160,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   function: {
     title: 'a function',
+    jsOnly: true,
     kind: 'function',
     static: () => ({mock: createMockDataFn<() => string>(), runType: getRunType<() => string>()}),
     value: () => ({mock: createMockDataFn(fn), runType: getRunType(fn)}),
@@ -166,6 +168,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   call_signature: {
     title: 'an interface that is only a call signature',
+    jsOnly: true,
     kind: 'function',
     static: () => ({mock: createMockDataFn<Callable>(), runType: getRunType<Callable>()}),
     value: () => ({mock: createMockDataFn(callable), runType: getRunType(callable)}),
@@ -249,6 +252,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   map_of_functions: {
     title: 'a Map of functions',
+    jsOnly: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<Map<string, () => void>>(), runType: getRunType<Map<string, () => void>>()}),
     value: () => ({mock: createMockDataFn(functions), runType: getRunType(functions)}),

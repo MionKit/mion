@@ -27,6 +27,7 @@ export const mockRecursionLimitId = '_rt:D6dsXqRJGa';
 export const mockDateId = '_rt:EXISzLnkBU';
 export const punycodeDecodeId = '_rt:GA20s6bj41';
 export const isCreditCardId = '_rt:GaLOTE4b_F';
+export const mockFunctionId = '_rt:Gq3r9Qpu9m';
 export const uniqueSetMembersId = '_rt:H3bzflO8em';
 export const satisfiesBidiId = '_rt:ICDNQUtC8e';
 export const mockItemContextId = '_rt:IchESYk-PK';

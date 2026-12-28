@@ -260,7 +260,7 @@ var purefnLocalNames = func() *strings.Replacer {
 		"mockPastLimit": purefnids.MockPastLimit, "mockLoopArm": purefnids.MockLoopArm, "mockLoopRetry": purefnids.MockLoopRetry,
 		"mockDate": purefnids.MockDate, "mockDateText": purefnids.MockDateText, "mockTimeText": purefnids.MockTimeText,
 		"mockDurationText": purefnids.MockDurationText, "mockNeedsTemporal": purefnids.MockNeedsTemporal,
-		"mockRegExp": purefnids.MockRegExp, "mockInstance": purefnids.MockInstance,
+		"mockRegExp": purefnids.MockRegExp, "mockFunction": purefnids.MockFunction, "mockInstance": purefnids.MockInstance,
 	} {
 		pairs = append(pairs, pureFnAliasFor(id), name)
 	}
