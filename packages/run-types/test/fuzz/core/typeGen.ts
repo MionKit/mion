@@ -119,7 +119,9 @@ export type FormatLeafName =
   | 'relativeJsonPointer'
   // The content keywords.
   | 'base64'
-  | 'jsonContent';
+  | 'jsonContent'
+  // Has no JSON Schema keyword.
+  | 'mixedCase';
 
 /** Structural constraint params the generator can attach to an array / Set /
  *  Map / record shape. Rendered through the SHIPPED `TF.FormattedArray` /
@@ -157,6 +159,8 @@ export interface FormatLeafSpec {
   family: 'string' | 'number';
   tsText: string;
   schema: Record<string, unknown>;
+  /** The format rewrites its value: drawn only by a lane that asks for `ALL_FORMAT_LEAVES`. **/
+  rewrites?: true;
   valid: readonly (string | number)[];
   counter: readonly (string | number)[];
   /** Reference predicate (base-kind check INCLUDED) for the offline oracle in
@@ -428,8 +432,21 @@ export const FORMAT_LEAVES: Record<FormatLeafName, FormatLeafSpec> = {
       }
     },
   },
+  // 'MiXeD' and 'mixed' become equal, so collections drop a value.
+  mixedCase: {
+    family: 'string',
+    tsText:
+      "TF.String<{maxLength: 9; transform: {lowercase: true}; mockSamples: ['MiXeD', 'mixed', 'UPPER', 'Two Words', 'x1', 'Y2']}>",
+    schema: {type: 'string', maxLength: 9},
+    rewrites: true,
+    valid: ['short', 'MiXeD'],
+    counter: ['longer than nine'],
+    test: (value) => typeof value === 'string' && value.length <= 9,
+  },
 };
-export const FORMAT_LEAF_NAMES = Object.keys(FORMAT_LEAVES) as readonly FormatLeafName[];
+export const ALL_FORMAT_LEAVES = Object.keys(FORMAT_LEAVES) as readonly FormatLeafName[];
+/** The default pool. The draw is by index: a new name here changes the type of every pinned seed. **/
+export const FORMAT_LEAF_NAMES = ALL_FORMAT_LEAVES.filter((name) => !FORMAT_LEAVES[name].rewrites);
 
 /** The format leaves whose values have a JSON maximum: every number leaf (a
  *  number always spells at most 24 bytes) and the one bounded string leaf. The
