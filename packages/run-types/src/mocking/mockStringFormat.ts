@@ -25,8 +25,10 @@ import {codePointLength} from './stringParamsAccept.ts';
 import {mockFromGenerator} from './generators/index.ts';
 import {samplingError} from './samplingError.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
-import {mockCardNumber, mockChars, mockIp, mockPick} from './mockFormatDraws-pure-fns.ts';
-import type {CardNumberDraw, CharsDraw, IpDraw, Pick} from './mockFormatDraws-pure-fns.ts';
+import {mockCardNumber} from './mockCardDraw-pure-fns.ts';
+import type {CardNumberDraw} from './mockCardDraw-pure-fns.ts';
+import {mockChars, mockIp, mockPick} from './mockFormatDraws-pure-fns.ts';
+import type {CharsDraw, IpDraw, Pick} from './mockFormatDraws-pure-fns.ts';
 import type {CreditCardParams} from '../formats/string/credit-card-pure-fns.ts';
 
 // Returns undefined for an unrecognised name so the walker falls back to the kind-default (a plain random string).
