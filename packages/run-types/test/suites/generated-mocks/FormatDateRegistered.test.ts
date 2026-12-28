@@ -19,6 +19,8 @@ const CASES: Record<string, GeneratedMockCase>[] = [
   FORMAT_TEMPORAL_NESTED,
 ];
 
+type Backwards = [TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>, TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>];
+
 const compare = async (title: string, {runType}: MockShape) =>
   checkSameValues(runType as RunType, {title, seeds: [1, 2, 3], calls: 3});
 
@@ -87,10 +89,10 @@ describe('generated mocks: dates and times no random type makes', () => {
       PlainDate: [
         {
           // @mion-downgrade-error format-invalid-params
-          mock: createMockDataFn<TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>>(),
-          runType: getRunType<TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>>(),
+          mock: createMockDataFn<Backwards>(),
+          runType: getRunType<Backwards>(),
         },
-        Temporal.PlainDate.from('2021-01-01'),
+        '2021-01-01,2021-01-01',
       ],
     };
     for (const [title, [shape, value]] of Object.entries(shapes)) {
