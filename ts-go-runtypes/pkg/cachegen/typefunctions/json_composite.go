@@ -421,7 +421,7 @@ func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, refTab
 	if err != nil || !ok || entry == nil || len(entry.Args) == 0 {
 		return entryRender{}, false
 	}
-	if string(entry.StructuralID) != expectedStructural || !nodeRefsLive(entry.NodeRefs, refTable, opts) {
+	if string(entry.StructuralID) != expectedStructural || !nodeRefsLive(entry.NodeRefs, tag, refTable, opts) {
 		return entryRender{}, false
 	}
 	typeNames, ok := liveTypeNames(entry.TypeNames, entry.NodeRefs)
@@ -441,7 +441,7 @@ func writeCachedCompositeEntry(runType *reflection.RunType, tag string, args []s
 	if structural == "" {
 		return
 	}
-	nodeRefs, ok := cachedNodeRefs([]*reflection.RunType{runType}, opts)
+	nodeRefs, ok := cachedNodeRefs([]*reflection.RunType{runType}, tag, opts)
 	if !ok {
 		return
 	}

@@ -1,6 +1,8 @@
 package typefunctions
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"slices"
@@ -763,7 +765,7 @@ func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheMod
 	if err != nil || !ok || entry == nil || len(entry.Args) == 0 {
 		return entryRender{}, false
 	}
-	if string(entry.StructuralID) != expectedStructural || !nodeRefsLive(entry.NodeRefs, refTable, opts) {
+	if string(entry.StructuralID) != expectedStructural || !nodeRefsLive(entry.NodeRefs, cacheTag, refTable, opts) {
 		return entryRender{}, false
 	}
 	deps, ok := liveChildHashes(entry.ChildRefs, innerPrefix, opts)
@@ -862,7 +864,7 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 	if !ok {
 		return
 	}
-	nodeRefs, ok := cachedNodeRefs(readNodes, opts)
+	nodeRefs, ok := cachedNodeRefs(readNodes, cacheTag, opts)
 	if !ok {
 		return
 	}
@@ -915,29 +917,37 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 }
 
 // cachedNodeRefs fails on a node with no structural id or a collision placeholder id: that build fails, so nothing persists.
-func cachedNodeRefs(nodes []*reflection.RunType, opts RenderOpts) ([]diskcache.NodeRef, bool) {
+func cachedNodeRefs(nodes []*reflection.RunType, cacheTag string, opts RenderOpts) ([]diskcache.NodeRef, bool) {
 	refs := make([]diskcache.NodeRef, 0, len(nodes))
 	for _, node := range nodes {
 		structural := opts.Lookup.StructuralForHash(node.ID)
 		if structural == "" || opts.Lookup.IsPlaceholder(node.ID) {
 			return nil, false
 		}
-		refs = append(refs, diskcache.NodeRef{ChildRef: diskcache.ChildRef{StructuralID: diskcache.StructuralText(structural), Hash: node.ID}, TypeName: node.TypeName, Members: unionMembers(node)})
+		refs = append(refs, diskcache.NodeRef{ChildRef: diskcache.ChildRef{StructuralID: diskcache.StructuralText(structural), Hash: node.ID}, TypeName: node.TypeName, Members: unionMembers(node), Pool: samplePool(node, cacheTag)})
 	}
 	return refs, true
 }
 
 // nodeRefsLive fails when a node changed since the write: the cached text would differ from a cold walk.
-func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunType, opts RenderOpts) bool {
+func nodeRefsLive(refs []diskcache.NodeRef, cacheTag string, refTable map[string]*reflection.RunType, opts RenderOpts) bool {
 	for _, ref := range refs {
 		if opts.Lookup.HashForStructural(string(ref.StructuralID)) != ref.Hash {
 			return false
 		}
-		if node := refTable[ref.Hash]; node == nil || node.TypeName != ref.TypeName || !slices.Equal(unionMembers(node), ref.Members) {
+		if node := refTable[ref.Hash]; node == nil || node.TypeName != ref.TypeName || !slices.Equal(unionMembers(node), ref.Members) || samplePool(node, cacheTag) != ref.Pool {
 			return false
 		}
 	}
 	return true
+}
+
+func samplePool(node *reflection.RunType, cacheTag string) string {
+	if cacheTag != constants.CacheModules["mock"].Tag || node.FormatAnnotation == nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(formats.ParamsKey(node.FormatAnnotation.Params)))
+	return base64.RawURLEncoding.EncodeToString(sum[:15])
 }
 
 func unionMembers(node *reflection.RunType) []string {
