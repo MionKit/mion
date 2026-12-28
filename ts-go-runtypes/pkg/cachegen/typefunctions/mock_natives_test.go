@@ -226,6 +226,28 @@ func TestMock_IterableOnALoop(t *testing.T) {
 	}
 }
 
+// TestMock_IterableOfAHiddenMember: typed output leaves a Map or Set of a class with a hidden member to the walker.
+func TestMock_IterableOfAHiddenMember(t *testing.T) {
+	for _, visibility := range []int{reflection.VisibilityPublic, reflection.VisibilityProtected, reflection.VisibilityPrivate} {
+		hidden := func(member *reflection.RunType) { member.Visibility = &visibility }
+		class := mockUserClassOf("user", "User", mockMember{name: "a", item: "boo", change: hidden})
+		held := mockNativesGraph(append(mockObjectOf("held", mockMember{name: "u", item: "user"}), class...)...)
+		for name, nodes := range map[string][]*reflection.RunType{
+			"Set of the class":    append(mockIterableOf("root", reflection.SubKindSet, "user"), held...),
+			"Map of an object":    append(mockIterableOf("root", reflection.SubKindMap, "str", "held"), held...),
+			"object of the class": append(mockObjectOf("root", mockMember{name: "u", item: "user"}), held...),
+		} {
+			typed := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()})
+			if want := visibility != reflection.VisibilityPublic && name != "object of the class"; (typed == "") != want {
+				t.Errorf("%s, visibility %d: on the walker %v, want %v", name, visibility, typed == "", want)
+			}
+			if mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}) == "" {
+				t.Errorf("%s, visibility %d: no JavaScript entry", name, visibility)
+			}
+		}
+	}
+}
+
 // TestMock_RegisteredClassNative: scriptc builds an instance through the handler of the class.
 func TestMock_RegisteredClassNative(t *testing.T) {
 	readonly := func(member *reflection.RunType) { member.Readonly = true }

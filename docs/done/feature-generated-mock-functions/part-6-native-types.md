@@ -335,6 +335,7 @@ switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return {a:�
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------- |
 | a union with an arm its `T_<id>` lacks (blocker 11)                    | throws at the pick                                                                         | every TypeScript output |
 | a Map or Set on a loop, `interface T {kids: Map<string, T>}`           | throws `expected map<…> at $.kids, got Map`, as the JSON decoder of the type does today    | every TypeScript output |
+| a Map or Set of a class with a private or protected member | throws `expected map<…> at $, got Map` | every TypeScript output |
 | a Set item or Map key of `undefined`, `void` or RegExp                 | does not build (SC1090)                                                                    | every TypeScript output |
 | a RegExp, function or buffer as a root, an item or a Promise's value, and any object with a buffer member | throws, or does not build inside a Set | the scriptc target |
 | a class with its own `serialize`                                       | no way into its handler (blocker 7)                                                        | the scriptc target      |
