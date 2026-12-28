@@ -88,5 +88,8 @@ export const GENERATED_MOCK_FLOOR = 0.15;
 /** The same share in the non-data lane: draws of 100 types ran 78 and compared 90 and more. **/
 export const NONDATA_GENERATED_MOCK_FLOOR = 0.6;
 
-/** Share of types whose mock TypeScript output leaves to the walker: 17 of 100 random ones, 12 of the 20 pinned. **/
-export const WALKED_MOCK_CEILING = 0.5;
+/**
+ * Most random types whose mock plain TypeScript output may leave to the walker; measured 23% of 1040.
+ * The 4 keeps a short run from failing by chance: 1 in 130000 at 8 rounds, 1 in 15000 at 30.
+ **/
+export const walkedMockCeiling = (randomTypes: number): number => 0.4 * randomTypes + 4;
