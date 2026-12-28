@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {FORMAT_BIGINT, FORMAT_NUMBER, FORMAT_STRING} from '../generated-mocks/Format.ts';
-import {FORMAT_PINS, pinOf} from '../../util/mockFormatPins.ts';
+import {FORMAT_BIGINT, FORMAT_NUMBER, FORMAT_STRING} from '../suites/generated-mocks/Format.ts';
+import {FORMAT_PINS, pinOf} from '../util/mockFormatPins.ts';
 
 describe('the seeded values of each format', () => {
   for (const [name, testCase] of Object.entries({...FORMAT_STRING, ...FORMAT_NUMBER, ...FORMAT_BIGINT})) {
