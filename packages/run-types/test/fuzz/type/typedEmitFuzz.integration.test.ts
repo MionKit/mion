@@ -26,7 +26,7 @@ const REGRESSION_TYPE_SEEDS = {
   ],
 } as const;
 // How many of those leave their mock to the walker. More is a mock the generator lost, fewer one it gained.
-const REGRESSION_WALKED_TYPES = {plain: 11, scriptc: 8};
+const REGRESSION_WALKED_TYPES = {plain: 6, scriptc: 7};
 
 // JSON drops promises, so nobody awaits a mocked one.
 ignoreOrphanRejections();

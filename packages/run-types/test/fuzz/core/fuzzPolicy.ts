@@ -82,14 +82,14 @@ export const SUPPRESSION_CEILING = 0.1;
  *  Set well under the observed rate. **/
 export const STRONG_ORACLE_FLOOR = 0.1;
 
-/** Share of types compared through a generated mock: 36 draws of 100 types gave 20% to 44%. **/
-export const GENERATED_MOCK_FLOOR = 0.15;
+/** Share of types compared through a generated mock: 12 draws of 100 types gave 97% and more. **/
+export const GENERATED_MOCK_FLOOR = 0.85;
 
-/** The same share in the non-data lane: draws of 100 types ran 78 and compared 90 and more. **/
-export const NONDATA_GENERATED_MOCK_FLOOR = 0.6;
+/** The same share in the non-data lane: 12 draws of 100 types ran 79 and compared 98 and more. **/
+export const NONDATA_GENERATED_MOCK_FLOOR = 0.65;
 
 /**
- * Most random types whose mock plain TypeScript output may leave to the walker; measured 23% of 1040.
- * The 4 keeps a short run from failing by chance: 1 in 130000 at 8 rounds, 1 in 15000 at 30.
+ * Most random types whose mock plain TypeScript output may leave to the walker; measured 13% of 800.
+ * The 4 keeps a short run from failing by chance: 1 in 180000 at 8 rounds, 1 in 100000 at 30.
  **/
-export const walkedMockCeiling = (randomTypes: number): number => 0.4 * randomTypes + 4;
+export const walkedMockCeiling = (randomTypes: number): number => 0.3 * randomTypes + 4;

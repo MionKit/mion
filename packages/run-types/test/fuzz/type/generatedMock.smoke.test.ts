@@ -25,6 +25,8 @@ const OBJECTS: TypeShape = {kind: 'union', members: [OBJECT, {kind: 'object', pr
 
 const GENERATED: Record<string, GeneratedType> = {
   string: root({kind: 'string'}),
+  'a formatted string': root({kind: 'format', name: 'maxLen8'}),
+  'a list of a pattern': root({kind: 'array', elem: {kind: 'format', name: 'emailish'}}),
   literal: root({kind: 'literal', value: 'on'}),
   enum: {
     decls: [
@@ -125,10 +127,10 @@ const LOOPS: Record<string, GeneratedType> = {
 };
 
 const WALKED: Record<string, GeneratedType> = {
-  'a list of a formatted string': root({kind: 'array', elem: {kind: 'format', name: 'maxLen8'}}),
-  'a formatted string': root({kind: 'format', name: 'maxLen8'}),
-  'a loop that holds a formatted string': {
-    decls: [type('Log', {kind: 'object', props: [required('at', {kind: 'format', name: 'maxLen8'}), maybe('next', ref('Log'))]})],
+  'a list of a date text': root({kind: 'array', elem: {kind: 'format', name: 'date'}}),
+  'a date text': root({kind: 'format', name: 'date'}),
+  'a loop that holds a date text': {
+    decls: [type('Log', {kind: 'object', props: [required('at', {kind: 'format', name: 'date'}), maybe('next', ref('Log'))]})],
     root: ref('Log'),
   },
 };
