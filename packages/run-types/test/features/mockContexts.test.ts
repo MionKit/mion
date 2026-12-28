@@ -3,6 +3,7 @@
 import {describe, expect, it} from 'vitest';
 import {MockRandom, type MockCall, type MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
+import {userMocks} from '../../src/mocking/mockRegistry.ts';
 import {
   mockDecay,
   mockEnter,
@@ -34,7 +35,7 @@ const enter = getRTUtils().getPureFn(mockEnter) as (call: MockCall, id: string) 
 
 function callWith(options: Partial<MockOptions>, itemLevel = 0): MockCall {
   const random = new MockRandom(1);
-  return {r: random, o: {...defaultMockOptions, random, ...options}, d: defaultMockOptions, itemLevel};
+  return {r: random, o: {...defaultMockOptions, random, ...options}, d: defaultMockOptions, f: userMocks, itemLevel};
 }
 
 /** The length caps of five nested collections, recorded from the walker before it shared the helper. **/

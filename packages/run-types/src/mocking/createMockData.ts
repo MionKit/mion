@@ -16,6 +16,7 @@ import {mockRunType} from './mockType.ts';
 import {mockRunTypeInvalid} from './mockInvalid.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {defaultMockOptions} from './constants.mock.ts';
+import {userMocks} from './mockRegistry.ts';
 import type {
   GeneratedMockFn,
   MockOptions,
@@ -51,7 +52,8 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
     if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []);
-    if (generated && !merged.hook) return generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, itemLevel: 0});
+    if (generated && !merged.hook)
+      return generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocks, itemLevel: 0});
     return mockRunType(runType, merged, []);
   }) as MockTypeFn<T>;
 }

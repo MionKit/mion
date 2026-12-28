@@ -4,7 +4,8 @@
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
-import type {MockOptions} from './mockTypes.ts';
+import type {MockCall, MockOptions, UserMocks} from './mockTypes.ts';
+import {getRTUtils} from '../runtypes/rtUtils.ts';
 
 /** Base mock value for a format-branded runtype; return `undefined` to defer to the built-in mock.
  *  The value-transform (lowercase/trim) is applied by the mock walker after this returns.
@@ -16,12 +17,13 @@ export type MockFormatFn = (annotation: FormatAnnotation, random?: MockRandom, o
 const registry = new Map<number, MockFormatFn>();
 const builtins = new Map<number, MockFormatFn>();
 
+/** `MockCall.f`: one object, the same for every call. **/
+export const userMocks: UserMocks = {format: undefined};
+
 /** A registered function runs before the built-in one of its kind, and defers to it by returning `undefined`. **/
 export function registerMockingFunction(kind: RunTypeKindValue, fn: MockFormatFn): void {
-  registry.set(kind as number, (annotation, random, options) => {
-    const mocked = fn(annotation, random, options);
-    return mocked === undefined ? builtins.get(kind as number)?.(annotation, random, options) : mocked;
-  });
+  registry.set(kind as number, fn);
+  userMocks.format = mockWithUserFormat;
 }
 
 /** The built-in format mocks call this once per kind at module load. **/
@@ -29,6 +31,19 @@ export function registerBuiltinMock(kind: RunTypeKindValue, fn: MockFormatFn): v
   builtins.set(kind as number, fn);
 }
 
-export function getMockingFunction(kind: RunTypeKindValue): MockFormatFn | undefined {
-  return registry.get(kind as number) ?? builtins.get(kind as number);
+/** The value of a node with a format, `undefined` when the kind's own mock makes it. **/
+export function mockFormat(
+  kind: RunTypeKindValue,
+  annotation: FormatAnnotation,
+  random: MockRandom,
+  options: MockOptions
+): unknown {
+  const mocked = registry.get(kind as number)?.(annotation, random, options);
+  return mocked === undefined ? builtins.get(kind as number)?.(annotation, random, options) : mocked;
+}
+
+function mockWithUserFormat<T>(call: MockCall, id: string): T | undefined {
+  const runType = getRTUtils().getRunType(id);
+  if (!runType?.formatAnnotation) return undefined;
+  return registry.get(runType.kind as number)?.(runType.formatAnnotation, call.r, call.o) as T | undefined;
 }

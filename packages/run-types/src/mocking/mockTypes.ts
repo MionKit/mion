@@ -108,6 +108,8 @@ export interface MockCall {
   o: MockOptions;
   /** `defaultMockOptions`, for the pools and the character set an unset option falls back to. **/
   d: MockOptions;
+  /** What the user registered at run time. **/
+  f: UserMocks;
   /** How many item collections are above this node. **/
   itemLevel: number;
   /** The nearest visit of a node on a loop; unset until the mock enters one. **/
@@ -116,6 +118,12 @@ export interface MockCall {
   pastLimit?: boolean;
   /** Set below a union that met the limit: every union that can reach a loop takes its soonest ending arm. **/
   ending?: boolean;
+}
+
+/** Internal: a member is unset until the user registers something it serves. **/
+export interface UserMocks {
+  /** The registered function's value for the node of this type id; `undefined` leaves it to the built-in mock. **/
+  format: (<T>(call: MockCall, id: string) => T | undefined) | undefined;
 }
 
 /** Internal: one visit of a node that a mock can reach again from inside it. **/
