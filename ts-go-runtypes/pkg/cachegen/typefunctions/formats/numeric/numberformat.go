@@ -160,7 +160,7 @@ func multipleOfTolerance(params map[string]any) float64 {
 // multipleOfCondition keeps the exact modulo for a WHOLE step: cheaper, and right past 2^53 where every double is whole.
 // A FRACTIONAL step cannot (`0.0075 % 0.0001` is 9.99e-5), so its tolerance is relative to the quotient.
 // An overflowing quotient ends in NaN, so the value is rejected instead of raising.
-// MIRROR of isMultipleOf in packages/run-types/src/mocking/isMultipleOf.ts.
+// MIRROR of isMultipleOf in packages/run-types/src/mocking/mockFormatDraws-pure-fns.ts.
 func multipleOfCondition(v *codenode.Accessor, step, tolerance float64) *codenode.Node {
 	literal := formats.FormatNumber(step)
 	if isWholeNumber(step) {

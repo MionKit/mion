@@ -176,12 +176,11 @@ func TestMock_IndexKeySkipsDeclaredNames(t *testing.T) {
 // TestMock_ObjectsOnTheWalker: a member the family has no code for leaves the whole object without entry or diagnostic.
 func TestMock_ObjectsOnTheWalker(t *testing.T) {
 	childless := func(member *reflection.RunType) { member.Child = nil }
-	email := mockEmail()
+	date := mockWalked()
 	rows := map[string][]*reflection.RunType{
-		"{a: Email}":                   append(mockObjectGraph(mockMember{name: "a", item: "fmt"}), email),
-		"{a: null, b?: Email}":         append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "fmt"}), email),
-		"Record<string, Email>":        append(mockObjectGraph(mockMember{item: "fmt", change: mockIndexed("str")}), email),
-		"Record<Email, null>":          append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), email),
+		"{a: Date}":                    append(mockObjectGraph(mockMember{name: "a", item: "fmt"}), date),
+		"{a: null, b?: Date}":          append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "fmt"}), date),
+		"Record<string, Date>":         append(mockObjectGraph(mockMember{item: "fmt", change: mockIndexed("str")}), date),
 		"a property with no child":     mockObjectGraph(mockMember{name: "a", change: childless}),
 		"a key kind with no numbering": mockObjectGraph(mockMember{item: "nul", change: mockIndexed("boo")}),
 		"{'': null}":                   mockObjectGraph(mockMember{name: "", item: "nul"}),

@@ -8,6 +8,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
@@ -49,6 +50,9 @@ func (MockEmitter) EmitDependencyCall(_ *reflection.RunType, childID string, ctx
 
 // EmitConstraints makes a root on a loop count its own visit; for any other caller the parent did.
 func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
+	if rt.FormatAnnotation != nil && base.Type != CodeNS {
+		base = mockFormatLayers(rt, base, ctx)
+	}
 	if !ctx.IsRoot() || base.Type == CodeNS || !mockOnLoop(rt, ctx) {
 		return base
 	}
@@ -66,9 +70,15 @@ func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, bas
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt.FormatAnnotation != nil || reflection.IsNaN(rt.Literal) {
-		// Formats have no code yet, whatever the kind. A NaN literal is not in the type graph.
+	// A NaN literal is not in the type graph.
+	if reflection.IsNaN(rt.Literal) {
 		return RTCode{Type: CodeNS}
+	}
+	// Asked before the kind draws, so no helper is hoisted and then unused.
+	if draw, ok := mockFormat(rt, ctx); !ok {
+		return RTCode{Type: CodeNS}
+	} else if draw != nil {
+		return RTCode{Node: draw, Type: CodeE}
 	}
 	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
 		return RTCode{Type: CodeNS}
@@ -155,6 +165,67 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		return RTCode{Type: CodeNS}
 	}
 	panic("unreachable")
+}
+
+// mockFormat is the draw of rt's own format. nil and true: the kind draws. false: the walker mocks it.
+func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool) {
+	annotation := rt.FormatAnnotation
+	if annotation == nil {
+		return nil, true
+	}
+	if annotation.Refused() != "" || overrideHashForTag(rt, "fmt") != "" {
+		return nil, false
+	}
+	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
+	if mocker, ok := emitter.(formats.Mocker); ok {
+		return mocker.EmitMock(annotation, ctx.Accessor(), ctx)
+	}
+	return nil, !formats.Knows(annotation.Name)
+}
+
+// mockFormatLayers wraps the draw: a function the user registered answers first, and the format's rewrite comes last.
+func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTCode {
+	valueType := ctx.valueType(rt)
+	asked := codenode.Atom(ctx.Accessor().Member("f", true).Member("format", true), "?.", codenode.TypeArguments(valueType),
+		"(", ctx.Accessor(), ",", quoteJS(rt.ID), ")")
+	if draw.Type != CodeE {
+		given := ctx.element("given", nil)
+		var body codeBuilder
+		body.add("const ", given, "=", asked, ";if(", given, "!==undefined)return ", given, ";", draw.Node)
+		return body.done(CodeRB)
+	}
+	given := mockGiven(rt, valueType, ctx)
+	value := expr("(", given, "=", asked, ")===undefined?", draw.Node, ":", given)
+	if rt.Kind != reflection.KindString {
+		return value
+	}
+	// In a function: a rewrite can name its value twice, and a draw must run once.
+	text := codenode.Argument("text")
+	scratch := formatTransformExpr(rt, text, formats.NewScratchEmitContext())
+	if scratch == nil {
+		return value
+	}
+	rewritten := formats.HoistCall(ctx, "rewrite", scratch.Src(), formats.Param(ctx, text, "string"), value.Node, func() *codenode.Node {
+		return codenode.Code("return ", formatTransformExpr(rt, text, ctx).Ungrouped())
+	})
+	return expr(rewritten)
+}
+
+// mockGiven is a hoisted slot for a registered function's answer, read right after it is set, so all nodes of a type share it.
+//
+//mion:kind-subset
+func mockGiven(rt *reflection.RunType, valueType *codenode.TSType, ctx *EmitContext) *codenode.Node {
+	key := rt.ID
+	switch rt.Kind {
+	case reflection.KindString, reflection.KindNumber, reflection.KindBigInt:
+		key = strconv.Itoa(int(rt.Kind))
+	}
+	declared, lineKey := &ctx.walker.declarations, shareKey("given", key)
+	if known := declared.shared(lineKey); known != nil {
+		return known.Reference()
+	}
+	slot := codenode.Let(ctx.NextLocalVar("given"), nil).Typed(ctx.walker.ts().only(codenode.UnionType(valueType, typeUndefined)))
+	return declared.addShared(lineKey, slot).Reference()
 }
 
 // mockOnLoop: a mock of rt can reach rt again, so generated code counts its visits, as the walker does for every node.
@@ -600,7 +671,7 @@ func mockIndexedType(signatures []*reflection.RunType, ctx *EmitContext) *codeno
 // mockIndexSignature answers false when the signature's key or value has no code.
 func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, names []string, ctx *EmitContext) bool {
 	index := ctx.ResolveRef(signature.Index)
-	if index == nil || index.FormatAnnotation != nil || signature.Child == nil {
+	if index == nil || signature.Child == nil {
 		return false
 	}
 	call := ctx.Accessor()
@@ -611,7 +682,7 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 	var template RTCode
 	var used *codenode.Accessor
 	if index.Kind == reflection.KindTemplateLiteral && !mockHasNoValue(signature.Child, ctx) {
-		if template = mockChild(index, call, ctx); template.Type == CodeNS {
+		if template = mockIndexText(index, call, ctx); template.Type == CodeNS {
 			return false
 		}
 		used = ctx.element("used", nil)
@@ -641,6 +712,17 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 		loop.add(record, "[", key, "]=", value)
 		return loop.done(CodeS)
 	})
+}
+
+// mockIndexText is one key of a template literal signature. A format on it counts for nothing, as in the walker.
+func mockIndexText(index *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
+	if index.FormatAnnotation == nil {
+		return mockChild(index, call, ctx)
+	}
+	outer := ctx.accessor
+	ctx.accessor = call
+	defer func() { ctx.accessor = outer }()
+	return mockTemplateLiteral(index, ctx)
 }
 
 // mockCountedKey is the key of a signature that numbers its keys, nil for another kind.
@@ -817,12 +899,7 @@ func mockDefault(ctx *EmitContext, name string) *codenode.Node {
 }
 
 func mockDraw(ctx *EmitContext, id string, args ...*codenode.Node) *codenode.Node {
-	list := codenode.List{Separator: ","}
-	list.Add(ctx.Accessor().Member("r", true))
-	for _, arg := range args {
-		list.Add(arg)
-	}
-	return codenode.Atom(ctx.UsePureFn(id), "(", list.Done(), ")")
+	return formats.MockDraw(ctx, ctx.Accessor(), id, args...)
 }
 
 func mockStringDraw(ctx *EmitContext) *codenode.Node {

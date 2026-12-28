@@ -1,6 +1,8 @@
-import {getRunType} from '@mionjs/run-types';
+import {getRunType, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
+import type {TypeFormat} from '@mionjs/run-types';
+import {LISTS, MEMBERS, runTypeOf} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
 type Cases = Record<string, GeneratedMockCase>;
@@ -62,6 +64,25 @@ type CardDiners = TF.CreditCard<{networks: ['diners']}>;
 type CardUnionpay = TF.CreditCard<{networks: ['unionpay']}>;
 type CardMaestro = TF.CreditCard<{networks: ['maestro']}>;
 type CardTwo = TF.CreditCard<{networks: ['visa', 'amex']}>;
+
+interface FormatObject {
+  id: TF.UUIDv4;
+  email?: TF.Email;
+  name: Lowercase;
+  age: TF.Number<{integer: true; min: 1; max: 99}>;
+  tags: ReplaceAll[];
+}
+type FormatTuple = [TF.UUIDv7, Lowercase, TF.BigInt<{min: 1n; max: 9n}>?];
+type FormatUnion = Uppercase | TF.Number<{gt: 5; lt: 9}> | null;
+type FormatMap = Map<Lowercase, TF.Number<{min: 2; max: 8}>>;
+type FormatSet = Set<ReplaceAll>;
+type FormatRecord = Record<TF.UUIDv4, TF.IPv4>;
+type FormatTemplateKey = Record<TypeFormat<`id-${number}`, 'ownKey', {of: 'id'}>, Lowercase>;
+type FormatPromise = Promise<Lowercase>;
+interface FormatLoop {
+  name: Lowercase;
+  next?: FormatLoop;
+}
 
 export const FORMAT_STRING: Cases = {
   letters: {
@@ -809,5 +830,81 @@ export const FORMAT_BIGINT: Cases = {
     kind: 'bigint',
     static: () => ({mock: createMockDataFn<BigintSchemaNames>(), runType: getRunType<BigintSchemaNames>()}),
     value: () => ({mock: createMockDataFn(1n as BigintSchemaNames), runType: getRunType(1n as BigintSchemaNames)}),
+  },
+};
+
+const formatObject = {id: 'a', email: 'b', name: 'c', age: 1, tags: ['d']};
+const record = {key0: 'a'};
+const templateRecord = {'id-1': 'a'};
+const promised = Promise.resolve('a');
+const loop = {name: 'a', next: {name: 'b'}};
+
+export const FORMAT_NESTED: Cases = {
+  object: {
+    title: 'an object of formats',
+    kind: 'objectLiteral',
+    options: [...MEMBERS, ...LISTS],
+    static: () => ({mock: createMockDataFn<FormatObject>(), runType: getRunType<FormatObject>()}),
+    value: () => ({mock: createMockDataFn(formatObject as FormatObject), runType: getRunType(formatObject as FormatObject)}),
+  },
+  tuple: {
+    title: 'a tuple of formats',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<FormatTuple>(), runType: getRunType<FormatTuple>()}),
+    value: () => ({mock: createMockDataFn(['a', 'b'] as FormatTuple), runType: getRunType(['a', 'b'] as FormatTuple)}),
+  },
+  union: {
+    title: 'a union of formats',
+    kind: 'union',
+    options: [{unionIndex: 0}, {unionIndex: 1}, {unionIndex: 2}],
+    static: () => ({mock: createMockDataFn<FormatUnion>(), runType: getRunType<FormatUnion>()}),
+    value: () => ({mock: createMockDataFn(null as FormatUnion), runType: getRunType(null as FormatUnion)}),
+  },
+  map: {
+    title: 'a Map of formats',
+    kind: 'class',
+    options: LISTS,
+    static: () => ({mock: createMockDataFn<FormatMap>(), runType: getRunType<FormatMap>()}),
+    value: () => ({
+      mock: createMockDataFn(new Map<string, number>() as FormatMap),
+      runType: getRunType(new Map<string, number>() as FormatMap),
+    }),
+  },
+  set: {
+    title: 'a Set of formats',
+    kind: 'class',
+    options: LISTS,
+    static: () => ({mock: createMockDataFn<FormatSet>(), runType: getRunType<FormatSet>()}),
+    value: () => ({mock: createMockDataFn(new Set<string>() as FormatSet), runType: getRunType(new Set<string>() as FormatSet)}),
+  },
+  record: {
+    title: 'a formatted record key, which the mock ignores',
+    kind: 'objectLiteral',
+    options: LISTS,
+    static: () => ({mock: createMockDataFn<FormatRecord>(), runType: getRunType<FormatRecord>()}),
+    value: () => ({mock: createMockDataFn(record as FormatRecord), runType: getRunType(record as FormatRecord)}),
+  },
+  template_key: {
+    title: 'a formatted template literal key',
+    kind: 'objectLiteral',
+    options: LISTS,
+    static: () => ({mock: createMockDataFn<FormatTemplateKey>(), runType: getRunType<FormatTemplateKey>()}),
+    value: () => ({
+      mock: createMockDataFn(templateRecord as FormatTemplateKey),
+      runType: getRunType(templateRecord as FormatTemplateKey),
+    }),
+  },
+  promise: {
+    title: 'a promise of a format',
+    kind: 'promise',
+    static: () => ({mock: createMockDataFn<FormatPromise>(), runType: getRunType<FormatPromise>()}),
+    value: () => ({mock: createMockDataFn(promised as FormatPromise), runType: getRunType(promised as FormatPromise)}),
+  },
+  loop: {
+    title: 'a format on a loop',
+    kind: 'objectLiteral',
+    options: MEMBERS,
+    static: () => ({mock: createMockDataFn<FormatLoop>(), runType: runTypeOf(getRunTypeId<FormatLoop>())}),
+    value: () => ({mock: createMockDataFn(loop as FormatLoop), runType: runTypeOf(getRunTypeId(loop as FormatLoop))}),
   },
 };

@@ -119,8 +119,8 @@ func TestMock_ParentOfALoop(t *testing.T) {
 }
 
 func TestMock_LoopWithAKindOnTheWalker(t *testing.T) {
-	email := mockEmail()
-	nodes := append(mockObjectGraph(mockMember{"next?", "root", nil}, mockMember{"at", "fmt", nil}), email)
+	date := mockWalked()
+	nodes := append(mockObjectGraph(mockMember{"next?", "root", nil}, mockMember{"at", "fmt", nil}), date)
 	if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
 		t.Errorf("want no entry: %s", text)
 	}

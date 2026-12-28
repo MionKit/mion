@@ -25,7 +25,7 @@ func mockUnionGraph(nodes ...*reflection.RunType) []*reflection.RunType {
 	return mockGraph(append(append(graph, nodes...), mkStr(),
 		&reflection.RunType{ID: "usy", Kind: reflection.KindSymbol, NotSupported: true},
 		&reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: `it's \`},
-		mockEmail())...)
+		mockWalked())...)
 }
 
 func mockPick(call, count string) string {

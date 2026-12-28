@@ -100,6 +100,13 @@ type FormatTransformer interface {
 	EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx EmitContext) *codenode.Node
 }
 
+// Mocker is an OPTIONAL Emitter capability: without it, the runtime walker mocks every type that holds the format.
+type Mocker interface {
+	// EmitMock returns a JS EXPRESSION of the node's type, drawn as the walker's built-in mock draws it; call is the node's
+	// mock context. false: a form with no code yet.
+	EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx EmitContext) (*codenode.Node, bool)
+}
+
 var (
 	registryMu sync.RWMutex
 	registry   = map[registryKey]Emitter{}
@@ -129,6 +136,18 @@ func Lookup(kind reflection.ReflectionKind, name string) (Emitter, bool) {
 	defer registryMu.RUnlock()
 	emitter, ok := registry[registryKey{kind: kind, name: name}]
 	return emitter, ok
+}
+
+// Knows reports a name registered for any kind.
+func Knows(name string) bool {
+	registryMu.RLock()
+	defer registryMu.RUnlock()
+	for key := range registry {
+		if key.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // LookupForRunType finds nothing for a refused format: each call that names it reports it (siteFormatDiagnostics).

@@ -1,0 +1,213 @@
+package typefunctions
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+type mockParams = map[string]any
+
+func mockVal(val any) mockParams { return mockParams{"val": val} }
+
+func mockSamplesOf(samples ...any) mockParams { return mockParams{"mockSamples": samples} }
+
+func mockFormatted(id string, kind reflection.ReflectionKind, name string, params mockParams) *reflection.RunType {
+	node := &reflection.RunType{ID: id, Kind: kind, FormatAnnotation: &reflection.FormatAnnotation{Name: name, Params: params}}
+	if kind == reflection.KindClass {
+		node.SubKind, node.TypeName = reflection.SubKindUrl, "URL"
+	}
+	return node
+}
+
+type mockFormatRow struct {
+	title  string
+	kind   reflection.ReflectionKind
+	name   string
+	params mockParams
+	// want is the draw. Empty: the walker keeps the type.
+	want string
+}
+
+var mockFormatRows = func() []mockFormatRow {
+	const text, number, bigint, class = reflection.KindString, reflection.KindNumber, reflection.KindBigInt, reflection.KindClass
+	pattern := func(samples ...any) mockParams { return mockParams{"source": "^a$", "mockSamples": samples} }
+	return []mockFormatRow{
+		{"no param", text, "stringFormat", nil, "mockChars(c.r,mockInt(c.r,1,16))"},
+		{"a maximum", text, "stringFormat", mockParams{"maxLength": 5.0}, "mockChars(c.r,mockInt(c.r,0,5))"},
+		{"a minimum", text, "stringFormat", mockParams{"minLength": 3.0}, "mockChars(c.r,mockInt(c.r,3,11))"},
+		{"a length", text, "stringFormat", mockParams{"length": 4.0}, "mockChars(c.r,4)"},
+		{"a character set", text, "stringFormat", mockParams{"allowedChars": mockVal("ab"), "minLength": 2.0}, `mockChars(c.r,mockInt(c.r,2,10),"ab")`},
+		{"a character set, never empty", text, "stringFormat", mockParams{"allowedChars": mockVal("ab"), "maxLength": 2.0}, `mockChars(c.r,Math.max(1,mockInt(c.r,0,2)),"ab")`},
+		{"disallowed characters", text, "stringFormat", mockParams{"disallowedChars": mockParams{"val": "<", "mockSamples": "xy"}, "length": 2.0}, `mockChars(c.r,2,"xy")`},
+		{"allowed values", text, "stringFormat", mockParams{"allowedValues": mockVal([]any{"a", "b"})}, `mockPick(c.r,["a","b"])`},
+		{"no allowed value", text, "stringFormat", mockParams{"allowedValues": mockVal([]any{})}, `""`},
+		{"samples", text, "stringFormat", mockParams{"mockSamples": []any{"a'b", "c"}}, `mockPick(c.r,["a'b","c"])`},
+		{"samples that fit", text, "stringFormat", mockParams{"mockSamples": []any{"a", "bbb"}, "maxLength": 2.0}, `mockPick(c.r,["a"])`},
+		{"pattern samples", text, "stringFormat", mockParams{"pattern": pattern("a")}, `mockPick(c.r,["a"])`},
+		{"disallowed values", text, "stringFormat", mockParams{"disallowedValues": mockParams{"val": []any{"x"}, "mockSamples": []any{"y"}}}, `mockPick(c.r,["y"])`},
+		{"JSON text", text, "stringFormat", mockParams{"contentMediaType": "application/json"}, `"{}"`},
+		{"JSON in base64", text, "stringFormat", mockParams{"contentMediaType": "application/json", "contentEncoding": "base64"}, `"e30="`},
+		{"a pattern, no sample left", text, "stringFormat", mockParams{"pattern": pattern("aaa"), "maxLength": 1.0}, ""},
+		{"a refused annotation", text, "stringFormat", mockParams{"rt$refused": "why"}, ""},
+		{"uuid 4", text, "uuid", mockParams{"version": "4"}, "mockUuidV4(c.r)"},
+		{"uuid 7", text, "uuid", mockParams{"version": "7"}, "mockUuidV7(c.r)"},
+		{"any card", text, "creditCard", nil, "mockCardNumber(c.r,undefined,c.o.testCreditCards)"},
+		{"a card of a network", text, "creditCard", mockParams{"networks": []any{"visa"}}, `mockCardNumber(c.r,["visa"],c.o.testCreditCards)`},
+		{"ip", text, "ip", mockParams{"version": 4.0, "allowPort": true}, "mockIp(c.r,4,false,true)"},
+		{"any ip", text, "ip", mockParams{"allowLocalHost": true}, "mockIp(c.r,0,true,false)"},
+		{"domain", text, "domain", nil, `"example.com"`},
+		{"domain samples", text, "domain", mockSamplesOf("a.io"), `mockPick(c.r,["a.io"])`},
+		{"domain parts", text, "domain", mockParams{"names": mockSamplesOf("ana"), "tld": mockParams{}}, `mockPick(c.r,["ana"])+"."+"com"`},
+		{"a domain that may not fit", text, "domain", mockParams{"mockSamples": []any{"a.io", "long.example"}, "maxLength": 5.0}, ""},
+		{"email", text, "email", mockParams{"maxLength": 16.0}, `"john@example.com"`},
+		{"email parts", text, "email", mockParams{"localPart": mockParams{"length": 3.0}}, `mockChars(c.r,3)+"@"+"example.com"`},
+		{"an email that may not fit", text, "email", mockParams{"maxLength": 15.0}, ""},
+		{"an email with a local part of no code", text, "email", mockParams{"localPart": mockParams{"pattern": pattern()}}, ""},
+		{"url", text, "url", mockSamplesOf("https://a.io"), `mockPick(c.r,["https://a.io"])`},
+		{"a url that may not fit", text, "url", mockParams{"maxLength": 4.0}, ""},
+		{"a URL object", class, "nativeUrl", nil, `new URL("https://example.com")`},
+		{"a URL object that may not fit", class, "nativeUrl", mockParams{"maxLength": 20.0}, ""},
+		{"number", number, "numberFormat", nil, "mockFloat(c.r,-99999,99999)"},
+		{"integer range", number, "numberFormat", mockParams{"integer": true, "min": 1.5, "max": 9.5}, "mockInt(c.r,2,9)"},
+		{"exclusive range", number, "numberFormat", mockParams{"gt": 5.0, "lt": 9.0}, "mockFloat(c.r,6,8)"},
+		{"an exclusive range of one", number, "numberFormat", mockParams{"gt": 5.0, "lt": 6.0}, "mockFloat(c.r,6,5)"},
+		{"a multiple", number, "numberFormat", mockParams{"multipleOf": 5.0, "min": 0.0}, "mockMultiple(mockFloat(c.r,0,99999),5,0,-Infinity,Infinity,Infinity)"},
+		{"bigint", bigint, "bigintFormat", nil, "mockBigintRange(c.r,-99999n,99999n)"},
+		{"bigint range", bigint, "bigintFormat", mockParams{"gt": "5", "max": "9"}, "mockBigintRange(c.r,6n,9n)"},
+		{"a bigint multiple", bigint, "bigintFormat", mockParams{"multipleOf": "3", "min": "6"}, "mockBigintMultiple(mockBigintRange(c.r,6n,99999n),3n,6n,undefined)"},
+		{"a bigint bound that is no bigint", bigint, "bigintFormat", mockParams{"min": "x"}, ""},
+		{"a brand", text, "myBrand", nil, "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"},
+		{"a text date", text, "date", nil, ""},
+		{"a text time", text, "time", nil, ""},
+		{"a text date and time", text, "dateTime", nil, ""},
+	}
+}()
+
+var (
+	mockPoolLine  = regexp.MustCompile(`const (pool\d+)=(\[[^;]*\]);`)
+	mockHoistName = regexp.MustCompile(`(?:const|let) ([\w$]+)[=:;]`)
+)
+
+func TestMock_FormatDraws(t *testing.T) {
+	for _, row := range mockFormatRows {
+		nodes := []*reflection.RunType{mockFormatted("root", row.kind, row.name, row.params)}
+		for name, opts := range map[string]RenderOpts{
+			"plain":   {EmitMode: constants.EmitFunctions},
+			"typed":   {EmitMode: constants.EmitTS, Profile: typedProfile(false)},
+			"scriptc": {EmitMode: constants.EmitTS, Profile: scriptcProfile()},
+		} {
+			text := mockContainerEntry(t, nodes, opts)
+			if row.want == "" {
+				if text != "" {
+					t.Errorf("%s, %s: the walker keeps it, got %s", row.title, name, text)
+				}
+				continue
+			}
+			if untypedWord.MatchString(text) {
+				t.Errorf("%s, %s is untyped: %s", row.title, name, text)
+			}
+			for _, hoisted := range mockHoistName.FindAllStringSubmatch(text, -1) {
+				if strings.Count(text, hoisted[1]) < 2 {
+					t.Errorf("%s, %s hoists %s and never reads it: %s", row.title, name, hoisted[1], text)
+				}
+			}
+			typeArgument := ""
+			if name != "plain" {
+				typeArgument = "<T_root>"
+			}
+			_, body, _ := strings.Cut(text, "function HITP_root")
+			_, body, _ = strings.Cut(body, "{")
+			for _, pool := range mockPoolLine.FindAllStringSubmatch(text, -1) {
+				body = strings.ReplaceAll(body, pool[1], pool[2])
+			}
+			want := "return (given0=c.f.format?." + typeArgument + "(c,'root'))===undefined?" + row.want + ":given0}"
+			if body != want {
+				t.Errorf("%s, %s:\n got %s\nwant %s", row.title, name, body, want)
+			}
+		}
+	}
+}
+
+// TestMock_FormatsOnTheWalker names every format with no draw: a new format joins this list or gets one.
+func TestMock_FormatsOnTheWalker(t *testing.T) {
+	want := []string{
+		"date", "dateTime", "formattedArray", "formattedMap", "formattedObject", "formattedSet", "nativeDate",
+		"temporalInstant", "temporalPlainDate", "temporalPlainDateTime", "temporalPlainTime", "temporalPlainYearMonth", "temporalZonedDateTime", "time",
+	}
+	got := []string{}
+	for _, emitter := range formats.Registered() {
+		if _, draws := emitter.(formats.Mocker); !draws {
+			got = append(got, emitter.Name())
+		}
+	}
+	slices.Sort(got)
+	if got = slices.Compact(got); !slices.Equal(got, want) {
+		t.Errorf("formats with no draw:\n got %v\nwant %v", got, want)
+	}
+}
+
+// TestMock_FormatRewrite: the rewrite wraps the registered function's answer too, and is one function for all its places.
+func TestMock_FormatRewrite(t *testing.T) {
+	lower := mockParams{"transform": mockParams{"lowercase": true}, "allowedValues": mockVal([]any{"A"})}
+	nodes := append(mockObjectGraph(mockMember{name: "a", item: "one"}, mockMember{name: "b", item: "two"}),
+		mockFormatted("one", reflection.KindString, "stringFormat", lower),
+		mockFormatted("two", reflection.KindString, "stringFormat", mockParams{"transform": mockParams{"lowercase": true}, "allowedValues": mockVal([]any{"A"}), "maxLength": 3.0}))
+	asked := func(id string) string {
+		return "rewrite0((given0=c.f.format?.(c,'" + id + "'))===undefined?mockPick(c.r,pool0):given0)"
+	}
+	hoisted := `HITP_root(utl){const pool0=["A"];const mockPick=utl.getPureFn('` + purefnids.MockPick + `');let given0;const rewrite0=function(text){return text.toLowerCase()};`
+	want := hoisted + "function HITP_root(c){return {a:" + asked("one") + ",b:" + asked("two") + "}}"
+	if got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestMock_FormatBeforeAStatementBody: the registered function answers before any draw of a kind that needs statements.
+func TestMock_FormatBeforeAStatementBody(t *testing.T) {
+	array := mockArrayOf("root", "boo")
+	array.FormatAnnotation = &reflection.FormatAnnotation{Name: "myList"}
+	got := mockRootBody(t, mockGraph(array), RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()})
+	if want := "{const given0=c.f.format?.<T_root>(c,'root');if(given0!==undefined)return given0;const items0"; !strings.Contains(got, want) {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestMock_FormatOfAKey: the walker numbers the keys whatever the key's format, and draws a template literal key as if it had none.
+func TestMock_FormatOfAKey(t *testing.T) {
+	for name, key := range map[string]*reflection.RunType{
+		"email": mockFormatted("fmt", reflection.KindString, "email", nil),
+		"date":  mockWalked(),
+	} {
+		nodes := append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), key)
+		got := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+		if !strings.Contains(got, "record0['key'+i0]=null") || strings.Contains(got, "c.f.") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	nodes := mockObjectGraph(mockMember{item: "nul", change: mockIndexed("tpl")})
+	plain := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+	for _, node := range nodes {
+		if node.ID == "tpl" {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "myKey"}
+		}
+	}
+	if got := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); got != plain || got == "" {
+		t.Errorf("a formatted key:\n got %s\nwant %s", got, plain)
+	}
+}
+
+// TestMock_OverriddenRewrite: a custom formatTransform is the walker's.
+func TestMock_OverriddenRewrite(t *testing.T) {
+	node := mockFormatted("root", reflection.KindString, "stringFormat", nil)
+	node.Overrides = map[string]string{overrideOpKeyForTag("fmt"): "abc"}
+	if got := mockContainerEntry(t, []*reflection.RunType{node}, RenderOpts{EmitMode: constants.EmitFunctions}); got != "" {
+		t.Errorf("want no entry: %s", got)
+	}
+}

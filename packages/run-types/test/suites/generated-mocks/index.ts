@@ -2,6 +2,8 @@ import {ARRAY} from './Array.ts';
 import {ATOMIC} from './Atomic.ts';
 import {CLASS} from './Class.ts';
 import {CLASS_NODE} from './ClassNode.ts';
+import {FORMAT_BIGINT, FORMAT_NESTED, FORMAT_NUMBER, FORMAT_STRING} from './Format.ts';
+import {FORMAT_URL} from './FormatNode.ts';
 import {OBJECT} from './Object.ts';
 import {OBJECT_NODE} from './ObjectNode.ts';
 import {PROMISE} from './Promise.ts';
@@ -21,6 +23,11 @@ export const GENERATED_MOCKS: Record<string, Record<string, GeneratedMockCase>> 
   TUPLE,
   CLASS,
   CLASS_NODE,
+  FORMAT_BIGINT,
+  FORMAT_NESTED,
+  FORMAT_NUMBER,
+  FORMAT_STRING,
+  FORMAT_URL,
   OBJECT,
   OBJECT_NODE,
   PROMISE,
