@@ -464,7 +464,12 @@ func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext
 		}
 		if !mockHasNoKey(member.Name) && !ctx.Profile().DataOnlyValues() {
 			key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
-			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":()=>undefined}:{})"), ctx)
+			function := "()=>undefined"
+			if member.Kind == reflection.KindMethod {
+				// The walker's function has no name, and a property would give it one.
+				function = "(0,()=>undefined)"
+			}
+			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":", function, "}:{})"), ctx)
 		}
 		return true
 	default:
