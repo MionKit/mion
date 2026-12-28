@@ -310,13 +310,17 @@ describe('a mock under counts and unique items', () => {
     expect(start()(1)).toBe(true);
   });
 
-  it('a record inside itself throws when too few keys are left, never on the first visit or an unset maximum', () => {
-    type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
-    const fits = getRTUtils().getPureFn(mockRecordFits) as RecordFits;
-    const options = {...defaultMockOptions, maxMockRecursion: 4, maxRandomItemsLength: 6};
+  type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
+  const fits = getRTUtils().getPureFn(mockRecordFits) as RecordFits;
+  const options = {...defaultMockOptions, maxMockRecursion: 4, maxRandomItemsLength: 6};
+
+  it('a record inside itself throws when too few keys are left, never on the first visit', () => {
     expect(() => fits(options, 1, 0, 100)).not.toThrow();
     expect(() => fits(options, 2, 1, 4)).not.toThrow();
     expect(() => fits(options, 2, 1, 5)).toThrow('5 keys are needed, 4 are left at this depth');
+  });
+
+  it('a record inside itself never throws with an unset maximum', () => {
     expect(() => fits({...options, maxRandomItemsLength: undefined as unknown as number}, 2, 0, 1)).not.toThrow();
   });
 });
