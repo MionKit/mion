@@ -107,6 +107,15 @@ func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emit
 	return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), path, errorsArr, ctx)
 }
 
+func (ctx *EmitContext) formatMock(rt *reflection.RunType, mocker formats.Mocker) (*codenode.Node, bool) {
+	ctx.formatNode = rt
+	defer func() { ctx.formatNode = nil }()
+	return mocker.EmitMock(rt.FormatAnnotation, ctx.Accessor(), ctx)
+}
+
+// FormatOwnerID implements formats.FormatOwner.
+func (ctx *EmitContext) FormatOwnerID() string { return ctx.formatNode.ID }
+
 // CompileChild recurses into rt as a child of the current frame, for collection emitters (object literal,
 // union, …) that compose child code into their own snippet.
 func (ctx *EmitContext) CompileChild(rt *reflection.RunType, expectedCType CodeType) RTCode {

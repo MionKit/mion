@@ -61,6 +61,11 @@ type TypedUniqueItems interface {
 	UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Node
 }
 
+// FormatOwner is an OPTIONAL EmitContext capability: the type id of the node whose format is being emitted.
+type FormatOwner interface {
+	FormatOwnerID() string
+}
+
 // UnsetNames is an OPTIONAL EmitContext capability: properties whose own `undefined` is a missing key.
 type UnsetNames interface {
 	UnsetNames() []string

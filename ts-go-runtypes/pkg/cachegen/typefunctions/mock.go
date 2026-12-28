@@ -183,7 +183,7 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
 	if mocker, ok := emitter.(formats.Mocker); ok {
-		return mocker.EmitMock(annotation, ctx.Accessor(), ctx)
+		return ctx.formatMock(rt, mocker)
 	}
 	// A container with a brand of its own: the walker rewrites its strings a second time.
 	return nil, !known && isNoopForFormatTransform(rt, ctx)

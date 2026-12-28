@@ -171,12 +171,14 @@ const SUITES = [
   {name: 'mocking/symbolIndexKeys', noCompile: 0, noRun: 1},
   {name: 'features/mockFormatPins', noCompile: 0, noRun: 0},
   {name: 'features/mockGeneratorPins', noCompile: 0, noRun: 0},
+  {name: 'features/mockRedrawPins', noCompile: 0, noRun: 0},
   {name: 'features/mockMarkerHelpers', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/ArrayNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/AtomicNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/ClassNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/FormatNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/FormatDateNative', noCompile: 0, noRun: 0},
+  {name: 'generated-mocks/GeneratorNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/ObjectNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/PromiseNative', noCompile: 0, noRun: 4},
   {name: 'generated-mocks/RecordNative', noCompile: 0, noRun: 0},
@@ -360,13 +362,13 @@ const FIXED_TUPLES_SUITES = [
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 7}},
-  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 4, SC6101: 2, SC6107: 150}},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 4, SC6101: 2, SC6107: 151}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Its SC6107s: the native runner plus each class's handler, whose instance the decode entry returns through untyped code.
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
   // The mock runtime is untyped, as in inlineFactoryCalls, and each class adds its own.
-  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 152}},
+  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 153}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},

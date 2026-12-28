@@ -10,13 +10,15 @@ import {
   mockFloatId,
   mockIpId,
   mockMultipleId,
+  mockNoSampleId,
   mockPickId,
+  mockRedrawId,
   mockUuidV4Id,
   mockUuidV7Id,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
-import {mockInt} from './mockDraw-pure-fns.ts';
-import type {NumberDraw} from './mockDraw-pure-fns.ts';
+import {mockInt, mockSamplingError} from './mockDraw-pure-fns.ts';
+import type {NumberDraw, SamplingError} from './mockDraw-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 
 export type Pick = (random: MockRandom, pool: readonly string[]) => string;
@@ -35,6 +37,8 @@ export type Multiple = (
 ) => number;
 export type BigintRangeDraw = (random: MockRandom, min: bigint, max: bigint) => bigint;
 export type BigintMultiple = (value: bigint, step: bigint, min: bigint | undefined, max: bigint | undefined) => bigint;
+export type Redraw = (draw: () => string, min: number | undefined, max: number | undefined) => string;
+export type NoSample = () => string;
 
 /** Even a pool of one costs a draw. **/
 export const mockPick = registerPureFnFactory(function (utl: RTUtils) {
@@ -198,3 +202,31 @@ export const mockBigintMultiple = registerPureFnFactory(function () {
     return isInside(snapped - step) ? snapped - step : snapped;
   };
 }, mockBigintMultipleId);
+
+/** Draws again while the text breaks its bounds, for a format whose sample pool knows nothing of them. **/
+export const mockRedraw = registerPureFnFactory(function (utl: RTUtils) {
+  const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
+  return function _mock_redraw(draw: () => string, min: number | undefined, max: number | undefined): string {
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const text = draw();
+      // Code points, as the validator counts.
+      const size = [...text].length;
+      if ((min === undefined || size >= min) && (max === undefined || size <= max)) return text;
+    }
+    throw samplingError(
+      'Cannot mock format: no sample satisfied the minLength/maxLength bounds after 32 attempts — widen the bounds or provide mockSamples that fit.'
+    );
+  };
+}, mockRedrawId);
+
+/** An authoring mistake, so a plain error: a union does not try its next arm on it. **/
+export const mockNoSample = registerPureFnFactory(function () {
+  return function _mock_no_sample(): string {
+    throw new Error(
+      'StringFormat: a `pattern` needs `mockSamples` compatible with the length bounds to mock — ' +
+        'none survived (every sample violates length/minLength/maxLength), or none exist. The build ' +
+        'auto-generates them from the regex; building without the plugin/CLI (or with patternSampleCount 0) ' +
+        'requires declaring mockSamples explicitly.'
+    );
+  };
+}, mockNoSampleId);

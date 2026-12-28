@@ -120,10 +120,13 @@ export interface MockCall {
   ending?: boolean;
 }
 
-/** Internal: a member is unset until the user registers something it serves. **/
+/** Internal: what generated code asks about the functions the user registered. **/
 export interface UserMocks {
-  /** The registered function's value for the node of this type id; `undefined` leaves it to the built-in mock. **/
+  /** Unset until a format function is registered. The registered function's value for the node of this type id; `undefined` leaves it to the built-in mock. **/
   format: (<T>(call: MockCall, id: string) => T | undefined) | undefined;
+  /** A registered generator's value for the string format of this type id, or for the `part` of an email. Always set: an
+   *  unregistered name throws. **/
+  generator: (name: string, id: string, random: MockRandom, part?: string) => string;
 }
 
 /** Internal: one visit of a node that a mock can reach again from inside it. **/

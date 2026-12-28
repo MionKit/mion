@@ -14,7 +14,7 @@ type MockGenerator struct {
 	Summary string
 }
 
-// MockReplacementChars are what the mock may turn a char `disallowedChars` rejects into; generated into TS for fit.ts.
+// MockReplacementChars are what the mock may turn a char `disallowedChars` rejects into; the pure function `fitGenerated` repeats them, a test pins the two.
 const MockReplacementChars = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 // MockGenerators are the built-in generators, sorted by name.
