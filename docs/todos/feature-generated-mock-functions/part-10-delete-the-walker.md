@@ -438,6 +438,9 @@ Node, since the resolver cannot tell whether that output is built natively later
 | a buffer as a root, an item or a Promise's value, and any object with a buffer member, `{b: Uint8Array}` | throws, or does not build inside a Set | the scriptc target |
 | a registered class with its own `serialize`                                                 | its handler reads the wire, which a mock does not have                  | the scriptc target      |
 | a type with its own `overrideFormatTransform`, and each type holding it | nothing yet: the override is reached at run time only | every output |
+| a time in a limit written another way than its layout, `TF.StringTime<{format: 'HH:mm'; min: '1:05'}>`, or read another way by the check, `TF.StringDateTime<{min: '2020-01-01T45:30'}>` | nothing yet: the build reads some of these limits another way than the walker | every output |
+| a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'` | nothing yet: the walker counts that calendar's months | every output |
+| a wrong Temporal format, built with `@mion-downgrade-error`: two limits on one side, `{min: '2020-01-01'; gt: '2020-01-01'}`, or a broken `now` | nothing yet | every output |
 
 - On Node nothing speaks against generating the first five in TypeScript output. A flag that says the output is for a native
   build would settle them there.

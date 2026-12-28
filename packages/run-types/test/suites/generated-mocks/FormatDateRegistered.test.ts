@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {getRunType, type RunType, type TypeFormat} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
@@ -26,6 +26,7 @@ describe('generated mocks: dates and times no random type makes', () => {
   afterEach(() => {
     registerMockingFunction(RunTypeKind.string, () => undefined);
     registerMockingFunction(RunTypeKind.class, () => undefined);
+    vi.unstubAllGlobals();
   });
 
   it("a registered function's answer is the value, and undefined leaves the draw to the format", async () => {
@@ -135,6 +136,18 @@ describe('generated mocks: dates and times no random type makes', () => {
     for (const [title, runType] of Object.entries(shapes)) {
       expect((await compare(title, {runType} as MockShape)).generated, title).toBe(false);
     }
+  });
+
+  it('a Temporal limit fails at the call, not when the mock is made, and a registered function answers first', () => {
+    type Odd = TFT.PlainDate<{min: '2020-01-01[u-ca=nope]'}>;
+    const mock = createMockDataFn<Odd>();
+    expect(() => mock()).toThrow(RangeError);
+    const later = createMockDataFn<TFT.PlainDate<{min: '2020-01-01'}>>();
+    vi.stubGlobal('Temporal', undefined);
+    expect(() => later()).toThrow('polyfill');
+    const own = new Date(5);
+    registerMockingFunction(RunTypeKind.class, () => own);
+    expect([mock(), later()]).toEqual([own, own]);
   });
 
   it('a now limit of a Temporal type is read in UTC with a seed, in the zone of the machine without', () => {
