@@ -75,7 +75,6 @@ func (bounds mockBounds) haveCode(rt *reflection.RunType) bool {
 	return isForKind && rt.SubKind == reflection.SubKindNone
 }
 
-// clamp keeps a drawn count inside the bounds.
 func (bounds mockBounds) clamp(count *codenode.Node) *codenode.Node {
 	if bounds.most != "" {
 		count = codenode.Atom("Math.min("+bounds.most+",", count, ")")
@@ -385,7 +384,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 	return body.done(CodeRB)
 }
 
-// raisedCap draws up to least keys, or more, when its test holds.
+// raisedCap lifts a lower key maximum to least when its test holds.
 type raisedCap struct{ when, least string }
 
 // mockIndexedKeys draws the index keys, then the last signature's again while keys are missing. False: a signature has no code.

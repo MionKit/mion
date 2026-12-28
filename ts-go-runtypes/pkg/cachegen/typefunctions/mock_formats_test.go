@@ -167,7 +167,7 @@ func checkMockDraws(t *testing.T, rows []mockFormatRow) {
 	}
 }
 
-// TestMock_FormatsWithNoDraw names every format with none: the bounds of a list, Set, Map or object wrap the kind's own draw.
+// TestMock_FormatsWithNoDraw: the bounds of a list, Set, Map or object wrap the kind's own draw.
 func TestMock_FormatsWithNoDraw(t *testing.T) {
 	want := []string{
 		"formattedArray", "formattedMap", "formattedObject", "formattedSet",

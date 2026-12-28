@@ -685,7 +685,7 @@ function buildObjectLiteral(
       if ((!declaredMembers.has(key) || isOptional(key)) && !closedAllowsKey(params, key)) delete parent[key];
     }
   };
-  // Absent optional keys go first, as one holding `undefined` still counts as a key. Then undeclared keys, then the other optional ones.
+  // Absent optional keys go first: one holding `undefined` still counts as a key.
   const trimToMaxKeys = (): void => {
     const maxKeys = params.maxProperties;
     if (typeof maxKeys !== 'number') return;
