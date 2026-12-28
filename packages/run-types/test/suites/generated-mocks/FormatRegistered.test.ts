@@ -10,6 +10,8 @@ import {FORMAT_BIGINT, FORMAT_NESTED, FORMAT_NUMBER, FORMAT_STRING} from './Form
 import {FORMAT_DATE, FORMAT_DATE_NESTED} from './FormatDate.ts';
 import {FORMAT_URL} from './FormatNode.ts';
 import {FORMAT_TEMPORAL, FORMAT_TEMPORAL_NESTED} from './FormatTemporal.ts';
+import {GENERATOR_NESTED, GENERATOR_STRING, REDRAWN_STRING, SAMPLING_UNION} from './Generator.ts';
+import {REDRAWN_URL} from './GeneratorNode.ts';
 
 const CASES: GeneratedMockCase[] = [
   FORMAT_STRING,
@@ -21,6 +23,11 @@ const CASES: GeneratedMockCase[] = [
   FORMAT_DATE_NESTED,
   FORMAT_TEMPORAL,
   FORMAT_TEMPORAL_NESTED,
+  GENERATOR_STRING,
+  GENERATOR_NESTED,
+  REDRAWN_STRING,
+  REDRAWN_URL,
+  SAMPLING_UNION,
 ].flatMap((group) => Object.values(group));
 const KINDS = [RunTypeKind.string, RunTypeKind.number, RunTypeKind.bigint, RunTypeKind.class];
 

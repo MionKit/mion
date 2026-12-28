@@ -6,7 +6,7 @@ import {FORMAT_BIGINT, FORMAT_NESTED, FORMAT_NUMBER, FORMAT_STRING} from './Form
 import {FORMAT_DATE, FORMAT_DATE_NESTED} from './FormatDate.ts';
 import {FORMAT_URL} from './FormatNode.ts';
 import {FORMAT_TEMPORAL, FORMAT_TEMPORAL_NESTED} from './FormatTemporal.ts';
-import {GENERATOR_STRING, REDRAWN_STRING, SAMPLING_UNION} from './Generator.ts';
+import {GENERATOR_NESTED, GENERATOR_STRING, REDRAWN_STRING, SAMPLING_UNION} from './Generator.ts';
 import {REDRAWN_URL} from './GeneratorNode.ts';
 import {OBJECT} from './Object.ts';
 import {OBJECT_NODE} from './ObjectNode.ts';
@@ -36,6 +36,7 @@ export const GENERATED_MOCKS: Record<string, Record<string, GeneratedMockCase>> 
   FORMAT_TEMPORAL,
   FORMAT_TEMPORAL_NESTED,
   FORMAT_URL,
+  GENERATOR_NESTED,
   GENERATOR_STRING,
   REDRAWN_STRING,
   REDRAWN_URL,

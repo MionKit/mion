@@ -58,9 +58,13 @@ type EmailBounds = TF.Email<{minLength: 13; maxLength: 16}>;
 type UrlShort = TF.StringUrl<{maxLength: 19}>;
 type EmailNever = TF.EmailParts<{maxLength: 8; localPart: {minLength: 1; maxLength: 5}}>;
 type NoSample = TF.String<{pattern: {source: '^[a-z]{4}$'; mockSamples: ['abcd']}; mockSamples: []}>;
+type Places = {word: Custom; mail?: EmailBounds; names: Bounds[]; pair: [Domain, Bounds?]; deep: {url?: UrlShort}};
+type Words = {[key: string]: Custom | Bounds};
 type NextArm = EmailNever | number;
 type NextArmGenerator = NoValue | boolean | {a: NoValue};
 type NoArm = NoValue | {a: EmailNever};
+type Middle = {b: number} | {a: NoValue} | {c: boolean};
+type Last = {b: number} | {d: {a: [EmailNever]}};
 type Nested = {a: EmailNever | NoValue} | null;
 type OtherError = Unregistered | {a: NoSample} | null;
 type Picked = {a: EmailNever} | {b: number};
@@ -108,9 +112,13 @@ const emailBounds = 'x' as EmailBounds;
 const urlShort = 'x' as UrlShort;
 const emailNever = 'x' as EmailNever;
 const noSample = 'x' as NoSample;
+const places = {word: 'x', names: [], pair: ['x'], deep: {}} as Places;
+const words = {} as Words;
 const nextArm = 1 as NextArm;
 const nextArmGenerator = true as NextArmGenerator;
 const noArm = 'x' as NoArm;
+const middle = {b: 1} as Middle;
+const last = {b: 1} as Last;
 const nested = null as Nested;
 const otherError = null as OtherError;
 const picked = {b: 1} as Picked;
@@ -255,6 +263,23 @@ export const REDRAWN_STRING: Record<string, GeneratedMockCase> = {
   },
 };
 
+export const GENERATOR_NESTED: Record<string, GeneratedMockCase> = {
+  nested_members: {
+    title: 'generators and redrawn texts in each kind of place',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<Places>(), runType: runTypeOf(getRunTypeId<Places>())}),
+    value: () => ({mock: createMockDataFn(places), runType: runTypeOf(getRunTypeId(places))}),
+    options: LISTS,
+  },
+  nested_index: {
+    title: 'a generator under any key',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<Words>(), runType: runTypeOf(getRunTypeId<Words>())}),
+    value: () => ({mock: createMockDataFn(words), runType: runTypeOf(getRunTypeId(words))}),
+    options: LISTS,
+  },
+};
+
 export const SAMPLING_UNION: Record<string, GeneratedMockCase> = {
   union_next_arm: {
     title: 'an arm that never fits beside one that does',
@@ -273,6 +298,19 @@ export const SAMPLING_UNION: Record<string, GeneratedMockCase> = {
     kind: 'union',
     static: () => ({mock: createMockDataFn<NoArm>(), runType: runTypeOf(getRunTypeId<NoArm>())}),
     value: () => ({mock: createMockDataFn(noArm), runType: runTypeOf(getRunTypeId(noArm))}),
+  },
+  union_middle: {
+    title: 'the arm in the middle never fits',
+    kind: 'union',
+    static: () => ({mock: createMockDataFn<Middle>(), runType: runTypeOf(getRunTypeId<Middle>())}),
+    value: () => ({mock: createMockDataFn(middle), runType: runTypeOf(getRunTypeId(middle))}),
+    options: [{}, {unionIndex: 0}, {unionIndex: 1}, {unionIndex: 2}],
+  },
+  union_last: {
+    title: 'the last arm never fits',
+    kind: 'union',
+    static: () => ({mock: createMockDataFn<Last>(), runType: runTypeOf(getRunTypeId<Last>())}),
+    value: () => ({mock: createMockDataFn(last), runType: runTypeOf(getRunTypeId(last))}),
   },
   union_nested: {
     title: 'a union in a union arm',

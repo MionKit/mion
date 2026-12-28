@@ -1,9 +1,12 @@
 // Which mock answers `createMockDataFn<T>()` in the type fuzz fixture, over fixed shapes so it does not depend on the draw.
 
 import {describe, expect, it} from 'vitest';
+import {getRunType, type RunType} from '@mionjs/run-types';
 import {runIfBinary} from '../../../../devtools/test/helpers/inline.ts';
 import {compileType, openClient} from './typeFuzzHarness.ts';
-import type {Decl, GeneratedType, TypeShape} from '../core/typeGen.ts';
+import {ALL_FORMAT_LEAVES, DATA_GEN_OPTIONS, genType, type Decl, type GeneratedType, type TypeShape} from '../core/typeGen.ts';
+import {withSeededRandom} from '../core/seededRng.ts';
+import {checkSameValues} from '../../util/sameValues.ts';
 
 const root = (shape: TypeShape): GeneratedType => ({decls: [], root: shape});
 
@@ -29,6 +32,8 @@ const GENERATED: Record<string, GeneratedType> = {
   'a date text': root({kind: 'format', name: 'date'}),
   'a list of a date-time text': root({kind: 'array', elem: {kind: 'format', name: 'dateTime'}}),
   'a list of a pattern': root({kind: 'array', elem: {kind: 'format', name: 'emailish'}}),
+  'a named generator': root({kind: 'format', name: 'cityName'}),
+  'a generator in a union': root({kind: 'union', members: [{kind: 'format', name: 'cityName'}, NUMBER]}),
   literal: root({kind: 'literal', value: 'on'}),
   enum: {
     decls: [
@@ -143,6 +148,25 @@ const WALKED: Record<string, GeneratedType> = {
   },
 };
 
+// No value fits it. A declaration, not a leaf of the pool, which would make every type that draws it throw.
+const NEVER: TypeShape = {kind: 'ref', name: 'NeverFits'};
+const NEVER_DECL =
+  "type NeverFits = import('@mionjs/run-types/formats').String<{generator: 'city'; pattern: {source: '^[0-9]+!$'}}>;";
+
+/** NeverFits inside `depth` random wrappers. **/
+function buried(depth: number): TypeShape {
+  if (depth === 0) return NEVER;
+  const inner = buried(depth - 1);
+  const wraps: TypeShape[] = [
+    {kind: 'object', props: [required('n', NUMBER), required('deep', inner)]},
+    {kind: 'object', props: [maybe('deep', inner)]},
+    {kind: 'tuple', elems: [STRING, inner]},
+    {kind: 'array', elem: inner},
+    {kind: 'union', members: [inner, BOOLEAN]},
+  ];
+  return wraps[Math.floor(Math.random() * wraps.length)]!;
+}
+
 describe('the mock of the type fuzz fixture', () => {
   runIfBinary(it)(
     'runs the generated function for the kinds that have one, else the walker',
@@ -163,6 +187,40 @@ describe('the mock of the type fuzz fixture', () => {
       } finally {
         client.close();
       }
+    },
+    60_000
+  );
+
+  runIfBinary(it)(
+    'goes to the same next arm as the walker when a generator finds no value, wherever it is',
+    async () => {
+      const client = openClient();
+      let throws = 0;
+      try {
+        for (let seed = 1; seed <= 40; seed++) {
+          const gen = withSeededRandom(seed, () => {
+            const other = genType({
+              ...DATA_GEN_OPTIONS,
+              named: false,
+              formatLeafPool: ALL_FORMAT_LEAVES,
+            });
+            return {decls: other.decls, root: {kind: 'union', members: [buried(seed % 4), other.root]} as TypeShape};
+          });
+          const {reflectionIds, source, evalError, resolverError} = await compileType(client, gen, {
+            name: 'DataOnly',
+            decl: NEVER_DECL,
+          });
+          expect(evalError ?? resolverError, source).toBeUndefined();
+          const runType = getRunType(undefined, reflectionIds.type as never) as RunType;
+          const report = await checkSameValues(runType, {title: source, seeds: [1, 2, 3, 4]});
+          expect(report.difference, source).toBeUndefined();
+          expect(report.generated, source).toBe(true);
+          throws += report.throws;
+        }
+      } finally {
+        client.close();
+      }
+      expect(throws).toBeLessThan(200);
     },
     60_000
   );
