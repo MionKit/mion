@@ -212,6 +212,17 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     }
   });
 
+  it('params the walker reads another way keep the walker', async () => {
+    type OneText = TypeFormat<string, 'email', {maxLength: 43; mockSamples: 'abc'}>;
+    type Half = TF.String<{maxLength: 47; mockSamples: ['\uD800']}>;
+    type HalfSet = TF.String<{length: 3; allowedChars: {val: '\uD800'}}>;
+    for (const runType of [getRunType<OneText>(), getRunType('x' as OneText), getRunType<Half>(), getRunType('x' as Half)])
+      expect((await checkSameValues(runType, {title: 'odd', seeds: [1]})).generated).toBe(false);
+    for (const mock of [createMockDataFn<OneText>(), createMockDataFn('x' as OneText)]) expect(mock()).toMatch(/^[abc]$/);
+    for (const mock of [createMockDataFn<Half>(), createMockDataFn('x' as Half)]) expect(mock()).toBe('\uFFFD'.repeat(3));
+    for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uFFFD'.repeat(3));
+  });
+
   // Here too: no builder spells a brand of your own on a container.
   describe('a brand on a container', () => {
     type Twice = TF.String<{
@@ -231,6 +242,16 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
       for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aaaa-aaaa'});
       registerMockingFunction(RunTypeKind.objectLiteral, () => ({a: 'a-a'}));
       for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aa-aa'});
+    });
+
+    it('on a function member, the walker makes the mock and asks the registered function', () => {
+      type Handler = {run: (() => void) & TF.FormatBrand<'myBrand', {k: 1}>};
+      registerMockingFunction(RunTypeKind.function, () => 'mine');
+      try {
+        for (const mock of [createMockDataFn<Handler>(), createMockDataFn({} as Handler)]) expect(mock()).toEqual({run: 'mine'});
+      } finally {
+        registerMockingFunction(RunTypeKind.function, () => undefined);
+      }
     });
 
     it('with none, the mock is generated and asks the registered function', async () => {

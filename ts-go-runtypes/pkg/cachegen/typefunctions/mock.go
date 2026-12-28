@@ -173,7 +173,7 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	if annotation == nil {
 		return nil, true
 	}
-	if annotation.Refused() != "" || overrideHashForTag(rt, "fmt") != "" {
+	if annotation.Refused() != "" || overrideHashForTag(rt, "fmt") != "" || !formats.MockReads(annotation.Name, annotation.Params) {
 		return nil, false
 	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
@@ -483,6 +483,10 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 // mockPropertyValue writes a RegExp or function uncast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
 func mockPropertyValue(child *reflection.RunType, ctx *EmitContext) RTCode {
 	if resolved := ctx.ResolveRef(child); resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction) {
+		if resolved.FormatAnnotation != nil {
+			// The walker asks a registered function for it.
+			return RTCode{Type: CodeNS}
+		}
 		return expr(codenode.Group(mockNonData(resolved, ctx)))
 	}
 	return mockChild(child, ctx.Accessor(), ctx)
