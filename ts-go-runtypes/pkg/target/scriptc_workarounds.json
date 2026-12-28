@@ -254,5 +254,36 @@
     "id": "untyped-list-length",
     "scope": "typed",
     "why": "`new Array(v.length)` over an `any` takes the length as the first item, and throws when the list is typed (`expected null | array at $, got number`): the length is cast to `number`."
+  },
+  {
+    "id": "recursive-collection-behind-two-types",
+    "bug": 33,
+    "capability": "RefusesMockCollectionsOnALoop",
+    "scope": "typed",
+    "why": "A Map or Set holding its own record fails the checked cast from `T_<id>` to the program's type (`expected map<…>, got Map`), so typed output leaves its mock to the walker."
+  },
+  {
+    "id": "promise-rejects-an-error-only",
+    "bug": 34,
+    "scope": "typed",
+    "why": "A Promise of a type rejects with an Error only (`expected Error at $, got string`), so a mock whose `promiseReject` takes any value builds a `Promise<unknown>` and casts it."
+  },
+  {
+    "id": "undefined-or-regexp-collection-key",
+    "bug": 35,
+    "capability": "RefusesMockUndefinedOrRegExpKeys",
+    "scope": "typed",
+    "why": "A Set item or Map key of undefined, void or RegExp does not compile (SC1090), so typed output leaves its mock to the walker."
+  },
+  {
+    "id": "mock-arm-its-type-lacks",
+    "capability": "RefusesMockArmsTheTypeLacks",
+    "scope": "typed",
+    "why": "A cast is checked at run time, and the `T_<id>` of a union drops its non-data arms, so returning such an arm throws: typed output leaves the union's mock to the walker."
+  },
+  {
+    "id": "undefined-cast-to-a-member-type",
+    "scope": "typed",
+    "why": "`undefined` cast to a RegExp or function type throws, so a mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast."
   }
 ]
