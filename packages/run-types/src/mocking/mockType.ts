@@ -638,8 +638,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
 // oxfmt-ignore
 function asInstance(runType: RunType, data: Record<string | number, unknown>): object { // scriptc-allow SC6107
   const {typeName} = runType;
-  // TypeScript's name for a class without one starts with \xFE.
-  if (typeof typeName !== 'string' || typeName === '' || typeName.startsWith('\xFE')) return data;
+  // The last is TypeScript's name for a class without one.
+  if (typeof typeName !== 'string' || typeName === '' || typeName === '\xFEclass') return data;
   const entry = getRTUtils().getClassSerializer(runType.id, typeName);
   if (!entry) return data;
   const methodNames: string[] = [];

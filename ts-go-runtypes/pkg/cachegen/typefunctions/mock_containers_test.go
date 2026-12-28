@@ -76,6 +76,10 @@ func mockContainerEntry(t *testing.T, nodes []*reflection.RunType, opts RenderOp
 	return purefnLocalNames.Replace(text)
 }
 
+func mockEmail() *reflection.RunType {
+	return &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
+}
+
 func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
 	t.Helper()
 	_, text, _ := strings.Cut(mockContainerEntry(t, nodes, opts), "function HITP_root")
@@ -180,7 +184,7 @@ func TestMock_ContainerContexts(t *testing.T) {
 
 // TestMock_ContainersOnTheWalker: a type with an item the family has no code for gets no entry and no diagnostic.
 func TestMock_ContainersOnTheWalker(t *testing.T) {
-	email := &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
+	email := mockEmail()
 	notANumber := &reflection.RunType{ID: "nan", Kind: reflection.KindLiteral, Literal: math.NaN()}
 	rows := map[string][]*reflection.RunType{
 		"Email[]":                mockGraph(email, mockArrayOf("root", "fmt")),

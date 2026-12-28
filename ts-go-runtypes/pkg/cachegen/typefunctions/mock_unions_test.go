@@ -18,16 +18,14 @@ func mockUnionOf(id string, arms ...string) *reflection.RunType {
 	return union
 }
 
-// mockUnionGraph adds the arms the rows name: `obj` is {a: null}, `hid` {a: symbol}, `imp` {a: never}.
+// mockUnionGraph adds the arms the rows name: `obj` is {a: null}, `imp` {a: never}.
 func mockUnionGraph(nodes ...*reflection.RunType) []*reflection.RunType {
 	graph := mockObjectOf("obj", mockMember{name: "a", item: "nul"})
-	graph = append(graph, mockObjectOf("hid", mockMember{name: "a", item: "usy"})...)
 	graph = append(graph, mockObjectOf("imp", mockMember{name: "a", item: "nvr"})...)
 	return mockGraph(append(append(graph, nodes...), mkStr(),
 		&reflection.RunType{ID: "usy", Kind: reflection.KindSymbol, NotSupported: true},
 		&reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: `it's \`},
-		&reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},
-		&reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}})...)
+		mockEmail())...)
 }
 
 func mockPick(call, count string) string {

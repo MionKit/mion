@@ -147,9 +147,14 @@ func classRebuildKeys(node *reflection.RunType, resolve func(id string) *reflect
 		if member == nil || !slices.Contains(keys, member.Name) {
 			continue
 		}
-		if member.Readonly || (member.Visibility != nil && *member.Visibility != reflection.VisibilityPublic) {
+		if isUnwritable(member) {
 			return keys, "its property " + member.Name + " is readonly or not public, so typed code cannot set it"
 		}
 	}
 	return keys, ""
+}
+
+// isUnwritable: typed code cannot set the property.
+func isUnwritable(member *reflection.RunType) bool {
+	return member.Readonly || (member.Visibility != nil && *member.Visibility != reflection.VisibilityPublic)
 }

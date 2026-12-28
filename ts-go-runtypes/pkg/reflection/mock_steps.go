@@ -60,12 +60,8 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 	case KindNever:
 		return MockNeverEnds
 	case KindUnion:
-		arms := slices.DeleteFunc(slices.Clone(node.Children), walk.isSkippedArm)
-		if len(arms) == 0 {
-			arms = node.Children
-		}
 		least := MockNeverEnds
-		for _, arm := range arms {
+		for _, arm := range MockArms(node, walk.noValue, walk.resolve, false) {
 			least = min(least, walk.of(arm))
 		}
 		return least
@@ -87,11 +83,19 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 	panic("unreachable")
 }
 
-// isSkippedArm: a mock picks the arm only when every other one is skipped too.
-func (walk *mockStepsWalk) isSkippedArm(ref *RunType) bool {
-	resolve := func(node *RunType) *RunType { return ResolveRef(node, walk.nodes) }
-	arm := resolve(ref)
-	return arm == nil || arm.NotSupported || walk.noValue[arm.ID] || ValueNonData(arm, resolve) != Data
+func (walk *mockStepsWalk) resolve(ref *RunType) *RunType { return ResolveRef(ref, walk.nodes) }
+
+// MockArms are the arms a mock picks from, all of them when it would skip every one.
+// Must agree with the walker's `mockableArms` (packages/run-types/src/mocking/childMatch.ts), or their values differ.
+func MockArms(union *RunType, noValue map[string]bool, resolve func(*RunType) *RunType, nonDataTypes bool) []*RunType {
+	arms := slices.DeleteFunc(slices.Clone(union.Children), func(ref *RunType) bool {
+		arm := resolve(ref)
+		return arm == nil || arm.NotSupported || noValue[arm.ID] || !nonDataTypes && ValueNonData(arm, resolve) != Data
+	})
+	if len(arms) == 0 {
+		return union.Children
+	}
+	return arms
 }
 
 // needed leaves out what a record needs for `minProperties`.
