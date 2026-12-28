@@ -22,7 +22,8 @@ export function pinOf(testCase: GeneratedMockCase, options: Partial<MockOptions>
   const draws: number[] = [];
   for (let seed = 1; seed <= 5; seed++) {
     const random = new CountingRandom(seed);
-    values.push(String(mockRunType(runType, {mock: {...defaultMockOptions, ...options, random}}, [])));
+    const value = mockRunType(runType, {mock: {...defaultMockOptions, ...options, random}}, []);
+    values.push(value instanceof Date ? value.toISOString() : String(value));
     draws.push(random.draws);
   }
   return `${values.join(' ~ ')} | ${draws.join(' ')}`;
