@@ -2,7 +2,8 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -13,6 +14,30 @@ created: 2026-12-26
 `complex`: one PR across Go and TS. It adds the attempt loop around a node, reshapes five arms (array, tuple, object,
 bare `object`, Map / Set), and adds two small pure helpers. No new diagnostic, option or public name. It does not split:
 the loop and the shaping are only correct together, and all five arms share the loop, the check and the tests.
+
+Final size: as sized, one PR, about 700 source lines.
+
+## What was built (2026-12-28), where it differs from the plan below
+
+- **The accept test is the walker's own rule, not the validator's check** (blockers 1, 2 and 5 no longer hold). Three
+  reasons: since #928 the validator does not count an optional `toString: undefined`, it counts inherited keys, and its
+  typed form reads only the keys of the type. The test counts `Object.keys`, in one Go function (`mockMeets`), after the
+  kind test.
+- **A drawn list, Set or Map skips the repeat test**: it already passed `mockIsNew` item by item. A drawn tuple and any
+  value a registered function supplied are tested whole.
+- **A supplied value gets the node's rewrite, a drawn one does not**: `UserMocks.rewrite`, called at run time by id.
+- **Trim and top-up**: one trim to the maximum, after the top-up. The walker's own trim was made shorter, with the same
+  deletions in the same order, to stay under the strict native limits.
+- **Pure functions**: `mockAttemptContext`, `mockRecordFits` (both called by the walker too) and `mockIsNew`.
+- **Left to the walker**, each a row in part 10's table: a minimum above its maximum, a param of the wrong type, a brand
+  of another kind; a type that holds a part with its own `overrideFormatTransform`; in TypeScript output, key rules next
+  to a member a native program drops (a method, a symbol, a name like `''`).
+- **Native limit, there before**: scriptc refuses the return type of a mock of a tuple with an optional slot and a count,
+  so those cases are in `StructuralNode.ts`.
+- **Fuzzing.** The `countRules` lane is its own test in the `types` lane: the `nondata` lane compares with `DataOnly<T>`,
+  which leaves a formatted list as it is (row 61 of `small-finds-of-the-generated-mocks.md`). The fuzz check GM3 now
+  takes a rejected promise for a throw, which was row 26.
+- **Pins.** Each value and draw count was recorded on main before a draw moved: `mockBoundPins.ts`.
 
 ## Problem
 

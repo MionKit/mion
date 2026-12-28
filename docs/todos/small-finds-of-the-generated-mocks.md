@@ -48,13 +48,14 @@ example first, and strike the rows that are not a bug.
 | 23  | `{n: number; toString?: string}` mocks as `{n: 2011, toString: undefined}`, which `validate` refuses: 90 of 200 seeds. The same with `class E extends Error {}`, `stack: undefined`: 106 of 200 |
 | 24  | a rewrite can break its own format's bounds, with no build error: `TF.String<{minLength: 3; mockSamples: ['  x  ']; transform: {trim: true}}>` mocks `'x'` |
 | 25  | an empty own pool hides the pattern's: `TF.String<{mockSamples: []; pattern: {source: '^a+$'; mockSamples: ['aaa']}}>` throws at the first mock, and the build says nothing |
-| 26  | the type fuzz check GM3 wants a throw where a promise rejects: `Promise<C>` with `class C {c: C}` fails the lane, about 1 type in 1,000 (type seed 4048626541) |
 | 27  | the random types of the fuzz lanes hold no formatted bigint and no credit card: `{a: TF.BigInt<{min: 1n}>}` is covered by the fixed cases only |
 | 28  | the source converter loses a format with no params: `TF.String` becomes `TF.string()`, whose type is a plain `string`, so the converted mock draws other values. Same for `TF.Number` and `TF.BigInt` |
 | 29  | a `now` limit that passes midnight mocks a time no clock shows: `TF.StringTime<{format: 'HH:mm'; min: 'now+PT2H'}>` gives `24:13` with any seed |
 | 30  | `TF.StringDateTime<{splitChar: ''}>` mocks text with nothing between its halves, but its check wants a `T`: every mock is invalid |
 | 31  | a `Date` whose `min` is after now always mocks that `min`, and the check refuses it when the clock moves on: `TF.Date<{min: 'now+P1D'}>`, 14 of 20,000 without a seed |
 | 40  | a pure function that names `StringParams` in its body breaks TypeScript output: `registerPureFnFactory(() => { const ok = (p: StringParams): boolean => p.maxLength === 3; return (p: {maxLength?: number}): boolean => ok(p); })` builds with no error, but the emitted file fails with `TS2304: Cannot find name 'formatPatternBrand'` |
+| 60  | an optional member named like one of `Object.prototype` breaks a mock with a minimum of keys: `TF.FormattedObject<{toString?: string}, {minProperties: 1}>` mocks `{toString: undefined}`, which `validate` refuses: 113 of 200 seeds. Same cause as row 23 |
+| 61  | `DataOnly<T>` leaves everything under a counted list or record as it is: `DataOnly<TF.FormattedArray<{s: symbol; n: number}[], {maxItems: 3}>>` still has `s`, which the encoders drop |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 
