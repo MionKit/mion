@@ -1,7 +1,9 @@
 import {afterEach, describe, expect, it} from 'vitest';
-import {createValidateFn, getRunType, getRunTypeId, type InjectTypeFnArgs} from '@mionjs/run-types';
-import {createMockDataFn, type MockCall} from '@mionjs/run-types/mocking';
+import {createValidateFn, getRunType, getRunTypeId, type InjectTypeFnArgs, type TypeFormat} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+import {createMockDataFn, registerMockingFunction, type MockCall} from '@mionjs/run-types/mocking';
 import type {GeneratedMockFn} from '../../src/mocking/mockTypes.ts';
+import {RunTypeKind} from '../../src/go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
@@ -192,5 +194,57 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     expect(template(createMockDataFn<`a\udfff${number}`>()())).toBe(true);
     const named = createValidateFn<{'\ud800': 1}>();
     expect([named({'\ud800': 1}), named({'\ufffd': 1} as unknown)]).toEqual([true, false]);
+  });
+
+  // Here, not beside the other formatted types: the converted suites cannot spell a brand on a template literal.
+  it('a brand on a template literal key changes no key', async () => {
+    type Keyed = Record<TypeFormat<`id-${number}`, 'ownKey', {of: 'id'}>, TF.Lowercase<{maxLength: 25}>>;
+    const keyed = {'id-1': 'a'} as Keyed;
+    for (const runType of [getRunType<Keyed>(), getRunType(keyed)]) {
+      const report = await checkSameValues(runType, {title: 'keyed', seeds: [1, 2, 3], options: {maxRandomItemsLength: 4}});
+      expect(report.generated).toBe(true);
+      expect(report.difference).toBeUndefined();
+    }
+    for (const mock of [createMockDataFn<Keyed>(), createMockDataFn(keyed)]) {
+      const keys = Object.keys(mock({mock: {seed: 2, maxRandomItemsLength: 4}}));
+      expect(keys.length).toBeGreaterThan(0);
+      for (const key of keys) expect(key).toMatch(/^id-/);
+    }
+  });
+
+  // Here too: no builder spells a brand of your own on a container.
+  describe('a brand on a container', () => {
+    type Twice = TF.String<{
+      maxLength: 41;
+      mockSamples: ['a-a'];
+      transform: {replaceAll: {searchValue: 'a'; replaceValue: 'aa'}};
+    }>;
+    type Rewritten = {a: Twice} & TF.FormatBrand<'myBrand', {k: 1}>;
+    type Kept = {a: TF.String<{maxLength: 37; mockSamples: ['A-a']}>} & TF.FormatBrand<'myBrand', {k: 1}>;
+    afterEach(() => registerMockingFunction(RunTypeKind.objectLiteral, () => undefined));
+
+    it('with a rewritten string inside, the walker makes the mock', async () => {
+      const value = {a: 'x'} as Rewritten;
+      for (const runType of [getRunType<Rewritten>(), getRunType(value)])
+        expect((await checkSameValues(runType, {title: 'rewritten', seeds: [1]})).generated).toBe(false);
+      const mocks = [createMockDataFn<Rewritten>(), createMockDataFn(value)];
+      for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aaaa-aaaa'});
+      registerMockingFunction(RunTypeKind.objectLiteral, () => ({a: 'a-a'}));
+      for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aa-aa'});
+    });
+
+    it('with none, the mock is generated and asks the registered function', async () => {
+      const value = {a: 'x'} as Kept;
+      for (const answer of [undefined, {a: 'mine'}]) {
+        registerMockingFunction(RunTypeKind.objectLiteral, () => answer);
+        for (const runType of [getRunType<Kept>(), getRunType(value)]) {
+          const report = await checkSameValues(runType, {title: 'kept', seeds: [1, 2]});
+          expect(report.generated).toBe(true);
+          expect(report.difference).toBeUndefined();
+        }
+        for (const mock of [createMockDataFn<Kept>(), createMockDataFn(value)])
+          expect(mock({mock: {seed: 1}})).toEqual(answer ?? {a: 'A-a'});
+      }
+    });
   });
 });

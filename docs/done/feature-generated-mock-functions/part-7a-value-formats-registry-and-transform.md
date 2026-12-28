@@ -378,7 +378,7 @@ function example's "defer to the built-in mock for everything else".
 
 ## Fuzzing
 
-- The walker is the oracle: the type lanes already draw formatted strings, numbers and bigints, so `checkSameValues` covers them nested in random types.
+- The walker is the oracle: the type lanes already draw formatted strings and numbers, so `checkSameValues` covers them nested in random types. Bigints and cards: the fixed cases.
 - Add a rewriting string with mixed case samples to the type generator if it has none, so nested rewrites are compared too.
 - The formatted string moves from "not generated" to "ran the generated function" in the smoke test. Raise the `nondata` floor to what is measured: busy containers count from here.
 
