@@ -11,9 +11,8 @@ import {fileURLToPath} from 'node:url';
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // Relative to a dist root, in sync with the side-effect imports in dist/index.js + dist/formats/index.js.
-// credit-card-pure-fns.js, mocking/mock*Draw*-pure-fns.js and mocking/generators/mockGenerators-pure-fns.js are left out on
-// purpose: ordinary mock code reads them from the registry, where the demand lane never serves, so hollowed it would have
-// nothing to call.
+// Left out on purpose: credit-card-pure-fns.js, mocking/mock*Draw*-pure-fns.js, mocking/generators/mockGenerators-pure-fns.js.
+// Ordinary mock code reads them from the registry, where the demand lane never serves, so hollowed they have no body to call.
 const BUILTIN_FILES = [
   'runtypes/pure-fns-utils.js',
   'runtypes/circular-pure-fns.js',

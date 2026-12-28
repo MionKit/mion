@@ -11,7 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
-// generatorShapes is each built-in generator's pure function, so a program holds the word lists of the names it uses only.
+// generatorShapes: one pure function per built-in generator, so a program holds only the word lists it uses.
 var generatorShapes = map[string]string{
 	"city": purefnids.CityShapes, "companyName": purefnids.CompanyNameShapes, "country": purefnids.CountryShapes,
 	"email": purefnids.EmailShapes, "firstName": purefnids.FirstNameShapes, "fullName": purefnids.FullNameShapes,
@@ -21,7 +21,7 @@ var generatorShapes = map[string]string{
 	"state": purefnids.StateShapes, "streetAddress": purefnids.StreetAddressShapes,
 }
 
-// generated is a named generator's value. part is the email param that holds it, empty for the format's own.
+// generated takes part as plain does.
 func (mocker textMocker) generated(params map[string]any, part string) mockText {
 	name, _ := params["generator"].(string)
 	rules, known := generatorRules(params)
@@ -45,7 +45,7 @@ func (mocker textMocker) generated(params map[string]any, part string) mockText 
 			formats.PureFnAlias(mocker.ctx, shapes), "(),"+rules+",", random, ")")
 		return text
 	}
-	// Registered at run time, so it is asked for by name; the node's id leads it to its params.
+	// Registered at run time, so asked for by name, with the node's id to find its params.
 	owner, ok := mocker.ctx.(formats.FormatOwner)
 	if !ok {
 		return mockText{}
@@ -57,8 +57,7 @@ func (mocker textMocker) generated(params map[string]any, part string) mockText 
 	return text
 }
 
-// ruleKeys is every param a generated value is tested against (StringRules); an object's own keys follow, the first one
-// always there.
+// ruleKeys are the params a generated value is tested against (StringRules); an object's first field is required.
 var ruleKeys = []struct {
 	name   string
 	fields []string
@@ -69,8 +68,8 @@ var ruleKeys = []struct {
 	{"isRegex", nil}, {"contentMediaType", nil}, {"contentEncoding", nil},
 }
 
-// generatorRules prints the rules as an object. False for a param it does not know: only the walker has the run-time
-// error for those. formats.MockReads has checked the types.
+// generatorRules is false for a param it does not know: only the walker has the run-time error for it.
+// formats.MockReads has checked the types.
 func generatorRules(params map[string]any) (string, bool) {
 	var rules []string
 	known := 0

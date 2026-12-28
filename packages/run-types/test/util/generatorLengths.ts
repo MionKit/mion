@@ -5,7 +5,7 @@ import type {GeneratorPart, ShapesOf} from '../../src/mocking/generators/mockGen
 export type GeneratorName = keyof typeof BUILTIN_SHAPES;
 export const GENERATOR_NAMES = Object.keys(BUILTIN_SHAPES).sort() as GeneratorName[];
 
-/** Every length a built-in generator can draw with no bound, ascending. Read off its lists, not off the drawing code. */
+/** Every length a draw with no bound can have, read off the lists so it can check the drawing code. */
 export function generatorLengths(name: GeneratorName): number[] {
   const all = new Set<number>();
   for (const {parts} of (getRTUtils().getPureFn(BUILTIN_SHAPES[name]) as ShapesOf)().shapes) {

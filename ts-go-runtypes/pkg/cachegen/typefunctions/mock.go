@@ -830,7 +830,7 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if last == 0 {
 		open, label, end = codenode.Code(pick, ";"), "", ""
 	} else {
-		// Any arm can fail to find a value, a hook's too, so every union is ready to try the next one.
+		// Any arm can fail to find a value, a registered generator's too, so every union can try the next.
 		body.add("let "+at+"=", ctx.UsePureFn(purefnids.MockUnionStart), "(", ctx.Accessor(), ",", countNode, ",", soonest, ");for(;;){")
 		if loops {
 			body.add("const ", call, "="+at+".call;")

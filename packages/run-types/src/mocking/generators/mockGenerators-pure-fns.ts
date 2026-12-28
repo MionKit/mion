@@ -1,5 +1,5 @@
-// The generators, their word lists and their fit, once: for generated mock functions, for the walker, and by name for a
-// hook's `node.generate`. Not in `sideEffects`: an app that never mocks holds none of it, and `index.ts` imports it by name.
+// The generators that generated mocks, the walker and a hook's `node.generate` share. Not in `sideEffects`, so an app that
+// never mocks holds none of it; `index.ts` must import each one by name.
 
 import {registerPureFnFactory} from '../../runtypes/pureFn.ts';
 import {
@@ -31,12 +31,12 @@ import {mockInt, mockSamplingError} from '../mockDraw-pure-fns.ts';
 import type {NumberDraw, SamplingError} from '../mockDraw-pure-fns.ts';
 import type {MockRandom} from '../mockRandom.ts';
 
-/** One slot of a value: a fixed text, a word of a list, or a run of digits. Only the last two draw it. **/
+/** One slot of a value: a fixed text, a word of a list, or a run of digits. **/
 export interface GeneratorPart {
   text?: string;
   list?: readonly string[];
   digits?: number;
-  /** A digit run keeps its first digit off 0 unless this is set. **/
+  /** Unset, the first digit is never 0, as in a national phone number. **/
   leadingZero?: boolean;
   /** Set, the part is a whole number of `digits` to `maxDigits` digits. **/
   maxDigits?: number;
@@ -53,7 +53,7 @@ export interface GeneratorShape {
 
 export interface GeneratorShapes {
   shapes: GeneratorShape[];
-  /** Shapes in order of size, the size of a plain draw between these two. **/
+  /** Set when `shapes[i]` has i + 1 words: the word count of a plain draw, so it reads like a sentence. **/
   natural?: [number, number];
 }
 
@@ -88,7 +88,7 @@ export type Countries = () => readonly (readonly [string, string, number])[];
 export type ShapesOf = () => GeneratorShapes;
 export type ShapesDraw = (set: GeneratorShapes, random: MockRandom, lo?: number, hi?: number) => string;
 export type StringAccepts = (value: string, rules: StringRules) => boolean;
-/** `bounded` is false for the extra values a too short one is padded with; `test` stands in for the rules when they hold a param nothing here tests. **/
+/** `bounded` is false for the extra values that pad a short one. `test` replaces the rules when a param has no test. **/
 export type FitGenerated = (
   name: string,
   draw: (bounded: boolean) => string,
@@ -104,8 +104,8 @@ export type MockGenerated = (
   test?: (value: string) => boolean
 ) => string;
 
-/** Picks a shape, then each part's length among those that let the rest still reach [lo, hi], so any fitting value is found.
- *  Lengths are weighted by how many values they hold, so a draw with no bound is uniform over the whole list. **/
+/** Each part's length lets the rest still reach [lo, hi] code points, so a value is found whenever one fits.
+ *  Lengths weigh as many values as they hold, so a draw with no bound is uniform over the whole list. **/
 export const drawGenerated = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   // The lists are ASCII, so `.length` counts code points.
@@ -185,7 +185,7 @@ export const drawGenerated = registerPureFnFactory(function (utl: RTUtils) {
     const {shapes, natural} = set;
     if (!natural) {
       const fitting = shapes.filter((shape) => fits(shape, lo, hi));
-      // The fit then pads or cuts a value no shape could size.
+      // `fitGenerated` pads or cuts a value no shape could size.
       if (fitting.length === 0) return drawShape(shapes[int(random, 0, shapes.length - 1)]!, random, 0, Infinity);
       return drawShape(fitting[int(random, 0, fitting.length - 1)]!, random, lo, hi);
     }
@@ -242,8 +242,8 @@ export const stringAccepts = registerPureFnFactory(function () {
   };
 }, stringAcceptsId);
 
-/** Up to 64 draws; of each, the first candidate the rules accept, the most natural first. A candidate is made only after the
- *  one before it was refused, since making it draws. Go `GeneratorProblems` refuses the formats that leave nothing to use. **/
+/** Candidates go most natural first, each made only once the one before is refused, since making it draws.
+ *  Go `GeneratorProblems` refuses the formats that leave no char to replace with. **/
 export const fitGenerated = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   const sizeOf = (value: string): number => [...value].length;
@@ -341,7 +341,6 @@ export const fitGenerated = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, fitGeneratedId);
 
-/** A built-in generator's value. **/
 export const mockGenerated = registerPureFnFactory(function (utl: RTUtils) {
   const drawSet = utl.getPureFn(drawGenerated) as ShapesDraw;
   const fit = utl.getPureFn(fitGenerated) as FitGenerated;
@@ -1418,7 +1417,7 @@ export const loremIpsumShapes = registerPureFnFactory(function () {
     'vulputate',
   ];
   const openings = words.map((word) => word.charAt(0).toUpperCase() + word.slice(1));
-  // One shape per word count, at most 40, so the longest sentence stays bounded.
+  // At most 40 words, so the longest sentence stays bounded.
   const shapes: GeneratorShape[] = [];
   for (let count = 1; count <= 40; count++) {
     const parts: GeneratorPart[] = [{list: openings}];

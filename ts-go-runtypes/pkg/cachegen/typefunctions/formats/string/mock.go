@@ -13,7 +13,7 @@ import (
 
 // The forms, their order and their fallbacks are the walker's (packages/run-types/src/mocking/mockStringFormat.ts).
 
-// mockText is a drawn string and the code point sizes it can have. No node: a form with no code yet.
+// mockText is a drawn string and the code point sizes it can have. No node: only the walker mocks it.
 type mockText struct {
 	node        *codenode.Node
 	least, most float64
