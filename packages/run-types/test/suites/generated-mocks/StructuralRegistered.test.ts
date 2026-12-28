@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, inject, it} from 'vitest';
 import {getRunType, type RunType} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
@@ -128,7 +128,7 @@ describe('generated mocks: counts and closed keys with a registered function', (
       for (const {runType} of [testCase.static(), testCase.value()]) {
         const options = testCase.slow ? {maxRandomItemsLength: 4} : {};
         const report = await checkSameValues(runType as RunType, {title: testCase.title, seeds: [1, 2, 3], calls: 3, options});
-        expect(report.generated, testCase.title).toBe(true);
+        expect(report.generated, testCase.title).toBe(!(testCase.jsOnly && inject('emitsTypes')));
         expect(report.difference, testCase.title).toBeUndefined();
       }
     }
