@@ -60,6 +60,16 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
+// MockDraw calls a registered draw, the random source of the mock context call first.
+func MockDraw(ctx EmitContext, call *codenode.Accessor, id string, args ...*codenode.Node) *codenode.Node {
+	list := codenode.List{Separator: ","}
+	list.Add(call.Member("r", true))
+	for _, arg := range args {
+		list.Add(arg)
+	}
+	return codenode.Atom(ctx.UsePureFn(id), "(", list.Done(), ")")
+}
+
 // Annotation is `: <word>` after a name, in typed output.
 func Annotation(ctx EmitContext, word string) *codenode.Node {
 	return codenode.Annotation(wordType(ctx, word), false)

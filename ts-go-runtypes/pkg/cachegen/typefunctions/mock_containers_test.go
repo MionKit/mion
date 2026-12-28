@@ -76,8 +76,9 @@ func mockContainerEntry(t *testing.T, nodes []*reflection.RunType, opts RenderOp
 	return purefnLocalNames.Replace(text)
 }
 
-func mockEmail() *reflection.RunType {
-	return &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
+// mockWalked is a type the family has no code for.
+func mockWalked() *reflection.RunType {
+	return &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "date"}}
 }
 
 func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
@@ -184,12 +185,12 @@ func TestMock_ContainerContexts(t *testing.T) {
 
 // TestMock_ContainersOnTheWalker: a type with an item the family has no code for gets no entry and no diagnostic.
 func TestMock_ContainersOnTheWalker(t *testing.T) {
-	email := mockEmail()
+	date := mockWalked()
 	notANumber := &reflection.RunType{ID: "nan", Kind: reflection.KindLiteral, Literal: math.NaN()}
 	rows := map[string][]*reflection.RunType{
-		"Email[]":                mockGraph(email, mockArrayOf("root", "fmt")),
-		"[boolean, Email?]":      mockGraph(append(mockTupleOf("root", "boo", "fmt?"), email)...),
-		"[boolean, ...Email[]]":  mockGraph(append(mockTupleOf("root", "boo", "...fmt"), email)...),
+		"Date[]":                 mockGraph(date, mockArrayOf("root", "fmt")),
+		"[boolean, Date?]":       mockGraph(append(mockTupleOf("root", "boo", "fmt?"), date)...),
+		"[boolean, ...Date[]]":   mockGraph(append(mockTupleOf("root", "boo", "...fmt"), date)...),
 		"NaN[]":                  mockGraph(notANumber, mockArrayOf("root", "nan")),
 		"[boolean, NaN]":         mockGraph(append(mockTupleOf("root", "boo", "nan"), notANumber)...),
 		"an array with no child": mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindArray}),

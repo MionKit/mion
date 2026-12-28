@@ -226,35 +226,35 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindLiteral:         {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindTemplateLiteral: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// A member renders as its own entry: its child's work. prepareForJsonMutate leaves a Date to JSON.stringify.
-	reflection.KindProperty:      {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindProperty:      {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindMethod:        refusedRoot("function", code),
 	reflection.KindFunction:      append(refusedRoot("function", code)[:13], code),
 	reflection.KindParameter:     rootless,
-	reflection.KindPromise:       refusedRoot("non-data", code),
-	reflection.KindClass:         {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindPromise:       append(refusedRoot("non-data", code)[:13], code),
+	reflection.KindClass:         {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindTypeParameter: rootless, // never built
 	reflection.KindEnum:          {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// busy | null. removeUnknownKeys refuses a union with an object member: it cannot tell which shape to rebuild.
-	reflection.KindUnion: {code, code, code, code, code, code, code, code, refused("unknown-keys-object-union"), code, code, code, code, unsupported},
+	reflection.KindUnion: {code, code, code, code, code, code, code, code, refused("unknown-keys-object-union"), code, code, code, code, code},
 	// never built: collapsed in Go before the wire.
 	reflection.KindIntersection:      {unsupported, unsupported, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, unsupported},
-	reflection.KindArray:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
-	reflection.KindTuple:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
-	reflection.KindTupleMember:       {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindArray:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
+	reflection.KindTuple:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
+	reflection.KindTupleMember:       {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindEnumMember:        rootless, // never built
 	reflection.KindRest:              rootless, // never built
-	reflection.KindObjectLiteral:     {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindObjectLiteral:     {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindIndexSignature:    {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
-	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindMethodSignature:   refusedRoot("function", code),
 	reflection.KindInfer:             rootless, // never built
 	reflection.KindCallSignature:     append(refusedRoot("function", code)[:13], code),
 }
 
 var gridShapeRows = map[string][]string{
-	"record":              {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
-	"Map":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
-	"Set":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"record":              {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
+	"Map":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, code},
+	"Set":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, code},
 	"class of strings":    {code, code, identity, identity, code, code, code, code, code, identity, code, code, code, code},
 	"Promise of a string": append(refusedRoot("non-data", code)[:13], code),
 	"Map of strings":      {code, code, code, code, code, code, code, code, code, identity, code, code, code, code},

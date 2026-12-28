@@ -174,6 +174,7 @@ const SUITES = [
   {name: 'generated-mocks/ArrayNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/AtomicNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/ClassNative', noCompile: 0, noRun: 0},
+  {name: 'generated-mocks/FormatNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/ObjectNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/PromiseNative', noCompile: 0, noRun: 4},
   {name: 'generated-mocks/RecordNative', noCompile: 0, noRun: 0},
@@ -467,6 +468,7 @@ const NO_RUN_TESTS = {
   // `MockTypeFn<symbol>` answers `DataOnly<symbol>`, which is `never`, as for a Promise: the binary drops the value.
   'generated-mocks/ArrayNative': ['=symbol[]'],
   'generated-mocks/AtomicNative': ['=symbol'],
+  'generated-mocks/FormatNative': ['=a promise of a format'],
   'generated-mocks/PromiseNative': [
     '=a Promise',
     '=a list of Promises of lists',
@@ -733,6 +735,8 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/Atomic.test.ts', reason: 'async cases, which the native runner does not wait for; AtomicNative covers it there'},
   {file: 'suites/generated-mocks/Class.test.ts', reason: 'async cases, which the native runner does not wait for; ClassNative covers it there'},
   {file: 'suites/generated-mocks/ClassNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
+  {file: 'suites/generated-mocks/Format.test.ts', reason: 'async cases, which the native runner does not wait for; FormatNative covers it there'},
+  {file: 'suites/generated-mocks/FormatNode.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
   {file: 'suites/generated-mocks/Object.test.ts', reason: 'async cases, which the native runner does not wait for; ObjectNative covers it there'},
   {file: 'suites/generated-mocks/ObjectNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/Promise.test.ts', reason: 'async cases, which the native runner does not wait for; PromiseNative covers it there'},
