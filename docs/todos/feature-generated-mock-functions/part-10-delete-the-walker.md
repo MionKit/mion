@@ -333,6 +333,9 @@ and that check would be empty.
 | intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)                               |
 | index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text                               |
 | an object with a member named `''` or `þ@…`                                           | here    | generated, `docs/todos/mocks-leave-out-an-empty-property-name.md` |
+| a hand-written `TypeFormat` with a value of the wrong type: `{mockSamples: 'a@b.io'}` for an email draws one letter, `b` | here | owner decides: a build error, or the text as a list of one |
+| `FormatBrand<'myBrand', {}>` on a function member, or on an object, list or Map that holds a string with a rewrite: the walker rewrites that string twice | here | owner decides: a rewrite runs once, which changes such a mock |
+| a sample or character set with half of a surrogate pair, `'\uD800'`, which the walker draws as broken text | here | owner decides: the value as written, and the cache's sample hash must then tell two halves apart |
 | the shapes part 6 left on the walker in TypeScript output                             | here    | owner decides (blocker 12)                                        |
 | tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                                                   |
 
