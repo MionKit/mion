@@ -8,8 +8,11 @@ import {GENERATOR_NAMES, generatorLengths} from '../../util/generatorLengths.ts'
 import type {GeneratorName} from '../../util/generatorLengths.ts';
 import {MOCK_REPLACEMENT_CHARS} from '../../../src/go-generated/builtinMockGenerators.generated.ts';
 import {mockFromGenerator} from '../../../src/mocking/generators/index.ts';
+import {stringAccepts} from '../../../src/mocking/generators/mockGenerators-pure-fns.ts';
+import type {StringAccepts, StringRules} from '../../../src/mocking/generators/mockGenerators-pure-fns.ts';
 import {stringParamsAccept} from '../../../src/mocking/stringParamsAccept.ts';
 import {MockRandom} from '../../../src/mocking/mockRandom.ts';
+import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import type {StringParams} from '../../../src/formats/string/stringFormats.ts';
 
 const RUNS = 3000;
@@ -128,6 +131,37 @@ describe('mock generators: property fuzz', () => {
       const testCase = withSeededRandom(iterSeed, randomCase);
       const violation = checkCase(testCase);
       if (violation) throw new Error(`${violation}\ncase ${JSON.stringify(testCase)} (replay withSeededRandom(${iterSeed}))`);
+    }
+  });
+
+  it('the generators test a value against every rule as the walker does', () => {
+    const accepts = getRTUtils().getPureFn(stringAccepts) as StringAccepts;
+    const json: StringRules = {contentMediaType: 'application/json'};
+    const values = ['', 'a', 'A', '[', '1', 'MQ==', 'b💩', '-]^'];
+    // Each rule with the values it accepts.
+    const rows: [StringRules, string[]][] = [
+      [{}, values],
+      [{length: 1}, ['a', 'A', '[', '1']],
+      [{minLength: 2, maxLength: 3}, ['b💩', '-]^']],
+      [{pattern: {source: '^a$', flags: 'i'}}, ['a', 'A']],
+      [{allowedChars: {val: 'a-]^'}}, ['a', '-]^']],
+      [{allowedChars: {val: ''}}, values],
+      [{disallowedChars: {val: 'a[', ignoreCase: true}}, ['', '1', 'MQ==', 'b💩', '-]^']],
+      [{allowedValues: {val: ['a'], ignoreCase: true}}, ['a', 'A']],
+      [{disallowedValues: {val: ['a']}}, values.filter((value) => value !== 'a')],
+      [{isRegex: true}, ['', 'a', 'A', '1', 'MQ==', 'b💩']],
+      [json, ['1']],
+      [{...json, contentEncoding: 'base64'}, ['MQ==']],
+      [{contentMediaType: 'text/plain'}, values],
+    ];
+    for (const [rules, accepted] of rows) {
+      const label = JSON.stringify(rules);
+      const walker = values.filter((value) => stringParamsAccept(value, {...rules}, () => false));
+      expect(
+        values.filter((value) => accepts(value, rules)),
+        label
+      ).toEqual(accepted);
+      expect(walker, label).toEqual(accepted);
     }
   });
 

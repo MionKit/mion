@@ -124,6 +124,8 @@ func TestMock_UnionsInAParent(t *testing.T) {
 		"const ctxFn1=function(item0){" + mockTried("item0", "2", "at0.arm", "case 0:return ctxFn0(item0);default:return mockBoolean(item0.r)") + "};" +
 		"function HITP_root(c){const items0=[];const n0=c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength);" +
 		"const item0=mockItemContext(c);for(let i1=0;i1<n0;i1++){items0.push(ctxFn1(item0))}return items0}"
+	// An id of letters and digits only is its own alias, so the helper renamed it in the text too.
+	want = purefnLocalNames.Replace(want)
 	if text := mockContainerEntry(t, lists, RenderOpts{EmitMode: constants.EmitFunctions}); text != want {
 		t.Errorf("a union in a list never reads the root's context:\n got %s\nwant %s", text, want)
 	}

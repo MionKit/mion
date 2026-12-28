@@ -3,6 +3,7 @@
 import type {StringParams} from '../../src/formats/string/stringFormats.ts';
 import {mockFromGenerator, registerMockGenerator} from '../../src/mocking/generators/index.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
+import {GENERATOR_NAMES} from './generatorLengths.ts';
 
 declare module '@mionjs/run-types/formats' {
   interface CustomMockGenerators {
@@ -17,24 +18,6 @@ registerMockGenerator('pinAccents', ({random}) => random.string(random.int(0, 9)
 registerMockGenerator('pinEmoji', ({random}) => ['💩a', 'x💩💩', '', 'Ünal'][random.int(0, 3)]!);
 registerMockGenerator('pinDigits', ({random}) => String(random.int(0, 999)));
 registerMockGenerator('pinEmpty', () => '');
-
-const BUILTINS = [
-  'city',
-  'companyName',
-  'country',
-  'email',
-  'firstName',
-  'fullName',
-  'jobTitle',
-  'lastName',
-  'loremIpsum',
-  'phoneCountryCode',
-  'phoneNumber',
-  'phoneNumberLocal',
-  'postcode',
-  'state',
-  'streetAddress',
-];
 
 /** The rules every generator is pinned under. */
 const COMMON: Record<string, StringParams> = {
@@ -68,7 +51,7 @@ export interface GeneratorPinCase {
 }
 
 export const GENERATOR_PIN_CASES: GeneratorPinCase[] = [];
-for (const name of [...BUILTINS, 'pinAccents', 'pinEmoji', 'pinDigits', 'pinEmpty']) {
+for (const name of [...GENERATOR_NAMES, 'pinAccents', 'pinEmoji', 'pinDigits', 'pinEmpty']) {
   for (const [rule, params] of Object.entries(COMMON)) GENERATOR_PIN_CASES.push({key: `${name} ${rule}`, name, params});
 }
 for (const name of SOME) {

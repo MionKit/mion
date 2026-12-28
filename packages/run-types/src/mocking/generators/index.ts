@@ -80,17 +80,16 @@ export function registerMockGenerator(customName: Extract<keyof CustomMockGenera
 /** Every format rule accepts the value, so the mock passes its own validator. **/
 export function mockFromGenerator(name: string, params: StringParams, random: MockRandom): string {
   const utl = getRTUtils();
-  const draw = isBuiltin(name) ? undefined : customDraw(name, params, random);
   const {rules, test} = rulesOf(name, params);
   if (isBuiltin(name)) {
     const shapes = utl.getPureFn(BUILTIN_SHAPES[name]) as ShapesOf;
     return (utl.getPureFn(mockGenerated) as MockGenerated)(name, shapes(), rules, random, test);
   }
-  return (utl.getPureFn(fitGenerated) as FitGenerated)(name, draw!, rules, random, test);
+  return (utl.getPureFn(fitGenerated) as FitGenerated)(name, customDraw(name, params, random), rules, random, test);
 }
 
 /** An unregistered name throws before any draw. **/
-export function customDraw(name: string, params: StringParams, random: MockRandom): (bounded: boolean) => string {
+function customDraw(name: string, params: StringParams, random: MockRandom): (bounded: boolean) => string {
   const generator = customGenerators.get(name);
   if (!generator) {
     throw new Error(

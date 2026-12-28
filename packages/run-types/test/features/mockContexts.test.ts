@@ -262,9 +262,9 @@ describe('the arms of a union', () => {
   it('after a sampling failure takes the next arm without a draw, each arm once', () => {
     const call = callWith({});
     let at = {call, arm: 1, left: 3, count: 3, soonest: -1};
-    at = next(at, noSample) as typeof at;
+    at = next(at, noSample);
     expect([at.arm, at.left]).toEqual([2, 2]);
-    at = next(at, noSample) as typeof at;
+    at = next(at, noSample);
     expect([at.arm, at.left]).toEqual([0, 1]);
     expect(() => next(at, noSample)).toThrow(noSample);
     expect(call.r.float()).toBe(new MockRandom(1).float());

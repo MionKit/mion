@@ -45,7 +45,7 @@ export interface GeneratorPart {
   words?: Map<number, string[]>;
 }
 
-export interface GeneratorShape {
+interface GeneratorShape {
   parts: GeneratorPart[];
   /** Worked out on first use: `reach[i]` is every length the parts from `i` on can add up to. **/
   reach?: number[][];
@@ -82,9 +82,9 @@ export interface StringRules {
   contentEncoding?: string | undefined;
 }
 
-export type Words = () => readonly string[];
+type Words = () => readonly string[];
 /** Name, calling code without the `+`, digits after it. **/
-export type Countries = () => readonly (readonly [string, string, number])[];
+type Countries = () => readonly (readonly [string, string, number])[];
 export type ShapesOf = () => GeneratorShapes;
 export type ShapesDraw = (set: GeneratorShapes, random: MockRandom, lo?: number, hi?: number) => string;
 export type StringAccepts = (value: string, rules: StringRules) => boolean;
@@ -135,7 +135,7 @@ export const drawGenerated = registerPureFnFactory(function (utl: RTUtils) {
   };
   const drawPart = (part: GeneratorPart, random: MockRandom, length: number): string => {
     if (part.list) {
-      const words = part.words!.get(length)!;
+      const words = part.words?.get(length) as string[];
       return words[int(random, 0, words.length - 1)]!;
     }
     if (part.digits === undefined) return part.text ?? '';

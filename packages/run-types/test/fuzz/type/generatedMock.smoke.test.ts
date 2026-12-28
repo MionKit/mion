@@ -197,6 +197,10 @@ describe('the mock of the type fuzz fixture', () => {
       const client = openClient();
       let throws = 0;
       try {
+        const never = await compileType(client, {decls: [], root: NEVER}, {name: 'DataOnly', decl: NEVER_DECL});
+        const neverType = getRunType(undefined, never.reflectionIds.type as never) as RunType;
+        const alone = await checkSameValues(neverType, {title: never.source, seeds: [1], calls: 5});
+        expect([alone.generated, alone.difference, alone.throws]).toEqual([true, undefined, 5]);
         for (let seed = 1; seed <= 40; seed++) {
           const gen = withSeededRandom(seed, () => {
             const other = genType({
