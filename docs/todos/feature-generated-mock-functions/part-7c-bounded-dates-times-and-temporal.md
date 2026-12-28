@@ -237,7 +237,7 @@ dateText(rndMs(c.r, …), 'ISO') + 'T' + timeText(rndMs(c.r, …), 'ISO')       
 draw0(c)                                                                                // PlainDate, gt
 // hoisted in the entry:
 const draw0 = (c: MockCall): Temporal.PlainDate => {
-  needTemporal();
+  needTemporal(globalThis.Temporal);
   const lo = Temporal.PlainDate.from('2020-01-01').toZonedDateTime('UTC').epochNanoseconds + 86400000000000n;
   return Temporal.Instant.fromEpochNanoseconds(rndBig(c.r, 86400000000000n, lo, undefined)).toZonedDateTimeISO('UTC').toPlainDate();
 };
