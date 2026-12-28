@@ -190,6 +190,15 @@ describe('checkSameValues finds', () => {
     expect(order).toBe('seed 1, call 1, at $.0: walker settles as number 1, generated as number 2');
   });
 
+  it('no late draw of a promise beside one that rejected', async () => {
+    const mock = (random: MockRandom) => {
+      setTimeout(() => random.float(), 1);
+      return Promise.reject(new Error('no'));
+    };
+    const report = await compareSides(mock, mock, {title: 'orphan', seeds, calls: 3});
+    expect(report).toMatchObject({rejects: 9, draws: 9, line: expect.stringMatching(/^same/)});
+  });
+
   it('a draw made after the call, in a timer', async () => {
     const late = (extra: number) => (random: MockRandom) =>
       new Promise((resolve) => setTimeout(() => (Array.from({length: extra}, () => random.float()), resolve(1)), 1));
@@ -249,6 +258,7 @@ describe('checkSameValues reports', () => {
       calls: 4,
       draws: 12,
       throws: 0,
+      rejects: 0,
       pastLimit: 0,
       line: 'same  flag: 3 seeds x 4 calls, 12 draws',
     });
