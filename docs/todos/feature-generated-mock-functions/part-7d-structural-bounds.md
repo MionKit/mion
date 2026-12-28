@@ -489,7 +489,7 @@ because `contains` can ask for the impossible.
 
 ## Done when
 
-- `mockLoopArm` and `mockLoopRetry` are deleted from `mockDraw-pure-fns.ts`: nothing calls them since 7b, which kept them so that the
+- `mockLoopArm` and `mockLoopRetry` are deleted from `mockDraw-pure-fns.ts`, `mockLoopRetry` from the list in `purefnindex_test.go` too: nothing calls them since 7b, which kept them so that the
   same behaviour job could still build main's compiler.
 - Arrays, tuples, Sets, Maps, objects, records, classes, `object` and `{}` with count rules, `uniqueItems` or `closed` run a
   generated, typed `mk` function, alone, nested and on a cycle, with both call shapes.
