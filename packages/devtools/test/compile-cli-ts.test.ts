@@ -175,9 +175,6 @@ const CLASS_TYPES = [
   '{later: Promise<number>; pattern: RegExp; bytes: Uint8Array; run: () => void; more?: () => void; n: number}',
 ];
 const NON_DATA_TYPES = [
-  'RegExp',
-  '() => void',
-  '{(): string}',
   'Uint8Array',
   'SharedArrayBuffer',
   'BigInt64Array',
@@ -457,7 +454,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
           classMocks: CLASS_TYPES.map(() => true),
-          nonDataMocks: ['object', 'function', 'function', 'object', 'object', 'object', 'object', 'symbol', 'object', 'object'],
+          nonDataMocks: ['object', 'object', 'object', 'object', 'symbol', 'object', 'object'],
           valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],

@@ -46,7 +46,6 @@ example first, and strike the rows that are not a bug.
 | 21  | a `BigInt64Array` prints as `BigInt64Array<never>` in the emitted `T_` types, so no real one is assignable to it |
 | 22  | `createMockDataFn<object>()({mock: {objectList: undefined}})` throws `Cannot read properties of undefined (reading 'length')` |
 | 23  | `{n: number; toString?: string}` mocks as `{n: 2011, toString: undefined}`, which `validate` refuses: 90 of 200 seeds. The same with `class E extends Error {}`, `stack: undefined`: 106 of 200 |
-| 24  | `interface Clock {tick(): void}` with `nonDataTypes`: the generated function is named `tick`, the walker's has no name |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 

@@ -173,10 +173,8 @@ func mockHandledClass(rt *reflection.RunType, data *codenode.Node, registration 
 	return body.done(CodeRB)
 }
 
-func mockNonData(rt *reflection.RunType, ctx *EmitContext) RTCode {
-	object := codenode.WordType("object")
-	return expr(mockOption(ctx, "nonDataTypes"), "?", mockAs(mockNonDataValue(rt, ctx), rt, object, ctx),
-		":", mockAs(textNode("undefined"), rt, codenode.UnionType(object, typeUndefined), ctx))
+func mockNonData(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	return codenode.Code(mockOption(ctx, "nonDataTypes"), "?", mockNonDataValue(rt, ctx), ":undefined")
 }
 
 //mion:kind-subset
@@ -188,14 +186,6 @@ func mockNonDataValue(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 		return codenode.Group("()=>undefined")
 	}
 	panic("unreachable")
-}
-
-// mockAs casts a value that is not a T_<id>, through a type both can be.
-func mockAs(value *codenode.Node, rt *reflection.RunType, through *codenode.TSType, ctx *EmitContext) *codenode.Node {
-	if rt.Kind == reflection.KindCallSignature {
-		return codenode.Group(value)
-	}
-	return codenode.Cast(codenode.Cast(value, ctx.walker.ts().only(through), codenode.GroupsChild), ctx.valueType(rt), 0)
 }
 
 // mockNonSerializable: mirrors mockNonSerializableNative (mockType.ts).
@@ -219,7 +209,9 @@ func mockNonSerializable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	var body codeBuilder
 	body.add("if(!", mockOption(ctx, "nonDataTypes"), ")throw new Error("+quoteJS("Mock is disabled for non-serializable types.")+");")
-	body.add("return ", mockAs(textNode(value), rt, codenode.WordType("object"), ctx))
+	// Through `object`: a T_<id> of a buffer is another type.
+	asObject := codenode.Cast(textNode(value), ctx.walker.ts().only(codenode.WordType("object")), codenode.GroupsChild)
+	body.add("return ", codenode.Cast(asObject, ctx.valueType(rt), 0))
 	return body.done(CodeRB)
 }
 

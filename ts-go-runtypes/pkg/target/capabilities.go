@@ -92,6 +92,11 @@ func (profile Profile) RefusesMockUndefinedOrRegExpKeys() bool {
 	return profile.active("undefined-or-regexp-collection-key")
 }
 
+// RefusesMockNonDataValues: a RegExp or function that is a root, an item or a Promise's value is mocked by the walker.
+func (profile Profile) RefusesMockNonDataValues() bool {
+	return profile.active("undefined-cast-to-a-member-type")
+}
+
 // RefusesMockArmsTheTypeLacks: a union with an arm its T_<id> drops is mocked by the walker.
 func (profile Profile) RefusesMockArmsTheTypeLacks() bool {
 	return profile.active("mock-arm-its-type-lacks")

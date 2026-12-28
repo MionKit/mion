@@ -221,7 +221,10 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
     // One function or symbol from the options' pools is the same value on both sides.
     if (Object.is(walker, generated)) return undefined;
     if (typeof walker === 'function' && typeof generated === 'function') {
-      return isEmptyFunction(walker) && isEmptyFunction(generated) ? undefined : `at ${at}: cannot compare two functions`;
+      if (!isEmptyFunction(walker) || !isEmptyFunction(generated)) return `at ${at}: cannot compare two functions`;
+      return walker.name === generated.name
+        ? undefined
+        : `at ${at}: walker function "${walker.name}", generated "${generated.name}"`;
     }
     return differs();
   }
