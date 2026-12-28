@@ -29,7 +29,15 @@
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
-import {genType, describeType, isRecursive, DEFAULT_GEN_OPTIONS, type GeneratedType, type GenOptions} from '../core/typeGen.ts';
+import {
+  genType,
+  describeType,
+  genHasStructuralParams,
+  isRecursive,
+  DEFAULT_GEN_OPTIONS,
+  type GeneratedType,
+  type GenOptions,
+} from '../core/typeGen.ts';
 import {genValidValue, validValue, corruptValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {getRunType} from '@mionjs/run-types';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
@@ -106,6 +114,8 @@ export interface TypeFuzzReport {
   comparedMocks: number;
   /** Of those, the types that are an array or a tuple. **/
   comparedListMocks: number;
+  /** Of those, the types with a count or unique items somewhere inside. **/
+  comparedRuledMocks: number;
   /** Of those, the types that hold themselves, compared with `maxMockRecursion: 1` too. **/
   comparedLoopMocks: number;
   /** Of those, the types with a part no finite value fits: their mocks may throw at the depth limit. **/
@@ -128,6 +138,7 @@ interface FuzzStats {
   generatedMockRuns: number;
   comparedMocks: number;
   comparedListMocks: number;
+  comparedRuledMocks: number;
   comparedLoopMocks: number;
   endlessMocks: number;
 }
@@ -138,6 +149,7 @@ const newStats = (): FuzzStats => ({
   generatedMockRuns: 0,
   comparedMocks: 0,
   comparedListMocks: 0,
+  comparedRuledMocks: 0,
   comparedLoopMocks: 0,
   endlessMocks: 0,
 });
@@ -393,6 +405,7 @@ async function checkGeneratedMock(
   }
   if (!compared) return;
   stats.comparedMocks++;
+  if (genHasStructuralParams(compiled.gen)) stats.comparedRuledMocks++;
   if (loops) stats.comparedLoopMocks++;
   if (endless) stats.endlessMocks++;
   if (runType.kind === RunTypeKind.array || runType.kind === RunTypeKind.tuple) stats.comparedListMocks++;

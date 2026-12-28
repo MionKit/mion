@@ -23,14 +23,21 @@ interface LoopHiddenNode {
   a?: Digit;
   more?: TF.FormattedObject<{b?: Digit; [key: string]: LoopHiddenNode | Digit | undefined}, {minProperties: 4}>;
 }
-type OptionalOnly = TF.FormattedArray<[Digit?, Digit?, Digit?], {uniqueItems: true}>;
 type TupleOptional = TF.FormattedArray<[Digit, Digit?, ...Digit[]], {uniqueItems: true; maxItems: 3}>;
 type TupleMaxOptional = TF.FormattedArray<[string, number?, ...boolean[]], {maxItems: 1}>;
-type TupleMaxEnd = TF.FormattedArray<[string, number?, boolean?], {maxItems: 2}>;
 type TupleKeys = TF.FormattedObject<[string, number?, ...boolean[]], {maxProperties: 2}>;
 type TupleClosed = TF.FormattedObject<[string, number?, ...boolean[]], {closed: ['0', '1', '2']}>;
+type InheritedMax = TF.FormattedObject<{toString?: any; a?: Digit; b?: Digit}, {closed: ['a', 'b']; maxProperties: 1}>;
+type LoopSetNode = {v: Digit; kids?: TF.FormattedSet<Set<LoopSetNode>, {maxItems: 2; uniqueItems: true}>};
+type LastIndex = TF.FormattedObject<{b?: Digit; 4294967295?: Digit; 3?: Digit}, {maxProperties: 1}>;
+type OptionalOnly = TF.FormattedArray<[Digit?, Digit?, Digit?], {uniqueItems: true}>;
 type OptionalMax = TF.FormattedArray<[Digit?, Digit?], {maxItems: 0}>;
+type ClosedAllOptional = TF.FormattedObject<[Digit?, Digit?], {closed: ['0']}>;
+type RestFirst = TF.FormattedArray<[...Digit[], Digit], {uniqueItems: true; maxItems: 3}>;
+type RestFirstClosed = TF.FormattedObject<[...string[], number], {closed: ['0', '1']}>;
+type TupleMaxEnd = TF.FormattedArray<[string, number?, boolean?], {maxItems: 2}>;
 type ClosedOptional = TF.FormattedObject<[string, Digit?, Digit?], {closed: ['0', '2']}>;
+type ClosedSecond = TF.FormattedObject<[string, Digit?], {closed: []}>;
 type HiddenMember = TF.FormattedObject<Hidden, {minProperties: 1; maxProperties: 1}>;
 type HiddenIndex = TF.FormattedObject<HiddenAndIndex, {maxProperties: 3; closed: ['s']; closedPatterns: ['^id-']}>;
 type MethodKeys = TF.FormattedObject<{a?: string; go(): void; run: () => void; b?: number}, {maxProperties: 2}>;
@@ -51,14 +58,21 @@ const LOOPS: Partial<MockOptions>[] = [1, 2, 3].map((maxMockRecursion) => ({
   maxRandomItemsLength: 4,
 }));
 const proto = JSON.parse('{"__proto__":1}') as NoKeyMembers;
-const optionalOnly = [] as OptionalOnly;
 const tupleOptional = [1] as TupleOptional;
 const tupleMaxOptional = ['x'] as TupleMaxOptional;
-const tupleMaxEnd = ['x'] as TupleMaxEnd;
 const tupleKeys = ['x'] as TupleKeys;
 const tupleClosed = ['x'] as TupleClosed;
+const inheritedMax = {a: 1} as InheritedMax;
+const loopSetNode = {v: 1} as LoopSetNode;
+const lastIndex = {b: 1} as LastIndex;
+const optionalOnly = [] as OptionalOnly;
 const optionalMax = [] as OptionalMax;
+const closedAllOptional = [] as ClosedAllOptional;
+const restFirst = [1] as RestFirst;
+const restFirstClosed = [1] as RestFirstClosed;
+const tupleMaxEnd = ['x'] as TupleMaxEnd;
 const closedOptional = ['x'] as ClosedOptional;
+const closedSecond = ['x'] as ClosedSecond;
 const hiddenMember = {b: 'x'} as HiddenMember;
 const hiddenIndex = {} as HiddenIndex;
 const methodKeys = {go() {}, run() {}} as MethodKeys;
@@ -71,13 +85,6 @@ const loopHidden = {} as LoopHidden;
 const recordSymbols = {} as RecordSymbols;
 
 export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
-  tuple_optional_only: {
-    title: 'only optional slots, all different',
-    kind: 'tuple',
-    static: () => ({mock: createMockDataFn<OptionalOnly>(), runType: getRunType<OptionalOnly>()}),
-    value: () => ({mock: createMockDataFn(optionalOnly), runType: getRunType(optionalOnly)}),
-    options: MEMBERS,
-  },
   tuple_optional_rest: {
     title: 'a unique tuple whose optional slot repeats',
     kind: 'tuple',
@@ -91,13 +98,6 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<TupleMaxOptional>(), runType: getRunType<TupleMaxOptional>()}),
     value: () => ({mock: createMockDataFn(tupleMaxOptional), runType: getRunType(tupleMaxOptional)}),
     options: [...MEMBERS, ...LISTS],
-  },
-  tuple_max_end: {
-    title: 'a tuple cut to one optional slot',
-    kind: 'tuple',
-    static: () => ({mock: createMockDataFn<TupleMaxEnd>(), runType: getRunType<TupleMaxEnd>()}),
-    value: () => ({mock: createMockDataFn(tupleMaxEnd), runType: getRunType(tupleMaxEnd)}),
-    options: MEMBERS,
   },
   tuple_keys: {
     title: 'a tuple whose indexes are counted',
@@ -113,6 +113,34 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(tupleClosed), runType: getRunType(tupleClosed)}),
     options: [...MEMBERS, ...LISTS],
   },
+  loop_set: {
+    title: 'a counted Set of its own parent',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<LoopSetNode>(), runType: getRunType<LoopSetNode>()}),
+    value: () => ({mock: createMockDataFn(loopSetNode), runType: getRunType(loopSetNode)}),
+    options: LOOPS,
+  },
+  inherited_name_max: {
+    title: 'a dropped member named as an inherited one, under a maximum',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<InheritedMax>(), runType: getRunType<InheritedMax>()}),
+    value: () => ({mock: createMockDataFn(inheritedMax), runType: getRunType(inheritedMax)}),
+    options: MEMBERS,
+  },
+  last_index: {
+    title: 'the number that is no index comes in written order',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<LastIndex>(), runType: getRunType<LastIndex>()}),
+    value: () => ({mock: createMockDataFn(lastIndex), runType: getRunType(lastIndex)}),
+    options: MEMBERS,
+  },
+  tuple_optional_only: {
+    title: 'only optional slots, all different',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<OptionalOnly>(), runType: getRunType<OptionalOnly>()}),
+    value: () => ({mock: createMockDataFn(optionalOnly), runType: getRunType(optionalOnly)}),
+    options: MEMBERS,
+  },
   tuple_optional_max: {
     title: 'only optional slots, cut to none',
     kind: 'tuple',
@@ -120,11 +148,46 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(optionalMax), runType: getRunType(optionalMax)}),
     options: MEMBERS,
   },
+  tuple_closed_all_optional: {
+    title: 'a refused index in a tuple of optional slots',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<ClosedAllOptional>(), runType: getRunType<ClosedAllOptional>()}),
+    value: () => ({mock: createMockDataFn(closedAllOptional), runType: getRunType(closedAllOptional)}),
+    options: MEMBERS,
+  },
+  tuple_rest_first: {
+    title: 'a unique tuple that starts with its rest',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<RestFirst>(), runType: getRunType<RestFirst>()}),
+    value: () => ({mock: createMockDataFn(restFirst), runType: getRunType(restFirst)}),
+    options: LISTS,
+  },
+  tuple_rest_first_closed: {
+    title: 'closed indexes of a tuple that starts with its rest',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<RestFirstClosed>(), runType: getRunType<RestFirstClosed>()}),
+    value: () => ({mock: createMockDataFn(restFirstClosed), runType: getRunType(restFirstClosed)}),
+    options: LISTS,
+  },
+  tuple_max_end: {
+    title: 'a tuple cut to one optional slot',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<TupleMaxEnd>(), runType: getRunType<TupleMaxEnd>()}),
+    value: () => ({mock: createMockDataFn(tupleMaxEnd), runType: getRunType(tupleMaxEnd)}),
+    options: MEMBERS,
+  },
   tuple_closed_optional: {
     title: 'an optional slot at a refused index',
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<ClosedOptional>(), runType: getRunType<ClosedOptional>()}),
     value: () => ({mock: createMockDataFn(closedOptional), runType: getRunType(closedOptional)}),
+    options: MEMBERS,
+  },
+  tuple_closed_second: {
+    title: 'no index allowed, a required slot first',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<ClosedSecond>(), runType: getRunType<ClosedSecond>()}),
+    value: () => ({mock: createMockDataFn(closedSecond), runType: getRunType(closedSecond)}),
     options: MEMBERS,
   },
   hidden_member: {

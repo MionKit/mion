@@ -377,12 +377,6 @@ func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node
 	return true
 }
 
-func mockPush(list *codenode.Accessor) mockLoop {
-	return func(index *codenode.Accessor, length, value *codenode.Node) RTCode {
-		return countLoop(index, length, statements(list, ".push(", value, ")"))
-	}
-}
-
 func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeNS}
@@ -421,7 +415,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			if onLoop {
 				rest.add("if(", calls[i].Member("pastLimit", true), ")", restList, ".push(", mockPastLimit(rt, member, calls[i], ctx), ");else{")
 			}
-			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockPush(restList)) {
+			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockBoundedItems(restList, mockBounds{}, ctx)) {
 				return RTCode{Type: CodeNS}
 			}
 			if onLoop {

@@ -101,3 +101,13 @@ func (profile Profile) RefusesMockNonDataValues() bool {
 func (profile Profile) RefusesMockArmsTheTypeLacks() bool {
 	return profile.active("mock-arm-its-type-lacks")
 }
+
+// ReadsTupleKeysAsObject: a mocked tuple's keys are read through a parameter typed `object`.
+func (profile Profile) ReadsTupleKeysAsObject() bool {
+	return profile.active("object-keys-of-a-fixed-tuple")
+}
+
+// RefusesMockCountsOfDroppedKeys: an object with key rules and a member its T_<id> drops is mocked by the walker.
+func (profile Profile) RefusesMockCountsOfDroppedKeys() bool {
+	return profile.active("mock-count-of-a-dropped-key")
+}

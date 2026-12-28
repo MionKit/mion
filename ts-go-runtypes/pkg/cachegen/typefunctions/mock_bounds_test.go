@@ -16,7 +16,7 @@ func mockBound(params mockParams, nodes ...*reflection.RunType) []*reflection.Ru
 		name = "formattedSet"
 	} else if root.SubKind == reflection.SubKindMap {
 		name = "formattedMap"
-	} else if root.Kind == reflection.KindObjectLiteral || params["closed"] != nil {
+	} else if root.Kind == reflection.KindObjectLiteral || root.Kind == reflection.KindObject || params["closed"] != nil {
 		name = "formattedObject"
 	}
 	nodes[0].FormatAnnotation = &reflection.FormatAnnotation{Name: name, Params: params}
@@ -56,6 +56,12 @@ var mockBoundRows = []struct {
 	{"object max", mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"}, mockMember{name: "b", item: "nul"})...),
 		"typeof @==='object'&&@!==null&&keysFit0(@)",
 		"const ctxFn0=function(c:MockCall){const record0:MockMutable<T_root>={a:c.r.float()>mockPropertyProbability('a',c.o.optionalProbability,c.o.optionalPropertyProbability)?undefined:mockBoolean(c.r),b:null} as T_root;let left0=Object.keys(record0).length;if(left0>1&&record0.a===undefined){delete record0.a;left0--}if(left0>1&&record0.a!==undefined){delete record0.a;left0--}return record0 as T_root};const keysFit0=function(v:T_root){const keys0=Object.keys(v);return keys0.length<=1};"},
+	{"object max, an inherited name", mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", mockMember{name: "toString?", item: "boo"}, mockMember{name: "b", item: "nul"})...),
+		"typeof @==='object'&&@!==null&&keysFit0(@)",
+		"const ctxFn0=function(c:MockCall){const record0:MockMutable<T_root>={toString:c.r.float()>mockPropertyProbability('toString',c.o.optionalProbability,c.o.optionalPropertyProbability)?undefined:mockBoolean(c.r),b:null} as T_root;let left0=Object.keys(record0).length;if(left0>1&&record0.toString===undefined){delete record0.toString;left0--}if(left0>1&&record0.toString!==undefined&&Object.keys(record0).includes('toString')){delete record0.toString;left0--}return record0 as T_root};const keysFit0=function(v:T_root){const keys0=Object.keys(v);return keys0.length<=1};"},
+	{"bare object", mockBound(mockParams{"minProperties": 1.0, "maxProperties": 2.0}, &reflection.RunType{ID: "root", Kind: reflection.KindObject}),
+		"typeof @==='object'&&@!==null&&keysFit0(@)",
+		"const ctxFn0=function(c:MockCall){const record0:Record<string,unknown>={...c.o.objectList[mockInt(c.r,0,c.o.objectList.length-1)]!};for(const key0 of Object.keys(record0))if(Object.keys(record0).length>2)delete record0[key0];for(let i0=0;Object.keys(record0).length<1&&i0<1;i0++)record0['key'+i0]=i0;return record0 as T_root};const keysFit0=function(v:T_root){const keys0=Object.keys(v);return keys0.length>=1&&keys0.length<=2};"},
 	{"record min", mockBound(mockParams{"minProperties": 1.0}, append(mockObjectOf("root", mockMember{item: "nul", change: mockIndexed("str")}), &reflection.RunType{ID: "str", Kind: reflection.KindString})...),
 		"typeof @==='object'&&@!==null&&keysFit0(@)",
 		"const ctxFn0=function(c:MockCall){const indexed0:Record<string,T_nul>={};for(let round0=0;round0<1||Object.keys(indexed0).length<1&&round0<=32;round0++){const n0=mockInt(c.r,0,round0>0?Math.max(c.o.maxRandomItemsLength??0,1):c.o.maxRandomItemsLength);for(let i0=0;i0<n0;i0++){indexed0['key'+i0]=null}}return indexed0 as T_root};const keysFit0=function(v:T_root){const keys0=Object.keys(v);return keys0.length>=1};"},
@@ -109,13 +115,33 @@ func TestMock_BoundSuppliedRewrite(t *testing.T) {
 	}
 }
 
+// TestMock_BoundWithKeyRules: a count beside `contains`, `patternProperties` or `propertyNames` has no code.
+func TestMock_BoundWithKeyRules(t *testing.T) {
+	for name, add := range map[string]func(node *reflection.RunType){
+		"contains": func(node *reflection.RunType) { node.Contains = []*reflection.ContainsCheck{{Child: makeRef("boo")}} },
+		"patternProperties": func(node *reflection.RunType) {
+			node.PatternProps = []*reflection.PatternPropCheck{{Value: makeRef("boo")}}
+		},
+		"propertyNames": func(node *reflection.RunType) { node.PropNames = []*reflection.RunType{makeRef("boo")} },
+	} {
+		array := mockBound(mockParams{"maxItems": 2.0}, mockArrayOf("root", "boo"))
+		object := mockBound(mockParams{"maxProperties": 2.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"})...)
+		for _, nodes := range [][]*reflection.RunType{array, object} {
+			add(nodes[slices.IndexFunc(nodes, func(node *reflection.RunType) bool { return node.ID == "root" })])
+			if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
+				t.Errorf("%s: %s", name, text)
+			}
+		}
+	}
+}
+
 // TestMock_BoundOnTheWalker: an override of a part, or a key a native program cannot hold.
 func TestMock_BoundOnTheWalker(t *testing.T) {
 	item := mockObjectOf("item", mockMember{name: "a", item: "boo"})
 	item[0].Overrides = map[string]string{overrideOpKeyForTag("fmt"): "abc"}
 	overridden := mockBound(mockParams{"minItems": 1.0}, append([]*reflection.RunType{mockArrayOf("root", "item")}, item...)...)
 	withMethod := mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"}, mockMember{name: "go", change: mockMethodMember})...)
-	plain, typed := RenderOpts{EmitMode: constants.EmitFunctions}, RenderOpts{EmitMode: constants.EmitTS}
+	plain, typed := RenderOpts{EmitMode: constants.EmitFunctions}, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	for _, row := range []struct {
 		name  string
 		nodes []*reflection.RunType

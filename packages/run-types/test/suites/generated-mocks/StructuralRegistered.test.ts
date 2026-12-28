@@ -6,10 +6,10 @@ import type {MockFormatFn} from '../../../src/mocking/mockRegistry.ts';
 import {RunTypeKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
 import type {GeneratedMockCase, MockShape} from '../../util/generatedMockCase.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
-import * as Structural from './Structural.ts';
+import {STRUCTURAL} from './Structural.ts';
 import {STRUCTURAL_NODE} from './StructuralNode.ts';
 
-const CASES: GeneratedMockCase[] = [...Object.values(Structural), STRUCTURAL_NODE].flatMap((group) => Object.values(group));
+const CASES: GeneratedMockCase[] = [...Object.values(STRUCTURAL), ...Object.values(STRUCTURAL_NODE)];
 const KINDS = [RunTypeKind.array, RunTypeKind.tuple, RunTypeKind.objectLiteral, RunTypeKind.object, RunTypeKind.class];
 
 const registerAll = (fnOf: (kind: RunTypeKindValue) => MockFormatFn) =>
@@ -119,10 +119,10 @@ describe('generated mocks: counts and closed keys with a registered function', (
     };
     let answered = 0;
     registerAll((kind) => (annotation, random) => {
-      const n = random!.int(0, 11);
-      if (n >= answers[kind]!.length) return undefined;
+      const picked = random!.int(0, 11);
+      if (picked >= answers[kind]!.length) return undefined;
       answered++;
-      return answers[kind]![n];
+      return answers[kind]![picked];
     });
     for (const testCase of CASES) {
       for (const {runType} of [testCase.static(), testCase.value()]) {

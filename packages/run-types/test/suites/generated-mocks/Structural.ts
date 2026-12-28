@@ -40,6 +40,7 @@ type TupleMax = TF.FormattedArray<[boolean, ...string[], number], {maxItems: 3}>
 type TupleMin = TF.FormattedArray<[string, ...number[]], {minItems: 4}>;
 type TupleReadonly = TF.FormattedArray<readonly [string, ...Digit[]], {maxItems: 3; uniqueItems: true}>;
 type TupleSlotOptions = TF.FormattedArray<[number, ...number[]], {maxItems: 4}>;
+type ClosedRequired = TF.FormattedObject<[string, string], {closed: ['0']}>;
 type SetBounds = TF.FormattedSet<Set<string>, {minItems: 2; maxItems: 4}>;
 type SetUnique = TF.FormattedSet<Set<{id: Digit}>, {maxItems: 3; uniqueItems: true}>;
 type SetUniqueDates = TF.FormattedSet<Set<OneDate | '2020-01-01T00:00:00.000Z'>, {uniqueItems: true}>;
@@ -126,6 +127,7 @@ const tupleMax = [true, 1] as TupleMax;
 const tupleMin = ['x', 1, 2, 3] as TupleMin;
 const tupleReadonly = ['x'] as TupleReadonly;
 const tupleSlotOptions = [1] as TupleSlotOptions;
+const closedRequired = ['x', 'y'] as ClosedRequired;
 const setBounds = new Set() as SetBounds;
 const setUnique = new Set() as SetUnique;
 const setUniqueDates = new Set() as SetUniqueDates;
@@ -175,7 +177,7 @@ const LOOPS: Partial<MockOptions>[] = [1, 2, 3].flatMap((maxMockRecursion) => [
   {maxMockRecursion, maxRandomItemsLength: 5},
 ]);
 
-export const STRUCTURAL_LIST: Record<string, GeneratedMockCase> = {
+export const STRUCTURAL: Record<string, GeneratedMockCase> = {
   list_max: {
     title: 'a list with a maximum',
     kind: 'array',
@@ -278,9 +280,6 @@ export const STRUCTURAL_LIST: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ListTries>(), runType: runTypeOf(getRunTypeId<ListTries>())}),
     value: () => ({mock: createMockDataFn(listTries), runType: runTypeOf(getRunTypeId(listTries))}),
   },
-};
-
-export const STRUCTURAL_TUPLE: Record<string, GeneratedMockCase> = {
   tuple_required: {
     title: 'a unique tuple of required slots',
     kind: 'tuple',
@@ -334,9 +333,13 @@ export const STRUCTURAL_TUPLE: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(tupleSlotOptions), runType: runTypeOf(getRunTypeId(tupleSlotOptions))}),
     options: [{tupleOptions: [LOW, HIGH]}],
   },
-};
-
-export const STRUCTURAL_COLLECTION: Record<string, GeneratedMockCase> = {
+  tuple_closed_required: {
+    title: 'a refused index in a tuple of required slots',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<ClosedRequired>(), runType: runTypeOf(getRunTypeId<ClosedRequired>())}),
+    value: () => ({mock: createMockDataFn(closedRequired), runType: runTypeOf(getRunTypeId(closedRequired))}),
+    options: MEMBERS,
+  },
   set_bounds: {
     title: 'a Set between two counts',
     kind: 'class',
@@ -390,9 +393,6 @@ export const STRUCTURAL_COLLECTION: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(setNever), runType: runTypeOf(getRunTypeId(setNever))}),
     options: LISTS,
   },
-};
-
-export const STRUCTURAL_OBJECT: Record<string, GeneratedMockCase> = {
   object_min: {
     title: 'an object that needs a member',
     kind: 'objectLiteral',
@@ -542,9 +542,6 @@ export const STRUCTURAL_OBJECT: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(classMembers), runType: runTypeOf(getRunTypeId(classMembers))}),
     options: MEMBERS,
   },
-};
-
-export const STRUCTURAL_THROWS: Record<string, GeneratedMockCase> = {
   throws_set: {
     title: 'a Set with too few values',
     kind: 'class',
@@ -601,9 +598,6 @@ export const STRUCTURAL_THROWS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ThrowsUnion>(), runType: runTypeOf(getRunTypeId<ThrowsUnion>())}),
     value: () => ({mock: createMockDataFn(throwsUnion), runType: runTypeOf(getRunTypeId(throwsUnion))}),
   },
-};
-
-export const STRUCTURAL_LOOP: Record<string, GeneratedMockCase> = {
   loop_list: {
     title: 'an optional list with a minimum on a loop',
     kind: 'objectLiteral',

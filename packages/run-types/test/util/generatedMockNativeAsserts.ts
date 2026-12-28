@@ -11,7 +11,8 @@ const SEEDS = [1, 2, 3, 4, 5];
 
 function textOf(value: unknown): string {
   if (typeof value === 'function') return `function ${textOf(value())}`;
-  if (value instanceof Date || value instanceof RegExp || value instanceof Promise) return `object ${String(value)}`;
+  if (value instanceof Date) return `Date ${value.toJSON()}`;
+  if (value instanceof RegExp || value instanceof Promise) return `object ${String(value)}`;
   if (value instanceof Set) return `Set ${textOf([...(value as Set<unknown>)])}`;
   if (value instanceof Map) return `Map ${textOf([...(value as Map<unknown, unknown>)])}`;
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
