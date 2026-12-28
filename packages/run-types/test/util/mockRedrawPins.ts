@@ -56,6 +56,10 @@ export const REDRAW_PINS: Record<string, string> = {
     'string Owen@wiki.org ~ string Amy@domain.io ~ string Adam@domain.io ~ string Kevin@wiki.io ~ string Mateo@wiki.org | 0.737471 0.096468 0.709279 0.755021 0.291285',
   generator_custom_in_email:
     'string ant@mionkit.com ~ string ant@domain.io ~ string ant@mionkit.net ~ string ant@wiki.io ~ string ant@mionkit.com | 0.297642 0.096468 0.713840 0.360750 0.446386',
+  nested_members:
+    '{deep: {url: string https://example.com}, mail: undefined undefined, names: [], pair: [string b💩.dev, undefined undefined], word: string ant} ~ {deep: {url: undefined undefined}, mail: undefined undefined, names: [string Aiden Price, string Albert Liu], pair: [string b💩.dev, string Amber Kang], word: string éléphant} ~ {deep: {url: undefined undefined}, mail: string john@example.com, names: [], pair: [string b💩.dev, undefined undefined], word: string Badger} ~ {deep: {url: undefined undefined}, mail: undefined undefined, names: [string Stella Zhao], pair: [string b💩.dev, undefined undefined], word: string Badger} ~ {deep: {url: undefined undefined}, mail: string contact@test.org, names: [string Clara Ito, string Fatima Khan], pair: [string b💩.dev, undefined undefined], word: string Badger} | 0.478292 0.859550 0.325055 0.203677 0.157484',
+  nested_index:
+    '{} ~ {key0: string crocodile, key1: string crocodile, key2: string Matthew Ali} ~ {key0: string Zoe Foster} ~ {key0: string Badger} ~ {key0: string Edward Yang} | 0.973607 0.017789 0.578797 0.073197 0.048403',
   redrawn_domain:
     'string b💩.dev ~ string b💩.dev ~ string b💩.dev ~ string b💩.dev ~ string b💩.dev | 0.199547 0.813155 0.709279 0.299376 0.673863',
   redrawn_domain_parts:
@@ -74,6 +78,10 @@ export const REDRAW_PINS: Record<string, string> = {
     'boolean false ~ boolean false ~ boolean true ~ boolean true ~ boolean true | 0.973607 0.897969 0.194371 0.860878 0.492652',
   union_no_arm:
     "throws Mock generator `city`: 64 values failed the format's pattern, allowedChars or disallowedChars; relax them or drop the generator. ~ throws Cannot mock format: no sample satisfied the minLength/maxLength bounds after 32 attempts — widen the bounds or provide mockSamples that fit. ~ throws Mock generator `city`: 64 values failed the format's pattern, allowedChars or disallowedChars; relax them or drop the generator. ~ throws Mock generator `city`: 64 values failed the format's pattern, allowedChars or disallowedChars; relax them or drop the generator. ~ throws Mock generator `city`: 64 values failed the format's pattern, allowedChars or disallowedChars; relax them or drop the generator. | 0.994274 0.443121 0.275326 0.253569 0.457371",
+  union_middle:
+    '{b: number 9737} ~ {c: boolean false} ~ {c: boolean false} ~ {c: boolean true} ~ {c: boolean false} | 0.199547 0.500897 0.958885 0.309037 0.843521',
+  union_last:
+    '{b: number 9737} ~ {b: number 8980} ~ {b: number 1943} ~ {b: number 8609} ~ {b: number 4927} | 0.199547 0.121302 0.008105 0.299376 0.790317',
   union_nested:
     'object null ~ object null ~ object null ~ object null ~ object null | 0.973607 0.786804 0.194371 0.860878 0.492652',
   union_other_error:
