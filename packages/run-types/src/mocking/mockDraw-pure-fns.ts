@@ -23,6 +23,7 @@ import {
   mockRecursionLimitId,
   mockFunctionId,
   mockRegExpId,
+  mockSamplingErrorId,
   mockSlotContextId,
   mockStringId,
   mockSymbolId,
@@ -66,6 +67,7 @@ export type Decay = (options: MockCall['o'], level: number) => MockCall['o'];
 export type PastLimit = (options: MockCall['o']) => never;
 export type LoopArm = (call: MockCall, count: number, soonest: number) => number;
 export type LoopRetry = (call: MockCall, error: unknown, arm: number, soonest: number) => MockCall;
+export type SamplingError = (message: string) => Error;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 
 /** Inclusive random integer in [min, max]. **/
@@ -318,6 +320,15 @@ export const mockUnionArm = registerPureFnFactory(function (utl: RTUtils) {
     return forced;
   };
 }, mockUnionArmId);
+
+/** No value found for a type that may have one: a union tries its next arm on it, and only on it. **/
+export const mockSamplingError = registerPureFnFactory(function () {
+  return function _mock_sampling_error(message: string): Error {
+    const error = new Error(message);
+    error.name = 'MockSamplingError';
+    return error;
+  };
+}, mockSamplingErrorId);
 
 export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
   const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;

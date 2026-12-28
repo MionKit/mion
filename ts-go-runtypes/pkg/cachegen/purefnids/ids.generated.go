@@ -21,7 +21,10 @@ const IDPrefix = "_rt:"
 
 const (
 	IsIPV4                  = "_rt:0yJQ37XnmN"
+	MockSamplingError       = "_rt:1AZ0hPD0R4"
+	FullNameShapes          = "_rt:1o3wGcTzE9"
 	IsTimeStringMmss        = "_rt:2xtQHAMu-y"
+	EmailShapes             = "_rt:2zShqCxAxK"
 	IsDateStringYMD         = "_rt:3RndhrueRD"
 	DateStrToMs             = "_rt:48oE15DA6j"
 	MockPropertyProbability = "_rt:4eJV98FTJ4"
@@ -33,7 +36,10 @@ const (
 	MockSlotContext         = "_rt:6n9Q6XfK_8"
 	MockBigint              = "_rt:7BnQZA3T5s"
 	IsDateString            = "_rt:8AgZCCAhyw"
+	GeneratorLastNames      = "_rt:8Y9VLwPYSb"
+	LastNameShapes          = "_rt:AHIF0AYOrS"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
+	JobTitleShapes          = "_rt:CL6gCKsqgw"
 	MockTimeLayout          = "_rt:Clv6I2zAM3"
 	MockRecursionLimit      = "_rt:D6dsXqRJGa"
 	MockDate                = "_rt:EXISzLnkBU"
@@ -41,12 +47,15 @@ const (
 	IsCreditCard            = "_rt:GaLOTE4b_F"
 	MockFunction            = "_rt:Gq3r9Qpu9m"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
+	FitGenerated            = "_rt:HAZr1B7KXu"
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
 	MockItemContext         = "_rt:IchESYk-PK"
+	LoremIpsumShapes        = "_rt:IoZoOhP0Z6"
 	IsTimeStringHHmmss      = "_rt:IyjvBbz0zS"
 	MockLoopArm             = "_rt:JjpjUCpjpm"
 	RelativeNowKey          = "_rt:Jx7gZdUKVu"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
+	PhoneNumberShapes       = "_rt:N48yov5h7P"
 	IsTimeStringISO         = "_rt:OCJ1B0-ZCA"
 	IsTimeStringISOTZ       = "_rt:OXVO2EpSFv"
 	UniqueMapEntries        = "_rt:PGSqEKDx2T"
@@ -56,32 +65,45 @@ const (
 	MockUuidV7              = "_rt:S5txleGJ6S"
 	MockNumber              = "_rt:SXBPUDMq6-"
 	IsDateStringMDY         = "_rt:T48n0wyjPx"
+	StreetAddressShapes     = "_rt:T4CRMu0inh"
+	DrawGenerated           = "_rt:UQKeXkPYob"
 	LuhnSum                 = "_rt:VJiknJ2exR"
 	MockDateTimeLayout      = "_rt:VzV-NzjF56"
 	MockUnionArm            = "_rt:WLVH24fa6M"
 	IsMultipleOf            = "_rt:XiGtOt0w_0"
+	CityShapes              = "_rt:YEmRGWNIg3"
 	MockBigintRange         = "_rt:YW7_fea3O3"
 	CodePointLength         = "_rt:Z2sc5xQPKB"
+	StringAccepts           = "_rt:bQwXVo_I--"
 	MockNeedsTemporal       = "_rt:bphyf5am-R"
 	MockInt                 = "_rt:brekKBSnpI"
 	IsUUID                  = "_rt:cK87_2eKQW"
+	CountryShapes           = "_rt:cVXEIwqVh-"
 	IsMinutes               = "_rt:cgwpjq6rGs"
 	IsHours                 = "_rt:d8U9HjmMsN"
 	MockTemporalKey         = "_rt:dEhMTRIY4J"
+	GeneratorFirstNames     = "_rt:dbiyZTx1M_"
+	CompanyNameShapes       = "_rt:ec1ZyMekzE"
 	IsDateStringDMY         = "_rt:eupKgBrCGt"
 	IsEmailAddress          = "_rt:gNpMnJMAUE"
 	MockEnter               = "_rt:gShZpoQfFx"
 	MockDateText            = "_rt:ghBrGlOpAU"
+	MockGenerated           = "_rt:hDohGK-EuK"
 	IsTimeStringHHmm        = "_rt:hiotRbfSKF"
 	CountEnumKeys           = "_rt:i-jWpjiwhL"
+	FirstNameShapes         = "_rt:ioQ7Sd7Vvb"
+	PhoneCountryCodeShapes  = "_rt:j0bpuoDQwD"
 	MockMultiple            = "_rt:jGZz7RmWjC"
 	TimeStrToMs             = "_rt:jKlKNzqG2-"
+	PhoneNumberLocalShapes  = "_rt:kLHwrgO1av"
 	GetUnknownKeysFromArray = "_rt:kSLD_nEHux"
 	IsSecondsWithLeap       = "_rt:lFYcgG5ZSI"
+	StateShapes             = "_rt:lXJT8YFtBx"
 	FindCycle               = "_rt:lnd0vugawp"
 	MockNestedCap           = "_rt:mpEIkHlS6P"
 	MockString              = "_rt:mtnKftGy3E"
 	MockDateLayout          = "_rt:n-uQDQYK30"
+	PostcodeShapes          = "_rt:nLZb1FAESi"
 	IsDateStringDM          = "_rt:nLaf1XVvS4"
 	IsSeconds               = "_rt:n_ZOWff4X3"
 	MockUuidV4              = "_rt:nnfDoEZeru"
@@ -105,6 +127,7 @@ const (
 	CanonicalJson           = "_rt:wqZZGwHyH0"
 	MockSymbol              = "_rt:x3_Z6H7M5Q"
 	MockInstance            = "_rt:xEGFMKKqag"
+	GeneratorCountries      = "_rt:xnEdw1XJst"
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
 	MockChars               = "_rt:z8ZIyoyhCX"
 	MockLoopRetry           = "_rt:zOkVrba-vM"
@@ -115,10 +138,21 @@ const (
 var ids = map[string]bool{
 	CanonicalJson:           true,
 	CardNetworkRules:        true,
+	CityShapes:              true,
 	CodePointLength:         true,
+	CompanyNameShapes:       true,
 	CountEnumKeys:           true,
+	CountryShapes:           true,
 	DateStrToMs:             true,
+	DrawGenerated:           true,
+	EmailShapes:             true,
 	FindCycle:               true,
+	FirstNameShapes:         true,
+	FitGenerated:            true,
+	FullNameShapes:          true,
+	GeneratorCountries:      true,
+	GeneratorFirstNames:     true,
+	GeneratorLastNames:      true,
 	GetUnknownKeysFromArray: true,
 	HasUnknownKeysFromArray: true,
 	IsCreditCard:            true,
@@ -149,6 +183,9 @@ var ids = map[string]bool{
 	IsTimeStringMmss:        true,
 	IsTimeZone:              true,
 	IsUUID:                  true,
+	JobTitleShapes:          true,
+	LastNameShapes:          true,
+	LoremIpsumShapes:        true,
 	LuhnCheckDigit:          true,
 	LuhnSum:                 true,
 	MatchesCardNetwork:      true,
@@ -168,6 +205,7 @@ var ids = map[string]bool{
 	MockEpochMs:             true,
 	MockFloat:               true,
 	MockFunction:            true,
+	MockGenerated:           true,
 	MockInstance:            true,
 	MockInt:                 true,
 	MockIp:                  true,
@@ -184,6 +222,7 @@ var ids = map[string]bool{
 	MockPropertyProbability: true,
 	MockRecursionLimit:      true,
 	MockRegExp:              true,
+	MockSamplingError:       true,
 	MockSlotContext:         true,
 	MockString:              true,
 	MockSymbol:              true,
@@ -194,10 +233,17 @@ var ids = map[string]bool{
 	MockUuidV4:              true,
 	MockUuidV7:              true,
 	NewRunTypeErr:           true,
+	PhoneCountryCodeShapes:  true,
+	PhoneNumberLocalShapes:  true,
+	PhoneNumberShapes:       true,
+	PostcodeShapes:          true,
 	PunycodeDecode:          true,
 	PunycodeEncode:          true,
 	RelativeNowKey:          true,
 	SatisfiesBidi:           true,
+	StateShapes:             true,
+	StreetAddressShapes:     true,
+	StringAccepts:           true,
 	TimeStrToMs:             true,
 	UniqueArrayItems:        true,
 	UniqueMapEntries:        true,
@@ -210,10 +256,21 @@ var ids = map[string]bool{
 var names = map[string]string{
 	CanonicalJson:           "canonicalJson",
 	CardNetworkRules:        "cardNetworkRules",
+	CityShapes:              "cityShapes",
 	CodePointLength:         "codePointLength",
+	CompanyNameShapes:       "companyNameShapes",
 	CountEnumKeys:           "countEnumKeys",
+	CountryShapes:           "countryShapes",
 	DateStrToMs:             "dateStrToMs",
+	DrawGenerated:           "drawGenerated",
+	EmailShapes:             "emailShapes",
 	FindCycle:               "findCycle",
+	FirstNameShapes:         "firstNameShapes",
+	FitGenerated:            "fitGenerated",
+	FullNameShapes:          "fullNameShapes",
+	GeneratorCountries:      "generatorCountries",
+	GeneratorFirstNames:     "generatorFirstNames",
+	GeneratorLastNames:      "generatorLastNames",
 	GetUnknownKeysFromArray: "getUnknownKeysFromArray",
 	HasUnknownKeysFromArray: "hasUnknownKeysFromArray",
 	IsCreditCard:            "isCreditCard",
@@ -244,6 +301,9 @@ var names = map[string]string{
 	IsTimeStringMmss:        "isTimeString_mmss",
 	IsTimeZone:              "isTimeZone",
 	IsUUID:                  "isUUID",
+	JobTitleShapes:          "jobTitleShapes",
+	LastNameShapes:          "lastNameShapes",
+	LoremIpsumShapes:        "loremIpsumShapes",
 	LuhnCheckDigit:          "luhnCheckDigit",
 	LuhnSum:                 "luhnSum",
 	MatchesCardNetwork:      "matchesCardNetwork",
@@ -263,6 +323,7 @@ var names = map[string]string{
 	MockEpochMs:             "mockEpochMs",
 	MockFloat:               "mockFloat",
 	MockFunction:            "mockFunction",
+	MockGenerated:           "mockGenerated",
 	MockInstance:            "mockInstance",
 	MockInt:                 "mockInt",
 	MockIp:                  "mockIp",
@@ -279,6 +340,7 @@ var names = map[string]string{
 	MockPropertyProbability: "mockPropertyProbability",
 	MockRecursionLimit:      "mockRecursionLimit",
 	MockRegExp:              "mockRegExp",
+	MockSamplingError:       "mockSamplingError",
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
 	MockSymbol:              "mockSymbol",
@@ -289,10 +351,17 @@ var names = map[string]string{
 	MockUuidV4:              "mockUuidV4",
 	MockUuidV7:              "mockUuidV7",
 	NewRunTypeErr:           "newRunTypeErr",
+	PhoneCountryCodeShapes:  "phoneCountryCodeShapes",
+	PhoneNumberLocalShapes:  "phoneNumberLocalShapes",
+	PhoneNumberShapes:       "phoneNumberShapes",
+	PostcodeShapes:          "postcodeShapes",
 	PunycodeDecode:          "punycodeDecode",
 	PunycodeEncode:          "punycodeEncode",
 	RelativeNowKey:          "relativeNowKey",
 	SatisfiesBidi:           "satisfiesBidi",
+	StateShapes:             "stateShapes",
+	StreetAddressShapes:     "streetAddressShapes",
+	StringAccepts:           "stringAccepts",
 	TimeStrToMs:             "timeStrToMs",
 	UniqueArrayItems:        "uniqueArrayItems",
 	UniqueMapEntries:        "uniqueMapEntries",
