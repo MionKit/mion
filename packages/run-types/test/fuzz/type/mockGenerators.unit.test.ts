@@ -4,8 +4,8 @@
 
 import {describe, it, expect} from 'vitest';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
-import {BUILTIN_SHAPES} from '../../../src/mocking/generators/builtins.ts';
-import {reachableLengths} from '../../../src/mocking/generators/compose.ts';
+import {GENERATOR_NAMES, generatorLengths} from '../../util/generatorLengths.ts';
+import type {GeneratorName} from '../../util/generatorLengths.ts';
 import {MOCK_REPLACEMENT_CHARS} from '../../../src/go-generated/builtinMockGenerators.generated.ts';
 import {mockFromGenerator} from '../../../src/mocking/generators/index.ts';
 import {stringParamsAccept} from '../../../src/mocking/stringParamsAccept.ts';
@@ -13,22 +13,18 @@ import {MockRandom} from '../../../src/mocking/mockRandom.ts';
 import type {StringParams} from '../../../src/formats/string/stringFormats.ts';
 
 const RUNS = 3000;
-type Name = keyof typeof BUILTIN_SHAPES;
-const NAMES = Object.keys(BUILTIN_SHAPES) as Name[];
 const upTo = (limit: number): number => Math.floor(Math.random() * limit);
 
-const LENGTHS = Object.fromEntries(
-  NAMES.map((name) => [
-    name,
-    [...new Set(BUILTIN_SHAPES[name].flatMap((shape) => reachableLengths(shape)))].sort((a, b) => a - b),
-  ])
-) as Record<Name, number[]>;
+const LENGTHS = Object.fromEntries(GENERATOR_NAMES.map((name) => [name, generatorLengths(name)])) as Record<
+  GeneratorName,
+  number[]
+>;
 
 // Every char a built-in value holds, plus the ones padding adds.
 const UNIVERSE = MOCK_REPLACEMENT_CHARS + '+-@._,';
 
 interface Case {
-  name: Name;
+  name: GeneratorName;
   params: StringParams;
   seed: number;
 }
@@ -37,7 +33,7 @@ const someOf = (chars: string, keep: number): string => [...chars].filter(() => 
 
 // Bounds near a natural edge or far outside, half the time with one side open; a char set half the time.
 function randomCase(): Case {
-  const name = NAMES[upTo(NAMES.length)];
+  const name = GENERATOR_NAMES[upTo(GENERATOR_NAMES.length)];
   const lengths = LENGTHS[name];
   const shortest = lengths[0];
   const longest = lengths[lengths.length - 1];
