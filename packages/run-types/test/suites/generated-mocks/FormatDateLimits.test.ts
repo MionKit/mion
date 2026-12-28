@@ -18,7 +18,6 @@ describe('generated mocks: limits of dates and times no random type has', () => 
     vi.unstubAllGlobals();
   });
 
-  // Each one is a format-invalid-params error, downgraded.
   it('limits no value fits give the lower edge, as the walker does', async () => {
     const shapes: Record<string, [MockShape, unknown]> = {
       date: [

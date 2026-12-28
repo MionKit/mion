@@ -42,11 +42,11 @@ type TemporalInfo struct {
 	// build time. Empty for non-orderable types.
 	RelComponentKind string
 
-	// Mock is how a mock with limits works on this type. Zero when non-orderable.
+	// Mock is for mocks with limits. Zero when non-orderable.
 	Mock TemporalMock
 }
 
-// TemporalMock turns values into the number a mock draws, and back. Its code reads the namespace from a local, `temporal`.
+// TemporalMock turns values into the number a mock draws, and back. Its code needs the namespace in a local, `temporal`.
 type TemporalMock struct {
 	// NowPart takes this type, or what a duration can shift, from a zoned now.
 	NowPart string

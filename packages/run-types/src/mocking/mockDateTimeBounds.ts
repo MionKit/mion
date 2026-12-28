@@ -258,7 +258,7 @@ function hasBounds(bounds: BoundInputs): boolean {
   return bounds.min !== undefined || bounds.max !== undefined || bounds.gt !== undefined || bounds.lt !== undefined;
 }
 
-/** One key of the range, `after` being the first one a `gt` accepts. A contradictory set gives its lower edge. **/
+/** `after` gives the first key a `gt` accepts. A contradictory set gives its lower edge. **/
 function drawKey(
   bounds: BoundInputs,
   resolve: (bound: string) => number,

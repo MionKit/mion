@@ -419,7 +419,7 @@ export const timeStrToMs = registerPureFnFactory(function () {
   };
 }, timeStrToMsId);
 
-// Parses a `now` or `now±P…` spec once; the validator hoists the returned fn and calls it per check, a mock with its own clock.
+// Parses a `now` or `now±P…` spec once; the returned fn is hoisted and called per check, or by a mock with its own clock.
 // The result is cut to what the layouts can write, so the current month passes `min: 'now'` on YYYY-MM.
 // An empty layout is an absent half. With no date half, date components are ignored: the build rejects them.
 export const relativeNowKey = registerPureFnFactory(function () {

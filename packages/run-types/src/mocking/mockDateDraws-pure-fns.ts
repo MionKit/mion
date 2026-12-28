@@ -1,5 +1,5 @@
-// Registered so generated mock functions and the walker run the same body. Go settles a type's limits for generated code,
-// mockDateTimeBounds.ts and mockTemporal.ts for the walker.
+// Registered so generated mocks and the walker run the same body. The limits come from Go for generated code,
+// from mockDateTimeBounds.ts and mockTemporal.ts for the walker.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
@@ -26,7 +26,7 @@ export type TemporalKeyDraw = (
   end?: bigint
 ) => bigint;
 
-/** Never before 1901, unless `last` is: then from year 0, or `last` itself when that is earlier. No draw for one value. **/
+/** Never before 1901, unless `last` is: then from year 0, or `last` itself when earlier. No draw for one value. **/
 export const mockEpochMs = registerPureFnFactory(function () {
   return function _mock_epoch_ms(random: MockRandom, last: number, first?: number): number {
     const start = last < -2177452800000 ? Math.min(-62167219200000, last) : -2177452800000;
