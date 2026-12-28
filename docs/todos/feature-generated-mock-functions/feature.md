@@ -173,8 +173,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
      - 7a2. The generated functions. done.
      `docs/done/feature-generated-mock-functions/part-7a-value-formats-registry-and-transform.md`
    - 7b. **String generators and sampling failure**: built-in and registered generators, fitting to length and
-     characters, the union's next arm after a sampling failure. `complex`. open.
-     `part-7b-string-generators-and-sampling-failure.md`
+     characters, the union's next arm after a sampling failure. `complex`. done (#971).
+     `docs/done/feature-generated-mock-functions/part-7b-string-generators-and-sampling-failure.md`
    - 7c. **Bounded dates, times and Temporal**: string date and time formats, bounded `Date`, bounded Temporal. `complex`. done (#970).
      `docs/done/feature-generated-mock-functions/part-7c-bounded-dates-times-and-temporal.md`
    - 7d. **Structural bounds**: `formattedArray` / `Object` / `Map` / `Set`, `uniqueItems`, `closed`, min and max

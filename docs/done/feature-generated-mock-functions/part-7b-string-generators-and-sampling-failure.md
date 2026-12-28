@@ -141,7 +141,7 @@ Minified / gzip bytes.
 ### Rejected
 
 - **Two copies and a parity test** (the split report's idea): against the owner's rule.
-- **Generated code calls today's `mockFromGenerator` through a context field.** One copy, also in the bundle, but the owner decided
+- **Generated code calls today's `mockFromGenerator` through a context field, for a built-in generator.** One copy, also in the bundle, but the owner decided
   that generated code calls the format generators as pure functions.
 - **A second table of lists or generators for `node.generate`**: a second copy, kept only for hooks.
 - **One pure function per generator with its own draw code.** 15 bodies with the same logic. With shapes as data there is one
@@ -157,16 +157,17 @@ Minified / gzip bytes.
 
 Same scope, size and owner decisions. What no longer held:
 - `samplingError` and the name `MockSamplingError` were already there. This part makes it a pure function, `mockSamplingError`.
-- No number format can fail: that row of the table below is empty. A malformed bigint param is a build error already.
+- No number format can fail: the last row of the table in "What 7a leaves here" is empty. A malformed bigint param is a build error already.
 - `mockLoopRetry` already printed a helper with `error: unknown`, so the reason against a shared helper for the union was gone.
   **The union uses `mockUnionStart` and `mockUnionNext`, in the walker too** (approved), in place of the test written in place.
 - `EmitMock` has no type id, which a custom generator needs: an optional ability of the context gives it.
 - A custom generator in an email's `localPart` reads the params of that part, so the call names the part.
 - `mockLoopArm` and `mockLoopRetry` stay, unused: the same behaviour job builds main's compiler, which names them. Part 7d deletes them.
-- Other names than below: `redrawToFit` is `mockRedraw`, and a format left with no sample throws through `mockNoSample`.
-- A custom generator's value is fitted inside `c.f.generator`, which goes through the door, not by a second call in the generated code.
+- **A custom generator's value is fitted inside `c.f.generator`**, not by a second call in the generated code. The plan had rejected
+  this: the fit must be a pure function. It still is one (`fitGenerated`), but the walker's door calls it. A type with only a custom
+  generator then loads no fit code of its own.
 - A param of an unexpected type keeps the walker by part 7a's one table, `formats/mock_params.go`, which now has the generator's params too.
-- The build refuses samples beside a generator, so a custom generator's `params` hold none.
+- The types refuse `mockSamples` written beside a generator. A preset's pattern still brings its own: `TF.Alpha<{generator: 'mine'}>`.
 - A type in a pure function's signature must be exported by the package: `GeneratorShapes` and `StringRules` are, as internal types.
 
 ## Blockers
@@ -177,13 +178,12 @@ Rejected: collect the candidates in a list first. It draws for candidates that a
 
 **2. A pure function that names `StringParams` breaks TypeScript output.** The copied type refers to a private symbol
 type, and the build of the emitted module fails with `TS2304: Cannot find name 'formatPatternBrand'`. Solution: the new
-file exports its own small types: `StringRules` (only the keys the fit reads), `GenShapes`, and `LengthDraw`
-(`(lo?: number, hi?: number) => string`). With them at most 6 types are copied into a module. Do not name
+file exports its own small types: `StringRules` (only the keys the fit reads) and `GeneratorShapes`. With them at most 6 types are copied into a module. Do not name
 `StringParams` or `GeneratorContext` in a body or in its signature. The bug itself is a finding for the owner, not fixed here.
 
 **3. A native build copies shape literals that have no type.** Strict scriptc reports `SC6001` ("this conversion copies …")
-for `const shapes = list.map(…)` returned as `GenShapes`. Solution: write the type on every shape literal
-(`const shapes: GenShape[] = []`). The lengths and buckets of a shape are computed once and kept on the shape object, so a
+for `const shapes = list.map(…)` returned as `GeneratorShapes`. Solution: write the type on every shape literal
+(`const shapes: GeneratorShape[] = []`). The lengths and buckets of a shape are computed once and kept on the shape object, so a
 copy would also lose them. Test: `core scriptc-suites` shows no finding in the new modules.
 
 **4. The door must not break when an app is bundled.** The door finds a body in the registry, so the registering file must be
@@ -196,7 +196,7 @@ in the bundle when the door is.
 
 **5. Two calls that fail differently look the same.** The fit throws "64 values failed…" (try the next arm). A custom generator
 that is not registered, or returns a number, is a mistake in the user's setup (never try the next arm: the mistake would
-hide). Solution: only the one helper `samplingError` makes the first kind. The others stay plain errors. The fixed walker
+hide). Solution: only the one helper `mockSamplingError` makes the first kind. The others stay plain errors. The fixed walker
 draws the same line.
 
 **6. Which unions need the retry loop?** All of them, in the end: a hook can make any arm fail, even in `string | number`.
@@ -213,16 +213,15 @@ add nothing to it.
 
 **7. The redraws must stay redraws.** Filtering the sample pool at build time looks simpler, but it changes 53 of 200 seeds for
 `TF.Domain<{maxLength: 10}>`, because the walker draws, tests and draws again. Solution: the walker's redraw loop moves into one pure
-helper, `redrawToFit(draw, min, max)`, called by generated code and from its old place in the walker.
+helper, `mockRedraw(draw, min, max)`, called by generated code and from its old place in the walker.
 - It counts code points, like the validator. The bound of a `URL` object is tested on its `href`, not on the drawn text.
-- After 32 tries it throws through `samplingError`, with today's text.
+- After 32 tries it throws through `mockSamplingError`, with today's text.
 - Checked with strict scriptc: passing the draw as a function builds with no finding and gives the same values as Node, also for a `URL`.
 - For a plain `stringFormat` the walker does filter first, so 7a's build-time filter stays right there.
 
 **8. Is a pattern with no sample left a sampling failure?** Follow the fixed walker. The wrong values fix lists 32 failed tries, too few
 distinct values and a contradictory `contains`, not this one: it fails for every seed, and its text tells the user to declare samples. So
-the plan is a plain `Error`, no next arm. If the merged fix treats it as a sampling failure, use `samplingError` here. Same
-rule for a number that no value fits.
+it throws a plain `Error` through `mockNoSample`, no next arm.
 
 ## Design
 
@@ -233,15 +232,14 @@ expects). Ids come from `pnpm miondevx core codegen builtinpurefns`. It holds:
 
 | Function | Does |
 | --- | --- |
-| `<name>Shapes`, 15 of them | returns that generator's `GenShapes`, always the same object |
+| `<name>Shapes`, 15 of them | returns that generator's `GeneratorShapes`, always the same object |
 | first names, last names, countries | the three lists used by more than one generator |
-| `drawShapes(set, r, lo, hi)` | picks a shape and draws it, computing lengths on first use |
-| `stringAccepts(value, rules, charsOnly)` | tests a string against the rules |
-| `fitGenerated(name, draw, rules, r)` | the 64 attempts and the candidates |
-| `mockGenerated(name, set, rules, r)` | `fitGenerated` over `drawShapes`: what a built-in calls |
-| `samplingError(message)` | the marked error. This part creates it, later parts and the walker call it |
+| `drawGenerated(set, r, lo, hi)` | picks a shape and draws it, computing lengths on first use |
+| `stringAccepts(value, rules)` | tests a string against the rules |
+| `fitGenerated(name, draw, rules, r, test?)` | the 64 attempts and the candidates |
+| `mockGenerated(name, set, rules, r, test?)` | `fitGenerated` over `drawGenerated`: what a built-in calls |
 
-`redrawToFit` (blocker 7) goes with 7a's format draws, not in this file.
+`mockSamplingError(message)`, the marked error, and `mockRedraw` (blocker 7) go with the other draws, in `mockDraw-pure-fns.ts`.
 
 - A shape set is data: `{shapes: [{parts: [{list} | {text} | {digits, maxDigits?, leadingZero?}]}], natural?}`. `natural` is only
   for `loremIpsum`.
@@ -270,39 +268,37 @@ expects). Ids come from `pnpm miondevx core codegen builtinpurefns`. It holds:
 // TF.String<{generator: 'lastName'; maxLength: 12}>
 return mockGenerated('lastName', lastNameShapes(), {maxLength: 12}, c.r);
 // TF.String<{generator: 'petName'; minLength: 3}>, a custom one
-return fitGenerated('petName', c.f.generator('petName', '<node id>', c.r), {minLength: 3}, c.r);
+return c.f.generator('petName', '<node id>', c.r);
 // TF.Domain<{maxLength: 10}>, the pool hoisted as in 7a
-return redrawToFit(() => pool0[int(c.r, 0, 4)]!, undefined, 10);
+return mockRedraw(() => pool0[int(c.r, 0, 4)]!, undefined, 10);
 // the same for a URL object
-return new URL(redrawToFit(() => new URL(pool1[int(c.r, 0, 2)]!).href, undefined, 30));
+return new URL(mockRedraw(() => new URL(pool1[int(c.r, 0, 2)]!).href, undefined, 30));
 // a pattern with no sample left
-throw new Error('StringFormat: a `pattern` needs `mockSamples` …');
+return mockNoSample();
 ```
 
 The sketch leaves out 7a's slot for a registered function, which stays in front of every draw (its contract, 3).
 
 - Each is a draw in 7a's sense: a function from `registerMockingFunction` still comes first, and the format transform after.
-- The draw inside `redrawToFit` is the one 7a prints for that format without a bound. A generator inside an email's `localPart` is part of that
+- The draw inside `mockRedraw` is the one 7a prints for that format without a bound. A generator inside an email's `localPart` is part of that
   draw: when it fails, the error leaves the loop at once, as in the walker.
-- The rules are printed as a literal with only the keys the fit reads, like the credit card's `cardParamsLiteral`:
-  `length`, `minLength`, `maxLength`, `allowedChars`, `disallowedChars`, `disallowedValues`, `pattern` (source and flags). A string param
-  that is neither here nor in the list of params with no check (`mockSamples`, `generator`, `transform`, `contentEncoding`) is an
-  internal error at build, so a new param cannot be forgotten.
+- The rules are printed as a literal with only the keys the fit reads: `length`, `minLength`, `maxLength`, `allowedChars`,
+  `disallowedChars`, `disallowedValues`, `pattern` (source and flags), `isRegex`, `contentMediaType` and `contentEncoding`. A param that is
+  neither here nor in the list of params with no check (`mockSamples`, `generator`, `transform`) keeps the walker, which throws for it.
 - User text (a pattern, a character set) goes through the existing literal quoting.
 - Go refers to the pure functions through the generated ids, one demand per function, so only the named lists ship.
 
-**The custom generator seam.** `c.f.generator(name, id, random)`, a declared function on 7a's always-present object, returns a `LengthDraw`. It is
-ordinary code:
+**The custom generator seam.** `c.f.generator(name, id, random, part?)`, a declared function on 7a's always-present object, returns the
+fitted string. `part` names the `localPart` of an email. It is ordinary code over the door, so all its errors and their order are the
+door's:
 - throws "not registered" when it is called, so before any draw, as today;
 - each call builds the public `GeneratorContext` (`{random, lo, hi, params}`), where `params` is the format annotation of the node in
   the type graph. The extra draws of the padding pass no `lo` and `hi`, as today;
 - throws "returned a number, not a string".
 
-The fit is the pure function, reached as a dependency. So the generated code of an app without generators holds none of it. Rejected:
-print all params of a custom generator in the code (samples included), and run the whole fit behind `c.f` (the draw
-would leave the pure functions, against the owner's decision).
+Rejected: print all params of a custom generator in the code, samples included.
 
-**The marked error.** An ordinary `Error` with `name` set to `'MockSamplingError'`, made only by `samplingError`. Messages do not
+**The marked error.** An ordinary `Error` with `name` set to `'MockSamplingError'`, made only by `mockSamplingError`. Messages do not
 change.
 - If the walker fix already chose a fixed name, use that one. If it chose a class, replace it by the name here: a pure function
   cannot import the class. The walker's recognising function then tests only the name.
@@ -311,31 +307,27 @@ change.
 
 **The union.** Part 4's `switch` is wrapped in every union with two or more arms (blocker 6).
 
-**Already there from part 5**: a union that can reach a loop has its own `for (;;) { try … catch }`. Its arm comes from
-`mockLoopArm`, and `mockLoopRetry` answers the depth limit (an error named `MockRecursionError`) with the arm that ends
-soonest. Any other error is thrown again. This part adds the next arm there too: a failure to sample goes round the arms,
-the depth limit keeps the soonest arm, as the walker does. A `MockRecursionError` is a sampling failure for
-`isSamplingError`, so the test below takes both names. `mockLoopRetry` already has `unknown` in its signature, for the
-caught error. The other unions still have the plain `switch`:
+One form for every such union, a union that can reach a loop included: `mockUnionStart` makes the pick, `mockUnionNext` answers an
+error with the next arm or throws it. The walker calls the same two. After a failure to sample the arms go round. The depth limit
+(an error named `MockRecursionError`) keeps the arm that ends soonest, as before.
 
 ```ts
-const n = mockUnionArm(c.r, c.o.unionIndex, 3);
-for (let k = 0; ; k++) {
+const at = mockUnionStart(…);
+for (;;) {
   try {
-    switch ((n + k) % 3) { … }        // part 4's cases, unchanged
+    switch (at.arm) { … } // part 4's cases, unchanged
   } catch (e) {
-    if (c.o.unionIndex !== undefined || k === 2 || !(e instanceof Error) || e.name !== 'MockSamplingError') throw e;
+    mockUnionNext(at, e, …); // throws anything that is no sampling failure
   }
 }
 ```
 
 - Starts at the drawn arm and goes round. A failed arm's draws stay used. The last failure is the one thrown. With `unionIndex`
   set the first failure is thrown.
-- The test is written in place: a helper would need `unknown` in its signature, and the output has none today.
 - Checked: types with no return after the loop, passes strict scriptc with no finding, and gives the same four answers natively
   and in Node (next arm, `unionIndex` set, other error, last failure).
-- Parts 7d, 7e and 8 throw their failures through `samplingError` and change nothing here.
-- The arm test reads `c.o.unionIndex` again, the value the pick read. Nested unions each have their own loop.
+- Parts 7d, 7e and 8 throw their failures through `mockSamplingError` and change nothing here.
+- Nested unions each have their own loop.
 
 **No cache format bump**: nothing new is stored. The type's own entry changes its text, as every new kind does.
 
@@ -359,9 +351,9 @@ for (let k = 0; ; k++) {
 - **JS, the frozen outputs** of stage 1. They stay after part 10, as the pin of the one copy.
 - **JS, same values as the walker** (`checkSameValues`, seeds 1 to 50, 5 calls each, both call shapes `createMockDataFn<T>()` and
   `createMockDataFn(value)`):
-  - every built-in with no rule, too short, too long, an exact length, allowed and disallowed characters with and without
+  - every built-in with no rule, and each rule on one of them (the frozen outputs run six rules over all 15): too short, too long, an exact length, allowed and disallowed characters with and without
     `ignoreCase`, `disallowedValues`, a pattern, a lowercase transform, and a rule set nothing can meet (the throw);
-  - a custom generator: its context (`lo`, `hi`, `params` with the samples), not registered, returning a number, registered again;
+  - a custom generator: its context (`lo`, `hi`, `params`), not registered, returning a number, registered again;
   - each redraw form: `domain` from a pool and from `names` / `tld`, `email` from a pool and from its parts (a generator in `localPart` too), `url`, a
     `URL` object, with `minLength`, `maxLength` and both; samples outside the basic character range; a bound nothing meets (the throw);
     a `pattern` with no sample left; a number that no value fits, if the walker throws there;
@@ -375,9 +367,9 @@ for (let k = 0; ; k++) {
 - **JS, one source for the constants**: the replacement characters equal Go's, and each name in Go's table has a shape set and
   the reverse.
 - **Go**:
-  - the rules literal holds only the listed keys, never samples; a param nobody listed fails;
+  - the rules literal holds only the listed keys, never samples; a param nobody listed keeps the walker;
   - only the named generator's functions are demanded;
-  - `redrawToFit` is printed exactly when some possible value breaks the bound, and the pool in it is whole;
+  - `mockRedraw` is printed exactly when some possible value breaks the bound, and the pool in it is whole;
   - after this part, 7a's list of formats without the capability holds only what 7c, 7d and 7e own;
   - every union with two or more arms prints the loop, a union of literals included, and the last arm's index is the count
     minus one;
@@ -406,7 +398,7 @@ Docs: none, because the names, options, values and messages stay the same, and t
 ## Out of scope
 
 - **Part 8, hooks**: the hook tests for a failure in any arm (the loop is already there). `node.generate` calls the door as it is.
-- **Part 7d**: the 32 tries and too few distinct values throw through `samplingError`. **Part 7e**: the same for key rules and
+- **Part 7d**: the 32 tries and too few distinct values throw through `mockSamplingError`. **Part 7e**: the same for key rules and
   `contains`. Neither touches the union.
 - **Part 9**: `invalid: true`. **Part 10**: deletes the walker's call of the door, the loose matcher and `stringParamsAccept.ts`.
 
@@ -426,7 +418,8 @@ Docs: none, because the names, options, values and messages stay the same, and t
 ## Done when
 
 - A type with any built-in or custom generator, or with any form of 7a's list, has a generated mock, with the walker's seeded values, for both
-  call shapes. No string, number, bigint or `URL` format is left on the walker, dates and times aside (7c).
+  call shapes. No string, number, bigint or `URL` format is left on the walker, dates and times aside (7c), but for a param of a wrong type, a param mion does not know, a text
+  with half a surrogate pair, and a format with its own `overrideFormatTransform`.
 - One copy of each generator, list and fit is left; `builtins.ts`, `compose.ts`, `fit.ts` and `words/` are gone.
 - A union tries the next arm after a sampling failure and only then, and every union with two or more arms has the same form.
 - `mockSeed.test.ts` and the frozen outputs pass unchanged. No seeded output changed.
