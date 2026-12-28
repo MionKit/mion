@@ -152,6 +152,17 @@ Minified / gzip bytes.
   the fallback. **By an exported class**: a pure function body cannot import one. **By a special return value**: it would
   widen the type of every generated function between the failure and the union.
 
+## Todo check (2026-12-28, on part 7a's second PR)
+
+Same scope, size and owner decisions. What no longer held:
+- `samplingError` and the name `MockSamplingError` were already there. This part makes it a pure function, `mockSamplingError`.
+- No number format can fail: that row of the table below is empty. A malformed bigint param is a build error already.
+- `mockLoopRetry` already printed a helper with `error: unknown`, so the reason against a shared helper for the union was gone.
+  **The union uses `mockUnionStart` and `mockUnionNext`, in the walker too** (approved), in place of the test written in place.
+- `EmitMock` has no type id, which a custom generator needs: an optional ability of the context gives it.
+- A custom generator in an email's `localPart` reads the params of that part, so the call names the part.
+- A type in a pure function's signature must be exported by the package: `GeneratorShapes` and `StringRules` are, as internal types.
+
 ## Blockers
 
 **1. Pure functions cannot use `yield`, and the candidates must stay lazy.** Solution: a plain loop which tests each
