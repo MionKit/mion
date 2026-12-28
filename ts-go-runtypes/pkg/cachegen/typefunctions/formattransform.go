@@ -116,7 +116,7 @@ func (FormatTransformEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 }
 
 // formatTransformExpr returns rt's transform applied to v (`v.trim().toLowerCase()`), nil when its format has none.
-func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor, ctx *EmitContext) *codenode.Node {
+func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	emitter, ok := formats.LookupForRunType(rt)
 	if !ok {
 		return nil
@@ -126,6 +126,21 @@ func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor, ctx *Emit
 		return nil
 	}
 	return transformer.EmitFormatTransform(rt.FormatAnnotation, v, ctx)
+}
+
+// NestedTransformIDs lists the strings below root a mock of root draws and their format rewrites, in walk order.
+// A string with its own fmt override is left out: loading it would apply the override where it did not before.
+func NestedTransformIDs(root *reflection.RunType, resolve func(ref *reflection.RunType) *reflection.RunType) []string {
+	var ids []string
+	scratch := formats.NewScratchEmitContext()
+	reflection.MockReaches(root, resolve, func(node *reflection.RunType) bool {
+		if node.ID != root.ID && node.Kind == reflection.KindString && overrideHashForTag(node, "fmt") == "" &&
+			formatTransformExpr(node, codenode.Argument("v"), scratch) != nil {
+			ids = append(ids, node.ID)
+		}
+		return false
+	})
+	return ids
 }
 
 func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

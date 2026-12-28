@@ -529,15 +529,16 @@ func collectFamilyDemand(sites []protocol.Site, familyTag string) map[string][]p
 			if demanded.FamilyTag != familyTag {
 				continue
 			}
-			if bySuffix[site.ID] == nil {
-				bySuffix[site.ID] = make(map[string]protocol.SiteDemand)
+			typeID := demanded.EntryTypeID(site)
+			if bySuffix[typeID] == nil {
+				bySuffix[typeID] = make(map[string]protocol.SiteDemand)
 			}
 			key := dedupKey(demanded)
 			// A direct demand, or two different composites, clears ComposedBy, so the primitive still renders.
-			if existing, exists := bySuffix[site.ID][key]; exists && (existing.ComposedBy == "" || existing.ComposedBy != demanded.ComposedBy) {
+			if existing, exists := bySuffix[typeID][key]; exists && (existing.ComposedBy == "" || existing.ComposedBy != demanded.ComposedBy) {
 				demanded.ComposedBy = ""
 			}
-			bySuffix[site.ID][key] = demanded
+			bySuffix[typeID][key] = demanded
 		}
 	}
 	out := make(map[string][]protocol.SiteDemand, len(bySuffix))

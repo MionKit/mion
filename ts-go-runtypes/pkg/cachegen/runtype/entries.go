@@ -307,7 +307,7 @@ func reflectionSiteDemandKeys(sites []protocol.Site) map[string][]string {
 			if byRoot[site.ID] == nil {
 				byRoot[site.ID] = map[string]bool{}
 			}
-			byRoot[site.ID][demand.FnHash+"_"+site.ID] = true
+			byRoot[site.ID][demand.FnHash+"_"+demand.EntryTypeID(site)] = true
 		}
 	}
 	if len(byRoot) == 0 {
