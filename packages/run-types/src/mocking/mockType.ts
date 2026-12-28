@@ -14,7 +14,7 @@ import type {
 import type {RunType} from '../runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
-import {getMockingFunction} from './mockRegistry.ts';
+import {mockFormat, userMocks} from './mockRegistry.ts';
 import {childMatchError, childSchemaMatches, hasFlag, hasNoValue, memberChild, mockableArms, restElement} from './childMatch.ts';
 import {isRecursionError, isSamplingError, samplingError} from './samplingError.ts';
 import {
@@ -202,7 +202,7 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
     const hookNode = isWrapperKind(kind) ? undefined : hookNodeContext(runType, attemptOptions, random);
     const hooked = hookNode && options.hook!.value?.(options.hookCursor, hookNode);
     let candidate: unknown = hooked?.value;
-    if (!hooked && annotation) candidate = getMockingFunction(kind)?.(annotation, random, attemptOptions.mock);
+    if (!hooked && annotation) candidate = mockFormat(kind, annotation, random, attemptOptions.mock);
     const isDrawn = !hooked && candidate === undefined;
     if (isDrawn) candidate = mockVisitor(runType, attemptOptions, stack);
     if (structural && !structuralFormatAccepts(candidate, structural)) continue;
@@ -409,7 +409,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const slotContext = getRTUtils().getPureFn(mockSlotContext) as SlotContext;
       const slotOptions = (index: number): ResolvedMockOptions => {
         const baseOpts = withHookStep(options, {kind: 'slot', index});
-        return {...baseOpts, mock: slotContext({r: random, o: mOps, d: mOps, itemLevel: 0}, index).o};
+        return {...baseOpts, mock: slotContext({r: random, o: mOps, d: mOps, f: userMocks, itemLevel: 0}, index).o};
       };
       let items: TupleItem[] = [];
       for (let slot = 0; slot < children.length; slot++) {
@@ -553,7 +553,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
       const soonest = soonestArm(runType, children);
-      const call: MockCall = {r: random, o: mOps, d: mOps, itemLevel: 0, ending: options.ending};
+      const call: MockCall = {r: random, o: mOps, d: mOps, f: userMocks, itemLevel: 0, ending: options.ending};
       const index = (getRTUtils().getPureFn(mockLoopArm) as LoopArm)(call, children.length, soonest);
       // An explicit unionIndex is the author's pick — no silent fallback.
       if (mOps.unionIndex !== undefined) return mockRunType(children[index], options, stack);

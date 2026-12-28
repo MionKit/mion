@@ -7,6 +7,7 @@ import type {MockOptions} from '@mionjs/run-types/mocking';
 import {getRTUtils} from '@mionjs/run-types/runtime';
 import type {GeneratedMockFn} from '../../../src/mocking/mockTypes.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
+import {userMocks} from '../../../src/mocking/mockRegistry.ts';
 import {expectSeedsValid} from '../../util/mockSeeds.ts';
 
 interface MockTree {
@@ -188,7 +189,13 @@ describe('a union takes an arm that ends once the limit is met', () => {
   const drawn = (id: string, seed: number): unknown => {
     const fn: unknown = getRTUtils().findRTForType('mk', id)?.fn;
     const random = new CappedRandom(seed);
-    return (fn as GeneratedMockFn)({r: random, o: {...defaultMockOptions, random}, d: defaultMockOptions, itemLevel: 0});
+    return (fn as GeneratedMockFn)({
+      r: random,
+      o: {...defaultMockOptions, random},
+      d: defaultMockOptions,
+      f: userMocks,
+      itemLevel: 0,
+    });
   };
 
   it('every mock is valid at the default limit, and ends', () => {

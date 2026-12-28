@@ -5,6 +5,7 @@ import type {GeneratedMockFn, MockOptions} from '../../src/mocking/mockTypes.ts'
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
+import {userMocks} from '../../src/mocking/mockRegistry.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 import {isTemporalInstance} from './equalsHelpers.ts';
 
@@ -78,7 +79,8 @@ export async function checkSameValues(runType: RunType, input: SameValuesInput):
     };
   }
   const walker: MockSide = (random, mock) => mockRunType(runType, {mock: {...mock, random}}, []);
-  const generated: MockSide = (random, mock) => fn({r: random, o: {...mock, random}, d: defaultMockOptions, itemLevel: 0});
+  const generated: MockSide = (random, mock) =>
+    fn({r: random, o: {...mock, random}, d: defaultMockOptions, f: userMocks, itemLevel: 0});
   return compareSides(walker, generated, input);
 }
 
