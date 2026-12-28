@@ -185,6 +185,20 @@ const NON_DATA_TYPES = [
 ];
 const mocksNonData = (type: string) => `typeof createMockDataFn<${type}>()({mock: {nonDataTypes: true, promiseTimeOut: 0}})`;
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
+const BOUND_TYPES = [
+  'TF.FormattedArray<string[], {minItems: 2; maxItems: 3; uniqueItems: true}>',
+  'TF.FormattedArray<readonly {id: number}[], {uniqueItems: true}>',
+  'TF.FormattedArray<[string, number?], {maxItems: 1}>',
+  'TF.FormattedArray<[number, string?, ...boolean[]], {maxItems: 2; uniqueItems: true}>',
+  'TF.FormattedArray<[...string[], number], {minItems: 2}>',
+  'TF.FormattedSet<Set<{id: number}>, {maxItems: 2; uniqueItems: true}>',
+  'TF.FormattedMap<Map<string, number>, {minItems: 1; maxItems: 2}>',
+  'TF.FormattedObject<{readonly a?: string; b?: number}, {minProperties: 1; maxProperties: 1}>',
+  'TF.FormattedObject<{[key: string]: number}, {minProperties: 2; maxProperties: 3}>',
+  "TF.FormattedObject<{a: string; [key: string]: string}, {closed: ['a', 'key0']}>",
+  'TF.FormattedObject<{a: string; readonly [key: `id-${number}`]: string}, {maxProperties: 2}>',
+  'TF.FormattedObject<object, {minProperties: 1; maxProperties: 2}>',
+];
 const FORMAT_TYPES = [
   'TF.String<{maxLength: 9}>',
   "TF.String<{allowedChars: {val: 'ab'}; minLength: 2}>",
@@ -373,6 +387,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   unionMocks: [${UNION_TYPES.map(mocksItself).join(', ')}],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
+  boundMocks: [${BOUND_TYPES.map(mocksItself).join(', ')}],
   formatMocks: [${FORMAT_TYPES.map(mocksItself).join(', ')}],
   dateMocks: [${DATE_TYPES.map(mocksItself).join(', ')}],
   classMocks: [${CLASS_TYPES.map(mocksItself).join(', ')}],
@@ -510,6 +525,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           unionMocks: UNION_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
+          boundMocks: BOUND_TYPES.map(() => true),
           formatMocks: FORMAT_TYPES.map(() => true),
           dateMocks: DATE_TYPES.map(() => true),
           classMocks: CLASS_TYPES.map(() => true),

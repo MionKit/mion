@@ -114,8 +114,9 @@ export async function compareSides(
       if ('thrown' in expected) throws++;
       if (isPastLimit(expected)) pastLimit++;
       if (!found) {
-        // The delayed promises of a mock that threw still draw, at no fixed time.
-        if ('thrown' in expected) [walkerRandom, generatedRandom] = [0, 0].map(() => new RecordingRandom(seed + call));
+        // The delayed promises of a mock that failed still draw, at no fixed time.
+        if ('thrown' in expected || hasRejected(expected))
+          [walkerRandom, generatedRandom] = [0, 0].map(() => new RecordingRandom(seed + call));
         continue;
       }
       const allowance = allowed.find((entry) => entry.matches(title, found));

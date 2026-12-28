@@ -53,8 +53,8 @@ func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID st
 	return codenode.Atom(ctx.UsePureFn(pureFnID), "(", arg, ")")
 }
 
-// addLengthConditions takes length as `v.length` for an array or tuple, `v.size` for a Set or Map.
-func addLengthConditions(conditions *codenode.List, params map[string]any, length *codenode.Accessor) {
+// AddLengthConditions takes length as `v.length` for an array or tuple, `v.size` for a Set or Map.
+func AddLengthConditions(conditions *codenode.List, params map[string]any, length *codenode.Accessor) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
 		conditions.Add(length, ">="+formats.FormatNumber(value))
 	}
@@ -63,7 +63,7 @@ func addLengthConditions(conditions *codenode.List, params map[string]any, lengt
 	}
 }
 
-// addLengthErrors is the errors twin of addLengthConditions.
+// addLengthErrors is the errors twin of AddLengthConditions.
 func addLengthErrors(statements *codenode.Statements, ctx formats.EmitContext, params map[string]any, length, path, errorsArr *codenode.Accessor, expected, fmtName string) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
 		statements.Add("if(", length, "<"+formats.FormatNumber(value)+")",
@@ -81,7 +81,7 @@ func collectionValidateCheck(annotation *reflection.FormatAnnotation, v, length 
 	}
 	params := annotation.Params
 	conditions := codenode.List{Separator: "&&"}
-	addLengthConditions(&conditions, params, length)
+	AddLengthConditions(&conditions, params, length)
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
 		conditions.Item("", uniqueItemsCheck(ctx, v, pureFnID), "")
 	}

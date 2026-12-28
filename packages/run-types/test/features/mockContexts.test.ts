@@ -5,11 +5,13 @@ import {MockRandom, type MockCall, type MockOptions} from '@mionjs/run-types/moc
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {userMocks} from '../../src/mocking/mockRegistry.ts';
 import {
+  mockAttemptContext,
   mockDecay,
   mockEnter,
   mockItemContext,
   mockNestedCap,
   mockPropertyProbability,
+  mockRecordFits,
   mockRecursionLimit,
   mockSlotContext,
   mockUnionNext,
@@ -23,6 +25,7 @@ import type {
   UnionNext,
   UnionStart,
 } from '../../src/mocking/mockDraw-pure-fns.ts';
+import {mockIsNew} from '../../src/runtypes/pure-fns-utils.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
 const nestedCap = getRTUtils().getPureFn(mockNestedCap) as NestedCap;
@@ -287,5 +290,33 @@ describe('the arms of a union', () => {
     expect(() => next(at, other)).toThrow(other);
     expect(() => next(at, 'text')).toThrow('text');
     expect(() => next({...at, call: callWith({unionIndex: 0})}, noSample)).toThrow(noSample);
+  });
+});
+
+describe('a mock under counts and unique items', () => {
+  it('the second half of the tries draws 0, 1 or 2 items', () => {
+    const attemptContext = getRTUtils().getPureFn(mockAttemptContext) as (call: MockCall, attempt: number) => MockCall;
+    const call = callWith({arrayLength: 9});
+    for (const attempt of [0, 15]) expect(attemptContext(call, attempt)).toBe(call);
+    expect([16, 17, 18, 31].map((attempt) => attemptContext(call, attempt).o.arrayLength)).toEqual([1, 2, 0, 1]);
+    expect(call.o.arrayLength).toBe(9);
+  });
+
+  it('a value is new once, by its content and not by the order of its keys', () => {
+    const start = getRTUtils().getPureFn(mockIsNew) as () => (value: unknown) => boolean;
+    const isNew = start();
+    const values = [1, '1', 1, {a: 1, b: 2}, {b: 2, a: 1}, [1], [1], null, undefined];
+    expect(values.map((value) => isNew(value))).toEqual([true, true, false, true, false, true, false, true, true]);
+    expect(start()(1)).toBe(true);
+  });
+
+  it('a record inside itself throws when too few keys are left, never on the first visit or an unset maximum', () => {
+    type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
+    const fits = getRTUtils().getPureFn(mockRecordFits) as RecordFits;
+    const options = {...defaultMockOptions, maxMockRecursion: 4, maxRandomItemsLength: 6};
+    expect(() => fits(options, 1, 0, 100)).not.toThrow();
+    expect(() => fits(options, 2, 1, 4)).not.toThrow();
+    expect(() => fits(options, 2, 1, 5)).toThrow('5 keys are needed, 4 are left at this depth');
+    expect(() => fits({...options, maxRandomItemsLength: undefined as unknown as number}, 2, 0, 1)).not.toThrow();
   });
 });

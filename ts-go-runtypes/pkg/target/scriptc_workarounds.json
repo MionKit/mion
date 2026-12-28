@@ -282,6 +282,18 @@
     "why": "A cast is checked at run time, and the `T_<id>` of a union drops its non-data arms, so returning such an arm throws: typed output leaves the union's mock to the walker."
   },
   {
+    "id": "object-keys-of-a-fixed-tuple",
+    "capability": "ReadsTupleKeysAsObject",
+    "scope": "typed",
+    "why": "`Object.keys` of a tuple whose slots are all required does not compile (SC2020), while the same tuple typed `object` does, so the check of a mocked tuple's keys takes an `object`."
+  },
+  {
+    "id": "mock-count-of-a-dropped-key",
+    "capability": "RefusesMockCountsOfDroppedKeys",
+    "scope": "typed",
+    "why": "The `T_<id>` of an object drops its methods and members of no data type, so a native `Object.keys` counts fewer keys than Node: typed output leaves the mock of a counted or closed object with such a member to the walker."
+  },
+  {
     "id": "undefined-cast-to-a-member-type",
     "capability": "RefusesMockNonDataValues",
     "scope": "typed",

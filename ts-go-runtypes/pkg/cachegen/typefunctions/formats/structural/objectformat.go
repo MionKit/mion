@@ -49,9 +49,9 @@ func (formattedObjectEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("closed", "maxProperties", "minProperties")
 }
 
-// readClosedKeys reads the `closed` param, the ALLOWED key list; an empty list allows no key at all.
+// ReadClosedKeys reads the `closed` param, the ALLOWED key list; an empty list allows no key at all.
 // The JSON Schema translation emits it from the schema's own `properties`, it is never hand-authored.
-func readClosedKeys(params map[string]any) ([]string, bool) {
+func ReadClosedKeys(params map[string]any) ([]string, bool) {
 	raw, present := params["closed"]
 	if !present {
 		return nil, false
@@ -125,14 +125,9 @@ func AllowedKeyCall(ctx formats.EmitContext, params map[string]any, key *codenod
 	name := codenode.Argument("k")
 	rules := map[string]any{"closed": params["closed"], "closedPatterns": params["closedPatterns"]}
 	return formats.HoistCall(ctx, "allowed", formats.ParamsKey(rules), formats.Param(ctx, name, "string"), key, func() *codenode.Node {
-		return codenode.Code("return ", keyAllowTest(ctx, params, ClosedKeys(params), name))
+		keys, _ := ReadClosedKeys(params)
+		return codenode.Code("return ", keyAllowTest(ctx, params, keys, name))
 	})
-}
-
-// ClosedKeys are the names `closed` lists.
-func ClosedKeys(params map[string]any) []string {
-	keys, _ := readClosedKeys(params)
-	return keys
 }
 
 // objectWalkBody covers minProperties, maxProperties and `additionalProperties: false` in ONE sweep.
@@ -140,7 +135,7 @@ func ClosedKeys(params map[string]any) []string {
 func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *codenode.Accessor) *codenode.Node {
 	minValue, hasMin := formats.ReadNumberParam(params, "minProperties")
 	maxValue, hasMax := formats.ReadNumberParam(params, "maxProperties")
-	keys, hasClosed := readClosedKeys(params)
+	keys, hasClosed := ReadClosedKeys(params)
 	if !hasMin && !hasMax && !hasClosed {
 		return nil
 	}
@@ -269,7 +264,7 @@ func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *refl
 	if hasMax {
 		statements.Add("if(", countCall, ">"+formats.FormatNumber(maxValue)+")", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
-	if _, ok := readClosedKeys(params); ok {
+	if _, ok := ReadClosedKeys(params); ok {
 		statements.Add("if(", codenode.Not(closedWalkCall(ctx, params, v)), ")", formats.FormatErrCall(ctx, path, errorsArr, emitter.expected(), formattedObjectName, "closed", "true"))
 	}
 	return statements.Done()

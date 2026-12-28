@@ -183,11 +183,11 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
   const annotation = runType.formatAnnotation;
   const structural = isStructuralFormat(annotation) ? annotation : undefined;
   const kind = runType.kind as RunTypeKindValue;
-  const attemptContext = getRTUtils().getPureFn(mockAttemptContext) as AttemptContext;
+  const attemptContext = structural && (getRTUtils().getPureFn(mockAttemptContext) as AttemptContext);
   for (let attempt = 0; attempt < (structural ? STRUCTURAL_MOCK_ATTEMPTS : 1); attempt++) {
     const mOps = options.mock;
     const random = mOps.random ?? nativeMockRandom;
-    const attemptOptions = structural
+    const attemptOptions = attemptContext
       ? {...options, mock: attemptContext({r: random, o: mOps, d: mOps, f: userMocks, itemLevel: 0}, attempt).o}
       : options;
     // The caller's hook comes before the format; pattern formats draw from mockSamples (a regex can't be reversed).

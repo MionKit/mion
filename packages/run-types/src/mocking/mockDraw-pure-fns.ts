@@ -357,11 +357,12 @@ export const mockRecordFits = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_record_fits(options: MockCall['o'], visits: number, declared: number, min: number): void {
     if (visits < 2) return;
     const drawn = declared + decay(options, visits).maxRandomItemsLength;
-    if (drawn >= min) return;
-    throw samplingError(
-      `Cannot mock a record inside itself: ${min} keys are needed, ${drawn} are left at this depth. ` +
-        'Supply its value with a mock hook.'
-    );
+    // False for an unset maximum, which leaves the record empty.
+    if (drawn < min)
+      throw samplingError(
+        `Cannot mock a record inside itself: ${min} keys are needed, ${drawn} are left at this depth. ` +
+          'Supply its value with a mock hook.'
+      );
   };
 }, mockRecordFitsId);
 

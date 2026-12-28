@@ -1,9 +1,10 @@
 package typefunctions
 
 import (
+	"cmp"
+	"math"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -142,12 +143,7 @@ func mockMeets(rt *reflection.RunType, bounds mockBounds, value, given *codenode
 	default:
 		tests.Add("Array.isArray(", value, ")")
 	}
-	if bounds.least != "" {
-		tests.Add(length, ">="+bounds.least)
-	}
-	if bounds.most != "" {
-		tests.Add(length, "<="+bounds.most)
-	}
+	structural.AddLengthConditions(&tests, rt.FormatAnnotation.Params, length)
 	if !bounds.unique {
 		return tests.Done()
 	}
@@ -170,7 +166,12 @@ func mockMeetsKeyRules(rt *reflection.RunType, bounds mockBounds, value *codenod
 		return isObject
 	}
 	param, keys, key := codenode.Argument("v"), ctx.element("keys", nil), ctx.element("key", nil)
-	fits := formats.HoistCall(ctx, "keysFit", rt.ID, codenode.Param{Local: param, Type: ctx.walker.ts().only(ctx.valueType(rt))}, value, func() *codenode.Node {
+	paramType := ctx.valueType(rt)
+	// object-keys-of-a-fixed-tuple
+	if rt.Kind == reflection.KindTuple && ctx.Profile().ReadsTupleKeysAsObject() {
+		paramType = codenode.WordType("object")
+	}
+	fits := formats.HoistCall(ctx, "keysFit", rt.ID, codenode.Param{Local: param, Type: ctx.walker.ts().only(paramType)}, value, func() *codenode.Node {
 		tests := codenode.List{Separator: "&&"}
 		if bounds.least != "" {
 			tests.Add(keys, ".length>="+bounds.least)
@@ -306,7 +307,8 @@ func (tuple *boundedTuple) close(body *codeBuilder, items *codenode.TSType, boun
 // mockBoundedObject writes the index keys to a record of their own, so each key is dropped where its type allows it.
 func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object objectMock, bounds mockBounds, ctx *EmitContext) RTCode {
 	signatures := object.signatures
-	if ctx.walker.Typed && mockHasHiddenKey(rt, ctx) {
+	// mock-count-of-a-dropped-key
+	if ctx.Profile().RefusesMockCountsOfDroppedKeys() && mockHasHiddenKey(rt, ctx) {
 		return RTCode{Type: CodeNS}
 	}
 	types := ctx.walker.ts()
@@ -315,10 +317,9 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 		return ctx.ResolveRef(signature.Index).Kind != reflection.KindTemplateLiteral
 	}) {
 		body.add(ctx.UsePureFn(purefnids.MockRecordFits), "(", ctx.Accessor().Member("o", true), ",", mockVisits(ctx), ",",
-			strconv.Itoa(mockDeclaredNames(rt, ctx)), ","+bounds.least+");")
+			strconv.Itoa(len(collectSiblingNamedKeys(rt, ctx))), ","+bounds.least+");")
 	}
 	var record, indexed *codenode.Accessor
-	parts := codenode.List{Separator: ",..."}
 	counts := codenode.List{Separator: "+"}
 	if len(signatures) < len(rt.Children) {
 		record = ctx.element("record", nil)
@@ -326,19 +327,18 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 		for _, drawn := range object.drawn {
 			body.add(drawn, ";")
 		}
-		parts.Add(record)
 		counts.Add("Object.keys(", record, ").length")
 	}
 	if len(signatures) > 0 {
 		indexed = ctx.element("indexed", nil)
 		body.add("const ", indexed, codenode.Annotation(types.only(mockIndexedType(signatures, ctx)), false), "={};")
-		parts.Add(indexed)
 		counts.Add("Object.keys(", indexed, ").length")
 	}
 	count, optional := counts.Done(), mockOptionalKeys(rt, ctx)
 	if bounds.closed != nil {
+		closedKeys, _ := structural.ReadClosedKeys(bounds.closed)
 		for _, member := range optional {
-			if !slices.Contains(structural.ClosedKeys(bounds.closed), member.Name) {
+			if !slices.Contains(closedKeys, member.Name) {
 				body.add("if(!", bounds.allows(textNode(quoteJS(member.Name)), ctx), ")delete ", record.Member(member.Name, member.IsSafeName), ";")
 			}
 		}
@@ -351,26 +351,32 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 		isOver := left + ">" + bounds.most
 		body.add("let "+left+"=", count, ";")
 		// Absent optional keys go first: one holding `undefined` still counts as a key.
+		isKey := func(member *reflection.RunType) *codenode.Node {
+			return codenode.Code("&&Object.keys(", record, ").includes("+quoteJS(member.Name)+")")
+		}
 		for _, member := range optional {
-			held := record.Member(member.Name, member.IsSafeName)
-			isKey := codenode.Code("")
+			held, own := record.Member(member.Name, member.IsSafeName), codenode.Code("")
 			if bounds.closed != nil || leavesNoKey(member) {
-				isKey = codenode.Code("&&Object.keys(", record, ").includes("+quoteJS(member.Name)+")")
+				own = isKey(member)
 			}
-			body.add("if("+isOver+"&&", held, "===undefined", isKey, "){delete ", held, ";"+left+"--}")
+			body.add("if("+isOver+"&&", held, "===undefined", own, "){delete ", held, ";"+left+"--}")
 		}
 		if indexed != nil {
 			body.add("for(const ", key, " of Object.keys(", indexed, "))if("+isOver+"){delete ", indexed.Index(key), ";"+left+"--}")
 		}
 		for _, member := range optional {
-			held := record.Member(member.Name, member.IsSafeName)
-			body.add("if("+isOver+"&&", held, "!==undefined){delete ", held, ";"+left+"--}")
+			held, own := record.Member(member.Name, member.IsSafeName), codenode.Code("")
+			// A dropped `toString` still reads as the inherited one.
+			if isInheritedPropertyName(member.Name) {
+				own = isKey(member)
+			}
+			body.add("if("+isOver+"&&", held, "!==undefined", own, "){delete ", held, ";"+left+"--}")
 		}
 	}
 	result := record
 	switch {
 	case record != nil && indexed != nil:
-		body.add("return ", codenode.Cast(codenode.Code("{...", parts.Done(), "}"), dataShapeType(rt, ctx), 0))
+		body.add("return ", codenode.Cast(codenode.Code("{...", record, ",...", indexed, "}"), dataShapeType(rt, ctx), 0))
 		return body.done(CodeRB)
 	case record == nil:
 		result = indexed
@@ -443,17 +449,6 @@ func mockVisits(ctx *EmitContext) *codenode.Node {
 	return codenode.Group(ctx.Accessor().Member("visit", true), "?.level??1")
 }
 
-// mockDeclaredNames counts the names the walker reads as declared, methods and symbols included.
-func mockDeclaredNames(rt *reflection.RunType, ctx *EmitContext) int {
-	names := map[string]bool{}
-	for _, ref := range rt.Children {
-		if member := ctx.ResolveRef(ref); !member.IsStatic && member.Kind != reflection.KindIndexSignature && member.Kind != reflection.KindCallSignature {
-			names[member.Name] = true
-		}
-	}
-	return len(names)
-}
-
 // mockHasHiddenKey: a key that a native program drops, so its count or the value would differ there.
 func mockHasHiddenKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	return slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool {
@@ -473,19 +468,14 @@ func mockOptionalKeys(rt *reflection.RunType, ctx *EmitContext) []*reflection.Ru
 			members = append(members, member)
 		}
 	}
-	slices.SortStableFunc(members, func(left, right *reflection.RunType) int {
-		leftIsCount, rightIsCount := isLoopCount(left.Name), isLoopCount(right.Name)
-		switch {
-		case leftIsCount && rightIsCount && len(left.Name) != len(right.Name):
-			return len(left.Name) - len(right.Name)
-		case leftIsCount && rightIsCount:
-			return strings.Compare(left.Name, right.Name)
-		case leftIsCount:
-			return -1
-		case rightIsCount:
-			return 1
+	// The largest index is one below MaxUint32, which stays in the order it was written.
+	index := func(member *reflection.RunType) uint64 {
+		if !isLoopCount(member.Name) {
+			return math.MaxUint32
 		}
-		return 0
-	})
+		count, _ := strconv.ParseUint(member.Name, 10, 32)
+		return count
+	}
+	slices.SortStableFunc(members, func(left, right *reflection.RunType) int { return cmp.Compare(index(left), index(right)) })
 	return members
 }
