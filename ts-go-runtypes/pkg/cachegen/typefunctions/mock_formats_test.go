@@ -179,6 +179,21 @@ func TestMock_FormatBeforeAStatementBody(t *testing.T) {
 	}
 }
 
+// TestMock_BrandOnAContainer: with a rewritten string inside, the walker keeps the type.
+func TestMock_BrandOnAContainer(t *testing.T) {
+	for want, params := range map[bool]mockParams{
+		true:  {"maxLength": 9.0},
+		false: {"maxLength": 9.0, "transform": mockParams{"lowercase": true}},
+	} {
+		array := mockArrayOf("root", "fmt")
+		array.FormatAnnotation = &reflection.FormatAnnotation{Name: "myList"}
+		nodes := []*reflection.RunType{array, mockFormatted("fmt", reflection.KindString, "stringFormat", params)}
+		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); (text != "") != want {
+			t.Errorf("generated: want %v, got %s", want, text)
+		}
+	}
+}
+
 // TestMock_FormatOfAKey: as in the walker, a format on a numbered or template literal key changes nothing.
 func TestMock_FormatOfAKey(t *testing.T) {
 	for name, key := range map[string]*reflection.RunType{

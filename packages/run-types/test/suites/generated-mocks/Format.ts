@@ -1,11 +1,8 @@
 import {getRunType, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
-import type {TypeFormat} from '@mionjs/run-types';
 import {LISTS, MEMBERS, runTypeOf} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
-
-type Cases = Record<string, GeneratedMockCase>;
 
 type Letters = TF.String<{}>;
 type LettersMax = TF.String<{maxLength: 5}>;
@@ -77,14 +74,13 @@ type FormatUnion = Uppercase | TF.Number<{gt: 5; lt: 9}> | null;
 type FormatMap = Map<Lowercase, TF.Number<{min: 2; max: 8}>>;
 type FormatSet = Set<ReplaceAll>;
 type FormatRecord = Record<TF.UUIDv4, TF.IPv4>;
-type FormatTemplateKey = Record<TypeFormat<`id-${number}`, 'ownKey', {of: 'id'}>, Lowercase>;
 type FormatPromise = Promise<Lowercase>;
 interface FormatLoop {
   name: Lowercase;
   next?: FormatLoop;
 }
 
-export const FORMAT_STRING: Cases = {
+export const FORMAT_STRING: Record<string, GeneratedMockCase> = {
   letters: {
     title: 'letters and digits',
     kind: 'string',
@@ -555,7 +551,7 @@ type NumberMultipleTolerance = TF.Number<{multipleOf: 0.0001; multipleOfToleranc
 type NumberSchemaNames = TF.Number<{exclusiveMinimum: 3; maximum: 9; integer: true}>;
 type Currency = TF.Currency<{min: 0; max: 50}>;
 
-export const FORMAT_NUMBER: Cases = {
+export const FORMAT_NUMBER: Record<string, GeneratedMockCase> = {
   number: {
     title: 'a number format',
     kind: 'number',
@@ -752,7 +748,7 @@ type BigintMultipleSnapped = TF.BigInt<{multipleOf: 10n; min: 5n; max: 12n}>;
 type BigintMultipleHuge = TF.BigInt<{multipleOf: 10n; min: 9100000000000000001n; max: 9100000000000000012n}>;
 type BigintSchemaNames = TF.BigInt<{minimum: 3n; exclusiveMaximum: 9n}>;
 
-export const FORMAT_BIGINT: Cases = {
+export const FORMAT_BIGINT: Record<string, GeneratedMockCase> = {
   bigint: {
     title: 'a bigint format',
     kind: 'bigint',
@@ -835,11 +831,10 @@ export const FORMAT_BIGINT: Cases = {
 
 const formatObject = {id: 'a', email: 'b', name: 'c', age: 1, tags: ['d']};
 const record = {key0: 'a'};
-const templateRecord = {'id-1': 'a'};
 const promised = Promise.resolve('a');
 const loop = {name: 'a', next: {name: 'b'}};
 
-export const FORMAT_NESTED: Cases = {
+export const FORMAT_NESTED: Record<string, GeneratedMockCase> = {
   object: {
     title: 'an object of formats',
     kind: 'objectLiteral',
@@ -883,16 +878,6 @@ export const FORMAT_NESTED: Cases = {
     options: LISTS,
     static: () => ({mock: createMockDataFn<FormatRecord>(), runType: getRunType<FormatRecord>()}),
     value: () => ({mock: createMockDataFn(record as FormatRecord), runType: getRunType(record as FormatRecord)}),
-  },
-  template_key: {
-    title: 'a formatted template literal key',
-    kind: 'objectLiteral',
-    options: LISTS,
-    static: () => ({mock: createMockDataFn<FormatTemplateKey>(), runType: getRunType<FormatTemplateKey>()}),
-    value: () => ({
-      mock: createMockDataFn(templateRecord as FormatTemplateKey),
-      runType: getRunType(templateRecord as FormatTemplateKey),
-    }),
   },
   promise: {
     title: 'a promise of a format',

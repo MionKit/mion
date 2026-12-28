@@ -183,7 +183,7 @@ export const mockBigintRange = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_bigint_range(random: MockRandom, min: bigint, max: bigint): bigint {
     if (min >= minSafe && max <= maxSafe) return BigInt(int(random, Number(min), Number(max)));
     const fraction = BigInt(Math.floor(random.float() * 2 ** 53));
-    return min > max ? min : min + (fraction * (max - min + 1n)) / 2n ** 53n;
+    return min > max ? min : min + (fraction * (1n - min + max)) / 2n ** 53n;
   };
 }, mockBigintRangeId);
 

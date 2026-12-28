@@ -56,7 +56,15 @@ func expectOnlyEditedPoolsRebuilt(t *testing.T, name, first, second string) {
 	const mark = "'MARKED'"
 	cacheDir := t.TempDir()
 	driftScan(t, first, cacheDir, constants.EmitCode, 0)
+	mockFile := "/" + constants.CacheModules["mock"].Tag + ".json"
 	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
+		stored, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(stored), `"pool"`) != strings.HasSuffix(path, mockFile) {
+			t.Errorf("%s: %s: only a mock entry holds the hash of its samples", name, path)
+		}
 		entry.Args[1] = mark
 		raw, err := json.Marshal(entry)
 		if err != nil {
@@ -68,7 +76,6 @@ func expectOnlyEditedPoolsRebuilt(t *testing.T, name, first, second string) {
 	})
 	driftScan(t, second, cacheDir, constants.EmitCode, 0)
 	rebuilt, kept := 0, 0
-	mockFile := "/" + constants.CacheModules["mock"].Tag + ".json"
 	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
 		switch {
 		case entry.Args[1] == mark && strings.HasSuffix(path, mockFile):

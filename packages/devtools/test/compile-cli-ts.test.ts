@@ -185,6 +185,27 @@ const NON_DATA_TYPES = [
 ];
 const mocksNonData = (type: string) => `typeof createMockDataFn<${type}>()({mock: {nonDataTypes: true, promiseTimeOut: 0}})`;
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
+const FORMAT_TYPES = [
+  'TF.String<{maxLength: 9}>',
+  "TF.String<{allowedChars: {val: 'ab'}; minLength: 2}>",
+  "TF.String<{mockSamples: ['Ab', 'c']; transform: {lowercase: true}}>",
+  "TF.String<{mockSamples: [' ab ']; transform: {trim: true; capitalize: true}}>",
+  "TF.String<{mockSamples: ['a-b']; transform: {replaceAll: {searchValue: '-'; replaceValue: '+'}}}>",
+  'TF.UUIDv4',
+  'TF.UUIDv7',
+  'TF.CreditCard',
+  'TF.IPv4',
+  'TF.IP',
+  'TF.Domain',
+  'TF.Email',
+  'TF.Url',
+  'TF.Number<{min: 1; max: 9}>',
+  'TF.Number<{multipleOf: 5; min: 0}>',
+  'TF.Int32',
+  'TF.BigInt<{min: 1n; max: 9n}>',
+  'TF.BigInt<{multipleOf: 3n; min: 6n}>',
+  '{name?: TF.Email; ids: Map<TF.UUIDv4, TF.Lowercase[]>; big: TF.BigInt | null}',
+];
 const VALUE_TYPES = [
   PETS,
   "import('./models.ts').TreeNode",
@@ -318,6 +339,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   unionMocks: [${UNION_TYPES.map(mocksItself).join(', ')}],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
+  formatMocks: [${FORMAT_TYPES.map(mocksItself).join(', ')}],
   classMocks: [${CLASS_TYPES.map(mocksItself).join(', ')}],
   nonDataMocks: [${NON_DATA_TYPES.map(mocksNonData).join(', ')}],
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
@@ -453,6 +475,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           unionMocks: UNION_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
+          formatMocks: FORMAT_TYPES.map(() => true),
           classMocks: CLASS_TYPES.map(() => true),
           nonDataMocks: ['object', 'object', 'object', 'object', 'symbol', 'object', 'object'],
           valueMocks: VALUE_TYPES.map(() => true),

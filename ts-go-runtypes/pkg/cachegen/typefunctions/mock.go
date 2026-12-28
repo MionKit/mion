@@ -180,7 +180,8 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	if mocker, ok := emitter.(formats.Mocker); ok {
 		return mocker.EmitMock(annotation, ctx.Accessor(), ctx)
 	}
-	return nil, !formats.Knows(annotation.Name)
+	// A container with a brand of its own: the walker rewrites its strings a second time.
+	return nil, !formats.Knows(annotation.Name) && isNoopForFormatTransform(rt, ctx)
 }
 
 // mockFormatLayers wraps the draw: a function the user registered answers first, and the format's rewrite comes last.

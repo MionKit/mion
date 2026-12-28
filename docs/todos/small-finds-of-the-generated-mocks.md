@@ -49,6 +49,9 @@ example first, and strike the rows that are not a bug.
 | 24  | a rewrite can break its own format's bounds, with no build error: `TF.String<{minLength: 3; mockSamples: ['  x  ']; transform: {trim: true}}>` mocks `'x'` |
 | 25  | an empty own pool hides the pattern's: `TF.String<{mockSamples: []; pattern: {source: '^a+$'; mockSamples: ['aaa']}}>` throws at the first mock, and the build says nothing |
 | 26  | the type fuzz check GM3 wants a throw where a promise rejects: `Promise<C>` with `class C {c: C}` fails the lane, about 1 type in 1,000 (type seed 4048626541) |
+| 27  | a hand-written `TypeFormat` with a value of the wrong type, which no `TF` type accepts, draws differently in the walker and in generated code: `TypeFormat<string, 'email', {mockSamples: 'abc@d.io'}>` gives `b` in the walker, `abc@d.io` in generated code; `TypeFormat<string, 'ip', {version: '4'}>` can give an IPv6 only in the walker |
+| 28  | a sample with half of a surrogate pair is broken text in the reflected params: `TF.String<{mockSamples: ['\uD800']}>` mocks as three replacement characters in the walker, as `'\uD800'` in generated code, and the disk cache misses an edit to `'\uD801'` |
+| 29  | the random types of the fuzz lanes hold no formatted bigint and no credit card: `{a: TF.BigInt<{min: 1n}>}` is covered by the fixed cases only |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 
