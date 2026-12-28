@@ -15,7 +15,7 @@ import (
 func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout boundLayout) *codenode.Node {
 	fixed, clock, ok := readBound(ctx, params, key, kind, layout)
 	if !ok {
-		return nil // already reported by ValidateParams
+		return nil // ValidateParams reports a bad one
 	}
 	if clock != nil {
 		return codenode.Wrap("", clock, "()")

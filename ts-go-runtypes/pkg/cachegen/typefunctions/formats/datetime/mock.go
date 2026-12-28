@@ -14,7 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// The ranges, the order of the clock reads and the edge rules are the walker's (packages/run-types/src/mocking/mockDateTimeBounds.ts).
+// Ranges, clock read order and edge rules mirror packages/run-types/src/mocking/mockDateTimeBounds.ts, the walker.
 
 const lastDateMs = 253402214400000 // 9999-12-31
 
@@ -35,7 +35,7 @@ func (limit mockLimit) plus(ms int64) mockLimit {
 	return mockLimit{live: codenode.Code(limit.live, sign+strconv.FormatInt(ms, 10))}
 }
 
-// tightest calls Math.min or Math.max, after settling the fixed limits at build time; nil for no limit.
+// tightest settles fixed limits at build time and leaves live ones to call; nil for no limit.
 func tightest(call string, settle func([]int64) int64, limits []mockLimit) *codenode.Node {
 	var fixed []int64
 	var parts []*codenode.Node
@@ -104,7 +104,7 @@ func (mocker dateMocker) walkerReadsAlike(bound string) bool {
 	return !isTwoParts || parts[1] <= "23" || mocker.layout.time == "mm:ss"
 }
 
-// key draws one key between the limits. The upper ones are read first, as the walker does.
+// key reads the upper limits first, as the walker does.
 func (mocker dateMocker) key(first, last []mockLimit) (*codenode.Node, bool) {
 	step := timeGridOf(mocker.layout.time).step.Milliseconds()
 	for _, bound := range []struct {
@@ -197,7 +197,6 @@ func (timeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *coden
 	return dateMocker{call: call, ctx: ctx, params: annotation.Params, layout: boundLayout{time: format}}.time()
 }
 
-// EmitMock without limits draws each half; with them, one instant.
 func (dateTimeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
 	params := annotation.Params
 	_, _, layout, ok := dateTimeParts(params)
@@ -206,7 +205,7 @@ func (dateTimeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *c
 	}
 	separator := layout.split
 	if raw, present := stringParam(params, "splitChar"); present {
-		// An empty one is printed as it is, and only its limits are read with a T.
+		// An empty one is printed as is; only its limits are read with a T.
 		separator = raw
 	}
 	mocker := dateMocker{call: call, ctx: ctx, params: params, kind: dateTimeKind, layout: layout}
@@ -222,7 +221,7 @@ func (dateTimeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *c
 	return mocker.text(purefnids.MockDateTimeLayout, key, layout.date, separator, layout.time), true
 }
 
-// EmitMock is always cut at now, so a Date with limits is never in the future. Without any the kind draws.
+// EmitMock also caps a limited Date at now, to keep it out of the future; without limits the kind draws.
 func (nativeDateEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
 	if noLimits(annotation.Params) {
 		return nil, true
@@ -235,7 +234,7 @@ func (nativeDateEmitter) EmitMock(annotation *reflection.FormatAnnotation, call 
 	return codenode.Atom("new Date(", key, ")"), true
 }
 
-// EmitMock settles nothing at build time: each call parses its limits, so one that throws does so when a mock is asked for.
+// EmitMock parses the limits in each call, so one that throws does so when a mock is asked for.
 func (e temporalFormatEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
 	params := annotation.Params
 	if noLimits(params) {

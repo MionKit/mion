@@ -132,7 +132,7 @@ func TestMock_TemporalDraws(t *testing.T) {
 	}
 }
 
-// TestMock_DateHoists: equal limits share their parsed clock, and two of the same Temporal type share one function.
+// TestMock_DateHoists: equal limits share one parsed clock, and one function per Temporal type.
 func TestMock_DateHoists(t *testing.T) {
 	soon := func(id string) *reflection.RunType {
 		return mockFormatted(id, reflection.KindString, "date", mockParams{"min": "now", "max": "now+P1D"})
