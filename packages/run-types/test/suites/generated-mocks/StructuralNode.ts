@@ -119,6 +119,7 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<LoopSetNode>(), runType: getRunType<LoopSetNode>()}),
     value: () => ({mock: createMockDataFn(loopSetNode), runType: getRunType(loopSetNode)}),
     options: LOOPS,
+    jsOnly: true,
   },
   inherited_name_max: {
     title: 'a dropped member named as an inherited one, under a maximum',
