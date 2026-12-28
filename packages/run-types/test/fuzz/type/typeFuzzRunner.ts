@@ -371,13 +371,14 @@ async function checkGeneratedMock(
     const calls = report.seeds * report.calls;
     // A `nonDataTypes` mock may end in an arm the count of levels leaves out.
     const mustThrow = !options.nonDataTypes && mockSteps(runType) === Infinity;
-    if (report.generated && (endless ? mustThrow && report.throws < calls : report.pastLimit > 0))
+    const failed = report.throws + report.rejects;
+    if (report.generated && (endless ? mustThrow && failed < calls : report.pastLimit > 0))
       out.push({
         oracle: 'GM3',
         target: compiled.title,
         seed,
         phase: 'valid',
-        message: `${report.throws} of ${calls} mocks threw, ${report.pastLimit} at the depth limit; ${endless ? 'all' : 'none'} should: ${title}`,
+        message: `${failed} of ${calls} mocks threw or rejected, ${report.pastLimit} at the depth limit; ${endless ? 'all' : 'none'} should: ${title}`,
         value: snapshot(compiled.source),
       });
     if (report.difference)

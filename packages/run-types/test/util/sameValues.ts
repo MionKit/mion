@@ -18,6 +18,8 @@ interface SameValuesReport {
   draws: number;
   /** The calls where both sides threw, and those where the mock or a promise of it passed the depth limit. */
   throws: number;
+  /** The calls where a promise of the mock rejected. */
+  rejects: number;
   pastLimit: number;
   /** The first difference no allowed entry matches. */
   difference?: string;
@@ -74,6 +76,7 @@ export async function checkSameValues(runType: RunType, input: SameValuesInput):
       calls: 0,
       draws: 0,
       throws: 0,
+      rejects: 0,
       pastLimit: 0,
       line: `walk  ${title}: no generated mock`,
     };
@@ -92,6 +95,7 @@ export async function compareSides(
 ): Promise<SameValuesReport> {
   let draws = 0;
   let throws = 0;
+  let rejects = 0;
   let pastLimit = 0;
   for (const seed of seeds) {
     let walkerRandom = new RecordingRandom(seed);
@@ -100,6 +104,11 @@ export async function compareSides(
       const drawsBefore = walkerRandom.log.length;
       const expected = await outcome(walker, walkerRandom, {...defaultMockOptions, ...options});
       const actual = await outcome(generated, generatedRandom, {...defaultMockOptions, ...options});
+      if (hasRejected(expected)) {
+        rejects++;
+        // The delayed promises beside the one that failed still draw, in the same order on both sides.
+        await new Promise((resolve) => setTimeout(resolve, ORPHAN_WAIT_MS));
+      }
       const found = differenceOf(expected, actual) ?? drawDifference(walkerRandom.log, generatedRandom.log, drawsBefore);
       draws += walkerRandom.log.length - drawsBefore;
       if ('thrown' in expected) throws++;
@@ -123,6 +132,7 @@ export async function compareSides(
         calls,
         draws,
         throws,
+        rejects,
         pastLimit,
         difference,
         line: `DIFF  ${title}: ${difference}`,
@@ -130,10 +140,16 @@ export async function compareSides(
     }
   }
   const line = `same  ${title}: ${seeds.length} seeds x ${calls} calls, ${draws} draws`;
-  return {title, generated: true, seeds: seeds.length, calls, draws, throws, pastLimit, line};
+  return {title, generated: true, seeds: seeds.length, calls, draws, throws, rejects, pastLimit, line};
 }
 
-const ORPHANS = ['Mock is disabled for non-serializable types.', 'Cannot mock never type.', 'maxMockRecursion'];
+const ORPHANS = [
+  'Mock is disabled for non-serializable types.',
+  'Cannot mock never type.',
+  'maxMockRecursion',
+  'Cannot mock a structural format',
+  'Cannot mock a uniqueItems',
+];
 
 /** A mock that throws leaves delayed promises nobody can catch. Vitest reports none while this listens. */
 export function ignoreOrphanRejections(): void {
@@ -143,6 +159,12 @@ export function ignoreOrphanRejections(): void {
 }
 
 type Outcome = {value: unknown; settled: Settled} | {thrown: string};
+
+const ORPHAN_WAIT_MS = 5;
+
+function hasRejected(side: Outcome): boolean {
+  return 'settled' in side && [...side.settled.values()].some(({end}) => end === 'rejects with');
+}
 
 function isPastLimit(side: Outcome): boolean {
   const failures = 'thrown' in side ? [side.thrown] : [...side.settled.values()].map(({result}) => result);

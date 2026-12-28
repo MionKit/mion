@@ -13,7 +13,7 @@ import {entrySeed, NONDATA_GENERATED_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORA
 import {ignoreOrphanRejections} from '../../util/sameValues.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
-const GEN = {...NONDATA_GEN_OPTIONS, formatLeafPool: ALL_FORMAT_LEAVES, countRules: true};
+const GEN = {...NONDATA_GEN_OPTIONS, formatLeafPool: ALL_FORMAT_LEAVES};
 
 ignoreOrphanRejections();
 

@@ -27,6 +27,7 @@ type LowBox = TF.FormattedObject<{text: Low}, {maxProperties: 2}>;
 type Differing = TF.FormattedArray<string[], {uniqueItems: true; maxItems: 49}>;
 type Ids = TF.FormattedArray<{id: number}[], {uniqueItems: true; maxItems: 3}>;
 type Texts = TF.FormattedSet<Set<string>, {uniqueItems: true; maxItems: 4}>;
+type Entries = TF.FormattedMap<Map<{id: number}, number>, {uniqueItems: true; maxItems: 3}>;
 type Pairs = TF.FormattedObject<Pair, {maxProperties: 2}>;
 type FewAny = TF.FormattedObject<object, {maxProperties: 1}>;
 type Two = TF.FormattedArray<[string, string?], {uniqueItems: true}>;
@@ -36,6 +37,7 @@ const LOW_BOX = {mock: createMockDataFn<LowBox>(), runType: getRunType<LowBox>()
 const DIFFERING = {mock: createMockDataFn<Differing>(), runType: getRunType<Differing>()};
 const IDS = {mock: createMockDataFn<Ids>(), runType: getRunType<Ids>()};
 const TEXTS = {mock: createMockDataFn<Texts>(), runType: getRunType<Texts>()};
+const ENTRIES = {mock: createMockDataFn<Entries>(), runType: getRunType<Entries>()};
 const PAIRS = {mock: createMockDataFn<Pairs>(), runType: getRunType<Pairs>()};
 const FEW_ANY = {mock: createMockDataFn<FewAny>(), runType: getRunType<FewAny>()};
 const TWO = {mock: createMockDataFn<Two>(), runType: getRunType<Two>()};
@@ -84,6 +86,18 @@ const SUPPLIED: [title: string, shape: MockShape, kind: RunTypeKindValue, value:
     ],
   ],
   ['a Set of texts that holds equal objects', TEXTS, RunTypeKind.class, () => new Set([{a: 1}, {a: 1}])],
+  ['null beside a Date with no time', DIFFERING, RunTypeKind.array, () => [new Date(NaN), null]],
+  ['a Date beside its own text', DIFFERING, RunTypeKind.array, () => [new Date(0), '1970-01-01T00:00:00.000Z']],
+  [
+    'a Map with two equal entries',
+    ENTRIES,
+    RunTypeKind.class,
+    () =>
+      new Map([
+        [{id: 1}, 1],
+        [{id: 1}, 1],
+      ]),
+  ],
   ['a list for a Set', TEXTS, RunTypeKind.class, () => ['a']],
   ['a tuple with a repeat', TWO, RunTypeKind.tuple, () => ['a', 'a']],
   ['a class value with inherited keys', PAIRS, RunTypeKind.class, () => new Pair(), new Pair()],
