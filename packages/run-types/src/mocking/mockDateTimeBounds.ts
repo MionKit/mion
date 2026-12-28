@@ -14,6 +14,9 @@
 // dateTime-pure-fns.ts.
 
 import type {DateFmt, TimeFmt, DateTimeParams} from '../formats/datetime/stringDateTimeFormats.ts';
+import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {mockDateLayout, mockDateTimeLayout, mockEpochMs, mockNextMonth, mockTimeLayout} from './mockDateDraws-pure-fns.ts';
+import type {DateTimeLayoutText, EpochMsDraw, LayoutText, NextMonth} from './mockDateDraws-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 
 // Fill year for yearless date layouts (MM-DD / DD-MM); MUST match Go's defaultFillYear (literals.go) and the JS
@@ -24,13 +27,6 @@ const MS_PER_DAY = 86400000;
 const MS_PER_HOUR = 3600000;
 const MS_PER_MIN = 60000;
 const MS_PER_SEC = 1000;
-
-// Returns `min` WITHOUT drawing when the range collapses, so a collapsed date bound consumes no PRNG step and the
-// draw sequence is preserved; `float()` rather than `int` for the same reason.
-function randInt(min: number, max: number, random: MockRandom): number {
-  if (max <= min) return min;
-  return min + Math.floor(random.float() * (max - min + 1));
-}
 
 // ─────────────────────── relative now±P resolution ───────────────────────
 // Mirror of relativeNowKey in dateTime-pure-fns.ts.
@@ -204,76 +200,9 @@ export function resolveEpochKey(
   return dateTimeLiteralToMs(bound, timeLayout, splitChar);
 }
 
-// ───────────────────────────── formatting ─────────────────────────────
-
-function formatDate(ms: number, layout: DateFmt): string {
-  const d = new Date(ms);
-  const year = String(d.getUTCFullYear()).padStart(4, '0');
-  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  switch (layout) {
-    case 'DD-MM-YYYY':
-      return `${day}-${month}-${year}`;
-    case 'MM-DD-YYYY':
-      return `${month}-${day}-${year}`;
-    case 'YYYY-MM':
-      return `${year}-${month}`;
-    case 'MM-DD':
-      return `${month}-${day}`;
-    case 'DD-MM':
-      return `${day}-${month}`;
-    default:
-      return `${year}-${month}-${day}`;
-  }
-}
-
-function formatTime(msOfDay: number, layout: TimeFmt): string {
-  const h = Math.floor(msOfDay / MS_PER_HOUR);
-  const m = Math.floor((msOfDay % MS_PER_HOUR) / MS_PER_MIN);
-  const s = Math.floor((msOfDay % MS_PER_MIN) / MS_PER_SEC);
-  const ms = msOfDay % MS_PER_SEC;
-  const hh = String(h).padStart(2, '0');
-  const mm = String(m).padStart(2, '0');
-  const ss = String(s).padStart(2, '0');
-  const mmm = String(ms).padStart(3, '0');
-  switch (layout) {
-    case 'ISO':
-    case 'HH:mm:ss[.mmm]TZ':
-      return `${hh}:${mm}:${ss}.${mmm}Z`;
-    case 'HH:mm:ss[.mmm]':
-      return `${hh}:${mm}:${ss}.${mmm}`;
-    case 'HH:mm:ss':
-      return `${hh}:${mm}:${ss}`;
-    case 'HH:mm':
-      return `${hh}:${mm}`;
-    case 'mm:ss':
-      return `${mm}:${ss}`;
-    case 'HH':
-      return hh;
-    case 'mm':
-      return mm;
-    case 'ss':
-      return ss;
-    default:
-      return `${hh}:${mm}:${ss}`;
-  }
-}
-
 // ─────────────────────── default (unbounded) ranges ───────────────────────
 
-// Not year 0: an earlier start would change every seeded date.
-const DATE_MIN_MS = Date.UTC(1901, 0, 1, 0, 0, 0, 0);
 const DATE_MAX_MS = Date.UTC(9999, 11, 31, 0, 0, 0, 0);
-
-// hi is the range's upper key. A Date can end before year 0, hence the min.
-function dateStart(hi: number): number {
-  return hi < DATE_MIN_MS ? Math.min(utcMidnight(0, 1, 1), hi) : DATE_MIN_MS;
-}
-
-function nextMonth(ms: number): number {
-  const date = new Date(ms);
-  return utcMidnight(date.getUTCFullYear(), date.getUTCMonth() + 2, 1);
-}
 
 // Max ms-of-day per time layout (the layout's grid ceiling).
 function timeMaxMs(layout: TimeFmt): number {
@@ -329,24 +258,22 @@ function hasBounds(bounds: BoundInputs): boolean {
   return bounds.min !== undefined || bounds.max !== undefined || bounds.gt !== undefined || bounds.lt !== undefined;
 }
 
-// startFor(hi) / defaultHi back the absent edges, grid is one representable step, after is the first key a gt accepts.
-function resolveRange(
+/** One key of the range, `after` being the first one a `gt` accepts. A contradictory set gives its lower edge. **/
+function drawKey(
   bounds: BoundInputs,
   resolve: (bound: string) => number,
-  startFor: (hi: number) => number,
-  defaultHi: number,
+  range: {first?: number; last: number},
   grid: number,
+  random: MockRandom,
   after = (key: number) => key + grid
-): {lo: number; hi: number} {
-  let hi = defaultHi;
-  if (bounds.max !== undefined) hi = Math.min(hi, resolve(bounds.max));
-  if (bounds.lt !== undefined) hi = Math.min(hi, resolve(bounds.lt) - grid);
-  let lo = startFor(hi);
-  if (bounds.min !== undefined) lo = Math.max(lo, resolve(bounds.min));
-  if (bounds.gt !== undefined) lo = Math.max(lo, after(resolve(bounds.gt)));
-  // A contradictory or relative-clock bound set can invert the range; collapse it so randInt stays well-defined.
-  if (hi < lo) hi = lo;
-  return {lo, hi};
+): number {
+  let {first, last} = range;
+  if (bounds.max !== undefined) last = Math.min(last, resolve(bounds.max));
+  if (bounds.lt !== undefined) last = Math.min(last, resolve(bounds.lt) - grid);
+  const raise = (key: number): void => void (first = first === undefined ? key : Math.max(first, key));
+  if (bounds.min !== undefined) raise(resolve(bounds.min));
+  if (bounds.gt !== undefined) raise(after(resolve(bounds.gt)));
+  return (getRTUtils().getPureFn(mockEpochMs) as EpochMsDraw)(random, last, first);
 }
 
 // ───────────────────────────── public builders ─────────────────────────────
@@ -354,27 +281,20 @@ function resolveRange(
 // mockBoundedDate: each bound is optional, an absolute literal or a relative now±P.
 export function mockBoundedDate(layout: DateFmt, bounds: BoundInputs, random: MockRandom): string {
   const resolve = (bound: string): number => resolveDateKey(bound, layout, random);
-  const after = layout === 'YYYY-MM' ? nextMonth : undefined;
+  const after = layout === 'YYYY-MM' ? (getRTUtils().getPureFn(mockNextMonth) as NextMonth) : undefined;
   // An unbounded yearless date keeps the full range, or its seeded values would change.
   const inFillYear = hasBounds(bounds) && (layout === 'MM-DD' || layout === 'DD-MM');
-  const start = inFillYear ? () => utcMidnight(FILL_YEAR, 1, 1) : dateStart;
-  const end = inFillYear ? utcMidnight(FILL_YEAR, 12, 31) : DATE_MAX_MS;
-  const {lo, hi} = resolveRange(bounds, resolve, start, end, MS_PER_DAY, after);
-  return formatDate(randInt(lo, hi, random), layout);
+  const range = inFillYear ? {first: utcMidnight(FILL_YEAR, 1, 1), last: utcMidnight(FILL_YEAR, 12, 31)} : {last: DATE_MAX_MS};
+  const key = drawKey(bounds, resolve, range, MS_PER_DAY, random, after);
+  return (getRTUtils().getPureFn(mockDateLayout) as LayoutText)(key, layout);
 }
 
 // mockBoundedTime uses the layout's smallest representable unit as the grid step, so an exclusive bound excludes
 // its own grid-aligned value.
 export function mockBoundedTime(layout: TimeFmt, bounds: BoundInputs, random: MockRandom): string {
-  const grid = timeGridMs(layout);
-  const {lo, hi} = resolveRange(
-    bounds,
-    (bound) => resolveTimeKey(bound, layout, random),
-    () => 0,
-    timeMaxMs(layout),
-    grid
-  );
-  return formatTime(randInt(lo, hi, random), layout);
+  const resolve = (bound: string): number => resolveTimeKey(bound, layout, random);
+  const key = drawKey(bounds, resolve, {first: 0, last: timeMaxMs(layout)}, timeGridMs(layout), random);
+  return (getRTUtils().getPureFn(mockTimeLayout) as LayoutText)(key, layout);
 }
 
 // mockBoundedDateTime honors the nested layouts, splitChar, and top-level min/max/gt/lt bounds.
@@ -386,24 +306,14 @@ export function mockBoundedDateTime(params: Partial<DateTimeParams>, random: Moc
   if (!hasBounds(bounds)) {
     return `${mockBoundedDate(dateLayout, {}, random)}${splitChar}${mockBoundedTime(timeLayout, {}, random)}`;
   }
-  const {lo, hi} = resolveRange(
-    bounds,
-    (bound) => resolveEpochKey(bound, dateLayout, timeLayout, splitChar, random),
-    dateStart,
-    DATE_MAX_MS + timeMaxMs(timeLayout),
-    timeGridMs(timeLayout)
-  );
-  const pick = randInt(lo, hi, random);
-  // Truncation to each layout's grid is monotonic with fixed points at the grid-aligned bounds, so the re-parsed
-  // key stays within [lo, hi].
-  const dayMs = Math.floor(pick / MS_PER_DAY) * MS_PER_DAY;
-  const timeOfDay = pick - dayMs;
-  return `${formatDate(dayMs, dateLayout)}${splitChar}${formatTime(timeOfDay, timeLayout)}`;
+  const resolve = (bound: string): number => resolveEpochKey(bound, dateLayout, timeLayout, splitChar, random);
+  const key = drawKey(bounds, resolve, {last: DATE_MAX_MS + timeMaxMs(timeLayout)}, timeGridMs(timeLayout), random);
+  return (getRTUtils().getPureFn(mockDateTimeLayout) as DateTimeLayoutText)(key, dateLayout, splitChar, timeLayout);
 }
 
 // mockBoundedNativeDate works on full UTC epoch ms, with a 1 ms exclusive grid step, a Date's resolution.
 export function mockBoundedNativeDate(bounds: BoundInputs, random: MockRandom): Date {
-  // `random.now()` for the default upper bound: live `Date.now()` natively, a fixed instant under a seed.
-  const {lo, hi} = resolveRange(bounds, (bound) => resolveEpochKey(bound, 'ISO', 'ISO', 'T', random), dateStart, random.now(), 1);
-  return new Date(randInt(lo, hi, random));
+  const resolve = (bound: string): number => resolveEpochKey(bound, 'ISO', 'ISO', 'T', random);
+  // Read before the bounds: a live clock may move between two reads.
+  return new Date(drawKey(bounds, resolve, {last: random.now()}, 1, random));
 }

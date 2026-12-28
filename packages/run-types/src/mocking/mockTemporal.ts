@@ -13,6 +13,8 @@ import {RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {mockDateText, mockDurationText, mockNeedsTemporal, mockTimeText} from './mockDraw-pure-fns.ts';
 import type {NeedsTemporal, TextDraw} from './mockDraw-pure-fns.ts';
+import {mockTemporalKey} from './mockDateDraws-pure-fns.ts';
+import type {TemporalKeyDraw} from './mockDateDraws-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 
@@ -210,27 +212,6 @@ function boundKey(adapter: BoundAdapter, bound: string): bigint {
   return adapter.key(adapter.fromLiteral(bound));
 }
 
-// randomBigIntBelow draws 30 bits at a time for a bigint in [0, n): mocking needs spread, not cryptographic quality.
-function randomBigIntBelow(n: bigint, random: MockRandom): bigint {
-  if (n <= 1n) return 0n;
-  const bits = n.toString(2).length;
-  const mask = (1n << BigInt(bits)) - 1n;
-  let result: bigint;
-  do {
-    result = 0n;
-    for (let b = 0; b < bits; b += 30) {
-      result = (result << 30n) | BigInt(Math.floor(random.float() * (1 << 30)));
-    }
-    result &= mask;
-  } while (result >= n);
-  return result;
-}
-
-function randBigInt(lo: bigint, hi: bigint, random: MockRandom): bigint {
-  if (hi <= lo) return lo;
-  return lo + randomBigIntBelow(hi - lo + 1n, random);
-}
-
 // mockBoundedTemporal satisfies the bound set, or returns the adapter's unbounded fallback when no bound is set.
 function mockBoundedTemporal(adapter: BoundAdapter, bounds: TemporalBounds, random: MockRandom): unknown {
   let lo: bigint | undefined;
@@ -246,18 +227,8 @@ function mockBoundedTemporal(adapter: BoundAdapter, bounds: TemporalBounds, rand
   if (bounds.max !== undefined) lower(boundKey(adapter, bounds.max));
   if (bounds.lt !== undefined) lower(boundKey(adapter, bounds.lt) - adapter.grid);
   if (lo === undefined && hi === undefined) return adapter.fallback();
-  // Back the absent edge off the present one by ~50 years so an open-ended bound still yields varied values.
-  const spread = adapter.grid * 18_250n;
-  if (lo === undefined) {
-    lo = (hi as bigint) - spread;
-    if (adapter.first !== undefined && lo < adapter.first) lo = adapter.first;
-  }
-  if (hi === undefined) {
-    hi = lo + spread;
-    if (adapter.last !== undefined && hi > adapter.last) hi = adapter.last;
-  }
-  if (hi < lo) hi = lo; // contradictory bounds — collapse to the lower edge
-  return adapter.fromKey(randBigInt(lo, hi, random));
+  const draw = getRTUtils().getPureFn(mockTemporalKey) as TemporalKeyDraw;
+  return adapter.fromKey(draw(random, adapter.grid, lo, hi, adapter.first, adapter.last));
 }
 
 // mockTemporal honors FormatTemporalX bounds when present, and returns undefined for a non-Temporal subKind so
