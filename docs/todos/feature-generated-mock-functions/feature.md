@@ -169,7 +169,7 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
 7. **Formats**, split in five (planning, 2026-12-26: too much for one PR), merged in this order:
    - 7a. **Value formats, the registry seam, the transform**: string, number and bigint formats, formatted URL, functions
      from `registerMockingFunction`, the format transform, formatted index signature keys. `complex`. In two PRs:
-     - 7a1. A transform applies to strings below the root, in today's mocks. open.
+     - 7a1. A transform applies to strings below the root, in today's mocks. done (#968).
      - 7a2. The generated functions. open.
      `part-7a-value-formats-registry-and-transform.md`
    - 7b. **String generators and sampling failure**: built-in and registered generators, fitting to length and
