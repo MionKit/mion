@@ -13,6 +13,8 @@ import {
   mockInstanceId,
   mockIntId,
   mockItemContextId,
+  mockLoopArmId,
+  mockLoopRetryId,
   mockNeedsTemporalId,
   mockNestedCapId,
   mockNumberId,
@@ -378,3 +380,22 @@ export const mockUnionNext = registerPureFnFactory(function () {
     return {call, arm: (arm + 1) % count, left: left - 1, count, soonest};
   };
 }, mockUnionNextId);
+
+/** Unused here: `core behaviour-compare` builds the base compiler, which still names it. Delete once the base does not. **/
+export const mockLoopArm = registerPureFnFactory(function (utl: RTUtils) {
+  const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
+  return function _mock_loop_arm(call: MockCall, count: number, soonest: number): number {
+    if (call.ending && soonest >= 0 && call.o.unionIndex === undefined) return soonest;
+    return unionArm(call.r, call.o.unionIndex, count);
+  };
+}, mockLoopArmId);
+
+/** Unused here: `core behaviour-compare` builds the base compiler, which still names it. Delete once the base does not. **/
+export const mockLoopRetry = registerPureFnFactory(function () {
+  return function _mock_loop_retry(call: MockCall, error: unknown, arm: number, soonest: number): MockCall {
+    const metLimit = error instanceof Error && error.name === 'MockRecursionError';
+    // One retry only: trying the arms in turn at every level doubles the time per level.
+    if (!metLimit || call.ending || soonest < 0 || arm === soonest || call.o.unionIndex !== undefined) throw error;
+    return {...call, ending: true};
+  };
+}, mockLoopRetryId);

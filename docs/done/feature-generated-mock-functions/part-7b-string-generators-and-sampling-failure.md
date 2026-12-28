@@ -162,6 +162,7 @@ Same scope, size and owner decisions. What no longer held:
   **The union uses `mockUnionStart` and `mockUnionNext`, in the walker too** (approved), in place of the test written in place.
 - `EmitMock` has no type id, which a custom generator needs: an optional ability of the context gives it.
 - A custom generator in an email's `localPart` reads the params of that part, so the call names the part.
+- `mockLoopArm` and `mockLoopRetry` stay, unused: the same behaviour job builds main's compiler, which names them. Part 7d deletes them.
 - Other names than below: `redrawToFit` is `mockRedraw`, and a format left with no sample throws through `mockNoSample`.
 - A custom generator's value is fitted inside `c.f.generator`, which goes through the door, not by a second call in the generated code.
 - A param of an unexpected type keeps the walker by part 7a's one table, `formats/mock_params.go`, which now has the generator's params too.
