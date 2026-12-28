@@ -285,6 +285,6 @@
     "id": "undefined-cast-to-a-member-type",
     "capability": "RefusesMockNonDataValues",
     "scope": "typed",
-    "why": "`undefined` cast to a RegExp or function type throws. A mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast; a root, an item and a Promise's value are left to the walker."
+    "why": "`undefined` cast to a RegExp or function type throws. A mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast; a root, an item and a Promise's value are left to the walker. Before lifting this, give those three their cast back: a bare `undefined` is not a RegExp to TypeScript."
   }
 ]
