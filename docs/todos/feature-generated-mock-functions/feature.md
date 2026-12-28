@@ -164,8 +164,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
 5. **Recursive and circular types**: depth bounds, self and mutual references between generated functions. `complex`. done (#964).
    `docs/done/feature-generated-mock-functions/part-5-recursive-and-circular-types.md`
 6. **Native types**: Date, Map, Set, user classes, Promise (`promiseReject`), Temporal, URL, the non-data mocks,
-   `objectList` / `anyValuesList` pools. `complex`. open.
-   `part-6-native-types.md`
+   `objectList` / `anyValuesList` pools. `complex`. done (#967).
+   `docs/done/feature-generated-mock-functions/part-6-native-types.md`
 7. **Formats**, split in five (planning, 2026-12-26: too much for one PR), merged in this order:
    - 7a. **Value formats, the registry seam, the transform**: string, number and bigint formats, formatted URL, functions
      from `registerMockingFunction`, the format transform, formatted index signature keys. `complex`. open.
