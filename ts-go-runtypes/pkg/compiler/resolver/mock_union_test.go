@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/ast"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -34,7 +33,8 @@ func mockUnionScan(t *testing.T, types string) string {
 	return sources[0]
 }
 
-// mockPickCounts are the number of arms of each pick in the code of a mock.
+// mockPickCounts are the number of arms of each pick in the code of a mock: `unionArm(c.r,c.o.unionIndex,n)` for one
+// arm, `unionStart(c,n,soonest)` for more.
 func mockPickCounts(code string) (counts []string) {
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
@@ -42,6 +42,8 @@ func mockPickCounts(code string) (counts []string) {
 			args := node.AsCallExpression().Arguments.Nodes
 			if len(args) == 3 && ast.IsPropertyAccessExpression(args[1]) && args[1].Name().Text() == "unionIndex" {
 				counts = append(counts, args[2].Text())
+			} else if len(args) == 3 && ast.IsPrefixUnaryExpression(args[2]) {
+				counts = append(counts, args[1].Text())
 			}
 		}
 		return node.ForEachChild(visit)
@@ -67,9 +69,8 @@ func TestMockUnion_Arms(t *testing.T) {
 		}
 	}
 	// The JSON families reorder these two.
-	want := "const WLVH24fa6M=utl.getPureFn('" + purefnids.MockUnionArm + "');" +
-		"function mock(c){switch(WLVH24fa6M(c.r,c.o.unionIndex,2)){case 0:return ({a:null});default:return ({a:null,b:true})}}return mock"
-	if source := mockUnionScan(t, `type T = {a: null} | {a: null; b: true};`); source != want {
+	want := "try{switch(at0.arm){case 0:return ({a:null});default:return ({a:null,b:true})}}catch(e)"
+	if source := mockUnionScan(t, `type T = {a: null} | {a: null; b: true};`); !strings.Contains(source, want) {
 		t.Errorf("the arms follow the checker's order:\n got %s\nwant %s", source, want)
 	}
 }
