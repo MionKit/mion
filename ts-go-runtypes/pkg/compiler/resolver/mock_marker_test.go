@@ -187,15 +187,15 @@ func TestMockMarker_FormEquivalence(t *testing.T) {
 	}
 }
 
-// TestMockMarker_EntriesByKind: unformatted atomic types, their lists and objects get a mock function, others a missing stub.
+// TestMockMarker_EntriesByKind: every type here gets a mock function, a text date alone a missing stub.
 func TestMockMarker_EntriesByKind(t *testing.T) {
 	resp := scopeScan(t, mockMarkerHeader+`createMockDataFn<string>(); createMockDataFn<number>(); createMockDataFn<boolean>();
 declare const tag: unique symbol; declare const list: string[]; declare const obj: {a: string};
 createMockDataFn(str); createMockDataFn(list); createMockDataFn(obj);
 createMockDataFn<string[]>(); createMockDataFn<[string, number?, ...boolean[]]>();
-createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<{a: Date}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>();`)
-	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 9 {
-		t.Errorf("got %d mock functions, want 9, and diagnostics %+v", covered, resp.Diagnostics)
+createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<{a: Date}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>(); createMockDataFn<TF.StringDate>();`)
+	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 10 {
+		t.Errorf("got %d mock functions, want 10, and diagnostics %+v", covered, resp.Diagnostics)
 	}
 }
 

@@ -68,6 +68,7 @@ var printSites = map[string]int{
 	"../../cachegen/typefunctions/printclosure.go slots":                   4, // one per emit mode, and the entry's function beside a TypeScript factory
 	"../../cachegen/typefunctions/formats/formatstest/context.go Hoist":    1, // a hoisted line, for a test
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple":        1, // a slot's number, in a diagnostic
+	"../../cachegen/typefunctions/mock.go mockFormatLayers":                1, // the sharing key of a string rewrite
 	"../../cachegen/typefunctions/class_handler.go ClassHandlerModuleBody": 1, // the handler module
 }
 
