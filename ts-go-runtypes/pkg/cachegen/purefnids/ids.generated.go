@@ -45,14 +45,15 @@ const (
 	MockDate                = "_rt:EXISzLnkBU"
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
+	MockUnionNext           = "_rt:Gf4HxKwdC1"
 	MockFunction            = "_rt:Gq3r9Qpu9m"
+	MockUnionStart          = "_rt:H-O_g6SyOQ"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
 	FitGenerated            = "_rt:HAZr1B7KXu"
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
 	MockItemContext         = "_rt:IchESYk-PK"
 	LoremIpsumShapes        = "_rt:IoZoOhP0Z6"
 	IsTimeStringHHmmss      = "_rt:IyjvBbz0zS"
-	MockLoopArm             = "_rt:JjpjUCpjpm"
 	RelativeNowKey          = "_rt:Jx7gZdUKVu"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
 	PhoneNumberShapes       = "_rt:N48yov5h7P"
@@ -130,7 +131,6 @@ const (
 	GeneratorCountries      = "_rt:xnEdw1XJst"
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
 	MockChars               = "_rt:z8ZIyoyhCX"
-	MockLoopRetry           = "_rt:zOkVrba-vM"
 	IsIdnHostname           = "_rt:zaCgqTB_lJ"
 )
 
@@ -210,8 +210,6 @@ var ids = map[string]bool{
 	MockInt:                 true,
 	MockIp:                  true,
 	MockItemContext:         true,
-	MockLoopArm:             true,
-	MockLoopRetry:           true,
 	MockMultiple:            true,
 	MockNeedsTemporal:       true,
 	MockNestedCap:           true,
@@ -230,6 +228,8 @@ var ids = map[string]bool{
 	MockTimeLayout:          true,
 	MockTimeText:            true,
 	MockUnionArm:            true,
+	MockUnionNext:           true,
+	MockUnionStart:          true,
 	MockUuidV4:              true,
 	MockUuidV7:              true,
 	NewRunTypeErr:           true,
@@ -328,8 +328,6 @@ var names = map[string]string{
 	MockInt:                 "mockInt",
 	MockIp:                  "mockIp",
 	MockItemContext:         "mockItemContext",
-	MockLoopArm:             "mockLoopArm",
-	MockLoopRetry:           "mockLoopRetry",
 	MockMultiple:            "mockMultiple",
 	MockNeedsTemporal:       "mockNeedsTemporal",
 	MockNestedCap:           "mockNestedCap",
@@ -348,6 +346,8 @@ var names = map[string]string{
 	MockTimeLayout:          "mockTimeLayout",
 	MockTimeText:            "mockTimeText",
 	MockUnionArm:            "mockUnionArm",
+	MockUnionNext:           "mockUnionNext",
+	MockUnionStart:          "mockUnionStart",
 	MockUuidV4:              "mockUuidV4",
 	MockUuidV7:              "mockUuidV7",
 	NewRunTypeErr:           "newRunTypeErr",

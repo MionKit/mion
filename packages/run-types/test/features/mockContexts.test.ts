@@ -8,20 +8,20 @@ import {
   mockDecay,
   mockEnter,
   mockItemContext,
-  mockLoopArm,
-  mockLoopRetry,
   mockNestedCap,
   mockPropertyProbability,
   mockRecursionLimit,
   mockSlotContext,
+  mockUnionNext,
+  mockUnionStart,
 } from '../../src/mocking/mockDraw-pure-fns.ts';
 import type {
   Decay,
-  LoopArm,
-  LoopRetry,
   NestedCap,
   PropertyProbability,
   RecursionLimit,
+  UnionNext,
+  UnionStart,
 } from '../../src/mocking/mockDraw-pure-fns.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
@@ -227,30 +227,65 @@ describe('the visits of a type that holds itself', () => {
   });
 });
 
-describe('a union that can reach a loop', () => {
-  const loopArm = getRTUtils().getPureFn(mockLoopArm) as LoopArm;
-  const loopRetry = getRTUtils().getPureFn(mockLoopRetry) as LoopRetry;
-  const metLimit = new Error('limit');
-  metLimit.name = 'MockRecursionError';
+describe('the arms of a union', () => {
+  const start = getRTUtils().getPureFn(mockUnionStart) as UnionStart;
+  const next = getRTUtils().getPureFn(mockUnionNext) as UnionNext;
+  const named = (name: string) => Object.assign(new Error(name), {name});
+  const metLimit = named('MockRecursionError');
+  const noSample = named('MockSamplingError');
 
-  it('draws its arm, and takes the soonest one without a draw once it ends', () => {
+  it('draws the first arm, and takes the soonest one without a draw when it must end', () => {
     const call = callWith({});
-    const drawn = [1, 2, 3, 4, 5, 6, 7, 8].map(() => loopArm(call, 3, 2));
+    const drawn = [1, 2, 3, 4, 5, 6, 7, 8].map(() => start(call, 3, 2).arm);
     expect(new Set(drawn).size).toBe(3);
     const ending = {...call, r: new MockRandom(1), ending: true};
-    expect([1, 2, 3, 4].map(() => loopArm(ending, 3, 2))).toEqual([2, 2, 2, 2]);
+    expect([1, 2, 3, 4].map(() => start(ending, 3, 2).arm)).toEqual([2, 2, 2, 2]);
     expect(ending.r.float()).toBe(new MockRandom(1).float());
-    expect(loopArm({...callWith({unionIndex: 1}), ending: true}, 3, 2)).toBe(1);
+    expect(start({...callWith({unionIndex: 1}), ending: true}, 3, 2).arm).toBe(1);
+    expect(start(ending, 3, -1).left).toBe(3);
   });
 
-  it('is mocked again once, after the limit and only when another arm ends', () => {
+  it('past the depth limit takes the soonest arm once, and nothing after it', () => {
     const call = callWith({});
-    expect(loopRetry(call, metLimit, 0, 1)).toEqual({...call, ending: true});
+    const last = next({call, arm: 0, left: 3, count: 3, soonest: 1}, metLimit);
+    expect(last).toEqual({call: {...call, ending: true}, arm: 1, left: 1, count: 3, soonest: 1});
     expect(call.ending).toBeUndefined();
-    expect(() => loopRetry(call, metLimit, 1, 1)).toThrow(metLimit);
-    expect(() => loopRetry(call, metLimit, 0, -1)).toThrow(metLimit);
-    expect(() => loopRetry({...call, ending: true}, metLimit, 0, 1)).toThrow(metLimit);
-    expect(() => loopRetry(callWith({unionIndex: 0}), metLimit, 0, 1)).toThrow(metLimit);
-    expect(() => loopRetry(call, new Error('other'), 0, 1)).toThrow('other');
+    expect(() => next(last, metLimit)).toThrow(metLimit);
+    expect(() => next(last, noSample)).toThrow(noSample);
+    const at = {call, arm: 1, left: 3, count: 3, soonest: 1};
+    expect(() => next(at, metLimit)).toThrow(metLimit);
+    expect(() => next({...at, arm: 0, soonest: -1}, metLimit)).toThrow(metLimit);
+    expect(() => next({...at, arm: 0, call: {...call, ending: true}}, metLimit)).toThrow(metLimit);
+    expect(() => next({...at, arm: 0, call: callWith({unionIndex: 0})}, metLimit)).toThrow(metLimit);
+  });
+
+  it('after a sampling failure takes the next arm without a draw, each arm once', () => {
+    const call = callWith({});
+    let at = {call, arm: 1, left: 3, count: 3, soonest: -1};
+    at = next(at, noSample) as typeof at;
+    expect([at.arm, at.left]).toEqual([2, 2]);
+    at = next(at, noSample) as typeof at;
+    expect([at.arm, at.left]).toEqual([0, 1]);
+    expect(() => next(at, noSample)).toThrow(noSample);
+    expect(call.r.float()).toBe(new MockRandom(1).float());
+  });
+
+  it('goes round from the soonest arm too when an outer union told it to end', () => {
+    const at = start({...callWith({}), ending: true}, 3, 2);
+    expect(next(at, noSample)).toMatchObject({arm: 0, left: 2});
+  });
+
+  it('may run the soonest arm again when that arm failed to find a value before', () => {
+    const call = callWith({});
+    const second = next({call, arm: 0, left: 2, count: 2, soonest: 0}, noSample);
+    expect(next(second, metLimit)).toMatchObject({arm: 0, left: 1, call: {ending: true}});
+  });
+
+  it('gives back any other error, and any error of an arm the caller picked', () => {
+    const at = {call: callWith({}), arm: 0, left: 2, count: 2, soonest: 1};
+    const other = new Error('other');
+    expect(() => next(at, other)).toThrow(other);
+    expect(() => next(at, 'text')).toThrow('text');
+    expect(() => next({...at, call: callWith({unionIndex: 0})}, noSample)).toThrow(noSample);
   });
 });

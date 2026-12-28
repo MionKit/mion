@@ -28,6 +28,11 @@ func mockUnionGraph(nodes ...*reflection.RunType) []*reflection.RunType {
 		mockWalked())...)
 }
 
+// mockTried is a union that reaches no loop: `pick` reads its arm.
+func mockTried(call, count, pick, cases string) string {
+	return "let at0=mockUnionStart(" + call + "," + count + ",-1);for(;;){try{switch(" + pick + "){" + cases + "}}catch(e){at0=mockUnionNext(at0,e)}}"
+}
+
 func mockPick(call, count string) string {
 	return "mockUnionArm(" + call + ".r," + call + ".o.unionIndex," + count + ")"
 }
@@ -41,15 +46,15 @@ func TestMock_UnionBodies(t *testing.T) {
 		plain, typed string
 	}{
 		{"null | {a: null} | boolean, in the order of Children", mockUnionGraph(reordered),
-			"switch(" + mockPick("c", "3") + "){case 0:return null;case 1:return ({a:null});default:return mockBoolean(c.r)}", ""},
+			mockTried("c", "3", "at0.arm", "case 0:return null;case 1:return ({a:null});default:return mockBoolean(c.r)"), ""},
 		{"a literal with a quote and a backslash", mockUnionGraph(mockUnionOf("root", "lit", "nul")),
-			"switch(" + mockPick("c", "2") + `){case 0:return 'it\'s \\';default:return null}`,
-			"switch(" + mockPick("c", "2") + `){case 0:return 'it\'s \\' as T_lit;default:return null}`},
+			mockTried("c", "2", "at0.arm", `case 0:return 'it\'s \\';default:return null`),
+			mockTried("c", "2", "at0.arm", `case 0:return 'it\'s \\' as T_lit;default:return null`)},
 		{"symbol | null: one arm", mockUnionGraph(mockUnionOf("root", "usy", "nul")), mockPick("c", "1") + ";return null", ""},
 		{"{a: never} | null | boolean: two arms", mockUnionGraph(mockUnionOf("root", "imp", "nul", "boo")),
-			"switch(" + mockPick("c", "2") + "){case 0:return null;default:return mockBoolean(c.r)}", ""},
+			mockTried("c", "2", "at0.arm", "case 0:return null;default:return mockBoolean(c.r)"), ""},
 		{"a list arm is a function of its own", mockUnionGraph(mockUnionOf("root", "arr", "nul"), mockArrayOf("arr", "boo")),
-			"switch(" + mockPick("c", "2") + "){case 0:return ctxFn0(c);default:return null}", ""},
+			mockTried("c", "2", "at0.arm", "case 0:return ctxFn0(c);default:return null"), ""},
 	} {
 		if row.typed == "" {
 			row.typed = row.plain
@@ -72,7 +77,7 @@ func TestMock_UnionBodies(t *testing.T) {
 		t.Errorf("the list arm keeps its own type: %s", hoisted)
 	}
 	throws := mockRootBody(t, mockUnionGraph(append(mockObjectOf("im2", mockMember{name: "b", item: "nvr"}), mockUnionOf("root", "imp", "im2"))...), RenderOpts{EmitMode: constants.EmitFunctions})
-	if !strings.Contains(throws, mockPick("c", "2")) {
+	if !strings.Contains(throws, "mockUnionStart(c,2,-1)") {
 		t.Errorf("{a: never} | {b: never} picks among both: %s", throws)
 	}
 }
@@ -106,17 +111,17 @@ func TestMock_UnionsInAParent(t *testing.T) {
 		if !ok {
 			call = "c"
 		}
-		want := "ctxFn0=function(" + call + "){switch(" + mockPick(call, "3") + "){case 0:return null;case 1:return mockBoolean(" + call + ".r);default:return ({a:null})}}"
+		want := "ctxFn0=function(" + call + "){" + mockTried(call, "3", "at0.arm", "case 0:return null;case 1:return mockBoolean("+call+".r);default:return ({a:null})") + "}"
 		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); !strings.Contains(text, want) {
 			t.Errorf("%s:\n got %s\nwant %s", name, text, want)
 		}
 	}
 	lists := mockUnionGraph(mockArrayOf("root", "uni"), mockUnionOf("uni", "arr", "boo"), mockArrayOf("arr", "boo"))
-	want := "HITP_root(utl){const mockInt=utl.getPureFn('_rt:mockInt');const mockUnionArm=utl.getPureFn('_rt:mockUnionArm');" +
+	want := "HITP_root(utl){const mockInt=utl.getPureFn('_rt:mockInt');const mockUnionStart=utl.getPureFn('" + purefnids.MockUnionStart + "');" +
 		"const mockBoolean=utl.getPureFn('_rt:mockBoolean');const mockItemContext=utl.getPureFn('" + purefnids.MockItemContext + "');" +
 		"const ctxFn0=function(item0){const items1=[];const n1=item0.o.arrayLength??mockInt(item0.r,0,item0.o.maxRandomItemsLength);" +
-		"const item1=mockItemContext(item0);for(let i0=0;i0<n1;i0++){items1.push(mockBoolean(item1.r))}return items1};" +
-		"const ctxFn1=function(item0){switch(mockUnionArm(item0.r,item0.o.unionIndex,2)){case 0:return ctxFn0(item0);default:return mockBoolean(item0.r)}};" +
+		"const item1=mockItemContext(item0);for(let i0=0;i0<n1;i0++){items1.push(mockBoolean(item1.r))}return items1};const mockUnionNext=utl.getPureFn('_rt:mockUnionNext');" +
+		"const ctxFn1=function(item0){" + mockTried("item0", "2", "at0.arm", "case 0:return ctxFn0(item0);default:return mockBoolean(item0.r)") + "};" +
 		"function HITP_root(c){const items0=[];const n0=c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength);" +
 		"const item0=mockItemContext(c);for(let i1=0;i1<n0;i1++){items0.push(ctxFn1(item0))}return items0}"
 	if text := mockContainerEntry(t, lists, RenderOpts{EmitMode: constants.EmitFunctions}); text != want {
