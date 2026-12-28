@@ -51,6 +51,11 @@ example first, and strike the rows that are not a bug.
 | 26  | the type fuzz check GM3 wants a throw where a promise rejects: `Promise<C>` with `class C {c: C}` fails the lane, about 1 type in 1,000 (type seed 4048626541) |
 | 27  | the random types of the fuzz lanes hold no formatted bigint and no credit card: `{a: TF.BigInt<{min: 1n}>}` is covered by the fixed cases only |
 | 28  | the source converter loses a format with no params: `TF.String` becomes `TF.string()`, whose type is a plain `string`, so the converted mock draws other values. Same for `TF.Number` and `TF.BigInt` |
+| 31  | the mock and the check read `45:30` in a date-time limit in two ways, as hours and as minutes: `TF.StringDateTime<{min: '2020-01-01T00:00'; max: '2020-01-01T45:30'}>` mocks `2020-01-02T02:16…`, invalid in 197 of 200 seeds |
+| 32  | a limited date-time whose layout leaves a part out can fall below its limit: `TF.StringDateTime<{date: {format: 'YYYY-MM'}; time: {format: 'ISO'}; gt: '2020-01-01T10:20:30Z'; lt: '2020-06-10T20:20:30Z'}>` mocks `2020-01T05:52…`, 13 of 200 seeds |
+| 33  | a `now` limit that passes midnight mocks a time no clock shows: `TF.StringTime<{format: 'HH:mm'; min: 'now+PT2H'}>` gives `24:13` with any seed |
+| 34  | `TF.StringDateTime<{splitChar: ''}>` mocks text with nothing between its halves, but its check wants a `T`: every mock is invalid |
+| 35  | a `Date` whose `min` is after now always mocks that `min`, and the check refuses it when the clock moves on: `TF.Date<{min: 'now+P1D'}>`, 14 of 20,000 without a seed |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 
