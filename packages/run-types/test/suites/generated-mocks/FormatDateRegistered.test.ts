@@ -133,7 +133,7 @@ describe('generated mocks: dates and times no random type makes', () => {
       limit: getRunType<TypeFormat<string, 'dateTime', {min: 5}>>() as RunType,
       separator: getRunType<TypeFormat<string, 'dateTime', {splitChar: 5}>>() as RunType,
       half: getRunType<TypeFormat<string, 'dateTime', {date: 'ISO'}>>() as RunType,
-      Temporal: getRunType<TypeFormat<Temporal.Instant, 'temporalInstant', {max: 5}>>() as RunType,
+      Date: getRunType<TypeFormat<Date, 'nativeDate', {max: 5}>>() as RunType,
     };
     for (const [title, runType] of Object.entries(shapes)) {
       expect((await compare(title, {runType} as MockShape)).generated, title).toBe(false);
