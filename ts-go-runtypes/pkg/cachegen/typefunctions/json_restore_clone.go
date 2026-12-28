@@ -197,11 +197,7 @@ func readRestored(result *codenode.Accessor, entries []RTCode, rt *reflection.Ru
 func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) (literal *codenode.Node, of *codenode.TSType, isOwnType bool) {
 	literal, of = codenode.Wrap("{", commaCodes(entries).Node, "}"), ctx.AnyType()
 	if canTypeRestoreShape(rt, ctx, records) {
-		own := ctx.valueType(rt)
-		if _, registered := scriptcClassReg(rt, ctx); registered {
-			// Its handler builds the instance, so this is its data shape.
-			own = ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
-		}
+		own := dataShapeType(rt, ctx)
 		if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
 			return restoredCast(literal, own, rt, ctx), own, true
 		}

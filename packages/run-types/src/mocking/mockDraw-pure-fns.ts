@@ -201,8 +201,8 @@ export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
       const cause = (error as {cause?: unknown}).cause;
       const name = entry.cls.name || '<anonymous>';
       throw new Error(
-        `[mock-class-constructor-failed] Cannot mock class "${name}": \`new ${name}()\` failed, and its \`deserialize\` ` +
-          'reads the serialized value, which a mock does not have. Supply the value with a mock hook. ' +
+        `[mock-class-constructor-failed] Cannot mock class "${name}": \`new ${name}()\` failed. ` +
+          'Supply the value with a mock hook. ' +
           `Original error: ${cause instanceof Error ? cause.message : String(cause)}`,
         {cause}
       );

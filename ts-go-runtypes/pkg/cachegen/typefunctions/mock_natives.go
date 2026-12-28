@@ -1,6 +1,8 @@
 package typefunctions
 
 import (
+	"slices"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -20,7 +22,7 @@ func mockClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return mockIterable(rt, ctx)
 	case reflection.SubKindNonSerializable:
-		if ctx.Profile().BuildsNative() {
+		if ctx.Profile().DataOnlyValues() {
 			return RTCode{Type: CodeNS}
 		}
 		return mockNonSerializable(rt, ctx)
@@ -63,7 +65,9 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		ctor, add = "Map", ".set("
 	}
 	inner := iterableInnerTypes(rt, ctx)
-	if ctx.EmitsTypes() && mockNotNative(rt, inner[0], ctx) {
+	// recursive-collection-behind-two-types, undefined-or-regexp-collection-key
+	if ctx.Profile().RefusesMockCollectionsOnALoop() && mockOnLoop(rt, ctx) ||
+		ctx.Profile().RefusesMockUndefinedOrRegExpKeys() && mockIsUndefinedOrRegExp(ctx.ResolveRef(inner[0])) {
 		return RTCode{Type: CodeNS}
 	}
 	fresh := codenode.Code("new "+ctor, codenode.TypeArguments(iterableTypeArgs(inner, ctx)...), "()")
@@ -109,11 +113,8 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return body.done(CodeRB)
 }
 
-// mockNotNative: scriptc 0.5.1 hands no Map or Set on a loop to typed code, and has no undefined or RegExp item.
-// Asked of any typed output: a native build of the plain one looks the same from here.
-func mockNotNative(rt, key *reflection.RunType, ctx *EmitContext) bool {
-	key = ctx.ResolveRef(key)
-	return mockOnLoop(rt, ctx) || key != nil && (key.Kind == reflection.KindUndefined || key.Kind == reflection.KindVoid || key.Kind == reflection.KindRegexp)
+func mockIsUndefinedOrRegExp(key *reflection.RunType) bool {
+	return key != nil && (key.Kind == reflection.KindUndefined || key.Kind == reflection.KindVoid || key.Kind == reflection.KindRegexp)
 }
 
 // mockUserClass is the plain object of its members, then an instance when the class is registered.
@@ -134,8 +135,7 @@ func mockUserClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	methods := codenode.List{Separator: ","}
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
-		isMethod := member.Kind == reflection.KindMethod || member.Kind == reflection.KindMethodSignature
-		if isMethod && !member.IsStatic && !mockHasNoKey(member.Name) {
+		if isMethodMember(member.Kind) && !member.IsStatic && !mockHasNoKey(member.Name) {
 			methods.Add(quoteJS(member.Name))
 		}
 	}
@@ -155,34 +155,19 @@ func mockHandledClass(rt *reflection.RunType, data *codenode.Node, registration 
 	}
 	drawn, instance := ctx.element("data", nil), ctx.element("ci", nil)
 	var body codeBuilder
-	body.add("const ", drawn, codenode.Annotation(mockObjectType(rt, ctx), false), "=", data, ",", instance, "=", classDeserializeExpr(rt, expr(drawn)).Node, ";")
-	for _, name := range rebuildKeyNames(rt, ctx) {
-		if !isPublicWritable(rt, name, ctx) {
+	body.add("const ", drawn, codenode.Annotation(dataShapeType(rt, ctx), false), "=", data, ",", instance, "=", classDeserializeExpr(rt, expr(drawn)).Node, ";")
+	names := rebuildKeyNames(rt, ctx)
+	for _, child := range objectMembers(rt) {
+		member := ctx.ResolveRef(child)
+		if member == nil || !slices.Contains(names, member.Name) || isUnwritable(member) {
 			continue
 		}
-		safe := reflection.IsSafeName(name)
-		value := drawn.Member(name, safe)
-		body.add("if(", value, "!==undefined)", instance.Member(name, safe), "=", value, ";")
+		safe := reflection.IsSafeName(member.Name)
+		value := drawn.Member(member.Name, safe)
+		body.add("if(", value, "!==undefined)", instance.Member(member.Name, safe), "=", value, ";")
 	}
 	body.add("return ", instance)
 	return body.done(CodeRB)
-}
-
-func isPublicWritable(rt *reflection.RunType, name string, ctx *EmitContext) bool {
-	for _, child := range objectMembers(rt) {
-		if member := ctx.ResolveRef(child); member != nil && member.Name == name {
-			return !member.Readonly && (member.Visibility == nil || *member.Visibility == reflection.VisibilityPublic)
-		}
-	}
-	return false
-}
-
-// mockObjectType is what the object arm builds: a registered class's data under scriptc, else the type itself.
-func mockObjectType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
-	if _, isRegistered := scriptcClassReg(rt, ctx); isRegistered {
-		return ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
-	}
-	return ctx.valueType(rt)
 }
 
 // mockNonData is a RegExp or a function with nonDataTypes, else undefined.
@@ -192,11 +177,15 @@ func mockNonData(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		":", mockAs(textNode("undefined"), rt, codenode.UnionType(object, typeUndefined), ctx))
 }
 
+//mion:kind-subset
 func mockNonDataValue(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	if rt.Kind != reflection.KindRegexp {
+	switch rt.Kind {
+	case reflection.KindRegexp:
+		return mockDraw(ctx, purefnids.MockRegExp, codenode.Code(mockOption(ctx, "regexpList"), "??", mockDefault(ctx, "regexpList")))
+	case reflection.KindFunction, reflection.KindCallSignature:
 		return codenode.Group("()=>undefined")
 	}
-	return mockDraw(ctx, purefnids.MockRegExp, codenode.Code(mockOption(ctx, "regexpList"), "??", mockDefault(ctx, "regexpList")))
+	panic("unreachable")
 }
 
 // mockAs casts a value that is not a T_<id>, through a type both can be.
@@ -239,12 +228,7 @@ func mockNeedsNonDataTypes(rt *reflection.RunType, ctx *EmitContext) bool {
 		return false
 	}
 	if rt.Kind == reflection.KindUnion {
-		for _, arm := range rt.Children {
-			if rt.NotSupported && mockNeedsNonDataTypes(arm, ctx) {
-				return true
-			}
-		}
-		return false
+		return rt.NotSupported && slices.ContainsFunc(rt.Children, func(arm *reflection.RunType) bool { return mockNeedsNonDataTypes(arm, ctx) })
 	}
 	return rt.Kind == reflection.KindClass && rt.SubKind == reflection.SubKindNonSerializable
 }
@@ -286,7 +270,7 @@ func mockPromise(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		failed = "if(" + wait + "<=0&&e instanceof Error&&e.name==='MockRecursionError')" + pastLimit + "=e;else reject(e)"
 	}
 	promise := ctx.element("promise", nil)
-	// Of unknown: a native build rejects a Promise of a type with an Error only.
+	// Of unknown: promise-rejects-an-error-only.
 	body.add("const ", promise, "=new Promise", codenode.TypeArguments(types.only(typeUnknown)), "((resolve,reject)=>{const settle=()=>{")
 	body.add("if(", promiseReject, ")return reject(", promiseReject, ");try{resolve(", value.Node, ")}catch(e){"+failed+"}};")
 	body.add("if(" + wait + ">0)setTimeout(settle," + wait + ");else settle()});")

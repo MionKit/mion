@@ -74,6 +74,17 @@ var gridShapes = map[string]func() []*reflection.RunType{
 	"Set": busyRoot(
 		&reflection.RunType{ID: "item", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: new(0), Child: makeRef("busy")},
 		&reflection.RunType{ID: "root", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{makeRef("item")}}),
+	"class of strings": func() []*reflection.RunType {
+		return []*reflection.RunType{mkStr(), {ID: "a", Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")},
+			{ID: "root", Kind: reflection.KindClass, Children: []*reflection.RunType{makeRef("a")}}}
+	},
+	"Promise of a string": func() []*reflection.RunType { return []*reflection.RunType{mkStr(), mockPromiseOf("root", "str")} },
+	"Map of strings": func() []*reflection.RunType {
+		return append(mockIterableOf("root", reflection.SubKindMap, "str", "str"), mkStr())
+	},
+	"Set of strings": func() []*reflection.RunType {
+		return append(mockIterableOf("root", reflection.SubKindSet, "str"), mkStr())
+	},
 	"array of strings": func() []*reflection.RunType {
 		return []*reflection.RunType{mkStr(), {ID: "root", Kind: reflection.KindArray, Child: makeRef("str")}}
 	},
@@ -241,14 +252,18 @@ var gridRows = map[reflection.ReflectionKind][]string{
 }
 
 var gridShapeRows = map[string][]string{
-	"record":            {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
-	"Map":               {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
-	"Set":               {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
-	"array of strings":  {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},
-	"object of strings": {code, code, identity, identity, code, code, code, code, code, identity, code, code, code, code},
-	"record of strings": {code, code, identity, code, code, code, code, code, code, identity, code, code, code, code},
-	"tuple of strings":  {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},
-	"union of atomics":  {code, code, identity, identity, code, identity, code, identity, identity, identity, code, code, code, code},
+	"record":              {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"Map":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"Set":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, unsupported},
+	"class of strings":    {code, code, identity, identity, code, code, code, code, code, identity, code, code, code, code},
+	"Promise of a string": append(refusedRoot("non-data", code)[:13], code),
+	"Map of strings":      {code, code, code, code, code, code, code, code, code, identity, code, code, code, code},
+	"Set of strings":      {code, code, code, code, code, code, code, code, code, identity, code, code, code, code},
+	"array of strings":    {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},
+	"object of strings":   {code, code, identity, identity, code, code, code, code, code, identity, code, code, code, code},
+	"record of strings":   {code, code, identity, code, code, code, code, code, code, identity, code, code, code, code},
+	"tuple of strings":    {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},
+	"union of atomics":    {code, code, identity, identity, code, identity, code, identity, identity, identity, code, code, code, code},
 }
 
 // TestFamilyEmitters_EveryKindHasARow pins each family's base variant per kind through the walker, front door included.

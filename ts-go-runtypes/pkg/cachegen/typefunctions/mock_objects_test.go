@@ -176,7 +176,7 @@ func TestMock_IndexKeySkipsDeclaredNames(t *testing.T) {
 // TestMock_ObjectsOnTheWalker: a member the family has no code for leaves the whole object without entry or diagnostic.
 func TestMock_ObjectsOnTheWalker(t *testing.T) {
 	childless := func(member *reflection.RunType) { member.Child = nil }
-	email := &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email"}}
+	email := mockEmail()
 	rows := map[string][]*reflection.RunType{
 		"{a: Email}":                   append(mockObjectGraph(mockMember{name: "a", item: "fmt"}), email),
 		"{a: null, b?: Email}":         append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "fmt"}), email),
