@@ -1,5 +1,5 @@
 // The WHOLE credit-card format in one file: the public type and builder, the pure fns behind them,
-// the network table, and the two doors ordinary code uses to reach those. Split out of the shared
+// and the network table. Split out of the shared
 // string-format files because the card format carries more machinery than any other string format,
 // and the shape to copy for the next format that outgrows them: one module, re-exported from
 // `src/formats/index.ts`, which also side-effect imports it so the registrations happen before any
@@ -8,8 +8,13 @@
 // the two in sync if either moves.
 
 import {registerPureFnFactory} from '../../runtypes/pureFn.ts';
-import {luhnSumId, isCreditCardId, cardNetworkRulesId, matchesCardNetworkId} from '../../runtypes/pure-fn-ids.generated.ts';
-import {getRTUtils} from '../../runtypes/rtUtils.ts';
+import {
+  luhnSumId,
+  isCreditCardId,
+  cardNetworkRulesId,
+  luhnCheckDigitId,
+  matchesCardNetworkId,
+} from '../../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../../runtypes/rtUtils.ts';
 import {presetFormat, type CreditCardTransformParams, type Override, type PresetFormat} from './stringFormats.ts';
 import type {CompTimeArgs, InjectRunTypeId} from '../../markers.ts';
@@ -19,7 +24,7 @@ import type {RunType} from '../../runtypes/types.ts';
 // ───────────────────────────── Credit card ──────────────────────────
 
 /** Every card network `CreditCard` knows, as a runtime list: the `CardNetwork` union derives from it,
- *  so the two can never disagree, and the mock generator picks from this rather than its own list. **/
+ *  so the two can never disagree. **/
 export const CARD_NETWORKS = ['visa', 'mastercard', 'amex', 'discover', 'jcb', 'diners', 'unionpay', 'maestro'] as const;
 
 /** A card network `CreditCard` can pin. */
@@ -82,8 +87,7 @@ export interface CardNetworkRule {
   prefixes: readonly (readonly [string, string])[];
   lengths: readonly number[];
 }
-/** The whole table, keyed by network name. Exported so the mock generator can type its
- *  `getPureFn(cardNetworkRules)` lookup; the VALUE stays the pure fn's, so there is one copy. **/
+/** The whole table, keyed by network name. **/
 export type CardNetworkRules = Readonly<Record<string, CardNetworkRule>>;
 
 // The Luhn doubling rule in ONE place; it skips anything that is not a digit, so a grouped number sums
@@ -107,6 +111,16 @@ export const luhnSum = registerPureFnFactory(function () {
     return sum;
   };
 }, luhnSumId);
+
+/** The digit that, appended to `body`, makes it a valid card number. The placeholder `0` puts the
+ *  body's digits in the SAME doubling positions the validator will see and adds nothing to the sum,
+ *  so this is the exact inverse of the validator's own check. **/
+export const luhnCheckDigit = registerPureFnFactory(function (utl: RTUtils) {
+  const luhnSumFn = utl.getPureFn(luhnSum) as (value: string) => number;
+  return function _luhn_check_digit(body: string): string {
+    return String((10 - (luhnSumFn(body + '0') % 10)) % 10);
+  };
+}, luhnCheckDigitId);
 
 // The base card-number check: 12 to 19 digits whose Luhn checksum is a multiple of 10, which catches a
 // mistyped digit where a length + character-class test does not. Returns the FAILURE MODE rather than
@@ -143,7 +157,7 @@ export const isCreditCard = registerPureFnFactory(function (utl: RTUtils) {
 // share one copy: a mock that drifted from the validator would silently generate cards its own format
 // rejects. It has to be a pure fn rather than a plain module export, since factory bodies are inlined
 // WITHOUT their lexical environment and a factory referencing an imported const fails the build
-// (purefn-reads-outer-variable); `utl.getPureFn` is the one way out, and the mock looks it up through `getRTUtils()`.
+// (purefn-reads-outer-variable); `utl.getPureFn` is the one way out.
 // The top level is frozen because two callers share the object.
 export const cardNetworkRules = registerPureFnFactory(function () {
   const RULES: CardNetworkRules = {
@@ -230,22 +244,3 @@ export const matchesCardNetwork = registerPureFnFactory(function (utl: RTUtils) 
     return false;
   };
 }, matchesCardNetworkId);
-
-// ####### Doors for code OUTSIDE a pure-fn factory (the mock generator) #######
-// A factory body is inlined without its lexical environment, so a factory can only reach a sibling
-// through `utl.getPureFn`. Ordinary code has no such limit, but the keys live here once, behind typed
-// functions, instead of a string key and a cast at every call site.
-// Lazy on purpose: an importer may load before the registrations above run.
-
-/** The per-network prefix and length table the validator checks against. **/
-export function getCardNetworkRules(): CardNetworkRules {
-  return (getRTUtils().getPureFn(cardNetworkRules) as () => CardNetworkRules)();
-}
-
-/** The digit that, appended to `body`, makes it a valid card number. The placeholder `0` puts the
- *  body's digits in the SAME doubling positions the validator will see and adds nothing to the sum,
- *  so this is the exact inverse of the validator's own check. **/
-export function luhnCheckDigit(body: string): string {
-  const luhnSumFn = getRTUtils().getPureFn(luhnSum) as (value: string) => number;
-  return String((10 - (luhnSumFn(body + '0') % 10)) % 10);
-}

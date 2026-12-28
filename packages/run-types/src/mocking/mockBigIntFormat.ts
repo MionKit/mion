@@ -7,6 +7,9 @@ import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import {registerBuiltinMock} from './mockRegistry.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
+import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {mockBigintMultiple, mockBigintRange} from './mockFormatDraws-pure-fns.ts';
+import type {BigintMultiple, BigintRangeDraw} from './mockFormatDraws-pure-fns.ts';
 
 const mockBigIntFormat = (annotation: FormatAnnotation, random: MockRandom = nativeMockRandom): unknown => {
   if (annotation.name !== 'bigintFormat') return undefined;
@@ -14,9 +17,6 @@ const mockBigIntFormat = (annotation: FormatAnnotation, random: MockRandom = nat
 };
 
 registerBuiltinMock(RunTypeKind.bigint, mockBigIntFormat);
-
-const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
-const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
 // As wide as the default range, for a one-sided bound past its other end.
 const DEFAULT_WIDTH = 199998n;
@@ -35,24 +35,10 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
     else if (!hasMin) min = max - DEFAULT_WIDTH;
   }
 
-  const result = drawBetween(min, max, random);
-
-  if (params.multipleOf !== undefined) {
-    const multipleOf = toBig(params.multipleOf);
-    const snapped = (result / multipleOf) * multipleOf;
-    // Snapping can leave the bounds.
-    const isInside = (value: bigint): boolean => (!hasMin || value >= min) && (!hasMax || value <= max);
-    if (isInside(snapped)) return snapped;
-    return [snapped + multipleOf, snapped - multipleOf].find(isInside) ?? snapped;
-  }
-  return result;
-}
-
-// One draw either way, spread over the whole range.
-function drawBetween(min: bigint, max: bigint, random: MockRandom): bigint {
-  if (min >= MIN_SAFE && max <= MAX_SAFE) return BigInt(random.int(Number(min), Number(max)));
-  const fraction = BigInt(Math.floor(random.float() * 2 ** 53));
-  return min > max ? min : min + (fraction * (max - min + 1n)) / 2n ** 53n;
+  const drawn = (getRTUtils().getPureFn(mockBigintRange) as BigintRangeDraw)(random, min, max);
+  if (params.multipleOf === undefined) return drawn;
+  const multiple = getRTUtils().getPureFn(mockBigintMultiple) as BigintMultiple;
+  return multiple(drawn, toBig(params.multipleOf), hasMin ? min : undefined, hasMax ? max : undefined);
 }
 
 // toBig coerces a wire param to a bigint: the string wire form has its trailing `n` stripped, a meta object is unwrapped.

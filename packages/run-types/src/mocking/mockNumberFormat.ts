@@ -7,7 +7,9 @@ import {registerBuiltinMock} from './mockRegistry.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
 import type {NumberParams} from '../formats/numberFormats.ts';
-import {isMultipleOf} from './isMultipleOf.ts';
+import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {mockFloat, mockMultiple} from './mockFormatDraws-pure-fns.ts';
+import type {FloatDraw, Multiple} from './mockFormatDraws-pure-fns.ts';
 
 const mockNumberFormat = (annotation: FormatAnnotation, random: MockRandom = nativeMockRandom): unknown => {
   if (annotation.name !== 'numberFormat') return undefined;
@@ -36,13 +38,17 @@ function mockNumberParams(params: NumberParams, random: MockRandom): number {
     max = Math.floor(max);
   }
   if (min > max && params.multipleOf === undefined) ({min, max} = uncrossRange(min, max, params));
-  let result = params.integer ? random.int(min, max) : min + random.float() * (max - min);
-
-  if (params.multipleOf !== undefined) {
-    const tolerance = params.multipleOfTolerance !== undefined ? numVal(params.multipleOfTolerance) : undefined;
-    result = multipleInBounds(result, params, numVal(params.multipleOf), tolerance);
-  }
-  return result;
+  const drawn = params.integer ? random.int(min, max) : (getRTUtils().getPureFn(mockFloat) as FloatDraw)(random, min, max);
+  if (params.multipleOf === undefined) return drawn;
+  return (getRTUtils().getPureFn(mockMultiple) as Multiple)(
+    drawn,
+    numVal(params.multipleOf),
+    limitOr(params.min, -Infinity),
+    limitOr(params.gt, -Infinity),
+    limitOr(params.max, Infinity),
+    limitOr(params.lt, Infinity),
+    params.multipleOfTolerance === undefined ? undefined : numVal(params.multipleOfTolerance)
+  );
 }
 
 // Crossed edges alone are fine: `{gt: 5; lt: 6}` draws from 6 down to 5, valid values that must not change.
@@ -64,42 +70,6 @@ function uncrossRange(min: number, max: number, params: NumberParams): {min: num
   // Keeps an exclusive edge from being drawn.
   const inset = integer ? 0 : (high - low) / 100;
   return {min: low + inset, max: high - inset};
-}
-
-// A fractional divisor does not multiply back exactly (`75 * 0.0001` is 0.007500000000000001); 15 digits clear it.
-// isMultipleOf is the validator's rule, the walk down covers a divisor one rounding misses, 0 is a multiple of all.
-function snapToMultiple(value: number, multipleOf: number, tolerance: number | undefined): number {
-  const quotient = Math.floor(value / multipleOf);
-  if (Number.isInteger(multipleOf)) return quotient * multipleOf;
-  for (let step = 0; step < 4; step++) {
-    const candidate = Number(((quotient - step) * multipleOf).toPrecision(15));
-    if (isMultipleOf(candidate, multipleOf, tolerance)) return candidate;
-  }
-  return 0;
-}
-
-// Snapping can leave the bounds.
-function multipleInBounds(value: number, params: NumberParams, multipleOf: number, tolerance: number | undefined): number {
-  const snapped = snapToMultiple(value, multipleOf, tolerance);
-  const min = limitOr(params.min, -Infinity);
-  const gt = limitOr(params.gt, -Infinity);
-  const max = limitOr(params.max, Infinity);
-  const lt = limitOr(params.lt, Infinity);
-  const isInside = (candidate: number): boolean => candidate >= min && candidate > gt && candidate <= max && candidate < lt;
-  if (isInside(snapped)) return snapped;
-  const isWhole = Number.isInteger(multipleOf);
-  const nearest = (start: number, direction: 1 | -1): number | undefined => {
-    for (let step = 0; step < 4; step++) {
-      const product = (start + step * direction) * multipleOf;
-      // `+ 0` turns -0 into 0.
-      const candidate = (isWhole ? product : Number(product.toPrecision(15))) + 0;
-      if (isInside(candidate) && isMultipleOf(candidate, multipleOf, tolerance)) return candidate;
-    }
-    return undefined;
-  };
-  return (
-    nearest(Math.floor(Math.max(min, gt) / multipleOf), 1) ?? nearest(Math.ceil(Math.min(max, lt) / multipleOf), -1) ?? snapped
-  );
 }
 
 function limitOr(param: unknown, open: number): number {

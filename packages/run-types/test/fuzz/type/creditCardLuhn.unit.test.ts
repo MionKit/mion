@@ -10,7 +10,7 @@ import {describe, it, expect} from 'vitest';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {
   isCreditCard as isCreditCardId,
-  luhnCheckDigit,
+  luhnCheckDigit as luhnCheckDigitId,
   matchesCardNetwork as matchesCardNetworkId,
 } from '../../../src/formats/string/credit-card-pure-fns.ts';
 import {withSeededRandom} from '../core/seededRng.ts';
@@ -25,6 +25,7 @@ type CardModeFn = (value: string, params: CardParams) => string;
 type CardFn = (value: string, params: CardParams) => boolean;
 
 const isCreditCard = getRTUtils().getPureFn(isCreditCardId) as CardModeFn;
+const luhnCheckDigit = getRTUtils().getPureFn(luhnCheckDigitId) as (body: string) => string;
 const matchesCardNetwork = getRTUtils().getPureFn(matchesCardNetworkId) as CardFn;
 
 // A random card number of a random valid length, built from the given prefix.

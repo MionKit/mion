@@ -10,7 +10,8 @@ import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {structuralFormatAccepts} from './structuralFormat.ts';
-import {isMultipleOf} from './isMultipleOf.ts';
+import {isMultipleOf} from './mockFormatDraws-pure-fns.ts';
+import type {IsMultipleOf} from './mockFormatDraws-pure-fns.ts';
 import {stringParamsAccept} from './stringParamsAccept.ts';
 import type {TemplateLiteralEnvelope, TemplateLiteralPlaceholder} from './mockTypes.ts';
 import {samplingError} from './samplingError.ts';
@@ -367,7 +368,11 @@ function numberParamsMatch(value: number, annotation: FormatAnnotation | undefin
         if (
           typeof param === 'number' &&
           param !== 0 &&
-          !isMultipleOf(value, param, typeof tolerance === 'number' ? tolerance : undefined)
+          !(getRTUtils().getPureFn(isMultipleOf) as IsMultipleOf)(
+            value,
+            param,
+            typeof tolerance === 'number' ? tolerance : undefined
+          )
         )
           return false;
         break;
