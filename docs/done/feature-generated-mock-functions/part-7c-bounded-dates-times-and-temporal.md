@@ -2,7 +2,8 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -13,6 +14,28 @@ created: 2026-12-26
 `complex`, at the small end: one PR, no new layer, option or diagnostic. It crosses Go and TS, gives one existing
 validator helper an optional argument, and bumps the disk cache format. The three groups (strings, `Date`, Temporal)
 share one bound model and one test table, so splitting them would edit the same places three times.
+
+Final size: as sized, one PR.
+
+## What was built (2026-12-28), where it differs from the plan below
+
+- **Names.** `mockEpochMs(r, last, first?)` draws the number and picks the 1901 start itself, `mockDateLayout`,
+  `mockTimeLayout` and `mockDateTimeLayout` write the text, `mockNextMonth` moves a `YYYY-MM` limit, `mockTemporalKey`
+  draws the bigint, `mockNeedsTemporal` throws the polyfill message. All in `mockDateDraws-pure-fns.ts`, called by the
+  walker too.
+- **Order of the limits.** The upper limits are read before the lower ones, and a `Date` reads the clock first, as the
+  walker does.
+- **Temporal's `now`** is one hoisted function: the mock's clock in UTC when seeded, `Temporal.Now.zonedDateTimeISO()` when not.
+- **`PlainTime`** passes the first and the last instant of the day, so an open edge stops there.
+- **`splitChar: ''`** is generated: printed as written, its limits read with a `T`, as the walker does.
+- **Left to the walker**, each a row in part 10's table: a time in a limit written another way than its layout or read
+  another way by the check, a `PlainYearMonth` limit with a calendar, a wrong Temporal format that was let through. A param of
+  the wrong type falls under 7a's row: the date formats use its `MockReads` table.
+- **The clock** of the validator takes an instant. Its body changed, so its id did: a client built with another version
+  cannot use a validator with a `now` limit sent by the server. That holds for every edit of a built-in function.
+  Disk cache format 55.
+- **Findings A and B** below are rows 32 and 35 of `small-finds-of-the-generated-mocks.md`. C is a build error on main now.
+- **Pins.** Each value and draw count was recorded on main before a draw moved: `mockDatePins.ts`.
 
 ## Problem
 
