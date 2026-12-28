@@ -113,6 +113,8 @@ type NodeRef struct {
 	TypeName string `json:"name,omitempty"`
 	// Members is a union's member ids in order, which the structural id leaves out; a member's wire index is its place.
 	Members []string `json:"members,omitempty"`
+	// Pool hashes a format's params, sample pools included, which the structural id leaves out. Mock entries only.
+	Pool string `json:"pool,omitempty"`
 }
 
 // TypeNameRef is a type name the typed text spells: a type module's, its ID among the NodeRefs, or a run-types type.
