@@ -153,7 +153,7 @@ func TestMock_FormatsOnTheWalker(t *testing.T) {
 	}
 }
 
-// TestMock_FormatRewrite: the rewrite wraps the registered function's answer too, and is one function for all its places.
+// TestMock_FormatRewrite: one function for all its places, which wraps the registered function's answer too.
 func TestMock_FormatRewrite(t *testing.T) {
 	lower := mockParams{"transform": mockParams{"lowercase": true}, "allowedValues": mockVal([]any{"A"})}
 	nodes := append(mockObjectGraph(mockMember{name: "a", item: "one"}, mockMember{name: "b", item: "two"}),
@@ -179,7 +179,7 @@ func TestMock_FormatBeforeAStatementBody(t *testing.T) {
 	}
 }
 
-// TestMock_FormatOfAKey: the walker numbers the keys whatever the key's format, and draws a template literal key as if it had none.
+// TestMock_FormatOfAKey: as in the walker, a format on a numbered or template literal key changes nothing.
 func TestMock_FormatOfAKey(t *testing.T) {
 	for name, key := range map[string]*reflection.RunType{
 		"email": mockFormatted("fmt", reflection.KindString, "email", nil),

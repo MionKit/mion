@@ -11,13 +11,13 @@ import type {MockRandom} from './mockRandom.ts';
 
 export type CardNumberDraw = (random: MockRandom, networks: readonly string[] | undefined, testCards?: boolean) => string;
 
-/** Always plain digits: a number with no separator is valid whether or not the format declares any. The network table and
- *  the check digit are the format's own, so a mock cannot drift into cards its format rejects. **/
+/** Always plain digits: valid whether or not the format declares separators.
+ *  The table and the check digit are the format's own, so a mock cannot drift into cards its format rejects. **/
 export const mockCardNumber = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   const rules = (utl.getPureFn(cardNetworkRules) as () => CardNetworkRules)();
   const checkDigit = utl.getPureFn(luhnCheckDigit) as (body: string) => string;
-  // The published gateway sandbox numbers: a gateway sandbox accepts nothing else.
+  // Published test numbers: a gateway sandbox accepts nothing else.
   const TEST_CARDS: Record<string, readonly string[]> = {
     visa: ['4111111111111111', '4012888888881881', '4222222222222'],
     mastercard: ['5555555555554444', '5105105105105100', '2223003122003222'],
@@ -29,7 +29,7 @@ export const mockCardNumber = registerPureFnFactory(function (utl: RTUtils) {
     maestro: ['6759649826438453', '6304000000000000'],
   };
   return function _mock_card_number(random: MockRandom, networks: readonly string[] | undefined, testCards?: boolean): string {
-    // No network named still draws a real one: a made-up prefix is a number no issuer could have handed out.
+    // A made-up prefix is a number no issuer could have handed out.
     const from = networks && networks.length > 0 ? networks : Object.keys(rules);
     const network = from[int(random, 0, from.length - 1)]!;
     if (testCards) {

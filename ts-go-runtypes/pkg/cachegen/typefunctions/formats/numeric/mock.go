@@ -54,7 +54,7 @@ func (numberFormatEmitter) EmitMock(annotation *reflection.FormatAnnotation, cal
 // numberLimits are the declared limits, an open one infinite.
 type numberLimits struct{ from, above, to, below float64 }
 
-// uncross replaces a crossed range that leaves the limits (the walker's `uncrossRange`): `{gt: 5; lt: 6}` draws from 6 down to 5.
+// uncross is the walker's `uncrossRange`: a crossed range within the limits stays, `{gt: 5; lt: 6}` draws 6 down to 5.
 func (limits numberLimits) uncross(low, high float64, integer bool) (float64, float64) {
 	least, most, last := math.Max(limits.from, limits.above), math.Min(limits.to, limits.below), high
 	if integer {

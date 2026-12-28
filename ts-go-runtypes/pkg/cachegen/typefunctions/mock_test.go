@@ -187,7 +187,7 @@ func TestMock_PlaceholderKinds(t *testing.T) {
 	}
 }
 
-// dateMockEmitter can write an date in its own entry, so an array calls a child MockEmitter has no code for.
+// dateMockEmitter can write a date in its own entry, so an array calls a child MockEmitter has no code for.
 type dateMockEmitter struct {
 	MockEmitter
 	ownEntry, coversDate bool

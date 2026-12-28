@@ -74,7 +74,7 @@ func (ipEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenod
 	return formats.MockDraw(ctx, call, purefnids.MockIp, codenode.Text(version), flag("allowLocalHost"), flag("allowPort")), true
 }
 
-// within refuses a text the bounds may reject: the walker then draws again, up to 32 times.
+// within refuses a text the bounds may reject: only the walker redraws, up to 32 times.
 func (text mockText) within(params map[string]any) (*codenode.Node, bool) {
 	if text.node == nil {
 		return nil, false

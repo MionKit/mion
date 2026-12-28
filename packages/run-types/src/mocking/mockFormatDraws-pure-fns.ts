@@ -1,5 +1,5 @@
-// The draws of the value formats, registered so generated mock functions and the walker run the same body. What a format's
-// params ask for is settled before the call: by Go for generated code, by the `mock*Format.ts` files for the walker.
+// Registered so generated mock functions and the walker run the same body. A format's params are settled before the call:
+// by Go for generated code, by the `mock*Format.ts` files for the walker.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
@@ -59,7 +59,7 @@ export const mockChars = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockCharsId);
 
-/** Seeded runs never call `crypto`, keeping output deterministic. **/
+/** Seeded runs never call `crypto`, so they repeat. **/
 export const mockUuidV4 = registerPureFnFactory(function () {
   return function _mock_uuid_v4(random: MockRandom): string {
     if (!random.isSeeded) {
@@ -77,7 +77,7 @@ export const mockUuidV4 = registerPureFnFactory(function () {
   };
 }, mockUuidV4Id);
 
-/** Seeded derives the timestamp from the fixed `now()` plus a draw, so v7 mocks repeat. **/
+/** Seeded, `now()` is fixed, so v7 mocks repeat. **/
 export const mockUuidV7 = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   return function _mock_uuid_v7(random: MockRandom): string {
@@ -101,7 +101,7 @@ export const mockIp = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_ip(random: MockRandom, version: number, allowLocalHost: boolean, allowPort: boolean): string {
     const port = (): string => String(int(random, 0, 65535));
     if (version === 4 || (version !== 6 && random.float() > 0.5)) {
-      // The hostname is not an address, so a format that has not opted in must never see it in its mock pool.
+      // Opt-in only: the hostname is not an address.
       // It stays valid with a port: the allowPort parser splits the port off first.
       if (allowLocalHost && random.float() > 0.8) return allowPort ? `localhost:${port()}` : 'localhost';
       const address = Array.from({length: 4}, () => int(random, 0, 255)).join('.');
@@ -135,7 +135,7 @@ export const isMultipleOf = registerPureFnFactory(function () {
   };
 }, isMultipleOfId);
 
-/** The multiple of `step` next to `value` that the four limits accept. **/
+/** Tries the multiple at `value`, then those at the two limits. **/
 export const mockMultiple = registerPureFnFactory(function (utl: RTUtils) {
   const isMultiple = utl.getPureFn(isMultipleOf) as IsMultipleOf;
   // A fractional step does not multiply back exactly (`75 * 0.0001` is 0.007500000000000001); 15 digits clear it.
@@ -167,7 +167,7 @@ export const mockMultiple = registerPureFnFactory(function (utl: RTUtils) {
     const low = Math.floor(Math.max(min, above) / step);
     const high = Math.ceil(Math.min(max, below) / step);
     for (let i = 0; i < 8; i++) {
-      // Four up from the lowest, then four down from the highest. `+ 0` turns -0 into 0.
+      // `+ 0` turns -0 into 0.
       const candidate = product(i < 4 ? low + i : high - (i - 4), step) + 0;
       if (isInside(candidate) && isMultiple(candidate, step, tolerance)) return candidate;
     }
@@ -187,7 +187,7 @@ export const mockBigintRange = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockBigintRangeId);
 
-/** The multiple of `step` next to `value` between the limits; an unset one is open. **/
+/** The multiple of `step` next to `value`, inside the limits when one fits. **/
 export const mockBigintMultiple = registerPureFnFactory(function () {
   return function _mock_bigint_multiple(value: bigint, step: bigint, min: bigint | undefined, max: bigint | undefined): bigint {
     const snapped = (value / step) * step;

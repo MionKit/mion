@@ -28,7 +28,7 @@ export function pinOf(testCase: GeneratedMockCase, options: Partial<MockOptions>
   return `${values.join(' ~ ')} | ${draws.join(' ')}`;
 }
 
-/** `<5 mocks of seed 1 to 5> | <the draws of each>`, by case of test/suites/generated-mocks/Format.ts. */
+/** `<mocks of seed 1 to 5> | <draws of each>`, by case of test/suites/generated-mocks/Format*.ts. */
 export const FORMAT_PINS: Record<string, string> = {
   letters: '8ms5 ~ YFMGbN1SyZbbm ~ mab7RS ~ 1seO5w2 ~ EWPDso6d | 5 14 7 8 9',
   letters_max: '8 ~ YFMG ~ ma ~ 1s ~ EW | 2 5 3 3 3',
