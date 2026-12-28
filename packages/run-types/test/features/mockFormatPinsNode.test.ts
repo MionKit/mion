@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {FORMAT_URL} from '../generated-mocks/FormatNode.ts';
-import {FORMAT_PINS, pinOf} from '../../util/mockFormatPins.ts';
+import {FORMAT_URL} from '../suites/generated-mocks/FormatNode.ts';
+import {FORMAT_PINS, pinOf} from '../util/mockFormatPins.ts';
 
 describe('the seeded values of each URL format', () => {
   for (const [name, testCase] of Object.entries(FORMAT_URL)) {
