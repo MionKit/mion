@@ -89,6 +89,7 @@ var mockFormatRows = func() []mockFormatRow {
 		{"a bigint multiple", bigint, "bigintFormat", mockParams{"multipleOf": "3", "min": "6"}, "mockBigintMultiple(mockBigintRange(c.r,6n,99999n),3n,6n,undefined)"},
 		{"a bigint bound that is no bigint", bigint, "bigintFormat", mockParams{"min": "x"}, ""},
 		{"a brand", text, "myBrand", nil, "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"},
+		{"a brand with params of its own", text, "temporalOffset", mockParams{"time": mockParams{"min": 5.0}, "length": "x"}, "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"},
 		{"a text where a list belongs", text, "email", mockParams{"mockSamples": "a@b.io"}, ""},
 		{"a list where a text belongs", text, "stringFormat", mockParams{"allowedChars": mockVal([]any{"a"})}, ""},
 		{"a text where a number belongs", number, "numberFormat", mockParams{"min": "x"}, ""},

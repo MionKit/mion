@@ -1,9 +1,8 @@
 package formats
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // MockReads tells whether Go reads the params as the walker does. No for a value of the wrong type (`mockSamples: 'a'` where
@@ -71,7 +70,8 @@ func isDateOwner(owner string) bool {
 	case "date", "time", "dateTime", "nativeDate":
 		return true
 	}
-	return strings.HasPrefix(owner, "temporal")
+	_, isTemporal := reflection.TemporalInfoByFormatName(owner)
+	return isTemporal
 }
 
 func isWholeText(value any) bool {

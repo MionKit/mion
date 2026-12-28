@@ -3,7 +3,7 @@ import {ATOMIC} from './Atomic.ts';
 import {CLASS} from './Class.ts';
 import {CLASS_NODE} from './ClassNode.ts';
 import {FORMAT_BIGINT, FORMAT_NESTED, FORMAT_NUMBER, FORMAT_STRING} from './Format.ts';
-import {FORMAT_DATE, FORMAT_DATE_NESTED, FORMAT_DATE_TIME, FORMAT_NATIVE_DATE, FORMAT_TIME} from './FormatDate.ts';
+import {FORMAT_DATE, FORMAT_DATE_NESTED} from './FormatDate.ts';
 import {FORMAT_URL} from './FormatNode.ts';
 import {FORMAT_TEMPORAL, FORMAT_TEMPORAL_NESTED} from './FormatTemporal.ts';
 import {OBJECT} from './Object.ts';
@@ -28,14 +28,11 @@ export const GENERATED_MOCKS: Record<string, Record<string, GeneratedMockCase>> 
   FORMAT_BIGINT,
   FORMAT_DATE,
   FORMAT_DATE_NESTED,
-  FORMAT_DATE_TIME,
-  FORMAT_NATIVE_DATE,
   FORMAT_NESTED,
   FORMAT_NUMBER,
   FORMAT_STRING,
   FORMAT_TEMPORAL,
   FORMAT_TEMPORAL_NESTED,
-  FORMAT_TIME,
   FORMAT_URL,
   OBJECT,
   OBJECT_NODE,

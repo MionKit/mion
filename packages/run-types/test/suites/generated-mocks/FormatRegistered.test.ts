@@ -7,15 +7,21 @@ import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
 import {FORMAT_BIGINT, FORMAT_NESTED, FORMAT_NUMBER, FORMAT_STRING} from './Format.ts';
+import {FORMAT_DATE, FORMAT_DATE_NESTED} from './FormatDate.ts';
 import {FORMAT_URL} from './FormatNode.ts';
+import {FORMAT_TEMPORAL, FORMAT_TEMPORAL_NESTED} from './FormatTemporal.ts';
 
-const CASES: Record<string, GeneratedMockCase> = {
-  ...FORMAT_STRING,
-  ...FORMAT_NUMBER,
-  ...FORMAT_BIGINT,
-  ...FORMAT_NESTED,
-  ...FORMAT_URL,
-};
+const CASES: GeneratedMockCase[] = [
+  FORMAT_STRING,
+  FORMAT_NUMBER,
+  FORMAT_BIGINT,
+  FORMAT_NESTED,
+  FORMAT_URL,
+  FORMAT_DATE,
+  FORMAT_DATE_NESTED,
+  FORMAT_TEMPORAL,
+  FORMAT_TEMPORAL_NESTED,
+].flatMap((group) => Object.values(group));
 const KINDS = [RunTypeKind.string, RunTypeKind.number, RunTypeKind.bigint, RunTypeKind.class];
 
 const registerAll = (fnOf: (kind: number) => MockFormatFn) => KINDS.forEach((kind) => registerMockingFunction(kind, fnOf(kind)));
@@ -34,7 +40,7 @@ describe('generated mocks: value formats with a registered function', () => {
   });
 
   const compareAll = async () => {
-    for (const testCase of Object.values(CASES)) {
+    for (const testCase of CASES) {
       for (const {runType} of [testCase.static(), testCase.value()]) {
         const report = await checkSameValues(runType as RunType, {title: testCase.title, seeds: [1, 2, 3], calls: 3});
         expect(report.generated, testCase.title).toBe(true);

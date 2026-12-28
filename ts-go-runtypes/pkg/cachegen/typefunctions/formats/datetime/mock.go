@@ -49,17 +49,11 @@ func tightest(call string, settle func([]int64) int64, limits []mockLimit) *code
 	if len(fixed) > 0 {
 		parts = append([]*codenode.Node{codenode.Text(strconv.FormatInt(settle(fixed), 10))}, parts...)
 	}
-	if len(parts) == 0 {
-		return nil
+	joined := codenode.Join(parts, ",")
+	if len(parts) < 2 {
+		return joined
 	}
-	if len(parts) == 1 {
-		return parts[0]
-	}
-	args := codenode.List{Separator: ","}
-	for _, part := range parts {
-		args.Add(part)
-	}
-	return codenode.Atom(call+"(", args.Done(), ")")
+	return codenode.Atom(call+"(", joined, ")")
 }
 
 type dateMocker struct {
@@ -70,32 +64,18 @@ type dateMocker struct {
 	layout boundLayout
 }
 
-// noLimits is false for a limit of any type.
 func noLimits(params map[string]any) bool {
-	for _, bound := range boundOps {
-		if _, present := params[bound.key]; present {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(boundOps, func(bound boundOp) bool { return hasBound(params, bound.key) })
 }
 
-// limit: present is false for none, ok is false for one the walker must read.
-func (mocker dateMocker) limit(key string) (limit mockLimit, present, ok bool) {
-	raw, present := mocker.params[key]
-	if !present {
-		return mockLimit{}, false, true
+// limit: ok is false for one the walker must read.
+func (mocker dateMocker) limit(key string) (limit mockLimit, ok bool) {
+	fixed, clock, ok := readBound(mocker.ctx, mocker.params, key, mocker.kind, mocker.layout)
+	if clock != nil {
+		return mockLimit{live: codenode.Atom(clock, "(", mocker.now(), ")")}, true
 	}
-	bound, _ := raw.(string)
-	if _, isRelative, problem := parseRelative(bound); isRelative {
-		if problem != "" {
-			return mockLimit{}, true, false
-		}
-		clock := relativeClock(mocker.ctx, bound, mocker.layout)
-		return mockLimit{live: codenode.Atom(clock, "(", mocker.now(), ")")}, true, true
-	}
-	key64, readable := comparableLiteral(bound, mocker.kind, mocker.layout)
-	return mockLimit{fixed: int64(key64)}, true, readable && mocker.walkerReadsAlike(bound)
+	bound, _ := stringParam(mocker.params, key)
+	return mockLimit{fixed: fixed}, ok && mocker.walkerReadsAlike(bound)
 }
 
 func (mocker dateMocker) now() *codenode.Node {
@@ -132,12 +112,12 @@ func (mocker dateMocker) key(first, last []mockLimit) (*codenode.Node, bool) {
 		edge  *[]mockLimit
 		steps int64
 	}{{"max", &last, 0}, {"lt", &last, -1}, {"min", &first, 0}, {"gt", &first, 1}} {
-		limit, present, ok := mocker.limit(bound.key)
+		if !hasBound(mocker.params, bound.key) {
+			continue
+		}
+		limit, ok := mocker.limit(bound.key)
 		if !ok {
 			return nil, false
-		}
-		if !present {
-			continue
 		}
 		if bound.key == "gt" && mocker.kind == dateKind && mocker.layout.date == "YYYY-MM" {
 			limit = mocker.nextMonth(limit)
@@ -225,15 +205,15 @@ func (dateTimeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *c
 		return nil, false
 	}
 	separator := layout.split
-	if raw, present := params["splitChar"].(string); present {
+	if raw, present := stringParam(params, "splitChar"); present {
 		// An empty one is printed as it is, and only its limits are read with a T.
 		separator = raw
 	}
 	mocker := dateMocker{call: call, ctx: ctx, params: params, kind: dateTimeKind, layout: layout}
 	if noLimits(params) {
-		date, _ := mocker.date()
-		time, _ := mocker.time()
-		return codenode.Code(date, "+"+jsquote.Double(separator)+"+", time), true
+		dateText, _ := mocker.date()
+		timeText, _ := mocker.time()
+		return codenode.Code(dateText, "+"+jsquote.Double(separator)+"+", timeText), true
 	}
 	key, ok := mocker.key(nil, []mockLimit{{fixed: lastDateMs + lastTimeMs(layout.time)}})
 	if !ok {
@@ -289,20 +269,17 @@ func mockCallParam(ctx formats.EmitContext, local *codenode.Accessor) codenode.P
 
 // mockEdge is a side's limit as a number. ok is false for a broken `now`, or two limits on one side.
 func (e temporalFormatEmitter) mockEdge(params map[string]any, inclusive, exclusive, away string, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	raw, present := params[inclusive]
-	step := ""
-	if beyond, isExclusive := params[exclusive]; isExclusive {
-		if present {
-			return nil, false
-		}
-		raw, step = beyond, away+e.info.Mock.Step
-	} else if !present {
+	key, bound, isExclusive := edge(params, inclusive, exclusive)
+	if key == "" {
 		return codenode.Text("undefined"), true
 	}
-	bound, _ := raw.(string)
 	value, ok := e.mockLimit(bound, call, ctx)
-	if !ok {
+	if !ok || !isExclusive && hasBound(params, exclusive) {
 		return nil, false
+	}
+	step := ""
+	if isExclusive {
+		step = away + e.info.Mock.Step
 	}
 	return codenode.Code(e.info.Mock.ToKey[0], value, e.info.Mock.ToKey[1]+step), true
 }
@@ -335,8 +312,5 @@ func (e temporalFormatEmitter) mockLimit(bound string, call *codenode.Accessor, 
 		}
 		value = codenode.Atom(value, op+"temporal.Duration.from("+jsquote.Double(shift[1:])+"))")
 	}
-	if e.info.Name == "PlainYearMonth" {
-		value = codenode.Atom(value, ".toPlainYearMonth()")
-	}
-	return value, true
+	return codenode.Atom(value, e.info.NowCast), true
 }

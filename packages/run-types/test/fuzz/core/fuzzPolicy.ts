@@ -85,8 +85,8 @@ export const STRONG_ORACLE_FLOOR = 0.1;
 /** Share of types compared through a generated mock: 12 draws of 100 types gave 97% and more. **/
 export const GENERATED_MOCK_FLOOR = 0.85;
 
-/** The same share in the non-data lane: 12 draws of 100 types ran 79 and compared 98 and more. **/
-export const NONDATA_GENERATED_MOCK_FLOOR = 0.65;
+/** The same share in the non-data lane: 8 draws of 100 types ran 85 and compared 100. **/
+export const NONDATA_GENERATED_MOCK_FLOOR = 0.75;
 
 /**
  * Most random types whose mock plain TypeScript output may leave to the walker; measured 13% of 800.

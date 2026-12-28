@@ -4,51 +4,18 @@ import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
 import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
-import type {GeneratedMockCase, MockShape} from '../../util/generatedMockCase.ts';
+import type {MockShape} from '../../util/generatedMockCase.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
-import {FORMAT_DATE, FORMAT_DATE_NESTED, FORMAT_DATE_TIME, FORMAT_NATIVE_DATE, FORMAT_TIME} from './FormatDate.ts';
-import {FORMAT_TEMPORAL, FORMAT_TEMPORAL_NESTED} from './FormatTemporal.ts';
-
-const CASES: Record<string, GeneratedMockCase>[] = [
-  FORMAT_DATE,
-  FORMAT_TIME,
-  FORMAT_DATE_TIME,
-  FORMAT_NATIVE_DATE,
-  FORMAT_DATE_NESTED,
-  FORMAT_TEMPORAL,
-  FORMAT_TEMPORAL_NESTED,
-];
 
 type Backwards = [TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>, TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>];
 
 const compare = async (title: string, {runType}: MockShape) =>
   checkSameValues(runType as RunType, {title, seeds: [1, 2, 3], calls: 3});
 
-describe('generated mocks: dates and times no random type makes', () => {
+describe('generated mocks: limits of dates and times no random type has', () => {
   afterEach(() => {
-    registerMockingFunction(RunTypeKind.string, () => undefined);
     registerMockingFunction(RunTypeKind.class, () => undefined);
     vi.unstubAllGlobals();
-  });
-
-  it("a registered function's answer is the value, and undefined leaves the draw to the format", async () => {
-    let answered = 0;
-    registerMockingFunction(RunTypeKind.string, (_annotation, random) => {
-      const n = random!.int(0, 9);
-      return n < 5 ? undefined : `Mine-${answered++}`.slice(0, 5);
-    });
-    registerMockingFunction(RunTypeKind.class, (_annotation, random) => {
-      const n = random!.int(0, 9);
-      return n < 5 ? undefined : new Date(n);
-    });
-    for (const testCase of CASES.flatMap((group) => Object.values(group))) {
-      for (const shape of [testCase.static(), testCase.value()]) {
-        const report = await compare(testCase.title, shape);
-        expect(report.generated, testCase.title).toBe(true);
-        expect(report.difference, testCase.title).toBeUndefined();
-      }
-    }
-    expect(answered).toBeGreaterThan(1000);
   });
 
   // Each one is a format-invalid-params error, downgraded.
@@ -161,7 +128,9 @@ describe('generated mocks: dates and times no random type makes', () => {
         process.env.TZ = zone;
         for (const mock of [createMockDataFn<Today>(), createMockDataFn(today)]) {
           expect(String(mock({mock: {seed: 1}})), zone).toBe('2023-11-14');
-          expect(String(mock()), zone).toBe(String(Temporal.Now.plainDateISO()));
+          // Midnight may come between two reads.
+          const [before, value, after] = [Temporal.Now.plainDateISO(), mock(), Temporal.Now.plainDateISO()].map(String);
+          expect([before, after], zone).toContain(value);
         }
       }
     } finally {
