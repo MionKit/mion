@@ -267,12 +267,11 @@ function drawKey(
   random: MockRandom,
   after = (key: number) => key + grid
 ): number {
-  let {first, last} = range;
+  let {first = -Infinity, last} = range;
   if (bounds.max !== undefined) last = Math.min(last, resolve(bounds.max));
   if (bounds.lt !== undefined) last = Math.min(last, resolve(bounds.lt) - grid);
-  const raise = (key: number): void => void (first = first === undefined ? key : Math.max(first, key));
-  if (bounds.min !== undefined) raise(resolve(bounds.min));
-  if (bounds.gt !== undefined) raise(after(resolve(bounds.gt)));
+  if (bounds.min !== undefined) first = Math.max(first, resolve(bounds.min));
+  if (bounds.gt !== undefined) first = Math.max(first, after(resolve(bounds.gt)));
   return (getRTUtils().getPureFn(mockEpochMs) as EpochMsDraw)(random, last, first);
 }
 

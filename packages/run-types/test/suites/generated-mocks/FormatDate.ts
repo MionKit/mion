@@ -341,9 +341,6 @@ export const FORMAT_DATE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MdNow>(), runType: getRunType<MdNow>()}),
     value: () => ({mock: createMockDataFn('x' as MdNow), runType: getRunType('x' as MdNow)}),
   },
-};
-
-export const FORMAT_TIME: Record<string, GeneratedMockCase> = {
   time_iso: {
     title: 'a time',
     kind: 'string',
@@ -488,9 +485,6 @@ export const FORMAT_TIME: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<TimeNowMm>(), runType: getRunType<TimeNowMm>()}),
     value: () => ({mock: createMockDataFn('x' as TimeNowMm), runType: getRunType('x' as TimeNowMm)}),
   },
-};
-
-export const FORMAT_DATE_TIME: Record<string, GeneratedMockCase> = {
   moment: {
     title: 'a date and time',
     kind: 'string',
@@ -599,9 +593,6 @@ export const FORMAT_DATE_TIME: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MomentNowOld>(), runType: getRunType<MomentNowOld>()}),
     value: () => ({mock: createMockDataFn('x' as MomentNowOld), runType: getRunType('x' as MomentNowOld)}),
   },
-};
-
-export const FORMAT_NATIVE_DATE: Record<string, GeneratedMockCase> = {
   day: {
     title: 'a Date with no limit',
     kind: 'class',

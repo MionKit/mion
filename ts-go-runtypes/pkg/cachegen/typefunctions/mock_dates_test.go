@@ -1,18 +1,27 @@
 package typefunctions
 
 import (
+	"fmt"
+	"maps"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
+
+func mockLayouts(date, time string) mockParams {
+	return mockParams{"date": mockParams{"format": date}, "time": mockParams{"format": time}}
+}
 
 func TestMock_DateDraws(t *testing.T) {
 	const text, class = reflection.KindString, reflection.KindClass
-	layouts := func(date, time string) mockParams {
-		return mockParams{"date": mockParams{"format": date}, "time": mockParams{"format": time}}
-	}
 	with := func(params mockParams, key string, value any) mockParams {
 		params[key] = value
 		return params
@@ -35,8 +44,9 @@ func TestMock_DateDraws(t *testing.T) {
 		{"a date and time", text, "dateTime", nil, `mockDateLayout(mockEpochMs(c.r,253402214400000),"ISO")+"T"+mockTimeLayout(mockEpochMs(c.r,86399999,0),"ISO")`},
 		{"nothing between", text, "dateTime", mockParams{"splitChar": ""}, `mockDateLayout(mockEpochMs(c.r,253402214400000),"ISO")+""+mockTimeLayout(mockEpochMs(c.r,86399999,0),"ISO")`},
 		{"nothing between, a limit", text, "dateTime", mockParams{"splitChar": "", "min": "2020-01-01T00:00"}, `mockDateTimeLayout(mockEpochMs(c.r,253402300799999,1577836800000),"ISO","","ISO")`},
-		{"layouts", text, "dateTime", with(with(layouts("DD-MM-YYYY", "HH:mm"), "splitChar", " "), "gt", "2020-01-01 10:30"), `mockDateTimeLayout(mockEpochMs(c.r,253402300740000,1577874660000),"DD-MM-YYYY"," ","HH:mm")`},
-		{"minutes past the hour", text, "dateTime", with(layouts("ISO", "mm:ss"), "min", "2020-01-01T45:30"), `mockDateTimeLayout(mockEpochMs(c.r,253402217999000,1577839530000),"ISO","T","mm:ss")`},
+		{"layouts", text, "dateTime", with(with(mockLayouts("DD-MM-YYYY", "HH:mm"), "splitChar", " "), "gt", "2020-01-01 10:30"), `mockDateTimeLayout(mockEpochMs(c.r,253402300740000,1577874660000),"DD-MM-YYYY"," ","HH:mm")`},
+		{"minutes past the hour", text, "dateTime", with(mockLayouts("ISO", "mm:ss"), "min", "2020-01-01T45:30"), `mockDateTimeLayout(mockEpochMs(c.r,253402217999000,1577839530000),"ISO","T","mm:ss")`},
+		{"one part, no hour", text, "dateTime", with(mockLayouts("ISO", "mm"), "min", "2020-01-01T30"), `mockDateTimeLayout(mockEpochMs(c.r,253402217940000,1577838600000),"ISO","T","mm")`},
 		{"a Date", class, "nativeDate", nil, "mockDate(c.r,c.o.minDate,c.o.maxDate)"},
 		{"a Date, a minimum", class, "nativeDate", mockParams{"min": "2020-01-01T00:00"}, "new Date(mockEpochMs(c.r,c.r.now(),1577836800000))"},
 		{"a Date before", class, "nativeDate", mockParams{"lt": "2020-01-01T00:00"}, "new Date(mockEpochMs(c.r,Math.min(1577836799999,c.r.now())))"},
@@ -56,9 +66,10 @@ func TestMock_DateDraws(t *testing.T) {
 		{"a separator that is no text", text, "dateTime", mockParams{"splitChar": 5.0}, ""},
 		{"a half that is no object", text, "dateTime", mockParams{"date": "ISO"}, ""},
 		{"a half layout that is no text", text, "dateTime", mockParams{"time": mockParams{"format": 5.0}}, ""},
-		{"a half layout nobody knows", text, "dateTime", layouts("nope", "ISO"), ""},
+		{"a half layout nobody knows", text, "dateTime", mockLayouts("nope", "ISO"), ""},
 		{"a limit with another separator", text, "dateTime", mockParams{"min": "2020-01-01t00:00"}, ""},
 		{"a limit read in minutes", text, "dateTime", mockParams{"min": "2020-01-01T45:30"}, ""},
+		{"a limit read in minutes from 24 on", text, "dateTime", mockParams{"min": "2020-01-01T24:30"}, ""},
 		{"a date-time limit that is no text", text, "dateTime", mockParams{"min": 5.0}, ""},
 		{"a Date limit that is no text", class, "nativeDate", mockParams{"min": 5.0}, ""},
 		{"a Date limit nobody can read", class, "nativeDate", mockParams{"max": "x"}, ""},
@@ -103,9 +114,16 @@ func TestMock_TemporalDraws(t *testing.T) {
 		if strings.Contains(row.want, "zonedNow0") != strings.Contains(got, zonedNow) {
 			t.Errorf("%s %v: the clock: %s", row.name, row.params, got)
 		}
-		typed := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)})
-		if untypedWord.MatchString(typed) || !strings.Contains(typed, "temporalMock0=function(c:MockCall)") {
-			t.Errorf("%s %v is untyped: %s", row.name, row.params, typed)
+		for _, profile := range []target.Profile{typedProfile(false), scriptcProfile()} {
+			typed := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: profile})
+			if untypedWord.MatchString(typed) || !strings.Contains(typed, "temporalMock0=function(c:MockCall)") {
+				t.Errorf("%s %v is untyped: %s", row.name, row.params, typed)
+			}
+		}
+	}
+	for _, info := range reflection.OrderableTemporalInfos() {
+		if info.Mock.Step == "" || info.Mock.ToKey[1] == "" || info.Mock.FromKey[0] == "" {
+			t.Errorf("%s takes limits and has no mock", info.Name)
 		}
 	}
 	nodes := []*reflection.RunType{mockFormatted("root", reflection.KindClass, "temporalInstant", nil)}
@@ -128,6 +146,96 @@ func TestMock_DateHoists(t *testing.T) {
 	for part, want := range map[string]int{"const rNow": 2, "const temporalMock": 1, zonedNow: 1, "const mockEpochMs=": 1} {
 		if count := strings.Count(got, part); count != want {
 			t.Errorf("%q: want %d, got %d in %s", part, want, count, got)
+		}
+	}
+}
+
+var (
+	validateLimit = regexp.MustCompile(`(?:>=|<=|>|<)(\d+|rNow0\(\))`)
+	clockLine     = regexp.MustCompile(`const rNow0=[^;]*;`)
+)
+
+// TestMock_ReadsTheValidatorsLimits: a limit is the same number or clock in both, one step inward for `gt` and `lt`.
+func TestMock_ReadsTheValidatorsLimits(t *testing.T) {
+	const minute, hour, day = 60_000, 3_600_000, 86_400_000
+	dates := map[string]string{"ISO": "2020-05-06", "YYYY-MM-DD": "2020-05-06", "DD-MM-YYYY": "06-05-2020", "MM-DD-YYYY": "05-06-2020", "YYYY-MM": "2020-05", "MM-DD": "05-06", "DD-MM": "06-05"}
+	times := map[string]string{"ISO": "10:20:30.400Z", "HH:mm:ss[.mmm]TZ": "10:20:30.400Z", "HH:mm:ss[.mmm]": "10:20:30.400", "HH:mm:ss": "10:20:30", "HH:mm": "10:20", "mm:ss": "20:30", "HH": "10", "mm": "20", "ss": "30"}
+	steps := map[string]int{"HH:mm:ss": 1000, "mm:ss": 1000, "ss": 1000, "HH:mm": minute, "mm": minute, "HH": hour}
+	limited := func(params mockParams, key, bound string) mockParams {
+		params = maps.Clone(params)
+		params[key] = bound
+		return params
+	}
+	compare := func(name string, params mockParams, limit string, step int) {
+		for _, key := range []string{"min", "max", "gt", "lt"} {
+			for _, bound := range []string{limit, "now"} {
+				nodes := []*reflection.RunType{mockFormatted("root", reflection.KindString, name, limited(params, key, bound))}
+				check := joinEntries(t, FamilyByKey("validate").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitFunctions}, []ExtraRoot{{ID: "root"}}))
+				mock := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+				read := validateLimit.FindStringSubmatch(check)
+				if read == nil {
+					t.Fatalf("%s %v %s: no limit in %s", name, params, key, check)
+				}
+				shift := map[string]int{"gt": step, "lt": -step}[key]
+				var want string
+				if number, err := strconv.Atoi(read[1]); err == nil {
+					want = strconv.Itoa(number + shift)
+				} else {
+					want = "rNow0(c.r.now())"
+					if key == "gt" && step == 31*day {
+						want = "mockNextMonth(" + want + ")"
+					} else if shift != 0 {
+						want += fmt.Sprintf("%+d", shift)
+					}
+					if clock := purefnLocalNames.Replace(clockLine.FindString(check)); clock == "" || !strings.Contains(mock, clock) {
+						t.Errorf("%s %v %s: want the clock %q in %s", name, params, key, clock, mock)
+					}
+				}
+				if key == "lt" && step == 31*day {
+					continue // One day is enough below a month.
+				}
+				if !regexp.MustCompile(`[,(]` + regexp.QuoteMeta(want) + `[,)]`).MatchString(mock) {
+					t.Errorf("%s %v %s %s: want %s in %s", name, params, key, bound, want, mock)
+				}
+			}
+		}
+	}
+	stepOf := func(layout string) int { return max(1, steps[layout]) }
+	for date, dateLimit := range dates {
+		step := day
+		if date == "YYYY-MM" {
+			step = 31 * day
+		}
+		compare("date", mockParams{"format": date}, dateLimit, step)
+		for time, timeLimit := range times {
+			compare("dateTime", mockLayouts(date, time), "2020-05-06T"+timeLimit, stepOf(time))
+		}
+	}
+	for time, limit := range times {
+		compare("time", mockParams{"format": time}, limit, stepOf(time))
+	}
+}
+
+func TestMock_NowLimitsFromTheDiskCache(t *testing.T) {
+	limits := mockParams{"min": "now-P1D", "lt": "now"}
+	nodes := append(mockObjectGraph(mockMember{name: "a", item: "a1"}, mockMember{name: "b", item: "b1"}),
+		mockFormatted("a1", reflection.KindString, "date", limits), mockFormatted("b1", reflection.KindClass, "temporalPlainDate", limits))
+	lookup := newFakeLookup()
+	for _, node := range nodes {
+		lookup.setEach(node.ID)
+	}
+	for _, family := range []string{"validate", "mock"} {
+		root := t.TempDir()
+		render := func() string {
+			opts := RenderOpts{EmitMode: constants.EmitFunctions, Store: diskcache.New(root, "fp"), Lookup: lookup}
+			return joinEntries(t, FamilyByKey(family).Collect(protocol.Dump{RunTypes: nodes}, opts, []ExtraRoot{{ID: "root"}}))
+		}
+		cold := render()
+		if files, _ := filepath.Glob(filepath.Join(root, "*", "*", "*")); len(files) == 0 || !strings.Contains(cold, "now-P1D") {
+			t.Fatalf("%s: nothing cached: %s", family, cold)
+		}
+		if warm := render(); warm != cold {
+			t.Errorf("%s:\ncold %s\nwarm %s", family, cold, warm)
 		}
 	}
 }

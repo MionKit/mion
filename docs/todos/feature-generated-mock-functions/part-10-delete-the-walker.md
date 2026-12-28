@@ -336,6 +336,9 @@ and that check would be empty.
 | a hand-written `TypeFormat` with a value of the wrong type: `{mockSamples: 'a@b.io'}` for an email draws one letter, `b` | here | owner decides: a build error, or the text as a list of one |
 | `FormatBrand<'myBrand', {}>` on a function member, or on an object, list or Map that holds a string with a rewrite: the walker rewrites that string twice | here | owner decides: a rewrite runs once, which changes such a mock |
 | a sample or character set with half of a surrogate pair, `'\uD800'`, which the walker draws as broken text | here | owner decides: the value as written, and the cache's sample hash must then tell two halves apart |
+| a time in a limit written another way than its layout, `TF.StringTime<{format: 'HH:mm'; min: '1:05'}>`, with a small `t`, or read another way by the check, `TF.StringDateTime<{min: '2020-01-01T45:30'}>` | here | owner decides: the check's reading, as `date-bounds-leftovers-1-mock-reads-bounds-differently.md` asks |
+| a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'`: the walker counts that calendar's months | here | owner decides: a build error, or ISO months |
+| a wrong date, time or Temporal format, built with `@mion-downgrade-error`: a limit nobody can read, an unknown layout, a broken `now`, two Temporal limits on one side | here | owner decides: a generated throw, or today's text |
 | the shapes part 6 left on the walker in TypeScript output                             | here    | owner decides (blocker 12)                                        |
 | tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                                                   |
 
@@ -438,9 +441,6 @@ Node, since the resolver cannot tell whether that output is built natively later
 | a buffer as a root, an item or a Promise's value, and any object with a buffer member, `{b: Uint8Array}` | throws, or does not build inside a Set | the scriptc target |
 | a registered class with its own `serialize`                                                 | its handler reads the wire, which a mock does not have                  | the scriptc target      |
 | a type with its own `overrideFormatTransform`, and each type holding it | nothing yet: the override is reached at run time only | every output |
-| a time in a limit written another way than its layout, `TF.StringTime<{format: 'HH:mm'; min: '1:05'}>`, or read another way by the check, `TF.StringDateTime<{min: '2020-01-01T45:30'}>` | nothing yet: the build reads some of these limits another way than the walker | every output |
-| a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'` | nothing yet: the walker counts that calendar's months | every output |
-| a wrong Temporal format, built with `@mion-downgrade-error`: two limits on one side, `{min: '2020-01-01'; gt: '2020-01-01'}`, or a broken `now` | nothing yet | every output |
 
 - On Node nothing speaks against generating the first five in TypeScript output. A flag that says the output is for a native
   build would settle them there.

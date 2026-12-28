@@ -13,29 +13,31 @@ import (
 
 // boundExpr renders a bound: a baked number if absolute, a call to the hoisted relativeNowKey fn if relative.
 func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout boundLayout) *codenode.Node {
-	bound, present := stringParam(params, key)
-	if !present {
-		return nil
-	}
-	if _, isRelative, relErr := parseRelative(bound); isRelative {
-		if relErr != "" {
-			return nil // already reported by ValidateParams
-		}
-		return codenode.Wrap("", relativeClock(ctx, bound, layout), "()")
-	}
-	keyVal, ok := comparableLiteral(bound, kind, layout)
+	fixed, clock, ok := readBound(ctx, params, key, kind, layout)
 	if !ok {
-		return nil
+		return nil // already reported by ValidateParams
 	}
-	return codenode.Text(strconv.FormatInt(int64(keyVal), 10))
+	if clock != nil {
+		return codenode.Wrap("", clock, "()")
+	}
+	return codenode.Text(strconv.FormatInt(fixed, 10))
 }
 
-// relativeClock parses the spec once in the prologue; only the clock read runs per call.
-func relativeClock(ctx formats.EmitContext, bound string, layout boundLayout) *codenode.Node {
-	args := "(" + strconv.Quote(bound) + ",'" + layout.date + "','" + layout.time + "')"
-	return ctx.Hoist("rNow", args, func() *codenode.Node {
-		return codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), args)
-	})
+// readBound gives a relative bound's clock: parsed once in the prologue, only the clock read runs per call.
+// ok is false for a missing bound or one nobody can read.
+func readBound(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout boundLayout) (fixed int64, clock *codenode.Node, ok bool) {
+	bound, _ := stringParam(params, key)
+	if _, isRelative, problem := parseRelative(bound); isRelative {
+		if problem != "" {
+			return 0, nil, false
+		}
+		args := "(" + strconv.Quote(bound) + ",'" + layout.date + "','" + layout.time + "')"
+		return 0, ctx.Hoist("rNow", args, func() *codenode.Node {
+			return codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), args)
+		}), true
+	}
+	key64, ok := comparableLiteral(bound, kind, layout)
+	return int64(key64), nil, ok
 }
 
 // valueKeyExpr keeps dateTimeEpochMs's scale, not Date.parse: that reads a 'T'-joined value as local time, not UTC.

@@ -173,7 +173,12 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	if annotation == nil {
 		return nil, true
 	}
-	if annotation.Refused() != "" || overrideHashForTag(rt, "fmt") != "" || !formats.MockReads(annotation.Name, annotation.Params) {
+	if annotation.Refused() != "" || overrideHashForTag(rt, "fmt") != "" {
+		return nil, false
+	}
+	// Nothing reads the params of a brand of the user's own.
+	known := formats.Knows(annotation.Name)
+	if known && !formats.MockReads(annotation.Name, annotation.Params) {
 		return nil, false
 	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
@@ -181,7 +186,7 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 		return mocker.EmitMock(annotation, ctx.Accessor(), ctx)
 	}
 	// A container with a brand of its own: the walker rewrites its strings a second time.
-	return nil, !formats.Knows(annotation.Name) && isNoopForFormatTransform(rt, ctx)
+	return nil, !known && isNoopForFormatTransform(rt, ctx)
 }
 
 // mockFormatLayers wraps the draw: a function the user registered answers first, and the format's rewrite comes last.

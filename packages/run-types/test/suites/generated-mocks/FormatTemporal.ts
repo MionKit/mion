@@ -42,12 +42,13 @@ const plainYearMonth = plainDate.toPlainYearMonth();
 interface Shift {
   day: PlainDayMin;
   open: PlainClockMin;
+  busy: TFT.PlainTime<{min: '09:00'; lt: '17:00'}>;
   seen?: InstantNow;
   months: PlainMonthNow[];
   code: string;
 }
 type Either = PlainDayMin | ZonedNow | null;
-const shift = {day: plainDate, open: plainTime, months: [plainYearMonth], code: 'x'};
+const shift = {day: plainDate, open: plainTime, busy: plainTime, months: [plainYearMonth], code: 'x'};
 
 export const FORMAT_TEMPORAL: Record<string, GeneratedMockCase> = {
   instant_plain: {

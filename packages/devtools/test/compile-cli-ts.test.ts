@@ -221,6 +221,7 @@ const DATE_TYPES = [
   `${TFT}.PlainTime<{min: '08:00'}>`,
   `${TFT}.PlainDateTime<{min: '2020-01-01T08:00'}>`,
   `${TFT}.PlainYearMonth<{gt: '2020-01'; lt: 'now'}>`,
+  `{day: TF.StringDate; time: TF.StringTime; at: TF.Date; on: ${TFT}.PlainDate}`,
   "{day?: TF.StringDate<{min: '2020-01-01'}>; days: Map<TF.StringTime, TF.Date<{max: 'now'}>[]>}",
 ];
 const VALUE_TYPES = [
