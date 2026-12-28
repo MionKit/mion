@@ -1,7 +1,8 @@
 import {describe, it, expect} from 'vitest';
-import {createValidateFn} from '@mionjs/run-types';
+import {createValidateFn, getRunType, getRunTypeId, type RunType} from '@mionjs/run-types';
 import {createMockDataFn, registerMockGenerator, type GeneratorContext, type MockNodeHook} from '@mionjs/run-types/mocking';
 import * as TF from '@mionjs/run-types/formats';
+import {checkSameValues} from '../util/sameValues.ts';
 
 declare module '@mionjs/run-types/formats' {
   interface CustomMockGenerators {
@@ -13,6 +14,7 @@ declare module '@mionjs/run-types/formats' {
     twoLetters: true;
     emptyString: true;
     fixedSmith: true;
+    keepsContext: true;
   }
 }
 
@@ -124,5 +126,31 @@ describe('custom mock generators', () => {
 
   it('an empty value under allowedChars still gets one char', () => {
     expect(createMockDataFn<TF.String<{allowedChars: {val: 'abc'}; generator: 'emptyString'}>>()()).toMatch(/^[abc]$/);
+  });
+
+  it('ask with the same lengths and the same params object in a generated mock and in the walker', async () => {
+    type Asking = {
+      word: TF.String<{
+        minLength: 2;
+        maxLength: 9;
+        pattern: {source: '^[a-c]+$'};
+        generator: 'keepsContext';
+      }>;
+      mail: TF.EmailParts<{maxLength: 40; localPart: {maxLength: 7; generator: 'keepsContext'}}>;
+    };
+    const asked: Omit<GeneratorContext, 'random'>[] = [];
+    registerMockGenerator('keepsContext', ({random, ...context}) => (asked.push(context), random.string(4, 'abc')));
+    const value = {word: 'ab', mail: 'ab@c.io'} as Asking;
+    expect(getRunTypeId(value)).toBe(getRunTypeId<Asking>());
+    expect(createMockDataFn(value)({mock: {seed: 1}})).toEqual(createMockDataFn<Asking>()({mock: {seed: 1}}));
+    for (const runType of [getRunType<Asking>(), getRunType(value)] as RunType[]) {
+      asked.length = 0;
+      const report = await checkSameValues(runType, {title: 'asking', seeds: [1], calls: 1});
+      expect([report.generated, report.difference]).toEqual([true, undefined]);
+      const half = asked.length / 2;
+      expect(asked.slice(half)).toEqual(asked.slice(0, half));
+      expect(asked[0]).toMatchObject({lo: 2, hi: 9, params: {pattern: {source: '^[a-c]+$'}, generator: 'keepsContext'}});
+      asked.slice(half).forEach(({params}, i) => expect(params).toBe(asked[i]!.params));
+    }
   });
 });

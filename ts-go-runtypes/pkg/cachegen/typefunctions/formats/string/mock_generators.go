@@ -3,6 +3,7 @@ package string
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -22,9 +23,9 @@ var generatorShapes = map[string]string{
 
 // generated is a named generator's value. part is the email param that holds it, empty for the format's own.
 func (mocker textMocker) generated(params map[string]any, part string) mockText {
-	name, isName := params["generator"].(string)
+	name, _ := params["generator"].(string)
 	rules, known := generatorRules(params)
-	if !isName || !known {
+	if !known {
 		return mockText{}
 	}
 	text := mockText{least: 0, most: math.Inf(1)}
@@ -56,102 +57,68 @@ func (mocker textMocker) generated(params map[string]any, part string) mockText 
 	return text
 }
 
-// generatorRules prints the params a generated value is tested against (StringRules). False for a param or a value it
-// does not know: only the walker has the run-time error for those.
+// ruleKeys is every param a generated value is tested against (StringRules); an object's own keys follow, the first one
+// always there.
+var ruleKeys = []struct {
+	name   string
+	fields []string
+}{
+	{"length", nil}, {"minLength", nil}, {"maxLength", nil}, {"pattern", []string{"source", "flags"}},
+	{"allowedChars", []string{"val", "ignoreCase"}}, {"disallowedChars", []string{"val", "ignoreCase"}},
+	{"disallowedValues", []string{"val", "ignoreCase"}},
+	{"isRegex", nil}, {"contentMediaType", nil}, {"contentEncoding", nil},
+}
+
+// generatorRules prints the rules as an object. False for a param it does not know: only the walker has the run-time
+// error for those. formats.MockReads has checked the types.
 func generatorRules(params map[string]any) (string, bool) {
-	known, text := 0, ""
-	add := func(key string, print func(value any) (string, bool)) bool {
-		value, present := params[key]
+	var rules []string
+	known := 0
+	for _, unread := range []string{"mockSamples", "generator", "transform"} {
+		if _, present := params[unread]; present {
+			known++
+		}
+	}
+	for _, key := range ruleKeys {
+		value, present := params[key.name]
 		if !present {
-			return true
+			continue
 		}
 		known++
-		printed, ok := print(value)
-		if ok && printed != "" {
-			text += "," + key + ":" + printed
+		if key.fields == nil {
+			rules = append(rules, key.name+":"+ruleLiteral(value))
+			continue
 		}
-		return ok
-	}
-	ok := add("length", ruleNumber) && add("minLength", ruleNumber) && add("maxLength", ruleNumber) && add("pattern", rulePattern) &&
-		add("allowedChars", ruleChars) && add("disallowedChars", ruleChars) && add("disallowedValues", ruleValues) &&
-		add("isRegex", ruleFlag) && add("contentMediaType", ruleText) && add("contentEncoding", ruleText) &&
-		add("mockSamples", ruleNothing) && add("generator", ruleNothing) && add("transform", ruleNothing)
-	if !ok || known != len(params) {
-		return "", false
-	}
-	if text != "" {
-		text = text[1:]
-	}
-	return "{" + text + "}", true
-}
-
-func ruleNumber(value any) (string, bool) {
-	number, ok := value.(float64)
-	return formats.FormatNumber(number), ok
-}
-
-func ruleText(value any) (string, bool) {
-	text, ok := value.(string)
-	return jsquote.Double(text), ok
-}
-
-func ruleFlag(value any) (string, bool) {
-	on, ok := value.(bool)
-	return strconv.FormatBool(on), ok
-}
-
-func ruleNothing(any) (string, bool) { return "", true }
-
-func rulePattern(value any) (string, bool) {
-	pattern, _ := value.(map[string]any)
-	source, ok := pattern["source"].(string)
-	if !ok {
-		return "", false
-	}
-	text := "{source:" + jsquote.Double(source)
-	if flags, present := pattern["flags"]; present {
-		quoted, isText := ruleText(flags)
-		if !isText {
+		object, _ := value.(map[string]any)
+		first := object[key.fields[0]]
+		if _, isText := first.(string); first == nil || isText == (key.name == "disallowedValues") {
 			return "", false
 		}
-		text += ",flags:" + quoted
+		var fields []string
+		for _, field := range key.fields {
+			if value, present := object[field]; present {
+				fields = append(fields, field+":"+ruleLiteral(value))
+			}
+		}
+		rules = append(rules, key.name+":{"+strings.Join(fields, ",")+"}")
 	}
-	return text + "}", true
+	return "{" + strings.Join(rules, ",") + "}", known == len(params)
 }
 
-func ruleChars(value any) (string, bool) { return ruleOfSet(value, ruleText) }
-
-func ruleValues(value any) (string, bool) {
-	return ruleOfSet(value, func(list any) (string, bool) {
-		values, ok := list.([]any)
-		text := ""
-		for i, item := range values {
-			quoted, isText := ruleText(item)
-			if !isText {
-				return "", false
-			}
-			if i > 0 {
-				text += ","
-			}
-			text += quoted
+func ruleLiteral(value any) string {
+	switch value := value.(type) {
+	case string:
+		return jsquote.Double(value)
+	case float64:
+		return formats.FormatNumber(value)
+	case bool:
+		return strconv.FormatBool(value)
+	case []any:
+		items := make([]string, len(value))
+		for i, item := range value {
+			items[i] = ruleLiteral(item)
 		}
-		return "[" + text + "]", ok
-	})
-}
-
-func ruleOfSet(value any, print func(value any) (string, bool)) (string, bool) {
-	rule, _ := value.(map[string]any)
-	set, ok := print(rule["val"])
-	if !ok {
-		return "", false
+		return "[" + strings.Join(items, ",") + "]"
 	}
-	text := "{val:" + set
-	if ignoreCase, present := rule["ignoreCase"]; present {
-		flag, isFlag := ruleFlag(ignoreCase)
-		if !isFlag {
-			return "", false
-		}
-		text += ",ignoreCase:" + flag
-	}
-	return text + "}", true
+	panic("unreachable")
 }

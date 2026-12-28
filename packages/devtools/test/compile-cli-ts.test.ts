@@ -199,6 +199,16 @@ const FORMAT_TYPES = [
   'TF.Domain',
   'TF.Email',
   'TF.Url',
+  "TF.String<{generator: 'city'}>",
+  "TF.Uppercase<{generator: 'fullName'; minLength: 6; maxLength: 11; disallowedChars: {val: 'xyz'; ignoreCase: true}}>",
+  "TF.String<{generator: 'postcode'; pattern: {source: '^[A-Z0-9]'; flags: 'i'}}>",
+  "TF.String<{generator: 'state'; disallowedValues: {val: ['Texas']}}>",
+  "TF.String<{generator: 'appWord'; maxLength: 4}>",
+  "TF.EmailParts<{maxLength: 30; localPart: {generator: 'appWord'; maxLength: 5}}>",
+  'TF.Email<{minLength: 13; maxLength: 16}>',
+  'TF.UrlHttp<{minLength: 14; maxLength: 21}>',
+  'TF.EmailParts<{maxLength: 8; localPart: {minLength: 1; maxLength: 5}}> | number',
+  "{a: TF.String<{generator: 'city'; pattern: {source: '^[0-9]+!$'}}>} | {b: TF.String<{generator: 'state'}>}",
   'TF.Number<{min: 1; max: 9}>',
   'TF.Number<{multipleOf: 5; min: 0}>',
   'TF.Int32',
@@ -241,9 +251,15 @@ const MAIN_TS = `import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {registerPureFn, registerPureFnFactory, getRTUtils, type RTUtils} from '@mionjs/run-types/runtime';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createMockDataFn, registerMockGenerator} from '@mionjs/run-types/mocking';
 import {Account, type User, type Shape, type TreeNode, type NonDataHolder, type Loud, type UserId} from './models.ts';
 declare const process: {stdout: {write(text: string): void}};
+declare module '@mionjs/run-types/formats' {
+  interface CustomMockGenerators {
+    appWord: true;
+  }
+}
+registerMockGenerator('appWord', ({random}) => random.string(9, 'abc'));
 
 const isUser = createValidateFn<User>();
 const strictUser = createValidateFn<User>(undefined, {checkUnknowns: true});

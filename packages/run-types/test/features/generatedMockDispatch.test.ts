@@ -223,6 +223,53 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uFFFD'.repeat(3));
   });
 
+  it('generator params the walker reads another way, or has an error for, keep the walker', async () => {
+    type Odd = TypeFormat<string, 'stringFormat', {generator: 'city'; disallowedChars: {val: 'x'; ignoreCase: 'yes'}}>;
+    type Unknown = TypeFormat<string, 'stringFormat', {generator: 'city'; maxWords: 2}>;
+    type HalfRule = TF.String<{generator: 'city'; disallowedChars: {val: '\uD800'}}>;
+    // A mock site is what makes the build look for a generated mock.
+    const mocks = [
+      createMockDataFn<Odd>(),
+      createMockDataFn('x' as Odd),
+      createMockDataFn<HalfRule>(),
+      createMockDataFn('x' as HalfRule),
+    ];
+    for (const mock of mocks) expect(mock({mock: {seed: 1}})).toMatch(/./);
+    for (const mock of [createMockDataFn<Unknown>(), createMockDataFn('x' as Unknown)]) expect(() => mock()).toThrow('maxWords');
+    const runTypes = [
+      getRunType<Odd>(),
+      getRunType('x' as Odd),
+      getRunType<Unknown>(),
+      getRunType('x' as Unknown),
+      getRunType<HalfRule>(),
+      getRunType('x' as HalfRule),
+    ];
+    for (const runType of runTypes)
+      expect(
+        (await checkSameValues(runType, {title: 'odd', seeds: [1]})).generated,
+        JSON.stringify(runType.formatAnnotation)
+      ).toBe(false);
+  });
+
+  it('another error than a sampling failure leaves the union: no next arm', async () => {
+    type OwnError = {a: TF.String<{maxLength: 46}>} | number;
+    registerMockingFunction(RunTypeKind.string, () => {
+      throw new Error('mine');
+    });
+    try {
+      for (const mock of [createMockDataFn<OwnError>(), createMockDataFn(1 as OwnError)]) {
+        expect(() => {
+          for (let seed = 1; seed <= 50; seed++) mock({mock: {seed}});
+        }).toThrow('mine');
+      }
+      const report = await checkSameValues(getRunType<OwnError>(), {title: 'own error', seeds: [1, 2, 3, 4, 5, 6]});
+      expect([report.generated, report.difference]).toEqual([true, undefined]);
+      expect(report.throws).toBeGreaterThan(0);
+    } finally {
+      registerMockingFunction(RunTypeKind.string, () => undefined);
+    }
+  });
+
   // Here too: no builder spells a brand of your own on a container.
   describe('a brand on a container', () => {
     type Twice = TF.String<{
@@ -242,6 +289,21 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
       for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aaaa-aaaa'});
       registerMockingFunction(RunTypeKind.objectLiteral, () => ({a: 'a-a'}));
       for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aa-aa'});
+    });
+
+    it('a generator inside keeps the generated mock, a rewritten one the walker', async () => {
+      type Named = {a: TF.String<{generator: 'city'; maxLength: 10}>} & TF.FormatBrand<'myBrand', {k: 1}>;
+      type Upper = {a: TF.Uppercase<{generator: 'city'; maxLength: 10}>} & TF.FormatBrand<'myBrand', {k: 1}>;
+      for (const runType of [getRunType<Named>(), getRunType({a: 'x'} as Named)]) {
+        const report = await checkSameValues(runType, {title: 'named', seeds: [1, 2, 3]});
+        expect([report.generated, report.difference]).toEqual([true, undefined]);
+      }
+      for (const mock of [createMockDataFn<Named>(), createMockDataFn({a: 'x'} as Named)])
+        expect(mock({mock: {seed: 1}}).a).toMatch(/^.{1,10}$/);
+      for (const runType of [getRunType<Upper>(), getRunType({a: 'x'} as Upper)])
+        expect((await checkSameValues(runType, {title: 'upper', seeds: [1]})).generated).toBe(false);
+      for (const mock of [createMockDataFn<Upper>(), createMockDataFn({a: 'x'} as Upper)])
+        expect(mock({mock: {seed: 1}}).a).toMatch(/^[^a-z]{1,10}$/);
     });
 
     it('on a function member, the walker makes the mock and asks the registered function', () => {

@@ -36,9 +36,11 @@ func mockParamFits(owner, key string, value any) bool {
 		case "stringFormat", "localPart", "domain", "email", "url", "nativeUrl", "allowedValues":
 			return isList
 		}
+	case "generator", "contentMediaType", "contentEncoding", "source", "flags":
+		return isText
 	case "networks":
 		return isList
-	case "allowedValues", "disallowedValues", "allowedChars", "disallowedChars", "names", "tld", "localPart", "domain":
+	case "allowedValues", "disallowedValues", "allowedChars", "disallowedChars", "names", "tld", "localPart", "domain", "pattern":
 		_, isObject := value.(map[string]any)
 		return isObject
 	case "length", "minLength", "maxLength":
@@ -56,7 +58,7 @@ func mockParamFits(owner, key string, value any) bool {
 	case "date", "time":
 		_, isObject := value.(map[string]any)
 		return isObject || !isDateOwner(owner)
-	case "integer", "float", "allowLocalHost", "allowPort":
+	case "integer", "float", "allowLocalHost", "allowPort", "isRegex", "ignoreCase":
 		_, isBool := value.(bool)
 		return isBool
 	case "version":

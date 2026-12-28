@@ -231,6 +231,20 @@ describe('@mionjs/run-types publishes the artifact its built-in pure fns are ser
     expect(result.stderr).toBe('');
     expect(result.stdout.trim()).toBe('number number bigint boolean string symbol object object');
   });
+
+  it('keeps every generator with its words, which a hook asks for by name', () => {
+    const entry = join(packageDir, 'dist', 'mocking', 'index.js');
+    if (!existsSync(entry)) return;
+    const script = `const {MockRandom} = await import(process.argv[1]);
+      const {mockFromGenerator, BUILTIN_SHAPES} = await import(new URL('./generators/index.js', process.argv[1]));
+      const names = Object.keys(BUILTIN_SHAPES);
+      console.log(names.length, names.filter((name) => !mockFromGenerator(name, {minLength: 2}, new MockRandom(1))));`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(entry).href], {
+      encoding: 'utf8',
+    });
+    expect(result.stderr).toBe('');
+    expect(result.stdout.trim()).toBe('15 []');
+  });
 });
 
 // scriptc reads a dist .js as untyped, so it gets the src .ts; plain TS keeps the dist .d.ts.

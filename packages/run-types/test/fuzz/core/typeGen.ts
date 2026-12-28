@@ -120,8 +120,9 @@ export type FormatLeafName =
   // The content keywords.
   | 'base64'
   | 'jsonContent'
-  // Has no JSON Schema keyword.
-  | 'mixedCase';
+  // Have no JSON Schema keyword.
+  | 'mixedCase'
+  | 'cityName';
 
 /** Structural constraint params the generator can attach to an array / Set /
  *  Map / record shape. Rendered through the SHIPPED `TF.FormattedArray` /
@@ -160,7 +161,7 @@ export interface FormatLeafSpec {
   tsText: string;
   schema: Record<string, unknown>;
   /** Drawn only by a lane that asks for `ALL_FORMAT_LEAVES`. **/
-  rewrites?: true;
+  lateLeaf?: true;
   valid: readonly (string | number)[];
   counter: readonly (string | number)[];
   /** Reference predicate (base-kind check INCLUDED) for the offline oracle in
@@ -438,15 +439,24 @@ export const FORMAT_LEAVES: Record<FormatLeafName, FormatLeafSpec> = {
     tsText:
       "TF.String<{maxLength: 9; transform: {lowercase: true}; mockSamples: ['MiXeD', 'mixed', 'UPPER', 'Two Words', 'x1', 'Y2']}>",
     schema: {type: 'string', maxLength: 9},
-    rewrites: true,
+    lateLeaf: true,
     valid: ['short', 'MiXeD'],
     counter: ['longer than nine'],
     test: (value) => typeof value === 'string' && value.length <= 9,
   },
+  cityName: {
+    family: 'string',
+    tsText: "TF.String<{generator: 'city'; minLength: 5; maxLength: 12}>",
+    schema: {type: 'string', minLength: 5, maxLength: 12},
+    lateLeaf: true,
+    valid: ['Lisbon', 'Springfield'],
+    counter: ['Rome', 'longer than twelve'],
+    test: (value) => typeof value === 'string' && value.length >= 5 && value.length <= 12,
+  },
 };
 export const ALL_FORMAT_LEAVES = Object.keys(FORMAT_LEAVES) as readonly FormatLeafName[];
 /** The default pool, drawn by index: a new name here changes the type of every pinned seed. **/
-export const FORMAT_LEAF_NAMES = ALL_FORMAT_LEAVES.filter((name) => !FORMAT_LEAVES[name].rewrites);
+export const FORMAT_LEAF_NAMES = ALL_FORMAT_LEAVES.filter((name) => !FORMAT_LEAVES[name].lateLeaf);
 
 /** The format leaves whose values have a JSON maximum: every number leaf (a
  *  number always spells at most 24 bytes) and the one bounded string leaf. The
