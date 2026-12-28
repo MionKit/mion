@@ -53,7 +53,7 @@ const mocksOf = () => {
   };
 };
 
-/** Each row: a type, its kind, a value the user's function returns, and what the mock then holds, `undefined` for a throw. **/
+/** `value` is what the user's function returns; no `held` means the mock throws. **/
 const SUPPLIED: [title: string, shape: MockShape, kind: RunTypeKindValue, value: () => unknown, held?: unknown][] = [
   ['a text for a list', LOWS, RunTypeKind.array, () => 'ab'],
   ['null for a list', LOWS, RunTypeKind.array, () => null],

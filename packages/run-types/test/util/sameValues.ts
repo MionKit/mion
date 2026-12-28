@@ -18,9 +18,9 @@ interface SameValuesReport {
   draws: number;
   /** The calls where both sides threw, and those where the mock or a promise of it passed the depth limit. */
   throws: number;
+  pastLimit: number;
   /** The calls where a promise of the mock rejected. */
   rejects: number;
-  pastLimit: number;
   /** The first difference no allowed entry matches. */
   difference?: string;
   line: string;

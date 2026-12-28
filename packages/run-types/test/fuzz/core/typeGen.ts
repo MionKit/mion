@@ -665,8 +665,7 @@ export interface GenOptions {
    *  the value lanes' generators don't enforce the constraints, so a
    *  valid-value draw could violate them. **/
   structuralFormats?: boolean;
-  /** Sometimes give a list, Set, Map or record only the rules a mock always meets: counts and `uniqueItems`. The
-   *  values must come from the mock, as the shape's own value generator reads no rule. **/
+  /** Sometimes adds rules a mock always meets. Take values from the mock: the shape's own generator reads no rule. **/
   countRules?: boolean;
   /** Emit only types whose JSON size has a maximum: every string leaf is a
    *  bounded format, every array carries `maxItems`, every Map / Set a
@@ -1345,7 +1344,7 @@ function withCountRules(shape: TypeShape & {kind: 'array' | 'set' | 'map'}): Typ
   if (!chance(0.4)) return shape;
   const structural: CollectionStructural = {};
   if (chance(0.5)) structural.uniqueItems = true;
-  // One item always differs from the ones before it, two may not.
+  // A type may have only one distinct value.
   if (chance(0.5) && !holdsNamed(childShapes(shape)))
     structural.minItems = shape.kind === 'array' && !structural.uniqueItems ? 1 + int(3) : 1;
   if (chance(0.6) || Object.keys(structural).length === 0) structural.maxItems = 3 + int(3);

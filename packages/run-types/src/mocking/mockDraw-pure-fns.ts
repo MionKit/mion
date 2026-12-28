@@ -309,7 +309,7 @@ export const mockEnter = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockEnterId);
 
-/** Short and empty lists meet count rules that long random ones keep failing, so the second half of the tries draws those. **/
+/** Half the tries draw short or empty lists: they meet count rules that long random ones keep failing. **/
 export const mockAttemptContext = registerPureFnFactory(function () {
   return function _mock_attempt_context(call: MockCall, attempt: number): MockCall {
     if (attempt < 16) return call;
@@ -349,8 +349,7 @@ export const mockSamplingError = registerPureFnFactory(function () {
   };
 }, mockSamplingErrorId);
 
-/** Index keys count up from 0, so a record shrunk below its minimum never fills.
- *  Throws before drawing values, or every level of a looping record would retry the ones below. **/
+/** Keys count from 0: a record cut below its minimum never fills. Call before any draw, or each level retries the next. **/
 export const mockRecordFits = registerPureFnFactory(function (utl: RTUtils) {
   const decay = utl.getPureFn(mockDecay) as Decay;
   const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
