@@ -1,6 +1,6 @@
 // The single source of randomness for the mock generator: every random draw goes through ONE `MockRandom`
 // instance, threaded on the mock options bag so the whole walk shares a single cursor. `new MockRandom()` reads
-// the platform source (`Math.random()` / `crypto.randomUUID()` / `Date.now()`) live; `new MockRandom(seed)` draws
+// the platform source (`Math.random()` / `Date.now()`) live; `new MockRandom(seed)` draws
 // from a deterministic PRNG, so the same seed reproduces the same value for every type.
 // SOUNDNESS CONTRACT: native mode MUST call the platform source inside the method body and NEVER capture a
 // reference at construction, or the fuzz harness (`test/fuzz/core/seededRng.ts`) swapping the global
@@ -13,7 +13,17 @@
 import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {mockBigint, mockBoolean, mockDate, mockInt, mockNumber, mockRegExp, mockString, mockSymbol} from './mockDraw-pure-fns.ts';
-import type {BigintDraw, BooleanDraw, DateDraw, NumberDraw, RegExpDraw, StringDraw, SymbolDraw} from './mockDraw-pure-fns.ts';
+import type {
+  BigintDraw,
+  BooleanDraw,
+  DateDraw,
+  NumberDraw,
+  RegExpDraw,
+  StringDraw,
+  SymbolDraw,
+  TextDraw,
+} from './mockDraw-pure-fns.ts';
+import {mockUuidV4, mockUuidV7} from './mockFormatDraws-pure-fns.ts';
 
 // splitmix32 folds a raw seed into a well-distributed 32-bit state so small seeds (0, 1, 2, …) still stream well.
 function splitmix32(seed: number): number {
@@ -102,31 +112,12 @@ export class MockRandom {
     return this.next ? SEEDED_NOW_MS : Date.now();
   }
 
-  /** Seeded runs never call `crypto`, keeping output deterministic. */
   uuidV4(): string {
-    if (!this.next && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return crypto.randomUUID();
-    }
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-      const rand = (this.float() * 16) | 0;
-      const value = char === 'x' ? rand : (rand & 0x3) | 0x8;
-      return value.toString(16);
-    });
+    return (getRTUtils().getPureFn(mockUuidV4) as TextDraw)(this);
   }
 
-  /** A v7 UUID; seeded derives the timestamp from the fixed base plus a PRNG offset, so v7 mocks repeat. **/
   uuidV7(): string {
-    // 32 hex nibbles: 48-bit ms timestamp (12) + version '7' (1) + rand_a (3) + variant nibble (1) + rand_b (15).
-    const timeMs = this.next ? SEEDED_NOW_MS + this.int(0, 0xffffff) : Date.now();
-    const timeHex = timeMs.toString(16).padStart(12, '0').slice(-12);
-    const randHex = (count: number): string => {
-      let out = '';
-      for (let i = 0; i < count; i++) out += Math.floor(this.float() * 16).toString(16);
-      return out;
-    };
-    const variant = ((Math.floor(this.float() * 16) & 0x3) | 0x8).toString(16);
-    const full = timeHex + '7' + randHex(3) + variant + randHex(15);
-    return `${full.slice(0, 8)}-${full.slice(8, 12)}-${full.slice(12, 16)}-${full.slice(16, 20)}-${full.slice(20, 32)}`;
+    return (getRTUtils().getPureFn(mockUuidV7) as TextDraw)(this);
   }
 }
 

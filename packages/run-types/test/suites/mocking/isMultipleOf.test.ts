@@ -2,13 +2,17 @@
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import {createValidateFn} from '@mionjs/run-types';
-import {isMultipleOf, DEFAULT_MULTIPLE_OF_TOLERANCE} from '../../../src/mocking/isMultipleOf.ts';
+import {isMultipleOf as isMultipleOfId} from '../../../src/mocking/mockFormatDraws-pure-fns.ts';
+import type {IsMultipleOf} from '../../../src/mocking/mockFormatDraws-pure-fns.ts';
+import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {childSchemaMatches} from '../../../src/mocking/childMatch.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
 const centsNode = (params: Record<string, unknown>) =>
   ({id: '', kind: RunTypeKind.number, formatAnnotation: {name: 'numberFormat', params}}) as unknown as RunType;
+
+const isMultipleOf = getRTUtils().getPureFn(isMultipleOfId) as IsMultipleOf;
 
 describe('isMultipleOf', () => {
   it('accepts decimal multiples a float division gets slightly wrong', () => {
@@ -28,7 +32,8 @@ describe('isMultipleOf', () => {
   it('uses a custom tolerance when given', () => {
     expect(isMultipleOf(19.99000001, 0.01)).toBe(false);
     expect(isMultipleOf(19.99000001, 0.01, 1e-9)).toBe(true);
-    expect(DEFAULT_MULTIPLE_OF_TOLERANCE).toBe(4 * Number.EPSILON);
+    const quotient = 1 + 4 * Number.EPSILON;
+    expect([isMultipleOf(quotient * 0.5, 0.5), isMultipleOf((quotient + 4 * Number.EPSILON) * 0.5, 0.5)]).toEqual([true, false]);
   });
 });
 
