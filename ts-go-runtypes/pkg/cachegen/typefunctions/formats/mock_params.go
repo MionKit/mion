@@ -1,6 +1,10 @@
 package formats
 
-import "github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
+import (
+	"strings"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
+)
 
 // MockReads tells whether Go reads the params as the walker does. No for a value of the wrong type (`mockSamples: 'a'` where
 // a list belongs) and for a text with half of a surrogate pair, which the reflected params lose.
@@ -43,8 +47,16 @@ func mockParamFits(owner, key string, value any) bool {
 		return isNumber
 	case "min", "max", "gt", "lt", "multipleOf", "multipleOfTolerance":
 		// A bigint's are texts.
+		if isDateOwner(owner) {
+			return isText
+		}
 		_, isNumber := ParamVal(value).(float64)
 		return isNumber || owner != "numberFormat"
+	case "format", "splitChar":
+		return isText || !isDateOwner(owner)
+	case "date", "time":
+		_, isObject := value.(map[string]any)
+		return isObject || !isDateOwner(owner)
 	case "integer", "float", "allowLocalHost", "allowPort":
 		_, isBool := value.(bool)
 		return isBool
@@ -52,6 +64,14 @@ func mockParamFits(owner, key string, value any) bool {
 		return owner != "ip" || !isText || text == "any"
 	}
 	return true
+}
+
+func isDateOwner(owner string) bool {
+	switch owner {
+	case "date", "time", "dateTime", "nativeDate":
+		return true
+	}
+	return strings.HasPrefix(owner, "temporal")
 }
 
 func isWholeText(value any) bool {

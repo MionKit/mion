@@ -21,18 +21,21 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 		if relErr != "" {
 			return nil // already reported by ValidateParams
 		}
-		// The spec is parsed once in the prologue; only the clock read runs per check.
-		args := "(" + strconv.Quote(bound) + ",'" + layout.date + "','" + layout.time + "')"
-		clock := ctx.Hoist("rNow", args, func() *codenode.Node {
-			return codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), args)
-		})
-		return codenode.Wrap("", clock, "()")
+		return codenode.Wrap("", relativeClock(ctx, bound, layout), "()")
 	}
 	keyVal, ok := comparableLiteral(bound, kind, layout)
 	if !ok {
 		return nil
 	}
 	return codenode.Text(strconv.FormatInt(int64(keyVal), 10))
+}
+
+// relativeClock parses the spec once in the prologue; only the clock read runs per call.
+func relativeClock(ctx formats.EmitContext, bound string, layout boundLayout) *codenode.Node {
+	args := "(" + strconv.Quote(bound) + ",'" + layout.date + "','" + layout.time + "')"
+	return ctx.Hoist("rNow", args, func() *codenode.Node {
+		return codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), args)
+	})
 }
 
 // valueKeyExpr keeps dateTimeEpochMs's scale, not Date.parse: that reads a 'T'-joined value as local time, not UTC.

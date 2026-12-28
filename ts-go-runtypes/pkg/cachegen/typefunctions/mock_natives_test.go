@@ -105,10 +105,6 @@ func TestMock_NativeBodies(t *testing.T) {
 	const refusedAtOnce = "if(wait0>0&&!c.o.promiseReject)mockPastLimit(c.o);"
 	const loopPlain = "const inner0=wait0>0?{...c,itemLevel:0}:c;let pastLimit0;const promise0=new Promise((resolve,reject)=>{const settle=()=>{" + reject + "ctxFn2(inner0))}catch(e){if(wait0<=0&&e instanceof Error&&e.name==='MockRecursionError')pastLimit0=e;else reject(e)}};if(wait0>0)setTimeout(settle,wait0);else settle()});if(pastLimit0)throw pastLimit0;return promise0"
 	loopTyped := strings.NewReplacer("let pastLimit0", "let pastLimit0:Error|undefined", "new Promise(", "new Promise<unknown>(").Replace(loopPlain) + " as T_root"
-	formatted := func(name string, node *reflection.RunType) *reflection.RunType {
-		node.FormatAnnotation = &reflection.FormatAnnotation{Name: name}
-		return node
-	}
 	withContains := func(nodes []*reflection.RunType) []*reflection.RunType {
 		nodes[0].Contains = []*reflection.ContainsCheck{{Child: makeRef("boo"), Min: 1}}
 		return nodes
@@ -181,8 +177,6 @@ func TestMock_NativeBodies(t *testing.T) {
 			loopStart + refusedAtOnce + loopPlain, loopStart + refusedAtOnce + loopTyped, loopStart + refusedAtOnce + strings.Replace(loopTyped, "ctxFn2", "ctxFn3", 1)},
 		{"Promise<{a?: T}>, which can end", mockNativesGraph(append(mockObjectOf("obj", mockMember{name: "a?", item: "root"}), mockPromiseOf("root", "obj"))...),
 			loopStart + loopPlain, loopStart + loopTyped, loopStart + strings.Replace(loopTyped, "ctxFn2", "ctxFn3", 1)},
-		{"Date with a bound", mockGraph(formatted("nativeDate", mockClassOf("root", reflection.SubKindDate, "Date"))), "-", "-", ""},
-		{"Temporal.PlainDate with a bound", mockGraph(formatted("temporalPlainDate", mockClassOf("root", reflection.SubKindTemporalPlainDate, "PlainDate"))), "-", "-", ""},
 		{"Map with contains", mockNativesGraph(withContains(mockIterableOf("root", reflection.SubKindMap, "str", "boo"))...), "-", "-", ""},
 		{"null | (() => void), picked with nonDataTypes", mockNativesGraph(mockUnionOf("root", "nul", "fn")),
 			"const arms0=c.o.nonDataTypes?[0,1]:[0];switch(arms0[" + mockPick("c", "arms0.length") + "]){case 0:return null;default:return c.o.nonDataTypes?(()=>undefined):undefined}", "-", ""},

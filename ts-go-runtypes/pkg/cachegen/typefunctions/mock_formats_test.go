@@ -22,6 +22,11 @@ func mockFormatted(id string, kind reflection.ReflectionKind, name string, param
 	node := &reflection.RunType{ID: id, Kind: kind, FormatAnnotation: &reflection.FormatAnnotation{Name: name, Params: params}}
 	if kind == reflection.KindClass {
 		node.SubKind, node.TypeName = reflection.SubKindUrl, "URL"
+		if name == "nativeDate" {
+			node.SubKind, node.TypeName = reflection.SubKindDate, "Date"
+		} else if info, isTemporal := reflection.TemporalInfoByFormatName(name); isTemporal {
+			node.SubKind, node.TypeName = info.SubKind, info.Name
+		}
 	}
 	return node
 }
@@ -92,9 +97,6 @@ var mockFormatRows = func() []mockFormatRow {
 		{"one sample of a domain part", text, "domain", mockParams{"tld": mockParams{"mockSamples": "net"}}, `"example"+"."+mockPick(c.r,["net"])`},
 		{"a sample with half a character", text, "stringFormat", mockSamplesOf("\xed\xa0\x80"), ""},
 		{"a character set with half a character", text, "stringFormat", mockParams{"allowedChars": mockVal("a\xed\xa0\x80")}, ""},
-		{"a text date", text, "date", nil, ""},
-		{"a text time", text, "time", nil, ""},
-		{"a text date and time", text, "dateTime", nil, ""},
 	}
 }()
 
@@ -103,8 +105,11 @@ var (
 	mockHoistName = regexp.MustCompile(`(?:const|let) ([\w$]+)[=:;]`)
 )
 
-func TestMock_FormatDraws(t *testing.T) {
-	for _, row := range mockFormatRows {
+func TestMock_FormatDraws(t *testing.T) { checkMockDraws(t, mockFormatRows) }
+
+func checkMockDraws(t *testing.T, rows []mockFormatRow) {
+	t.Helper()
+	for _, row := range rows {
 		nodes := []*reflection.RunType{mockFormatted("root", row.kind, row.name, row.params)}
 		for name, opts := range map[string]RenderOpts{
 			"plain":   {EmitMode: constants.EmitFunctions},
@@ -146,8 +151,7 @@ func TestMock_FormatDraws(t *testing.T) {
 // TestMock_FormatsOnTheWalker names every format with no draw: a new format joins this list or gets one.
 func TestMock_FormatsOnTheWalker(t *testing.T) {
 	want := []string{
-		"date", "dateTime", "formattedArray", "formattedMap", "formattedObject", "formattedSet", "nativeDate",
-		"temporalInstant", "temporalPlainDate", "temporalPlainDateTime", "temporalPlainTime", "temporalPlainYearMonth", "temporalZonedDateTime", "time",
+		"formattedArray", "formattedMap", "formattedObject", "formattedSet",
 	}
 	got := []string{}
 	for _, emitter := range formats.Registered() {

@@ -78,7 +78,7 @@ func mockContainerEntry(t *testing.T, nodes []*reflection.RunType, opts RenderOp
 
 // mockWalked is a type the family has no code for.
 func mockWalked() *reflection.RunType {
-	return &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "date"}}
+	return &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "date", Params: mockParams{"rt$refused": "why"}}}
 }
 
 func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
