@@ -65,8 +65,8 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		ctor, add = "Map", ".set("
 	}
 	inner := iterableInnerTypes(rt, ctx)
-	// recursive-collection-behind-two-types, undefined-or-regexp-collection-key
-	if ctx.Profile().RefusesMockCollectionsOnALoop() && mockOnLoop(rt, ctx) ||
+	// collection-behind-two-types, undefined-or-regexp-collection-key
+	if ctx.Profile().RefusesMockCollectionsBehindTwoTypes() && (mockOnLoop(rt, ctx) || mockReachesHiddenMember(rt, ctx)) ||
 		ctx.Profile().RefusesMockUndefinedOrRegExpKeys() && mockIsUndefinedOrRegExp(ctx.ResolveRef(inner[0])) {
 		return RTCode{Type: CodeNS}
 	}
@@ -111,6 +111,11 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	body.code(loop.done(CodeS))
 	body.add("}return ", result)
 	return body.done(CodeRB)
+}
+
+// mockReachesHiddenMember: a class in rt has a private or protected member.
+func mockReachesHiddenMember(rt *reflection.RunType, ctx *EmitContext) bool {
+	return reflection.MockReaches(rt, ctx.walker.resolveRef, isHiddenMember)
 }
 
 func mockIsUndefinedOrRegExp(key *reflection.RunType) bool {

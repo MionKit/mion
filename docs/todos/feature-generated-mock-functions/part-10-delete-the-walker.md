@@ -429,13 +429,14 @@ Node, since the resolver cannot tell whether that output is built natively later
 | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------- |
 | a union with an arm its `T_<id>` lacks, `{a: symbol} \| string`                             | throws `expected string at $, got object` at the pick                   | every TypeScript output |
 | a Map or Set on a loop, `interface T {kids: Map<string, T>}`                                | throws `expected map<…> at $.kids, got Map`, as its JSON decoder does   | every TypeScript output |
+| a Map or Set of a class with a private or protected member | throws `expected map<…> at $, got Map` | every TypeScript output |
 | a Set item or Map key of `undefined`, `void` or RegExp, `Set<RegExp>`                       | does not build (SC1090)                                                 | every TypeScript output |
 | a RegExp, function or buffer as a root, an item or a Promise's value, `RegExp[]`, and any object with a buffer member, `{b: Uint8Array}` | throws, or does not build inside a Set                                  | the scriptc target      |
 | a registered class with its own `serialize`                                                 | its handler reads the wire, which a mock does not have                  | the scriptc target      |
 
-- On Node nothing speaks against generating the first three in TypeScript output. A flag that says the output is for a native
+- On Node nothing speaks against generating the first four in TypeScript output. A flag that says the output is for a native
   build would settle them there.
-- In a native program the walker gives a value for the first three today, so a throw there is a change the owner decides.
+- In a native program the walker gives a value for the first four today, so a throw there is a change the owner decides.
 
 ## Design
 

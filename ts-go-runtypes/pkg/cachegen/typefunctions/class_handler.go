@@ -156,5 +156,9 @@ func classRebuildKeys(node *reflection.RunType, resolve func(id string) *reflect
 
 // isUnwritable: typed code cannot set the property.
 func isUnwritable(member *reflection.RunType) bool {
-	return member.Readonly || (member.Visibility != nil && *member.Visibility != reflection.VisibilityPublic)
+	return member.Readonly || isHiddenMember(member)
+}
+
+func isHiddenMember(member *reflection.RunType) bool {
+	return member.Visibility != nil && *member.Visibility != reflection.VisibilityPublic
 }

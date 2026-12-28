@@ -256,11 +256,11 @@
     "why": "`new Array(v.length)` over an `any` takes the length as the first item, and throws when the list is typed (`expected null | array at $, got number`): the length is cast to `number`."
   },
   {
-    "id": "recursive-collection-behind-two-types",
+    "id": "collection-behind-two-types",
     "bug": 33,
-    "capability": "RefusesMockCollectionsOnALoop",
+    "capability": "RefusesMockCollectionsBehindTwoTypes",
     "scope": "typed",
-    "why": "A Map or Set holding its own record fails the checked cast from `T_<id>` to the program's type (`expected map<…>, got Map`), so typed output leaves its mock to the walker."
+    "why": "A Map or Set holding its own record, or a class with a private or protected member, fails the checked cast from `T_<id>` to the program's type (`expected map<…>, got Map`), so typed output leaves its mock to the walker."
   },
   {
     "id": "promise-rejects-an-error-only",

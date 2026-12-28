@@ -81,10 +81,10 @@ func (profile Profile) RebuildsRecordsAsLiterals() bool {
 	return profile.scriptc && profile.active("computed-write-class-dispatch")
 }
 
-// RefusesMockCollectionsOnALoop: a Map or Set on a loop is mocked by the walker. A native build of plain typed output
+// RefusesMockCollectionsBehindTwoTypes: a Map or Set on a loop, or of a class with a hidden member, is mocked by the walker. A native build of plain typed output
 // looks the same from here, so any typed output asks. The next two too.
-func (profile Profile) RefusesMockCollectionsOnALoop() bool {
-	return profile.active("recursive-collection-behind-two-types")
+func (profile Profile) RefusesMockCollectionsBehindTwoTypes() bool {
+	return profile.active("collection-behind-two-types")
 }
 
 // RefusesMockUndefinedOrRegExpKeys: a Set item or Map key of undefined, void or RegExp is mocked by the walker.
