@@ -178,8 +178,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    - 7c. **Bounded dates, times and Temporal**: string date and time formats, bounded `Date`, bounded Temporal. `complex`. done (#970).
      `docs/done/feature-generated-mock-functions/part-7c-bounded-dates-times-and-temporal.md`
    - 7d. **Structural bounds**: `formattedArray` / `Object` / `Map` / `Set`, `uniqueItems`, `closed`, min and max
-     properties, the 32 attempts. `complex`. open.
-     `part-7d-structural-bounds.md`
+     properties, the 32 attempts. `complex`. done (#PR).
+     `docs/done/feature-generated-mock-functions/part-7d-structural-bounds.md`
    - 7e. **Key rules and `contains`**: `contains`, `patternProperties`, `propertyNames`, without the loose
      matcher. `complex`. open.
      `part-7e-key-rules-and-contains.md`

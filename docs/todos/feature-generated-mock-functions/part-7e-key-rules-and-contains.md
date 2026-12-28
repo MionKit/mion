@@ -69,7 +69,7 @@ attempt % 3` for the whole subtree). 7d prints the loop for a node with one of i
   - one Go function for "may this key exist" (`closed`, `closedPatterns`), which this part extends with `propertyNames`;
   - for objects: string, number and template index keys live in **their own record** (`Record<string, V>`, called `_x`
     below) until a last step writes them to the object. scriptc refuses to delete a key from an object that also has
-    declared ones (SC1090). `object` and `{}` use one local typed `object`, with `Reflect.set` / `Reflect.deleteProperty`.
+    declared ones (SC1090). `object` and `{}` use one local typed `Record<string, unknown>`, with plain writes and `delete`.
 
 ### Where the rules can sit (enforced by the build, so no arm is needed elsewhere)
 
@@ -253,11 +253,9 @@ non-matching ones are skipped, which gives the walker's order. Rejected: Go's `r
 less code: another regex dialect, so a wrong "never matches" would give an invalid mock.
 
 **7. An undeclared key cannot always be written into the object's own type.** `T_<id>` of an object with
-`patternProperties` has no index signature (`looseIndexSig` in `kinds.go`), so 7d's last step (`for (const [k, v] of
-Object.entries(_x)) _r[k] = v`) does not compile there. Solution: keep 7d's separate record through names, patterns and
-extra keys, and end with part 3's merge, `{..._r, ..._x} as T`, when the object has patterns. An object with no declared
-member returns `_x` itself. With only `propertyNames`, 7d's last step stays. 7d keeps the choice in one small function:
-this part only adds the condition. Under strict scriptc the merge is on the dynamic tier: pinned, like part 3's merge.
+`patternProperties` has no index signature (`looseIndexSig` in `kinds.go`), so its keys cannot be written one by one. Solution: keep 7d's separate record through names, patterns and
+extra keys, and end as 7d always does, with part 3's merge, `{..._r, ..._x} as T`. An object with no declared
+member returns `_x` itself. Under strict scriptc the merge is on the dynamic tier: pinned, like part 3's merge.
 
 **8. Key order decides draw order, and the targets do not agree on it.** JavaScript lists integer-like keys first (`0`, `1`,
 then `a`). A scriptc object with declared keys lists an added integer-like key after them: `{n: 1}` plus `b`, `a`, `1` gives
@@ -381,7 +379,7 @@ values, extra keys, then the last step of blocker 7.
 - A declared key: `delete` or a write on `_r`, typed `Mutable<T>` when a property is readonly. Each declared property has
   its own `fit`, with its own base type, chosen by name.
 - A method or other member `T_<id>` drops can be hit by a pattern when `nonDataTypes` is on. It has no base type. Write it
-  with `Reflect.set`, which keeps the key's place and type-checks, as 7d deletes such a member.
+  with `Reflect.set`, which keeps the key's place and type-checks.
 - The key count for `maxProperties` is 7d's one count, over both locals.
 - Names and pattern values walk the key list of blocker 8's helper. `_r` and `_x` never hold the same key, since declared
   names are never given to an undeclared one.
@@ -389,7 +387,7 @@ values, extra keys, then the last step of blocker 7.
 
 ### What is still on the walker after this part
 
-Nothing because of a format or a rule. Left, for other reasons:
+Nothing because of a format or a rule, but for the rows in part 10's table. Left, for other reasons:
 
 | Shape or call                                                                                                                                 | Why                     | Ends in     |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----------- |
@@ -465,7 +463,8 @@ touched, review its report against the code, and commit it as its own commit.
 No new lane. The type generator has all three rules, but only for lanes that never draw a value, and always with simple
 children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at most 3 letters).
 
-- 7d gave the drawing lanes (`types`, `nondata`) a "count rules only" setting. Replace it by all the rules.
+- 7d gave one test of the `types` lane a "count rules only" setting (`countRules`). Replace it by all the rules. The
+  `nondata` lane waits for row 61 of `small-finds-of-the-generated-mocks.md`.
 - Let the children be any small type the generator can make: that is where the old matcher was wrong. Half of the time
   the `contains` child should be the item type itself or a formatted form of it, or almost every draw is contradictory.
 - Rules checked: a mock validates, and `checkSameValues` finds no difference. A sampling failure is compared as a throw
@@ -503,7 +502,7 @@ children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at 
 - `checkSameValues` finds no difference with the walker, in values or draws, for the fixed cases and the random types.
   `ALLOWED_DIFFERENCES` has no entry from this part.
 - Seeded output changed only for the changed types table, listed in the PR.
-- No type is on the walker because of a format or a rule. What is left is the table in Design, each with its reason.
+- No type is on the walker because of a format or a rule, but for the rows in part 10's table. What is left is the table in Design, each with its reason.
 - The entries' TS output has no `any` / `unknown` of its own and type-checks under the strictest tsconfig. No scriptc pin was
   raised.
 - No new diagnostic at a mock site. The grid, the row tests and every existing test pass.
