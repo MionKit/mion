@@ -5,7 +5,9 @@ import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
 import type {MockCall, MockOptions, UserMocks} from './mockTypes.ts';
+import type {StringParams} from '../formats/string/stringFormats.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {mockFromGenerator} from './generators/index.ts';
 
 /** Base mock value for a format-branded runtype; return `undefined` to defer to the built-in mock.
  *  The value-transform (lowercase/trim) is applied by the mock walker after this returns.
@@ -18,7 +20,7 @@ const registry = new Map<number, MockFormatFn>();
 const builtins = new Map<number, MockFormatFn>();
 
 /** `MockCall.f`: one object, the same for every call. **/
-export const userMocks: UserMocks = {format: undefined};
+export const userMocks: UserMocks = {format: undefined, generator: mockWithUserGenerator};
 
 /** A registered function runs before the built-in one of its kind, and defers to it by returning `undefined`. **/
 export function registerMockingFunction(kind: RunTypeKindValue, fn: MockFormatFn): void {
@@ -46,4 +48,10 @@ function mockWithUserFormat<T>(call: MockCall, id: string): T | undefined {
   const runType = getRTUtils().getRunType(id);
   if (!runType?.formatAnnotation) return undefined;
   return registry.get(runType.kind as number)?.(runType.formatAnnotation, call.r, call.o) as T | undefined;
+}
+
+// The params come from the node, so the generator gets the very object the walker hands it.
+function mockWithUserGenerator(name: string, id: string, random: MockRandom, part?: string): string {
+  const params = getRTUtils().getRunType(id)?.formatAnnotation?.params ?? {};
+  return mockFromGenerator(name, (part === undefined ? params : params[part]) as StringParams, random);
 }

@@ -23,12 +23,11 @@ import type {DateParams, DateTimeParams, TimeParams} from '../formats/datetime/s
 import {mockBoundedDate, mockBoundedTime, mockBoundedDateTime} from './mockDateTimeBounds.ts';
 import {codePointLength} from './stringParamsAccept.ts';
 import {mockFromGenerator} from './generators/index.ts';
-import {samplingError} from './samplingError.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {mockCardNumber} from './mockCardDraw-pure-fns.ts';
 import type {CardNumberDraw} from './mockCardDraw-pure-fns.ts';
-import {mockChars, mockIp, mockPick} from './mockFormatDraws-pure-fns.ts';
-import type {CharsDraw, IpDraw, Pick} from './mockFormatDraws-pure-fns.ts';
+import {mockChars, mockIp, mockNoSample, mockPick, mockRedraw} from './mockFormatDraws-pure-fns.ts';
+import type {CharsDraw, IpDraw, NoSample, Pick, Redraw} from './mockFormatDraws-pure-fns.ts';
 import type {CreditCardParams} from '../formats/string/credit-card-pure-fns.ts';
 
 // Returns undefined for an unrecognised name so the walker falls back to the kind-default (a plain random string).
@@ -104,12 +103,7 @@ function mockStringParams(params: StringParams, random: MockRandom): string {
   const chars = getRTUtils().getPureFn(mockChars) as CharsDraw;
   if (charSet) return chars(random, Math.max(1, pickMockLength(params, random)), charSet);
   if (params.pattern !== undefined) {
-    throw new Error(
-      'StringFormat: a `pattern` needs `mockSamples` compatible with the length bounds to mock — ' +
-        'none survived (every sample violates length/minLength/maxLength), or none exist. The build ' +
-        'auto-generates them from the regex; building without the plugin/CLI (or with patternSampleCount 0) ' +
-        'requires declaring mockSamples explicitly.'
-    );
+    return (getRTUtils().getPureFn(mockNoSample) as NoSample)();
   }
   return chars(random, pickMockLength(params, random));
 }
@@ -206,18 +200,7 @@ function domainPartSamples(part: DomainPartParams | undefined): readonly string[
 function lengthFiltered(params: object, draw: () => string): string {
   const {minLength, maxLength} = params as {minLength?: number; maxLength?: number};
   if (minLength === undefined && maxLength === undefined) return draw();
-  for (let attempt = 0; attempt < 32; attempt++) {
-    const candidate = draw();
-    // Code points, matching the emitted validator's bounds: an astral character must not be filtered out over a
-    // `.length` the validator never looks at.
-    const size = codePointLength(candidate);
-    if ((minLength === undefined || size >= minLength) && (maxLength === undefined || size <= maxLength)) {
-      return candidate;
-    }
-  }
-  throw samplingError(
-    'Cannot mock format: no sample satisfied the minLength/maxLength bounds after 32 attempts — widen the bounds or provide mockSamples that fit.'
-  );
+  return (getRTUtils().getPureFn(mockRedraw) as Redraw)(draw, minLength, maxLength);
 }
 
 function mockEmail(params: EmailPartsParams, random: MockRandom): string {

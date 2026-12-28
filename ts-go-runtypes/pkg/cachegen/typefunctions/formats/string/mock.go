@@ -25,26 +25,33 @@ type textMocker struct {
 }
 
 func (stringFormatEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	text := textMocker{call, ctx}.plain(annotation.Params)
+	text := textMocker{call, ctx}.plain(annotation.Params, "")
 	return text.node, text.node != nil
 }
 
 func (domainEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	return textMocker{call, ctx}.domain(annotation.Params).within(annotation.Params)
+	mocker := textMocker{call, ctx}
+	return mocker.within(mocker.domain(annotation.Params), annotation.Params)
 }
 
 func (emailEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	return textMocker{call, ctx}.email(annotation.Params).within(annotation.Params)
+	mocker := textMocker{call, ctx}
+	return mocker.within(mocker.email(annotation.Params), annotation.Params)
 }
 
 func (urlEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	return textMocker{call, ctx}.url(annotation.Params).within(annotation.Params)
+	mocker := textMocker{call, ctx}
+	return mocker.within(mocker.url(annotation.Params), annotation.Params)
 }
 
 // The bounds are the href's: escapes and punycode make it at most 12 times the text plus 16, and it can be much shorter.
 func (nativeUrlEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	text := textMocker{call, ctx}.url(annotation.Params)
-	return mockText{codenode.Atom("new URL(", text.node, ")"), 0, 12*text.most + 16}.within(annotation.Params)
+	mocker := textMocker{call, ctx}
+	text := mocker.url(annotation.Params)
+	if !(mockText{nil, 0, 12*text.most + 16}).fits(annotation.Params) {
+		text.node = mocker.redraw(codenode.Atom("new URL(", text.node, ").href"), annotation.Params)
+	}
+	return codenode.Atom("new URL(", text.node, ")"), true
 }
 
 func (uuidEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
@@ -74,17 +81,28 @@ func (ipEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenod
 	return formats.MockDraw(ctx, call, purefnids.MockIp, codenode.Text(version), flag("allowLocalHost"), flag("allowPort")), true
 }
 
-// within refuses a text the bounds may reject: only the walker redraws, up to 32 times.
-func (text mockText) within(params map[string]any) (*codenode.Node, bool) {
-	if text.node == nil {
-		return nil, false
-	}
+func (text mockText) fits(params map[string]any) bool {
 	minLength, hasMin := formats.ReadNumberParam(params, "minLength")
 	maxLength, hasMax := formats.ReadNumberParam(params, "maxLength")
-	if hasMin && text.least < minLength || hasMax && text.most > maxLength {
-		return nil, false
+	return !(hasMin && text.least < minLength || hasMax && text.most > maxLength)
+}
+
+// within draws again only for a text the bounds may reject.
+func (mocker textMocker) within(text mockText, params map[string]any) (*codenode.Node, bool) {
+	if text.node == nil || text.fits(params) {
+		return text.node, text.node != nil
 	}
-	return text.node, true
+	return mocker.redraw(text.node, params), true
+}
+
+func (mocker textMocker) redraw(draw *codenode.Node, params map[string]any) *codenode.Node {
+	bound := func(key string) string {
+		if value, ok := formats.ReadNumberParam(params, key); ok {
+			return formats.FormatNumber(value)
+		}
+		return "undefined"
+	}
+	return codenode.Atom(formats.PureFnAlias(mocker.ctx, purefnids.MockRedraw), "(()=>", draw, ","+bound("minLength")+","+bound("maxLength")+")")
 }
 
 func (left mockText) then(separator string, right mockText) mockText {
@@ -135,12 +153,13 @@ func ownOrPatternSamples(params map[string]any) []string {
 	return samplesFromValue(paramObject(params, "pattern")["mockSamples"])
 }
 
-func (mocker textMocker) plain(params map[string]any) mockText {
+// plain is a `stringFormat`; part is the email param that holds it, empty for a format of its own.
+func (mocker textMocker) plain(params map[string]any, part string) mockText {
 	if allowed := paramObject(params, "allowedValues"); allowed != nil {
 		return mocker.pick(samplesFromValue(allowed["val"]), "")
 	}
 	if hasGenerator(params) {
-		return mockText{}
+		return mocker.generated(params, part)
 	}
 	samples := ownOrPatternSamples(params)
 	if samples == nil {
@@ -159,6 +178,10 @@ func (mocker textMocker) plain(params map[string]any) mockText {
 	if !hasChars {
 		chars, _ = paramObject(params, "disallowedChars")["mockSamples"].(string)
 	}
+	if chars == "" && params["pattern"] != nil {
+		// A regex has no reverse, and no sample is left.
+		return mockText{codenode.Atom(formats.PureFnAlias(mocker.ctx, purefnids.MockNoSample), "()"), 0, math.Inf(1)}
+	}
 	length := mocker.length(params)
 	if chars != "" {
 		if length.least < 1 {
@@ -166,10 +189,6 @@ func (mocker textMocker) plain(params map[string]any) mockText {
 		}
 		length.node = formats.MockDraw(mocker.ctx, mocker.call, purefnids.MockChars, length.node, codenode.Text(jsquote.Double(chars)))
 		return length
-	}
-	if params["pattern"] != nil {
-		// The walker throws: a regex has no reverse, and no sample is left.
-		return mockText{}
 	}
 	length.node = formats.MockDraw(mocker.ctx, mocker.call, purefnids.MockChars, length.node)
 	return length
@@ -214,7 +233,7 @@ func (mocker textMocker) email(params map[string]any) mockText {
 	}
 	local, domain := fixedText("user"), fixedText("example.com")
 	if localPart != nil {
-		local = mocker.plain(localPart)
+		local = mocker.plain(localPart, "localPart")
 	}
 	if domainPart != nil {
 		domain = mocker.domain(domainPart)

@@ -36,6 +36,7 @@ const (
 	MockSlotContext         = "_rt:6n9Q6XfK_8"
 	MockBigint              = "_rt:7BnQZA3T5s"
 	IsDateString            = "_rt:8AgZCCAhyw"
+	MockRedraw              = "_rt:8CD3Z1EB5J"
 	GeneratorLastNames      = "_rt:8Y9VLwPYSb"
 	LastNameShapes          = "_rt:AHIF0AYOrS"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
@@ -62,6 +63,7 @@ const (
 	UniqueMapEntries        = "_rt:PGSqEKDx2T"
 	MatchesCardNetwork      = "_rt:PZzwu-J2YB"
 	IsEcmaRegex             = "_rt:Qd_9GJQlOC"
+	MockNoSample            = "_rt:QnwbKtt8Is"
 	MockRegExp              = "_rt:RG4u1gfz82"
 	MockUuidV7              = "_rt:S5txleGJ6S"
 	MockNumber              = "_rt:SXBPUDMq6-"
@@ -214,11 +216,13 @@ var ids = map[string]bool{
 	MockNeedsTemporal:       true,
 	MockNestedCap:           true,
 	MockNextMonth:           true,
+	MockNoSample:            true,
 	MockNumber:              true,
 	MockPastLimit:           true,
 	MockPick:                true,
 	MockPropertyProbability: true,
 	MockRecursionLimit:      true,
+	MockRedraw:              true,
 	MockRegExp:              true,
 	MockSamplingError:       true,
 	MockSlotContext:         true,
@@ -332,11 +336,13 @@ var names = map[string]string{
 	MockNeedsTemporal:       "mockNeedsTemporal",
 	MockNestedCap:           "mockNestedCap",
 	MockNextMonth:           "mockNextMonth",
+	MockNoSample:            "mockNoSample",
 	MockNumber:              "mockNumber",
 	MockPastLimit:           "mockPastLimit",
 	MockPick:                "mockPick",
 	MockPropertyProbability: "mockPropertyProbability",
 	MockRecursionLimit:      "mockRecursionLimit",
+	MockRedraw:              "mockRedraw",
 	MockRegExp:              "mockRegExp",
 	MockSamplingError:       "mockSamplingError",
 	MockSlotContext:         "mockSlotContext",
