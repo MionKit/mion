@@ -254,7 +254,7 @@ func TestMockSite_LoadsNestedTransforms(t *testing.T) {
 	}
 }
 
-// Only a formatted list or object that is overridden, or holds an overridden type, lets a mock run its transform on a drawn value.
+// Only a formatted list or object that is overridden, or holds an overridden type, gets the transformOverride flag.
 func TestMockRows_FlagOwnTransformOverride(t *testing.T) {
 	const types = `import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {overrideFormatTransform} from '@mionjs/run-types';

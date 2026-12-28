@@ -31,7 +31,7 @@ interface Holder {
 
 const SEEDS = Array.from({length: 50}, (_, index) => index + 1);
 
-/** Every string of a value, keys of a Map included. **/
+/** Map keys included. **/
 function strings(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (value instanceof Map) return [...value].flatMap(strings);

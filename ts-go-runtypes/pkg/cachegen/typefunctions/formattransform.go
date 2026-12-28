@@ -128,8 +128,8 @@ func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor, ctx forma
 	return transformer.EmitFormatTransform(rt.FormatAnnotation, v, ctx)
 }
 
-// NestedTransformIDs lists the strings below root a mock of root draws and their format rewrites, in walk order.
-// A string with its own fmt override is left out: loading it would apply the override where it did not before.
+// NestedTransformIDs lists the strings below root that a mock draws and their format rewrites.
+// A string with its own fmt override is left out: loading it would apply an override whose call never ran.
 func NestedTransformIDs(root *reflection.RunType, resolve func(ref *reflection.RunType) *reflection.RunType) []string {
 	var ids []string
 	scratch := formats.NewScratchEmitContext()

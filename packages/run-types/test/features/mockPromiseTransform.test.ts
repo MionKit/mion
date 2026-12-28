@@ -1,4 +1,4 @@
-// The transform a mock applies to what a Promise resolves to: a Promise's own transform function reaches nothing.
+// A Promise's own transform function reaches nothing, so the mock transforms the resolved value.
 // Nothing here may call createFormatTransformFn: it would load the transforms another way.
 
 import {describe, expect, it} from 'vitest';
