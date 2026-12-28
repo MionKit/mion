@@ -49,7 +49,6 @@ func mockClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	panic("unreachable")
 }
 
-// mockTemporal checks first that the runtime has Temporal.
 func mockTemporal(rt *reflection.RunType, build string, value *codenode.Node, ctx *EmitContext) RTCode {
 	info, _ := reflection.TemporalInfoBySubKind(rt.SubKind)
 	var body codeBuilder
@@ -57,7 +56,7 @@ func mockTemporal(rt *reflection.RunType, build string, value *codenode.Node, ct
 	return body.done(CodeRB)
 }
 
-// mockIterable draws the entries of a Map or Set. A repeated key costs its draws and is not kept.
+// mockIterable: a repeated key still costs its draws.
 func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	ctor, add := "Set", ".add("
@@ -113,7 +112,6 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return body.done(CodeRB)
 }
 
-// mockReachesHiddenMember: a class in rt has a private or protected member.
 func mockReachesHiddenMember(rt *reflection.RunType, ctx *EmitContext) bool {
 	return reflection.MockReaches(rt, ctx.walker.resolveRef, isHiddenMember)
 }
@@ -122,7 +120,7 @@ func mockIsUndefinedOrRegExp(key *reflection.RunType) bool {
 	return key != nil && (key.Kind == reflection.KindUndefined || key.Kind == reflection.KindVoid || key.Kind == reflection.KindRegexp)
 }
 
-// mockUserClass is the plain object of its members, then an instance when the class is registered.
+// mockUserClass is an instance only when the class is registered.
 func mockUserClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	registration, isRegistered := scriptcClassReg(rt, ctx)
 	if isRegistered && registration.HasSerialize {
@@ -153,7 +151,7 @@ func mockUserClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return body.done(CodeRB)
 }
 
-// mockHandledClass goes through scriptc's typed handler; a custom deserialize may change a value, so the drawn ones are set again.
+// mockHandledClass uses scriptc's typed handler; a custom deserialize may change values, so drawn ones are set again.
 func mockHandledClass(rt *reflection.RunType, data *codenode.Node, registration ClassRegistration, ctx *EmitContext) RTCode {
 	if !registration.HasDeserialize {
 		return classDeserializeExpr(rt, expr(data))
@@ -175,7 +173,6 @@ func mockHandledClass(rt *reflection.RunType, data *codenode.Node, registration 
 	return body.done(CodeRB)
 }
 
-// mockNonData is a RegExp or a function with nonDataTypes, else undefined.
 func mockNonData(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	object := codenode.WordType("object")
 	return expr(mockOption(ctx, "nonDataTypes"), "?", mockAs(mockNonDataValue(rt, ctx), rt, object, ctx),

@@ -127,7 +127,6 @@ afterEach(() => clearClassSerializers());
 
 type Draw = (options?: Partial<MockOptions>, seed?: number) => {value: unknown; draws: number[]};
 
-/** The walker, with every draw it makes. */
 const walks =
   (runType: RunType): Draw =>
   (options = {}, seed = 3) => {
@@ -136,7 +135,7 @@ const walks =
     return {value, draws: random.log};
   };
 
-/** The public function: the generated one where the type has it. It logs no draws. */
+/** The generated mock where the type has one; it logs no draws. */
 const calls =
   (mock: MockTypeFn): Draw =>
   (options = {}, seed = 3) => ({value: mock({mock: {...options, seed}}), draws: []});

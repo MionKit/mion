@@ -183,7 +183,6 @@ function statementDifference(typed: Side, both: Side): [Side, Side] | undefined 
   );
 }
 
-/** The statements by the name they bring, and each list of entries sorted. **/
 function inOneOrder(source: ts.SourceFile): ts.SourceFile {
   let code = '';
   let from = 0;

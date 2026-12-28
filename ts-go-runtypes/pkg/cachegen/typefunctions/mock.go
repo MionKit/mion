@@ -408,7 +408,7 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return expr(absent, "?undefined:", present.Node)
 }
 
-// mockPropertyValue leaves a RegExp or function without a cast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
+// mockPropertyValue writes a RegExp or function uncast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
 func mockPropertyValue(child *reflection.RunType, ctx *EmitContext) RTCode {
 	if resolved := ctx.ResolveRef(child); resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction) {
 		return expr(codenode.Group(mockOption(ctx, "nonDataTypes"), "?", mockNonDataValue(resolved, ctx), ":undefined"))
@@ -793,7 +793,6 @@ func (arms unionArms) positions(of []*reflection.RunType) string {
 	return "[" + strings.Join(list, ",") + "]"
 }
 
-// mockUnionArms answers no arms when one is not known.
 func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) (arms unionArms) {
 	if slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool { return ctx.ResolveRef(ref) == nil }) {
 		return arms

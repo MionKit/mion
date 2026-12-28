@@ -48,8 +48,7 @@ func (ctx *EmitContext) valueType(rt *reflection.RunType) *codenode.TSType {
 	return ctx.walker.ts().name(valueName(rt.ID))
 }
 
-// dataShapeType is what an object literal of rt's members is: a registered class's data where its handler builds the
-// instance, else the type itself.
+// dataShapeType types a literal of rt's members: a class whose handler builds the instance has its own data type.
 func dataShapeType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	if _, isRegistered := scriptcClassReg(rt, ctx); isRegistered {
 		return ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})

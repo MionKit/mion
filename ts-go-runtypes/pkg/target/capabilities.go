@@ -81,8 +81,8 @@ func (profile Profile) RebuildsRecordsAsLiterals() bool {
 	return profile.scriptc && profile.active("computed-write-class-dispatch")
 }
 
-// RefusesMockCollectionsBehindTwoTypes: a Map or Set on a loop, or of a class with a hidden member, is mocked by the walker. A native build of plain typed output
-// looks the same from here, so any typed output asks. The next two too.
+// RefusesMockCollectionsBehindTwoTypes: the walker mocks a Map or Set on a loop, or of a class with a hidden member.
+// Any typed output asks, as for the next two: a native build of plain typed output looks the same from here.
 func (profile Profile) RefusesMockCollectionsBehindTwoTypes() bool {
 	return profile.active("collection-behind-two-types")
 }

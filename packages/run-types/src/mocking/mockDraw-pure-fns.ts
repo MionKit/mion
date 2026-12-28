@@ -181,7 +181,7 @@ export const mockNeedsTemporal = registerPureFnFactory(function () {
   };
 }, mockNeedsTemporalId);
 
-/** A registered class's instance: built as its decoder builds one, then given the drawn values.
+/** With a `serialize`, `deserialize` reads the wire, which a mock does not have.
  *  `set` is `Reflect.set`, which skips a member that refuses writes; no pure function may name it. **/
 export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
   // oxfmt-ignore

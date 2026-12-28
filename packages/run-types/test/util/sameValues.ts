@@ -133,7 +133,7 @@ export async function compareSides(
 
 const ORPHANS = ['Mock is disabled for non-serializable types.', 'Cannot mock never type.', 'maxMockRecursion'];
 
-/** A mock that throws leaves its delayed promises behind, and nobody can catch them. Vitest reports none while this listens. */
+/** A mock that throws leaves delayed promises nobody can catch. Vitest reports none while this listens. */
 export function ignoreOrphanRejections(): void {
   process.on('unhandledRejection', (reason) => {
     if (!(reason instanceof Error && ORPHANS.some((text) => reason.message.includes(text)))) throw reason;
@@ -159,7 +159,7 @@ async function outcome(side: MockSide, random: MockRandom, options: MockOptions)
   }
 }
 
-/** Waits for every promise in value, and for those in what they resolve to. */
+/** Waits for every promise in value, and in what those settle with. */
 async function settledPromises(value: unknown): Promise<Settled> {
   const settled: Settled = new Map();
   const seen = new Set<object>();

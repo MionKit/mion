@@ -85,8 +85,7 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 
 func (walk *mockStepsWalk) resolve(ref *RunType) *RunType { return ResolveRef(ref, walk.nodes) }
 
-// MockArms are the arms a mock picks from, all of them when it would skip every one.
-// Must agree with the walker's `mockableArms` (packages/run-types/src/mocking/childMatch.ts), or their values differ.
+// MockArms must match the walker's `mockableArms` (packages/run-types/src/mocking/childMatch.ts), or their values differ.
 func MockArms(union *RunType, noValue map[string]bool, resolve func(*RunType) *RunType, nonDataTypes bool) []*RunType {
 	arms := slices.DeleteFunc(slices.Clone(union.Children), func(ref *RunType) bool {
 		arm := resolve(ref)
