@@ -263,7 +263,7 @@ const SUITES = [
   {name: 'features/marker-call-position', noCompile: 0, noRun: 0},
   {name: 'features/mixedRecord', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/mockDraws', noCompile: 0, noRun: 0},
-  {name: 'features/mockContexts', noCompile: 0, noRun: 2},
+  {name: 'features/mockContexts', noCompile: 0, noRun: 3},
   {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1, solo: true},
   {name: 'features/mockFormatTransform', noCompile: 0, noRun: 0},
   {name: 'features/mockFormatTransformDemand', noCompile: 0, noRun: 0},
@@ -486,6 +486,7 @@ const NO_RUN_TESTS = {
     '=a context field these helpers do not know is kept',
     // A required number left out, which a binary cannot hold.
     '=options thin out at each visit of a type that holds itself > an unset limit never ends',
+    '=a mock under counts and unique items > a record inside itself never throws with an unset maximum',
   ],
   'mocking/mockCreditCard': ['=the mock generator and the validator read the SAME rules object'],
   'mocking/mockObjectKeys': [
