@@ -7,11 +7,13 @@
 import {describe, it, expect} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
-import {NONDATA_GEN_OPTIONS} from '../core/typeGen.ts';
+import {ALL_FORMAT_LEAVES, NONDATA_GEN_OPTIONS} from '../core/typeGen.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed, NONDATA_GENERATED_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
 import {ignoreOrphanRejections} from '../../util/sameValues.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
+
+const GEN = {...NONDATA_GEN_OPTIONS, formatLeafPool: ALL_FORMAT_LEAVES};
 
 ignoreOrphanRejections();
 
@@ -24,7 +26,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       const report = await runTypeFuzz({
         seed: entrySeed('nondata'),
         iterations: 100,
-        gen: NONDATA_GEN_OPTIONS,
+        gen: GEN,
         valueSource: 'mock',
       });
       if (report.violations.length > 0 || report.crashes.length > 0) {
@@ -72,7 +74,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       const report = await runTypeFuzz({
         seed: entrySeed('nondata'),
         iterations: 100,
-        gen: NONDATA_GEN_OPTIONS,
+        gen: GEN,
         valueSource: 'mock',
         onlyLoops: true,
       });
@@ -92,13 +94,9 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
   it.runIf(budget !== undefined)(
     'budgeted run — generate non-data types continuously and log all findings',
     async () => {
-      const report = await runTypeFuzzBudgeted(
-        budget!,
-        {seed: entrySeed('nondata'), gen: NONDATA_GEN_OPTIONS, valueSource: 'mock'},
-        (v) => {
-          console.error(`[nondata-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
-        }
-      );
+      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('nondata'), gen: GEN, valueSource: 'mock'}, (v) => {
+        console.error(`[nondata-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
+      });
       console.error(
         `[nondata-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.comparedLoopMocks} of a type that holds itself (${report.endlessMocks} with an endless part), ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );

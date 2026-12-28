@@ -10,6 +10,7 @@
 // pathological type ever wedges it.
 
 import {describe, it, expect} from 'vitest';
+import {ALL_FORMAT_LEAVES} from '../core/typeGen.ts';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {replayTypeFuzzSeeds, runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
@@ -20,6 +21,9 @@ import {renderCrashes} from '../core/crashGuard.ts';
 // A class naming itself 7 times: DataOnly<T> over it ran past the resolver's 10 s limit (TR1).
 const PINNED_SEEDS = [1059719272];
 
+// The pinned seeds above keep the default pool, or they would draw other types.
+const GEN = {formatLeafPool: ALL_FORMAT_LEAVES};
+
 ignoreOrphanRejections();
 
 describe('fuzz / type-generation — oracle sweep over generated types', () => {
@@ -28,7 +32,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   register(
     'finds no oracle violations across a batch of generated types',
     async () => {
-      const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100});
+      const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, gen: GEN});
       if (report.violations.length > 0 || report.crashes.length > 0) {
         const summary = report.violations
           .slice(0, 25)
@@ -68,7 +72,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   register(
     'mocks a type that holds itself as the walker does',
     async () => {
-      const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, onlyLoops: true});
+      const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, gen: GEN, onlyLoops: true});
       expect(report.violations.map((v) => `[${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)).toEqual([]);
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.skippedInvalidTypes).toBeLessThanOrEqual(Math.ceil(report.runs * SUPPRESSION_CEILING));
@@ -94,7 +98,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   it.runIf(budget !== undefined)(
     'budgeted run — generate types continuously and log all findings',
     async () => {
-      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('types')}, (v) => {
+      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('types'), gen: GEN}, (v) => {
         console.error(`[type-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(

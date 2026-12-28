@@ -5,8 +5,8 @@ import path from 'node:path';
 import * as ts from 'typescript';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {
+  ALL_FORMAT_LEAVES,
   DATA_GEN_OPTIONS,
-  FORMAT_LEAF_NAMES,
   NONDATA_GEN_OPTIONS,
   WILD_GEN_OPTIONS,
   genType,
@@ -64,7 +64,9 @@ const MAX_REDRAWS = 500;
 function drawType(seed: number, index: number): {preset: string; gen: GeneratedType} {
   const {preset, options, recursive} = PRESET_ROUND[index % PRESET_ROUND.length];
   for (let draw = 0; draw < MAX_REDRAWS; draw++) {
-    const gen = withSeededRandom(mixSeed(seed, `type/${index}`, draw), () => genType(options));
+    const gen = withSeededRandom(mixSeed(seed, `type/${index}`, draw), () =>
+      genType({...options, formatLeafPool: ALL_FORMAT_LEAVES})
+    );
     if (!recursive || isRecursive(gen)) return {preset, gen};
   }
   throw new Error(`behaviour corpus: no ${preset} type in ${MAX_REDRAWS} draws`);
@@ -79,7 +81,7 @@ const fromGen = (id: string, preset: string, gen: GeneratedType): CorpusType => 
 export function planCorpus(seed: number, count: number): CorpusType[] {
   return [
     ...Object.entries(FIXED_TYPES).map(([name, type]): CorpusType => ({id: name, preset: 'fixed', source: `type T = ${type};`})),
-    ...FORMAT_LEAF_NAMES.map((name) => fromGen(`format_${name}`, 'format', {decls: [], root: {kind: 'format', name}})),
+    ...ALL_FORMAT_LEAVES.map((name) => fromGen(`format_${name}`, 'format', {decls: [], root: {kind: 'format', name}})),
     ...Array.from({length: count}, (_, index) => {
       const {preset, gen} = drawType(seed, index);
       return fromGen(`t${index}`, preset, gen);
