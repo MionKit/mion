@@ -2,7 +2,8 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -10,11 +11,27 @@ created: 2026-12-26
 
 ## Size
 
+Final size: as sized. One PR, all stages.
+
 `complex`: one PR in the mock emitter, a few draws moved into pure helpers, one small run time step that builds a class
 instance, and their tests. No new layer, option or diagnostic.
 About 20 small arms share one switch, one grid column and one parity suite, so two PRs would edit the same places
 twice. The stages put the data types first: if the diff grows too large to review, stages 1 to 4 merge on their own,
 then stages 5 and 6.
+
+## What shipped differently
+
+- The instance step reads the class from the registry on every call. Nothing is cached.
+- A class with its own `serialize` whose constructor throws gives a mock error of its own, `[mock-class-constructor-failed]`,
+  that names the mock hook. The class's error is its cause.
+- The generated Promise is a `new Promise<unknown>` cast to its type: natively a `Promise<T>` refuses a reject value that is
+  no `Error`. So `promiseReject` takes any value there too.
+- `MockSteps` in Go skips the arms the walker skips, as its own fix (blocker 13).
+- The native test of a registered class proves its constructor and method run. The value a caller gets is a data copy, since
+  scriptc copies it into the data-only return type.
+- The random types that hold non-data now run their generated mock in 78 of 100 cases, so that lane has a floor of its
+  own, 0.6.
+- The shapes of blocker 12 are listed in part 10's todo, which has to answer them.
 
 ## Problem
 
@@ -378,7 +395,7 @@ format or a structural rule answers `CodeNS` first (part 7).
   through the instance step if the registry has the class, else it is the mock. An anonymous class has no lookup. On
   scriptc, the handler and the member writes are printed only for a registered class.
 - **object**: the pool pick, the pool's own object.
-- **Promise**: `new Promise<T_x>(…)` with one settle step: reject on a truthy `promiseReject`, else resolve the inner
+- **Promise**: `new Promise<unknown>(…)`, cast to its type, with one settle step: reject on a truthy `promiseReject`, else resolve the inner
   mock, and reject what it throws. A timer runs it when `promiseTimeOut > 0`, else it runs in place. Contexts per
   blocker 2.
 - **RegExp**: the helper when `nonDataTypes` is on, else the cast `undefined`.
@@ -533,8 +550,6 @@ instances are proven by the fixed cases above.
 - Under scriptc, a function or RegExp **root or item** mocked with `nonDataTypes` off builds and throws at run time,
   since the type has no room for `undefined`. As a member it is fine (no key is written). A union
   whose arms are all skipped throws there too, when it picks an arm its type lacks.
-- Under scriptc, `promiseReject` must be an `Error`: another value rejects with
-  `TypeError: expected Error at $, got string`.
 - `object` stays dynamic under `scriptc --strict` (SC6107).
 - Kept as they are, not decided by the owner: with `nonDataTypes` on, `Blob`, `Error`, `WeakMap` and `BigInt64Array`
   mock as a `Uint8Array [1, 2, 3]`; with it off, Promise and symbol members are still written.
@@ -549,7 +564,7 @@ instances are proven by the fixed cases above.
 - An object with an optional function property has an `mk` entry, with the walker's keys and draws.
 - The Map / Set wrappers get no recursion frame. A delayed Promise keeps its frames and its shrunk options and restarts
   `itemLevel` at 0. Each has its test, and `Loop` ends.
-- A registered class mocks as an instance on js, ts and scriptc, from the walker and from generated code, with every case
+- A registered class mocks as an instance on js and ts, and is built by its constructor on scriptc, from the walker and from generated code, with every case
   of blocker 7 tested.
 - No draw changed, no value but registered classes changed, and `ALLOWED_DIFFERENCES` gained nothing.
 - The date, regexp and Temporal draws exist once, called by `MockRandom` or the walker and by generated code.

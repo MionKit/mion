@@ -74,15 +74,24 @@ func TestMockUnion_Arms(t *testing.T) {
 	}
 }
 
-func TestMockUnion_StaysOnTheWalker(t *testing.T) {
+// TypeScript output may be built natively, where a value must fit `T_<id>`: it leaves the arm to the walker.
+func TestMockUnion_ArmTheTypeLacks(t *testing.T) {
 	for _, types := range []string{
 		`type T = {a: symbol} | string;`,
 		`type T = {f(): void} | string;`,
 		`type T = symbol | (() => void);`,
 		`type T = {p?: {a: symbol} | string};`,
 	} {
-		if source := mockUnionScan(t, types); source != "" {
-			t.Errorf("%s: %s", types, source)
+		if mockUnionScan(t, types) == "" {
+			t.Errorf("%s: no mock function in JavaScript", types)
+		}
+		for shape, site := range mockCallShapes {
+			modules, _ := driftScan(t, mockCircularHeader+types+"\n"+site, "", constants.EmitTS, 0)
+			key := keyPrefixFor("mock") + scopeScan(t, mockCircularHeader+types+"\n"+site).Sites[0].ID
+			entry := moduleConsts(modules[key])[constants.EntryBindingPrefix+key].AsObjectLiteralExpression()
+			if first := entry.Properties.Nodes[0].Name().Text(); first != "entryKind" {
+				t.Errorf("%s, %s: a typed mock function, starting with %s", types, shape, first)
+			}
 		}
 	}
 }
