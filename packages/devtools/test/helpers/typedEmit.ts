@@ -102,17 +102,18 @@ function sameToken(typed: ts.Node, typedText: string, both: ts.Node, bothText: s
   return ts.isStringLiteral(typed) && ts.isStringLiteral(both) && withoutPools(typed.text) === withoutPools(both.text);
 }
 
-/** Every build draws a pattern's samples anew. **/
+/** Every build draws a pattern's samples anew: a run type and a mock function each list them. **/
 const isPool = (node: ts.Node): boolean =>
-  ts.isPropertyAssignment(node) &&
+  (ts.isPropertyAssignment(node) || ts.isVariableDeclaration(node)) &&
   (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
-  node.name.text === 'mockSamples' &&
+  /^(mockSamples|pool\d+)$/.test(node.name.text) &&
+  !!node.initializer &&
   ts.isArrayLiteralExpression(node.initializer) &&
   node.initializer.elements.every(ts.isStringLiteral);
 
 /** A code string is the same byte for byte, but for its pools. **/
 function withoutPools(code: string): string {
-  if (!code.includes('mockSamples')) return code;
+  if (!code.includes('mockSamples') && !code.includes('const pool')) return code;
   const source = parse('body.js', `function body(utl){${code}}`, ts.ScriptKind.JS);
   let out = '';
   let from = 0;

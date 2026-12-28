@@ -209,6 +209,9 @@ export async function generateModules(
   return {modules: resp.entryModules ?? {}, errors: (resp.diagnostics ?? []).filter((d) => d.severity === Severity.Error)};
 }
 
+/** Seeded, so every build draws the same samples for a pattern: the process keeps the first run type of an id. **/
+export const SEEDED_MOCK = 'createMockDataFn<T>(undefined, {mock: {seed: 1}});';
+
 /** One call site per family, then the T and DataOnly<T> reflection sites: compileType tells them apart by order.
  *  The T one is a mock site, so the build also loads what a mock of T needs. **/
 export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?: string} = {name: 'DataOnly'}): string {
@@ -222,7 +225,7 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 ${decls}${dataOnly.decl ? `\n${dataOnly.decl}` : ''}
 type T = ${rootExpr};
 ${FIXTURE_SITES.map((site) => `${renderSite(site)};`).join('\n')}
-createMockDataFn<T>();
+${SEEDED_MOCK}
 ${renderSite(VALIDATE_DATA_ONLY, dataOnly.name)};
 getRunTypeId<${dataOnly.name}<T>>();
 `;

@@ -737,6 +737,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/ClassNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/Format.test.ts', reason: 'async cases, which the native runner does not wait for; FormatNative covers it there'},
   {file: 'suites/generated-mocks/FormatNode.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
+  {file: 'suites/generated-mocks/FormatRegistered.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
   {file: 'suites/generated-mocks/Object.test.ts', reason: 'async cases, which the native runner does not wait for; ObjectNative covers it there'},
   {file: 'suites/generated-mocks/ObjectNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/Promise.test.ts', reason: 'async cases, which the native runner does not wait for; PromiseNative covers it there'},
