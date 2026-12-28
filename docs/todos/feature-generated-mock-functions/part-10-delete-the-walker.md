@@ -339,6 +339,8 @@ and that check would be empty.
 | a time in a limit written another way than its layout, `TF.StringTime<{format: 'HH:mm'; min: '1:05'}>`, with a small `t`, or read another way by the check, `TF.StringDateTime<{min: '2020-01-01T45:30'}>` | here | owner decides: the check's reading, as `date-bounds-leftovers-1-mock-reads-bounds-differently.md` asks |
 | a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'`: the walker counts that calendar's months | here | owner decides: a build error, or ISO months |
 | a wrong date, time or Temporal format, built with `@mion-downgrade-error`: a limit nobody can read, an unknown layout, a broken `now`, two Temporal limits on one side | here | owner decides: a generated throw, or today's text |
+| in TypeScript output, key rules next to a member a native program drops: `TF.FormattedObject<{a?: number; run(): void}, {maxProperties: 1}>`, a symbol key, a name like `''` | here | owner decides: another count in a native program, or a build error |
+| counts no value meets or on another kind, built with `@mion-downgrade-error`: `minItems: 3; maxItems: 2`, `minItems: '2'` | here | owner decides: a generated throw, or today's text |
 | the shapes part 6 left on the walker in TypeScript output                             | here    | owner decides (blocker 12)                                        |
 | tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                                                   |
 
@@ -401,7 +403,7 @@ pick, the card's wrong value). What is really left, all of it deleted:
 | Second copy, used only by the walker                                                   | The one that stays                         | Left by |
 | -------------------------------------------------------------------------------------- | ------------------------------------------ | ------- |
 | the wrong constant per kind, and "does this arm take this candidate" (invalid walker)  | Go prints them                             | 9       |
-| `structuralFormat.ts`: the structural check and the unique items key                   | the validators' pure functions             | 7d      |
+| `structuralFormat.ts`: the structural check and the unique items key                   | the generated check, `mockIsNew`           | 7d      |
 | `childMatch.ts`: the loose rules, used when the program has no validator for the child | the child's own validator                  | 7e      |
 | `stringParamsAccept.ts`: string rules                                                  | the generators' pure check, and validators | 7b      |
 | the parsers of date and Temporal bounds, `now` included                                | the validators' keys                       | 7c      |

@@ -57,7 +57,9 @@ left on the walker because of a format or a rule**.
 - 7b: every sampling failure is an `Error` named `MockSamplingError`, made by the one pure function `mockSamplingError(message)`.
   Every union with two or more arms prints the loop that tries the next arm, so this part only throws through that helper.
 - 7b keeps `stringParamsAccept.ts` alive for the loose matcher only. It stays with the walker until part 10.
-- 7d, which left a seam for this part: one test answers `CodeNS` for the three rules. Remove it. Reused as they are:
+- 7d, which left a seam for this part: one test answers `CodeNS` for the three rules. Remove it. Its names are
+  `mockBounded`, `mockAttemptContext`, `mockMeets` and `mockIsNew`, and its accept test is the walker's own rule, not the
+  validator's check (reasons in 7d's done doc). Reused as they are:
   - the 32 attempts around the node's draw and the pure `attemptContext(c, attempt)` (from the 17th, `arrayLength =
 attempt % 3` for the whole subtree). 7d prints the loop for a node with one of its four annotations **and none of this
     part's rules**: drop that second half, and only that. This part's draws then sit inside one attempt and read the
