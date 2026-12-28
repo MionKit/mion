@@ -36,7 +36,7 @@ then stages 5 and 6.
   part 3 gave the methods of an interface, which the walker never had.
 - A RegExp or function that is a root, an item or a Promise's value has no entry in any TypeScript output, not only on the
   scriptc target: a native build of plain output throws on the cast of `undefined`.
-- The typed emit fuzz (TE1) skips the mocks TypeScript output leaves out, at most 30% of the types.
+- The typed emit fuzz (TE1) skips the mocks TypeScript output leaves out, at most half of the types.
 - Two existing Go tests changed: `mock_marker_test` counts 9 mock entries, was 7, and `mock_union_test` expects an entry
   for the unions this part generates, where it expected none.
 
