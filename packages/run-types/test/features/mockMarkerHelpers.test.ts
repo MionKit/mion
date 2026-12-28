@@ -36,6 +36,7 @@ describe("a helper that declares InjectTypeFnArgs<T, 'mock'>", () => {
   it('applies the transform of a format', () => {
     expect(fakeOf<Lowered>()).toBe('dispatch');
     expect(like('x' as Lowered)).toBe('dispatch');
+    expect(fakeOf<{nested: Lowered}>()).toEqual({nested: 'dispatch'});
   });
 
   it('mocks two types, one marker each', () => {

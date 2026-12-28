@@ -81,8 +81,8 @@ annotation, the accessor of the node's own mock context and the emit context, an
 
 - **A string** is rewritten whatever its source is (drawn, registered, hook). An `undefined` answered by a hook is returned as it is.
 - **A node with children** (7d, 7e) already holds rewritten children when they were drawn. So its own `fmt` function runs
-  **only on a value supplied whole**, by a hook or by a registered function, **or when its type has its own
-  `overrideFormatTransform`** (the row says so with one flag), and never on another drawn one. A second pass changes the
+  **only on a value supplied whole**, by a hook or by a registered function, **or when its type or a part of
+  it has an `overrideFormatTransform`** (the row says so with one flag), and never on another drawn one. A second pass changes the
   items again, because `replaceAll` is not idempotent. Seen today: `R` rewrites `a` to `aa`, and
   `FormattedArray<R[], {minItems: 1; maxItems: 1}>` gives `['aaaa']` when
   the program also mocks `R` alone. Such a node prints the supplied value as its own
@@ -207,7 +207,7 @@ two small changes to today's code, before any format is generated:
 - a mock site also loads the `fmt` function of every rewriting string a mock of its type can draw (`reflection.MockReaches`).
   An overridden string is skipped: today it loads its own or none. The site's demand is extended once, before the module
   entry lists what it loads and the `fmt` roots are collected;
-- the walker runs a structural node's own `fmt` only on a value supplied whole, or for an own override (Contract, 2).
+- the walker runs a structural node's own `fmt` only on a value supplied whole, or when it runs an override (Contract, 2).
 
 The walker's existing look-up at each node then does the rest, before the uniqueness, key and structural checks.
 - *Proof.* The first change was built in a copy. `{a, b?, l: Low[], m: Map<Low, number>, s: Set<Low>, r: Record<string, Low>, u: Low |
@@ -228,7 +228,11 @@ The walker's existing look-up at each node then does the rest, before the unique
   - `FormattedObject<Record<string, number>, {propertyNames: Low}>` gets rewritten keys. Names that become equal are drawn again, so an
     entry can be lost.
   - a hook that supplies one item of a formatted list no longer has it rewritten: `FormattedArray<{a: Low}[]>` with the item `{a: 'A'}`
-    gives `[{a: 'A'}]`, today `[{a: 'a'}]`. A whole list from the hook stays rewritten.
+    gives `[{a: 'A'}]`, today `[{a: 'a'}]`. The same for any unformatted part of a formatted object, like a hooked `list` of
+    `FormattedObject<{list: Low[]}>`. A whole list from the hook, and each string it supplies, stay rewritten.
+  - a user's override of a formatted list gets items that are already rewritten: `(items) => ['got', ...items]` sees `'a'`, not `'A'`.
+  - a formatted collection that holds an overridden type still runs its own transform on its drawn parts, so a `replaceAll` there can apply
+    twice, as today whenever anything loads it.
   - a nested rewrite that breaks its own bounds (Limits) gives an invalid mock where it gave a valid one.
 - Rejected: only generated code rewrites, with a list of allowed differences. Values would change again in 7b to 7e, and the exact check is
   lost for every type with a rewrite.

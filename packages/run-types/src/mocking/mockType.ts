@@ -70,13 +70,7 @@ export function mockRunType(runType: RunType, options: ResolvedMockOptions, stac
     // With a limit of 1 the first visit of a looping node is also its last.
     const decays = nestLevel > 1 || (limit < 2 && isRecursive(runType));
     const decayed = decays ? {...options, mock: (getRTUtils().getPureFn(mockDecay) as Decay)(options.mock, nestLevel)} : options;
-    let mocked = mockSwitch(runType, decayed, stack);
-    // The format's declared `transform` (trim / case / replace / stripSeparators) makes the mock the canonical value.
-    if (runType.formatAnnotation && mocked !== undefined) {
-      const transform = lookupFormatTransform(runType.id);
-      if (transform) mocked = transform(mocked);
-    }
-    return mocked;
+    return mockSwitch(runType, decayed, stack);
   } finally {
     stack.pop();
   }
@@ -196,25 +190,32 @@ type ContainsEntry = {child: RunType; min: number; max: number};
  *  candidate satisfying the constraints; a pool that never satisfies them throws rather than ship unsound mocks. **/
 function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunType[]): unknown {
   // Arrays pre-shape their draws, so this loop mostly polices tuple / record / bare-object bases.
-  const structural = isStructuralFormat(runType.formatAnnotation) ? runType.formatAnnotation : undefined;
-  if (!structural) return mockVisitor(runType, options, stack);
-  for (let attempt = 0; attempt < STRUCTURAL_MOCK_ATTEMPTS; attempt++) {
+  const annotation = runType.formatAnnotation;
+  const structural = isStructuralFormat(annotation) ? annotation : undefined;
+  const kind = runType.kind as RunTypeKindValue;
+  for (let attempt = 0; attempt < (structural ? STRUCTURAL_MOCK_ATTEMPTS : 1); attempt++) {
     // Short and empty arrays dodge contains / minItems constraints long random ones keep failing (a ~1e-4 flake).
     const attemptOptions: ResolvedMockOptions =
-      attempt < STRUCTURAL_MOCK_ATTEMPTS / 2 ? options : {...options, mock: shortArrays(options.mock, attempt % 3)};
-    const candidate = mockVisitor(runType, attemptOptions, stack);
-    if (!structuralFormatAccepts(candidate, structural)) continue;
-    return candidate;
+      attempt < STRUCTURAL_MOCK_ATTEMPTS / 2 ? options : {...options, mock: {...options.mock, arrayLength: attempt % 3}};
+    const random = attemptOptions.mock.random ?? nativeMockRandom;
+    // The caller's hook comes before the format; pattern formats draw from mockSamples (a regex can't be reversed).
+    const hookNode = isWrapperKind(kind) ? undefined : hookNodeContext(runType, attemptOptions, random);
+    const hooked = hookNode && options.hook!.value?.(options.hookCursor, hookNode);
+    let candidate: unknown = hooked?.value;
+    if (!hooked && annotation) candidate = getMockingFunction(kind)?.(annotation, random, attemptOptions.mock);
+    const isDrawn = !hooked && candidate === undefined;
+    if (isDrawn) candidate = mockVisitor(runType, attemptOptions, stack);
+    if (structural && !structuralFormatAccepts(candidate, structural)) continue;
+    // Drawn parts are rewritten already, and a second `replaceAll` can change them again.
+    if (structural && isDrawn && !hasFlag(runType.flags, 'transformOverride')) return candidate;
+    // The format's transform, declared or overridden, makes the mock the canonical value.
+    const transform = annotation && candidate !== undefined ? lookupFormatTransform(runType.id) : undefined;
+    return transform ? transform(candidate) : candidate;
   }
   throw samplingError(
     `Cannot mock a structural format: ${STRUCTURAL_MOCK_ATTEMPTS} candidates all failed the ${String(runType.formatAnnotation?.name)} constraints. ` +
       'Supply its values with a mock hook that satisfies them.'
   );
-}
-
-/** The same mock options with every collection draw `length` long. **/
-function shortArrays(mock: MockOptions, length: number): MockOptions {
-  return {...mock, arrayLength: length};
 }
 
 /** Per-kind dispatch; new kinds land here, NOT in helper files, so the whole switch lives in one place. **/
@@ -223,19 +224,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
   // Native fallback for a path that bypassed createMockDataFn, e.g. a test calling mockRunType directly.
   const random = mOps.random ?? nativeMockRandom;
   const kind = runType.kind as RunTypeKindValue;
-  // A caller hook's value comes before the format and kind defaults.
   const hookNode = isWrapperKind(kind) ? undefined : hookNodeContext(runType, options, random);
-  const supplied = hookNode && options.hook!.value?.(options.hookCursor, hookNode);
-  if (supplied) return supplied.value;
-
-  // Pattern formats draw from mockSamples (a regex can't be reversed); undefined falls through to the kind default.
-  if (runType.formatAnnotation) {
-    const mockFn = getMockingFunction(kind);
-    if (mockFn) {
-      const mocked = mockFn(runType.formatAnnotation, random, mOps);
-      if (mocked !== undefined) return mocked;
-    }
-  }
 
   switch (kind) {
     case RunTypeKind.never:

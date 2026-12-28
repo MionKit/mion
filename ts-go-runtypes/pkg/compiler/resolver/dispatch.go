@@ -29,6 +29,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // Dispatch routes a request to its handler, adding Metrics when asked.
@@ -79,6 +80,7 @@ func elapsedMs(start time.Time) float64 {
 // collectEntryModules returns the modules keyed by BASENAME, imports spelled by spell, plus the pure-fn artifact.
 // Nil homes plans the runtype rows' modules from dump itself.
 func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowHomes, rtOpts typefunctions.RenderOpts, pureFnGraph entrymodules.Graph, spell importpath.ModuleSpeller, metrics *protocol.Metrics) (map[string]string, map[string]string, error) {
+	dump.Sites = withNestedTransforms(dump.Sites, rtOpts.RefTable)
 	var graph entrymodules.Graph
 	if sess.opts.ModuleMode == constants.ModuleModeAllModules {
 		graph = runtype.CollectEntriesPerNode(dump, sess.rowOptions())
@@ -151,6 +153,29 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 	}
 	artifact, err := sess.renderPureFnArtifact(graph, metrics)
 	return modules, artifact, err
+}
+
+// withNestedTransforms adds to each mock site the transform of every rewriting string below its type's root.
+func withNestedTransforms(sites []protocol.Site, nodes map[string]*reflection.RunType) []protocol.Site {
+	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, nodes) }
+	sites = slices.Clone(sites)
+	for siteIndex, site := range sites {
+		root := nodes[site.ID]
+		transform := slices.IndexFunc(site.Demand, func(demand protocol.SiteDemand) bool {
+			return demand.LoadedByTypeEntry && demand.FamilyTag == typeEntryDemand("formatTransform").FamilyTag
+		})
+		if root == nil || transform < 0 {
+			continue
+		}
+		demands := slices.Clip(site.Demand)
+		for _, id := range typefunctions.NestedTransformIDs(root, resolve) {
+			nested := site.Demand[transform]
+			nested.TypeID = id
+			demands = append(demands, nested)
+		}
+		sites[siteIndex].Demand = demands
+	}
+	return sites
 }
 
 // collectFamilies runs every type-walking family's per-entry collection. Families fan out across goroutines by

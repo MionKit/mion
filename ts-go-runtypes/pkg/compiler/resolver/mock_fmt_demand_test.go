@@ -203,3 +203,85 @@ func TestMockSites_PlainRootsStillShareTheirDeps_Static(t *testing.T) {
 func TestMockSites_PlainRootsStillShareTheirDeps_Reflect(t *testing.T) {
 	assertMockFacadeDeps(t, threePlainTwoMocksReflect, 2, true)
 }
+
+const nestedTransformTypes = `import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {overrideFormatTransform, type TypeFormat} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+type Low = TF.String<{maxLength: 41; transform: {lowercase: true}; mockSamples: ['A']}>;
+type Later = TF.String<{maxLength: 42; transform: {trim: true}; mockSamples: ['A']}>;
+type Mail = TypeFormat<string, 'email', {localPart: {maxLength: 43; mockSamples: ['A']; transform: {lowercase: true}}}, never>;
+type Unmocked = TF.String<{maxLength: 44; transform: {trim: true}; mockSamples: ['A']}>;
+type Plain = TF.String<{maxLength: 45; mockSamples: ['A']}>;
+type Own = TF.String<{maxLength: 46; transform: {trim: true}; mockSamples: ['A']}>;
+overrideFormatTransform<Own>((value) => value);
+interface Holder {low: Low; list: Low[]; later: Promise<Later>; byKey: Map<string, Mail>; plain: Plain; own: Own; call(arg: Unmocked): Unmocked}
+declare const holder: Holder;
+export const lone = [createMockDataFn<Low>(), createMockDataFn<Later>(), createMockDataFn<Mail>()];
+`
+
+// A mock loads the transform of each rewriting string it can draw: no parameter, no return type, no overridden string.
+func TestMockSite_LoadsNestedTransforms(t *testing.T) {
+	for name, call := range map[string]string{"static": "createMockDataFn<Holder>()", "reflect": "createMockDataFn(holder)"} {
+		for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle, constants.ModuleModeAllModules} {
+			t.Run(name+"/"+mode, func(t *testing.T) {
+				session := setupInlineWith(t, map[string]string{"a.ts": nestedTransformTypes + "export const mock = " + call + ";\n"}, func(_ *program.Options, opts *resolver.Options) {
+					opts.ModuleMode = mode
+				})
+				resp := scanWithModules(t, session, []string{"a.ts"})
+				var mocks []string
+				for _, site := range resp.Sites {
+					if len(site.Demand) > 0 && site.Demand[0].LoadedByTypeEntry {
+						mocks = append(mocks, site.ID)
+					}
+				}
+				if len(mocks) != 4 {
+					t.Fatalf("got %d mock sites, want 4", len(mocks))
+				}
+				want := []string{slotBinding("formatTransform", mocks[3])}
+				for _, id := range mocks[:3] {
+					want = append(want, slotBinding("formatTransform", id))
+				}
+				_, deps := facadeDeps(t, resp, mocks[3])
+				prefix := strings.TrimSuffix(want[0], mocks[3])
+				got := slices.DeleteFunc(deps, func(dep string) bool { return !strings.HasPrefix(dep, prefix) })
+				slices.Sort(want)
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Errorf("transforms loaded: %v, want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// Only a formatted list or object that is overridden, or holds an overridden type, lets a mock run its transform on a drawn value.
+func TestMockRows_FlagOwnTransformOverride(t *testing.T) {
+	const types = `import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {overrideFormatTransform} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+type List = TF.FormattedArray<string[], {minItems: 2}>;
+type Text = TF.String<{maxLength: 47}>;
+type Bare = {a: number};
+type Bares = TF.FormattedArray<Bare[], {minItems: 1}>;
+`
+	const mocks = "export const mocks = [createMockDataFn<List>(), createMockDataFn<Text>(), createMockDataFn<Bare>(), createMockDataFn<{list: Bares}>()];\n"
+	flags := func(overrides string) int {
+		count := 0
+		for _, source := range scopeScan(t, types+overrides+mocks).EntryModules {
+			count += strings.Count(source, "transformOverride")
+		}
+		return count
+	}
+	if got := flags(""); got != 0 {
+		t.Errorf("no override: %d flags, want none", got)
+	}
+	if got := flags("overrideFormatTransform<Text>((value) => value);\n"); got != 0 {
+		t.Errorf("a string in no formatted list overridden: %d flags, want none", got)
+	}
+	if got := flags("overrideFormatTransform<Bare>((value) => value);\n"); got != 1 {
+		t.Errorf("the items of a formatted list overridden: %d flags, want 1", got)
+	}
+	if got := flags("overrideFormatTransform<List>((value) => value);\n"); got != 1 {
+		t.Errorf("a formatted list overridden: %d flags, want 1", got)
+	}
+}

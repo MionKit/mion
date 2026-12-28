@@ -19,6 +19,18 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
+// transformsByOverride: the transform of this formatted collection or object runs a user's override, its own or of a
+// part. Only then does the mock run it on a drawn value: the walker alone misses the override of a type with no format.
+func transformsByOverride(runType *reflection.RunType, nodes map[string]*reflection.RunType) bool {
+	if runType.FormatAnnotation == nil || !runType.FormatAnnotation.IsStructural() {
+		return false
+	}
+	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, nodes) }
+	return reflection.MockReaches(runType, resolve, func(node *reflection.RunType) bool {
+		return node.Overrides["formatTransform"] != ""
+	})
+}
+
 // renderFactoryArgs builds the positional-arg slice for one `rt(…)` call. An absent slot renders as "", so the
 // comma-join leaves a JS array HOLE that reads back as undefined under the runtime's index-only access at zero
 // bytes. Trailing holes are trimmed; the first two args (`id`, `kind`) are always present.
@@ -34,6 +46,9 @@ func renderFactoryArgs(runType *reflection.RunType, root rootFacts, marks map[st
 	}
 	if mark := marks[runType.ID]; mark != "" {
 		flags = append(slices.Clip(flags), mark)
+	}
+	if transformsByOverride(runType, nodes) {
+		flags = append(slices.Clip(flags), "transformOverride")
 	}
 	args := []string{
 		quoteJS(runType.ID),                    // 0: id
