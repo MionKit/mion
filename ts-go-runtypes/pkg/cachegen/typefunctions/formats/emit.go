@@ -60,7 +60,7 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-// MockDraw calls a registered draw, the random source of the mock context call first.
+// MockDraw calls a registered draw, the mock context's random source first.
 func MockDraw(ctx EmitContext, call *codenode.Accessor, id string, args ...*codenode.Node) *codenode.Node {
 	list := codenode.List{Separator: ","}
 	list.Add(call.Member("r", true))

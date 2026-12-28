@@ -1,11 +1,6 @@
-// The WHOLE credit-card format in one file: the public type and builder, the pure fns behind them,
-// and the network table. Split out of the shared
-// string-format files because the card format carries more machinery than any other string format,
-// and the shape to copy for the next format that outgrows them: one module, re-exported from
-// `src/formats/index.ts`, which also side-effect imports it so the registrations happen before any
-// user code touches it. The Go emitter records this path as the pure fns' canonical source
-// (creditCardPureFnFilePath in pkg/cachegen/typefunctions/formats/string/creditcard.go), so keep
-// the two in sync if either moves.
+// The whole credit-card format in one module: it carries more machinery than any other string format, and is the shape to
+// copy for the next one that outgrows the shared files. `src/formats/index.ts` also side-effect imports it, so the
+// registrations happen before any user code touches it.
 
 import {registerPureFnFactory} from '../../runtypes/pureFn.ts';
 import {
@@ -23,8 +18,7 @@ import type {RunType} from '../../runtypes/types.ts';
 
 // ───────────────────────────── Credit card ──────────────────────────
 
-/** Every card network `CreditCard` knows, as a runtime list: the `CardNetwork` union derives from it,
- *  so the two can never disagree. **/
+/** The `CardNetwork` union derives from this runtime list, so the two can never disagree. **/
 export const CARD_NETWORKS = ['visa', 'mastercard', 'amex', 'discover', 'jcb', 'diners', 'unionpay', 'maestro'] as const;
 
 /** A card network `CreditCard` can pin. */
@@ -87,7 +81,7 @@ export interface CardNetworkRule {
   prefixes: readonly (readonly [string, string])[];
   lengths: readonly number[];
 }
-/** The whole table, keyed by network name. **/
+/** Keyed by network name. **/
 export type CardNetworkRules = Readonly<Record<string, CardNetworkRule>>;
 
 // The Luhn doubling rule in ONE place; it skips anything that is not a digit, so a grouped number sums
@@ -112,9 +106,7 @@ export const luhnSum = registerPureFnFactory(function () {
   };
 }, luhnSumId);
 
-/** The digit that, appended to `body`, makes it a valid card number. The placeholder `0` puts the
- *  body's digits in the SAME doubling positions the validator will see and adds nothing to the sum,
- *  so this is the exact inverse of the validator's own check. **/
+/** The digit to append to `body`. A placeholder `0` adds nothing and keeps the doubling positions the validator sees. **/
 export const luhnCheckDigit = registerPureFnFactory(function (utl: RTUtils) {
   const luhnSumFn = utl.getPureFn(luhnSum) as (value: string) => number;
   return function _luhn_check_digit(body: string): string {
@@ -153,11 +145,8 @@ export const isCreditCard = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, isCreditCardId);
 
-// The per-network prefix and length table, its own pure fn so the VALIDATOR and the MOCK GENERATOR
-// share one copy: a mock that drifted from the validator would silently generate cards its own format
-// rejects. It has to be a pure fn rather than a plain module export, since factory bodies are inlined
-// WITHOUT their lexical environment and a factory referencing an imported const fails the build
-// (purefn-reads-outer-variable); `utl.getPureFn` is the one way out.
+// One copy for the validator and the mock generator: a drifted mock would silently make cards its own format rejects.
+// A pure fn, not a plain export: a factory that reads an imported const fails the build (purefn-reads-outer-variable).
 // The top level is frozen because two callers share the object.
 export const cardNetworkRules = registerPureFnFactory(function () {
   const RULES: CardNetworkRules = {

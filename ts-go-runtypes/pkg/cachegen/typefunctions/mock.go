@@ -211,7 +211,7 @@ func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTC
 	return expr(rewritten)
 }
 
-// mockGiven is a hoisted slot for a registered function's answer, read right after it is set, so all nodes of a type share it.
+// mockGiven is a hoisted slot for a registered function's answer, read right after it is set, so nodes can share it.
 //
 //mion:kind-subset
 func mockGiven(rt *reflection.RunType, valueType *codenode.TSType, ctx *EmitContext) *codenode.Node {

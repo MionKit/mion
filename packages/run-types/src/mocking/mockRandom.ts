@@ -1,14 +1,9 @@
-// The single source of randomness for the mock generator: every random draw goes through ONE `MockRandom`
-// instance, threaded on the mock options bag so the whole walk shares a single cursor. `new MockRandom()` reads
-// the platform source (`Math.random()` / `Date.now()`) live; `new MockRandom(seed)` draws
-// from a deterministic PRNG, so the same seed reproduces the same value for every type.
-// SOUNDNESS CONTRACT: native mode MUST call the platform source inside the method body and NEVER capture a
-// reference at construction, or the fuzz harness (`test/fuzz/core/seededRng.ts`) swapping the global
-// `Math.random` is silently defeated and every fuzz suite stops being reproducible.
-// DRAW-ORDER DEPENDENCE: seeded output is a function of the exact order of PRNG draws, so reordering the
-// `random.*` calls in the walker changes the generated value; test/suites/mocking/mockSeed.test.ts pins it.
-// `mulberry32` is the single copy of the algorithm: the fuzz harness imports it from here, since `test/` can
-// import from `src/` but not the reverse. `splitmix32` folds the seed before the class draws from it.
+// Every random draw of the mock generator goes through ONE `MockRandom`, so the whole walk shares a single cursor.
+// SOUNDNESS CONTRACT: native mode MUST call the platform source inside the method body, NEVER a reference captured at
+// construction, or the fuzz harness (`test/fuzz/core/seededRng.ts`) swapping `Math.random` is silently defeated.
+// Seeded output depends on the exact order of draws, so reordering `random.*` calls in the walker changes the values;
+// test/suites/mocking/mockSeed.test.ts pins it. The fuzz harness imports `mulberry32` from here, since `src/` cannot
+// import from `test/`.
 
 import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
