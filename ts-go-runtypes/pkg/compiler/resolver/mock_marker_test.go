@@ -194,8 +194,8 @@ declare const tag: unique symbol; declare const list: string[]; declare const ob
 createMockDataFn(str); createMockDataFn(list); createMockDataFn(obj);
 createMockDataFn<string[]>(); createMockDataFn<[string, number?, ...boolean[]]>();
 createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<{a: Date}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>();`)
-	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 7 {
-		t.Errorf("got %d mock functions, want 7, and diagnostics %+v", covered, resp.Diagnostics)
+	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 9 {
+		t.Errorf("got %d mock functions, want 9, and diagnostics %+v", covered, resp.Diagnostics)
 	}
 }
 

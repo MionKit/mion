@@ -716,9 +716,10 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	loops := (len(arms.data) > 1 || len(arms.nonData) > 1) && mockReachesLoop(rt, ctx)
 	if loops {
 		call, arm = mockContext(ctx, "call"), ctx.NextLocalVar("arm")
-		soonest = textNode(mockSoonestArm(rt, arms.data, ctx))
-		if other := mockSoonestArm(rt, arms.nonData, ctx); arms.differ() && other != soonest.Src() {
-			soonest = codenode.Group(mockOption(ctx, "nonDataTypes"), "?"+other+":", soonest)
+		ofData, ofNonData := mockSoonestArm(rt, arms.data, ctx), mockSoonestArm(rt, arms.nonData, ctx)
+		soonest = textNode(ofData)
+		if arms.differ() && ofData != ofNonData {
+			soonest = codenode.Group(mockOption(ctx, "nonDataTypes"), "?"+ofNonData+":"+ofData)
 		}
 		drawn := codenode.Atom(ctx.UsePureFn(purefnids.MockLoopArm), "(", call, ",", countNode, ",", soonest, ")")
 		body.add("let ", call, "=", ctx.Accessor(), ";for(;;){const "+arm+"=", drawn, ";try{")
@@ -783,11 +784,11 @@ type unionArms struct {
 func (arms unionArms) differ() bool { return !slices.Equal(arms.data, arms.nonData) }
 
 func (arms unionArms) positions(of []*reflection.RunType) string {
-	list := codenode.List{Separator: ","}
-	for _, arm := range of {
-		list.Add(strconv.Itoa(slices.Index(arms.all, arm)))
+	list := make([]string, len(of))
+	for i, arm := range of {
+		list[i] = strconv.Itoa(slices.Index(arms.all, arm))
 	}
-	return "[" + list.Done().Src() + "]"
+	return "[" + strings.Join(list, ",") + "]"
 }
 
 // mockUnionArms answers false when an arm is not known.
