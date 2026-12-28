@@ -35,20 +35,20 @@ import {
   mockPropertyProbability,
   mockRecursionLimit,
   mockSlotContext,
-  mockLoopArm,
-  mockLoopRetry,
+  mockUnionNext,
+  mockUnionStart,
   mockPastLimit,
 } from './mockDraw-pure-fns.ts';
 import type {
   Decay,
   Instance,
-  LoopArm,
-  LoopRetry,
   NestedCap,
   PastLimit,
   PropertyProbability,
   RecursionLimit,
   SlotContext,
+  UnionNext,
+  UnionStart,
 } from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
@@ -554,25 +554,14 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
       const soonest = soonestArm(runType, children);
       const call: MockCall = {r: random, o: mOps, d: mOps, f: userMocks, itemLevel: 0, ending: options.ending};
-      const index = (getRTUtils().getPureFn(mockLoopArm) as LoopArm)(call, children.length, soonest);
-      // An explicit unionIndex is the author's pick — no silent fallback.
-      if (mOps.unionIndex !== undefined) return mockRunType(children[index], options, stack);
-      // A constrained arm can exhaust its sampling while its siblings are fine; only an all-arms failure surfaces.
-      let samplingFailure: unknown;
-      for (let offset = 0; offset < children.length; offset++) {
-        const arm = (index + offset) % children.length;
+      let at = (getRTUtils().getPureFn(mockUnionStart) as UnionStart)(call, children.length, soonest);
+      for (;;) {
         try {
-          return mockRunType(children[arm], options, stack);
+          return mockRunType(children[at.arm], {...options, ending: at.call.ending}, stack);
         } catch (error) {
-          if (isRecursionError(error)) {
-            const {ending} = (getRTUtils().getPureFn(mockLoopRetry) as LoopRetry)(call, error, arm, soonest);
-            return mockRunType(children[soonest], {...options, ending}, stack);
-          }
-          if (!isSamplingError(error)) throw error;
-          samplingFailure = error;
+          at = (getRTUtils().getPureFn(mockUnionNext) as UnionNext)(at, error);
         }
       }
-      throw samplingFailure;
     }
     case RunTypeKind.templateLiteral:
       return buildTemplateLiteralString(runType, mOps, random);

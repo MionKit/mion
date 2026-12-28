@@ -806,19 +806,20 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		countNode = textNode(picksFrom + ".length")
 	}
 	last := len(arms.all) - 1
-	call, soonest, arm := ctx.Accessor(), textNode(""), ""
-	var pick *codenode.Node
+	call, soonest, at := ctx.Accessor(), textNode("-1"), ""
 	loops := last > 0 && mockReachesLoop(rt, ctx)
 	if loops {
-		call, arm = mockContext(ctx, "call"), ctx.NextLocalVar("arm")
+		call = mockContext(ctx, "call")
 		ofData, ofNonData := mockSoonestArm(rt, arms.data, ctx), mockSoonestArm(rt, arms.nonData, ctx)
 		soonest = textNode(ofData)
 		if arms.differ() && ofData != ofNonData {
 			soonest = codenode.Group(mockOption(ctx, "nonDataTypes"), "?"+ofNonData+":"+ofData)
 		}
-		drawn := codenode.Atom(ctx.UsePureFn(purefnids.MockLoopArm), "(", call, ",", countNode, ",", soonest, ")")
-		body.add("let ", call, "=", ctx.Accessor(), ";for(;;){const "+arm+"=", drawn, ";try{")
-		pick = textNode(arm)
+	}
+	var pick *codenode.Node
+	if last > 0 {
+		at = ctx.NextLocalVar("at")
+		pick = textNode(at + ".arm")
 	} else {
 		pick = mockDraw(ctx, purefnids.MockUnionArm, mockOption(ctx, "unionIndex"), countNode)
 	}
@@ -828,6 +829,13 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	open, label, end := codenode.Code("switch(", pick, "){"), "default:", "}"
 	if last == 0 {
 		open, label, end = codenode.Code(pick, ";"), "", ""
+	} else {
+		// Any arm can fail to find a value, a hook's too, so every union is ready to try the next one.
+		body.add("let "+at+"=", ctx.UsePureFn(purefnids.MockUnionStart), "(", ctx.Accessor(), ",", countNode, ",", soonest, ");for(;;){")
+		if loops {
+			body.add("const ", call, "="+at+".call;")
+		}
+		body.add("try{")
 	}
 	body.add(open)
 	for i, arm := range arms.all {
@@ -841,9 +849,8 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			body.add(label+"return ", value.Node, end)
 		}
 	}
-	if loops {
-		retry := codenode.Atom(ctx.UsePureFn(purefnids.MockLoopRetry), "(", call, ",e,"+arm+",", soonest, ")")
-		body.add("}catch(e){", call, "=", retry, "}}")
+	if last > 0 {
+		body.add("}catch(e){"+at+"=", ctx.UsePureFn(purefnids.MockUnionNext), "("+at+",e)}}")
 	}
 	return body.done(CodeRB)
 }

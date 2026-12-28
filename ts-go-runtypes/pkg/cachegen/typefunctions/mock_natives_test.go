@@ -179,7 +179,7 @@ func TestMock_NativeBodies(t *testing.T) {
 			loopStart + loopPlain, loopStart + loopTyped, loopStart + strings.Replace(loopTyped, "ctxFn2", "ctxFn3", 1)},
 		{"Map with contains", mockNativesGraph(withContains(mockIterableOf("root", reflection.SubKindMap, "str", "boo"))...), "-", "-", ""},
 		{"null | (() => void), picked with nonDataTypes", mockNativesGraph(mockUnionOf("root", "nul", "fn")),
-			"const arms0=c.o.nonDataTypes?[0,1]:[0];switch(arms0[" + mockPick("c", "arms0.length") + "]){case 0:return null;default:return c.o.nonDataTypes?(()=>undefined):undefined}", "-", ""},
+			"const arms0=c.o.nonDataTypes?[0,1]:[0];" + mockTried("c", "arms0.length", "arms0[at0.arm]", "case 0:return null;default:return c.o.nonDataTypes?(()=>undefined):undefined"), "-", ""},
 		{"only () => void", mockNativesGraph(mockUnionOf("root", "fn")),
 			mockPick("c", "1") + ";return c.o.nonDataTypes?(()=>undefined):undefined", "-", ""},
 	} {

@@ -42,13 +42,13 @@ var mockLoopRows = []struct {
 			"const ctxFn1=function(c:MockCall){const call0=mockEnter(c,'aroot');return ctxFn0(call0)};" +
 			"function HITP_root(c:MockCall):T_root{" + mockEnterRoot + "return ({next:ctxFn1(c)})}"},
 	{"{next: T | undefined}", append(mockObjectGraph(mockMember{"next", "uni", nil}), mockUnionOf("uni", "root", "und"), &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}),
-		"const ctxFn1=function(call1){let call2=call1;for(;;){const arm0=mockLoopArm(call2,2,1);" +
-			"try{switch(arm0){case 0:return ctxFn0(call2);default:return undefined}}catch(e){call2=mockLoopRetry(call2,e,arm0,1)}}};" +
+		"const ctxFn1=function(call1){let at0=mockUnionStart(call1,2,1);for(;;){const call2=at0.call;" +
+			"try{switch(at0.arm){case 0:return ctxFn0(call2);default:return undefined}}catch(e){at0=mockUnionNext(at0,e)}}};" +
 			"const ctxFn2=function(call0){const call1=mockEnter(call0,'uni');return call1.pastLimit?undefined:ctxFn1(call1)};" +
 			"const ctxFn3=function(c){const call0=mockEnter(c,'aroot');return ctxFn2(call0)};" +
 			"function HITP_root(c){" + mockEnterRoot + "return ({next:ctxFn3(c)})}",
-		"const ctxFn1=function(call1:MockCall){let call2=call1;for(;;){const arm0=mockLoopArm(call2,2,1);" +
-			"try{switch(arm0){case 0:return ctxFn0(call2);default:return undefined}}catch(e){call2=mockLoopRetry(call2,e,arm0,1)}}};" +
+		"const ctxFn1=function(call1:MockCall){let at0=mockUnionStart(call1,2,1);for(;;){const call2=at0.call;" +
+			"try{switch(at0.arm){case 0:return ctxFn0(call2);default:return undefined}}catch(e){at0=mockUnionNext(at0,e)}}};" +
 			"const ctxFn2=function(call0:MockCall){const call1=mockEnter(call0,'uni');return call1.pastLimit?undefined:ctxFn1(call1)};" +
 			"const ctxFn3=function(c:MockCall){const call0=mockEnter(c,'aroot');return ctxFn2(call0)};" +
 			"function HITP_root(c:MockCall):T_root{" + mockEnterRoot + "return ({next:ctxFn3(c)})}"},
@@ -77,10 +77,10 @@ var mockLoopRows = []struct {
 			";const item0=mockEnter(mockItemContext(slot1),'root');for(let i0=0;i0<n0;i0++){items0.push(item0.pastLimit?mockPastLimit(item0.o):HITP_root(item0))}}items0.push(null);return items0}",
 		"function HITP_root(c:MockCall):T_root{" + mockEnterRoot + "const slot0=mockSlotContext(c,0);const slot1=mockEnter(mockSlotContext(c,1),'broot');const items0:T_root[number][]=[mockBoolean(slot0.r)];if(slot1.pastLimit)items0.push(mockPastLimit(slot1.o));else{const n0=mockInt(slot1.r,0,slot1.o.maxRandomItemsLength);const item0=mockEnter(mockItemContext(slot1),'root');for(let i0=0;i0<n0;i0++){items0.push(item0.pastLimit?mockPastLimit(item0.o):HITP_root(item0))}}items0.push(null);return items0 as T_root}"},
 	{"{next: T} | boolean", mockGraph(append(mockObjectOf("obj", mockMember{"next", "root", nil}), mockUnionOf("root", "obj", "boo"))...),
-		"function HITP_root(c){" + mockEnterRoot + "let call0=c;for(;;){const arm0=mockLoopArm(call0,2,1);" +
-			"try{switch(arm0){case 0:return ctxFn2(call0);default:return mockBoolean(call0.r)}}catch(e){call0=mockLoopRetry(call0,e,arm0,1)}}}",
-		"function HITP_root(c:MockCall):T_root{" + mockEnterRoot + "let call0=c;for(;;){const arm0=mockLoopArm(call0,2,1);" +
-			"try{switch(arm0){case 0:return ctxFn2(call0);default:return mockBoolean(call0.r)}}catch(e){call0=mockLoopRetry(call0,e,arm0,1)}}}"},
+		"function HITP_root(c){" + mockEnterRoot + "let at0=mockUnionStart(c,2,1);for(;;){const call0=at0.call;" +
+			"try{switch(at0.arm){case 0:return ctxFn2(call0);default:return mockBoolean(call0.r)}}catch(e){at0=mockUnionNext(at0,e)}}}",
+		"function HITP_root(c:MockCall):T_root{" + mockEnterRoot + "let at0=mockUnionStart(c,2,1);for(;;){const call0=at0.call;" +
+			"try{switch(at0.arm){case 0:return ctxFn2(call0);default:return mockBoolean(call0.r)}}catch(e){at0=mockUnionNext(at0,e)}}}"},
 	{"{[key: string]: T}", mockObjectGraph(mockMember{"[key]", "root", mockIndexed("str")}),
 		"function HITP_root(c){" + mockEnterRoot + "const record0={};const call0=mockEnter(c,'aroot');const n0=mockInt(call0.r,0,call0.o.maxRandomItemsLength);" +
 			"const item0=mockEnter(mockItemContext(call0),'root');for(let i0=0;i0<n0;i0++){record0['key'+i0]=item0.pastLimit?mockPastLimit(item0.o):HITP_root(item0)}return record0}",

@@ -13,8 +13,6 @@ import {
   mockInstanceId,
   mockIntId,
   mockItemContextId,
-  mockLoopArmId,
-  mockLoopRetryId,
   mockNeedsTemporalId,
   mockNestedCapId,
   mockNumberId,
@@ -29,6 +27,8 @@ import {
   mockSymbolId,
   mockTimeTextId,
   mockUnionArmId,
+  mockUnionNextId,
+  mockUnionStartId,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -65,8 +65,15 @@ export type UnionArm = (random: MockRandom, forced: number | undefined, count: n
 export type RecursionLimit = (options: MockCall['o']) => number;
 export type Decay = (options: MockCall['o'], level: number) => MockCall['o'];
 export type PastLimit = (options: MockCall['o']) => never;
-export type LoopArm = (call: MockCall, count: number, soonest: number) => number;
-export type LoopRetry = (call: MockCall, error: unknown, arm: number, soonest: number) => MockCall;
+export interface UnionTry {
+  call: MockCall;
+  arm: number;
+  left: number;
+  count: number;
+  soonest: number;
+}
+export type UnionStart = (call: MockCall, count: number, soonest: number) => UnionTry;
+export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
 export type SamplingError = (message: string) => Error;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 
@@ -342,21 +349,32 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockPastLimitId);
 
-/** `soonest` is the arm with the shortest way to an end, -1 for none. **/
-export const mockLoopArm = registerPureFnFactory(function (utl: RTUtils) {
+/** `soonest` is the arm with the shortest way to an end, -1 for none; `left` counts the arms still to try, this one included. **/
+export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
   const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
-  return function _mock_loop_arm(call: MockCall, count: number, soonest: number): number {
-    if (call.ending && soonest >= 0 && call.o.unionIndex === undefined) return soonest;
-    return unionArm(call.r, call.o.unionIndex, count);
+  return function _mock_union_start(
+    call: MockCall,
+    count: number,
+    soonest: number
+  ): {call: MockCall; arm: number; left: number; count: number; soonest: number} {
+    const isEnding = call.ending && soonest >= 0 && call.o.unionIndex === undefined;
+    return {call, arm: isEnding ? soonest : unionArm(call.r, call.o.unionIndex, count), left: count, count, soonest};
   };
-}, mockLoopArmId);
+}, mockUnionStartId);
 
-/** The context to mock the union again with; throws `error` when the soonest arm cannot help. **/
-export const mockLoopRetry = registerPureFnFactory(function () {
-  return function _mock_loop_retry(call: MockCall, error: unknown, arm: number, soonest: number): MockCall {
-    const metLimit = error instanceof Error && error.name === 'MockRecursionError';
-    // One retry only: trying the arms in turn at every level doubles the time per level.
-    if (!metLimit || call.ending || soonest < 0 || arm === soonest || call.o.unionIndex !== undefined) throw error;
-    return {...call, ending: true};
+/** The arm to mock after `error`, or `error` again: past the depth limit the soonest one, once; after a sampling failure the next. **/
+export const mockUnionNext = registerPureFnFactory(function () {
+  return function _mock_union_next(
+    at: {call: MockCall; arm: number; left: number; count: number; soonest: number},
+    error: unknown
+  ): {call: MockCall; arm: number; left: number; count: number; soonest: number} {
+    const {call, arm, left, count, soonest} = at;
+    // An explicit unionIndex is the author's pick.
+    if (call.o.unionIndex !== undefined || !(error instanceof Error)) throw error;
+    // Trying the arms in turn at every level would double the time per level.
+    if (error.name === 'MockRecursionError' && !call.ending && soonest >= 0 && arm !== soonest)
+      return {call: {...call, ending: true}, arm: soonest, left: 1, count, soonest};
+    if (error.name !== 'MockSamplingError' || left < 2) throw error;
+    return {call, arm: (arm + 1) % count, left: left - 1, count, soonest};
   };
-}, mockLoopRetryId);
+}, mockUnionNextId);
