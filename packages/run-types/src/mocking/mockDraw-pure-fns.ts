@@ -3,6 +3,7 @@
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
+  mockAttemptContextId,
   mockBigintId,
   mockBooleanId,
   mockDateId,
@@ -18,6 +19,7 @@ import {
   mockNumberId,
   mockPastLimitId,
   mockPropertyProbabilityId,
+  mockRecordFitsId,
   mockRecursionLimitId,
   mockFunctionId,
   mockRegExpId,
@@ -76,6 +78,8 @@ export type UnionStart = (call: MockCall, count: number, soonest: number) => Uni
 export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
 export type SamplingError = (message: string) => Error;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
+export type AttemptContext = (call: MockCall, attempt: number) => MockCall;
+export type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
 
 /** Inclusive random integer in [min, max]. **/
 export const mockInt = registerPureFnFactory(function () {
@@ -305,6 +309,14 @@ export const mockEnter = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockEnterId);
 
+/** Short and empty lists meet count rules that long random ones keep failing, so the second half of the tries draws those. **/
+export const mockAttemptContext = registerPureFnFactory(function () {
+  return function _mock_attempt_context(call: MockCall, attempt: number): MockCall {
+    if (attempt < 16) return call;
+    return {...call, o: {...call.o, arrayLength: attempt % 3}};
+  };
+}, mockAttemptContextId);
+
 /** Own entries only: a plain table inherits `toString`. **/
 export const mockPropertyProbability = registerPureFnFactory(function () {
   return function _mock_property_probability(
@@ -336,6 +348,22 @@ export const mockSamplingError = registerPureFnFactory(function () {
     return error;
   };
 }, mockSamplingErrorId);
+
+/** Index keys count up from 0, so a record shrunk below its minimum never fills.
+ *  Throws before drawing values, or every level of a looping record would retry the ones below. **/
+export const mockRecordFits = registerPureFnFactory(function (utl: RTUtils) {
+  const decay = utl.getPureFn(mockDecay) as Decay;
+  const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
+  return function _mock_record_fits(options: MockCall['o'], visits: number, declared: number, min: number): void {
+    if (visits < 2) return;
+    const drawn = declared + decay(options, visits).maxRandomItemsLength;
+    if (drawn >= min) return;
+    throw samplingError(
+      `Cannot mock a record inside itself: ${min} keys are needed, ${drawn} are left at this depth. ` +
+        'Supply its value with a mock hook.'
+    );
+  };
+}, mockRecordFitsId);
 
 export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
   const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;

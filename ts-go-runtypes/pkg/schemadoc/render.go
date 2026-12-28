@@ -388,7 +388,7 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 		}
 		// A `Set` compares objects by reference, so two of its items may be equal in the JSON.
 		unique, printedKey := "", ""
-		if r.holdsOnlyPrimitives(arguments[0]) {
+		if HoldsOnlyPrimitives(arguments[0], r.resolve) {
 			unique, printedKey = ",uniqueItems:true", "uniqueItems"
 		}
 		return fmt.Sprintf("{type:'array',items:%s%s,jsType:'Set'%s}", r.expr(arguments[0]), unique, r.collectionBag(node, printedKey))
@@ -724,9 +724,9 @@ func admitsUndefinedVisitor(node *reflection.RunType, check *reflection.CheckWal
 	panic("unreachable")
 }
 
-// holdsOnlyPrimitives: two different values of the type are never equal JSON (`undefined` may be sent as `null`).
-func (r *docRenderer) holdsOnlyPrimitives(node *reflection.RunType) bool {
-	check := &reflection.CheckWalk[bool]{Resolve: r.resolve}
+// HoldsOnlyPrimitives: two different values of the type are never equal JSON (`undefined` may be sent as `null`).
+func HoldsOnlyPrimitives(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	check := &reflection.CheckWalk[bool]{Resolve: resolve}
 	check.Visitor = func(node *reflection.RunType) bool { return holdsOnlyPrimitivesVisitor(node, check) }
 	return check.Visit(node)
 }

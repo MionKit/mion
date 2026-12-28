@@ -46,7 +46,9 @@ export function assertGeneratedMockNative(testCase: GeneratedMockCase): void {
     const bags: Partial<MockOptions>[] = [{}, ...settled];
     for (const options of bags) {
       for (const seed of SEEDS) {
-        const walked = {...defaultMockOptions, ...options, random: new MockRandom(seed)};
+        // scriptc loses the default list in the spread of a partial bag.
+        const objectList = options.objectList ?? defaultMockOptions.objectList;
+        const walked = {...defaultMockOptions, ...options, objectList, random: new MockRandom(seed)};
         expect(mockedText(() => mock({mock: {...options, seed}}))).toBe(
           mockedText(() => mockRunType(runType, {mock: walked}, []))
         );

@@ -264,6 +264,8 @@ var purefnLocalNames = func() *strings.Replacer {
 		"mockRegExp": purefnids.MockRegExp, "mockFunction": purefnids.MockFunction, "mockInstance": purefnids.MockInstance,
 		"mockPick": purefnids.MockPick, "mockChars": purefnids.MockChars, "mockUuidV4": purefnids.MockUuidV4, "mockUuidV7": purefnids.MockUuidV7,
 		"mockCardNumber": purefnids.MockCardNumber, "mockIp": purefnids.MockIp, "mockFloat": purefnids.MockFloat, "mockMultiple": purefnids.MockMultiple,
+		"mockAttemptContext": purefnids.MockAttemptContext, "mockSamplingError": purefnids.MockSamplingError,
+		"mockIsNew": purefnids.MockIsNew, "mockRecordFits": purefnids.MockRecordFits,
 		"mockRedraw": purefnids.MockRedraw, "mockNoSample": purefnids.MockNoSample, "mockGenerated": purefnids.MockGenerated,
 		"cityShapes": purefnids.CityShapes, "firstNameShapes": purefnids.FirstNameShapes,
 		"mockBigintRange": purefnids.MockBigintRange, "mockBigintMultiple": purefnids.MockBigintMultiple,

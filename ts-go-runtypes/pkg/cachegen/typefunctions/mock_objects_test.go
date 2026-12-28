@@ -188,8 +188,11 @@ func TestMock_ObjectsOnTheWalker(t *testing.T) {
 		"{'þ@x'(): void}":              mockObjectGraph(mockMember{name: "þ@x", change: mockMethodMember}),
 	}
 	for name, add := range map[string]func(node *reflection.RunType){
-		"format": func(node *reflection.RunType) {
-			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject"}
+		"counts no value meets": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: map[string]any{"minProperties": 3.0, "maxProperties": 1.0}}
+		},
+		"format of another kind": func(node *reflection.RunType) {
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedSet"}
 		},
 		"patternProperties": func(node *reflection.RunType) {
 			node.PatternProps = []*reflection.PatternPropCheck{{Value: makeRef("boo")}}

@@ -63,7 +63,9 @@ func TestHoldsOnlyPrimitives_EveryKindHasARow(t *testing.T) {
 		reflection.KindTuple, reflection.KindTupleMember, reflection.KindRest, reflection.KindObjectLiteral,
 		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
 		reflection.KindInfer, reflection.KindCallSignature,
-	}, (&docRenderer{}).holdsOnlyPrimitives)
+	}, func(node *reflection.RunType) bool {
+		return HoldsOnlyPrimitives(node, func(ref *reflection.RunType) *reflection.RunType { return ref })
+	})
 }
 
 // Each bare node renders its own arm's schema; a literal carries "a" so its arm shows its value.

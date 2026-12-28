@@ -146,8 +146,12 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 
 	case reflection.KindObject:
 		pool := mockOption(ctx, "objectList")
-		return RTCode{Type: CodeE, Node: ctx.walker.ts().nonNull(codenode.Atom(pool, "[",
-			mockDraw(ctx, purefnids.MockInt, textNode("0"), codenode.Code(pool, ".length-1")), "]"))}
+		picked := ctx.walker.ts().nonNull(codenode.Atom(pool, "[",
+			mockDraw(ctx, purefnids.MockInt, textNode("0"), codenode.Code(pool, ".length-1")), "]"))
+		if bounds := mockBoundsOf(rt); bounds.format != "" {
+			return mockBoundedAnyKeys(rt, codenode.Code("{...", picked, "}"), bounds, ctx)
+		}
+		return RTCode{Type: CodeE, Node: picked}
 
 	case reflection.KindPromise:
 		return mockPromise(rt, ctx)
@@ -181,6 +185,9 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	if known && !formats.MockReads(annotation.Name, annotation.Params) {
 		return nil, false
 	}
+	if bounds := mockBoundsOf(rt); bounds.format != "" {
+		return nil, bounds.haveCode(rt) && !TransformsByOverride(rt, ctx.ResolveRef)
+	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
 	if mocker, ok := emitter.(formats.Mocker); ok {
 		return ctx.formatMock(rt, mocker)
@@ -191,16 +198,17 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 
 // mockFormatLayers wraps the draw: a function the user registered answers first, and the format's rewrite comes last.
 func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTCode {
-	valueType := ctx.valueType(rt)
-	asked := codenode.Atom(ctx.Accessor().Member("f", true).Member("format", true), "?.", codenode.TypeArguments(valueType),
-		"(", ctx.Accessor(), ",", quoteJS(rt.ID), ")")
+	if bounds := mockBoundsOf(rt); bounds.format != "" {
+		return mockBounded(rt, draw, bounds, ctx)
+	}
+	asked := mockAsked(rt, ctx.Accessor(), ctx)
 	if draw.Type != CodeE {
 		given := ctx.element("given", nil)
 		var body codeBuilder
 		body.add("const ", given, "=", asked, ";if(", given, "!==undefined)return ", given, ";", draw.Node)
 		return body.done(CodeRB)
 	}
-	given := mockGiven(rt, valueType, ctx)
+	given := mockGiven(rt, ctx.valueType(rt), ctx)
 	value := expr("(", given, "=", asked, ")===undefined?", draw.Node, ":", given)
 	if rt.Kind != reflection.KindString {
 		return value
@@ -215,6 +223,12 @@ func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTC
 		return codenode.Code("return ", formatTransformExpr(rt, text, ctx).Ungrouped())
 	})
 	return expr(rewritten)
+}
+
+// mockAsked is the registered function's answer for rt, undefined to draw.
+func mockAsked(rt *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
+	return codenode.Atom(call.Member("f", true).Member("format", true), "?.", codenode.TypeArguments(ctx.valueType(rt)),
+		"(", call, ",", quoteJS(rt.ID), ")")
 }
 
 // mockGiven is a hoisted slot for a registered function's answer, read right after it is set, so nodes can share it.
@@ -335,8 +349,11 @@ func mockItemCount(ctx *EmitContext, call *codenode.Accessor) *codenode.Node {
 		call.Member("o", true).Member("maxRandomItemsLength", true), ")")
 }
 
-// mockItems takes the collection's own context as call; write adds one drawn value. False: item or write has no code.
-func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, write func(index *codenode.Accessor, value *codenode.Node) RTCode) bool {
+// mockLoop writes the loop over index that draws value; CodeNS when it has no code.
+type mockLoop func(index *codenode.Accessor, length, value *codenode.Node) RTCode
+
+// mockItems takes the collection's own context as call. False: item or loop has no code.
+func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, loop mockLoop) bool {
 	// The count is drawn all the same, so the values after an always empty list do not move.
 	if mockHasNoValue(item, ctx) {
 		body.add(count, ";")
@@ -352,18 +369,17 @@ func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node
 		nested := codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "(", call, ")")
 		body.add("const ", itemCall, "=", mockEntered(item, nested, ctx), ";")
 	}
-	index := ctx.counter("i")
-	written := write(index, value.Node)
+	written := loop(ctx.counter("i"), length, value.Node)
 	if written.Type == CodeNS {
 		return false
 	}
-	body.code(countLoop(index, length, written))
+	body.code(written)
 	return true
 }
 
-func mockPush(list *codenode.Accessor) func(*codenode.Accessor, *codenode.Node) RTCode {
-	return func(_ *codenode.Accessor, value *codenode.Node) RTCode {
-		return statements(list, ".push(", value, ")")
+func mockPush(list *codenode.Accessor) mockLoop {
+	return func(index *codenode.Accessor, length, value *codenode.Node) RTCode {
+		return countLoop(index, length, statements(list, ".push(", value, ")"))
 	}
 }
 
@@ -375,7 +391,8 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	list := ctx.element("items", nil)
 	body.add("const ", list, codenode.Annotation(ctx.valueType(ctx.ResolveRef(rt.Child)).Array(), false), "=[];")
 	count := codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor()))
-	if !mockItems(&body, rt.Child, count, ctx.Accessor(), ctx, mockPush(list)) {
+	bounds := mockBoundsOf(rt)
+	if !mockItems(&body, rt.Child, bounds.clamp(count), ctx.Accessor(), ctx, mockBoundedItems(list, bounds, ctx)) {
 		return RTCode{Type: CodeNS}
 	}
 	body.add("return ", list)
@@ -388,18 +405,23 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	members := tupleMembers(rt, ctx)
 	values, calls := make([]RTCode, len(members)), make([]*codenode.Accessor, len(members))
 	restIndex := tupleRestIndex(members)
-	fillsList := restIndex >= 0
+	bounds := mockBoundsOf(rt)
+	fillsList := restIndex >= 0 || bounds.shapesTuple()
 	var body, rest codeBuilder
 	list := ctx.element("items", nil)
+	restList := list
+	if restIndex >= 0 && bounds.shapesTuple() {
+		restList = ctx.element("rest", nil)
+	}
 	for i, member := range members {
 		calls[i] = mockContext(ctx, "slot")
 		reads := i == restIndex
 		if reads {
 			onLoop := mockOnLoop(member, ctx)
 			if onLoop {
-				rest.add("if(", calls[i].Member("pastLimit", true), ")", list, ".push(", mockPastLimit(rt, member, calls[i], ctx), ");else{")
+				rest.add("if(", calls[i].Member("pastLimit", true), ")", restList, ".push(", mockPastLimit(rt, member, calls[i], ctx), ");else{")
 			}
-			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockPush(list)) {
+			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockPush(restList)) {
 				return RTCode{Type: CodeNS}
 			}
 			if onLoop {
@@ -427,12 +449,31 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if restIndex >= 0 {
 		beforeRest, afterRest = values[:restIndex], values[restIndex+1:]
 	}
-	body.add("const ", list, codenode.Annotation(tuple.Items().Array(), false), "=[", commaCodes(beforeRest).Node, "];")
-	body.code(rest.done(CodeS))
-	for _, value := range afterRest {
-		body.add(list, ".push(", value.Node, ");")
-	}
+	listType := codenode.Annotation(tuple.Items().Array(), false)
 	filled := list.Node()
+	if bounds.shapesTuple() {
+		parts := boundedTuple{slots: list, count: len(beforeRest), lastCount: len(afterRest)}
+		for parts.required < parts.count && !members[parts.required].Optional {
+			parts.required++
+		}
+		body.add("let ", list, listType, "=[", commaCodes(beforeRest).Node, "];")
+		if restIndex >= 0 {
+			parts.rest = restList
+			body.add("let ", restList, listType, "=[];")
+			body.code(rest.done(CodeS))
+		}
+		if len(afterRest) > 0 {
+			parts.last = ctx.element("last", nil)
+			body.add("const ", parts.last, listType, "=[", commaCodes(afterRest).Node, "];")
+		}
+		filled = parts.shape(&body, tuple.Items(), bounds, ctx)
+	} else {
+		body.add("const ", list, listType, "=[", commaCodes(beforeRest).Node, "];")
+		body.code(rest.done(CodeS))
+		for _, value := range afterRest {
+			body.add(list, ".push(", value.Node, ");")
+		}
+	}
 	if rt.Readonly {
 		// TypeScript refuses the direct cast from a list to a readonly tuple.
 		filled = codenode.Cast(filled, codenode.GenericType("ReadonlyArray", tuple.Items()), 0)
@@ -523,6 +564,12 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if object.asType {
 		literal = codenode.Cast(literal, dataShapeType(rt, ctx), 0)
 	}
+	if bounds := mockBoundsOf(rt); bounds.hasKeyRules() {
+		if len(rt.Children) == 0 {
+			return mockBoundedAnyKeys(rt, literal, bounds, ctx)
+		}
+		return mockBoundedObject(rt, literal, object, bounds, ctx)
+	}
 	if len(object.signatures) > 0 || len(object.drawn) > 0 {
 		return mockRecord(rt, literal, object, ctx)
 	}
@@ -582,20 +629,18 @@ func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitConte
 		return true
 	}
 	value := object.afterDrawn(code.Node)
-	// `validate` reads an own `undefined` key as present there.
-	leavesNoKey := member.Optional && member.NonEnumerable && !isInheritedPropertyName(member.Name)
 	var spread *codenode.Node
-	if leavesNoKey {
+	if leavesNoKey(member) {
 		own := ctx.element("own", nil)
 		spread = ctx.AsExpression(RTCode{Type: CodeRB, Node: codenode.Code("const ", own, "=", value,
 			";return ", own, "===undefined?{}:{", key, ":", own, "}")}).Node
 	}
 	switch {
-	case !isData && leavesNoKey:
+	case !isData && leavesNoKey(member):
 		object.spreadHidden(spread, ctx)
 	case !isData:
 		object.spreadHidden(codenode.Code("{", key, ":", value, "}"), ctx)
-	case leavesNoKey:
+	case leavesNoKey(member):
 		object.literal.Add("...", spread)
 		object.asType = true
 	default:
@@ -603,6 +648,11 @@ func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitConte
 		object.asType = object.asType || member.Optional
 	}
 	return true
+}
+
+// leavesNoKey: `validate` reads an own `undefined` key as present there.
+func leavesNoKey(member *reflection.RunType) bool {
+	return member.Optional && member.NonEnumerable && !isInheritedPropertyName(member.Name)
 }
 
 // afterDrawn draws the values with no key before value.
@@ -657,7 +707,7 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 	}
 	names := collectSiblingNamedKeys(rt, ctx)
 	for _, signature := range object.signatures {
-		if !mockIndexSignature(&body, target, signature, names, ctx) {
+		if !mockIndexSignature(&body, target, signature, names, nil, ctx) {
 			return RTCode{Type: CodeNS}
 		}
 	}
@@ -679,7 +729,7 @@ func mockIndexedType(signatures []*reflection.RunType, ctx *EmitContext) *codeno
 }
 
 // mockIndexSignature answers false when the signature's key or value has no code.
-func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, names []string, ctx *EmitContext) bool {
+func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, names []string, raised *raisedCap, ctx *EmitContext) bool {
 	index := ctx.ResolveRef(signature.Index)
 	if index == nil || signature.Child == nil {
 		return false
@@ -698,7 +748,12 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 		used = ctx.element("used", nil)
 		body.add("const ", used, "=new Set", codenode.TypeArguments(ctx.walker.ts().only(typeString)), "();")
 	}
-	return mockItems(body, signature.Child, mockItemCount(ctx, call), call, ctx, func(counter *codenode.Accessor, value *codenode.Node) RTCode {
+	count := mockItemCount(ctx, call)
+	if raised != nil {
+		cap := call.Member("o", true).Member("maxRandomItemsLength", true)
+		count = codenode.Atom(ctx.UsePureFn(purefnids.MockInt), "(", call.Member("r", true), ",0,"+raised.when+"?Math.max(", cap, "??0,"+raised.least+"):", cap, ")")
+	}
+	return mockItems(body, signature.Child, count, call, ctx, func(counter *codenode.Accessor, length, value *codenode.Node) RTCode {
 		var loop codeBuilder
 		key := mockCountedKey(index, counter)
 		if used != nil {
@@ -720,7 +775,7 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 			value = drawn.Node()
 		}
 		loop.add(record, "[", key, "]=", value)
-		return loop.done(CodeS)
+		return countLoop(counter, length, loop.done(CodeS))
 	})
 }
 

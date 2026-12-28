@@ -10,6 +10,7 @@ import {
   countEnumKeysId,
   hasUnknownKeysFromArrayId,
   canonicalJsonId,
+  mockIsNewId,
   uniqueArrayItemsId,
   uniqueSetMembersId,
   uniqueMapEntriesId,
@@ -155,6 +156,22 @@ export const canonicalJson = registerPureFnFactory(function () {
     return canonical(value, refs);
   };
 }, canonicalJsonId);
+
+/** One per check: true the first time a value is seen under `uniqueItems` equality. */
+export const mockIsNew = registerPureFnFactory(function (utl: RTUtils) {
+  const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown, refs: Map<unknown, number>) => string;
+  // oxfmt-ignore
+  return function _mock_is_new(): (value: unknown) => boolean { // scriptc-allow SC6107
+    const refs = new Map<unknown, number>();
+    const seen = new Set<string>();
+    return (value: unknown): boolean => { // scriptc-allow SC6107
+      const key = canonicalJsonFn(value, refs);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    };
+  };
+}, mockIsNewId);
 
 export const uniqueArrayItems = registerPureFnFactory(function (utl: RTUtils) {
   const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown, refs: Map<unknown, number>) => string;

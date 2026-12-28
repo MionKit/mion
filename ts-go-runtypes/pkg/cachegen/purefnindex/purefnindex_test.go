@@ -1005,7 +1005,7 @@ func TestMarker_BuiltinsTypedText(t *testing.T) {
 		t.Fatalf("extract: err=%v diags=%+v entries=%d", err, diags, len(entries))
 	}
 	dynamicByDesign := map[string]bool{"canonicalJson": true, "uniqueArrayItems": true, "uniqueSetMembers": true, "uniqueMapEntries": true, "findCycle": true,
-		"mockUnionNext": true, "mockInstance": true}
+		"mockUnionNext": true, "mockInstance": true, "mockIsNew": true}
 	untyped := regexp.MustCompile(`\bany\b|\bunknown\b`)
 	for _, entry := range entries {
 		if entry.TypedCode == "" {

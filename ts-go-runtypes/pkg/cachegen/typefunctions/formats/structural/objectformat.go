@@ -120,6 +120,21 @@ func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string,
 	return codenode.False()
 }
 
+// AllowedKeyCall tells whether `closed` lets key stand.
+func AllowedKeyCall(ctx formats.EmitContext, params map[string]any, key *codenode.Node) *codenode.Node {
+	name := codenode.Argument("k")
+	rules := map[string]any{"closed": params["closed"], "closedPatterns": params["closedPatterns"]}
+	return formats.HoistCall(ctx, "allowed", formats.ParamsKey(rules), formats.Param(ctx, name, "string"), key, func() *codenode.Node {
+		return codenode.Code("return ", keyAllowTest(ctx, params, ClosedKeys(params), name))
+	})
+}
+
+// ClosedKeys are the names `closed` lists.
+func ClosedKeys(params map[string]any) []string {
+	keys, _ := readClosedKeys(params)
+	return keys
+}
+
 // objectWalkBody covers minProperties, maxProperties and `additionalProperties: false` in ONE sweep.
 // `for…in` as in emitIndexSignatureValidate (validate.go): no `Object.keys` array, no `.every` callback per key.
 func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *codenode.Accessor) *codenode.Node {

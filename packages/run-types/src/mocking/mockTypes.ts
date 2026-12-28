@@ -124,6 +124,8 @@ export interface MockCall {
 export interface UserMocks {
   /** The registered function's value for type `id`, `undefined` to use the built-in's; unset until one is registered. **/
   format: (<T>(call: MockCall, id: string) => T | undefined) | undefined;
+  /** A supplied value as the format of type `id` rewrites it, unchanged when no transform is loaded. **/
+  rewrite: <T>(value: T, id: string) => T;
   /** A registered generator's value for type `id`, or for its email `part`; always set, as an unregistered name throws. **/
   generator: (name: string, id: string, random: MockRandom, part?: string) => string;
 }
