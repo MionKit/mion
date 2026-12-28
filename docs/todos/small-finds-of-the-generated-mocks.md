@@ -46,6 +46,9 @@ example first, and strike the rows that are not a bug.
 | 21  | a `BigInt64Array` prints as `BigInt64Array<never>` in the emitted `T_` types, so no real one is assignable to it |
 | 22  | `createMockDataFn<object>()({mock: {objectList: undefined}})` throws `Cannot read properties of undefined (reading 'length')` |
 | 23  | `{n: number; toString?: string}` mocks as `{n: 2011, toString: undefined}`, which `validate` refuses: 90 of 200 seeds. The same with `class E extends Error {}`, `stack: undefined`: 106 of 200 |
+| 24  | a rewrite can break its own format's bounds, with no build error: `TF.String<{minLength: 3; mockSamples: ['  x  ']; transform: {trim: true}}>` mocks `'x'` |
+| 25  | an empty own pool hides the pattern's: `TF.String<{mockSamples: []; pattern: {source: '^a+$'; mockSamples: ['aaa']}}>` throws at the first mock, and the build says nothing |
+| 26  | the type fuzz check GM3 wants a throw where a promise rejects: `Promise<C>` with `class C {c: C}` fails the lane, about 1 type in 1,000 (type seed 4048626541) |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 

@@ -2,7 +2,8 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -16,6 +17,9 @@ mock values:
 - **7a2**: stages 2 to 5. It adds one optional capability to the Go format emitters, one field to the mock call context,
   one field to the disk cache entries, and moves the format draws into pure functions. No new diagnostic, option or
   public type name. It does not split: a formatted string needs all four to be right at once.
+
+Final size: as sized. 7a1 is #968. 7a2 is one PR, about 920 lines of source added. The card number draw has its own file, because
+`mockRandom.ts` imports the other draws and the card table brings the format types with it.
 
 ## Todo check (2026-12-28, against part 6)
 
