@@ -67,7 +67,7 @@ function mk_Tags(c: MockCall): T_Tags {
 - **Part 6**: Map, Set, `object` and class arms.
 - **Part 7a**: the constraints step wraps the kind's code, inside out: the draw, the hook's value check (part 8), **the
   structural attempts (this part)**, the format transform.
-- **Part 7b**: how generated code throws (`samplingError`) and recognises a sampling failure. Every union with two or more
+- **Part 7b**: how generated code throws (the pure function `mockSamplingError`) and recognises a sampling failure. Every union with two or more
   arms prints the "next arm" loop, so this part adds nothing to unions.
 
 ### The rules, and where they may sit
@@ -336,7 +336,7 @@ transform of 7a wraps it:
   whole context whose `o` is a copy of the bag with `arrayLength: attempt % 3`. Every other field survives (frames,
   `itemLevel`, later the hook).
 - `CodeNS` from the draw passes through.
-- The three throws of this part are sampling failures, thrown through 7b's `samplingError`, with today's texts.
+- The three throws of this part are sampling failures, thrown through 7b's `mockSamplingError`, with today's texts.
 - The structural node's own `fmt` call stays 7a's and comes after the accept test. When the items were already transformed
   as they were drawn, it may only run on a value a hook supplied: `replace` is not idempotent, so a second pass over the
   same items would change them again (`a` → `aa` → `aaa`).
