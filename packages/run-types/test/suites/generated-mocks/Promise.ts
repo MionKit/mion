@@ -16,6 +16,7 @@ export const PROMISES: Partial<MockOptions>[] = [
   {promiseTimeOut: 2},
   {promiseReject: new Error('no')},
   {promiseReject: 'no', promiseTimeOut: 0},
+  {promiseReject: 0},
 ];
 
 export const PROMISE: Record<string, GeneratedMockCase> = {

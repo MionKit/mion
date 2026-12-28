@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz, type TypedEmitReport} from './typedEmitFuzz.ts';
-import {entrySeed} from '../core/fuzzPolicy.ts';
+import {entrySeed, WALKED_MOCK_CEILING} from '../core/fuzzPolicy.ts';
 import {budgetTestTimeout, laneBudget} from '../core/soakBudget.ts';
 import {ignoreOrphanRejections} from '../../util/sameValues.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
@@ -68,6 +68,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         expect(report.roundTrips).toBeGreaterThan(0);
         expect(report.wrongShapes).toBeGreaterThan(0);
         expect(report.compactRoundTrips).toBeGreaterThan(0);
+        expect(report.walkedTypes / report.runs).toBeLessThan(WALKED_MOCK_CEILING);
       },
       budgetTestTimeout(budget)
     );

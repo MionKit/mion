@@ -50,6 +50,26 @@ interface Times {
   monthDay: Temporal.PlainMonthDay;
   duration?: Temporal.Duration;
 }
+/** The members after `bytes` keep their values with nonDataTypes off. */
+interface KeylessFirst {
+  [tag]: string;
+  bytes: Uint8Array;
+  n: number;
+}
+interface OptionalRun {
+  f?: () => void;
+  n: number;
+}
+interface Dead {
+  next: Dead;
+}
+/** Its inner union has one arm with nonDataTypes off, two with it. */
+type OneArmLeft = Dead | {u: {again?: OneArmLeft} | {s: symbol}; n: number};
+/** The soonest arm is another one with nonDataTypes. */
+interface SoonestMoves {
+  u: {s: symbol} | {a: SoonestMoves} | {b: number};
+  n: number;
+}
 class Holder {
   re?: RegExp;
   bytes: Uint8Array = new Uint8Array();
@@ -63,6 +83,11 @@ type HiddenArm = {a: symbol} | string;
 type HiddenArms = (Date | string | (() => void))[];
 type NoneLeft = {a: never} | {b: symbol};
 
+const keylessFirst = {} as KeylessFirst;
+const optionalRun = {} as OptionalRun;
+const oneArmLeft = {} as OneArmLeft;
+const soonestMoves = {} as SoonestMoves;
+const noneLeftList = [] as NoneLeft[];
 const url = new URL('https://example.com');
 const object = {} as object;
 const objectOf = {} as {o?: object};
@@ -90,7 +115,11 @@ const noneLeft = {} as NoneLeft;
 const optionalUnion = {m: 1} as {p?: HiddenArm; m: number};
 const promiseArm = /a/ as RegExp | Promise<string>;
 
-const PATTERNS: Partial<MockOptions>[] = [...NON_DATA, {nonDataTypes: true, regexpList: [/x/, /y/g]}];
+const PATTERNS: Partial<MockOptions>[] = [
+  ...NON_DATA,
+  {nonDataTypes: true, regexpList: [/x/, /y/g]},
+  {nonDataTypes: true, regexpList: [/x/]},
+];
 const ARMS: Partial<MockOptions>[] = [undefined, 0, 1, 2, 9].flatMap((unionIndex) => [
   {unionIndex},
   {unionIndex, nonDataTypes: true},
@@ -112,7 +141,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
     kind: 'object',
     static: () => ({mock: createMockDataFn<object>(), runType: getRunType<object>()}),
     value: () => ({mock: createMockDataFn(object), runType: getRunType(object)}),
-    options: [{objectList: [{q: 1}]}],
+    options: [{objectList: [{q: 1}]}, {objectList: [{q: 1}, {}, {r: [2]}]}],
   },
   object_member: {
     title: 'an optional object',
@@ -163,6 +192,20 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<Hidden>(), runType: getRunType<Hidden>()}),
     value: () => ({mock: createMockDataFn(hidden), runType: getRunType(hidden)}),
     options: PATTERNS,
+  },
+  keyless_first: {
+    title: 'a member with no key before a buffer',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<KeylessFirst>(), runType: getRunType<KeylessFirst>()}),
+    value: () => ({mock: createMockDataFn(keylessFirst), runType: getRunType(keylessFirst)}),
+    options: NON_DATA,
+  },
+  optional_run: {
+    title: 'an optional function before a number',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<OptionalRun>(), runType: getRunType<OptionalRun>()}),
+    value: () => ({mock: createMockDataFn(optionalRun), runType: getRunType(optionalRun)}),
+    options: [...NON_DATA, {optionalPropertyProbability: {f: 1}}],
   },
   holder: {
     title: 'a class of non-data',
@@ -261,6 +304,30 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<NoneLeft>(), runType: getRunType<NoneLeft>()}),
     value: () => ({mock: createMockDataFn(noneLeft), runType: getRunType(noneLeft)}),
     options: ARMS,
+  },
+  none_left_list: {
+    title: 'a list of a union with no arm left',
+    jsOnly: true,
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<NoneLeft[]>(), runType: getRunType<NoneLeft[]>()}),
+    value: () => ({mock: createMockDataFn(noneLeftList), runType: getRunType(noneLeftList)}),
+    options: [...ARMS, ...LISTS],
+  },
+  one_arm_left: {
+    title: 'a loop through a union that keeps one arm',
+    jsOnly: true,
+    kind: 'union',
+    static: () => ({mock: createMockDataFn<OneArmLeft>(), runType: getRunType<OneArmLeft>()}),
+    value: () => ({mock: createMockDataFn(oneArmLeft), runType: getRunType(oneArmLeft)}),
+    options: LIMITS,
+  },
+  soonest_moves: {
+    title: 'a loop whose soonest arm changes with nonDataTypes',
+    jsOnly: true,
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<SoonestMoves>(), runType: getRunType<SoonestMoves>()}),
+    value: () => ({mock: createMockDataFn(soonestMoves), runType: getRunType(soonestMoves)}),
+    options: [...LIMITS, ...LIMITS.map((options) => ({...options, nonDataTypes: true}))],
   },
   optional_union: {
     title: 'an optional union with an arm of non-data',

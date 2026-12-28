@@ -754,6 +754,7 @@ const JS_ONLY_FILES = [
   {file: 'features/parseFailureFromScriptc.test.ts', reason: 'reads the pinned scriptc version from the root package.json via node:fs'},
   {file: 'features/precompiledLibraryDedupe.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
   {file: 'features/publicCompiledFnExports.test.ts', reason: 'tests new Function code reconstruction and Function.prototype.toString()'},
+  {file: 'features/mockSharedValues.test.ts', reason: 'which object, function or symbol a mock gives; natively they come back as copies or not at all'},
   {file: 'features/mockTemporalDraws.test.ts', reason: 'Temporal, which scriptc 0.5.1 cannot build (SC2020)'},
   {file: 'features/uniqueItemsMockCallables.test.ts', reason: 'mocks callables, which scriptc does not support'},
   {file: 'features/temporalDtsGuard.test.ts', reason: 'reads published dist/**/*.d.ts files from disk via node:fs'},

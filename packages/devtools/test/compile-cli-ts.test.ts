@@ -14,7 +14,7 @@ const register = hasBinary() ? it : it.skip;
 // The models hold functions and a Promise on purpose (shared, not copied), so `onlyDataTypes` is off.
 const TSCONFIG = `{
   "compilerOptions": {
-    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2023", "esnext.temporal"], "types": [],
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2023", "esnext.temporal", "DOM"], "types": [],
     "rootDir": "src", "outDir": "dist", "strict": true, "skipLibCheck": true,
     "allowImportingTsExtensions": true, "rewriteRelativeImportExtensions": true,
     "plugins": [{"name": "mion", "onlyDataTypes": false}]
@@ -36,6 +36,14 @@ export class Account {
   }
   close(): void {}
 }
+export class Pinned {
+  id = 0;
+  private secret = 'x';
+  read(): string {
+    return this.secret;
+  }
+}
+export const mark: unique symbol = Symbol('mark');
 export type Role = 'admin' | 'user';
 export interface User {
   id: number;
@@ -161,6 +169,8 @@ const CLASS_TYPES = [
   "import('./models.ts').User",
   "import('./models.ts').Account",
   "import('./models.ts').Account | null",
+  "import('./models.ts').Pinned",
+  'URL',
   '{when: Temporal.PlainDate; span?: Temporal.Duration}',
   '{later: Promise<number>; pattern: RegExp; bytes: Uint8Array; run: () => void; more?: () => void; n: number}',
 ];
@@ -170,6 +180,9 @@ const NON_DATA_TYPES = [
   '{(): string}',
   'Uint8Array',
   'SharedArrayBuffer',
+  'BigInt64Array',
+  'Blob',
+  "typeof import('./models.ts').mark",
   'Promise<string>',
   'Promise<void>',
 ];
@@ -181,6 +194,8 @@ const VALUE_TYPES = [
   '{a: string; b?: number}',
   '{[k: string]: number}',
   '{n: number; [k: `id-${number}`]: string}',
+  "import('./models.ts').User",
+  'Map<string, number>',
 ];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;
 
@@ -442,7 +457,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
           classMocks: CLASS_TYPES.map(() => true),
-          nonDataMocks: ['object', 'function', 'function', 'object', 'object', 'object', 'object'],
+          nonDataMocks: ['object', 'function', 'function', 'object', 'object', 'object', 'object', 'symbol', 'object', 'object'],
           valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],

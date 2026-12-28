@@ -10,20 +10,21 @@ export class StrictMockBare {
 
 registerClassSerializer(StrictMockBare);
 
+let builds = 0;
 export class StrictMockBuilt {
   x: number;
   made = 'by the constructor';
   constructor(x: number) {
     this.x = x;
+    this.count();
+  }
+  count(): void {
+    builds++;
   }
 }
 
-let builds = 0;
 registerClassSerializer<StrictMockBuilt>(StrictMockBuilt, {
-  deserialize: (data) => {
-    builds++;
-    return new StrictMockBuilt(data.x + 1000000);
-  },
+  deserialize: (data) => new StrictMockBuilt(data.x + 1000000),
 });
 
 // Own strict suite, like scriptcStrictClassRebuild. The binary copies the instance into the data-only return value.
@@ -34,7 +35,7 @@ describe('scriptc strict mock of a registered class', () => {
     expect(made.note).toBe('from the class');
   });
 
-  it('with a deserialize: it runs, and the drawn values win over what it changes', () => {
+  it('with a deserialize: it, the constructor and its method run, and the drawn values win over what it changes', () => {
     const before = builds;
     const made = createMockDataFn<StrictMockBuilt>()({mock: {seed: 3}});
     expect(builds).toBe(before + 1);

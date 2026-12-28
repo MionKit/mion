@@ -63,6 +63,7 @@ const GENERATED: Record<string, GeneratedType> = {
     },
   },
   'string | number': root(TEXT_OR_NUMBER),
+  'Date[]': root({kind: 'array', elem: {kind: 'date'}}),
   'Date | string': root({kind: 'union', members: [{kind: 'date'}, STRING]}),
   'Date | (() => string)': root({kind: 'union', members: [{kind: 'date'}, {kind: 'function', params: [], ret: STRING}]}),
   'Map<string, Set<number>>': root({kind: 'map', key: STRING, value: {kind: 'set', elem: NUMBER}}),
