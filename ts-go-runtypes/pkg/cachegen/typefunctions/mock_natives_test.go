@@ -47,7 +47,7 @@ func mockNativesGraph(nodes ...*reflection.RunType) []*reflection.RunType {
 }
 
 const (
-	mockTemporalReady = "mockNeedsTemporal();return globalThis.Temporal."
+	mockTemporalReady = "mockNeedsTemporal(globalThis.Temporal);return globalThis.Temporal."
 	mockEntries       = "const n0=c.o.arrayLength??" + mockListLength + ",entries0=new "
 	mockEntryLoop     = "for(let i0=0;entries0.size<n0&&i0<Math.max(n0,1)*32;i0++){const key0="
 	mockText          = "mockString(item0.r,item0.o.stringLength??mockInt(item0.r,1,item0.o.maxRandomStringLength),item0.o.stringCharSet||item0.d.stringCharSet)"

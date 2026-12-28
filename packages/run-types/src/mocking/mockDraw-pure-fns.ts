@@ -45,7 +45,7 @@ export type SymbolDraw = (random: MockRandom, name: string | undefined, length: 
 export type DateDraw = (random: MockRandom, minDate?: Date | number, maxDate?: Date | number) => Date;
 export type RegExpDraw = (random: MockRandom, list: RegExp[]) => RegExp;
 export type TextDraw = (random: MockRandom) => string;
-export type NeedsTemporal = () => void;
+export type NeedsTemporal = (temporal: object | undefined) => void;
 export type Instance = (
   entry: Parameters<RTUtils['newClassInstance']>[0],
   data: object,
@@ -171,8 +171,8 @@ export const mockDurationText = registerPureFnFactory(function (utl: RTUtils) {
 }, mockDurationTextId);
 
 export const mockNeedsTemporal = registerPureFnFactory(function () {
-  return function _mock_needs_temporal(): void {
-    if (typeof Temporal !== 'undefined') return;
+  return function _mock_needs_temporal(temporal: object | undefined): void {
+    if (temporal) return;
     throw new Error(
       '[mion] Temporal is not available in this runtime. ' +
         'Temporal ships natively in Node 26+ / modern browsers; on older runtimes install a polyfill ' +

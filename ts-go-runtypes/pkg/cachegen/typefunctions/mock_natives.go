@@ -51,7 +51,7 @@ func mockClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 func mockTemporal(rt *reflection.RunType, build string, value *codenode.Node, ctx *EmitContext) RTCode {
 	info, _ := reflection.TemporalInfoBySubKind(rt.SubKind)
 	var body codeBuilder
-	body.add(ctx.UsePureFn(purefnids.MockNeedsTemporal), "();return globalThis."+info.Builtin+build, value, ")")
+	body.add(ctx.UsePureFn(purefnids.MockNeedsTemporal), "(globalThis.Temporal);return globalThis."+info.Builtin+build, value, ")")
 	return body.done(CodeRB)
 }
 

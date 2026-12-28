@@ -45,8 +45,9 @@ interface ZonedLike {
 }
 
 function temporal(): TemporalLike {
-  (getRTUtils().getPureFn(mockNeedsTemporal) as NeedsTemporal)();
-  return (globalThis as unknown as {Temporal: TemporalLike}).Temporal;
+  const {Temporal} = globalThis as unknown as {Temporal: TemporalLike};
+  (getRTUtils().getPureFn(mockNeedsTemporal) as NeedsTemporal)(Temporal);
+  return Temporal;
 }
 
 const dateText = (random: MockRandom): string => (getRTUtils().getPureFn(mockDateText) as TextDraw)(random);
