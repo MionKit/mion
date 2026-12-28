@@ -32,6 +32,9 @@ then stages 5 and 6.
 - The random types that hold non-data now run their generated mock in 78 of 100 cases, so that lane has a floor of its
   own, 0.6.
 - The shapes of blocker 12 are listed in part 10's todo, which has to answer them.
+- The typed emit fuzz (TE1) skips the mocks TypeScript output leaves out, at most 30% of the types.
+- Two existing Go tests changed: `mock_marker_test` counts 9 mock entries, was 7, and `mock_union_test` expects an entry
+  for the unions this part generates, where it expected none.
 
 ## Problem
 
@@ -263,7 +266,7 @@ are the same before and after registering, and `validate` accepts all 1,800 inst
   (upper case) is overruled by the random one.
 - **Own `serialize`**: its `deserialize` reads the wire (`'5 EUR'`), and a mock has none, so it is never called.
   js and ts targets: `new Cls()`, then the properties. It works for a constructor that only stores its arguments
-  (`class Price {constructor(readonly amount: number) {}}`). If the constructor throws, the mock throws and names the hook. scriptc
+  (`class Price {constructor(readonly amount: number) {}}`). If the constructor throws, the mock throws `[mock-class-constructor-failed]`, names the hook and quotes the class's error. scriptc
   target: the typed handler offers no other way in, so the type answers `CodeNS` and part 10 makes it throw, naming the
   hook.
 - **Setting the properties.** Every drawn key is set, readonly, private and protected ones included, through a setter if
@@ -299,21 +302,21 @@ diagnostic (rule 2).
 
 **10. The missing Temporal message.** Without Temporal in the runtime, the walker throws a message that names the
 polyfill, and generated code would throw a bare `TypeError`. Solution: the check moves into a pure helper
-(`typeof Temporal`, allowed there), which every generated Temporal body calls first. The walker's accessor calls it too,
+that takes `globalThis.Temporal`, which every generated Temporal body calls first. The walker's accessor calls it too,
 so the text exists once. Part 7c reuses it.
 
 **11. A union whose arms are all skipped, with an arm its `T_<id>` lacks.** Part 4 leaves it on the walker, because that
 arm has no type to be cast to. Solution: this part generates **every** such union, with the walker's pick among all the
-arms. An arm that `T_<id>` has needs no cast. An arm it lacks is cast through `object` to the union's own type, `never` or
-the arms that are left: `{b: Symbol('k')} as object as {a: never}`, checked with tsc. The throw of a `never` member stays.
+arms. In JavaScript output no arm needs a cast, and TypeScript output has no entry for such a
+union (below). The throw of a `never` member stays.
 
-The same cast covers the second case part 4 leaves on the walker: **an arm only `nonDataTypes: true` brings in**
+The same answer covers the second case part 4 leaves on the walker: **an arm only `nonDataTypes: true` brings in**
 (`{a: symbol} | string | number`). The pick list then depends on a run time option, so the code holds both lists of
 positions. `{a: never} | {b: symbol}` is both cases at once: `c.o.nonDataTypes?[1]:[0,1]`.
 
 ```ts
 const arms0=c.o.nonDataTypes?[0,1,2]:[1,2];
-switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return (({a:…}) as object) as never;…}
+switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return {a:…};…}
 ```
 
 - Proven in a throwaway copy during part 4: values and draws match the walker, with the option on and off, for every
@@ -333,7 +336,7 @@ switch(arms0[mockUnionArm(c.r,c.o.unionIndex,arms0.length)]){case 0:return (({a:
 | a union with an arm its `T_<id>` lacks (blocker 11)                    | throws at the pick                                                                         | every TypeScript output |
 | a Map or Set on a loop, `interface T {kids: Map<string, T>}`           | throws `expected map<…> at $.kids, got Map`, as the JSON decoder of the type does today    | every TypeScript output |
 | a Set item or Map key of `undefined`, `void` or RegExp                 | does not build (SC1090)                                                                    | every TypeScript output |
-| a RegExp, function or buffer as a root or an item                      | throws, or does not build inside a Set                                                     | the scriptc target      |
+| a RegExp, function or buffer as a root, an item or a Promise's value, and any object with a buffer member | throws, or does not build inside a Set | the scriptc target |
 | a class with its own `serialize`                                       | no way into its handler (blocker 7)                                                        | the scriptc target      |
 
 **13. The Go loop facts pick other arms than the walker.** For a union, `MockSteps` skips only the arms that are not
@@ -362,7 +365,7 @@ Moved into part 1's draw file, not copied. The old place calls the helper, and i
 New: **the instance step** `(entry, data, methodNames, set) => instance`, a pure helper, so a client that mocks nothing
 does not carry it. A pure function cannot name `Reflect`, so `set` is `Reflect.set`, passed in. The walker and the js / ts
 arm both call it, so the rules of blocker 7 exist once. Its result is cast to the type of `data`, so the entries still hold
-no `any` / `unknown`.
+no `any` / `unknown`, but for the `new Promise<unknown>` of a Promise.
 
 No helper for the URL, the `objectList` pick (`list[int(...)]!` over the int helper, like the `any` pool in part 1), the
 Promise context or the buffers.
@@ -499,7 +502,7 @@ object or union that waited on one of these kinds becomes generated with no code
   `Uint8Array`, a `Blob`, a `BigInt64Array`, a `unique symbol`.
 - **Fuzz smoke test**: Date, Map, Set, a class, a RegExp and a function move to the shapes that run the generated
   function, and the `nondata` floor goes up (Fuzzing).
-- **scriptc suites**: no pin raised. Temporal cases sit in their own file, marked `noCompile` with the usual SC2020
+- **scriptc suites**: no pin raised. Temporal cases sit in their own file, listed in `JS_ONLY_FILES` with the usual SC2020
   reason, so the rest builds. A native check that a mock of a registered class is an instance and its method runs:
   zero-arg, and with a `deserialize`.
 
@@ -547,9 +550,8 @@ instances are proven by the fixed cases above.
   one still passes.
 - Types with a format or structural rule stay on the walker until part 7.
 - A Temporal type does not build with scriptc 0.5.1, mocked or not.
-- Under scriptc, a function or RegExp **root or item** mocked with `nonDataTypes` off builds and throws at run time,
-  since the type has no room for `undefined`. As a member it is fine (no key is written). A union
-  whose arms are all skipped throws there too, when it picks an arm its type lacks.
+- In TypeScript output, the shapes of blocker 12 stay on the walker.
+- In a native program, a Promise that is a root or a list item gives nothing: a compiled function returns data only.
 - `object` stays dynamic under `scriptc --strict` (SC6107).
 - Kept as they are, not decided by the owner: with `nonDataTypes` on, `Blob`, `Error`, `WeakMap` and `BigInt64Array`
   mock as a `Uint8Array [1, 2, 3]`; with it off, Promise and symbol members are still written.
@@ -569,7 +571,7 @@ instances are proven by the fixed cases above.
 - No draw changed, no value but registered classes changed, and `ALLOWED_DIFFERENCES` gained nothing.
 - The date, regexp and Temporal draws exist once, called by `MockRandom` or the walker and by generated code.
 - The fuzz smoke test and the raised `nondata` floor pass.
-- The entries hold no `any` / `unknown` and type-check under the strictest tsconfig. No scriptc pin was raised.
+- The entries hold no `any` / `unknown`, but for the `new Promise<unknown>` of a Promise, and type-check under the strictest tsconfig. No scriptc pin was raised.
 - The class sub kind row test and the grid pass. The four never built kinds are listed as final.
 - Every existing mocking, validation and fuzz test passes unchanged.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
