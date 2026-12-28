@@ -106,6 +106,22 @@ class MockedPicky {
     this.#age = value;
   }
 }
+class MockedKeyed {
+  [key: symbol]: number;
+}
+class MockedProto {
+  ['__proto__'] = 'own';
+  n = 0;
+}
+class þMocked {
+  n = 0;
+}
+class MockedText {
+  n = 0;
+  constructor() {
+    throw 'closed';
+  }
+}
 
 afterEach(() => clearClassSerializers());
 
@@ -120,13 +136,94 @@ const walks =
     return {value, draws: random.log};
   };
 
-/** The public function: the generated one where the type has it. */
+/** The public function: the generated one where the type has it. It logs no draws. */
 const calls =
   (mock: MockTypeFn): Draw =>
   (options = {}, seed = 3) => ({value: mock({mock: {...options, seed}}), draws: []});
 
+interface InstanceCase {
+  cls: new (...args: never[]) => object;
+  mock: MockTypeFn;
+  id: string;
+  validate: (value: unknown) => boolean;
+  register: () => void;
+  /** Members the class computes itself. */
+  computed?: string[];
+}
+
+const INSTANCES: InstanceCase[] = [
+  {
+    cls: MockedCounter,
+    mock: createMockDataFn<MockedCounter>() as MockTypeFn,
+    id: getRunTypeId<MockedCounter>(),
+    validate: createValidateFn<MockedCounter>(),
+    register: () => registerClassSerializer(MockedCounter),
+  },
+  {
+    cls: MockedCounter,
+    mock: createMockDataFn(new MockedCounter()) as MockTypeFn,
+    id: getRunTypeId(new MockedCounter()),
+    validate: createValidateFn(new MockedCounter()),
+    register: () => registerClassSerializer(MockedCounter),
+  },
+  {
+    cls: MockedPoint,
+    mock: createMockDataFn<MockedPoint>() as MockTypeFn,
+    id: getRunTypeId<MockedPoint>(),
+    validate: createValidateFn<MockedPoint>(),
+    register: () => registerClassSerializer<MockedPoint>(MockedPoint, {deserialize: ({x, y}) => new MockedPoint(x + 1, y)}),
+  },
+  {
+    cls: MockedAccount,
+    mock: createMockDataFn<MockedAccount>() as MockTypeFn,
+    id: getRunTypeId<MockedAccount>(),
+    validate: createValidateFn<MockedAccount>(),
+    register: () => registerClassSerializer(MockedAccount),
+  },
+  {
+    cls: MockedTemperature,
+    mock: createMockDataFn<MockedTemperature>() as MockTypeFn,
+    id: getRunTypeId<MockedTemperature>(),
+    validate: createValidateFn<MockedTemperature>(),
+    register: () => registerClassSerializer(MockedTemperature),
+    computed: ['doubled'],
+  },
+  {
+    cls: MockedTools,
+    mock: createMockDataFn<MockedTools>() as MockTypeFn,
+    id: getRunTypeId<MockedTools>(),
+    validate: createValidateFn<MockedTools>(),
+    register: () => registerClassSerializer(MockedTools),
+  },
+  {
+    cls: MockedBox,
+    mock: createMockDataFn<MockedBox<string>>() as MockTypeFn,
+    id: getRunTypeId<MockedBox<string>>(),
+    validate: createValidateFn<MockedBox<string>>(),
+    register: () => registerClassSerializer(MockedBox),
+  },
+  {
+    cls: MockedNode,
+    mock: createMockDataFn<MockedNode>() as MockTypeFn,
+    id: getRunTypeId<MockedNode>(),
+    validate: createValidateFn<MockedNode>(),
+    register: () => registerClassSerializer(MockedNode),
+  },
+  {
+    cls: MockedStored,
+    mock: createMockDataFn<MockedStored>() as MockTypeFn,
+    id: getRunTypeId<MockedStored>(),
+    validate: createValidateFn<MockedStored>(),
+    register: () =>
+      registerClassSerializer<MockedStored, string>(MockedStored, {
+        serialize: (stored) => String(stored.amount),
+        deserialize: (wire) => new MockedStored(Number(wire)),
+      }),
+  },
+];
+
 /** Registering changes no draw and no value a plain mock gives. */
-function expectInstance(cls: new (...args: never[]) => object, register: () => void, draw: Draw, options?: Partial<MockOptions>) {
+function expectInstance({cls, validate, register, computed = []}: InstanceCase, draw: Draw, options?: Partial<MockOptions>) {
   for (let seed = 1; seed <= 30; seed++) {
     clearClassSerializers();
     const plain = draw(options, seed);
@@ -135,6 +232,10 @@ function expectInstance(cls: new (...args: never[]) => object, register: () => v
     const made = draw(options, seed);
     expect(made.value).toBeInstanceOf(cls);
     expect(made.draws).toEqual(plain.draws);
+    expect(validate(made.value)).toBe(true);
+    for (const [key, value] of Object.entries(plain.value as object)) {
+      if (value !== undefined && !computed.includes(key)) expect(Reflect.get(made.value as object, key), key).toEqual(value);
+    }
   }
 }
 
@@ -144,6 +245,13 @@ describe('a mock of a registered class is an instance', () => {
     ['public function', (mock: MockTypeFn) => calls(mock)],
   ] as const) {
     describe(side, () => {
+      for (const row of INSTANCES) {
+        const how = row.id === getRunTypeId<MockedCounter>() && row !== INSTANCES[0] ? ' by value' : '';
+        it(`${row.cls.name}${how}: the drawn values in an instance validate accepts`, () => {
+          expectInstance(row, drawOf(row.mock, row.id), {promiseTimeOut: 0});
+        });
+      }
+
       it('zero arguments: the drawn values, live methods, the class default for an absent optional', () => {
         const register = () => registerClassSerializer(MockedCounter);
         for (const [mock, id] of [
@@ -151,7 +259,6 @@ describe('a mock of a registered class is an instance', () => {
           [createMockDataFn(new MockedCounter()), getRunTypeId(new MockedCounter())],
         ] as const) {
           const draw = drawOf(mock as MockTypeFn, id);
-          expectInstance(MockedCounter, register, draw);
           const plain = (clearClassSerializers(), draw({optionalProbability: 0}).value as MockedCounter);
           register();
           const made = draw({optionalProbability: 0}).value as MockedCounter;
@@ -159,21 +266,18 @@ describe('a mock of a registered class is an instance', () => {
           expect(made.half()).toBe(plain.count / 2);
           expect(plain.note).toBeUndefined();
           expect(made.note).toBe('from the class');
-          expect(createValidateFn<MockedCounter>()(made)).toBe(true);
         }
       });
 
       it('constructor arguments: its deserialize gets the drawn values, and they win over what it changes', () => {
         const seen: unknown[] = [];
-        const register = () =>
-          registerClassSerializer<MockedPoint>(MockedPoint, {
-            deserialize: (data) => {
-              seen.push(data);
-              return new MockedPoint(data.x + 1000000, data.y);
-            },
-          });
+        registerClassSerializer<MockedPoint>(MockedPoint, {
+          deserialize: (data) => {
+            seen.push(data);
+            return new MockedPoint(data.x + 1000000, data.y);
+          },
+        });
         const draw = drawOf(createMockDataFn<MockedPoint>() as MockTypeFn, getRunTypeId<MockedPoint>());
-        expectInstance(MockedPoint, register, draw);
         const made = draw({nonDataTypes: true}).value as MockedPoint;
         expect(seen.at(-1)).toEqual({x: made.x, y: made.y});
         expect(made.x).toBeLessThan(1000000);
@@ -271,6 +375,33 @@ describe('a mock of a registered class is an instance', () => {
         registerClassSerializer(MockedPicky);
         const picky = drawOf(createMockDataFn<MockedPicky>() as MockTypeFn, getRunTypeId<MockedPicky>());
         expect(() => picky()).toThrow(/^no such age$/);
+      });
+
+      it('a symbol key is set, and `__proto__` swaps no prototype', () => {
+        registerClassSerializer(MockedKeyed);
+        registerClassSerializer(MockedProto);
+        const keyed = drawOf(createMockDataFn<MockedKeyed>() as MockTypeFn, getRunTypeId<MockedKeyed>());
+        const made = keyed({maxRandomItemsLength: 5}, 4).value as MockedKeyed;
+        expect(made).toBeInstanceOf(MockedKeyed);
+        expect(typeof made[Symbol.for('key0')]).toBe('number');
+        const proto = drawOf(createMockDataFn<MockedProto>() as MockTypeFn, getRunTypeId<MockedProto>());
+        const kept = proto().value as object;
+        expect(Object.getPrototypeOf(kept)).toBe(MockedProto.prototype);
+        expect(Object.getOwnPropertyDescriptor(kept, '__proto__')?.value).toBe('own');
+      });
+
+      it('a class whose name starts with the letter TypeScript marks its own names with', () => {
+        registerClassSerializer(þMocked);
+        const draw = drawOf(createMockDataFn<þMocked>() as MockTypeFn, getRunTypeId<þMocked>());
+        expect(draw().value).toBeInstanceOf(þMocked);
+      });
+
+      it('its own serialize, and a constructor that throws a text', () => {
+        registerClassSerializer<MockedText, number>(MockedText, {serialize: (text) => text.n});
+        const draw = drawOf(createMockDataFn<MockedText>() as MockTypeFn, getRunTypeId<MockedText>());
+        expect(() => draw()).toThrow(
+          /^\[mock-class-constructor-failed\].*failed\. Supply the value with a mock hook\. Original error: closed$/s
+        );
       });
 
       it('its own serialize: the constructor and the drawn values, never its deserialize', () => {

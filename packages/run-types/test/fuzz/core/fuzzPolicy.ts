@@ -87,3 +87,6 @@ export const GENERATED_MOCK_FLOOR = 0.15;
 
 /** The same share in the non-data lane: draws of 100 types ran 78 and compared 90 and more. **/
 export const NONDATA_GENERATED_MOCK_FLOOR = 0.6;
+
+/** Share of types whose mock TypeScript output leaves to the walker: 7 of 100 random ones, 7 of the 20 pinned. **/
+export const WALKED_MOCK_CEILING = 0.3;

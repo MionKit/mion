@@ -26,6 +26,7 @@ import {evalEntryModules, type EntryTuple} from '../../../../devtools/test/helpe
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
 import {namedWireType, wireOfDocument, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle.ts';
+import {isMissingTuple} from '../../../src/runtypes/entryTuple.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export interface TypedEmitViolation {
@@ -52,6 +53,8 @@ export interface TypedEmitReport {
   wireShapes: number;
   /** Anti-vacuity count of TE7 compact round trips compared. **/
   compactRoundTrips: number;
+  /** Types whose mock TypeScript output leaves to the walker: TE1 compares no mock of theirs. **/
+  walkedTypes: number;
 }
 
 export interface TypedEmitOptions {
@@ -69,7 +72,7 @@ const SAMPLES_PER_TYPE = 5;
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const violations: TypedEmitViolation[] = [];
-  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0, wireShapes: 0, compactRoundTrips: 0};
+  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0, wireShapes: 0, compactRoundTrips: 0, walkedTypes: 0};
   const runDir = makeTypeCheckDir('rt-typed-emit-');
   const scriptc = options.target === 'scriptc';
   const both = openClient('both', scriptc);
@@ -155,13 +158,10 @@ function callSafe<T>(fn: () => T): CallResult<T> {
   }
 }
 
-/** The kind of a module that holds no function (constants.TupleKindMissing). **/
-const KIND_MISSING = 3;
-
 /** The mock functions the build left out. **/
 function emptyMocks(modules: Record<string, string>): string[] {
-  const tuples = evalEntryModules(modules) as Record<string, {entryKind?: number} | undefined>;
-  return Object.keys(modules).filter((name) => name.startsWith('HITP_') && tuples[name]?.entryKind === KIND_MISSING);
+  const tuples = evalEntryModules(modules);
+  return Object.keys(modules).filter((name) => name.startsWith('HITP_') && isMissingTuple(tuples[name]));
 }
 
 async function fuzzOneType(
@@ -201,7 +201,12 @@ async function fuzzOneType(
   }
   // TypeScript output leaves some mocks to the walker: that module is empty, and the graph's module lists it earlier.
   const walked = scriptc ? [] : emptyMocks(strippedModules);
-  out.push(...parity.filter(({target}) => !walked.includes(target) && !(walked.length > 0 && target.startsWith('rt/'))));
+  if (walked.length > 0) counts.walkedTypes++;
+  const isListedEarlier = (name: string) =>
+    walked.length > 0 &&
+    name.startsWith('rt/') &&
+    stripParityViolation(name, typedModules[name]!, compiled.entryModules[name] ?? '', true) === null;
+  out.push(...parity.filter(({target}) => !walked.includes(target) && !isListedEarlier(target)));
 
   const encKey = compiled.fnCacheKeys.jsonEncode;
   const decKey = compiled.fnCacheKeys.jsonDecode;

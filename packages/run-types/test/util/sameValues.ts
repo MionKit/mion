@@ -6,6 +6,7 @@ import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
+import {isTemporalInstance} from './equalsHelpers.ts';
 
 interface SameValuesReport {
   title: string;
@@ -14,7 +15,7 @@ interface SameValuesReport {
   seeds: number;
   calls: number;
   draws: number;
-  /** The calls where both sides threw, and those of them at the depth limit. */
+  /** The calls where both sides threw, and those where the mock or a promise of it passed the depth limit. */
   throws: number;
   pastLimit: number;
   /** The first difference no allowed entry matches. */
@@ -100,7 +101,7 @@ export async function compareSides(
       const found = differenceOf(expected, actual) ?? drawDifference(walkerRandom.log, generatedRandom.log, drawsBefore);
       draws += walkerRandom.log.length - drawsBefore;
       if ('thrown' in expected) throws++;
-      if ('thrown' in expected && expected.thrown.includes('maxMockRecursion')) pastLimit++;
+      if (isPastLimit(expected)) pastLimit++;
       if (!found) {
         // The delayed promises of a mock that threw still draw, at no fixed time.
         if ('thrown' in expected) [walkerRandom, generatedRandom] = [0, 0].map(() => new RecordingRandom(seed + call));
@@ -140,6 +141,11 @@ export function ignoreOrphanRejections(): void {
 }
 
 type Outcome = {value: unknown; settled: Settled} | {thrown: string};
+
+function isPastLimit(side: Outcome): boolean {
+  const failures = 'thrown' in side ? [side.thrown] : [...side.settled.values()].map(({result}) => result);
+  return failures.some((failure) => (failure instanceof Error ? failure.message : String(failure)).includes('maxMockRecursion'));
+}
 
 /** How each promise of a value ended, and as which one. */
 type Settled = Map<object, {position: number; end: 'resolves to' | 'rejects with'; result: unknown}>;
@@ -262,7 +268,7 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
 /** The text that holds all of the value; the constructors are compared before. */
 function textOfBuiltin(value: object): string | undefined {
   if (value instanceof RegExp || value instanceof URL) return String(value);
-  return Object.prototype.toString.call(value).startsWith('[object Temporal.') ? String(value) : undefined;
+  return isTemporalInstance(value) ? String(value) : undefined;
 }
 
 function bytesOf(value: object): Uint8Array | undefined {

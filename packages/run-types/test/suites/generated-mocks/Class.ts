@@ -8,14 +8,18 @@ interface Visit {
   at: Date;
   left?: Date;
 }
-class Account {
+class ClassMockAccount {
   static table = 'accounts';
+  static owner = 'a static with the name of a member';
   readonly id: number = 0;
   owner = '';
   opened: Date = new Date(0);
   nick?: string;
   private secret = 'x';
   protected locked = false;
+  get shown(): string {
+    return this.owner;
+  }
   label(): string {
     return this.owner + this.secret + String(this.locked);
   }
@@ -24,7 +28,7 @@ class Branch {
   name = '';
   next?: Branch;
 }
-class Box<Item> {
+class ClassMockBox<Item> {
   constructor(public item: Item) {}
 }
 
@@ -38,10 +42,11 @@ const both = new Set() as Set<boolean>;
 const objects = new Set() as Set<{a: number; b?: Date}>;
 const visit = {at: new Date(0)} as Visit;
 const dateArm = null as Date | string | null;
-const account = new Account();
-const accounts = [new Account()];
+const account = new ClassMockAccount();
+const byName = new Map() as Map<string, ClassMockAccount>;
+const accounts = [new ClassMockAccount()];
 const branch = new Branch();
-const box = new Box<number>(1);
+const box = new ClassMockBox<number>(1);
 
 const DATES: Partial<MockOptions>[] = [
   {minDate: 1000, maxDate: new Date(2000)},
@@ -139,15 +144,26 @@ export const CLASS: Record<string, GeneratedMockCase> = {
   data_class: {
     title: 'a class of data',
     kind: 'class',
-    static: () => ({mock: createMockDataFn<Account>(), runType: runTypeOf(getRunTypeId<Account>())}),
+    static: () => ({mock: createMockDataFn<ClassMockAccount>(), runType: runTypeOf(getRunTypeId<ClassMockAccount>())}),
     value: () => ({mock: createMockDataFn(account), runType: runTypeOf(getRunTypeId(account))}),
     options: [...MEMBERS, ...LISTS, ...NON_DATA],
   },
   class_list: {
     title: 'a list of a class',
     kind: 'array',
-    static: () => ({mock: createMockDataFn<Account[]>(), runType: runTypeOf(getRunTypeId<Account[]>())}),
+    static: () => ({mock: createMockDataFn<ClassMockAccount[]>(), runType: runTypeOf(getRunTypeId<ClassMockAccount[]>())}),
     value: () => ({mock: createMockDataFn(accounts), runType: runTypeOf(getRunTypeId(accounts))}),
+    levels: 2,
+    options: LISTS,
+  },
+  map_of_class: {
+    title: 'a Map of a class',
+    kind: 'class',
+    static: () => ({
+      mock: createMockDataFn<Map<string, ClassMockAccount>>(),
+      runType: runTypeOf(getRunTypeId<Map<string, ClassMockAccount>>()),
+    }),
+    value: () => ({mock: createMockDataFn(byName), runType: runTypeOf(getRunTypeId(byName))}),
     levels: 2,
     options: LISTS,
   },
@@ -161,7 +177,7 @@ export const CLASS: Record<string, GeneratedMockCase> = {
   generic_class: {
     title: 'a generic class',
     kind: 'class',
-    static: () => ({mock: createMockDataFn<Box<number>>(), runType: runTypeOf(getRunTypeId<Box<number>>())}),
+    static: () => ({mock: createMockDataFn<ClassMockBox<number>>(), runType: runTypeOf(getRunTypeId<ClassMockBox<number>>())}),
     value: () => ({mock: createMockDataFn(box), runType: runTypeOf(getRunTypeId(box))}),
     options: MEMBERS,
   },

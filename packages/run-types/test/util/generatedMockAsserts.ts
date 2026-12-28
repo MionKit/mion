@@ -60,7 +60,7 @@ function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
 }
 
 /** The public function against the walker, with or without a generated mock. */
-export function comparePublicMock({mock, runType}: MockShape, title: string, options: Partial<MockOptions> = {}) {
+function comparePublicMock({mock, runType}: MockShape, title: string, options: Partial<MockOptions> = {}) {
   const seed = 11;
   return compareSides(
     (_, resolved) => mockRunType(runType, {mock: {...resolved, random: new MockRandom(seed)}}, []),
