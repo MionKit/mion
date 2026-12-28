@@ -81,3 +81,5 @@ owner which ones to fix. The implementer plans the details.
 ## Done when
 
 - Every row is struck, has its own todo, or is fixed.
+| 62  | a native test loses a default list spread under a partial bag: `{...defaultMockOptions, ...options}` with `options = {}` typed `Partial<MockOptions>` has no `objectList`. `generatedMockNativeAsserts.ts` fills it in; the bug has no entry among the scriptc workarounds |
+| 63  | a value registered for a part with the wrong type counts as different in a `uniqueItems` Set or Map: `registerMockingFunction(RunTypeKind.string, () => ({a: 1}))` under `TF.FormattedSet<Set<TF.Lowercase<{}>>, {uniqueItems: true}>` keeps equal objects, the walker kept one |

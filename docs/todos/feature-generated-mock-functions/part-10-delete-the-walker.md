@@ -340,7 +340,8 @@ and that check would be empty.
 | a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'`: the walker counts that calendar's months | here | owner decides: a build error, or ISO months |
 | a wrong date, time or Temporal format, built with `@mion-downgrade-error`: a limit nobody can read, an unknown layout, a broken `now`, two Temporal limits on one side | here | owner decides: a generated throw, or today's text |
 | in TypeScript output, key rules next to a member a native program drops: `TF.FormattedObject<{a?: number; run(): void}, {maxProperties: 1}>`, a symbol key, a name like `''` | here | owner decides: another count in a native program, or a build error |
-| counts no value meets or on another kind, built with `@mion-downgrade-error`: `minItems: 3; maxItems: 2`, `minItems: '2'` | here | owner decides: a generated throw, or today's text |
+| counts no value meets, built with `@mion-downgrade-error` (else a build error): `TF.FormattedArray<string[], {minItems: 3; maxItems: 2}>`, `TF.FormattedObject<{a?: string}, {minProperties: 2; maxProperties: 1}>`. The walker throws `Cannot mock a structural format: 32 candidates all failed the formattedArray constraints. ...` | here | owner decides: a generated throw with today's text, or a clear one |
+| a param of the wrong type, built with `@mion-downgrade-error`: `{minItems: '2'}`, `{closed: 'a'}`. The walker draws a normal value | here | owner decides: the same value, or a throw |
 | the shapes part 6 left on the walker in TypeScript output                             | here    | owner decides (blocker 12)                                        |
 | tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                                                   |
 

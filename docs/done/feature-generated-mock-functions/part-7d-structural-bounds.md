@@ -28,14 +28,18 @@ Final size: as sized, one PR, about 700 source lines.
 - **A supplied value gets the node's rewrite, a drawn one does not**: `UserMocks.rewrite`, called at run time by id.
 - **Trim and top-up**: one trim to the maximum, after the top-up. The walker's own trim was made shorter, with the same
   deletions in the same order, to stay under the strict native limits.
-- **Pure functions**: `mockAttemptContext`, `mockRecordFits` (both called by the walker too) and `mockIsNew`.
+- **Three pure functions**, not two: `mockAttemptContext`, `mockRecordFits` (both called by the walker too) and `mockIsNew`.
 - **Left to the walker**, each a row in part 10's table: a minimum above its maximum, a param of the wrong type, a brand
   of another kind; a type that holds a part with its own `overrideFormatTransform`; in TypeScript output, key rules next
   to a member a native program drops (a method, a symbol, a name like `''`).
-- **Native limit, there before**: scriptc refuses the return type of a mock of a tuple with an optional slot and a count,
-  so those cases are in `StructuralNode.ts`.
+- **Native limit, there before**: scriptc refuses a tuple with an optional slot before a rest, `[number, string?,
+  ...boolean[]]`, with or without a count, and a case record that holds the mock of
+  any tuple with optional slots, so those cases are in `StructuralNode.ts`. A plain mock of the second kind builds.
+- **A fixed tuple's keys are read as `object`**: scriptc does not build `Object.keys` of a tuple of required slots.
+- **Bare `object` and `{}`** start from a copy, typed `Record<string, unknown>`, with plain writes and `delete`: the one
+  `unknown` this part prints. The last step is part 3's merge, `{...record, ...indexed}`, for every object with index keys.
 - **Fuzzing.** The `countRules` lane is its own test in the `types` lane: the `nondata` lane compares with `DataOnly<T>`,
-  which leaves a formatted list as it is (row 61 of `small-finds-of-the-generated-mocks.md`). The fuzz check GM3 now
+  which leaves a counted list as it is, so its floor is unchanged (row 61 of `small-finds-of-the-generated-mocks.md`). The fuzz check GM3 now
   takes a rejected promise for a throw, which was row 26.
 - **Pins.** Each value and draw count was recorded on main before a draw moved: `mockBoundPins.ts`.
 
@@ -504,8 +508,7 @@ because `contains` can ask for the impossible.
 - A mock that no draw can satisfy still throws after 32 tries, as today.
 - A unique tuple whose required slots have few values can still throw after 32 tries, where it used to return an invalid
   value: a rest between two required slots, all `1 | 2 | 3`, passes about 1 try in 30.
-- A hook value with inherited enumerable keys: the validator's count sees them, the walker's did not. The mock then agrees
-  with the validator.
+- A supplied value with inherited enumerable keys: the validator's count sees them, the mock's does not, as before.
 - On the scriptc target an integer-like index key comes after the declared keys (`n,1,b`, Node gives `1,n,b`), the same with
   part 3's own write. Values, draws and which key is trimmed do not change, since the trim order never
   reads the merged object.
@@ -520,9 +523,9 @@ because `contains` can ask for the impossible.
   generated, typed `mk` function, alone, nested and on a cycle, with both call shapes.
 - `checkSameValues` passes for the fixed types and the random ones, throws included. `ALLOWED_DIFFERENCES` gains
   nothing from this part.
-- The accept test is the validator's own check, and one Go function decides what counts as a key.
-- Only 7e's three rules still answer `CodeNS` among the structural ones.
-- The entries hold no `any` / `unknown` and type-check under the strictest tsconfig. No scriptc pin was raised.
+- The accept test is the walker's own rule, and one Go function decides what counts as a key.
+- Only 7e's three rules, and the rows this part added to part 10's table, still answer `CodeNS` among the structural ones.
+- The entries hold no `any` / `unknown`, but for the record of a bare `object`, and type-check under the strictest tsconfig. No scriptc pin was raised.
 - No page or example was touched, so no simplify-docs pass; if one was, the simplify-docs pass ran on it. The
   simplify-comments pass ran on every touched source file, each pass committed on its own.
 
