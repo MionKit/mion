@@ -27,12 +27,14 @@ const (
 	MockPropertyProbability = "_rt:4eJV98FTJ4"
 	MockPick                = "_rt:5KS5jMEdbD"
 	PunycodeEncode          = "_rt:5oCqd7YyfA"
+	MockNextMonth           = "_rt:5uYatOrdX8"
 	IsSecondsWithMs         = "_rt:6E7qWsIwaF"
 	MockIp                  = "_rt:6LEI6CnXEX"
 	MockSlotContext         = "_rt:6n9Q6XfK_8"
 	MockBigint              = "_rt:7BnQZA3T5s"
 	IsDateString            = "_rt:8AgZCCAhyw"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
+	MockTimeLayout          = "_rt:Clv6I2zAM3"
 	MockRecursionLimit      = "_rt:D6dsXqRJGa"
 	MockDate                = "_rt:EXISzLnkBU"
 	PunycodeDecode          = "_rt:GA20s6bj41"
@@ -54,6 +56,7 @@ const (
 	MockNumber              = "_rt:SXBPUDMq6-"
 	IsDateStringMDY         = "_rt:T48n0wyjPx"
 	LuhnSum                 = "_rt:VJiknJ2exR"
+	MockDateTimeLayout      = "_rt:VzV-NzjF56"
 	MockUnionArm            = "_rt:WLVH24fa6M"
 	IsMultipleOf            = "_rt:XiGtOt0w_0"
 	MockBigintRange         = "_rt:YW7_fea3O3"
@@ -64,6 +67,7 @@ const (
 	IsUUID                  = "_rt:cK87_2eKQW"
 	IsMinutes               = "_rt:cgwpjq6rGs"
 	IsHours                 = "_rt:d8U9HjmMsN"
+	MockTemporalKey         = "_rt:dEhMTRIY4J"
 	IsDateStringDMY         = "_rt:eupKgBrCGt"
 	IsEmailAddress          = "_rt:gNpMnJMAUE"
 	MockEnter               = "_rt:gShZpoQfFx"
@@ -77,11 +81,13 @@ const (
 	FindCycle               = "_rt:lnd0vugawp"
 	MockNestedCap           = "_rt:mpEIkHlS6P"
 	MockString              = "_rt:mtnKftGy3E"
+	MockDateLayout          = "_rt:n-uQDQYK30"
 	IsDateStringDM          = "_rt:nLaf1XVvS4"
 	IsSeconds               = "_rt:n_ZOWff4X3"
 	MockUuidV4              = "_rt:nnfDoEZeru"
 	CardNetworkRules        = "_rt:nsU8QeJCuC"
 	IsDateStringYM          = "_rt:oUfCfYMODo"
+	MockEpochMs             = "_rt:olzKLNceiS"
 	MockDurationText        = "_rt:rWJyqsjp3Z"
 	MockFloat               = "_rt:racfrtSA0a"
 	MockCardNumber          = "_rt:rj0ReL818W"
@@ -153,10 +159,13 @@ var ids = map[string]bool{
 	MockCardNumber:          true,
 	MockChars:               true,
 	MockDate:                true,
+	MockDateLayout:          true,
 	MockDateText:            true,
+	MockDateTimeLayout:      true,
 	MockDecay:               true,
 	MockDurationText:        true,
 	MockEnter:               true,
+	MockEpochMs:             true,
 	MockFloat:               true,
 	MockFunction:            true,
 	MockInstance:            true,
@@ -168,6 +177,7 @@ var ids = map[string]bool{
 	MockMultiple:            true,
 	MockNeedsTemporal:       true,
 	MockNestedCap:           true,
+	MockNextMonth:           true,
 	MockNumber:              true,
 	MockPastLimit:           true,
 	MockPick:                true,
@@ -177,6 +187,8 @@ var ids = map[string]bool{
 	MockSlotContext:         true,
 	MockString:              true,
 	MockSymbol:              true,
+	MockTemporalKey:         true,
+	MockTimeLayout:          true,
 	MockTimeText:            true,
 	MockUnionArm:            true,
 	MockUuidV4:              true,
@@ -242,10 +254,13 @@ var names = map[string]string{
 	MockCardNumber:          "mockCardNumber",
 	MockChars:               "mockChars",
 	MockDate:                "mockDate",
+	MockDateLayout:          "mockDateLayout",
 	MockDateText:            "mockDateText",
+	MockDateTimeLayout:      "mockDateTimeLayout",
 	MockDecay:               "mockDecay",
 	MockDurationText:        "mockDurationText",
 	MockEnter:               "mockEnter",
+	MockEpochMs:             "mockEpochMs",
 	MockFloat:               "mockFloat",
 	MockFunction:            "mockFunction",
 	MockInstance:            "mockInstance",
@@ -257,6 +272,7 @@ var names = map[string]string{
 	MockMultiple:            "mockMultiple",
 	MockNeedsTemporal:       "mockNeedsTemporal",
 	MockNestedCap:           "mockNestedCap",
+	MockNextMonth:           "mockNextMonth",
 	MockNumber:              "mockNumber",
 	MockPastLimit:           "mockPastLimit",
 	MockPick:                "mockPick",
@@ -266,6 +282,8 @@ var names = map[string]string{
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
 	MockSymbol:              "mockSymbol",
+	MockTemporalKey:         "mockTemporalKey",
+	MockTimeLayout:          "mockTimeLayout",
 	MockTimeText:            "mockTimeText",
 	MockUnionArm:            "mockUnionArm",
 	MockUuidV4:              "mockUuidV4",
