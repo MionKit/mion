@@ -41,22 +41,45 @@ type TemporalInfo struct {
 	// component throws in `.add()` at runtime (an Instant cannot add calendar units), so it is refused at
 	// build time. Empty for non-orderable types.
 	RelComponentKind string
+
+	// Mock is how a mock with limits works on this type. Zero when non-orderable.
+	Mock TemporalMock
 }
+
+// TemporalMock turns values into the number a mock draws, and back. Its code reads the namespace from a local, `temporal`.
+type TemporalMock struct {
+	// NowPart takes this type, or what a duration can shift, from a zoned now.
+	NowPart string
+	// Step is the distance between two neighbouring numbers, a bigint.
+	Step string
+	// ToKey stands before and after a value, FromKey before and after its number.
+	ToKey, FromKey [2]string
+}
+
+const temporalDayStep = "86400000000000n"
+
+const fromEpoch = "temporal.Instant.fromEpochNanoseconds("
 
 // temporalTypes is the registry, keyed by bare type name, in the canonical order tests and docs use.
 var temporalTypes = map[string]TemporalInfo{
 	"Instant": {Name: "Instant", SubKind: SubKindTemporalInstant, Builtin: "Temporal.Instant", HasCompare: true,
-		Orderable: true, FormatName: "temporalInstant", NowExpr: "Temporal.Now.instant()", RelComponentKind: "time"},
+		Orderable: true, FormatName: "temporalInstant", NowExpr: "Temporal.Now.instant()", RelComponentKind: "time",
+		Mock: TemporalMock{NowPart: ".toInstant()", Step: "1n", ToKey: [2]string{"", ".epochNanoseconds"}, FromKey: [2]string{fromEpoch, ")"}}},
 	"ZonedDateTime": {Name: "ZonedDateTime", SubKind: SubKindTemporalZonedDateTime, Builtin: "Temporal.ZonedDateTime", HasCompare: true,
-		Orderable: true, FormatName: "temporalZonedDateTime", NowExpr: "Temporal.Now.zonedDateTimeISO()", RelComponentKind: "dateTime"},
+		Orderable: true, FormatName: "temporalZonedDateTime", NowExpr: "Temporal.Now.zonedDateTimeISO()", RelComponentKind: "dateTime",
+		Mock: TemporalMock{NowPart: "", Step: "1n", ToKey: [2]string{"", ".epochNanoseconds"}, FromKey: [2]string{fromEpoch, ").toZonedDateTimeISO('UTC')"}}},
 	"PlainDate": {Name: "PlainDate", SubKind: SubKindTemporalPlainDate, Builtin: "Temporal.PlainDate", HasCompare: true,
-		Orderable: true, FormatName: "temporalPlainDate", NowExpr: "Temporal.Now.plainDateISO()", RelComponentKind: "date"},
+		Orderable: true, FormatName: "temporalPlainDate", NowExpr: "Temporal.Now.plainDateISO()", RelComponentKind: "date",
+		Mock: TemporalMock{NowPart: ".toPlainDate()", Step: temporalDayStep, ToKey: [2]string{"", ".toZonedDateTime('UTC').epochNanoseconds"}, FromKey: [2]string{fromEpoch, ").toZonedDateTimeISO('UTC').toPlainDate()"}}},
 	"PlainTime": {Name: "PlainTime", SubKind: SubKindTemporalPlainTime, Builtin: "Temporal.PlainTime", HasCompare: true,
-		Orderable: true, FormatName: "temporalPlainTime", NowExpr: "Temporal.Now.plainTimeISO()", RelComponentKind: "time"},
+		Orderable: true, FormatName: "temporalPlainTime", NowExpr: "Temporal.Now.plainTimeISO()", RelComponentKind: "time",
+		Mock: TemporalMock{NowPart: ".toPlainTime()", Step: "1n", ToKey: [2]string{"temporal.PlainDate.from('1970-01-01').toPlainDateTime(", ").toZonedDateTime('UTC').epochNanoseconds"}, FromKey: [2]string{fromEpoch, ").toZonedDateTimeISO('UTC').toPlainTime()"}}},
 	"PlainDateTime": {Name: "PlainDateTime", SubKind: SubKindTemporalPlainDateTime, Builtin: "Temporal.PlainDateTime", HasCompare: true,
-		Orderable: true, FormatName: "temporalPlainDateTime", NowExpr: "Temporal.Now.plainDateTimeISO()", RelComponentKind: "dateTime"},
+		Orderable: true, FormatName: "temporalPlainDateTime", NowExpr: "Temporal.Now.plainDateTimeISO()", RelComponentKind: "dateTime",
+		Mock: TemporalMock{NowPart: ".toPlainDateTime()", Step: "1n", ToKey: [2]string{"", ".toZonedDateTime('UTC').epochNanoseconds"}, FromKey: [2]string{fromEpoch, ").toZonedDateTimeISO('UTC').toPlainDateTime()"}}},
 	"PlainYearMonth": {Name: "PlainYearMonth", SubKind: SubKindTemporalPlainYearMonth, Builtin: "Temporal.PlainYearMonth", HasCompare: true,
-		Orderable: true, FormatName: "temporalPlainYearMonth", NowExpr: "Temporal.Now.plainDateISO()", NowCast: ".toPlainYearMonth()", RelComponentKind: "date"},
+		Orderable: true, FormatName: "temporalPlainYearMonth", NowExpr: "Temporal.Now.plainDateISO()", NowCast: ".toPlainYearMonth()", RelComponentKind: "date",
+		Mock: TemporalMock{NowPart: ".toPlainDate()", Step: "1n", ToKey: [2]string{"BigInt(temporal.PlainYearMonth.from('0000-01').until(", ",{largestUnit:'months'}).months)"}, FromKey: [2]string{"temporal.PlainYearMonth.from('0000-01').add({months:Number(", ")})"}}},
 	"PlainMonthDay": {Name: "PlainMonthDay", SubKind: SubKindTemporalPlainMonthDay, Builtin: "Temporal.PlainMonthDay", HasCompare: false},
 	"Duration":      {Name: "Duration", SubKind: SubKindTemporalDuration, Builtin: "Temporal.Duration", HasCompare: true, IsDuration: true},
 }

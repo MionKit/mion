@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import type {FormattedArray, StringDate} from '@mionjs/run-types/formats';
+import type {FormattedArray} from '@mionjs/run-types/formats';
 import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {KIND_NAMES} from '../../util/kindRows.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
@@ -49,18 +49,15 @@ describe('generated mocks: coverage', () => {
   });
 
   it('a type with no generated code yet has no generated mock, and still mocks', async () => {
-    const text = 'x' as StringDate;
-    const texts = ['x'] as StringDate[];
+    const lists = [['x']] as Few[];
     const few = ['x'] as Few;
-    const nested = [{a: 'x'}] as {a: StringDate}[];
+    const nested = [{a: ['x']}] as {a: Few}[];
     const walked: MockShape[] = [
-      {mock: createMockDataFn<StringDate>(), runType: getRunType<StringDate>()},
-      {mock: createMockDataFn(text), runType: getRunType(text)},
-      {mock: createMockDataFn<{a: StringDate}[]>(), runType: getRunType<{a: StringDate}[]>()},
+      {mock: createMockDataFn<{a: Few}[]>(), runType: getRunType<{a: Few}[]>()},
       {mock: createMockDataFn(nested), runType: getRunType(nested)},
       // A list or object that holds one on the walker or a rule is on the walker as a whole.
-      {mock: createMockDataFn<StringDate[]>(), runType: getRunType<StringDate[]>()},
-      {mock: createMockDataFn(texts), runType: getRunType(texts)},
+      {mock: createMockDataFn<Few[]>(), runType: getRunType<Few[]>()},
+      {mock: createMockDataFn(lists), runType: getRunType(lists)},
       {mock: createMockDataFn<Few>(), runType: getRunType<Few>()},
       {mock: createMockDataFn(few), runType: getRunType(few)},
     ];

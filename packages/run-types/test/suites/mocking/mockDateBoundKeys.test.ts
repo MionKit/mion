@@ -37,7 +37,11 @@ const CLOCKS = [
 
 const dateKey = getRTUtils().getPureFn(dateStrToMs) as (value: string, layout: string) => number;
 const timeKey = getRTUtils().getPureFn(timeStrToMs) as (value: string, layout: string) => number;
-const nowKey = getRTUtils().getPureFn(relativeNowKey) as (spec: string, dateLayout: string, timeLayout: string) => () => number;
+const nowKey = getRTUtils().getPureFn(relativeNowKey) as (
+  spec: string,
+  dateLayout: string,
+  timeLayout: string
+) => (at?: number) => number;
 
 describe('the mock and the validator turn a bound into the same number', () => {
   const random = new MockRandom();
@@ -76,6 +80,25 @@ describe('the mock and the validator turn a bound into the same number', () => {
     for (const [text, layout, ms] of cases) {
       expect(resolveEpochKey(`2020-01-02T${text}`, 'ISO', layout, 'T', random), text).toBe(Date.UTC(2020, 0, 2) + ms);
     }
+  });
+
+  it('a clock of its own reads the same as the live one', () => {
+    vi.useFakeTimers();
+    const specs: [string, DateFmt | '', TimeFmt | ''][] = [];
+    for (const spec of [...DATE_SPECS, ...TIME_SPECS, 'now-P1DT2H']) {
+      for (const dateLayout of ['', ...dateLayouts] as const) {
+        for (const timeLayout of ['', ...timeLayouts] as const) specs.push([spec, dateLayout, timeLayout]);
+      }
+    }
+    for (const clock of CLOCKS) {
+      const live = specs.map((spec) => {
+        vi.setSystemTime(clock);
+        return nowKey(...spec)();
+      });
+      vi.setSystemTime(0);
+      expect(specs.map((spec) => nowKey(...spec)(clock))).toEqual(live);
+    }
+    expect(nowKey('now', 'ISO', 'ISO')(0)).toBe(0);
   });
 
   it('now bounds', () => {

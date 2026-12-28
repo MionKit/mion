@@ -206,7 +206,8 @@ func (emitter dateMockEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // TestMock_MissingKindsAndDiskCache: no mock code leaves no entry, diagnostic or file, so a later build with it works.
 func TestMock_MissingKindsAndDiskCache(t *testing.T) {
-	date := reflection.RunType{ID: "date", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "date"}}
+	date := *mockWalked()
+	date.ID = "date"
 	for _, row := range []struct {
 		name     string
 		ownEntry bool
@@ -264,6 +265,8 @@ var purefnLocalNames = func() *strings.Replacer {
 		"mockPick": purefnids.MockPick, "mockChars": purefnids.MockChars, "mockUuidV4": purefnids.MockUuidV4, "mockUuidV7": purefnids.MockUuidV7,
 		"mockCardNumber": purefnids.MockCardNumber, "mockIp": purefnids.MockIp, "mockFloat": purefnids.MockFloat, "mockMultiple": purefnids.MockMultiple,
 		"mockBigintRange": purefnids.MockBigintRange, "mockBigintMultiple": purefnids.MockBigintMultiple,
+		"mockEpochMs": purefnids.MockEpochMs, "mockNextMonth": purefnids.MockNextMonth, "mockDateLayout": purefnids.MockDateLayout,
+		"mockTimeLayout": purefnids.MockTimeLayout, "mockDateTimeLayout": purefnids.MockDateTimeLayout, "mockTemporalKey": purefnids.MockTemporalKey,
 	} {
 		pairs = append(pairs, pureFnAliasFor(id), name)
 	}

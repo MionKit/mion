@@ -206,6 +206,23 @@ const FORMAT_TYPES = [
   'TF.BigInt<{multipleOf: 3n; min: 6n}>',
   '{name?: TF.Email; ids: Map<TF.UUIDv4, TF.Lowercase[]>; big: TF.BigInt | null}',
 ];
+const TFT = "import('@mionjs/run-types/formats/temporal')";
+// No `now` as the lower limit: a seed's clock is years behind the check's.
+const DATE_TYPES = [
+  "TF.StringDate<{gt: '2020-01-01'; max: 'now'}>",
+  "TF.StringDate<{format: 'YYYY-MM'; gt: '2020-01'; lt: 'now-P1M'}>",
+  "TF.StringTime<{format: 'HH:mm'; min: '08:00'}>",
+  'TF.StringDateTime',
+  "TF.StringDateTime<{splitChar: ' '; max: 'now'}>",
+  "TF.Date<{min: '2020-01-01T00:00'; max: 'now-P1Y'}>",
+  `${TFT}.Instant<{max: 'now-PT1H'}>`,
+  `${TFT}.ZonedDateTime<{min: '2020-01-01T00:00Z[UTC]'; max: 'now'}>`,
+  `${TFT}.PlainDate<{gt: '2020-01-01'; lt: 'now+P2D'}>`,
+  `${TFT}.PlainTime<{min: '08:00'}>`,
+  `${TFT}.PlainDateTime<{min: '2020-01-01T08:00'}>`,
+  `${TFT}.PlainYearMonth<{gt: '2020-01'; lt: 'now'}>`,
+  "{day?: TF.StringDate<{min: '2020-01-01'}>; days: Map<TF.StringTime, TF.Date<{max: 'now'}>[]>}",
+];
 const VALUE_TYPES = [
   PETS,
   "import('./models.ts').TreeNode",
@@ -340,6 +357,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
   formatMocks: [${FORMAT_TYPES.map(mocksItself).join(', ')}],
+  dateMocks: [${DATE_TYPES.map(mocksItself).join(', ')}],
   classMocks: [${CLASS_TYPES.map(mocksItself).join(', ')}],
   nonDataMocks: [${NON_DATA_TYPES.map(mocksNonData).join(', ')}],
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
@@ -476,6 +494,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
           formatMocks: FORMAT_TYPES.map(() => true),
+          dateMocks: DATE_TYPES.map(() => true),
           classMocks: CLASS_TYPES.map(() => true),
           nonDataMocks: ['object', 'object', 'object', 'object', 'symbol', 'object', 'object'],
           valueMocks: VALUE_TYPES.map(() => true),

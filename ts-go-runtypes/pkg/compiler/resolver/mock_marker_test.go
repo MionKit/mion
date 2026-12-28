@@ -193,7 +193,7 @@ func TestMockMarker_EntriesByKind(t *testing.T) {
 declare const tag: unique symbol; declare const list: string[]; declare const obj: {a: string};
 createMockDataFn(str); createMockDataFn(list); createMockDataFn(obj);
 createMockDataFn<string[]>(); createMockDataFn<[string, number?, ...boolean[]]>();
-createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<{a: Date}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>(); createMockDataFn<TF.StringDate>();`)
+createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<{a: Date}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>(); createMockDataFn<TF.FormattedArray<string[], {maxItems: 2}>>();`)
 	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 10 {
 		t.Errorf("got %d mock functions, want 10, and diagnostics %+v", covered, resp.Diagnostics)
 	}
