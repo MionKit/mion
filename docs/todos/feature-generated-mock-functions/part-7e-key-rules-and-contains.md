@@ -54,7 +54,7 @@ left on the walker because of a format or a rule**.
   context**, so frames do not pile up.
 - Part 6: `Map` and `Set` loops written in the generated function.
 - 7a: the constraints step, inside out: draw, hook check slot, structural attempts, transform.
-- 7b: every sampling failure is an `Error` named `MockSamplingError`, made by the one pure helper `samplingError(message)`.
+- 7b: every sampling failure is an `Error` named `MockSamplingError`, made by the one pure function `mockSamplingError(message)`.
   Every union with two or more arms prints the loop that tries the next arm, so this part only throws through that helper.
 - 7b keeps `stringParamsAccept.ts` alive for the loose matcher only. It stays with the walker until part 10.
 - 7d, which left a seam for this part: one test answers `CodeNS` for the three rules. Remove it. Reused as they are:
@@ -317,7 +317,7 @@ const fit = (k: string): {v: number} | undefined => {
   test is a list lookup for `closed` and one "fits" per `propNames` entry.
 - No rule matches and none can refuse: the arm prints no fitting code at all, and stays 7d's.
 - It is code, not a pure helper: a helper would need a generic signature and a list of closures per draw. The
-  "constrained child" text around a reason is one small pure helper over `samplingError`. 7d already throws it for `closed`:
+  "constrained child" text around a reason is one small pure helper over `mockSamplingError`. 7d already throws it for `closed`:
   use its helper, or make one here for both. The walker calls the same, so the text exists once.
 
 **Every draw goes through the shared "mock this child" step**, entering the rule's type node directly (no property or slot

@@ -54,6 +54,7 @@ example first, and strike the rows that are not a bug.
 | 29  | a `now` limit that passes midnight mocks a time no clock shows: `TF.StringTime<{format: 'HH:mm'; min: 'now+PT2H'}>` gives `24:13` with any seed |
 | 30  | `TF.StringDateTime<{splitChar: ''}>` mocks text with nothing between its halves, but its check wants a `T`: every mock is invalid |
 | 31  | a `Date` whose `min` is after now always mocks that `min`, and the check refuses it when the clock moves on: `TF.Date<{min: 'now+P1D'}>`, 14 of 20,000 without a seed |
+| 40  | a pure function that names `StringParams` in its body breaks TypeScript output: `registerPureFnFactory(() => { const ok = (p: StringParams): boolean => p.maxLength === 3; return (p: {maxLength?: number}): boolean => ok(p); })` builds with no error, but the emitted file fails with `TS2304: Cannot find name 'formatPatternBrand'` |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 
