@@ -29,7 +29,7 @@ import type {GeneratorFn} from './types.ts';
 
 export type {GeneratorContext, GeneratorFn} from './types.ts';
 
-/** The one table from name to function, for a name only known at run time. **/
+/** For a name only known at run time. **/
 export const BUILTIN_SHAPES: Record<keyof BuiltinMockGenerators, PureFnId> = {
   city: cityShapes,
   companyName: companyNameShapes,
@@ -48,7 +48,7 @@ export const BUILTIN_SHAPES: Record<keyof BuiltinMockGenerators, PureFnId> = {
   streetAddress: streetAddressShapes,
 };
 
-/** The params `stringAccepts` tests, and those that constrain no value: `{x: 1}` in a hook's call is neither. **/
+/** The params `stringAccepts` tests, plus those that constrain no value; a hook can pass any other. **/
 const KNOWN_PARAMS: Record<keyof StringParams | 'isRegex', true> = {
   maxLength: true,
   minLength: true,
@@ -77,7 +77,7 @@ export function registerMockGenerator(customName: Extract<keyof CustomMockGenera
   customGenerators.set(name, generator);
 }
 
-/** A value the format's rules accept, by the generator's name. **/
+/** Every format rule accepts the value, so the mock passes its own validator. **/
 export function mockFromGenerator(name: string, params: StringParams, random: MockRandom): string {
   const utl = getRTUtils();
   const draw = isBuiltin(name) ? undefined : customDraw(name, params, random);
@@ -89,7 +89,7 @@ export function mockFromGenerator(name: string, params: StringParams, random: Mo
   return (utl.getPureFn(fitGenerated) as FitGenerated)(name, draw!, rules, random, test);
 }
 
-/** One value of a registered generator; an unregistered name throws before any draw. **/
+/** An unregistered name throws before any draw. **/
 export function customDraw(name: string, params: StringParams, random: MockRandom): (bounded: boolean) => string {
   const generator = customGenerators.get(name);
   if (!generator) {

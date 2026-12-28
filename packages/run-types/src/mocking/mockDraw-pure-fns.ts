@@ -349,7 +349,7 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockPastLimitId);
 
-/** `soonest` is the arm with the shortest way to an end, -1 for none; `left` counts the arms still to try, this one included. **/
+/** `soonest`: the arm with the shortest way to an end, -1 for none. `left`: the arms still to try, this one included. **/
 export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
   const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
   return function _mock_union_start(
@@ -362,7 +362,7 @@ export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockUnionStartId);
 
-/** The arm to mock after `error`, or `error` again: past the depth limit the soonest one, once; after a sampling failure the next. **/
+/** Past the depth limit, the soonest arm, once; after a sampling failure, the next one; else throws `error` again. **/
 export const mockUnionNext = registerPureFnFactory(function () {
   return function _mock_union_next(
     at: {call: MockCall; arm: number; left: number; count: number; soonest: number},

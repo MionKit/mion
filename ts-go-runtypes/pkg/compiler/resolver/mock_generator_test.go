@@ -18,8 +18,7 @@ declare module '@mionjs/run-types/formats' {
 type T = {place: TF.String<{generator: 'city'; maxLength: MAX}>; own: TF.String<{generator: 'mine'; maxLength: MAX}> | TF.Email<{maxLength: 1MAX}>};
 `
 
-// TestMockGenerator_OnlyTheNamedWords: a word list is large, so a type loads those of the names it uses. A name
-// registered at run time loads none, and a second build reads the same text from the cache.
+// TestMockGenerator_OnlyTheNamedWords: word lists are large, so a type loads only those of the names it uses.
 func TestMockGenerator_OnlyTheNamedWords(t *testing.T) {
 	source := func(site, limit string) string {
 		return strings.ReplaceAll(mockGeneratorTypes, "MAX", limit) + site

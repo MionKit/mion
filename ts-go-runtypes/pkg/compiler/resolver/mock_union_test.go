@@ -33,8 +33,7 @@ func mockUnionScan(t *testing.T, types string) string {
 	return sources[0]
 }
 
-// mockPickCounts are the number of arms of each pick in the code of a mock: `unionArm(c.r,c.o.unionIndex,n)` for one
-// arm, `unionStart(c,n,soonest)` for more.
+// mockPickCounts reads each pick's arm count: `unionArm(c.r,c.o.unionIndex,n)` for one, `unionStart(c,n,soonest)` for more.
 func mockPickCounts(code string) (counts []string) {
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {

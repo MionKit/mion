@@ -1,4 +1,4 @@
-// What each mock generator drew before its code moved into pure functions, recorded on the old code.
+// What each mock generator drew before its code moved into pure functions.
 
 import type {StringParams} from '../../src/formats/string/stringFormats.ts';
 import {mockFromGenerator, registerMockGenerator} from '../../src/mocking/generators/index.ts';

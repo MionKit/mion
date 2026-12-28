@@ -122,10 +122,9 @@ export interface MockCall {
 
 /** Internal: what generated code asks about the functions the user registered. **/
 export interface UserMocks {
-  /** Unset until a format function is registered. The registered function's value for the node of this type id; `undefined` leaves it to the built-in mock. **/
+  /** The registered function's value for type `id`, `undefined` to use the built-in's; unset until one is registered. **/
   format: (<T>(call: MockCall, id: string) => T | undefined) | undefined;
-  /** A registered generator's value for the string format of this type id, or for the `part` of an email. Always set: an
-   *  unregistered name throws. **/
+  /** A registered generator's value for type `id`, or for its email `part`; always set, as an unregistered name throws. **/
   generator: (name: string, id: string, random: MockRandom, part?: string) => string;
 }
 

@@ -203,7 +203,7 @@ export const mockBigintMultiple = registerPureFnFactory(function () {
   };
 }, mockBigintMultipleId);
 
-/** Draws again while the text breaks its bounds, for a format whose sample pool knows nothing of them. **/
+/** For a format whose sample pool knows nothing of its length bounds. **/
 export const mockRedraw = registerPureFnFactory(function (utl: RTUtils) {
   const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
   return function _mock_redraw(draw: () => string, min: number | undefined, max: number | undefined): string {
