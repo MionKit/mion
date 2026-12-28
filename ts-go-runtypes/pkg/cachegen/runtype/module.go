@@ -19,8 +19,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// transformsByOverride: the transform of this formatted collection or object runs a user's override, its own or of a
-// part. Only then does the mock run it on a drawn value: the walker alone misses the override of a type with no format.
+// transformsByOverride: this formatted collection or object, or a part of it, has a user's transform override.
+// Only then does the mock run it on a drawn value: the walker alone misses the override of a type with no format.
 func transformsByOverride(runType *reflection.RunType, nodes map[string]*reflection.RunType) bool {
 	if runType.FormatAnnotation == nil || !runType.FormatAnnotation.IsStructural() {
 		return false

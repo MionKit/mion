@@ -159,7 +159,7 @@ export interface FormatLeafSpec {
   family: 'string' | 'number';
   tsText: string;
   schema: Record<string, unknown>;
-  /** The format rewrites its value: drawn only by a lane that asks for `ALL_FORMAT_LEAVES`. **/
+  /** Drawn only by a lane that asks for `ALL_FORMAT_LEAVES`. **/
   rewrites?: true;
   valid: readonly (string | number)[];
   counter: readonly (string | number)[];
@@ -445,7 +445,7 @@ export const FORMAT_LEAVES: Record<FormatLeafName, FormatLeafSpec> = {
   },
 };
 export const ALL_FORMAT_LEAVES = Object.keys(FORMAT_LEAVES) as readonly FormatLeafName[];
-/** The default pool. The draw is by index: a new name here changes the type of every pinned seed. **/
+/** The default pool, drawn by index: a new name here changes the type of every pinned seed. **/
 export const FORMAT_LEAF_NAMES = ALL_FORMAT_LEAVES.filter((name) => !FORMAT_LEAVES[name].rewrites);
 
 /** The format leaves whose values have a JSON maximum: every number leaf (a
