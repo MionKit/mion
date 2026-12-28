@@ -53,8 +53,10 @@ export interface TypedEmitReport {
   wireShapes: number;
   /** Anti-vacuity count of TE7 compact round trips compared. **/
   compactRoundTrips: number;
-  /** Types whose mock TypeScript output leaves to the walker: TE1 compares no mock of theirs. **/
+  /** Types whose mock TypeScript output leaves to the walker, of all runs: TE1 compares no mock of theirs. **/
   walkedTypes: number;
+  /** The `walkedTypes` among the pinned runs. **/
+  pinnedWalkedTypes: number;
 }
 
 export interface TypedEmitOptions {
@@ -85,6 +87,7 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       {seed: options.seed, defaultSeed: 0x75ed, rounds: typeSeeds.length, violations},
       (round) => round.run('typed', round.round, () => runType(typeSeeds[round.round]!))
     );
+    const pinnedWalkedTypes = counts.walkedTypes;
     const pinnedOnly = typeSeeds.length > 0 && options.iterations === undefined && options.durationMs === undefined;
     // Random types keep at least a quarter of the time box the pinned seeds spent first.
     const durationMs =
@@ -109,6 +112,7 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       seed: loop.seed,
       runs: pinned.runs + loop.runs,
       pinnedRuns: pinned.runs,
+      pinnedWalkedTypes,
       violations,
       crashes: [...pinned.crashes, ...loop.crashes],
       ...counts,
@@ -171,7 +175,7 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: Omit<TypedEmitReport, 'seed' | 'runs' | 'pinnedRuns' | 'violations' | 'crashes'>,
+  counts: Omit<TypedEmitReport, 'seed' | 'runs' | 'pinnedRuns' | 'pinnedWalkedTypes' | 'violations' | 'crashes'>,
   scriptc: boolean
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
@@ -200,7 +204,7 @@ async function fuzzOneType(
     if (violation) parity.push({oracle: 'TE1', seed, target: name, message: violation});
   }
   // TypeScript output leaves some mocks to the walker: that module is empty, and the graph's module lists it earlier.
-  const walked = scriptc ? [] : emptyMocks(strippedModules);
+  const walked = emptyMocks(strippedModules);
   if (walked.length > 0) counts.walkedTypes++;
   const isListedEarlier = (name: string) =>
     walked.length > 0 &&

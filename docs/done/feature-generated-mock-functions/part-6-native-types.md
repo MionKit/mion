@@ -32,11 +32,13 @@ then stages 5 and 6.
 - The random types that hold non-data now run their generated mock in 78 of 100 cases, so that lane has a floor of its
   own, 0.6.
 - The shapes of blocker 12 are listed in part 10's todo, which has to answer them.
-- A mocked function comes from the pure helper `mockFunction`, so no property gives it its name. That also takes the name
-  part 3 gave the methods of an interface, which the walker never had.
+- A mocked method comes from the pure helper `mockFunction`, so its key does not give it a name. That also takes the name
+  part 3 gave the methods of an interface, which the walker never had. A function typed root, item or property prints
+  `()=>undefined` in place: it sits inside a condition, so no key names it.
 - A RegExp or function that is a root, an item or a Promise's value has no entry in any TypeScript output, not only on the
   scriptc target: a native build of plain output throws on the cast of `undefined`.
-- The typed emit fuzz (TE1) skips the mocks TypeScript output leaves out, at most half of the types.
+- The typed emit fuzz (TE1) skips the mocks TypeScript output leaves out, about a quarter of the random types. The test pins
+  their number for the pinned types and limits it for the random ones.
 - Two existing Go tests changed: `mock_marker_test` counts 9 mock entries, was 7, and `mock_union_test` expects an entry
   for the unions this part generates, where it expected none.
 
@@ -407,7 +409,7 @@ format or a structural rule answers `CodeNS` first (part 7).
 - **Promise**: `new Promise<unknown>(…)`, cast to its type, with one settle step: reject on a truthy `promiseReject`, else resolve the inner
   mock, and reject what it throws. A timer runs it when `promiseTimeOut > 0`, else it runs in place. Contexts per
   blocker 2.
-- **RegExp**: the helper when `nonDataTypes` is on, else the cast `undefined`.
+- **RegExp**: the helper when `nonDataTypes` is on, else `undefined`, without a cast (see "What shipped differently").
 - **Function, call signature**: a fresh `() => undefined` when on (a test pins that two draws differ), else `undefined`.
   This also generates every object with an optional function property (blocker 3), which part 3 leaves on the walker.
   Methods of an object are already part 3's.
