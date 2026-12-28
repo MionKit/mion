@@ -434,6 +434,7 @@ Node, since the resolver cannot tell whether that output is built natively later
 | a RegExp or function as a root, an item or a Promise's value, `RegExp[]` | throws on the cast of `undefined` | every TypeScript output |
 | a buffer as a root, an item or a Promise's value, and any object with a buffer member, `{b: Uint8Array}` | throws, or does not build inside a Set | the scriptc target |
 | a registered class with its own `serialize`                                                 | its handler reads the wire, which a mock does not have                  | the scriptc target      |
+| a type with its own `overrideFormatTransform`, and each type holding it | nothing yet: the override is reached at run time only | every output |
 
 - On Node nothing speaks against generating the first five in TypeScript output. A flag that says the output is for a native
   build would settle them there.

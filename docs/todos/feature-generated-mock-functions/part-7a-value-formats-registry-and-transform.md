@@ -10,9 +10,26 @@ created: 2026-12-26
 
 ## Size
 
-`complex`: one PR across Go and TypeScript. It adds one optional capability to the Go format emitters, one field to the
-mock call context, one field to the disk cache entries, and moves the format draws into pure functions. No new
-diagnostic, option or public type name. It does not split: a formatted string needs all four to be right at once.
+`complex`: two PRs across Go and TypeScript (owner side, 2026-12-28), so that the second one must show zero changes of
+mock values:
+- **7a1**: nested transforms in today's code (stage 1, blocker 1). The only change of seeded values.
+- **7a2**: stages 2 to 5. It adds one optional capability to the Go format emitters, one field to the mock call context,
+  one field to the disk cache entries, and moves the format draws into pure functions. No new diagnostic, option or
+  public type name. It does not split: a formatted string needs all four to be right at once.
+
+## Todo check (2026-12-28, against part 6)
+
+1. `MockRandom.isSeeded` exists: blocker 5 needs no new flag.
+2. The user's functions and the built-in formats are already two maps, and an `undefined` answer defers. `registry` must
+   store the user's function itself, with the fallback in `getMockingFunction`, so that `f.format` never reaches a built-in.
+3. The walker has `samplingError`: 7b only makes a pure copy of it.
+4. The context also has `itemLevel`, `visit`, `pastLimit` and `ending`. 7a2 adds `f` at every place that builds one.
+5. A refused format (`FormatAnnotation.Refused()`) keeps no `mk` entry. Ask it first: only then is "not found" an unknown name.
+6. Part 6 generates a plain `URL`: reuse its text.
+7. `isMultipleOf` has no pure twin, Go prints the condition inline. The walker's own function moves.
+8. A template literal with a format: its kind draws, and the registered function is asked for the template literal kind. As an
+   index key it is printed with no registered function and no transform. The other key kinds are counters.
+9. A type with an `overrideFormatTransform`, and each type holding it, stays on the walker (part 10 has the row).
 
 ## Problem
 
@@ -64,7 +81,8 @@ annotation, the accessor of the node's own mock context and the emit context, an
 
 - **A string** is rewritten whatever its source is (drawn, registered, hook). An `undefined` answered by a hook is returned as it is.
 - **A node with children** (7d, 7e) already holds rewritten children when they were drawn. So its own `fmt` function runs
-  **only on a value supplied whole**, by a hook or by a registered function, and never on a drawn one. A second pass changes the
+  **only on a value supplied whole**, by a hook or by a registered function, **or when its type has its own
+  `overrideFormatTransform`** (the row says so with one flag), and never on another drawn one. A second pass changes the
   items again, because `replaceAll` is not idempotent. Seen today: `R` rewrites `a` to `aa`, and
   `FormattedArray<R[], {minItems: 1; maxItems: 1}>` gives `['aaaa']` when
   the program also mocks `R` alone. Such a node prints the supplied value as its own
@@ -186,9 +204,10 @@ entry. No format bump is planned (blocker 2). If one is needed, it is main + 1.
 
 **1. Nested transforms: the walker must change too, or it stops being the oracle.** Solution: fix the cause, in
 two small changes to today's code, before any format is generated:
-- a mock site also loads the `fmt` function of every rewriting string its type reaches (`reflection.WalkGraph`, one helper, used
-  where the module entry lists what it loads and where the `fmt` roots are collected);
-- the walker runs a structural node's own `fmt` only on a value supplied whole (Contract, 2).
+- a mock site also loads the `fmt` function of every rewriting string a mock of its type can draw (`reflection.MockReaches`).
+  An overridden string is skipped: today it loads its own or none. The site's demand is extended once, before the module
+  entry lists what it loads and the `fmt` roots are collected;
+- the walker runs a structural node's own `fmt` only on a value supplied whole, or for an own override (Contract, 2).
 
 The walker's existing look-up at each node then does the rest, before the uniqueness, key and structural checks.
 - *Proof.* The first change was built in a copy. `{a, b?, l: Low[], m: Map<Low, number>, s: Set<Low>, r: Record<string, Low>, u: Low |
@@ -206,6 +225,10 @@ The walker's existing look-up at each node then does the rest, before the unique
     throw. With a third sample `'B'`, always valid.
   - `FormattedSet<Set<Low>, {minItems: 2}>` with samples `'A'`, `'a'` works today (`{'A', 'a'}`, not rewritten). **Then it throws**, because
     both become `'a'`. The same for Map keys. The type needs one more sample.
+  - `FormattedObject<Record<string, number>, {propertyNames: Low}>` gets rewritten keys. Names that become equal are drawn again, so an
+    entry can be lost.
+  - a hook that supplies one item of a formatted list no longer has it rewritten: `FormattedArray<{a: Low}[]>` with the item `{a: 'A'}`
+    gives `[{a: 'A'}]`, today `[{a: 'a'}]`. A whole list from the hook stays rewritten.
   - a nested rewrite that breaks its own bounds (Limits) gives an invalid mock where it gave a valid one.
 - Rejected: only generated code rewrites, with a list of allowed differences. Values would change again in 7b to 7e, and the exact check is
   lost for every type with a rewrite.
@@ -306,8 +329,7 @@ Part 3's refusal of a formatted key goes. The key is printed by its kind, as the
 
 ### Stages (each leaves the tree working)
 
-1. **Nested transforms in today's code** (blocker 1). Its own commit, first, so the change of seeded values is
-   visible alone. The job that compares behaviour with the base needs its label.
+1. **Nested transforms in today's code** (blocker 1): 7a1.
 2. **The registry** and the `f` field on the context. Every place that builds a context (the factory, the same-values check) sets it.
 3. **The sample pool hash** in the disk cache, mock family only.
 4. **The draws moved** into the pure file, ids regenerated (`pnpm miondevx core codegen builtinpurefns`). Every mock test passes unchanged.
@@ -377,7 +399,7 @@ function example's "defer to the built-in mock for everything else".
 - `createMockDataFn<T>()` runs a generated, typed function for every value format form outside blocker 3, alone and in every container kind, for both call shapes.
 - A registered function is asked for every annotated node, and a rewrite applies once at every depth.
 - `checkSameValues` passes for the fixed and the random types with an empty `ALLOWED_DIFFERENCES`.
-- Seeded output changed only for nested rewriting strings, in one commit of its own.
+- Seeded output changed only for nested rewriting strings, in 7a1. 7a2 changes none.
 - An edited sample pool never gives an old mock on a warm build.
 - One copy of each draw. The entries hold no `any` / `unknown` and type-check under the strictest tsconfig. No scriptc pin was raised.
 - No page or example was touched, so no simplify-docs pass; if one was, the simplify-docs pass ran on it. The simplify-comments pass ran on every touched
