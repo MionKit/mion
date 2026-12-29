@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createMockDataFn, type MockOptions} from '@mionjs/run-types/mocking';
 import {seedsWhere} from '../../util/mockSeeds.ts';
 
 interface Pair {
@@ -104,5 +104,31 @@ describe('limits the wrong way round and counts no list has always throw', () =>
     expect(() => createMockDataFn<number>()(options)).toThrow('min cannot be greater than max');
     expect(() => createMockDataFn<bigint>()(options)).toThrow('min cannot be greater than max');
     expect(() => createMockDataFn(TF.bigInt())(options)).toThrow('min cannot be greater than max');
+  });
+});
+
+describe('an enumIndex that is no whole number, 0 or more, always throws', () => {
+  enum Answer {
+    No,
+    Yes,
+  }
+  const mocks = [createMockDataFn<Answer>(), createMockDataFn(Answer.Yes as Answer), createMockDataFn<string>()];
+
+  it('in a call, in a slot bag and at the factory', () => {
+    for (const enumIndex of [-1, 0.5, NaN, Infinity]) {
+      const text = `enumIndex must be a whole number, 0 or more, got ${enumIndex}.`;
+      for (const mock of mocks) {
+        expect(() => mock({mock: {enumIndex}})).toThrow(text);
+        expect(() => mock({mock: {paramsOptions: [{enumIndex} as MockOptions]}})).toThrow(text);
+      }
+      expect(() => createMockDataFn<Answer>(undefined, {mock: {enumIndex}})).toThrow(text);
+    }
+  });
+
+  it('a whole number or undefined does not', () => {
+    for (const mock of mocks.slice(0, 2)) {
+      expect(mock({mock: {enumIndex: 1}})).toBe(Answer.Yes);
+      expect([Answer.No, Answer.Yes]).toContain(mock({mock: {enumIndex: undefined}}));
+    }
   });
 });
