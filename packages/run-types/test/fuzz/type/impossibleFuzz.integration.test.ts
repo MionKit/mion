@@ -15,6 +15,12 @@ describe('fuzz / a type marked impossible has no value', () => {
         expect(report.violations.slice(0, 20)).toEqual([]);
         // Anti-vacuity: enough of them are marked.
         expect(report.marked).toBeGreaterThan(report.types / 20);
+        // The shapes a wrong mark hides in are drawn, and most of them do have a value.
+        expect(Object.keys(report.shapes)).toHaveLength(4);
+        for (const [shape, {types, withValue}] of Object.entries(report.shapes)) {
+          expect(types, shape).toBeGreaterThan(report.types / 50);
+          expect(withValue, shape).toBeGreaterThan(types / 4);
+        }
       } finally {
         client.close();
       }
