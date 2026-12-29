@@ -167,14 +167,14 @@ describe('mock: uniqueItems over Dates, Sets and Maps (static and reflection)', 
 });
 
 // A shape whose constraints cannot all hold must FAIL LOUDLY rather than ship a
-// value its own validator rejects. Three ways to be unsatisfiable, one message
-// each: too few distinct values to reach minItems, and the two collapse cases
-// where the collection itself dedupes the matches a minContains asked for.
+// value its own validator rejects. Three ways to be unsatisfiable: too few
+// distinct values to reach minItems, and the two collapse cases where the
+// collection itself dedupes the matches a minContains asked for.
 describe('mock: an unsatisfiable combination throws instead of shipping a bad value', () => {
   it('a Set of booleans cannot hold 3 distinct members', () => {
     // Only `true` and `false` exist, so minItems 3 under uniqueItems is empty.
     const mock = createMockDataFn(RT.set(RT.boolean(), {minItems: 3, uniqueItems: true}));
-    expect(() => mock()).toThrow(/Cannot mock a structural format.*`values` option/);
+    expect(() => mock()).toThrow('no value can satisfy it');
   });
 
   it('a Map holds one entry per key, so a pinned key cannot reach minContains 2', () => {
@@ -184,12 +184,12 @@ describe('mock: an unsatisfiable combination throws instead of shipping a bad va
         minContains: 2,
       })
     );
-    expect(() => mock()).toThrow(/a Map holds one entry per key/);
+    expect(() => mock()).toThrow('no value can satisfy it');
   });
 
   it('a Set holds one copy of a member, so a pinned member cannot reach minContains 2', () => {
     const mock = createMockDataFn(RT.set(TF.string(), {contains: RT.literal('admin'), minContains: 2}));
-    expect(() => mock()).toThrow(/a Set holds one copy of a member/);
+    expect(() => mock()).toThrow('no value can satisfy it');
   });
 });
 

@@ -1,5 +1,6 @@
 // The `values` option: the check where it is read, and what the walker asks of it. Its type is in mockTypes.ts.
 
+import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
 import type {MockAnswer} from './mockTypes.ts';
 import {mockFromGenerator} from './generators/index.ts';
@@ -56,6 +57,11 @@ export function partOf(settings: unknown, name: string | number): unknown {
 export function answerOf(ask: unknown, random: MockRandom): unknown {
   const answer = ask as MockAnswer<unknown>;
   return answer({random, generate: (name, params) => mockFromGenerator(name, params ?? {}, random)});
+}
+
+/** For a type that no value can satisfy: an answer cannot help either. **/
+export function impossibleError(kind: number): Error {
+  return new Error(kind === RunTypeKind.never ? 'Cannot mock never type.' : 'Cannot mock this type: no value can satisfy it.');
 }
 
 export function limitsError(path: string, min: number | Date, max: number | Date): Error {

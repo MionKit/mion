@@ -2,10 +2,10 @@
 
 import {expect} from 'vitest';
 import type {MockOptions} from '../../src/mocking/mockTypes.ts';
-import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import type {GeneratedMockCase} from './generatedMockCase.ts';
+import {walkedMock} from './walkedMock.ts';
 
 const SEEDS = [1, 2, 3, 4, 5];
 
@@ -50,9 +50,7 @@ export function assertGeneratedMockNative(testCase: GeneratedMockCase): void {
         // scriptc loses the default list in the spread of a partial bag.
         const objectList = options.objectList ?? defaultMockOptions.objectList;
         const walked = {...defaultMockOptions, ...options, objectList, random: new MockRandom(seed)};
-        expect(mockedText(() => mock({mock: {...options, seed}}))).toBe(
-          mockedText(() => mockRunType(runType, {mock: walked}, []))
-        );
+        expect(mockedText(() => mock({mock: {...options, seed}}))).toBe(mockedText(() => walkedMock(runType, {mock: walked})));
       }
     }
   }

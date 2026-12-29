@@ -8,6 +8,7 @@ import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 
 const DRAWS = 60;
+const NO_VALUE = 'Cannot mock this type: no value can satisfy it.';
 
 function expectSound(mock: () => unknown, isValid: (value: unknown) => boolean): void {
   for (let i = 0; i < DRAWS; i++) expect(isValid(mock())).toBe(true);
@@ -139,18 +140,18 @@ describe('mocks under key rules no value can meet', () => {
   });
 
   it('a required slot or property throws (static)', () => {
-    expect(() => createMockDataFn<ImpossibleTuple>()()).toThrow(/closed or propertyNames refuses/);
-    expect(() => createMockDataFn<ImpossibleSlot>()()).toThrow(/fits patternProperties and its own type/);
-    expect(() => createMockDataFn<ImpossibleName>()()).toThrow(/closed or propertyNames refuses/);
+    expect(() => createMockDataFn<ImpossibleTuple>()()).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<ImpossibleSlot>()()).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<ImpossibleName>()()).toThrow(NO_VALUE);
   });
 
   it('a required slot or property throws (value)', () => {
     const tuple = ['a'] as unknown as ImpossibleTuple;
     const slot = ['a'] as unknown as ImpossibleSlot;
     const named = {a: 'x'} as unknown as ImpossibleName;
-    expect(() => createMockDataFn(tuple)()).toThrow(/closed or propertyNames refuses/);
-    expect(() => createMockDataFn(slot)()).toThrow(/fits patternProperties and its own type/);
-    expect(() => createMockDataFn(named)()).toThrow(/closed or propertyNames refuses/);
+    expect(() => createMockDataFn(tuple)()).toThrow(NO_VALUE);
+    expect(() => createMockDataFn(slot)()).toThrow(NO_VALUE);
+    expect(() => createMockDataFn(named)()).toThrow(NO_VALUE);
   });
 });
 
@@ -261,27 +262,26 @@ describe('an answer for one field never gets round a contradiction', () => {
   type NoTextSet = TF.FormattedSet<Set<string>, {contains: number}>;
   type NoPair = TF.FormattedMap<Map<string, number>, {contains: [number, unknown]}>;
   type TwoOnly = TF.FormattedArray<(1 | 2)[], {minItems: 3; uniqueItems: true}>;
-  const none = 'that fits patternProperties and its own type';
 
   it('static createMockDataFn<T>()', () => {
-    expect(() => createMockDataFn<Property>()({values: {a: () => 'x'}})).toThrow(`property 'a' ${none}`);
-    expect(() => createMockDataFn<Slot>()({values: [() => 'x']})).toThrow(`index 0 ${none}`);
-    expect(() => createMockDataFn<Name>()({values: {a: () => 'x'}})).toThrow("propertyNames refuses property 'a').");
+    expect(() => createMockDataFn<Property>()({values: {a: () => 'x'}})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<Slot>()({values: [() => 'x']})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<Name>()({values: {a: () => 'x'}})).toThrow(NO_VALUE);
     expect(() => createMockDataFn<Refused>()({values: {a: () => 'x'}})).toThrow("propertyNames refuses property 'a').");
-    expect(() => createMockDataFn<NeverMember>()({values: {a: () => 'x'} as never})).toThrow('Cannot mock never type');
-    expect(() => createMockDataFn<NoText>()({values: {items: () => 'x'}})).toThrow('are contradictory');
-    expect(() => createMockDataFn<NoTextSet>()({values: {items: () => 'x'}})).toThrow('are contradictory');
-    expect(() => createMockDataFn<NoPair>()({values: {keys: () => 'x'}})).toThrow('are contradictory');
-    expect(() => createMockDataFn<{list: TwoOnly}>()({values: {list: () => [1, 2]}})).toThrow('candidates all failed');
+    expect(() => createMockDataFn<NeverMember>()({values: {a: () => 'x'} as never})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<NoText>()({values: {items: () => 'x'}})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<NoTextSet>()({values: {items: () => 'x'}})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<NoPair>()({values: {keys: () => 'x'}})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn<{list: TwoOnly}>()({values: {list: () => [1, 2]}})).toThrow(NO_VALUE);
   });
 
   it('value createMockDataFn(value)', () => {
     const property = {a: 'x'} as unknown as Property;
     const slot = ['x'] as unknown as Slot;
     const list = ['x'] as unknown as NoText;
-    expect(() => createMockDataFn(property)({values: {a: () => 'x'}})).toThrow(`property 'a' ${none}`);
-    expect(() => createMockDataFn(slot)({values: [() => 'x']})).toThrow(`index 0 ${none}`);
-    expect(() => createMockDataFn(list)({values: {items: () => 'x'}})).toThrow('are contradictory');
+    expect(() => createMockDataFn(property)({values: {a: () => 'x'}})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn(slot)({values: [() => 'x']})).toThrow(NO_VALUE);
+    expect(() => createMockDataFn(list)({values: {items: () => 'x'}})).toThrow(NO_VALUE);
   });
 
   it('an optional field a rule refuses is left out when nobody names it', () => {

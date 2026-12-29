@@ -40,6 +40,33 @@ func TestMockMarks_NoValueReflection(t *testing.T) {
 	assertNoValueMarks(t, `declare const box: Box; getRunTypeId(box);`)
 }
 
+const impossibleTypes = `import {getRunTypeId} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+type Ruled = TF.FormattedArray<string[], {contains: number}>;
+interface Box {ruled: Ruled; b: string}
+interface Outer {box?: Box; list: Ruled[]; other: Ruled | string}
+`
+
+// The rules leave no value: the list and the object that needs it, but not what can do without.
+func assertImpossibleMarks(t *testing.T, site string) {
+	t.Helper()
+	modules := scanEntryModules(t, impossibleTypes+site)
+	if got := markedRows(modules, "impossible"); got != 2 {
+		t.Errorf("rows marked impossible = %d, want 2 (Ruled and Box)", got)
+	}
+	if got := markedRows(modules, "noValue"); got != 0 {
+		t.Errorf("rows marked noValue = %d, want none: that mark changes what is drawn", got)
+	}
+}
+
+func TestMockMarks_ImpossibleStatic(t *testing.T) {
+	assertImpossibleMarks(t, `getRunTypeId<Outer>();`)
+}
+
+func TestMockMarks_ImpossibleReflection(t *testing.T) {
+	assertImpossibleMarks(t, `declare const outer: Outer; getRunTypeId(outer);`)
+}
+
 const nonDataTypes = `import {getRunTypeId} from '@mionjs/run-types';
 interface Silent {a: symbol; run(): void}
 interface Mixed {a: symbol; b: string}
@@ -77,7 +104,7 @@ func assertNoMarks(t *testing.T, site string) {
 	modules := scanEntryModules(t, `import {getRunTypeId} from '@mionjs/run-types';
 interface Tree {v: string; kids: Tree[]; next?: Tree}
 `+site)
-	for _, mark := range []string{"noValue", "nonDataValue"} {
+	for _, mark := range []string{"noValue", "impossible", "nonDataValue"} {
 		if got := markedRows(modules, mark); got != 0 {
 			t.Errorf("rows marked %s = %d, want none", mark, got)
 		}

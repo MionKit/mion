@@ -69,9 +69,14 @@ func (bounds mockBounds) limitsKeys() bool {
 
 // haveCode: a count that no value meets, or a brand on a kind it is not for, stays on the walker.
 func (bounds mockBounds) haveCode(rt *reflection.RunType) bool {
-	if bounds.least != "" && bounds.most != "" && bounds.min > bounds.max {
-		return false
-	}
+	return !bounds.contradict() && bounds.fitsKind(rt)
+}
+
+func (bounds mockBounds) contradict() bool {
+	return bounds.least != "" && bounds.most != "" && bounds.min > bounds.max
+}
+
+func (bounds mockBounds) fitsKind(rt *reflection.RunType) bool {
 	switch bounds.format {
 	case "formattedSet":
 		return rt.SubKind == reflection.SubKindSet
