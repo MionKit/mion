@@ -289,6 +289,8 @@ the non-data lane) keeps a lane that runs too few from passing, and `generatedMo
   the type fuzzer found (each compiles clean; includes a negative control).
 - `*.smoke.test.ts` — one fix apiece: `indexSigDroppedProp` (G6),
   `mapSetUnionEnvelope` (G5), `unionStrippedSibling` (G4), `nonDataMock`.
+- `mockSeedFuzz.ts` — random run types without the binary: a seed gives the same mock
+  twice, also with `values`, and the field that `values` names holds exactly its answer.
 
 ### `type/jsonSizeBound` — the JSON size bound against the serializer
 

@@ -1,6 +1,6 @@
 import {describe, it, expect} from 'vitest';
 import {createValidateFn, getRunType, getRunTypeId, type RunType} from '@mionjs/run-types';
-import {createMockDataFn, registerMockGenerator, type GeneratorContext, type MockNodeHook} from '@mionjs/run-types/mocking';
+import {createMockDataFn, registerMockGenerator, type GeneratorContext} from '@mionjs/run-types/mocking';
 import * as TF from '@mionjs/run-types/formats';
 import {checkSameValues} from '../util/sameValues.ts';
 
@@ -41,13 +41,8 @@ describe('custom mock generators', () => {
     expect(createMockDataFn(sample)().phone).toMatch(UK);
   });
 
-  it('a mock hook runs a registered generator for a plain string field', () => {
-    const hook: MockNodeHook<string> = {
-      root: '',
-      descend: (_cursor, step) => (step.kind === 'property' ? String(step.name) : undefined),
-      value: (cursor, node) => (cursor === 'phone' ? {value: node.generate('phoneNumberUk', {})} : undefined),
-    };
-    const mock = createMockDataFn<{phone: string}>(undefined, {hook});
+  it('`generate` of `values` runs a registered generator for a plain string field', () => {
+    const mock = createMockDataFn<{phone: string}>(undefined, {values: {phone: ({generate}) => generate('phoneNumberUk')}});
     expect(mock().phone).toMatch(UK);
   });
 

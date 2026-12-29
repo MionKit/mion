@@ -48,7 +48,7 @@ export const BUILTIN_SHAPES: Record<keyof BuiltinMockGenerators, PureFnId> = {
   streetAddress: streetAddressShapes,
 };
 
-/** The params `stringAccepts` tests, plus those that constrain no value; a hook can pass any other. **/
+/** The params `stringAccepts` tests, plus those that constrain no value; a function of `values` can pass any other. **/
 const KNOWN_PARAMS: Record<keyof StringParams | 'isRegex', true> = {
   maxLength: true,
   minLength: true,

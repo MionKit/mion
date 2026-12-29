@@ -34,7 +34,7 @@ var mockBoundRows = []struct {
 		"const ctxFn0=function(c:MockCall){const items0:T_boo[]=[];const n0=Math.max(1,Math.min(3,c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength)));const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(mockBoolean(item0.r))}return items0};"},
 	{"uniqueItems", mockBound(mockParams{"minItems": 1.0, "uniqueItems": true}, mockArrayOf("root", "boo")),
 		"Array.isArray(@)&&@.length>=1&&(given0===undefined||isUnique0(@))",
-		"const ctxFn0=function(c:MockCall){const items0:T_boo[]=[];const n0=Math.max(1,c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength));const item0=mockItemContext(c);const isNew0=mockIsNew();for(let i0=0;items0.length<n0&&i0<n0*32;i0++){const value0=mockBoolean(item0.r);if(isNew0(value0))items0.push(value0)}if(items0.length<1)throw mockSamplingError('Cannot mock a uniqueItems array: the element type cannot produce 1 distinct values. Supply enough distinct values with a mock hook.');return items0};const isUnique0=function(v:T_root){const isNew1=mockIsNew();for(const item1 of v)if(!isNew1(item1))return false;return true};"},
+		"const ctxFn0=function(c:MockCall){const items0:T_boo[]=[];const n0=Math.max(1,c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength));const item0=mockItemContext(c);const isNew0=mockIsNew();for(let i0=0;items0.length<n0&&i0<n0*32;i0++){const value0=mockBoolean(item0.r);if(isNew0(value0))items0.push(value0)}if(items0.length<1)throw mockSamplingError('Cannot mock a uniqueItems array: the element type cannot produce 1 distinct values. Supply enough distinct values with the `values` option.');return items0};const isUnique0=function(v:T_root){const isNew1=mockIsNew();for(const item1 of v)if(!isNew1(item1))return false;return true};"},
 	{"closed list", mockBound(mockParams{"minItems": 1.0, "closed": []any{"0"}}, mockArrayOf("root", "boo")),
 		"typeof @==='object'&&@!==null&&keysFit0(@)",
 		"const allowed0=function(k:string){return k==='0'};const ctxFn0=function(c:MockCall){const items0:T_boo[]=[];const n0=c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength);const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){if(!allowed0(String(i0))){break}items0.push(mockBoolean(item0.r))}return items0};const keysFit0=function(v:T_root){const keys0=Object.keys(v);return keys0.every((key0:string)=>allowed0(key0))};"},
@@ -86,7 +86,7 @@ func mockBoundName(nodes []*reflection.RunType) string {
 
 const mockBoundRoot = "function HITP_root(c:MockCall):T_root{for(let attempt0=0;attempt0<32;attempt0++){const call0=mockAttemptContext(c,attempt0)," +
 	"given0=call0.f.format?.<T_root>(call0,'root'),@=given0===undefined?ctxFn0(call0):given0;if(#)return @}throw mockSamplingError(" +
-	"'Cannot mock a structural format: 32 candidates all failed the % constraints. Supply its values with a mock hook that satisfies them.')}"
+	"'Cannot mock a structural format: 32 candidates all failed the % constraints. Supply its values with the `values` option, so that they satisfy them.')}"
 
 func TestMock_BoundBodies(t *testing.T) {
 	for _, row := range mockBoundRows {

@@ -156,7 +156,8 @@ const SUITES = [
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
   {name: 'features/mockInvalidNative', noCompile: 0, noRun: 0},
-  {name: 'mocking/mockHook', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockValues', noCompile: 0, noRun: 1},
+  {name: 'mocking/mockValuesRecord', noCompile: 0, noRun: 0},
   {name: 'mocking/mockNoValue', noCompile: 1, noRun: 0},
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
   {name: 'mocking/mockObjectKeys', noCompile: 1, noRun: 5},
@@ -432,6 +433,8 @@ const NO_RUN_FORMS = [
 // Standalone tests flagged `no-run` in plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
+  // A value of the wrong kind, by a cast: scriptc throws its own conversion error before mion reads it.
+  'mocking/mockValues': ['=mock values that no type takes throw when they are read > a part that is no function and no settings'],
   // The binary types a JSON value as the first union member that fits; a missing `any` field fits, so it adds the key.
   'features/unionParseKeepsKeys': ['=a parser that refuses unknown keys picks as before > checkUnknowns writes no key back'],
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],

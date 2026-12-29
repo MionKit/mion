@@ -102,6 +102,7 @@ export const mockNumber = registerPureFnFactory(function (utl: RTUtils) {
 export const mockBigint = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   return function _mock_bigint(random: MockRandom, min: number = 0, max: number = 10000): bigint {
+    if (min > max) throw new Error('min cannot be greater than max');
     return BigInt(int(random, min, max));
   };
 }, mockBigintId);
@@ -226,7 +227,7 @@ export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
       const name = entry.cls.name || '<anonymous>';
       throw new Error(
         `[mock-class-constructor-failed] Cannot mock class "${name}": \`new ${name}()\` failed. ` +
-          'Supply the value with a mock hook. ' +
+          'Supply the value with the `values` option. ' +
           `Original error: ${cause instanceof Error ? cause.message : String(cause)}`,
         {cause}
       );
@@ -397,7 +398,7 @@ export const mockRecordFits = registerPureFnFactory(function (utl: RTUtils) {
     if (drawn < min)
       throw samplingError(
         `Cannot mock a record inside itself: ${min} keys are needed, ${drawn} are left at this depth. ` +
-          'Supply its value with a mock hook.'
+          'Supply its value with the `values` option.'
       );
   };
 }, mockRecordFitsId);
@@ -407,7 +408,7 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_past_limit(options: MockCall['o']): never {
     const error = new Error(
       `Cannot mock this type: maxMockRecursion (${recursionLimit(options)}) was reached where a value is required. ` +
-        'Make the property optional, or supply its value with a mock hook.'
+        'Make the property optional, or supply its value with the `values` option.'
     );
     error.name = 'MockRecursionError';
     throw error;

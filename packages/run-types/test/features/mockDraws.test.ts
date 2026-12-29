@@ -118,7 +118,11 @@ const PINNED: Record<string, string[]> = {
     '4778 | 6773 | 5981 > 0.31909019127488136',
   ],
   'bigint(-3, 3)': ['-2 | 3 | -2 > 0.29764172504656017', '2 | 2 | 0 > 0.6221596174873412', '0 | 1 | 1 > 0.31909019127488136'],
-  'bigint(9, 2)': ['7 | 3 | 7 > 0.29764172504656017', '4 | 4 | 5 > 0.6221596174873412', '6 | 4 | 5 > 0.31909019127488136'],
+  'bigint(9, 2)': [
+    'throws min cannot be greater than max | throws min cannot be greater than max | throws min cannot be greater than max > 0.20116398436948657',
+    'throws min cannot be greater than max | throws min cannot be greater than max | throws min cannot be greater than max > 0.7671707028057426',
+    'throws min cannot be greater than max | throws min cannot be greater than max | throws min cannot be greater than max > 0.4777817411813885',
+  ],
   'bigint(0.5, 2)': [
     'throws The number 0.5 cannot be converted to a BigInt because it is not an integer | throws The number 2.5 cannot be converted to a BigInt because it is not an integer | throws The number 0.5 cannot be converted to a BigInt because it is not an integer > 0.29764172504656017',
     'throws The number 1.5 cannot be converted to a BigInt because it is not an integer | throws The number 2.5 cannot be converted to a BigInt because it is not an integer | throws The number 1.5 cannot be converted to a BigInt because it is not an integer > 0.6221596174873412',

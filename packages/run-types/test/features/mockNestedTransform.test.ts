@@ -1,7 +1,7 @@
 // Nothing here may call createFormatTransformFn: it would load the transforms another way and hide a lost one.
 
 import {describe, expect, it} from 'vitest';
-import {createMockDataFn, type MockNodeHook, type MockStep} from '@mionjs/run-types/mocking';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {TypeFormat} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 
@@ -37,15 +37,6 @@ function strings(value: unknown): string[] {
   if (value instanceof Map) return [...value].flatMap(strings);
   if (value instanceof Set) return [...value].flatMap(strings);
   return value !== null && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
-}
-
-/** Supplies `value` at the node the steps lead to. **/
-function supplyAt(target: string, value: unknown): MockNodeHook<string> {
-  return {
-    root: '',
-    descend: (cursor, step: MockStep) => `${cursor}/${step.kind}`,
-    value: (cursor) => (cursor === target ? {value: structuredClone(value)} : undefined),
-  };
 }
 
 describe('mock applies the transform of a format below the root', () => {
@@ -93,23 +84,23 @@ describe('mock applies the transform of a format below the root', () => {
 describe('a formatted collection runs its own transform on a value supplied whole', () => {
   type Rows = TF.FormattedArray<{a: Low}[], {minItems: 1; maxItems: 2}>;
 
-  it('rewrites a list the hook supplies', () => {
-    expect(createMockDataFn<Rows>()({hook: supplyAt('', [{a: 'A'}])})).toEqual([{a: 'a'}]);
+  it('rewrites a list that `values` answers for', () => {
+    expect(createMockDataFn<Rows>()({values: () => [{a: 'A'}]})).toEqual([{a: 'a'}]);
   });
 
-  it('leaves an item the hook supplies as it is', () => {
-    const rows = createMockDataFn<Rows>()({hook: supplyAt('/item', {a: 'A'})});
+  it('leaves an answered item as it is', () => {
+    const rows = createMockDataFn<Rows>()({values: {items: () => ({a: 'A'})}});
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.a === 'A')).toBe(true);
   });
 
-  it('leaves an unformatted part the hook supplies as it is', () => {
+  it('leaves an unformatted answered part as it is', () => {
     type Row = TF.FormattedObject<{list: Low[]}, {minProperties: 1}>;
-    expect(createMockDataFn<Row>()({hook: supplyAt('/property', ['A'])})).toEqual({list: ['A']});
+    expect(createMockDataFn<Row>()({values: {list: () => ['A']}})).toEqual({list: ['A']});
   });
 
-  it('rewrites a string the hook supplies inside the list', () => {
-    const rows = createMockDataFn<Rows>()({hook: supplyAt('/item/property', 'Z')});
+  it('rewrites an answered string inside the list', () => {
+    const rows = createMockDataFn<Rows>()({values: {items: {a: () => 'Z'}}});
     expect(rows.every((row) => row.a === 'z')).toBe(true);
   });
 });

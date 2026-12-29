@@ -18,7 +18,7 @@ const (
 	mockNameDraws    = 8
 )
 
-const mockNeedsHook = " Supply its values with a mock hook."
+const mockNeedsValues = " Supply its values with the `values` option."
 
 // mockRules are a node's rules whose types only its own mock reads.
 type mockRules struct {
@@ -226,8 +226,10 @@ func (tests *mockTests) done() *codenode.Node { return codenode.Join(tests.list,
 // The walker's keyRuleError, its reason between the two.
 const (
 	mockConstrained      = "Cannot mock a constrained child ("
-	mockConstrainedNeeds = "). Supply its values with a mock hook that satisfies the constraint."
-	mockUnfit            = " that fits patternProperties and its own type"
+	mockConstrainedNeeds = "). Supply its values with the `values` option, so that they satisfy it."
+	// No value helps where a rule refuses the key itself.
+	mockKeyRefused = "closed or propertyNames refuses "
+	mockUnfit      = " that fits patternProperties and its own type"
 )
 
 // mockIndexThrow throws for the item that index must hold.
@@ -238,7 +240,7 @@ func mockUnfitIndex(index any, ctx *EmitContext) *codenode.Node {
 }
 
 func mockConstrainedThrow(reason string, ctx *EmitContext) *codenode.Node {
-	return mockSamplingThrow(ctx, textNode(quoteJS(mockConstrained+reason+mockConstrainedNeeds)))
+	return mockSamplingThrow(ctx, textNode(quoteJS(mockConstrained+reason)))
 }
 
 // fit hoists a function that draws `{value}` for a key, accepted by base and the key's pattern types, else undefined.
@@ -484,7 +486,7 @@ func mockContainsItems(body *codeBuilder, rt *reflection.RunType, list *codenode
 		body.add("const ", isNew, "=", ctx.UsePureFn(purefnids.MockIsNew), "();")
 		if needsMatches {
 			body.add("for(const ", match, " of ", matched, ")if(!", isNew, "(", match, "))", mockSamplingThrow(ctx, textNode(quoteJS(
-				"Cannot mock contains with uniqueItems: the contains child cannot produce enough distinct values."+mockNeedsHook))), ";")
+				"Cannot mock contains with uniqueItems: the contains child cannot produce enough distinct values."+mockNeedsValues))), ";")
 		}
 	}
 	tries, size := ctx.NextLocalVar("tries"), list.Member("length", true).Node()
@@ -527,7 +529,7 @@ func mockContainsItems(body *codeBuilder, rt *reflection.RunType, list *codenode
 		body.add(list, ".push(", filler, ")}")
 	}
 	if waits {
-		body.add("if(", matched, ".length>0)", mockConstrainedThrow("the key rules leave no index for a value `contains` needs", ctx), ";")
+		body.add("if(", matched, ".length>0)", mockConstrainedThrow("the key rules leave no index for a value `contains` needs"+mockConstrainedNeeds, ctx), ";")
 	}
 	return true
 }
@@ -539,7 +541,7 @@ func mockTimes(times float64, ctx *EmitContext, body *codenode.Node) RTCode {
 // mockMatch throws when the collection's own type refuses the drawn match, else runs next. Nil: no code.
 func mockMatch(conversion mockConversion, draw *codenode.Node, match *codenode.Accessor, clash string, next *codenode.Node, ctx *EmitContext) *codenode.Node {
 	throws := func() *codenode.Node {
-		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: the contains child and "+clash+mockNeedsHook)))
+		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: the contains child and "+clash+mockNeedsValues)))
 	}
 	switch fits := mockFits(conversion.to, conversion.from, match, ctx); fits.Value() {
 	case codenode.ValueTrue:
@@ -590,7 +592,7 @@ func mockMatches(body *codeBuilder, rt *reflection.RunType, entries mockCollecti
 			}
 			once.add(found)
 		}
-		once.add("}if(!"+placed+")", mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: "+collapse+mockNeedsHook))))
+		once.add("}if(!"+placed+")", mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: "+collapse+mockNeedsValues))))
 		body.code(mockTimes(check.Min, ctx, once.done(CodeS).Node))
 		body.add(";")
 	}
@@ -680,7 +682,7 @@ func mockPairMatch(child *reflection.RunType, draw *codenode.Node, entries mockC
 	}
 	throws := func() *codenode.Node {
 		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: the contains child and the Map entry type are contradictory "+
-			"(a Map entry is its [key, value] pair)."+mockNeedsHook)))
+			"(a Map entry is its [key, value] pair)."+mockNeedsValues)))
 	}
 	switch fits := mockFits(child, nil, entries.entry(parts...), ctx); fits.Value() {
 	case codenode.ValueTrue:
@@ -821,7 +823,7 @@ func (object *mockKeyed) rename(body *codeBuilder, ctx *EmitContext) bool {
 		body.add("switch(", key, "){")
 		for _, member := range object.members {
 			name := quoteJS(member.Name)
-			refused := "closed or propertyNames refuses property '" + member.Name + "'"
+			refused := mockKeyRefused + "property '" + member.Name + "')."
 			switch allowed := object.bounds.rules.nameFits(textNode(name), ctx); allowed.Value() {
 			case codenode.ValueTrue:
 				body.add("case ", name, ":continue;")
@@ -898,7 +900,7 @@ func (object *mockKeyed) redraw(body *codeBuilder, ctx *EmitContext) bool {
 				body.add("if(", held, "===undefined){delete ", held, ";continue}")
 			}
 			unfit := "no value found for property '" + member.Name + "'" + mockUnfit
-			body.add("const ", found, "=", fit, "(", key, ",", call, ");if(", found, "===undefined)", object.drop(member, unfit, ctx), ";else ", held, "=", found, ".value;continue}")
+			body.add("const ", found, "=", fit, "(", key, ",", call, ");if(", found, "===undefined)", object.drop(member, unfit+mockConstrainedNeeds, ctx), ";else ", held, "=", found, ".value;continue}")
 		}
 		body.add("}")
 	}
@@ -964,7 +966,7 @@ func (rules mockRules) refit(members []*reflection.RunType, items *codenode.TSTy
 // tupleContains answers nil when it always throws: a slot cannot be given to a match, so none may be needed.
 func (rules mockRules) tupleContains(body *codeBuilder, drawn *codenode.Node, items *codenode.TSType, ctx *EmitContext) *codenode.Node {
 	refused := func() *codenode.Node {
-		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains over a tuple (prefixItems) base."+mockNeedsHook)))
+		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains over a tuple (prefixItems) base."+mockNeedsValues)))
 	}
 	if rules.needsMatches() {
 		body.add(refused())

@@ -2,9 +2,14 @@ import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
-import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {createMockDataFn, registerMockGenerator} from '@mionjs/run-types/mocking';
 import {expectSeedsValid, seedsWhere} from '../../util/mockSeeds.ts';
+
+declare module '@mionjs/run-types/formats' {
+  interface CustomMockGenerators {
+    unionFallbackThrows: true;
+  }
+}
 
 describe('a union tries its next arm after every sampling failure', () => {
   type TooFewDistinct = TF.FormattedArray<(1 | 2)[], {minItems: 5; uniqueItems: true}> | string;
@@ -50,17 +55,11 @@ describe('a union tries its next arm after every sampling failure', () => {
   });
 
   it('an error of the caller still throws', () => {
-    const hook: MockNodeHook<number> = {
-      root: 0,
-      value: (_cursor, node) => {
-        if (node.runType.kind === RunTypeKind.array) throw new Error('from the caller');
-        return undefined;
-      },
-    };
-    const mock = createMockDataFn<number[] | string>();
-    expect(() => {
-      for (let seed = 1; seed <= 50; seed++) mock({mock: {seed}, hook});
-    }).toThrow('from the caller');
+    registerMockGenerator('unionFallbackThrows', () => {
+      throw new Error('from the caller');
+    });
+    const mock = createMockDataFn<TF.String<{generator: 'unionFallbackThrows'; maxLength: 20}> | number>();
+    expect(() => seedsWhere(mock, () => true)).toThrow('from the caller');
   });
 });
 

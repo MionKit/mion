@@ -2,7 +2,8 @@
 // `defaultMockOptions` before walking the runtype graph.
 
 import type {StringParams} from '../formats/string/stringFormats.ts';
-import type {DataOnly} from '../runtypes/dataOnly.ts';
+import type {DataOnly, DataOnlyNativeExtra} from '../runtypes/dataOnly.ts';
+import type {__rtContains, __rtFormatName, __rtLabels, __rtPatternProps, __rtPropNames} from '../runtypes/sentinelKeys.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {MockRandom} from './mockRandom.ts';
 
@@ -77,15 +78,83 @@ export interface MockOptions {
   random?: MockRandom;
 }
 
-/** Wrapper bag passed at factory or call site, so future option groups (e.g. `validation`) don't break the signature.
- *  `T` is the mocked type: unused here, it lets an augmentation of this interface type its own fields against `T`. **/
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+/** What a function in `values` can draw from. **/
+export interface MockFieldContext {
+  /** The mock's own random source: drawn from it, a value repeats under a seed. **/
+  random: MockRandom;
+  /** Runs a named mock generator under a string format's rules (length, characters). **/
+  generate(name: string, params?: StringParams): string;
+}
+
+/** Answers for the whole value of the field it is named under. **/
+export type MockAnswer<V> = (context: MockFieldContext) => V;
+
+type IsUnion<T, All = T> = [T] extends [never] ? false : T extends unknown ? ([All] extends [T] ? false : true) : never;
+type HasFormat<T> = typeof __rtFormatName extends keyof T ? true : false;
+type Brands = typeof __rtFormatName | typeof __rtContains | typeof __rtPatternProps | typeof __rtPropNames | typeof __rtLabels;
+/** The declared names, index signatures and format brands left out. **/
+type FieldNames<T> = keyof {
+  [K in keyof T as K extends string | number
+    ? Record<never, never> extends Record<K, 1>
+      ? never
+      : K extends `__rt${string}`
+        ? never
+        : K
+    : never]: 1;
+};
+type ShallowerDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+/** Mapping over a branded tuple gives an object, `length` and the methods included, so its slots go by index. **/
+type BrandedSlots<T, Depth extends number> = {[K in keyof T as K extends `${number}` ? K : never]?: FieldValues<T[K], Depth>};
+
+/** Settings for the inside of a value, `never` for a type that takes only a whole answer. `T` is not a union. **/
+type Inside<T, Depth extends number> = unknown extends T
+  ? never
+  : [T] extends [number]
+    ? `${number}` extends `${T}`
+      ? HasFormat<T> extends true
+        ? never
+        : {min?: number; max?: number}
+      : never
+    : [T] extends [Date]
+      ? HasFormat<T> extends true
+        ? never
+        : {min?: Date; max?: Date}
+      : [T] extends [string | boolean | bigint | symbol | DataOnlyNativeExtra[keyof DataOnlyNativeExtra]]
+        ? never
+        : [T] extends [ReadonlyMap<infer K, infer V>]
+          ? {keys?: FieldValues<K, Depth>; values?: FieldValues<V, Depth>}
+          : [T] extends [ReadonlySet<infer I>]
+            ? {items?: FieldValues<I, Depth>}
+            : [T] extends [readonly (infer I)[]]
+              ? number extends T['length']
+                ? '0' extends keyof T
+                  ? never
+                  : T extends readonly [...unknown[], unknown]
+                    ? never
+                    : {items?: FieldValues<I, Depth>; length?: number; [Symbol.iterator]?: never}
+                : Extract<keyof T, Brands> extends never
+                  ? {[K in keyof T]: FieldValues<T[K], Depth> | undefined}
+                  : BrandedSlots<T, Depth>
+              : [T] extends [object]
+                ? [FieldNames<T>] extends [never]
+                  ? never
+                  : {[K in FieldNames<T> & keyof T]?: FieldValues<T[K], Depth>}
+                : never;
+
+/** A function for the whole value, or settings one level down, up to 8 levels. **/
+type FieldValues<T, Depth extends number = 8> =
+  | MockAnswer<T>
+  | (Depth extends 0 ? never : true extends IsUnion<NonNullable<T>> ? never : Inside<NonNullable<T>, ShallowerDepth[Depth]>);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a type nobody knows takes any values
+export type MockValues<T> = unknown extends T ? any : FieldValues<DataOnly<T>>;
+
+/** Wrapper bag, so a future option group (e.g. `validation`) keeps the signature. `T` is the mocked type. **/
 export interface RunTypeMockOptions<T = unknown> {
   mock?: DeepPartial<MockOptions>;
-  /** Supplies or shapes node values while the walker descends. A call-site hook replaces the factory's. **/
-  hook?: MockNodeHook;
-  /** Internal, set by the walker: the hook's cursor at the current node, seeded from `hook.root`. **/
-  hookCursor?: unknown;
+  /** Your own value for any field, by name. `values` at the call replaces the factory's. **/
+  values?: NoInfer<MockValues<T>>;
 }
 
 /** Internal: `RunTypeMockOptions` resolved over `defaultMockOptions` once per call, so the walker reads a full bag. **/
@@ -97,8 +166,10 @@ export interface ResolvedMockOptions {
   earlierVisits?: readonly RunType[];
   /** See `MockCall.ending`. **/
   ending?: boolean;
-  hook?: MockNodeHook;
-  hookCursor?: unknown;
+  /** What the user's `values` hold for this node, unset when they name nothing in it. **/
+  part?: unknown;
+  /** Where `part` sits, for an error text: `values.address.zip`. **/
+  path?: string;
 }
 
 /** Internal: what a generated mock function reads. Later options become fields here, never new parameters. **/
@@ -143,46 +214,12 @@ interface MockVisit {
 /** Internal: a type's `mk` function. **/
 export type GeneratedMockFn = (call: MockCall) => unknown;
 
-/** Lets a caller supply or shape a node's value while the walker descends; every member but `root` is optional. **/
-export interface MockNodeHook<C = unknown> {
-  /** The cursor at the walk's root. **/
-  root: C;
-  /** The cursor for one step down; undefined detaches the hook below this node. Absent, the cursor stays. **/
-  descend?(cursor: C, step: MockStep): C | undefined;
-  /** A value for this node, taken before the format and kind defaults, so it runs inside structural-format rejection. **/
-  value?(cursor: C, node: MockNodeContext): {value: unknown} | undefined;
-  /** Bounds for an unbranded number or Date; a format's own bounds are never widened. **/
-  bounds?(cursor: C, node: MockNodeContext): {min?: number | Date; max?: number | Date} | undefined;
-  /** An array's element count, before a formattedArray annotation clamps it. **/
-  length?(cursor: C, node: MockNodeContext): number | undefined;
-  /** Optional property or tuple member, asked before the draw with `node.runType` the member: true keeps, false omits, undefined draws. **/
-  present?(cursor: C, node: MockNodeContext): boolean | undefined;
-}
+/** `values` is written out: with `RunTypeMockOptions<T>`, no mock fits `(options?: RunTypeMockOptions) => unknown`. **/
+export type MockTypeFn<T = unknown> = (options?: Omit<RunTypeMockOptions, 'values'> & {values?: MockValues<T>}) => DataOnly<T>;
 
-/** One step of the walk below a node: property, array item, tuple slot, Map key or value, Set member. **/
-export type MockStep =
-  | {kind: 'property'; name: string | number}
-  | {kind: 'item'}
-  | {kind: 'slot'; index: number}
-  | {kind: 'mapKey'}
-  | {kind: 'mapValue'}
-  | {kind: 'setValue'};
-
-/** The node a hook call is about. **/
-export interface MockNodeContext {
-  runType: RunType;
-  random: MockRandom;
-  mock: MockOptions;
-  /** Runs a named mock generator under a string format's rules (length, characters). **/
-  generate(name: string, params: StringParams): string;
-}
-
-/** Call-time options are typed loosely so the return type stays structurally stable across `T`. **/
-export type MockTypeFn<T = unknown> = (options?: DeepPartial<RunTypeMockOptions>) => DataOnly<T>;
-
-/** Recursive Partial over plain object branches; arrays, functions, `Date`, `MockRandom` and a hook stay whole. **/
+/** Recursive Partial over plain object branches; arrays, functions, `Date`, and `MockRandom` stay whole. **/
 export type DeepPartial<T> = T extends object
-  ? T extends ReadonlyArray<unknown> | Date | MockRandom | MockNodeHook | ((...args: never[]) => unknown)
+  ? T extends ReadonlyArray<unknown> | Date | MockRandom | ((...args: never[]) => unknown)
     ? T
     : {[K in keyof T]?: DeepPartial<T[K]>}
   : T;

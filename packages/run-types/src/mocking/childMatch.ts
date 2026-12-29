@@ -430,6 +430,6 @@ function bigintParamsMatch(value: bigint, annotation: FormatAnnotation | undefin
 
 export function childMatchError(reason: string): Error {
   return samplingError(
-    `Cannot mock a constrained child (${reason}). Supply its values with a mock hook that satisfies the constraint.`
+    `Cannot mock a constrained child (${reason}). Supply its values with the \`values\` option, so that they satisfy it.`
   );
 }

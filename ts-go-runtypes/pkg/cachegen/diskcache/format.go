@@ -75,7 +75,8 @@ import "encoding/json"
 // v53 reads every enum member's value from TypeScript under the same id: a v52 entry counts computed members by position.
 // v54 writes an infinite number literal as `1e999`: a v53 validator of one throws.
 // v55 gives bounded dates, times and Temporal types generated mock functions: a v54 entry leaves them to the walker.
-const FormatVersion = 55
+// v56 names the `values` option in the errors of a mock: a v55 entry throws other texts.
+const FormatVersion = 56
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

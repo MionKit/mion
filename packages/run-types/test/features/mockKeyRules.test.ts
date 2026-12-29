@@ -2,7 +2,7 @@
 
 import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
-import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 // Type-only bindings erase the named import; a value import must register format mocks first (AGENTS.md).
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
@@ -221,36 +221,71 @@ describe('mocks under key rules beside contains and uniqueItems', () => {
   });
 });
 
-type HookedRecord = TF.FormattedObject<{a: unknown; b?: unknown}, {patternProperties: {'^[ab]$': number}}>;
+type RuledRecord = TF.FormattedObject<{a: unknown; b?: unknown}, {patternProperties: {'^[ab]$': number}}>;
+type RuledItems = TF.FormattedObject<unknown[], {patternProperties: {'^1$': number}}>;
 
-const hookByStep: MockNodeHook<string> = {
-  root: '',
-  descend: (cursor, step) => (step.kind === 'property' ? String(step.name) : cursor + step.kind),
-  value: (cursor) => (cursor === 'a' || cursor === 'slotitem' ? {value: 5} : undefined),
-  present: () => false,
-};
+describe('`values` under patternProperties', () => {
+  const options = {values: {a: () => 5}, mock: {optionalProbability: 0}};
 
-describe('a mock hook under patternProperties', () => {
-  it('still supplies the property and the item (static)', () => {
-    const record = createMockDataFn<HookedRecord>(undefined, {hook: hookByStep});
-    const rest = createMockDataFn<PatternRestTuple>(undefined, {hook: hookByStep});
-    expect(record()).toEqual({a: 5});
-    expectSound(
-      () => rest()[1] ?? 5,
-      (item) => item === 5
-    );
+  it('supply a property and an item that fit the rule (static)', () => {
+    expect(createMockDataFn<RuledRecord>(undefined, options)()).toEqual({a: 5});
+    expect(createMockDataFn<RuledItems>(undefined, {values: {items: () => 5, length: 3}})()).toEqual([5, 5, 5]);
   });
 
-  it('still supplies the property and the item (value)', () => {
-    const hookedRecord = {a: 1} as HookedRecord;
-    const hookedRest = ['a', 1] as PatternRestTuple;
-    const record = createMockDataFn(hookedRecord, {hook: hookByStep});
-    const rest = createMockDataFn(hookedRest, {hook: hookByStep});
-    expect(record()).toEqual({a: 5});
-    expectSound(
-      () => rest()[1] ?? 5,
-      (item) => item === 5
-    );
+  it('supply a property and an item that fit the rule (value)', () => {
+    const record = {a: 1} as RuledRecord;
+    const items = [1] as RuledItems;
+    expect(createMockDataFn(record, options)()).toEqual({a: 5});
+    expect(createMockDataFn(items, {values: {items: () => 5, length: 3}})()).toEqual([5, 5, 5]);
+  });
+
+  it('ask a field once, and settings draw until the rule takes them', () => {
+    let calls = 0;
+    createMockDataFn<RuledRecord>(undefined, {values: {a: () => ++calls}})();
+    expect(calls).toBe(1);
+    type Even = TF.FormattedObject<{n: number}, {patternProperties: {'^n$': TF.Number<{multipleOf: 2}>}}>;
+    for (let i = 0; i < DRAWS; i++) {
+      const {n} = createMockDataFn<Even>()({values: {n: {min: 1, max: 4}}});
+      expect(n === 2 || n === 4).toBe(true);
+    }
+  });
+});
+
+describe('an answer for one field never gets round a contradiction', () => {
+  type Property = TF.FormattedObject<{a: string}, {patternProperties: {'^a$': number}}>;
+  type Slot = TF.FormattedObject<[string], {patternProperties: {'^0$': number}}>;
+  type Name = TF.FormattedObject<{a: string}, {propertyNames: TF.String<{minLength: 2}>}>;
+  type Refused = TF.FormattedObject<{a?: string; b: string}, {closed: ['b']}>;
+  type NeverMember = {a: never; b: string};
+  type NoText = TF.FormattedArray<string[], {contains: number}>;
+  type NoTextSet = TF.FormattedSet<Set<string>, {contains: number}>;
+  type NoPair = TF.FormattedMap<Map<string, number>, {contains: [number, unknown]}>;
+  type TwoOnly = TF.FormattedArray<(1 | 2)[], {minItems: 3; uniqueItems: true}>;
+  const none = 'that fits patternProperties and its own type';
+
+  it('static createMockDataFn<T>()', () => {
+    expect(() => createMockDataFn<Property>()({values: {a: () => 'x'}})).toThrow(`property 'a' ${none}`);
+    expect(() => createMockDataFn<Slot>()({values: [() => 'x']})).toThrow(`index 0 ${none}`);
+    expect(() => createMockDataFn<Name>()({values: {a: () => 'x'}})).toThrow("propertyNames refuses property 'a').");
+    expect(() => createMockDataFn<Refused>()({values: {a: () => 'x'}})).toThrow("propertyNames refuses property 'a').");
+    expect(() => createMockDataFn<NeverMember>()({values: {a: () => 'x'} as never})).toThrow('Cannot mock never type');
+    expect(() => createMockDataFn<NoText>()({values: {items: () => 'x'}})).toThrow('are contradictory');
+    expect(() => createMockDataFn<NoTextSet>()({values: {items: () => 'x'}})).toThrow('are contradictory');
+    expect(() => createMockDataFn<NoPair>()({values: {keys: () => 'x'}})).toThrow('are contradictory');
+    expect(() => createMockDataFn<{list: TwoOnly}>()({values: {list: () => [1, 2]}})).toThrow('candidates all failed');
+  });
+
+  it('value createMockDataFn(value)', () => {
+    const property = {a: 'x'} as unknown as Property;
+    const slot = ['x'] as unknown as Slot;
+    const list = ['x'] as unknown as NoText;
+    expect(() => createMockDataFn(property)({values: {a: () => 'x'}})).toThrow(`property 'a' ${none}`);
+    expect(() => createMockDataFn(slot)({values: [() => 'x']})).toThrow(`index 0 ${none}`);
+    expect(() => createMockDataFn(list)({values: {items: () => 'x'}})).toThrow('are contradictory');
+  });
+
+  it('an optional field a rule refuses is left out when nobody names it', () => {
+    expect(createMockDataFn<Refused>()({mock: {optionalProbability: 1}, values: {b: () => 'x'}})).toEqual({b: 'x'});
   });
 });
 
@@ -287,4 +322,11 @@ describe('mocks under rules on a mapped type, an interface and {}', () => {
     expectSound(createMockDataFn(emptyPattern), createValidateFn(emptyPattern));
     expectSound(createMockDataFn(extendedCounted), createValidateFn(extendedCounted));
   });
+});
+
+it('a record inside itself keeps the shrunk size beside a field that `values` names', () => {
+  type Json = string | TF.FormattedObject<{[key: string]: Json}, {minProperties: 5}>;
+  type Holder = {id: number; json: Json};
+  const mock = createMockDataFn<Holder>(undefined, {values: {id: () => 1}});
+  expectSound(mock, createValidateFn<Holder>());
 });

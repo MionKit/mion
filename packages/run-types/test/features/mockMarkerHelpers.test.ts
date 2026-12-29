@@ -27,11 +27,11 @@ function idOnly<T>(id?: InjectRunTypeId<T>): unknown {
   return createMockDataFn<T>(undefined, undefined, id)();
 }
 
-function idAndOptions<T>(options?: CompTimeHints<RunTypeMockOptions>, id?: InjectRunTypeId<T>): unknown {
+function idAndOptions<T>(options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>): unknown {
   return createMockDataFn<T>(undefined, options, id)();
 }
 
-function idAndOptionsLike<T>(_value: T, options?: CompTimeHints<RunTypeMockOptions>, id?: InjectRunTypeId<T>): unknown {
+function idAndOptionsLike<T>(_value: T, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>): unknown {
   return createMockDataFn<T>(undefined, options, id)();
 }
 

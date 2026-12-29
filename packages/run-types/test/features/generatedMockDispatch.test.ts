@@ -74,13 +74,13 @@ describe('createMockDataFn runs the generated function', () => {
     expect(runs()).toBe(2);
   });
 
-  it('not with a hook, whose values come from the walker', () => {
+  it('not with `values`, which the walker reads', () => {
     const runs = countGenerated(getRunTypeId<Path>());
-    const hooked = createMockDataFn<Path>(undefined, {hook: {root: 'root', value: () => ({value: 'hooked'})}});
-    expect(hooked()).toBe('hooked');
+    const supplied = createMockDataFn<Path>(undefined, {values: () => 'dispatch-1'});
+    expect(supplied()).toBe('dispatch-1');
     const mock = createMockDataFn<Path>();
     const walked = mockRunType(getRunType<Path>(), {mock: {...defaultMockOptions, random: new MockRandom(3)}}, []);
-    expect(mock({hook: {root: 'root'}, mock: {seed: 3}})).toBe(walked);
+    expect(mock({values: {misspelled: () => 'x'} as never, mock: {seed: 3}})).toBe(walked);
     expect(runs()).toBe(0);
     expect(mock({mock: {seed: 3}})).toBe(walked);
     expect(runs()).toBe(1);

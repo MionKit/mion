@@ -4,7 +4,7 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import type {RunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import type {MockNodeHook, MockOptions, MockTypeFn} from '@mionjs/run-types/mocking';
+import type {MockOptions, MockTypeFn} from '@mionjs/run-types/mocking';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {clearClassSerializers, unregisterClassSerializer} from '../../src/runtypes/classSerializerRegistry.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
@@ -399,7 +399,7 @@ describe('a mock of a registered class is an instance', () => {
         registerClassSerializer<MockedText, number>(MockedText, {serialize: (text) => text.n});
         const draw = drawOf(createMockDataFn<MockedText>() as MockTypeFn, getRunTypeId<MockedText>());
         expect(() => draw()).toThrow(
-          /^\[mock-class-constructor-failed\].*failed\. Supply the value with a mock hook\. Original error: closed$/s
+          /^\[mock-class-constructor-failed\].*failed\. Supply the value with the `values` option\. Original error: closed$/s
         );
       });
 
@@ -419,7 +419,7 @@ describe('a mock of a registered class is an instance', () => {
         });
         const price = drawOf(createMockDataFn<MockedPrice>() as MockTypeFn, getRunTypeId<MockedPrice>());
         expect(() => price()).toThrow(
-          /^\[mock-class-constructor-failed\] Cannot mock class "MockedPrice".*Supply the value with a mock hook\. Original error: no amount$/s
+          /^\[mock-class-constructor-failed\] Cannot mock class "MockedPrice".*Supply the value with the `values` option\. Original error: no amount$/s
         );
       });
     });
@@ -460,18 +460,14 @@ describe('a mock of a registered class is an instance', () => {
     }
   });
 
-  it('a hook value for the class is used as it is, one for a member lands in the instance', () => {
+  it('an answer for the class is used as it is, one for a member lands in the instance', () => {
     let built = 0;
     registerClassSerializer<MockedCounter>(MockedCounter, {deserialize: () => (built++, new MockedCounter())});
     const mock = createMockDataFn<MockedCounter>();
     const whole = {count: 1};
-    const valueFor = (id: string, value: unknown): MockNodeHook => ({
-      root: 0,
-      value: (_cursor, {runType}) => (runType.id === id ? {value} : undefined),
-    });
-    expect(mock({hook: valueFor(getRunTypeId<MockedCounter>(), whole)})).toBe(whole);
+    expect(mock({values: () => whole})).toBe(whole);
     expect(built).toBe(0);
-    const made = mock({hook: valueFor(getRunTypeId<number>(), 42)});
+    const made = mock({values: {count: () => 42}});
     expect(made).toBeInstanceOf(MockedCounter);
     expect(made.count).toBe(42);
   });

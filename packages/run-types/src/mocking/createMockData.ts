@@ -1,6 +1,6 @@
 // Public surface for the mock-value generator, kept out of `createRTFunctions.ts` so bundlers can drop the whole
 // mock subtree from bundles that don't reference `createMockDataFn`.
-// A type with an `mk` entry runs its generated function; the walker (mockType.ts) mocks the rest, and any call with a hook.
+// Runs a type's generated `mk` function, or the walker (mockType.ts) without one or with `values`.
 // `invalid` breaks the finished mock of either (breakMock.ts).
 
 import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
@@ -17,6 +17,7 @@ import {breakMock, wrongKind} from './breakMock.ts';
 import type {MockCheck} from './breakMock.ts';
 import {getFnHash} from '../fnHash.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
+import {checkCount, checkValues} from './mockValues.ts';
 import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
 import {userMocks} from './mockRegistry.ts';
 import type {
@@ -54,7 +55,7 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
     const mock =
-      generated && !merged.hook
+      generated && merged.part === undefined
         ? generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocks, itemLevel: 0})
         : mockRunType(runType, merged, []);
     if (!mockOpts.invalid) return mock;
@@ -96,29 +97,23 @@ function injectedIdOf(id: unknown): string | undefined {
   return entryTupleKey(id);
 }
 
-const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
+const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions, path: 'values'};
 
-/** Shallow merge of the `mock` slot over `base`, so nested pool arrays are replaced when supplied, never merged.
- *  A `hook` seeds `hookCursor` from its `root`. **/
+/** Shallow merge of the `mock` slot over `base`, so nested pool arrays are replaced when supplied, never merged. **/
 function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions {
   const optsMock = opts?.mock as Partial<MockOptions> | undefined;
-  checkProbabilities(optsMock);
-  const result: ResolvedMockOptions = {mock: {...base.mock, ...optsMock}};
-  const hook = opts?.hook ?? base.hook;
-  if (hook !== undefined) {
-    result.hook = hook;
-    result.hookCursor = hook.root;
-  }
-  return result;
+  const mock = {...base.mock, ...optsMock};
+  if (optsMock) checkOptions(mock);
+  checkValues(opts?.values);
+  const values = opts?.values ?? base.part;
+  // `{}` names nothing.
+  const part = typeof values === 'object' && Object.keys(values).length === 0 ? undefined : values;
+  return {...base, mock, part};
 }
 
-/** Checks the slot bags too, whether the mocked type reads them or not. **/
-function checkProbabilities(mock: Partial<MockOptions> | undefined): void {
-  if (!mock) return;
-  checkOwnProbabilities(mock.optionalProbability, mock.optionalPropertyProbability, mock.invalidLeafProbability);
-  const seen = new Set<MockOptions>();
-  checkSlotBags(mock.tupleOptions, seen);
-  checkSlotBags(mock.paramsOptions, seen);
+/** Checks even slot bags the type never reads. A minimum above a default maximum (not in the bag) throws only at the draw. **/
+function checkOptions(mock: MockOptions): void {
+  checkSlotBags([mock], new Set<MockOptions>());
 }
 
 function checkSlotBags(slots: MockOptions[] | undefined, seen: Set<MockOptions>): void {
@@ -126,23 +121,37 @@ function checkSlotBags(slots: MockOptions[] | undefined, seen: Set<MockOptions>)
     // A slot list may have empty places, and a bag may hold itself.
     if (!slot || seen.has(slot)) continue;
     seen.add(slot);
-    checkOwnProbabilities(slot.optionalProbability, slot.optionalPropertyProbability, slot.invalidLeafProbability);
+    checkBag(slot);
     checkSlotBags(slot.tupleOptions, seen);
     checkSlotBags(slot.paramsOptions, seen);
   }
 }
 
-function checkOwnProbabilities(
-  optional: number | undefined,
-  byName: MockOptions['optionalPropertyProbability'],
-  invalidLeaf: number | undefined
-): void {
-  checkProbability('optionalProbability', optional);
-  for (const probability of Object.values(byName ?? {})) checkProbability('optionalProbability', probability);
-  checkProbability('invalidLeafProbability', invalidLeaf);
+function checkBag(bag: MockOptions): void {
+  checkProbability('optionalProbability', bag.optionalProbability);
+  for (const probability of Object.values(bag.optionalPropertyProbability ?? {})) {
+    checkProbability('optionalProbability', probability);
+  }
+  checkProbability('invalidLeafProbability', bag.invalidLeafProbability);
+  checkRange('minNumber', bag.minNumber, 'maxNumber', bag.maxNumber);
+  checkRange('minDate', bag.minDate, 'maxDate', bag.maxDate);
+  checkCount('stringLength', bag.stringLength);
+  checkCount('maxRandomStringLength', bag.maxRandomStringLength);
+  checkCount('symbolLength', bag.symbolLength);
+  checkCount('arrayLength', bag.arrayLength);
+  checkCount('maxRandomItemsLength', bag.maxRandomItemsLength);
 }
 
 function checkProbability(name: string, probability: number | undefined): void {
   if (probability === undefined || (probability >= 0 && probability <= 1)) return;
   throw new Error(`${name} must be between 0 and 1`);
+}
+
+function checkRange(minName: string, min: number | Date | undefined, maxName: string, max: number | Date | undefined): void {
+  if (min === undefined || max === undefined || !(msOf(min) > msOf(max))) return;
+  throw new Error(`${minName} cannot be greater than ${maxName}`);
+}
+
+function msOf(limit: number | Date): number {
+  return limit instanceof Date ? limit.getTime() : limit;
 }
