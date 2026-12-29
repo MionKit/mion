@@ -45,3 +45,6 @@ export interface GeneratedMockCase {
   /** Compared too, after the defaults. */
   options?: Partial<MockOptions>[];
 }
+
+/** What a native program gives too, what only Node can show (key order, `-0`, promises, draws), and the first value. */
+export type FrozenRow = [shared: string, exact: string, first: string];

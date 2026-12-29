@@ -1,9 +1,8 @@
-import {describe, it} from 'vitest';
+import {describe} from 'vitest';
 import {UNION} from './Union.ts';
-import {assertGeneratedMockNative} from '../../util/generatedMockNativeAsserts.ts';
+import {FROZEN_MOCKS} from '../../util/frozenMockValues.ts';
+import {testGeneratedMocksNative} from '../../util/generatedMockNativeAsserts.ts';
 
 describe('generated mocks: unions without await', () => {
-  for (const testCase of Object.values(UNION)) {
-    it(testCase.title, () => assertGeneratedMockNative(testCase));
-  }
+  testGeneratedMocksNative(UNION, FROZEN_MOCKS.UNION);
 });

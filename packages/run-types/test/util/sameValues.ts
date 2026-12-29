@@ -7,7 +7,8 @@ import {mockRunType} from '../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {userMocksOf} from '../../src/mocking/mockRegistry.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
-import {isTemporalInstance} from './equalsHelpers.ts';
+import {bytesOf, gettersOf, isEmptyFunction, outcome, show, textOfBuiltin} from './exactText.ts';
+import type {MockSide, Outcome, Settled} from './exactText.ts';
 
 interface SameValuesReport {
   title: string;
@@ -63,8 +64,6 @@ export class RecordingRandom extends MockRandom {
     return drawn;
   }
 }
-
-export type MockSide = (random: MockRandom, options: MockOptions) => unknown;
 
 /** Compares the walker with the type's `mk` function, called directly: whether createMockDataFn picks it is not checked. */
 export async function checkSameValues(runType: RunType, input: SameValuesInput): Promise<SameValuesReport> {
@@ -164,8 +163,6 @@ export function ignoreOrphanRejections(): void {
   });
 }
 
-type Outcome = {value: unknown; settled: Settled} | {thrown: string};
-
 const ORPHAN_WAIT_MS = 5;
 
 function hasRejected(side: Outcome): boolean {
@@ -178,43 +175,6 @@ function isPastLimit(side: Outcome): boolean {
     const message = failure instanceof Error ? failure.message : failure;
     return typeof message === 'string' && message.includes('maxMockRecursion');
   });
-}
-
-/** How each promise of a value ended, and as which one. */
-type Settled = Map<object, {position: number; end: 'resolves to' | 'rejects with'; result: unknown}>;
-
-async function outcome(side: MockSide, random: MockRandom, options: MockOptions): Promise<Outcome> {
-  try {
-    const value = side(random, options);
-    return {value, settled: await settledPromises(value)};
-  } catch (error) {
-    return {thrown: error instanceof Error ? error.message : String(error)};
-  }
-}
-
-/** Waits for every promise in value, and in what those settle with. */
-async function settledPromises(value: unknown): Promise<Settled> {
-  const settled: Settled = new Map();
-  const seen = new Set<object>();
-  const waits: Promise<void>[] = [];
-  const visit = (node: unknown): void => {
-    if (typeof node !== 'object' || node === null || seen.has(node)) return;
-    seen.add(node);
-    if (node instanceof Promise) {
-      const end = (how: 'resolves to' | 'rejects with') => (result: unknown) => {
-        settled.set(node, {position: settled.size, end: how, result});
-        visit(result);
-      };
-      waits.push(node.then(end('resolves to'), end('rejects with')));
-    } else if (node instanceof Map || node instanceof Set) {
-      for (const entry of node instanceof Map ? [...node].flat() : node) visit(entry);
-    } else if (!ArrayBuffer.isView(node)) {
-      for (const key of Reflect.ownKeys(node)) visit(Reflect.get(node, key));
-    }
-  };
-  visit(value);
-  for (let i = 0; i < waits.length; i++) await waits[i];
-  return settled;
 }
 
 function differenceOf(expected: Outcome, actual: Outcome): string | undefined {
@@ -301,34 +261,13 @@ function valueDifference(walker: unknown, generated: unknown, at: string, seen: 
   return keysDifference(walker, generated, at, seen) ?? gettersDifference(walker, generated, at, seen);
 }
 
-/** The text that holds all of the value; the constructors are compared before. */
-function textOfBuiltin(value: object): string | undefined {
-  if (value instanceof RegExp || value instanceof URL) return String(value);
-  return isTemporalInstance(value) ? String(value) : undefined;
-}
-
-function bytesOf(value: object): Uint8Array | undefined {
-  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  const isBuffer = value instanceof ArrayBuffer || value instanceof SharedArrayBuffer;
-  return isBuffer ? new Uint8Array(value) : undefined;
-}
-
-/** A class instance: a `#private` value shows only through its getters. */
 function gettersDifference(walker: object, generated: object, at: string, seen: SeenPairs): string | undefined {
-  if (Object.prototype.toString.call(walker) !== '[object Object]') return undefined;
-  for (let proto = Object.getPrototypeOf(walker); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
-    for (const [name, {get}] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
-      if (!get) continue;
-      const found = valueDifference(get.call(walker), get.call(generated), `${at}.${name}`, seen);
-      if (found) return found;
-    }
+  const reads = new Map(gettersOf(generated));
+  for (const [name, read] of gettersOf(walker)) {
+    const found = valueDifference(read(), reads.get(name)?.(), `${at}.${name}`, seen);
+    if (found) return found;
   }
   return undefined;
-}
-
-/** The shape of every mocked method or function. */
-function isEmptyFunction(fn: Function): boolean {
-  return fn.length === 0 && fn() === undefined;
 }
 
 function keysDifference(walker: object, generated: object, at: string, seen: SeenPairs): string | undefined {
@@ -355,15 +294,4 @@ function keysDifference(walker: object, generated: object, at: string, seen: See
     if (found) return found;
   }
   return undefined;
-}
-
-function show(value: unknown): string {
-  if (Object.is(value, -0)) return '-0';
-  if (typeof value === 'bigint') return `${value}n`;
-  if (typeof value === 'string') return JSON.stringify(value);
-  if (typeof value !== 'object' || value === null) return String(value);
-  if (value instanceof Date) return `Date ${value.getTime()}`;
-  const text = textOfBuiltin(value) ?? bytesOf(value)?.join(', ') ?? (value instanceof Error ? value.message : undefined);
-  if (text !== undefined) return `${value.constructor.name} ${text}`;
-  return `${value.constructor?.name ?? 'object'} {${Reflect.ownKeys(value).map(String).join(', ')}}`;
 }

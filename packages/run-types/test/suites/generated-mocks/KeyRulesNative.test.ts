@@ -1,9 +1,8 @@
-import {describe, it} from 'vitest';
+import {describe} from 'vitest';
 import {KEY_RULES} from './KeyRules.ts';
-import {assertGeneratedMockNative} from '../../util/generatedMockNativeAsserts.ts';
+import {FROZEN_MOCKS} from '../../util/frozenMockValues.ts';
+import {testGeneratedMocksNative} from '../../util/generatedMockNativeAsserts.ts';
 
 describe('generated mocks: pattern and name rules without await', () => {
-  for (const testCase of Object.values(KEY_RULES)) {
-    it(testCase.title, () => assertGeneratedMockNative(testCase));
-  }
+  testGeneratedMocksNative(KEY_RULES, FROZEN_MOCKS.KEY_RULES);
 });

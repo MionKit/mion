@@ -159,6 +159,12 @@ export const ATOMIC: Record<string, GeneratedMockCase> = {
     title: 'number literal past the largest number',
     kind: 'literal',
     static: () => ({mock: createMockDataFn<1e999>(), runType: getRunType<1e999>()}),
+    value: () => ({mock: createMockDataFn(1e999 as const), runType: getRunType(1e999 as const)}),
+  },
+  negative_infinite_literal: {
+    title: 'number literal below the lowest number',
+    kind: 'literal',
+    static: () => ({mock: createMockDataFn<-1e999>(), runType: getRunType<-1e999>()}),
     value: () => ({mock: createMockDataFn(-1e999 as const), runType: getRunType(-1e999 as const)}),
   },
   number_literal: {

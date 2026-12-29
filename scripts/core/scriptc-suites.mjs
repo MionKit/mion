@@ -769,6 +769,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/FormatTemporal.test.ts', reason: 'Temporal, which the TypeScript scriptc bundles does not know, and async cases'},
   {file: 'suites/generated-mocks/FormatNode.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
   {file: 'suites/generated-mocks/FormatRegistered.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
+  {file: 'suites/generated-mocks/Frozen.test.ts', reason: 'fake timers and a snapshot file; the native suites check the shared part of the same table'},
   {file: 'suites/generated-mocks/Generator.test.ts', reason: 'async cases, which the native runner does not wait for; GeneratorNative covers it there'},
   {file: 'suites/generated-mocks/GeneratorNode.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
   {file: 'suites/generated-mocks/Invalid.test.ts', reason: 'reads wrong values, which a binary throws on instead of holding; mockInvalidNative covers it there'},

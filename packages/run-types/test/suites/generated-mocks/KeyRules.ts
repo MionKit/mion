@@ -150,6 +150,7 @@ const patternEscaped = {'"/\\': 1, n: 1} as PatternEscaped;
 const patternNumbers = {n: 'x'} as PatternNumbers;
 const rulesInside = {one: {at: 1, b: 'x'}, many: [], either: null} as RulesInside;
 
+// A literal seed at a call fixes the sample keys the build draws for a pattern that allows several.
 export const KEY_RULES: Record<string, GeneratedMockCase> = {
   pattern_list: {
     title: 'a list with a pattern',
@@ -168,22 +169,40 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   pattern_list_format: {
     title: 'a list with a format under every index',
     kind: 'array',
-    static: () => ({mock: createMockDataFn<PatternListFormat>(), runType: runTypeOf(getRunTypeId<PatternListFormat>())}),
-    value: () => ({mock: createMockDataFn(patternListFormat), runType: runTypeOf(getRunTypeId(patternListFormat))}),
+    static: () => ({
+      mock: createMockDataFn<PatternListFormat>(undefined, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId<PatternListFormat>()),
+    }),
+    value: () => ({
+      mock: createMockDataFn(patternListFormat, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId(patternListFormat)),
+    }),
     options: LISTS,
   },
   pattern_list_contains: {
     title: 'a list with a pattern and a match',
     kind: 'array',
-    static: () => ({mock: createMockDataFn<PatternListContains>(), runType: runTypeOf(getRunTypeId<PatternListContains>())}),
-    value: () => ({mock: createMockDataFn(patternListContains), runType: runTypeOf(getRunTypeId(patternListContains))}),
+    static: () => ({
+      mock: createMockDataFn<PatternListContains>(undefined, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId<PatternListContains>()),
+    }),
+    value: () => ({
+      mock: createMockDataFn(patternListContains, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId(patternListContains)),
+    }),
     options: LISTS,
   },
   pattern_list_unique: {
     title: 'a unique list with a pattern',
     kind: 'array',
-    static: () => ({mock: createMockDataFn<PatternListUnique>(), runType: runTypeOf(getRunTypeId<PatternListUnique>())}),
-    value: () => ({mock: createMockDataFn(patternListUnique), runType: runTypeOf(getRunTypeId(patternListUnique))}),
+    static: () => ({
+      mock: createMockDataFn<PatternListUnique>(undefined, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId<PatternListUnique>()),
+    }),
+    value: () => ({
+      mock: createMockDataFn(patternListUnique, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId(patternListUnique)),
+    }),
     options: LISTS,
   },
   named_list: {
@@ -217,8 +236,14 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   pattern_tuple_rest: {
     title: 'a tuple whose rest meets a pattern',
     kind: 'tuple',
-    static: () => ({mock: createMockDataFn<PatternTupleRest>(), runType: runTypeOf(getRunTypeId<PatternTupleRest>())}),
-    value: () => ({mock: createMockDataFn(patternTupleRest), runType: runTypeOf(getRunTypeId(patternTupleRest))}),
+    static: () => ({
+      mock: createMockDataFn<PatternTupleRest>(undefined, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId<PatternTupleRest>()),
+    }),
+    value: () => ({
+      mock: createMockDataFn(patternTupleRest, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId(patternTupleRest)),
+    }),
     options: LISTS,
   },
   named_tuple_refused: {
@@ -496,8 +521,14 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   pattern_rest_lists: {
     title: 'lists in a rest under a pattern',
     kind: 'tuple',
-    static: () => ({mock: createMockDataFn<PatternRestLists>(), runType: runTypeOf(getRunTypeId<PatternRestLists>())}),
-    value: () => ({mock: createMockDataFn(patternRestLists), runType: runTypeOf(getRunTypeId(patternRestLists))}),
+    static: () => ({
+      mock: createMockDataFn<PatternRestLists>(undefined, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId<PatternRestLists>()),
+    }),
+    value: () => ({
+      mock: createMockDataFn(patternRestLists, {mock: {seed: 1}}),
+      runType: runTypeOf(getRunTypeId(patternRestLists)),
+    }),
     options: [...MEMBERS, ...LISTS],
   },
   pattern_escaped: {

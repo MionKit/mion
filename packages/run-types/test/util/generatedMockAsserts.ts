@@ -57,7 +57,8 @@ const PARENT_OPTIONS: (keyof MockOptions)[] = [
 ];
 
 /** An option present but unset must fall back too. Short lists: only the fallback is asked. */
-function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
+export function unsetOptions(kind: RunTypeKindName): Partial<MockOptions>[] {
+  const names = PARENT_KINDS.includes(kind) ? PARENT_OPTIONS : ATOMIC_OPTIONS;
   const oneByOne: Partial<MockOptions>[] = names.map((name) => ({maxRandomItemsLength: 5, [name]: undefined}));
   const allUnset = Object.assign({}, ...oneByOne, {maxRandomItemsLength: undefined});
   return [...oneByOne, allUnset, {...allUnset, maxRandomItemsLength: 5}];
@@ -99,8 +100,7 @@ function comparePublicMock({mock, runType}: MockShape, title: string, options: P
 export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<void> {
   const {levels = 1, slow, jsOnly} = testCase;
   const generated = !(jsOnly && inject('emitsTypes'));
-  const hasChildren = PARENT_KINDS.includes(testCase.kind);
-  const unset = unsetOptions(hasChildren ? PARENT_OPTIONS : ATOMIC_OPTIONS);
+  const unset = unsetOptions(testCase.kind);
   for (const shape of ['static', 'value'] as const) {
     const {runType, mock} = testCase[shape]();
     const title = `${testCase.title} (${shape})`;

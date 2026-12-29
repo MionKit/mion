@@ -1,7 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {SEEDED_NOW_MS} from '../../src/mocking/constants.mock.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
-import {RecordingRandom, compareSides, staleAllowedDifferences, type MockSide} from './sameValues.ts';
+import type {MockSide} from './exactText.ts';
+import {RecordingRandom, compareSides, staleAllowedDifferences} from './sameValues.ts';
 
 const seeds = [1, 2, 3];
 
