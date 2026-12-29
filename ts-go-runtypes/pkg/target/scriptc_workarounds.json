@@ -168,7 +168,7 @@
     "id": "record-union-literal-as-unknown",
     "bug": 15,
     "scope": "scriptc",
-    "why": "Once a call uses a union of a Record<string, T> and an object, as its parameter or type argument, typeof on any Record<string, T> seen as unknown, or a spread of one, segfaults. A generated mock sets its index keys one by one for it (mockSetIndexKeys). For the rest nothing works around it: a suite using that union runs in its own binary, or gives the index signature member a declared key. A call of `getRunType` with a Record<string, T>, static or by value, does it too (its parameter is `T | RunType<T>`), so a native test reads that node by its id.",
+    "why": "Once a call uses a union of a Record<string, T> and an object, as its parameter or type argument, typeof on any Record<string, T> seen as unknown, or a spread of one, segfaults. A generated mock sets its index keys one by one for it (setIndexKeys). For the rest nothing works around it: a suite using that union runs in its own binary, or gives the index signature member a declared key. A call of `getRunType` with a Record<string, T>, static or by value, does it too (its parameter is `T | RunType<T>`), so a native test reads that node by its id.",
     "pins": ["scripts/core/scriptc-suites.mjs:features/compactWireForm"]
   },
   {

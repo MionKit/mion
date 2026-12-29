@@ -693,10 +693,20 @@ func mockIsMisread(name string) bool {
 	return name == "" || strings.HasPrefix(name, "þ@")
 }
 
-// mockSetIndexKeys moves the index keys into record. record-union-literal-as-unknown: a spread of them can crash.
-func mockSetIndexKeys(body *codeBuilder, record, indexed *codenode.Accessor, ctx *EmitContext) {
-	key := ctx.element("key", nil)
-	body.add("for(const ", key, " of Object.keys(", indexed, "))Reflect.set(", record, ",", key, ",", indexed.Index(key), ");")
+// setIndexKeys moves the index keys into record. record-union-literal-as-unknown: a spread of them can crash.
+func (rules mockRules) setIndexKeys(body *codeBuilder, record, indexed *codenode.Accessor, signatures []*reflection.RunType, ctx *EmitContext) {
+	isSymbol := func(signature *reflection.RunType) bool { return isSymbolKeyedIndexSig(signature, ctx) }
+	isText := func(signature *reflection.RunType) bool { return !isSymbol(signature) }
+	move := func(keysOf string) {
+		key := ctx.element("key", nil)
+		body.add("for(const ", key, " of Object."+keysOf+"(", indexed, "))Reflect.set(", record, ",", key, ",", indexed.Index(key), ");")
+	}
+	if len(rules.patterns) > 0 || slices.ContainsFunc(signatures, isText) {
+		move("keys")
+	}
+	if slices.ContainsFunc(signatures, isSymbol) {
+		move("getOwnPropertySymbols")
+	}
 }
 
 // mockRecord draws after the literal: the last values with no key, then the index keys.
@@ -727,7 +737,7 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 		}
 	}
 	if apart {
-		mockSetIndexKeys(&body, record, target, ctx)
+		mockRules{}.setIndexKeys(&body, record, target, object.signatures, ctx)
 	}
 	body.add("return ", record)
 	return body.done(CodeRB)
