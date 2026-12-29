@@ -264,6 +264,13 @@ describe('checkSameValues reports', () => {
     });
   });
 
+  it('a promise of a value that has no text form', async () => {
+    const symbol = Symbol('same');
+    const side: MockSide = () => Promise.resolve([symbol]);
+    const report = await compareSides(side, side, {title: 'list of symbols', seeds});
+    expect(report).toMatchObject({line: 'same  list of symbols: 3 seeds x 5 calls, 0 draws', pastLimit: 0});
+  });
+
   it('an allowed difference as the same, and one that matches nothing as stale', async () => {
     const used = {about: 'pair', reason: 'test', matches: (title: string) => title === 'pair'};
     const stale = {about: 'other', reason: 'test', matches: (title: string) => title === 'other'};
