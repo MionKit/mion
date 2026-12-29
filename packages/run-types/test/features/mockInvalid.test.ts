@@ -67,8 +67,8 @@ describe('an invalid mock fails its validator', () => {
     expectSeedsInvalid(createMockDataFn<Wide>(), createValidateFn<Wide>());
   });
 
-  it('with a hook', () => {
-    const mock = createMockDataFn<User>(undefined, {hook: {root: 'root', value: () => undefined}});
+  it('with `values`', () => {
+    const mock = createMockDataFn<User>(undefined, {values: {name: () => 'Ada'}});
     expectSeedsInvalid(mock, createValidateFn<User>());
   });
 

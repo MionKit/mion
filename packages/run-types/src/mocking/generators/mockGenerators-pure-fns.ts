@@ -1,4 +1,4 @@
-// The generators that generated mocks, the walker and a hook's `node.generate` share. Not in `sideEffects`, so an app that
+// The generators that generated mocks, the walker and `generate` of `values` share. Not in `sideEffects`, so an app that
 // never mocks holds none of it; `index.ts` must import each one by name.
 
 import {registerPureFnFactory} from '../../runtypes/pureFn.ts';

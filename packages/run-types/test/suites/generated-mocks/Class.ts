@@ -52,7 +52,8 @@ const DATES: Partial<MockOptions>[] = [
   {minDate: 1000, maxDate: new Date(2000)},
   {minDate: new Date(5000)},
   {maxDate: 5000},
-  {minDate: 3000, maxDate: 1},
+  // Past the default maximum, now: a drawn Date throws.
+  {minDate: 9e12},
 ];
 /** More entries than there are keys: the draws go on until the last try. */
 const ENTRIES: Partial<MockOptions>[] = [...LISTS, {arrayLength: 5}];

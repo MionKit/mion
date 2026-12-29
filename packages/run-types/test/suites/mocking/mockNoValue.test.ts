@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createValidateFn, getRunType} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
 
 describe('a union arm that can never exist is never picked', () => {
@@ -94,9 +94,9 @@ describe('an optional member that can never exist is always absent', () => {
     for (let seed = 1; seed <= 20; seed++) expect(dead({mock: {seed}}).z).toBe(plain({mock: {seed}}).z);
   });
 
-  it('a hook cannot bring it back', () => {
-    const hook: MockNodeHook<number> = {root: 0, present: () => true};
-    expect(createMockDataFn<DeadOptional>()({mock: {seed: 1}, hook}).b).toBeUndefined();
+  it('`values` cannot bring it back', () => {
+    const values = {b: () => ({x: 1}) as never};
+    expect(() => createMockDataFn<DeadOptional>()({mock: {seed: 1}, values})).toThrow('Cannot mock never type');
   });
 });
 
@@ -175,6 +175,9 @@ describe('a member that is not data is left out', () => {
   it('an Error member', () => {
     expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), createValidateFn<{a: string; e: Error}>());
     expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), (value) => !('e' in (value as object)));
+    // TypeScript sees the shape of an object, so it lets the name through.
+    const named = () => createMockDataFn<{a: string; e: Error}>()({values: {e: () => new Error('mine')}});
+    expect(named).toThrow('Cannot mock `values.e`: its type is no data.');
   });
 
   it('value-first createMockDataFn(schema)', () => {
@@ -182,17 +185,11 @@ describe('a member that is not data is left out', () => {
     expectSeedsValid(createMockDataFn(schema), (value) => !('b' in (value as object)));
   });
 
-  it('a hook can supply it', () => {
-    const hook: MockNodeHook<string> = {
-      root: '',
-      descend: (_cursor, step) => (step.kind === 'property' ? String(step.name) : ''),
-      value: (cursor) => (cursor === 'b' ? {value: new Uint8Array([7])} : undefined),
-      present: () => true,
-    };
-    const required = createMockDataFn<WithBuffer>()({mock: {seed: 1}, hook}) as {b?: unknown};
-    const optional = createMockDataFn<OptionalBuffer>()({mock: {seed: 1}, hook}) as {b?: unknown};
-    expect(required.b).toEqual(new Uint8Array([7]));
-    expect(optional.b).toEqual(new Uint8Array([7]));
+  it('`values` cannot name it', () => {
+    const values: unknown = {b: () => 'mine'};
+    const message = 'Cannot mock `values.b`: its type is no data.';
+    expect(() => createMockDataFn<WithBuffer>()({values: values as never})).toThrow(message);
+    expect(() => createMockDataFn<OptionalBuffer>()({values: values as never})).toThrow(message);
   });
 
   it('an optional one keeps its presence draw, so the next member does not move', () => {

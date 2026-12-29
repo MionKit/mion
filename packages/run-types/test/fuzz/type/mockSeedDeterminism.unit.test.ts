@@ -5,7 +5,8 @@
 
 import {describe, it, expect, vi} from 'vitest';
 import {isDeepStrictEqual} from 'node:util';
-import {runMockSeedFuzz, generateMock} from './mockSeedFuzz.ts';
+import {withSeededRandom} from '../core/seededRng.ts';
+import {ANSWER, runMockSeedFuzz, generateMock, randomValues} from './mockSeedFuzz.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
@@ -26,6 +27,16 @@ const highEntropy = {
     {id: 'p-name', kind: K.propertySignature, name: 'name', child: {id: 'c-name', kind: K.string}},
     {id: 'p-n', kind: K.propertySignature, name: 'n', child: {id: 'c-n', kind: K.number}},
     {id: 'p-when', kind: K.propertySignature, name: 'when', child: {id: 'c-when', kind: K.class, subKind: RunTypeSubKind.date}},
+  ],
+} as unknown as RunType;
+
+const list = {id: 'l', kind: K.array, child: {id: 'l-n', kind: K.number}} as unknown as RunType;
+const pair = {
+  id: 't',
+  kind: K.tuple,
+  children: [
+    {id: 't-0', kind: K.tupleMember, child: {id: 't-s', kind: K.string}},
+    {id: 't-1', kind: K.tupleMember, child: {id: 't-n', kind: K.number}},
   ],
 } as unknown as RunType;
 
@@ -67,5 +78,22 @@ describe('seeded mock data — determinism fuzz (do-it-twice over random runtype
     expect(isDeepStrictEqual(generateMock(highEntropy, 1), generateMock(highEntropy, 2))).toBe(false);
     // Seeded vs no-seed ⇒ different values — the exact failure the oracle guards.
     expect(isDeepStrictEqual(generateMock(highEntropy, 1), generateMock(highEntropy, undefined))).toBe(false);
+  });
+
+  it('negative control — a mock drawn without `values`, and one with a wrong answer, break the values rule', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      withSeededRandom(seed, () => {
+        const {values, holds} = randomValues(highEntropy);
+        expect(holds(generateMock(highEntropy, seed, 0.5, values))).toBe(true);
+        expect(holds(generateMock(highEntropy, seed))).toBe(false);
+        expect(holds({id: {...ANSWER}, name: {...ANSWER}, n: {...ANSWER}, when: {...ANSWER}})).toBe(false);
+        for (const type of [list, pair]) {
+          const inside = randomValues(type);
+          expect(inside.holds(generateMock(type, seed, 0.5, inside.values))).toBe(true);
+          expect(inside.holds(generateMock(type, seed))).toBe(false);
+          expect(inside.holds([{...ANSWER}, {...ANSWER}])).toBe(false);
+        }
+      });
+    }
   });
 });

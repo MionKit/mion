@@ -7,12 +7,12 @@ interface Pair {
   pair: [Pair | undefined, number?];
 }
 
+type MockBag = Record<string, unknown>;
+const call = (mock: unknown, bag: MockBag): unknown => (mock as (options: {mock: MockBag}) => unknown)({mock: {seed: 1, ...bag}});
+
 describe('a probability outside 0 to 1 always throws', () => {
   const optional = 'optionalProbability must be between 0 and 1';
   const leaf = 'invalidLeafProbability must be between 0 and 1';
-  type MockBag = Record<string, unknown>;
-  const call = (mock: unknown, bag: MockBag): unknown =>
-    (mock as (options: {mock: MockBag}) => unknown)({mock: {seed: 1, ...bag}});
   const factory = (bag: MockBag): unknown => createMockDataFn<string>(undefined, {mock: bag} as never);
 
   it('for every type, used or not', () => {
@@ -36,6 +36,7 @@ describe('a probability outside 0 to 1 always throws', () => {
   it('in every slot bag, at any depth, whether the slot exists or not', () => {
     const mock = createMockDataFn<[number, string?]>();
     for (const list of ['tupleOptions', 'paramsOptions']) {
+      expect(() => call(mock, {[list]: [{minNumber: 2, maxNumber: 1}]})).toThrow('minNumber cannot');
       expect(() => call(mock, {[list]: [undefined, {optionalProbability: 2}]})).toThrow(optional);
       expect(() => call(mock, {[list]: [undefined, undefined, undefined, {invalidLeafProbability: 2}]})).toThrow(leaf);
       expect(() => call(mock, {[list]: [{[list]: [{optionalPropertyProbability: {a: -1}}]}]})).toThrow(optional);
@@ -71,5 +72,37 @@ describe('a probability outside 0 to 1 always throws', () => {
     bag.tupleOptions = list;
     list.length = 4;
     expect(call(createMockDataFn<string>(), {tupleOptions: list})).toBe(call(createMockDataFn<string>(), {}));
+  });
+});
+
+describe('limits the wrong way round and counts no list has always throw', () => {
+  const counts = ['stringLength', 'maxRandomStringLength', 'symbolLength', 'arrayLength', 'maxRandomItemsLength'];
+
+  it('at the factory and at the call, whether the type uses them or not', () => {
+    for (const mock of [createMockDataFn<boolean>(), createMockDataFn(TF.string())]) {
+      expect(() => mock({mock: {minNumber: 2, maxNumber: 1}})).toThrow('minNumber cannot be greater than maxNumber');
+      expect(() => mock({mock: {minDate: new Date(2), maxDate: 1}})).toThrow('minDate cannot be greater than maxDate');
+      for (const name of counts) {
+        for (const wrong of [-1, 1.5, NaN, Infinity]) {
+          expect(() => mock({mock: {[name]: wrong}})).toThrow(`${name} must be a whole number, 0 or more`);
+        }
+        expect(() => mock({mock: {[name]: undefined}})).not.toThrow();
+        expect(() => mock({mock: {[name]: 0}})).not.toThrow();
+      }
+    }
+    expect(() => createMockDataFn<boolean>(undefined, {mock: {arrayLength: -1}})).toThrow('arrayLength must be');
+  });
+
+  it('a minimum of the factory and a maximum of the call are one pair', () => {
+    const mock = createMockDataFn<boolean>(undefined, {mock: {minNumber: 5}});
+    expect(() => mock({mock: {maxNumber: 1}})).toThrow('minNumber cannot be greater than maxNumber');
+  });
+
+  it('a minimum alone above the default maximum throws only where a number is drawn', () => {
+    const options = {mock: {minNumber: 20000}};
+    expect(createMockDataFn<boolean>()(options)).toBeTypeOf('boolean');
+    expect(() => createMockDataFn<number>()(options)).toThrow('min cannot be greater than max');
+    expect(() => createMockDataFn<bigint>()(options)).toThrow('min cannot be greater than max');
+    expect(() => createMockDataFn(TF.bigInt())(options)).toThrow('min cannot be greater than max');
   });
 });

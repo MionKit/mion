@@ -2,13 +2,13 @@
 
 export {createMockDataFn} from './createMockData.ts';
 export type {
+  MockAnswer,
   MockCall,
+  MockFieldContext,
   MockOptions,
   MockTypeFn,
+  MockValues,
   RunTypeMockOptions,
-  MockNodeHook,
-  MockStep,
-  MockNodeContext,
 } from './mockTypes.ts';
 /** Internal: a generated mock names them. **/
 export type {GeneratorShapes, StringRules} from './generators/mockGenerators-pure-fns.ts';

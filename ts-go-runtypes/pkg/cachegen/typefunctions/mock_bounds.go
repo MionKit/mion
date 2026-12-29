@@ -113,7 +113,7 @@ func (bounds mockBounds) isListed(key *codenode.Node, ctx *EmitContext) *codenod
 
 // mockRefusedIndex throws for an index that must hold a value.
 func mockRefusedIndex(index any, ctx *EmitContext) *codenode.Node {
-	return mockSamplingThrow(ctx, codenode.Code("'"+mockConstrained+"closed or propertyNames refuses index '+", index, "+'"+mockConstrainedNeeds+"'"))
+	return mockSamplingThrow(ctx, codenode.Code("'"+mockConstrained+mockKeyRefused+"index '+", index, "+').'"))
 }
 
 func mockSamplingThrow(ctx *EmitContext, message *codenode.Node) *codenode.Node {
@@ -142,7 +142,7 @@ func mockBounded(rt *reflection.RunType, draw RTCode, bounds mockBounds, ctx *Em
 	}
 	body.add(value, "}")
 	body.add(mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock a structural format: "+strconv.Itoa(mockAttempts)+" candidates all failed the "+
-		bounds.format+" constraints. Supply its values with a mock hook that satisfies them."))))
+		bounds.format+" constraints. Supply its values with the `values` option, so that they satisfy them."))))
 	return body.done(CodeRB)
 }
 
@@ -229,7 +229,7 @@ func mockBoundedItems(list *codenode.Accessor, bounds mockBounds, step mockItemS
 			loop.add("const ", drawn, "=", item, ";if(", isNew, "(", drawn, "))", list, ".push(", drawn, ")}")
 			if bounds.needsItems() {
 				loop.add("if(", list, ".length<"+bounds.least+")", mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock a uniqueItems array: the element type cannot produce "+
-					bounds.least+" distinct values. Supply enough distinct values with a mock hook."))), ";")
+					bounds.least+" distinct values. Supply enough distinct values with the `values` option."))), ";")
 			}
 			return loop.done(CodeS)
 		}
