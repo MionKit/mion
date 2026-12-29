@@ -41,6 +41,8 @@ export const FORMAT_PINS: Record<string, string> = {
   allowed_chars_length: 'xzxxzzy ~ zzyyyxy ~ yxxxzzz ~ yzxxyzy ~ yyzzyxx | 7 7 7 7 7',
   allowed_chars_max: 'b ~ bb ~ a ~ b ~ a | 2 3 2 2 2',
   allowed_chars_astral: '💩a ~ 💩bbba ~ aaa ~ 💩aa ~ b💩💩 | 3 6 4 4 4',
+  unread_char_samples: 'caac ~ cbbbabccbcaaa ~ aaaccc ~ caabcbc ~ bccbaaca | 5 14 7 8 9',
+  unread_value_samples: 'red ~ green ~ red ~ red ~ red | 1 1 1 1 1',
   disallowed_chars: '- ~ -ccca ~ aa ~ -b ~ b-c | 2 6 3 3 4',
   disallowed_values: 'ana ~ eve ~ bob ~ bob ~ bob | 1 1 1 1 1',
   disallowed_values_text: 'zoe ~ zoe ~ zoe ~ zoe ~ zoe | 1 1 1 1 1',
