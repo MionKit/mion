@@ -78,21 +78,21 @@ What the value walk really does, needed for parity:
 
 The wrong value per kind (parity table):
 
-| Kind                                           | Wrong value                                                                   |
-| ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| string                                         | always one `float` draw. Credit card format and draw < 0.5: the card with its last digit raised by one (9 → 0), or `'not-a-card'` without a digit. Else `123` |
-| template literal, regexp, symbol               | `123`                                                                         |
-| number, bigint                                 | `'not-a-number'`                                                              |
-| boolean                                        | `'not-a-boolean'`                                                             |
-| literal                                        | string literal: `1`. Any other: `'not-the-literal'`                           |
-| enum                                           | `{}`                                                                          |
-| null                                           | `'not-null'`                                                                  |
-| undefined, void                                | `'should-be-undefined'`                                                       |
-| object, object literal, intersection, class (Date, Map, Set, URL, Temporal, user class) | `'not-an-object'`                    |
-| array, tuple                                   | `'not-an-array'`                                                              |
-| union                                          | the first of `'rt-invalid'`, `1234.5`, `true`, `{rtInvalid: true}`, `[]`, `null` no arm takes, judged by the arm's kind only |
-| an optional `never`, always absent             | `'unexpected'`                                                                |
-| a value with no run type (an undeclared key)   | by `typeof` of the value: string → `123`, number / bigint → `'not-a-number'`, ... |
+| Kind                                                                                    | Wrong value                                                                                                                                                   |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| string                                                                                  | always one `float` draw. Credit card format and draw < 0.5: the card with its last digit raised by one (9 → 0), or `'not-a-card'` without a digit. Else `123` |
+| template literal, regexp, symbol                                                        | `123`                                                                                                                                                         |
+| number, bigint                                                                          | `'not-a-number'`                                                                                                                                              |
+| boolean                                                                                 | `'not-a-boolean'`                                                                                                                                             |
+| literal                                                                                 | string literal: `1`. Any other: `'not-the-literal'`                                                                                                           |
+| enum                                                                                    | `{}`                                                                                                                                                          |
+| null                                                                                    | `'not-null'`                                                                                                                                                  |
+| undefined, void                                                                         | `'should-be-undefined'`                                                                                                                                       |
+| object, object literal, intersection, class (Date, Map, Set, URL, Temporal, user class) | `'not-an-object'`                                                                                                                                             |
+| array, tuple                                                                            | `'not-an-array'`                                                                                                                                              |
+| union                                                                                   | the first of `'rt-invalid'`, `1234.5`, `true`, `{rtInvalid: true}`, `[]`, `null` no arm takes, judged by the arm's kind only                                  |
+| an optional `never`, always absent                                                      | `'unexpected'`                                                                                                                                                |
+| a value with no run type (an undeclared key)                                            | by `typeof` of the value: string → `123`, number / bigint → `'not-a-number'`, ...                                                                             |
 
 The string's draw comes last, so it is visible only to a mocked Promise that draws later from the same source. Keep it.
 
@@ -107,22 +107,22 @@ The string's draw comes last, so it is visible only to a mocked Promise that dra
 
 Measured 2026-12-26 (400 seeds, real validators, share of "invalid" mocks the validator accepts):
 
-| Type                                     | default (0.85) | leaf only (1) | Why                                                      |
-| ---------------------------------------- | -------------- | ------------- | -------------------------------------------------------- |
-| `{k: 'a'; v: string} \| {k: 'b'; v: number}` | 24%        | 26%           | keys read from the first object arm, not the value's own |
-| `{v: string} \| {v: number}`             | 85%            | 100%          | the wrong value for one arm is right for the other       |
-| `{a: string} \| {a: string; b: number}`  | 25%            | 29%           | breaking `b` leaves a valid first arm                    |
-| `{k: 'a'; v: string} \| {k: 1; v: string}` | 43%          | 50%           | wrong value for `'a'` is `1`, the other arm              |
-| `string[] \| number[]`                   | 41%            | 50%           | same, for items                                          |
-| `{a: any}` / `unknown[]`                 | 7% / 13%       | 9% / 15%      | breaks inside a pool value                               |
-| `{o: object}`                            | 45%            | 86%           | same                                                     |
-| `` {[k: `a_${string}`]: string; [k: `b_${string}`]: number} `` | 40% | 47%  | every key read as the first signature                    |
-| `{a: string; s: symbol}`                 | 42%            | 51%           | breaks a member `validate` never reads                   |
-| `[string, ...(string \| number)[]]`      | 25%            | 29%           | rest items after the first have no run type              |
-| `[boolean, ...string[], number]`, flat   | about 40% with no rest item | | the last item is read as a rest item                     |
-| `{a: never} \| {b: string}`               | about 85%      |               | keys read from the arm that cannot exist; the validator takes `{b: 123}` as that arm |
-| the JSON type (`string \| number \| boolean \| null \| ...`) | 100% | 100%   | all six candidates are valid JSON                        |
-| `string \| number \| boolean \| object`  | 100%           | 100%          | picks `[]`, which `object` takes                         |
+| Type                                                         | default (0.85)              | leaf only (1) | Why                                                                                  |
+| ------------------------------------------------------------ | --------------------------- | ------------- | ------------------------------------------------------------------------------------ |
+| `{k: 'a'; v: string} \| {k: 'b'; v: number}`                 | 24%                         | 26%           | keys read from the first object arm, not the value's own                             |
+| `{v: string} \| {v: number}`                                 | 85%                         | 100%          | the wrong value for one arm is right for the other                                   |
+| `{a: string} \| {a: string; b: number}`                      | 25%                         | 29%           | breaking `b` leaves a valid first arm                                                |
+| `{k: 'a'; v: string} \| {k: 1; v: string}`                   | 43%                         | 50%           | wrong value for `'a'` is `1`, the other arm                                          |
+| `string[] \| number[]`                                       | 41%                         | 50%           | same, for items                                                                      |
+| `{a: any}` / `unknown[]`                                     | 7% / 13%                    | 9% / 15%      | breaks inside a pool value                                                           |
+| `{o: object}`                                                | 45%                         | 86%           | same                                                                                 |
+| ``{[k: `a_${string}`]: string; [k: `b_${string}`]: number}`` | 40%                         | 47%           | every key read as the first signature                                                |
+| `{a: string; s: symbol}`                                     | 42%                         | 51%           | breaks a member `validate` never reads                                               |
+| `[string, ...(string \| number)[]]`                          | 25%                         | 29%           | rest items after the first have no run type                                          |
+| `[boolean, ...string[], number]`, flat                       | about 40% with no rest item |               | the last item is read as a rest item                                                 |
+| `{a: never} \| {b: string}`                                  | about 85%                   |               | keys read from the arm that cannot exist; the validator takes `{b: 123}` as that arm |
+| the JSON type (`string \| number \| boolean \| null \| ...`) | 100%                        | 100%          | all six candidates are valid JSON                                                    |
+| `string \| number \| boolean \| object`                      | 100%                        | 100%          | picks `[]`, which `object` takes                                                     |
 
 0% for: plain objects, optional members, records, Date / Map / Set / URL / Temporal / class members, recursive trees,
 enums, enum with number, formatted strings, `{...} | null`, `Date | {a: string}`.
@@ -204,6 +204,7 @@ lists positions, then the pick happens, then the second run breaks the picked on
 agree. Proven: a hand written copy of this form for a type with integer-like keys, optionals, an array of objects, a
 record, a nullable object and a literal union gave the same value as today in 2000 of 2000 runs (4 probabilities, 500
 seeds). Rejected:
+
 - breaking while mocking: the pick would need another draw order, a structural format would redraw a candidate that was
   broken, and every valid mock would carry the code;
 - making the type's mock twice with the same seed: there is no seed in native mode.
@@ -213,6 +214,7 @@ it is: at every position the value itself or one of a closed set of wrong values
 undefined | {rtInvalid?: true} | never[]`). The generated function returns `InvalidMock<T_<id>>`, so its text
 holds no `any` / `unknown` and no lying cast. The public type stays `DataOnly<T>`, with the one library cast that exists
 today. Checked with `tsc --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes`:
+
 - arrays **and tuples** must map to `readonly InvalidMock<item>[]`. Mapping a tuple slot by slot, or an array through
   the mapped type, fails on recursive types with TS2589 (`type J = string | J[] | ...`, `type R = [number, R?]`).
   With the plain array form both compile, and so does `type E = number | {l: E} | [E, E]`;
@@ -228,6 +230,7 @@ scriptc target, where the value cannot leave the function anyway. Cost: about th
 the guide's `User`, about 225 characters against 226, written by hand in the expected form, plus the entry's own 150 or
 so; the run type graph of a similar type is 1,066 bytes). It is not compiled at run time until the first `invalid: true`
 call. The guide says mocks belong in tests and seed scripts, not in shipped code. Rejected:
+
 - demand it only when the factory options say `invalid: true`: a per-call `invalid: true` would then throw. A breaking
   change the owner did not ask for;
 - both functions in one entry: the same bytes, but always read and compiled together, and it breaks the "one entry,
@@ -241,6 +244,7 @@ value as arm 1. Solution: the position rules under Design. They also make those 
 of those types changes, which the owner accepted. Rejected: keeping today's positions with untyped reads.
 
 **5. A break inside a union arm may land on another arm.** Solution, decided at build time and conservative:
+
 - at most one arm that can hold a plain object (object literal, intersection, user class, `object`): walk it, the other
   arms cannot take an object back;
 - several, all sharing one required literal property with a different literal each (the existing flat union layout
@@ -270,6 +274,7 @@ list, the nested diagnostics exemption, codegen mirrors).
 
 **8. No second copy of the pick and the card's wrong value.** The old invalid walker stays until part 10 and needs both.
 Solution: move them, and the old walker calls them.
+
 - The pick becomes one function over the two lists (depths and leaf flags). Today's `chooseInvalidTarget` filters its
   targets, builds the lists and calls it.
 - The string's draw and the card's changed digit become the pure helpers. `negativeFor` calls them and
@@ -280,6 +285,7 @@ Solution: move them, and the old walker calls them.
 
 **9. The same-values check must allow the listed changes on random types too.** `checkSameValues` knows only the valid
 path, and most random types contain something from the list under "Seeded output". Solution:
+
 - with `invalid` in its options, the walker side runs the invalid walker, and the generated side runs the same internal
   function `createMockDataFn` runs (mock, list, pick, break). Values and draw logs are compared as for a valid mock;
 - each reason is one entry in `ALLOWED_DIFFERENCES`, matched by a test on the run type ("holds a union with two
@@ -291,6 +297,7 @@ path, and most random types contain something from the list under "Seeded output
 **10. The copy of an instance is not an instance.** `{...v}` of a registered class gives a plain object, while its valid
 mock is a real `Money`. Solution: build a second instance with part 6's step, from the **valid** values, then set the
 declared properties, the picked one to its wrong value.
+
 - A registered `deserialize` never sees the wrong value: it could throw on it, or repair it.
 - Registration is known only at run time, so the generated code asks the registry as part 6's does, and copies with
   `{...v}` when the class is not registered. A break of the whole value (`'not-an-object'`) builds nothing.
@@ -369,6 +376,7 @@ can be valid (Limits). Both are the owner's decision: this part does not look fo
 position exists, `createMockDataFn` returns the valid mock unchanged, as today for `any`.
 
 **Helpers.**
+
 - Pure, called by generated code, in part 1's helper file: `isBroken`, `brokenString` (one draw, then `123`),
   `brokenCard` (the same draw, then the changed card or `123`; `123` when the value is not a string). The last two take
   the random source, so the old walker calls them too (blocker 8).
@@ -402,6 +410,7 @@ In such a type any seed can change, since the number and depth of the positions 
 change.
 
 **Kind walks under the visitor contract.** Two:
+
 - the family's `EmitVisitor`: every kind, no `default`, labelled `//mion:visitor TestFamilyEmitters_EveryKindHasARow`,
   with its own grid column (`code` for every kind of the arms above, the record, Map and Set shape rows too) and its row
   in `TestEmitVisitor_UnwalkedKindsKeepTheirAnswer`. It uses part 1's partial coverage option only while the stages
@@ -489,6 +498,10 @@ Yes, no new lane. The oracle is free: an invalid mock must fail its validator.
 - **Value lane** (`unit`): the oracle over its fixed targets, recursive ones included, which the type lanes cannot run.
   Its own corruption check stays: it breaks deeper and more varied values.
 - Prove it: make one arm return the valid value, watch the oracle and the comparison fail, restore it.
+
+**Budget** (owner, 2026-12-29): the full run of the invalid checks is for the release CI only. A normal PR runs them on far
+fewer types than the rest of the fuzzing, so CI gets no slower: a fixed small share of the drawn types, picked by the seed.
+Measure the time added to the PR lanes and write it in the PR. The floors and ceilings above count the share, not all types.
 
 ## Out of scope
 

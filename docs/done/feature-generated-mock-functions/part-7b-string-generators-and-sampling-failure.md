@@ -136,7 +136,17 @@ Minified / gzip bytes.
 | mocks a type that names a generator | that, plus the generated copy of what the type names: 3 to 5 KB gzip for one generator, 9.4 KB for all 15 |
 
 - The last row is one source under one id that a bundle holds twice: in the module for run time names, and as generated code. The
-  credit card functions do the same today. The build measures it again after part 1's shared draw helper.
+  credit card functions do the same today.
+
+**Measured on what shipped** (a Vite build, minified, gzip, against `main` with part 7c):
+
+| App | `main` | Now |
+| --- | --- | --- |
+| never mocks | 5.7 kB | 5.7 kB |
+| mocks, no generator, no hook | 37.1 kB | 38.3 kB |
+| the same, with a hook | 37.1 kB | 38.4 kB |
+| one generator (`city`) in its type | 36.8 kB | 42.2 kB |
+| all 15 generators in its type | 38.0 kB | 49.4 kB |
 
 ### Rejected
 
@@ -169,6 +179,7 @@ Same scope, size and owner decisions. What no longer held:
 - A param of an unexpected type keeps the walker by part 7a's one table, `formats/mock_params.go`, which now has the generator's params too.
 - The types refuse `mockSamples` written beside a generator. A preset's pattern still brings its own: `TF.Alpha<{generator: 'mine'}>`.
 - A type in a pure function's signature must be exported by the package: `GeneratorShapes` and `StringRules` are, as internal types.
+- A named type that holds `MockRandom` breaks a native build of a package copy, so the union functions write their type out.
 
 ## Blockers
 
@@ -362,8 +373,8 @@ for (;;) {
   with a redraw form (`TF.Domain<{maxLength: 3}> | number`); all arms failing (the last failure is thrown); a
   failing arm deep inside an object arm; a nested union; `unionIndex` on the failing arm (throws) and on another; a custom generator
   that is not registered in one arm (throws, no next arm); a function from `registerMockingFunction` that throws its own error (no next arm).
-- **JS, the file keeps its bodies**: a built package outside the repo's `source` condition runs a hook that calls `node.generate` for
-  a name no type uses.
+- **JS, the file keeps its bodies**: a built package outside the repo's `source` condition draws from all 15 generators by name,
+  through the door that `node.generate` calls.
 - **JS, one source for the constants**: the replacement characters equal Go's, and each name in Go's table has a shape set and
   the reverse.
 - **Go**:

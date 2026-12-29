@@ -8,6 +8,9 @@ created: 2026-12-26
 
 # Generated mocks part 8: hooks, with one gate per node and the cursor bound outside generated code
 
+> **Being re-planned** (owner, 2026-12-29): typed `values` replaces the hook, see Direction in `feature.md`. The plan below is
+> for the old hook and is not built as written.
+
 ## Size
 
 `complex`: one PR across Go and TS. It adds a small runtime object (the bound hook), one field in the mock call
@@ -47,13 +50,13 @@ A call without a hook must not get slower, and a call with one must give the wal
 optional methods. A hook passed at the call replaces the factory's one, and `hook: undefined` at the call keeps the
 factory's.
 
-| Method | Asked where | Answer |
-| --- | --- | --- |
+| Method                  | Asked where                                                     | Answer                                                                        |
+| ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `descend(cursor, step)` | one step down: property, item, slot, mapKey, mapValue, setValue | the next cursor; `undefined` detaches the hook below; absent keeps the cursor |
-| `value(cursor, node)` | every node except the wrapper kinds | `{value}` replaces the node; a falsy answer means "draw it" |
-| `bounds(cursor, node)` | a number with no format result, a `Date` with no format bound | `{min, max}` |
-| `length(cursor, node)` | arrays only | the item count, before the format clamps it |
-| `present(cursor, node)` | an optional property or tuple slot | true keeps, false omits, undefined draws |
+| `value(cursor, node)`   | every node except the wrapper kinds                             | `{value}` replaces the node; a falsy answer means "draw it"                   |
+| `bounds(cursor, node)`  | a number with no format result, a `Date` with no format bound   | `{min, max}`                                                                  |
+| `length(cursor, node)`  | arrays only                                                     | the item count, before the format clamps it                                   |
+| `present(cursor, node)` | an optional property or tuple slot                              | true keeps, false omits, undefined draws                                      |
 
 `node` is `{runType, random, mock, generate}`: the run type graph node, the `MockRandom` of the call, the merged options
 at that node, and `generate(name, params)` which runs a named string generator.
@@ -118,8 +121,7 @@ objects, optional members, tuples, unions, Map, Set, Date, recursive types, `pat
 - A field that describes the **path** survives a slot bag, option values live only in `o` (part 2). The hook is path.
 - Each draw has one copy, a pure helper that the `MockRandom` method calls (part 1). So a hooked draw through `c.r` is not
   a second copy.
-- Constraints step (7a's contract), inside out: 1. the draw (a registered function through `c.f.format`, else the format's or the kind's draw),
-  2. **the hook's value check**, 3. the structural attempts (7d), 4. the format transform, on the accepted value only. An
+- Constraints step (7a's contract), inside out: 1. the draw (a registered function through `c.f.format`, else the format's or the kind's draw), 2. **the hook's value check**, 3. the structural attempts (7d), 4. the format transform, on the accepted value only. An
   answer from the hook means no draw and no registered function.
 - A sampling failure is an `Error` named `MockSamplingError`. 7b's union loop goes on to the next arm after one, and is
   printed for every union with two or more arms.
@@ -169,6 +171,7 @@ field would make `MockCall`, every signature and every nested call generic; `cur
 removes. Solution: bind the hook once, where it is passed. An internal generic function (`bindHook<C>(hook)`,
 not a class, blocker 2) keeps the hook and the cursor private and hands out a cursor-free **bound hook**. Stepping gives a new bound hook
 holding the next cursor. `MockCall` carries the bound hook, and generated code never sees `C`.
+
 - The public options type stays `hook?: MockNodeHook` (so `C` is `unknown` in the options bag, as today). Inferring `C`
   through the factory signature is a public type change, not needed here.
 - Rejected: a cursor-free public API (`descend` returning a new hook): breaks every user hook.
@@ -182,13 +185,13 @@ between two calls. An `any` or `unknown` node leaves the type argument out, so t
 Tried with scriptc 0.5.1 (`build --strict --tier static-only`), over string, `string | undefined`, list, interface, tuple,
 union, `Date` and `Map`:
 
-| Form of the bound hook | Result |
-| --- | --- |
-| a class with `has()` and a `got: unknown` field | dynamic (SC6107) |
-| a class with the generic member | dynamic (SC6107) |
-| an object literal, `has()` and a generic `got<T>()` | dynamic (SC6107) |
-| an object literal, generic member, `{value: s.value as T}` | that member is dynamic (SC6107) |
-| **an object literal, generic member, the box cast whole: `s as {value: T}` (picked)** | static, same output as Node |
+| Form of the bound hook                                                                | Result                          |
+| ------------------------------------------------------------------------------------- | ------------------------------- |
+| a class with `has()` and a `got: unknown` field                                       | dynamic (SC6107)                |
+| a class with the generic member                                                       | dynamic (SC6107)                |
+| an object literal, `has()` and a generic `got<T>()`                                   | dynamic (SC6107)                |
+| an object literal, generic member, `{value: s.value as T}`                            | that member is dynamic (SC6107) |
+| **an object literal, generic member, the box cast whole: `s as {value: T}` (picked)** | static, same output as Node     |
 
 - So the binder returns an **object literal of declared functions**. The generic one is a top-level function that takes the
   context (a generic function inside another does not build: SC1090) and asks a non generic member that hides the cursor.
@@ -202,6 +205,7 @@ union, `Date` and `Map`:
 **3. Generated code has no graph node for `node.runType`.** Solution: each check passes the node's own id as a literal,
 and the bound hook looks the node up (`getRTUtils().getRunType(id)`) only when it builds the `node` for a hook method the
 user defined. No hook, no lookup. A missing node throws an error naming the id, never an `undefined` field.
+
 - The graph stays at mock sites after part 10 for this field, and for the format functions users register (7a reads their
   params from it).
 - Rejected: following the graph beside the generated code, step by step. Wrappers, union arms and refs are not steps, so
@@ -212,16 +216,17 @@ user defined. No hook, no lookup. A missing node throws an error naming the id, 
 medians over repeated rounds): a user type with strings, a union, an array, a Date and a nested address, and a worst case
 of ten plain numbers, whose draws are the cheapest. The characters are the user type's:
 
-| Shape | Characters (raw / gzip) | User type | Ten numbers |
-| --- | --- | --- | --- |
-| no hook support | 1074 / 365 | 1.5 to 1.6 µs | 137 to 142 ns |
-| **one body, a check per node (picked)** | 2689 / 922 | same, within noise | 133 to 142 ns |
-| two bodies per function (`if (c.h) return hooked(c)`) | 3649 / 1030 | same, within noise | not measured |
-| a helper taking a closure per node | shortest checks | not measured | 228 to 246 ns |
+| Shape                                                 | Characters (raw / gzip) | User type          | Ten numbers   |
+| ----------------------------------------------------- | ----------------------- | ------------------ | ------------- |
+| no hook support                                       | 1074 / 365              | 1.5 to 1.6 µs      | 137 to 142 ns |
+| **one body, a check per node (picked)**               | 2689 / 922              | same, within noise | 133 to 142 ns |
+| two bodies per function (`if (c.h) return hooked(c)`) | 3649 / 1030             | same, within noise | not measured  |
+| a helper taking a closure per node                    | shortest checks         | not measured       | 228 to 246 ns |
 
 Picked: **one body with checks**. A call with no hook pays one undefined test per check, not measurable next to the
 draws. The code grows about 2.5 times, only in bundles that mock (mock entries are demanded only by mock sites), which
 are mostly tests. The build measures the real entries and puts the numbers in the PR.
+
 - Rejected: two bodies: larger still, and two copies of every draw that must keep one draw order.
 - Rejected: a helper with a closure per node: 1.7 times slower with no hook.
 - Rejected: checks only when the build sees a hook at the site. `mock({hook})` at call time is not a site the build sees.
@@ -230,17 +235,22 @@ are mostly tests. The build measures the real entries and puts the numbers in th
 
 **5. Other parts wrap the same node.** Solution: the value check is the innermost thing the constraints step adds, inside
 7d's attempts and 7a's transform, so a refused hook value is asked for again and an accepted one is transformed.
+
 - 7d's kind test in front of the format check is there for hook values (`'abc'` for a `minItems` array). Keep it.
 - **A node with children and a transform of its own** (7a's contract, 2): its `fmt` runs only on a value supplied whole, by a
   hook or by a registered function, never on a drawn one, whose children are already rewritten. 7a gives the supplied
   value its own branch: accepted → `fmt` → returned. The hook's box is one more way into that branch, asked first:
 
   ```ts
-  const v = ci.h && ci.h.value<T_x>(ci, id);        // ci: the attempt's context
-  if (v) { if (accepts(v.value)) return fmt_x.fn(v.value); continue; } // refused: next attempt, asked again
+  const v = ci.h && ci.h.value<T_x>(ci, id); // ci: the attempt's context
+  if (v) {
+    if (accepts(v.value)) return fmt_x.fn(v.value);
+    continue;
+  } // refused: next attempt, asked again
   ```
 
   Without a rewrite in the type there is no such branch, and the answer takes the draw's place in the attempt.
+
 - A string is rewritten whatever its source, by 7a's hoisted function around the checked draw; an `undefined` from the hook
   is returned as it is. The value is read once.
 - A stepped context copies `f` like every field it does not own, so registered functions work under a hook.
@@ -282,6 +292,7 @@ string | number                       // always a number
 **10. `node.generate` must reach a generator whose name is known only at run time**, without a second table for hooks.
 Solution: it calls 7b's door, `mockFromGenerator(name, params, c.r)`, which runs the same pure functions that generated code
 calls. The bound hook adds no list, no name and no fitting code. A custom generator comes through the same door.
+
 - Cost: this is what keeps the lists and the generators in every app that mocks, about 19 KB, 7.6 KB gzip (7b measures it), also in
   an app with no hook, because `createMockDataFn` imports the bound hook. 7b's Limits has a note on a way to spare those apps.
 
@@ -294,13 +305,13 @@ None found for: the wire, diagnostics (a hook has none), the public API (no chan
 **The bound hook** (hand-written, in the mocking subtree, internal). One object literal per cursor, made by the binder
 (blocker 2). Its members, with suggested names:
 
-| Method | Does |
-| --- | --- |
+| Method                                                                              | Does                                                                                                                                                   |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `prop(c, name)`, `item(c)`, `slot(c, i)`, `mapKey(c)`, `mapValue(c)`, `setValue(c)` | asks `descend`, answers the child's `MockCall`: `c` itself when the cursor did not change, else a copy with the next bound hook, or none when detached |
-| `value<T>(c, id)` | asks `value`, answers the user's box typed as `{value: T}`, or `undefined` for any falsy answer |
-| `number(c, id)`, `date(c, id)` | asks `bounds` once and draws through `c.r` with the walker's fallbacks to `c.o` |
-| `length(c, id)` | the hook's length or `undefined` |
-| `present(c, id)` | the hook's answer or `undefined` |
+| `value<T>(c, id)`                                                                   | asks `value`, answers the user's box typed as `{value: T}`, or `undefined` for any falsy answer                                                        |
+| `number(c, id)`, `date(c, id)`                                                      | asks `bounds` once and draws through `c.r` with the walker's fallbacks to `c.o`                                                                        |
+| `length(c, id)`                                                                     | the hook's length or `undefined`                                                                                                                       |
+| `present(c, id)`                                                                    | the hook's answer or `undefined`                                                                                                                       |
 
 - It calls the user's methods on the hook object itself. A method the hook lacks answers at once, building no `node`.
 - With a hook, a plain number or Date is drawn by the bound hook, not by the generated code: `c.r.number(min, max)` and
@@ -387,7 +398,7 @@ walkers, which keep reading the options bag's own cursor until parts 9 and 10.
   3. one that fails through the generators (a pattern nothing meets) at nodes picked by the hash, for the next arm.
      Both sides must give the same value or the same error, with a union at the root, in a member, nested, behind a named type, in a recursive type, and with
      `unionIndex` set (throws at once).
-  `descend` is compared by the cursors it gives, not by call count (Limits). No entry in `ALLOWED_DIFFERENCES`.
+     `descend` is compared by the cursors it gives, not by call count (Limits). No entry in `ALLOWED_DIFFERENCES`.
 - **Without a hook**: the existing `checkSameValues` cases and `mockSeed.test.ts` pass unchanged.
 - **Existing hook tests**, unchanged: `mockHook.test.ts`, `mockGenerators`,
   `mockCustomGenerators`, `mockKeyRules`, `mockCallOptions` (types). They now run the generated path; the runner asserts
@@ -457,6 +468,6 @@ None left.
 ## Findings for the owner (rule 2, not built)
 
 - **F1: a hook whose `root` is `undefined` never runs.** `createMockDataFn<string>(undefined, {hook: {root: undefined,
-  value: () => ({value: 'x'})}})()` gives a random string, with no error, though the type allows it
+value: () => ({value: 'x'})}})()` gives a random string, with no error, though the type allows it
   (`MockNodeHook<undefined>`). This part keeps it.
 - **F2: the guide does not list `node.runType`, `node.random` or `node.mock`**, all public in `MockNodeContext`.

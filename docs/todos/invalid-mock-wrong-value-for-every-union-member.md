@@ -39,6 +39,14 @@ Find out for which types a wrong value exists, for which it never can, and what 
 - So it is its own investigation. The generated invalid mocks keep the list of wrong values used until then.
 - Adding one more value to the list (a bigint) was proposed and not taken: it does not answer the question.
 
+### What the owner said (2026-12-29)
+
+- A type with no wrong value should be a build error (a dev error) where the build can tell: "if we can emit a dev error that
+  would be great". An `any` / `unknown` in the type is the easy case, others may be too complicated to find.
+- General rule for mocks: what goes wrong while mocking throws, the same in Node and in native programs. So question 1 is
+  answered: throw, and report it at build time when `invalid: true` is written as a literal where the mock is created. The
+  same type mocked without `invalid` stays fine.
+
 ### How the wrong value is picked
 
 - One place in the valid mock is chosen (the whole value, a nested object or array, or a leaf). The value there is replaced.
@@ -49,19 +57,19 @@ Find out for which types a wrong value exists, for which it never can, and what 
 
 ### Measured (2026-12-26, 400 seeds, default options, the validator of the same type)
 
-| Type                                                              | "Invalid" mocks that are valid | Example         | Candidates the validator refuses   |
-| ----------------------------------------------------------------- | ------------------------------ | --------------- | ---------------------------------- |
-| `any`, `string \| unknown`                                        | 100%                           | `'hello'`       | none                               |
-| `Json` above                                                      | 100%                           | `123`           | none                               |
-| `string \| number \| boolean \| object`                           | 100%                           | `[]`            | `null`                             |
-| `string \| number \| boolean \| object \| null`                   | 100%                           | `[]`            | none                               |
-| `string \| number \| boolean \| null \| {a: string} \| string[]`  | 78%                            | `123`           | `{rtInvalid: true}`                |
-| `string \| number \| boolean \| null \| {a: string} \| [number, number]` | 77%                     | `123`           | `{rtInvalid: true}`, `[]`          |
-| `UUIDv4 \| number \| boolean \| null \| {a: string} \| string[]`  | 14%                            | `123`           | `'rt-invalid'`, `{rtInvalid: true}` |
-| the same with `Email`, or `` `id-${number}` ``                    | 14%                            | `123`           | `'rt-invalid'`, `{rtInvalid: true}` |
-| `{a: string; j: Json}`                                            | 48%                            | `j` still a `Json` | the whole object can be replaced |
-| `{j?: Json}`                                                      | 86%                            | `{j: 'not-an-object'}` | the whole object can be replaced |
-| `'on' \| 'off'`                                                   | 0%                             |                 | all six                            |
+| Type                                                                     | "Invalid" mocks that are valid | Example                | Candidates the validator refuses    |
+| ------------------------------------------------------------------------ | ------------------------------ | ---------------------- | ----------------------------------- |
+| `any`, `string \| unknown`                                               | 100%                           | `'hello'`              | none                                |
+| `Json` above                                                             | 100%                           | `123`                  | none                                |
+| `string \| number \| boolean \| object`                                  | 100%                           | `[]`                   | `null`                              |
+| `string \| number \| boolean \| object \| null`                          | 100%                           | `[]`                   | none                                |
+| `string \| number \| boolean \| null \| {a: string} \| string[]`         | 78%                            | `123`                  | `{rtInvalid: true}`                 |
+| `string \| number \| boolean \| null \| {a: string} \| [number, number]` | 77%                            | `123`                  | `{rtInvalid: true}`, `[]`           |
+| `UUIDv4 \| number \| boolean \| null \| {a: string} \| string[]`         | 14%                            | `123`                  | `'rt-invalid'`, `{rtInvalid: true}` |
+| the same with `Email`, or `` `id-${number}` ``                           | 14%                            | `123`                  | `'rt-invalid'`, `{rtInvalid: true}` |
+| `{a: string; j: Json}`                                                   | 48%                            | `j` still a `Json`     | the whole object can be replaced    |
+| `{j?: Json}`                                                             | 86%                            | `{j: 'not-an-object'}` | the whole object can be replaced    |
+| `'on' \| 'off'`                                                          | 0%                             |                        | all six                             |
 
 Values outside the six, given to the validators of the unions above (not `any` / `unknown`):
 
@@ -104,6 +112,7 @@ Re-check: mock each type with `invalid: true` over the seeds, run `createValidat
 The implementer investigates first, with the generated functions as they are then, and reports. Points to settle:
 
 **A. How to find a value no member accepts.**
+
 1. Keep the kind check, add candidates. Small, but group 3 stays wrong for no reason, and it is the option not taken.
 2. **Recommended: a finer check at build time.** For each candidate and member ask "can this member accept it?", with the
    answers yes, no, not sure. Required properties, required slots, literals and formats answer no. "Not sure" counts
@@ -113,15 +122,18 @@ The implementer investigates first, with the generated functions as they are the
    validator, and the wrong value can differ between two versions of a format function.
 
 **B. When only values JSON cannot carry are left** (group 4).
+
 1. **Recommended: use one, as the last choice**: `1n` before `NaN`. It fails loudly in `JSON.stringify`, while `NaN` turns
    into a `null` that may be valid again. The guide says so.
 2. Treat such a type as having no wrong value.
 
 **C. When a place has no wrong value.**
+
 1. **Recommended: skip that place** and break another one, as is done for an `any` property. `{a: string; j: unknown}` breaks
    `a`, or is replaced whole.
 
 **D. When the whole type has none** (`any`, or `Json` with option B2).
+
 1. **Recommended: throw a clear error** at the call: "this type accepts every value, so it has no invalid mock". A test
    that needs an invalid value then says why it cannot have one. It is a breaking change: today a valid value comes back.
 2. Return the valid value and warn once in the console. Nothing breaks, but the warning is easy to miss.
@@ -142,7 +154,7 @@ Constraints:
 
 ### Questions for the owner
 
-1. A type with no wrong value: throw (recommended), or return a valid value, with or without a warning?
+1. Answered (2026-12-29): a type with no wrong value throws, plus a build error where the build sees `invalid: true`.
 2. May the last choice be a value JSON cannot carry, `1n` first (recommended: yes)?
 3. Is the finer check at build time worth it (recommended: yes), or should those unions stay as they are and be listed in
    the guide?
