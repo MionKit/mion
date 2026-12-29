@@ -4,10 +4,14 @@ import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
 import {LISTS, MEMBERS, NON_DATA, runTypeOf} from '../../util/generatedMockCase.ts';
+import type {MockOptions} from '@mionjs/run-types/mocking';
+import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
 type Digit = 0 | 1 | 2 | 3;
 type Mixed = string | number;
+const shortText: MockOptions = {...defaultMockOptions, maxRandomStringLength: 2};
+const longText: MockOptions = {...defaultMockOptions, maxRandomStringLength: 90};
 type ContainsClashing = TF.FormattedArray<string[], {contains: number}>;
 declare const ruleTag: unique symbol;
 class RuleBox {
@@ -56,6 +60,8 @@ type NamedClosed = TF.FormattedObject<
   {[key: string]: Digit},
   {closed: ['key0', 'key1']; closedPatterns: ['^k.y3$']; propertyNames: TF.String<{pattern: {source: '^key[013]$'; flags: ''}}>}
 >;
+type ContainsTemplateRecord = TF.FormattedArray<unknown[], {contains: Record<`a${string}`, number>}>;
+type PatternSlotOptions = TF.FormattedObject<[string, ...string[]], {patternProperties: {'^[01]$': string}}>;
 type NamedClass = TF.FormattedObject<RuleBox, {propertyNames: TF.String<{maxLength: 3}>}>;
 
 const patternMethod = {run() {}} as PatternMethod;
@@ -83,6 +89,8 @@ const containsDay = [] as ContainsDay;
 const namedDays = {} as NamedDays;
 const patternTemplate = {} as PatternTemplate;
 const namedClosed = {} as NamedClosed;
+const containsTemplateRecord = [] as ContainsTemplateRecord;
+const patternSlotOptions = ['x'] as PatternSlotOptions;
 const namedClass = new RuleBox() as NamedClass;
 
 export const RULES_NODE: Record<string, GeneratedMockCase> = {
@@ -265,6 +273,23 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<NamedClosed>(), runType: runTypeOf(getRunTypeId<NamedClosed>())}),
     value: () => ({mock: createMockDataFn(namedClosed), runType: runTypeOf(getRunTypeId(namedClosed))}),
     options: LISTS,
+  },
+  contains_template_record: {
+    title: 'a record of template keys in unknown',
+    kind: 'array',
+    static: () => ({
+      mock: createMockDataFn<ContainsTemplateRecord>(),
+      runType: runTypeOf(getRunTypeId<ContainsTemplateRecord>()),
+    }),
+    value: () => ({mock: createMockDataFn(containsTemplateRecord), runType: runTypeOf(getRunTypeId(containsTemplateRecord))}),
+    options: LISTS,
+  },
+  pattern_slot_options: {
+    title: 'slots with options of their own under a pattern',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<PatternSlotOptions>(), runType: runTypeOf(getRunTypeId<PatternSlotOptions>())}),
+    value: () => ({mock: createMockDataFn(patternSlotOptions), runType: runTypeOf(getRunTypeId(patternSlotOptions))}),
+    options: [{tupleOptions: [shortText, longText]}],
   },
   named_class: {
     title: 'a class under names',

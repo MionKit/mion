@@ -278,7 +278,6 @@ const SUITES = [
   {name: 'features/mockNestedTransform', noCompile: 0, noRun: 0},
   {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
   {name: 'features/mockRuleOverrides', noCompile: 0, noRun: 0},
-  {name: 'features/mockRules', noCompile: 0, noRun: 0},
   {name: 'features/mockTransformOverride', noCompile: 0, noRun: 0},
   {name: 'features/modelTypes', noCompile: 0, noRun: 1},
   {name: 'features/narrowedValueFirst', noCompile: 0, noRun: 0},

@@ -11,7 +11,7 @@ import {checkSameValues} from '../util/sameValues.ts';
 type Child = TF.String<{maxLength: 7411; mockSamples: ['A']}>;
 type Item = TF.String<{maxLength: 7412; mockSamples: ['A', 'B']}>;
 type Plain = {readonly ruleText: 'A'};
-type Judged = {judged: 1 | 2 | 3};
+type Judged = {judged: TF.Number<{max: 3}>};
 overrideFormatTransform<Child>(() => 'child' as never);
 overrideFormatTransform<Item>(() => 'item' as never);
 overrideFormatTransform<Plain>(() => ({ruleText: 'plain'}) as never);
@@ -23,7 +23,7 @@ type RuleValue = TF.FormattedObject<Record<string, string>, {patternProperties: 
 type RuleName = TF.FormattedObject<Record<string, number>, {propertyNames: Child}>;
 type PlainChild = TF.FormattedArray<Plain[], {contains: Plain}>;
 type PlainValue = TF.FormattedObject<{a: Plain}, {patternProperties: {'^a': Plain}}>;
-type LooseList = TF.FormattedArray<Judged[], {contains: {judged: 'x'}}>;
+type LooseList = TF.FormattedArray<Judged[], {contains: {judged: 9}}>;
 
 async function isGenerated({runType}: MockShape): Promise<boolean> {
   const report = await checkSameValues(runType, {title: 'rule', seeds: [1, 2, 3, 4, 5, 6, 7, 8]});
@@ -62,12 +62,14 @@ describe('rules and overrideFormatTransform', () => {
 describe('rules and overrideValidate', () => {
   it('the user function judges a match (static)', async () => {
     const loose = {mock: createMockDataFn<LooseList>(), runType: runTypeOf(getRunTypeId<LooseList>())};
-    expect(loose.mock()).toContainEqual({judged: 'x'});
+    expect(loose.mock()).toContainEqual({judged: 9});
     expect(await isGenerated(loose)).toBe(true);
   });
 
-  it('the user function judges a match (value)', () => {
-    const loose = [] as unknown as LooseList;
-    expect(createMockDataFn(loose)()).toContainEqual({judged: 'x'});
+  it('the user function judges a match (value)', async () => {
+    const list = [] as unknown as LooseList;
+    const loose = {mock: createMockDataFn(list), runType: runTypeOf(getRunTypeId(list))};
+    expect(loose.mock()).toContainEqual({judged: 9});
+    expect(await isGenerated(loose)).toBe(true);
   });
 });

@@ -74,6 +74,17 @@ type MapClash = TF.FormattedMap<Map<string, TF.UUIDv4>, {contains: [string, TF.U
 type TupleContains = TF.FormattedArray<[string, Digit], {contains: Digit; minContains: 0; maxContains: 1}>;
 type TupleRestContains = TF.FormattedArray<[string, ...(string | number)[]], {contains: number; minContains: 0; maxContains: 1}>;
 type TupleMust = TF.FormattedArray<[Digit, Digit], {contains: Digit}>;
+type ContainsTwoRules = TF.FormattedArray<
+  TF.FormattedArray<string[], {contains: 'x'; maxItems: 6}>,
+  {contains: TF.IPv4; minContains: 2}
+>;
+type ContainsIdClash = TF.FormattedArray<{a: TF.UUIDv4}[], {contains: {a: TF.UUIDv7}}>;
+type ContainsPair = TF.FormattedArray<[string, number?][], {contains: [string, number]}>;
+type ContainsAnyDate = TF.FormattedArray<TF.Date<{min: '2020-01-01T00:00:00'}>[], {contains: Date}>;
+type ContainsNoText = TF.FormattedArray<string[], {contains: TF.Date<{min: '2021-01-01T00:00:00'}>; minContains: 0}>;
+type SetUnique = TF.FormattedSet<Set<Digit[]>, {contains: Digit[]; minContains: 2; uniqueItems: true}>;
+type MapUnique = TF.FormattedMap<Map<string, Digit[]>, {contains: [string, Digit[]]; minContains: 2; uniqueItems: true}>;
+type MapCounted = TF.FormattedMap<Map<string, string | number>, {contains: [string, number]; minContains: 1; maxContains: 2}>;
 type ContainsInside = {tags: ContainsTwice; either: ContainsCounted | string; pets: ContainsObject[]};
 
 const containsSame = [] as ContainsSame;
@@ -128,6 +139,14 @@ const mapClash = new Map() as unknown as MapClash;
 const tupleContains = ['x', 1] as TupleContains;
 const tupleRestContains = ['x', 1, 2] as TupleRestContains;
 const tupleMust = [1, 2] as unknown as TupleMust;
+const containsTwoRules = [] as unknown as ContainsTwoRules;
+const containsIdClash = [] as unknown as ContainsIdClash;
+const containsPair = [] as ContainsPair;
+const containsAnyDate = [] as unknown as ContainsAnyDate;
+const containsNoText = [] as unknown as ContainsNoText;
+const setUnique = new Set() as SetUnique;
+const mapUnique = new Map() as MapUnique;
+const mapCounted = new Map() as MapCounted;
 const containsInside = {tags: [], either: '', pets: []} as ContainsInside;
 
 export const CONTAINS: Record<string, GeneratedMockCase> = {
@@ -501,6 +520,64 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<TupleMust>(), runType: runTypeOf(getRunTypeId<TupleMust>())}),
     value: () => ({mock: createMockDataFn(tupleMust), runType: runTypeOf(getRunTypeId(tupleMust))}),
+    options: LISTS,
+  },
+  contains_two_rules: {
+    title: 'two rules on one list',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsTwoRules>(), runType: runTypeOf(getRunTypeId<ContainsTwoRules>())}),
+    value: () => ({mock: createMockDataFn(containsTwoRules), runType: runTypeOf(getRunTypeId(containsTwoRules))}),
+    options: LISTS,
+  },
+  contains_id_clash: {
+    title: 'items whose keys clash by id',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsIdClash>(), runType: runTypeOf(getRunTypeId<ContainsIdClash>())}),
+    value: () => ({mock: createMockDataFn(containsIdClash), runType: runTypeOf(getRunTypeId(containsIdClash))}),
+    options: LISTS,
+  },
+  contains_pair: {
+    title: 'a pair with an optional half',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsPair>(), runType: runTypeOf(getRunTypeId<ContainsPair>())}),
+    value: () => ({mock: createMockDataFn(containsPair), runType: runTypeOf(getRunTypeId(containsPair))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  contains_any_date: {
+    title: 'dates of which one is any date',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsAnyDate>(), runType: runTypeOf(getRunTypeId<ContainsAnyDate>())}),
+    value: () => ({mock: createMockDataFn(containsAnyDate), runType: runTypeOf(getRunTypeId(containsAnyDate))}),
+    options: LISTS,
+  },
+  contains_no_text: {
+    title: 'no text is a date',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsNoText>(), runType: runTypeOf(getRunTypeId<ContainsNoText>())}),
+    value: () => ({mock: createMockDataFn(containsNoText), runType: runTypeOf(getRunTypeId(containsNoText))}),
+    options: LISTS,
+  },
+  set_unique: {
+    title: 'a Set of lists, all different',
+    kind: 'class',
+    static: () => ({mock: createMockDataFn<SetUnique>(), runType: runTypeOf(getRunTypeId<SetUnique>())}),
+    value: () => ({mock: createMockDataFn(setUnique), runType: runTypeOf(getRunTypeId(setUnique))}),
+    options: LISTS,
+    slow: true,
+  },
+  map_unique: {
+    title: 'a Map of lists, all different',
+    kind: 'class',
+    static: () => ({mock: createMockDataFn<MapUnique>(), runType: runTypeOf(getRunTypeId<MapUnique>())}),
+    value: () => ({mock: createMockDataFn(mapUnique), runType: runTypeOf(getRunTypeId(mapUnique))}),
+    options: LISTS,
+    slow: true,
+  },
+  map_counted: {
+    title: 'a Map with a maximum of matches',
+    kind: 'class',
+    static: () => ({mock: createMockDataFn<MapCounted>(), runType: runTypeOf(getRunTypeId<MapCounted>())}),
+    value: () => ({mock: createMockDataFn(mapCounted), runType: runTypeOf(getRunTypeId(mapCounted))}),
     options: LISTS,
   },
   contains_inside: {

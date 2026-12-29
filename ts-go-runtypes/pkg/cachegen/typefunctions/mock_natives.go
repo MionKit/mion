@@ -7,6 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // mockClass mocks a class by what the graph knows it as.
@@ -89,7 +90,9 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if hasNoItems {
 		body.add(count, ";const ", entries.result, "=", fresh, ";")
 	}
-	if mockUniqueByValue(bounds, inner[0], ctx) {
+	// Two different primitives are never equal by value, so `has` finds their repeats.
+	tracks := bounds.unique && !schemadoc.HoldsOnlyPrimitives(inner[0], ctx.ResolveRef)
+	if tracks && len(rt.Contains) > 0 {
 		entries.tracker = ctx.element("isNew", nil)
 	}
 	if !mockMatches(&fill, rt, entries, ctx) {
@@ -98,7 +101,7 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if !hasNoItems {
 		length := ctx.NextLocalVar("n")
 		body.add("const "+length+"=", count, ",", entries.result, "=", fresh, ";")
-		filler := mockEntryFiller(rt, entries, ctx)
+		filler := mockEntryFiller(rt, &entries, tracks, ctx)
 		if filler.Type == CodeNS {
 			return filler
 		}
@@ -118,7 +121,7 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 }
 
 // mockEntryFiller adds a drawn entry that is new and that no `contains` type takes.
-func mockEntryFiller(rt *reflection.RunType, entries mockCollection, ctx *EmitContext) RTCode {
+func mockEntryFiller(rt *reflection.RunType, entries *mockCollection, tracks bool, ctx *EmitContext) RTCode {
 	var body codeBuilder
 	parts, draws := make([]*codenode.Accessor, len(entries.inner)), make([]*codenode.Node, len(entries.inner))
 	for i, of := range entries.inner {
@@ -127,6 +130,9 @@ func mockEntryFiller(rt *reflection.RunType, entries mockCollection, ctx *EmitCo
 			return value
 		}
 		parts[i], draws[i] = ctx.element([]string{"key", "value"}[i], nil), value.Node
+	}
+	if tracks && entries.tracker == nil {
+		entries.tracker = ctx.element("isNew", nil)
 	}
 	var item *reflection.RunType
 	if !entries.isMap {

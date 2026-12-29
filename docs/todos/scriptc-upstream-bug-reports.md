@@ -14,9 +14,9 @@ medium: one entry per bug in the workaround registry, each a repro run and an up
 
 ## Why
 
-Twenty-seven scriptc bugs, each an entry with a `bug` number in
+Twenty-nine scriptc bugs, each an entry with a `bug` number in
 `ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a standalone repro in
-`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-four force workarounds in mion; bug 19 has none,
+`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-six force workarounds in mion; bug 19 has none,
 mion's emitted code never hits it, and bug 32 has none: no valid value has a `never` slot. Bug 21 has none yet: a
 `--strict` build of a type holding itself through an array fails. None is filed upstream yet.
 

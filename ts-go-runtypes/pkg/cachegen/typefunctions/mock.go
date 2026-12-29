@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -390,7 +389,7 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if len(bounds.rules.contains) > 0 || len(bounds.rules.patterns) > 0 {
 		filled := mockRuledArray(rt, list, bounds.clamp(count), bounds, ctx)
 		body.add(filled.Node)
-		return RTCode{Node: body.done(CodeRB).Node, Type: cmp.Or(filled.Type, CodeRB)}
+		return RTCode{Node: body.done(CodeRB).Node, Type: filled.Type}
 	}
 	if !mockItems(&body, rt.Child, bounds.clamp(count), ctx.Accessor(), ctx, mockBoundedItems(list, bounds, nil, ctx)) {
 		return RTCode{Type: CodeNS}
@@ -474,10 +473,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		}
 		filled = parts.shape(&body, tuple.Items(), bounds, ctx)
 		if len(bounds.rules.contains) > 0 {
-			result := ctx.element("filled", nil)
-			body.add("const ", result, "=", filled, ";")
-			filled = result.Node()
-			if bounds.rules.tupleContains(&body, result, tuple.Items(), ctx) {
+			if filled = bounds.rules.tupleContains(&body, filled, tuple.Items(), ctx); filled == nil {
 				return body.done(CodeRB)
 			}
 		}
@@ -716,7 +712,7 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 	target, result := record, record.Node()
 	if apart {
 		target = ctx.element("indexed", nil)
-		body.add("const ", target, codenode.Annotation(types.only(mockIndexedType(object.signatures, ctx)), false), "={};")
+		body.add("const ", target, codenode.Annotation(types.only(mockRules{}.openType(object.signatures, ctx)), false), "={};")
 		result = codenode.Cast(codenode.Code("{...", record, ",...", target, "}"), dataShapeType(rt, ctx), 0)
 	}
 	names := collectSiblingNamedKeys(rt, ctx)
@@ -727,19 +723,6 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 	}
 	body.add("return ", result)
 	return body.done(CodeRB)
-}
-
-// mockIndexedType is a record of the index keys alone.
-func mockIndexedType(signatures []*reflection.RunType, ctx *EmitContext) *codenode.TSType {
-	var keys, values []*codenode.TSType
-	for _, signature := range signatures {
-		key := typeString
-		if isSymbolKeyedIndexSig(signature, ctx) {
-			key = codenode.WordType("symbol")
-		}
-		keys, values = append(keys, key), append(values, ctx.valueType(ctx.ResolveRef(signature.Child)))
-	}
-	return codenode.GenericType("Record", codenode.UnionType(keys...), codenode.UnionType(values...))
 }
 
 // mockIndexSignature answers false when the signature's key or value has no code.
