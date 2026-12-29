@@ -9,7 +9,6 @@ type User = {
 };
 
 // start-invalid
-// every User this returns fails the validator
 const mockBadUser = createMockDataFn<User>(undefined, {mock: {invalid: true}});
 
 const isUser = createValidateFn<User>();
