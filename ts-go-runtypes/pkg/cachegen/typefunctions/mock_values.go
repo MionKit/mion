@@ -181,9 +181,11 @@ func mockNoAnswer(takesUndefined bool, ctx *EmitContext) *codenode.Node {
 func mockAnswerInBounds(rt *reflection.RunType, part *codenode.Accessor, bounds mockBounds, takesUndefined bool, ctx *EmitContext) *codenode.Node {
 	call, valueType := ctx.Accessor(), ctx.valueType(rt)
 	key := rt.ID
-	if takesUndefined && ctx.EmitsTypes() {
+	if takesUndefined {
 		key += "?"
-		valueType = codenode.UnionType(valueType, typeUndefined)
+		if ctx.EmitsTypes() {
+			valueType = codenode.UnionType(valueType, typeUndefined)
+		}
 	}
 	answer := ctx.Hoist("answer", key, func() *codenode.Node {
 		ask, inner, value, attempt := ctx.element("ask", nil), mockContext(ctx, "call"), ctx.element("value", nil), ctx.NextLocalVar("attempt")
@@ -347,10 +349,7 @@ func mockPartArms(rt *reflection.RunType, isAnswered bool, ctx *EmitContext) []*
 	var arms []*codenode.TSType
 	if !isAnswered {
 		answer := codenode.NameType(valueName(rt.ID))
-		if reflection.ValueNonData(rt, ctx.ResolveRef) != reflection.Data {
-			// `T_<id>` leaves it out.
-			answer = typeUnknown
-		} else if takesUndefined {
+		if takesUndefined {
 			answer = codenode.UnionType(answer, typeUndefined)
 		}
 		arms = append(arms, codenode.GenericNameType(codenode.MockAnswer, answer))

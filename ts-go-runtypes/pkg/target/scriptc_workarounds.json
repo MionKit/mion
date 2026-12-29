@@ -329,7 +329,7 @@
     "id": "optional-read-of-a-position",
     "bug": 38,
     "capability": "ReadsPositionsBehindATest",
-    "scope": "typed",
-    "why": "An optional read of a position, `v?.[0]`, crashes the compiler when a `typeof` test narrowed the union `v`, so typed output tests the value first and keeps what it read in a local."
+    "scope": "all",
+    "why": "An optional read of a position, `v?.[0]`, crashes the compiler when a `typeof` test narrowed the union `v`, so every output tests the value first and keeps what it read in a local."
   }
 ]
