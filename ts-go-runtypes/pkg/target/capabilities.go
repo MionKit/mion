@@ -81,6 +81,11 @@ func (profile Profile) RebuildsRecordsAsLiterals() bool {
 	return profile.scriptc && profile.active("computed-write-class-dispatch")
 }
 
+// MocksWithoutValidator: a mock site loads no validator, so an `invalid: true` mock is replaced whole.
+func (profile Profile) MocksWithoutValidator() bool {
+	return profile.active("mock-holds-no-wrong-value")
+}
+
 // RefusesMockCollectionsBehindTwoTypes: the walker mocks a Map or Set on a loop, or of a class with a hidden member.
 // Any typed output asks, as for the next two: a native build of plain typed output looks the same from here.
 func (profile Profile) RefusesMockCollectionsBehindTwoTypes() bool {

@@ -652,9 +652,9 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			return nil, diags
 		}
 		pending.mockSeed = mockSeed
-		// A wrapper with the options bag that still declares InjectRunTypeId: its mocks run on the graph and the transform.
+		// A wrapper with the options bag that still declares InjectRunTypeId: its mocks run on the graph.
 		if mockShaped && len(injecting[0].fnKeys) == 0 {
-			pending.demand = []protocol.SiteDemand{typeEntryDemand("formatTransform")}
+			pending.demand = mockGraphDemand(state.sess.profile)
 		}
 		// Unused-builder-const elision: a value-first builder call whose result is provably unused in its own
 		// file (discarded, or bound to a non-exported const referenced only via `typeof` in type position)
@@ -1054,8 +1054,17 @@ func dedupeFnKeys(keys []string) (deduped []string, firstDup string, hadDup bool
 const mockFnKey = "mock"
 
 // mockDemand is everything a mock of T loads beside its type graph. The mock runtime finds each by the type's id.
-func mockDemand() []protocol.SiteDemand {
-	return []protocol.SiteDemand{typeEntryDemand("formatTransform"), typeEntryDemand(mockFnKey)}
+func mockDemand(profile target.Profile) []protocol.SiteDemand {
+	return append(mockGraphDemand(profile), typeEntryDemand(mockFnKey))
+}
+
+// mockGraphDemand is the same without T's generated mock function. The validator proves an `invalid: true` mock wrong.
+func mockGraphDemand(profile target.Profile) []protocol.SiteDemand {
+	demands := []protocol.SiteDemand{typeEntryDemand("formatTransform")}
+	if !profile.MocksWithoutValidator() {
+		demands = append(demands, typeEntryDemand("validate"))
+	}
+	return demands
 }
 
 func typeEntryDemand(operationName string) protocol.SiteDemand {
@@ -1086,7 +1095,7 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 		return "", nil, []diagnostics.Diagnostic{unresolvedFnNameDiagnostic(file, call, fnKey)}, false
 	}
 	if fnKey == mockFnKey {
-		return "", mockDemand(), nil, false
+		return "", mockDemand(profile), nil, false
 	}
 	// Word options are site-only, never a project default.
 	// Runs before validatorFamilyOperation so `strategy` picks the base parse family first.
