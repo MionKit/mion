@@ -70,7 +70,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   );
 
   register(
-    'mocks counts and unique items as the walker does',
+    'mocks collection and object rules as the walker does',
     async () => {
       const gen = {...GEN, countRules: true};
       const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, gen, valueSource: 'mock'});

@@ -355,6 +355,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<NamedPatterns>(), runType: runTypeOf(getRunTypeId<NamedPatterns>())}),
     value: () => ({mock: createMockDataFn(namedPatterns), runType: runTypeOf(getRunTypeId(namedPatterns))}),
     options: LISTS,
+    slow: true,
   },
   named_declared: {
     title: 'declared keys the names accept',

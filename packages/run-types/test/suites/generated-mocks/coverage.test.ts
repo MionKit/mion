@@ -1,15 +1,14 @@
 import {describe, expect, it} from 'vitest';
 import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import type {FormattedArray} from '@mionjs/run-types/formats';
 import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {KIND_NAMES} from '../../util/kindRows.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
 import {GENERATED_MOCKS} from './index.ts';
 import type {MockShape} from '../../util/generatedMockCase.ts';
 
-// `contains` has no generated code.
-type Few = FormattedArray<string[], {contains: string; maxItems: 2}>;
+// A member with an empty name has no generated code.
+type NoName = {'': string};
 
 const INSIDE = 'never a root: mocked inside its parent';
 
@@ -50,17 +49,17 @@ describe('generated mocks: coverage', () => {
   });
 
   it('a type with no generated code yet has no generated mock, and still mocks', async () => {
-    const lists = [['x']] as Few[];
-    const few = ['x'] as Few;
-    const nested = [{a: ['x']}] as {a: Few}[];
+    const lists = [{'': 'x'}] as NoName[];
+    const noName = {'': 'x'} as NoName;
+    const nested = [{a: {'': 'x'}}] as {a: NoName}[];
     const walked: MockShape[] = [
-      {mock: createMockDataFn<{a: Few}[]>(), runType: getRunType<{a: Few}[]>()},
+      {mock: createMockDataFn<{a: NoName}[]>(), runType: getRunType<{a: NoName}[]>()},
       {mock: createMockDataFn(nested), runType: getRunType(nested)},
       // A list or object that holds one on the walker or a rule is on the walker as a whole.
-      {mock: createMockDataFn<Few[]>(), runType: getRunType<Few[]>()},
+      {mock: createMockDataFn<NoName[]>(), runType: getRunType<NoName[]>()},
       {mock: createMockDataFn(lists), runType: getRunType(lists)},
-      {mock: createMockDataFn<Few>(), runType: getRunType<Few>()},
-      {mock: createMockDataFn(few), runType: getRunType(few)},
+      {mock: createMockDataFn<NoName>(), runType: getRunType<NoName>()},
+      {mock: createMockDataFn(noName), runType: getRunType(noName)},
     ];
     for (const {mock, runType} of walked) {
       const report = await checkSameValues(runType, {title: 'walked', seeds: [1]});

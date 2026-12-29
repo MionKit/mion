@@ -65,6 +65,19 @@ const GENERATED: Record<string, GeneratedType> = {
   'a short Set': root({kind: 'set', elem: STRING, structural: {maxItems: 2}}),
   'a short Map': root({kind: 'map', key: STRING, value: NUMBER, structural: {minItems: 1, maxItems: 2}}),
   'a record of one or two keys': root({kind: 'record', value: NUMBER, structural: {minProperties: 1, maxProperties: 2}}),
+  'a short list with a rule for some items': root({
+    kind: 'array',
+    elem: TEXT_OR_NUMBER,
+    structural: {maxItems: 3, contains: {min: 1, max: 2}},
+  }),
+  'a short Map with a rule for some entries': root({
+    kind: 'map',
+    key: STRING,
+    value: TEXT_OR_NUMBER,
+    structural: {maxItems: 3, contains: {min: 1}},
+  }),
+  'a record with a rule for some keys': root({kind: 'record', value: TEXT_OR_NUMBER, structural: {patternProps: true}}),
+  'a record with short names': root({kind: 'record', value: NUMBER, structural: {propNames: true}}),
   'a named array in a tuple': {
     decls: [{kind: 'type', name: 'Row', shape: {kind: 'array', elem: STRING}}],
     root: {
@@ -141,12 +154,12 @@ const LOOPS: Record<string, GeneratedType> = {
   },
 };
 
-// `contains` has no generated mock.
-const HOLDER: TypeShape = {kind: 'array', elem: NUMBER, structural: {contains: {min: 1}}};
+// A member with an empty name has no generated mock.
+const HOLDER: TypeShape = {kind: 'object', props: [required('', NUMBER)]};
 const WALKED: Record<string, GeneratedType> = {
-  'a list of a list with contains': root({kind: 'array', elem: HOLDER}),
-  'a list with contains': root(HOLDER),
-  'a loop that holds a list with contains': {
+  'a list of an object with an empty name': root({kind: 'array', elem: HOLDER}),
+  'an object with an empty name': root(HOLDER),
+  'a loop that holds an object with an empty name': {
     decls: [type('Log', {kind: 'object', props: [required('at', HOLDER), maybe('next', ref('Log'))]})],
     root: ref('Log'),
   },
