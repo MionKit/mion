@@ -46,8 +46,9 @@ the owner chose this one:
 2. Pick a place by depth, with the same weights as before (`invalidLeafProbability`).
 3. Put a wrong value there: one of another kind first (a string becomes `123`, a number `'not-a-number'`), then `'rt-invalid'`,
    `1234.5`, `true`, `{rtInvalid: true}`, `[]`, `null`. A card number gets a wrong last digit half of the time.
-4. The first one the validator refuses is the answer. None: another place. After the whole value, or after 64 tries, the whole value is
-   tried a last time.
+4. The first one the validator refuses is the answer. None: another place, until none is left. After 1,000 tries only the whole value
+   is still tried. (A first limit of 64 gave up too early: a list of ten `any` used it up, and the whole value was replaced where a
+   leaf could break.)
 5. Nothing refused (`any`, `Json`): the valid mock comes back, as before.
 
 No validator for the type (a symbol, a function, a `RegExp`, a promise): the whole value is replaced.
@@ -78,12 +79,13 @@ walker is deleted here, not in part 10.
   seed repeats it; own `overrideValidate`; a registered class.
 - Go: a mock alone shows no `validate` message; `createValidateFn` of the same type keeps its messages, in the same file and in another,
   cold and warm cache; `target: scriptc` asks for no validator.
-- Native: a plain and a strict program with `invalid: true`. The strict limits go down.
+- Native: `mockInvalidNative` runs in a plain native build, where the mock function throws naming the wrong place. The strict limits go
+  down by one each, to 150, 152 and 153.
 
 ## Fuzzing
 
-The type lanes check on random types that an invalid mock fails its validator and repeats per seed. All types in release runs, 1 in 5
-in a pull request.
+The type lanes check on every random type that an invalid mock fails its validator and repeats per seed. Measured: 0.02 s for the 80
+types of a pull request run, 0.16 s for 800, so no share is left out.
 
 ## Docs
 
@@ -99,6 +101,8 @@ What `invalid: true` does for a type that accepts anything: `docs/todos/invalid-
 
 - A type that accepts every one of the wrong values gives a valid mock: `any`, `unknown`, and `Json` as the whole type.
 - An app that mocks a type carries its validator too, unless it validates the type already.
+- With `target: scriptc` no validator checks the result: `string | number` can get a valid value.
+- A helper that takes only `InjectRunTypeId<T>`, with no options parameter, has no validator: the whole value is replaced unchecked.
 - In a native program a mock with `invalid: true` throws nearly always: a typed value cannot hold a wrong one.
 
 ## Done when

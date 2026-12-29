@@ -59,8 +59,8 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
 
 - `createMockDataFn<T>(valOrSchema?, options?)` finds the run type of `T` in the runtime cache, merges the factory
   options over the defaults once, and returns a function. Each call merges the call options, picks the random source
-  (`new MockRandom(seed)` when a seed is set, else the shared native instance), then runs the walker (`mockRunType`)
-  or, with `invalid: true`, the invalid walker (`mockRunTypeInvalid`). The Go resolver emits nothing for mocking.
+  (`new MockRandom(seed)` when a seed is set, else the shared native instance), then runs the type's generated
+  mock function, or the walker (`mockRunType`) for a call with a hook.
 - The walker (`packages/run-types/src/mocking/mockType.ts`) is one visitor over every kind (`mockVisitor`), plus
   helpers: object building (index signatures, `formattedObject` key bounds, `patternProperties`, `propertyNames`),
   Map and Set (`drawCollectionEntries`, shared `contains` / `uniqueItems` draw), template literal strings, Promise,
@@ -68,8 +68,8 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
 - Rejection sampling: a structural format node (`formattedArray`, `formattedObject`, ...) draws up to 32 candidates
   and keeps the first that `structuralFormatAccepts`; `contains`, `patternProperties` and `propertyNames` test
   candidates with the loose matcher (`childMatch.ts`, `childMatchVisitor`).
-- The invalid walker (`mockInvalid.ts`) mocks a valid value, collects every position by walking the value with its
-  node, picks one by depth, and replaces it with a value of the wrong type, copying the path.
+- With `invalid: true`, `breakMock.ts` replaces one place of the finished mock, picked by depth, and the type's own
+  validator proves the result wrong.
 - Format mocks: `registerMockingFunction(kind, fn)` keeps one function per kind (string, number, bigint), each a switch
   on the format name; users register their own (guide page "Format-Aware Mocks"). String formats can name a generator
   (`registerMockGenerator`, typed `(ctx) => string`).
