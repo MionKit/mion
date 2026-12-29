@@ -1,9 +1,8 @@
-import {describe, it} from 'vitest';
+import {describe} from 'vitest';
 import {RECORD} from './Record.ts';
-import {assertGeneratedMockNative} from '../../util/generatedMockNativeAsserts.ts';
+import {FROZEN_MOCKS} from '../../util/frozenMockValues.ts';
+import {testGeneratedMocksNative} from '../../util/generatedMockNativeAsserts.ts';
 
 describe('generated mocks: records without await', () => {
-  for (const testCase of Object.values(RECORD)) {
-    it(testCase.title, () => assertGeneratedMockNative(testCase));
-  }
+  testGeneratedMocksNative(RECORD, FROZEN_MOCKS.RECORD);
 });

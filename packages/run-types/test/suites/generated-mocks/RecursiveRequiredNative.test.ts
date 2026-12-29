@@ -1,9 +1,8 @@
-import {describe, it} from 'vitest';
+import {describe} from 'vitest';
 import {RECURSIVE_REQUIRED} from './RecursiveRequired.ts';
-import {assertGeneratedMockNative} from '../../util/generatedMockNativeAsserts.ts';
+import {FROZEN_MOCKS} from '../../util/frozenMockValues.ts';
+import {testGeneratedMocksNative} from '../../util/generatedMockNativeAsserts.ts';
 
 describe('generated mocks: types that must loop, without await', () => {
-  for (const testCase of Object.values(RECURSIVE_REQUIRED)) {
-    it(testCase.title, () => assertGeneratedMockNative(testCase));
-  }
+  testGeneratedMocksNative(RECURSIVE_REQUIRED, FROZEN_MOCKS.RECURSIVE_REQUIRED);
 });
