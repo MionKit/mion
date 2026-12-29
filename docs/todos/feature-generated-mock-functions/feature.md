@@ -198,8 +198,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    - 8b. **Generated**: the mock functions take `values` themselves. `complex`. open.
      `part-8b-generated-values.md`, written by part 8a's PR
 9. **Invalid mocks**: one place of the valid mock broken by a runtime helper, proven wrong by the type's own `validate`. The invalid
-   walker goes here. `normal`. open.
-   `part-9-invalid-mocks.md`
+   walker goes here. `normal`. done (#976).
+   `docs/done/feature-generated-mock-functions/part-9-invalid-mocks.md`
 10. **Delete the walker**: the runtime walker and the loose matcher removed; fuzz oracle and
     suites on the generated functions; guide page and generated files table. `complex`. open.
     `part-10-delete-the-walker.md`
