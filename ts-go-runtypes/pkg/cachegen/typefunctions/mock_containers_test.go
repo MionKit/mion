@@ -208,11 +208,9 @@ func TestMock_ContainersOnTheWalker(t *testing.T) {
 		"format of another kind": func(node *reflection.RunType) {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedSet"}
 		},
-		"contains": func(node *reflection.RunType) { node.Contains = []*reflection.ContainsCheck{{Child: makeRef("boo")}} },
-		"patternProperties": func(node *reflection.RunType) {
-			node.PatternProps = []*reflection.PatternPropCheck{{Value: makeRef("boo")}}
+		"contains more than its own limit": func(node *reflection.RunType) {
+			node.Contains = []*reflection.ContainsCheck{{Child: makeRef("boo"), Min: 2, Max: 1}}
 		},
-		"propertyNames": func(node *reflection.RunType) { node.PropNames = []*reflection.RunType{makeRef("boo")} },
 	}
 	for name, add := range rule {
 		array, tuple := mockArrayOf("root", "boo"), mockTupleOf("root", "boo")

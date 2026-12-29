@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -80,7 +81,7 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	} else if draw != nil {
 		return RTCode{Node: draw, Type: CodeE}
 	}
-	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
+	if !mockRulesOf(rt).haveCode() {
 		return RTCode{Type: CodeNS}
 	}
 	switch rt.Kind {
@@ -148,7 +149,7 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		pool := mockOption(ctx, "objectList")
 		picked := ctx.walker.ts().nonNull(codenode.Atom(pool, "[",
 			mockDraw(ctx, purefnids.MockInt, textNode("0"), codenode.Code(pool, ".length-1")), "]"))
-		if bounds := mockBoundsOf(rt); bounds.format != "" {
+		if bounds := mockBoundsOf(rt); bounds.format != "" || bounds.hasKeyRules() {
 			return mockBoundedAnyKeys(rt, codenode.Code("{...", picked, "}"), bounds, ctx)
 		}
 		return RTCode{Type: CodeE, Node: picked}
@@ -386,7 +387,12 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	body.add("const ", list, codenode.Annotation(ctx.valueType(ctx.ResolveRef(rt.Child)).Array(), false), "=[];")
 	count := codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor()))
 	bounds := mockBoundsOf(rt)
-	if !mockItems(&body, rt.Child, bounds.clamp(count), ctx.Accessor(), ctx, mockBoundedItems(list, bounds, ctx)) {
+	if len(bounds.rules.contains) > 0 || len(bounds.rules.patterns) > 0 {
+		filled := mockRuledArray(rt, list, bounds.clamp(count), bounds, ctx)
+		body.add(filled.Node)
+		return RTCode{Node: body.done(CodeRB).Node, Type: cmp.Or(filled.Type, CodeRB)}
+	}
+	if !mockItems(&body, rt.Child, bounds.clamp(count), ctx.Accessor(), ctx, mockBoundedItems(list, bounds, nil, ctx)) {
 		return RTCode{Type: CodeNS}
 	}
 	body.add("return ", list)
@@ -415,7 +421,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			if onLoop {
 				rest.add("if(", calls[i].Member("pastLimit", true), ")", restList, ".push(", mockPastLimit(rt, member, calls[i], ctx), ");else{")
 			}
-			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockBoundedItems(restList, mockBounds{}, ctx)) {
+			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockBoundedItems(restList, mockBounds{}, nil, ctx)) {
 				return RTCode{Type: CodeNS}
 			}
 			if onLoop {
@@ -460,7 +466,21 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			parts.last = ctx.element("last", nil)
 			body.add("const ", parts.last, listType, "=[", commaCodes(afterRest).Node, "];")
 		}
+		if len(bounds.rules.patterns) > 0 {
+			hasCode := false
+			if parts.refit, hasCode = bounds.rules.refit(members, tuple.Items(), ctx); !hasCode {
+				return RTCode{Type: CodeNS}
+			}
+		}
 		filled = parts.shape(&body, tuple.Items(), bounds, ctx)
+		if len(bounds.rules.contains) > 0 {
+			result := ctx.element("filled", nil)
+			body.add("const ", result, "=", filled, ";")
+			filled = result.Node()
+			if bounds.rules.tupleContains(&body, result, tuple.Items(), ctx) {
+				return body.done(CodeRB)
+			}
+		}
 	} else {
 		body.add("const ", list, listType, "=[", commaCodes(beforeRest).Node, "];")
 		body.code(rest.done(CodeS))

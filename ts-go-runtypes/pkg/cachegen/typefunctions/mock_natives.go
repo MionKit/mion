@@ -2,11 +2,11 @@ package typefunctions
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // mockClass mocks a class by what the graph knows it as.
@@ -60,9 +60,9 @@ func mockTemporal(rt *reflection.RunType, build string, value *codenode.Node, ct
 // mockIterable: a repeated key still costs its draws.
 func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
-	ctor, add := "Set", ".add("
+	ctor := "Set"
 	if isMap {
-		ctor, add = "Map", ".set("
+		ctor = "Map"
 	}
 	inner := iterableInnerTypes(rt, ctx)
 	// collection-behind-two-types, undefined-or-regexp-collection-key
@@ -80,49 +80,75 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	bounds := mockBoundsOf(rt)
 	count := bounds.clamp(codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor())))
-	var body, loop codeBuilder
-	if hasNoItems {
+	var body, fill codeBuilder
+	if hasNoItems && len(rt.Contains) == 0 {
 		body.add(count, ";return ", fresh)
 		return body.done(CodeRB)
 	}
-	result, length, itemCall := ctx.element("entries", nil), ctx.NextLocalVar("n"), mockContext(ctx, "item")
-	drawn := codenode.List{Separator: ","}
-	var key *codenode.Accessor
-	needsCall := false
-	for i, of := range inner {
-		value := mockChild(of, itemCall, ctx)
+	entries := mockCollection{isMap: isMap, result: ctx.element("entries", nil), inner: inner, call: mockContext(ctx, "item")}
+	if hasNoItems {
+		body.add(count, ";const ", entries.result, "=", fresh, ";")
+	}
+	if mockUniqueByValue(bounds, inner[0], ctx) {
+		entries.tracker = ctx.element("isNew", nil)
+	}
+	if !mockMatches(&fill, rt, entries, ctx) {
+		return RTCode{Type: CodeNS}
+	}
+	if !hasNoItems {
+		length := ctx.NextLocalVar("n")
+		body.add("const "+length+"=", count, ",", entries.result, "=", fresh, ";")
+		filler := mockEntryFiller(rt, entries, ctx)
+		if filler.Type == CodeNS {
+			return filler
+		}
+		index := ctx.NextLocalVar("i")
+		fill.add("for(let "+index+"=0;", entries.result, ".size<"+length+"&&"+index+"<Math.max("+length+",1)*"+strconv.Itoa(mockEntryDraws)+";"+index+"++){", filler.Node, "}")
+	}
+	if entries.tracker != nil {
+		body.add("const ", entries.tracker, "=", ctx.UsePureFn(purefnids.MockIsNew), "();")
+	}
+	filled := fill.done(CodeS)
+	if codenode.ReadsLocal(filled.Node, entries.call) {
+		body.add("const ", entries.call, "=", codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "(", ctx.Accessor(), ")"), ";")
+	}
+	body.code(filled)
+	body.add("return ", entries.result)
+	return body.done(CodeRB)
+}
+
+// mockEntryFiller adds a drawn entry that is new and that no `contains` type takes.
+func mockEntryFiller(rt *reflection.RunType, entries mockCollection, ctx *EmitContext) RTCode {
+	var body codeBuilder
+	parts, draws := make([]*codenode.Accessor, len(entries.inner)), make([]*codenode.Node, len(entries.inner))
+	for i, of := range entries.inner {
+		value := mockChild(of, entries.call, ctx)
 		if value.Type == CodeNS {
 			return value
 		}
-		local := ctx.element([]string{"key", "value"}[i], nil)
-		if i == 0 {
-			key = local
+		parts[i], draws[i] = ctx.element([]string{"key", "value"}[i], nil), value.Node
+	}
+	var item *reflection.RunType
+	if !entries.isMap {
+		item = entries.inner[0]
+	}
+	contained := mockRulesOf(rt).contained(entries.entry(parts...), item, ctx)
+	for i, part := range parts {
+		if contained.Value() == codenode.ValueTrue {
+			body.add("void(", draws[i], ");")
+		} else {
+			body.add("const ", part, "=", draws[i], ";")
 		}
-		loop.add("const ", local, "=", value.Node, ";")
-		drawn.Add(local)
-		needsCall = needsCall || codenode.ReadsLocal(value.Node, itemCall)
 	}
-	isNew := codenode.Code("!", result, ".has(", key, ")")
-	body.add("const "+length+"=", count, ",", result, "=", fresh, ";")
-	entry := drawn.Done()
-	// Two different primitives are never equal by value.
-	if bounds.unique && !schemadoc.HoldsOnlyPrimitives(inner[0], ctx.ResolveRef) {
-		tracker, pair := ctx.element("isNew", nil), entry
-		if isMap {
-			pair = codenode.Code("[", entry, "]")
-		}
-		body.add("const ", tracker, "=", ctx.UsePureFn(purefnids.MockIsNew), "();")
-		isNew = codenode.Code(isNew, "&&", tracker, "(", pair, ")")
+	switch contained.Value() {
+	case codenode.ValueTrue:
+		return body.done(CodeS)
+	case codenode.ValueFalse:
+	default:
+		body.add("if(", contained, ")continue;")
 	}
-	loop.add("if(", isNew, ")", result, add, entry, ")")
-	if needsCall {
-		body.add("const ", itemCall, "=", codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "(", ctx.Accessor(), ")"), ";")
-	}
-	index := ctx.NextLocalVar("i")
-	body.add("for(let "+index+"=0;", result, ".size<"+length+"&&"+index+"<Math.max("+length+",1)*32;"+index+"++){")
-	body.code(loop.done(CodeS))
-	body.add("}return ", result)
-	return body.done(CodeRB)
+	body.add("if(", entries.isNew(parts...), ")", entries.add(parts...))
+	return body.done(CodeS)
 }
 
 func mockReachesHiddenMember(rt *reflection.RunType, ctx *EmitContext) bool {

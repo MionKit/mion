@@ -1,14 +1,17 @@
-// Runtime "does this candidate match the child schema?" test for the mock walker's rejection sampling
-// (mockType.ts: contains / patternProperties / propertyNames); the generated VALIDATORS never use it.
+// "Does this candidate match the child schema?" for the mock walker's rejection sampling (mockType.ts: contains /
+// patternProperties / propertyNames). The child's own validator answers, which a generated mock brings with it.
+// Without one, the rules below do; the generated VALIDATORS never use them.
 // Where a format's exact acceptance is expensive to reproduce the tests here are deliberately LOOSE: an over-match
 // costs a retry, an under-match would let through a candidate the real validator rejects, failing `validate(mock())`.
 // Anything this walker cannot honestly test THROWS with the escape hatch named, never a silent guess.
 
+import type {ValidateFn} from '../createRTFunctions.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {getFnHash} from '../fnHash.ts';
 import {structuralFormatAccepts} from './structuralFormat.ts';
 import {isMultipleOf} from './mockFormatDraws-pure-fns.ts';
 import type {IsMultipleOf} from './mockFormatDraws-pure-fns.ts';
@@ -17,8 +20,12 @@ import type {TemplateLiteralEnvelope, TemplateLiteralPlaceholder} from './mockTy
 import {samplingError} from './samplingError.ts';
 
 const MAX_MATCH_DEPTH = 16;
+const VALIDATE_HASH = getFnHash('validate');
 
 export function childSchemaMatches(value: unknown, child: RunType): boolean {
+  // By its exact key: a validator built with options (`numberMode: 'typeof'`) answers another way.
+  const validator = getRTUtils().getRT<ValidateFn>(`${VALIDATE_HASH}_${child.id}`);
+  if (validator) return validator.isNoop === true || validator.fn(value);
   return childMatchVisitor(value, child, 0);
 }
 

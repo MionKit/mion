@@ -194,10 +194,6 @@ func TestMock_ObjectsOnTheWalker(t *testing.T) {
 		"format of another kind": func(node *reflection.RunType) {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedSet"}
 		},
-		"patternProperties": func(node *reflection.RunType) {
-			node.PatternProps = []*reflection.PatternPropCheck{{Value: makeRef("boo")}}
-		},
-		"propertyNames": func(node *reflection.RunType) { node.PropNames = []*reflection.RunType{makeRef("boo")} },
 	} {
 		object := mockObjectOf("root", mockMember{name: "a", item: "boo"})
 		add(object[0])
