@@ -376,8 +376,8 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
   // The mock runtime is untyped, as in inlineFactoryCalls, and each class adds its own.
   {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 153}},
-  // 149 with the same types and no rule. The rest reads or builds untyped values: 1 for the Set, whose literal validator
-  // takes `any`; 3 for the Map, whose pair goes to a validator; 2 for the object, merged from two records.
+  // 149 SC6107s come without any rule. The rest is untyped values: 1 for the Set, whose literal validator takes `any`;
+  // 3 for the Map, whose pair goes to a validator; 2 for the object, merged from two records.
   {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 155}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.

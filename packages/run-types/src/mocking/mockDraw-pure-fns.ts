@@ -271,7 +271,7 @@ export const mockKeyOrder = registerPureFnFactory(function () {
   };
 }, mockKeyOrderId);
 
-/** The value as one of the type `is` tests, which scriptc turns from another object type only through `unknown`. **/
+/** scriptc turns a value of another object type into `T` only through `unknown`. **/
 export const mockNarrow = registerPureFnFactory(function () {
   // oxfmt-ignore
   return function _mock_narrow<T>( // scriptc-allow SC6107
