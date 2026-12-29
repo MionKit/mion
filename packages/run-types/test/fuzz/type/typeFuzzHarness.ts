@@ -19,7 +19,7 @@ import {
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {initFromTuple} from '../../../src/runtypes/entryTuple.ts';
-import type {GeneratedMockFn, MockCall} from '../../../src/mocking/mockTypes.ts';
+import type {GeneratedMockFn, MockCall, MockOptions} from '../../../src/mocking/mockTypes.ts';
 import {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 import {
   MARKER_PACKAGE_OVERLAY,
@@ -104,12 +104,14 @@ export type WiredFns = Partial<
     formatTransform: (value: unknown) => unknown;
     /** The mock with every optional member drawn, so D3 sees the members a plain mock may leave out. **/
     mockFull: FuzzTarget['mock'];
+    /** A mock with the options of the call. **/
+    mockWith: (options: Partial<MockOptions>) => unknown;
     /** `createValidateFn<DataOnly<T>>()`, which D4 holds against `validate`. **/
     validateDataOnly: FuzzTarget['validate'];
   }
 >;
 
-type FnKey = Exclude<keyof WiredFns, 'mock' | 'mockFull'>;
+type FnKey = Exclude<keyof WiredFns, 'mock' | 'mockFull' | 'mockWith'>;
 type FnFactory = (value: undefined, options: undefined, tuple: never) => unknown;
 
 /** Entry-tuple tag to the function it builds and its factory. **/
@@ -332,6 +334,11 @@ export async function compileType(
       return (() => mockFn()) as WiredFns['mockFull'];
     });
     counter?.restore();
+    wire(wired, wireErrors, 'mockWith', () => {
+      // Without nonDataTypes a promise of non-data rejects later, with nobody waiting for it.
+      const mockFn = createMockDataFn(undefined, {mock: {nonDataTypes: true}}, reflectionTuple as never);
+      return (options) => mockFn({mock: options});
+    });
   }
 
   return {...partial, wired, wireErrors, siteLines, reflectionIds, fnCacheKeys, generatedMock};

@@ -88,6 +88,10 @@ export const GENERATED_MOCK_FLOOR = 0.85;
 /** The same share in the non-data lane: 8 draws of 100 types ran 85 and more and compared 100. **/
 export const NONDATA_GENERATED_MOCK_FLOOR = 0.75;
 
+/** Share of types whose `invalid` mocks reach their validator, in both lanes: 400 types gave 50%. The rest have no
+ *  validator, accept everything or cannot be mocked. **/
+export const INVALID_MOCK_FLOOR = 0.25;
+
 /**
  * Most random types whose mock plain TypeScript output may leave to the walker; measured 13% of 800.
  * The 4 keeps a short run from failing by chance: 1 in 180000 at 8 rounds, 1 in 100000 at 30.

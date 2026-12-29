@@ -15,6 +15,7 @@
 //     GM1 a drawn createMockDataFn<T>() ran it, not the walker
 //     GM2 it gives the walker's values from the walker's draws
 //     GM3 it throws at the depth limit when no finite value fits the type, and never when each part has one
+//     GM4 an `invalid` mock fails T's validator, and one seed gives it again
 //
 //   Tier B — behaviour, tier chosen from diagnostics:
 //     • clean + serialisable  → strong value oracles O1–O7 (O2 only when
@@ -120,6 +121,8 @@ export interface TypeFuzzReport {
   comparedLoopMocks: number;
   /** Of those, the types with a part no finite value fits: their mocks may throw at the depth limit. **/
   endlessMocks: number;
+  /** The types whose `invalid` mocks were given to their validator. **/
+  invalidMocks: number;
   iterations: number;
   seed: number;
   violations: Violation[];
@@ -141,6 +144,7 @@ interface FuzzStats {
   comparedRuledMocks: number;
   comparedLoopMocks: number;
   endlessMocks: number;
+  invalidMocks: number;
 }
 
 const newStats = (): FuzzStats => ({
@@ -152,6 +156,7 @@ const newStats = (): FuzzStats => ({
   comparedRuledMocks: 0,
   comparedLoopMocks: 0,
   endlessMocks: 0,
+  invalidMocks: 0,
 });
 
 const DEFAULT_ITERATIONS = 60;
@@ -276,6 +281,7 @@ async function fuzzOneType(
   if (compiled) {
     checkResolverTier(compiled, seed, out);
     await checkGeneratedMock(compiled, seed, out, stats, printComparisons);
+    checkInvalidMock(compiled, seed, out, stats);
     withSeededRandom(mixSeed(seed, 'value', 0), () => checkBehaviourTier(compiled, seed, out, valueSource, stats));
   }
   // tsgo makes a RunType for invalid input too, where any behaviour is allowed: a violation on such a type is dropped.
@@ -409,6 +415,37 @@ async function checkGeneratedMock(
   if (loops) stats.comparedLoopMocks++;
   if (endless) stats.endlessMocks++;
   if (runType.kind === RunTypeKind.array || runType.kind === RunTypeKind.tuple) stats.comparedListMocks++;
+}
+
+const INVALID_SEEDS = 3;
+const INVALID_LEAF_PROBABILITIES = [0.85, 1];
+const ONE_OF_EACH_KIND: readonly unknown[] = [undefined, null, true, 1, 1n, 'text', [], {}, Symbol('any')];
+
+function checkInvalidMock(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
+  const {validate, mockWith} = compiled.wired;
+  // `any` and `unknown` refuse nothing.
+  if (!validate || !mockWith || ONE_OF_EACH_KIND.every((value) => validate(value))) return;
+  const report = (message: string, value: unknown) =>
+    out.push({oracle: 'GM4', target: compiled.title, seed, phase: 'invalid', message, value: snapshot(value)});
+  let checked = false;
+  for (let i = 0; i < INVALID_SEEDS; i++) {
+    const valid = {seed: mixSeed(seed, 'invalid-mock', i), maxRandomItemsLength: 4};
+    try {
+      mockWith(valid);
+    } catch {
+      // There is no value to break, which GM2 and GM3 judge.
+      continue;
+    }
+    checked = true;
+    for (const invalidLeafProbability of INVALID_LEAF_PROBABILITIES) {
+      const invalid = {...valid, invalid: true, invalidLeafProbability};
+      const broken = mockWith(invalid);
+      const title = JSON.stringify(invalid);
+      if (validate(broken)) report(`the validator accepts an invalid mock: ${title}`, broken);
+      if (snapshot(mockWith(invalid)) !== snapshot(broken)) report(`one seed gave two invalid mocks: ${title}`, broken);
+    }
+  }
+  if (checked) stats.invalidMocks++;
 }
 
 /** A mock can reach a looping type no finite value fits. **/
