@@ -693,6 +693,12 @@ func mockIsMisread(name string) bool {
 	return name == "" || strings.HasPrefix(name, "þ@")
 }
 
+// mockSetIndexKeys moves the index keys into record. record-union-literal-as-unknown: a spread of them can crash.
+func mockSetIndexKeys(body *codeBuilder, record, indexed *codenode.Accessor, ctx *EmitContext) {
+	key := ctx.element("key", nil)
+	body.add("for(const ", key, " of Object.keys(", indexed, "))Reflect.set(", record, ",", key, ",", indexed.Index(key), ");")
+}
+
 // mockRecord draws after the literal: the last values with no key, then the index keys.
 func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMock, ctx *EmitContext) RTCode {
 	var body codeBuilder
@@ -709,11 +715,10 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 	for _, drawn := range object.drawn {
 		body.add(drawn, ";")
 	}
-	target, result := record, record.Node()
+	target := record
 	if apart {
 		target = ctx.element("indexed", nil)
 		body.add("const ", target, codenode.Annotation(types.only(mockRules{}.openType(object.signatures, ctx)), false), "={};")
-		result = codenode.Cast(codenode.Code("{...", record, ",...", target, "}"), dataShapeType(rt, ctx), 0)
 	}
 	names := collectSiblingNamedKeys(rt, ctx)
 	for _, signature := range object.signatures {
@@ -721,7 +726,10 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 			return RTCode{Type: CodeNS}
 		}
 	}
-	body.add("return ", result)
+	if apart {
+		mockSetIndexKeys(&body, record, target, ctx)
+	}
+	body.add("return ", record)
 	return body.done(CodeRB)
 }
 

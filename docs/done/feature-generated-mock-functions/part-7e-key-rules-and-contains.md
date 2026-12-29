@@ -284,8 +284,11 @@ less code: another regex dialect, so a wrong "never matches" would give an inval
 
 **7. An undeclared key cannot always be written into the object's own type.** `T_<id>` of an object with
 `patternProperties` has no index signature (`looseIndexSig` in `kinds.go`), so its keys cannot be written one by one. Solution:
-7d's `mockBoundedObject` as it is: the index keys stay in a record of their own, and the last line is
-`{...record, ...indexed} as T`.
+7d's `mockBoundedObject` as it is: the index keys stay in a record of their own. They
+were joined by `{...record, ...indexed}`, which crashes natively beside some calls (`record-union-literal-as-unknown`) where
+the walker did not. `mockSetIndexKeys` now sets each one with `Reflect.set(record, key, indexed[key])`. That also changes the
+printed text, not the values, of two shapes without a rule of this part: declared keys with an index signature and a key
+maximum or `closed`, and natively index values of another type than the own keys. `mockIndexKeys.test.ts` crashes without it.
 
 **8. Key order decides draw order, and the targets do not agree on it.** JavaScript lists integer-like keys first (`0`, `1`,
 then `a`). A scriptc object with declared keys lists an added integer-like key after them: `{n: 1}` plus `b`, `a`, `1` gives
@@ -463,7 +466,7 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
   `unknown` outside another family's lookup; no literal `c` below the root; a regex with quotes and slashes is escaped.
 - **Go, golden entries** (`mock_rules_test.go`): one node per rule and base, in JavaScript and TypeScript output. They
   replace the planned grid rows and diagnostics corpus: the site tests of the three rules report nothing new.
-- **Pins** (`mockRulePins.ts`): the seeded values of 114 types, 91 recorded on the walker before this part, 23 that moved.
+- **Pins** (`mockRulePins.ts`): the seeded values of 115 types, 92 recorded on the walker before this part, 23 that moved.
 - **JS, key order helper**: equal to `Object.keys({...a, ...b})` for random key sets with `'01'`, `'-1'`, `'1.5'`, `''`, `'4294967294'`
   and `'4294967295'` among them. A scriptc case mocks `{n: string; [k: number]: string}` with a pattern matching all keys and
   gives Node's value for each key, for the same seed.
@@ -482,7 +485,7 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
 - **Errors**: every text of the table, and whether a union tries its next arm after it.
 - **Oracle**: every mocked type above validates.
 - **scriptc suites**: `ContainsNative`, `KeyRulesNative` and `RulesPins` run in a binary every case scriptc accepts, against the
-  walker. `scriptcStrictMockRules` pins 155 SC6107 findings, 149 of them without rules. No existing pin rises.
+  walker. `scriptcStrictMockRules` pins 154 SC6107 findings, 149 of them without rules. No existing pin rises.
 - **Existing suites**: all mocking suites unchanged. A test that expects a removed error text changes with its row.
 
 ## Docs

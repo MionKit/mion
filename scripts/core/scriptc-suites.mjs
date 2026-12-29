@@ -272,6 +272,7 @@ const SUITES = [
   {name: 'features/mockFormatTransformDemand', noCompile: 0, noRun: 0},
   {name: 'features/mockFormatTransformTwoFiles', noCompile: 0, noRun: 0},
   {name: 'features/mockGenerators', noCompile: 0, noRun: 0},
+  {name: 'features/mockIndexKeys', noCompile: 0, noRun: 0, solo: true}, // record-union-literal-as-unknown
   {name: 'features/mockKeyRules', noCompile: 0, noRun: 0},
   {name: 'features/objectRuleValues', noCompile: 0, noRun: 0},
   {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
@@ -378,7 +379,7 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 153}},
   // 149 SC6107s come without any rule. The rest is untyped values: 1 for the Set, whose literal validator takes `any`;
   // 3 for the Map, whose pair goes to a validator; 2 for the object, merged from two records.
-  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 155}},
+  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 154}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},

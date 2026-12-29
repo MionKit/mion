@@ -85,7 +85,8 @@ type ContainsNoText = TF.FormattedArray<string[], {contains: TF.Date<{min: '2021
 type SetUnique = TF.FormattedSet<Set<Digit[]>, {contains: Digit[]; minContains: 2; uniqueItems: true}>;
 type MapUnique = TF.FormattedMap<Map<string, Digit[]>, {contains: [string, Digit[]]; minContains: 2; uniqueItems: true}>;
 type MapCounted = TF.FormattedMap<Map<string, string | number>, {contains: [string, number]; minContains: 1; maxContains: 2}>;
-type ContainsInside = {tags: ContainsTwice; either: ContainsCounted | string; pets: ContainsObject[]};
+type ContainsMember = {tags: ContainsTwice; either: ContainsCounted | string};
+type ContainsInList = {pets: ContainsObject[]};
 
 const containsSame = [] as ContainsSame;
 const containsTwice = [] as ContainsTwice;
@@ -147,7 +148,8 @@ const containsNoText = [] as unknown as ContainsNoText;
 const setUnique = new Set() as SetUnique;
 const mapUnique = new Map() as MapUnique;
 const mapCounted = new Map() as MapCounted;
-const containsInside = {tags: [], either: '', pets: []} as ContainsInside;
+const containsMember = {tags: [], either: ''} as ContainsMember;
+const containsInList = {pets: []} as ContainsInList;
 
 export const CONTAINS: Record<string, GeneratedMockCase> = {
   contains_same: {
@@ -580,11 +582,18 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(mapCounted), runType: runTypeOf(getRunTypeId(mapCounted))}),
     options: LISTS,
   },
-  contains_inside: {
-    title: 'rules in members, lists and unions',
+  contains_member: {
+    title: 'rules in members and unions',
     kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<ContainsInside>(), runType: runTypeOf(getRunTypeId<ContainsInside>())}),
-    value: () => ({mock: createMockDataFn(containsInside), runType: runTypeOf(getRunTypeId(containsInside))}),
+    static: () => ({mock: createMockDataFn<ContainsMember>(), runType: runTypeOf(getRunTypeId<ContainsMember>())}),
+    value: () => ({mock: createMockDataFn(containsMember), runType: runTypeOf(getRunTypeId(containsMember))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  contains_in_list: {
+    title: 'rules in lists of lists',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<ContainsInList>(), runType: runTypeOf(getRunTypeId<ContainsInList>())}),
+    value: () => ({mock: createMockDataFn(containsInList), runType: runTypeOf(getRunTypeId(containsInList))}),
     options: [...MEMBERS, ...LISTS],
   },
 };

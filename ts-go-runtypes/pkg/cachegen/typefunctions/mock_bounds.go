@@ -435,8 +435,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 	result := record
 	switch {
 	case record != nil && indexed != nil:
-		body.add("return ", codenode.Cast(codenode.Code("{...", record, ",...", indexed, "}"), dataShapeType(rt, ctx), 0))
-		return body.done(CodeRB)
+		mockSetIndexKeys(&body, record, indexed, ctx)
 	case record == nil:
 		result = indexed
 	}

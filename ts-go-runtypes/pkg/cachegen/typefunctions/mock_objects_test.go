@@ -223,7 +223,7 @@ func TestMock_ObjectsTyped(t *testing.T) {
 	}
 	mixed := mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{item: "boo", change: mockIndexed("str")})
 	if text := mockRootBody(t, mixed, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}); !strings.Contains(text, "const indexed0:Record<string,T_boo>={};") ||
-		!strings.HasSuffix(text, "return {...record0,...indexed0} as T_root}") {
+		!strings.HasSuffix(text, "for(const key0 of Object.keys(indexed0))Reflect.set(record0,key0,indexed0[key0]);return record0}") {
 		t.Errorf("mixed-index-signature-write keeps the index keys apart: %s", text)
 	}
 }
