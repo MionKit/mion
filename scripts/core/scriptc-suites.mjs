@@ -150,13 +150,13 @@ const SUITES = [
     },
   },
   {name: 'value-first-define/valueFirst', noCompile: 5, noRun: 38},
+  {name: 'mocking/breakMock', noCompile: 0, noRun: 0},
   {name: 'mocking/containsClassItems', noCompile: 2, noRun: 0},
   {name: 'mocking/isMultipleOf', noCompile: 0, noRun: 0},
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
+  {name: 'features/mockInvalidNative', noCompile: 0, noRun: 0},
   {name: 'mocking/mockHook', noCompile: 0, noRun: 0},
-  {name: 'mocking/mockInvalidDistribution', noCompile: 0, noRun: 0},
-  {name: 'mocking/mockInvalid', noCompile: 0, noRun: 0},
   {name: 'mocking/mockNoValue', noCompile: 1, noRun: 0},
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
   {name: 'mocking/mockObjectKeys', noCompile: 1, noRun: 5},
@@ -370,16 +370,17 @@ const FIXED_TUPLES_SUITES = [
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 7}},
-  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 4, SC6101: 2, SC6107: 151}},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 4, SC6101: 2, SC6107: 150}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Its SC6107s: the native runner plus each class's handler, whose instance the decode entry returns through untyped code.
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
   // The mock runtime is untyped, as in inlineFactoryCalls, and each class adds its own.
-  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 153}},
-  // 149 SC6107s come without any rule. The rest is untyped values: 1 for the Set, whose literal validator takes `any`;
+  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 152}},
+  {name: 'features/scriptcStrictMockInvalid', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 145}},
+  // 148 SC6107s come without any rule. The rest is untyped values: 1 for the Set, whose literal validator takes `any`;
   // 3 for the Map, whose pair goes to a validator; 2 for the object, merged from two records.
-  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 154}},
+  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 153}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
@@ -760,6 +761,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/FormatRegistered.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
   {file: 'suites/generated-mocks/Generator.test.ts', reason: 'async cases, which the native runner does not wait for; GeneratorNative covers it there'},
   {file: 'suites/generated-mocks/GeneratorNode.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
+  {file: 'suites/generated-mocks/Invalid.test.ts', reason: 'reads wrong values, which a binary throws on instead of holding; mockInvalidNative covers it there'},
   {file: 'suites/generated-mocks/KeyRules.test.ts', reason: 'async cases, which the native runner does not wait for; KeyRulesNative covers it there'},
   {file: 'suites/generated-mocks/Object.test.ts', reason: 'async cases, which the native runner does not wait for; ObjectNative covers it there'},
   {file: 'suites/generated-mocks/ObjectNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
@@ -786,6 +788,7 @@ const JS_ONLY_FILES = [
   {file: 'features/mockFormatSideEffects.test.ts', reason: 'spawns Vite production builds and dynamically imports outputs'},
   {file: 'features/mockPromiseTimer.test.ts', reason: 'natively a mock of never is a never-returning stub'},
   {file: 'features/mockPromiseTransform.test.ts', reason: 'async cases, which the native runner does not wait for'},
+  {file: 'features/mockInvalid.test.ts', reason: 'reads wrong values, which a binary throws on instead of holding; mockInvalidNative covers it there'},
   {file: 'features/mockRegisteredClasses.test.ts', reason: 'checks the instance, which scriptc 0.5.1 copies into the data-only return; scriptcStrictMockClass covers it there'},
   {file: 'features/nativeDateFormatRelative.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'features/nonDataMembersSkipped.test.ts', reason: 'its samples hold symbols, functions and Map<string, symbol>, which scriptc 0.5.1 cannot hold'},

@@ -9,7 +9,8 @@
 
 import {describe, it, expect} from 'vitest';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
-import {mockRunTypeInvalid} from '../../../src/mocking/mockInvalid.ts';
+import {breakMock} from '../../../src/mocking/breakMock.ts';
+import {nativeMockRandom} from '../../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
@@ -142,12 +143,14 @@ describe('credit card mock — testCreditCards option', () => {
 });
 
 describe('credit card mock — invalid option', () => {
+  const isCard = (value: unknown): boolean => typeof value === 'string' && isCreditCard(value, {}) === '';
+  const brokenCard = (node: RunType): unknown => breakMock(mockCard(node), isCard, 0.85, nativeMockRandom);
+
   it('always produces a value the validator rejects', () => {
     const node = cardNode();
     for (let i = 0; i < ITERATIONS; i++) {
-      const card = mockRunTypeInvalid(node, {mock: {...defaultMockOptions, invalid: true}}, []);
-      const valid = typeof card === 'string' && isCreditCard(card, {}) === '';
-      expect(valid, `${String(card)} should be rejected`).toBe(false);
+      const card = brokenCard(node);
+      expect(isCard(card), `${String(card)} should be rejected`).toBe(false);
     }
   });
 
@@ -156,7 +159,7 @@ describe('credit card mock — invalid option', () => {
     let nonStrings = 0;
     let brokenCards = 0;
     for (let i = 0; i < ITERATIONS; i++) {
-      const card = mockRunTypeInvalid(node, {mock: {...defaultMockOptions, invalid: true}}, []);
+      const card = brokenCard(node);
       if (typeof card !== 'string') nonStrings++;
       else if (/^[0-9]{12,19}$/.test(card)) {
         // Card-shaped, so the mode names the checksum rather than the shape.

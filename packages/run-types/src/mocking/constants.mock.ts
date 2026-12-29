@@ -77,6 +77,8 @@ export const mockObjectList: object[] = [
   {a: 'hello', b: 2, c: 'wold', d: 4},
 ];
 
+export const DEFAULT_LEAF_PROBABILITY = 0.85;
+
 export const defaultMockOptions: MockOptions = {
   anyValuesList,
   promiseTimeOut: 1,
@@ -90,7 +92,7 @@ export const defaultMockOptions: MockOptions = {
   maxMockRecursion: 10,
   nonDataTypes: false,
   invalid: false,
-  invalidLeafProbability: 0.85,
+  invalidLeafProbability: DEFAULT_LEAF_PROBABILITY,
   // Undefined ⇒ native randomness; createMockDataFn builds the `MockRandom` instance per generation from `mock.seed`.
   seed: undefined,
 };

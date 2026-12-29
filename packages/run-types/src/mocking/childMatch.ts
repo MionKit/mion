@@ -248,7 +248,7 @@ export function restElement(member: RunType): RunType | undefined {
 }
 
 /** The slot that holds item `index` of a tuple value of `count` items: a rest takes every item the others leave. **/
-export function slotAt(slots: readonly RunType[], index: number, count: number): number {
+function slotAt(slots: readonly RunType[], index: number, count: number): number {
   const rest = slots.findIndex((slot) => restElement(slot) !== undefined);
   if (rest < 0 || index < rest) return index;
   const fromEnd = count - index;

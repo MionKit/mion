@@ -1,5 +1,5 @@
 // Typecheck fails a walk that misses a kind; only a row test catches a kind given the wrong answer. Kind walks
-// under another name (`kindMatchesValue`, `negativeFor`, the runtime mock generator's) are not `...Visitor`s: no rows.
+// under another name are not `...Visitor`s: no rows.
 
 import {describe, it, expect} from 'vitest';
 import ts from 'typescript';

@@ -267,7 +267,7 @@ type MyType = { code: TF.String<{pattern: {source: '^[a-z]{3}-[0-9]{2}$'; flags:
     return {scans: () => scans, restore};
   }
 
-  // mockInvalid's 8 rounds below once ran 24 whole-program WASM scans and timed out under load.
+  // The 8 rounds of mockInvalid below timed out under load when each one scanned the whole program.
   it('reuses a scan of the same snippet, keeps the newest 64, and starts over on new package sources', async () => {
     const {scans, restore} = await countingScans(true);
     try {
@@ -286,13 +286,13 @@ type MyType = { code: TF.String<{pattern: {source: '^[a-z]{3}-[0-9]{2}$'; flags:
     }
   });
 
-  it('mockInvalid scans its validator and generator once, not every round', async () => {
+  it('mockInvalid scans its snippet once', async () => {
     const {scans, restore} = await countingScans(false);
     try {
       await mockInvalid(TYPE);
-      expect(scans()).toBe(2);
+      expect(scans()).toBe(1);
       await mockInvalid(TYPE);
-      expect(scans()).toBe(2);
+      expect(scans()).toBe(1);
     } finally {
       restore();
     }

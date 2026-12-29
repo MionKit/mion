@@ -1,7 +1,7 @@
 // Public surface for the mock-value generator, kept out of `createRTFunctions.ts` so bundlers can drop the whole
 // mock subtree from bundles that don't reference `createMockDataFn`.
-// A type with an `mk` entry runs its generated function; the walker (mockType.ts) mocks the rest, and any call with a hook
-// or `invalid`.
+// A type with an `mk` entry runs its generated function; the walker (mockType.ts) mocks the rest, and any call with a hook.
+// `invalid` breaks the finished mock (breakMock.ts), whichever made it.
 
 import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
 import {entryTupleKey, initFromTuple, isEntryTuple} from '../runtypes/entryTuple.ts';
@@ -13,9 +13,11 @@ import './mockBigIntFormat.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {CompTimeHints, InjectTypeFnArgs} from '../index.ts';
 import {mockRunType} from './mockType.ts';
-import {mockRunTypeInvalid} from './mockInvalid.ts';
+import {breakMock, wrongKind} from './breakMock.ts';
+import type {MockCheck} from './breakMock.ts';
+import {getFnHash} from '../fnHash.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
-import {defaultMockOptions} from './constants.mock.ts';
+import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
 import {userMocks} from './mockRegistry.ts';
 import type {
   GeneratedMockFn,
@@ -51,10 +53,14 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     const mockOpts = merged.mock;
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
-    if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []);
-    if (generated && !merged.hook)
-      return generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocks, itemLevel: 0});
-    return mockRunType(runType, merged, []);
+    const mock =
+      generated && !merged.hook
+        ? generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocks, itemLevel: 0})
+        : mockRunType(runType, merged, []);
+    if (!mockOpts.invalid) return mock;
+    const accepts = validatorOf(effectiveId);
+    if (!accepts) return wrongKind(mock);
+    return breakMock(mock, accepts, mockOpts.invalidLeafProbability ?? DEFAULT_LEAF_PROBABILITY, mockOpts.random);
   }) as MockTypeFn<T>;
 }
 
@@ -70,6 +76,18 @@ interface CreateMockDataFn {
  *  The build READS a literal `mock.seed` from the `CompTimeHints` slot (reproducible pattern mockSample pools) but never
  *  validates it, so a dynamic options bag stays legal and simply keeps the build-time knobs invisible. **/
 export const createMockDataFn: CreateMockDataFn = createMockDataFnImpl as never;
+
+/** None for a type that is never data (a symbol, a function, a promise), whose validator throws when it is built, and in a
+ *  build for scriptc that validates the type nowhere. **/
+function validatorOf(typeId: string): MockCheck | undefined {
+  try {
+    // Through `unknown`: a direct cast is one more untyped function under scriptc.
+    const validate: unknown = getRTUtils().getRT(getFnHash('validate') + '_' + typeId)?.fn;
+    return validate as MockCheck | undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The id the build injected: a plain id, or the runtype's entry, registered here before its key is read. **/
 function injectedIdOf(id: unknown): string | undefined {

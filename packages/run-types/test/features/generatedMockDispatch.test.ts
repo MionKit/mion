@@ -66,13 +66,19 @@ describe('createMockDataFn runs the generated function', () => {
     expect(runs()).toBe(1);
   });
 
-  it('not with a hook or `invalid`, whose values come from the walker', () => {
+  it('with `invalid`, which breaks its value', () => {
+    const runs = countGenerated(getRunTypeId<Path>());
+    const isPath = createValidateFn<Path>();
+    expect(isPath(createMockDataFn<Path>()({mock: {invalid: true}}))).toBe(false);
+    expect(isPath(createMockDataFn('dispatch-1' as Path)({mock: {invalid: true}}))).toBe(false);
+    expect(runs()).toBe(2);
+  });
+
+  it('not with a hook, whose values come from the walker', () => {
     const runs = countGenerated(getRunTypeId<Path>());
     const hooked = createMockDataFn<Path>(undefined, {hook: {root: 'root', value: () => ({value: 'hooked'})}});
     expect(hooked()).toBe('hooked');
     const mock = createMockDataFn<Path>();
-    expect(createValidateFn<Path>()(mock({mock: {invalid: true}}))).toBe(false);
-    expect(runs()).toBe(0);
     const walked = mockRunType(getRunType<Path>(), {mock: {...defaultMockOptions, random: new MockRandom(3)}}, []);
     expect(mock({hook: {root: 'root'}, mock: {seed: 3}})).toBe(walked);
     expect(runs()).toBe(0);

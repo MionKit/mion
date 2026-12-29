@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {createValidateFn, type InjectRunTypeId, type InjectTypeFnArgs} from '@mionjs/run-types';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createValidateFn, type CompTimeHints, type InjectRunTypeId, type InjectTypeFnArgs} from '@mionjs/run-types';
+import {createMockDataFn, type RunTypeMockOptions} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
 
 type Path = `helper-${number}`;
@@ -27,6 +27,14 @@ function idOnly<T>(id?: InjectRunTypeId<T>): unknown {
   return createMockDataFn<T>(undefined, undefined, id)();
 }
 
+function idAndOptions<T>(options?: CompTimeHints<RunTypeMockOptions>, id?: InjectRunTypeId<T>): unknown {
+  return createMockDataFn<T>(undefined, options, id)();
+}
+
+function idAndOptionsLike<T>(_value: T, options?: CompTimeHints<RunTypeMockOptions>, id?: InjectRunTypeId<T>): unknown {
+  return createMockDataFn<T>(undefined, options, id)();
+}
+
 describe("a helper that declares InjectTypeFnArgs<T, 'mock'>", () => {
   it('mocks one type, from the type or from a value', () => {
     expect(fakeOf<Path>()).toMatch(/^helper-/);
@@ -50,5 +58,17 @@ describe("a helper that declares InjectTypeFnArgs<T, 'mock'>", () => {
 
   it('mocks with only a type id, as before', () => {
     expect(idOnly<{a: 'id only'}>()).toEqual({a: 'id only'});
+  });
+
+  it('gives an invalid mock with a type id and the options', () => {
+    // Taken by no other call, so only the helper can load its validator.
+    type Either = string | number | 'id and options';
+    for (let seed = 1; seed <= 20; seed++) {
+      const wrong = idAndOptions<Either>({mock: {seed, invalid: true}});
+      expect(['string', 'number']).not.toContain(typeof wrong);
+      expect(idAndOptionsLike({a: 'x', helper: 1}, {mock: {seed, invalid: true, invalidLeafProbability: 1}})).toBeTypeOf(
+        'object'
+      );
+    }
   });
 });

@@ -3,7 +3,6 @@ import {createValidateFn, getRunType} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn, type MockNodeHook} from '@mionjs/run-types/mocking';
-import {negativeFor} from '../../../src/mocking/mockInvalid.ts';
 import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
 
 describe('a union arm that can never exist is never picked', () => {
@@ -69,10 +68,7 @@ describe('a union arm with nothing but non-data is never picked', () => {
   it('invalid mocks ignore the arm too', () => {
     expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
     expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>(), {nonDataTypes: true});
-    // Read as the object arm, the text would be replaced by 'not-an-object', which is a text.
-    const union = getRunType<SymbolArm>();
-    expect(typeof negativeFor(union, 'text')).not.toBe('string');
-    expect(typeof negativeFor(getRunType<DeadText>(), 'text')).not.toBe('string');
+    expectSeedsInvalid(createMockDataFn<DeadText>(), createValidateFn<DeadText>());
   });
 });
 
