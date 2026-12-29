@@ -103,15 +103,19 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
 - `createMockDataFn<T>()` keeps its public shape; it returns the generated function bound to the options.
 - Everything the walker does today has a generated form: every kind, formats and registered format functions,
   generators, structural rejection sampling, `contains` / `uniqueItems` / `patternProperties` / `propertyNames`,
-  typed `values`, options pools and tables, invalid mocks, non-data mocks, Promise, Map / Set, circular
-  types.
+  typed `values`, options pools and tables, non-data mocks, Promise, Map / Set, circular types.
+- **Invalid mocks are not generated: the type's own validator proves them wrong** (owner, 2026-12-29). A small runtime helper breaks
+  one place of the finished valid mock and keeps the first result `validate` refuses. Chosen over a second generated family:
+  - the wrong value is proven by the real validator, and an own `overrideValidate` is respected;
+  - TypeScript output on Node keeps invalid mocks, which typed generated code could not return;
+  - a native program cannot hold a wrong value in either design.
 - Seeded draw order: generated mocks keep today's seeded values (same draw order), except the approved changes below.
 - **Errors** (owner, 2026-12-29): wrong options throw where they are read, anything that goes wrong while mocking throws, and both
   are the same in Node and in native programs. Contradictory rules always throw, whatever the user supplies.
 - **Typed `values` instead of the hook** (owner, 2026-12-29, breaking): `{values: {age: () => 42, address: {zip: () => '1'}}}`. Each
   function names the field it answers for, so TypeScript refuses a wrong type. That static check is the only one: no check
   while mocking, no test mode. It replaces `hook` and its cursor, also where this document still says hook.
-- Delete the runtime walker, the loose matcher and the invalid walker when the family covers everything; the fuzz
+- Delete the runtime walker and the loose matcher when the family covers everything; the fuzz
   oracle and the suites switch to the generated functions.
 - Split into parts (plan, build, PR per part) per the implement-feature skill, in the same order as any new generated
   family (owner, 2026-12-26): atomics first, then arrays and tuples, interfaces and objects, unions, recursive types,
@@ -188,14 +192,15 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    - 7e. **Key rules and `contains`**: `contains`, `patternProperties`, `propertyNames`, without the loose
      matcher. `complex`. done (#973).
      `docs/done/feature-generated-mock-functions/part-7e-key-rules-and-contains.md`
-8. **Typed `values`** (was: hooks), in two parts, in order:
+8. **Typed `values`** (was: hooks), in two parts, in order. Part 9 does not wait for them, and is built side by side with 8a:
    - 8a. **The API**: `values` replaces `hook`, its types, the option checks, on the walker. Breaking. `complex`. open.
      `part-8-hooks.md`, rewritten as `part-8a-typed-values.md` by its PR
    - 8b. **Generated**: the mock functions take `values` themselves. `complex`. open.
      `part-8b-generated-values.md`, written by part 8a's PR
-9. **Invalid mocks**: `invalid: true` generated (wrong value at one position picked by depth). `complex`. open.
+9. **Invalid mocks**: one place of the valid mock broken by a runtime helper, proven wrong by the type's own `validate`. The invalid
+   walker goes here. `normal`. open.
    `part-9-invalid-mocks.md`
-10. **Delete the walker**: the runtime walker, the loose matcher and the invalid walker removed; fuzz oracle and
+10. **Delete the walker**: the runtime walker and the loose matcher removed; fuzz oracle and
     suites on the generated functions; guide page and generated files table. `complex`. open.
     `part-10-delete-the-walker.md`
 
@@ -213,7 +218,7 @@ generated functions give the same wrong value as the old code, on purpose: the t
 | `date-times-with-fractions-and-offsets`                 | `.5` seconds read as 5 ms, for `validate` and mocks alike                | after part 10                      |
 | `template-joined-to-a-string-format`                    | `` `id-${string}` & TF.String<{maxLength: 6}> ``: nearly all wrong       | after part 10                      |
 | `record-key-formats-are-never-checked`                  | keys of `Record<TF.Email, number>` are no emails                         | after part 10                      |
-| `invalid-mock-wrong-value-for-every-union-member`       | the wrong value of an invalid mock can fit another member                | after part 10, waits for the owner |
+| `invalid-mock-wrong-value-for-every-union-member`       | `invalid: true` on a type that accepts everything gives a valid mock     | after part 10                      |
 | `uppercase-text-types-accept-any-value`                 | the mock of `Uppercase<string>` can be any value                         | after part 10, waits for the owner |
 | `scriptc-mock-and-brand-differences`                    | a symbol and an enum index past the end differ in native programs        | after part 10                      |
 | `small-finds-of-the-generated-mocks`                    | `Infinity` for huge limits, and other small ones, not run again yet      | after part 10                      |

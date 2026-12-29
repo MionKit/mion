@@ -25,7 +25,7 @@ still in the package as a fallback. While it is there:
   `createMockDataFn<User>()` (measured below);
 - the strict scriptc build still meets untyped code, the reason this feature exists.
 
-Goal: `createMockDataFn` runs the generated function or throws. The walker, the loose matcher, the invalid walker, the
+Goal: `createMockDataFn` runs the generated function or throws. The walker, the loose matcher, the
 fallback and the partial coverage option are gone, with no comment, test, list entry or doc naming them.
 
 ## Preconditions
@@ -54,16 +54,13 @@ This plan was written against the todos of the other parts. Nothing was built ye
 
 ### The pieces, and who uses them (checked 2026-12-26)
 
-- **Walker** (`mocking/mockType.ts`, 1,044 lines): one visitor over every kind. Used by `createMockDataFn` and the
-  invalid walker.
+- **Walker** (`mocking/mockType.ts`, 1,044 lines): one visitor over every kind. Used by `createMockDataFn`.
 - **Loose matcher** (`mocking/childMatch.ts`, 411 lines): used by the walker only.
 - **Structural check** (`mocking/structuralFormat.ts`, 125 lines): used by the walker and the matcher. It holds its own
   copy of the unique items key function; the other copy is a pure function that validators and generated mocks use. A
   test keeps the two equal, and a comment beside the pure function names the walker as the reason.
-- **Invalid walker** (`mocking/mockInvalid.ts`, 355 lines): used by `createMockDataFn` only.
-- **Two kind tables in the invalid walker**, plain switches over every kind: the wrong value per kind, and which arm
-  takes a candidate. Part 9 prints both from Go and leaves these two for this part to delete. The pick and the card's
-  wrong value already have one copy, which generated mocks use too.
+- **Invalid mocks need nothing from this part.** Part 9 deleted the invalid walker. `breakMock` works on the finished mock with the
+  type's own validator, whoever made the mock.
 - **Which types loop, and which union arm ends soonest** (`isRecursive`, `soonestArm` and `mockSteps` in
   `mocking/recursion.ts`): used by the walker only. Go's `MockLoopIDs` and `MockSteps` answer the same for generated mocks, and a comment beside each names the other. The file goes, and so do the Go
   comment lines that name it (`mock_loops.go`, `mock_steps.go`, `refslots.go`) and the one in `mock.go` that names `takesUndefined`, and the GM3 fuzz check moves to Go's answer.
@@ -79,7 +76,7 @@ Re-check each with a search for importers.
 ### Public surface
 
 `@mionjs/run-types/mocking` exports `createMockDataFn`, `MockRandom`, `registerMockingFunction`, `registerMockGenerator`
-and their types, plus part 1's context type. The walker, the matcher and the invalid walker are not exported there, so
+and their types, plus part 1's context type. The walker and the matcher are not exported there, so
 **no public export disappears**. Two public type fields exist only for the walker:
 
 - `RunTypeMockOptions.hookCursor`, doc comment "Internal, set by the walker";
@@ -109,11 +106,9 @@ These import a walker function directly, most with hand-built nodes no compiler 
 
 | Test                                         | What it calls                      | What it proves                                         |
 | -------------------------------------------- | ---------------------------------- | ------------------------------------------------------ |
-| `checkSameValues` (part 1 on)                | walker, invalid walker             | generated output equals the walker's                   |
+| `checkSameValues` (part 1 on)                | walker                             | generated output equals the walker's                   |
 | `perElementOptions`                          | walker on a hand-built tuple       | `tupleOptions` / `paramsOptions` behaviour             |
-| `mockInvalid`                                | invalid walker, hand-built nodes   | where an invalid mock breaks and how                   |
-| `mockInvalidDistribution`                    | invalid walker's position lister   | depth odds, no mutation of the input, version mismatch |
-| `mockCreditCard`                             | walker, invalid walker, hand-built | card numbers pass the validator, pinned networks       |
+| `mockCreditCard`                             | walker, hand-built                 | card numbers pass the validator, pinned networks       |
 | `isMultipleOf`                               | multiple check and the matcher     | decimal multiples                                      |
 | `respectCollectionKeywords`                  | structural check                   | the two unique items copies agree                      |
 | `mockGenerators` (fuzz unit lane)            | `stringParamsAccept`               | a generated string meets its rules (one of two checks) |
@@ -124,8 +119,6 @@ These import a walker function directly, most with hand-built nodes no compiler 
 Added after this table was written, by the fixes of the walker's wrong values (checked 2026-12-27). Every one of those fixes has a
 test, and all others go through `createMockDataFn`, so they check the generated functions with no change:
 
-- `mockNoValue`: two lines call `negativeFor` of the invalid walker, on a union no value fits. Part 9 or this part moves them to an
-  invalid mock made through the public API.
 - `mockDateBoundKeys`: calls the bound readers `resolveDateKey`, `resolveTimeKey` and `resolveEpochKey`. It stays while they are the
   shared helpers, else its spellings move to mocks with those bounds.
 
@@ -185,8 +178,8 @@ bytes per type. The injected run type graph of that `User` is 1,066 bytes (596 g
 - Seeded output changes only with the owner's OK. **This part changes no seeded output** for a call with a generated
   function. The calls listed above throw instead of returning a value.
 - Values must match the walker's until this part: "same seed, same options, same sequence", for every kind and for the
-  random types of the fuzz lanes. The proof is `checkSameValues` (part 1): values and draw log, plus the invalid mode
-  (part 9) and the hook call log (part 8). It ends here, with the walker.
+  random types of the fuzz lanes. The proof is `checkSameValues` (part 1): values and draw log, plus the hook
+  call log (part 8). It ends here, with the walker.
 - "No duplicated functionality at the end. The walker goes, and so does any second copy of a draw or generator that
   exists only to sit beside it" (blocker 10).
 - Owner, 2026-12-26: `createMockDataFn(schema)` **throws when the type is only known at run time** (blocker 1).
@@ -227,7 +220,7 @@ return a random string or number for a `User` schema.
   walker for these calls is what the owner ruled out.
 
 **2. The oracle disappears with the walker.** `checkSameValues` compares against it, for the parity suite, the hook
-runs, the invalid runs and the random types.
+runs and the random types.
 
 - Solution: freeze first, delete second. While the walker still exists, the parity suite writes its expected values to a
   checked-in file, taken from the walker: per case and option bag, a digest over the 50 seeds plus the first value in
@@ -237,10 +230,7 @@ runs, the invalid runs and the random types.
   three hooks (one silent, one answering from the path, one failing in a generator): method, cursor path, node id,
   `mock` bag. A digest of that log stands beside the digest of the values. `descend` stays frozen by the cursors it
   gives, not by its count. Without this, a hook asked twice, or in another order, would pass.
-- The invalid runs are frozen too: value and draws, over part 9's probabilities.
-- The rows of `ALLOWED_DIFFERENCES` (part 9's reasons, the only ones) are frozen from the generated output, each marked
-  with its reason. Then the list goes.
-- After the freeze `checkSameValues` has no second side left: it goes, its invalid mode and its hook option included.
+- After the freeze `checkSameValues` has no second side left: it goes, its hook option included.
   Its value comparison stays only if the frozen table uses it.
 - 7b's frozen generator outputs stay as they are. They never used the walker.
 - It is a pin, not a proof of correctness. The proofs of correctness are the oracles that never needed the walker: every
@@ -267,23 +257,20 @@ floor in the `nondata` lane that each part raises.
 - Solution: each becomes a real type at a real site, in both call shapes (`createMockDataFn<T>()` and
   `createMockDataFn(value)`), through the public API. What each test proves, in the table above, is kept.
 - Kept as unit tests: `isMultipleOf` on the function itself, if it still exists.
-- Goes with the code: the matcher half of `isMultipleOf`, the structural twin check in `respectCollectionKeywords`, the
-  position lister and the version mismatch cases in `mockInvalidDistribution`. The depth odds stay proven from the
-  outside: mock with `invalid: true` many times under seeds, find the depth where the value first differs from the valid
-  mock of the same seed, check the documented odds. Part 9 plans this test: then only the old one is deleted.
+- Goes with the code: the matcher half of `isMultipleOf`, the structural twin check in `respectCollectionKeywords`.
 - The generator fuzz test keeps its own plain check of length and characters, which knows nothing of the product code.
   Add the pattern to it, the one rule only `stringParamsAccept` read, and drop the call.
 - The random graph lane goes, with its generator. Its oracle (same seed, same value) moves to the compiled type lane.
 
 **5. A mock site still demands the format transform.** After part 9 a mock site demands three functions: the transform
-(`fmt`), the mock (`mk`) and the invalid mock (`mi`, not on a scriptc target). The transform was demanded for the
+(`fmt`), the mock (`mk`) and the validator (`val`, for `invalid: true`, not on a scriptc target). The transform was demanded for the
 walker, which applied it after each mock. Since 7a the site also loads the transform of every rewriting string its type
 reaches. Transforms now apply to nested values inside the generated code, so nothing reads the transform from the site:
 a string has its rewrite inline, and a node with children calls its own `fmt` entry as a normal dependency of its `mk`
 entry, for a value supplied whole.
 
 - Solution: drop `fmt` from the list a mock site loads (part 1), and the walk over the type that finds the nested ones.
-  `mk` and `mi` are left, `mk` alone on a scriptc target. **The list is the same for a wrapper's marker**, so
+  `mk` and `val` are left, `mk` alone on a scriptc target. **The list is the same for a wrapper's marker**, so
   `invalid: true` works inside a wrapper as in a direct call.
 - Check before removing: with the demand gone, a transform on a root string, on a property, on an item under
   `uniqueItems` and on a value a hook supplies still applies.
@@ -328,7 +315,6 @@ and that check would be empty.
 | the type is only known at run time (`RunType<unknown>`, a node picked from the graph) | here    | throws at creation (blocker 1)                                    |
 | a wrapper that declares only `InjectRunTypeId<T>`                                     | here    | throws at creation (blocker 1)                                    |
 | a class with its own `serialize`, scriptc target only, and any type that holds one    | here    | a generated throw naming the way out, below                       |
-| `invalid: true` on a scriptc target                                                   | here    | a clear error, below                                              |
 | type parameter, infer, ref, enum member: never a node of their own                    | here    | internal error at build (blocker 6)                               |
 | intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)                               |
 | index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text                               |
@@ -343,7 +329,7 @@ and that check would be empty.
 | counts no value meets, built with `@mion-downgrade-error` (else a build error): `TF.FormattedArray<string[], {minItems: 3; maxItems: 2}>`, `TF.FormattedObject<{a?: string}, {minProperties: 2; maxProperties: 1}>`. The walker throws `Cannot mock a structural format: 32 candidates all failed the formattedArray constraints. ...` | here | owner decides: a generated throw with today's text, or a clear one |
 | a param of the wrong type, built with `@mion-downgrade-error`: `{minItems: '2'}`, `{closed: 'a'}`. The walker draws a normal value | here | owner decides: the same value, or a throw |
 | the shapes part 6 left on the walker in TypeScript output                             | here    | owner decides (blocker 12)                                        |
-| tests that call the walker or the invalid walker, `checkSameValues`, the fuzz lanes   | here    | blockers 2 to 4                                                   |
+| tests that call the walker, `checkSameValues`, the fuzz lanes                         | here    | blockers 2 to 4                                                   |
 
 Gone before this part. Check that none is left:
 
@@ -364,7 +350,7 @@ Gone before this part. Check that none is left:
 | a call with a hook                                                          | 8                                                 |
 | a probability outside 0..1                                                  | the fix before part 1, it throws earlier          |
 | a wrapper with two markers                                                  | 1, when both name `'mock'`                        |
-| `invalid: true` off scriptc                                                 | 9                                                 |
+| `invalid: true`                                                             | 9, on every target                                |
 
 A missing child drops every parent, so one leftover shape breaks many types. Before starting, read the limits and out of
 scope sections of every part again, and add what they leave.
@@ -384,26 +370,12 @@ there.
 - Without it, every type that holds such a class would lose its whole mock and throw when the factory is created, hook
   or not.
 
-**`invalid: true` on a scriptc target.** Part 9's family `mi` covers every mock site except there, because a typed
-result cannot hold a wrong value. The call reaches the invalid walker. It is **expected** to throw today with a message
-that explains nothing: in a probe, a function typed to return `User` threw `expected string at $.name, got number` for
-such a value. The real call was never run natively. Part 9 runs it in its stage 4, and its result is in that PR.
-
-- Solution: `createMockDataFn` throws when `invalid` is set and the type has no `mi` function, and says that invalid
-  mocks need Node (a JavaScript build). If part 9's run showed a call that works, this breaks it: list it with the
-  breaking changes and tell the owner before the merge.
-- Off scriptc no type may have `mk` without `mi`, and the Go test of blocker 6 checks both.
-- The scriptc runs of the invalid mock suites pass today only because they call the internal walker, which returns
-  `unknown`. Those suites become JS only, with this reason, and one scriptc case checks the message.
-
 **10. Second copies.** Most are gone: parts 1 to 9 moved each draw into one shared helper that the walker calls. Those
 helpers only lose a caller here (the draws of `MockRandom`, the item cap, the slot bag, the presence draw, the property
-probability, the option decay, the union pick, the generators and their fit, the date and regexp draws, the invalid
-pick, the card's wrong value). What is really left, all of it deleted:
+probability, the option decay, the union pick, the generators and their fit, the date and regexp draws). What is really left, all of it deleted:
 
 | Second copy, used only by the walker                                                   | The one that stays                         | Left by |
 | -------------------------------------------------------------------------------------- | ------------------------------------------ | ------- |
-| the wrong constant per kind, and "does this arm take this candidate" (invalid walker)  | Go prints them                             | 9       |
 | `structuralFormat.ts`: the structural check and the unique items key                   | the generated check, `mockIsNew`           | 7d      |
 | `childMatch.ts`: the loose rules, used when the program has no validator for the child | the child's own validator                  | 7e      |
 | `stringParamsAccept.ts`: string rules                                                  | the generators' pure check, and validators | 7b      |
@@ -470,8 +442,8 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 - The mocking folder holds the factory, the random source, the draw helpers, the registry of user format functions, the
   generators and the types. Every module left has an importer. Every draw, generator and rule has one copy.
 - In Go, mocking is a family like the others: no partial coverage option, every kind is code or a thrown message, a mock
-  site loads `mk` and `mi` (blocker 5).
-- Nothing in the repo names the walker, the loose matcher or the invalid walker, except the docs of finished work.
+  site loads `mk` and `val` (blocker 5).
+- Nothing in the repo names the walker or the loose matcher, except the docs of finished work.
 
 ### Stages (each leaves the tree working)
 
@@ -484,7 +456,7 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
    same-seed check joins the type lane. Move `mockSeed.test.ts` from its `RunType<unknown>` helper to typed sites: **its
    expected values must not change**. No test imports the walker after this stage.
 4. **Delete the runtime.** The fallback goes and the missing function errors arrive. Then the walker, the matcher, the
-   structural check, the invalid walker with its two kind tables, and every helper left with no importer. Remove their
+   structural check and every helper left with no importer. Remove their
    internal types and the two option fields. Repeat the importer search until it finds nothing. Check the package's
    `sideEffects` list against the files left: a file that registers something on import must stay listed.
 5. **Second copies** (blockers 10 and 11): go down that table, one row at a time, the suites green after each. Then sort
@@ -516,15 +488,13 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
     file mocks the same type: the mock's function is found. The same with the load order reversed, and with two files
     that both mock it.
   - In every module mode, JS and typed output, a dev build and a production bundle.
-- **Seeded output.** The frozen table with its hook logs and invalid runs, 7b's frozen generator outputs, part 1's draw
+- **Seeded output.** The frozen table with its hook logs, 7b's frozen generator outputs, part 1's draw
   table and `mockSeed.test.ts`, all with unchanged values.
 - **Valid and invalid.** Every validation suite case mocks and validates, both call shapes. Every `invalid: true` mock
   fails its validator.
 - **Behaviour moved from hand-built nodes** (blocker 4), both call shapes.
 - **A class with its own `serialize` on the scriptc target**: the call throws the message, a hook value is used instead,
   alone and as a member of an object.
-- **`invalid: true` on a scriptc target**: the new message. In a JS build every invalid case of the frozen table still
-  matches and fails its validator (part 9's suite, with its listed exceptions such as `any`).
 - **Go.** The mock column's only `unsupported` cells are the kinds that are never a node (blocker 9), every mock site
   gets a live entry, a mock-only site still reports its format diagnostics, a validator-only build demands no mock
   function.
@@ -625,13 +595,13 @@ Its mocking part is planned again after this one, against main. What this part l
 
 ## Done when
 
-- `createMockDataFn` has one path. The walker, loose matcher, structural check, invalid walker, fallback, partial
+- `createMockDataFn` has one path. The walker, loose matcher, structural check, fallback, partial
   coverage option and every helper left without an importer are gone, and a repo search for their names finds only docs
   of finished work and other open todos.
 - A call with no generated function throws when the factory is created, with a message naming the fix. No call returns a
   mock of the wrong type.
 - The registration tests pass with no fallback in the code.
-- Every mock site in the Go corpus has live `mk` and `mi` entries (`mk` only on a scriptc target), and none demands
+- Every mock site in the Go corpus has a live `mk` entry, and none demands
   `fmt`. The mock column's only `unsupported` cells are the kinds that are never a node (blocker 9).
 - A wrapper with `InjectTypeFnArgs<T, 'mock'>` mocks as a direct call does, `invalid: true` included.
 - Every draw, generator and rule has one copy: each row of blocker 10's table is gone, or named in the PR with its
