@@ -15,6 +15,7 @@ import {
   mockIntId,
   mockItemContextId,
   mockKeyOrderId,
+  mockNarrowId,
   mockNeedsTemporalId,
   mockNestedCapId,
   mockNumberId,
@@ -271,6 +272,17 @@ export const mockKeyOrder = registerPureFnFactory(function () {
     return indexes.concat(names);
   };
 }, mockKeyOrderId);
+
+/** The value as one of the type `is` tests, which scriptc turns from another object type only through `unknown`. **/
+export const mockNarrow = registerPureFnFactory(function () {
+  // oxfmt-ignore
+  return function _mock_narrow<T>( // scriptc-allow SC6107
+    value: unknown,
+    is: (value: unknown) => value is T
+  ): {value: T} | undefined {
+    return is(value) ? {value} : undefined;
+  };
+}, mockNarrowId);
 
 /** Throws the error again unless it says that no value was found: then the caller tries another type. **/
 export const mockTryOther = registerPureFnFactory(function () {

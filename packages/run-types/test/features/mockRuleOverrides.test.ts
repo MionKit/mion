@@ -12,12 +12,10 @@ type Child = TF.String<{maxLength: 7411; mockSamples: ['A']}>;
 type Item = TF.String<{maxLength: 7412; mockSamples: ['A', 'B']}>;
 type Plain = {readonly ruleText: 'A'};
 type Judged = {judged: 1 | 2 | 3};
-type JudgedText = TF.String<{maxLength: 7413}>;
 overrideFormatTransform<Child>(() => 'child' as never);
 overrideFormatTransform<Item>(() => 'item' as never);
 overrideFormatTransform<Plain>(() => ({ruleText: 'plain'}) as never);
 overrideValidate<Judged>((value): value is Judged => value !== undefined);
-overrideValidate<JudgedText>((value): value is JudgedText => value !== undefined);
 
 type RuleChild = TF.FormattedArray<string[], {contains: Child}>;
 type RuleItem = TF.FormattedArray<Item[], {contains: string}>;
@@ -26,7 +24,6 @@ type RuleName = TF.FormattedObject<Record<string, number>, {propertyNames: Child
 type PlainChild = TF.FormattedArray<Plain[], {contains: Plain}>;
 type PlainValue = TF.FormattedObject<{a: Plain}, {patternProperties: {'^a': Plain}}>;
 type LooseList = TF.FormattedArray<Judged[], {contains: {judged: 'x'}}>;
-type TextList = TF.FormattedArray<JudgedText[], {contains: 5}>;
 
 async function isGenerated({runType}: MockShape): Promise<boolean> {
   const report = await checkSameValues(runType, {title: 'rule', seeds: [1, 2, 3, 4, 5, 6, 7, 8]});
@@ -63,18 +60,14 @@ describe('rules and overrideFormatTransform', () => {
 });
 
 describe('rules and overrideValidate', () => {
-  it('the user function judges a match, one of another kind too (static)', async () => {
+  it('the user function judges a match (static)', async () => {
     const loose = {mock: createMockDataFn<LooseList>(), runType: runTypeOf(getRunTypeId<LooseList>())};
-    const text = {mock: createMockDataFn<TextList>(), runType: runTypeOf(getRunTypeId<TextList>())};
     expect(loose.mock()).toContainEqual({judged: 'x'});
-    expect(text.mock()).toContain(5);
-    expect([await isGenerated(loose), await isGenerated(text)]).toEqual([true, true]);
+    expect(await isGenerated(loose)).toBe(true);
   });
 
-  it('the user function judges a match, one of another kind too (value)', () => {
+  it('the user function judges a match (value)', () => {
     const loose = [] as unknown as LooseList;
-    const text = [] as unknown as TextList;
     expect(createMockDataFn(loose)()).toContainEqual({judged: 'x'});
-    expect(createMockDataFn(text)()).toContain(5);
   });
 });

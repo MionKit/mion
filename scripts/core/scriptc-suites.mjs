@@ -768,7 +768,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/Recursive.test.ts', reason: 'async cases, which the native runner does not wait for; RecursiveNative covers it there'},
   {file: 'suites/generated-mocks/RecursiveRequired.test.ts', reason: 'async cases, which the native runner does not wait for; RecursiveRequiredNative covers it there'},
   {file: 'suites/generated-mocks/RecursiveNode.test.ts', reason: 'a slot bag without maxMockRecursion, which a native build refuses, and async cases'},
-  {file: 'suites/generated-mocks/RulesNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
+  {file: 'suites/generated-mocks/RulesNode.test.ts', reason: 'types scriptc refuses in a test file, a value of the wrong kind, and async cases'},
   {file: 'suites/generated-mocks/Structural.test.ts', reason: 'async cases, which the native runner does not wait for; StructuralNative covers it there'},
   {file: 'suites/generated-mocks/StructuralNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/StructuralRegistered.test.ts', reason: 'reads the types of StructuralNode, and async cases'},

@@ -112,7 +112,7 @@ func (profile Profile) RefusesMockCountsOfDroppedKeys() bool {
 	return profile.active("mock-count-of-a-dropped-key")
 }
 
-// NarrowsMockedValues: a mocked value that becomes one of another object type is held as `unknown` until its validator took it.
+// NarrowsMockedValues: a mocked value that becomes one of another object type goes through mockNarrow.
 func (profile Profile) NarrowsMockedValues() bool {
 	return profile.active("value-of-another-object-type")
 }

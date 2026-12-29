@@ -297,7 +297,7 @@
     "id": "value-of-another-object-type",
     "capability": "NarrowsMockedValues",
     "scope": "typed",
-    "why": "A value of one object type does not compile where another is expected (SC2002, SC1090), also after a type guard, unless each member fits. Narrowed from `unknown` it does, so typed output declares such a mocked value `unknown` until the validator took it."
+    "why": "A value of one object type does not compile where another is expected (SC2002, SC1090), also after a type guard, unless each member fits. Narrowed from `unknown` it does, so typed output hands such a mocked value and the validator to a pure function that takes `unknown`."
   },
   {
     "id": "value-of-another-collection-type",

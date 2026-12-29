@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -97,8 +98,11 @@ func mockFits(child, of *reflection.RunType, value any, ctx *EmitContext) *coden
 	case matchesNone:
 		return codenode.False()
 	}
-	lookup := ctx.registerRTLookup(ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID)
-	return codenode.Atom(lookup, ".fn(", value, ")")
+	return codenode.Atom(mockValidator(resolved, ctx), "(", value, ")")
+}
+
+func mockValidator(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	return codenode.Atom(ctx.registerRTLookup(ctx.CrossFamilyVariantHash("validate")+"_"+ctx.ResolveRef(rt).ID), ".fn")
 }
 
 // mockConversion is how a value drawn from one type becomes one of another, once the validator of that type took it.
@@ -108,24 +112,27 @@ type mockConversion struct {
 	isKey bool
 }
 
-// local annotates the local that holds the value. False: no code. from is nil for a type not known.
-func (conversion mockConversion) local(ctx *EmitContext) (*codenode.Node, bool) {
+// narrows: a plain test of the value does not do. False second: no code. from is nil for a type not known.
+func (conversion mockConversion) narrows(ctx *EmitContext) (narrows, hasCode bool) {
 	from, to := conversion.from, ctx.ResolveRef(conversion.to)
 	if from != nil {
 		from = ctx.ResolveRef(from)
 		if mockHoldsType(to, from, ctx) {
-			return nil, true
+			return false, true
 		}
 	}
 	// value-of-another-object-type
 	if !ctx.Profile().NarrowsMockedValues() {
-		return nil, true
+		return false, true
 	}
 	// value-of-another-collection-type
-	if ctx.Profile().RefusesMockedCollections() && (from == nil || conversion.isKey || mockHoldsCollection(from, ctx)) {
-		return nil, false
-	}
-	return codenode.Annotation(ctx.walker.ts().only(typeUnknown), false), true
+	return true, !ctx.Profile().RefusesMockedCollections() || from != nil && !conversion.isKey && !mockHoldsCollection(from, ctx)
+}
+
+// narrow declares found: the value draw gives as `{value}` of the type `to`, undefined when its validator refuses it.
+func (conversion mockConversion) narrow(draw *codenode.Node, found *codenode.Accessor, ctx *EmitContext) *codenode.Node {
+	drawn := ctx.element("drawn", nil)
+	return codenode.Code("const ", drawn, "=", draw, ",", found, "=", ctx.UsePureFn(purefnids.MockNarrow), "(", drawn, ",", mockValidator(conversion.to, ctx), ")")
 }
 
 // mockHoldsType: every value of from has the type to, or of an arm of it, up to what only a validator tests.
@@ -140,8 +147,8 @@ func mockHoldsType(to, from *reflection.RunType, ctx *EmitContext) bool {
 	case from.SubKind != reflection.SubKindNone:
 		return from.SubKind == to.SubKind && !mockIsCollection(from)
 	}
-	kind, owner := mockTypeof(from), mockTypeof(to)
-	return (from.Kind == reflection.KindEnum || kind != "" && kind != "object") && (owner == "" || owner == kind || kind == "")
+	kind := mockTypeof(from)
+	return (from.Kind == reflection.KindEnum || kind != "" && kind != "object") && mockTypeof(to) != "object"
 }
 
 func mockIsCollection(rt *reflection.RunType) bool {
@@ -186,7 +193,7 @@ func mockTypeof(rt *reflection.RunType) string {
 			return "string"
 		case bool:
 			return "boolean"
-		case float64:
+		case float64, int64:
 			return "number"
 		}
 	}
@@ -329,18 +336,28 @@ func mockFitDraws(body *codeBuilder, drawn mockFitType, order []mockFitType, cal
 	}
 	value := ctx.element("value", nil)
 	var tests mockTests
+	var narrowed mockConversion
 	others := codenode.List{Separator: "||"}
-	hasOthers, isAlone, target := false, true, drawn.rt
+	hasOthers, isAlone := false, true
 	for _, other := range order {
 		if other.rt.ID == drawn.rt.ID {
 			continue
 		}
-		tests.add(other.when, mockFits(other.rt, drawn.rt, value, ctx))
 		hasOthers = true
-		if other.when == nil {
-			target, isAlone = other.rt, false
-		} else {
+		fits := mockFits(other.rt, drawn.rt, value, ctx)
+		if other.when != nil {
 			others.Add(other.when)
+			tests.add(other.when, fits)
+			continue
+		}
+		isAlone = false
+		conversion := mockConversion{from: drawn.rt, to: other.rt}
+		if narrows, hasCode := conversion.narrows(ctx); fits.Value() == codenode.ValueTrue || fits.Value() == codenode.ValueFalse || !narrows {
+			tests.add(nil, fits)
+		} else if !hasCode {
+			return false
+		} else {
+			narrowed = conversion
 		}
 	}
 	if drawn.when != nil {
@@ -355,11 +372,12 @@ func mockFitDraws(body *codeBuilder, drawn mockFitType, order []mockFitType, cal
 	if tests.refuses {
 		body.add("void(", draw.Node, ")")
 	} else {
-		local, hasCode := mockConversion{from: drawn.rt, to: target}.local(ctx)
-		if !hasCode {
-			return false
+		if narrowed.to == nil {
+			body.add("const ", value, "=", draw.Node, ";")
+		} else {
+			found := ctx.element("found", nil)
+			body.add(narrowed.narrow(draw.Node, found, ctx), ";if(!", found, ")continue;const ", value, "=", found.Member("value", true), ";")
 		}
-		body.add("const ", value, local, "=", draw.Node, ";")
 		if fits := tests.done(); fits != nil {
 			body.add("if(", fits.Ungrouped(), ")")
 		}
@@ -537,11 +555,15 @@ func mockMatch(conversion mockConversion, draw *codenode.Node, match *codenode.A
 	case codenode.ValueFalse:
 		return codenode.Code("void(", draw, ");", throws())
 	default:
-		local, hasCode := conversion.local(ctx)
+		narrows, hasCode := conversion.narrows(ctx)
 		if !hasCode {
 			return nil
 		}
-		return codenode.Code("const ", match, local, "=", draw, ";if(!", fits, ")", throws(), ";", next)
+		if !narrows {
+			return codenode.Code("const ", match, "=", draw, ";if(!", fits, ")", throws(), ";", next)
+		}
+		found := ctx.element("found", nil)
+		return codenode.Code(conversion.narrow(draw, found, ctx), ";if(!", found, ")", throws(), ";const ", match, "=", found.Member("value", true), ";", next)
 	}
 }
 
@@ -651,11 +673,17 @@ func mockPairMatch(child *reflection.RunType, draw *codenode.Node, entries mockC
 		case fits.Value() == codenode.ValueFalse:
 			body.add("const ", part, "=", own.Node, ";")
 		default:
-			local, hasCode := mockConversion{from: drawnHalf, to: entries.inner[i], isKey: i == 0}.local(ctx)
+			conversion := mockConversion{from: drawnHalf, to: entries.inner[i], isKey: i == 0}
+			narrows, hasCode := conversion.narrows(ctx)
 			if !hasCode {
 				return nil
 			}
-			body.add("const ", half, local, "=", read, ",", part, "=", fits, "?", half, ":", own.Node, ";")
+			if !narrows {
+				body.add("const ", half, "=", read, ",", part, "=", fits, "?", half, ":", own.Node, ";")
+				continue
+			}
+			found := ctx.element("found", nil)
+			body.add(conversion.narrow(codenode.Code(read), found, ctx), ",", part, "=", found, "?", found.Member("value", true), ":", own.Node, ";")
 		}
 	}
 	throws := func() *codenode.Node {
@@ -784,11 +812,13 @@ func (object *mockKeyed) newKey(from *reflection.RunType, ctx *EmitContext, next
 	drawn, key := ctx.element("drawn", nil), ctx.element("key", nil)
 	isFree := codenode.List{Separator: "&&"}
 	if len(object.members) > 0 {
-		names := ctx.Hoist("declared", codenode.Code(object.record).Src(), func() *codenode.Node {
-			list := codenode.List{Separator: ","}
-			for _, member := range object.members {
-				list.Add(quoteJS(member.Name))
-			}
+		list := codenode.List{Separator: ","}
+		quoted := make([]string, len(object.members))
+		for i, member := range object.members {
+			quoted[i] = quoteJS(member.Name)
+			list.Add(quoted[i])
+		}
+		names := ctx.Hoist("declared", strings.Join(quoted, ","), func() *codenode.Node {
 			return codenode.Cast(codenode.Code("[", list.Done(), "]"), ctx.walker.ts().only(typeString.Array()), 0)
 		})
 		isFree.Add("!", names, ".includes(", key, ")")

@@ -29,6 +29,7 @@ type ContainsBigint = TF.FormattedArray<bigint[], {contains: TF.BigInt<{min: 0n}
 type ContainsDate = TF.FormattedArray<Date[], {contains: TF.Date<{min: '2020-01-01T00:00:00'}>}>;
 type ContainsObject = TF.FormattedArray<{id: number; on?: boolean}[], {contains: {id: number; on?: boolean}}>;
 type ContainsOptional = TF.FormattedArray<{a?: number}[], {contains: {a?: number}}>;
+type ContainsNarrow = TF.FormattedArray<{kind: string; n: number}[], {contains: {kind: 'a'; n: number}}>;
 type ContainsArm = TF.FormattedArray<(string | number)[], {contains: number; minItems: 3}>;
 type ContainsObjectArm = TF.FormattedArray<({a: number} | string)[], {contains: {a: number}}>;
 type ContainsNode = TF.FormattedArray<RuleNode[], {contains: RuleNode}>;
@@ -85,6 +86,7 @@ const containsBigint = [] as ContainsBigint;
 const containsDate = [] as ContainsDate;
 const containsObject = [] as ContainsObject;
 const containsOptional = [] as ContainsOptional;
+const containsNarrow = [] as ContainsNarrow;
 const containsArm = [] as ContainsArm;
 const containsObjectArm = [] as ContainsObjectArm;
 const containsNode = [] as ContainsNode;
@@ -197,6 +199,13 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsOptional>(), runType: runTypeOf(getRunTypeId<ContainsOptional>())}),
     value: () => ({mock: createMockDataFn(containsOptional), runType: runTypeOf(getRunTypeId(containsOptional))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  contains_narrow: {
+    title: 'an object narrower than the items',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsNarrow>(), runType: runTypeOf(getRunTypeId<ContainsNarrow>())}),
+    value: () => ({mock: createMockDataFn(containsNarrow), runType: runTypeOf(getRunTypeId(containsNarrow))}),
     options: [...MEMBERS, ...LISTS],
   },
   contains_arm: {

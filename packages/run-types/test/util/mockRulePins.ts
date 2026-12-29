@@ -10,6 +10,8 @@ export const RULE_PINS: Record<string, string> = {
     '[number -2634] ~ [number -18680, number 5009, number 6222] ~ [number -80561] ~ [number -13907] ~ [number -50732] | 0.199547 0.531092 0.008105 0.299376 0.790317',
   contains_template:
     '[string a9737] ~ [string a8132, string 4Vc6)?J&cbr{iIE;L6Ph*zKT)=Ht!wV2|]mPJ[:lvlEV_zteh3=, string >k>o7vxY##g1lfIGyxeVJ:f.1CS;G =)32!V3^E@Qo%Q*aI gR$~_oqV+)] ~ [string a1943] ~ [string a8609] ~ [string a4927] | 0.199547 0.687135 0.008105 0.299376 0.790317',
+  contains_narrow:
+    '[{kind: string a, n: number 9737}] ~ [{kind: string a, n: number 8132}, {kind: string 4Vc6)?J&cbr{iIE;L6Ph*zKT)=Ht!wV2|]mPJ[:lvlEV_zteh3=, n: number 5789}, {kind: string k>o7vxY##g1lfIGyxeVJ:f.1CS;G =)32!V3^E@Qo%Q*aI gR$~_oqV+)0},-7rs?[f39)~^, n: number 9168}] ~ [{kind: string a, n: number 1943}] ~ [{kind: string a, n: number 8609}] ~ [{kind: string a, n: number 4927}] | 0.199547 0.407127 0.008105 0.299376 0.790317',
   contains_arm:
     '[number 9737, string [$EeR2Al~pyIPp,y7U*iA)$t0Y]!nB, string @a y]k&#D<e*1l^rsZmDCI}g4<wpce6><B^nB +h;A1lkX:[>J<<fC&BD]C<Q~l3s7]C@e~Ktdu?] ~ [number 8132, string {iIE;L6Ph*zKT)=Ht!wV, string [:lvlEV_zteh3=1>k>o7vxY##g1lfIGyxeVJ:f.1] ~ [number 1943, string ;.>, string 2Q&.nEXS&7OXc:J0(A@L=zg*S]w7%7Kmk6)i7jgvDy<?04+@cssfxUTH~o] ~ [number 8609, string 7]G+:w%#, string x?YtCuln.X7Lqa1@B|4.L5.^~q4R>s!P^:Jr>5] ~ [number 4927, string v{eOc6WTyRRT4FFwO^!+oN}3dIM]0%, string @cL90 rE]?~E}}JN##rH4U<%=(v;1eU)hew%b.0mO$W,wosX8U&ZRY{h2-ZO~] | 0.406835 0.318792 0.082977 0.465538 0.882496',
   contains_object_arm:
