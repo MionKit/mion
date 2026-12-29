@@ -1,6 +1,9 @@
 package formats
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -27,13 +30,15 @@ func mockParamFits(owner, key string, value any) bool {
 		}
 	}
 	switch key {
-	case "mockSamples", "val":
+	case "mockSamples":
+		return wantedSamples(owner, value) == ""
+	case "val":
 		switch owner {
 		case "allowedChars", "disallowedChars":
 			return isText
-		case "pattern", "names", "tld", "disallowedValues":
+		case "disallowedValues":
 			return isText || isList
-		case "stringFormat", "localPart", "domain", "email", "url", "nativeUrl", "allowedValues":
+		case "allowedValues":
 			return isList
 		}
 	case "generator", "contentMediaType", "contentEncoding", "source", "flags":
@@ -65,6 +70,50 @@ func mockParamFits(owner, key string, value any) bool {
 		return owner != "ip" || !isText || text == "any"
 	}
 	return true
+}
+
+const (
+	sampleText   = "a text"
+	sampleList   = "a list of texts"
+	sampleEither = "a text or a list of texts"
+)
+
+// wantedSamples is what `mockSamples` must be under owner, "" when it is.
+func wantedSamples(owner string, value any) string {
+	list, isList := value.([]any)
+	for _, item := range list {
+		if _, isText := item.(string); !isText {
+			isList = false
+		}
+	}
+	_, isText := value.(string)
+	wanted, fits := "", true
+	switch owner {
+	case "disallowedChars":
+		wanted, fits = sampleText, isText
+	case "stringFormat", "localPart", "domain", "email", "url", "nativeUrl":
+		wanted, fits = sampleList, isList
+	case "pattern", "names", "tld", "allowedChars", "allowedValues", "disallowedValues":
+		wanted, fits = sampleEither, isText || isList
+	}
+	if fits {
+		return ""
+	}
+	return wanted
+}
+
+// SampleProblems reports each `mockSamples` of the wrong type, the ones of nested parts too.
+func SampleProblems(owner string, params map[string]any) []string {
+	var problems []string
+	for _, key := range slices.Sorted(maps.Keys(params)) {
+		value := params[key]
+		if object, isObject := value.(map[string]any); isObject {
+			problems = append(problems, SampleProblems(key, object)...)
+		} else if wanted := wantedSamples(owner, value); key == "mockSamples" && value != nil && wanted != "" {
+			problems = append(problems, "`mockSamples` of `"+owner+"` must be "+wanted)
+		}
+	}
+	return problems
 }
 
 func isDateOwner(owner string) bool {
