@@ -22,7 +22,7 @@ func functionModules(resp protocol.Response) map[string]string {
 }
 
 // expectImportsAreTheNamesUsed: a function's module imports exactly the type names its code spells.
-func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse string) {
+func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse, homeUse string) {
 	t.Helper()
 	registered := func(source string) protocol.Response {
 		return scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
@@ -32,6 +32,9 @@ func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse str
 		return scanFilesWith(t, map[string]string{"entry.ts": "import {createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';\n" +
 			"interface Plain {a: string; b: number}\n" + use}, constants.TargetJS, func(opts *resolver.Options) { opts.EmitMode = constants.EmitTS })
 	}
+	mocked := scanFilesWith(t, map[string]string{"entry.ts": "import {getRunTypeId} from '@mionjs/run-types';\n" +
+		"import {createMockDataFn} from '@mionjs/run-types/mocking';\n" +
+		"interface Home {zip: string}\ninterface Resident {home: Home; age: number}\n" + homeUse}, constants.TargetJS, func(opts *resolver.Options) { opts.EmitMode = constants.EmitTS })
 	short, _ := typeModuleNamesScan(t, false)
 	fixed, _ := typeModuleNamesScan(t, true)
 	seen := map[string]int{}
@@ -39,6 +42,7 @@ func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse str
 		"short tuples":       short,
 		"fixed tuples":       fixed,
 		"nothing to convert": plain(plainUse),
+		"mocked":             mocked,
 		"class rebuilt":      registered(pointNoHandler + pointUse),
 		"class serialized":   registered(moneySerialize + moneyUse),
 	} {
@@ -73,14 +77,16 @@ func TestFunctionTypeImports_AreTheNamesUsed_Static(t *testing.T) {
 	expectImportsAreTheNamesUsed(t,
 		"export const enc = createJsonEncoderFn<Plain>(undefined, {strategy: 'mutate'});\nexport const id = getRunTypeId<Plain>();\n",
 		"export const dec = createJsonDecoderFn<Point>();\nexport const id = getRunTypeId<Point>();\n",
-		"export const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n")
+		"export const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n",
+		"export const mock = createMockDataFn<Resident>();\nexport const id = getRunTypeId<Resident>();\n")
 }
 
 func TestFunctionTypeImports_AreTheNamesUsed_Value(t *testing.T) {
 	expectImportsAreTheNamesUsed(t,
 		"const value: Plain = {a: 'a', b: 1};\nexport const enc = createJsonEncoderFn(value, {strategy: 'mutate'});\nexport const id = getRunTypeId(value);\n",
 		"const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n",
-		"const money = new Money(1);\nexport const enc = createJsonEncoderFn(money);\nexport const dec = createJsonDecoderFn(money);\nexport const id = getRunTypeId(money);\n")
+		"const money = new Money(1);\nexport const enc = createJsonEncoderFn(money);\nexport const dec = createJsonDecoderFn(money);\nexport const id = getRunTypeId(money);\n",
+		"const resident: Resident = {home: {zip: 'z'}, age: 1};\nexport const mock = createMockDataFn(resident);\nexport const id = getRunTypeId(resident);\n")
 }
 
 // expectUserTextImportsNothing: user text that spells a live type's name is no use of that type.
