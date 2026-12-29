@@ -22,9 +22,22 @@ func TestMockImpossibleIDs(t *testing.T) {
 	object := func(member mockMember) []*reflection.RunType { return mockObjectOf("root", member) }
 	overridden := mockArrayOf("root", "str")
 	overridden.Overrides = map[string]string{"validate": "own"}
+	judged := object(mockMember{name: "a", item: "nvr"})
+	judged[0].Overrides = map[string]string{"validate": "own"}
+	atLeastOne := func(member mockMember) []*reflection.RunType {
+		nodes := object(member)
+		format(nodes[0], "formattedObject", map[string]any{"minProperties": 1.0})
+		return nodes
+	}
+	optionalSlot := func() []*reflection.RunType {
+		nodes := mockTupleOf("root", "str")
+		nodes[1].Optional = true
+		return nodes
+	}
 	more := []*reflection.RunType{
 		{ID: "maybe", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("und")}},
 		{ID: "either", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("num")}},
+		{ID: "nvr", Kind: reflection.KindNever},
 		{ID: "und", Kind: reflection.KindUndefined},
 		{ID: "k", Kind: reflection.KindLiteral, Literal: "k"},
 		{ID: "short", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 1.0}}},
@@ -55,6 +68,14 @@ func TestMockImpossibleIDs(t *testing.T) {
 		{"boolean[], 3 items", mockRuled(mockRules{}, format(mockArrayOf("root", "boo"), "formattedArray", map[string]any{"minItems": 3.0})), false},
 		{"string[], 3 different", mockRuled(mockRules{}, format(mockArrayOf("root", "str"), "formattedArray", map[string]any{"minItems": 3.0, "uniqueItems": true})), false},
 		{"never[], 1 item", mockRuled(mockRules{}, format(mockArrayOf("root", "nvr"), "formattedArray", map[string]any{"minItems": 1.0})), true},
+		{"{[key: string]: never}, 1 property", mockRuled(mockRules{}, atLeastOne(mockMember{name: "", item: "nvr", change: mockIndexed("str")})...), true},
+		{"{[key: string]: never}, 1 property, '^a$' a string", mockRuled(keys("^a$", "str"), atLeastOne(mockMember{name: "", item: "nvr", change: mockIndexed("str")})...), false},
+		{"{[key: symbol]: never}, 1 property", mockRuled(mockRules{}, atLeastOne(mockMember{name: "", item: "nvr", change: mockIndexed("sym")})...), false},
+		{"[string?] with undefined", mockRuled(holds("und", 1), optionalSlot()...), false},
+		{"[string?] with a number", mockRuled(holds("num", 1), optionalSlot()...), true},
+		{"[string] with undefined", mockRuled(holds("und", 1), mockTupleOf("root", "str")...), true},
+		{"{a: never}", object(mockMember{name: "a", item: "nvr"}), true},
+		{"{a: never}, a validator of its own", judged, false},
 		{"string[], at least 3 and at most 2", mockRuled(mockRules{}, format(mockArrayOf("root", "str"), "formattedArray", map[string]any{"minItems": 3.0, "maxItems": 2.0})), true},
 	} {
 		nodes := map[string]*reflection.RunType{}

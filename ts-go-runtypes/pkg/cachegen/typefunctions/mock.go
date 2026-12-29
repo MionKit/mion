@@ -333,7 +333,8 @@ func mockPastLimit(parent, child *reflection.RunType, call *codenode.Accessor, c
 		return rt != nil && (rt.Optional || acceptsUndefined(rt, ctx))
 	}
 	if takesUndefined(parent) || takesUndefined(child) || child.Kind == reflection.KindTupleMember && takesUndefined(ctx.ResolveRef(child.Child)) {
-		return textNode("undefined")
+		// Typed `undefined` alone, the member would not cast to its own type.
+		return mockNoAnswer(!mockIsImpossible(mockOwnType(child), ctx), ctx)
 	}
 	return codenode.Atom(ctx.UsePureFn(purefnids.MockPastLimit), "(", call.Member("o", true), ")")
 }

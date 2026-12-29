@@ -6,12 +6,13 @@ import "slices"
 // Anything that can be empty (`never[]`) counts as having one, and so does a type held only by its own loop.
 // ValueNonData asks another question: it reads `{a: never}` as data.
 func NoValueIDs(nodes map[string]*RunType) map[string]bool {
-	return NoValueUnderRules(nodes, func(*RunType, func(*RunType) bool) bool { return false })
+	return NoValueUnderRules(nodes, func(*RunType) bool { return false }, func(*RunType, func(*RunType) bool) bool { return false })
 }
 
 // NoValueUnderRules adds the nodes that refuses names; it asks hasNone about the types a node is made of.
-func NoValueUnderRules(nodes map[string]*RunType, refuses func(node *RunType, hasNone func(*RunType) bool) bool) map[string]bool {
-	walk := &noValueWalk{nodes: nodes, refuses: refuses, known: map[string]bool{}}
+// A node that isFree names counts as having a value.
+func NoValueUnderRules(nodes map[string]*RunType, isFree func(node *RunType) bool, refuses func(node *RunType, hasNone func(*RunType) bool) bool) map[string]bool {
+	walk := &noValueWalk{nodes: nodes, isFree: isFree, refuses: refuses, known: map[string]bool{}}
 	// Not a CheckWalk: that reads a loop as an answer, which may turn once the rest of the type is read.
 	for grown := true; grown; {
 		grown = false
@@ -27,12 +28,13 @@ func NoValueUnderRules(nodes map[string]*RunType, refuses func(node *RunType, ha
 
 type noValueWalk struct {
 	nodes   map[string]*RunType
+	isFree  func(node *RunType) bool
 	refuses func(node *RunType, hasNone func(*RunType) bool) bool
 	known   map[string]bool
 }
 
 func (walk *noValueWalk) answer(node *RunType) bool {
-	return walk.noValueVisitor(node) || walk.refuses(node, walk.hasNone)
+	return !walk.isFree(node) && (walk.noValueVisitor(node) || walk.refuses(node, walk.hasNone))
 }
 
 func (walk *noValueWalk) hasNone(node *RunType) bool {

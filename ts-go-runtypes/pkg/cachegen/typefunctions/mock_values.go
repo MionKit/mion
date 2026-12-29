@@ -342,6 +342,9 @@ func mockPartType(rt *reflection.RunType, isAnswered bool, ctx *EmitContext) *co
 func mockPartArms(rt *reflection.RunType, isAnswered bool, ctx *EmitContext) []*codenode.TSType {
 	takesUndefined := false
 	rt = ctx.ResolveRef(rt)
+	if rt == nil {
+		return []*codenode.TSType{codenode.GenericNameType(codenode.MockAnswer, typeUnknown)}
+	}
 	if isMockWrapper(rt) {
 		takesUndefined = rt.Optional
 		rt = ctx.ResolveRef(rt.Child)
@@ -349,7 +352,10 @@ func mockPartArms(rt *reflection.RunType, isAnswered bool, ctx *EmitContext) []*
 	var arms []*codenode.TSType
 	if !isAnswered {
 		answer := codenode.NameType(valueName(rt.ID))
-		if takesUndefined {
+		if reflection.FamilyOf(rt.Kind) == reflection.FamilyFunction {
+			// Its default values have no type text.
+			answer = typeUnknown
+		} else if takesUndefined {
 			answer = codenode.UnionType(answer, typeUndefined)
 		}
 		arms = append(arms, codenode.GenericNameType(codenode.MockAnswer, answer))

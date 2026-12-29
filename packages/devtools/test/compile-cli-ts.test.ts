@@ -43,6 +43,10 @@ export class Pinned {
     return this.secret;
   }
 }
+export class Runner {
+  id = 0;
+  run = (times = 3): number => times;
+}
 export const mark: unique symbol = Symbol('mark');
 export type Role = 'admin' | 'user';
 export interface User {
@@ -255,6 +259,7 @@ const VALUE_TYPES = [
   '{[k: string]: number}',
   '{n: number; [k: `id-${number}`]: string}',
   "import('./models.ts').User",
+  "import('./models.ts').Runner",
   'Map<string, number>',
 ];
 const ENUM_MOCKS = `[${mocksItself("import('./models.ts').Plan")}, ${mocksItself("import('./models.ts').Level")}]`;

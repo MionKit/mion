@@ -1,6 +1,7 @@
 // A type that no value can satisfy: the mock throws before it draws or asks a function of `values`.
 
 import {describe, expect, it} from 'vitest';
+import {overrideValidate} from '@mionjs/run-types';
 import {createMockDataFn, type MockTypeFn} from '@mionjs/run-types/mocking';
 // Type-only bindings erase the named import; a value import must register format mocks first (AGENTS.md).
 import '@mionjs/run-types/formats';
@@ -23,6 +24,15 @@ interface MockEndless {
   next: MockEndless;
   id: number;
 }
+
+type OwnRule = {a: string; own: TextWithNumber};
+type HoldsOwnRule = {own: OwnRule; id: number};
+overrideValidate<OwnRule>((value): value is OwnRule => typeof value === 'object');
+type NeverRecord = TF.FormattedObject<Record<string, never>, {minProperties: 1; patternProperties: {'^a$': string}}>;
+type MaybeSlot = TF.FormattedArray<[string?], {contains: undefined}>;
+type Deep = {deep: {rows: RuledKey}};
+type OrText = RuledKey | string;
+type MaybeRows = {id: number; rows?: ThreeOfTwo};
 
 const ruledKey = {a: 'x'} as RuledKey;
 const ruledSlot = ['x'] as RuledSlot;
@@ -84,21 +94,51 @@ describe('a type that no value can satisfy', () => {
     expectRefused(createMockDataFn<TF.FormattedArray<RuledKey[], {minItems: 1}>>() as MockTypeFn);
   });
 
+  it('marks what needs it (value)', () => {
+    const deep = {deep: {rows: ruledKey}} as Deep;
+    expectRefused(createMockDataFn(deep) as MockTypeFn);
+  });
+
   it('marks nothing that can do without it, and keeps its seeded values', () => {
-    const withOptional = createMockDataFn<{id: number; rows?: ThreeOfTwo}>();
+    const maybeRows = {id: 1} as MaybeRows;
+    const orText = 'x' as OrText;
     const absent = {mock: {seed: 3, optionalProbability: 0}};
-    expect(withOptional(absent).rows).toBe(undefined);
-    expect(withOptional(absent).id).toBe(createMockDataFn<{id: number}>()({mock: {seed: 3}}).id);
+    for (const withOptional of [createMockDataFn<MaybeRows>(), createMockDataFn(maybeRows)]) {
+      expect(withOptional(absent).rows).toBe(undefined);
+      expect(withOptional(absent).id).toBe(createMockDataFn<{id: number}>()({mock: {seed: 3}}).id);
+    }
     expect(createMockDataFn<RuledKey[]>()({mock: {seed: 1, arrayLength: 0}})).toEqual([]);
-    const other = createMockDataFn<RuledKey | string>();
-    for (let seed = 1; seed < 20; seed++) expect(typeof other({mock: {seed}})).toBe('string');
+    for (const other of [createMockDataFn<OrText>(), createMockDataFn(orText)]) {
+      for (let seed = 1; seed < 20; seed++) expect(typeof other({mock: {seed}})).toBe('string');
+    }
   });
 
   it('a name inside it cannot be answered either', () => {
+    const maybeRows = {id: 1} as MaybeRows;
     const answer = () => [1, 2, 1] as unknown as ThreeOfTwo;
-    const mock = createMockDataFn<{id: number; rows?: ThreeOfTwo}>();
-    expect(() => mock({values: {rows: answer}})).toThrow(NO_VALUE);
-    expect(mock({values: {id: () => 7}, mock: {optionalProbability: 0}}).id).toBe(7);
+    for (const mock of [createMockDataFn<MaybeRows>(), createMockDataFn(maybeRows)]) {
+      expect(() => mock({values: {rows: answer}})).toThrow(NO_VALUE);
+      expect(mock({values: {id: () => 7}, mock: {optionalProbability: 0}}).id).toBe(7);
+    }
+  });
+
+  it('a type that another rule still allows takes a whole answer', () => {
+    const record = {a: 'x'} as unknown as NeverRecord;
+    const slot = [undefined] as unknown as MaybeSlot;
+    for (const mock of [createMockDataFn<NeverRecord>(), createMockDataFn(record)]) {
+      expect(Object.keys(mock({values: () => record}))).toEqual(['a']);
+    }
+    for (const mock of [createMockDataFn<MaybeSlot>(), createMockDataFn(slot)]) {
+      expect(mock({values: () => slot}).length).toBe(1);
+    }
+  });
+
+  it("a validator of the user's own decides for the types that hold its type too", () => {
+    const holder = {own: {a: 'x', own: textWithNumber}, id: 4} as HoldsOwnRule;
+    for (const mock of [createMockDataFn<HoldsOwnRule>(), createMockDataFn(holder)]) {
+      expect(mock({values: () => holder}).own.a).toBe('x');
+      expect(mock({values: {own: () => holder.own}}).own.a).toBe('x');
+    }
   });
 
   it('a type held only by its own loop takes a whole answer: an object may hold itself', () => {
