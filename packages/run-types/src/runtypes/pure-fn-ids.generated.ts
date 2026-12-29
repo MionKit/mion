@@ -23,6 +23,7 @@ export const mockPropertyProbabilityId = '_rt:4eJV98FTJ4';
 export const mockPickId = '_rt:5KS5jMEdbD';
 export const punycodeEncodeId = '_rt:5oCqd7YyfA';
 export const mockNextMonthId = '_rt:5uYatOrdX8';
+export const mockNarrowId = '_rt:5vI4wvliKD';
 export const isSecondsWithMsId = '_rt:6E7qWsIwaF';
 export const mockIpId = '_rt:6LEI6CnXEX';
 export const mockSlotContextId = '_rt:6n9Q6XfK_8';

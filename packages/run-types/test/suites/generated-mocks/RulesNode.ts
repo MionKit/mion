@@ -222,6 +222,7 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MapUnknown>(), runType: runTypeOf(getRunTypeId<MapUnknown>())}),
     value: () => ({mock: createMockDataFn(mapUnknown), runType: runTypeOf(getRunTypeId(mapUnknown))}),
     options: [...MEMBERS, ...LISTS],
+    jsOnly: true,
     slow: true,
   },
   rule_fallback: {

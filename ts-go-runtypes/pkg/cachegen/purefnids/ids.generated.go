@@ -31,6 +31,7 @@ const (
 	MockPick                = "_rt:5KS5jMEdbD"
 	PunycodeEncode          = "_rt:5oCqd7YyfA"
 	MockNextMonth           = "_rt:5uYatOrdX8"
+	MockNarrow              = "_rt:5vI4wvliKD"
 	IsSecondsWithMs         = "_rt:6E7qWsIwaF"
 	MockIp                  = "_rt:6LEI6CnXEX"
 	MockSlotContext         = "_rt:6n9Q6XfK_8"
@@ -221,6 +222,7 @@ var ids = map[string]bool{
 	MockItemContext:         true,
 	MockKeyOrder:            true,
 	MockMultiple:            true,
+	MockNarrow:              true,
 	MockNeedsTemporal:       true,
 	MockNestedCap:           true,
 	MockNextMonth:           true,
@@ -346,6 +348,7 @@ var names = map[string]string{
 	MockItemContext:         "mockItemContext",
 	MockKeyOrder:            "mockKeyOrder",
 	MockMultiple:            "mockMultiple",
+	MockNarrow:              "mockNarrow",
 	MockNeedsTemporal:       "mockNeedsTemporal",
 	MockNestedCap:           "mockNestedCap",
 	MockNextMonth:           "mockNextMonth",

@@ -79,7 +79,7 @@ func TestMockTypeof(t *testing.T) {
 		literal any
 		flags   []string
 		want    string
-	}{{"a", nil, "string"}, {1.0, nil, "number"}, {true, nil, "boolean"}, {"1", []string{"bigint"}, "bigint"}, {"tag", []string{"symbol"}, ""}, {map[string]any{}, nil, ""}}
+	}{{"a", nil, "string"}, {1.0, nil, "number"}, {int64(1), nil, "number"}, {true, nil, "boolean"}, {"1", []string{"bigint"}, "bigint"}, {"tag", []string{"symbol"}, ""}, {map[string]any{}, nil, ""}}
 	for _, row := range literals {
 		if got := mockTypeof(&reflection.RunType{Kind: reflection.KindLiteral, Literal: row.literal, Flags: row.flags}); got != row.want {
 			t.Errorf("literal %v %v: got %q, want %q", row.literal, row.flags, got, row.want)
@@ -111,15 +111,18 @@ func TestMock_RuleValueOfAnotherType(t *testing.T) {
 	}{
 		{"the same type", with(mockRuled(one("left"), mockArrayOf("root", "left")), left...), nil, "const match0="},
 		{"an arm of the item type", with(mockRuled(one("left"), mockArrayOf("root", "either")), append(left, either)...), nil, "const match0="},
-		{"another object", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), nil, "const match0:unknown="},
+		{"another object", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), nil, "mockNarrow(drawn0,Eq2V_"},
 		{"another object, fixed", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), []string{narrowed}, "const match0="},
 		{"another Set", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), nil, ""},
-		{"another Set, fixed", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), []string{collection}, "const match0:unknown="},
+		{"another Set, fixed", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), []string{collection}, "mockNarrow(drawn0,Eq2V_sa.fn)"},
 		{"another member", with(mockRuled(one("right"), set("root", "left")), append(left, right...)...), nil, ""},
 	} {
 		text := mockContainerEntry(t, row.nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile().WithFixed(row.fixed...)})
 		if row.want == "" && text != "" || !strings.Contains(text, row.want) {
 			t.Errorf("%s: no %q in %q", row.name, row.want, text)
+		}
+		if word := mockUntypedWord.FindString(strings.ReplaceAll(text, "(v:unknown)=>v is", "")); word != "" {
+			t.Errorf("%s: %s in %q", row.name, word, text)
 		}
 		if untyped := mockContainerEntry(t, row.nodes, RenderOpts{EmitMode: constants.EmitFunctions}); !strings.Contains(untyped, "const match0=") {
 			t.Errorf("%s: no match in %q", row.name, untyped)
