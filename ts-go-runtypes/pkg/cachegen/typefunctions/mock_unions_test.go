@@ -52,7 +52,7 @@ func TestMock_UnionBodies(t *testing.T) {
 			`let at0=mockUnionStart(c,2,-1,v===undefined?-1:0);for(;;){try{switch(at0.arm){case 0:return 'it\'s \\' as T_lit;default:return null}}catch(e){at0=mockUnionNext(at0,e)}}`},
 		{"symbol | null: one arm", mockUnionGraph(mockUnionOf("root", "usy", "nul")), mockPick("c", "1") + ";return null", ""},
 		{"{a: never} | null | boolean: two arms", mockUnionGraph(mockUnionOf("root", "imp", "nul", "boo")),
-			"let at0=mockUnionStart(c,2,-1,v===undefined?-1:1);for(;;){try{switch(at0.arm){case 0:return null;default:return mockBooleanOf(c,v)}}catch(e){at0=mockUnionNext(at0,e)}}", ""},
+			"let at0=mockUnionStart(c,2,-1,v===undefined?-1:1);for(;;){try{switch(at0.arm){case 0:return null;default:return mockBooleanOf(c)}}catch(e){at0=mockUnionNext(at0,e)}}", ""},
 		{"a list arm is a function of its own", mockUnionGraph(mockUnionOf("root", "arr", "nul"), mockArrayOf("arr", "boo")),
 			"let at0=mockUnionStart(c,2,-1,v===undefined?-1:0);for(;;){try{switch(at0.arm){case 0:return ctxFn0(c,v);default:return null}}catch(e){at0=mockUnionNext(at0,e)}}", ""},
 	} {
@@ -73,7 +73,7 @@ func TestMock_UnionBodies(t *testing.T) {
 		}
 	}
 	hoisted := mockContainerEntry(t, mockUnionGraph(mockUnionOf("root", "arr", "nul"), mockArrayOf("arr", "boo")), RenderOpts{EmitMode: constants.EmitTS})
-	if !strings.Contains(hoisted, "=function(c:MockCall,v:MockAnswer<T_arr>|V_arr|undefined):T_arr{"+mockAnswerBody+"const items0:T_boo[]=[];const n0=v?.length??c.o.arrayLength??"+mockListLength+";"+strings.Replace(mockBooleans, "%", "c", 1)+"return items0}") {
+	if !strings.Contains(hoisted, "=function(c:MockCall,v:V_arr|undefined):T_arr{const items0:T_boo[]=[];const n0=v?.length??c.o.arrayLength??"+mockListLength+";"+strings.Replace(mockBooleans, "%", "c", 1)+"return items0}") {
 		t.Errorf("the list arm keeps its own type: %s", hoisted)
 	}
 	throws := mockRootBody(t, mockUnionGraph(append(mockObjectOf("im2", mockMember{name: "b", item: "nvr"}), mockUnionOf("root", "imp", "im2"))...), RenderOpts{EmitMode: constants.EmitFunctions})

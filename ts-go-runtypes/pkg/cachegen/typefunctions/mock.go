@@ -1002,7 +1002,7 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	for i, arm := range arms.all {
 		armPart := mockNamed{}
 		if i == namedArm {
-			armPart = part
+			armPart = part.answered()
 		}
 		value := mockChild(arm, call, armPart, ctx)
 		if value.Type == CodeNS {
