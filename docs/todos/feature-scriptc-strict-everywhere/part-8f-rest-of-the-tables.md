@@ -54,8 +54,8 @@ Tiny example, a pin cause that parts 5 and 6 should have removed and this piece 
   through the JSON string families).
 - `overrides/overrides` (7 cases; 13 `as never` and 2 casts in most group files), the id-integrity suites
   (`distinctness`, `dataonly`, `serializers`, `validators`, piggybacking on other binaries), `value-first-define`
-  (20 cases, 38 `as unknown as`), the ten mocking suites (`isMultipleOf`, `mockCreditCard`, `mockGeneratorNames`,
-  `mockHook`, `mockInvalid`, `mockInvalidDistribution`, `mockSeed`, `perElementOptions`,
+  (20 cases, 38 `as unknown as`), the eleven mocking suites (`isMultipleOf`, `mockCreditCard`, `mockGeneratorNames`,
+  `mockValues`, `mockValuesRecord`, `mockInvalid`, `mockInvalidDistribution`, `mockSeed`, `perElementOptions`,
   `respectCollectionKeywords`, `symbolIndexKeys`).
 - Feature files to start from (confirm by reading each file's types). Class features: `classAccessors`,
   `classSerializer`, `classSerializerGenerics`, `classSerializerNoGraph`, `classSerializerPrintedClass`,

@@ -16,7 +16,7 @@ below (one shared `MockValue`, converted to `T` per call) is superseded for the 
 Temporal / `URL` and format params facts below still apply to whatever the generated family leaves. The reasons, from
 the owner discussion: a dictionary value converted to an interface like `User` was never proven to compile
 statically (the probe list below never tests it), and the owner prefers removing the dynamic path over a test-only
-exception.
+exception. The hook described below is gone: typed `values` replaced it, so skip every hook step.
 
 ## Size
 
