@@ -136,6 +136,18 @@ const UNSUPPORTED: readonly UnsupportedCase[] = [
     says: 'a tuple is not convertible yet',
     keeps: 'export type Scores = [boolean, ...string[], number];',
   },
+  {
+    title: 'two `contains` rules on one list (a builder takes one)',
+    files: {
+      'main.ts':
+        "import type * as TF from '@mionjs/run-types/formats';\n" +
+        "export type Tags = TF.FormattedArray<TF.FormattedArray<string[], {contains: 'x'}>, {contains: 'y'}>;\n",
+    },
+    target: 'builders',
+    code: 'convert-unsupported-kind',
+    says: 'stacked contains checks are not convertible yet',
+    keeps: "TF.FormattedArray<TF.FormattedArray<string[], {contains: 'x'}>, {contains: 'y'}>",
+  },
 
   // ── Cross-file references the run cannot see ──────────────────────────
   {
