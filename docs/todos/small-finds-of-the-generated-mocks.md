@@ -56,6 +56,10 @@ example first, and strike the rows that are not a bug.
 | 40  | a pure function that names `StringParams` in its body breaks TypeScript output: `registerPureFnFactory(() => { const ok = (p: StringParams): boolean => p.maxLength === 3; return (p: {maxLength?: number}): boolean => ok(p); })` builds with no error, but the emitted file fails with `TS2304: Cannot find name 'formatPatternBrand'` |
 | 60  | an optional member named like one of `Object.prototype` breaks a mock with a minimum of keys: `TF.FormattedObject<{toString?: string}, {minProperties: 1}>` mocks `{toString: undefined}`, which `validate` refuses: 113 of 200 seeds. Same cause as row 23 |
 | 61  | `DataOnly<T>` leaves everything under a counted list or record as it is: `DataOnly<TF.FormattedArray<{s: symbol; n: number}[], {maxItems: 3}>>` still has `s`, which the encoders drop |
+| 62  | a native test loses a default list spread under a partial bag: `{...defaultMockOptions, ...options}` with `options = {}` typed `Partial<MockOptions>` has no `objectList`. `generatedMockNativeAsserts.ts` fills it in; the bug has no entry among the scriptc workarounds |
+| 63  | a value registered for a part with the wrong type counts as different in a `uniqueItems` Set or Map: `registerMockingFunction(RunTypeKind.string, () => ({a: 1}))` under `TF.FormattedSet<Set<TF.Lowercase<{}>>, {uniqueItems: true}>` keeps equal objects, the walker kept one |
+| 70  | a list, `Set` or `Map` that needs items throws when every item its type draws also matches `contains`, since a match is never a filler: `TF.FormattedArray<{a?: number}[], {contains: {a?: number}; minContains: 0; minItems: 1; maxItems: 4}>`, and `string[]` with `contains: string; minContains: 0; minItems: 1`. Tried in part 7e: put refused fillers back in the last of the 32 tries. All 6 random types that threw gave values again, no valid mock changed, 34 lines in the walker, about 25 to 40 in Go |
+| 71  | a name every object inherits is never drawn for a key: `Record<string, number>` with `propertyNames: 'toString' \| 'valueOf'` is always `{}`. The test is `name in object`, an own-key test would fix it |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 
@@ -81,5 +85,3 @@ owner which ones to fix. The implementer plans the details.
 ## Done when
 
 - Every row is struck, has its own todo, or is fixed.
-| 62  | a native test loses a default list spread under a partial bag: `{...defaultMockOptions, ...options}` with `options = {}` typed `Partial<MockOptions>` has no `objectList`. `generatedMockNativeAsserts.ts` fills it in; the bug has no entry among the scriptc workarounds |
-| 63  | a value registered for a part with the wrong type counts as different in a `uniqueItems` Set or Map: `registerMockingFunction(RunTypeKind.string, () => ({a: 1}))` under `TF.FormattedSet<Set<TF.Lowercase<{}>>, {uniqueItems: true}>` keeps equal objects, the walker kept one |
