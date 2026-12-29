@@ -50,7 +50,7 @@ type PatternClash = TF.FormattedObject<{a: string}, {patternProperties: {'^a': n
 type PatternClashOptional = TF.FormattedObject<{a?: string; b: string}, {patternProperties: {'^a': number}}>;
 type PatternNever = TF.FormattedObject<{a?: string; b: string}, {patternProperties: {'^a': never}}>;
 type PatternClass = TF.FormattedObject<RulePet, {patternProperties: {'^a': TF.Integer}}>;
-type PatternRecord = TF.FormattedObject<Record<string, string | number>, {patternProperties: {'^key[02]$': number}}>;
+type PatternRecord = TF.FormattedObject<Record<string, string | number>, {patternProperties: {'^key0$': number}}>;
 type PatternRecordOwn = TF.FormattedObject<
   {name: string; [key: string]: string | number},
   {patternProperties: {'^key': number; '^n': string}}
@@ -391,7 +391,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     options: LISTS,
   },
   rules_inside: {
-    title: 'rules in members, lists and unions',
+    title: 'key rules in members, lists and unions',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<RulesInside>(), runType: runTypeOf(getRunTypeId<RulesInside>())}),
     value: () => ({mock: createMockDataFn(rulesInside), runType: runTypeOf(getRunTypeId(rulesInside))}),

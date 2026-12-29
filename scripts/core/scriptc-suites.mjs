@@ -186,6 +186,7 @@ const SUITES = [
   {name: 'generated-mocks/RecordNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/RecursiveNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/RecursiveRequiredNative', noCompile: 0, noRun: 0},
+  {name: 'generated-mocks/RulesPins', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/StructuralNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/StructuralPins', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/TupleNative', noCompile: 0, noRun: 0},
