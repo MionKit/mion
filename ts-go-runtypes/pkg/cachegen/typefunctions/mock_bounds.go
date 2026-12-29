@@ -114,8 +114,7 @@ func (bounds mockBounds) isListed(key *codenode.Node, ctx *EmitContext) *codenod
 
 // mockRefusedIndex throws for an index that must hold a value.
 func mockRefusedIndex(index any, ctx *EmitContext) *codenode.Node {
-	return mockSamplingThrow(ctx, codenode.Code("'Cannot mock a constrained child (closed or propertyNames refuses index '+", index,
-		"+'). Supply its values with a mock hook that satisfies the constraint.'"))
+	return mockSamplingThrow(ctx, codenode.Code("'"+mockConstrained+"closed or propertyNames refuses index '+", index, "+'"+mockConstrainedNeeds+"'"))
 }
 
 func mockSamplingThrow(ctx *EmitContext, message *codenode.Node) *codenode.Node {
@@ -215,13 +214,19 @@ func mockBoundedItems(list *codenode.Accessor, bounds mockBounds, step mockItemS
 	return func(index *codenode.Accessor, length, value *codenode.Node) RTCode {
 		var loop codeBuilder
 		if step == nil {
-			step, _ = bounds.itemStep(value, nil, nil, ctx)
+			step = bounds.itemStep(value, nil, nil, ctx)
+		}
+		next := func(body *codeBuilder, index *codenode.Node) *codenode.Node {
+			if bounds.refusesKeys() {
+				bounds.endItems(body, codenode.Not(bounds.allows(codenode.Atom("String(", index, ")"), ctx)), index, mockRefusedIndex, ctx)
+			}
+			return step(body, index)
 		}
 		if bounds.unique {
 			drawn, isNew := ctx.element("value", nil), ctx.element("isNew", nil)
 			loop.add("const ", isNew, "=", ctx.UsePureFn(purefnids.MockIsNew), "();")
 			loop.add("for(let ", index, "=0;", list, ".length<", length, "&&", index, "<", length, "*32;", index, "++){")
-			item := step(&loop, list.Member("length", true).Node())
+			item := next(&loop, list.Member("length", true).Node())
 			loop.add("const ", drawn, "=", item, ";if(", isNew, "(", drawn, "))", list, ".push(", drawn, ")}")
 			if bounds.needsItems() {
 				loop.add("if(", list, ".length<"+bounds.least+")", mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock a uniqueItems array: the element type cannot produce "+
@@ -229,7 +234,7 @@ func mockBoundedItems(list *codenode.Accessor, bounds mockBounds, step mockItemS
 			}
 			return loop.done(CodeS)
 		}
-		loop.add(list, ".push(", step(&loop, index.Node()), ")")
+		loop.add(list, ".push(", next(&loop, index.Node()), ")")
 		return countLoop(index, length, loop.done(CodeS))
 	}
 }
@@ -337,12 +342,16 @@ func (tuple *boundedTuple) close(body *codeBuilder, items *codenode.TSType, boun
 		place(strconv.Itoa(tuple.count), stops)
 	}
 	if tuple.last != nil {
-		at := ctx.NextLocalVar("at")
+		at := ""
 		if tuple.refit != nil {
+			at = ctx.NextLocalVar("at")
 			body.add("let " + at + "=" + strconv.Itoa(tuple.count) + ";")
 		}
 		body.add("for(const ", item, " of ", tuple.last, "){")
-		place("++"+at, throws)
+		if tuple.refit != nil {
+			body.add(at + "++;")
+		}
+		place(at, throws)
 	}
 	return shaped.Node()
 }
@@ -416,11 +425,11 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 			body.add("if("+isOver+"&&", held, "!==undefined", own, "){delete ", held, ";"+left+"--}")
 		}
 	}
-	keyed := mockKeyed{rules: bounds.rules, bounds: bounds, record: record, open: indexed, members: mockKeyedMembers(rt, ctx), count: count}
+	keyed := mockKeyed{bounds: bounds, record: record, open: indexed, members: mockKeyedMembers(rt, ctx), count: count}
 	if len(signatures) > 0 {
 		keyed.base = signatures[len(signatures)-1].Child
 	}
-	keyed.openType = bounds.rules.openValue(signatures, ctx)
+	keyed.openValue = bounds.rules.openValue(signatures, ctx)
 	if !keyed.shape(&body, ctx) {
 		return RTCode{Type: CodeNS}
 	}
@@ -491,7 +500,7 @@ func mockBoundedAnyKeys(rt *reflection.RunType, fresh *codenode.Node, bounds moc
 		body.add("for(let ", index, "=0;", count, "<"+bounds.least+"&&", index, "<"+bounds.least+";", index, "++)", record, "['key'+", index, "]=", index, ";")
 		dropRefused()
 	}
-	keyed := mockKeyed{rules: bounds.rules, bounds: bounds, open: record, openType: typeUnknown, count: count}
+	keyed := mockKeyed{bounds: bounds, open: record, openValue: typeUnknown, count: count}
 	if !keyed.shape(&body, ctx) {
 		return RTCode{Type: CodeNS}
 	}

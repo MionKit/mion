@@ -301,9 +301,17 @@
   },
   {
     "id": "value-of-another-collection-type",
+    "bug": 36,
     "capability": "RefusesMockedCollections",
     "scope": "typed",
     "why": "A Set or Map narrowed from `unknown` to one of another item type throws, and so does a Set member or Map key narrowed to a list, while one narrowed to a union does not compile (SC2020): typed output leaves a mock that holds such a Set or Map, or that would narrow a member or key, to the walker."
+  },
+  {
+    "id": "added-index-key-order",
+    "bug": 37,
+    "scope": "all",
+    "why": "An object with declared keys lists an added integer-like key after them, where Node lists it first. The key rules draw key by key, so a mock takes the order from `mockKeyOrder`, never from the finished object.",
+    "sites": ["packages/run-types/src/mocking/mockDraw-pure-fns.ts"]
   },
   {
     "id": "undefined-cast-to-a-member-type",

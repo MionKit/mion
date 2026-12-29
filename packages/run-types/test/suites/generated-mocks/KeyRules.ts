@@ -79,6 +79,21 @@ type NamedRefused = TF.FormattedObject<{ab: string}, {propertyNames: TF.String<{
 type NamedOptional = TF.FormattedObject<{a: string; long?: number}, {propertyNames: TF.String<{maxLength: 1}>}>;
 type NamedObject = TF.FormattedObject<object, {propertyNames: TF.String<{maxLength: 1}>}>;
 type NamedNumbers = TF.FormattedObject<{b: string; [key: number]: string}, {propertyNames: TF.String<{maxLength: 3}>}>;
+type NamedListContains = TF.FormattedObject<
+  TF.FormattedArray<(string | number)[], {contains: number; minContains: 2; maxItems: 4}>,
+  {propertyNames: '0'}
+>;
+type NamedListFillers = TF.FormattedObject<
+  TF.FormattedArray<(string | number)[], {contains: number; minContains: 0; minItems: 2}>,
+  {propertyNames: '0'}
+>;
+type PatternTupleEnd = TF.FormattedObject<[...number[], string, boolean], {patternProperties: {'^1$': string | boolean}}>;
+type PatternOwnType = TF.FormattedObject<{a: string | number}, {patternProperties: {'^a': string | number; a$: number}}>;
+type PatternTwice = TF.FormattedObject<{ab?: string; n: number}, {patternProperties: {'^a': 'x' | 'y'; b$: 'x' | 'y'}}>;
+type PatternLists = TF.FormattedObject<{a: Digit[][]; b: string}, {patternProperties: {'^a': Digit[][]}}>;
+type PatternRestLists = TF.FormattedObject<[string, ...Digit[][]], {patternProperties: {'^[12]$': Digit[]}}>;
+type PatternEscaped = TF.FormattedObject<{'"/\\': string | number; n: number}, {patternProperties: {'^\"/\\\\$': number}}>;
+type PatternNumbers = TF.FormattedObject<{n: string; [key: number]: string}, {patternProperties: {'^n$': string; '^1$': string}}>;
 type RulesInside = {one: PatternDeclared; many: PatternExtra[]; either: PatternClash | null};
 
 const patternList = [] as PatternList;
@@ -124,6 +139,15 @@ const namedRefused = {ab: 'x'} as unknown as NamedRefused;
 const namedOptional = {a: 'x'} as NamedOptional;
 const namedObject = {} as NamedObject;
 const namedNumbers = {b: 'x'} as NamedNumbers;
+const namedListContains = [] as unknown as NamedListContains;
+const namedListFillers = [] as unknown as NamedListFillers;
+const patternTupleEnd = ['x', true] as PatternTupleEnd;
+const patternOwnType = {a: 1} as PatternOwnType;
+const patternTwice = {n: 1} as PatternTwice;
+const patternLists = {a: [], b: 'x'} as PatternLists;
+const patternRestLists = ['x'] as PatternRestLists;
+const patternEscaped = {'"/\\': 1, n: 1} as PatternEscaped;
+const patternNumbers = {n: 'x'} as PatternNumbers;
 const rulesInside = {one: {at: 1, b: 'x'}, many: [], either: null} as RulesInside;
 
 export const KEY_RULES: Record<string, GeneratedMockCase> = {
@@ -426,6 +450,69 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<NamedNumbers>(), runType: runTypeOf(getRunTypeId<NamedNumbers>())}),
     value: () => ({mock: createMockDataFn(namedNumbers), runType: runTypeOf(getRunTypeId(namedNumbers))}),
     options: LISTS,
+  },
+  named_list_contains: {
+    title: 'a match with no index left',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<NamedListContains>(), runType: runTypeOf(getRunTypeId<NamedListContains>())}),
+    value: () => ({mock: createMockDataFn(namedListContains), runType: runTypeOf(getRunTypeId(namedListContains))}),
+    options: LISTS,
+  },
+  named_list_fillers: {
+    title: 'fillers with too few indexes',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<NamedListFillers>(), runType: runTypeOf(getRunTypeId<NamedListFillers>())}),
+    value: () => ({mock: createMockDataFn(namedListFillers), runType: runTypeOf(getRunTypeId(namedListFillers))}),
+    options: LISTS,
+  },
+  pattern_tuple_end: {
+    title: 'two slots after a rest',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<PatternTupleEnd>(), runType: runTypeOf(getRunTypeId<PatternTupleEnd>())}),
+    value: () => ({mock: createMockDataFn(patternTupleEnd), runType: runTypeOf(getRunTypeId(patternTupleEnd))}),
+    options: LISTS,
+  },
+  pattern_own_type: {
+    title: 'a pattern of the type itself beside another',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<PatternOwnType>(), runType: runTypeOf(getRunTypeId<PatternOwnType>())}),
+    value: () => ({mock: createMockDataFn(patternOwnType), runType: runTypeOf(getRunTypeId(patternOwnType))}),
+    options: MEMBERS,
+  },
+  pattern_twice: {
+    title: 'two patterns of one type',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<PatternTwice>(), runType: runTypeOf(getRunTypeId<PatternTwice>())}),
+    value: () => ({mock: createMockDataFn(patternTwice), runType: runTypeOf(getRunTypeId(patternTwice))}),
+    options: MEMBERS,
+  },
+  pattern_lists: {
+    title: 'lists in lists under a pattern',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<PatternLists>(), runType: runTypeOf(getRunTypeId<PatternLists>())}),
+    value: () => ({mock: createMockDataFn(patternLists), runType: runTypeOf(getRunTypeId(patternLists))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  pattern_rest_lists: {
+    title: 'lists in a rest under a pattern',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<PatternRestLists>(), runType: runTypeOf(getRunTypeId<PatternRestLists>())}),
+    value: () => ({mock: createMockDataFn(patternRestLists), runType: runTypeOf(getRunTypeId(patternRestLists))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  pattern_escaped: {
+    title: 'a pattern of quotes and slashes',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<PatternEscaped>(), runType: runTypeOf(getRunTypeId<PatternEscaped>())}),
+    value: () => ({mock: createMockDataFn(patternEscaped), runType: runTypeOf(getRunTypeId(patternEscaped))}),
+    options: MEMBERS,
+  },
+  pattern_numbers: {
+    title: 'added number keys under a pattern',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<PatternNumbers>(), runType: runTypeOf(getRunTypeId<PatternNumbers>())}),
+    value: () => ({mock: createMockDataFn(patternNumbers), runType: runTypeOf(getRunTypeId(patternNumbers))}),
+    options: [...MEMBERS, ...LISTS],
   },
   rules_inside: {
     title: 'key rules in members, lists and unions',

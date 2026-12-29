@@ -25,7 +25,8 @@ const VALIDATE_HASH = getFnHash('validate');
 export function childSchemaMatches(value: unknown, child: RunType): boolean {
   // By its exact key: a validator built with options (`numberMode: 'typeof'`) answers another way.
   const validator = getRTUtils().getRT<ValidateFn>(`${VALIDATE_HASH}_${child.id}`);
-  if (validator) return validator.isNoop === true || validator.fn(value);
+  // The validator of `never` and of a type that is no data always throws.
+  if (validator && validator.alwaysThrowMessage === undefined) return validator.isNoop === true || validator.fn(value);
   return childMatchVisitor(value, child, 0);
 }
 
@@ -193,6 +194,7 @@ function classMatches(value: unknown, node: RunType, depth: number): boolean {
       return true;
     }
   }
+  if (typeof value !== 'object' || value === null) return false;
   if (node.formatAnnotation) throw childMatchError(`cannot test a candidate against a formatted class (subKind ${subKind})`);
   if (subKind === RunTypeSubKind.date) return value instanceof Date && !Number.isNaN(value.getTime());
   if (subKind === RunTypeSubKind.url) return value instanceof URL;

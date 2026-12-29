@@ -3,7 +3,7 @@
 
 import {describe, it, expect} from 'vitest';
 import {MockRandom} from '@mionjs/run-types/mocking';
-import {mockUnionArm} from '../../src/mocking/mockDraw-pure-fns.ts';
+import {mockKeyOrder, mockUnionArm} from '../../src/mocking/mockDraw-pure-fns.ts';
 import type {UnionArm} from '../../src/mocking/mockDraw-pure-fns.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 
@@ -296,4 +296,16 @@ describe('the pick of a union arm', () => {
       expect(random.float()).toBe(new MockRandom(1).float());
     });
   }
+});
+
+describe('mockKeyOrder', () => {
+  it('lists the keys of two objects as JavaScript does', () => {
+    const keyOrder = getRTUtils().getPureFn(mockKeyOrder) as (first: string[], second: string[]) => string[];
+    const keys = ['', 'b', '10', '01', '2', '4294967295', '4294967294', '-1', '1.5', '0', 'a', ' 1', '12345678901'];
+    for (let cut = 0; cut <= keys.length; cut++) {
+      const [first, second] = [keys.slice(0, cut), keys.slice(cut)];
+      const entries = [...first, ...second].map((key) => [key, 1]);
+      expect(keyOrder(first, second)).toEqual(Object.keys(Object.fromEntries(entries)));
+    }
+  });
 });

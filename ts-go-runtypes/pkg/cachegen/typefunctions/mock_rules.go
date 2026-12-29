@@ -3,13 +3,11 @@ package typefunctions
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // The walker's limits (mockType.ts): draws per type for one key, fillers beside `contains`, tries per entry of a Set or Map.
@@ -126,7 +124,7 @@ func (conversion mockConversion) narrows(ctx *EmitContext) (narrows, hasCode boo
 		return false, true
 	}
 	// value-of-another-collection-type
-	return true, !ctx.Profile().RefusesMockedCollections() || from != nil && !conversion.isKey && !mockHoldsCollection(from, ctx)
+	return true, !ctx.Profile().RefusesMockedCollections() || from != nil && !conversion.isKey && !reflection.MockReaches(from, ctx.walker.resolveRef, isSetOrMap)
 }
 
 // narrow declares found: the value draw gives as `{value}` of the type `to`, undefined when its validator refuses it.
@@ -145,18 +143,10 @@ func mockHoldsType(to, from *reflection.RunType, ctx *EmitContext) bool {
 	case to.Kind == reflection.KindUnion:
 		return slices.ContainsFunc(to.Children, func(arm *reflection.RunType) bool { return mockHoldsType(ctx.ResolveRef(arm), from, ctx) })
 	case from.SubKind != reflection.SubKindNone:
-		return from.SubKind == to.SubKind && !mockIsCollection(from)
+		return from.SubKind == to.SubKind && !isSetOrMap(from)
 	}
 	kind := mockTypeof(from)
 	return (from.Kind == reflection.KindEnum || kind != "" && kind != "object") && mockTypeof(to) != "object"
-}
-
-func mockIsCollection(rt *reflection.RunType) bool {
-	return rt.SubKind == reflection.SubKindMap || rt.SubKind == reflection.SubKindSet
-}
-
-func mockHoldsCollection(rt *reflection.RunType, ctx *EmitContext) bool {
-	return reflection.MockReaches(rt, ctx.walker.resolveRef, mockIsCollection)
 }
 
 func mockNeverBoth(left, right *reflection.RunType) bool {
@@ -166,7 +156,7 @@ func mockNeverBoth(left, right *reflection.RunType) bool {
 
 // mockTypeof is the one JavaScript type that every value of the node has, "" when it depends on the value.
 //
-//mion:kind-subset
+//mion:every-kind TestMockTypeof
 func mockTypeof(rt *reflection.RunType) string {
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:
@@ -182,20 +172,31 @@ func mockTypeof(rt *reflection.RunType) string {
 	case reflection.KindArray, reflection.KindTuple, reflection.KindObjectLiteral, reflection.KindClass:
 		return "object"
 	case reflection.KindLiteral:
-		switch {
-		case slices.Contains(rt.Flags, "bigint"):
-			return "bigint"
-		case slices.Contains(rt.Flags, "symbol"):
-			return ""
-		}
-		switch rt.Literal.(type) {
-		case string:
-			return "string"
-		case bool:
-			return "boolean"
-		case float64, int64:
-			return "number"
-		}
+		return mockLiteralTypeof(rt)
+	case reflection.KindRef, reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindSymbol, reflection.KindUndefined, reflection.KindRegexp, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature:
+		return ""
+	}
+	panic("unreachable")
+}
+
+func mockLiteralTypeof(rt *reflection.RunType) string {
+	switch literalFlavour(rt) {
+	case litBigInt:
+		return "bigint"
+	case litSymbol:
+		return ""
+	}
+	switch rt.Literal.(type) {
+	case string:
+		return "string"
+	case bool:
+		return "boolean"
+	case float64, int64:
+		return "number"
 	}
 	return ""
 }
@@ -242,8 +243,8 @@ func mockConstrainedThrow(reason string, ctx *EmitContext) *codenode.Node {
 }
 
 // fit hoists the function of a key and a context that draws a value for the key: one that every pattern type of it and base
-// accept, as `{value}`, or undefined when no draw does. base is nil for a key with no type of its own. False: no code.
-func (rules mockRules) fit(base *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool) {
+// accept, as `{value}`, or undefined when no draw does. base is nil for a key with no type of its own. Nil: no code.
+func (rules mockRules) fit(base *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	types, key := ctx.walker.ts(), ""
 	if base != nil {
 		key = base.ID
@@ -251,7 +252,7 @@ func (rules mockRules) fit(base *reflection.RunType, ctx *EmitContext) (*codenod
 	for _, pattern := range rules.patterns {
 		key += "," + strconv.Quote(pattern.Source) + pattern.Value.ID
 	}
-	function := ctx.Hoist("fit", key, func() *codenode.Node {
+	return ctx.Hoist("fit", key, func() *codenode.Node {
 		name, call := codenode.Argument("k"), mockContext(ctx, "call")
 		body, hasCode := rules.fitBody(base, name, call, ctx)
 		if !hasCode {
@@ -263,7 +264,6 @@ func (rules mockRules) fit(base *reflection.RunType, ctx *EmitContext) (*codenod
 			Body:   body,
 		})
 	})
-	return function, function != nil
 }
 
 func mockFound(value *codenode.TSType) *codenode.TSType {
@@ -296,7 +296,8 @@ func (rules mockRules) fitBody(base *reflection.RunType, key, call *codenode.Acc
 		switch {
 		case value.Kind == reflection.KindNever:
 			body.add("if(", mockPatternTest(pattern, key.Node(), ctx), ")return undefined;")
-		case base == nil || value.ID != ctx.ResolveRef(base).ID:
+		// The base's own type draws once more only beside another pattern, as in the walker.
+		case base == nil || len(rules.patterns) > 1 || value.ID != ctx.ResolveRef(base).ID:
 			is := ctx.NextLocalVar("is")
 			body.add("const "+is+"=", mockPatternTest(pattern, key.Node(), ctx), ";")
 			order = append(order, mockFitType{rt: value, when: codenode.Atom(is)})
@@ -394,33 +395,26 @@ func mockFitDraws(body *codeBuilder, drawn mockFitType, order []mockFitType, cal
 // mockItemStep writes the tests of the item at index, which may end the list, and answers its value.
 type mockItemStep func(body *codeBuilder, index *codenode.Node) *codenode.Node
 
-// itemStep: draw is an item's value, read for a list with no pattern; call is the items' context.
-func (bounds mockBounds) itemStep(draw *codenode.Node, item *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) (mockItemStep, bool) {
-	hasPatterns, hasCode := len(bounds.rules.patterns) > 0, true
-	var fit *codenode.Node
-	if hasPatterns {
-		fit, hasCode = bounds.rules.fit(item, ctx)
-	}
+// itemStep: draw is an item's value, read without fit; fit draws for the patterns, with call, the items' context.
+func (bounds mockBounds) itemStep(draw, fit *codenode.Node, call *codenode.Accessor, ctx *EmitContext) mockItemStep {
 	return func(body *codeBuilder, index *codenode.Node) *codenode.Node {
-		ends := func(when *codenode.Node, throws mockIndexThrow) {
-			body.add("if(", when, "){")
-			if bounds.needsItems() {
-				body.add("if(", index, "<"+bounds.least+")", throws(index, ctx), ";")
-			}
-			body.add("break}")
-		}
-		key := codenode.Atom("String(", index, ")")
-		if bounds.refusesKeys() {
-			ends(codenode.Not(bounds.allows(key, ctx)), mockRefusedIndex)
-		}
-		if !hasPatterns {
+		if fit == nil {
 			return draw
 		}
 		found := ctx.element("found", nil)
-		body.add("const ", found, "=", fit, "(", key, ",", call, ");")
-		ends(codenode.Code(found, "===undefined"), mockUnfitIndex)
+		body.add("const ", found, "=", fit, "(String(", index, "),", call, ");")
+		bounds.endItems(body, codenode.Code(found, "===undefined"), index, mockUnfitIndex, ctx)
 		return found.Member("value", true).Node()
-	}, hasCode
+	}
+}
+
+// endItems ends the list at index, and throws for an item it must hold.
+func (bounds mockBounds) endItems(body *codeBuilder, when, index *codenode.Node, throws mockIndexThrow, ctx *EmitContext) {
+	body.add("if(", when, "){")
+	if bounds.needsItems() {
+		body.add("if(", index, "<"+bounds.least+")", throws(index, ctx), ";")
+	}
+	body.add("break}")
 }
 
 // mockRuledArray draws a list with `contains` or patterns: item is entered at each draw, so the items' context stands apart.
@@ -439,15 +433,15 @@ func mockRuledArray(rt *reflection.RunType, list *codenode.Accessor, count *code
 		body.add("const ", length, "=", count, ";")
 	}
 	var draw RTCode
+	var fit *codenode.Node
 	if len(bounds.rules.patterns) == 0 {
 		if draw = mockChild(rt.Child, itemCall, ctx); draw.Type == CodeNS {
 			return draw
 		}
-	}
-	step, hasCode := bounds.itemStep(draw.Node, rt.Child, itemCall, ctx)
-	if !hasCode {
+	} else if fit = bounds.rules.fit(rt.Child, ctx); fit == nil {
 		return RTCode{Type: CodeNS}
 	}
+	step := bounds.itemStep(draw.Node, fit, itemCall, ctx)
 	if len(bounds.rules.contains) == 0 {
 		fill.code(mockBoundedItems(list, bounds, step, ctx)(ctx.counter("i"), length, draw.Node))
 	} else if !mockContainsItems(&fill, rt, list, length, itemCall, bounds, step, ctx) {
@@ -502,14 +496,14 @@ func mockContainsItems(body *codeBuilder, rt *reflection.RunType, list *codenode
 	}
 	body.add("let "+tries+"=0;while(", goes, "&&"+tries+"<"+strconv.Itoa(mockFillers)+"){")
 	waits := false
+	key := codenode.Atom("String(", size, ")")
+	if bounds.refusesKeys() {
+		waits = needsMatches
+		body.add("if(!", bounds.allows(key, ctx), ")break;")
+	}
 	if needsMatches {
 		put := func(at any) *codenode.Node {
 			return codenode.Code(list, ".push(...", matched, ".splice(", at, ",1));continue}")
-		}
-		key := codenode.Atom("String(", size, ")")
-		if bounds.refusesKeys() {
-			waits = true
-			body.add("if(!", bounds.allows(key, ctx), ")break;")
 		}
 		if fits := rules.accept(key, match.Node(), rt.Child, ctx); fits == nil {
 			body.add("if(", matched, ".length>0){", put("0"))
@@ -580,9 +574,9 @@ func mockMatches(body *codeBuilder, rt *reflection.RunType, entries mockCollecti
 		placed, attempt := ctx.NextLocalVar("placed"), ctx.NextLocalVar("attempt")
 		var once codeBuilder
 		once.add("let " + placed + "=false;for(let " + attempt + "=0;" + attempt + "<" + strconv.Itoa(mockEntryDraws) + "&&!" + placed + ";" + attempt + "++){")
-		holds, collapse := "Set", "a Set holds one copy of a member, so the drawn matches collapsed and minContains cannot be reached."
+		collapse := "a Set holds one copy of a member, so the drawn matches collapsed and minContains cannot be reached."
 		if entries.isMap {
-			holds, collapse = "Map", "a Map holds one entry per key, so the drawn matches collapsed and minContains cannot be reached."
+			collapse = "a Map holds one entry per key, so the drawn matches collapsed and minContains cannot be reached."
 			pair := mockPairMatch(check.Child, draw.Node, entries, placed, ctx)
 			if pair == nil {
 				return false
@@ -592,7 +586,7 @@ func mockMatches(body *codeBuilder, rt *reflection.RunType, entries mockCollecti
 			match := ctx.element("match", nil)
 			put := codenode.Code("if(", entries.isNew(match), "){", entries.add(match), ";"+placed+"=true}")
 			conversion := mockConversion{from: check.Child, to: entries.inner[0], isKey: true}
-			found := mockMatch(conversion, draw.Node, match, "the "+holds+" member type are contradictory.", put, ctx)
+			found := mockMatch(conversion, draw.Node, match, "the Set member type are contradictory.", put, ctx)
 			if found == nil {
 				return false
 			}
@@ -683,7 +677,7 @@ func mockPairMatch(child *reflection.RunType, draw *codenode.Node, entries mockC
 				continue
 			}
 			found := ctx.element("found", nil)
-			body.add(conversion.narrow(codenode.Code(read), found, ctx), ",", part, "=", found, "?", found.Member("value", true), ":", own.Node, ";")
+			body.add(conversion.narrow(read, found, ctx), ",", part, "=", found, "?", found.Member("value", true), ":", own.Node, ";")
 		}
 	}
 	throws := func() *codenode.Node {
@@ -742,20 +736,14 @@ func mockPairTest(child *reflection.RunType, drawn *codenode.Accessor, ctx *Emit
 	return codenode.Code("Array.isArray(", drawn, ")&&", isTwo)
 }
 
-// mockUniqueByValue: two different primitives are never equal by value, so `has` alone finds those repeats.
-func mockUniqueByValue(bounds mockBounds, key *reflection.RunType, ctx *EmitContext) bool {
-	return bounds.unique && !schemadoc.HoldsOnlyPrimitives(key, ctx.ResolveRef)
-}
-
 // mockKeyed is an object in parts, whose keys the rules may drop, rename and add.
 type mockKeyed struct {
-	rules  mockRules
 	bounds mockBounds
 	// record holds the declared members, open every other key; one of them can be nil.
 	record, open *codenode.Accessor
 	members      []*reflection.RunType
-	// openType is the type of open's values.
-	openType *codenode.TSType
+	// openValue is the type of open's values.
+	openValue *codenode.TSType
 	// base is the type of a key that is not declared, nil for none.
 	base *reflection.RunType
 	// count is the number of keys now.
@@ -789,10 +777,10 @@ func (object *mockKeyed) keys(ctx *EmitContext) *codenode.Node {
 
 // shape writes the walker's three steps: names, the values of the patterns, then a key per pattern. False: a type has no code.
 func (object *mockKeyed) shape(body *codeBuilder, ctx *EmitContext) bool {
-	if len(object.rules.names) > 0 && !object.rename(body, ctx) {
+	if len(object.bounds.rules.names) > 0 && !object.rename(body, ctx) {
 		return false
 	}
-	return len(object.rules.patterns) == 0 || object.redraw(body, ctx)
+	return len(object.bounds.rules.patterns) == 0 || object.redraw(body, ctx)
 }
 
 // drop deletes an optional member and throws for a required one.
@@ -812,14 +800,13 @@ func (object *mockKeyed) newKey(from *reflection.RunType, ctx *EmitContext, next
 	drawn, key := ctx.element("drawn", nil), ctx.element("key", nil)
 	isFree := codenode.List{Separator: "&&"}
 	if len(object.members) > 0 {
-		list := codenode.List{Separator: ","}
-		quoted := make([]string, len(object.members))
-		for i, member := range object.members {
-			quoted[i] = quoteJS(member.Name)
-			list.Add(quoted[i])
+		var declared []string
+		for _, member := range object.members {
+			declared = append(declared, member.Name)
 		}
-		names := ctx.Hoist("declared", strings.Join(quoted, ","), func() *codenode.Node {
-			return codenode.Cast(codenode.Code("[", list.Done(), "]"), ctx.walker.ts().only(typeString.Array()), 0)
+		list := stringSliceJS(declared)
+		names := ctx.Hoist("declared", list, func() *codenode.Node {
+			return codenode.Cast(textNode(list), ctx.walker.ts().only(typeString.Array()), 0)
 		})
 		isFree.Add("!", names, ".includes(", key, ")")
 	}
@@ -838,7 +825,7 @@ func (object *mockKeyed) rename(body *codeBuilder, ctx *EmitContext) bool {
 		for _, member := range object.members {
 			name := quoteJS(member.Name)
 			refused := "closed or propertyNames refuses property '" + member.Name + "'"
-			switch allowed := object.rules.nameFits(textNode(name), ctx); allowed.Value() {
+			switch allowed := object.bounds.rules.nameFits(textNode(name), ctx); allowed.Value() {
 			case codenode.ValueTrue:
 				body.add("case ", name, ":continue;")
 			case codenode.ValueFalse:
@@ -853,15 +840,15 @@ func (object *mockKeyed) rename(body *codeBuilder, ctx *EmitContext) bool {
 		body.add("}")
 		return true
 	}
-	fits := func(name *codenode.Accessor) *codenode.Node { return object.rules.nameFits(name.Node(), ctx) }
-	if slices.ContainsFunc(object.rules.names, func(name *reflection.RunType) bool { return ctx.ResolveRef(name).Kind == reflection.KindNever }) {
+	fits := func(name *codenode.Accessor) *codenode.Node { return object.bounds.rules.nameFits(name.Node(), ctx) }
+	if slices.ContainsFunc(object.bounds.rules.names, func(name *reflection.RunType) bool { return ctx.ResolveRef(name).Kind == reflection.KindNever }) {
 		body.add("delete ", object.open.Index(key), "}")
 		return true
 	}
 	held, attempt := ctx.element("held", nil), ctx.NextLocalVar("attempt")
-	body.add("const ", held, "=", codenode.Cast(object.open.Index(key).Node(), ctx.walker.ts().only(object.openType), 0), ";delete ", object.open.Index(key), ";")
+	body.add("const ", held, "=", codenode.Cast(object.open.Index(key).Node(), ctx.walker.ts().only(object.openValue), 0), ";delete ", object.open.Index(key), ";")
 	body.add("for(let " + attempt + "=0;" + attempt + "<" + strconv.Itoa(mockNameDraws) + ";" + attempt + "++){")
-	renamed := object.newKey(object.rules.names[0], ctx, func(name *codenode.Accessor, isFree *codenode.Node) *codenode.Node {
+	renamed := object.newKey(object.bounds.rules.names[0], ctx, func(name *codenode.Accessor, isFree *codenode.Node) *codenode.Node {
 		if allowed := fits(name); allowed.Value() != codenode.ValueTrue {
 			isFree = codenode.Code(isFree, "&&", allowed)
 		}
@@ -898,15 +885,15 @@ func mockRedrawContext(from any, call *codenode.Accessor, ctx *EmitContext) *cod
 }
 
 func (object *mockKeyed) redraw(body *codeBuilder, ctx *EmitContext) bool {
-	rules, call := object.rules, mockContext(ctx, "redraw")
+	rules, call := object.bounds.rules, mockContext(ctx, "redraw")
 	body.add("const ", call, "=", mockRedrawContext(ctx.Accessor(), ctx.Accessor(), ctx), ";")
 	key, found := ctx.element("key", nil), ctx.element("found", nil)
 	body.add("for(const ", key, " of ", object.keys(ctx), "){if(!", codenode.Group(rules.matches(key.Node(), ctx)), ")continue;")
 	if len(object.members) > 0 {
 		body.add("switch(", key, "){")
 		for _, member := range object.members {
-			fit, hasCode := rules.fit(member.Child, ctx)
-			if !hasCode {
+			fit := rules.fit(member.Child, ctx)
+			if fit == nil {
 				return false
 			}
 			held := object.record.Member(member.Name, member.IsSafeName)
@@ -919,8 +906,8 @@ func (object *mockKeyed) redraw(body *codeBuilder, ctx *EmitContext) bool {
 		}
 		body.add("}")
 	}
-	fit, hasCode := rules.fit(object.base, ctx)
-	if !hasCode {
+	fit := rules.fit(object.base, ctx)
+	if fit == nil {
 		return false
 	}
 	body.add("const ", found, "=", fit, "(", key, ",", call, ");if(", found, "===undefined)delete ", object.open.Index(key), ";else ", object.open.Index(key), "=", found, ".value}")
@@ -954,8 +941,8 @@ func (rules mockRules) refit(members []*reflection.RunType, items *codenode.TSTy
 	var body codeBuilder
 	body.add("switch(", slot, "){")
 	for i, member := range members {
-		fit, hasCode := rules.fit(member.Child, ctx)
-		if !hasCode {
+		fit := rules.fit(member.Child, ctx)
+		if fit == nil {
 			return nil, false
 		}
 		at := codenode.Atom(ctx.UsePureFn(purefnids.MockSlotContext), "(", call, ","+strconv.Itoa(i)+")")
@@ -978,16 +965,17 @@ func (rules mockRules) refit(members []*reflection.RunType, items *codenode.TSTy
 	}), true
 }
 
-// tupleContains checks a finished tuple: a slot cannot be given to a match, so a needed match always throws.
-func (rules mockRules) tupleContains(body *codeBuilder, filled *codenode.Accessor, items *codenode.TSType, ctx *EmitContext) (throws bool) {
+// tupleContains checks a finished tuple: a slot cannot be given to a match, so a needed match always throws: nil.
+func (rules mockRules) tupleContains(body *codeBuilder, drawn *codenode.Node, items *codenode.TSType, ctx *EmitContext) *codenode.Node {
 	refused := func() *codenode.Node {
 		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains over a tuple (prefixItems) base."+mockNeedsHook)))
 	}
 	if rules.needsMatches() {
 		body.add(refused())
-		return true
+		return nil
 	}
-	item := ctx.element("item", nil)
+	filled, item := ctx.element("filled", nil), ctx.element("item", nil)
+	body.add("const ", filled, "=", drawn, ";")
 	for _, check := range rules.contains {
 		if check.Max < 0 {
 			continue
@@ -1001,19 +989,23 @@ func (rules mockRules) tupleContains(body *codeBuilder, filled *codenode.Accesso
 			body.add("if(", filled, ".filter((", item, codenode.Annotation(ctx.walker.ts().only(items), false), ")=>", fits, ").length"+most+")", refused(), ";")
 		}
 	}
-	return false
+	return filled.Node()
 }
 
 // openType is the record of the keys that are not declared.
 func (rules mockRules) openType(signatures []*reflection.RunType, ctx *EmitContext) *codenode.TSType {
-	if len(rules.patterns) == 0 {
-		return mockIndexedType(signatures, ctx)
+	var keys []*codenode.TSType
+	if len(rules.patterns) > 0 {
+		keys = append(keys, typeString)
 	}
-	key := typeString
-	if slices.ContainsFunc(signatures, func(signature *reflection.RunType) bool { return isSymbolKeyedIndexSig(signature, ctx) }) {
-		key = codenode.UnionType(key, codenode.WordType("symbol"))
+	for _, signature := range signatures {
+		key := typeString
+		if isSymbolKeyedIndexSig(signature, ctx) {
+			key = codenode.WordType("symbol")
+		}
+		keys = append(keys, key)
 	}
-	return codenode.GenericType("Record", key, rules.openValue(signatures, ctx))
+	return codenode.GenericType("Record", codenode.UnionType(keys...), rules.openValue(signatures, ctx))
 }
 
 func (rules mockRules) openValue(signatures []*reflection.RunType, ctx *EmitContext) *codenode.TSType {
