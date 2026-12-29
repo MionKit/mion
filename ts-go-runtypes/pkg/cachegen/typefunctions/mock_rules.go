@@ -1158,7 +1158,11 @@ func (rules mockRules) refit(rt *reflection.RunType, members []*reflection.RunTy
 		}
 	}
 	body.add("}")
-	return ctx.Hoist("refit", rt.ID, func() *codenode.Node {
+	shared := rt.ID
+	if tuple.isSet() {
+		shared += "v"
+	}
+	return ctx.Hoist("refit", shared, func() *codenode.Node {
 		params := []codenode.Param{{Local: slot, Type: types.only(typeNumber)}, {Local: key, Type: types.only(typeString)}, {Local: call, Type: types.name(codenode.MockCall)}}
 		if tuple.isSet() {
 			params = append(params, codenode.Param{Local: tuple.at, Type: tuple.own}, codenode.Param{Local: item, Type: types.only(items)})

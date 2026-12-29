@@ -11,11 +11,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// MockImpossibleIDs lists the types no value can satisfy, those of NoValueIDs included, for the mock to refuse them.
+// MockImpossibleIDs lists the types no value can satisfy, for the mock to refuse them.
 // It answers yes only when sure: two patterns that never meet stay unseen. No draw may follow it, or seeded values move.
 func MockImpossibleIDs(nodes map[string]*reflection.RunType) map[string]bool {
 	types := mockTypes{resolve: func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, nodes) }}
-	return reflection.NoValueUnderRules(nodes, types.refuse)
+	return reflection.NoValueUnderRules(nodes, isOverridden, types.refuse)
 }
 
 type mockTypes struct {
@@ -34,7 +34,7 @@ const mockPlacesAtMost = 64
 func (types mockTypes) refuse(node *reflection.RunType, hasNone func(*reflection.RunType) bool) bool {
 	bounds := mockBoundsOf(node)
 	rules := bounds.rules
-	if bounds.format == "" && len(rules.contains)+len(rules.patterns)+len(rules.names) == 0 || isOverridden(node) {
+	if bounds.format == "" && len(rules.contains)+len(rules.patterns)+len(rules.names) == 0 {
 		return false
 	}
 	if bounds.format != "" && !bounds.fitsKind(node) {
@@ -80,9 +80,14 @@ type mockHeld struct {
 	parts  []*reflection.RunType
 	places []mockPlace
 	// slots are the types of a tuple's slots; hasRest: more can follow.
-	slots   []*reflection.RunType
+	slots   []mockHeldSlot
 	hasRest bool
 	isMap   bool
+}
+
+type mockHeldSlot struct {
+	rt       *reflection.RunType
+	optional bool
 }
 
 func (held mockHeld) required() []*reflection.RunType {
@@ -108,7 +113,7 @@ func (types mockTypes) itemsOf(node *reflection.RunType, bounds mockBounds) (hel
 				held.hasRest = true
 				continue
 			}
-			held.slots = append(held.slots, member.Child)
+			held.slots = append(held.slots, mockHeldSlot{member.Child, member.Optional})
 			if !member.Optional && !held.hasRest {
 				held.addPlace(strconv.Itoa(i), member.Child, types)
 			}
@@ -124,7 +129,9 @@ func (types mockTypes) itemsOf(node *reflection.RunType, bounds mockBounds) (hel
 		fallthrough
 	case reflection.KindObjectLiteral:
 		if len(node.Children) == 1 {
-			if signature := types.resolve(node.Children[0]); signature != nil && signature.Kind == reflection.KindIndexSignature {
+			// A key that a pattern matches takes the pattern's type alone, and only a text key names every key.
+			signature := types.resolve(node.Children[0])
+			if signature != nil && signature.Kind == reflection.KindIndexSignature && len(bounds.rules.patterns) == 0 && types.isTextKeyed(signature) {
 				held.parts = []*reflection.RunType{signature.Child}
 			}
 		}
@@ -161,7 +168,7 @@ func (held mockHeld) takeFewer(check *reflection.ContainsCheck, types mockTypes)
 	}
 	fitting := 0
 	for _, slot := range held.slots {
-		if !types.neverMeet(slot, check.Child) {
+		if !types.slotNever(slot, check.Child) {
 			fitting++
 		}
 	}
@@ -187,7 +194,22 @@ func (types mockTypes) refusesPair(check *reflection.ContainsCheck, parts []*ref
 	if len(held.slots) < 2 || len(held.places) > 2 {
 		return true
 	}
-	return types.fewerThan(held.slots[:1], check.Min) || types.neverMeet(held.slots[0], parts[0]) || types.neverMeet(held.slots[1], parts[1])
+	key, value := held.slots[0], held.slots[1]
+	return !key.optional && types.fewerThan([]*reflection.RunType{key.rt}, check.Min) || types.slotNever(key, parts[0]) || types.slotNever(value, parts[1])
+}
+
+func (types mockTypes) isTextKeyed(signature *reflection.RunType) bool {
+	key := types.resolve(signature.Index)
+	return key != nil && key.Kind == reflection.KindString && key.FormatAnnotation == nil
+}
+
+// slotNever: no value of the slot is of type rt. An optional slot also takes `undefined`, which its type leaves out.
+func (types mockTypes) slotNever(slot mockHeldSlot, rt *reflection.RunType) bool {
+	if !types.neverMeet(slot.rt, rt) {
+		return false
+	}
+	kinds, _ := types.kindsOf(rt)
+	return !slot.optional || !slices.Contains(kinds, "undefined")
 }
 
 func (types mockTypes) neverMeet(left, right *reflection.RunType) bool {

@@ -89,21 +89,14 @@ export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length'
   };
 }
 
-/** `values` as generated code reads them: a list as an object with its positions as keys, and no settings object in
- *  two places, so an error can tell where one sits. **/
+/** `values` as generated code reads them: copies without inherited names, a list as an object with its positions as
+ *  keys, and no settings object in two places, so an error can tell where one sits. **/
 export function plainValues<V>(values: V): V {
-  return needsCopy(values, new Set()) ? (copyOf(values) as V) : values;
+  return copyOf(values) as V;
 }
 
 function isSettings(part: unknown): part is object {
   return typeof part === 'object' && part !== null && !(part instanceof Date);
-}
-
-function needsCopy(part: unknown, seen: Set<object>): boolean {
-  if (!isSettings(part)) return false;
-  if (Array.isArray(part) || seen.has(part)) return true;
-  seen.add(part);
-  return Object.keys(part).some((name) => needsCopy(partOf(part, name), seen));
 }
 
 function copyOf(part: unknown): unknown {

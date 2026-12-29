@@ -41,6 +41,22 @@ describe('mock values: a field by name', () => {
     expect(createMockDataFn(schema, {values: () => ada})()).toEqual(ada);
   });
 
+  it('names inherited from a class ask for nothing', () => {
+    class Base {
+      name(): string {
+        return 'inherited';
+      }
+    }
+    class Settings extends Base {
+      age = () => 41;
+    }
+    for (const mock of [createMockDataFn<User>(), createMockDataFn(ada)]) {
+      const user = mock({values: new Settings(), mock: {seed: 1}});
+      expect(user.name).toBe(mock({mock: {seed: 1}}).name);
+      expect(user.age).toBe(41);
+    }
+  });
+
   it('settings reach nested objects, lists, tuples, Maps and Sets', () => {
     interface Deep {
       home: {zip: string; at: [string, number]};

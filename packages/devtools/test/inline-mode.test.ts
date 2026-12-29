@@ -107,6 +107,27 @@ export const isParent = createValidateFn<Parent>();
     });
   });
 
+  // Settings of `values` name the first Pair, and none can name the two inside the union.
+  register.each([
+    ['static', 'export const mock = createMockDataFn<Root>();'],
+    ['value', 'declare const root: Root; export const mock = createMockDataFn(root);'],
+  ])('allInternal: a tuple with settings shares no helper with the same tuple without them (%s)', async (_shape, site) => {
+    const code = `import {createMockDataFn} from '@mionjs/run-types/mocking';
+import type * as TF from '@mionjs/run-types/formats';
+type Pair = TF.FormattedObject<[string, string | number], {patternProperties: {'^1$': TF.String<{mockSamples: ['k']}>}}>;
+type Root = {a: Pair; b: {x: Pair; k: 1} | {y: Pair; k: 2}};
+${site}
+`;
+    await withClient('allInternal', {'pairs.ts': code}, async (client) => {
+      const scan = await client.scanFiles(['pairs.ts'], {includeEntryModules: true});
+      const mock = Object.values(scan.entryModules ?? {}).find((source) => source.includes("=['mk'")) ?? '';
+      const parameters = new Set(
+        [...mock.matchAll(/const (refit\d+)=function\(([^)]*)\)/g)].map(([, , names]) => names.split(',').length)
+      );
+      expect([...parameters].sort(), 'one takes the settings and the drawn item, one neither').toEqual([3, 5]);
+    });
+  });
+
   register('DEFAULT: DataOnly<NamedInterface> stays external (the root is brand-named)', async () => {
     // Without the serializer's DataOnly special case, the conditional +
     // key-filtering mapped result is anonymous from the alias check's

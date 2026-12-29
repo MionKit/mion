@@ -62,6 +62,8 @@ func TestMockValues_Text(t *testing.T) {
 		{"Set", mockNativesGraph(mockIterableOf("root", reflection.SubKindSet, "str")...), "{items?:MockAnswer<T_str>}"},
 		{"Map", mockNativesGraph(append(mockIterableOf("root", reflection.SubKindMap, "str", "num"), num)...),
 			"{keys?:MockAnswer<T_str>;values?:MockAnswer<T_num>|{min?:number;max?:number}}"},
+		{"a Set class of the user's own", []*reflection.RunType{mockClassOf("root", reflection.SubKindSet, "")}, "{items?:MockAnswer<unknown>}"},
+		{"a Map class of the user's own", []*reflection.RunType{mockClassOf("root", reflection.SubKindMap, "")}, "{keys?:MockAnswer<unknown>;values?:MockAnswer<unknown>}"},
 		{"object or null", mockUnionGraph(mockUnionOf("root", "obj", "nul")), "V_obj"},
 		{"two objects", mockUnionGraph(append(mockObjectOf("two", mockMember{name: "b", item: "nul"}), mockUnionOf("root", "obj", "two"))...), "undefined"},
 	} {
