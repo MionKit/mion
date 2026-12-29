@@ -83,10 +83,6 @@ describe('generated mocks: limits of dates and times no random type has', () => 
         mock: createMockDataFn<TF.Date<{min: '2020-01-01t10:30:00Z'}>>(),
         runType: getRunType<TF.Date<{min: '2020-01-01t10:30:00Z'}>>(),
       },
-      'another calendar': {
-        mock: createMockDataFn<TFT.PlainYearMonth<{min: '2020-01-01[u-ca=iso8601]'}>>(),
-        runType: getRunType<TFT.PlainYearMonth<{min: '2020-01-01[u-ca=iso8601]'}>>(),
-      },
     };
     for (const [title, shape] of Object.entries(shapes)) {
       expect((await compare(title, shape)).generated, title).toBe(false);
@@ -107,7 +103,7 @@ describe('generated mocks: limits of dates and times no random type has', () => 
   });
 
   it('a Temporal limit fails at the call, not when the mock is made, and a registered function answers first', () => {
-    type Odd = TFT.PlainDate<{min: '2020-01-01[u-ca=nope]'}>;
+    type Odd = TFT.ZonedDateTime<{min: '2020-01-01[Nope/Nope]'}>;
     const mock = createMockDataFn<Odd>();
     expect(() => mock()).toThrow(RangeError);
     const later = createMockDataFn<TFT.PlainDate<{min: '2020-01-01'}>>();

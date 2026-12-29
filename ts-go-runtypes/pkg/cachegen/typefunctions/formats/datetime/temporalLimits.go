@@ -79,9 +79,6 @@ func readTemporalLimit(typeName, limit string) (earliest, latest time.Time, read
 		if !hasDate || isUTC {
 			return time.Time{}, time.Time{}, limitRefused
 		}
-		if annotations != "" {
-			return time.Time{}, time.Time{}, limitUnsure // another calendar starts its months on another day
-		}
 		moment = date(year, month, 1)
 	case "Instant", "ZonedDateTime":
 		zoned := typeName == "ZonedDateTime"
@@ -93,6 +90,24 @@ func readTemporalLimit(typeName, limit string) (earliest, latest time.Time, read
 		return time.Time{}, time.Time{}, limitUnsure
 	}
 	return moment, moment, limitRead
+}
+
+// unusedPart is what a fixed limit holds and its type has no use for: `from()` drops it, or moves the limit by it.
+func unusedPart(typeName, limit string) string {
+	if !temporalText.MatchString(limit) {
+		return ""
+	}
+	text, brackets := limit, ""
+	if at := strings.IndexByte(limit, '['); at >= 0 {
+		text, brackets = limit[:at], limit[at:]
+	}
+	if at := strings.IndexAny(text, "Tt "); at > 0 && typeName == "PlainDate" {
+		return text[at:]
+	}
+	if zone := strings.IndexByte(brackets, ']') + 1; typeName == "ZonedDateTime" && !strings.Contains(brackets[:zone], "=") {
+		return brackets[zone:]
+	}
+	return brackets
 }
 
 func zonedRange(wallClock time.Time, offset string, zoned bool, annotations string) (earliest, latest time.Time, reading limitReading) {

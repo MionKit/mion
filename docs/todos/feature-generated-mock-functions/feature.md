@@ -163,7 +163,8 @@ survives a warm cache. Before part 7c: the date formats with bounds give right a
   - B: a build error silenced with `@mion-downgrade-error` is the developer's own problem. Least code, no special texts, no equal behaviour
     with the walker. It only must not crash the compiler;
   - C: the correct reading wins, and seeded values may change for it. A rewrite runs once, a time limit is read as `validate` reads
-    it, half of a surrogate pair is drawn as written, a `mockSamples` of the wrong type is a build error. Limits that name a calendar keep working;
+    it, half of a surrogate pair is drawn as written, a `mockSamples` of the wrong type is a build error. A Temporal limit
+    with a part its type does not use (a calendar, a time on a `PlainDate`) is a build error too;
   - D: Node never throws only because a native program cannot do it. It throws for wrong options, or when no valid value exists. A native
     gap is a limit in the native guide or a scriptc bug;
   - E: `MockOptions.maxStackDepth` goes with `MockOptions.random`. An own `overrideFormatTransform` keeps mocking right on Node.

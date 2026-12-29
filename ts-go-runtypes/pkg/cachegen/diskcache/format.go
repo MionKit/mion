@@ -77,7 +77,7 @@ import "encoding/json"
 // v55 gives bounded dates, times and Temporal types generated mock functions: a v54 entry leaves them to the walker.
 // v56 names the `values` option in the errors of a mock: a v55 entry throws other texts.
 // v57 gives a generated mock function the user's `values`: a v56 entry ignores them.
-// v58 refuses `mockSamples` of the wrong type: a v57 entry builds with no error.
+// v58 refuses `mockSamples` of the wrong type and a Temporal limit with a part its type drops: a v57 entry builds with no error.
 const FormatVersion = 58
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
