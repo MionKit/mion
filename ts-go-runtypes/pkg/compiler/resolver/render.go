@@ -133,13 +133,17 @@ func (sess *Session) sortProvenance(byKey map[string][]diagnostics.Site) {
 }
 
 // demandedFamilies dedupes the site's family tags, so a composite strategy naming one twice does not
-// double-report.
+// double-report. A mock's own validator is left out: a type that can only be mocked is no mistake there.
 func demandedFamilies(site protocol.Site) []string {
 	if len(site.Demand) == 0 {
 		return nil
 	}
 	families := make([]string, 0, len(site.Demand))
+	mockValidatorTag := typeEntryDemand("validate").FamilyTag
 	for _, demand := range site.Demand {
+		if demand.LoadedByTypeEntry && demand.FamilyTag == mockValidatorTag {
+			continue
+		}
 		if demand.FamilyTag == "" || slices.Contains(families, demand.FamilyTag) {
 			continue
 		}

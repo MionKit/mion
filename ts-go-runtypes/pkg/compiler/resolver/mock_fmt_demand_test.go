@@ -1,7 +1,7 @@
 package resolver_test
 
-// Pins what a createMockDataFn site loads beside the runtype graph: its type's fmt (formatTransform) and mock functions,
-// as SoftDeps of the type's own entry, so a mock needs no createFormatTransformFn call. Plain getRunTypeId loads neither.
+// Pins what a createMockDataFn site loads beside the runtype graph: its type's fmt (formatTransform), mock and
+// validate functions, as SoftDeps of the type's own entry, so a mock needs no createFormatTransformFn call. Plain getRunTypeId loads none.
 
 import (
 	"slices"
@@ -94,7 +94,7 @@ export const mocks = [createMockDataFn(low), createMockDataFn(up)];
 `
 )
 
-// assertMockFacadeDeps: a mock entry lists only its own transform and mock function; plain entries share `rtL` when hoisted.
+// assertMockFacadeDeps: a mock entry lists only its own transform, mock function and validator; plain entries share `rtL` when hoisted.
 func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bool) {
 	t.Helper()
 	for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle} {
@@ -118,7 +118,7 @@ func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bo
 					wantShared := wantHoist
 					if len(site.Demand) > 0 {
 						mocks++
-						want = []string{slotBinding("formatTransform", site.ID), slotBinding("mock", site.ID)}
+						want = []string{slotBinding("formatTransform", site.ID), slotBinding("mock", site.ID), slotBinding("validate", site.ID)}
 						slices.Sort(want)
 						slices.Sort(own)
 						wantShared = false
