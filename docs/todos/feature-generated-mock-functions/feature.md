@@ -181,8 +181,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
      properties, the 32 attempts. `complex`. done (#972).
      `docs/done/feature-generated-mock-functions/part-7d-structural-bounds.md`
    - 7e. **Key rules and `contains`**: `contains`, `patternProperties`, `propertyNames`, without the loose
-     matcher. `complex`. open.
-     `part-7e-key-rules-and-contains.md`
+     matcher. `complex`. done (#973).
+     `docs/done/feature-generated-mock-functions/part-7e-key-rules-and-contains.md`
 8. **Hooks**: `MockNodeHook<C>` with typed cursors stepped per property / item / slot / Map key or value / Set
    member; hook values, bounds, lengths and presence. `complex`. open.
    `part-8-hooks.md`
