@@ -224,6 +224,12 @@ export function isClassSerializerRegistered(cls: AnyClass): boolean {
   return classStates.has(cls);
 }
 
+/** Whether `value` was built by a class with a registered serializer. **/
+export function isRegisteredInstance(value: object): boolean {
+  for (const cls of classStates.keys()) if (value instanceof cls) return true;
+  return false;
+}
+
 /** Bare instance for a class decode with no `deserialize`; the emitted body then writes each declared prop by name. */
 // Marked for scriptc: it builds a class picked at runtime and reads any error class, both untyped by nature.
 // oxfmt-ignore

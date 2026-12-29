@@ -154,20 +154,6 @@ function pickMockLength(params: StringParams, random: MockRandom): number {
   return random.int(1, 16);
 }
 
-// negativeForStringFormat is the wrong value for a string format with a more interesting failure than "not a
-// string"; undefined for every format without one, so the caller falls back to the generic inverse.
-// For a card number that means a real number with ONE digit changed, which always breaks the Luhn sum, since
-// `123` only exercises the base string check.
-export function negativeForStringFormat(annotation: FormatAnnotation | undefined, value: unknown): unknown {
-  if (annotation?.name !== 'creditCard' || typeof value !== 'string') return undefined;
-  for (let i = value.length - 1; i >= 0; i--) {
-    const charCode = value.charCodeAt(i);
-    if (charCode < 48 || charCode > 57) continue;
-    return value.slice(0, i) + String((charCode - 48 + 1) % 10) + value.slice(i + 1);
-  }
-  return 'not-a-card';
-}
-
 // Date / Time / DateTime mocking lives in ./mockDateTimeBounds.ts: honoring the min/max bounds (absolute or
 // relative now±P) so the mock re-passes validate requires mirroring the validator's per-kind key scale.
 

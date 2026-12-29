@@ -391,12 +391,7 @@ export async function mock(
   return {value: fn(), diagnostics};
 }
 
-// mockInvalid generates a value that FAILS validation via the core createMockDataFn
-// `invalid` option (a valid mock with one type-aware position corrupted; see
-// invalidLeafProbability). It additionally verifies against the live validator and
-// retries, so the rare position the core can't make invalid on its own (a
-// multi-type union arm, `any`) is caught here. Falls back to the last attempt when
-// nothing in the budget is found invalid (e.g. an `any` / `unknown` type).
+// The `invalid` option of createMockDataFn: only a type that accepts everything (`any`, `unknown`) still gets a valid value.
 export async function mockInvalid(
   userCode: string,
   options?: ResolverOptions,
@@ -404,15 +399,8 @@ export async function mockInvalid(
   invalidLeafProbability = 0.85
 ): Promise<{value: unknown; diagnostics: Diagnostic[]}> {
   const {dispatch} = await getResolver(options);
-  const validate = materialize(dispatch, 'createValidateFn', userCode, mode).fn as (v: unknown) => boolean;
-  const {fn: generate, diagnostics} = materialize(dispatch, 'createMockDataFn', userCode, mode);
-  const callOpts = {mock: {invalid: true, invalidLeafProbability}};
-  let last: unknown;
-  for (let attempt = 0; attempt < 12; attempt++) {
-    last = generate(callOpts);
-    if (!validate(last)) return {value: last, diagnostics};
-  }
-  return {value: last, diagnostics};
+  const {fn, diagnostics} = materialize(dispatch, 'createMockDataFn', userCode, mode);
+  return {value: fn({mock: {invalid: true, invalidLeafProbability}}), diagnostics};
 }
 
 // Cap on nodes emitted by one projection. Inlining turns a DAG back into a
