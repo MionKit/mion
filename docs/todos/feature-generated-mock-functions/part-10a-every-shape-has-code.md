@@ -31,7 +31,7 @@ this list was found.
 | `FormatBrand<'myBrand', {}>` on a function member, or on an object, list or Map that holds a string with a rewrite: the walker rewrites that string twice | a rewrite runs once (C), step 4 |
 | a sample or character set with half of a surrogate pair, `'\uD800'`, which the walker draws as broken text | the value as written, and the sample hash tells two halves apart (C), step 4 |
 | a time in a limit written another way than its layout, `TF.StringTime<{format: 'HH:mm'; min: '1:05'}>`, with a small `t`, or read another way by the check, `TF.StringDateTime<{min: '2020-01-01T45:30'}>` | the check's reading (C), step 4 |
-| a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'`: the walker counts that calendar's months | ISO months, if every mock is valid (C), step 4 |
+| a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'`: the walker counts that calendar's months | a build error, as for every part of a Temporal limit its type does not use, step 5 |
 | a wrong date, time or Temporal format, built with `@mion-downgrade-error`: a limit nobody can read, an unknown layout, a broken `now`, two Temporal limits on one side | the shared throw (B), step 6 |
 | in TypeScript output, key rules next to a member a native program drops: `TF.FormattedObject<{a?: number; run(): void}, {maxProperties: 1}>`, a symbol key, a name like `''` | the working mock on Node, a throw on the scriptc target (A), step 2 |
 | counts no value meets, built with `@mion-downgrade-error` (else a build error): `TF.FormattedArray<string[], {minItems: 3; maxItems: 2}>`, `TF.FormattedObject<{a?: string}, {minProperties: 2; maxProperties: 1}>`. The walker throws `Cannot mock a structural format: 32 candidates all failed the formattedArray constraints. ...` | the shared throw (B), step 6 |
@@ -78,10 +78,10 @@ The pieces marked "first" depend on neither part 8a nor 8b.
    native program before anything else once 8b is in. Fails natively: stop and tell.
 4. **Correct readings**, each a change of seeded values: a property named `''` or `þ@…` is mocked; a rewrite under a brand runs once; a
    time limit is read as `validate` reads it; half of a surrogate pair is drawn as written, and the sample hash tells two halves apart.
-   `PlainYearMonth` limits that name a calendar use ISO months, if every mock passes `validate` over many seeds and a narrow range.
-   If not, only the mock throws.
 5. **First.** A `mockSamples` of the wrong type is a build error. A build error for every rule of the wrong type
    (`{minItems: '2'}`) waits for the owner. Without an answer those get the throw of point 6.
+   A Temporal limit with a part its type does not use is a build error: every bracket but the time zone of a `ZonedDateTime`, and a
+   time on a `PlainDate`. After 8b, the calendar case of `mockLimit` in `datetime/mock.go` goes with its test row.
 6. **One shared throw** for what is left of a silenced build error (minimum above maximum, broken `now`, unknown layout). Least code, no
    special texts.
 7. **`enumIndex`**: "a whole number, 0 or more" checked with the options (**first**), "past the last member" in the generated enum code.
@@ -112,7 +112,6 @@ No new lane. The random type pool gets the two missing format leaves.
 
 - Removing anything: part 10b.
 - Rows 2 and 4 of `date-bounds-leftovers-1-mock-reads-bounds-differently.md`: they stay in that todo.
-- An unknown calendar name in a Temporal limit: `small-finds-of-the-generated-mocks.md`, row 101.
 
 ## Limits
 
