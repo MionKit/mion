@@ -6,14 +6,38 @@ status: open
 created: 2026-12-26
 ---
 
-# Generated mock functions part 10: delete the walker
+# Generated mock functions part 10b: delete the walker
 
 ## Size
 
-`complex`: one PR, mostly deletion (about 2,000 lines of TypeScript). It crosses the run-types library, the Go family
+`complex`: one PR, mostly deletion (11 files, about 2,900 lines of TypeScript). It crosses the run-types library, the Go family
 options and resolver demand, the tests and fuzz lanes, the scriptc lists and the docs, and it turns one group of calls
-that work today into errors. No split: with the walker gone, every other piece is dead code or a stale name, and the
-repo rule is that a removed thing leaves no trace.
+that work today into errors.
+
+Starts after part 10a (`part-10a-every-shape-has-code.md`) is merged: every shape then has generated code, and the frozen
+values exist. Two PRs, because the job that compares behaviour runs main's compiled code with the PR's library. In one PR, main's
+code would lack functions and have no walker to fall back to, so the job would report false differences.
+
+## Checked against main, 2026-12-29
+
+The rest of this todo was written before parts 7 to 10a. Where it differs, these lines win:
+
+- 10a does stages 1 and 2 (last shapes, frozen values). The hook, its cursor and `node.runType` are gone since part 8: read
+  "hook" as `values`.
+- The type graph at a mock site has two readers left: functions of `registerMockingFunction`, and generators of
+  `registerMockGenerator`, which read their params from it. Both register at run time, so the graph stays.
+- Blocker 5: `fmt` leaves the mock site's demand, except for the types whose mock text prints `rewrite(value, 'id')` (counted and
+  closed types with a registered answer, and an own `overrideFormatTransform`). That call looks `fmt` up at run time, and without
+  the demand the rewrite would be lost with no error.
+- A pure function that main's compiler names cannot go in this PR. Only `mockDecay`, `mockNestedCap` and `mockRecursionLimit` go.
+- `MockOptions.maxStackDepth` goes with `MockOptions.random` (owner, 2026-12-29).
+- More tests call the walker now: `mockRedrawPins`, `mockFormatPins`, `Atomic`, `mockRegisteredClasses`, `generatedMockDispatch`,
+  `mockSharedValues`, `mockTemporalDraws`, and the behaviour unit tests `callType` and `inputStreams`, which borrow
+  `generateMock` from `mockSeedFuzz`. `mockGenerators`, `mockSeed` and `containsClassItems` pass types known only at run time.
+- Files to delete: `mockType`, `childMatch`, `structuralFormat`, `stringParamsAccept`, `recursion`, `mockBigIntFormat`,
+  `mockNumberFormat`, `mockStringFormat`, `mockDateTimeBounds`, `mockTemporal`, `samplingError`.
+- Before the PR: search the repo for each deleted name, comments and docs included. The PR text gives `git grep -i walker` with the
+  few places left, and the CI minutes of every job before and after.
 
 ## Problem
 
@@ -313,16 +337,6 @@ and that check would be empty.
 | intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)                               |
 | index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text                               |
 | an object with a member named `''` or `þ@…`                                           | here    | generated, `docs/todos/mocks-leave-out-an-empty-property-name.md` |
-| a hand-written `TypeFormat` with a value of the wrong type: `{mockSamples: 'a@b.io'}` for an email draws one letter, `b` | here | owner decides: a build error, or the text as a list of one |
-| `FormatBrand<'myBrand', {}>` on a function member, or on an object, list or Map that holds a string with a rewrite: the walker rewrites that string twice | here | owner decides: a rewrite runs once, which changes such a mock |
-| a sample or character set with half of a surrogate pair, `'\uD800'`, which the walker draws as broken text | here | owner decides: the value as written, and the cache's sample hash must then tell two halves apart |
-| a time in a limit written another way than its layout, `TF.StringTime<{format: 'HH:mm'; min: '1:05'}>`, with a small `t`, or read another way by the check, `TF.StringDateTime<{min: '2020-01-01T45:30'}>` | here | owner decides: the check's reading, as `date-bounds-leftovers-1-mock-reads-bounds-differently.md` asks |
-| a `PlainYearMonth` limit that names a calendar, `min: '2020-01-01[u-ca=hebrew]'`: the walker counts that calendar's months | here | owner decides: a build error, or ISO months |
-| a wrong date, time or Temporal format, built with `@mion-downgrade-error`: a limit nobody can read, an unknown layout, a broken `now`, two Temporal limits on one side | here | owner decides: a generated throw, or today's text |
-| in TypeScript output, key rules next to a member a native program drops: `TF.FormattedObject<{a?: number; run(): void}, {maxProperties: 1}>`, a symbol key, a name like `''` | here | owner decides: another count in a native program, or a build error |
-| counts no value meets, built with `@mion-downgrade-error` (else a build error): `TF.FormattedArray<string[], {minItems: 3; maxItems: 2}>`, `TF.FormattedObject<{a?: string}, {minProperties: 2; maxProperties: 1}>`. The walker throws `Cannot mock a structural format: 32 candidates all failed the formattedArray constraints. ...` | here | owner decides: a generated throw with today's text, or a clear one |
-| a param of the wrong type, built with `@mion-downgrade-error`: `{minItems: '2'}`, `{closed: 'a'}`. The walker draws a normal value | here | owner decides: the same value, or a throw |
-| the shapes part 6 left on the walker in TypeScript output                             | here    | owner decides (blocker 12)                                        |
 | tests that call the walker, `checkSameValues`, the fuzz lanes                         | here    | blockers 2 to 4                                                   |
 
 Gone before this part. Check that none is left:
@@ -395,28 +409,6 @@ for nobody.
   `mockFromGenerator`, for a type that draws none of them itself. A body emptied by mistake throws there.
 - Rejected: emptying all of them (the methods would find nothing).
 
-**12. The shapes part 6 left on the walker need an answer.** Part 6 has no generated code for the shapes below, so each would throw
-once the walker is gone. Measured 2026-12-27 with scriptc 0.5.1. "Every TypeScript output" holds `emitMode: 'ts'` run on
-Node, since the resolver cannot tell whether that output is built natively later.
-
-| Shape                                                                                       | Generated, in a native program                                          | Stays on the walker in  |
-| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------- |
-| a union with an arm its `T_<id>` lacks, `{a: symbol} \| string`                             | throws `expected string at $, got object` at the pick                   | every TypeScript output |
-| a Map or Set on a loop, `interface T {kids: Map<string, T>}`                                | throws `expected map<…> at $.kids, got Map`, as its JSON decoder does   | every TypeScript output |
-| a Map or Set of a class with a private or protected member | throws `expected map<…> at $, got Map` | every TypeScript output |
-| a Set item or Map key of `undefined`, `void` or RegExp, `Set<RegExp>`                       | does not build (SC1090)                                                 | every TypeScript output |
-| a RegExp or function as a root, an item or a Promise's value, `RegExp[]` | throws on the cast of `undefined` | every TypeScript output |
-| a buffer as a root, an item or a Promise's value, and any object with a buffer member, `{b: Uint8Array}` | throws, or does not build inside a Set | the scriptc target |
-| a registered class with its own `serialize`                                                 | its handler reads the wire, which a mock does not have                  | the scriptc target      |
-| a type with its own `overrideFormatTransform`, and each type holding it | nothing yet: the override is reached at run time only | every output |
-| a rule on a collection whose value or match must become another type, with a `Set` or `Map` inside: `TF.FormattedArray<Set<string>[], {contains: Set<'a'>}>`. Also a `Set` item, a `Map` key or an `unknown` half of a `Map` pair, when it must become another object type: `TF.FormattedSet<Set<{a?: string}>, {contains: {a?: number}}>`. Also a `Set` item or a half of a `Map` pair that only partly fits: `TF.FormattedMap<Map<string, number>, {contains: [string, number?]}>`. In three pools of 70 random types with rules, 11, 8 and 20 stay (`RulesNode.ts`, `TestMock_RuleValueOfAnotherType`) | does not build (SC2002, SC1090, SC2020) or throws | every TypeScript output |
-| `minContains` above `maxContains` | a build error already, so nothing to generate | every output |
-| a count, `closed`, `patternProperties` or `propertyNames` on an object with a method or a member of no data type: `TF.FormattedObject<{a?: number; run(): void}, {patternProperties: {'^a': number}}>` (`mock-count-of-a-dropped-key`) | a native program drops such a key | every TypeScript output |
-
-- On Node nothing speaks against generating the first five in TypeScript output. A flag that says the output is for a native
-  build would settle them there.
-- In a native program the walker gives a value for the first five today, so a throw there is a change the owner decides.
-
 ## Design
 
 ### End state
@@ -440,10 +432,7 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 
 ### Stages (each leaves the tree working)
 
-1. **Settle the last shapes** (blocker 9), walker still present: the throw for a class with its own `serialize` on
-   scriptc, the final reasons in the grid, the `values` test for that class.
-2. **Freeze the oracle.** The parity suite writes and then reads its frozen values, walker still present: the suite must
-   pass against both the walker and the file in the same run, once. Then drop the walker side of the comparison.
+1. and 2. Done by part 10a: the last shapes, and the frozen values.
 3. **Move the tests off the internals.** Every row of the table above becomes a public API test or is dropped with the
    reason in blocker 4. The type fuzz floor becomes every drawn type, the walker comparison leaves the lanes and the
    same-seed check joins the type lane. Move `mockSeed.test.ts` from its `RunType<unknown>` helper to typed sites: **its

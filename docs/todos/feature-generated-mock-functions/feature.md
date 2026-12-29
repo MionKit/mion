@@ -158,6 +158,15 @@ survives a warm cache. Before part 7c: the date formats with bounds give right a
 - 2026-12-26, later, each its own decision: a wrong value for every member of a union in an invalid mock, an honest type for
   invalid mocks, and huge mocks of recursive types with a list minimum. Decided on 2026-12-27 instead of later: past the
   depth limit a required place throws, and a union takes its arm that ends soonest (part 5).
+- 2026-12-29, for part 10:
+  - A: what cannot work in a strict native program (`target: 'scriptc'`) is a clear error there. Node keeps the working mock, generated;
+  - B: a build error silenced with `@mion-downgrade-error` is the developer's own problem. Least code, no special texts, no equal behaviour
+    with the walker. It only must not crash the compiler;
+  - C: the correct reading wins, and seeded values may change for it. A rewrite runs once, a time limit is read as `validate` reads
+    it, half of a surrogate pair is drawn as written, a `mockSamples` of the wrong type is a build error. Limits that name a calendar keep working;
+  - D: Node never throws only because a native program cannot do it. It throws for wrong options, or when no valid value exists. A native
+    gap is a limit in the native guide or a scriptc bug;
+  - E: `MockOptions.maxStackDepth` goes with `MockOptions.random`. An own `overrideFormatTransform` keeps mocking right on Node.
 
 Every part that covers a kind also: adds it to the walker parity suite, moves its shape over in the type fuzz smoke
 test, and raises the `nondata` fuzz floor (part 1 adds all three), so random types prove the generated function ran.
@@ -205,9 +214,11 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
 9. **Invalid mocks**: one place of the valid mock broken by a runtime helper, proven wrong by the type's own `validate`. The invalid
    walker goes here. `normal`. done (#976).
    `docs/done/feature-generated-mock-functions/part-9-invalid-mocks.md`
-10. **Delete the walker**: the runtime walker and the loose matcher removed; fuzz oracle and
-    suites on the generated functions; guide page and generated files table. `complex`. open.
-    `part-10-delete-the-walker.md`
+10. **Delete the walker**, in two parts, in order:
+    - 10a. **Every shape has code**: the last shapes and readings that still reach the walker, build errors, the frozen table of
+      seeded values. `complex`. open. `part-10a-every-shape-has-code.md`
+    - 10b. **Delete**: the runtime walker and the loose matcher removed; fuzz oracle and suites on the generated functions; guide
+      page and generated files table. `complex`. open. `part-10b-delete-the-walker.md`
 
 ## Follow-ups
 
