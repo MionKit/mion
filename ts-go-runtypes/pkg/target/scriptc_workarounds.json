@@ -294,6 +294,18 @@
     "why": "The `T_<id>` of an object drops its methods and members of no data type, so a native `Object.keys` counts fewer keys than Node: typed output leaves the mock of a counted or closed object with such a member to the walker."
   },
   {
+    "id": "value-of-another-object-type",
+    "capability": "NarrowsMockedValues",
+    "scope": "typed",
+    "why": "A value of one object type does not compile where another is expected (SC2002, SC1090), also after a type guard, unless each member fits. Narrowed from `unknown` it does, so typed output declares such a mocked value `unknown` until the validator took it."
+  },
+  {
+    "id": "value-of-another-collection-type",
+    "capability": "RefusesMockedCollections",
+    "scope": "typed",
+    "why": "A Set or Map narrowed from `unknown` to one of another item type throws, and so does a Set member or Map key narrowed to a list, while one narrowed to a union does not compile (SC2020): typed output leaves a mock that holds such a Set or Map, or that would narrow a member or key, to the walker."
+  },
+  {
     "id": "undefined-cast-to-a-member-type",
     "capability": "RefusesMockNonDataValues",
     "scope": "typed",

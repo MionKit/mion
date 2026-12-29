@@ -41,6 +41,8 @@ type PatternSlotOptional = TF.FormattedObject<
 type PatternSlotClash = TF.FormattedObject<[string, string?], {patternProperties: {'^1$': number}}>;
 type NamedSlots = TF.FormattedObject<[Digit?, Digit?, Digit?], {propertyNames: '0'}>;
 type TupleOptionalContains = TF.FormattedArray<[Digit?, string?], {contains: string; minContains: 0; maxContains: 1}>;
+type ContainsOtherSet = TF.FormattedArray<Set<string>[], {contains: Set<Digit>; maxItems: 4}>;
+type SetInner = TF.FormattedSet<Set<{a?: string}>, {contains: {a?: number}; maxItems: 4}>;
 type ContainsAny = TF.FormattedArray<any[], {contains: number; minContains: 2}>;
 type ContainsRecord = TF.FormattedArray<unknown[], {contains: Record<string, number>}>;
 type ContainsUnknown = TF.FormattedArray<string[], {contains: unknown}>;
@@ -69,6 +71,8 @@ const patternSlotOptional = ['x'] as PatternSlotOptional;
 const patternSlotClash = ['x'] as PatternSlotClash;
 const namedSlots = [] as NamedSlots;
 const tupleOptionalContains = [] as TupleOptionalContains;
+const containsOtherSet = [] as unknown as ContainsOtherSet;
+const setInner = new Set() as unknown as SetInner;
 const containsAny = [] as ContainsAny;
 const containsRecord = [] as ContainsRecord;
 const containsUnknown = [] as ContainsUnknown;
@@ -174,6 +178,22 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<TupleOptionalContains>(), runType: runTypeOf(getRunTypeId<TupleOptionalContains>())}),
     value: () => ({mock: createMockDataFn(tupleOptionalContains), runType: runTypeOf(getRunTypeId(tupleOptionalContains))}),
     options: MEMBERS,
+  },
+  contains_other_set: {
+    title: 'a Set of another type',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsOtherSet>(), runType: runTypeOf(getRunTypeId<ContainsOtherSet>())}),
+    value: () => ({mock: createMockDataFn(containsOtherSet), runType: runTypeOf(getRunTypeId(containsOtherSet))}),
+    options: LISTS,
+    jsOnly: true,
+  },
+  set_inner: {
+    title: 'a Set of objects that clash inside',
+    kind: 'class',
+    static: () => ({mock: createMockDataFn<SetInner>(), runType: runTypeOf(getRunTypeId<SetInner>())}),
+    value: () => ({mock: createMockDataFn(setInner), runType: runTypeOf(getRunTypeId(setInner))}),
+    options: [...MEMBERS, ...LISTS],
+    jsOnly: true,
   },
   contains_any: {
     title: 'any and unknown',

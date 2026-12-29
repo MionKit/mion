@@ -57,3 +57,72 @@ func TestMock_Rules(t *testing.T) {
 		}
 	}
 }
+
+func TestMockTypeof(t *testing.T) {
+	kinds := map[string][]reflection.ReflectionKind{
+		"string":  {reflection.KindString, reflection.KindTemplateLiteral},
+		"number":  {reflection.KindNumber},
+		"boolean": {reflection.KindBoolean},
+		"bigint":  {reflection.KindBigInt},
+		"null":    {reflection.KindNull},
+		"object":  {reflection.KindArray, reflection.KindTuple, reflection.KindObjectLiteral, reflection.KindClass},
+		"":        {reflection.KindAny, reflection.KindUnknown, reflection.KindNever, reflection.KindUnion, reflection.KindEnum, reflection.KindSymbol, reflection.KindUndefined, reflection.KindObject},
+	}
+	for want, list := range kinds {
+		for _, kind := range list {
+			if got := mockTypeof(&reflection.RunType{Kind: kind}); got != want {
+				t.Errorf("kind %v: got %q, want %q", kind, got, want)
+			}
+		}
+	}
+	literals := []struct {
+		literal any
+		flags   []string
+		want    string
+	}{{"a", nil, "string"}, {1.0, nil, "number"}, {true, nil, "boolean"}, {"1", []string{"bigint"}, "bigint"}, {"tag", []string{"symbol"}, ""}, {map[string]any{}, nil, ""}}
+	for _, row := range literals {
+		if got := mockTypeof(&reflection.RunType{Kind: reflection.KindLiteral, Literal: row.literal, Flags: row.flags}); got != row.want {
+			t.Errorf("literal %v %v: got %q, want %q", row.literal, row.flags, got, row.want)
+		}
+	}
+}
+
+// A matched value that must become one of another object type, and one that no native program can turn.
+func TestMock_RuleValueOfAnotherType(t *testing.T) {
+	set := func(id, item string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set",
+			Arguments: []*reflection.RunType{{Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: makeRef(item)}}}
+	}
+	one := func(child string) mockRules {
+		return mockRules{contains: []*reflection.ContainsCheck{mockHolds(child, 1, -1)}}
+	}
+	with := func(nodes []*reflection.RunType, more ...*reflection.RunType) []*reflection.RunType {
+		return append(nodes, more...)
+	}
+	left := mockObjectOf("left", mockMember{name: "a?", item: "boo"})
+	right := mockObjectOf("right", mockMember{name: "a?", item: "str"})
+	either := &reflection.RunType{ID: "either", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("boo"), makeRef("left")}}
+	const narrowed, collection = "value-of-another-object-type", "value-of-another-collection-type"
+	for _, row := range []struct {
+		name  string
+		nodes []*reflection.RunType
+		fixed []string
+		want  string
+	}{
+		{"the same type", with(mockRuled(one("left"), mockArrayOf("root", "left")), left...), nil, "const match0="},
+		{"an arm of the item type", with(mockRuled(one("left"), mockArrayOf("root", "either")), append(left, either)...), nil, "const match0="},
+		{"another object", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), nil, "const match0:unknown="},
+		{"another object, fixed", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), []string{narrowed}, "const match0="},
+		{"another Set", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), nil, ""},
+		{"another Set, fixed", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), []string{collection}, "const match0:unknown="},
+		{"another member", with(mockRuled(one("right"), set("root", "left")), append(left, right...)...), nil, ""},
+	} {
+		text := mockContainerEntry(t, row.nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile().WithFixed(row.fixed...)})
+		if row.want == "" && text != "" || !strings.Contains(text, row.want) {
+			t.Errorf("%s: no %q in %q", row.name, row.want, text)
+		}
+		if untyped := mockContainerEntry(t, row.nodes, RenderOpts{EmitMode: constants.EmitFunctions}); !strings.Contains(untyped, "const match0=") {
+			t.Errorf("%s: no match in %q", row.name, untyped)
+		}
+	}
+}
