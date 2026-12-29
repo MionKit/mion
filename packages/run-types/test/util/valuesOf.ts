@@ -38,7 +38,9 @@ class ValuesBuilder {
     const holdsMore = this.chance(0.1);
     return ({random}) => {
       if (leavesOut && random.boolean()) return undefined;
-      return mockRunType(node, {mock: {...defaultMockOptions, maxRandomItemsLength: holdsMore ? 6 : 2, random}}, []);
+      // Without a delay: the promises of a list that its rules refused would draw after the call, at no fixed time.
+      const options = {...defaultMockOptions, maxRandomItemsLength: holdsMore ? 6 : 2, promiseTimeOut: 0, random};
+      return mockRunType(node, {mock: options}, []);
     };
   }
 
