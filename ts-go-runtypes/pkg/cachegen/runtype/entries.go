@@ -346,7 +346,8 @@ type RowOptions struct {
 
 // mockMarks is each row's flag for the mock, by id: `noValue` when no value can exist.
 // `nonDataValue`: `validate` drops the value from a union though the node itself is data (`{a: symbol}`).
-// `impossible`: the mock refuses it, for its rules too, unless a validator is the user's own; its draws stay, so unlike `noValue` it moves no seeded value.
+// `impossible`: no value satisfies it, its rules included, unless the user overrides its validator.
+// Draws ignore it, so unlike `noValue` it moves no seeded value.
 func mockMarks(nodes map[string]*reflection.RunType) map[string][]string {
 	marks := map[string][]string{}
 	resolve := func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, nodes) }

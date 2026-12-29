@@ -160,7 +160,7 @@ func mockBounded(rt *reflection.RunType, draw RTCode, bounds mockBounds, ctx *Em
 }
 
 // mockMeets is the walker's own test (structuralFormatAccepts), not the validator's: that one reads typed values.
-// given is nil when value was not drawn here.
+// given is nil for an answer of `values`.
 func mockMeets(rt *reflection.RunType, bounds mockBounds, value, given *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	if bounds.format == "formattedObject" {
 		return mockMeetsKeyRules(rt, bounds, value, ctx)
@@ -264,13 +264,12 @@ type boundedTuple struct {
 	slots, rest, last *codenode.Accessor
 	// required and count are the numbers of required and of all slots, lastCount the length of last.
 	required, count, lastCount int
-	// held is how many slots must stay: the required ones, and those up to the last that `values` name.
+	// held is how many slots must stay: the required ones, and all up to the last that `values` fill.
 	held string
 	// refit draws a slot again for the patterns of its index, nil without patterns.
 	refit *codenode.Node
 }
 
-// holdNamed writes the count of held.
 func (tuple *boundedTuple) holdNamed(body *codeBuilder, named []mockNamed, ctx *EmitContext) {
 	var tests codeBuilder
 	held := ctx.NextLocalVar("held")

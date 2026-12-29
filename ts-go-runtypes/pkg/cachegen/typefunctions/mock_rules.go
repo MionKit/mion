@@ -67,7 +67,7 @@ func (rules mockRules) accept(key, value *codenode.Node, of *reflection.RunType,
 type mockRoom struct {
 	named []mockNamed
 	held  *codenode.Node
-	// entry is the local of one of held, test reads it as value.
+	// entry is the local that stands for one of held.
 	entry     *codenode.Accessor
 	entryType *codenode.TSType
 }
@@ -596,7 +596,7 @@ func mockRuledArray(rt *reflection.RunType, list *codenode.Accessor, count *code
 	return body.done(CodeRB)
 }
 
-// mockContainsItems draws the matches first, then puts one at each index, or a filler that no `contains` type takes.
+// mockContainsItems draws the matches first, then puts one at each index, or a filler that `contained` lets through.
 func mockContainsItems(body *codeBuilder, rt *reflection.RunType, list *codenode.Accessor, length *codenode.Node, call *codenode.Accessor, named mockNamed, bounds mockBounds, step mockItemStep, ctx *EmitContext) bool {
 	rules, needsMatches := bounds.rules, bounds.rules.needsMatches()
 	matched, match := ctx.element("matched", nil), ctx.element("match", nil)

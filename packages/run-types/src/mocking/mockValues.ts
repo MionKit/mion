@@ -1,4 +1,4 @@
-// The `values` option: the check where it is read, and what the walker asks of it. Its type is in mockTypes.ts.
+// The `values` option: its check, and what the walker and generated code ask of it. Its type is in mockTypes.ts.
 
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -89,8 +89,8 @@ export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length'
   };
 }
 
-/** `values` as generated code reads them: copies without inherited names, a list as an object with its positions as
- *  keys, and no settings object in two places, so an error can tell where one sits. **/
+/** `values` for generated code: copies without inherited names, a list as an object keyed by position.
+ *  No settings object sits in two places, so an error can tell where one is. **/
 export function plainValues<V>(values: V): V {
   return copyOf(values) as V;
 }

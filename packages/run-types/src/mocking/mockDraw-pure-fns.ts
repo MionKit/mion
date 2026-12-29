@@ -333,7 +333,7 @@ export const mockDecay = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockDecayId);
 
-/** With `pastLimit` set, the caller must not mock the node. **/
+/** With `pastLimit` set, the caller must not mock the node, unless `values` name it. **/
 export const mockEnter = registerPureFnFactory(function (utl: RTUtils) {
   const recursionLimit = utl.getPureFn(mockRecursionLimit) as RecursionLimit;
   const decay = utl.getPureFn(mockDecay) as Decay;
@@ -426,7 +426,7 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
 
 // Written out, not `UnionTry`: a native build would then read a second copy of `MockRandom` from the package.
 /** `soonest`: the arm with the shortest way to an end, -1 for none. `left`: the arms still to try, this one included.
- *  `named`: the arm that `values` holds settings for, the only one to try; -1 for none. **/
+ *  `named`: the arm `values` hold settings for, the only one to try; -1 for none. **/
 export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
   const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
   return function _mock_union_start(
