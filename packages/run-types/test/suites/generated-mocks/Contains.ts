@@ -422,6 +422,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<SetEither>(), runType: runTypeOf(getRunTypeId<SetEither>())}),
     value: () => ({mock: createMockDataFn(setEither), runType: runTypeOf(getRunTypeId(setEither))}),
     options: LISTS,
+    slow: true,
   },
   set_format: {
     title: 'a Set with a format',
@@ -495,6 +496,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MapEither>(), runType: runTypeOf(getRunTypeId<MapEither>())}),
     value: () => ({mock: createMockDataFn(mapEither), runType: runTypeOf(getRunTypeId(mapEither))}),
     options: LISTS,
+    slow: true,
   },
   map_clash: {
     title: 'a Map pair with two clashing ids',
@@ -595,5 +597,6 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ContainsInList>(), runType: runTypeOf(getRunTypeId<ContainsInList>())}),
     value: () => ({mock: createMockDataFn(containsInList), runType: runTypeOf(getRunTypeId(containsInList))}),
     options: [...MEMBERS, ...LISTS],
+    slow: true,
   },
 };
