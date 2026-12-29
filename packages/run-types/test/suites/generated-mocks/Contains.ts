@@ -51,7 +51,14 @@ type ContainsClashFormat = TF.FormattedArray<TF.UUIDv4[], {contains: TF.UUIDv7}>
 type ContainsNever = TF.FormattedArray<string[], {contains: never; minContains: 0}>;
 type ContainsNeverAsked = TF.FormattedArray<string[], {contains: never}>;
 type ContainsNoItem = TF.FormattedArray<never[], {contains: string}>;
+type ContainsWider = TF.FormattedArray<{a: number}[], {contains: {a: number; b: string}}>;
+type ContainsInner = TF.FormattedArray<{a?: string}[], {contains: {a?: number}; maxItems: 4}>;
+type ContainsEither = TF.FormattedArray<{a: string}[], {contains: {a: string} | {b: number}; maxItems: 4}>;
+type ContainsInnerClash = TF.FormattedArray<{a: {b: string}}[], {contains: {a: {b: number}}}>;
+type ContainsOtherList = TF.FormattedArray<Digit[][], {contains: string[]; maxItems: 4}>;
+type ContainsNoDate = TF.FormattedArray<Date[], {contains: {a: string}}>;
 type SetSame = TF.FormattedSet<Set<string>, {contains: string}>;
+type SetEither = TF.FormattedSet<Set<string>, {contains: string | number; maxItems: 4}>;
 type SetFormat = TF.FormattedSet<Set<string>, {contains: TF.IPv4; minContains: 2}>;
 type SetOptional = TF.FormattedSet<Set<{a?: number}>, {contains: {a?: number}}>;
 type SetCounted = TF.FormattedSet<Set<Digit | string>, {contains: Digit; minContains: 2; maxContains: 3; maxItems: 5}>;
@@ -60,6 +67,8 @@ type MapPair = TF.FormattedMap<Map<string, number>, {contains: [string, number]}
 type MapFormat = TF.FormattedMap<Map<string, number>, {contains: [string, TF.Number<{integer: true; max: 9}>]; minContains: 2}>;
 type MapKey = TF.FormattedMap<Map<string, Digit>, {contains: ['x', Digit]; maxItems: 4}>;
 type MapHalves = TF.FormattedMap<Map<Digit, string>, {contains: [number, string]; minContains: 2}>;
+type MapInner = TF.FormattedMap<Map<string, {a?: string}>, {contains: [string, {a?: number}]; maxItems: 4}>;
+type MapEither = TF.FormattedMap<Map<string, number>, {contains: [string | number, number | string]; maxItems: 4}>;
 type MapClash = TF.FormattedMap<Map<string, TF.UUIDv4>, {contains: [string, TF.UUIDv7]}>;
 type TupleContains = TF.FormattedArray<[string, Digit], {contains: Digit; minContains: 0; maxContains: 1}>;
 type TupleRestContains = TF.FormattedArray<[string, ...(string | number)[]], {contains: number; minContains: 0; maxContains: 1}>;
@@ -95,7 +104,14 @@ const containsClashFormat = [] as unknown as ContainsClashFormat;
 const containsNever = [] as unknown as ContainsNever;
 const containsNeverAsked = [] as unknown as ContainsNeverAsked;
 const containsNoItem = [] as unknown as ContainsNoItem;
+const containsWider = [] as unknown as ContainsWider;
+const containsInner = [] as unknown as ContainsInner;
+const containsEither = [] as ContainsEither;
+const containsInnerClash = [] as unknown as ContainsInnerClash;
+const containsOtherList = [] as unknown as ContainsOtherList;
+const containsNoDate = [] as unknown as ContainsNoDate;
 const setSame = new Set() as SetSame;
+const setEither = new Set() as SetEither;
 const setFormat = new Set() as SetFormat;
 const setOptional = new Set() as SetOptional;
 const setCounted = new Set() as SetCounted;
@@ -104,6 +120,8 @@ const mapPair = new Map() as MapPair;
 const mapFormat = new Map() as MapFormat;
 const mapKey = new Map() as MapKey;
 const mapHalves = new Map() as MapHalves;
+const mapInner = new Map() as unknown as MapInner;
+const mapEither = new Map() as MapEither;
 const mapClash = new Map() as unknown as MapClash;
 const tupleContains = ['x', 1] as TupleContains;
 const tupleRestContains = ['x', 1, 2] as TupleRestContains;
@@ -318,6 +336,48 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(containsNoItem), runType: runTypeOf(getRunTypeId(containsNoItem))}),
     options: LISTS,
   },
+  contains_wider: {
+    title: 'a wider object',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsWider>(), runType: runTypeOf(getRunTypeId<ContainsWider>())}),
+    value: () => ({mock: createMockDataFn(containsWider), runType: runTypeOf(getRunTypeId(containsWider))}),
+    options: LISTS,
+  },
+  contains_inner: {
+    title: 'an object that clashes inside',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsInner>(), runType: runTypeOf(getRunTypeId<ContainsInner>())}),
+    value: () => ({mock: createMockDataFn(containsInner), runType: runTypeOf(getRunTypeId(containsInner))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  contains_either: {
+    title: 'one object or another',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsEither>(), runType: runTypeOf(getRunTypeId<ContainsEither>())}),
+    value: () => ({mock: createMockDataFn(containsEither), runType: runTypeOf(getRunTypeId(containsEither))}),
+    options: LISTS,
+  },
+  contains_inner_clash: {
+    title: 'an object that never fits inside',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsInnerClash>(), runType: runTypeOf(getRunTypeId<ContainsInnerClash>())}),
+    value: () => ({mock: createMockDataFn(containsInnerClash), runType: runTypeOf(getRunTypeId(containsInnerClash))}),
+    options: LISTS,
+  },
+  contains_other_list: {
+    title: 'a list of another type',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsOtherList>(), runType: runTypeOf(getRunTypeId<ContainsOtherList>())}),
+    value: () => ({mock: createMockDataFn(containsOtherList), runType: runTypeOf(getRunTypeId(containsOtherList))}),
+    options: LISTS,
+  },
+  contains_no_date: {
+    title: 'an object where dates are',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<ContainsNoDate>(), runType: runTypeOf(getRunTypeId<ContainsNoDate>())}),
+    value: () => ({mock: createMockDataFn(containsNoDate), runType: runTypeOf(getRunTypeId(containsNoDate))}),
+    options: LISTS,
+  },
   set_same: {
     title: 'a Set that contains its own type',
     kind: 'class',
@@ -325,6 +385,13 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(setSame), runType: runTypeOf(getRunTypeId(setSame))}),
     options: LISTS,
     slow: true,
+  },
+  set_either: {
+    title: 'a Set of texts that holds a text or a number',
+    kind: 'class',
+    static: () => ({mock: createMockDataFn<SetEither>(), runType: runTypeOf(getRunTypeId<SetEither>())}),
+    value: () => ({mock: createMockDataFn(setEither), runType: runTypeOf(getRunTypeId(setEither))}),
+    options: LISTS,
   },
   set_format: {
     title: 'a Set with a format',
@@ -384,6 +451,20 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     value: () => ({mock: createMockDataFn(mapHalves), runType: runTypeOf(getRunTypeId(mapHalves))}),
     options: LISTS,
     slow: true,
+  },
+  map_inner: {
+    title: 'a Map pair that clashes inside',
+    kind: 'class',
+    static: () => ({mock: createMockDataFn<MapInner>(), runType: runTypeOf(getRunTypeId<MapInner>())}),
+    value: () => ({mock: createMockDataFn(mapInner), runType: runTypeOf(getRunTypeId(mapInner))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  map_either: {
+    title: 'a Map pair of two unions',
+    kind: 'class',
+    static: () => ({mock: createMockDataFn<MapEither>(), runType: runTypeOf(getRunTypeId<MapEither>())}),
+    value: () => ({mock: createMockDataFn(mapEither), runType: runTypeOf(getRunTypeId(mapEither))}),
+    options: LISTS,
   },
   map_clash: {
     title: 'a Map pair with two clashing ids',

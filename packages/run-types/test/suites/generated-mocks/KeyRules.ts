@@ -55,6 +55,10 @@ type PatternRecordOwn = TF.FormattedObject<
   {name: string; [key: string]: string | number},
   {patternProperties: {'^key': number; '^n': string}}
 >;
+type PatternInner = TF.FormattedObject<{x?: {a?: string}; y: number}, {patternProperties: {'^x': {a?: number}}}>;
+type PatternListInner = TF.FormattedObject<{a?: string}[], {patternProperties: {'^0$': {a?: number}}}>;
+type PatternTupleInner = TF.FormattedObject<[{a?: string}, number], {patternProperties: {'^0$': {a?: number}}}>;
+type PatternExtraClash = TF.FormattedObject<{n: number}, {patternProperties: {'^xy$': {a?: string}; '^(xy)$': {a?: number}}}>;
 type PatternObject = TF.FormattedObject<object, {patternProperties: {'^a': number}}>;
 type PatternEmpty = TF.FormattedObject<{}, {patternProperties: {'^a': number; '^b': {c?: string}}}>;
 type PatternNode = TF.FormattedObject<{v: string}, {patternProperties: {'^n': RuleNode}}>;
@@ -102,6 +106,10 @@ const patternNever = {b: 'x'} as PatternNever;
 const patternClass = new RulePet() as PatternClass;
 const patternRecord = {} as PatternRecord;
 const patternRecordOwn = {name: 'x'} as PatternRecordOwn;
+const patternInner = {y: 1} as unknown as PatternInner;
+const patternListInner = [] as unknown as PatternListInner;
+const patternTupleInner = [{}, 1] as unknown as PatternTupleInner;
+const patternExtraClash = {n: 1} as PatternExtraClash;
 const patternObject = {} as PatternObject;
 const patternEmpty = {} as PatternEmpty;
 const patternNode = {v: 'x'} as PatternNode;
@@ -293,6 +301,34 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<PatternRecordOwn>(), runType: runTypeOf(getRunTypeId<PatternRecordOwn>())}),
     value: () => ({mock: createMockDataFn(patternRecordOwn), runType: runTypeOf(getRunTypeId(patternRecordOwn))}),
     options: LISTS,
+  },
+  pattern_inner: {
+    title: 'an object that clashes inside a pattern',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<PatternInner>(), runType: runTypeOf(getRunTypeId<PatternInner>())}),
+    value: () => ({mock: createMockDataFn(patternInner), runType: runTypeOf(getRunTypeId(patternInner))}),
+    options: MEMBERS,
+  },
+  pattern_list_inner: {
+    title: 'a list item that clashes inside a pattern',
+    kind: 'array',
+    static: () => ({mock: createMockDataFn<PatternListInner>(), runType: runTypeOf(getRunTypeId<PatternListInner>())}),
+    value: () => ({mock: createMockDataFn(patternListInner), runType: runTypeOf(getRunTypeId(patternListInner))}),
+    options: [...MEMBERS, ...LISTS],
+  },
+  pattern_tuple_inner: {
+    title: 'a tuple slot that clashes inside a pattern',
+    kind: 'tuple',
+    static: () => ({mock: createMockDataFn<PatternTupleInner>(), runType: runTypeOf(getRunTypeId<PatternTupleInner>())}),
+    value: () => ({mock: createMockDataFn(patternTupleInner), runType: runTypeOf(getRunTypeId(patternTupleInner))}),
+    options: MEMBERS,
+  },
+  pattern_extra_clash: {
+    title: 'extra keys of two clashing patterns',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<PatternExtraClash>(), runType: runTypeOf(getRunTypeId<PatternExtraClash>())}),
+    value: () => ({mock: createMockDataFn(patternExtraClash), runType: runTypeOf(getRunTypeId(patternExtraClash))}),
+    options: MEMBERS,
   },
   pattern_object: {
     title: 'object under a pattern',
