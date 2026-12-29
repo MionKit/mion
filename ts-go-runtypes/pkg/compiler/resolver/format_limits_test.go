@@ -79,6 +79,30 @@ var refusedLimits = []limitCase{
 	{"TF.FormattedObject<{a?: string}, {maxProperties: -1}>", "RT.object({a: RT.optional(TF.string())}, {maxProperties: -1})", "FormattedObject: `maxProperties` must be"},
 }
 
+// The builders' own types refuse most of these, so only a format written by hand gets this far.
+var refusedSamples = []limitCase{
+	{"TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>", "", "`mockSamples` of `email` must be a list of texts"},
+	{"TypeFormat<string, 'domain', {mockSamples: 'a.io'}>", "", "`mockSamples` of `domain` must be a list of texts"},
+	{"TypeFormat<string, 'url', {mockSamples: 'http://a.io'}>", "", "`mockSamples` of `url` must be a list of texts"},
+	{"TypeFormat<string, 'stringFormat', {mockSamples: 'abc'}>", "", "`mockSamples` of `stringFormat` must be a list of texts"},
+	{"TypeFormat<string, 'stringFormat', {mockSamples: ['a', 5]}>", "", "`mockSamples` of `stringFormat` must be a list of texts"},
+	{"TypeFormat<string, 'stringFormat', {disallowedChars: {val: '@'; mockSamples: ['x']}}>", "", "`mockSamples` of `disallowedChars` must be a text"},
+	{"TypeFormat<string, 'stringFormat', {disallowedValues: {val: ['a']; mockSamples: [5]}}>", "", "`mockSamples` of `disallowedValues` must be a text or a list of texts"},
+	{"TypeFormat<string, 'email', {localPart: {mockSamples: 'abc'}}>", "", "`mockSamples` of `localPart` must be a list of texts"},
+	{"{deep: {email?: TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>}}", "", "`mockSamples` of `email` must be a list of texts"},
+}
+
+var acceptedSamples = []limitCase{
+	{"TF.String<{allowedChars: {val: 'ab'; mockSamples: ['a', 'b']}}>", "TF.string({allowedChars: {val: 'ab', mockSamples: ['a', 'b']}})", ""},
+	{"TF.String<{allowedChars: {val: 'ab'; mockSamples: 'a'}}>", "TF.string({allowedChars: {val: 'ab', mockSamples: 'a'}})", ""},
+	{"TF.String<{allowedValues: {val: ['ab']; mockSamples: 'ab'}}>", "TF.string({allowedValues: {val: ['ab'], mockSamples: 'ab'}})", ""},
+	{"TF.String<{disallowedValues: {val: ['a']; mockSamples: 'b'}}>", "TF.string({disallowedValues: {val: ['a'], mockSamples: 'b'}})", ""},
+	{"TF.String<{pattern: {source: '^a$'; mockSamples: 'a'}}>", "", ""},
+	{"TF.String<{mockSamples: string[]}>", "", ""},
+	{"TF.String<{mockSamples: ['\\uD800']}>", "", ""},
+	{"FormatBrand<'own', {mockSamples: 5; pattern: {mockSamples: 5}}> & string", "", ""},
+}
+
 var acceptedLimits = []limitCase{
 	{"TF.Number<{min: 0}>", "TF.number({min: 0})", ""},
 	{"TF.Number<{max: 0}>", "TF.number({max: 0})", ""},
@@ -112,7 +136,7 @@ var acceptedLimits = []limitCase{
 func limitMessagesOf(t *testing.T, argument string) []string {
 	t.Helper()
 	var messages []string
-	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn, type TypeFormat} from '@mionjs/run-types';
+	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn, type FormatBrand, type TypeFormat} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import * as TFT from '@mionjs/run-types/formats/temporal';
@@ -134,7 +158,7 @@ func eachSpelling(row limitCase, run func(argument string)) {
 }
 
 func TestFormatLimits_Refused(t *testing.T) {
-	for _, row := range slices.Concat(refusedLimits, refusedDateLimits, refusedJoins) {
+	for _, row := range slices.Concat(refusedLimits, refusedSamples, refusedDateLimits, refusedJoins) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 1 || !strings.Contains(messages[0], row.message) {
@@ -146,7 +170,7 @@ func TestFormatLimits_Refused(t *testing.T) {
 }
 
 func TestFormatLimits_Accepted(t *testing.T) {
-	for _, row := range slices.Concat(acceptedLimits, acceptedDateLimits, acceptedJoins) {
+	for _, row := range slices.Concat(acceptedLimits, acceptedSamples, acceptedDateLimits, acceptedJoins) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 0 {

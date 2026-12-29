@@ -14,6 +14,8 @@ type AllowedChars = TF.String<{allowedChars: {val: 'abc'}; minLength: 3}>;
 type AllowedCharsLength = TF.String<{allowedChars: {val: 'xyz'}; length: 7}>;
 type AllowedCharsMax = TF.String<{allowedChars: {val: 'ab'}; maxLength: 2}>;
 type AllowedCharsAstral = TF.String<{allowedChars: {val: 'ab💩'}; minLength: 2; maxLength: 5}>;
+type UnreadCharSamples = TF.String<{allowedChars: {val: 'abc'; mockSamples: ['a', 'b']}}>;
+type UnreadValueSamples = TF.String<{allowedValues: {val: ['red', 'green']; mockSamples: 'red'}}>;
 type DisallowedChars = TF.String<{disallowedChars: {val: '<>'; mockSamples: 'abc-'}; maxLength: 6}>;
 type DisallowedValues = TF.String<{disallowedValues: {val: ['root']; mockSamples: ['ana', 'bob', 'eve']}}>;
 type DisallowedValuesText = TF.String<{disallowedValues: {val: ['admin']; mockSamples: 'zoe'}}>;
@@ -140,6 +142,18 @@ export const FORMAT_STRING: Record<string, GeneratedMockCase> = {
     kind: 'string',
     static: () => ({mock: createMockDataFn<AllowedCharsAstral>(), runType: getRunType<AllowedCharsAstral>()}),
     value: () => ({mock: createMockDataFn('x' as AllowedCharsAstral), runType: getRunType('x' as AllowedCharsAstral)}),
+  },
+  unread_char_samples: {
+    title: 'a character set with a list of samples, which no mock reads',
+    kind: 'string',
+    static: () => ({mock: createMockDataFn<UnreadCharSamples>(), runType: getRunType<UnreadCharSamples>()}),
+    value: () => ({mock: createMockDataFn('a' as UnreadCharSamples), runType: getRunType('a' as UnreadCharSamples)}),
+  },
+  unread_value_samples: {
+    title: 'allowed values with a text as samples, which no mock reads',
+    kind: 'string',
+    static: () => ({mock: createMockDataFn<UnreadValueSamples>(), runType: getRunType<UnreadValueSamples>()}),
+    value: () => ({mock: createMockDataFn('red' as UnreadValueSamples), runType: getRunType('red' as UnreadValueSamples)}),
   },
   disallowed_chars: {
     title: 'the characters of disallowedChars',

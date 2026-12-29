@@ -23,6 +23,9 @@ func InvalidParams(rt *reflection.RunType, resolve RefResolver) []string {
 		return nil
 	}
 	var messages []string
+	if annotation := rt.FormatAnnotation; annotation != nil && formats.Knows(annotation.Name) {
+		messages = formats.SampleProblems(annotation.Name, annotation.Params)
+	}
 	if emitter, ok := formats.LookupForRunType(rt); ok {
 		if validator, ok := emitter.(formats.ParamValidator); ok {
 			messages = append(messages, validator.ValidateParams(rt.FormatAnnotation)...)

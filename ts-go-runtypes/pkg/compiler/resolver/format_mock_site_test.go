@@ -49,6 +49,21 @@ declare const code: Code;`, `export const mock = createMockDataFn(code);`)
 	expectMockSiteDiag(t, resp, diagnostics.CodeFMTInvalidParams)
 }
 
+// The email's samples are a text, not a list.
+const samplesOfTheWrongType = `import type {TypeFormat} from '@mionjs/run-types';
+type Code = TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>;`
+
+func TestMockSite_SamplesOfTheWrongTypeStatic(t *testing.T) {
+	resp := scanGenerator(t, samplesOfTheWrongType, `export const mock = createMockDataFn<Code>();`)
+	expectMockSiteDiag(t, resp, diagnostics.CodeFMTInvalidParams)
+}
+
+func TestMockSite_SamplesOfTheWrongTypeValue(t *testing.T) {
+	resp := scanGenerator(t, samplesOfTheWrongType+`
+declare const code: Code;`, `export const mock = createMockDataFn(code);`)
+	expectMockSiteDiag(t, resp, diagnostics.CodeFMTInvalidParams)
+}
+
 // A union arm, a Map value and a Set entry are mocked too, so they are checked too.
 var nestedMockPositions = map[string]string{
 	"union member": `type Order = {item: {code: Code | number}};`,

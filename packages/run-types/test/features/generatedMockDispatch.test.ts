@@ -219,12 +219,10 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
   });
 
   it('params the walker reads another way keep the walker', async () => {
-    type OneText = TypeFormat<string, 'email', {maxLength: 43; mockSamples: 'abc'}>;
     type Half = TF.String<{maxLength: 47; mockSamples: ['\uD800']}>;
     type HalfSet = TF.String<{length: 3; allowedChars: {val: '\uD800'}}>;
-    for (const runType of [getRunType<OneText>(), getRunType('x' as OneText), getRunType<Half>(), getRunType('x' as Half)])
+    for (const runType of [getRunType<Half>(), getRunType('x' as Half)])
       expect((await checkSameValues(runType, {title: 'odd', seeds: [1]})).generated).toBe(false);
-    for (const mock of [createMockDataFn<OneText>(), createMockDataFn('x' as OneText)]) expect(mock()).toMatch(/^[abc]$/);
     for (const mock of [createMockDataFn<Half>(), createMockDataFn('x' as Half)]) expect(mock()).toBe('\uFFFD'.repeat(3));
     for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uFFFD'.repeat(3));
   });
