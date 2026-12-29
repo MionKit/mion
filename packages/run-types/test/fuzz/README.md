@@ -309,6 +309,12 @@ measured against the encoder that drops them.
   MUST pass the bound (the negative control), so the comparison cannot go vacuous.
 - Test: `jsonSizeBound.integration` (the soak, `MION_FUZZ_JSONSIZE_SOAK_MS`).
 
+### `type/impossibleFuzz`: a type marked impossible has no value
+
+- The mock throws for a type that no value can satisfy, so a mark on a type that has one breaks a working mock.
+- Small random types under tight rules, each with values made without the rules: `validate` accepts none of a marked one.
+- Negative control and test: `impossibleFuzz.integration`, a fixed 1,000 types.
+
 ### `type/typedEmitFuzz`: emitMode `ts` against emitMode `both`
 
 Compiles each generated type twice, once as emitMode `both` and once as typed `.ts` modules.
