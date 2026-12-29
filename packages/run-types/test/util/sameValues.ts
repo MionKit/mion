@@ -169,7 +169,10 @@ function hasRejected(side: Outcome): boolean {
 
 function isPastLimit(side: Outcome): boolean {
   const failures = 'thrown' in side ? [side.thrown] : [...side.settled.values()].map(({result}) => result);
-  return failures.some((failure) => (failure instanceof Error ? failure.message : String(failure)).includes('maxMockRecursion'));
+  return failures.some((failure) => {
+    const message = failure instanceof Error ? failure.message : failure;
+    return typeof message === 'string' && message.includes('maxMockRecursion');
+  });
 }
 
 /** How each promise of a value ended, and as which one. */
