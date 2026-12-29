@@ -566,6 +566,11 @@ The type lane skips the runtime of recursive types (its in-process linker cannot
 recursive types keep their same-seed check in the frozen table and their validity check in the cloning lane, which mocks
 a circular tree through a real site.
 
+**Test time** (2026-12-29). The comparison suites run each type through both the generated mock and the walker, for many seeds, in
+two projects; the JS job went from about 11 to 14 minutes and more while they were added. With the walker gone nothing is left to
+compare: they become light tests of the generated code alone, no shape lost. The PR reports the CI times of the JS suite and
+the fuzz jobs before and after.
+
 ## Out of scope
 
 - Typing the open option pools (`anyValuesList`, `objectList`, `promiseReject`) and the registered format functions: the

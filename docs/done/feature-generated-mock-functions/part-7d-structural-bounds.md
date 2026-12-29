@@ -33,7 +33,7 @@ Final size: as sized, one PR, about 700 source lines.
   of another kind; a type that holds a part with its own `overrideFormatTransform`; in TypeScript output, key rules next
   to a member a native program drops (a method, a symbol, a name like `''`).
 - **Native limit, there before**: scriptc refuses a tuple with an optional slot before a rest, `[number, string?,
-  ...boolean[]]`, with or without a count, and a case record that holds the mock of
+...boolean[]]`, with or without a count, and a case record that holds the mock of
   any tuple with optional slots, so those cases are in `StructuralNode.ts`. A plain mock of the second kind builds.
 - **A fixed tuple's keys are read as `object`**: scriptc does not build `Object.keys` of a tuple of required slots.
 - **Bare `object` and `{}`** start from a copy, typed `Record<string, unknown>`, with plain writes and `delete`: the one
@@ -101,11 +101,11 @@ function mk_Tags(c: MockCall): T_Tags {
 
 ### The rules, and where they may sit
 
-| Annotation | Params | Allowed on |
-| --- | --- | --- |
-| `formattedArray` | `minItems`, `maxItems`, `uniqueItems` | array, tuple |
-| `formattedSet`, `formattedMap` | the same | `Set`, `Map` (a Map entry is its `[key, value]` pair) |
-| `formattedObject` | `minProperties`, `maxProperties`, `closed`, `closedPatterns` | object, record, class, bare `object`, and array / tuple, where the keys are the indexes |
+| Annotation                     | Params                                                       | Allowed on                                                                              |
+| ------------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `formattedArray`               | `minItems`, `maxItems`, `uniqueItems`                        | array, tuple                                                                            |
+| `formattedSet`, `formattedMap` | the same                                                     | `Set`, `Map` (a Map entry is its `[key, value]` pair)                                   |
+| `formattedObject`              | `minProperties`, `maxProperties`, `closed`, `closedPatterns` | object, record, class, bare `object`, and array / tuple, where the keys are the indexes |
 
 - One node holds one annotation. Any other base is a build error at the mock site too (checked:
   `FormattedObject<Set<X>, {minProperties: 1}>` gives `format-invalid-params`). So is `min` above `max`.
@@ -128,7 +128,7 @@ first one the check accepts.
 - Every try starts from the same context. The random source just goes on.
 - **A throw inside a try leaves the loop at once.** It is not a refused candidate and there is no next try.
 - After 32: `Cannot mock a structural format: 32 candidates all failed the <annotation name> constraints. Supply its values
-  with a mock hook that satisfies them.`
+with a mock hook that satisfies them.`
 
 **The shaping, inside each try.** The body bends its draw towards the rules, so most first tries pass.
 
@@ -137,35 +137,36 @@ first one the check accepts.
   A list of `never` has length 0 whatever the clamp says, so with a minimum the check refuses it 32 times.
   - `uniqueItems`: draws until the length is reached, at most `length * 32` draws, skipping an item equal by value to one
     already kept. Fewer than the minimum at the end → throws `Cannot mock a uniqueItems array: the element type cannot
-    produce <min> distinct values. Supply enough distinct values with a mock hook.`
+produce <min> distinct values. Supply enough distinct values with a mock hook.`
   - `closed`: before drawing index `i`, a refused index ends the array. Below the minimum it throws `Cannot mock a
-    constrained child (closed or propertyNames refuses index <i>). Supply its values with a mock hook that satisfies the
-    constraint.`
+constrained child (closed or propertyNames refuses index <i>). Supply its values with a mock hook that satisfies the
+constraint.`
 - **Tuple**: draws every slot and flattens the rest. Then, in this order:
   1. `uniqueItems`: a repeat of an earlier value is dropped only when no other slot moves and nothing required goes
      missing: a **rest item**, or an **optional slot at the very end** (again and again, while the new last one is such a
      repeat). Any other repeat stays in the list, so the check refuses it and the next try draws again:
 
-     | Type | Drawn | Result |
-     | --- | --- | --- |
-     | `[1 \| 2, 1 \| 2]` | `[1, 1]` | refused, next try |
-     | `[string?, string?, number?]` | `[undefined, undefined, 5]` | refused, next try |
-     | the same | `['a', undefined, undefined]` | `['a', undefined]` |
-     | `[string, ...string[]]` | `['a', 'b', 'a', 'c']` | `['a', 'b', 'c']` |
+     | Type                          | Drawn                         | Result             |
+     | ----------------------------- | ----------------------------- | ------------------ |
+     | `[1 \| 2, 1 \| 2]`            | `[1, 1]`                      | refused, next try  |
+     | `[string?, string?, number?]` | `[undefined, undefined, 5]`   | refused, next try  |
+     | the same                      | `['a', undefined, undefined]` | `['a', undefined]` |
+     | `[string, ...string[]]`       | `['a', 'b', 'a', 'c']`        | `['a', 'b', 'c']`  |
 
   2. over the maximum (`maxItems`, or `maxProperties` under `formattedObject`), cuts **rest items first**, the last one
      first, wherever the rest sits, then optional slots at the end, **never a required slot**. Still too long → the check
      refuses → next try:
 
-     | Type, maximum | Drawn | Result |
-     | --- | --- | --- |
-     | `[boolean, ...string[], number]`, 3 | `[true, 'a', 'b', 'c', 5]` | `[true, 'a', 5]` |
-     | `[string, number?, ...boolean[]]`, 1 | `['a', 5, true]` | `['a']` |
-     | `[string, string, string]`, 2 | `['a', 'b', 'c']` | refused: throws after 32 tries |
+     | Type, maximum                        | Drawn                      | Result                         |
+     | ------------------------------------ | -------------------------- | ------------------------------ |
+     | `[boolean, ...string[], number]`, 3  | `[true, 'a', 'b', 'c', 5]` | `[true, 'a', 5]`               |
+     | `[string, number?, ...boolean[]]`, 1 | `['a', 5, true]`           | `['a']`                        |
+     | `[string, string, string]`, 2        | `['a', 'b', 'c']`          | refused: throws after 32 tries |
 
   3. with `closed`, stops at the first refused index (it throws the text above when that slot is required).
 
   It never adds items: too few → the check refuses → next try.
+
 - **Set, Map**: the length is clamped like an array's. An entry is kept when its key is new and, with `uniqueItems`, when
   the member or the `[key, value]` pair is new by value. At most `max(length, 1) * 32` draws. Too few → the check
   refuses.
@@ -209,40 +210,41 @@ such a key.
 - **The raised cap must be the minimum, not "the keys still missing"** (a model of 32 tries, 4000 runs each, record with
   minimum 5):
 
-  | Rule for the top-up draw | cap 1 | cap 3 | cap 4 |
-  | --- | --- | --- | --- |
-  | the node's cap | throws 100% | 100% | 100% |
-  | at least the keys still missing | 3.5% | 19% | 27% |
-  | at least the minimum | 0%, first try passes 99% | 0%, 99% | 0%, 99% |
+  | Rule for the top-up draw        | cap 1                    | cap 3   | cap 4   |
+  | ------------------------------- | ------------------------ | ------- | ------- |
+  | the node's cap                  | throws 100%              | 100%    | 100%    |
+  | at least the keys still missing | 3.5%                     | 19%     | 27%     |
+  | at least the minimum            | 0%, first try passes 99% | 0%, 99% | 0%, 99% |
 
   With two keys there and three missing, a draw of up to three keys gives `key0` to `key2` again: never five.
+
 - **Circular types** (100 seeds each on the walker): `interface N {v: 1 | 2; kids?: FormattedArray<N[], {minItems: 1}>}`
   is always valid. A required list with `minItems: 1` has no finite value, and `type J = string |
-  FormattedArray<J[], {minItems: 2}>` hits the recursion limit in 17 of 100. Part 5 made the first throw and the
+FormattedArray<J[], {minItems: 2}>` hits the recursion limit in 17 of 100. Part 5 made the first throw and the
   second take its string arm there; both held an `undefined` before. The clamp is why: the last level asks for 0 items, and the
   minimum raises it.
 - **Typing and scriptc 0.5.1** (`tsc` strict with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`; each run
   compared with Node):
 
-| Form | tsc | scriptc `--strict --tier static-only` |
-| --- | --- | --- |
-| the loop with a hoisted draw, clamp, dedupe, accept test | ok | static, same output |
-| `delete v.a` for an optional key, `Mutable<T>` for a readonly one | ok | static, same output |
-| `delete _r[k]` on an object with declared keys **and** an index signature | ok | **refused, normal build too** (SC1090) |
-| `delete _x[k]` on a pure `Record<string, V>` | ok | static, same output |
-| last step `for (const [k, v] of Object.entries(_x)) _r[k] = v` | ok, 27 shapes (below) | static, same output |
-| last step `_r[k] = _x[k]!` | ok | builds, **throws at run time when the value is `null`** (`null is not representable in the target union`) |
-| a key count taking `object`, `Reflect.set` / `Reflect.deleteProperty` on `object` | ok | dynamic tier (SC6107), normal build ok |
-| a deduped list cast to a required-only tuple, one item short | ok | builds, **throws at run time** (`expected array of length 2`) |
-| the same for a tuple with optional or rest slots | ok | normal build ok (strict refuses the type itself, SC2001) |
-| a typed Map with an object key, filled and counted | ok | static, same output |
+| Form                                                                              | tsc                   | scriptc `--strict --tier static-only`                                                                     |
+| --------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------- |
+| the loop with a hoisted draw, clamp, dedupe, accept test                          | ok                    | static, same output                                                                                       |
+| `delete v.a` for an optional key, `Mutable<T>` for a readonly one                 | ok                    | static, same output                                                                                       |
+| `delete _r[k]` on an object with declared keys **and** an index signature         | ok                    | **refused, normal build too** (SC1090)                                                                    |
+| `delete _x[k]` on a pure `Record<string, V>`                                      | ok                    | static, same output                                                                                       |
+| last step `for (const [k, v] of Object.entries(_x)) _r[k] = v`                    | ok, 27 shapes (below) | static, same output                                                                                       |
+| last step `_r[k] = _x[k]!`                                                        | ok                    | builds, **throws at run time when the value is `null`** (`null is not representable in the target union`) |
+| a key count taking `object`, `Reflect.set` / `Reflect.deleteProperty` on `object` | ok                    | dynamic tier (SC6107), normal build ok                                                                    |
+| a deduped list cast to a required-only tuple, one item short                      | ok                    | builds, **throws at run time** (`expected array of length 2`)                                             |
+| the same for a tuple with optional or rest slots                                  | ok                    | normal build ok (strict refuses the type itself, SC2001)                                                  |
+| a typed Map with an object key, filled and counted                                | ok                    | static, same output                                                                                       |
 
 - **The last step type-checks for every object shape of this part** (same strict options, `v` read from the entries, 27
   shapes, 0 errors): a string, number or widened template key; string + number, string + symbol, number + symbol; alone or
   next to declared properties of the same or another type, required, optional, readonly, quoted or integer-like; a readonly
   signature through `Mutable<T>`; values that hold `undefined`, `null`, `unknown`, an object or a readonly list; a dropped
   member beside the index. Three things it needs:
-  - with **only a number signature**, the key is written `` _r[k as `${number}`] `` (a plain `_r[k]` is TS7015);
+  - with **only a number signature**, the key is written ``_r[k as `${number}`]`` (a plain `_r[k]` is TS7015);
   - a readonly signature needs the `Mutable<T>` local (else TS2542);
   - the type needs an index signature. An object with only `patternProperties` has none in its `T_<id>`: TS7053. That shape
     is 7e's.
@@ -255,10 +257,10 @@ Owner, 2026-12-26: **a format transform also applies to nested values, and the w
 the child step hands this part an item already transformed, and every check sees that item. `ALLOWED_DIFFERENCES` needs
 no entry. What it means here, for `Low` = a lowercased string with samples `'A'`, `'a'`:
 
-| Type | Before 7a | After 7a, in the walker and here |
-| --- | --- | --- |
-| `FormattedArray<Low[], {minItems: 2; uniqueItems: true}>` | `['a', 'a']`, invalid 200 of 200 | the clear "cannot produce 2 distinct values" throw. With a third sample `'B'`: always valid |
-| `FormattedSet<Set<Low>, {minItems: 2}>`, the same for `Map` keys | `{'A', 'a'}`, not transformed | `{'a'}` is one member: throws after 32 tries. With `'B'`: valid |
+| Type                                                             | Before 7a                        | After 7a, in the walker and here                                                            |
+| ---------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------- |
+| `FormattedArray<Low[], {minItems: 2; uniqueItems: true}>`        | `['a', 'a']`, invalid 200 of 200 | the clear "cannot produce 2 distinct values" throw. With a third sample `'B'`: always valid |
+| `FormattedSet<Set<Low>, {minItems: 2}>`, the same for `Map` keys | `{'A', 'a'}`, not transformed    | `{'a'}` is one member: throws after 32 tries. With `'B'`: valid                             |
 
 ### Owner rules for this feature (strict, 2026-12-26)
 
@@ -282,6 +284,7 @@ If one is needed it is main + 1.
 **1. The accept test must give the walker's verdict.** Solution: **the format's own validate check**, called on the
 candidate by the mock family's constraints step (proof above). It is the code the validator prints, so a mock cannot
 drift from it.
+
 - In front of it goes the kind test the walker makes: `Array.isArray(v)`, `instanceof Set` / `Map`, or
   `typeof v === 'object' && v !== null`. The format's check assumes the right kind: a hook answering `'abc'` for a
   `minItems: 2` array would pass on its `length`, and `null` would throw a `TypeError`. Only a hook can give such a
@@ -294,6 +297,7 @@ drift from it.
 formattedObject code already prints two counts (the validator's sweep, and the count function of the errors lane).
 Solution: **one Go function prints "count this key"**, used by both, and the trim and top-up call the same hoisted count
 function. If the owner says "`undefined` does not count", that one line changes for validate, errors and mocks alike.
+
 - The trims compare a **fresh count** each time, never `n--`, which would assume that a dropped key had counted.
 - What such a change would do to mocks: an absent optional no longer uses up `maxProperties` nor helps
   `minProperties`, so more objects are redrawn or topped up. Seeded output changes for objects with key bounds and
@@ -304,8 +308,9 @@ function. If the owner says "`undefined` does not count", that one line changes 
 Solution: keys from string, number and template index signatures go to their own `Record<string, V>` first. Counting,
 `closed`, top-up and trimming work on that record, and the surviving keys are written to the object at the end. One form
 on every target, same output (proof above).
+
 - The last step is part 3's keyed write, over the entries of the record: `for (const [k, v] of Object.entries(_x)) _r[k] =
-  v`. With only a number index signature the key gets the type-only cast `` k as `${number}` ``, through the existing
+v`. With only a number index signature the key gets the type-only cast `` k as `${number}` ``, through the existing
   `indexKey` helper of the restore and parse emitters (not when a string or template key is there too: the cast would pick
   the number signature's narrower value type). For a mixed object under scriptc it is part 3's merge,
   `{..._r, ..._x} as T`.
@@ -322,6 +327,7 @@ on every target, same output (proof above).
 mechanism for a block inside an expression (a context function that receives the locals it reads), with one change:
 the loop passes **the attempt's context in place of the node's accessor**. The body needs no change, since every arm
 reads its accessor. A nested node with rules is a second hoisted function, nothing more.
+
 - Rejected: a generic pure helper taking the draw and the test as closures. It needs a generic through the registry, and
   part 8 measured closures per node at 1.8 times the cost.
 - Rejected: no loop when the clamp already guarantees the rule (an array with only bounds always passes its first try).
@@ -406,6 +412,7 @@ Bounds are numbers known at build time, so only the ones that exist are printed.
 
   The walker trims before **and** after the top-up. Once is enough: a first trim that drops a key leaves the count at the
   maximum, so no top-up follows (proof above).
+
 - **Bare `object` and `{}`**: `const _o: object = {...<pool pick>}` (or `{}`), then the same steps with `Reflect.set` and
   `Reflect.deleteProperty`, which take an `object` with no cast. An `object` mock is dynamic under scriptc anyway
   (part 6).
@@ -489,6 +496,7 @@ describe the attempts.
 
 Today no lane that draws values generates a count rule: the type generator adds them only for lanes that never draw,
 because `contains` can ask for the impossible.
+
 - Give the generator a "count rules only" setting (no `contains`, no key rules) and turn it on in the `types` and
   `nondata` lanes, so the random types run through `checkSameValues` and each mock must validate. A type whose
   mock throws a sampling failure compares the throw and is counted, not failed.
@@ -532,3 +540,16 @@ because `contains` can ask for the impossible.
 ## Owner questions
 
 None left.
+
+## Measured on the merged code
+
+`e5a926fc7` against `19939d205`: 3,000 random types, 72,000 mocks, 0 differences, and no generated function that existed
+before changed.
+
+An app that only mocks, one minified bundle, raw / gzip kB:
+
+| Type                                                        | Before       | After        |
+| ----------------------------------------------------------- | ------------ | ------------ |
+| `{id: number; name: string; tags: string[]}`                | 103.2 / 36.6 | 103.1 / 36.6 |
+| the same, `tags` with 1 to 3 unique items                   | 101.0 / 36.1 | 107.2 / 37.9 |
+| that list, a counted record and a closed object with counts | 102.1 / 36.5 | 111.7 / 38.9 |
