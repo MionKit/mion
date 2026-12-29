@@ -176,9 +176,11 @@ const SUITES = [
   {name: 'generated-mocks/ArrayNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/AtomicNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/ClassNative', noCompile: 0, noRun: 0},
+  {name: 'generated-mocks/ContainsNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/FormatNative', noCompile: 0, noRun: 1},
   {name: 'generated-mocks/FormatDateNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/GeneratorNative', noCompile: 0, noRun: 0},
+  {name: 'generated-mocks/KeyRulesNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/ObjectNative', noCompile: 0, noRun: 0},
   {name: 'generated-mocks/PromiseNative', noCompile: 0, noRun: 4},
   {name: 'generated-mocks/RecordNative', noCompile: 0, noRun: 0},
@@ -302,6 +304,7 @@ const SUITES = [
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0},
+  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 1},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
@@ -371,6 +374,9 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
   // The mock runtime is untyped, as in inlineFactoryCalls, and each class adds its own.
   {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 153}},
+  // 149 with the same types and no rule. The rest reads or builds untyped values: 1 for the Set, whose literal validator
+  // takes `any`; 3 for the Map, whose pair goes to a validator; 2 for the object, merged from two records.
+  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6101: 2, SC6107: 155}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
@@ -742,6 +748,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/Atomic.test.ts', reason: 'async cases, which the native runner does not wait for; AtomicNative covers it there'},
   {file: 'suites/generated-mocks/Class.test.ts', reason: 'async cases, which the native runner does not wait for; ClassNative covers it there'},
   {file: 'suites/generated-mocks/ClassNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
+  {file: 'suites/generated-mocks/Contains.test.ts', reason: 'async cases, which the native runner does not wait for; ContainsNative covers it there'},
   {file: 'suites/generated-mocks/Format.test.ts', reason: 'async cases, which the native runner does not wait for; FormatNative covers it there'},
   {file: 'suites/generated-mocks/FormatDate.test.ts', reason: 'async cases, which the native runner does not wait for; FormatDateNative covers it there'},
   {file: 'suites/generated-mocks/FormatDateLimits.test.ts', reason: 'Temporal, which the TypeScript scriptc bundles does not know, and async cases'},
@@ -750,6 +757,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/FormatRegistered.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
   {file: 'suites/generated-mocks/Generator.test.ts', reason: 'async cases, which the native runner does not wait for; GeneratorNative covers it there'},
   {file: 'suites/generated-mocks/GeneratorNode.test.ts', reason: 'a URL run type, which a native build cannot load, and async cases'},
+  {file: 'suites/generated-mocks/KeyRules.test.ts', reason: 'async cases, which the native runner does not wait for; KeyRulesNative covers it there'},
   {file: 'suites/generated-mocks/Object.test.ts', reason: 'async cases, which the native runner does not wait for; ObjectNative covers it there'},
   {file: 'suites/generated-mocks/ObjectNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/Promise.test.ts', reason: 'async cases, which the native runner does not wait for; PromiseNative covers it there'},
@@ -757,6 +765,7 @@ const JS_ONLY_FILES = [
   {file: 'suites/generated-mocks/Recursive.test.ts', reason: 'async cases, which the native runner does not wait for; RecursiveNative covers it there'},
   {file: 'suites/generated-mocks/RecursiveRequired.test.ts', reason: 'async cases, which the native runner does not wait for; RecursiveRequiredNative covers it there'},
   {file: 'suites/generated-mocks/RecursiveNode.test.ts', reason: 'a slot bag without maxMockRecursion, which a native build refuses, and async cases'},
+  {file: 'suites/generated-mocks/RulesNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/Structural.test.ts', reason: 'async cases, which the native runner does not wait for; StructuralNative covers it there'},
   {file: 'suites/generated-mocks/StructuralNode.test.ts', reason: 'types scriptc refuses in a test file, and async cases'},
   {file: 'suites/generated-mocks/StructuralRegistered.test.ts', reason: 'reads the types of StructuralNode, and async cases'},

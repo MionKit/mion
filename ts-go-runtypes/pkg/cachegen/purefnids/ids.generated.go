@@ -60,6 +60,7 @@ const (
 	RelativeNowKey          = "_rt:Jx7gZdUKVu"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
 	PhoneNumberShapes       = "_rt:N48yov5h7P"
+	MockKeyOrder            = "_rt:Na0RodgJQy"
 	IsTimeStringISO         = "_rt:OCJ1B0-ZCA"
 	IsTimeStringISOTZ       = "_rt:OXVO2EpSFv"
 	UniqueMapEntries        = "_rt:PGSqEKDx2T"
@@ -74,6 +75,7 @@ const (
 	MockGenerated           = "_rt:Uaq_bZYmq0"
 	LuhnSum                 = "_rt:VJiknJ2exR"
 	MockDateTimeLayout      = "_rt:VzV-NzjF56"
+	MockTryOther            = "_rt:W7aKV8dk-6"
 	MockUnionArm            = "_rt:WLVH24fa6M"
 	DrawGenerated           = "_rt:X3-HfGYlWR"
 	IsMultipleOf            = "_rt:XiGtOt0w_0"
@@ -217,6 +219,7 @@ var ids = map[string]bool{
 	MockIp:                  true,
 	MockIsNew:               true,
 	MockItemContext:         true,
+	MockKeyOrder:            true,
 	MockMultiple:            true,
 	MockNeedsTemporal:       true,
 	MockNestedCap:           true,
@@ -237,6 +240,7 @@ var ids = map[string]bool{
 	MockTemporalKey:         true,
 	MockTimeLayout:          true,
 	MockTimeText:            true,
+	MockTryOther:            true,
 	MockUnionArm:            true,
 	MockUnionNext:           true,
 	MockUnionStart:          true,
@@ -340,6 +344,7 @@ var names = map[string]string{
 	MockIp:                  "mockIp",
 	MockIsNew:               "mockIsNew",
 	MockItemContext:         "mockItemContext",
+	MockKeyOrder:            "mockKeyOrder",
 	MockMultiple:            "mockMultiple",
 	MockNeedsTemporal:       "mockNeedsTemporal",
 	MockNestedCap:           "mockNestedCap",
@@ -360,6 +365,7 @@ var names = map[string]string{
 	MockTemporalKey:         "mockTemporalKey",
 	MockTimeLayout:          "mockTimeLayout",
 	MockTimeText:            "mockTimeText",
+	MockTryOther:            "mockTryOther",
 	MockUnionArm:            "mockUnionArm",
 	MockUnionNext:           "mockUnionNext",
 	MockUnionStart:          "mockUnionStart",

@@ -115,26 +115,6 @@ func TestMock_BoundSuppliedRewrite(t *testing.T) {
 	}
 }
 
-// TestMock_BoundWithKeyRules: a count beside `contains`, `patternProperties` or `propertyNames` has no code.
-func TestMock_BoundWithKeyRules(t *testing.T) {
-	for name, add := range map[string]func(node *reflection.RunType){
-		"contains": func(node *reflection.RunType) { node.Contains = []*reflection.ContainsCheck{{Child: makeRef("boo")}} },
-		"patternProperties": func(node *reflection.RunType) {
-			node.PatternProps = []*reflection.PatternPropCheck{{Value: makeRef("boo")}}
-		},
-		"propertyNames": func(node *reflection.RunType) { node.PropNames = []*reflection.RunType{makeRef("boo")} },
-	} {
-		array := mockBound(mockParams{"maxItems": 2.0}, mockArrayOf("root", "boo"))
-		object := mockBound(mockParams{"maxProperties": 2.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"})...)
-		for _, nodes := range [][]*reflection.RunType{array, object} {
-			add(nodes[slices.IndexFunc(nodes, func(node *reflection.RunType) bool { return node.ID == "root" })])
-			if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
-				t.Errorf("%s: %s", name, text)
-			}
-		}
-	}
-}
-
 // TestMock_BoundOnTheWalker: an override of a part, or a key a native program cannot hold.
 func TestMock_BoundOnTheWalker(t *testing.T) {
 	item := mockObjectOf("item", mockMember{name: "a", item: "boo"})

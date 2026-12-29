@@ -14,6 +14,7 @@ import {
   mockInstanceId,
   mockIntId,
   mockItemContextId,
+  mockKeyOrderId,
   mockNeedsTemporalId,
   mockNestedCapId,
   mockNumberId,
@@ -27,6 +28,7 @@ import {
   mockSlotContextId,
   mockStringId,
   mockSymbolId,
+  mockTryOtherId,
   mockTimeTextId,
   mockUnionArmId,
   mockUnionNextId,
@@ -78,6 +80,8 @@ export type UnionStart = (call: MockCall, count: number, soonest: number) => Uni
 export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
 export type SamplingError = (message: string) => Error;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
+export type KeyOrder = (first: string[], second: string[]) => string[];
+export type TryOther = (error: unknown) => void;
 export type AttemptContext = (call: MockCall, attempt: number) => MockCall;
 export type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
 
@@ -251,6 +255,29 @@ export const mockItemContext = registerPureFnFactory(function (utl: RTUtils) {
     return {...call, itemLevel, o: {...call.o, maxRandomItemsLength}};
   };
 }, mockItemContextId);
+
+/** `Object.keys({...first, ...second})` of two objects with no key in common, which scriptc lists in another order. **/
+export const mockKeyOrder = registerPureFnFactory(function () {
+  // An index is below 2^32 - 1.
+  const isIndex = /^(?:0|[1-9]\d{0,9})$/;
+  return function _mock_key_order(first: string[], second: string[]): string[] {
+    const indexes: string[] = [];
+    const names: string[] = [];
+    for (const key of first.concat(second)) {
+      if (isIndex.test(key) && Number(key) < 4294967295) indexes.push(key);
+      else names.push(key);
+    }
+    indexes.sort((left, right) => Number(left) - Number(right));
+    return indexes.concat(names);
+  };
+}, mockKeyOrderId);
+
+/** Throws the error again unless it says that no value was found: then the caller tries another type. **/
+export const mockTryOther = registerPureFnFactory(function () {
+  return function _mock_try_other(error: unknown): void {
+    if (!(error instanceof Error) || (error.name !== 'MockSamplingError' && error.name !== 'MockRecursionError')) throw error;
+  };
+}, mockTryOtherId);
 
 /** A slot's bag replaces every option; the random source carries over, or a seeded mock would not repeat there. **/
 export const mockSlotContext = registerPureFnFactory(function () {
