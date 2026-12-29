@@ -286,7 +286,7 @@ less code: another regex dialect, so a wrong "never matches" would give an inval
 `patternProperties` has no index signature (`looseIndexSig` in `kinds.go`), so its keys cannot be written one by one. Solution:
 7d's `mockBoundedObject` as it is: the index keys stay in a record of their own. They
 were joined by `{...record, ...indexed}`, which crashes natively beside some calls (`record-union-literal-as-unknown`) where
-the walker did not. `mockSetIndexKeys` now sets each one with `Reflect.set(record, key, indexed[key])`. That also changes the
+the walker did not. `setIndexKeys` now sets each one with `Reflect.set(record, key, indexed[key])`. That also changes the
 printed text, not the values, of two shapes without a rule of this part: declared keys with an index signature and a key
 maximum or `closed`, and natively index values of another type than the own keys. `mockIndexKeys.test.ts` crashes without it.
 

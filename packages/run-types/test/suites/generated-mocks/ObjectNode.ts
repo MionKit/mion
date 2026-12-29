@@ -2,6 +2,7 @@
 import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
+import type * as TF from '@mionjs/run-types/formats';
 import {LISTS, MEMBERS, NON_DATA} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
@@ -12,6 +13,7 @@ interface HiddenAndIndex {
   s?: number;
   [k: `id-${number}`]: string;
 }
+type CountedSymbols = TF.FormattedObject<{a: string; [k: symbol]: number}, {maxProperties: 4}>;
 interface Callable {
   (): void;
   a: string;
@@ -28,6 +30,7 @@ const withTuples = {t: [1], r: [1]} as {t: [number, string?]; r: [number, ...str
 const symbolKeys = {[tag]: 'x'} as {[k: symbol]: string};
 const twoKeys = {a: 'x'} as {[k: string]: string; [k: number]: 'a'};
 const stringAndSymbol = {a: 'x'} as {[k: string]: string; [k: symbol]: number};
+const countedSymbols = {a: 'x'} as CountedSymbols;
 const templateKeys = {'id-1': 'x'} as {[k: `id-${number}`]: string};
 const templateTextKeys = {xa: 'x'} as {[k: `x${string}`]: string};
 const templateTaken = {'id-1': 'x'} as {'id-1': string; [k: `id-${number}`]: string};
@@ -94,6 +97,13 @@ export const OBJECT_NODE: Record<string, GeneratedMockCase> = {
       runType: getRunType<{[k: string]: string; [k: symbol]: number}>(),
     }),
     value: () => ({mock: createMockDataFn(stringAndSymbol), runType: getRunType(stringAndSymbol)}),
+    options: LISTS,
+  },
+  counted_symbols: {
+    title: 'symbol keys under a key maximum',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<CountedSymbols>(), runType: getRunType<CountedSymbols>()}),
+    value: () => ({mock: createMockDataFn(countedSymbols), runType: getRunType(countedSymbols)}),
     options: LISTS,
   },
   template_keys: {
