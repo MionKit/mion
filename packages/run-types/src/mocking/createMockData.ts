@@ -17,7 +17,8 @@ import {breakMock, wrongKind} from './breakMock.ts';
 import type {MockCheck} from './breakMock.ts';
 import {getFnHash} from '../fnHash.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
-import {checkCount, checkValues} from './mockValues.ts';
+import {checkCount, checkValues, impossibleError} from './mockValues.ts';
+import {isImpossible} from './childMatch.ts';
 import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
 import {userMocks} from './mockRegistry.ts';
 import type {
@@ -54,6 +55,7 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     const mockOpts = merged.mock;
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
+    if (isImpossible(runType)) throw impossibleError(runType.kind as number);
     const mock =
       generated && merged.part === undefined
         ? generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocks, itemLevel: 0})

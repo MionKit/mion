@@ -5,6 +5,8 @@ import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
 
+const NO_VALUE = 'Cannot mock this type: no value can satisfy it.';
+
 describe('a union arm that can never exist is never picked', () => {
   type DeadArm = {a: never} | string;
   type DeadArmDeep = {a: {b: never}; c: number} | [never] | string;
@@ -30,7 +32,7 @@ describe('a union arm that can never exist is never picked', () => {
   });
 
   it('a union of only such arms still throws', () => {
-    expect(() => createMockDataFn<{a: never} | {b: never}>()({mock: {seed: 1}})).toThrow('Cannot mock never type.');
+    expect(() => createMockDataFn<{a: never} | {b: never}>()({mock: {seed: 1}})).toThrow(NO_VALUE);
   });
 
   it('invalid mocks ignore the arm too', () => {
@@ -96,7 +98,7 @@ describe('an optional member that can never exist is always absent', () => {
 
   it('`values` cannot bring it back', () => {
     const values = {b: () => ({x: 1}) as never};
-    expect(() => createMockDataFn<DeadOptional>()({mock: {seed: 1}, values})).toThrow('Cannot mock never type');
+    expect(() => createMockDataFn<DeadOptional>()({mock: {seed: 1}, values})).toThrow(NO_VALUE);
   });
 });
 
@@ -120,9 +122,7 @@ describe('a list of values that can never exist is always empty', () => {
   });
 
   it('a minimum still throws', () => {
-    expect(() => createMockDataFn<TF.FormattedArray<never[], {minItems: 1}>>()({mock: {seed: 1}})).toThrow(
-      'Cannot mock a structural format: 32 candidates'
-    );
+    expect(() => createMockDataFn<TF.FormattedArray<never[], {minItems: 1}>>()({mock: {seed: 1}})).toThrow(NO_VALUE);
   });
 });
 
@@ -154,8 +154,8 @@ describe('a collection of values that can never exist is always empty', () => {
   it('a minimum still throws', () => {
     const minSet = createMockDataFn<TF.FormattedSet<Set<never>, {minItems: 1}>>();
     const minRecord = createMockDataFn<TF.FormattedObject<Record<string, never>, {minProperties: 1}>>();
-    expect(() => minSet({mock: {seed: 1}})).toThrow('Cannot mock a structural format: 32 candidates');
-    expect(() => minRecord({mock: {seed: 1}})).toThrow('Cannot mock a structural format: 32 candidates');
+    expect(() => minSet({mock: {seed: 1}})).toThrow(NO_VALUE);
+    expect(() => minRecord({mock: {seed: 1}})).toThrow(NO_VALUE);
   });
 });
 

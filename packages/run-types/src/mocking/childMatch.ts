@@ -266,6 +266,12 @@ export function hasNoValue(node: RunType | undefined): boolean {
   return node !== undefined && hasFlag(node.flags, 'noValue');
 }
 
+/** No value can satisfy the type, its rules included (the build's `MockImpossibleIDs`).
+ *  Only a check before the first draw may ask: a union still draws such an arm, then takes another. **/
+export function isImpossible(node: RunType): boolean {
+  return hasNoValue(node) || hasFlag(node.flags, 'impossible');
+}
+
 /** `validate` drops an arm that is not data, or holds only non-data (the build's `nonDataValue` mark).
  *  `nonDataTypes` asks for non-data, so it keeps the marked ones. **/
 export function mockableArms(union: RunType, nonDataTypes = false): RunType[] {

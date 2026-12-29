@@ -13,7 +13,16 @@ import type {RunType} from '../runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {mockFormat, userMocks} from './mockRegistry.ts';
-import {childMatchError, childSchemaMatches, hasFlag, hasNoValue, memberChild, mockableArms, restElement} from './childMatch.ts';
+import {
+  childMatchError,
+  childSchemaMatches,
+  hasFlag,
+  hasNoValue,
+  isImpossible,
+  memberChild,
+  mockableArms,
+  restElement,
+} from './childMatch.ts';
 import {isRecursionError, isSamplingError, samplingError} from './samplingError.ts';
 import {
   closedAllowsKey,
@@ -56,7 +65,7 @@ import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
 import {mockUrlObject} from './mockStringFormat.ts';
-import {answerOf, countError, lengthError, limitsError, partOf} from './mockValues.ts';
+import {answerOf, countError, impossibleError, lengthError, limitsError, partOf} from './mockValues.ts';
 import {isRecursive, mockSteps, soonestArm} from './recursion.ts';
 
 /** The cycle detector is reference identity, since the runTypes cache shares one object per cyclic ref. **/
@@ -157,9 +166,8 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
   const annotation = runType.formatAnnotation;
   const structural = isStructuralFormat(annotation) ? annotation : undefined;
   const kind = runType.kind as RunTypeKindValue;
-  // An answer for a field never fills a type that has no value.
-  const isImpossible = kind === RunTypeKind.never || (stack.length > 1 && hasNoValue(runType));
-  const isAnswered = typeof options.part === 'function' && !isWrapperKind(kind) && !isImpossible;
+  if (options.part !== undefined && isImpossible(runType)) throw impossibleError(kind);
+  const isAnswered = typeof options.part === 'function' && !isWrapperKind(kind);
   const attemptContext = structural && (getRTUtils().getPureFn(mockAttemptContext) as AttemptContext);
   for (let attempt = 0; attempt < (structural ? STRUCTURAL_MOCK_ATTEMPTS : 1); attempt++) {
     const mOps = options.mock;

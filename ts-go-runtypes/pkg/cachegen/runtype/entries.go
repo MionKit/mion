@@ -346,16 +346,22 @@ type RowOptions struct {
 
 // mockMarks is each row's flag for the mock, by id: `noValue` when no value can exist.
 // `nonDataValue`: `validate` drops the value from a union though the node itself is data (`{a: symbol}`).
-func mockMarks(nodes map[string]*reflection.RunType) map[string]string {
-	marks := map[string]string{}
+// `impossible`: the rules of the type leave none; its draws stay, so unlike `noValue` it moves no seeded value.
+func mockMarks(nodes map[string]*reflection.RunType) map[string][]string {
+	marks := map[string][]string{}
 	resolve := func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, nodes) }
 	for id, node := range nodes {
 		if !node.NotSupported && reflection.ValueNonData(node, resolve) != reflection.Data {
-			marks[id] = "nonDataValue"
+			marks[id] = []string{"nonDataValue"}
 		}
 	}
-	for id := range reflection.NoValueIDs(nodes) {
-		marks[id] = "noValue"
+	noValue := reflection.NoValueIDs(nodes)
+	for id := range typefunctions.MockImpossibleIDs(nodes) {
+		if noValue[id] {
+			marks[id] = []string{"noValue"}
+		} else {
+			marks[id] = append(marks[id], "impossible")
+		}
 	}
 	return marks
 }
@@ -363,7 +369,7 @@ func mockMarks(nodes map[string]*reflection.RunType) map[string]string {
 // rowArgs is what a data entry's rows render from besides the nodes.
 type rowArgs struct {
 	roots       map[string]rootFacts
-	marks       map[string]string
+	marks       map[string][]string
 	fixedTuples bool
 }
 

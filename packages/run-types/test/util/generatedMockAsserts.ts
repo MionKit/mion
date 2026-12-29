@@ -2,12 +2,12 @@
 
 import {expect, inject} from 'vitest';
 import type {MockOptions} from '../../src/mocking/mockTypes.ts';
-import {mockRunType} from '../../src/mocking/mockType.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {RunTypeKind} from '../../src/go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
 import type {GeneratedMockCase, MockShape} from './generatedMockCase.ts';
 import {checkSameValues, compareSides} from './sameValues.ts';
+import {walkedMock} from './walkedMock.ts';
 
 declare module 'vitest' {
   interface ProvidedContext {
@@ -63,7 +63,7 @@ function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
 function comparePublicMock({mock, runType}: MockShape, title: string, options: Partial<MockOptions> = {}) {
   const seed = 11;
   return compareSides(
-    (_, resolved) => mockRunType(runType, {mock: {...resolved, random: new MockRandom(seed)}}, []),
+    (_, resolved) => walkedMock(runType, {mock: {...resolved, random: new MockRandom(seed)}}),
     () => mock({mock: {...options, seed}}),
     {title, seeds: [seed], calls: 2, options}
   );
