@@ -41,16 +41,18 @@ const (
 	GeneratorLastNames      = "_rt:8Y9VLwPYSb"
 	LastNameShapes          = "_rt:AHIF0AYOrS"
 	IsDateStringMD          = "_rt:AmEsDA-eXW"
+	MockIsAbsent            = "_rt:BTkWkcFBnk"
 	JobTitleShapes          = "_rt:CL6gCKsqgw"
 	MockTimeLayout          = "_rt:Clv6I2zAM3"
 	MockRecursionLimit      = "_rt:D6dsXqRJGa"
+	MockStringOf            = "_rt:DIVCbKLQ_2"
 	MockDate                = "_rt:EXISzLnkBU"
 	MockAttemptContext      = "_rt:FL6AooyLlx"
+	MockBooleanOf           = "_rt:FWznaRd4P1"
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
 	MockUnionNext           = "_rt:Gf4HxKwdC1"
 	MockFunction            = "_rt:Gq3r9Qpu9m"
-	MockUnionStart          = "_rt:H-O_g6SyOQ"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
 	FitGenerated            = "_rt:HAZr1B7KXu"
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
@@ -59,6 +61,8 @@ const (
 	IsTimeStringHHmmss      = "_rt:IyjvBbz0zS"
 	RelativeNowKey          = "_rt:Jx7gZdUKVu"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
+	MockBigintOf            = "_rt:Kd9KIty2jv"
+	MockEnter               = "_rt:MmyfkFIEMW"
 	PhoneNumberShapes       = "_rt:N48yov5h7P"
 	MockKeyOrder            = "_rt:Na0RodgJQy"
 	IsTimeStringISO         = "_rt:OCJ1B0-ZCA"
@@ -86,6 +90,7 @@ const (
 	MockIsNew               = "_rt:ZZY4j1S4l7"
 	MockInstance            = "_rt:_GKKYIpw3c"
 	StringAccepts           = "_rt:bQwXVo_I--"
+	MockDateOf              = "_rt:b_swz-nfjg"
 	MockNeedsTemporal       = "_rt:bphyf5am-R"
 	MockInt                 = "_rt:brekKBSnpI"
 	IsUUID                  = "_rt:cK87_2eKQW"
@@ -95,9 +100,9 @@ const (
 	MockTemporalKey         = "_rt:dEhMTRIY4J"
 	GeneratorFirstNames     = "_rt:dbiyZTx1M_"
 	CompanyNameShapes       = "_rt:ec1ZyMekzE"
+	MockNumberOf            = "_rt:eu0AbqUQ_V"
 	IsDateStringDMY         = "_rt:eupKgBrCGt"
 	IsEmailAddress          = "_rt:gNpMnJMAUE"
-	MockEnter               = "_rt:gShZpoQfFx"
 	MockDateText            = "_rt:ghBrGlOpAU"
 	IsTimeStringHHmm        = "_rt:hiotRbfSKF"
 	CountEnumKeys           = "_rt:i-jWpjiwhL"
@@ -134,6 +139,7 @@ const (
 	LuhnCheckDigit          = "_rt:viBKo1PPGB"
 	MockBigintMultiple      = "_rt:w7_qjLB8j9"
 	IsLocalHost             = "_rt:wSBaXrUNw9"
+	MockUnionStart          = "_rt:wd2EDitVPw"
 	CanonicalJson           = "_rt:wqZZGwHyH0"
 	MockSymbol              = "_rt:x3_Z6H7M5Q"
 	GeneratorCountries      = "_rt:xnEdw1XJst"
@@ -200,12 +206,15 @@ var ids = map[string]bool{
 	MockAttemptContext:      true,
 	MockBigint:              true,
 	MockBigintMultiple:      true,
+	MockBigintOf:            true,
 	MockBigintRange:         true,
 	MockBoolean:             true,
+	MockBooleanOf:           true,
 	MockCardNumber:          true,
 	MockChars:               true,
 	MockDate:                true,
 	MockDateLayout:          true,
+	MockDateOf:              true,
 	MockDateText:            true,
 	MockDateTimeLayout:      true,
 	MockDecay:               true,
@@ -218,6 +227,7 @@ var ids = map[string]bool{
 	MockInstance:            true,
 	MockInt:                 true,
 	MockIp:                  true,
+	MockIsAbsent:            true,
 	MockIsNew:               true,
 	MockItemContext:         true,
 	MockKeyOrder:            true,
@@ -228,6 +238,7 @@ var ids = map[string]bool{
 	MockNextMonth:           true,
 	MockNoSample:            true,
 	MockNumber:              true,
+	MockNumberOf:            true,
 	MockPastLimit:           true,
 	MockPick:                true,
 	MockPropertyProbability: true,
@@ -238,6 +249,7 @@ var ids = map[string]bool{
 	MockSamplingError:       true,
 	MockSlotContext:         true,
 	MockString:              true,
+	MockStringOf:            true,
 	MockSymbol:              true,
 	MockTemporalKey:         true,
 	MockTimeLayout:          true,
@@ -326,12 +338,15 @@ var names = map[string]string{
 	MockAttemptContext:      "mockAttemptContext",
 	MockBigint:              "mockBigint",
 	MockBigintMultiple:      "mockBigintMultiple",
+	MockBigintOf:            "mockBigintOf",
 	MockBigintRange:         "mockBigintRange",
 	MockBoolean:             "mockBoolean",
+	MockBooleanOf:           "mockBooleanOf",
 	MockCardNumber:          "mockCardNumber",
 	MockChars:               "mockChars",
 	MockDate:                "mockDate",
 	MockDateLayout:          "mockDateLayout",
+	MockDateOf:              "mockDateOf",
 	MockDateText:            "mockDateText",
 	MockDateTimeLayout:      "mockDateTimeLayout",
 	MockDecay:               "mockDecay",
@@ -344,6 +359,7 @@ var names = map[string]string{
 	MockInstance:            "mockInstance",
 	MockInt:                 "mockInt",
 	MockIp:                  "mockIp",
+	MockIsAbsent:            "mockIsAbsent",
 	MockIsNew:               "mockIsNew",
 	MockItemContext:         "mockItemContext",
 	MockKeyOrder:            "mockKeyOrder",
@@ -354,6 +370,7 @@ var names = map[string]string{
 	MockNextMonth:           "mockNextMonth",
 	MockNoSample:            "mockNoSample",
 	MockNumber:              "mockNumber",
+	MockNumberOf:            "mockNumberOf",
 	MockPastLimit:           "mockPastLimit",
 	MockPick:                "mockPick",
 	MockPropertyProbability: "mockPropertyProbability",
@@ -364,6 +381,7 @@ var names = map[string]string{
 	MockSamplingError:       "mockSamplingError",
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
+	MockStringOf:            "mockStringOf",
 	MockSymbol:              "mockSymbol",
 	MockTemporalKey:         "mockTemporalKey",
 	MockTimeLayout:          "mockTimeLayout",

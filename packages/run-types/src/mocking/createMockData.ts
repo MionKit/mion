@@ -1,6 +1,6 @@
 // Public surface for the mock-value generator, kept out of `createRTFunctions.ts` so bundlers can drop the whole
 // mock subtree from bundles that don't reference `createMockDataFn`.
-// Runs a type's generated `mk` function, or the walker (mockType.ts) without one or with `values`.
+// Runs a type's generated `mk` function, or the walker (mockType.ts) without one.
 // `invalid` breaks the finished mock of either (breakMock.ts).
 
 import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
@@ -17,10 +17,10 @@ import {breakMock, wrongKind} from './breakMock.ts';
 import type {MockCheck} from './breakMock.ts';
 import {getFnHash} from '../fnHash.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
-import {checkCount, checkValues, impossibleError} from './mockValues.ts';
+import {checkCount, checkValues, impossibleError, unshared} from './mockValues.ts';
 import {isImpossible} from './childMatch.ts';
 import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
-import {userMocks} from './mockRegistry.ts';
+import {userMocksOf} from './mockRegistry.ts';
 import type {
   GeneratedMockFn,
   MockOptions,
@@ -56,10 +56,12 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
     if (isImpossible(runType)) throw impossibleError(runType.kind as number);
-    const mock =
-      generated && merged.part === undefined
-        ? generated({r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocks, itemLevel: 0})
-        : mockRunType(runType, merged, []);
+    const mock = generated
+      ? generated(
+          {r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocksOf(merged.part), itemLevel: 0},
+          merged.part
+        )
+      : mockRunType(runType, merged, []);
     if (!mockOpts.invalid) return mock;
     const accepts = validatorOf(effectiveId);
     if (!accepts) return wrongKind(mock);
@@ -107,7 +109,7 @@ function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMo
   const mock = {...base.mock, ...optsMock};
   if (optsMock) checkOptions(mock);
   checkValues(opts?.values);
-  const values = opts?.values ?? base.part;
+  const values = opts?.values === undefined ? base.part : unshared(opts.values);
   // `{}` names nothing.
   const part = typeof values === 'object' && Object.keys(values).length === 0 ? undefined : values;
   return {...base, mock, part};

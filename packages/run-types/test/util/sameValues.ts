@@ -5,7 +5,7 @@ import type {GeneratedMockFn, MockOptions} from '../../src/mocking/mockTypes.ts'
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
-import {userMocks} from '../../src/mocking/mockRegistry.ts';
+import {userMocksOf} from '../../src/mocking/mockRegistry.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
 import {isTemporalInstance} from './equalsHelpers.ts';
 
@@ -32,6 +32,8 @@ interface SameValuesInput {
   /** Calls in a row on one random source, so state a call leaves behind shows in the next. */
   calls?: number;
   options?: Partial<MockOptions>;
+  /** The user's own `values`, for both sides. */
+  values?: unknown;
 }
 
 interface AllowedDifference {
@@ -81,9 +83,10 @@ export async function checkSameValues(runType: RunType, input: SameValuesInput):
       line: `walk  ${title}: no generated mock`,
     };
   }
-  const walker: MockSide = (random, mock) => mockRunType(runType, {mock: {...mock, random}}, []);
+  const walker: MockSide = (random, mock) =>
+    mockRunType(runType, {mock: {...mock, random}, part: input.values, path: 'values'}, []);
   const generated: MockSide = (random, mock) =>
-    fn({r: random, o: {...mock, random}, d: defaultMockOptions, f: userMocks, itemLevel: 0});
+    fn({r: random, o: {...mock, random}, d: defaultMockOptions, f: userMocksOf(input.values), itemLevel: 0}, input.values);
   return compareSides(walker, generated, input);
 }
 

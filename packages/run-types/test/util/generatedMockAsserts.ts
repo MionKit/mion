@@ -1,12 +1,16 @@
 // The one runner of test/suites/generated-mocks: each case in both call shapes, over seeds and option bags.
 
+import {inspect} from 'node:util';
 import {expect, inject} from 'vitest';
+import type {RunType} from '../../src/runtypes/types.ts';
 import type {MockOptions} from '../../src/mocking/mockTypes.ts';
+import {isImpossible} from '../../src/mocking/childMatch.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {RunTypeKind} from '../../src/go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
 import type {GeneratedMockCase, MockShape} from './generatedMockCase.ts';
 import {checkSameValues, compareSides} from './sameValues.ts';
+import {valuesOf} from './valuesOf.ts';
 import {walkedMock} from './walkedMock.ts';
 
 declare module 'vitest' {
@@ -59,6 +63,29 @@ function unsetOptions(names: (keyof MockOptions)[]): Partial<MockOptions>[] {
   return [...oneByOne, allUnset, {...allUnset, maxRandomItemsLength: 5}];
 }
 
+/** The cap keeps lists in lists short, and every option bag above ran without `values`. */
+const VALUES_OPTIONS: Partial<MockOptions>[] = [
+  {maxRandomItemsLength: 4},
+  {maxRandomItemsLength: 4, optionalProbability: 0},
+  {maxRandomItemsLength: 4, nonDataTypes: true},
+];
+
+async function assertSameWithValues(runType: RunType, title: string, count: number): Promise<void> {
+  // createMockDataFn throws for these before it asks either side.
+  if (isImpossible(runType)) return;
+  for (let i = 0; i < count; i++) {
+    const values = i === 0 ? {} : valuesOf(runType, i);
+    const report = await checkSameValues(runType, {
+      title,
+      seeds: [i + 1, i + 101],
+      calls: 3,
+      options: VALUES_OPTIONS[i % 3],
+      values,
+    });
+    expect(report.difference, `${title}, values ${i}: ${inspect(values, {depth: 8})}`).toBeUndefined();
+  }
+}
+
 /** The public function against the walker, with or without a generated mock. */
 function comparePublicMock({mock, runType}: MockShape, title: string, options: Partial<MockOptions> = {}) {
   const seed = 11;
@@ -87,6 +114,7 @@ export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<
       expect(report.generated, `${title} has a generated mock`).toBe(generated);
       expect(report.difference, `${title} ${Object.keys(options)}`).toBeUndefined();
     }
+    await assertSameWithValues(runType, title, levels > 2 || slow ? 10 : 40);
     // The public function gives the same values too.
     const report = await comparePublicMock({mock, runType}, title);
     expect(report.difference, `${title} through createMockDataFn`).toBeUndefined();

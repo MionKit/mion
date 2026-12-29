@@ -2,7 +2,7 @@
 
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
-import type {MockAnswer} from './mockTypes.ts';
+import type {MockAnswer, MockFieldContext, UserMocks} from './mockTypes.ts';
 import {mockFromGenerator} from './generators/index.ts';
 import {samplingError} from './samplingError.ts';
 
@@ -55,8 +55,73 @@ export function partOf(settings: unknown, name: string | number): unknown {
 }
 
 export function answerOf(ask: unknown, random: MockRandom): unknown {
-  const answer = ask as MockAnswer<unknown>;
-  return answer({random, generate: (name, params) => mockFromGenerator(name, params ?? {}, random)});
+  return (ask as MockAnswer<unknown>)(contextOf(random));
+}
+
+export function contextOf(random: MockRandom): MockFieldContext {
+  return {random, generate: (name, params) => mockFromGenerator(name, params ?? {}, random)};
+}
+
+/** What generated code calls to refuse a part of `values`, which it names by where the part sits in them. **/
+export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length' | 'reached' | 'noData' | 'impossible'> {
+  const placeOf = (settings: object): string => placeIn(values, settings, 'values') ?? 'values';
+  return {
+    limits: (settings, min, max) => limitsError(placeOf(settings), min, max),
+    length: (settings, least, most) => {
+      const asked = settings.length ?? 0;
+      const bounded = Math.max(least, Math.min(most, asked));
+      if (asked !== bounded) throw lengthError(placeOf(settings), asked, bounded);
+      return asked;
+    },
+    reached: (settings, count) => {
+      if (settings.length !== undefined && settings.length !== count) throw countError(placeOf(settings), settings.length, count);
+    },
+    noData: (settings, name) => {
+      throw noDataError(`${placeOf(settings)}.${name}`);
+    },
+    impossible: (kind) => {
+      throw impossibleError(kind);
+    },
+  };
+}
+
+/** `values` where no two places share one settings object, so an error can tell where an object sits. **/
+export function unshared<V>(values: V): V {
+  return hasShared(values, new Set()) ? (copyOf(values) as V) : values;
+}
+
+function isSettings(part: unknown): part is object {
+  return typeof part === 'object' && part !== null && !(part instanceof Date);
+}
+
+function hasShared(part: unknown, seen: Set<object>): boolean {
+  if (!isSettings(part)) return false;
+  if (seen.has(part)) return true;
+  seen.add(part);
+  return Object.keys(part).some((name) => hasShared(partOf(part, name), seen));
+}
+
+function copyOf(part: unknown): unknown {
+  if (!isSettings(part)) return part;
+  if (Array.isArray(part)) return part.map(copyOf);
+  const copy: Record<string, unknown> = {};
+  for (const name of Object.keys(part)) copy[name] = copyOf(partOf(part, name));
+  return copy;
+}
+
+function placeIn(part: unknown, settings: object, path: string): string | undefined {
+  if (part === settings) return path;
+  if (!isSettings(part)) return undefined;
+  for (const name of Object.keys(part)) {
+    const place = placeIn(partOf(part, name), settings, `${path}.${name}`);
+    if (place !== undefined) return place;
+  }
+  return undefined;
+}
+
+/** The type of `values` cannot tell a class that is no data, `Error` for one, from an object. **/
+export function noDataError(path: string): Error {
+  return new Error(`Cannot mock \`${path}\`: its type is no data.`);
 }
 
 /** For a type that no value can satisfy: an answer cannot help either. **/

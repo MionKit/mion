@@ -80,7 +80,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	wiresAsValue := newWirePrinter(resolve, typefunctions.NewCloneWireTypePrinter(resolve, opts, constants.TypeRefPrefix).Text)
 	compactsAsWire := newWirePrinter(resolve, typefunctions.NewCompactWireTypePrinter(resolve, opts, constants.WireTypeRefPrefix).Text)
 
-	var typeQueue, wireQueue, compactQueue, dataQueue []string
+	var typeQueue, wireQueue, compactQueue, dataQueue, mockQueue []string
 	// Many functions may name one unprintable id.
 	unprintable := map[string]bool{}
 	report := func(code, typeID string, node *reflection.RunType) {
@@ -113,7 +113,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				handler.DataTypeImports = append(handler.DataTypeImports, name.ID)
 				dataQueue = append(dataQueue, name.ID)
 				continue
-			case codenode.CompactType, codenode.ClassHandler, codenode.RunTypesType:
+			case codenode.CompactType, codenode.ClassHandler, codenode.MockValues, codenode.RunTypesType:
 				// A handler module names none of them.
 			}
 			panic("unreachable")
@@ -169,6 +169,12 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			case codenode.ClassHandler:
 				if registered {
 					entry.HandlerImports = append(entry.HandlerImports, id)
+				}
+				continue
+			case codenode.MockValues:
+				if resolve(id) != nil {
+					entry.MockValuesImports = append(entry.MockValuesImports, id)
+					mockQueue = append(mockQueue, id)
 				}
 				continue
 			case codenode.RunTypesType:
@@ -280,6 +286,40 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.TypeImports = slices.Sorted(slices.Values(modules))
 		typeQueue = append(typeQueue, modules...)
 		entry.TypeText = text
+	}
+
+	mockValues := typefunctions.NewMockValuesPrinter(resolve)
+	for len(mockQueue) > 0 {
+		typeID := mockQueue[0]
+		mockQueue = mockQueue[1:]
+		key := entrymodules.MockValuesDeclKey(typeID)
+		if graph[key] != nil {
+			continue
+		}
+		node := resolve(typeID)
+		text, names := mockValues.Text(node)
+		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName, TypeText: text, TypeNames: names}
+		for _, name := range names {
+			switch name.Module {
+			case codenode.ValueType:
+				entry.TypeImports = append(entry.TypeImports, name.ID)
+				typeQueue = append(typeQueue, name.ID)
+				continue
+			case codenode.MockValues:
+				entry.MockValuesImports = append(entry.MockValuesImports, name.ID)
+				mockQueue = append(mockQueue, name.ID)
+				continue
+			case codenode.RunTypesType:
+				// The module renderer imports it.
+				continue
+			case codenode.WireType, codenode.CompactType, codenode.ClassData, codenode.ClassHandler:
+				// Settings are about values, never their wire.
+			}
+			panic("unreachable")
+		}
+		slices.Sort(entry.TypeImports)
+		slices.Sort(entry.MockValuesImports)
+		graph.Add(entry)
 	}
 
 	for len(typeQueue) > 0 {

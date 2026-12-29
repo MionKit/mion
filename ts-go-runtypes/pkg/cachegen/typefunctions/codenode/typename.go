@@ -19,6 +19,8 @@ const (
 	ClassData
 	// ClassHandler is `__rtcs_<id>`, a registered class's typed handler: a value, so untyped code spells it too.
 	ClassHandler
+	// MockValues is `V_<id>`, the settings that the `values` of a mock can hold for the type.
+	MockValues
 	// RunTypesType is a type run-types exports, under its own name: no prefix, no `rtmod:` module.
 	RunTypesType
 	typeModuleCount
@@ -31,6 +33,7 @@ var (
 	FnTypeEntry                  = TypeName{RunTypesType, "FnTypeEntry"}
 	JsonSchemaDoc                = TypeName{RunTypesType, "JsonSchemaDoc"}
 	MissingEntry                 = TypeName{RunTypesType, "MissingEntry"}
+	MockAnswer                   = TypeName{RunTypesType, "MockAnswer"}
 	MockCall                     = TypeName{RunTypesType, "MockCall"}
 	MockMutable                  = TypeName{RunTypesType, "MockMutable"}
 	MockRandom                   = TypeName{RunTypesType, "MockRandom"}
@@ -54,6 +57,8 @@ func (module TypeModule) Prefix() string {
 		return constants.ClassDataRefPrefix
 	case ClassHandler:
 		return constants.ClassHandlerRefPrefix
+	case MockValues:
+		return constants.MockValuesRefPrefix
 	case RunTypesType:
 		return ""
 	}

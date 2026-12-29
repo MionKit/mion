@@ -106,6 +106,8 @@ type Entry struct {
 	CompactTypeImports []string
 	// DataTypeImports are the class type ids whose data type modules (`d/<id>`) this entry names, imported type-only.
 	DataTypeImports []string
+	// MockValuesImports are the type ids whose mock settings type modules (`v/<id>`) this entry names, imported type-only.
+	MockValuesImports []string
 	// HandlerImports are the class type ids whose typed handlers (`h/<id>`) this entry calls (target scriptc).
 	HandlerImports []string
 	// ModuleBody, on a KindTypeDecl, replaces the type alias export with this source: a class's handler module.
@@ -304,6 +306,11 @@ func BindingName(basename string) string {
 	return builder.String()
 }
 
+// MockValuesDeclKey is the key, and module basename, of typeID's mock settings type module.
+func MockValuesDeclKey(typeID string) string {
+	return constants.MockValuesModuleDir + "/" + typeID
+}
+
 // ClassDataDeclKey is the key, and module basename, of a registered class's data type module (target scriptc).
 func ClassDataDeclKey(typeID string) string {
 	return constants.ClassDataModuleDir + "/" + typeID
@@ -334,6 +341,9 @@ func ExportName(entry *Entry) string {
 		}
 		if id, ok := strings.CutPrefix(entry.Key, constants.ClassDataModuleDir+"/"); ok {
 			return constants.ClassDataRefPrefix + id
+		}
+		if id, ok := strings.CutPrefix(entry.Key, constants.MockValuesModuleDir+"/"); ok {
+			return constants.MockValuesRefPrefix + id
 		}
 		if id, ok := strings.CutPrefix(entry.Key, constants.ClassHandlerModuleDir+"/"); ok {
 			return constants.ClassHandlerRefPrefix + id
@@ -604,7 +614,7 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 		bindings[i] = depBinding(graph, key, "", groupOf, &imports, imported, spell)
 	}
 	body.WriteString(imports.String())
-	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, entry.CompactTypeImports, typed, spell))
+	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, entry.CompactTypeImports, entry.MockValuesImports, typed, spell))
 	body.WriteString(classImportLines(graph, entry.DataTypeImports, entry.HandlerImports, typed, spell))
 	body.WriteString(pureFnTypeImportLines([]*Entry{entry}, typed, spell))
 
@@ -678,13 +688,14 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 	for i, key := range members {
 		memberEntries[i] = graph[key]
 	}
-	var typeImports, wireTypeImports, compactTypeImports, dataTypeImports, handlerImports, ambient []string
+	var typeImports, wireTypeImports, compactTypeImports, mockValuesImports, dataTypeImports, handlerImports, ambient []string
 	for memberIndex, key := range members {
 		entry := graph[key]
 		exportName := ExportName(entry)
 		typeImports = append(typeImports, entry.TypeImports...)
 		wireTypeImports = append(wireTypeImports, entry.WireTypeImports...)
 		compactTypeImports = append(compactTypeImports, entry.CompactTypeImports...)
+		mockValuesImports = append(mockValuesImports, entry.MockValuesImports...)
 		dataTypeImports = append(dataTypeImports, entry.DataTypeImports...)
 		handlerImports = append(handlerImports, entry.HandlerImports...)
 		ambient = append(ambient, entry.Ambient...)
@@ -729,7 +740,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		}
 		body.WriteString(export)
 	}
-	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, compactTypeImports, typed, spell)+
+	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, compactTypeImports, mockValuesImports, typed, spell)+
 		classImportLines(graph, dataTypeImports, handlerImports, typed, spell)+pureFnTypeImportLines(memberEntries, typed, spell)+body.String(),
 		&names, ambientLines(ambient), typed), nil
 }
@@ -950,8 +961,8 @@ func slotObjects(keys []string, rows [][]string, empty string) (string, error) {
 	return strings.Join(out, ",\n"), nil
 }
 
-// typeImportLines imports each named value and wire type module type-only, deduped and sorted.
-func typeImportLines(graph Graph, typeIDs, wireTypeIDs, compactTypeIDs []string, typed bool, spell importpath.Speller) string {
+// typeImportLines imports each named value, wire and mock settings type module type-only, deduped and sorted.
+func typeImportLines(graph Graph, typeIDs, wireTypeIDs, compactTypeIDs, mockValuesIDs []string, typed bool, spell importpath.Speller) string {
 	if !typed {
 		return ""
 	}
@@ -959,6 +970,7 @@ func typeImportLines(graph Graph, typeIDs, wireTypeIDs, compactTypeIDs []string,
 	writeImportLines(&lines, graph, typeIDs, TypeDeclKey, "import type ", spell)
 	writeImportLines(&lines, graph, wireTypeIDs, WireTypeDeclKey, "import type ", spell)
 	writeImportLines(&lines, graph, compactTypeIDs, CompactTypeDeclKey, "import type ", spell)
+	writeImportLines(&lines, graph, mockValuesIDs, MockValuesDeclKey, "import type ", spell)
 	return lines.String()
 }
 
@@ -993,7 +1005,7 @@ var runtimeTypeModules = []struct {
 	{marker.DefaultModule, []codenode.TypeName{codenode.RTValidationError, codenode.RTValidationErrorPathSegment}},
 	{marker.DefaultModule + "/runtime", []codenode.TypeName{codenode.FnTypeEntry, codenode.JsonSchemaDoc, codenode.MissingEntry, codenode.PureFnEntry,
 		codenode.PureFnId, codenode.RTUtils, codenode.RunTypeBundleEntry, codenode.RunTypeEntry, codenode.RunTypeFacadeEntry}},
-	{marker.DefaultModule + "/mocking", []codenode.TypeName{codenode.MockCall, codenode.MockMutable, codenode.MockRandom}},
+	{marker.DefaultModule + "/mocking", []codenode.TypeName{codenode.MockAnswer, codenode.MockCall, codenode.MockMutable, codenode.MockRandom}},
 }
 
 var runtimeTypes = func() map[string]codenode.TypeName {
@@ -1080,6 +1092,16 @@ func renderTypeDecl(entry *Entry, spell importpath.Speller) string {
 		if name := constants.ClassDataRefPrefix + typeID; name != selfName {
 			body.WriteString("import type {" + name + "} from " + jsquote.Single(spell(importpath.Module(ClassDataDeclKey(typeID)))) + ";\n")
 		}
+	}
+	for _, typeID := range entry.MockValuesImports {
+		if name := constants.MockValuesRefPrefix + typeID; name != selfName {
+			body.WriteString("import type {" + name + "} from " + jsquote.Single(spell(importpath.Module(MockValuesDeclKey(typeID)))) + ";\n")
+		}
+	}
+	if len(entry.TypeNames) > 0 {
+		var names codenode.NameList
+		addRunTypesNames(&names, entry.TypeNames)
+		body.WriteString(withTypedHeader("", &names, nil, true))
 	}
 	for _, line := range entry.FormatImports {
 		body.WriteString(line + "\n")

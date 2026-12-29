@@ -130,10 +130,19 @@ func mockBounded(rt *reflection.RunType, draw RTCode, bounds mockBounds, ctx *Em
 	outer, call, attempt := ctx.Accessor(), mockContext(ctx, "call"), ctx.NextLocalVar("attempt")
 	given, value := ctx.element("given", nil), ctx.element("value", nil)
 	drawn := draw.Node
-	if codenode.ReadsLocal(drawn, outer) {
-		drawn = ctx.walker.createFnInContext("", draw, []codenode.Param{{Local: outer}}, []*codenode.Accessor{call})
-	} else if draw.Type != CodeE {
-		drawn = ctx.walker.createFnInContext("", draw, nil, nil)
+	outside := []*codenode.Accessor{outer}
+	if part := ctx.mockPart(); part.isSet() {
+		outside = part.at.AppendLocals(outside)
+	}
+	if read := codenode.LocalsRead(drawn, outside); len(read) > 0 || draw.Type != CodeE {
+		params, args := make([]codenode.Param, len(read)), slices.Clone(read)
+		for i, local := range read {
+			params[i].Local = local
+			if local == outer {
+				args[i] = call
+			}
+		}
+		drawn = ctx.walker.createFnInContext("", draw, params, args)
 	}
 	var body codeBuilder
 	body.add("for(let "+attempt+"=0;"+attempt+"<"+strconv.Itoa(mockAttempts)+";"+attempt+"++){const ", call, "=",
@@ -146,12 +155,12 @@ func mockBounded(rt *reflection.RunType, draw RTCode, bounds mockBounds, ctx *Em
 		body.add(given, "!==undefined?", value, ":")
 	}
 	body.add(value, "}")
-	body.add(mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock a structural format: "+strconv.Itoa(mockAttempts)+" candidates all failed the "+
-		bounds.format+" constraints. Supply its values with the `values` option, so that they satisfy them."))))
+	body.add(mockBoundsFailed(bounds, ctx))
 	return body.done(CodeRB)
 }
 
 // mockMeets is the walker's own test (structuralFormatAccepts), not the validator's: that one reads typed values.
+// given is nil when value was not drawn here.
 func mockMeets(rt *reflection.RunType, bounds mockBounds, value, given *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	if bounds.format == "formattedObject" {
 		return mockMeetsKeyRules(rt, bounds, value, ctx)
@@ -176,7 +185,7 @@ func mockMeets(rt *reflection.RunType, bounds mockBounds, value, given *codenode
 	isUnique := formats.HoistCall(ctx, "isUnique", rt.ID, codenode.Param{Local: param, Type: ctx.walker.ts().only(ctx.valueType(rt))}, value, func() *codenode.Node {
 		return codenode.Code("const ", isNew, "=", ctx.UsePureFn(purefnids.MockIsNew), "();for(const ", item, " of ", param, ")if(!", isNew, "(", item, "))return false;return true")
 	})
-	if rt.Kind == reflection.KindTuple {
+	if given == nil || rt.Kind == reflection.KindTuple {
 		tests.Add(isUnique)
 	} else {
 		// A drawn list, Set or Map has no repeats.
@@ -232,6 +241,7 @@ func mockBoundedItems(list *codenode.Accessor, bounds mockBounds, step mockItemS
 			loop.add("for(let ", index, "=0;", list, ".length<", length, "&&", index, "<", length, "*32;", index, "++){")
 			item := next(&loop, list.Member("length", true).Node())
 			loop.add("const ", drawn, "=", item, ";if(", isNew, "(", drawn, "))", list, ".push(", drawn, ")}")
+			mockReached(&loop, list, ctx)
 			if bounds.needsItems() {
 				loop.add("if(", list, ".length<"+bounds.least+")", mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock a uniqueItems array: the element type cannot produce "+
 					bounds.least+" distinct values. Supply enough distinct values with the `values` option."))), ";")
@@ -254,8 +264,25 @@ type boundedTuple struct {
 	slots, rest, last *codenode.Accessor
 	// required and count are the numbers of required and of all slots, lastCount the length of last.
 	required, count, lastCount int
+	// held is how many slots must stay: the required ones, and those up to the last that `values` name.
+	held string
 	// refit draws a slot again for the patterns of its index, nil without patterns.
 	refit *codenode.Node
+}
+
+// holdNamed writes the count of held.
+func (tuple *boundedTuple) holdNamed(body *codeBuilder, named []mockNamed, ctx *EmitContext) {
+	var tests codeBuilder
+	held := ctx.NextLocalVar("held")
+	for i := tuple.required; i < tuple.count; i++ {
+		if named[i].isSet() {
+			tests.add("if(", named[i].isNamed(), "&&", tuple.slots.At(i), "!==undefined)"+held+"="+strconv.Itoa(i+1)+";")
+		}
+	}
+	if code := tests.done(CodeS); !code.IsEmpty() {
+		body.add("let "+held+"="+tuple.held+";", code.Node)
+		tuple.held = held
+	}
 }
 
 // shape does what dropTupleRepeats, cutTupleToMax and the walker's closed test do, in that order.
@@ -268,8 +295,8 @@ func (tuple *boundedTuple) shape(body *codeBuilder, items *codenode.TSType, boun
 		kept := ctx.NextLocalVar("kept")
 		if drops {
 			index := ctx.counter("i")
-			body.add("let "+kept+"="+strconv.Itoa(tuple.required)+";for(let ", index, "=0;", index, "<", slots, ".length;", index, "++)if(",
-				isNew, "(", slots.Index(index), ")&&", index, ">="+strconv.Itoa(tuple.required)+")"+kept+"=", index, "+1;")
+			body.add("let "+kept+"="+tuple.held+";for(let ", index, "=0;", index, "<", slots, ".length;", index, "++)if(",
+				isNew, "(", slots.Index(index), ")&&", index, ">="+tuple.held+")"+kept+"=", index, "+1;")
 		} else {
 			body.add("for(const ", item, " of ", slots, ")", isNew, "(", item, ");")
 		}
@@ -292,7 +319,11 @@ func (tuple *boundedTuple) shape(body *codeBuilder, items *codenode.TSType, boun
 		}
 		if drops {
 			// With a rest item left the slots are already short enough.
-			body.add(slots, "=", slots, ".slice(0,", formats.FormatNumber(max(bounds.max, float64(tuple.required))), ");")
+			most := formats.FormatNumber(max(bounds.max, float64(tuple.required)))
+			if tuple.held != strconv.Itoa(tuple.required) {
+				most = "Math.max(" + most + "," + tuple.held + ")"
+			}
+			body.add(slots, "=", slots, ".slice(0,"+most+");")
 		}
 	}
 	if bounds.refusesKeys() || tuple.refit != nil {
@@ -315,13 +346,17 @@ func (tuple *boundedTuple) close(body *codeBuilder, items *codenode.TSType, boun
 	shaped, item, found := ctx.element("shaped", nil), ctx.element("item", nil), ctx.element("found", nil)
 	size := shaped.Member("length", true)
 	key := codenode.Atom("String(", size, ")")
+	given := codenode.Code("")
+	if part := ctx.mockPart(); part.isSet() {
+		given = codenode.Code(",", part.at, ",", item)
+	}
 	// ends is what a slot does when no value may stand there.
 	place := func(slot any, ends func(throws mockIndexThrow) *codenode.Node) {
 		if bounds.refusesKeys() {
 			body.add("if(!", bounds.allows(key, ctx), ")", ends(mockRefusedIndex))
 		}
 		if tuple.refit != nil {
-			body.add("if(", bounds.rules.matches(key, ctx), "){const ", found, "=", tuple.refit, "(", slot, ",", key, ",", ctx.Accessor(), ");if(", found, "===undefined)",
+			body.add("if(", bounds.rules.matches(key, ctx), "){const ", found, "=", tuple.refit, "(", slot, ",", key, ",", ctx.Accessor(), given, ");if(", found, "===undefined)",
 				ends(mockUnfitIndex), shaped, ".push(", found, ".value)}else ")
 		}
 		body.add(shaped, ".push(", item, ")}")
@@ -334,9 +369,9 @@ func (tuple *boundedTuple) close(body *codeBuilder, items *codenode.TSType, boun
 	switch {
 	case tuple.required == tuple.count:
 		place(size, throws)
-	case tuple.required > 0:
+	case tuple.held != "0":
 		place(size, func(throws mockIndexThrow) *codenode.Node {
-			return codenode.Code("{if(", size, "<"+strconv.Itoa(tuple.required)+")", throws(size, ctx), ";break}")
+			return codenode.Code("{if(", size, "<"+tuple.held+")", throws(size, ctx), ";break}")
 		})
 	default:
 		place(size, stops)
@@ -391,15 +426,19 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 		counts.Add("Object.keys(", indexed, ").length")
 	}
 	count, optional := counts.Done(), mockOptionalKeys(rt, ctx)
+	var drops codeBuilder
 	if bounds.closed != nil {
 		closedKeys, _ := structural.ReadClosedKeys(bounds.closed)
 		for _, member := range optional {
 			if !slices.Contains(closedKeys, member.Name) {
-				body.add("if(!", bounds.isListed(textNode(quoteJS(member.Name)), ctx), ")delete ", record.Member(member.Name, member.IsSafeName), ";")
+				drops.add("if(!", bounds.isListed(textNode(quoteJS(member.Name)), ctx), ")",
+					mockDropNamed(record.Member(member.Name, member.IsSafeName), object.named[member.Name], mockRefusedProperty(member.Name), ctx))
 			}
 		}
 	}
-	if len(signatures) > 0 && !mockIndexedKeys(&body, rt, indexed, signatures, count, bounds, ctx) {
+	if len(signatures) == 0 {
+		body.code(drops.done(CodeS))
+	} else if !mockIndexedKeys(&body, rt, indexed, signatures, count, drops.done(CodeS).Node, bounds, ctx) {
 		return RTCode{Type: CodeNS}
 	}
 	if bounds.most != "" {
@@ -426,10 +465,13 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 			if isInheritedPropertyName(member.Name) {
 				own = isKey(member)
 			}
+			if named := object.named[member.Name]; named.isSet() {
+				own = codenode.Code(own, "&&", named.isUnnamed())
+			}
 			body.add("if("+isOver+"&&", held, "!==undefined", own, "){delete ", held, ";"+left+"--}")
 		}
 	}
-	keyed := mockKeyed{bounds: bounds, record: record, open: indexed, members: mockKeyedMembers(rt, ctx), count: count}
+	keyed := mockKeyed{bounds: bounds, record: record, open: indexed, members: mockKeyedMembers(rt, ctx), count: count, named: object.named}
 	if len(signatures) > 0 {
 		keyed.base = signatures[len(signatures)-1].Child
 	}
@@ -451,18 +493,18 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 // raisedCap lifts a lower key maximum to least when its test holds.
 type raisedCap struct{ when, least string }
 
-// mockIndexedKeys draws the index keys, then the last signature's again while keys are missing. False: a signature has no code.
-func mockIndexedKeys(body *codeBuilder, rt *reflection.RunType, indexed *codenode.Accessor, signatures []*reflection.RunType, count *codenode.Node, bounds mockBounds, ctx *EmitContext) bool {
+// mockIndexedKeys draws the index keys, then the last signature's again while keys are missing.
+// drop deletes the declared keys that `closed` refuses. False: a signature has no code.
+func mockIndexedKeys(body *codeBuilder, rt *reflection.RunType, indexed *codenode.Accessor, signatures []*reflection.RunType, count, drop *codenode.Node, bounds mockBounds, ctx *EmitContext) bool {
 	names, last := collectSiblingNamedKeys(rt, ctx), len(signatures)-1
 	for _, signature := range signatures[:last] {
 		if !mockIndexSignature(body, indexed, signature, names, nil, ctx) {
 			return false
 		}
 	}
-	drop := codenode.Code("")
 	if bounds.closed != nil {
 		key := ctx.element("key", nil)
-		drop = codenode.Code("for(const ", key, " of Object.keys(", indexed, "))if(!", bounds.isListed(key.Node(), ctx), ")delete ", indexed.Index(key), ";")
+		drop = codenode.Code(drop, "for(const ", key, " of Object.keys(", indexed, "))if(!", bounds.isListed(key.Node(), ctx), ")delete ", indexed.Index(key), ";")
 	}
 	if !bounds.needsItems() {
 		drawn := mockIndexSignature(body, indexed, signatures[last], names, nil, ctx)

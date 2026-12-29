@@ -41,6 +41,14 @@ func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 			return "a bare name that is no identifier: " + accessor.Name()
 		}
 		return read + "." + accessor.Name()
+	case codenode.StepOptionalMember:
+		if accessor.InBrackets() {
+			return read + "?.[" + quoteJS(accessor.Name()) + "]"
+		}
+		if !reflection.IsSafeName(accessor.Name()) {
+			return "a bare name that is no identifier: " + accessor.Name()
+		}
+		return read + "?." + accessor.Name()
 	case codenode.StepPosition:
 		return read + "[" + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepIndex:

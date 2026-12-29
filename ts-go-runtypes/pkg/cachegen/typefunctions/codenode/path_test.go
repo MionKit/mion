@@ -39,6 +39,7 @@ var pathRows = []struct {
 	}, "'$.a'", nil},
 	{"one local twice", func(v, i0, _ *Accessor) *Accessor { return v.Index(i0).Index(i0) }, "'$['+i0+']['+i0+']'", []string{"i0"}},
 
+	{"optional member", func(v, _, _ *Accessor) *Accessor { return v.OptionalMember("a", true) }, "'$.a'", nil},
 	{"replaced member", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("data", true) }, "'$[1]'", nil},
 	{"another member of a replaced object", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("n", true) }, "'$.n'", nil},
 	{"replaced object as a whole", func(v, _, _ *Accessor) *Accessor { return v.At(1).Replaced("data", v.At(0)) }, "'$[1]'", nil},

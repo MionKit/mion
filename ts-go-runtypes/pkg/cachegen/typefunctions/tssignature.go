@@ -45,6 +45,8 @@ const (
 	slotInput
 	slotEncodedWire
 	slotEncodedCompact
+	// slotMockPart is what the `values` of a mock can hold for the root.
+	slotMockPart
 	slotCount
 )
 
@@ -70,6 +72,7 @@ var (
 	rowInput             = rowType{slot: slotInput}
 	rowEncodedWire       = rowType{slot: slotEncodedWire}
 	rowEncodedCompact    = rowType{slot: slotEncodedCompact}
+	rowMockPart          = rowType{slot: slotMockPart}
 )
 
 type sigParam struct {
@@ -122,7 +125,8 @@ var (
 	// recursive-json-union-literal keeps it loose.
 	sigJsonSchema = tsSignature{result: rowSchemaDoc, loose: typedOutput.LooseJsonSchemaBuilder()}
 	sigClassName  = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowStringOrNull}
-	sigMock       = tsSignature{param: "c", input: rowMockCall, innerArgs: []rowType{rowMockCall}, result: rowValue}
+	sigMock       = tsSignature{param: "c", input: rowMockCall, more: []sigParam{{name: "v", row: rowMockPart, optional: true}},
+		innerArgs: []rowType{rowMockCall, rowMockPart}, result: rowValue}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
@@ -207,6 +211,9 @@ func (refs typeRefs) typeOf(row rowType) *codenode.TSType {
 			return refs.compact
 		}
 		return refs.typeOf(rowCompact)
+	case slotMockPart:
+		return codenode.UnionType(codenode.GenericNameType(codenode.MockAnswer, refs.typeOf(rowValue)),
+			codenode.NameType(codenode.TypeName{Module: codenode.MockValues, ID: refs.id}))
 	}
 	panic("unreachable")
 }

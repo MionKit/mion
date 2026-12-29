@@ -65,7 +65,7 @@ import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
 import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './mockTemporal.ts';
 import {mockUrlObject} from './mockStringFormat.ts';
-import {answerOf, countError, impossibleError, lengthError, limitsError, partOf} from './mockValues.ts';
+import {answerOf, countError, impossibleError, lengthError, limitsError, noDataError, partOf} from './mockValues.ts';
 import {isRecursive, mockSteps, soonestArm} from './recursion.ts';
 
 /** The cycle detector is reference identity, since the runTypes cache shares one object per cyclic ref. **/
@@ -498,8 +498,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         if (options.part === undefined && (random.float() > probability || hasNoValue(child))) return undefined;
       }
       if (!mOps.nonDataTypes && isNonSerializable(child)) {
-        // The type of `values` cannot tell such a class, `Error` for one, from an object.
-        if (options.part !== undefined) throw new Error(`Cannot mock \`${options.path}\`: its type is no data.`);
+        if (options.part !== undefined) throw noDataError(String(options.path));
         return undefined;
       }
       return mockRunType(child, options, stack);

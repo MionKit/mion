@@ -8,6 +8,7 @@ import type {MockCall, MockOptions, UserMocks} from './mockTypes.ts';
 import type {StringParams} from '../formats/string/stringFormats.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {mockFromGenerator} from './generators/index.ts';
+import {contextOf, refusalsOf} from './mockValues.ts';
 
 /** Base mock value for a format-branded runtype; return `undefined` to defer to the built-in mock.
  *  The value-transform (lowercase/trim) is applied by the mock walker after this returns.
@@ -19,8 +20,14 @@ export type MockFormatFn = (annotation: FormatAnnotation, random?: MockRandom, o
 const registry = new Map<number, MockFormatFn>();
 const builtins = new Map<number, MockFormatFn>();
 
-/** `MockCall.f`: one object, the same for every call. **/
-export const userMocks: UserMocks = {format: undefined, rewrite, generator: mockWithUserGenerator};
+/** `MockCall.f`: one object, the same for every call without `values`. **/
+export const userMocks: UserMocks = {
+  format: undefined,
+  rewrite,
+  generator: mockWithUserGenerator,
+  context: contextOf,
+  ...refusalsOf(undefined),
+};
 
 /** A registered function runs before the built-in one of its kind, and defers to it by returning `undefined`. **/
 export function registerMockingFunction(kind: RunTypeKindValue, fn: MockFormatFn): void {
@@ -42,6 +49,11 @@ export function mockFormat(
 ): unknown {
   const mocked = registry.get(kind as number)?.(annotation, random, options);
   return mocked === undefined ? builtins.get(kind as number)?.(annotation, random, options) : mocked;
+}
+
+/** The functions of one call, which name what they refuse by its place in `values`. **/
+export function userMocksOf(values: unknown): UserMocks {
+  return values === undefined ? userMocks : {...userMocks, ...refusalsOf(values)};
 }
 
 function mockWithUserFormat<T>(call: MockCall, id: string): T | undefined {
