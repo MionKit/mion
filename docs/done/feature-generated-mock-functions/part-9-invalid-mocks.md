@@ -2,7 +2,8 @@
 type: feature
 spec: full-plan
 size: normal
-status: open
+final-size: normal
+status: done
 created: 2026-12-26
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-26
 
 `normal`: one PR. One small runtime helper replaces the 362 lines of the invalid walker, and a mock site asks the build for one
 more function that already exists. No new function family.
+
+Final size: `normal`, one PR. The source got smaller, most of the change is tests.
 
 ## Problem
 
@@ -62,14 +65,14 @@ walker is deleted here, not in part 10.
 - With `target: scriptc` a mock site does not ask for it: the validators would raise the count of untyped functions, and the program
   throws anyway. There the whole value is replaced.
 
-**Seeded changes, `invalid: true` only** (699 case types, 194,956 mocks, 28,094 changed):
+**Seeded changes, `invalid: true` only** (699 case types, 194,956 mocks, 28,095 changed):
 
 | Mocks  | Cause                                                                                           |
 | ------ | ----------------------------------------------------------------------------------------------- |
-| 22,913 | same place, another wrong value: a literal gets `123` instead of `'not-the-literal'`            |
-| 2,741  | the old mock was still valid                                                                    |
+| 22,911 | same place, another wrong value: a literal gets `123` instead of `'not-the-literal'`            |
+| 2,747  | the old mock was still valid                                                                    |
 | 1,854  | the type has no validator                                                                       |
-| 586    | another place: `URL` and Temporal values are one place now, a value under `any` is a place too  |
+| 583    | another place: `URL` and Temporal values are one place now, a value under `any` is a place too  |
 
 ## Tests
 
@@ -92,6 +95,15 @@ types of a pull request run, 0.16 s for 800, so no share is left out.
 Mocking guide, "Generating Invalid Data": what is replaced whole, the types without a validator, the types that accept anything.
 Native guide, the "Mocks" row. The seeded change is in the PR for the release note. Before opening the PR, run the simplify-docs pass
 over every touched page and example, committed on its own.
+
+## Found by the review, fixed here
+
+- A first limit of 64 tries, see Design step 4.
+- A union that takes every kind of value (`string | number | boolean | null | string[] | Record<string, unknown>`) gave its valid mock back
+  when the whole value was picked first. The places inside are tried too now.
+- A helper with an options parameter that still declares `InjectRunTypeId<T>` loaded no validator. It does now.
+
+Worst time for one invalid mock, on Node: 13 ms, for a list of 60 big objects with 14 `any` places each, or a type that takes any JSON.
 
 ## Out of scope
 
