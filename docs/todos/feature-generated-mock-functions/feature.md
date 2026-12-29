@@ -60,7 +60,7 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
 - `createMockDataFn<T>(valOrSchema?, options?)` finds the run type of `T` in the runtime cache, merges the factory
   options over the defaults once, and returns a function. Each call merges the call options, picks the random source
   (`new MockRandom(seed)` when a seed is set, else the shared native instance), then runs the type's generated
-  mock function, or the walker (`mockRunType`) for a call with a hook.
+  mock function, or the walker (`mockRunType`) for a call with `values`.
 - The walker (`packages/run-types/src/mocking/mockType.ts`) is one visitor over every kind (`mockVisitor`), plus
   helpers: object building (index signatures, `formattedObject` key bounds, `patternProperties`, `propertyNames`),
   Map and Set (`drawCollectionEntries`, shared `contains` / `uniqueItems` draw), template literal strings, Promise,
@@ -75,8 +75,8 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
   (`registerMockGenerator`, typed `(ctx) => string`).
 - After the kind mock, a node with a format annotation runs its generated format transform (`fmt` family), so a mock
   of a lowercased format comes out lowercased.
-- Hooks (`MockNodeHook<C>`): a caller cursor of type `C`, stepped down per property / item / slot / Map key or value /
-  Set member; the hook can supply a value, bounds, a length or presence.
+- `values`: typed settings, read one level down per property / item / slot / Map key or value / Set member. A function in them
+  supplies the value; settings give limits, a length, or what is inside (part 8a).
 - Randomness: every draw goes through one `MockRandom`. Seeded output depends on the exact order of draws
   (`mockSeed.test.ts` pins it); native mode calls `Math.random()` live (the fuzz harness swaps it).
 - Mock options: pools (`anyValuesList: unknown[]`, `objectList`, `promiseReject`), per-property and per-element tables
@@ -114,12 +114,17 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
   are the same in Node and in native programs. Contradictory rules always throw, whatever the user supplies.
 - **Typed `values` instead of the hook** (owner, 2026-12-29, breaking): `{values: {age: () => 42, address: {zip: () => '1'}}}`. Each
   function names the field it answers for, so TypeScript refuses a wrong type. That static check is the only one: no check
-  while mocking, no test mode. It replaces `hook` and its cursor, also where this document still says hook.
+  while mocking, no test mode. It replaces `hook` and its cursor.
+  - Lost for now, accepted: one rule for many fields, keeping an optional field with a drawn value by place, going inside a
+    union of objects or a rest tuple, naming the item a `contains` rule asks for, values that are no data, and the type of the
+    field inside the function. The guide names the way around. Unions and non-data values can be added later without a break.
+  - A type that no value can satisfy throws also when `values` answers for the whole of it, wherever the build can see it. The
+    build gives it a mark of its own (8b). An answer for one field never gets round a contradiction (8a).
 - Delete the runtime walker and the loose matcher when the family covers everything; the fuzz
   oracle and the suites switch to the generated functions.
 - Split into parts (plan, build, PR per part) per the implement-feature skill, in the same order as any new generated
   family (owner, 2026-12-26): atomics first, then arrays and tuples, interfaces and objects, unions, recursive types,
-  native types (Date, Map, Set, classes, ...), then the rest (formats, hooks, invalid mocks, ...). The visitor rule
+  native types (Date, Map, Set, classes, ...), then the rest (formats, `values`, invalid mocks, ...). The visitor rule
   and the contract test labels apply to every new kind walk.
 
 ## Parts
@@ -141,14 +146,14 @@ survives a warm cache. Before part 7c: the date formats with bounds give right a
   - 7a: a format transform also applies to nested values;
   - 7e: the real `validate` replaces the loose matcher;
   - 9: only mocks with `invalid: true`;
-  - 8: only with a hook that answers for a whole index signature: hooks are no longer asked there.
+  - 8a: a bigint whose limits are the wrong way round.
 - 2026-12-26, breaking changes approved:
   - 6: a class registered with `registerClassSerializer` mocks as a real instance, on Node too: random properties, the class is
-    built, the properties are set. One with its own `serialize` that cannot be built empty throws and names the hook;
+    built, the properties are set. One with its own `serialize` that cannot be built empty throws and names the `values` option;
   - 10: `createMockDataFn(schema)` throws when the type is only known at run time;
   - 10: a wrapper must declare the public marker `InjectTypeFnArgs<T, 'mock'>` (part 1 adds it), or it throws;
-  - 10: `RunTypeMockOptions.hookCursor` and `MockOptions.random` are removed.
-- 2026-12-26, kept: `node.generate` and `node.runType` in hooks, with their bytes in every app that mocks. A cached build checks
+  - 10: `MockOptions.random` is removed.
+- 2026-12-26, kept: `generate` for the user's own functions, with its bytes in every app that mocks. A cached build checks
   edited `mockSamples` for mocks only.
 - 2026-12-26, later, each its own decision: a wrong value for every member of a union in an invalid mock, an honest type for
   invalid mocks, and huge mocks of recursive types with a list minimum. Decided on 2026-12-27 instead of later: past the
@@ -192,11 +197,11 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    - 7e. **Key rules and `contains`**: `contains`, `patternProperties`, `propertyNames`, without the loose
      matcher. `complex`. done (#973).
      `docs/done/feature-generated-mock-functions/part-7e-key-rules-and-contains.md`
-8. **Typed `values`** (was: hooks), in two parts, in order. Part 9 does not wait for them, and is built side by side with 8a:
-   - 8a. **The API**: `values` replaces `hook`, its types, the option checks, on the walker. Breaking. `complex`. open.
-     `part-8-hooks.md`, rewritten as `part-8a-typed-values.md` by its PR
+8. **Typed `values`** (was: hooks), in two parts, in order:
+   - 8a. **The API**: `values` replaces `hook`, its types, the option checks, on the walker. Breaking. `complex`. done (#975).
+     `docs/done/feature-generated-mock-functions/part-8a-typed-values.md`
    - 8b. **Generated**: the mock functions take `values` themselves. `complex`. open.
-     `part-8b-generated-values.md`, written by part 8a's PR
+     `part-8b-generated-values.md`
 9. **Invalid mocks**: one place of the valid mock broken by a runtime helper, proven wrong by the type's own `validate`. The invalid
    walker goes here. `normal`. done (#976).
    `docs/done/feature-generated-mock-functions/part-9-invalid-mocks.md`

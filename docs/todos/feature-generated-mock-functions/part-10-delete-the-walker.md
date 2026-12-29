@@ -69,7 +69,7 @@ This plan was written against the todos of the other parts. Nothing was built ye
   (`stringParamsAccept.ts`, matcher only after 7b). Which of them generated code still calls is known only when 7a and
   7c are merged.
 - **Stays**: `createMockDataFn`, `MockRandom`, the registry, the generators and their entry point `mockFromGenerator`,
-  the option types, the pure draw helpers, the hook types.
+  the option types, the pure draw helpers, the types of `values`.
 
 Re-check each with a search for importers.
 
@@ -77,12 +77,11 @@ Re-check each with a search for importers.
 
 `@mionjs/run-types/mocking` exports `createMockDataFn`, `MockRandom`, `registerMockingFunction`, `registerMockGenerator`
 and their types, plus part 1's context type. The walker and the matcher are not exported there, so
-**no public export disappears**. Two public type fields exist only for the walker:
+**no public export disappears**. One public type field exists only for the walker:
 
-- `RunTypeMockOptions.hookCursor`, doc comment "Internal, set by the walker";
 - `MockOptions.random`, doc comment "Internal, not caller-facing", how the walker carried the random source.
 
-Both go. `seed` is the supported way to fix the output.
+It goes. `seed` is the supported way to fix the output.
 
 ### Other places that know about the walker
 
@@ -178,20 +177,20 @@ bytes per type. The injected run type graph of that `User` is 1,066 bytes (596 g
 - Seeded output changes only with the owner's OK. **This part changes no seeded output** for a call with a generated
   function. The calls listed above throw instead of returning a value.
 - Values must match the walker's until this part: "same seed, same options, same sequence", for every kind and for the
-  random types of the fuzz lanes. The proof is `checkSameValues` (part 1): values and draw log, plus the hook
-  call log (part 8). It ends here, with the walker.
+  random types of the fuzz lanes. The proof is `checkSameValues` (part 1): values and draw log, plus the log of the
+  questions `values` gets (part 8b). It ends here, with the walker.
 - "No duplicated functionality at the end. The walker goes, and so does any second copy of a draw or generator that
   exists only to sit beside it" (blocker 10).
 - Owner, 2026-12-26: `createMockDataFn(schema)` **throws when the type is only known at run time** (blocker 1).
   Breaking.
 - Owner, 2026-12-26: a wrapper asks for a mock with the public marker **`InjectTypeFnArgs<T, 'mock'>`** (part 1). One
   that declares only `InjectRunTypeId<T>` throws, and the message says what to write (blocker 1). Breaking.
-- Owner, 2026-12-26: `RunTypeMockOptions.hookCursor` and `MockOptions.random` are removed. A user who passes one gets a
+- Owner, 2026-12-26: `MockOptions.random` is removed. A user who passes it gets a
   type error: `createMockDataFn<User>()({mock: {random: myRandom}})`.
-- Owner, 2026-12-26: a registered class with its own `serialize` **throws and points to a mock hook** where it cannot be
+- Owner, 2026-12-26: a registered class with its own `serialize` **throws and points to the `values` option** where it cannot be
   built: on scriptc always, on Node when `new Cls()` throws (blocker 9).
-- Owner, 2026-12-26: `node.runType` stays, so mock sites keep the run type graph (blocker 7).
-- Owner, 2026-12-26: `node.generate` stays, and every app that mocks ships all the word lists: accepted, with its size.
+- Mock sites keep the run type graph, for registered format functions (blocker 7).
+- Owner, 2026-12-26: `generate` stays in the context of a `values` function, and every app that mocks ships all the word lists: accepted, with its size.
 - Owner, 2026-12-26: a format transform applies to nested values too, so the site's own transform can go (blocker 5).
 
 ### In flight
@@ -219,18 +218,16 @@ return a random string or number for a `User` schema.
   schema builder call demands a mock function (ships mock code to production bundles that never mock). Keeping a small
   walker for these calls is what the owner ruled out.
 
-**2. The oracle disappears with the walker.** `checkSameValues` compares against it, for the parity suite, the hook
+**2. The oracle disappears with the walker.** `checkSameValues` compares against it, for the parity suite, the `values`
 runs and the random types.
 
 - Solution: freeze first, delete second. While the walker still exists, the parity suite writes its expected values to a
   checked-in file, taken from the walker: per case and option bag, a digest over the 50 seeds plus the first value in
   readable form. The comparison is then generated output against that file. The suite keeps its cases and gets a name
   that says what it now is, a seeded output table.
-- **The hook call logs are frozen with them.** Part 8 logs every `value`, `bounds`, `length` and `present` call of its
-  three hooks (one silent, one answering from the path, one failing in a generator): method, cursor path, node id,
-  `mock` bag. A digest of that log stands beside the digest of the values. `descend` stays frozen by the cursors it
-  gives, not by its count. Without this, a hook asked twice, or in another order, would pass.
-- After the freeze `checkSameValues` has no second side left: it goes, its hook option included.
+- **The questions are frozen with them.** Part 8b logs which function of `values` is asked, and when. A digest of that log
+  stands beside the digest of the values. Without this, a function asked twice, or in another order, would pass.
+- After the freeze `checkSameValues` has no second side left: it goes, its `values` option included.
   Its value comparison stays only if the frozen table uses it.
 - 7b's frozen generator outputs stay as they are. They never used the walker.
 - It is a pin, not a proof of correctness. The proofs of correctness are the oracles that never needed the walker: every
@@ -249,8 +246,8 @@ floor in the `nondata` lane that each part raises.
 
 - Solution: here the floor becomes every drawn type, and the comparison with the walker leaves the lanes. With no
   fallback a miss is a throw, so the counting that proved "not the walker" can go too if it only served that.
-- Two oracles of earlier parts stay in the lanes: "an invalid mock fails its validator" (part 9) and "a hook that
-  answers nothing changes nothing" (part 8).
+- Two oracles of earlier parts stay in the lanes: "an invalid mock fails its validator" (part 9) and "`values: {}`
+  changes nothing" (part 8b).
 
 **4. Hand-built nodes cannot be mocked any more.** Several tests build a node by hand to reach a shape quickly.
 
@@ -273,7 +270,7 @@ entry, for a value supplied whole.
   `mk` and `val` are left, `mk` alone on a scriptc target. **The list is the same for a wrapper's marker**, so
   `invalid: true` works inside a wrapper as in a direct call.
 - Check before removing: with the demand gone, a transform on a root string, on a property, on an item under
-  `uniqueItems` and on a value a hook supplies still applies.
+  `uniqueItems` and on an answer of `values` still applies.
 - Why it matters: a leftover demand ships a transform nobody calls.
 - Keep the behaviour that test protects: a mock-only site still reports its format diagnostics, and a validator-only
   build demands no mock function.
@@ -287,19 +284,16 @@ no entry and no diagnostic.
 - A kind that cannot be mocked (`never`; a non-data kind without `nonDataTypes`) stays a generated function that throws
   its message. The walker's texts "not yet supported by the mock walker" must not survive in any arm.
 
-**7. The run type graph stays at mock sites.** The walker read it at every node. Two readers are left, both looking a
-node up by its id at run time:
+**7. The run type graph stays at mock sites.** The walker read it at every node. One reader is left, looking a node up by its
+id at run time: a format function a user registered (7a). Generated code passes the node's id, and the format's name and params
+come from the graph. The built-in format mocks do not need it, their params are in the code.
 
-- the hook's `node.runType` (part 8), a public field whose kind, optional flag and format the hook tests read;
-- a format function a user registered (7a): generated code passes the node's id, and the format's name and params come
-  from the graph. The built-in format mocks do not need it, their params are in the code.
-
-Both are given at run time, so the build cannot know which sites need the graph.
+It is registered at run time, so the build cannot know which sites need the graph.
 
 - Solution: keep it injected, and write the reason in one comment beside the demand, since the walker no longer explains
-  it. Test: a hook and a registered function each find their node in a program where the mock site is the only
+  it. Test: a registered function finds its node in a program where the mock site is the only
   reflection of the type, in every module mode.
-- Dropping it would save about 0.6 KB gzip for a type like `User`, and break `node.runType` and every registered format
+- Dropping it would save about 0.6 KB gzip for a type like `User`, and break every registered format
   function. The owner keeps it.
 
 **8. Bundle test markers.** The client bundle split test proves mock code stays out of client bundles by looking for a
@@ -347,7 +341,7 @@ Gone before this part. Check that none is left:
 | bounded dates, times and Temporal                                           | 7c                                                |
 | bounds, `uniqueItems`, `closed`                                             | 7d                                                |
 | `contains`, `patternProperties`, `propertyNames`                            | 7e                                                |
-| a call with a hook                                                          | 8                                                 |
+| a call with `values`                                                        | 8b                                                |
 | a probability outside 0..1                                                  | the fix before part 1, it throws earlier          |
 | a wrapper with two markers                                                  | 1, when both name `'mock'`                        |
 | `invalid: true`                                                             | 9, on every target                                |
@@ -359,15 +353,14 @@ Two cells of the grid flip from "not yet" to "never": the kinds that never stand
 reason says so, and the test that no other `unsupported` cell is left goes by that reason.
 
 **A class with its own `serialize`, on the scriptc target.** A registered class mocks as a real instance everywhere. Off
-scriptc part 6 builds this one with `new Cls()`, and throws with a pointer to a mock hook when that fails. On scriptc
+scriptc part 6 builds this one with `new Cls()`, and throws with a pointer to the `values` option when that fails. On scriptc
 the typed handler has no way in but the class's own wire text, which a mock does not have, so part 6 generates nothing
 there.
 
-- Solution: the generated function throws when it is called, with part 6's text: supply the value with a hook. The
-  hook's answer is asked before the throw, so
-  `value: (cursor) => (cursor === 'price' ? {value: new Money(5)} : undefined)` works, also for a class deep inside
+- Solution: the generated function throws when it is called, with part 6's text: supply the value with `values`. The
+  function is asked before the throw, so `values: {price: () => new Money(5)}` works, also for a class deep inside
   another type.
-- Without it, every type that holds such a class would lose its whole mock and throw when the factory is created, hook
+- Without it, every type that holds such a class would lose its whole mock and throw when the factory is created, `values`
   or not.
 
 **10. Second copies.** Most are gone: parts 1 to 9 moved each draw into one shared helper that the walker calls. Those
@@ -382,12 +375,12 @@ probability, the option decay, the union pick, the generators and their fit, the
 | the parsers of date and Temporal bounds, `now` included                                | the validators' keys                       | 7c      |
 | the code that writes a `URL`, the buffers and the Promise (no draw)                    | the generated function                     | 6       |
 | the built-in format mocks: a switch per kind, reading the params at run time           | what Go prints                             | 7a      |
-| the walk that keeps the hook's cursor in the options bag                               | part 8's bound hook                        | 8       |
+| the walk that keeps the part of `values` in the options bag                            | part 8b's second parameter                 | 8b      |
 
 - Check each row with an importer search. A helper that generated code still calls stays.
 - The decimal multiple check: 7a uses the validators' pure one or moves the walker's. What has no caller left goes, with
   its test.
-- `MockRandom` stays, it is public: hooks, generators and registered format functions draw through it.
+- `MockRandom` stays, it is public: functions of `values`, generators and registered format functions draw through it.
 - Tests that kept two copies equal go with the second copy.
 
 **11. Draw files kept whole only for the walker.** A package build empties the pure function files on the list in
@@ -398,7 +391,7 @@ for nobody.
 
 - Solution: per function, search for a caller in ordinary code. Those with one stay in a file kept whole, the others
   move to a file on the list. Regenerate the ids. 7a left this decision to this part.
-- Test with a built package outside the repo's `source` condition: a hook that calls every `MockRandom` method and
+- Test with a built package outside the repo's `source` condition: a function of `values` that calls every `MockRandom` method and
   `mockFromGenerator`, for a type that draws none of them itself. A body emptied by mistake throws there.
 - Rejected: emptying all of them (the methods would find nothing).
 
@@ -437,7 +430,7 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 ```
 
 - No condition decides between two implementations, and no option selects one.
-- The run type graph stays injected for hooks and format functions (blocker 7).
+- The run type graph stays injected for format functions (blocker 7).
 - A wrapper gets the same functions as a direct call, through part 1's marker. The shape of a signature decides nothing.
 - The mocking folder holds the factory, the random source, the draw helpers, the registry of user format functions, the
   generators and the types. Every module left has an importer. Every draw, generator and rule has one copy.
@@ -448,7 +441,7 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 ### Stages (each leaves the tree working)
 
 1. **Settle the last shapes** (blocker 9), walker still present: the throw for a class with its own `serialize` on
-   scriptc, the final reasons in the grid, the hook test for that class.
+   scriptc, the final reasons in the grid, the `values` test for that class.
 2. **Freeze the oracle.** The parity suite writes and then reads its frozen values, walker still present: the suite must
    pass against both the walker and the file in the same run, once. Then drop the walker side of the comparison.
 3. **Move the tests off the internals.** Every row of the table above becomes a public API test or is dropped with the
@@ -457,7 +450,7 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
    expected values must not change**. No test imports the walker after this stage.
 4. **Delete the runtime.** The fallback goes and the missing function errors arrive. Then the walker, the matcher, the
    structural check and every helper left with no importer. Remove their
-   internal types and the two option fields. Repeat the importer search until it finds nothing. Check the package's
+   internal types and the option field. Repeat the importer search until it finds nothing. Check the package's
    `sideEffects` list against the files left: a file that registers something on import must stay listed.
 5. **Second copies** (blockers 10 and 11): go down that table, one row at a time, the suites green after each. Then sort
    the draw files.
@@ -479,8 +472,8 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
   case, and the mock is never called. A `RunType<unknown>` helper must not return a mock of `unknown`. The shapes that
   keep working do, each with a format transform in its type.
 - **Wrappers (JS and typed output)**, with part 1's marker: static, value and schema calls, two markers of two types,
-  and `'validate', 'mock'` in one marker. In each, `invalid: true` gives a mock the validator refuses, and a hook sees
-  its `node.runType`.
+  and `'validate', 'mock'` in one marker. In each, `invalid: true` gives a mock the validator refuses, and `values`
+  answer.
 - **Registration (JS, real build), run before any deletion.** Each asserts that the generated function ran, not only the
   value:
   - one file mocks four types, each with its own transform: every one runs its own function;
@@ -488,12 +481,12 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
     file mocks the same type: the mock's function is found. The same with the load order reversed, and with two files
     that both mock it.
   - In every module mode, JS and typed output, a dev build and a production bundle.
-- **Seeded output.** The frozen table with its hook logs, 7b's frozen generator outputs, part 1's draw
+- **Seeded output.** The frozen table with its question logs, 7b's frozen generator outputs, part 1's draw
   table and `mockSeed.test.ts`, all with unchanged values.
 - **Valid and invalid.** Every validation suite case mocks and validates, both call shapes. Every `invalid: true` mock
   fails its validator.
 - **Behaviour moved from hand-built nodes** (blocker 4), both call shapes.
-- **A class with its own `serialize` on the scriptc target**: the call throws the message, a hook value is used instead,
+- **A class with its own `serialize` on the scriptc target**: the call throws the message, an answer of `values` is used instead,
   alone and as a member of an object.
 - **Go.** The mock column's only `unsupported` cells are the kinds that are never a node (blocker 9), every mock site
   gets a live entry, a mock-only site still reports its format diagnostics, a validator-only build demands no mock
@@ -510,7 +503,7 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
   function per type, so call `createMockDataFn` where the type is written, then pass the function around. One small
   right and wrong example (a helper that takes the mock function, not the schema), as a typed file in
   `packages/private-examples`. The note about the missing plugin and this new error are one short list of two errors.
-- Same page: the two removed option fields were never documented there, so nothing to change. Check.
+- Same page: the removed option field was never documented there, so nothing to change. Check.
 - Native scriptc guide (`06.native-scriptc.md`), generated files table: it already lists mock functions among the
   compiled ones, and that becomes true. Keep the line. Re-check the mocking sentences in "Compiler Limits" against the
   pins measured in stage 7.
@@ -527,7 +520,7 @@ change touched, review its report against the code, and commit it as its own com
 ## Fuzzing
 
 No new lane. The type lanes (blocker 3) carry four oracles over random types: a valid mock validates, an invalid mock
-does not, a hook that answers nothing changes nothing, and the same seed gives the same value twice. The last replaces
+does not, `values: {}` changes nothing, and the same seed gives the same value twice. The last replaces
 the random graph lane and is stronger: it runs the code users run. It needs the compiler, so it leaves the fast unit
 lane. Fix the seeds of a short smoke run so a normal test run still covers it. The behaviour lane already uses a real
 mock site.
@@ -566,8 +559,8 @@ the fuzz jobs before and after.
 - The frozen table proves that output did not change, not that it was right. A later change the owner accepts (for
   example the known invalid mocks of unions that recurse through required members, which part 5 keeps) rewrites the
   affected rows on purpose and shows them in its PR.
-- Mock sites still carry the run type graph, for hooks and registered format functions.
-- Every app that mocks still ships all the word lists, for `node.generate`, plus the generated copy of what its types
+- Mock sites still carry the run type graph, for registered format functions.
+- Every app that mocks still ships all the word lists, for `generate`, plus the generated copy of what its types
   name (7b's table).
 - Optional and rest tuples keep a checked dynamic value under scriptc (warning SC6104), and a strict scriptc build of
   any type holding one fails until scriptc fixes bug 13. Mocking cannot change that.
@@ -580,8 +573,8 @@ Its mocking part is planned again after this one, against main. What this part l
   lookup at each node, and the walker and matcher stages.
 - **Still dynamic**: `anyValuesList: unknown[]`, `objectList: object[]`, `promiseReject: unknown`; the merge of partial
   options; the one untyped lookup in `createMockDataFn` (the function is held as `unknown`, then cast); `MockFormatFn`
-  returning `unknown` with params as an open record, called through the context field 7a adds; the hook's cursor and
-  value, as part 8 leaves them; the `any` / `unknown` types themselves; every value of an optional or rest tuple type,
+  returning `unknown` with params as an open record, called through the context field 7a adds; `values`, as part
+  8b leaves them; the `any` / `unknown` types themselves; every value of an optional or rest tuple type,
   typed body or not (bug 13, still open in scriptc 0.6.0); Temporal and `URL`, which scriptc 0.5.1 cannot lower
   (SC2020).
 - **`MockRandom`** calls were dynamic because of the untyped entry code and the native test runner, not the walker.
@@ -606,7 +599,7 @@ Its mocking part is planned again after this one, against main. What this part l
 - A wrapper with `InjectTypeFnArgs<T, 'mock'>` mocks as a direct call does, `invalid: true` included.
 - Every draw, generator and rule has one copy: each row of blocker 10's table is gone, or named in the PR with its
   reason.
-- No seeded value and no hook call changed: `mockSeed.test.ts` keeps its expected values and the frozen table passes.
+- No seeded value and no question to `values` changed: `mockSeed.test.ts` keeps its expected values and the frozen table passes.
 - Every behaviour in the internals table is still tested through the public API, or is listed in the PR as gone with its
   code.
 - The type fuzz lanes run generated mocks and check validity, invalidity and same-seed equality.
