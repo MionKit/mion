@@ -2,7 +2,7 @@
 type: feature
 spec: full-plan
 size: complex
-status: open
+status: done
 created: 2026-12-29
 ---
 
@@ -14,25 +14,27 @@ created: 2026-12-29
 
 ## Problem
 
-After part 8a a call with `values` still runs the walker, so the walker cannot be deleted (part 10).
+After part 8a a call with `values` still ran the walker, so the walker could not be deleted (part 10).
 
 ## Direction
 
-The function takes `values` as a typed second parameter. Tried in part 8a's planning: on the call context instead, every
-function costs one more dynamic function under scriptc `--strict`.
+The function takes `values` as a typed second parameter. On the call context instead, every function costs one more dynamic
+function under scriptc `--strict`.
 
 ```ts
-type Values_abc = MockAnswer<User> | {name?: Values_str; tags?: {items?: Values_str; length?: number}};
-const mk_abc = (c: MockCall, v?: Values_abc): User => ...;
+function HITP_user(c: MockCall, v?: MockAnswer<T_user> | V_user): T_user {
+  if (typeof v === 'function') return v(c.f.context(c.r));
+  return {name: mockStringOf(c, v?.name), home: HITP_home.fn(c, v?.home)};
+}
 ```
 
-- **First step: measure.** Size and gzip of the `mk` text, and the speed of a call without `values`, on typical types. At most 5%
-  slower on a normal type. If the text of a plain ten-member object grows over about 1.3 times: stop, show the numbers and a
-  cheaper form.
-- Every kind, the draws of `contains`, key rules and redrawn slots included. Each Go walk over kinds is a visitor.
-- The walker (`mockType.ts`) is the reference: same value, same error text, same number of questions. The comparison suites get
-  `values` per case.
-- Print no spread of a typed `Record`: it can crash a native program (`setIndexKeys` sets the keys one by one).
+- `V_<id>` is the type of the settings, in a module of its own, `types/v/<id>.ts`.
+- A plain string, number, bigint, boolean and Date is drawn by one shared helper that asks `values` first. That makes the text shorter:
+  about 0.5 times on a mixed ten-member object, 1.5 times on ten booleans. A call without `values` is at most 5% slower.
+- The walker (`mockType.ts`) is the reference: same value, same error text, same questions. The comparison suites and the type fuzz
+  lanes compare both sides with random `values`.
+- Settings are copied once when a list, or one object in two places, is in them: a list becomes an object keyed by position. The
+  reason is scriptc, which turns settings into typed copies.
 
 **A type that no value can satisfy throws** (owner, 2026-12-29), also when one function answers for the whole value. The build
 marks it and the mock throws before any function is asked, in the walker too while it exists. The mark is its own: today's `never` mark decides which
@@ -67,6 +69,7 @@ The error text of a marked type gives no advice to supply values.
   sense by itself: wrong options, no valid value.
 - scriptc cannot compile a list type with optional entries, not even when it is only named. So a tuple's `values` has one entry per
   slot, `undefined` for none. Run all four native groups for any change to the type of `values`.
+- Natively an error about `values` names every field that asks for the same, and an answer comes back as an equal copy.
 - Code behind `@mion-downgrade-error` is the developer's own choice: no work to make both sides equal there.
 
 ## Out of scope

@@ -60,7 +60,7 @@ mocks fails (every validation suite mocks each case). Options weighed and not ta
 - `createMockDataFn<T>(valOrSchema?, options?)` finds the run type of `T` in the runtime cache, merges the factory
   options over the defaults once, and returns a function. Each call merges the call options, picks the random source
   (`new MockRandom(seed)` when a seed is set, else the shared native instance), then runs the type's generated
-  mock function, or the walker (`mockRunType`) for a call with `values`.
+  mock function, or the walker (`mockRunType`) for a type without one.
 - The walker (`packages/run-types/src/mocking/mockType.ts`) is one visitor over every kind (`mockVisitor`), plus
   helpers: object building (index signatures, `formattedObject` key bounds, `patternProperties`, `propertyNames`),
   Map and Set (`drawCollectionEntries`, shared `contains` / `uniqueItems` draw), template literal strings, Promise,
@@ -200,8 +200,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
 8. **Typed `values`** (was: hooks), in two parts, in order:
    - 8a. **The API**: `values` replaces `hook`, its types, the option checks, on the walker. Breaking. `complex`. done (#975).
      `docs/done/feature-generated-mock-functions/part-8a-typed-values.md`
-   - 8b. **Generated**: the mock functions take `values` themselves. `complex`. open.
-     `part-8b-generated-values.md`
+   - 8b. **Generated**: the mock functions take `values` themselves. `complex`. done (#PRNUM).
+     `docs/done/feature-generated-mock-functions/part-8b-generated-values.md`
 9. **Invalid mocks**: one place of the valid mock broken by a runtime helper, proven wrong by the type's own `validate`. The invalid
    walker goes here. `normal`. done (#976).
    `docs/done/feature-generated-mock-functions/part-9-invalid-mocks.md`
