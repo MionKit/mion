@@ -18,6 +18,9 @@ var temporalText = func() *regexp.Regexp {
 // temporalPlain is the only spelling read: date, hour, minute, second, fraction, offset, annotations.
 var temporalPlain = regexp.MustCompile(`^(?:(\d{4})-(\d\d)(?:-(\d\d))?)?(?:(?:^|[Tt ])(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,9}))?)?([Zz]|[+-]\d\d:\d\d)?)?((?:\[[^\]]*\])*)$`)
 
+// temporalMonth is the year and month a date starts with.
+var temporalMonth = regexp.MustCompile(`^(?:[+-]\d{6}|\d{4})-?\d\d`)
+
 type limitReading int
 
 const (
@@ -101,8 +104,37 @@ func unusedPart(typeName, limit string) string {
 	if at := strings.IndexByte(limit, '['); at >= 0 {
 		text, brackets = limit[:at], limit[at:]
 	}
-	if at := strings.IndexAny(text, "Tt "); at > 0 && typeName == "PlainDate" {
-		return text[at:]
+	// A limit that starts with its `T` is all time.
+	date, clock := text, ""
+	if at := strings.IndexAny(text, "Tt "); at >= 0 {
+		date, clock = text[:at], text[at:]
+	} else if typeName == "PlainTime" {
+		date, clock = "", text
+	}
+	offset := ""
+	if at := strings.IndexAny(clock, "+-"); at >= 0 {
+		offset = clock[at:]
+	}
+	switch typeName {
+	case "PlainDate":
+		if clock != "" {
+			return clock
+		}
+	case "PlainYearMonth":
+		if month := temporalMonth.FindString(date); month != date {
+			return text[len(month):]
+		}
+	case "PlainTime":
+		if date != "" {
+			return date
+		}
+		if offset != "" {
+			return offset
+		}
+	case "PlainDateTime":
+		if offset != "" {
+			return offset
+		}
 	}
 	if zone := strings.IndexByte(brackets, ']') + 1; typeName == "ZonedDateTime" && !strings.Contains(brackets[:zone], "=") {
 		return brackets[zone:]

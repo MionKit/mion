@@ -81,7 +81,8 @@ The pieces marked "first" depend on neither part 8a nor 8b.
 5. **First.** A `mockSamples` of the wrong type is a build error. A build error for every rule of the wrong type
    (`{minItems: '2'}`) waits for the owner. Without an answer those get the throw of point 6.
    A Temporal limit with a part its type does not use is a build error: every bracket but the time zone of a `ZonedDateTime`, and a
-   time on a `PlainDate`. After 8b, the calendar case of `mockLimit` in `datetime/mock.go` goes with its test row.
+   time on a `PlainDate`. In a commit of its own, as the owner has not seen it: a day or time on a `PlainYearMonth`, a date on a
+   `PlainTime`, an offset on both `PlainTime` and `PlainDateTime`. After 8b, the calendar case of `mockLimit` in `datetime/mock.go` goes with its test row.
 6. **One shared throw** for what is left of a silenced build error (minimum above maximum, broken `now`, unknown layout). Least code, no
    special texts.
 7. **`enumIndex`**: "a whole number, 0 or more" checked with the options (**first**), "past the last member" in the generated enum code.
