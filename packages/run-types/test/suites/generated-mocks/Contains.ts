@@ -201,6 +201,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ContainsNode>(), runType: runTypeOf(getRunTypeId<ContainsNode>())}),
     value: () => ({mock: createMockDataFn(containsNode), runType: runTypeOf(getRunTypeId(containsNode))}),
     options: LOOPS,
+    slow: true,
   },
   contains_class: {
     title: 'a class',
@@ -215,6 +216,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ContainsMap>(), runType: runTypeOf(getRunTypeId<ContainsMap>())}),
     value: () => ({mock: createMockDataFn(containsMap), runType: runTypeOf(getRunTypeId(containsMap))}),
     options: LISTS,
+    slow: true,
   },
   contains_set: {
     title: 'a Set',
@@ -222,6 +224,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ContainsSet>(), runType: runTypeOf(getRunTypeId<ContainsSet>())}),
     value: () => ({mock: createMockDataFn(containsSet), runType: runTypeOf(getRunTypeId(containsSet))}),
     options: LISTS,
+    slow: true,
   },
   contains_list: {
     title: 'a list',
@@ -278,6 +281,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ContainsNoFiller>(), runType: runTypeOf(getRunTypeId<ContainsNoFiller>())}),
     value: () => ({mock: createMockDataFn(containsNoFiller), runType: runTypeOf(getRunTypeId(containsNoFiller))}),
     options: [...MEMBERS, ...LISTS],
+    slow: true,
   },
   contains_clash: {
     title: 'a child no item can be',
@@ -320,6 +324,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<SetSame>(), runType: runTypeOf(getRunTypeId<SetSame>())}),
     value: () => ({mock: createMockDataFn(setSame), runType: runTypeOf(getRunTypeId(setSame))}),
     options: LISTS,
+    slow: true,
   },
   set_format: {
     title: 'a Set with a format',
@@ -334,6 +339,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<SetOptional>(), runType: runTypeOf(getRunTypeId<SetOptional>())}),
     value: () => ({mock: createMockDataFn(setOptional), runType: runTypeOf(getRunTypeId(setOptional))}),
     options: [...MEMBERS, ...LISTS],
+    slow: true,
   },
   set_counted: {
     title: 'a Set of digits, counted',
@@ -355,6 +361,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MapPair>(), runType: runTypeOf(getRunTypeId<MapPair>())}),
     value: () => ({mock: createMockDataFn(mapPair), runType: runTypeOf(getRunTypeId(mapPair))}),
     options: LISTS,
+    slow: true,
   },
   map_format: {
     title: 'a Map pair whose value is a format',
@@ -376,6 +383,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MapHalves>(), runType: runTypeOf(getRunTypeId<MapHalves>())}),
     value: () => ({mock: createMockDataFn(mapHalves), runType: runTypeOf(getRunTypeId(mapHalves))}),
     options: LISTS,
+    slow: true,
   },
   map_clash: {
     title: 'a Map pair with two clashing ids',

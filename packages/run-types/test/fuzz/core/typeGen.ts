@@ -141,8 +141,8 @@ export interface CollectionStructural {
    *  (`{type: 'number'}` ↔ `rt$child: number`), the tuple `[unknown, number]`
    *  for a Map, whose entry is its `[key, value]` pair. min 1 spells NO
    *  minContains on the schema side (the Contains default). Rendered as the raw
-   *  __rtContains sentinel. **/
-  contains?: {min: number; max?: number};
+   *  __rtContains sentinel. `own` takes the collection's own item type instead, so every item matches. **/
+  contains?: {min: number; max?: number; own?: true};
 }
 export interface ObjectStructural {
   minProperties?: number;
@@ -1347,13 +1347,37 @@ function withCountRules(shape: TypeShape & {kind: 'array' | 'set' | 'map'}): Typ
   // A type may have only one distinct value.
   if (chance(0.5) && !holdsNamed(childShapes(shape)))
     structural.minItems = shape.kind === 'array' && !structural.uniqueItems ? 1 + int(3) : 1;
+  if (chance(0.4)) withContains(shape, structural);
   if (chance(0.6) || Object.keys(structural).length === 0) structural.maxItems = 3 + int(3);
   return {...shape, structural};
+}
+const CONTAINED_KINDS = new Set<TypeShape['kind']>([
+  'string',
+  'number',
+  'boolean',
+  'bigint',
+  'literal',
+  'date',
+  'format',
+  'object',
+]);
+function withContains(shape: TypeShape & {kind: 'array' | 'set' | 'map'}, structural: CollectionStructural): void {
+  const own = !takesNumber(shape.kind === 'map' ? shape.value : shape.elem) || chance(0.3);
+  // The build refuses a rule type that is not data.
+  if (own && !childShapes(shape).every((child) => CONTAINED_KINDS.has(child.kind) && !holdsNamed([child]))) return;
+  // Items that must differ may have one value only.
+  const min = structural.uniqueItems || shape.kind !== 'array' ? 1 : 1 + int(2);
+  structural.contains = {min, ...(own ? {own} : chance(0.4) ? {max: 3 + int(3)} : {})};
+}
+function takesNumber(shape: TypeShape): boolean {
+  return shape.kind === 'number' || (shape.kind === 'union' && shape.members.some(takesNumber));
 }
 function withKeyCounts(shape: TypeShape & {kind: 'record'}): TypeShape {
   if (!chance(0.4)) return shape;
   const structural: ObjectStructural = {};
   if (chance(0.5) && !holdsNamed(childShapes(shape))) structural.minProperties = 1 + int(3);
+  if (takesNumber(shape.value) && chance(0.4)) structural.patternProps = true;
+  else if (chance(0.3)) structural.propNames = true;
   if (chance(0.6) || Object.keys(structural).length === 0) structural.maxProperties = 3 + int(3);
   return {...shape, structural};
 }
@@ -1568,7 +1592,7 @@ function renderKey(name: string): string {
 // bag below is the keyword vocabulary under test, not a restated encoding;
 // the wrappers own the sentinel lowering, so it can never drift from the
 // door's. Key order is fixed so a seed replays byte-identically.
-function collectionStructuralParams(structural: CollectionStructural, containsChild = 'number'): string {
+function collectionStructuralParams(structural: CollectionStructural, ownChild: string, containsChild = 'number'): string {
   const parts: string[] = [];
   if (structural.uniqueItems) parts.push('uniqueItems: true');
   if (structural.minItems !== undefined) parts.push(`minItems: ${structural.minItems}`);
@@ -1577,7 +1601,7 @@ function collectionStructuralParams(structural: CollectionStructural, containsCh
     // The pinned child (a plain number, or the `[unknown, number]` pair a Map
     // entry is); min 1 spells NO minContains (the Contains default on both
     // sides).
-    parts.push(`contains: ${containsChild}`);
+    parts.push(`contains: ${structural.contains.own ? ownChild : containsChild}`);
     if (structural.contains.min > 1) parts.push(`minContains: ${structural.contains.min}`);
     if (structural.contains.max !== undefined) parts.push(`maxContains: ${structural.contains.max}`);
   }
@@ -1621,7 +1645,7 @@ export function renderType(shape: TypeShape): string {
     case 'array': {
       const text = `Array<${renderType(shape.elem)}>`;
       if (!shape.structural) return text;
-      return `TF.FormattedArray<${text}, ${collectionStructuralParams(shape.structural)}>`;
+      return `TF.FormattedArray<${text}, ${collectionStructuralParams(shape.structural, renderType(shape.elem))}>`;
     }
     case 'tuple': {
       const optionalFrom = shape.optionalFrom ?? shape.elems.length;
@@ -1643,12 +1667,12 @@ export function renderType(shape: TypeShape): string {
     case 'map': {
       const text = `Map<${renderType(shape.key)}, ${renderType(shape.value)}>`;
       if (!shape.structural) return text;
-      return `TF.FormattedMap<${text}, ${collectionStructuralParams(shape.structural, '[unknown, number]')}>`;
+      return `TF.FormattedMap<${text}, ${collectionStructuralParams(shape.structural, `[${renderType(shape.key)}, ${renderType(shape.value)}]`, '[unknown, number]')}>`;
     }
     case 'set': {
       const text = `Set<${renderType(shape.elem)}>`;
       if (!shape.structural) return text;
-      return `TF.FormattedSet<${text}, ${collectionStructuralParams(shape.structural)}>`;
+      return `TF.FormattedSet<${text}, ${collectionStructuralParams(shape.structural, renderType(shape.elem))}>`;
     }
     case 'promise':
       return `Promise<${renderType(shape.value)}>`;
