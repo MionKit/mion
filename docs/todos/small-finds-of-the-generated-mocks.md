@@ -62,6 +62,7 @@ example first, and strike the rows that are not a bug.
 | 71  | a name every object inherits is never drawn for a key: `Record<string, number>` with `propertyNames: 'toString' \| 'valueOf'` is always `{}`. The test is `name in object`, an own-key test would fix it |
 | 72  | a native build stops with SC0001 when a pattern's value type has a rewrite and the object lists its keys: `createFormatTransformFn<TF.FormattedObject<{a: string}, {patternProperties: {'^a': TF.Uppercase}}>>()`. The printed transform writes `v[key]` on a type with no index. On `main` too, found in part 7e; a `Record<string, string>` builds |
 | 73  | a seeded mock gives another result in a native program when a rule compares collections: `TF.FormattedArray<Map<string, {a?: number; b: boolean}>[], {contains: Map<string, {a?: number; b: boolean}> \| null; maxItems: 3}>`, and `Set<{a: Point; b: string}>[]` with `patternProperties: {'^0$': Set<{a: Point; b: 'a'}>}`. On `main` too, the walker there and here, found in part 7e; the cause is not looked at |
+| 74  | `mion convert` refuses types when two files name the same loop: `interface Tree {v: string; next?: Tree}` in one, `interface Node {v: string; next?: Node}` in the other. It says `cycle through an unnamed type has no conversion spelling`, though both have a name. Found in part 7e, not a mock bug |
 
 Rows 12 to 14 are for `scriptc-upstream-bug-reports.md` once they have an example with no mion code.
 

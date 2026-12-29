@@ -8,7 +8,7 @@ import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
 type Digit = 0 | 1 | 2 | 3;
 interface RuleNode {
-  v: string;
+  word: string;
   next?: RuleNode;
 }
 class RulePet {
