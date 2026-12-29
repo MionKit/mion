@@ -17,7 +17,7 @@ import {breakMock, wrongKind} from './breakMock.ts';
 import type {MockCheck} from './breakMock.ts';
 import {getFnHash} from '../fnHash.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
-import {checkCount, checkValues, impossibleError, unshared} from './mockValues.ts';
+import {checkCount, checkValues, impossibleError, plainValues} from './mockValues.ts';
 import {isImpossible} from './childMatch.ts';
 import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
 import {userMocksOf} from './mockRegistry.ts';
@@ -109,7 +109,7 @@ function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMo
   const mock = {...base.mock, ...optsMock};
   if (optsMock) checkOptions(mock);
   checkValues(opts?.values);
-  const values = opts?.values === undefined ? base.part : unshared(opts.values);
+  const values = opts?.values === undefined ? base.part : plainValues(opts.values);
   // `{}` names nothing.
   const part = typeof values === 'object' && Object.keys(values).length === 0 ? undefined : values;
   return {...base, mock, part};

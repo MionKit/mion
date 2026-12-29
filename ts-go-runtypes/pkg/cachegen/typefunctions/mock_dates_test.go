@@ -47,7 +47,7 @@ func TestMock_DateDraws(t *testing.T) {
 		{"layouts", text, "dateTime", with(with(mockLayouts("DD-MM-YYYY", "HH:mm"), "splitChar", " "), "gt", "2020-01-01 10:30"), `mockDateTimeLayout(mockEpochMs(c.r,253402300740000,1577874660000),"DD-MM-YYYY"," ","HH:mm")`},
 		{"minutes past the hour", text, "dateTime", with(mockLayouts("ISO", "mm:ss"), "min", "2020-01-01T45:30"), `mockDateTimeLayout(mockEpochMs(c.r,253402217999000,1577839530000),"ISO","T","mm:ss")`},
 		{"one part, no hour", text, "dateTime", with(mockLayouts("ISO", "mm"), "min", "2020-01-01T30"), `mockDateTimeLayout(mockEpochMs(c.r,253402217940000,1577838600000),"ISO","T","mm")`},
-		{"a Date", class, "nativeDate", nil, "mockDate(c.r,c.o.minDate,c.o.maxDate)"},
+		{"a Date", class, "nativeDate", nil, "mockDateOf(c,v)"},
 		{"a Date, a minimum", class, "nativeDate", mockParams{"min": "2020-01-01T00:00"}, "new Date(mockEpochMs(c.r,c.r.now(),1577836800000))"},
 		{"a Date before", class, "nativeDate", mockParams{"lt": "2020-01-01T00:00"}, "new Date(mockEpochMs(c.r,Math.min(1577836799999,c.r.now())))"},
 		{"a Date of the last day", class, "nativeDate", mockParams{"min": "now-P1D", "max": "now"}, "new Date(mockEpochMs(c.r,Math.min(c.r.now(),rNow0(c.r.now())),rNow1(c.r.now())))"},

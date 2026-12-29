@@ -306,20 +306,35 @@ func (rules mockRules) fit(base *reflection.RunType, ctx *EmitContext) *codenode
 }
 
 // fitNamed is fit for a key that `values` name: only its own type is drawn, held first when there is one.
-func (rules mockRules) fitNamed(base *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	types, own := ctx.walker.ts(), ctx.ResolveRef(base)
-	key := own.ID
+// place is an item's type, or the member whose value it is.
+func (rules mockRules) fitNamed(place *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	types, own := ctx.walker.ts(), ctx.ResolveRef(mockOwnType(place))
+	key, valueType, isOptional := own.ID, ctx.valueType(own), mockIsOptional(place)
+	if isOptional && ctx.EmitsTypes() {
+		key += "?"
+		valueType = codenode.UnionType(valueType, typeUndefined)
+	}
 	for _, pattern := range rules.patterns {
 		key += "," + strconv.Quote(pattern.Source) + pattern.Value.ID
 	}
 	return ctx.Hoist("fitNamed", key, func() *codenode.Node {
 		name, call, held, value := codenode.Argument("k"), mockContext(ctx, "call"), ctx.element("held", nil), ctx.element("value", nil)
 		part := mockNamed{at: ctx.element("part", nil)}
-		partType := mockPartType(own, false, ctx)
+		partType := mockPartType(place, false, ctx)
 		ctx.walker.setLocalType(part.at.Text(), partType)
+		outer := ctx.accessor
+		ctx.accessor = call
+		defer func() { ctx.accessor = outer }()
+		asksFirst := isOptional && !mockIsImpossible(own, ctx)
+		if asksFirst {
+			part = part.answered()
+		}
 		drawn := mockChild(own, call, part, ctx)
 		if drawn.Type == CodeNS {
 			return nil
+		}
+		if asksFirst {
+			drawn = expr(codenode.Group(mockIsFunction(part.at), "?", mockAnswer(own, part.at, true, ctx), ":", drawn.Node))
 		}
 		var body codeBuilder
 		for _, pattern := range rules.patterns {
@@ -335,29 +350,38 @@ func (rules mockRules) fitNamed(base *reflection.RunType, ctx *EmitContext) *cod
 			body.add("if(", fits.Ungrouped(), ")")
 		}
 		body.add("return{value:", value, "}}return undefined")
-		holds := types.only(mockValueBox(ctx.valueType(own)))
 		return codenode.Function(codenode.FunctionCode{
 			Params: []codenode.Param{{Local: name, Type: types.only(typeString)}, {Local: call, Type: types.name(codenode.MockCall)},
-				{Local: part.at, Type: partType}, {Local: held, Type: holds, Optional: true}},
-			Result: types.only(mockFound(ctx.valueType(own))),
+				{Local: part.at, Type: partType}, {Local: held, Type: types.only(mockValueBox(valueType)), Optional: true}},
+			Result: types.only(mockFound(valueType)),
 			Body:   body.done(CodeRB).Node,
 		})
 	})
 }
 
+// mockOwnType is the type of a member's value, or the item's type itself.
+func mockOwnType(place *reflection.RunType) *reflection.RunType {
+	if isMockWrapper(place) {
+		return place.Child
+	}
+	return place
+}
+
+func mockIsOptional(place *reflection.RunType) bool { return isMockWrapper(place) && place.Optional }
+
 // mockFit draws for the value of a key. Nil: no code.
 type mockFit func(key, call any) *codenode.Node
 
 // fitOf is the call of fit, or of fitNamed when `values` name the key; held is the value it has now, nil for none.
-func (rules mockRules) fitOf(base *reflection.RunType, named mockNamed, held *codenode.Node, ctx *EmitContext) mockFit {
-	fit := rules.fit(base, ctx)
+func (rules mockRules) fitOf(place *reflection.RunType, named mockNamed, held *codenode.Node, ctx *EmitContext) mockFit {
+	fit := rules.fit(mockOwnType(place), ctx)
 	if fit == nil {
 		return nil
 	}
 	if !named.isSet() {
 		return func(key, call any) *codenode.Node { return codenode.Atom(fit, "(", key, ",", call, ")") }
 	}
-	fitNamed := rules.fitNamed(base, ctx)
+	fitNamed := rules.fitNamed(place, ctx)
 	if fitNamed == nil {
 		return nil
 	}
@@ -549,7 +573,7 @@ func mockRuledArray(rt *reflection.RunType, list *codenode.Accessor, count *code
 		if draw = mockChild(rt.Child, itemCall, named, ctx); draw.Type == CodeNS {
 			return draw
 		}
-	} else if fit = bounds.rules.fitOf(rt.Child, named, nil, ctx); fit == nil {
+	} else if fit = bounds.rules.fitOf(ctx.ResolveRef(rt.Child), named, nil, ctx); fit == nil {
 		return RTCode{Type: CodeNS}
 	}
 	step := bounds.itemStep(draw.Node, fit, itemCall, ctx)
@@ -1058,7 +1082,7 @@ func (object *mockKeyed) redraw(body *codeBuilder, ctx *EmitContext) bool {
 		body.add("switch(", key, "){")
 		for _, member := range object.members {
 			held := object.record.Member(member.Name, member.IsSafeName)
-			fit := rules.fitOf(member.Child, object.named[member.Name], held.Node(), ctx)
+			fit := rules.fitOf(member, object.named[member.Name], held.Node(), ctx)
 			if fit == nil {
 				return false
 			}
@@ -1113,7 +1137,7 @@ func (rules mockRules) refit(rt *reflection.RunType, members []*reflection.RunTy
 			ctx.walker.setLocalType(named.at.Text(), mockPartType(member, false, ctx))
 		}
 		held := codenode.Cast(item.Node(), ctx.walker.ts().only(ctx.valueType(ctx.ResolveRef(member.Child))), 0)
-		fit := rules.fitOf(member.Child, named, held, ctx)
+		fit := rules.fitOf(member, named, held, ctx)
 		if fit == nil {
 			return nil, false
 		}

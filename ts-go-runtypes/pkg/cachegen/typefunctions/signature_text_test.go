@@ -88,7 +88,8 @@ var rowTexts = map[rowType]string{
 	rowBoolean: "boolean", rowStringOrUndefined: "string|undefined", rowStringOrNull: "string|null", rowSchemaDoc: "JsonSchemaDoc",
 	rowErrorPath: "RTValidationErrorPathSegment[]", rowErrorList: "RTValidationError[]",
 	rowValue: "T_ab", rowIsValue: "v is T_ab", rowWire: "W_ab", rowCompact: "C_ab",
-	rowInput: "T_ab", rowEncodedWire: "W_ab", rowEncodedCompact: "C_ab",
+	rowMockPart: "MockAnswer<T_ab>|V_ab",
+	rowInput:    "T_ab", rowEncodedWire: "W_ab", rowEncodedCompact: "C_ab",
 }
 
 func TestTypeOf_KnowsEveryRow(t *testing.T) {
@@ -199,7 +200,7 @@ jpMU|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc
 jpMUS|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
 jpMUU|(s:string)=>T_abc1234 | takes :string | returns any | lookup (v:any)=>T_abc1234
 jsc|()=>JsonSchemaDoc | takes  | returns any
-mk|(c:MockCall)=>T_abc1234 | takes :MockCall | returns T_abc1234
+mk|(c:MockCall,v?:MockAnswer<T_abc1234>|V_abc1234)=>T_abc1234 | takes :MockCall, :MockAnswer<T_abc1234>|V_abc1234 | returns T_abc1234
 pj|(v:T_abc1234)=>unknown | takes :any | returns unknown | lookup (v:any)=>unknown
 pjs|(v:T_abc1234)=>W_abc1234 | takes :T_abc1234 | returns W_abc1234
 prc|(v:unknown)=>T_abc1234 | takes :any | returns any

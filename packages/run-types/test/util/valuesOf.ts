@@ -1,7 +1,7 @@
 // Builds the `values` option for any type: random parts, each a function or settings as `MockValues<T>` allows them.
 
-import {RunTypeKind, RunTypeSubKind} from '../../src/go-generated/runTypeKind.generated.ts';
-import {mockableArms} from '../../src/mocking/childMatch.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../src/go-generated/runTypeKind.generated.ts';
+import {hasFlag, mockableArms} from '../../src/mocking/childMatch.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {mockRunType} from '../../src/mocking/mockType.ts';
@@ -51,7 +51,8 @@ class ValuesBuilder {
   private settings(node: RunType, depth: number): unknown {
     const child = (of: unknown) => () => this.part(of as RunType, depth);
     const args = (node.arguments ?? []) as RunType[];
-    switch (node.kind as number) {
+    const kind = node.kind as RunTypeKindValue;
+    switch (kind) {
       case RunTypeKind.number:
         return node.formatAnnotation ? undefined : this.limits((limit) => limit);
       case RunTypeKind.class:
@@ -79,7 +80,7 @@ class ValuesBuilder {
         ]);
       case RunTypeKind.tuple: {
         const slots = (node.children ?? []).map((slot) => {
-          if (slot.flags?.includes('rest') || this.chance(0.4)) return undefined;
+          if (hasFlag(slot.flags, 'rest') || this.chance(0.4)) return undefined;
           return this.part(slot.child as RunType, depth, Boolean(slot.optional));
         });
         return slots;
@@ -88,8 +89,43 @@ class ValuesBuilder {
         const present = mockableArms(node, false).filter((arm) => !ABSENT.includes(arm.kind as number));
         return present.length === 1 ? this.settings(present[0], depth) : undefined;
       }
+      case RunTypeKind.never:
+      case RunTypeKind.any:
+      case RunTypeKind.unknown:
+      case RunTypeKind.void:
+      case RunTypeKind.object:
+      case RunTypeKind.string:
+      case RunTypeKind.boolean:
+      case RunTypeKind.symbol:
+      case RunTypeKind.bigint:
+      case RunTypeKind.null:
+      case RunTypeKind.undefined:
+      case RunTypeKind.regexp:
+      case RunTypeKind.literal:
+      case RunTypeKind.templateLiteral:
+      case RunTypeKind.property:
+      case RunTypeKind.method:
+      case RunTypeKind.function:
+      case RunTypeKind.parameter:
+      case RunTypeKind.promise:
+      case RunTypeKind.typeParameter:
+      case RunTypeKind.enum:
+      case RunTypeKind.intersection:
+      case RunTypeKind.tupleMember:
+      case RunTypeKind.enumMember:
+      case RunTypeKind.rest:
+      case RunTypeKind.indexSignature:
+      case RunTypeKind.propertySignature:
+      case RunTypeKind.methodSignature:
+      case RunTypeKind.infer:
+      case RunTypeKind.callSignature:
+      case RunTypeKind.ref:
+        return undefined;
+      default: {
+        kind satisfies never;
+        return undefined;
+      }
     }
-    return undefined;
   }
 
   private limits<L>(limit: (drawn: number) => L): {min?: L; max?: L} {

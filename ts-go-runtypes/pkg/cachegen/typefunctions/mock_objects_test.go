@@ -63,10 +63,10 @@ func mockKeyTemplate(id, text string, placeholder reflection.ReflectionKind) *re
 }
 
 const (
-	mockAbsentB   = "c.r.float()>mockPropertyProbability('b',c.o.optionalProbability,c.o.optionalPropertyProbability)"
+	mockAbsentB   = "typeof v?.b==='function'?v.b(c.f.context(c.r)):v?.b===undefined&&mockIsAbsent(c,'b')"
 	mockSymbolArg = "c.r,c.o.symbolName,c.o.symbolLength,c.o.symbolCharSet??c.d.stringCharSet"
 	mockKeyCount  = "const n0=" + mockListLength + ";for(let i0=0;i0<n0;i0++){"
-	mockIDKey     = "'id-'+mockNumber(c.r,c.o.minNumber,c.o.maxNumber)"
+	mockIDKey     = "'id-'+mockNumberOf(c)"
 	mockKeyFree   = ";while(attempt0++<5&&used0.has(key0));used0.add(key0);"
 )
 
@@ -78,40 +78,40 @@ func TestMock_ObjectBodies(t *testing.T) {
 		plain, typed, scriptc string
 	}{
 		{"{}", mockObjectGraph(),
-			"return {}",
-			"return {}", ""},
+			"return ({})",
+			"return ({})", ""},
 		{"{a, 'is-on'}", mockObjectGraph(mockMember{name: "a", item: "boo"}, mockMember{name: "is-on", item: "nul"}),
-			"return {a:mockBoolean(c.r),'is-on':null}",
-			"return {a:mockBoolean(c.r),'is-on':null}", ""},
+			"return ({a:mockBooleanOf(c,v?.a),'is-on':typeof v?.['is-on']==='function'?v['is-on'](c.f.context(c.r)):null})",
+			"return ({a:mockBooleanOf(c,v?.a),'is-on':typeof v?.['is-on']==='function'?v['is-on'](c.f.context(c.r)):null})", ""},
 		{"{a, b?}", mockObjectGraph(mockMember{name: "a", item: "boo"}, mockMember{name: "b?", item: "boo"}),
-			"return {a:mockBoolean(c.r),b:" + mockAbsentB + "?undefined:mockBoolean(c.r)}",
-			"return {a:mockBoolean(c.r),b:" + mockAbsentB + "?undefined:mockBoolean(c.r)} as T_root", ""},
+			"return ({a:mockBooleanOf(c,v?.a),b:" + mockAbsentB + "?undefined:mockBooleanOf(c)})",
+			"return ({a:mockBooleanOf(c,v?.a),b:" + mockAbsentB + "?undefined:mockBooleanOf(c)} as T_root)", ""},
 		{"{b?: never}", mockObjectGraph(mockMember{name: "b?", item: "nvr"}),
-			"return {...({b:(void(" + mockAbsentB + "),undefined)})}",
-			"return {...({b:(void(" + mockAbsentB + "),undefined!)} as object)}", "const record0:T_root={};(void(" + mockAbsentB + "),undefined!);return record0"},
+			"return ({...({b:v?.b===undefined?(void(v?.b===undefined&&mockIsAbsent(c,'b')),undefined):c.f.impossible(0)})})",
+			"return ({...({b:v?.b===undefined?(void(v?.b===undefined&&mockIsAbsent(c,'b')),undefined!):c.f.impossible(0)} as object)})", "const record0:T_root={};v?.b===undefined?(void(v?.b===undefined&&mockIsAbsent(c,'b')),undefined!):c.f.impossible(0);return record0"},
 		{"{b?}, hidden from a spread", mockObjectGraph(mockMember{name: "b?", item: "boo", change: mockHiddenMember}),
-			"return {...ctxFn0(c)}",
-			"return {...ctxFn0(c)} as T_root", ""},
+			"return ({...ctxFn0(c,v)})",
+			"return ({...ctxFn0(c,v)} as T_root)", ""},
 		{"{toString?}, hidden from a spread", mockObjectGraph(mockMember{name: "toString?", item: "boo", change: mockHiddenMember}),
-			"return {toString:" + strings.Replace(mockAbsentB, "'b'", "'toString'", 1) + "?undefined:mockBoolean(c.r)}",
-			"return {toString:" + strings.Replace(mockAbsentB, "'b'", "'toString'", 1) + "?undefined:mockBoolean(c.r)} as T_root", ""},
+			"const part0=v&&Object.keys(v).includes('toString')?v.toString:undefined;return ({toString:typeof part0==='function'?part0(c.f.context(c.r)):part0===undefined&&mockIsAbsent(c,'toString')?undefined:mockBooleanOf(c)})",
+			"const part0=v&&Object.keys(v).includes('toString')?v.toString:undefined;return ({toString:typeof part0==='function'?part0(c.f.context(c.r)):part0===undefined&&mockIsAbsent(c,'toString')?undefined:mockBooleanOf(c)} as T_root)", ""},
 		{"{b?: symbol, a}, b hidden from a spread", mockObjectGraph(mockMember{name: "b?", item: "sym", change: mockHiddenMember}, mockMember{name: "a", item: "nul"}),
-			"return {...(ctxFn0(c)),a:null}", "return {...(ctxFn0(c) as object),a:null}",
-			"return {a:(void(" + mockAbsentB + "?undefined:mockSymbol(" + mockSymbolArg + ")),(null))}"},
+			"return ({...(ctxFn0(c,v)),a:typeof v?.a==='function'?v.a(c.f.context(c.r)):null})", "return ({...(ctxFn0(c,v) as object),a:typeof v?.a==='function'?v.a(c.f.context(c.r)):null})",
+			"return ({a:(void(" + mockAbsentB + "?undefined:mockSymbol(" + mockSymbolArg + ")),(typeof v?.a==='function'?v.a(c.f.context(c.r)):null))})"},
 		{"names with a quote, a backslash and a digit", mockObjectGraph(mockMember{name: "it's", item: "nul"}, mockMember{name: "\\", item: "nul"}, mockMember{name: "1", item: "nul"}),
-			`return {'it\'s':null,'\\':null,'1':null}`, `return {'it\'s':null,'\\':null,'1':null}`, ""},
+			`return ({'it\'s':typeof v?.['it\'s']==='function'?v['it\'s'](c.f.context(c.r)):null,'\\':typeof v?.['\\']==='function'?v['\\'](c.f.context(c.r)):null,'1':typeof v?.['1']==='function'?v['1'](c.f.context(c.r)):null})`, `return ({'it\'s':typeof v?.['it\'s']==='function'?v['it\'s'](c.f.context(c.r)):null,'\\':typeof v?.['\\']==='function'?v['\\'](c.f.context(c.r)):null,'1':typeof v?.['1']==='function'?v['1'](c.f.context(c.r)):null})`, ""},
 		{"{go(): void, b: symbol, a}", mockObjectGraph(mockMember{name: "go", change: mockMethodMember}, mockMember{name: "b", item: "sym"}, mockMember{name: "a", item: "nul"}),
-			"return {...((c.o.nonDataTypes?{go:mockFunction()}:{})),...({b:mockSymbol(" + mockSymbolArg + ")}),a:null}",
-			"return {...((c.o.nonDataTypes?{go:mockFunction()}:{}) as object),...({b:mockSymbol(" + mockSymbolArg + ")} as object),a:null}", "return {a:(void(mockSymbol(" + mockSymbolArg + ")),(null))}"},
+			"return ({...((c.o.nonDataTypes?{go:mockFunction()}:{})),...({b:typeof v?.b==='function'?v.b(c.f.context(c.r)):mockSymbol(" + mockSymbolArg + ")}),a:typeof v?.a==='function'?v.a(c.f.context(c.r)):null})",
+			"return ({...((c.o.nonDataTypes?{go:mockFunction()}:{}) as object),...({b:typeof v?.b==='function'?v.b(c.f.context(c.r)):mockSymbol(" + mockSymbolArg + ")} as object),a:typeof v?.a==='function'?v.a(c.f.context(c.r)):null})", "return ({a:(void(typeof v?.b==='function'?v.b(c.f.context(c.r)):mockSymbol(" + mockSymbolArg + ")),(typeof v?.a==='function'?v.a(c.f.context(c.r)):null))})"},
 		{"{[tag], __proto__, a}", mockObjectGraph(mockMember{name: "\xFE@tag", item: "boo"}, mockMember{name: "__proto__", item: "boo"}, mockMember{name: "a", item: "nul"}),
-			"return {a:(void(mockBoolean(c.r)),void(mockBoolean(c.r)),(null))}",
-			"return {a:(void(mockBoolean(c.r)),void(mockBoolean(c.r)),(null))}", ""},
+			"return ({a:(void(mockBooleanOf(c)),void(mockBooleanOf(c)),(typeof v?.a==='function'?v.a(c.f.context(c.r)):null))})",
+			"return ({a:(void(mockBooleanOf(c)),void(mockBooleanOf(c)),(typeof v?.a==='function'?v.a(c.f.context(c.r)):null))})", ""},
 		{"{a, [tag]}", mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "\xFE@tag", item: "boo"}),
-			"const record0={a:null};mockBoolean(c.r);return record0",
-			"const record0:T_root={a:null};mockBoolean(c.r);return record0", ""},
+			"const record0={a:typeof v?.a==='function'?v.a(c.f.context(c.r)):null};mockBooleanOf(c);return record0",
+			"const record0:T_root={a:typeof v?.a==='function'?v.a(c.f.context(c.r)):null};mockBooleanOf(c);return record0", ""},
 		{"{[tag]: never}", mockObjectGraph(mockMember{name: "\xFE@tag", item: "nvr"}),
-			"return {}",
-			"return {}", ""},
+			"return ({})",
+			"return ({})", ""},
 		{"Record<string, null>", mockObjectGraph(mockMember{item: "nul", change: mockIndexed("str")}),
 			"const record0={};" + mockKeyCount + "record0['key'+i0]=null}return record0",
 			"const record0:T_root={};" + mockKeyCount + "record0['key'+i0]=null}return record0", ""},
@@ -128,8 +128,8 @@ func TestMock_ObjectBodies(t *testing.T) {
 			"const record0={};" + mockListLength + ";return record0",
 			"const record0:T_root={};" + mockListLength + ";return record0", ""},
 		{"Record<`id-${number}`, null>", mockObjectGraph(mockMember{item: "nul", change: mockIndexed("tpl")}),
-			"const record0={};const used0=new Set();" + mockKeyCount + "let key0,attempt0=0;do key0=" + mockIDKey + mockKeyFree + "record0[key0]=null}return record0",
-			"const record0:T_root={};const used0=new Set<string>();" + mockKeyCount + "let key0:string,attempt0=0;do key0=(" + mockIDKey + ") as T_tpl" + mockKeyFree + "record0[key0]=null}return record0", ""},
+			"const record0={};const used0=new Set();" + mockKeyCount + "let key0,attempt0=0;do key0='id-'+mockNumber(c.r,c.o.minNumber,c.o.maxNumber)" + mockKeyFree + "record0[key0]=null}return record0",
+			"const record0:T_root={};const used0=new Set<string>();" + mockKeyCount + "let key0:string,attempt0=0;do key0=('id-'+mockNumber(c.r,c.o.minNumber,c.o.maxNumber)) as T_tpl" + mockKeyFree + "record0[key0]=null}return record0", ""},
 	} {
 		if row.scriptc == "" {
 			row.scriptc = row.typed
@@ -234,12 +234,12 @@ func TestMock_ObjectContexts(t *testing.T) {
 		mockMember{name: "hid?", item: "boo", change: mockHiddenMember}, mockMember{name: "\xFE@tag", item: "row"}, mockMember{item: "row", change: mockIndexed("str")})
 	nodes := append(mockGraph(append(object, mockArrayOf("root", "in"), mockArrayNamed("row", "boo", "Row"))...), &reflection.RunType{ID: "str", Kind: reflection.KindString})
 	text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
-	hoisted, root, _ := strings.Cut(text, "_root(c){")
+	hoisted, root, _ := strings.Cut(mockDrawOf(text), "_root(c){")
 	if regexp.MustCompile(`\bc[.,)]`).MatchString(hoisted) {
 		t.Errorf("a nested object reads the root's context: %s", hoisted)
 	}
-	for _, want := range []string{"a:mockBoolean(item0.r)", "item0.r.float()>mockPropertyProbability('b',item0.o.", "mockInt(item0.r,0,item0.o.maxRandomItemsLength)",
-		"=mockItemContext(item0)", "row:HITP_row.fn(item0)", "=function(item0){const own0=item0.r.float()>", "};HITP_row.fn(item0);", "indexed0['key'+i0]=HITP_row.fn(item1)"} {
+	for _, want := range []string{"a:mockBooleanOf(item0,v?.a)", "v?.b===undefined&&mockIsAbsent(item0,'b')", "mockInt(item0.r,0,item0.o.maxRandomItemsLength)",
+		"=mockItemContext(item0)", "row:HITP_row.fn(item0,v?.row)", "v?.hid===undefined&&mockIsAbsent(item0,'hid')", "};HITP_row.fn(item0);", "indexed0['key'+i0]=HITP_row.fn(item1)"} {
 		if !strings.Contains(hoisted+root, want) {
 			t.Errorf("no %s in %s", want, text)
 		}

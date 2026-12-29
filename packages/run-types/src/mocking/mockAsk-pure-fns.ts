@@ -13,15 +13,15 @@ import {mockBigint, mockBoolean, mockDate, mockInt, mockNumber, mockString} from
 import type {BigintDraw, BooleanDraw, DateDraw, NumberDraw, StringDraw} from './mockDraw-pure-fns.ts';
 import type {MockAnswer, MockCall} from './mockTypes.ts';
 
-export type NumberOf = (call: MockCall, ask: MockAnswer<number> | {min?: number; max?: number} | undefined) => number;
-export type DateOf = (call: MockCall, ask: MockAnswer<Date> | {min?: Date; max?: Date} | undefined) => Date;
-export type StringOf = (call: MockCall, ask: MockAnswer<string> | undefined) => string;
-export type BooleanOf = (call: MockCall, ask: MockAnswer<boolean> | undefined) => boolean;
-export type BigintOf = (call: MockCall, ask: MockAnswer<bigint> | undefined) => bigint;
+export type NumberOf = (call: MockCall, ask?: MockAnswer<number> | {min?: number; max?: number}) => number;
+export type DateOf = (call: MockCall, ask?: MockAnswer<Date> | {min?: Date; max?: Date}) => Date;
+export type StringOf = (call: MockCall, ask?: MockAnswer<string>) => string;
+export type BooleanOf = (call: MockCall, ask?: MockAnswer<boolean>) => boolean;
+export type BigintOf = (call: MockCall, ask?: MockAnswer<bigint>) => bigint;
 
 export const mockNumberOf = registerPureFnFactory(function (utl: RTUtils) {
   const number = utl.getPureFn(mockNumber) as NumberDraw;
-  return function _mock_number_of(call: MockCall, ask: MockAnswer<number> | {min?: number; max?: number} | undefined): number {
+  return function _mock_number_of(call: MockCall, ask?: MockAnswer<number> | {min?: number; max?: number}): number {
     if (ask === undefined) return number(call.r, call.o.minNumber, call.o.maxNumber);
     if (typeof ask === 'function') return ask(call.f.context(call.r));
     const min = ask.min ?? call.o.minNumber ?? 0;
@@ -34,7 +34,7 @@ export const mockNumberOf = registerPureFnFactory(function (utl: RTUtils) {
 
 export const mockDateOf = registerPureFnFactory(function (utl: RTUtils) {
   const date = utl.getPureFn(mockDate) as DateDraw;
-  return function _mock_date_of(call: MockCall, ask: MockAnswer<Date> | {min?: Date; max?: Date} | undefined): Date {
+  return function _mock_date_of(call: MockCall, ask?: MockAnswer<Date> | {min?: Date; max?: Date}): Date {
     if (ask === undefined) return date(call.r, call.o.minDate, call.o.maxDate);
     if (typeof ask === 'function') return ask(call.f.context(call.r));
     const min = ask.min ?? call.o.minDate;
@@ -48,7 +48,7 @@ export const mockDateOf = registerPureFnFactory(function (utl: RTUtils) {
 export const mockStringOf = registerPureFnFactory(function (utl: RTUtils) {
   const string = utl.getPureFn(mockString) as StringDraw;
   const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_string_of(call: MockCall, ask: MockAnswer<string> | undefined): string {
+  return function _mock_string_of(call: MockCall, ask?: MockAnswer<string>): string {
     if (typeof ask === 'function') return ask(call.f.context(call.r));
     const {o, r} = call;
     return string(r, o.stringLength ?? int(r, 1, o.maxRandomStringLength), o.stringCharSet || String(call.d.stringCharSet));
@@ -57,14 +57,14 @@ export const mockStringOf = registerPureFnFactory(function (utl: RTUtils) {
 
 export const mockBooleanOf = registerPureFnFactory(function (utl: RTUtils) {
   const boolean = utl.getPureFn(mockBoolean) as BooleanDraw;
-  return function _mock_boolean_of(call: MockCall, ask: MockAnswer<boolean> | undefined): boolean {
+  return function _mock_boolean_of(call: MockCall, ask?: MockAnswer<boolean>): boolean {
     return typeof ask === 'function' ? ask(call.f.context(call.r)) : boolean(call.r);
   };
 }, mockBooleanOfId);
 
 export const mockBigintOf = registerPureFnFactory(function (utl: RTUtils) {
   const bigint = utl.getPureFn(mockBigint) as BigintDraw;
-  return function _mock_bigint_of(call: MockCall, ask: MockAnswer<bigint> | undefined): bigint {
+  return function _mock_bigint_of(call: MockCall, ask?: MockAnswer<bigint>): bigint {
     return typeof ask === 'function' ? ask(call.f.context(call.r)) : bigint(call.r, call.o.minNumber, call.o.maxNumber);
   };
 }, mockBigintOfId);

@@ -106,8 +106,8 @@ var mockFormatRows = func() []mockFormatRow {
 		{"bigint range", bigint, "bigintFormat", mockParams{"gt": "5", "max": "9"}, "mockBigintRange(c.r,6n,9n)"},
 		{"a bigint multiple", bigint, "bigintFormat", mockParams{"multipleOf": "3", "min": "6"}, "mockBigintMultiple(mockBigintRange(c.r,6n,99999n),3n,6n,undefined)"},
 		{"a bigint bound that is no bigint", bigint, "bigintFormat", mockParams{"min": "x"}, ""},
-		{"a brand", text, "myBrand", nil, "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"},
-		{"a brand with params of its own", text, "temporalOffset", mockParams{"time": mockParams{"min": 5.0}, "length": "x"}, "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"},
+		{"a brand", text, "myBrand", nil, "mockStringOf(c,v)"},
+		{"a brand with params of its own", text, "temporalOffset", mockParams{"time": mockParams{"min": 5.0}, "length": "x"}, "mockStringOf(c,v)"},
 		{"a text where a list belongs", text, "email", mockParams{"mockSamples": "a@b.io"}, ""},
 		{"a list where a text belongs", text, "stringFormat", mockParams{"allowedChars": mockVal([]any{"a"})}, ""},
 		{"a text where a number belongs", number, "numberFormat", mockParams{"min": "x"}, ""},
@@ -155,7 +155,7 @@ func checkMockDraws(t *testing.T, rows []mockFormatRow) {
 				typeArgument = "<T_root>"
 			}
 			_, body, _ := strings.Cut(text, "function HITP_root")
-			_, body, _ = strings.Cut(body, "{")
+			_, body, _ = strings.Cut(mockDrawOf(body), "{")
 			for _, pool := range mockPoolLine.FindAllStringSubmatch(text, -1) {
 				body = strings.ReplaceAll(body, pool[1], pool[2])
 			}
@@ -190,12 +190,12 @@ func TestMock_FormatRewrite(t *testing.T) {
 	nodes := append(mockObjectGraph(mockMember{name: "a", item: "one"}, mockMember{name: "b", item: "two"}),
 		mockFormatted("one", reflection.KindString, "stringFormat", lower),
 		mockFormatted("two", reflection.KindString, "stringFormat", mockParams{"transform": mockParams{"lowercase": true}, "allowedValues": mockVal([]any{"A"}), "maxLength": 3.0}))
-	asked := func(id string) string {
-		return "rewrite0((given0=c.f.format?.(c,'" + id + "'))===undefined?mockPick(c.r,pool0):given0)"
+	asked := func(name, id string) string {
+		return name + ":typeof v?." + name + "==='function'?(given0=v." + name + "(c.f.context(c.r)))===undefined?undefined:rewrite0(given0):rewrite0((given0=c.f.format?.(c,'" + id + "'))===undefined?mockPick(c.r,pool0):given0)"
 	}
 	hoisted := `HITP_root(utl){const pool0=["A"];const mockPick=utl.getPureFn('` + purefnids.MockPick + `');let given0;const rewrite0=function(text){return text.toLowerCase()};`
-	want := hoisted + "function HITP_root(c){return {a:" + asked("one") + ",b:" + asked("two") + "}}"
-	if got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); got != want {
+	want := hoisted + "function HITP_root(c){return ({" + asked("a", "one") + "," + asked("b", "two") + "})}"
+	if got := mockDrawOf(mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})); got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
 }

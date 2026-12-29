@@ -112,6 +112,11 @@ func (profile Profile) ReadsTupleKeysAsObject() bool {
 	return profile.active("object-keys-of-a-fixed-tuple")
 }
 
+// ReadsPositionsBehindATest: a position is read as `v ? v[0] : undefined`, never as `v?.[0]`.
+func (profile Profile) ReadsPositionsBehindATest() bool {
+	return profile.active("optional-read-of-a-position")
+}
+
 // RefusesMockCountsOfDroppedKeys: an object with key rules and a member its T_<id> drops is mocked by the walker.
 func (profile Profile) RefusesMockCountsOfDroppedKeys() bool {
 	return profile.active("mock-count-of-a-dropped-key")

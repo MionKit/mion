@@ -156,7 +156,7 @@ const SUITES = [
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
   {name: 'features/mockInvalidNative', noCompile: 0, noRun: 0},
-  {name: 'mocking/mockValues', noCompile: 0, noRun: 1},
+  {name: 'mocking/mockValues', noCompile: 1, noRun: 2},
   {name: 'mocking/mockValuesRecord', noCompile: 0, noRun: 0},
   {name: 'mocking/mockNoValue', noCompile: 1, noRun: 0},
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
@@ -434,7 +434,11 @@ const NO_RUN_FORMS = [
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
   // A value of the wrong kind, by a cast: scriptc throws its own conversion error before mion reads it.
-  'mocking/mockValues': ['=mock values that no type takes throw when they are read > a part that is no function and no settings'],
+  // Settings are copied where they become typed, so an error names both fields that ask for the same.
+  'mocking/mockValues': [
+    '=mock values that no type takes throw when they are read > a part that is no function and no settings',
+    '=mock values: limits and lengths > the error names its own field when two fields share their settings',
+  ],
   // The binary types a JSON value as the first union member that fits; a missing `any` field fits, so it adds the key.
   'features/unionParseKeepsKeys': ['=a parser that refuses unknown keys picks as before > checkUnknowns writes no key back'],
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
@@ -694,6 +698,7 @@ const NO_COMPILE_TESTS = {
   'mocking/containsClassItems': ['mocks URL[] and the mock validates', 'mocks Temporal.PlainDate[] and the mock validates'],
   'mocking/mockGeneratorNames': ['GEN, the Go table and the built-ins name the same generators'],
   'mocking/mockNoValue': ['an Error member'],
+  'mocking/mockValues': ['a whole answer for a type that holds itself is used'],
   'mocking/mockObjectKeys': ['the stack and cause of an Error'],
   'mocking/mockOptionsCheck': ['undefined is not passed: it never throws'],
   'mocking/mockSeed': ['reproduces Temporal values (compared by string — instances are not structurally deep-equal)'],
@@ -727,6 +732,7 @@ const NO_COMPILE_REASONS = {
   'mocking/mockGeneratorNames': 'reads repo files via node:fs (JS-only test)',
   'mocking/mockNoValue': 'an Error class value (scriptc 0.5.1 SC1090)',
   'mocking/mockObjectKeys': 'an Error class value (scriptc 0.5.1 SC1090)',
+  'mocking/mockValues': 'a typed answer is a copy, and in one program with a Map read it breaks the Map (scriptc 0.5.1)',
   'mocking/mockOptionsCheck': 'undefined in an unknown record (scriptc 0.5.1 SC2001)',
   'mocking/mockSeed': 'Temporal (scriptc 0.5.1 SC2020)',
   'features/circular': 'URL/Temporal inside circular type (scriptc 0.5.1 SC2020)',
