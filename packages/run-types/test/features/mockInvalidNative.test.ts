@@ -1,5 +1,4 @@
-// The `invalid` option where a native build runs too: JavaScript gives the wrong value, a native program throws naming
-// its place, because it cannot hold it.
+// JavaScript gives the wrong value; a native program cannot hold it, so it throws naming its place.
 import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -10,7 +9,7 @@ interface User {
 }
 type State = 'on' | 'off';
 
-/** What stops an invalid mock from passing for a valid one: the validator, or the program itself. **/
+/** The validator refuses the value, or a native program throws before it gets one. **/
 function refusal(isValid: (value: unknown) => boolean, make: () => unknown): string {
   try {
     const value: unknown = make();

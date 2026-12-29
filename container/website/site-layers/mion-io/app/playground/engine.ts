@@ -391,7 +391,7 @@ export async function mock(
   return {value: fn(), diagnostics};
 }
 
-// The `invalid` option of createMockDataFn: only a type that accepts everything (`any`, `unknown`) still gets a valid value.
+// Only a type that accepts everything (`any`, `unknown`) still gets a valid value.
 export async function mockInvalid(
   userCode: string,
   options?: ResolverOptions,

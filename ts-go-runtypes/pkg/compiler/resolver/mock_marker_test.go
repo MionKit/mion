@@ -123,7 +123,7 @@ func TestMockMarker_Schema(t *testing.T) {
 		mockSlots{"type"}, mockSlots{"type"}, mockSlots{"type"})
 }
 
-// The type graph alone loads no mock function; the options bag beside it still brings the transform and the validator.
+// The type graph alone loads no mock function; an options bag still brings the transform and the validator.
 func TestMockMarker_RunTypeIdHelpers(t *testing.T) {
 	expectMockSlots(t, `idOnly<string>(); getRunTypeId(num);`, nil, mockSlots{"type"}, mockSlots{"type"})
 	expectMockSlots(t, `idAndOptions<string>(); idAndOptionsValue(num);`, []string{"formatTransform", "validate"}, mockSlots{"type"}, mockSlots{"type"})

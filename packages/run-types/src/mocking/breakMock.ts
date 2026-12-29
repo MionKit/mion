@@ -1,17 +1,16 @@
-// The `invalid` option: puts one wrong value into a finished mock, and the type's own validator says whether it is wrong.
+// The `invalid` option: puts one wrong value into a finished mock, checked by the type's own validator.
 
 import {isRegisteredInstance} from '../runtypes/classSerializerRegistry.ts';
 import type {MockRandom} from './mockRandom.ts';
 
 export type MockCheck = (value: unknown) => boolean;
 
-/** Past this many tries only the whole value is tried again. **/
+/** Past this many tries only the whole value is tried. **/
 export const MAX_BREAK_TRIES = 1000;
 
 const OTHER_VALUES: readonly unknown[] = ['rt-invalid', 1234.5, true, {rtInvalid: true}, [], null];
 
-/** `mock` with one place replaced so that `accepts` refuses it; `mock` itself when nothing tried is refused.
- *  `leafProbability` sets how deep the place is: 0 the whole value, 1 a leaf. **/
+/** Returns `mock` itself when nothing tried is refused. `leafProbability`: 0 breaks the whole value, 1 a leaf. **/
 export function breakMock(mock: unknown, accepts: MockCheck, leafProbability: number, random: MockRandom): unknown {
   const paths: (readonly string[])[] = [];
   const leaves: boolean[] = [];
@@ -39,7 +38,6 @@ export function breakMock(mock: unknown, accepts: MockCheck, leafProbability: nu
   return mock;
 }
 
-/** A value of another kind than `value`. **/
 export function wrongKind(value: unknown): unknown {
   if (typeof value === 'number' || typeof value === 'bigint') return 'not-a-number';
   if (typeof value === 'boolean') return 'not-a-boolean';
@@ -57,7 +55,7 @@ function refuses(accepts: MockCheck, value: unknown): boolean {
   }
 }
 
-/** Lists the places of `value`, parents first: the path of each, and whether nothing is listed inside it. **/
+/** Parents first, so `value` itself is place 0. An empty list or object is no leaf. **/
 function listPlaces(
   value: unknown,
   path: readonly string[],
@@ -74,7 +72,7 @@ function listPlaces(
   }
 }
 
-/** Only lists and plain objects are opened: a Date, Map, buffer, promise or registered class is replaced whole. **/
+/** A Date, Map, buffer, promise or registered class is not opened, so it is replaced whole. **/
 function openKeys(value: unknown): string[] | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   if (Array.isArray(value)) return Object.keys(value);
@@ -83,7 +81,7 @@ function openKeys(value: unknown): string[] | undefined {
   return Object.keys(value);
 }
 
-/** Picks a depth, then a place on it. At 0.5 each depth is as likely, below it the shallow ones are, above it the deep ones. **/
+/** At 0.5 each depth is as likely, however many places it holds; lower favours shallow places, higher deep ones. **/
 export function pickPlace(
   paths: readonly (readonly string[])[],
   leaves: readonly boolean[],
@@ -117,7 +115,7 @@ export function pickPlace(
   return weights.length - 1;
 }
 
-/** A card number with its last digit changed, which breaks its checksum; '' for any other text. **/
+/** Another last digit breaks the card checksum; '' for a text that is no card number. **/
 function wrongCard(text: string): string {
   if (!/^[\d -]{12,}$/.test(text)) return '';
   const last = text.search(/\d\D*$/);
@@ -125,7 +123,7 @@ function wrongCard(text: string): string {
   return text.slice(0, last) + String((Number(text[last]) + 1) % 10) + text.slice(last + 1);
 }
 
-/** Copies the way to the place, so the mock itself never changes. **/
+/** Copies on the way down, so the mock itself never changes. **/
 function replaceAt(value: unknown, path: readonly string[], depth: number, replacement: unknown): unknown {
   if (depth === path.length) return replacement;
   const copy: unknown = Array.isArray(value) ? [...(value as unknown[])] : {...(value as Record<string, unknown>)};

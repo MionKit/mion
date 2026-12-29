@@ -21,7 +21,7 @@ declare const holder: Holder;
 declare const key: Key;
 `
 
-// The marker coverage pairs: static and value calls.
+// The pairs the marker coverage rule wants.
 var mockValidatorCalls = map[string][2]string{
 	"static": {"[createMockDataFn<Holder>(), createMockDataFn<Key>()]", "[createValidateFn<Holder>(), createValidateFn<Key>()]"},
 	"value":  {"[createMockDataFn(holder), createMockDataFn(key)]", "[createValidateFn(holder), createValidateFn(key)]"},
@@ -41,7 +41,7 @@ func scanMockValidator(t *testing.T, sources map[string]string, cacheDir string)
 	return scanWithModules(t, session, files)
 }
 
-// validatorFindings lists every finding of the validate family as `code severity file args`, by file so a moved line does not count.
+// validatorFindings names the file of each finding but no line, so a moved line does not count.
 func validatorFindings(resp protocol.Response) []string {
 	var found []string
 	for _, diag := range resp.Diagnostics {
@@ -69,7 +69,7 @@ func TestMockSite_LoadsItsValidatorWithoutItsFindings(t *testing.T) {
 	}
 }
 
-// A validator written by the user keeps every finding, whether or not the same type is mocked, on a cold and a warm cache.
+// A validator the user wrote keeps every finding when its type is mocked too, on a cold and a warm cache.
 func TestMockSite_HidesNoFindingOfAWrittenValidator(t *testing.T) {
 	for name, calls := range mockValidatorCalls {
 		mocks, validators := "export const mocks = "+calls[0]+";\n", "export const checks = "+calls[1]+";\n"
@@ -114,7 +114,7 @@ func TestMockSite_LoadsNoValidatorForScriptc(t *testing.T) {
 	}
 }
 
-// One marker that names the validator beside the mock keeps its findings, in either order and in two markers.
+// A validator marker beside a mock keeps its findings: in one marker, in either order, or in two.
 func TestMockSite_HidesNoFindingOfAMarkerWithBoth(t *testing.T) {
 	helpers := mockValidatorTypes + `import type {InjectTypeFnArgs} from '@mionjs/run-types';
 declare function alone<T>(fns?: InjectTypeFnArgs<T, 'validate'>): void;

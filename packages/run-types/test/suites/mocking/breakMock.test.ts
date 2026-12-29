@@ -1,4 +1,4 @@
-// `breakMock`, what the `invalid` option runs on a finished mock. mockInvalid.test.ts covers the option itself.
+// `breakMock` alone; mockInvalid.test.ts covers the `invalid` option itself.
 import {afterEach, describe, expect, it} from 'vitest';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {breakMock, MAX_BREAK_TRIES, pickPlace, wrongKind} from '../../../src/mocking/breakMock.ts';
@@ -7,22 +7,20 @@ import {clearClassSerializers} from '../../../src/runtypes/classSerializerRegist
 
 const SEEDS = 200;
 
-/** Refuses everything, so the first value tried comes back. **/
+/** The first value tried comes back. **/
 const refusesAll = (): boolean => false;
 const acceptsAll = (): boolean => true;
 
-/** The results of 200 seeds, one place broken in each. **/
 function broken(mock: unknown, leafProbability: number, accepts: (value: unknown) => boolean = refusesAll): unknown[] {
   const results: unknown[] = [];
   for (let seed = 1; seed <= SEEDS; seed++) results.push(breakMock(mock, accepts, leafProbability, new MockRandom(seed)));
   return results;
 }
 
-/** Every different value of a list, as text. **/
 const kinds = (values: unknown[]): string[] => [...new Set(values.map((value) => JSON.stringify(value)))].sort();
 
 describe('where a mock breaks', () => {
-  // Depth 0 has one place, depth 1 three, depth 2 nine.
+  // Uneven on purpose: 1, 3 and 9 places by depth.
   const paths: string[][] = [[]];
   const leaves: boolean[] = [false];
   for (const outer of ['a', 'b', 'c']) {
@@ -205,7 +203,7 @@ describe('when the validator accepts what is tried', () => {
     calls = 0;
     expect(breakMock(mock, () => (calls++, true), 1, new MockRandom(1))).toBe(mock);
     expect(calls).toBe(triesInside + 7);
-    // The whole value first, which is then not tried again.
+    // Tried first, the whole value is not tried again.
     calls = 0;
     expect(breakMock(mock, () => (calls++, true), 0, new MockRandom(1))).toBe(mock);
     expect(calls).toBe(triesInside);

@@ -267,7 +267,7 @@ type MyType = { code: TF.String<{pattern: {source: '^[a-z]{3}-[0-9]{2}$'; flags:
     return {scans: () => scans, restore};
   }
 
-  // The 8 rounds of mockInvalid below timed out under load when each one scanned the whole program.
+  // A scan covers the whole program: one for each mockInvalid round below timed out under load.
   it('reuses a scan of the same snippet, keeps the newest 64, and starts over on new package sources', async () => {
     const {scans, restore} = await countingScans(true);
     try {

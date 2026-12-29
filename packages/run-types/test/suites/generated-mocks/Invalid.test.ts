@@ -1,4 +1,4 @@
-// Every case of the generated mocks with the `invalid` option: the type's own validator refuses the mock.
+// Every case of the generated mocks with the `invalid` option.
 import {describe, expect, it} from 'vitest';
 import {getRTUtils} from '@mionjs/run-types/runtime';
 import {getFnHash} from '../../../src/fnHash.ts';
@@ -7,10 +7,9 @@ import type {MockShape} from '../../util/generatedMockCase.ts';
 
 const SEEDS = 20;
 const LEAF_PROBABILITIES = [0, 0.85, 1];
-/** Types that accept every value. */
 const ACCEPT_ANYTHING = ['any', 'unknown'];
 
-/** Types that hold no data, so nothing says what is wrong: their whole value is replaced. */
+/** Types that hold no data have no validator, so their whole value is replaced. */
 const NO_VALIDATOR = [
   'ARRAY: symbol[]',
   'ATOMIC: symbol',
@@ -47,7 +46,6 @@ function throwsFor(mock: () => unknown): boolean {
   }
 }
 
-/** The options whose invalid mock the validator accepts, or 'no validator'. */
 function acceptedMocks({mock, runType}: MockShape): string[] | 'no validator' {
   const accepts = validatorOf(runType.id);
   if (!accepts) return 'no validator';
