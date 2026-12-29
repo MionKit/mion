@@ -15,7 +15,7 @@ created: 2026-12-26
 this value fit that type?") and one ("draw a value that fits all of these types"), and it lets the walker ask the real
 validator. No new layer, option, diagnostic or wire change.
 
-Final size: as sized. One PR, all stages. In TypeScript output a few shapes stay on the walker: see "What is still on the
+Final size: as planned. One PR, all stages. In TypeScript output a few shapes stay on the walker: see "What is still on the
 walker after this part".
 
 ## Problem
@@ -32,7 +32,7 @@ createMockDataFn<Tags>()(); // walker
 The walker tests its candidates with its own **loose matcher** (`childMatch.ts`, 411 lines), a second and different
 opinion of what `validate` accepts. So it throws for types that have valid mocks, and returns mocks `validate` refuses.
 When this part is done these types run generated code, which asks the child's real `validate` function, and **no type is
-left on the walker because of one of these rules alone** in JavaScript output. What stays there is in part 10's table.
+left on the walker because of one of these rules alone** in JavaScript output. Part 10's table lists what stays.
 
 ## Context
 
@@ -116,8 +116,8 @@ throw when `i < minItems`, else the array ends there.
 
 **Tuples**, after 7d's shaping, for each index of the value in order: no rule types → keep. Else redraw with
 `drawFitting(rule types, slot type)`, also an absent optional slot. Nothing fits: a required slot throws, an optional one
-ends the tuple there, a rest one ends only the rest. Then `contains` can only be checked, not built: any `min > 0`, or more accepted items
-than `max`, throws.
+ends the tuple there, a rest one ends only the rest. Then `contains` can only be checked, not built: any `min > 0`, or
+more accepted items than `max`, throws.
 
 **Objects**, after 7d's trims and top-up:
 
@@ -167,20 +167,21 @@ The walker ran twice per type, seeds 1 to 200, once with each. 71 types over eve
 200 results. The other 22 are the changed types table below. Run again on 2026-12-28: every count still holds.
 
 2,000 random rule types, 40 seeds each: 1,682 unchanged, 318 changed, no new invalid mock. **10 types go from a value to a
-throw**: 4 of them gave invalid mocks before, 6 gave valid ones. The 6 are lists that need items while every item the draw
-can give matches `contains`, and a match is never a filler:
+throw**: 4 gave invalid mocks before, 6 gave valid ones. Those 6 are lists that need items, but every item the draw can
+give matches `contains`, and a match is never a filler:
 
 ```ts
 TF.FormattedArray<{a?: number}[], {contains: {a?: number}; minContains: 0; minItems: 1; maxItems: 4}>;
 ```
 
 The old matcher wrongly refused `{}`, so a few items got in. `string[]` with `contains: string; minContains: 0; minItems: 1`
-throws for the same reason, before this part too. Owner, 2026-12-28: accepted, see row 70 of `small-finds-of-the-generated-mocks.md`.
+throws for the same reason, before this part too. Owner, 2026-12-28: accepted, see row 70 of
+`small-finds-of-the-generated-mocks.md`.
 
 ### Decision: the real `validate` replaces the loose matcher
 
 Owner, 2026-12-26: **yes**. Seeded output changes only for a type with one of the three rules, and only for one of these
-causes. Another cause is a question to the owner first.
+causes. Any other cause goes to the owner first.
 
 | Cause: the old matcher | Example |
 | --- | --- |
@@ -237,8 +238,8 @@ second.
 **1. Something must replace the loose matcher.** It is run-time code reading the type graph, and part 10 deletes it.
 Solution: the child's own `validate` function, called as a normal dependency on another family, as `parse` and the union
 encoders do (`registerRTLookup(CrossFamilyVariantHash("validate") + "_" + id)`). It is the function that later judges the
-mock, so the mock and the rule cannot disagree. Seeded output changes for the changed types table (Context), as the
-owner accepted.
+mock, so the mock and the rule cannot disagree. Seeded output changes for the causes in the owner's decision
+(Context).
 
 **2. A child whose `validate` accepts all, or nothing.** `any` / `unknown` have no useful function, and `never` or a non-data
 type has one that always throws. Solution: decide it at build time with the shared answer `parse` uses (`checkedMatchOf`):
@@ -251,24 +252,24 @@ type has one that always throws. Solution: decide it at build time with the shar
 Trap: that answer reads the family option `keepsNestedNonData` (removeUnknownKeys sets it). The mock family must not, or
 a `symbol[]` child is judged as data. Test it.
 
-**3. The typed output must stay free of `any` / `unknown` and of casts.** Solution, for a value that fits as it is: always **call** the validator, never
-print a leaf check inline (`Number.isFinite(v)`). The call narrows the candidate, and it also honours a validator the
-user replaced, which the shared inline check does not look at. The lookup line prints the _validator's_ signature, which
+**3. The typed output must stay free of `any` / `unknown` and of casts.** Solution, for a value that fits as it is: always
+**call** the validator, never print a leaf check inline (`Number.isFinite(v)`). The call narrows the
+candidate, and it also honours a validator the user replaced, which the shared inline check does not look at. The lookup line prints the _validator's_ signature, which
 holds the word `unknown`, as in every typed family with such a dependency. So the "no `any` / `unknown`" Go test skips
 the lookups of another family, and only those.
 Rejected: a lookup typed with the candidate's type (another signature for the same function; a validator reads `unknown`
 on purpose).
 
-Where the call does not narrow under scriptc (an object type to another one, workaround `value-of-another-object-type`),
-TypeScript output hands the value and the validator to the pure function `mockNarrow`, which answers `{value}` or
+Under scriptc the call does not narrow one object type to another (workaround `value-of-another-object-type`). There,
+TypeScript output passes the value and the validator to the pure function `mockNarrow`, which returns `{value}` or
 `undefined`. JavaScript output prints the plain test. A `Set` or `Map` cannot be narrowed that way
-(`value-of-another-collection-type`), so those shapes stay on the walker there.
+(`value-of-another-collection-type`), so those shapes stay on the walker in TypeScript output.
 
 **4. The proof against the walker breaks when the matcher differs.** Solution: this PR makes the walker ask the same
-validator. `childSchemaMatches` first looks for the child's `val` function (by its exact key, as one built with options answers another way; "accepts all"
-when it is a noop, passed over when it always throws), and uses its old rules only when there is none. The dependency of the `mk` function brings the
-validator, so for **every** type with a generated mock both sides use one matcher. `ALLOWED_DIFFERENCES` gets no entry
-from this part, for fixed and random types alike. It also keeps one answer for a program that uses hooks, which run on
+validator. `childSchemaMatches` first looks for the child's `val` function, by its exact key: one built with options can
+answer differently. A noop accepts all. With no such function, or one that always throws, the old rules answer. The
+dependency of the `mk` function brings the validator, so for **every** type with a generated mock both sides use one
+matcher. `ALLOWED_DIFFERENCES` gets no entry from this part, for fixed and random types alike. It also keeps one answer for a program that uses hooks, which run on
 the walker until part 8.
 Rejected: listing the changed types as allowed differences (random types cannot be listed); no parity for these types.
 
@@ -347,7 +348,7 @@ const fit = (k: string, call: MockCall): {value: number} | undefined => {
 - No rule matches and none can refuse: the arm prints no fitting code at all, and stays 7d's.
 - It is code, not a pure helper: a helper would need a generic signature and a list of closures per draw. The
   "constrained child" text around a reason is two Go constants, printed into each `mockSamplingError` call. The walker keeps
-  its own copy of the text until part 10.
+  its own copy until part 10.
 
 **Every draw goes through the shared "mock this child" step**, entering the rule's type node directly (no property or slot
 frame, as in the walker), from these contexts:
@@ -362,8 +363,8 @@ frame, as in the walker), from these contexts:
 | pattern value of a declared key              | the object's, shrink without a level                            | `property`                               |
 | pattern value of another key                 | the same                                                        | detached, no hook                        |
 
-"Shrink without a level" beside `itemContext`: cap = round(cap / (1 + 2 × `itemLevel`)), every
-other field copied. It shipped as `itemContext` called with the level lowered by one, so there is one division and no second helper.
+"Shrink without a level": cap = round(cap / (1 + 2 × `itemLevel`)), every other field copied. It is `itemContext` called with
+the level lowered by one, so there is one division and no second helper.
 
 ### Arrays, `Map`, `Set`
 
@@ -405,10 +406,10 @@ values, extra keys, then the last step of blocker 7.
 - `_x` holds the index signature's value type when there is one, else the union of the pattern value types. For `object` and
   `{}`, everything stays in 7d's one `object` local: their values are the user's own pool.
 - "Is this name `in` the object" asks both locals, so inherited names count as today.
-- A declared key: `delete` or a write on `_r`, typed `MockMutable<T>`. Each declared property has
-  its own `fit`, with its own base type, chosen by name.
-- A method or other member `T_<id>` drops can be hit by a pattern when `nonDataTypes` is on. TypeScript output
-  leaves such an object to the walker (7d's `mock-count-of-a-dropped-key`).
+- A declared key: `delete` or a write on `_r`, typed `MockMutable<T>`. Each declared property has its own `fit`, with its own
+  base type, chosen by name.
+- A method or other member `T_<id>` drops can be hit by a pattern when `nonDataTypes` is on. TypeScript output leaves
+  such an object to the walker (7d's `mock-count-of-a-dropped-key`).
 - The key count for `maxProperties` is 7d's one count, over both locals.
 - Names and pattern values walk the key list of blocker 8's helper. `_r` and `_x` never hold the same key, since declared
   names are never given to an undeclared one.
@@ -416,12 +417,12 @@ values, extra keys, then the last step of blocker 7.
 
 ### What is still on the walker after this part
 
-In JavaScript output nothing because of a rule. In TypeScript output:
+In JavaScript output, nothing stays because of a rule. In TypeScript output, these stay:
 
 - a rule on a collection whose value or match must become another type, with a `Set` or `Map` inside, and a `Set` item or
-  `Map` key of another object type. scriptc cannot turn one into the other. In three pools of 70 random types with rules 11,
-  8 and 20 stay;
-- a method the pattern or the names can hit.
+  `Map` key of another object type. scriptc cannot turn one into the other. In three pools of 70 random types with rules,
+  11, 8 and 20 stay;
+- an object with a method that the pattern or the names can hit.
 
 Both are rows of part 10's table, with the formats that stay there. Left, for other reasons:
 
@@ -451,8 +452,8 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
 
 - No architecture change beyond the umbrella. A bug fix found on the way is only the smallest fix.
 - Anything else found is not built in. It is reported with a tiny example, and the owner decides.
-- Seeded output changes **only** for the causes under the owner's decision. `mockSeed.test.ts` pins none of them, so it passes as it
-  is. Another change needs the owner's word first.
+- Seeded output changes **only** for the causes under the owner's decision. `mockSeed.test.ts` pins none of
+  them, so it passes as it is. Another change needs the owner's word first.
 
 ## Tests
 
@@ -460,8 +461,8 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
   empty enum, `symbol[]`; a call for the rest. A child with a replaced validator calls the replacement.
 - **Go, entries**, JS and TS: a rule node has an entry whose dependencies name the children's `val` functions; no `any` /
   `unknown` outside another family's lookup; no literal `c` below the root; a regex with quotes and slashes is escaped.
-- **Go, golden entries** (`mock_rules_test.go`): one node per rule and base, in JavaScript and TypeScript output. They took
-  the place of the planned grid rows and of a corpus of diagnostics: the site tests of the three rules report nothing new.
+- **Go, golden entries** (`mock_rules_test.go`): one node per rule and base, in JavaScript and TypeScript output. They
+  replace the planned grid rows and diagnostics corpus: the site tests of the three rules report nothing new.
 - **Pins** (`mockRulePins.ts`): the seeded values of 114 types, 91 recorded on the walker before this part, 23 that moved.
 - **JS, key order helper**: equal to `Object.keys({...a, ...b})` for random key sets with `'01'`, `'-1'`, `'1.5'`, `''`, `'4294967294'`
   and `'4294967295'` among them. A scriptc case mocks `{n: string; [k: number]: string}` with a pattern matching all keys and
@@ -480,8 +481,8 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
 - **The changed types table**: one test per row, the new result, 200 seeds, each value accepted by `validate`. Each fails before.
 - **Errors**: every text of the table, and whether a union tries its next arm after it.
 - **Oracle**: every mocked type above validates.
-- **scriptc suites**: `ContainsNative`, `KeyRulesNative` and `RulesPins` run every case that has one in a binary, against the
-  walker. `scriptcStrictMockRules` pins 155 strict findings, 149 of them without rules. No existing pin rises.
+- **scriptc suites**: `ContainsNative`, `KeyRulesNative` and `RulesPins` run in a binary every case scriptc accepts, against the
+  walker. `scriptcStrictMockRules` pins 155 SC6107 findings, 149 of them without rules. No existing pin rises.
 - **Existing suites**: all mocking suites unchanged. A test that expects a removed error text changes with its row.
 
 ## Docs
@@ -517,7 +518,7 @@ children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at 
 
 - **Fillers never match a `contains` child**, also without `maxContains`, as today. `string[]` with `contains: string` is always
   just the minimum number of items, and throws when `minItems` asks for more. `{a?: number}[]` with `contains: {a?: number}`
-  joins it: it gave a value on some seeds before.
+  now does the same. Before, it gave a value on some seeds.
 - A rule with few fitting values can still fail its 16, 32 or 64 draws and throw, asking for a hook.
 - `contains` over a tuple with a minimum above 0 still throws.
 - Under **strict** scriptc, a rule whose child is an object, class, `Set` or `Map` calls a validator on the dynamic tier. A
@@ -538,7 +539,8 @@ children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at 
 - `checkSameValues` finds no difference with the walker, in values or draws, for the fixed cases and the random types.
   `ALLOWED_DIFFERENCES` has no entry from this part.
 - Seeded output changed only for the causes of the owner's decision, listed in the PR.
-- In JavaScript output no type is on the walker because of one of these rules alone. Every shape left is a row of part 10's table, with its reason.
+- In JavaScript output no type is on the walker because of one of these rules alone. Every shape left is a row of part
+  10's table, with its reason.
 - The entries' TS output has no `any` / `unknown` of its own and type-checks under the strictest tsconfig. No scriptc pin was
   raised.
 - No new diagnostic at a mock site. The grid, the row tests and every existing test pass.
@@ -558,5 +560,5 @@ Rows 70 to 74 of `small-finds-of-the-generated-mocks.md`.
 - `mockTryOther` and `mockNarrow` are new pure functions. `mockNarrow` has one parameter typed `unknown`, marked
   `scriptc-allow SC6107`.
 - Two workarounds and two scriptc bugs (36, 37) joined the registry.
-- Two types that can never overlap get no validator call: the entry prints the answer, since scriptc refuses the test.
+- Two types that can never overlap get no validator call. The entry prints the answer, since scriptc refuses the test.
 - One helper for the shorter lists of a redraw, not two.
