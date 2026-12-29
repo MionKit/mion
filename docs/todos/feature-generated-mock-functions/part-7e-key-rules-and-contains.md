@@ -28,7 +28,7 @@ createMockDataFn<Tags>()(); // walker
 The walker tests its candidates with its own **loose matcher** (`childMatch.ts`, 411 lines), a second and different
 opinion of what `validate` accepts. So it throws for types that have valid mocks, and returns mocks `validate` refuses.
 When this part is done these types run generated code, which asks the child's real `validate` function, and **no type is
-left on the walker because of a format or a rule**.
+left on the walker because of one of these rules alone**. The formats that stay there are rows of part 10's table.
 
 ## Context
 
@@ -111,8 +111,8 @@ throw when `i < minItems`, else the array ends there.
 - `contains` skips the "too few unique items" throw of the unique loop: the structural attempts catch it.
 
 **Tuples**, after 7d's shaping, for each index of the value in order: no rule types → keep. Else redraw with
-`drawFitting(rule types, slot type)`, also an absent optional slot. Nothing fits: a required slot throws, an optional or
-rest one ends the tuple there. Then `contains` can only be checked, not built: any `min > 0`, or more accepted items
+`drawFitting(rule types, slot type)`, also an absent optional slot. Nothing fits: a required slot throws, an optional one
+ends the tuple there, a rest one ends only the rest. Then `contains` can only be checked, not built: any `min > 0`, or more accepted items
 than `max`, throws.
 
 **Objects**, after 7d's trims and top-up:
@@ -159,14 +159,34 @@ depth message (`MAX_MATCH_DEPTH`).
 
 ### Loose matcher against `validate` (2026-12-26, throwaway copy of the repo)
 
-The walker ran twice per type, seeds 1 to 200, once with each. 71 types over every rule and base. **Never a valid mock
-turned into a throw or an invalid one.** 49 types gave the same 200 results. The other 22 are the changed types table below.
-Re-check: replace `childSchemaMatches` with a call to the child's `val` function and compare both outputs.
+The walker ran twice per type, seeds 1 to 200, once with each. 71 types over every rule and base. 49 types gave the same
+200 results. The other 22 are the changed types table below. Run again on 2026-12-28: every count still holds.
+
+2,000 random rule types, 40 seeds each: 1,682 unchanged, 318 changed, no new invalid mock. **10 types go from a value to a
+throw**: 4 of them gave invalid mocks before, 6 gave valid ones. The 6 are lists that need items while every item the draw
+can give matches `contains`, and a match is never a filler:
+
+```ts
+TF.FormattedArray<{a?: number}[], {contains: {a?: number}; minContains: 0; minItems: 1; maxItems: 4}>;
+```
+
+The old matcher wrongly refused `{}`, so a few items got in. `string[]` with `contains: string; minContains: 0; minItems: 1`
+throws for the same reason, before this part too. Owner, 2026-12-28: accepted, see row 70 of `small-finds-of-the-generated-mocks.md`.
 
 ### Decision: the real `validate` replaces the loose matcher
 
-Owner, 2026-12-26: **yes**. Seeded output changes for the types of this table (**the changed types table**), and only for
-them. Seeds 1 to 200 per type:
+Owner, 2026-12-26: **yes**. Seeded output changes only for a type with one of the three rules, and only for one of these
+causes. Another cause is a question to the owner first.
+
+| Cause: the old matcher | Example |
+| --- | --- |
+| refused an optional member or slot that holds `undefined` | `{a?: number}[]` contains `{a?: number}`, for the mock `{a: undefined}` |
+| gave up on, or refused, a type inside itself | `Rec[]` contains `Rec`, `interface Rec {v: string; next?: Rec}` |
+| had no test for a format, or threw on its params | `string[]` contains `CreditCard`; `bigint[]` contains `BigInt<{min: 0n}>` |
+| took values the format refuses | `UUIDv4[]` contains `UUIDv7`; `string[]` contains `IP`, for the filler `'M=y(]}:X'` |
+| took any object for an object or record type | `{a: {a?: number}}` with pattern `'^a'`: `unknown`; `unknown[]` contains `Record<string, number>` |
+
+**The changed types table**, seeds 1 to 200 per type:
 
 | Type                                                                                   | Today                                              | With `validate`               |
 | -------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
@@ -183,7 +203,7 @@ them. Seeds 1 to 200 per type:
 | `UUIDv4[]` contains `UUIDv7`; a `Map` with the same clash                              | invalid mock, always                               | clear throw                   |
 | `{a: UUIDv4}`, pattern `'^a'`: `UUIDv7`                                                | invalid mock, always                               | clear throw                   |
 | `{a: {a?: number}}`, pattern `'^a'`: `unknown`                                         | invalid 122 times                                  | valid                         |
-| a bounded `Date[]` contains `Date`                                                     | always throws                                      | throws, other text            |
+| a bounded `Date[]` contains `Date`                                                     | always throws                                      | 191 throw another text, 9 work |
 | `string[]` or `Set<string>` contains `IP` / `IPv4`                                     | valid                                              | 194 or 195 change             |
 | `unknown[]` contains `{a?: number}`, `Record<string, number>` or a template-key record | valid                                              | 186 to 188 change             |
 
@@ -253,9 +273,9 @@ non-matching ones are skipped, which gives the walker's order. Rejected: Go's `r
 less code: another regex dialect, so a wrong "never matches" would give an invalid mock.
 
 **7. An undeclared key cannot always be written into the object's own type.** `T_<id>` of an object with
-`patternProperties` has no index signature (`looseIndexSig` in `kinds.go`), so its keys cannot be written one by one. Solution: keep 7d's separate record through names, patterns and
-extra keys, and end as 7d always does, with part 3's merge, `{..._r, ..._x} as T`. An object with no declared
-member returns `_x` itself. Under strict scriptc the merge is on the dynamic tier: pinned, like part 3's merge.
+`patternProperties` has no index signature (`looseIndexSig` in `kinds.go`), so its keys cannot be written one by one. Solution:
+7d's `mockBoundedObject` as it is: the index keys stay in a record of their own, and the last line is
+`{...record, ...indexed} as T`.
 
 **8. Key order decides draw order, and the targets do not agree on it.** JavaScript lists integer-like keys first (`0`, `1`,
 then `a`). A scriptc object with declared keys lists an added integer-like key after them: `{n: 1}` plus `b`, `a`, `1` gives
@@ -276,8 +296,8 @@ it once, at its start, then dispatches on the name. The merge or 7d's last step 
   needs `{a: string; [n: number]: string}` to draw for `0`, `1`, then `a`, so its seeded values would change).
 
 **9. A circular child.** The loose matcher gave up below 16 levels and refused `{next: undefined}`. Solution: nothing to build. The
-validator is recursive, and part 5's frames end the draw, since every rule child goes through the shared step. At the last
-level a required child is `undefined`, the validator refuses it, and that is a normal sampling failure.
+validator is recursive, and part 5's visit counters end the draw, since every rule child goes through the shared step. Past
+the last level a required child throws a `MockRecursionError`, which counts as a sampling failure.
 
 **10. New diagnostics or bytes at a mock-only site?** Checked in `module.go`: a site reports another family's findings only
 when its family adopts them, and `mk` adopts none. Only an entry that _throws_ is always reported, and blocker 2 never
@@ -415,7 +435,7 @@ This part adds no walk over kinds. If the build needs one, it is a visitor with 
 
 - No architecture change beyond the umbrella. A bug fix found on the way is only the smallest fix.
 - Anything else found is not built in. It is reported with a tiny example, and the owner decides.
-- Seeded output changes **only** for the changed types table. `mockSeed.test.ts` pins none of them, so it passes as it
+- Seeded output changes **only** for the causes under the owner's decision. `mockSeed.test.ts` pins none of them, so it passes as it
   is. Another change needs the owner's word first.
 
 ## Tests
@@ -463,13 +483,13 @@ touched, review its report against the code, and commit it as its own commit.
 No new lane. The type generator has all three rules, but only for lanes that never draw a value, and always with simple
 children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at most 3 letters).
 
-- 7d gave one test of the `types` lane a "count rules only" setting (`countRules`). Replace it by all the rules. The
+- 7d gave one test of the `types` lane a "count rules only" setting (`countRules`). This part's rules join it there. The
   `nondata` lane waits for row 61 of `small-finds-of-the-generated-mocks.md`.
 - Let the children be any small type the generator can make: that is where the old matcher was wrong. Half of the time
   the `contains` child should be the item type itself or a formatted form of it, or almost every draw is contradictory.
 - Rules checked: a mock validates, and `checkSameValues` finds no difference. A sampling failure is compared as a throw
   and counted, not failed. Set a floor on the share of rule types that give a value, so the lane cannot turn into throws.
-- Move the rule shapes over in the smoke test and raise the `nondata` floor. Rules first, per the fuzzy-testing skill.
+- Move the rule shapes over in the smoke test. Rules first, per the fuzzy-testing skill.
 
 ## Out of scope
 
@@ -481,7 +501,8 @@ children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at 
 ## Limits
 
 - **Fillers never match a `contains` child**, also without `maxContains`, as today. `string[]` with `contains: string` is always
-  just the minimum number of items.
+  just the minimum number of items, and throws when `minItems` asks for more. `{a?: number}[]` with `contains: {a?: number}`
+  joins it: it gave a value on some seeds before.
 - A rule with few fitting values can still fail its 16, 32 or 64 draws and throw, asking for a hook.
 - `contains` over a tuple with a minimum above 0 still throws.
 - Under **strict** scriptc, a rule whose child is an object, class, `Set` or `Map` calls a validator on the dynamic tier. A
@@ -501,8 +522,8 @@ children (`contains` a `number`, the pattern `'^n_'` with `number`, names of at 
   both call shapes.
 - `checkSameValues` finds no difference with the walker, in values or draws, for the fixed cases and the random types.
   `ALLOWED_DIFFERENCES` has no entry from this part.
-- Seeded output changed only for the changed types table, listed in the PR.
-- No type is on the walker because of a format or a rule, but for the rows in part 10's table. What is left is the table in Design, each with its reason.
+- Seeded output changed only for the causes of the owner's decision, listed in the PR.
+- No type is on the walker because of one of these rules alone. Every shape left there is a row of part 10's table, with its reason.
 - The entries' TS output has no `any` / `unknown` of its own and type-checks under the strictest tsconfig. No scriptc pin was
   raised.
 - No new diagnostic at a mock site. The grid, the row tests and every existing test pass.
