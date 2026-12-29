@@ -297,6 +297,9 @@ func mockChild(child *reflection.RunType, call *codenode.Accessor, named mockNam
 // mockInside is the one way to a child's value; call is already mockEntered for it.
 func mockInside(child *reflection.RunType, call *codenode.Accessor, named mockNamed, ctx *EmitContext) RTCode {
 	resolved, outer := ctx.ResolveRef(child), ctx.walker.mock
+	if resolved == nil {
+		return RTCode{Type: CodeNS}
+	}
 	// No answer helps: code that asked for one would only grow the text.
 	isRefused, passed := named.isSet() && !isMockWrapper(resolved) && mockIsImpossible(resolved, ctx), named
 	if isRefused {

@@ -36,19 +36,19 @@ func mockBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string
 	if start < 0 || end < 0 {
 		t.Fatalf("no mock entry in %q", text)
 	}
-	return strings.TrimPrefix(purefnLocalNames.Replace(text[start:end]), "_root")
+	return mockDrawOf(strings.TrimPrefix(purefnLocalNames.Replace(text[start:end]), "_root"))
 }
 
 // TestMock_AtomicBodies pins each body in plain and typed output.
 func TestMock_AtomicBodies(t *testing.T) {
 	plain := RenderOpts{EmitMode: constants.EmitFunctions}
 	typed := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
-	const text = "mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)"
+	const text = "mockStringOf(c)"
 	const anyPool = "const pool0=c.o.anyValuesList??c.d.anyValuesList;return pool0[mockInt(c.r,0,pool0.length-1)]"
 	const symbol = "return mockSymbol(c.r,c.o.symbolName,c.o.symbolLength,c.o.symbolCharSet??c.d.stringCharSet)"
 	// A quote, a backslash, the start of a template placeholder and a newline.
 	const awkward, awkwardCode = "it's\\${x}\n", `'it\'s\\${x}\n'`
-	const number = "mockNumber(c.r,c.o.minNumber,c.o.maxNumber)"
+	const number = "mockNumberOf(c)"
 	kind := func(kind reflection.ReflectionKind) []*reflection.RunType {
 		return []*reflection.RunType{{ID: "root", Kind: kind}}
 	}
@@ -57,10 +57,10 @@ func TestMock_AtomicBodies(t *testing.T) {
 		nodes        []*reflection.RunType
 		plain, typed string
 	}{
-		{"string", kind(reflection.KindString), "return " + text, "return " + text},
-		{"number", kind(reflection.KindNumber), "return " + number, "return " + number},
-		{"bigint", kind(reflection.KindBigInt), "return mockBigint(c.r,c.o.minNumber,c.o.maxNumber)", "return mockBigint(c.r,c.o.minNumber,c.o.maxNumber)"},
-		{"boolean", kind(reflection.KindBoolean), "return mockBoolean(c.r)", "return mockBoolean(c.r)"},
+		{"string", kind(reflection.KindString), "return mockStringOf(c,v)", "return mockStringOf(c,v)"},
+		{"number", kind(reflection.KindNumber), "return mockNumberOf(c,v)", "return mockNumberOf(c,v)"},
+		{"bigint", kind(reflection.KindBigInt), "return mockBigintOf(c,v)", "return mockBigintOf(c,v)"},
+		{"boolean", kind(reflection.KindBoolean), "return mockBooleanOf(c,v)", "return mockBooleanOf(c,v)"},
 		{"symbol", kind(reflection.KindSymbol), symbol, symbol},
 		{"any", kind(reflection.KindAny), anyPool, anyPool},
 		{"unknown", kind(reflection.KindUnknown), anyPool, anyPool},
@@ -73,7 +73,7 @@ func TestMock_AtomicBodies(t *testing.T) {
 		{"string literal", literalFixture(awkward)(), "return " + awkwardCode, "return " + awkwardCode + " as T_root"},
 		{"bigint literal", literalFixture("-12", "bigint")(), "return -12n", "return -12n as T_root"},
 		{"template", mockTemplateFixture([]any{awkward, "-", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
-			"return " + awkwardCode + "+" + number + "+'-'+" + text, "return (" + awkwardCode + "+" + number + "+'-'+" + text + ") as T_root"},
+			`return 'it\'s\\${x}\n'+mockNumber(c.r,c.o.minNumber,c.o.maxNumber)+'-'+mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)`, `return ('it\'s\\${x}\n'+mockNumber(c.r,c.o.minNumber,c.o.maxNumber)+'-'+mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)) as T_root`},
 		// 1e+06 is a number in the code, so JavaScript turns it into `1000000`.
 		{"template literals", mockTemplateFixture([]any{"", "|", "|", "|", ""}, literalSpan(1000000.0), literalSpan(-5.0), literalSpan(1.5), literalSpan("12")),
 			"return ''+1e+06+'|'+-5+'|'+1.5+'|'+'12'", "return (''+1e+06+'|'+-5+'|'+1.5+'|'+'12') as T_root"},
@@ -254,6 +254,8 @@ func TestMock_MissingKindsAndDiskCache(t *testing.T) {
 var purefnLocalNames = func() *strings.Replacer {
 	var pairs []string
 	for name, id := range map[string]string{
+		"mockNumberOf": purefnids.MockNumberOf, "mockStringOf": purefnids.MockStringOf, "mockBooleanOf": purefnids.MockBooleanOf,
+		"mockBigintOf": purefnids.MockBigintOf, "mockDateOf": purefnids.MockDateOf, "mockIsAbsent": purefnids.MockIsAbsent,
 		"mockInt": purefnids.MockInt, "mockNumber": purefnids.MockNumber, "mockBigint": purefnids.MockBigint,
 		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString, "mockSymbol": purefnids.MockSymbol,
 		"mockItemContext": purefnids.MockItemContext, "mockSlotContext": purefnids.MockSlotContext,

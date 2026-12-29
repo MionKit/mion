@@ -406,19 +406,12 @@ func (printer *MockValuesPrinter) parts(rt *reflection.RunType) *codenode.TSType
 	case reflection.KindTuple:
 		var slots []codenode.TSItem
 		for i, member := range tupleMembers(rt, ctx) {
-			if isRestTupleMember(member) {
-				continue
+			if !isRestTupleMember(member) {
+				slots = append(slots, part(strconv.Itoa(i), member))
 			}
-			slot := codenode.TSItem{Type: mockPartType(member, false, ctx)}
-			if hasBrands(rt) {
-				slot = part(strconv.Itoa(i), member)
-			}
-			slots = append(slots, slot)
 		}
-		if hasBrands(rt) {
-			return codenode.ObjectType(slots...)
-		}
-		return codenode.TupleType(slots...)
+		// `plainValues` turns a list into an object with these keys.
+		return codenode.ObjectType(slots...)
 	case reflection.KindUnion:
 		if arm := ctx.ResolveRef(mockNamedArm(rt, ctx)); mockSettingsOf(arm, ctx) != mockTakesNone {
 			return mockPartArms(arm, true, ctx)[0]
@@ -445,17 +438,14 @@ func (printer *MockValuesPrinter) parts(rt *reflection.RunType) *codenode.TSType
 	return codenode.ObjectType(fields...)
 }
 
-// hasBrands: the type of `values` maps a tuple with a format or a rule to an object.
-func hasBrands(rt *reflection.RunType) bool {
-	rules := mockRulesOf(rt)
-	return rt.FormatAnnotation != nil || len(rules.contains)+len(rules.patterns)+len(rules.names) > 0
-}
-
-// mockSlotPart reads a slot's part into a local. native-crash: scriptc cannot read `v?.[0]`.
+// mockSlotPart reads a slot's part (optional-read-of-a-position).
 func mockSlotPart(body *codeBuilder, member *reflection.RunType, index int, ctx *EmitContext) mockNamed {
 	part := ctx.mockPart()
 	if !part.isSet() || isRestTupleMember(member) {
 		return mockNamed{}
+	}
+	if !ctx.Profile().ReadsPositionsBehindATest() {
+		return mockNamed{at: part.at.OptionalMember(strconv.Itoa(index), false)}
 	}
 	return mockLocalPart(body, member, codenode.Code(part.at, "?", part.at.At(index), ":undefined"), ctx)
 }

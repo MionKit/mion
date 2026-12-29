@@ -324,5 +324,12 @@
     "capability": "RefusesMockNonDataValues",
     "scope": "typed",
     "why": "`undefined` cast to a RegExp or function type throws. A mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast; a root, an item and a Promise's value are left to the walker. Before lifting this, give those three their cast back: a bare `undefined` is not a RegExp to TypeScript."
+  },
+  {
+    "id": "optional-read-of-a-position",
+    "bug": 38,
+    "capability": "ReadsPositionsBehindATest",
+    "scope": "typed",
+    "why": "An optional read of a position, `v?.[0]`, crashes the compiler when a `typeof` test narrowed the union `v`, so typed output tests the value first and keeps what it read in a local."
   }
 ]

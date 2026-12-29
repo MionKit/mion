@@ -84,14 +84,25 @@ func mockWalked() *reflection.RunType {
 func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
 	t.Helper()
 	_, text, _ := strings.Cut(mockContainerEntry(t, nodes, opts), "function HITP_root")
-	return text
+	return mockDrawOf(text)
 }
+
+// mockDrawOf cuts the part of `values` and the answer of a user's function, which TestMock_AnswersFirst pins.
+func mockDrawOf(text string) string {
+	return strings.NewReplacer("(c,v){", "(c){", mockTypedParams, "(c:MockCall)", mockAnswerBody, "", mockAnswerExpr, "return ").Replace(text)
+}
+
+const (
+	mockTypedParams = "(c:MockCall,v?:MockAnswer<T_root>|V_root)"
+	mockAnswerBody  = "if(typeof v==='function')return v(c.f.context(c.r));"
+	mockAnswerExpr  = "return typeof v==='function'?v(c.f.context(c.r)):"
+)
 
 const (
 	mockListLength = "mockInt(c.r,0,c.o.maxRandomItemsLength)"
 	mockSlotLength = "mockInt(slot1.r,0,slot1.o.maxRandomItemsLength)"
 	mockSlots2     = "const slot0=mockSlotContext(c,0);const slot1=mockSlotContext(c,1);"
-	mockBooleans   = "const item0=mockItemContext(%);for(let i0=0;i0<n0;i0++){items0.push(mockBoolean(item0.r))}"
+	mockBooleans   = "const item0=mockItemContext(%);for(let i0=0;i0<n0;i0++){items0.push(mockBooleanOf(item0,v?.items))}"
 )
 
 func TestMock_ContainerBodies(t *testing.T) {
@@ -102,37 +113,37 @@ func TestMock_ContainerBodies(t *testing.T) {
 		plain, typed string
 	}{
 		{"boolean[]", mockGraph(mockArrayOf("root", "boo")),
-			"const items0=[];const n0=c.o.arrayLength??" + mockListLength + ";" + booleansOf("c") + "return items0",
-			"const items0:T_boo[]=[];const n0=c.o.arrayLength??" + mockListLength + ";" + booleansOf("c") + "return items0"},
+			"const items0=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";" + booleansOf("c") + "return items0",
+			"const items0:T_boo[]=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";" + booleansOf("c") + "return items0"},
 		// The items read no context, so none is made.
 		{"null[]", mockGraph(mockArrayOf("root", "nul")),
-			"const items0=[];const n0=c.o.arrayLength??" + mockListLength + ";for(let i0=0;i0<n0;i0++){items0.push(null)}return items0",
-			"const items0:T_nul[]=[];const n0=c.o.arrayLength??" + mockListLength + ";for(let i0=0;i0<n0;i0++){items0.push(null)}return items0"},
+			"const items0=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(typeof v?.items==='function'?v.items(item0.f.context(item0.r)):null)}return items0",
+			"const items0:T_nul[]=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(typeof v?.items==='function'?v.items(item0.f.context(item0.r)):null)}return items0"},
 		{"never[]", mockGraph(mockArrayOf("root", "nvr")),
-			"const items0=[];c.o.arrayLength??" + mockListLength + ";return items0",
-			"const items0:T_nvr[]=[];c.o.arrayLength??" + mockListLength + ";return items0"},
+			"const items0=[];v?.length??c.o.arrayLength??" + mockListLength + ";if(v)c.f.reached(v,items0.length);return items0",
+			"const items0:T_nvr[]=[];v?.length??c.o.arrayLength??" + mockListLength + ";if(v)c.f.reached(v,items0.length);return items0"},
 		{"[]", mockGraph(mockTupleOf("root")...), "return []", "return [] as T_root"},
 		{"[boolean, null]", mockGraph(mockTupleOf("root", "boo", "nul")...),
-			"const slot0=mockSlotContext(c,0);return [mockBoolean(slot0.r),null]",
-			"const slot0=mockSlotContext(c,0);return [mockBoolean(slot0.r),null] as T_root"},
+			mockSlots2 + "return [mockBooleanOf(slot0,v?.['0']),typeof v?.['1']==='function'?v['1'](slot1.f.context(slot1.r)):null]",
+			"const part0=v?v[0]:undefined;const slot0=mockSlotContext(c,0);const part1=v?v[1]:undefined;const slot1=mockSlotContext(c,1);return [mockBooleanOf(slot0,part0),typeof part1==='function'?part1(slot1.f.context(slot1.r)):null] as T_root"},
 		{"[boolean?, never?]", mockGraph(mockTupleOf("root", "boo?", "nvr?")...),
-			mockSlots2 + "const items0=[slot0.r.float()>slot0.o.optionalProbability?undefined:mockBoolean(slot0.r),slot1.r.float()>slot1.o.optionalProbability?undefined:undefined];return items0",
-			mockSlots2 + "const items0:T_root[number][]=[slot0.r.float()>slot0.o.optionalProbability?undefined:mockBoolean(slot0.r),slot1.r.float()>slot1.o.optionalProbability?undefined:undefined];return items0 as T_root"},
+			mockSlots2 + "const items0=[typeof v?.['0']==='function'?v['0'](slot0.f.context(slot0.r)):v?.['0']===undefined&&slot0.r.float()>slot0.o.optionalProbability?undefined:mockBooleanOf(slot0),v?.['1']===undefined?(void(v?.['1']===undefined&&slot1.r.float()>slot1.o.optionalProbability),undefined):slot1.f.impossible(0)];return items0",
+			"const part0=v?v[0]:undefined;const slot0=mockSlotContext(c,0);const part1=v?v[1]:undefined;const slot1=mockSlotContext(c,1);const items0:T_root[number][]=[typeof part0==='function'?part0(slot0.f.context(slot0.r)):part0===undefined&&slot0.r.float()>slot0.o.optionalProbability?undefined:mockBooleanOf(slot0),part1===undefined?(void(part1===undefined&&slot1.r.float()>slot1.o.optionalProbability),undefined):slot1.f.impossible(0)];return items0 as T_root"},
 		{"[boolean?]", mockGraph(mockTupleOf("root", "boo?")...),
-			"const slot0=mockSlotContext(c,0);return [slot0.r.float()>slot0.o.optionalProbability?undefined:mockBoolean(slot0.r)]",
-			"const slot0=mockSlotContext(c,0);return [slot0.r.float()>slot0.o.optionalProbability?undefined:mockBoolean(slot0.r)] as T_root"},
+			"const slot0=mockSlotContext(c,0);return [typeof v?.['0']==='function'?v['0'](slot0.f.context(slot0.r)):v?.['0']===undefined&&slot0.r.float()>slot0.o.optionalProbability?undefined:mockBooleanOf(slot0)]",
+			"const part0=v?v[0]:undefined;const slot0=mockSlotContext(c,0);return [typeof part0==='function'?part0(slot0.f.context(slot0.r)):part0===undefined&&slot0.r.float()>slot0.o.optionalProbability?undefined:mockBooleanOf(slot0)] as T_root"},
 		{"[boolean, ...boolean[], null]", mockGraph(mockTupleOf("root", "boo", "...boo", "nul")...),
-			mockSlots2 + "const items0=[mockBoolean(slot0.r)];const n0=" + mockSlotLength + ";" + booleansOf("slot1") + "items0.push(null);return items0",
-			mockSlots2 + "const items0:T_root[number][]=[mockBoolean(slot0.r)];const n0=" + mockSlotLength + ";" + booleansOf("slot1") + "items0.push(null);return items0 as T_root"},
+			mockSlots2 + "const slot2=mockSlotContext(c,2);const items0=[mockBooleanOf(slot0,v?.['0'])];const n0=" + mockSlotLength + ";const item0=mockItemContext(slot1);for(let i0=0;i0<n0;i0++){items0.push(mockBooleanOf(item0))}items0.push(typeof v?.['2']==='function'?v['2'](slot2.f.context(slot2.r)):null);return items0",
+			"const part0=v?v[0]:undefined;" + mockSlots2 + "const part1=v?v[2]:undefined;const slot2=mockSlotContext(c,2);const items0:T_root[number][]=[mockBooleanOf(slot0,part0)];const n0=" + mockSlotLength + ";const item0=mockItemContext(slot1);for(let i0=0;i0<n0;i0++){items0.push(mockBooleanOf(item0))}items0.push(typeof part1==='function'?part1(slot2.f.context(slot2.r)):null);return items0 as T_root"},
 		{"readonly [null, ...never[]]", mockGraph(mockReadonly(mockTupleOf("root", "nul", "...nvr"))...),
-			"const slot1=mockSlotContext(c,1);const items0=[null];" + mockSlotLength + ";return items0",
-			"const slot1=mockSlotContext(c,1);const items0:T_root[number][]=[null];" + mockSlotLength + ";return items0 as ReadonlyArray<T_root[number]> as T_root"},
+			mockSlots2 + "const items0=[typeof v?.['0']==='function'?v['0'](slot0.f.context(slot0.r)):null];" + mockSlotLength + ";return items0",
+			"const part0=v?v[0]:undefined;" + mockSlots2 + "const items0:T_root[number][]=[typeof part0==='function'?part0(slot0.f.context(slot0.r)):null];" + mockSlotLength + ";return items0 as ReadonlyArray<T_root[number]> as T_root"},
 	} {
 		if got := mockRootBody(t, row.nodes, RenderOpts{EmitMode: constants.EmitFunctions}); got != "(c){"+row.plain+"}" {
 			t.Errorf("%s, plain:\n got %s\nwant (c){%s}", row.name, got, row.plain)
 		}
 		// optional-rest-tuple-value changes nothing here, fixed or not.
-		for name, profile := range map[string]target.Profile{"node": {}, "scriptc": scriptcProfile(), "scriptc fixed": scriptcProfile().WithFixed("optional-rest-tuple-value")} {
+		for name, profile := range map[string]target.Profile{"typed": target.TypedOutput(), "scriptc": scriptcProfile(), "scriptc fixed": scriptcProfile().WithFixed("optional-rest-tuple-value")} {
 			got := mockRootBody(t, row.nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: profile})
 			if got != "(c:MockCall):T_root{"+row.typed+"}" && got != "(_c:MockCall):T_root{"+row.typed+"}" {
 				t.Errorf("%s, %s:\n got %s\nwant %s", row.name, name, got, row.typed)
@@ -169,16 +180,16 @@ func TestMock_ContainersTyped(t *testing.T) {
 // TestMock_ContainerContexts: an inlined child reads its own context; `c` is the root's.
 func TestMock_ContainerContexts(t *testing.T) {
 	text := mockContainerEntry(t, mockContainerRows["[boolean[], [any]][]"], RenderOpts{EmitMode: constants.EmitFunctions})
-	hoisted, root, _ := strings.Cut(text, "_root(c){")
+	hoisted, root, _ := strings.Cut(mockDrawOf(text), "_root(c){")
 	if regexp.MustCompile(`\bc[.,)]`).MatchString(hoisted) {
 		t.Errorf("a nested mock reads the root's context: %s", hoisted)
 	}
-	want := "const items0=[];const n0=c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);"
+	want := "const items0=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);"
 	if !strings.HasPrefix(root, want) || strings.Contains(strings.TrimPrefix(root, want), "c.") {
 		t.Errorf("got %s, want only %s to read the root's context", root, want)
 	}
 	named := mockContainerEntry(t, mockContainerRows["[Row, Row]"], RenderOpts{EmitMode: constants.EmitFunctions})
-	if !strings.Contains(named, "_row.fn(slot0)") || !strings.Contains(named, "_row.fn(slot1)") {
+	if !strings.Contains(named, "_row.fn(slot0,v?.['0'])") || !strings.Contains(named, "_row.fn(slot1,v?.['1'])") {
 		t.Errorf("a named array is called with its slot's context: %s", named)
 	}
 }

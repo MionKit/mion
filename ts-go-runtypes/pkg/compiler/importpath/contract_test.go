@@ -37,6 +37,7 @@ var regexpFiles = map[string]string{
 	"../../cachegen/purefunctions/hash.go":                            "evens out the spaces of an author's body before its hash",
 	"../../cachegen/typefunctions/formats/datetime/mock.go":           "reads a limit's time",
 	"../../cachegen/typefunctions/formats/datetime/temporalLimits.go": "reads a Temporal date or time",
+	"../../cachegen/typefunctions/mock_impossible.go":                 "runs the pattern of a rule on a name",
 
 	"../marker/marker.go": "checks a package name",
 }
@@ -70,7 +71,8 @@ var printSites = map[string]int{
 	"../../cachegen/typefunctions/printclosure.go slots":                   4, // one per emit mode, and the entry's function beside a TypeScript factory
 	"../../cachegen/typefunctions/formats/formatstest/context.go Hoist":    1, // a hoisted line, for a test
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple":        1, // a slot's number, in a diagnostic
-	"../../cachegen/typefunctions/mock.go mockFormatLayers":                1, // the sharing key of a string rewrite
+	"../../cachegen/typefunctions/mock_values.go mockRewrite":              1, // the sharing key of a string rewrite
+	"../../cachegen/typefunctions/mock_values.go Text":                     1, // the type a `v/<id>` module declares
 	"../../cachegen/typefunctions/class_handler.go ClassHandlerModuleBody": 1, // the handler module
 }
 

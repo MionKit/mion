@@ -44,7 +44,7 @@ function textOf(value: unknown): string {
   return typeof value === 'object' ? (value === null ? 'null' : 'a Date') : typeof value;
 }
 
-function limitText(limit: number | Date): string {
+function limitText(limit: unknown): string {
   return limit instanceof Date ? limit.toISOString() : String(limit);
 }
 
@@ -64,7 +64,11 @@ export function contextOf(random: MockRandom): MockFieldContext {
 
 /** What generated code calls to refuse a part of `values`, which it names by where the part sits in them. **/
 export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length' | 'reached' | 'noData' | 'impossible'> {
-  const placeOf = (settings: object): string => placeIn(values, settings, 'values') ?? 'values';
+  const placeOf = (settings: object): string => {
+    const places = placesOf(values, 'values', (part) => part === settings);
+    // A scriptc build copies settings where they become typed, so there the ones that ask for the same are meant.
+    return (places.length > 0 ? places : placesOf(values, 'values', (part) => asksTheSame(part, settings))).join('` or `');
+  };
   return {
     limits: (settings, min, max) => limitsError(placeOf(settings), min, max),
     length: (settings, least, most) => {
@@ -85,38 +89,39 @@ export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length'
   };
 }
 
-/** `values` where no two places share one settings object, so an error can tell where an object sits. **/
-export function unshared<V>(values: V): V {
-  return hasShared(values, new Set()) ? (copyOf(values) as V) : values;
+/** `values` as generated code reads them: a list as an object with its positions as keys, and no settings object in
+ *  two places, so an error can tell where one sits. **/
+export function plainValues<V>(values: V): V {
+  return needsCopy(values, new Set()) ? (copyOf(values) as V) : values;
 }
 
 function isSettings(part: unknown): part is object {
   return typeof part === 'object' && part !== null && !(part instanceof Date);
 }
 
-function hasShared(part: unknown, seen: Set<object>): boolean {
+function needsCopy(part: unknown, seen: Set<object>): boolean {
   if (!isSettings(part)) return false;
-  if (seen.has(part)) return true;
+  if (Array.isArray(part) || seen.has(part)) return true;
   seen.add(part);
-  return Object.keys(part).some((name) => hasShared(partOf(part, name), seen));
+  return Object.keys(part).some((name) => needsCopy(partOf(part, name), seen));
 }
 
 function copyOf(part: unknown): unknown {
   if (!isSettings(part)) return part;
-  if (Array.isArray(part)) return part.map(copyOf);
   const copy: Record<string, unknown> = {};
   for (const name of Object.keys(part)) copy[name] = copyOf(partOf(part, name));
   return copy;
 }
 
-function placeIn(part: unknown, settings: object, path: string): string | undefined {
-  if (part === settings) return path;
-  if (!isSettings(part)) return undefined;
-  for (const name of Object.keys(part)) {
-    const place = placeIn(partOf(part, name), settings, `${path}.${name}`);
-    if (place !== undefined) return place;
-  }
-  return undefined;
+function placesOf(part: unknown, path: string, isIt: (part: object) => boolean): string[] {
+  if (!isSettings(part)) return [];
+  const inside = Object.keys(part).flatMap((name) => placesOf(partOf(part, name), `${path}.${name}`, isIt));
+  return isIt(part) ? [path, ...inside] : inside;
+}
+
+function asksTheSame(part: object, settings: object): boolean {
+  const text = (of: object): string => ['min', 'max', 'length'].map((name) => limitText(partOf(of, name))).join();
+  return text(part) === text(settings);
 }
 
 /** The type of `values` cannot tell a class that is no data, `Error` for one, from an object. **/
