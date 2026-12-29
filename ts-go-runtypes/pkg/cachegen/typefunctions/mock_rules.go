@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// The walker's limits (mockType.ts): draws per type for one key, fillers beside `contains`, tries per entry of a Set or Map.
+// The walker's own limits (mockType.ts): with others the two would draw different values.
 const (
 	mockFittingDraws = 16
 	mockFillers      = 64
@@ -46,7 +46,6 @@ func mockPatternTest(pattern *reflection.PatternPropCheck, key *codenode.Node, c
 	return codenode.Atom(ctx.hoistRegex(pattern.Source), ".test(", key, ")")
 }
 
-// matches is the test that a pattern has a rule for key.
 func (rules mockRules) matches(key *codenode.Node, ctx *EmitContext) *codenode.Node {
 	tests := codenode.List{Separator: "||"}
 	for _, pattern := range rules.patterns {
@@ -55,7 +54,7 @@ func (rules mockRules) matches(key *codenode.Node, ctx *EmitContext) *codenode.N
 	return tests.Done()
 }
 
-// accept is the test that value, of the type `of`, fits the rule types of key, nil when every value does.
+// accept tests value, drawn from the type `of`, by the rule types of key; nil when every value fits.
 func (rules mockRules) accept(key, value *codenode.Node, of *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	var tests mockTests
 	for _, pattern := range rules.patterns {
@@ -64,7 +63,7 @@ func (rules mockRules) accept(key, value *codenode.Node, of *reflection.RunType,
 	return tests.done()
 }
 
-// contained is the test that a `contains` type takes value, of the type `of`: such a value is no filler.
+// contained tests that a `contains` type takes value, drawn from the type `of`: it is then no filler.
 func (rules mockRules) contained(value *codenode.Node, of *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	var tests []*codenode.Node
 	for _, check := range rules.contains {
@@ -82,8 +81,8 @@ func (rules mockRules) contained(value *codenode.Node, of *reflection.RunType, c
 	return codenode.Join(tests, "||")
 }
 
-// mockFits asks the `validate` of child: always a call, so the value is typed by it and a validator of the user's own counts.
-// `of` is the type value was drawn from, nil for one not known.
+// mockFits never inlines child's `validate`: the call types the value, and a validator of the user's own counts.
+// `of` is the type value was drawn from, nil when not known.
 func mockFits(child, of *reflection.RunType, value any, ctx *EmitContext) *codenode.Node {
 	resolved := ctx.ResolveRef(child)
 	// scriptc refuses to use a value as a type it can never have.
@@ -103,14 +102,14 @@ func mockValidator(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	return codenode.Atom(ctx.registerRTLookup(ctx.CrossFamilyVariantHash("validate")+"_"+ctx.ResolveRef(rt).ID), ".fn")
 }
 
-// mockConversion is how a value drawn from one type becomes one of another, once the validator of that type took it.
+// mockConversion turns a value drawn from one type into another, once the validator of that type took it.
 type mockConversion struct {
 	from, to *reflection.RunType
 	// isKey: the value becomes a member of a Set or a key of a Map.
 	isKey bool
 }
 
-// narrows: a plain test of the value does not do. False second: no code. from is nil for a type not known.
+// narrows: a plain test of the value is not enough to use it as `to`. from is nil when not known.
 func (conversion mockConversion) narrows(ctx *EmitContext) (narrows, hasCode bool) {
 	from, to := conversion.from, ctx.ResolveRef(conversion.to)
 	if from != nil {
@@ -127,7 +126,7 @@ func (conversion mockConversion) narrows(ctx *EmitContext) (narrows, hasCode boo
 	return true, !ctx.Profile().RefusesMockedCollections() || from != nil && !conversion.isKey && !reflection.MockReaches(from, ctx.walker.resolveRef, isSetOrMap)
 }
 
-// narrow declares found: the value draw gives as `{value}` of the type `to`, undefined when its validator refuses it.
+// narrow declares found: the drawn value as `{value}` of the type `to`, undefined when its validator refuses it.
 func (conversion mockConversion) narrow(draw *codenode.Node, found *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	drawn := ctx.element("drawn", nil)
 	return codenode.Code("const ", drawn, "=", draw, ",", found, "=", ctx.UsePureFn(purefnids.MockNarrow), "(", drawn, ",", mockValidator(conversion.to, ctx), ")")
@@ -242,8 +241,8 @@ func mockConstrainedThrow(reason string, ctx *EmitContext) *codenode.Node {
 	return mockSamplingThrow(ctx, textNode(quoteJS(mockConstrained+reason+mockConstrainedNeeds)))
 }
 
-// fit hoists the function of a key and a context that draws a value for the key: one that every pattern type of it and base
-// accept, as `{value}`, or undefined when no draw does. base is nil for a key with no type of its own. Nil: no code.
+// fit hoists a function that draws `{value}` for a key, accepted by base and the key's pattern types, else undefined.
+// base is nil for a key with no type of its own. Nil: no code.
 func (rules mockRules) fit(base *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	types, key := ctx.walker.ts(), ""
 	if base != nil {
@@ -287,7 +286,7 @@ type mockFitType struct {
 	when *codenode.Node
 }
 
-// fitBody is the walker's drawFitting: each type draws in turn, until a draw fits the others.
+// fitBody is the walker's drawFitting (mockType.ts).
 func (rules mockRules) fitBody(base *reflection.RunType, key, call *codenode.Accessor, ctx *EmitContext) (*codenode.Node, bool) {
 	var body codeBuilder
 	var order []mockFitType
@@ -321,7 +320,7 @@ func (rules mockRules) fitBody(base *reflection.RunType, key, call *codenode.Acc
 	return body.done(CodeRB).Node, true
 }
 
-// mockDrawRank puts the types with a format first: another type takes their values more often than the other way round.
+// mockDrawRank puts types with a format first: other types take their values more often than the reverse.
 func mockDrawRank(rt *reflection.RunType) int {
 	if rt.FormatAnnotation != nil {
 		return 0
@@ -329,7 +328,7 @@ func mockDrawRank(rt *reflection.RunType) int {
 	return 1
 }
 
-// mockFitDraws keeps the first of drawn's values that the others accept. With no other in force its one draw counts, a throw too.
+// mockFitDraws keeps the first draw that the others accept; with none in force one draw counts, its throw too.
 func mockFitDraws(body *codeBuilder, drawn mockFitType, order []mockFitType, call *codenode.Accessor, ctx *EmitContext) bool {
 	draw := mockChild(drawn.rt, call, ctx)
 	if draw.Type == CodeNS {
@@ -395,7 +394,7 @@ func mockFitDraws(body *codeBuilder, drawn mockFitType, order []mockFitType, cal
 // mockItemStep writes the tests of the item at index, which may end the list, and answers its value.
 type mockItemStep func(body *codeBuilder, index *codenode.Node) *codenode.Node
 
-// itemStep: draw is an item's value, read without fit; fit draws for the patterns, with call, the items' context.
+// itemStep reads draw only without fit, which draws for the patterns; call is the items' context.
 func (bounds mockBounds) itemStep(draw, fit *codenode.Node, call *codenode.Accessor, ctx *EmitContext) mockItemStep {
 	return func(body *codeBuilder, index *codenode.Node) *codenode.Node {
 		if fit == nil {
@@ -408,7 +407,6 @@ func (bounds mockBounds) itemStep(draw, fit *codenode.Node, call *codenode.Acces
 	}
 }
 
-// endItems ends the list at index, and throws for an item it must hold.
 func (bounds mockBounds) endItems(body *codeBuilder, when, index *codenode.Node, throws mockIndexThrow, ctx *EmitContext) {
 	body.add("if(", when, "){")
 	if bounds.needsItems() {
@@ -417,7 +415,7 @@ func (bounds mockBounds) endItems(body *codeBuilder, when, index *codenode.Node,
 	body.add("break}")
 }
 
-// mockRuledArray draws a list with `contains` or patterns: item is entered at each draw, so the items' context stands apart.
+// mockRuledArray enters item at each draw, as the rule types draw from the same items' context.
 func mockRuledArray(rt *reflection.RunType, list *codenode.Accessor, count *codenode.Node, bounds mockBounds, ctx *EmitContext) RTCode {
 	var body, fill codeBuilder
 	itemCall, length := mockContext(ctx, "item"), textNode(ctx.NextLocalVar("n"))
@@ -538,7 +536,7 @@ func mockTimes(times float64, ctx *EmitContext, body *codenode.Node) RTCode {
 	return countLoop(ctx.counter("i"), textNode(formats.FormatNumber(times)), RTCode{Node: body, Type: CodeS})
 }
 
-// mockMatch draws match, and throws when the collection's own type for it refuses it; then it runs next. Nil: no code.
+// mockMatch throws when the collection's own type refuses the drawn match, else runs next. Nil: no code.
 func mockMatch(conversion mockConversion, draw *codenode.Node, match *codenode.Accessor, clash string, next *codenode.Node, ctx *EmitContext) *codenode.Node {
 	throws := func() *codenode.Node {
 		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: the contains child and "+clash+mockNeedsHook)))
@@ -709,7 +707,7 @@ func mockHalf(pair *reflection.RunType, slot int, ctx *EmitContext) *reflection.
 	return members[slot].Child
 }
 
-// mockPairTest is the test that a value of child is a list of two. TypeScript refuses `length===2` where it cannot hold.
+// mockPairTest tests for a list of two; False where it cannot be one, as TypeScript refuses `length===2` there.
 //
 //mion:kind-subset
 func mockPairTest(child *reflection.RunType, drawn *codenode.Accessor, ctx *EmitContext) *codenode.Node {
@@ -775,7 +773,7 @@ func (object *mockKeyed) keys(ctx *EmitContext) *codenode.Node {
 	return codenode.Code(ctx.UsePureFn(purefnids.MockKeyOrder), "(Object.keys(", object.record, "),Object.keys(", object.open, "))")
 }
 
-// shape writes the walker's three steps: names, the values of the patterns, then a key per pattern. False: a type has no code.
+// shape keeps the walker's order: names, pattern values, then a key per pattern. False: a type has no code.
 func (object *mockKeyed) shape(body *codeBuilder, ctx *EmitContext) bool {
 	if len(object.bounds.rules.names) > 0 && !object.rename(body, ctx) {
 		return false
@@ -783,7 +781,6 @@ func (object *mockKeyed) shape(body *codeBuilder, ctx *EmitContext) bool {
 	return len(object.bounds.rules.patterns) == 0 || object.redraw(body, ctx)
 }
 
-// drop deletes an optional member and throws for a required one.
 func (object *mockKeyed) drop(member *reflection.RunType, reason string, ctx *EmitContext) *codenode.Node {
 	if !member.Optional {
 		return mockConstrainedThrow(reason, ctx)
@@ -791,7 +788,7 @@ func (object *mockKeyed) drop(member *reflection.RunType, reason string, ctx *Em
 	return codenode.Code("delete ", object.record.Member(member.Name, member.IsSafeName))
 }
 
-// newKey draws a key and runs next with it, unless the object or its type has that key already.
+// newKey hands next a drawn key, and the test that neither the object nor its type has it.
 func (object *mockKeyed) newKey(from *reflection.RunType, ctx *EmitContext, next func(key *codenode.Accessor, isFree *codenode.Node) *codenode.Node) *codenode.Node {
 	draw := mockChild(from, ctx.Accessor(), ctx)
 	if draw.Type == CodeNS {
@@ -861,7 +858,6 @@ func (object *mockKeyed) rename(body *codeBuilder, ctx *EmitContext) bool {
 	return true
 }
 
-// nameFits is the test that every `propertyNames` type takes key.
 func (rules mockRules) nameFits(key *codenode.Node, ctx *EmitContext) *codenode.Node {
 	tests := mockTests{}
 	for _, name := range rules.names {
@@ -879,7 +875,7 @@ func (rules mockRules) nameFits(key *codenode.Node, ctx *EmitContext) *codenode.
 	}
 }
 
-// mockRedrawContext is the context of a value drawn again for a key: its lists are shorter, but it is in no list more than call.
+// mockRedrawContext shrinks the lists of a value drawn again once more, as the walker does, at call's own itemLevel.
 func mockRedrawContext(from any, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	return codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "({...", from, ",itemLevel:", call.Member("itemLevel", true), "-1})")
 }
@@ -965,7 +961,7 @@ func (rules mockRules) refit(members []*reflection.RunType, items *codenode.TSTy
 	}), true
 }
 
-// tupleContains checks a finished tuple: a slot cannot be given to a match, so a needed match always throws: nil.
+// tupleContains answers nil when it always throws: a slot cannot be given to a match, so none may be needed.
 func (rules mockRules) tupleContains(body *codeBuilder, drawn *codenode.Node, items *codenode.TSType, ctx *EmitContext) *codenode.Node {
 	refused := func() *codenode.Node {
 		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains over a tuple (prefixItems) base."+mockNeedsHook)))

@@ -92,7 +92,6 @@ func (bounds mockBounds) clamp(count *codenode.Node) *codenode.Node {
 	return count
 }
 
-// refusesKeys: `closed` or `propertyNames` may refuse a key.
 func (bounds mockBounds) refusesKeys() bool {
 	return bounds.closed != nil || len(bounds.rules.names) > 0
 }
@@ -306,7 +305,7 @@ func (tuple *boundedTuple) shape(body *codeBuilder, items *codenode.TSType, boun
 	return slots.Node()
 }
 
-// close drops what stands at a refused index, all after an optional slot included, and draws again what a pattern asks for.
+// close drops what stands at a refused index, all after an optional slot included, and redraws for the patterns.
 func (tuple *boundedTuple) close(body *codeBuilder, items *codenode.TSType, bounds mockBounds, ctx *EmitContext) *codenode.Node {
 	shaped, item, found := ctx.element("shaped", nil), ctx.element("item", nil), ctx.element("found", nil)
 	size := shaped.Member("length", true)
