@@ -111,6 +111,7 @@ func TestMock_RuleValueOfAnotherType(t *testing.T) {
 	}{
 		{"the same type", with(mockRuled(one("left"), mockArrayOf("root", "left")), left...), nil, "const match0="},
 		{"an arm of the item type", with(mockRuled(one("left"), mockArrayOf("root", "either")), append(left, either)...), nil, "const match0="},
+		{"an item type that takes all", with(mockRuled(one("left"), mockArrayOf("root", "all")), append(left, &reflection.RunType{ID: "all", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("any"), makeRef("boo")}})...), nil, "const match0="},
 		{"another object", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), nil, "mockNarrow(drawn0,Eq2V_"},
 		{"another object, fixed", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), []string{narrowed}, "const match0="},
 		{"another Set", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), nil, ""},
