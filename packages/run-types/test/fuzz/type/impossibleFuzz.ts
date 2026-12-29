@@ -69,10 +69,12 @@ function atom(): SmallType {
   return {text: `(${left.text}) | (${right.text})`, values: [...left.values, ...right.values]};
 }
 
-/** The type of a property. Never `never`: `validate` skips such a property as no data, while no value has it. **/
+/** `validate` skips a property or a text key of such a type as no data, while no value has it: it cannot judge there. **/
+const isNever = ({text, values}: SmallType): boolean => /^[(]?never/.test(text) && !values.length;
+
 function member(): SmallType {
   const type = atom();
-  return /^[(]?never/.test(type.text) && !type.values.length ? member() : type;
+  return isNever(type) ? member() : type;
 }
 
 function rulesText(rules: [name: string, value: string | undefined][]): string {
@@ -209,7 +211,11 @@ function ruledType(own = atom()): SmallType {
     }
     case 4: {
       const rules = keyRules();
-      return ruled('FormattedObject', withKeys({...record(pick(INDEX_KEYS), own), before: own.before}, rules.asked), rules);
+      return ruled(
+        'FormattedObject',
+        withKeys({...record(pick(isNever(own) ? INDEX_KEYS.slice(1) : INDEX_KEYS), own), before: own.before}, rules.asked),
+        rules
+      );
     }
     default: {
       const rules = keyRules();
