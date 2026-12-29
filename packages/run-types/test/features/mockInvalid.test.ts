@@ -1,4 +1,4 @@
-// The `invalid` option through the public API. A native program throws instead of holding most wrong values.
+// JavaScript only: a native program throws instead of holding most wrong values.
 import {afterEach, describe, expect, it} from 'vitest';
 import {createValidateFn, overrideValidate} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';

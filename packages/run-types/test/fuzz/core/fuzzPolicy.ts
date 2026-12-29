@@ -88,8 +88,7 @@ export const GENERATED_MOCK_FLOOR = 0.85;
 /** The same share in the non-data lane: 8 draws of 100 types ran 85 and more and compared 100. **/
 export const NONDATA_GENERATED_MOCK_FLOOR = 0.75;
 
-/** Share of types whose `invalid` mocks reach their validator, in both lanes: 400 types gave 50%. The rest have no
- *  validator, accept everything or cannot be mocked. **/
+/** 400 types gave 50% in both lanes: the rest have no validator, accept everything or cannot be mocked. **/
 export const INVALID_MOCK_FLOOR = 0.25;
 
 /**

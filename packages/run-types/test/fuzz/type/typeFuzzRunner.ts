@@ -121,7 +121,7 @@ export interface TypeFuzzReport {
   comparedLoopMocks: number;
   /** Of those, the types with a part no finite value fits: their mocks may throw at the depth limit. **/
   endlessMocks: number;
-  /** The types whose `invalid` mocks were given to their validator. **/
+  /** Types whose `invalid` mocks were given to their validator. **/
   invalidMocks: number;
   iterations: number;
   seed: number;
@@ -433,7 +433,7 @@ function checkInvalidMock(compiled: CompiledType, seed: number, out: Violation[]
     try {
       mockWith(valid);
     } catch {
-      // There is no value to break, which GM2 and GM3 judge.
+      // No value to break; GM2 and GM3 judge the throw.
       continue;
     }
     checked = true;

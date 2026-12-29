@@ -1,4 +1,4 @@
-// The `invalid` option in a strict native build, which loads no validator for a mock: the whole value is replaced.
+// A strict native build loads no validator for a mock, so `invalid` replaces the whole value.
 import {describe, expect, it} from 'vitest';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 
@@ -7,7 +7,6 @@ interface StrictInvalidUser {
   age: number;
 }
 
-/** The kind of the mock, or what stopped the program. **/
 function answer(make: () => unknown): string {
   try {
     const value: unknown = make();

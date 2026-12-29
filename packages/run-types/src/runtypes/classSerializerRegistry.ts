@@ -224,7 +224,6 @@ export function isClassSerializerRegistered(cls: AnyClass): boolean {
   return classStates.has(cls);
 }
 
-/** Whether `value` was built by a class with a registered serializer. **/
 export function isRegisteredInstance(value: object): boolean {
   for (const cls of classStates.keys()) if (value instanceof cls) return true;
   return false;

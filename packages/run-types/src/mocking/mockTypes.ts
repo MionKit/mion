@@ -55,14 +55,13 @@ export interface MockOptions {
    *  non-serialisable natives) instead of skipping or throwing on them. Off by default, since a mock is a
    *  DataOnly-shaped value; on, the mock carries the non-data members and exercises the serializers' drop / fail. **/
   nonDataTypes?: boolean;
-  /** Generate a value that FAILS `validate<T>`: a normal mock with ONE position replaced by a wrong value, checked by
-   *  the type's own validator. Only a type that accepts everything (`any`) still gets a valid one. The whole value is
-   *  replaced for a type with no validator (a function, `symbol`, `RegExp`, …). Off by default. **/
+  /** Generate a value that FAILS `validate<T>`: a mock with ONE position replaced by a wrong value, checked by the type's
+   *  own validator. Only a type that accepts everything (`any`) still gets a valid one; a type with no validator
+   *  (a function, `symbol`, `RegExp`, …) is replaced whole. Off by default. **/
   invalid?: boolean;
-  /** When `invalid` is on, biases the DEPTH (0..1) at which the wrong value lands: `1` corrupts a leaf, `0` replaces
-   *  the whole root, values in between spread the break across all depths (a mid value can replace a whole nested object
-   *  with a non-object). Every place in a plain object or list is a candidate; a `Date`, `Map`, `Set` or registered
-   *  class is replaced whole. Default `0.85`, usually a deep field. **/
+  /** Biases how DEEP (0..1) the `invalid` value lands: `1` breaks a leaf, `0` replaces the whole root, values in between
+   *  reach every depth (a whole nested object can become a non-object). A `Date`, `Map`, `Set` or registered class is
+   *  replaced whole. Default `0.85`, usually a deep field. **/
   invalidLeafProbability?: number;
   /** Draw credit-card mocks from the published gateway sandbox numbers (`4111111111111111`, ...) instead of
    *  generating a fresh one. Off by default; turn it on when the mocked data reaches a real gateway sandbox,

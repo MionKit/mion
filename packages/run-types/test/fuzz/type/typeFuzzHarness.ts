@@ -104,7 +104,6 @@ export type WiredFns = Partial<
     formatTransform: (value: unknown) => unknown;
     /** The mock with every optional member drawn, so D3 sees the members a plain mock may leave out. **/
     mockFull: FuzzTarget['mock'];
-    /** A mock with the options of the call. **/
     mockWith: (options: Partial<MockOptions>) => unknown;
     /** `createValidateFn<DataOnly<T>>()`, which D4 holds against `validate`. **/
     validateDataOnly: FuzzTarget['validate'];

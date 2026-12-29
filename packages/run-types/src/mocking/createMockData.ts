@@ -1,7 +1,7 @@
 // Public surface for the mock-value generator, kept out of `createRTFunctions.ts` so bundlers can drop the whole
 // mock subtree from bundles that don't reference `createMockDataFn`.
 // A type with an `mk` entry runs its generated function; the walker (mockType.ts) mocks the rest, and any call with a hook.
-// `invalid` breaks the finished mock (breakMock.ts), whichever made it.
+// `invalid` breaks the finished mock of either (breakMock.ts).
 
 import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
 import {entryTupleKey, initFromTuple, isEntryTuple} from '../runtypes/entryTuple.ts';
@@ -77,8 +77,7 @@ interface CreateMockDataFn {
  *  validates it, so a dynamic options bag stays legal and simply keeps the build-time knobs invisible. **/
 export const createMockDataFn: CreateMockDataFn = createMockDataFnImpl as never;
 
-/** None for a type that is never data (a symbol, a function, a promise), whose validator throws when it is built, and in a
- *  build for scriptc that validates the type nowhere. **/
+/** None for a type that is never data (its validator throws when built), or that a scriptc build validates nowhere. **/
 function validatorOf(typeId: string): MockCheck | undefined {
   try {
     // Through `unknown`: a direct cast is one more untyped function under scriptc.
