@@ -59,9 +59,10 @@ export interface MockOptions {
    *  the type's own validator. Only a type that accepts everything (`any`) still gets a valid one. The whole value is
    *  replaced for a type with no validator (a function, `symbol`, `RegExp`, …). Off by default. **/
   invalid?: boolean;
-  /** When `invalid` is on, biases the DEPTH (0..1) at which the wrong value lands, every place in a plain object or
-   *  list being a candidate (a `Date`, `Map`, `Set` or registered class is replaced whole): `1` corrupts a leaf, `0` replaces the whole root, values in between spread the break across all
-   *  depths (a mid value can replace a whole nested object with a non-object). Default `0.85`, usually a deep field. **/
+  /** When `invalid` is on, biases the DEPTH (0..1) at which the wrong value lands: `1` corrupts a leaf, `0` replaces
+   *  the whole root, values in between spread the break across all depths (a mid value can replace a whole nested object
+   *  with a non-object). Every place in a plain object or list is a candidate; a `Date`, `Map`, `Set` or registered
+   *  class is replaced whole. Default `0.85`, usually a deep field. **/
   invalidLeafProbability?: number;
   /** Draw credit-card mocks from the published gateway sandbox numbers (`4111111111111111`, ...) instead of
    *  generating a fresh one. Off by default; turn it on when the mocked data reaches a real gateway sandbox,
