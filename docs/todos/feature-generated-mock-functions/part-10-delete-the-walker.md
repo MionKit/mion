@@ -444,6 +444,8 @@ Node, since the resolver cannot tell whether that output is built natively later
 | a buffer as a root, an item or a Promise's value, and any object with a buffer member, `{b: Uint8Array}` | throws, or does not build inside a Set | the scriptc target |
 | a registered class with its own `serialize`                                                 | its handler reads the wire, which a mock does not have                  | the scriptc target      |
 | a type with its own `overrideFormatTransform`, and each type holding it | nothing yet: the override is reached at run time only | every output |
+| a rule on a collection whose value or match must become another type, with a `Set` or `Map` inside: `TF.FormattedArray<Set<string>[], {contains: Set<'a'>}>`. Also a `Set` item, a `Map` key or an `unknown` half of a `Map` pair of another object type: `TF.FormattedSet<Set<{a?: string}>, {contains: {a?: number}}>`. In three pools of 70 random types with rules, 11, 8 and 20 stay (`RulesNode.ts`, `TestMock_RuleValueOfAnotherType`) | does not build (SC2002, SC1090, SC2020) or throws | every TypeScript output |
+| `any` and `unknown`, so `unknown[]` with `contains` too | a value of `anyValuesList` may be one it cannot hold | the scriptc target |
 
 - On Node nothing speaks against generating the first five in TypeScript output. A flag that says the output is for a native
   build would settle them there.
