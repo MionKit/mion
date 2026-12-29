@@ -268,7 +268,8 @@ ran it, not the walker. **GM2** (both lanes): it gives the walker's values from 
 walker's draws (`test/util/sameValues.ts`), and a budgeted run prints one line per
 compared type. 100 recursive types get their own run, with small options because
 their values grow fast. **GM3**: a recursive mock throws at the depth limit when no finite
-value fits the type, and never when every part has one. `GENERATED_MOCK_FLOOR` (higher in
+value fits the type, and never when every part has one. **GM4**: an `invalid: true` mock fails
+the type's validator, and one seed gives it again. `GENERATED_MOCK_FLOOR` (higher in
 the non-data lane) keeps a lane that runs too few from passing, and `generatedMock.smoke.test.ts` checks fixed shapes.
 
 - `typeFuzzHarness.ts` / `typeFuzzRunner.ts` — compile-a-type harness + the

@@ -69,6 +69,7 @@ export interface FuzzTarget {
 //   GM1 mock-generated   createMockDataFn ran the generated mock the build served, not the walker
 //   GM2 mock-same-values a generated mock gives the walker's values from the walker's draws
 //   GM3 mock-ends        a mock throws at the depth limit only for a type no finite value fits
+//   GM4 mock-invalid     an `invalid` mock fails the type's validator, and one seed gives it again
 //   O12 cross-wire      jsonEncode(compactDecode(compactEncode v)) === jsonEncode(v)
 //                       — the clone and compact wires must agree on the same
 //                       DataOnly value (model-free: no projection oracle needed)
@@ -129,6 +130,7 @@ export type OracleId =
   | 'GM1'
   | 'GM2'
   | 'GM3'
+  | 'GM4'
   | 'D1'
   | 'D2'
   | 'D3'

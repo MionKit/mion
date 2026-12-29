@@ -383,7 +383,8 @@ ground truth O10 / O14 are checked against.
 The fixture's first reflection site is `createMockDataFn<T>()`, so the build also
 serves the generated mock function of a type that has one. Both lanes compare that
 function with the mock walker, draw by draw (**GM2**), and the non-data lane checks
-that the drawn mock ran it (**GM1**). A floor on both counts (`GENERATED_MOCK_FLOOR`)
+that the drawn mock ran it (**GM1**). Every type's `invalid: true` mocks must fail its own
+validator and repeat for one seed (**GM4**). A floor on both counts (`GENERATED_MOCK_FLOOR`)
 fails a run where the generated functions went missing.
 
 The harness ([`typeFuzzHarness.ts`](../packages/run-types/test/fuzz/type/typeFuzzHarness.ts))
