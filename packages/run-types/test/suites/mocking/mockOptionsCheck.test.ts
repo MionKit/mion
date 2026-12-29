@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn, type MockOptions} from '@mionjs/run-types/mocking';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import {seedsWhere} from '../../util/mockSeeds.ts';
 
 interface Pair {
@@ -119,7 +120,7 @@ describe('an enumIndex that is no whole number, 0 or more, always throws', () =>
       const text = `enumIndex must be a whole number, 0 or more, got ${enumIndex}.`;
       for (const mock of mocks) {
         expect(() => mock({mock: {enumIndex}})).toThrow(text);
-        expect(() => mock({mock: {paramsOptions: [{enumIndex} as MockOptions]}})).toThrow(text);
+        expect(() => mock({mock: {paramsOptions: [{...defaultMockOptions, enumIndex}]}})).toThrow(text);
       }
       expect(() => createMockDataFn<Answer>(undefined, {mock: {enumIndex}})).toThrow(text);
     }
