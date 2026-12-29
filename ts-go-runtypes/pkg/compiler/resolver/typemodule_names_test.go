@@ -105,18 +105,20 @@ func TestTypeModuleNames_ImportsAreTheNamesUsed(t *testing.T) {
 		"const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n"}, constants.TargetScriptc)
 	money := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneySerialize +
 		"export const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n"}, constants.TargetScriptc)
+	mock := scanFilesWithTarget(t, map[string]string{"entry.ts": "import {createMockDataFn} from '@mionjs/run-types/mocking';\n" +
+		"export const mock = createMockDataFn<{name: string; when: Date; tags: string[]; near?: {x: number} | null}>();\n"}, constants.TargetScriptc)
 	seen := map[string]int{}
-	for _, resp := range []protocol.Response{short, fixed, point, money} {
+	for _, resp := range []protocol.Response{short, fixed, point, money, mock} {
 		for key, text := range resp.EntryModules {
 			dir, _, _ := strings.Cut(key, "/")
 			switch dir {
-			case constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir, constants.ClassHandlerModuleDir:
+			case constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir, constants.MockValuesModuleDir, constants.ClassHandlerModuleDir:
 				seen[dir]++
 				assertImportsAreTheNamesUsed(t, key, text)
 			}
 		}
 	}
-	for _, dir := range []string{constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir, constants.ClassHandlerModuleDir} {
+	for _, dir := range []string{constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir, constants.MockValuesModuleDir, constants.ClassHandlerModuleDir} {
 		if seen[dir] == 0 {
 			t.Errorf("no %s/ module rendered", dir)
 		}
@@ -124,7 +126,7 @@ func TestTypeModuleNames_ImportsAreTheNamesUsed(t *testing.T) {
 }
 
 var moduleNamePrefixes = []string{constants.TypeRefPrefix, constants.WireTypeRefPrefix, constants.CompactTypeRefPrefix, constants.ClassDataRefPrefix,
-	constants.ClassHandlerRefPrefix}
+	constants.MockValuesRefPrefix, constants.ClassHandlerRefPrefix}
 
 func moduleNamePrefix(name string) string {
 	for _, prefix := range moduleNamePrefixes {

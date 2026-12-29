@@ -17,12 +17,12 @@ type Accessor struct {
 	index *Accessor
 	// castTo and form are StepCast's.
 	castTo *TSType
-	// name is StepMember's and StepReplaced's property.
+	// name is a member step's and StepReplaced's property.
 	name     string
 	position int32
 	step     Step
 	form     CastForm
-	// brackets: StepMember is `['name']`.
+	// brackets: a member step is `['name']`.
 	brackets bool
 	// typed: it spells a cast or a `!`, so its TS print is not its text.
 	typed bool
@@ -42,6 +42,8 @@ const (
 	StepElement
 	// StepMember is `base.name`.
 	StepMember
+	// StepOptionalMember is `base?.name`.
+	StepOptionalMember
 	// StepPosition is `base[2]`.
 	StepPosition
 	// StepIndex is `base[i0]`.
@@ -94,15 +96,39 @@ func (accessor *Accessor) Bind(to *Accessor) {
 
 // Member is `.name`, or `['name']` for a name that is no identifier.
 func (accessor *Accessor) Member(name string, safe bool) *Accessor {
-	var member *Accessor
-	if safe && name != "" {
-		member = accessor.spelledFrom(accessor.node.text+"."+name, StepMember)
-	} else {
-		member = accessor.spelledFrom(accessor.node.text+"["+jsquote.Single(name)+"]", StepMember)
-		member.brackets = true
-	}
-	member.name = name
+	return accessor.member(StepMember, name, safe)
+}
+
+// OptionalMember is `?.name`: undefined when the value itself is.
+func (accessor *Accessor) OptionalMember(name string, safe bool) *Accessor {
+	return accessor.member(StepOptionalMember, name, safe)
+}
+
+func (accessor *Accessor) member(step Step, name string, safe bool) *Accessor {
+	inBrackets := !safe || name == ""
+	member := accessor.spelledFrom(accessor.node.text+memberRead(step, name, inBrackets), step)
+	member.name, member.brackets = name, inBrackets
 	return member
+}
+
+func memberRead(step Step, name string, inBrackets bool) string {
+	switch {
+	case !inBrackets && step == StepOptionalMember:
+		return "?." + name
+	case !inBrackets:
+		return "." + name
+	case step == StepOptionalMember:
+		return "?.[" + jsquote.Single(name) + "]"
+	}
+	return "[" + jsquote.Single(name) + "]"
+}
+
+// Present is a StepOptionalMember as a plain member, for code that runs only when it is there; any other is itself.
+func (accessor *Accessor) Present() *Accessor {
+	if accessor.step != StepOptionalMember {
+		return accessor
+	}
+	return accessor.base.Member(accessor.name, !accessor.brackets)
 }
 
 // At is a fixed position.
@@ -195,13 +221,9 @@ func (out *printer) stepVisitor(at *Accessor, readFrom bool) {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		out.write(at.node.text)
 		return
-	case StepMember:
+	case StepMember, StepOptionalMember:
 		out.stepVisitor(at.base, true)
-		if at.brackets {
-			out.write("[" + jsquote.Single(at.name) + "]")
-		} else {
-			out.write("." + at.name)
-		}
+		out.write(memberRead(at.step, at.name, at.brackets))
 		return
 	case StepPosition:
 		out.stepVisitor(at.base, true)
@@ -258,7 +280,7 @@ func (accessor *Accessor) Base() *Accessor { return accessor.base }
 // Item is what StepIndex reads at, or the value StepReplaced put in, else nil.
 func (accessor *Accessor) Item() *Accessor { return accessor.index }
 
-// Name is StepMember's and StepReplaced's property name.
+// Name is a member step's and StepReplaced's property name.
 func (accessor *Accessor) Name() string { return accessor.name }
 
 func (accessor *Accessor) Start() int {
@@ -277,7 +299,7 @@ func (accessor *Accessor) IsItem() bool {
 	return step == StepPosition || step == StepIndex || step == StepFromEnd
 }
 
-// InBrackets reports StepMember is spelled `['name']`.
+// InBrackets reports a member step is spelled `['name']`.
 func (accessor *Accessor) InBrackets() bool { return accessor.brackets }
 
 // IsName reports the accessor prints one bare name.
@@ -293,7 +315,7 @@ func (accessor *Accessor) ReadsThroughCast() bool {
 		return false
 	case StepCast:
 		return true
-	case StepMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap, StepReplaced, StepNonNull:
+	case StepMember, StepOptionalMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap, StepReplaced, StepNonNull:
 		return accessor.base.ReadsThroughCast()
 	}
 	panic("unreachable")
@@ -305,7 +327,7 @@ func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
-	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepCast, StepNonNull:
+	case StepMember, StepOptionalMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepCast, StepNonNull:
 		return accessor.base.AppendLocals(into)
 	case StepIndex:
 		return accessor.index.AppendLocals(accessor.base.AppendLocals(into))
@@ -352,7 +374,7 @@ func (accessor *Accessor) same(other *Accessor) bool {
 			if !accessor.index.same(other.index) {
 				return false
 			}
-		case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepNonNull:
+		case StepMember, StepOptionalMember, StepPosition, StepFromEnd, StepUnwrap, StepNonNull:
 		}
 		accessor, other = accessor.base, other.base
 	}

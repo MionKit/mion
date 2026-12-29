@@ -172,7 +172,7 @@ export interface ResolvedMockOptions {
   path?: string;
 }
 
-/** Internal: what a generated mock function reads. Later options become fields here, never new parameters. **/
+/** Internal: what a generated mock function reads, beside its part of `values`. Later options become fields here. **/
 export interface MockCall {
   /** Every draw of the call goes through this one source. **/
   r: MockRandom;
@@ -200,6 +200,18 @@ export interface UserMocks {
   rewrite: <T>(value: T, id: string) => T;
   /** A registered generator's value for type `id`, or for its email `part`; always set, as an unregistered name throws. **/
   generator: (name: string, id: string, random: MockRandom, part?: string) => string;
+  /** What a function of `values` is called with. **/
+  context: (random: MockRandom) => MockFieldContext;
+  /** The error for limits of `values` with no value between them. **/
+  limits: (settings: object, min: number | Date, max: number | Date) => Error;
+  /** The length that `settings` ask for; throws when the type takes no list that long. **/
+  length: (settings: {length?: number}, least: number, most: number) => number;
+  /** Throws when `settings` ask for another length than the list reached. **/
+  reached: (settings: {length?: number}, count: number) => void;
+  /** Throws for a member that is no data. **/
+  noData: (settings: object, name: string) => never;
+  /** Throws for a type that no value can satisfy. **/
+  impossible: (kind: number) => never;
 }
 
 /** Internal: one visit of a node that a mock can reach again from inside it. **/
@@ -212,7 +224,7 @@ interface MockVisit {
 }
 
 /** Internal: a type's `mk` function. **/
-export type GeneratedMockFn = (call: MockCall) => unknown;
+export type GeneratedMockFn = (call: MockCall, values?: unknown) => unknown;
 
 /** `values` is written out: with `RunTypeMockOptions<T>`, no mock fits `(options?: RunTypeMockOptions) => unknown`. **/
 export type MockTypeFn<T = unknown> = (options?: Omit<RunTypeMockOptions, 'values'> & {values?: MockValues<T>}) => DataOnly<T>;

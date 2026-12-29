@@ -18,7 +18,7 @@ func mockClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case reflection.SubKindNone:
 		return mockUserClass(rt, ctx)
 	case reflection.SubKindDate:
-		return expr(mockDraw(ctx, purefnids.MockDate, mockOption(ctx, "minDate"), mockOption(ctx, "maxDate")))
+		return mockPlain(rt, purefnids.MockDateOf, ctx)
 	case reflection.SubKindUrl:
 		return expr("new URL('https://example.com')")
 	case reflection.SubKindMap, reflection.SubKindSet:
@@ -95,6 +95,10 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if tracks && len(rt.Contains) > 0 {
 		entries.tracker = ctx.element("isNew", nil)
 	}
+	entries.named = []mockNamed{mockItemPart("items", ctx)}
+	if isMap {
+		entries.named = []mockNamed{mockItemPart("keys", ctx), mockItemPart("values", ctx)}
+	}
 	if !mockMatches(&fill, rt, entries, ctx) {
 		return RTCode{Type: CodeNS}
 	}
@@ -125,7 +129,7 @@ func mockEntryFiller(rt *reflection.RunType, entries *mockCollection, tracks boo
 	var body codeBuilder
 	parts, draws := make([]*codenode.Accessor, len(entries.inner)), make([]*codenode.Node, len(entries.inner))
 	for i, of := range entries.inner {
-		value := mockChild(of, entries.call, ctx)
+		value := mockChild(of, entries.call, entries.named[i], ctx)
 		if value.Type == CodeNS {
 			return value
 		}
@@ -138,7 +142,7 @@ func mockEntryFiller(rt *reflection.RunType, entries *mockCollection, tracks boo
 	if !entries.isMap {
 		item = entries.inner[0]
 	}
-	contained := mockRulesOf(rt).contained(entries.entry(parts...), item, ctx)
+	contained := mockRulesOf(rt).contained(entries.entry(parts...), item, entries.room(ctx), ctx)
 	for i, part := range parts {
 		if contained.Value() == codenode.ValueTrue {
 			body.add("void(", draws[i], ");")
@@ -288,7 +292,7 @@ func mockPromise(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	inner := mockContext(ctx, "inner")
 	value := expr("undefined")
 	if rt.Child != nil {
-		if value = mockChild(rt.Child, inner, ctx); value.Type == CodeNS {
+		if value = mockChild(rt.Child, inner, mockNamed{}, ctx); value.Type == CodeNS {
 			return value
 		}
 	}

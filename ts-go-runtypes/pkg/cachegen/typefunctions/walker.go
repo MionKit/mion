@@ -149,6 +149,8 @@ type Walker struct {
 	disableNoopElision bool
 	// proof is what the parents of the node being compiled have tested (EmitContext.proving).
 	proof proven
+	// mock is what the user's `values` can hold for the node being compiled; only the mock family sets it.
+	mock *mockPart
 }
 
 // factKind enumerates the memoized canonical-node predicates.
@@ -166,6 +168,7 @@ const (
 	factNoopRemoveUnknownKeys
 	factRestoreKeyGuard
 	factMockLoop
+	factMockImpossible
 	factCount
 )
 
@@ -489,6 +492,7 @@ func (w *Walker) dropNodes() {
 	w.declarations = declarations{}
 	w.localVarTypes = nil
 	w.arguments = nil
+	w.mock = nil
 	w.utlLeaf = nil
 	w.nameLeaf = nil
 	w.accessor = nil
@@ -969,6 +973,7 @@ func (w *Walker) innerParams() []codenode.Param {
 			argType = rowAny
 		}
 		params[index].Type = refs.typeOf(argType)
+		params[index].Optional = params[index].Default == "" && index > 0 && index <= len(sig.more) && sig.more[index-1].optional
 	}
 	return params
 }
@@ -1068,8 +1073,11 @@ func (w *Walker) returned() *codenode.Accessor {
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 // sharedCall finds the function again by key, which names all the body depends on; an empty one shares nothing.
 func (w *Walker) createFnInContext(key string, body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
+	return w.hoistFunction(key, codenode.FunctionCode{Params: params, Body: body.Node, Returns: body.Type != CodeRB}, args)
+}
+
+func (w *Walker) hoistFunction(key string, function codenode.FunctionCode, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
-	function := codenode.FunctionCode{Params: params, Body: body.Node, Returns: body.Type != CodeRB}
 	if w.Typed {
 		w.typeCtxFn(&function)
 	}
@@ -1097,9 +1105,11 @@ func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
 	firstArg, hasArgs := sig.innerArg(0)
 	signed, refs := hasArgs && firstArg != rowAny && w.RootType != nil && !w.useLooseInner(), w.sigRefs()
-	function.Result = typeAny
-	if signed {
-		function.Result = refs.typeOf(sig.ctxFnResult)
+	if function.Result == nil {
+		function.Result = typeAny
+		if signed {
+			function.Result = refs.typeOf(sig.ctxFnResult)
+		}
 	}
 	for i := range function.Params {
 		param := &function.Params[i]
@@ -1117,6 +1127,9 @@ func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 
 func (w *Walker) ctxFnParamType(local *codenode.Accessor, sig tsSignature, refs typeRefs) *codenode.TSType {
 	if index := slices.Index(w.arguments, local); index >= 0 {
+		if w.mock != nil && index == 1 {
+			return w.mock.own
+		}
 		argType, _ := sig.innerArg(index)
 		return refs.typeOf(argType)
 	}
@@ -1130,7 +1143,7 @@ func localKindType(local *codenode.Accessor) *codenode.TSType {
 		return typeNumber
 	case codenode.StepKey:
 		return typeString
-	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepPosition, codenode.StepIndex,
+	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepOptionalMember, codenode.StepPosition, codenode.StepIndex,
 		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepCast, codenode.StepNonNull:
 		return nil
 	}
@@ -1153,6 +1166,9 @@ func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
 		outside[index] = w.argument(index)
 	}
 	outside = accessor.AppendLocals(outside)
+	if w.mock != nil && w.mock.isSet() {
+		outside = w.mock.at.AppendLocals(outside)
+	}
 	if w.options.prefixesDepPath {
 		outside = accessor.AppendPathLocals(outside)
 	}

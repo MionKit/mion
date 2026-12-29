@@ -112,7 +112,7 @@ func (path *pathWriter) stepVisitor(at *Accessor) {
 	case StepElement, StepReplaced, StepCast, StepNonNull:
 		path.stepVisitor(at.base)
 		return
-	case StepMember:
+	case StepMember, StepOptionalMember:
 		if replacement := at.base.replacement(at.name); replacement != nil {
 			path.stepVisitor(replacement)
 			return
@@ -167,7 +167,7 @@ func (accessor *Accessor) replacement(name string) *Accessor {
 		return accessor.base.replacement(name)
 	case StepElement, StepCast, StepNonNull:
 		return accessor.base.replacement(name)
-	case StepArgument, StepCounter, StepKey, StepMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap:
+	case StepArgument, StepCounter, StepKey, StepMember, StepOptionalMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap:
 		return nil
 	}
 	panic("unreachable")

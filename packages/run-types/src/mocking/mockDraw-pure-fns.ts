@@ -13,6 +13,7 @@ import {
   mockEnterId,
   mockInstanceId,
   mockIntId,
+  mockIsAbsentId,
   mockItemContextId,
   mockKeyOrderId,
   mockNarrowId,
@@ -65,6 +66,7 @@ export type PropertyProbability = (
   probability: number,
   byName: Record<string | number, number> | undefined
 ) => number;
+export type IsAbsent = (call: MockCall, name: string) => boolean;
 export type UnionArm = (random: MockRandom, forced: number | undefined, count: number) => number;
 // `MockCall['o']`: typed output would copy a named MockOptions into the function, its `unknown` fields included.
 export type RecursionLimit = (options: MockCall['o']) => number;
@@ -77,7 +79,7 @@ export interface UnionTry {
   count: number;
   soonest: number;
 }
-export type UnionStart = (call: MockCall, count: number, soonest: number) => UnionTry;
+export type UnionStart = (call: MockCall, count: number, soonest: number, named?: number) => UnionTry;
 export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
 export type SamplingError = (message: string) => Error;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
@@ -340,10 +342,9 @@ export const mockEnter = registerPureFnFactory(function (utl: RTUtils) {
     while (last && last.id !== id) last = last.up;
     const level = last ? last.level + 1 : 1;
     const limit = recursionLimit(call.o);
-    const pastLimit = level > limit;
     // With a limit of 1 the first visit is also the last.
-    const decays = !pastLimit && (level > 1 || limit < 2);
-    return {...call, o: decays ? decay(call.o, level) : call.o, visit: {id, level, up: call.visit}, pastLimit};
+    const decays = level > 1 || limit < 2;
+    return {...call, o: decays ? decay(call.o, level) : call.o, visit: {id, level, up: call.visit}, pastLimit: level > limit};
   };
 }, mockEnterId);
 
@@ -366,6 +367,14 @@ export const mockPropertyProbability = registerPureFnFactory(function () {
     return own ?? probability;
   };
 }, mockPropertyProbabilityId);
+
+/** Whether an optional property that `values` does not name is left out. **/
+export const mockIsAbsent = registerPureFnFactory(function (utl: RTUtils) {
+  const probabilityOf = utl.getPureFn(mockPropertyProbability) as PropertyProbability;
+  return function _mock_is_absent(call: MockCall, name: string): boolean {
+    return call.r.float() > probabilityOf(name, call.o.optionalProbability, call.o.optionalPropertyProbability);
+  };
+}, mockIsAbsentId);
 
 /** With no forced index, even a single arm costs one draw. **/
 export const mockUnionArm = registerPureFnFactory(function (utl: RTUtils) {
@@ -416,14 +425,17 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
 }, mockPastLimitId);
 
 // Written out, not `UnionTry`: a native build would then read a second copy of `MockRandom` from the package.
-/** `soonest`: the arm with the shortest way to an end, -1 for none. `left`: the arms still to try, this one included. **/
+/** `soonest`: the arm with the shortest way to an end, -1 for none. `left`: the arms still to try, this one included.
+ *  `named`: the arm that `values` holds settings for, the only one to try; -1 for none. **/
 export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
   const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
   return function _mock_union_start(
     call: MockCall,
     count: number,
-    soonest: number
+    soonest: number,
+    named: number = -1
   ): {call: MockCall; arm: number; left: number; count: number; soonest: number} {
+    if (named >= 0) return {call, arm: named, left: 1, count, soonest: -1};
     const isEnding = call.ending && soonest >= 0 && call.o.unionIndex === undefined;
     return {call, arm: isEnding ? soonest : unionArm(call.r, call.o.unionIndex, count), left: count, count, soonest};
   };

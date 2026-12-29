@@ -426,6 +426,10 @@ const (
 	ClassDataRefPrefix = "D_"
 	// ClassDataModuleDir is the subdirectory of the registered classes' data type modules (target scriptc).
 	ClassDataModuleDir = "d"
+	// MockValuesRefPrefix names a mock settings type module's export, `V_<typeId>` (emitMode ts).
+	MockValuesRefPrefix = "V_"
+	// MockValuesModuleDir is the subdirectory of the mock settings type modules, one per type id (emitMode ts).
+	MockValuesModuleDir = "v"
 	// ClassHandlerRefPrefix names a registered class's typed handler, `__rtcs_<typeId>` (target scriptc).
 	ClassHandlerRefPrefix = "__rtcs_"
 	// ClassRegisterRefPrefix names the typed register function a registration call is rewritten to (target scriptc).

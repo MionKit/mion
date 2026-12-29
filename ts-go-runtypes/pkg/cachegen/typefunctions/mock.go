@@ -14,11 +14,11 @@ import (
 )
 
 // MockEmitter draws in the walker's order (packages/run-types/src/mocking/mockType.ts), so a seed gives one value from either.
-// Its argument is the mock call (`MockCall`), never a value. A kind with no code answers CodeNS: the walker mocks that type.
+// Its arguments are the mock call (`MockCall`), never a value, and what the user's `values` hold for the type. A kind with no code answers CodeNS: the walker mocks that type.
 type MockEmitter struct{}
 
 func (MockEmitter) Args() []ArgSpec {
-	return []ArgSpec{{Name: "c", Default: ""}}
+	return []ArgSpec{{Name: "c", Default: ""}, {Name: "v", Default: ""}}
 }
 
 // Supports is true for every node: a child with no code must reach EmitVisitor to drop its parents' entry too.
@@ -45,15 +45,22 @@ func (MockEmitter) ReturnName() string {
 
 // EmitDependencyCall is an expression: the child returns its value.
 func (MockEmitter) EmitDependencyCall(_ *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
+	if part := ctx.mockPart(); part.isSet() {
+		return ctx.emitDepCall(childID, ctx.Accessor(), ",", part.at)
+	}
 	return ctx.emitDepCall(childID, ctx.Accessor())
 }
 
 // EmitConstraints makes a root on a loop count its own visit; for any other caller the parent did.
 func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
-	if rt.FormatAnnotation != nil && base.Type != CodeNS {
+	if base.Type == CodeNS {
+		return base
+	}
+	if rt.FormatAnnotation != nil {
 		base = mockFormatLayers(rt, base, ctx)
 	}
-	if !ctx.IsRoot() || base.Type == CodeNS || !mockOnLoop(rt, ctx) {
+	base = mockAnswerFirst(rt, base, ctx)
+	if !ctx.IsRoot() || !mockOnLoop(rt, ctx) {
 		return base
 	}
 	call := ctx.Accessor()
@@ -70,6 +77,7 @@ func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, bas
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	ctx.enterMockPart(rt)
 	// A NaN literal is not in the type graph.
 	if reflection.IsNaN(rt.Literal) {
 		return RTCode{Type: CodeNS}
@@ -85,16 +93,16 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	}
 	switch rt.Kind {
 	case reflection.KindString:
-		return RTCode{Node: mockStringDraw(ctx), Type: CodeE}
+		return mockPlain(rt, purefnids.MockStringOf, ctx)
 
 	case reflection.KindNumber:
-		return RTCode{Node: mockBoundedDraw(ctx, purefnids.MockNumber), Type: CodeE}
+		return mockPlain(rt, purefnids.MockNumberOf, ctx)
 
 	case reflection.KindBigInt:
-		return RTCode{Node: mockBoundedDraw(ctx, purefnids.MockBigint), Type: CodeE}
+		return mockPlain(rt, purefnids.MockBigintOf, ctx)
 
 	case reflection.KindBoolean:
-		return RTCode{Node: mockDraw(ctx, purefnids.MockBoolean), Type: CodeE}
+		return mockPlain(rt, purefnids.MockBooleanOf, ctx)
 
 	case reflection.KindSymbol:
 		return RTCode{Node: mockDraw(ctx, purefnids.MockSymbol, mockOption(ctx, "symbolName"), mockOption(ctx, "symbolLength"),
@@ -210,19 +218,10 @@ func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTC
 	}
 	given := mockGiven(rt, ctx.valueType(rt), ctx)
 	value := expr("(", given, "=", asked, ")===undefined?", draw.Node, ":", given)
-	if rt.Kind != reflection.KindString {
+	if rt.Kind != reflection.KindString || !mockRewrites(rt) {
 		return value
 	}
-	// In a function: a rewrite can name its value twice, and a draw must run once.
-	text := codenode.Argument("text")
-	scratch := formatTransformExpr(rt, text, formats.NewScratchEmitContext())
-	if scratch == nil {
-		return value
-	}
-	rewritten := formats.HoistCall(ctx, "rewrite", scratch.Src(), formats.Param(ctx, text, "string"), value.Node, func() *codenode.Node {
-		return codenode.Code("return ", formatTransformExpr(rt, text, ctx).Ungrouped())
-	})
-	return expr(rewritten)
+	return expr(mockRewrite(rt, value.Node, ctx))
 }
 
 // mockAsked is the registered function's answer for rt, undefined to draw.
@@ -272,35 +271,57 @@ func mockEntered(rt *reflection.RunType, call *codenode.Node, ctx *EmitContext) 
 	return codenode.Atom(ctx.UsePureFn(purefnids.MockEnter), "(", call, ",", quoteJS(ctx.ResolveRef(rt).ID), ")")
 }
 
-// mockChild is a child's value; call is the context its parent hands over.
-func mockChild(child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
+// mockChild is a child's value; call is the context its parent hands over, named what `values` hold for it.
+func mockChild(child *reflection.RunType, call *codenode.Accessor, named mockNamed, ctx *EmitContext) RTCode {
 	if !mockOnLoop(child, ctx) {
-		return mockInside(child, call, ctx)
+		return mockInside(child, call, named, ctx)
 	}
-	entered := mockContext(ctx, "call")
-	value := mockInside(child, entered, ctx)
+	entered, own := mockContext(ctx, "call"), named
+	if named.isSet() {
+		// A parameter of its own: TypeScript forgets in a new function what a test said of the old name.
+		own.at = ctx.element("part", nil)
+		ctx.walker.setLocalType(own.at.Text(), mockPartType(child, named.isAnswered, ctx))
+	}
+	value := mockInside(child, entered, own, ctx)
 	if value.Type == CodeNS {
 		return value
 	}
 	var body codeBuilder
 	body.add("const ", entered, "=", mockEntered(child, call.Node(), ctx), ";return ", value.Node)
-	return ctx.walker.hoistOver(body.done(CodeRB), call)
+	if !named.isSet() {
+		return ctx.walker.hoistOver(body.done(CodeRB), call)
+	}
+	return ctx.walker.hoistPart(body.done(CodeRB), call, own.at, named.at, codenode.FunctionCode{Params: []codenode.Param{{Local: call}, {Local: own.at}}})
 }
 
 // mockInside is the one way to a child's value; call is already mockEntered for it.
-func mockInside(child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
+func mockInside(child *reflection.RunType, call *codenode.Accessor, named mockNamed, ctx *EmitContext) RTCode {
+	resolved, outer := ctx.ResolveRef(child), ctx.walker.mock
+	// No answer helps: code that asked for one would only grow the text.
+	isRefused, passed := named.isSet() && !isMockWrapper(resolved) && mockIsImpossible(resolved, ctx), named
+	if isRefused {
+		passed = mockNamed{}
+	}
+	ctx.walker.mock = &mockPart{mockNamed: passed, own: ctx.mockPart().own}
 	ctx.SetChildAccessor(call)
 	code := ctx.CompileChild(child, CodeE)
+	ctx.walker.mock = outer
 	if code.IsEmpty() {
 		return RTCode{Type: CodeNS}
 	}
-	resolved := ctx.ResolveRef(child)
-	// A property reads its owner's options and is never visited more often, so the owner passes the limit first.
+	// Without a part a property needs no test: it reads its owner's options and is never visited more often.
 	isProperty := resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature
-	if isProperty || !mockOnLoop(resolved, ctx) {
-		return code
+	if mockOnLoop(resolved, ctx) && (named.isSet() || !isProperty) {
+		isPast := codenode.Code(call.Member("pastLimit", true))
+		if named.isSet() {
+			isPast = codenode.Code(isPast, "&&", named.isUnnamed())
+		}
+		code = expr(isPast, "?", mockPastLimit(ctx.walker.peekStack().RT, resolved, call, ctx), ":", code.Node)
 	}
-	return expr(call.Member("pastLimit", true), "?", mockPastLimit(ctx.walker.peekStack().RT, resolved, call, ctx), ":", code.Node)
+	if isRefused {
+		return mockUnlessNamed(resolved, named, code.Node, ctx)
+	}
+	return code
 }
 
 // mockPastLimit answers as the walker's `takesUndefined` does (mockType.ts). call is child's own context.
@@ -352,15 +373,15 @@ func mockItemCount(ctx *EmitContext, call *codenode.Accessor) *codenode.Node {
 // mockLoop writes the loop over index that draws value; CodeNS when it has no code.
 type mockLoop func(index *codenode.Accessor, length, value *codenode.Node) RTCode
 
-// mockItems takes the collection's own context as call. False: item or loop has no code.
-func mockItems(body *codeBuilder, item *reflection.RunType, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, loop mockLoop) bool {
+// mockItems takes the collection's own context as call, and what `values` hold for each item. False: item or loop has no code.
+func mockItems(body *codeBuilder, item *reflection.RunType, named mockNamed, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, loop mockLoop) bool {
 	// The count is drawn all the same, so the values after an always empty list do not move.
 	if mockHasNoValue(item, ctx) {
 		body.add(count, ";")
 		return true
 	}
 	itemCall, length := mockContext(ctx, "item"), textNode(ctx.NextLocalVar("n"))
-	value := mockInside(item, itemCall, ctx)
+	value := mockInside(item, itemCall, named, ctx)
 	if value.Type == CodeNS {
 		return false
 	}
@@ -384,15 +405,18 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	var body codeBuilder
 	list := ctx.element("items", nil)
 	body.add("const ", list, codenode.Annotation(ctx.valueType(ctx.ResolveRef(rt.Child)).Array(), false), "=[];")
-	count := codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor()))
 	bounds := mockBoundsOf(rt)
+	count, named := mockListCount(bounds, ctx), mockItemPart("items", ctx)
 	if len(bounds.rules.contains) > 0 || len(bounds.rules.patterns) > 0 {
-		filled := mockRuledArray(rt, list, bounds.clamp(count), bounds, ctx)
+		filled := mockRuledArray(rt, list, count, named, bounds, ctx)
 		body.add(filled.Node)
 		return RTCode{Node: body.done(CodeRB).Node, Type: filled.Type}
 	}
-	if !mockItems(&body, rt.Child, bounds.clamp(count), ctx.Accessor(), ctx, mockBoundedItems(list, bounds, nil, ctx)) {
+	if !mockItems(&body, rt.Child, named, count, ctx.Accessor(), ctx, mockBoundedItems(list, bounds, nil, ctx)) {
 		return RTCode{Type: CodeNS}
+	}
+	if mockHasNoValue(rt.Child, ctx) || bounds.refusesKeys() && !bounds.unique {
+		mockReached(&body, list, ctx)
 	}
 	body.add("return ", list)
 	return body.done(CodeRB)
@@ -402,7 +426,7 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 // An optional slot with no value needs one too: TypeScript refuses the cast.
 func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	members := tupleMembers(rt, ctx)
-	values, calls := make([]RTCode, len(members)), make([]*codenode.Accessor, len(members))
+	values, calls, named := make([]RTCode, len(members)), make([]*codenode.Accessor, len(members)), make([]mockNamed, len(members))
 	restIndex := tupleRestIndex(members)
 	bounds := mockBoundsOf(rt)
 	fillsList := restIndex >= 0 || bounds.shapesTuple()
@@ -420,14 +444,15 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			if onLoop {
 				rest.add("if(", calls[i].Member("pastLimit", true), ")", restList, ".push(", mockPastLimit(rt, member, calls[i], ctx), ");else{")
 			}
-			if !mockItems(&rest, member.Child, mockItemCount(ctx, calls[i]), calls[i], ctx, mockBoundedItems(restList, mockBounds{}, nil, ctx)) {
+			if !mockItems(&rest, member.Child, mockNamed{}, mockItemCount(ctx, calls[i]), calls[i], ctx, mockBoundedItems(restList, mockBounds{}, nil, ctx)) {
 				return RTCode{Type: CodeNS}
 			}
 			if onLoop {
 				rest.add("}")
 			}
 		} else {
-			values[i] = mockInside(member, calls[i], ctx)
+			named[i] = mockSlotPart(&body, member, i, ctx)
+			values[i] = mockInside(member, calls[i], named[i], ctx)
 			if values[i].Type == CodeNS {
 				return values[i]
 			}
@@ -455,7 +480,11 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		for parts.required < parts.count && !members[parts.required].Optional {
 			parts.required++
 		}
+		parts.held = strconv.Itoa(parts.required)
 		body.add("let ", list, listType, "=[", commaCodes(beforeRest).Node, "];")
+		if bounds.unique || bounds.most != "" || bounds.refusesKeys() || len(bounds.rules.patterns) > 0 {
+			parts.holdNamed(&body, named, ctx)
+		}
 		if restIndex >= 0 {
 			parts.rest = restList
 			body.add("let ", restList, listType, "=[];")
@@ -467,7 +496,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		}
 		if len(bounds.rules.patterns) > 0 {
 			hasCode := false
-			if parts.refit, hasCode = bounds.rules.refit(members, tuple.Items(), ctx); !hasCode {
+			if parts.refit, hasCode = bounds.rules.refit(rt, members, tuple.Items(), ctx); !hasCode {
 				return RTCode{Type: CodeNS}
 			}
 		}
@@ -497,18 +526,41 @@ func mockTupleMember(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt.Child == nil || isRestTupleMember(rt) {
 		return RTCode{Type: CodeNS}
 	}
+	named := ctx.mockPart().mockNamed
 	if !rt.Optional {
-		return mockChild(rt.Child, ctx.Accessor(), ctx)
-	}
-	present := expr("undefined")
-	if !mockHasNoValue(rt.Child, ctx) {
-		present = mockChild(rt.Child, ctx.Accessor(), ctx)
-	}
-	if present.Type == CodeNS {
-		return present
+		return mockChild(rt.Child, ctx.Accessor(), named, ctx)
 	}
 	drawFloat := ctx.Accessor().Member("r", true).Member("float", true)
-	return expr(drawFloat, "()>", mockOption(ctx, "optionalProbability"), "?undefined:", present.Node)
+	isAbsent := codenode.Code(drawFloat, "()>", mockOption(ctx, "optionalProbability"))
+	if named.isSet() {
+		isAbsent = codenode.Code(named.isUnnamed(), "&&", isAbsent)
+	}
+	return mockOptional(rt, named, isAbsent, textNode("undefined"), func(named mockNamed) RTCode {
+		return mockChild(rt.Child, ctx.Accessor(), named, ctx)
+	}, ctx)
+}
+
+// mockOptional is an optional member's value. A function of `values` can leave it out, whatever its type.
+func mockOptional(rt *reflection.RunType, named mockNamed, isAbsent, none *codenode.Node, value func(mockNamed) RTCode, ctx *EmitContext) RTCode {
+	if named.isSet() && mockIsImpossible(rt.Child, ctx) {
+		drawn := mockOptional(rt, mockNamed{}, isAbsent, none, value, ctx)
+		if drawn.Type == CodeNS {
+			return drawn
+		}
+		return mockUnlessNamed(rt.Child, named, drawn.Node, ctx)
+	}
+	drawn := codenode.Code("(void(", isAbsent, "),", none, ")")
+	if !mockHasNoValue(rt.Child, ctx) {
+		present := value(named.answered())
+		if present.Type == CodeNS {
+			return present
+		}
+		drawn = codenode.Code(isAbsent, "?undefined:", present.Node)
+	}
+	if !named.isSet() {
+		return expr(drawn)
+	}
+	return expr(mockIsFunction(named.at), "?", mockAnswer(ctx.ResolveRef(rt.Child), named.at, true, ctx), ":", drawn)
 }
 
 // mockProperty is the value alone, `undefined` when absent; the object's arm writes the key.
@@ -516,36 +568,34 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeNS}
 	}
+	named := ctx.mockPart().mockNamed
 	if !rt.Optional {
-		return mockPropertyValue(rt.Child, ctx)
+		return mockPropertyValue(rt.Child, named, ctx)
 	}
-	probability := codenode.Atom(ctx.UsePureFn(purefnids.MockPropertyProbability), "(", quoteJS(rt.Name), ",",
-		mockOption(ctx, "optionalProbability"), ",", mockOption(ctx, "optionalPropertyProbability"), ")")
-	absent := codenode.Code(ctx.Accessor().Member("r", true).Member("float", true), "()>", probability)
-	if mockHasNoValue(rt.Child, ctx) {
-		// TypeScript refuses a plain undefined for a type with no value.
-		return expr("(void(", absent, "),", ctx.walker.ts().nonNull(textNode("undefined")), ")")
+	isAbsent := mockAbsent(rt, named, ctx)
+	needsNonData := mockNeedsNonDataTypes(rt.Child, ctx)
+	if needsNonData {
+		isAbsent = codenode.Code(isAbsent, "||!", mockOption(ctx, "nonDataTypes"))
 	}
-	present := mockPropertyValue(rt.Child, ctx)
-	if present.Type == CodeNS {
-		return present
-	}
-	if mockNeedsNonDataTypes(rt.Child, ctx) {
-		return expr(absent, "||!", mockOption(ctx, "nonDataTypes"), "?undefined:", present.Node)
-	}
-	return expr(absent, "?undefined:", present.Node)
+	// TypeScript refuses a plain undefined for a type with no value.
+	return mockOptional(rt, named, isAbsent, ctx.walker.ts().nonNull(textNode("undefined")), func(named mockNamed) RTCode {
+		return mockPropertyValue(rt.Child, named, ctx)
+	}, ctx)
 }
 
 // mockPropertyValue writes a RegExp or function uncast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
-func mockPropertyValue(child *reflection.RunType, ctx *EmitContext) RTCode {
+func mockPropertyValue(child *reflection.RunType, named mockNamed, ctx *EmitContext) RTCode {
 	if resolved := ctx.ResolveRef(child); resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction) {
 		if resolved.FormatAnnotation != nil {
 			// The walker asks a registered function for it.
 			return RTCode{Type: CodeNS}
 		}
+		if named.isSet() && !named.isAnswered {
+			return expr(mockIsFunction(named.at), "?", mockAsk(named.at, ctx), ":", codenode.Group(mockNonData(resolved, ctx)))
+		}
 		return expr(codenode.Group(mockNonData(resolved, ctx)))
 	}
-	return mockChild(child, ctx.Accessor(), ctx)
+	return mockChild(child, ctx.Accessor(), named, ctx)
 }
 
 // objectMock is an object's literal, and what is written after it.
@@ -556,11 +606,14 @@ type objectMock struct {
 	// asType: an absent optional member holds `undefined`, which TypeScript refuses without a cast.
 	asType     bool
 	signatures []*reflection.RunType
+	// named is what `values` hold for each member, by its name; reads are the locals that hold some of it.
+	named map[string]mockNamed
+	reads codeBuilder
 }
 
 // mockObject keeps the graph's order in one literal: JavaScript draws and lists the members in that order.
 func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
-	object := objectMock{literal: codenode.List{Separator: ","}}
+	object := objectMock{literal: codenode.List{Separator: ","}, named: map[string]mockNamed{}}
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
 		if member != nil && member.IsStatic {
@@ -574,16 +627,23 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if object.asType {
 		literal = codenode.Cast(literal, dataShapeType(rt, ctx), 0)
 	}
+	drawn := RTCode{Node: codenode.Group(literal), Type: CodeE}
 	if bounds := mockBoundsOf(rt); bounds.hasKeyRules() {
 		if len(rt.Children) == 0 {
 			return mockBoundedAnyKeys(rt, literal, bounds, ctx)
 		}
-		return mockBoundedObject(rt, literal, object, bounds, ctx)
+		drawn = mockBoundedObject(rt, literal, object, bounds, ctx)
+	} else if len(object.signatures) > 0 || len(object.drawn) > 0 {
+		drawn = mockRecord(rt, literal, object, ctx)
 	}
-	if len(object.signatures) > 0 || len(object.drawn) > 0 {
-		return mockRecord(rt, literal, object, ctx)
+	reads := object.reads.done(CodeS)
+	switch {
+	case reads.IsEmpty() || drawn.Type == CodeNS:
+		return drawn
+	case drawn.Type == CodeE:
+		return RTCode{Type: CodeRB, Node: codenode.Code(reads.Node, "return ", drawn.Node)}
 	}
-	return RTCode{Node: codenode.Group(literal), Type: CodeE}
+	return RTCode{Type: CodeRB, Node: codenode.Code(reads.Node, drawn.Node)}
 }
 
 // addMember answers false when the member has no code.
@@ -618,13 +678,20 @@ func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitConte
 	if hasNoKey && mockHasNoValue(member.Child, ctx) {
 		return true
 	}
-	code := mockChild(member, ctx.Accessor(), ctx)
+	named := mockFieldPart(&object.reads, member, ctx)
+	object.named[member.Name] = named
+	code := mockChild(member, ctx.Accessor(), named, ctx)
 	if code.Type == CodeNS {
 		return false
 	}
 	isData := !reflection.IsSymbolKeyedName(member.Name) &&
 		reflection.ValueNonData(ctx.ResolveRef(member.Child), ctx.ResolveRef) == reflection.Data
-	leftOut := !member.Optional && mockNeedsNonDataTypes(member.Child, ctx)
+	needsNonData := mockNeedsNonDataTypes(member.Child, ctx)
+	leftOut := !member.Optional && needsNonData
+	if needsNonData && named.isSet() {
+		refused := mockRefusal("noData", ctx, ctx.mockPart().at, ","+quoteJS(member.Name))
+		code = expr(named.isNamed(), "&&!", mockOption(ctx, "nonDataTypes"), "?", refused, ":", code.Node)
+	}
 	if leftOut && (hasNoKey || ctx.Profile().DataOnlyValues()) {
 		code = expr(mockOption(ctx, "nonDataTypes"), "?", code.Node, ":undefined")
 	}
@@ -635,7 +702,11 @@ func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitConte
 	key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
 	if leftOut {
 		// The waiting draws run even when the member is left out.
-		object.spreadHidden(object.afterDrawn(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":", code.Node, "}:{})")), ctx)
+		isIn := mockOption(ctx, "nonDataTypes")
+		if named.isSet() {
+			isIn = codenode.Code(isIn, "||", named.isNamed())
+		}
+		object.spreadHidden(object.afterDrawn(codenode.Code("(", isIn, "?{", key, ":", code.Node, "}:{})")), ctx)
 		return true
 	}
 	value := object.afterDrawn(code.Node)
@@ -768,7 +839,7 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 		cap := call.Member("o", true).Member("maxRandomItemsLength", true)
 		count = codenode.Atom(ctx.UsePureFn(purefnids.MockInt), "(", call.Member("r", true), ",0,"+raised.when+"?Math.max(", cap, "??0,"+raised.least+"):", cap, ")")
 	}
-	return mockItems(body, signature.Child, count, call, ctx, func(counter *codenode.Accessor, length, value *codenode.Node) RTCode {
+	return mockItems(body, signature.Child, mockNamed{}, count, call, ctx, func(counter *codenode.Accessor, length, value *codenode.Node) RTCode {
 		var loop codeBuilder
 		key := mockCountedKey(index, counter)
 		if used != nil {
@@ -797,7 +868,7 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 // mockIndexText is one key of a template literal signature. A format on it counts for nothing, as in the walker.
 func mockIndexText(index *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
 	if index.FormatAnnotation == nil {
-		return mockChild(index, call, ctx)
+		return mockChild(index, call, mockNamed{}, ctx)
 	}
 	outer := ctx.accessor
 	ctx.accessor = call
@@ -875,7 +946,11 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		body.add("const "+picksFrom+"=", mockOption(ctx, "nonDataTypes"), "?"+arms.positions(arms.nonData)+":"+arms.positions(arms.data)+";")
 		countNode = textNode(picksFrom + ".length")
 	}
-	last := len(arms.all) - 1
+	last, part, namedArm := len(arms.all)-1, ctx.mockPart().mockNamed, -1
+	if part.isSet() {
+		namedArm = slices.Index(arms.all, mockNamedArm(rt, ctx))
+	}
+	hasNamed := namedArm >= 0
 	call, soonest, at := ctx.Accessor(), textNode("-1"), ""
 	loops := last > 0 && mockReachesLoop(rt, ctx)
 	if loops {
@@ -899,7 +974,17 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	open, label, end := codenode.Code("switch(", pick, "){"), "default:", "}"
 	if last == 0 {
 		open, label, end = codenode.Code(pick, ";"), "", ""
+		if hasNamed {
+			open = codenode.Code("if(", part.isUnnamed(), ")", open)
+		}
 	} else {
+		if hasNamed {
+			at := codenode.Code(strconv.Itoa(namedArm))
+			if arms.differ() {
+				at = codenode.Code(picksFrom + ".indexOf(" + strconv.Itoa(namedArm) + ")")
+			}
+			soonest = codenode.Code(soonest, ",", part.isUnnamed(), "?-1:", at)
+		}
 		// Any arm can fail to find a value, a registered generator's too, so every union can try the next.
 		body.add("let "+at+"=", ctx.UsePureFn(purefnids.MockUnionStart), "(", ctx.Accessor(), ",", countNode, ",", soonest, ");for(;;){")
 		if loops {
@@ -909,7 +994,11 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	body.add(open)
 	for i, arm := range arms.all {
-		value := mockChild(arm, call, ctx)
+		armPart := mockNamed{}
+		if i == namedArm {
+			armPart = part
+		}
+		value := mockChild(arm, call, armPart, ctx)
 		if value.Type == CodeNS {
 			return value
 		}

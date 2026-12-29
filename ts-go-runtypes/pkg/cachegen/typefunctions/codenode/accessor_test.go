@@ -37,6 +37,9 @@ var accessorRows = []struct {
 	{StepMember, func() *Accessor { return Argument("v").Member("", true) }, "v['']", []string{"v"}, ""},
 	// A name that looks like a local is no local.
 	{StepMember, func() *Accessor { return Argument("v").Member("q-i0", false) }, "v['q-i0']", []string{"v"}, ""},
+	{StepOptionalMember, func() *Accessor { return Argument("v").OptionalMember("a", true) }, "v?.a", []string{"v"}, ""},
+	{StepOptionalMember, func() *Accessor { return Argument("v").OptionalMember("a b", false) }, "v?.['a b']", []string{"v"}, ""},
+	{StepMember, func() *Accessor { return Argument("v").OptionalMember("a b", false).Present() }, "v['a b']", []string{"v"}, ""},
 	{StepMember, func() *Accessor { return Element("me0", nil).At(1).Member("i0", true) }, "me0[1].i0", []string{"me0"}, ""},
 	{StepPosition, func() *Accessor { return Argument("v").At(0) }, "v[0]", []string{"v"}, ""},
 	{StepIndex, func() *Accessor { return Element("el0", nil).Index(Counter("i1", 0)) }, "el0[i1]", []string{"el0", "i1"}, ""},
@@ -137,6 +140,7 @@ func TestAccessor_AnswersFromItsSteps(t *testing.T) {
 		{field, false, false},
 		{item.Member("a", true), false, false},
 		{v.Member("a b", false), false, false},
+		{v.OptionalMember("a", true), false, false},
 		{v.Member("(a) as b!", false), false, false},
 		{v.Member("a]b", false), false, false},
 		{v.Member("[", false).Member("a", true), false, false},
