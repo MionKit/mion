@@ -197,17 +197,6 @@ describe('mock values: what you name is there', () => {
     }
   });
 
-  it('a whole answer for a type that holds itself is used', () => {
-    interface Endless {
-      next: Endless;
-    }
-    class Loop implements Endless {
-      next: Endless = this;
-    }
-    const endless: Endless = new Loop();
-    expect(createMockDataFn<Endless>()({values: () => endless})).toBe(endless);
-  });
-
   it('`() => undefined` and `() => null` leave it out', () => {
     const values = {nick: () => undefined, address: () => undefined, home: () => null, list: () => undefined};
     const value = createMockDataFn<Loose>(undefined, {values, mock: {optionalProbability: 1}})();

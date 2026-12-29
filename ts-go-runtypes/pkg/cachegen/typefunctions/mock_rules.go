@@ -310,9 +310,11 @@ func (rules mockRules) fit(base *reflection.RunType, ctx *EmitContext) *codenode
 func (rules mockRules) fitNamed(place *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	types, own := ctx.walker.ts(), ctx.ResolveRef(mockOwnType(place))
 	key, valueType, isOptional := own.ID, ctx.valueType(own), mockIsOptional(place)
-	if isOptional && ctx.EmitsTypes() {
+	if isOptional {
 		key += "?"
-		valueType = codenode.UnionType(valueType, typeUndefined)
+		if ctx.EmitsTypes() {
+			valueType = codenode.UnionType(valueType, typeUndefined)
+		}
 	}
 	for _, pattern := range rules.patterns {
 		key += "," + strconv.Quote(pattern.Source) + pattern.Value.ID
@@ -359,9 +361,9 @@ func (rules mockRules) fitNamed(place *reflection.RunType, ctx *EmitContext) *co
 	})
 }
 
-// mockOwnType is the type of a member's value, or the item's type itself.
+// mockOwnType is the type of a member's value, nil for a method, or the item's type itself.
 func mockOwnType(place *reflection.RunType) *reflection.RunType {
-	if isMockWrapper(place) {
+	if isMockWrapper(place) || place.Kind == reflection.KindMethod || place.Kind == reflection.KindMethodSignature {
 		return place.Child
 	}
 	return place

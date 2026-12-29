@@ -540,7 +540,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
         const bothModules = filesUnder(path.join(base, 'both', 'types'), '.js');
         const typedModules = filesUnder(typesDir, '.ts');
         expect(bothModules.length).toBeGreaterThan(5);
-        const isTypeModule = (name: string) => name.startsWith('t/') || name.startsWith('w/') || name.startsWith('c/');
+        const isTypeModule = (name: string) => /^[twcv]\//.test(name);
         for (const name of typedModules) {
           const typedModule = fs.readFileSync(path.join(typesDir, name), 'utf8');
           if (isTypeModule(name)) {

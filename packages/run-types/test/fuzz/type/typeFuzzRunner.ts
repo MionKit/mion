@@ -27,6 +27,7 @@
 // Each iteration seeds the type AND its value stream from one number, so a
 // reported violation replays exactly.
 
+import {inspect} from 'node:util';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
@@ -56,11 +57,13 @@ import {compileType, openClient, renderFixture, FN_KEYS, type CompiledType, type
 import {isValidTypeScript} from './tsValidate.ts';
 import {randomJunk} from '../value/fuzzRunner.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
+import {isImpossible} from '../../../src/mocking/childMatch.ts';
 import {isRecursive as isLoopNode, mockedParts, mockSteps} from '../../../src/mocking/recursion.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {compactNullRisk} from '../roundtrip/roundtripOracle.ts';
 import {checkSameValues} from '../../util/sameValues.ts';
+import {valuesOf} from '../../util/valuesOf.ts';
 import {
   checkDropNoted,
   checkReportedThrows,
@@ -358,6 +361,7 @@ function checkResolverTier(compiled: CompiledType, seed: number, out: Violation[
 
 const COMPARED_SEEDS = 3;
 const COMPARED_CALLS = 3;
+const COMPARED_VALUES = 4;
 const COMPARED_OPTIONS = [{nonDataTypes: true}, {}];
 // Small: a type that must hold itself five times gives five times more objects at each visit.
 const LOOP_OPTIONS = [
@@ -365,6 +369,7 @@ const LOOP_OPTIONS = [
   {maxMockRecursion: 2, maxRandomItemsLength: 4},
   {maxMockRecursion: 1},
 ];
+const VALUES_OPTIONS = [{nonDataTypes: true}, {maxMockRecursion: 2}].map((options) => ({...options, maxRandomItemsLength: 4}));
 
 // Runs on recursive types too, which the behaviour tier skips.
 async function checkGeneratedMock(
@@ -381,6 +386,17 @@ async function checkGeneratedMock(
   let compared = true;
   const loops = isRecursive(compiled.gen);
   const endless = loops && holdsEndless(runType);
+  const addDifference = (report: {difference?: string; line: string}) => {
+    if (!report.difference) return;
+    out.push({
+      oracle: 'GM2',
+      target: compiled.title,
+      seed,
+      phase: 'valid',
+      message: report.line,
+      value: snapshot(compiled.source),
+    });
+  };
   for (const options of loops ? LOOP_OPTIONS : COMPARED_OPTIONS) {
     const title = `${compiled.title} ${JSON.stringify(options)}`;
     const report = await checkSameValues(runType, {title, seeds, calls: COMPARED_CALLS, options});
@@ -399,15 +415,17 @@ async function checkGeneratedMock(
         message: `${failed} of ${calls} mocks threw or rejected, ${report.pastLimit} at the depth limit; ${endless ? 'all' : 'none'} should: ${title}`,
         value: snapshot(compiled.source),
       });
-    if (report.difference)
-      out.push({
-        oracle: 'GM2',
-        target: compiled.title,
-        seed,
-        phase: 'valid',
-        message: report.line,
-        value: snapshot(compiled.source),
-      });
+    addDifference(report);
+  }
+  // createMockDataFn throws for an impossible type before it asks either side.
+  const withValues = isImpossible(runType) ? 0 : COMPARED_VALUES;
+  for (let i = 0; i < withValues; i++) {
+    const values = valuesOf(runType, mixSeed(seed, 'values', i));
+    const title = `${compiled.title} with values ${inspect(values, {depth: 8, breakLength: Infinity})}`;
+    const options = VALUES_OPTIONS[loops ? 1 : i % 2];
+    const report = await checkSameValues(runType, {title, seeds: [seeds[0]], calls: COMPARED_CALLS, options, values});
+    if (print) console.error(`[same-values] ${report.line}`);
+    addDifference(report);
   }
   if (!compared) return;
   stats.comparedMocks++;
@@ -464,6 +482,9 @@ function checkGeneratedMockRan(compiled: CompiledType, seed: number, out: Violat
     stats.generatedMockRuns++;
     return;
   }
+  const typeId = compiled.reflectionIds.type;
+  // Such a mock throws before either side answers.
+  if (typeId && isImpossible(getRunType(undefined, typeId as never) as RunType)) return;
   out.push({
     oracle: 'GM1',
     target: compiled.title,

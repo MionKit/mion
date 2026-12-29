@@ -27,7 +27,6 @@ interface MockEndless {
 const ruledKey = {a: 'x'} as RuledKey;
 const ruledSlot = ['x'] as RuledSlot;
 const longNames = {a: 'x'} as LongNames;
-const neverMember = {b: 'x'} as NeverMember;
 const textWithNumber = ['x'] as TextWithNumber;
 const setWithNumber = new Set(['x']) as SetWithNumber;
 const mapWithNumber = new Map([['x', 1]]) as MapWithNumber;
@@ -65,13 +64,17 @@ describe('a type that no value can satisfy', () => {
     expectRefused(createMockDataFn(ruledKey) as MockTypeFn);
     expectRefused(createMockDataFn(ruledSlot) as MockTypeFn);
     expectRefused(createMockDataFn(longNames) as MockTypeFn);
-    expectRefused(createMockDataFn(neverMember) as MockTypeFn);
     expectRefused(createMockDataFn(textWithNumber) as MockTypeFn);
     expectRefused(createMockDataFn(setWithNumber) as MockTypeFn);
     expectRefused(createMockDataFn(mapWithNumber) as MockTypeFn);
     expectRefused(createMockDataFn(slotWithNumber) as MockTypeFn);
     expectRefused(createMockDataFn(sameTwice) as MockTypeFn);
     expectRefused(createMockDataFn(holdsThreeOfTwo) as MockTypeFn);
+  });
+
+  it('a required `never` throws (value)', () => {
+    const neverMember = {b: 'x'} as unknown as NeverMember;
+    expectRefused(createMockDataFn(neverMember) as MockTypeFn);
   });
 
   it('marks what needs it: a member, a slot, every union arm', () => {
@@ -99,8 +102,11 @@ describe('a type that no value can satisfy', () => {
   });
 
   it('a type held only by its own loop takes a whole answer: an object may hold itself', () => {
-    const endless = {id: 5} as MockEndless;
-    endless.next = endless;
+    class Loop implements MockEndless {
+      next: MockEndless = this;
+      id = 5;
+    }
+    const endless: MockEndless = new Loop();
     expect(createMockDataFn<MockEndless>()({values: () => endless}).id).toBe(5);
   });
 });

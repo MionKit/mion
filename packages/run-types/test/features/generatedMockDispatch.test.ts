@@ -26,7 +26,7 @@ function countGenerated(id: string): () => number {
   if (!entry) throw new Error(`no generated mock for ${id}`);
   const fn = entry.fn as GeneratedMockFn;
   let runs = 0;
-  entry.fn = (call: MockCall) => (runs++, fn(call));
+  entry.fn = (call: MockCall, values?: unknown) => (runs++, fn(call, values));
   restore = () => (entry.fn = fn);
   return () => runs;
 }
@@ -74,16 +74,16 @@ describe('createMockDataFn runs the generated function', () => {
     expect(runs()).toBe(2);
   });
 
-  it('not with `values`, which the walker reads', () => {
+  it('with `values`, which it reads itself', () => {
+    const dispatch = 'dispatch-2' as Path;
     const runs = countGenerated(getRunTypeId<Path>());
-    const supplied = createMockDataFn<Path>(undefined, {values: () => 'dispatch-1'});
-    expect(supplied()).toBe('dispatch-1');
+    expect(createMockDataFn<Path>(undefined, {values: () => 'dispatch-1'})()).toBe('dispatch-1');
+    expect(createMockDataFn(dispatch)({values: () => 'dispatch-1'})).toBe('dispatch-1');
     const mock = createMockDataFn<Path>();
     const walked = mockRunType(getRunType<Path>(), {mock: {...defaultMockOptions, random: new MockRandom(3)}}, []);
     expect(mock({values: {misspelled: () => 'x'} as never, mock: {seed: 3}})).toBe(walked);
-    expect(runs()).toBe(0);
     expect(mock({mock: {seed: 3}})).toBe(walked);
-    expect(runs()).toBe(1);
+    expect(runs()).toBe(4);
   });
 });
 

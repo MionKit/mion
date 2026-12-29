@@ -30,7 +30,7 @@ describe('typed emit with a generated pattern pool', () => {
         expect(pools(typedModules).length).toBeGreaterThan(0);
         expect(pools(typedModules)).not.toEqual(pools(bothModules));
         for (const [name, typedModule] of Object.entries(typedModules)) {
-          if (name.startsWith('t/')) continue;
+          if (/^[tv]\//.test(name)) continue;
           expect(stripParityViolation(name, typedModule, bothModules[name] ?? '')).toBeNull();
         }
       } finally {

@@ -265,7 +265,7 @@ agree on the mock and its mutations, and each object keeps the same members.
 The fixture holds a real `createMockDataFn<T>()` site, so a type whose kind has a
 generated mock function runs it. **GM1**: when the build served one, a drawn mock
 ran it, not the walker. **GM2** (both lanes): it gives the walker's values from the
-walker's draws (`test/util/sameValues.ts`), and a budgeted run prints one line per
+walker's draws (`test/util/sameValues.ts`), also with four random `values` (`test/util/valuesOf.ts`), and a budgeted run prints one line per
 compared type. 100 recursive types get their own run, with small options because
 their values grow fast. **GM3**: a recursive mock throws at the depth limit when no finite
 value fits the type, and never when every part has one. **GM4**: an `invalid: true` mock fails
