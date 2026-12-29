@@ -267,7 +267,7 @@ export function hasNoValue(node: RunType | undefined): boolean {
 }
 
 /** No value can satisfy the type, its rules included (the build's `MockImpossibleIDs`).
- *  Only a check before the first draw may ask: a union still draws such an arm, then takes another. **/
+ *  No draw may depend on it: a union still draws such an arm, then takes another. **/
 export function isImpossible(node: RunType): boolean {
   return hasFlag(node.flags, 'impossible');
 }

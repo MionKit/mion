@@ -11,8 +11,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// MockImpossibleIDs lists the types no value can satisfy, for the mock to refuse them.
-// It answers yes only when sure: two patterns that never meet stay unseen. No draw may follow it, or seeded values move.
+// MockImpossibleIDs lists the types that surely no value can satisfy: two patterns that never meet stay unseen.
+// No draw may depend on it, or seeded values move.
 func MockImpossibleIDs(nodes map[string]*reflection.RunType) map[string]bool {
 	types := mockTypes{resolve: func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, nodes) }}
 	return reflection.NoValueUnderRules(nodes, isOverridden, types.refuse)

@@ -180,7 +180,7 @@ export interface MockCall {
   o: MockOptions;
   /** `defaultMockOptions`, for the pools and the character set an unset option falls back to. **/
   d: MockOptions;
-  /** What the user registered at run time. **/
+  /** What the user registered at run time, and the helpers for `values`. **/
   f: UserMocks;
   /** How many item collections are above this node. **/
   itemLevel: number;
@@ -192,7 +192,7 @@ export interface MockCall {
   ending?: boolean;
 }
 
-/** Internal: what generated code asks about the functions the user registered. **/
+/** Internal: what generated code asks of registered functions and `values`. **/
 export interface UserMocks {
   /** The registered function's value for type `id`, `undefined` to use the built-in's; unset until one is registered. **/
   format: (<T>(call: MockCall, id: string) => T | undefined) | undefined;

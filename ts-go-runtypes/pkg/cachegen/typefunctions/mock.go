@@ -14,7 +14,8 @@ import (
 )
 
 // MockEmitter draws in the walker's order (packages/run-types/src/mocking/mockType.ts), so a seed gives one value from either.
-// Its arguments are the mock call (`MockCall`), never a value, and what the user's `values` hold for the type. A kind with no code answers CodeNS: the walker mocks that type.
+// Its arguments: the mock call (`MockCall`), never a value, and what the user's `values` hold for the type.
+// A kind with no code answers CodeNS: the walker mocks that type.
 type MockEmitter struct{}
 
 func (MockEmitter) Args() []ArgSpec {
@@ -230,7 +231,7 @@ func mockAsked(rt *reflection.RunType, call *codenode.Accessor, ctx *EmitContext
 		"(", call, ",", quoteJS(rt.ID), ")")
 }
 
-// mockGiven is a hoisted slot for a registered function's answer, read right after it is set, so nodes can share it.
+// mockGiven is a hoisted slot for a user function's answer, read right after it is set, so nodes can share it.
 //
 //mion:kind-subset
 func mockGiven(rt *reflection.RunType, valueType *codenode.TSType, ctx *EmitContext) *codenode.Node {
@@ -278,7 +279,7 @@ func mockChild(child *reflection.RunType, call *codenode.Accessor, named mockNam
 	}
 	entered, own := mockContext(ctx, "call"), named
 	if named.isSet() {
-		// A parameter of its own: TypeScript forgets in a new function what a test said of the old name.
+		// A parameter of its own: TypeScript drops the outer name's narrowing in a nested function.
 		own.at = ctx.element("part", nil)
 		ctx.walker.setLocalType(own.at.Text(), mockPartType(child, named.isAnswered, ctx))
 	}
@@ -377,7 +378,8 @@ func mockItemCount(ctx *EmitContext, call *codenode.Accessor) *codenode.Node {
 // mockLoop writes the loop over index that draws value; CodeNS when it has no code.
 type mockLoop func(index *codenode.Accessor, length, value *codenode.Node) RTCode
 
-// mockItems takes the collection's own context as call, and what `values` hold for each item. False: item or loop has no code.
+// mockItems takes the collection's own context as call; named is what `values` hold for each item.
+// False: item or loop has no code.
 func mockItems(body *codeBuilder, item *reflection.RunType, named mockNamed, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, loop mockLoop) bool {
 	// The count is drawn all the same, so the values after an always empty list do not move.
 	if mockHasNoValue(item, ctx) {
@@ -610,7 +612,7 @@ type objectMock struct {
 	// asType: an absent optional member holds `undefined`, which TypeScript refuses without a cast.
 	asType     bool
 	signatures []*reflection.RunType
-	// named is what `values` hold for each member, by its name; reads are the locals that hold some of it.
+	// named is what `values` hold, by member name; reads declares the locals that hold some of it.
 	named map[string]mockNamed
 	reads codeBuilder
 }

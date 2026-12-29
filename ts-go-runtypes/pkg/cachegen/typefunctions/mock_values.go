@@ -31,7 +31,7 @@ func (named mockNamed) answered() mockNamed {
 	return named
 }
 
-// mockPart is the walk's own part; own is the type of `v` in the function being built, where only settings are left in it.
+// mockPart is the walk's own part; own types `v` in the function being built, where only settings are left.
 type mockPart struct {
 	mockNamed
 	own *codenode.TSType
@@ -177,7 +177,6 @@ func mockNoAnswer(takesUndefined bool, ctx *EmitContext) *codenode.Node {
 	return ctx.walker.ts().nonNull(textNode("undefined"))
 }
 
-// mockAnswerInBounds asks again until an answer meets the bounds.
 func mockAnswerInBounds(rt *reflection.RunType, part *codenode.Accessor, bounds mockBounds, takesUndefined bool, ctx *EmitContext) *codenode.Node {
 	call, valueType := ctx.Accessor(), ctx.valueType(rt)
 	key := rt.ID
@@ -512,7 +511,6 @@ func mockReached(body *codeBuilder, list *codenode.Accessor, ctx *EmitContext) {
 	}
 }
 
-// mockAbsent tests that an optional property is left out.
 func mockAbsent(rt *reflection.RunType, named mockNamed, ctx *EmitContext) *codenode.Node {
 	isAbsent := codenode.Atom(ctx.UsePureFn(purefnids.MockIsAbsent), "(", ctx.Accessor(), ","+quoteJS(rt.Name)+")")
 	if !named.isSet() {

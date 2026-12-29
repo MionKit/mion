@@ -166,10 +166,7 @@ describe('mock: uniqueItems over Dates, Sets and Maps (static and reflection)', 
   }
 });
 
-// A shape whose constraints cannot all hold must FAIL LOUDLY rather than ship a
-// value its own validator rejects. Three ways to be unsatisfiable: too few
-// distinct values to reach minItems, and the two collapse cases where the
-// collection itself dedupes the matches a minContains asked for.
+// In the last two the collection itself dedupes the matches a minContains asked for.
 describe('mock: an unsatisfiable combination throws instead of shipping a bad value', () => {
   it('a Set of booleans cannot hold 3 distinct members', () => {
     // Only `true` and `false` exist, so minItems 3 under uniqueItems is empty.

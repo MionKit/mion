@@ -124,7 +124,7 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return body.done(CodeRB)
 }
 
-// mockEntryFiller adds a drawn entry that is new and that no `contains` type takes.
+// mockEntryFiller adds a drawn entry that is new and that `contained` lets through.
 func mockEntryFiller(rt *reflection.RunType, entries *mockCollection, tracks bool, ctx *EmitContext) RTCode {
 	var body codeBuilder
 	parts, draws := make([]*codenode.Accessor, len(entries.inner)), make([]*codenode.Node, len(entries.inner))
