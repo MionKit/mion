@@ -143,6 +143,7 @@ function checkBag(bag: MockOptions): void {
   checkCount('symbolLength', bag.symbolLength);
   checkCount('arrayLength', bag.arrayLength);
   checkCount('maxRandomItemsLength', bag.maxRandomItemsLength);
+  checkCount('enumIndex', bag.enumIndex);
 }
 
 function checkProbability(name: string, probability: number | undefined): void {
