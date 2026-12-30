@@ -33,7 +33,7 @@ encoder picks it by reads `v: any`, 3 + 3 + 3 + 4). Raised from 77 with the owne
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8d merge first. 8f and 8g follow.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8d merge first. 8f1, 8f2 and 8g follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go down (the earlier
   raise of this suite's pin, from 77, predates the rule); no row moved to non-strict or skipped. Typing changes
@@ -116,7 +116,7 @@ None: no runtime behaviour change.
 
 ## Out of scope
 
-- Union typed forms in the generator: parts 3d, 3e. Class members of unions (registered class serializers): 8f.
+- Union typed forms in the generator: parts 3d, 3e. Class members of unions (registered class serializers): 8f1.
 - Benchmarks: part 9.
 
 ## Limits

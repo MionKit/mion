@@ -33,7 +33,8 @@ Tiny example, a pin comment that cannot stay:
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked by the order of the feature: parts 1a to 7d and pieces 8a, 8b merge first. 8d, 8e, 8f, 8g follow.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a, 8b merge first. 8d, 8e, 8f1, 8f2, 8g
+  follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15): no "by design". Only exceptions: a registry-listed
   scriptc bug with a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go
   down; no row moved to non-strict or skipped. Rest-not-last tuples are in scope (owner, 2026-12-15; typed by part
@@ -135,7 +136,7 @@ None: no runtime behaviour change.
 
 ## Out of scope
 
-- Recursive tuples and arrays (`wireTypesTree`, recursive validators): 8d. Map and Set: 8f. Unions in tuples: 8e.
+- Recursive tuples and arrays (`wireTypesTree`, recursive validators): 8d. Map and Set: 8f1. Unions in tuples: 8e.
 - The tuple typed forms in the generator: part 3a. Benchmarks: part 9.
 
 ## Limits

@@ -14,11 +14,12 @@ medium: one entry per bug in the workaround registry, each a repro run and an up
 
 ## Why
 
-Thirty scriptc bugs, each an entry with a `bug` number in
-`ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a standalone repro in
-`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-seven force workarounds in mion; bug 19 has none,
-mion's emitted code never hits it, and bug 32 has none: no valid value has a `never` slot. Bug 21 has none yet: a
-`--strict` build of a type holding itself through an array fails. None is filed upstream yet.
+Thirty scriptc bugs, each an entry with a `bug` number in `ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a
+standalone repro in `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-seven force workarounds in
+mion; bug 19 has none, mion's emitted code never hits it, and bug 32 has none: no valid value has a `never` slot. Bug
+34 (a promise that rejects with an `Error` only) goes with its entry and repro once mocks hold only data (planned on
+its own, owner 2026-12-30): skip it, twenty-nine are left then. Bug 21 has none yet: a `--strict` build of a type
+holding itself through an array fails. None is filed upstream yet.
 
 ## Task
 

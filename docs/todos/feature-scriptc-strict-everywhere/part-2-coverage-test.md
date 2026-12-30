@@ -100,7 +100,8 @@ listed.
 - Profiles: a test builds the scriptc profile (`target scriptc`, emit `ts`, fixed tuples on) or the plain typed one
   (`target js`, emit `ts`). The scriptc suites build three ways: plain typed, plain typed with `--fixed-tuples`, and
   `--target scriptc` for the strict pass.
-- The registry: 47 entries, 30 with a `bug` (1 to 21, 30 to 38), each with its repro, checked both ways by
+- The registry: 47 entries, 30 with a `bug` (1 to 21, 30 to 38); 43 and 29 once mocks hold only data (bug 34 goes, see
+  the umbrella's Follow-ups). Each bug has its repro, checked both ways by
   `TestRegistry_EveryBugHasItsReproAndBack`. A workaround reaches Go code only through its Profile capability; many bugs
   have none (only non-Go code works around them). `Profile.WithFixed(id)` treats one entry as fixed upstream for a test,
   so its capability turns off.
@@ -108,7 +109,7 @@ listed.
   scriptc a site whose type is or holds one is refused (`dynamic-roots`, `RefusesDynamicRoots`), in the resolver, not
   in the type functions: a type functions test renders them anyway.
 - Type declarations (`T_x`, `W_x`, `C_x`, `D_x`, and the mock settings `V_x`) are text, built by the resolver's type
-  module step from the module printers. A `V_x` answers a function member with `MockAnswer<unknown>`. One generator
+  module step from the module printers. One generator
   `any` lives there today: a registered class whose `serialize` states no printable wire type prints `W_x = any` (the
   "class wire" fallback, owned by part 3f; a user-stated `W = any` is part 4's refusal question). A user's empty object
   prints `{}`, which scriptc runs dynamic (umbrella probe: `const o: {} = {}` gives SC6107, `Record<string, never>` is
@@ -121,7 +122,7 @@ listed.
   Array`), dependency call, cast, hoisted constant (skeleton, class slot).
 - **A gap type node**: every `any` / `unknown` the generator invents becomes a gap node holding one reason from a closed
   list, printing exactly today's text. Only the contract builds it; a Go source check forbids emitters to build the
-  words. Each reason names its owner (a part) or a scriptc registry id (bugs 1, 3, 4, 11, 13, 14, 17, 30, 34 today).
+  words. Each reason names its owner (a part) or a scriptc registry id (bugs 1, 3, 4, 11, 13, 14, 17, 30 today).
 - User-typed `any` / `unknown` is answered with the plain word and no reason: not a gap.
 - From part 1a: the type printers answer type nodes, each with its row tests (1a widened the shared printer interface,
   so there are no separate body type visitors and no agreement test with the module printers).
@@ -213,11 +214,10 @@ counted by enclosing construct. Measuring only: the shipped test reads nodes (De
   scriptc bug causes it, name the bug") and on an entry cell with no gap ("gone: shrink or delete the entry"). A group
   entry partly typed must be split; accepted, that churn is the checklist working.
 - **A bug reason must be honest.** Solution: an entry naming a bug passes only when the registry entry has `bug` set, is
-  not `fixed`, has a Profile capability (a bug with none cannot be turned off for the test; bug 34, the promise mock's
-  `new Promise<unknown>`, gets its capability in part 1b), applies to that profile, and the cell rendered with
-  `Profile.WithFixed(id)` loses that gap. Entries naming a design limit (`bug: 0`, such as `data-only-values`) fail: not
-  an exception under the owner rule. `mutate-typed-structs` is no gap entry either: it is the refusal the owner kept
-  (2026-12-25), so the scriptc profile has no mutate cells at all (End state 3).
+  not `fixed`, has a Profile capability (a bug with none cannot be turned off for the test), applies to that profile,
+  and the cell rendered with `Profile.WithFixed(id)` loses that gap. Entries naming a design limit (`bug: 0`, such as
+  `data-only-values`) fail: not an exception under the owner rule. `mutate-typed-structs` is no gap entry either: it is
+  the refusal the owner kept (2026-12-25), so the scriptc profile has no mutate cells at all (End state 3).
 - **Hand-built rows may differ from what the reflector writes.** The package cannot reflect TS source (the resolver
   imports the type functions, so an internal test importing it is a cycle; an external test cannot reach the private
   hook). Solution: rows are hand-built dumps, copying the field sets the package's existing per-shape dumps use; every
@@ -276,8 +276,8 @@ second or two.
      registered class with a serializer writing `W_x` (and one stating no printable wire), a class with an index
      signature (`Bag`, in `Bag[] | string[]` and `Bag | Record<string, number>`), a class rebuilt from its data, the
      class handler module of a registered class (rendered directly once it is nodes).
-   - mocks: an object with a function member and a `string | (() => void)` union (a value with no data type), an object
-     with a key rule on a function member, `object` and `{}` with key rules, a `Promise`, a rule that calls a validator.
+   - mocks: an object with a function member and a `string | (() => void)` union (both leave the function out), `object`
+     and `{}` with key rules, a rule that calls a validator.
    - user-written: `any`, `unknown`, an object holding an `any` member (plain words allowed, no gap expected from them).
 3. **Family variants and profiles.** Read from the registries, so a new family or variant joins by itself: every
    family, every typed-input variant the signature table has, every JSON composite tag, the override redirect per

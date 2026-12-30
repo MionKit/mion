@@ -174,7 +174,19 @@ index and the diagnostics registry, which 7b1 and 7b2 do not touch. It must merg
 8. **Types with a key from a module's value.** Two cases:
    - a **format or brand** (`TF.Email`, `string & {readonly [brand]: 'x'}`): under target scriptc the copier writes the
      base type (`string`), as the metadata strip already does for project sources. No refusal, and the guide tip goes;
-   - an **object type** (`interface Row {[Kind.A]: number}`): owner question 3.
+   - an **object type** (`interface Row {[Kind.A]: number}`): the rule of Blocker 2 (owner, 2026-12-30). An exported
+     `Row` is imported by name, on every typed build:
+
+     ```ts
+     export enum Kind {A = 'a'}
+     export interface Row {[Kind.A]: number}
+     registerPureFn(function read(row: Row): number { return row.a; }); // module: import type {Row} from '...'
+     ```
+
+     Not exported, or written inline with no name to import, it is refused under target scriptc, saying to export it; a
+     plain typed build keeps `any`. Where `purefn-signature-type-not-exported` already fires, it stays the only error,
+     as in Blocker 2. Rejected: a copy with the key resolved (`{a: number}`), which needs no export but has no text for
+     a `unique symbol` key.
 9. **Copy count.** Structural copies and imports can push a module past 20 copied types. Solution: keep the existing
    dev error and its count; record in the PR which corpus modules move.
 
@@ -183,25 +195,26 @@ index and the diagnostics registry, which 7b1 and 7b2 do not touch. It must merg
 ### End state
 
 - Under target scriptc no typed pure function module holds `any` or `unknown` in a user pure function's signature or
-  body types: each such type is copied, imported (classes and enums always by name), or the build stops with an error
+  body types: each such type is copied, imported (classes, enums and object types with a key from a module's value
+  always by name), or the build stops with an error
   naming the pure function, the parameter or position and the type text. A written `any` / `unknown` is refused.
-- Plain typed builds: the same copies and class / enum imports; where scriptc would refuse, today's `any` stays.
+- Plain typed builds: the same copies and imports; where scriptc would refuse, today's `any` stays.
 - Installed package rows say whether their typed text is complete.
 
 ### New diagnostics (names final in the build, `purefn-` area)
 
 - `purefn-scriptc-type-not-copyable` (error, own source): Headline names the pure fn and the type; Summary says target
   scriptc needs every type copied; Fix: write a type mion can copy (a structural type, an exported alias, interface,
-  class or enum), or type the parameter. Covers a written `any` / `unknown` (Fix: write the real type) and a class or
-  enum not exported in a position the existing `purefn-signature-type-not-exported` does not cover; whether those two
-  get their own codes follows the add-diagnostic rule "different fixes, different codes". Example and NestedExample
-  per the skill.
+  class or enum), or type the parameter. Covers a written `any` / `unknown` (Fix: write the real type) and a class,
+  enum or object type with a key from a module's value, not exported, in a position the existing
+  `purefn-signature-type-not-exported` does not cover; whether those two get their own codes follows the add-diagnostic
+  rule "different fixes, different codes". Example and NestedExample per the skill.
 - `purefn-scriptc-package-untyped` (error, installed package) if blocker 6 needs its own code.
 
 ### Stages (each leaves the tree working)
 
-1. **Copier under target scriptc.** Structural print, contextual root parameters, imports for classes and enums;
-   copier tests per `any` row, both targets.
+1. **Copier under target scriptc.** Structural print, contextual root parameters, imports for classes, enums and
+   object types with a key from a module's value; copier tests per `any` row, both targets.
 2. **Refusal.** The diagnostic(s), corpus rows, nested grid, paired marker tests, docs catalog entry.
 3. **Artifact field and consumer check.** Field written on every typed row; consumer refusal; AST check for older rows.
 
@@ -223,7 +236,8 @@ index and the diagnostics registry, which 7b1 and 7b2 do not touch. It must merg
   copied or imported the same way under a plain typed build (refused rows keep today's `any` there); an exported class and an exported enum imported by name in the body and in an
   inner position; a non-exported class in the signature reports only `purefn-signature-type-not-exported`, in the body
   this part's code; a written `any` and a written `unknown` refused, a built-in pure fn not; a `TF`
-  format parameter written as its base type.
+  format parameter written as its base type; an object type keyed by an enum member and one keyed by a `unique symbol`,
+  each imported when exported, refused when not (a plain typed build keeps `any`).
 - Diagnostic: corpus rows (own source and, if split, installed package), nested grid, paired marker tests covering both
   `getRunTypeId` call shapes.
 - Artifact: the new field written on every typed row; a consumer target scriptc build refuses a row with gaps, an
@@ -275,12 +289,13 @@ answer per row.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
 
-## Owner question (open)
+## Owner questions (decided 2026-12-30)
 
 3. **An object type with a key from a module's value.** `enum Kind {A = 'a'}`, `interface Row {[Kind.A]: number}`, used
    as a parameter of a pure function: today `any`. Recommendation: the rule of question 2, import `Row` by name when it
    is exported, else refuse under target scriptc (a plain typed build keeps `any`). Alternative: copy it with the key
    resolved (`{a: number}`), which needs no export but does not work for a `unique symbol` key.
+   Decided as recommended (owner, 2026-12-30): Blocker 8.
 
 ## Owner questions (decided 2026-12-25)
 

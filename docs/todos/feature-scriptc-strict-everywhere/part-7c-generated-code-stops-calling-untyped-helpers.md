@@ -16,8 +16,8 @@ target scriptc. TS: the built-in pure functions those replace (`pure-fns-utils.t
 of the scriptc build through scriptc variant modules, their 12 marks gone or naming a bug, and the AST lock-in test
 over every mark in run-types `src`. Plus the scriptc bug registry (probes, two unnumbered entries). It stays `complex`:
 the walk reuses the skeleton builder and the unique key generator that exist; no new family, no new public API. It
-carries one owner-decided Node behaviour change (unique items compared by the type's declared fields on every target,
-Blocker 7).
+carries two owner-decided Node behaviour changes for unique items (compared by the type's declared fields, Blocker 7;
+not reported while an item is wrong, Blocker 10) and one new build error (Blocker 9).
 
 ## Problem
 
@@ -126,7 +126,7 @@ the per-pass lane rule). The build session re-checks what those parts moved (see
   runtime's error class (part 7b1).
 - `marker-scriptc-any-or-unknown` (error, graph scope) refuses `any` / `unknown` at any position under target scriptc,
   so uniqueItems over `any` / `unknown` items never reaches target scriptc. **`object` items do**: the check reads
-  only the two flags. They have no declared fields to compare (owner question 2).
+  only the two flags. They have no declared fields to compare, so this part refuses them there (Blocker 9).
 - `canonicalJson(value, refs)` compares data by value and everything else by reference: `refs` is a `Map` per check that
   numbers each non-data value (function, symbol, RegExp, promise, binary), and such a value on an object field is
   skipped. A field holding `undefined` equals a missing one.
@@ -201,7 +201,7 @@ repro. Under the owner rule each needs both, or goes.
    every input typed; one rule on every target needs no capability). Then no generated code calls the unique helpers
    or `canonicalJson` for an item with a declared type. Items typed `any`, `unknown` or `object` have no declared
    fields, and plain builds accept them, so **the helpers stay registered for those positions and are left out of the
-   scriptc build** (`any` / `unknown` are refused there; `object`: owner question 2). The `typed-unique-items` registry
+   scriptc build** (all three are refused there; `object` by Blocker 9). The `typed-unique-items` registry
    entry goes with its capability. Measure the client size; if it grows past its budget, stop and ask the owner. Bugs 9
    and 14, re-checked against this: bug 14's copy (`UniqueItemsHelperArg`, a typed Set or Map copied to `unknown` for
    the helper) exists only to feed the helper, so it goes with the last helper call; the registry entry stays as a
@@ -211,9 +211,8 @@ repro. Under the owner rule each needs both, or goes.
    if it does, that key's mark names bug 9, else no mark names it. A kind the typed key still cannot express statically
    is a new registered bug with a repro, never a helper fallback. Mocks: the five `mockIsNew` sites keep a
    `Set<string>` of typed keys and write the same key function, so a mock and its check use one rule; `mockIsNew` stays
-   only where the item has no declared type, like the helpers. **The errors function runs the check on wrong items
-   too** (owner question 3): a typed key reads `item.a.b` with no guard, which throws on `{}`. Validate and parse check
-   the items first.
+   only where the item has no declared type, like the helpers. The errors function needs a
+   rule of its own (Blocker 10).
 7. **Object items with extra keys.** Under target scriptc a typed item keeps extras (part 5 fact). A declared-key key
    and `canonicalJson` then disagree: `[{id: 1, x: 1}, {id: 1, x: 2}]` against `{id: number}[]` is unique by
    `canonicalJson` and a duplicate by declared keys. Owner question 1, decided (owner, 2026-12-25): uniqueness is
@@ -225,6 +224,24 @@ repro. Under the owner rule each needs both, or goes.
 8. **Two unnumbered workaround entries.** Solution: write each repro; if scriptc still fails, give the entry a bug
    number; if not, remove the entry and the workaround (`!` on the element, the `number` cast), with the suites that
    pinned it green.
+9. **`object` items declare no fields**, so the type cannot say when two are equal:
+
+   ```ts
+   type Tags = TF.FormattedArray<object[], {uniqueItems: true}>; // target scriptc: build error at the item
+   ```
+
+   Solution (owner, 2026-12-30): `uniqueItems` over `object` items is refused at build, under target scriptc only. The
+   error names the position. A plain build keeps comparing the values. A field typed `object` inside an item (`{tag:
+   object}[]`) has the same cause and gets the same error: a typed key cannot read it either. The error has its own
+   code, following the add-diagnostic checklist: `object` alone is a fine type under scriptc, so the fix is to write the
+   fields of the item or drop `uniqueItems`, not the fix of `marker-scriptc-any-or-unknown`. Rejected: a listed
+   exception that keeps the untyped helper.
+10. **The errors function runs the unique check on wrong items too.** For `{a: {b: number}}[]` and `[{}, {}]` it lists
+    both wrong items and also `uniqueItems`; a typed key would read `a.b` on `{}` and throw. Validate and parse check
+    the items first. Solution (owner, 2026-12-30): the errors function runs the unique check after the items, and only
+    when no item added an error. The same on Node and native. So the list above loses its extra `uniqueItems` line until
+    its items are right, a behaviour change on Node. Rejected: a key that guards every read, more code in every check
+    for a list that already fails.
 
 ## Design
 
@@ -236,7 +253,8 @@ repro. Under the owner rule each needs both, or goes.
 - The key scan is an inline `for … in` per type; its one mark names the new key listing bug.
 - Unique items are keyed per item kind from the type, on every target: two items are equal when their declared
   fields are equal. The unique helpers, `canonicalJson` and `mockIsNew` stay only for items typed `any`, `unknown` or
-  `object` on plain builds, and are left out of the scriptc build.
+  `object` on plain builds, and are left out of the scriptc build, which refuses all three.
+- The errors function checks unique items only when no item has an error, on every target.
 - `countEnumKeys` is left out of the scriptc build.
 - An AST lock-in test (TypeScript parser, leading comment ranges, never a regex over source) over every `.ts` file in
   run-types `src`: every `scriptc-allow` mark names a registry id that exists, in part 7b1's format.
@@ -248,8 +266,9 @@ repro. Under the owner rule each needs both, or goes.
 2. **Cycle walk.** Go generator from the skeleton edges, every armed family, every skeleton variant; delete `cyP`; Node
    parity tests against `findCycle` before it goes.
 3. **Key scan and `countEnumKeys`.** The inline scan, its registry entry; the variant module.
-4. **Unique items.** New key kinds on every target, checks and mocks; the capability gate goes; the helpers left out
-   of the scriptc build; bug 9 and 14 marks re-checked; the Node behaviour change pinned by a test.
+4. **Unique items.** New key kinds on every target, checks and mocks; the capability gate goes; the errors function's
+   order (Blocker 10); the `object` item error (Blocker 9); the helpers left out of the scriptc build; bug 9 and 14
+   marks re-checked; the two Node behaviour changes pinned by tests.
 5. **Lock-in test and registry cleanup.** The AST test; the two unnumbered entries resolved.
 
 ## What landed on main
@@ -270,6 +289,10 @@ repro. Under the owner rule each needs both, or goes.
   key text in every emit mode; the visitor row tests extended.
 - Node behaviour change: `[{id: 1, x: 1}, {id: 1, x: 2}]` typed `{id: number}[]` fails `uniqueItems` (a duplicate),
   with a comment naming the owner decision; mock lists for `uniqueItems` pass the typed check, for each new key kind.
+- Errors function, Node and native: `[{}, {}]` typed `{a: {b: number}}[]` with `uniqueItems` lists the two wrong items
+  only; one wrong item beside two equal right ones lists the wrong item only; two equal right items list `uniqueItems`.
+- The `object` item error: corpus rows and nested grid per the add-diagnostic checklist, paired marker tests covering
+  both `getRunTypeId` call shapes, an `object` field inside an item, and a plain build that raises nothing.
 - Node parity: for each armed family, the generated walk returns the same path as `findCycle` on the circular guard
   suites' values and on wrong-shaped values (no throw where `findCycle` skips). Kept as a fuzz property (below).
 - Where `findCycle` called from generated code is pinned in tests (generated code audits, the circular suites' text
@@ -292,7 +315,8 @@ repro. Under the owner rule each needs both, or goes.
   section "Comparing Entries": `uniqueItems` compares entries by the fields their type declares, on every target;
   undeclared keys never make two entries different. Today's intro ("compares data by value, the way it travels as
   JSON, and non-data by reference") and its table per kind change with it. The PR lists it as a behaviour change (Node
-  included).
+  included). Same section: the errors function reports `uniqueItems` once every item is right.
+- Native scriptc page, "Compiler Limits": `uniqueItems` over `object` items is a build error there.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
@@ -316,6 +340,8 @@ existing fuzz lanes cover unique items and `checkUnknowns` through every family 
 
 - Under target scriptc a typed value keeps keys outside its type (part 5 fact); unique items ignore them by rule on
   every target (owner, 2026-12-25); `checkUnknowns` is the option that rejects them.
+- Under target scriptc `uniqueItems` over `object` items does not build (Blocker 9).
+- A list with a wrong item does not say yet that two of its items are equal (Blocker 10).
 - Byte size: the generated walk adds code per armed type, measured in the PR.
 - What stays marked names bug 9 or 13 (only where stage 1 shows the typed key needs it) or a bug this part registers;
   nothing else. Bug 14's copy is gone with the helper calls.
@@ -324,25 +350,29 @@ existing fuzz lanes cover unique items and `checkUnknowns` through every family 
 
 - Under target scriptc no generated code calls `findCycle`, the key scan helpers or `countEnumKeys`, except calls whose
   marks name a registered bug; the list of those in the PR. On every target no generated code calls the unique
-  helpers, `canonicalJson` or `mockIsNew` for an item with a declared type; unique items compare declared fields; the
-  Node behaviour change is in the PR and on the collections format page.
+  helpers, `canonicalJson` or `mockIsNew` for an item with a declared type; unique items compare declared fields.
+- The errors function runs the unique check only when no item has an error, the same on Node and native. Both Node
+  behaviour changes are in the PR and on the collections format page.
+- `uniqueItems` over `object` items stops the build under target scriptc, naming the position; plain builds accept it.
 - The AST lock-in test passes over all of run-types `src`.
 - `own-key-test-on-element` and `untyped-list-length` each have a bug number and repro, or are gone.
 - No strict pin rises; pins that drop are lowered; Node suites, parity tests and fuzz lanes pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
 
-## Owner questions (open)
+## Owner questions (decided 2026-12-30)
 
 2. **`object` items under target scriptc.** `TF.FormattedArray<object[], {uniqueItems: true}>` builds there today, on
    the untyped helper. `object` declares no fields, so the type cannot say when two items are equal. Recommendation:
    refuse it at build under target scriptc with an error naming the position, as `any` and `unknown` are; plain builds
-   keep comparing the values. Alternative: a listed exception that keeps the untyped helper for it.
+   keep comparing the values. Alternative: a listed exception that keeps the untyped helper for it. Decided as
+   recommended (owner, 2026-12-30): refused under target scriptc only (Blocker 9).
 3. **Unique items on a list that already has a wrong item (validation errors).** Type `{a: {b: number}}[]`, value
    `[{}, {}]`: today the errors function lists both wrong items and also `uniqueItems`. A typed key would read `a.b` on
    `{}` and throw. Recommendation: run the unique check only when no item added an error, so the list loses the extra
    `uniqueItems` line until its items are right. Alternative: a key that guards every read (more code in every
-   check, for a list that already fails).
+   check, for a list that already fails). Decided as recommended (owner, 2026-12-30): the same on Node and native
+   (Blocker 10).
 
 ## Owner questions (decided 2026-12-25)
 

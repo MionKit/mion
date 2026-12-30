@@ -18,7 +18,7 @@ with its own test.
 
 ## Problem
 
-After 8f every table is typed, but cross-kind feature files still carry ad hoc casts and pins, two suites exist only
+After 8f1 every table is typed, but cross-kind feature files still carry ad hoc casts and pins, two suites exist only
 because some factory families were not yet strict-clean, one suite still skips the strict build, and the guide page
 still says the strict build does not pass for most programs and that RunTypes' own suites run without `--strict`.
 
@@ -33,8 +33,8 @@ Tiny example, the last plain build and its reason:
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8f merge first. Part 9 (benchmarks) follows part
-  8; part 10 (the guide page's gotchas list) comes last.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8f2 merge first. Part 9 (benchmarks) follows
+  part 8; part 10 (the guide page's gotchas list) comes last.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a suite whose subject is untyped input, pinned with its reason. Pins only
   go down; no row moved to non-strict or skipped. Typing changes annotations and casts only. General causes first.
@@ -43,7 +43,7 @@ Tiny example, the last plain build and its reason:
 
 ### The suites of this piece
 
-- Every lane feature file no earlier piece claimed. To start from (confirm against 8b to 8f's PRs): `runtypes`,
+- Every lane feature file no earlier piece claimed. To start from (confirm against 8b to 8f2's PRs): `runtypes`,
   `getFnHash`, `rtUtils`, `knowsType`, `entryTupleModules`, `entryTupleReregister`, `entryTupleRunType`, `pureFn`,
   `compiledFnDataWire`, `jsonValueFactories`, `createStandardSchema`, `standardSchemaSuite`, `createValidate`,
   `validateOptionsDispatch`, `validationErrorPaths`, `verr-record-array-disagreement`, `issueMapping`, `encoderModes`,
@@ -53,7 +53,7 @@ Tiny example, the last plain build and its reason:
   `bundleRelations`, `scriptcStrictFastPath`, `inlineFactoryCalls`, `scriptcTargetWire`, `wireTypesEveryNode`,
   `writtenAnyUnknown` (cut from the native build whole by 8a, owner 2026-12-25: it still runs on Node, nothing to
   type here), and `typedInput` (or the name part 5 folded it under).
-- Mock suites are none of this piece: 8f has them all.
+- Mock suites are none of this piece: 8f2 has them all.
 - Strict pins today (2026-12-30): `scriptcStrictFastPath` `{SC6107: 7}` ("the shared `checkUnknowns` key scan (for-in
   over `object`) and the native runner"); `inlineFactoryCalls` `{SC6001: 4, SC6107: 62}`, most of it the mock library
   and the validators' inputs, so parts 7 and 5; `bundleRelations` `{SC6001: 6, SC6107: 6}`; `wireTypesEveryNode`
@@ -79,17 +79,16 @@ Tiny example, the last plain build and its reason:
   and 5 should have removed every one of these findings.
 - **Why `scriptcTargetWire` builds plain**: its whole-value expects boxed in the runner. Part 6 typed the runner's
   registration and `expect<T>` (its structural compare possibly left on `unknown` under bug 7, a registered bug).
-- **`JS_ONLY_FILES`** (63 entries on main; 8f decides on the 34 under `suites/`, all mock files) are never built
-  natively. Some reasons are Node-only APIs (`vi.spyOn`, fake timers, `node:fs`, subprocesses) and stay. Others are
-  scriptc refusals parts have since removed or may have: `wireTypesEveryNodeJs` ("the scriptc target refuses `any`,
-  `unknown`, a method, a record of `undefined`, a template key index and the mutate strategy; the binary refuses a
-  serialized class through `PrepareForJsonFn`": parts 3a, 3d moved rows out of it; the mutate rows stay, since target
-  scriptc keeps refusing mutate (owner, 2026-12-25), so the reason keeps "the mutate strategy" as the owner's
-  exception), `classRebuild` (the rebuilt instance copied into the decoder's data-only return), `nonDataMembersSkipped`
-  (symbols, functions, `Map<string, symbol>` samples), `uniqueItemsMockCallables`, `mockPromiseTimer` (a mock of `never`
-  is a never-returning stub natively), `mockPromiseTransform` (async), `mockSharedValues` (which object a mock gives;
-  natively a copy), `mockRegisteredClasses` (the same, and `scriptcStrictMockClass` covers it). Under the owner rule a
-  file kept off the lane needs a reason that is not a choice.
+- **`JS_ONLY_FILES`** (63 entries on main, 60 once mocks hold only data; 8f2 decides on the 34 under `suites/`,
+  all mock files) are never built natively. Some reasons are Node-only APIs (`vi.spyOn`, fake timers, `node:fs`,
+  subprocesses) and stay. Others are scriptc refusals parts have since removed or may have: `wireTypesEveryNodeJs`
+  ("the scriptc target refuses `any`, `unknown`, a method, a record of `undefined`, a template key index and the mutate
+  strategy; the binary refuses a serialized class through `PrepareForJsonFn`": parts 3a, 3d moved rows out of it; the
+  mutate rows stay, since target scriptc keeps refusing mutate (owner, 2026-12-25), so the reason keeps "the mutate
+  strategy" as the owner's exception), `classRebuild` (the rebuilt instance copied into the decoder's data-only
+  return), `nonDataMembersSkipped` (symbols, functions, `Map<string, symbol>` samples), `mockSharedValues` (which
+  object a mock gives; natively a copy), `mockRegisteredClasses` (the same, and `scriptcStrictMockClass` covers it).
+  Under the owner rule a file kept off the lane needs a reason that is not a choice.
 - **The guide page today** (`06.native-scriptc.md`): "The strict build does not pass yet for most programs";
   "For a flat object type, `createJsonEncoderFn` and `{typedInput: true}` validators pass the strict build" (part 5
   edits the `typedInput` part); "Built without `--strict` (running `scriptc build` yourself), typed output passes
@@ -111,7 +110,7 @@ into the strict fast path suite (one suite holds every family's inline calls, bo
 delete the file and its list entry. A family that still adds a finding is a generator or library gap typed here with
 its own test, or a registry bug. Rejected: keeping two suites with the same subject.
 
-**2. `plainBuild` goes.** Three suites have it on main. 8b types `format-transform/Containers` and 8f
+**2. `plainBuild` goes.** Three suites have it on main. 8b types `format-transform/Containers` and 8f2
 `scriptcMockGaps`, so one is left. Solution: `scriptcTargetWire` builds strict like every suite; its expects are typed
 through the runner. The flag and its handling leave no trace in the lane.
 
@@ -151,7 +150,8 @@ agreeing; Node `pnpm test` stays green; the cast budget test at an empty map.
   sentence that RunTypes' own test suites build with `--strict --tier static-only` (part 9 adds the benchmarks to it).
   Existing section "Compiler Limits": the "built without `--strict`" paragraph and the limits table rewritten to what
   the strict lanes show (each limit removed that a part fixed; each kept one naming its scriptc version). Section
-  "Native Mock Limits" stays, checked row by row against `scriptcMockGaps`. The gotchas list is part 10's.
+  "Native Mock Limits" stays, checked row by row against `scriptcMockGaps`, with a row for each kind 8f2's PR lists as
+  missing. The gotchas list is part 10's.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.

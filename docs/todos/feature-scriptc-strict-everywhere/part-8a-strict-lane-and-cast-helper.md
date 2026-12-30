@@ -13,7 +13,7 @@ created: 2026-12-25
 `complex`: one PR across the scriptc suites lane script, a new Node config for the lane, the shared test helpers (the
 one cast helper, the native rule for wrong-shaped values), a public run-types type (`RunType<T>` and its open members),
 the agent testing doc, and a measured pin for every suite. It crosses areas (dev scripts, test harness, library) and may
-change a public type. It types no table: pieces 8b to 8f do, 8g closes.
+change a public type. It types no table: pieces 8b to 8f2 do, 8g closes.
 
 ## Problem
 
@@ -50,12 +50,12 @@ pins to zero.
   part 7 makes mocking static, part 7b1 makes the runtime library static, part 7c makes generated code stop calling the
   untyped built-ins (the cycle walker `nav`, unique items, the key scan), part 7d makes pure function modules write no
   `any` (owner split, 2026-12-25).
-- Part 8 is seven pieces, each its own PR, in this order (owner, 2026-12-25, "fewer, bigger pieces"): 8a (this one),
-  8b atomic and formats, 8c arrays and tuples, 8d objects and recursive, 8e unions, 8f the rest of the tables, 8g
-  feature files and close-out. Each piece is `complex` at most. 8b and 8d may each split in two (8b1 / 8b2, 8d1 / 8d2)
-  if the plan review asks (owner, 2026-12-25).
+- Part 8 is eight pieces, each its own PR, in this order (owner, 2026-12-25, "fewer, bigger pieces"): 8a (this one),
+  8b atomic and formats, 8c arrays and tuples, 8d objects and recursive, 8e unions, 8f1 the rest of the tables, 8f2
+  every mock suite, 8g feature files and close-out. Each piece is `complex` at most. The owner split 8f1 and 8f2
+  (2026-12-30); 8b and 8d may each split in two (8b1 / 8b2, 8d1 / 8d2) if the plan review asks (owner, 2026-12-25).
 - Part 9 (every benchmark shard strict) comes after part 8 and relies on part 8 for two things, owned here explicitly:
-  the one cast helper (this piece) and typed serialization suite fixtures (pieces 8b to 8f, each for its groups).
+  the one cast helper (this piece) and typed serialization suite fixtures (pieces 8b to 8f1, each for its groups).
   The benchmark staging, harness, pages and numbers are part 9's.
 - The build session re-checks this plan against main first: the prerequisites move code under it (last section of
   Context).
@@ -207,7 +207,7 @@ Strict needs a harness redesign, not casts. Facts (re-check each in the suite's 
 - `validation/Atomic.test.ts`: "One case type for the loop: scriptc cannot compile a value of the union of every
   case's literal type."
 - So each case must be registered generically over its `T`, and the table holds closures of one type (`() => void`).
-  Piece 8b designs that typed case form; 8b to 8f convert their tables; 8f deletes the old form.
+  Piece 8b designs that typed case form; 8b to 8f1 convert their tables; 8f1 deletes the old form.
 
 ### History
 
@@ -423,7 +423,7 @@ lines, the testing doc's three-pass text: gone, no alias, no hint. An old flag f
   half is the lane's scriptc-target config (Blocker 1).
 - **One list entry shape**: name, `noCompile`, `noRun`, `strictDiagnostics` (measured, `{}` the goal), a comment
   naming each cause; named batch groups with their own `strictDiagnostics` for shared files. `plainBuild` stays only on
-  the three suites that have it: 8b types `format-transform/Containers`, 8f `features/scriptcMockGaps`, 8g
+  the three suites that have it: 8b types `format-transform/Containers`, 8f2 `features/scriptcMockGaps`, 8g
   `features/scriptcTargetWire` and removes the flag.
 - **Skips**: every `scriptc:` skip and list entry names its reason; a dynamic-roots cut names that entry; a scriptc
   limit names its registry entry and version.
@@ -434,7 +434,7 @@ lines, the testing doc's three-pass text: gone, no alias, no hint. An old flag f
 - **The shared asserts' native rule** (Blocker 5), in `test/util/`.
 - **A cast budget test** (devtools contract tests): reads every lane-built test file on the TypeScript AST, counts
   as-expressions to `any`, `unknown` or `never` outside the helper, per file, against a pinned map. Only goes down;
-  8b to 8f lower their files, 8g ends with an empty map.
+  8b to 8f2 lower their files, 8g ends with an empty map.
 - **`RunType<T>`** compiles for every `T` kind with no copy, and its four open members are typed (Blocker 7); bug 2
   closed or pinned (Blocker 8).
 - **Docs**: the agent testing doc describes the one pass.
@@ -483,8 +483,8 @@ None: no new runtime behaviour. The lane's Node against binary comparison is the
 ## Out of scope
 
 - The typed case form and typing the tables and their feature files: 8b (atomic, formats), 8c (arrays, tuples), 8d
-  (objects, recursive), 8e (unions), 8f (the rest and every mock suite; deletes the old form). Serialization suite
-  fixtures are typed there, which part 9 relies on.
+  (objects, recursive), 8e (unions), 8f1 (the rest; deletes the old form), 8f2 (every mock suite). Serialization
+  suite fixtures are typed in 8b to 8f1, which part 9 relies on.
 - `inlineFactoryCalls` joining the strict fast path suite, `plainBuild` going, the guide page: 8g.
 - Benchmarks (staging, harness, shards, pages, numbers): part 9.
 - Per-kind generator typing (parts 3a to 3g), the loose path (4), input types (5), runner and entry walker (6), mocking

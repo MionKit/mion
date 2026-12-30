@@ -91,7 +91,8 @@ Tiny example of each kind, true on main on 2026-12-30:
   object type ... pass the strict build", a paragraph on the non-strict build passing the suites, and a table by area
   (dynamic code, built-ins, index signatures, classes and methods, mocks, JSON and parse).
 - **Native Mock Limits** (new with the generated mocks): the types whose mock throws, 11 rows of "Type", "Example that
-  throws" and "What to do", plus the error text. `features/scriptcMockGaps` tests these rows.
+  throws" and "What to do", plus the error text; 6 rows once mocks hold only data. `features/scriptcMockGaps` tests
+  these rows.
 - **Waiting on scriptc Fixes**: 9 rows, "Fails today" + "Workaround".
 
 The bullet "helpers ... by design" contradicts the owner rule above: after the feature it is either gone (typed by a
@@ -117,14 +118,13 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
 - The devtools contract test over the registry already checks that every `guide` text is a row of "Waiting on
   scriptc Fixes" and every row belongs to an entry (it reads the cell before the first ` | `). So a row is never
   edited on the page alone: the entry's `guide` text changes in the same commit, or the test fails.
-- Today (2026-12-30): 47 entries. 9 are capability-only design entries with no bug number (`static-class-handlers`,
-  `data-only-values`, `mock-holds-no-wrong-value`, `typed-union-arms`, `typed-decode-delegates`,
-  `slow-constructor-compare`, `typed-unique-items`, `dynamic-roots`, `mutate-typed-structs`); 30 have a bug number (1
-  to 21, 30 to 38); 8 have none (`typed-entry-copy`, `own-key-test-on-element`, `untyped-list-length`,
-  `mock-arm-its-type-lacks`, `object-keys-of-a-fixed-tuple`, `mock-count-of-a-dropped-key`,
-  `value-of-another-object-type`, `undefined-cast-to-a-member-type`). 10 entries carry a `guide`, 9 distinct
-  texts (the spread tuple and optional / rest tuple entries share one), matching the 9 rows. No entry is `fixed` and
-  none has an `issue` yet.
+- 47 entries on 2026-12-30, 43 once mocks hold only data (see the umbrella's Follow-ups). Of the 43, 9 are
+  capability-only design entries with no bug number (`static-class-handlers`, `data-only-values`,
+  `mock-holds-no-wrong-value`, `typed-union-arms`, `typed-decode-delegates`, `slow-constructor-compare`,
+  `typed-unique-items`, `dynamic-roots`, `mutate-typed-structs`); 29 have a bug number (1 to 21, 30 to 33, 35 to 38); 5
+  have none (`typed-entry-copy`, `own-key-test-on-element`, `untyped-list-length`, `object-keys-of-a-fixed-tuple`,
+  `value-of-another-object-type`). 10 entries carry a `guide`, 9 distinct texts (the spread tuple and optional / rest
+  tuple entries share one), matching the 9 rows. No entry is `fixed` and none has an `issue` yet.
 - Numbered entries with no `guide` today, each to classify: 2 (tuple-branded strings, "only hand-written scriptc code
   or a value-first builder type meets it"), 3 (object literal typed as a recursive JSON union throws), 5 (generic
   mapped type inside a generic body), 7 (recursive union with a Set or Map arm, SC2009, "nothing works around it
@@ -136,10 +136,9 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
   index returns the wrong item), 32 (a cast to a type with a `never` slot throws), 37 (an added integer-like key is
   listed last), 38 (a narrowed union keeps its whole type, some reads crash). Plus the unnumbered ones.
 - **Entries a user meets through "Native Mock Limits"**: 33 (`Map` or `Set` of a type that holds itself, or of a class
-  with a private member), 35 (`undefined` or `RegExp` as a `Set` item or `Map` key), 36 (a `Set` or `Map` a rule turns
-  into another type), `mock-arm-its-type-lacks`, `mock-count-of-a-dropped-key` and `mock-holds-no-wrong-value`. 34 (a
-  promise rejects with an `Error` only) has a workaround in the mock. That section already says them, so they get no
-  `guide` and no waiting row: a fact stands once. The sheet records the section instead.
+  with a private member), 35 (`undefined` as a `Set` item or `Map` key), 36 (a `Set` or `Map` a rule turns
+  into another type) and `mock-holds-no-wrong-value`. That section already says them, so they get no `guide` and no
+  waiting row: a fact stands once. The sheet records the section instead.
 - **Re-count before classifying.** The census above is of 2026-12-30 and changes before this part runs. Part 7 adds
   entries for a spread that loses a field, `URL` and Temporal; part 7b1 resolves `typed-entry-copy` and part 7c resolves
   `own-key-test-on-element` and `untyped-list-length` (each gets a bug number and repro, or goes), part 7c removes

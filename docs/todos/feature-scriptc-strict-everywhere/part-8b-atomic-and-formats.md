@@ -42,8 +42,8 @@ string: validationCase({validate: () => createValidateFn<string>(),
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked by the order of the feature: parts 1a to 7d and piece 8a merge before this one. 8c, 8d, 8e, 8f, 8g follow,
-  each its own PR.
+- Blocked by the order of the feature: parts 1a to 7d and piece 8a merge before this one. 8c, 8d, 8e, 8f1, 8f2, 8g
+  follow, each its own PR.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug
   with a minimal repro and the scriptc version, or a case whose subject is untyped input (the target refuses a type the
   user wrote as `any` / `unknown`), pinned with its reason. Pins only go down: no pin raised, no row moved to
@@ -172,9 +172,9 @@ member, `null`): each value `untyped(...)` at setup, judged by 8a's native rule.
 through the helper too (the excess property check refuses it typed). Serialization: `values: T[]`; deserialized
 expectations typed by the decoder's result. A case over `never` (symbol roots) has no sample: it is `factoryThrows`.
 
-**5. Two forms side by side.** The old untyped form stays until 8f deletes it, so later pieces convert their own
+**5. Two forms side by side.** The old untyped form stays until 8f1 deletes it, so later pieces convert their own
 tables. Solution: the runners accept both entry kinds for the transition (an old case is wrapped by a shim the runner
-owns, typed `unknown`, which is exactly the boxing the later pieces remove); 8f deletes the shim with the old form.
+owns, typed `unknown`, which is exactly the boxing the later pieces remove); 8f1 deletes the shim with the old form.
 
 **6. The tools that read serialization fixtures.** The registration call wraps the case object literal. Solution:
 `extract-fn-bodies` and the JS serialization bench read through exactly one call around the literal (on the AST),
@@ -232,8 +232,8 @@ None: no runtime behaviour change; the Node against binary comparison is the ora
 ## Out of scope
 
 - Arrays and tuples (8c), objects, records and every circular guard suite including the format ones (8d), unions (8e),
-  the rest of the tables, every mock suite and deleting the old form (8f), the remaining feature files and the close-out
-  (8g).
+  the rest of the tables and deleting the old form (8f1), every mock suite (8f2), the remaining feature files and the
+  close-out (8g).
 - Benchmark shards and staging: part 9 (it reads the fixtures typed here).
 - Generator typing per kind (parts 3a to 3g); mocking internals (part 7).
 
