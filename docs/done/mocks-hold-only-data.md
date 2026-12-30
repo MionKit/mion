@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-30
 ---
 
