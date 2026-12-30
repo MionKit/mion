@@ -6,7 +6,6 @@ import type {ResolverClient} from '../../../../devtools/src/core/resolver-client
 import {MARKER_PACKAGE_OVERLAY, evalEntryModules, instantiateRunTypes} from '../../../../devtools/test/helpers/inline.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {initFromTuple} from '../../../src/runtypes/entryTuple.ts';
-import {isImpossible} from '../../../src/mocking/childMatch.ts';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 
 interface SmallType {
@@ -343,7 +342,7 @@ export async function runImpossibleFuzz(
       const [validateSite, mockSite] = ordered.slice(at * 2, at * 2 + 2);
       const validate = createValidateFn(undefined, undefined, tuples[`${validateSite.fnId}_${validateSite.id}`] as never);
       initFromTuple(tuples[mockSite.id]);
-      const marked = isImpossible(getRTUtils().getRunType(mockSite.id)!);
+      const marked = (getRTUtils().getRunType(mockSite.id)!.flags as unknown[] | undefined)?.includes('impossible') === true;
       const {hasValue, accepted} = checkImpossible(marked, validate as ValidateFn, [...values, ...LOOSE]);
       report.types++;
       if (marked) report.marked++;

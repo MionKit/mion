@@ -269,7 +269,7 @@ func mockUnlessNamed(rt *reflection.RunType, named mockNamed, code *codenode.Nod
 	return expr(named.isUnnamed(), "?", code, ":", mockRefusal("impossible", ctx, kind))
 }
 
-// mockIsImpossible asks what the walker reads from the node's `impossible` flag.
+// mockIsImpossible: no value satisfies rt, its rules included.
 func mockIsImpossible(rt *reflection.RunType, ctx *EmitContext) bool {
 	resolved := ctx.ResolveRef(rt)
 	if resolved == nil || resolved.ID == "" {

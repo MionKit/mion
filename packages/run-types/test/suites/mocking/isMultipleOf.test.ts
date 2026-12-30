@@ -1,16 +1,10 @@
-// `19.99 / 0.01` is 1998.9999999999998, so a fractional step needs a tolerance; pins the JS twin, matcher and validator.
+// `19.99 / 0.01` is 1998.9999999999998, so a fractional step needs a tolerance; pins the mock's own check and the validator.
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import {createValidateFn} from '@mionjs/run-types';
 import {isMultipleOf as isMultipleOfId} from '../../../src/mocking/mockFormatDraws-pure-fns.ts';
 import type {IsMultipleOf} from '../../../src/mocking/mockFormatDraws-pure-fns.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
-import {childSchemaMatches} from '../../../src/mocking/childMatch.ts';
-import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
-
-const centsNode = (params: Record<string, unknown>) =>
-  ({id: '', kind: RunTypeKind.number, formatAnnotation: {name: 'numberFormat', params}}) as unknown as RunType;
 
 const isMultipleOf = getRTUtils().getPureFn(isMultipleOfId) as IsMultipleOf;
 
@@ -34,15 +28,6 @@ describe('isMultipleOf', () => {
     expect(isMultipleOf(19.99000001, 0.01, 1e-9)).toBe(true);
     const quotient = 1 + 4 * Number.EPSILON;
     expect([isMultipleOf(quotient * 0.5, 0.5), isMultipleOf((quotient + 4 * Number.EPSILON) * 0.5, 0.5)]).toEqual([true, false]);
-  });
-});
-
-describe('childSchemaMatches with a fractional multipleOf', () => {
-  it('matches decimal multiples and honours multipleOfTolerance', () => {
-    expect(childSchemaMatches(19.99, centsNode({multipleOf: 0.01}))).toBe(true);
-    expect(childSchemaMatches(19.995, centsNode({multipleOf: 0.01}))).toBe(false);
-    expect(childSchemaMatches(19.99000001, centsNode({multipleOf: 0.01}))).toBe(false);
-    expect(childSchemaMatches(19.99000001, centsNode({multipleOf: 0.01, multipleOfTolerance: 1e-9}))).toBe(true);
   });
 });
 

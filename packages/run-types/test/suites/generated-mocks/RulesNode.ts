@@ -109,6 +109,7 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
   },
   named_method: {
     title: 'a method the names refuse',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<NamedMethod>(), runType: runTypeOf(getRunTypeId<NamedMethod>())}),
     value: () => ({mock: createMockDataFn(namedMethod), runType: runTypeOf(getRunTypeId(namedMethod))}),
@@ -164,6 +165,7 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
   },
   named_rest_first: {
     title: 'a list whose rest is refused before fixed slots',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<NamedRestFirst>(), runType: runTypeOf(getRunTypeId<NamedRestFirst>())}),
     value: () => ({mock: createMockDataFn(namedRestFirst), runType: runTypeOf(getRunTypeId(namedRestFirst))}),
@@ -199,6 +201,7 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
   },
   contains_other_set: {
     title: 'a Set of another type',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsOtherSet>(), runType: runTypeOf(getRunTypeId<ContainsOtherSet>())}),
     value: () => ({mock: createMockDataFn(containsOtherSet), runType: runTypeOf(getRunTypeId(containsOtherSet))}),
@@ -206,6 +209,7 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
   },
   set_inner: {
     title: 'a Set of objects that clash inside',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<SetInner>(), runType: runTypeOf(getRunTypeId<SetInner>())}),
     value: () => ({mock: createMockDataFn(setInner), runType: runTypeOf(getRunTypeId(setInner))}),
@@ -227,6 +231,7 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
   },
   contains_unknown: {
     title: 'a child that takes anything',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsUnknown>(), runType: runTypeOf(getRunTypeId<ContainsUnknown>())}),
     value: () => ({mock: createMockDataFn(containsUnknown), runType: runTypeOf(getRunTypeId(containsUnknown))}),

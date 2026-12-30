@@ -1,7 +1,7 @@
 // String date/time/dateTime format TYPE aliases, sharing the min/max bound params in
 // ./dateTimeParams.ts with the native `Date` family. These stay plain string formats: the wire value
 // is a string, validated against the chosen layout AND (when present) the bounds, with validation /
-// mocking emitted on the Go side and in ../../mocking/mockStringFormat.ts. `TypeFormat` IS imported
+// mocking emitted on the Go side. `TypeFormat` IS imported
 // as a value (not `import type`): the value-level import keeps each brand alias's reflection metadata
 // reachable for tsgo.
 

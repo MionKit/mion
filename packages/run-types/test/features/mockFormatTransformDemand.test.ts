@@ -1,13 +1,9 @@
 // A createMockDataFn site must be able to apply declared format transforms
 // WITHOUT a createFormatTransformFn call site in scope.
 //
-// The mock walker canonicalizes generated values through the compiled fmt
-// (formatTransform) entry (mockType.ts lookupFormatTransform). fmt is
-// demand-driven, and before this fix nothing demanded it for a mock-only file:
-// mocks silently skipped declared case transforms (a Lowercase pool sample
-// 'MiXeD' shipped as-is). Now a createMockDataFn-shaped site (its signature
-// carries the CompTimeHints options bag) demands the fmt family alongside the
-// runtype graph, riding the reflection facade's soft deps.
+// The mock function calls the type's compiled fmt (formatTransform) entry, so
+// that entry loads with it. Without it a Lowercase pool sample 'MiXeD' would
+// come out as it is.
 //
 // This file must therefore contain NO createFormatTransformFn call — the
 // entire point is that the mock site alone compiles the transform. The format
@@ -21,8 +17,6 @@
 import {describe, expect, it} from 'vitest';
 import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-// Side-effect import: registers the per-kind format mock fns (see
-// createMockData.ts — an empty registry mocks formats as plain random values).
 import '@mionjs/run-types/formats';
 import type {Lowercase} from '@mionjs/run-types/formats';
 

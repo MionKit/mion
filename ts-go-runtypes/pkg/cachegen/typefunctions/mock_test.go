@@ -3,14 +3,11 @@ package typefunctions
 import (
 	"fmt"
 	"math"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -161,7 +158,7 @@ func TestMock_EnumTexts(t *testing.T) {
 	}
 }
 
-// TestMock_PlaceholderKinds pins mockPlaceholder over every kind: one it does not name adds no text, as in the walker.
+// TestMock_PlaceholderKinds pins mockPlaceholder over every kind: one it does not name adds no text.
 func TestMock_PlaceholderKinds(t *testing.T) {
 	covered := map[reflection.ReflectionKind]string{
 		reflection.KindLiteral: "'x'",
@@ -184,70 +181,6 @@ func TestMock_PlaceholderKinds(t *testing.T) {
 		if !strings.HasPrefix(body, "(c){return '<'+"+want) || !strings.HasSuffix(body, "+'>'}") {
 			t.Errorf("kind %d: got %s, want %s", kind, body, want)
 		}
-	}
-}
-
-// dateMockEmitter can write a date in its own entry, so an array calls a child MockEmitter has no code for.
-type dateMockEmitter struct {
-	MockEmitter
-	ownEntry, coversDate bool
-}
-
-func (emitter dateMockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
-	if emitter.coversDate && rt.Kind == reflection.KindInfer {
-		return expr("'2020-01-01'")
-	}
-	return emitter.MockEmitter.EmitVisitor(rt, ctx, expected)
-}
-
-func (emitter dateMockEmitter) IsRTInlined(ctx *InlineContext) bool {
-	return !(emitter.ownEntry && ctx.RT.Kind == reflection.KindInfer) && DefaultIsRTInlined(ctx)
-}
-
-// TestMock_MissingKindsAndDiskCache: no mock code leaves no entry, diagnostic or file, so a later build with it works.
-func TestMock_MissingKindsAndDiskCache(t *testing.T) {
-	date := *mockCodeless()
-	date.ID = "date"
-	for _, row := range []struct {
-		name     string
-		ownEntry bool
-		missing  string
-		later    int
-	}{
-		{"inlined child", false, "list", 1},
-		{"child with its own entry", true, "date", 2},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			child := date
-			dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "list", Kind: reflection.KindArray, Child: makeRef(child.ID)}, &child}}
-			lookup := newFakeLookup()
-			lookup.setEach("list", child.ID)
-			root := t.TempDir()
-			spec := FamilyByKey("mock")
-			collect := func(emitter Emitter) (string, int) {
-				var sink []diagnostics.Diagnostic
-				sites := map[string][]diagnostics.Site{ProvenanceKey("list", spec.Settings.Tag): {{FilePath: "/x.ts", StartLine: 1, StartCol: 1}}}
-				spec.Emitter = emitter
-				opts := RenderOpts{EmitMode: constants.EmitFunctions, Store: diskcache.New(root, "fp"), Lookup: lookup, DiagSink: &sink, ProvenanceSites: sites, RootedSites: sites}
-				graph := spec.Collect(dump, opts, []ExtraRoot{{ID: "list"}})
-				graph.Cascade()
-				if len(sink) > 0 {
-					t.Errorf("a missing kind is no finding: %v", sink)
-				}
-				return joinEntries(t, graph), len(graph)
-			}
-			cold, _ := collect(dateMockEmitter{ownEntry: row.ownEntry})
-			warm, _ := collect(dateMockEmitter{ownEntry: row.ownEntry})
-			if strings.Contains(cold, "_list'") || strings.Contains(cold, "_date'") || cold != warm {
-				t.Errorf("a missing kind must leave no entry\ncold: %s\nwarm: %s", cold, warm)
-			}
-			if files, _ := filepath.Glob(filepath.Join(root, "fp", row.missing, "*")); len(files) > 0 {
-				t.Errorf("a missing kind must leave no file, got %v", files)
-			}
-			if later, count := collect(dateMockEmitter{ownEntry: row.ownEntry, coversDate: true}); count != row.later || !strings.Contains(later, "_list'") {
-				t.Errorf("a build with the code must emit %d entries, got %d: %s", row.later, count, later)
-			}
-		})
 	}
 }
 

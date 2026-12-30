@@ -220,7 +220,7 @@ func TestMock_BrandOnAContainer(t *testing.T) {
 	}
 }
 
-// TestMock_FormatOfAKey: as in the walker, a format on a numbered or template literal key changes nothing.
+// TestMock_FormatOfAKey: a format on a numbered or template literal key changes nothing.
 func TestMock_FormatOfAKey(t *testing.T) {
 	for name, key := range map[string]*reflection.RunType{
 		"email": mockFormatted("fmt", reflection.KindString, "email", nil),

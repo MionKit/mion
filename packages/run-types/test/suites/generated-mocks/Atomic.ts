@@ -127,6 +127,7 @@ export const ATOMIC: Record<string, GeneratedMockCase> = {
   },
   never: {
     title: 'never throws',
+    throws: true,
     kind: 'never',
     static: () => ({mock: createMockDataFn<never>(), runType: getRunType<never>()}),
     value: () => ({mock: createMockDataFn(text as never), runType: getRunType(text as never)}),

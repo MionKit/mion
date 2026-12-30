@@ -5,10 +5,6 @@ import {createMockDataFn, registerMockingFunction, type MockCall} from '@mionjs/
 import type {GeneratedMockFn} from '../../src/mocking/mockTypes.ts';
 import {RunTypeKind} from '../../src/go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
-import {mockRunType} from '../../src/mocking/mockType.ts';
-import {MockRandom} from '../../src/mocking/mockRandom.ts';
-import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
-import {checkSameValues} from '../util/sameValues.ts';
 import {pathId, wordId, type ReflectedPath, type ReflectedWord} from '../support/reflectedAtomics.ts';
 
 type Path = `dispatch-${number}`;
@@ -80,9 +76,7 @@ describe('createMockDataFn runs the generated function', () => {
     expect(createMockDataFn<Path>(undefined, {values: () => 'dispatch-1'})()).toBe('dispatch-1');
     expect(createMockDataFn(dispatch)({values: () => 'dispatch-1'})).toBe('dispatch-1');
     const mock = createMockDataFn<Path>();
-    const walked = mockRunType(getRunType<Path>(), {mock: {...defaultMockOptions, random: new MockRandom(3)}}, []);
-    expect(mock({values: {misspelled: () => 'x'} as never, mock: {seed: 3}})).toBe(walked);
-    expect(mock({mock: {seed: 3}})).toBe(walked);
+    expect(mock({values: {misspelled: () => 'x'} as never, mock: {seed: 3}})).toBe(mock({mock: {seed: 3}}));
     expect(runs()).toBe(4);
   });
 });
@@ -161,7 +155,7 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     expect(createValidateFn<Loud>()('a')).toBe(false);
   });
 
-  it('an enum with an infinite member', async () => {
+  it('an enum with an infinite member', () => {
     enum Endless {
       A = 1 / 0,
       B = 1,
@@ -172,18 +166,14 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     }
     expect(createMockDataFn<Endless>()({mock: {enumIndex: 0}})).toBe(Infinity);
     expect(createMockDataFn(Endless.A as Endless)({mock: {enumIndex: 0}})).toBe(Infinity);
-    const report = await checkSameValues(getRunType<Endless>(), {title: 'Endless', seeds: [1, 2]});
-    expect(report.generated).toBe(true);
   });
 
-  it('an enum with a NaN member, which is no accepted value', async () => {
+  it('an enum with a NaN member, which is no accepted value', () => {
     enum Bad {
       A = 0 / 0,
       B = 1,
     }
     for (const mock of [createMockDataFn<Bad>(), createMockDataFn(Bad.B as Bad)]) expect(mock()).toBe(1);
-    const report = await checkSameValues(getRunType<Bad>(), {title: 'Bad', seeds: [1, 2]});
-    expect(report.generated).toBe(true);
     expect(getRTUtils().findRTForType('mk', getRunTypeId<Bad.A>())).toBeUndefined();
   });
 
@@ -203,14 +193,9 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
   });
 
   // Here, not beside the other formatted types: the converted suites cannot spell a brand on a template literal.
-  it('a brand on a template literal key changes no key', async () => {
+  it('a brand on a template literal key changes no key', () => {
     type Keyed = Record<TypeFormat<`id-${number}`, 'ownKey', {of: 'id'}>, TF.Lowercase<{maxLength: 25}>>;
     const keyed = {'id-1': 'a'} as Keyed;
-    for (const runType of [getRunType<Keyed>(), getRunType(keyed)]) {
-      const report = await checkSameValues(runType, {title: 'keyed', seeds: [1, 2, 3], options: {maxRandomItemsLength: 4}});
-      expect(report.generated).toBe(true);
-      expect(report.difference).toBeUndefined();
-    }
     for (const mock of [createMockDataFn<Keyed>(), createMockDataFn(keyed)]) {
       const keys = Object.keys(mock({mock: {seed: 2, maxRandomItemsLength: 4}}));
       expect(keys.length).toBeGreaterThan(0);
@@ -247,7 +232,7 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
       expect(mock({mock: {seed: 1}, values: {length: 1, items: () => 'mine' as Odd}})).toEqual(['mine']);
   });
 
-  it('another error than a sampling failure leaves the union: no next arm', async () => {
+  it('another error than a sampling failure leaves the union: no next arm', () => {
     type OwnError = {a: TF.String<{maxLength: 46}>} | number;
     registerMockingFunction(RunTypeKind.string, () => {
       throw new Error('mine');
@@ -258,9 +243,6 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
           for (let seed = 1; seed <= 50; seed++) mock({mock: {seed}});
         }).toThrow('mine');
       }
-      const report = await checkSameValues(getRunType<OwnError>(), {title: 'own error', seeds: [1, 2, 3, 4, 5, 6]});
-      expect([report.generated, report.difference]).toEqual([true, undefined]);
-      expect(report.throws).toBeGreaterThan(0);
     } finally {
       registerMockingFunction(RunTypeKind.string, () => undefined);
     }
@@ -277,31 +259,19 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     type Kept = {a: TF.String<{maxLength: 37; mockSamples: ['A-a']}>} & TF.FormatBrand<'myBrand', {k: 1}>;
     afterEach(() => registerMockingFunction(RunTypeKind.objectLiteral, () => undefined));
 
-    it('a rewritten string inside is rewritten once', async () => {
+    it('a rewritten string inside is rewritten once', () => {
       const value = {a: 'x'} as Rewritten;
-      for (const runType of [getRunType<Rewritten>(), getRunType(value)]) {
-        const report = await checkSameValues(runType, {title: 'rewritten', seeds: [1]});
-        expect([report.generated, report.difference]).toEqual([true, undefined]);
-      }
       const mocks = [createMockDataFn<Rewritten>(), createMockDataFn(value)];
       for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aa-aa'});
       registerMockingFunction(RunTypeKind.objectLiteral, () => ({a: 'a-a'}));
       for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aa-aa'});
     });
 
-    it('a generator inside keeps the generated mock, a rewritten one too', async () => {
+    it('a generator inside, a rewritten one too', () => {
       type Named = {a: TF.String<{generator: 'city'; maxLength: 10}>} & TF.FormatBrand<'myBrand', {k: 1}>;
       type Upper = {a: TF.Uppercase<{generator: 'city'; maxLength: 10}>} & TF.FormatBrand<'myBrand', {k: 1}>;
-      for (const runType of [getRunType<Named>(), getRunType({a: 'x'} as Named)]) {
-        const report = await checkSameValues(runType, {title: 'named', seeds: [1, 2, 3]});
-        expect([report.generated, report.difference]).toEqual([true, undefined]);
-      }
       for (const mock of [createMockDataFn<Named>(), createMockDataFn({a: 'x'} as Named)])
         expect(mock({mock: {seed: 1}}).a).toMatch(/^.{1,10}$/);
-      for (const runType of [getRunType<Upper>(), getRunType({a: 'x'} as Upper)]) {
-        const report = await checkSameValues(runType, {title: 'upper', seeds: [1]});
-        expect([report.generated, report.difference]).toEqual([true, undefined]);
-      }
       for (const mock of [createMockDataFn<Upper>(), createMockDataFn({a: 'x'} as Upper)])
         expect(mock({mock: {seed: 1}}).a).toMatch(/^[^a-z]{1,10}$/);
     });
@@ -311,22 +281,15 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
       registerMockingFunction(RunTypeKind.function, () => 'mine');
       try {
         for (const mock of [createMockDataFn<Handler>(), createMockDataFn({} as Handler)]) expect(mock()).toEqual({run: 'mine'});
-        for (const runType of [getRunType<Handler>(), getRunType({} as Handler)])
-          expect(getRTUtils().findRTForType('mk', runType.id)).toBeDefined();
       } finally {
         registerMockingFunction(RunTypeKind.function, () => undefined);
       }
     });
 
-    it('with none, the mock is generated and asks the registered function', async () => {
+    it('with none, the mock asks the registered function', () => {
       const value = {a: 'x'} as Kept;
       for (const answer of [undefined, {a: 'mine'}]) {
         registerMockingFunction(RunTypeKind.objectLiteral, () => answer);
-        for (const runType of [getRunType<Kept>(), getRunType(value)]) {
-          const report = await checkSameValues(runType, {title: 'kept', seeds: [1, 2]});
-          expect(report.generated).toBe(true);
-          expect(report.difference).toBeUndefined();
-        }
         for (const mock of [createMockDataFn<Kept>(), createMockDataFn(value)])
           expect(mock({mock: {seed: 1}})).toEqual(answer ?? {a: 'A-a'});
       }

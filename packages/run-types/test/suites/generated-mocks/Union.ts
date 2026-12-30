@@ -251,7 +251,6 @@ export const UNION: Record<string, GeneratedMockCase> = {
     kind: 'array',
     static: () => ({mock: createMockDataFn<Mixed[]>(), runType: runTypeOf(getRunTypeId<Mixed[]>())}),
     value: () => ({mock: createMockDataFn(mixedList), runType: runTypeOf(getRunTypeId(mixedList))}),
-    levels: 2,
     options: LISTS,
   },
   spread: {

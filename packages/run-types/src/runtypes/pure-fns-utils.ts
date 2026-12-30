@@ -111,7 +111,6 @@ export const hasUnknownKeysFromArray = registerPureFnFactory(function () {
 
 export const canonicalJson = registerPureFnFactory(function () {
   // JSON equality as a string key: numbers by mathematical value (0 and -0 collide), objects by unordered key set, arrays by order.
-  // The runtime twin the mock walker uses is `canonicalJson` in mocking/structuralFormat.ts; the two MUST agree or mocks drift from validators.
   // A primitive's key carries its `typeof` prefix, so the string '{}' and the value {} are different entries.
   // A Date, Map or Set keys as its JSON wire form: it has no own keys to compare.
   // A property holding `undefined` or non-data is skipped, as JSON skips it; anywhere else non-data keys by reference.

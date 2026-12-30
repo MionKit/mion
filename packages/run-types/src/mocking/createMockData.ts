@@ -1,24 +1,16 @@
 // Public surface for the mock-value generator, kept out of `createRTFunctions.ts` so bundlers can drop the whole
 // mock subtree from bundles that don't reference `createMockDataFn`.
-// Runs a type's generated `mk` function, or the walker (mockType.ts) without one.
-// `invalid` breaks the finished mock of either (breakMock.ts).
+// Runs the `mk` function the build made for the type; `invalid` then breaks the finished mock (breakMock.ts).
 
 import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
 import {entryTupleKey, initFromTuple, isEntryTuple} from '../runtypes/entryTuple.ts';
-// Registered with the mock subtree: type-only formats imports get elided, and format mocks then fail validation.
-// package.json `sideEffects` must list these bare imports or a production bundler drops them.
-import './mockStringFormat.ts';
-import './mockNumberFormat.ts';
-import './mockBigIntFormat.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {CompTimeHints, InjectTypeFnArgs} from '../index.ts';
-import {mockRunType} from './mockType.ts';
 import {breakMock, wrongKind} from './breakMock.ts';
 import type {MockCheck} from './breakMock.ts';
 import {getFnHash} from '../fnHash.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {checkCount, impossibleError, readValues} from './mockValues.ts';
-import {isImpossible} from './childMatch.ts';
 import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
 import {userMocksOf} from './mockRegistry.ts';
 import type {
@@ -32,7 +24,8 @@ import type {
 
 function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunTypeMockOptions<T>, id?: unknown): MockTypeFn<T> {
   const injectedId = injectedIdOf(id);
-  const effectiveId = runTypeIdOf(valOrSchema) ?? injectedId;
+  const passedId = runTypeIdOf(valOrSchema);
+  const effectiveId = passedId ?? injectedId;
   if (effectiveId === undefined) {
     throw new Error(
       'createMockDataFn(): no id injected. @mionjs/devtools must be active for createMockDataFn to resolve the runtype graph.'
@@ -45,27 +38,26 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
       `createMockDataFn(): no RunType entry for "${effectiveId}" in rtUtils. The build pipeline didn't emit a cache entry for that runtype.`
     );
   }
-  const factoryOpts = mergeMockOptions(defaultResolvedOptions, options as DeepPartial<RunTypeMockOptions> | undefined);
   // Through `unknown`: a direct cast is one more untyped function under scriptc.
   const generatedFn: unknown = utils.findRTForType('mk', effectiveId)?.fn;
-  const generated = generatedFn as GeneratedMockFn | undefined;
+  if (!generatedFn) throw missingMock(runType, passedId !== undefined);
+  const generated = generatedFn as GeneratedMockFn;
+  const factoryOpts = mergeMockOptions(defaultResolvedOptions, options as DeepPartial<RunTypeMockOptions> | undefined);
   // Both answer `unknown`; only the public MockTypeFn<T> type names `DataOnly<T>`.
   return ((callOpts: DeepPartial<RunTypeMockOptions> | undefined): unknown => {
     const merged = mergeMockOptions(factoryOpts, callOpts);
     const mockOpts = merged.mock;
-    // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
-    mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
+    // Fresh per call, so a seed repeats the same value.
+    const random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
     if (isImpossible(runType)) throw impossibleError(runType.kind as number);
-    const mock = generated
-      ? generated(
-          {r: mockOpts.random, o: mockOpts, d: defaultMockOptions, f: userMocksOf(merged.part), itemLevel: 0},
-          merged.part
-        )
-      : mockRunType(runType, merged, []);
+    const mock = generated(
+      {r: random, o: mockOpts, d: defaultMockOptions, f: userMocksOf(merged.part), itemLevel: 0},
+      merged.part
+    );
     if (!mockOpts.invalid) return mock;
     const accepts = validatorOf(effectiveId, injectedId);
     if (!accepts) return wrongKind(mock);
-    return breakMock(mock, accepts, mockOpts.invalidLeafProbability ?? DEFAULT_LEAF_PROBABILITY, mockOpts.random);
+    return breakMock(mock, accepts, mockOpts.invalidLeafProbability ?? DEFAULT_LEAF_PROBABILITY, random);
   }) as MockTypeFn<T>;
 }
 
@@ -81,6 +73,22 @@ interface CreateMockDataFn {
  *  The build READS a literal `mock.seed` from the `CompTimeHints` slot (reproducible pattern mockSample pools) but never
  *  validates it, so a dynamic options bag stays legal and simply keeps the build-time knobs invisible. **/
 export const createMockDataFn: CreateMockDataFn = createMockDataFnImpl as never;
+
+/** An entry of the type alone tells how its mock is asked for: a run type passed in, or only its injected id. **/
+function missingMock(runType: RunType, isPassed: boolean): Error {
+  const name = typeof runType.typeName === 'string' ? runType.typeName : runType.id;
+  const fix = isPassed
+    ? 'Its type is only known at run time here: call `createMockDataFn` where the type is written, and pass the mock function on.'
+    : "In a helper, declare `id?: InjectTypeFnArgs<T, 'mock'>`, not `InjectRunTypeId<T>`.";
+  return new Error(`No mock function was compiled for type '${name}'. ${fix}`);
+}
+
+/** No value can satisfy the type, its rules included: the build marks its node. **/
+function isImpossible(runType: RunType): boolean {
+  if (!Array.isArray(runType.flags)) return false;
+  for (const flag of runType.flags as unknown[]) if (typeof flag === 'string' && flag === 'impossible') return true;
+  return false;
+}
 
 /** None for a type that is never data, its validator throws when built, or one the build saw only as `injectedId`. **/
 function validatorOf(typeId: string, injectedId?: string): MockCheck | undefined {
@@ -109,7 +117,7 @@ function injectedIdOf(id: unknown): string | undefined {
   return entryTupleKey(id);
 }
 
-const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions, path: 'values'};
+const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
 
 /** Shallow merge of the `mock` slot over `base`, so nested pool arrays are replaced when supplied, never merged. **/
 function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions {
@@ -119,7 +127,7 @@ function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMo
   const values = opts?.values === undefined ? base.part : readValues(opts.values);
   // `{}` names nothing.
   const part = typeof values === 'object' && values !== null && Object.keys(values).length === 0 ? undefined : values;
-  return {...base, mock, part};
+  return {mock, part};
 }
 
 /** Checks even slot bags the type never reads. A minimum above a default maximum (not in the bag) throws only at the draw. **/

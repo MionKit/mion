@@ -10,7 +10,7 @@
 import {describe, expect, it} from 'vitest';
 import {getRunType, type RunType} from '@mionjs/run-types';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
-import {ignoreOrphanRejections} from '../../util/sameValues.ts';
+import {ignoreOrphanRejections} from '../../util/orphanRejections.ts';
 import {heldNonDataGaps} from './dataOnlyOracle.ts';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
 import {dataOnlyViolations, replayTypeFuzzSeeds} from './typeFuzzRunner.ts';

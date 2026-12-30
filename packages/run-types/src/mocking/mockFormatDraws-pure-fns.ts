@@ -1,5 +1,4 @@
-// Registered so generated mock functions and the walker run the same body. A format's params are settled before the call:
-// by Go for generated code, by the `mock*Format.ts` files for the walker.
+// What generated mocks call for a format, whose params the build has settled.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
@@ -13,12 +12,10 @@ import {
   mockNoSampleId,
   mockPickId,
   mockRedrawId,
-  mockUuidV4Id,
-  mockUuidV7Id,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
-import {mockInt, mockSamplingError} from './mockDraw-pure-fns.ts';
-import type {NumberDraw, SamplingError} from './mockDraw-pure-fns.ts';
+import {mockInt, mockSamplingError} from './mockRandomDraws-pure-fns.ts';
+import type {NumberDraw, SamplingError} from './mockRandomDraws-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 
 export type Pick = (random: MockRandom, pool: readonly string[]) => string;
@@ -62,42 +59,6 @@ export const mockChars = registerPureFnFactory(function (utl: RTUtils) {
     return out;
   };
 }, mockCharsId);
-
-/** Seeded runs never call `crypto`, so they repeat. **/
-export const mockUuidV4 = registerPureFnFactory(function () {
-  return function _mock_uuid_v4(random: MockRandom): string {
-    if (!random.isSeeded) {
-      try {
-        return crypto.randomUUID();
-      } catch {
-        // A page served without https has none.
-      }
-    }
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-      const rand = (random.float() * 16) | 0;
-      const value = char === 'x' ? rand : (rand & 0x3) | 0x8;
-      return value.toString(16);
-    });
-  };
-}, mockUuidV4Id);
-
-/** Seeded, `now()` is fixed, so v7 mocks repeat. **/
-export const mockUuidV7 = registerPureFnFactory(function (utl: RTUtils) {
-  const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_uuid_v7(random: MockRandom): string {
-    // 32 hex nibbles: 48-bit ms timestamp (12) + version '7' (1) + rand_a (3) + variant nibble (1) + rand_b (15).
-    const timeMs = random.isSeeded ? random.now() + int(random, 0, 0xffffff) : random.now();
-    const timeHex = timeMs.toString(16).padStart(12, '0').slice(-12);
-    const randHex = (count: number): string => {
-      let out = '';
-      for (let i = 0; i < count; i++) out += Math.floor(random.float() * 16).toString(16);
-      return out;
-    };
-    const variant = ((Math.floor(random.float() * 16) & 0x3) | 0x8).toString(16);
-    const full = timeHex + '7' + randHex(3) + variant + randHex(15);
-    return `${full.slice(0, 8)}-${full.slice(8, 12)}-${full.slice(12, 16)}-${full.slice(16, 20)}-${full.slice(20, 32)}`;
-  };
-}, mockUuidV7Id);
 
 /** `version` 4 or 6; any other draws one of the two. **/
 export const mockIp = registerPureFnFactory(function (utl: RTUtils) {

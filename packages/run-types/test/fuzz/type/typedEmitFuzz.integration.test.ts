@@ -3,7 +3,7 @@ import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz, type TypedEmitReport} from './typedEmitFuzz.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {budgetTestTimeout, laneBudget} from '../core/soakBudget.ts';
-import {ignoreOrphanRejections} from '../../util/sameValues.ts';
+import {ignoreOrphanRejections} from '../../util/orphanRejections.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.

@@ -180,7 +180,7 @@ describe('mock a number format with multipleOf', () => {
   });
 
   it('an array that must contain cent values', () => {
-    // `contains` makes the walker test candidates against the child type, the other reader of multipleOf.
+    // `contains` makes the mock test candidates against the child type, the other reader of multipleOf.
     const schema = RT.array(RT.unknown(), {contains: TFB.number({multipleOf: 0.01}), minContains: 2});
     const mock = createMockDataFn(schema);
     const isValid = createValidateFn(schema);

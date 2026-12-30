@@ -9,7 +9,6 @@ import (
 const MockNeverEnds = math.MaxInt32
 
 // MockSteps counts the levels of each node's smallest value: past `maxMockRecursion` a union takes the arm with the fewest.
-// Must agree with the walker's `mockSteps` (packages/run-types/src/mocking/recursion.ts), or their values differ.
 func MockSteps(nodes map[string]*RunType) map[string]int {
 	walk := &mockStepsWalk{nodes: nodes, steps: make(map[string]int, len(nodes)), noValue: NoValueIDs(nodes)}
 	for id := range nodes {
@@ -85,7 +84,7 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 
 func (walk *mockStepsWalk) resolve(ref *RunType) *RunType { return ResolveRef(ref, walk.nodes) }
 
-// MockArms must match the walker's `mockableArms` (packages/run-types/src/mocking/childMatch.ts), or their values differ.
+// MockArms are the arms a union mock picks from. Their order and count set the seeded values.
 func MockArms(union *RunType, noValue map[string]bool, resolve func(*RunType) *RunType, nonDataTypes bool) []*RunType {
 	arms := slices.DeleteFunc(slices.Clone(union.Children), func(ref *RunType) bool {
 		arm := resolve(ref)

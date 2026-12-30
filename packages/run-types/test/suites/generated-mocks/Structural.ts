@@ -271,7 +271,6 @@ export const STRUCTURAL: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ListNested>(), runType: runTypeOf(getRunTypeId<ListNested>())}),
     value: () => ({mock: createMockDataFn(listNested), runType: runTypeOf(getRunTypeId(listNested))}),
     slow: true,
-    levels: 3,
     options: LISTS,
   },
   list_tries: {
@@ -335,6 +334,7 @@ export const STRUCTURAL: Record<string, GeneratedMockCase> = {
   },
   tuple_closed_required: {
     title: 'a refused index in a tuple of required slots',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<ClosedRequired>(), runType: runTypeOf(getRunTypeId<ClosedRequired>())}),
     value: () => ({mock: createMockDataFn(closedRequired), runType: runTypeOf(getRunTypeId(closedRequired))}),
@@ -497,7 +497,6 @@ export const STRUCTURAL: Record<string, GeneratedMockCase> = {
     kind: 'array',
     static: () => ({mock: createMockDataFn<RecordDeep>(), runType: runTypeOf(getRunTypeId<RecordDeep>())}),
     value: () => ({mock: createMockDataFn(recordDeep), runType: runTypeOf(getRunTypeId(recordDeep))}),
-    levels: 3,
     options: LISTS,
   },
   object_inside: {
@@ -544,6 +543,7 @@ export const STRUCTURAL: Record<string, GeneratedMockCase> = {
   },
   throws_set: {
     title: 'a Set with too few values',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<ThrowsSet>(), runType: runTypeOf(getRunTypeId<ThrowsSet>())}),
     value: () => ({mock: createMockDataFn(throwsSet), runType: runTypeOf(getRunTypeId(throwsSet))}),
@@ -551,42 +551,49 @@ export const STRUCTURAL: Record<string, GeneratedMockCase> = {
   },
   throws_unique: {
     title: 'a unique list with too few values',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ThrowsUnique>(), runType: runTypeOf(getRunTypeId<ThrowsUnique>())}),
     value: () => ({mock: createMockDataFn(throwsUnique), runType: runTypeOf(getRunTypeId(throwsUnique))}),
   },
   throws_closed_list: {
     title: 'a closed list with a minimum above its keys',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ThrowsClosedList>(), runType: runTypeOf(getRunTypeId<ThrowsClosedList>())}),
     value: () => ({mock: createMockDataFn(throwsClosedList), runType: runTypeOf(getRunTypeId(throwsClosedList))}),
   },
   throws_closed_tuple: {
     title: 'a closed tuple that refuses a required slot',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<ThrowsClosedTuple>(), runType: runTypeOf(getRunTypeId<ThrowsClosedTuple>())}),
     value: () => ({mock: createMockDataFn(throwsClosedTuple), runType: runTypeOf(getRunTypeId(throwsClosedTuple))}),
   },
   throws_never: {
     title: 'a list of never with a minimum',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ThrowsNever>(), runType: runTypeOf(getRunTypeId<ThrowsNever>())}),
     value: () => ({mock: createMockDataFn(throwsNever), runType: runTypeOf(getRunTypeId(throwsNever))}),
   },
   throws_tuple: {
     title: 'a tuple longer than its maximum',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<ThrowsTuple>(), runType: runTypeOf(getRunTypeId<ThrowsTuple>())}),
     value: () => ({mock: createMockDataFn(throwsTuple), runType: runTypeOf(getRunTypeId(throwsTuple))}),
   },
   throws_object: {
     title: 'a closed object below its minimum',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<ThrowsObject>(), runType: runTypeOf(getRunTypeId<ThrowsObject>())}),
     value: () => ({mock: createMockDataFn(throwsObject), runType: runTypeOf(getRunTypeId(throwsObject))}),
   },
   throws_symbols: {
     title: 'a record of symbol keys with a minimum',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<ThrowsSymbols>(), runType: runTypeOf(getRunTypeId<ThrowsSymbols>())}),
     value: () => ({mock: createMockDataFn(throwsSymbols), runType: runTypeOf(getRunTypeId(throwsSymbols))}),

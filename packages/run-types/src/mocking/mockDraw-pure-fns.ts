@@ -1,36 +1,26 @@
-// Random draws and the options a child reads, registered so generated mock functions and the walker run the same body.
-// A draw goes only through `random.float()`, the one place that reads the platform source live.
+// What generated mocks call for texts, classes, unions and the options a child reads.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
   mockAttemptContextId,
-  mockBigintId,
-  mockBooleanId,
-  mockDateId,
   mockDateTextId,
   mockDecayId,
   mockDurationTextId,
   mockEnterId,
   mockEnumIndexId,
   mockInstanceId,
-  mockIntId,
   mockIsAbsentId,
   mockItemContextId,
   mockKeyOrderId,
   mockNarrowId,
   mockNeedsTemporalId,
   mockNestedCapId,
-  mockNumberId,
   mockPastLimitId,
   mockPropertyProbabilityId,
   mockRecordFitsId,
   mockRecursionLimitId,
   mockFunctionId,
-  mockRegExpId,
-  mockSamplingErrorId,
   mockSlotContextId,
-  mockStringId,
-  mockSymbolId,
   mockTryOtherId,
   mockTimeTextId,
   mockUnionArmId,
@@ -39,21 +29,10 @@ import {
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
 import type {MockRandom} from './mockRandom.ts';
+import {mockInt, mockSamplingError} from './mockRandomDraws-pure-fns.ts';
+import type {NumberDraw, SamplingError} from './mockRandomDraws-pure-fns.ts';
 import type {MockCall} from './mockTypes.ts';
 
-export type NumberDraw = (random: MockRandom, min?: number, max?: number) => number;
-export type BigintDraw = (random: MockRandom, min?: number, max?: number) => bigint;
-export type BooleanDraw = (random: MockRandom) => boolean;
-export type StringDraw = (
-  random: MockRandom,
-  length: number | undefined,
-  allowedChars: string,
-  disallowedChars?: string
-) => string;
-export type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
-export type DateDraw = (random: MockRandom, minDate?: Date | number, maxDate?: Date | number) => Date;
-export type RegExpDraw = (random: MockRandom, list: RegExp[]) => RegExp;
-export type TextDraw = (random: MockRandom) => string;
 export type NeedsTemporal = (temporal: object | undefined) => void;
 export type Instance = (
   entry: Parameters<RTUtils['newClassInstance']>[0],
@@ -83,17 +62,9 @@ export interface UnionTry {
 export type UnionStart = (call: MockCall, count: number, soonest: number, named?: number) => UnionTry;
 export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
 export type EnumIndex = (random: MockRandom, named: number | undefined, count: number) => number;
-export type SamplingError = (message: string) => Error;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 export type AttemptContext = (call: MockCall, attempt: number) => MockCall;
 export type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
-
-/** Inclusive random integer in [min, max]. **/
-export const mockInt = registerPureFnFactory(function () {
-  return function _mock_int(random: MockRandom, min: number = 0, max: number = 10000): number {
-    return Math.floor(random.float() * (max - min + 1)) + min;
-  };
-}, mockIntId);
 
 /** The position of the enum member to mock: `enumIndex`, or a random one. **/
 export const mockEnumIndex = registerPureFnFactory(function (utl: RTUtils) {
@@ -104,78 +75,6 @@ export const mockEnumIndex = registerPureFnFactory(function (utl: RTUtils) {
     return named;
   };
 }, mockEnumIndexId);
-
-export const mockNumber = registerPureFnFactory(function (utl: RTUtils) {
-  const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_number(random: MockRandom, min: number = 0, max: number = 10000): number {
-    if (min > max) throw new Error('min cannot be greater than max');
-    return int(random, min, max);
-  };
-}, mockNumberId);
-
-export const mockBigint = registerPureFnFactory(function (utl: RTUtils) {
-  const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_bigint(random: MockRandom, min: number = 0, max: number = 10000): bigint {
-    if (min > max) throw new Error('min cannot be greater than max');
-    return BigInt(int(random, min, max));
-  };
-}, mockBigintId);
-
-export const mockBoolean = registerPureFnFactory(function () {
-  return function _mock_boolean(random: MockRandom): boolean {
-    return random.float() < 0.5;
-  };
-}, mockBooleanId);
-
-export const mockString = registerPureFnFactory(function (utl: RTUtils) {
-  const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_string(
-    random: MockRandom,
-    length: number | undefined,
-    allowedChars: string,
-    disallowedChars: string = ''
-  ): string {
-    const len = length ?? int(random, 0, 30);
-    if (allowedChars.length === 0) throw new Error('Can not generate random string as allowedChars cannot be empty');
-    const allowedCharSet = allowedChars
-      .split('')
-      .filter((char) => !disallowedChars.includes(char))
-      .join('');
-    if (allowedCharSet.length === 0)
-      throw new Error('Can not generate random string as allowedChars and disallowedChars are mutually exclusive');
-    return Array.from({length: len}, () => allowedCharSet[int(random, 0, allowedCharSet.length - 1)]).join('');
-  };
-}, mockStringId);
-
-export const mockSymbol = registerPureFnFactory(function (utl: RTUtils) {
-  const string = utl.getPureFn(mockString) as StringDraw;
-  return function _mock_symbol(
-    random: MockRandom,
-    name: string | undefined,
-    length: number | undefined,
-    charSet: string
-  ): symbol {
-    return Symbol(name ?? string(random, length, charSet));
-  };
-}, mockSymbolId);
-
-/** An omitted `maxDate` defaults to `now()`, which is fixed under a seed. **/
-export const mockDate = registerPureFnFactory(function (utl: RTUtils) {
-  const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_date(random: MockRandom, minDate: Date | number = new Date(0), maxDate?: Date | number): Date {
-    const min = typeof minDate === 'number' ? minDate : minDate.getTime();
-    const max = maxDate === undefined ? random.now() : typeof maxDate === 'number' ? maxDate : maxDate.getTime();
-    if (min > max) throw new Error('minDate cannot be greater than maxDate');
-    return new Date(int(random, min, max));
-  };
-}, mockDateId);
-
-export const mockRegExp = registerPureFnFactory(function (utl: RTUtils) {
-  const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_reg_exp(random: MockRandom, list: RegExp[]): RegExp {
-    return list[int(random, 0, list.length - 1)] as RegExp;
-  };
-}, mockRegExpId);
 
 /** Days stop at 28, which every month has. **/
 export const mockDateText = registerPureFnFactory(function (utl: RTUtils) {
@@ -304,14 +203,13 @@ export const mockTryOther = registerPureFnFactory(function () {
   };
 }, mockTryOtherId);
 
-/** A slot's bag replaces every option; the random source carries over, or a seeded mock would not repeat there. **/
+/** A slot's bag replaces every option, `seed` too: the draws go on from the call's own. **/
 export const mockSlotContext = registerPureFnFactory(function () {
   return function _mock_slot_context(call: MockCall, index: number): MockCall {
     // `Parameters<typeof fn>` is a tuple too, so its options come under either name.
     const bag = (call.o.tupleOptions ?? call.o.paramsOptions)?.[index];
     if (!bag) return call;
-    const random = bag.random ?? call.r;
-    return {...call, r: random, o: {...bag, random}};
+    return {...call, o: bag};
   };
 }, mockSlotContextId);
 
@@ -398,15 +296,6 @@ export const mockUnionArm = registerPureFnFactory(function (utl: RTUtils) {
     return forced;
   };
 }, mockUnionArmId);
-
-/** No value found for a type that may have one: a union tries its next arm on it, and only on it. **/
-export const mockSamplingError = registerPureFnFactory(function () {
-  return function _mock_sampling_error(message: string): Error {
-    const error = new Error(message);
-    error.name = 'MockSamplingError';
-    return error;
-  };
-}, mockSamplingErrorId);
 
 /** Keys count from 0: a record cut below its minimum never fills. Call before any draw, or each level retries the next. **/
 export const mockRecordFits = registerPureFnFactory(function (utl: RTUtils) {

@@ -1,11 +1,12 @@
 package resolver_test
 
-// Pins the SoftDeps a createMockDataFn site adds to its type's own entry: the fmt (formatTransform), mock and validate
-// functions, so a mock needs no createFormatTransformFn call. Plain getRunTypeId loads none.
+// Pins what a createMockDataFn site adds to its type's own entry: the mock and validate functions. The mock function loads
+// a format transform only where it hands on a whole value from user code. Plain getRunTypeId loads none.
 
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -30,25 +32,23 @@ func moduleBasenames(resp protocol.Response) []string {
 	return names
 }
 
-// TestMockSite_DemandsFormatTransform: a createMockDataFn site demands the fmt family, and the reflection facade
-// soft-imports the entry so the injected import loads it.
-func TestMockSite_DemandsFormatTransform(t *testing.T) {
-	resp := scopeScan(t, `import {createMockDataFn} from '@mionjs/run-types/mocking';
+// A string's rewrite is inside the mock function, so its transform function would be loaded for nobody.
+func TestMockSite_LoadsNoTransformOfAString(t *testing.T) {
+	const types = `import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {Lowercase} from '@mionjs/run-types/formats';
 type Tag = Lowercase<{maxLength: 12}>;
-export const mock = createMockDataFn<Tag>();
-`)
-	fmtKeys := familyEntryKeys(resp, "formatTransform")
-	if len(fmtKeys) == 0 {
-		t.Fatal("a createMockDataFn site must demand the fmt family for its type")
-	}
-	rootID := strings.SplitN(fmtKeys[0], "_", 2)[1]
-	facade := reflectionModule(resp, rootID)
-	if facade == "" {
-		t.Fatalf("no reflection facade module for mock root %q (basenames: %v)", rootID, moduleBasenames(resp))
-	}
-	if !strings.Contains(facade, fmtKeys[0]) {
-		t.Errorf("the facade must import the fmt entry %q as a soft dep, got: %s", fmtKeys[0], facade)
+declare const tag: {tag: Tag; tags: Tag[]};
+`
+	for name, code := range map[string]string{
+		"static":  "export const mocks = [createMockDataFn<Tag>(), createMockDataFn<{tag: Tag; tags: Tag[]}>()];\n",
+		"reflect": "export const mocks = [createMockDataFn(tag.tag), createMockDataFn(tag)];\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := scopeScan(t, types+code)
+			if hasFamilyEntry(resp, "formatTransform") {
+				t.Errorf("transforms loaded: %v, want none", familyEntryKeys(resp, "formatTransform"))
+			}
+		})
 	}
 }
 
@@ -118,7 +118,7 @@ func assertMockFacadeDeps(t *testing.T, code string, wantMocks int, wantHoist bo
 					wantShared := wantHoist
 					if len(site.Demand) > 0 {
 						mocks++
-						want = []string{slotBinding("formatTransform", site.ID), slotBinding("mock", site.ID), slotBinding("validate", site.ID)}
+						want = []string{slotBinding("mock", site.ID), slotBinding("validate", site.ID)}
 						slices.Sort(want)
 						slices.Sort(own)
 						wantShared = false
@@ -188,11 +188,11 @@ func depsSlot(entry *ast.Node) *ast.Node {
 	return nil
 }
 
-func TestMockSites_EachListsItsOwnTransform_Static(t *testing.T) {
+func TestMockSites_EachListsItsOwnFunctions_Static(t *testing.T) {
 	assertMockFacadeDeps(t, onePlainThreeMocksStatic, 3, false)
 }
 
-func TestMockSites_EachListsItsOwnTransform_Reflect(t *testing.T) {
+func TestMockSites_EachListsItsOwnFunctions_Reflect(t *testing.T) {
 	assertMockFacadeDeps(t, onePlainThreeMocksReflect, 3, false)
 }
 
@@ -204,84 +204,88 @@ func TestMockSites_PlainRootsStillShareTheirDeps_Reflect(t *testing.T) {
 	assertMockFacadeDeps(t, threePlainTwoMocksReflect, 2, true)
 }
 
-const nestedTransformTypes = `import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {overrideFormatTransform, type TypeFormat} from '@mionjs/run-types';
+const handedOnTypes = `import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {overrideFormatTransform} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 type Low = TF.String<{maxLength: 41; transform: {lowercase: true}; mockSamples: ['A']}>;
-type Later = TF.String<{maxLength: 42; transform: {trim: true}; mockSamples: ['A']}>;
-type Mail = TypeFormat<string, 'email', {localPart: {maxLength: 43; mockSamples: ['A']; transform: {lowercase: true}}}, never>;
-type Unmocked = TF.String<{maxLength: 44; transform: {trim: true}; mockSamples: ['A']}>;
-type Plain = TF.String<{maxLength: 45; mockSamples: ['A']}>;
+type Lows = TF.FormattedArray<Low[], {minItems: 1}>;
 type Own = TF.String<{maxLength: 46; transform: {trim: true}; mockSamples: ['A']}>;
 overrideFormatTransform<Own>((value) => value);
-interface Holder {low: Low; list: Low[]; later: Promise<Later>; byKey: Map<string, Mail>; plain: Plain; own: Own; call(arg: Unmocked): Unmocked}
+interface Holder {lows: Lows; list: Low[]; own: Own}
 declare const holder: Holder;
-export const lone = [createMockDataFn<Low>(), createMockDataFn<Later>(), createMockDataFn<Mail>()];
+declare const own: Own;
 `
 
-// A mock loads the transform of each rewriting string it can draw: no parameter, no return type, no overridden string.
-func TestMockSite_LoadsNestedTransforms(t *testing.T) {
-	for name, call := range map[string]string{"static": "createMockDataFn<Holder>()", "reflect": "createMockDataFn(holder)"} {
+// exportedEntries are the names of a family's entries, in any module mode.
+func exportedEntries(resp protocol.Response, operation string) []string {
+	var names []string
+	for _, source := range resp.EntryModules {
+		for name := range moduleConsts(source) {
+			if strings.HasPrefix(name, slotBinding(operation, "")) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// A counted list may be the user's own, texts included. A string with its own transform is rewritten by it, but inside
+// another type only where the program loads that transform for itself.
+func TestMock_LoadsTheTransformOfAValueHandedOn(t *testing.T) {
+	for name, calls := range map[string][2]string{
+		"static":  {"createMockDataFn<Holder>()", "createMockDataFn<Own>()"},
+		"reflect": {"createMockDataFn(holder)", "createMockDataFn(own)"},
+	} {
 		for _, mode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle, constants.ModuleModeAllModules} {
 			t.Run(name+"/"+mode, func(t *testing.T) {
-				session := setupInlineWith(t, map[string]string{"a.ts": nestedTransformTypes + "export const mock = " + call + ";\n"}, func(_ *program.Options, opts *resolver.Options) {
-					opts.ModuleMode = mode
-				})
-				resp := scanWithModules(t, session, []string{"a.ts"})
-				var mocks []string
-				for _, site := range resp.Sites {
-					if len(site.Demand) > 0 && site.Demand[0].LoadedByTypeEntry {
-						mocks = append(mocks, site.ID)
+				for i, call := range calls {
+					session := setupInlineWith(t, map[string]string{"a.ts": handedOnTypes + "export const mock = " + call + ";\n"}, func(_ *program.Options, opts *resolver.Options) {
+						opts.ModuleMode = mode
+					})
+					resp := scanWithModules(t, session, []string{"a.ts"})
+					keys := exportedEntries(resp, "formatTransform")
+					// The list's transform calls the one of its items.
+					if want := []int{2, 1}[i]; len(keys) != want {
+						t.Errorf("%s: transforms loaded: %v, want %d", call, keys, want)
 					}
-				}
-				if len(mocks) != 4 {
-					t.Fatalf("got %d mock sites, want 4", len(mocks))
-				}
-				want := []string{slotBinding("formatTransform", mocks[3])}
-				for _, id := range mocks[:3] {
-					want = append(want, slotBinding("formatTransform", id))
-				}
-				_, deps := facadeDeps(t, resp, mocks[3])
-				prefix := strings.TrimSuffix(want[0], mocks[3])
-				got := slices.DeleteFunc(deps, func(dep string) bool { return !strings.HasPrefix(dep, prefix) })
-				slices.Sort(want)
-				slices.Sort(got)
-				if !slices.Equal(got, want) {
-					t.Errorf("transforms loaded: %v, want %v", got, want)
 				}
 			})
 		}
 	}
 }
 
-// Only a type with a format gets the transformOverride flag: when overridden, or holding an overridden type with no format.
-func TestMockRows_FlagOwnTransformOverride(t *testing.T) {
-	const types = `import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {overrideFormatTransform} from '@mionjs/run-types';
-import type * as TF from '@mionjs/run-types/formats';
-type List = TF.FormattedArray<string[], {minItems: 2}>;
-type Text = TF.String<{maxLength: 47}>;
-type Bare = {a: number};
-type Bares = TF.FormattedArray<Bare[], {minItems: 1}>;
-`
-	const mocks = "export const mocks = [createMockDataFn<List>(), createMockDataFn<Text>(), createMockDataFn<Bare>(), createMockDataFn<{list: Bares}>()];\n"
-	flags := func(overrides string) int {
-		count := 0
-		for _, source := range scopeScan(t, types+overrides+mocks).EntryModules {
-			count += strings.Count(source, "transformOverride")
+// A type with no function would only show as an error when the user's program creates its mock.
+func TestMockSite_EveryTypeHasItsFunctions(t *testing.T) {
+	sources := corpusSources()
+	var files []string
+	for _, trigger := range corpusTriggers {
+		for _, position := range corpusPositions {
+			siteType := position.wrap(trigger.inline)
+			file := position.name + "__" + trigger.name + ".ts"
+			sources[file] = corpusImports + "import {createMockDataFn} from '@mionjs/run-types/mocking';\ndeclare const value: " + siteType +
+				";\nexport const mocks = [createMockDataFn<" + siteType + ">(), createMockDataFn(value)];\n"
+			files = append(files, file)
 		}
-		return count
 	}
-	if got := flags(""); got != 0 {
-		t.Errorf("no override: %d flags, want none", got)
-	}
-	if got := flags("overrideFormatTransform<Text>((value) => value);\n"); got != 1 {
-		t.Errorf("a formatted string overridden: %d flags, want 1", got)
-	}
-	if got := flags("overrideFormatTransform<Bare>((value) => value);\n"); got != 1 {
-		t.Errorf("the items of a formatted list overridden: %d flags, want 1", got)
-	}
-	if got := flags("overrideFormatTransform<List>((value) => value);\n"); got != 1 {
-		t.Errorf("a formatted list overridden: %d flags, want 1", got)
+	session := setupInline(t, sources)
+	defer session.Close()
+	for _, file := range files {
+		response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{file}, IncludeEntryModules: true})
+		if response.Error != "" {
+			t.Fatalf("%s: scanFiles: %s", file, response.Error)
+		}
+		if len(response.Sites) != 2 {
+			t.Fatalf("%s: got %d sites, want 2", file, len(response.Sites))
+		}
+		for _, site := range response.Sites {
+			for _, operation := range []string{"mock", "validate"} {
+				key := keyPrefixFor(operation) + site.ID
+				source := response.EntryModules[key]
+				if source == "" || strings.Contains(source, "=["+strconv.Itoa(constants.TupleKindMissing)+",") ||
+					strings.Contains(source, diagnostics.CodeUnsupportedLeafNoCode) {
+					t.Errorf("%s: no %s function for %s: %q", file, operation, site.ID, source)
+				}
+			}
+		}
 	}
 }

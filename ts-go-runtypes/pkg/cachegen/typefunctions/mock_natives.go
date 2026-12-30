@@ -225,7 +225,6 @@ func mockNonDataValue(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	panic("unreachable")
 }
 
-// mockNonSerializable: mirrors mockNonSerializableNative (mockType.ts).
 func mockNonSerializable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	name := rt.TypeName
 	if name == "" {

@@ -273,6 +273,7 @@ export const FORMAT_STRING: Record<string, GeneratedMockCase> = {
   },
   capitalize: {
     title: 'capitalize',
+    refused: 'the first letter is not one of its own `allowedChars`',
     kind: 'string',
     static: () => ({mock: createMockDataFn<Capitalize>(), runType: getRunType<Capitalize>()}),
     value: () => ({mock: createMockDataFn('x' as Capitalize), runType: getRunType('x' as Capitalize)}),

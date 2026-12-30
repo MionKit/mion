@@ -58,7 +58,7 @@ const SYNC_MARKERS = ['useSyncRoutes', 'routeSyncIds', 'route-sync-required', 'r
 const ROUTER_MARKERS = ['createMionRouter has already been called'];
 
 /** Names only the mock generator and the built-in pattern table put in an artifact. */
-const MOCK_MARKERS = ['createMockDataFn', 'mockStringFormat', 'mockBoundedDateTime', 'registerMockingFunction'];
+const MOCK_MARKERS = ['createMockDataFn', 'No mock function was compiled', 'MockRandom', 'registerMockingFunction'];
 const PATTERN_MARKERS = ['DOMAIN_PUNYCODE_PATTERN', 'RELATIVE_JSON_POINTER_PATTERN'];
 
 let root: string;

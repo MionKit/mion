@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -13,7 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// MockEmitter draws in the walker's order (packages/run-types/src/mocking/mockType.ts), so a seed gives one value from either.
+// MockEmitter writes the function that draws a value. The order of its draws sets the seeded values.
 // Its arguments: the mock call (`MockCall`), never a value, and what the user's `values` hold for the type.
 // Only a kind no mock starts from, a missing child or an index key TypeScript refuses answers CodeNS.
 type MockEmitter struct{}
@@ -250,6 +251,10 @@ func mockRewritten(rt *reflection.RunType, value *codenode.Node, ctx *EmitContex
 		return mockRewrite(rt, value, ctx)
 	}
 	// Only the run time knows whether the user's function is there: its call may never have run.
+	// The user's call loads its function: loaded here, one that never ran would apply too.
+	if overrideHashForTag(rt, "fmt") == "" {
+		ctx.walker.recordCrossFamilyDep(operations.PlainHash("formatTransform") + "_" + rt.ID)
+	}
 	return codenode.Atom(ctx.Accessor().Member("f", true).Member("rewrite", true), codenode.TypeArguments(ctx.valueType(rt)), "(", value, ",", quoteJS(rt.ID), ")")
 }
 
@@ -275,7 +280,7 @@ func mockGiven(rt *reflection.RunType, valueType *codenode.TSType, ctx *EmitCont
 	return declared.addShared(lineKey, slot).Reference()
 }
 
-// mockOnLoop: a mock of rt can reach rt again, so generated code counts its visits, as the walker does for every node.
+// mockOnLoop: a mock of rt can reach rt again, so generated code counts its visits.
 func mockOnLoop(rt *reflection.RunType, ctx *EmitContext) bool {
 	resolved := ctx.walker.resolveRef(rt)
 	if resolved == nil || resolved.ID == "" {
@@ -355,7 +360,7 @@ func mockInside(child *reflection.RunType, call *codenode.Accessor, named mockNa
 	return code
 }
 
-// mockPastLimit answers as the walker's `takesUndefined` does (mockType.ts). call is child's own context.
+// mockPastLimit is `undefined` where the type takes it, else a throw. call is child's own context.
 func mockPastLimit(parent, child *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	takesUndefined := func(rt *reflection.RunType) bool {
 		return rt != nil && (rt.Optional || acceptsUndefined(rt, ctx))
@@ -367,7 +372,7 @@ func mockPastLimit(parent, child *reflection.RunType, call *codenode.Accessor, c
 	return codenode.Atom(ctx.UsePureFn(purefnids.MockPastLimit), "(", call.Member("o", true), ")")
 }
 
-// mockHasNoValue asks what the walker reads from the node's `noValue` flag.
+// mockHasNoValue: no value of rt can exist, its rules aside.
 func mockHasNoValue(rt *reflection.RunType, ctx *EmitContext) bool {
 	resolved := ctx.ResolveRef(rt)
 	if resolved == nil {
@@ -914,7 +919,7 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 	})
 }
 
-// mockIndexText is one key of a template literal signature. A format on it counts for nothing, as in the walker.
+// mockIndexText is one key of a template literal signature. A format on it counts for nothing.
 func mockIndexText(index *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
 	if index.FormatAnnotation == nil {
 		return mockChild(index, call, mockNamed{}, ctx)
@@ -1082,7 +1087,7 @@ func mockSoonestArm(rt *reflection.RunType, arms []*reflection.RunType, ctx *Emi
 	return strconv.Itoa(soonest)
 }
 
-// unionArms are the walker's (mockableArms, childMatch.ts), in its order, so never SafeUnionChildren.
+// unionArms keep the declared order, which sets the seeded values, so never SafeUnionChildren.
 type unionArms struct {
 	// data is picked from by default, nonData with nonDataTypes; all holds both.
 	data, nonData, all []*reflection.RunType
@@ -1173,7 +1178,7 @@ func mockLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return RTCode{Node: codenode.Cast(textNode(literalText(rt)), ctx.valueType(rt), 0), Type: CodeE}
 }
 
-// mockTemplateLiteral joins texts and placeholders left to right, the walker's draw order.
+// mockTemplateLiteral joins texts and placeholders left to right.
 func mockTemplateLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	texts, placeholders, ok := schemadoc.TemplateParts(rt)
 	if !ok {

@@ -1,13 +1,24 @@
-// Every random draw of the mock generator goes through ONE `MockRandom`, so the whole walk shares a single cursor.
+// Every random draw of the mock generator goes through ONE `MockRandom`, so one call shares a single cursor.
 // SOUNDNESS CONTRACT: native mode MUST call the platform source inside the method body, NEVER a reference captured at
 // construction, or the fuzz harness (`test/fuzz/core/seededRng.ts`) swapping `Math.random` is silently defeated.
-// Seeded output depends on the exact order of draws, so reordering `random.*` calls in the walker changes the values;
+// Seeded output depends on the exact order of draws, which the generated code sets;
 // test/suites/mocking/mockSeed.test.ts pins it. The fuzz harness imports `mulberry32` from here, since `src/` cannot
 // import from `test/`.
 
 import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
-import {mockBigint, mockBoolean, mockDate, mockInt, mockNumber, mockRegExp, mockString, mockSymbol} from './mockDraw-pure-fns.ts';
+import {
+  mockBigint,
+  mockBoolean,
+  mockDate,
+  mockInt,
+  mockNumber,
+  mockRegExp,
+  mockString,
+  mockSymbol,
+  mockUuidV4,
+  mockUuidV7,
+} from './mockRandomDraws-pure-fns.ts';
 import type {
   BigintDraw,
   BooleanDraw,
@@ -17,8 +28,7 @@ import type {
   StringDraw,
   SymbolDraw,
   TextDraw,
-} from './mockDraw-pure-fns.ts';
-import {mockUuidV4, mockUuidV7} from './mockFormatDraws-pure-fns.ts';
+} from './mockRandomDraws-pure-fns.ts';
 
 // splitmix32 folds a raw seed into a well-distributed 32-bit state so small seeds (0, 1, 2, …) still stream well.
 function splitmix32(seed: number): number {
@@ -116,6 +126,5 @@ export class MockRandom {
   }
 }
 
-/** Native mode holds no state, so one instance is safe to share as the fallback for any mock path whose options
- *  carry no seeded instance (e.g. `mockRunType` called directly in a test). **/
+/** Native mode holds no state, so every mock without a seed shares one instance. **/
 export const nativeMockRandom = new MockRandom();

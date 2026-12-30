@@ -10,7 +10,7 @@
 import * as RT from '@mionjs/run-types';
 import * as RTMocking from '@mionjs/run-types/mocking';
 // Side effect: register the format pure fns (rtFormats::isUUID, …), regex
-// patterns and format mock fns the generated validators / mock walker call at
+// patterns and format mock fns the generated validators / mocks call at
 // runtime. Without it a format like UUID / IP throws `pf_isUUID is not a function`.
 import '@mionjs/run-types/formats';
 import {loadResolver, type Resolver, type ResolverOptions, type ResolverVersions} from './wasmLoader.ts';

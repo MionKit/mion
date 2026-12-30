@@ -85,7 +85,7 @@ so any run replays from a single number.
 - **`seededRng.ts`** — `mulberry32(seed)` is a tiny 32-bit PRNG.
   `withSeededRandom(seed, fn)` swaps the global `Math.random` for the seeded
   stream for the duration of `fn`, then restores it. Nothing threads a generator
-  through call sites: the mock walker, the value generators and the mutators all
+  through call sites: the mocks, the value generators and the mutators all
   just draw from `Math.random`, so wrapping a whole iteration in
   `withSeededRandom` makes it reproducible. `mixSeed(base, label, i)` folds a
   base seed, a stream label (`'value'`, `'roundtrip'`, …) and an iteration index
@@ -152,8 +152,7 @@ so any run replays from a single number.
   intersections use disjoint member property names so the merge is inhabitable.
   `pruneUnreachableDecls` drops any declaration the root can't reach, and
   `isRecursive` flags recursive types. A drawn value of one may not conform, so
-  they run only the resolver/emit oracles and the comparison of generated mocks
-  with the walker.
+  they run only the resolver/emit oracles and the mock checks.
 
 ## The fuzz modes
 
@@ -262,15 +261,12 @@ checked on the mock and on a second draw with every optional member present.
 decision: a `never` projection means T's validator throws, the two validators
 agree on the mock and its mutations, and each object keeps the same members.
 
-The fixture holds a real `createMockDataFn<T>()` site, so a type whose kind has a
-generated mock function runs it. **GM1**: when the build served one, a drawn mock
-ran it, not the walker. **GM2** (both lanes): it gives the walker's values from the
-walker's draws (`test/util/sameValues.ts`), also with four random `values` (`test/util/valuesOf.ts`), and a budgeted run prints one line per
-compared type. 100 recursive types get their own run, with small options because
-their values grow fast. **GM3**: a recursive mock throws at the depth limit when no finite
-value fits the type, and never when every part has one. **GM4**: an `invalid: true` mock fails
-the type's validator, and one seed gives it again. `GENERATED_MOCK_FLOOR` (higher in
-the non-data lane) keeps a lane that runs too few from passing, and `generatedMock.smoke.test.ts` checks fixed shapes.
+The fixture holds a real `createMockDataFn<T>()` site. **GM1**: T's validator accepts
+its mocks. **GM2**: one seed gives the same mock again, with `values: {}` too. **GM3**:
+only a type that holds itself throws at the depth limit. **GM4**: an `invalid: true` mock
+fails the validator, and one seed gives it again. 100 recursive types get their own run,
+with small options because their values grow fast. `MOCK_FLOOR` (lower in the non-data
+lane) keeps a lane that mocks too few types from passing.
 
 - `typeFuzzHarness.ts` / `typeFuzzRunner.ts` — compile-a-type harness + the
   per-iteration oracle driver.
@@ -289,8 +285,6 @@ the non-data lane) keeps a lane that runs too few from passing, and `generatedMo
   the type fuzzer found (each compiles clean; includes a negative control).
 - `*.smoke.test.ts` — one fix apiece: `indexSigDroppedProp` (G6),
   `mapSetUnionEnvelope` (G5), `unionStrippedSibling` (G4), `nonDataMock`.
-- `mockSeedFuzz.ts` — random run types without the binary: a seed gives the same mock
-  twice, also with `values`, and the field that `values` names holds exactly its answer.
 
 ### `type/jsonSizeBound` — the JSON size bound against the serializer
 

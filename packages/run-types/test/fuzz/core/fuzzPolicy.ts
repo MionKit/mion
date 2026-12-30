@@ -82,11 +82,11 @@ export const SUPPRESSION_CEILING = 0.1;
  *  Set well under the observed rate. **/
 export const STRONG_ORACLE_FLOOR = 0.1;
 
-/** Share of types compared through a generated mock: 12 draws of 100 types gave 97% and more. **/
-export const GENERATED_MOCK_FLOOR = 0.85;
+/** Share of types that gave a mock to check. **/
+export const MOCK_FLOOR = 0.85;
 
-/** The same share in the non-data lane: 8 draws of 100 types ran 85 and more and compared 100. **/
-export const NONDATA_GENERATED_MOCK_FLOOR = 0.75;
+/** The same share in the non-data lane. **/
+export const NONDATA_MOCK_FLOOR = 0.75;
 
 /** 400 types gave 50% in both lanes: the rest have no validator, accept everything or cannot be mocked. **/
 export const INVALID_MOCK_FLOOR = 0.25;

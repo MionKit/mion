@@ -298,16 +298,6 @@ type SiteDemand struct {
 	ComposedBy string `json:"composedBy,omitempty"`
 	// LoadedByTypeEntry marks an entry the type's own entry loads as a dependency, never injected by the site or serialized.
 	LoadedByTypeEntry bool `json:"-"`
-	// TypeID names the type the entry is for when it is not the site's own.
-	TypeID string `json:"-"`
-}
-
-// EntryTypeID is the type the demanded entry is for.
-func (demand SiteDemand) EntryTypeID(site Site) string {
-	if demand.TypeID != "" {
-		return demand.TypeID
-	}
-	return site.ID
 }
 
 // PureFnSite is one generated pure-fn entry, reported for host tooling that relocates pure-fn bodies across

@@ -165,7 +165,6 @@ export const TUPLE: Record<string, GeneratedMockCase> = {
   with_lists: {
     title: 'a tuple of arrays and of a rest of tuples',
     kind: 'tuple',
-    levels: 2,
     static: () => ({
       mock: createMockDataFn<[number[], ...[Row, boolean?][]]>(),
       runType: getRunType<[number[], ...[Row, boolean?][]]>(),
@@ -183,7 +182,6 @@ export const TUPLE: Record<string, GeneratedMockCase> = {
   bag_below_arrays: {
     title: 'a slot bag resets the cap, not the level',
     kind: 'array',
-    levels: 3,
     static: () => ({mock: createMockDataFn<[string, number[]?][][]>(), runType: getRunType<[string, number[]?][][]>()}),
     value: () => ({mock: createMockDataFn(lateArray), runType: getRunType(lateArray)}),
     options: bags,
@@ -207,6 +205,7 @@ export const TUPLE: Record<string, GeneratedMockCase> = {
   },
   never_required: {
     title: 'a required never throws',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<[number, never]>(), runType: getRunType<[number, never]>()}),
     value: () => ({mock: createMockDataFn(neverRequired), runType: getRunType(neverRequired)}),

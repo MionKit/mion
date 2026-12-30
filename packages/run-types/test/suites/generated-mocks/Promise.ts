@@ -34,7 +34,6 @@ export const PROMISE: Record<string, GeneratedMockCase> = {
     slow: true,
     static: () => ({mock: createMockDataFn<Promise<number[][]>[]>(), runType: runTypeOf(getRunTypeId<Promise<number[][]>[]>())}),
     value: () => ({mock: createMockDataFn(lists), runType: runTypeOf(getRunTypeId(lists))}),
-    levels: 4,
     options: [...PROMISES, ...LISTS],
   },
   member: {

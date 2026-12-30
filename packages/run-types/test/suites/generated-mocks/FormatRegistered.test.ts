@@ -1,11 +1,10 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import * as TF from '@mionjs/run-types/formats';
-import type {RunType} from '@mionjs/run-types';
-import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
+import {createMockDataFn, MockRandom, registerMockingFunction} from '@mionjs/run-types/mocking';
 import type {MockFormatFn} from '../../../src/mocking/mockRegistry.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
-import {checkSameValues} from '../../util/sameValues.ts';
+import {mockedText} from '../../util/generatedMockNativeAsserts.ts';
 import {FORMAT_BIGINT, FORMAT_NESTED, FORMAT_NUMBER, FORMAT_STRING} from './Format.ts';
 import {FORMAT_DATE, FORMAT_DATE_NESTED} from './FormatDate.ts';
 import {FORMAT_URL} from './FormatNode.ts';
@@ -46,45 +45,55 @@ describe('generated mocks: value formats with a registered function', () => {
     vi.unstubAllGlobals();
   });
 
-  const compareAll = async () => {
+  it('its answer is the value, and undefined leaves the draw to the format', () => {
+    const answers: Record<number, unknown> = {
+      [RunTypeKind.string]: 'mine-1',
+      [RunTypeKind.number]: 1,
+      [RunTypeKind.bigint]: 1n,
+      [RunTypeKind.class]: new URL('https://mine-1.example'),
+    };
+    let asked = 0;
     for (const testCase of CASES) {
-      for (const {runType} of [testCase.static(), testCase.value()]) {
-        const report = await checkSameValues(runType as RunType, {title: testCase.title, seeds: [1, 2, 3], calls: 3});
-        expect(report.generated, testCase.title).toBe(true);
-        expect(report.difference, testCase.title).toBeUndefined();
+      for (const {mock} of [testCase.static(), testCase.value()]) {
+        deferAll();
+        const drawn = mockedText(() => mock({mock: {seed: 1}}));
+        registerAll(() => () => void asked++);
+        expect(
+          mockedText(() => mock({mock: {seed: 1}})),
+          testCase.title
+        ).toBe(drawn);
+        registerAll((kind) => () => answers[kind]);
+        expect(
+          mockedText(() => mock({mock: {seed: 1}})),
+          testCase.title
+        ).not.toMatch(/^throws/);
       }
     }
-  };
-
-  it('its answer is the value, and undefined leaves the draw to the format', async () => {
-    const answers: Record<number, (n: number) => unknown> = {
-      [RunTypeKind.string]: (n) => `Mine-${n}`,
-      [RunTypeKind.number]: (n) => n,
-      [RunTypeKind.bigint]: (n) => BigInt(n),
-      [RunTypeKind.class]: (n) => new URL(`https://mine-${n}.example`),
-    };
-    let answered = 0;
-    registerAll((kind) => (annotation, random) => {
-      const n = random!.int(0, 9);
-      if (n < 5) return undefined;
-      answered++;
-      return answers[kind]!(n);
-    });
-    await compareAll();
-    expect(answered).toBeGreaterThan(1000);
+    expect(asked).toBeGreaterThan(CASES.length);
+    registerAll((kind) => () => answers[kind]);
+    for (const [group, kind] of [
+      [FORMAT_NUMBER, RunTypeKind.number],
+      [FORMAT_BIGINT, RunTypeKind.bigint],
+      [FORMAT_URL, RunTypeKind.class],
+    ] as const) {
+      for (const {title, static: ofType} of Object.values(group)) expect(ofType().mock(), title).toBe(answers[kind]);
+    }
   });
 
-  it('it gets the same annotation, random source and options', async () => {
+  it('it gets the annotation, the random source and the options of the mock', () => {
     const asked: unknown[][] = [];
-    registerAll(() => (annotation, random, options) => void asked.push([annotation, random!.float(), options]));
-    const runType = FORMAT_NESTED.object!.static().runType as RunType;
-    await checkSameValues(runType, {title: 'asked', seeds: [4], calls: 1, options: {optionalProbability: 0}});
-    const half = asked.length / 2;
-    expect(half).toBeGreaterThan(3);
-    const withoutRandom = (calls: unknown[][]) =>
-      calls.map(([annotation, float, options]) => [annotation, float, {...(options as object), random: undefined}]);
-    expect(withoutRandom(asked.slice(half))).toEqual(withoutRandom(asked.slice(0, half)));
-    asked.slice(half).forEach(([annotation], i) => expect(annotation).toBe(asked[i]![0]));
+    registerAll(
+      () =>
+        (...given) =>
+          void asked.push(given)
+    );
+    FORMAT_NESTED.object!.static().mock({mock: {seed: 4, optionalProbability: 0}});
+    expect(asked.length).toBeGreaterThan(3);
+    for (const [annotation, random, options] of asked) {
+      expect(annotation).toMatchObject({name: expect.any(String)});
+      expect(random).toBeInstanceOf(MockRandom);
+      expect(options).toMatchObject({seed: 4, optionalProbability: 0});
+    }
   });
 
   it('registered after the mock was made, it counts at once, and the rewrite applies to its answer', () => {
@@ -97,12 +106,10 @@ describe('generated mocks: value formats with a registered function', () => {
     expect(mocks.map((mock) => mock({mock: {seed: 3}}))).toEqual(before);
   });
 
-  it('null is an answer', async () => {
+  it('null is an answer', () => {
     registerMockingFunction(RunTypeKind.number, () => null);
     const mock = createMockDataFn<Pet>();
     expect(mock({mock: {seed: 1}}).age).toBeNull();
-    const runType = FORMAT_NUMBER[Object.keys(FORMAT_NUMBER)[0]!]!.static().runType as RunType;
-    expect((await checkSameValues(runType, {title: 'null', seeds: [1]})).difference).toBeUndefined();
   });
 
   it('a uuid with no seed is random, with or without crypto.randomUUID', () => {

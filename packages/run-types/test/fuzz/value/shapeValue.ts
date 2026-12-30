@@ -228,8 +228,8 @@ function refValue(name: string, ctx: ValueCtx): unknown {
 function objectRefValue(props: PropShape[], ctx: ValueCtx): unknown {
   // interface OR class — the same path. A user class is matched STRUCTURALLY
   // (data properties; methods skipped), so a plain object of the right shape
-  // is a conforming value, which is also exactly what the product's own mock
-  // walker builds for a class. Inherited members need no special case: the
+  // is a conforming value, which is also exactly what the product's own
+  // mock builds for a class. Inherited members need no special case: the
   // generator's `props` is already the flattened list, mirroring the
   // checker-merged `children` the emitters see.
   //

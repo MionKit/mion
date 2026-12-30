@@ -11,8 +11,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// The forms, their order and their fallbacks are the walker's (packages/run-types/src/mocking/mockStringFormat.ts).
-
 // mockText is a drawn string and the code point sizes it can have. No node: its rules are wrong.
 type mockText struct {
 	node        *codenode.Node

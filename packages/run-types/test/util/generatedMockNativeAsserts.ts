@@ -2,11 +2,7 @@
 
 import {expect, it} from 'vitest';
 import type {MockOptions} from '../../src/mocking/mockTypes.ts';
-import {MockRandom} from '../../src/mocking/mockRandom.ts';
-import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
-import type {FrozenRow, GeneratedMockCase, MockShape} from './generatedMockCase.ts';
-import {runsNatively} from './runsNatively.ts';
-import {walkedMock} from './walkedMock.ts';
+import type {GeneratedMockCase, MockShape} from './generatedMockCase.ts';
 
 const SEEDS = [1, 2, 3, 4, 5];
 
@@ -45,51 +41,26 @@ function sharedOptions(testCase: GeneratedMockCase): Partial<MockOptions>[] {
   return [{}, ...settled];
 }
 
-export function testGeneratedMocksNative(cases: Record<string, GeneratedMockCase>, frozen: Record<string, FrozenRow>): void {
+/** `digests` are what Node gives. */
+export function testGeneratedMocksNative(cases: Record<string, GeneratedMockCase>, digests: Record<string, string>): void {
   for (const [name, testCase] of Object.entries(cases)) {
     it(testCase.title, () => {
-      assertGeneratedMockNative(testCase, testCase.static(), frozen[name]);
-      assertGeneratedMockNative(testCase, testCase.value(), frozen[`${name}_value`] ?? frozen[name]);
+      expect(mockDigest(testCase, testCase.static())).toBe(digests[name]);
+      expect(mockDigest(testCase, testCase.value())).toBe(digests[`${name}_value`] ?? digests[name]);
     });
   }
 }
 
-function assertGeneratedMockNative(testCase: GeneratedMockCase, {mock, runType}: MockShape, frozen: FrozenRow): void {
+/** FNV-1a over the UTF-16 units: a native program computes the same. */
+export function mockDigest(testCase: GeneratedMockCase, {mock}: MockShape): string {
+  let hash = 0x811c9dc5;
   for (const options of sharedOptions(testCase)) {
     for (const seed of SEEDS) {
-      // scriptc loses the default list in the spread of a partial bag.
-      const objectList = options.objectList ?? defaultMockOptions.objectList;
-      const walked = {...defaultMockOptions, ...options, objectList, random: new MockRandom(seed)};
-      expect(mockedText(() => mock({mock: {...options, seed}}))).toBe(mockedText(() => walkedMock(runType, {mock: walked})));
+      const text = mockedText(() => mock({mock: {...options, seed}}));
+      for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+      // Where one text ends counts too.
+      hash = Math.imul(hash ^ 0x1f, 0x01000193);
     }
   }
-  // Frozen.test.ts checks the same table on Node.
-  if (runsNatively()) expect(sharedDigest(testCase, (options, seed) => mock({mock: {...options, seed}}))).toBe(frozen[0]);
-}
-
-/** FNV-1a over the UTF-16 units: a native program computes the same. */
-export class Digest {
-  private hash = 0x811c9dc5;
-
-  add(text: string): void {
-    for (let i = 0; i < text.length; i++) this.hash = Math.imul(this.hash ^ text.charCodeAt(i), 0x01000193);
-    // Where one text ends counts too.
-    this.hash = Math.imul(this.hash ^ 0x1f, 0x01000193);
-  }
-
-  text(): string {
-    return (this.hash >>> 0).toString(16).padStart(8, '0');
-  }
-}
-
-/** One digest over the mocks both Node and a native program can make. */
-export function sharedDigest(
-  testCase: GeneratedMockCase,
-  call: (options: Partial<MockOptions>, seed: number) => unknown
-): string {
-  const digest = new Digest();
-  for (const options of sharedOptions(testCase)) {
-    for (const seed of SEEDS) digest.add(mockedText(() => call(options, seed)));
-  }
-  return digest.text();
+  return (hash >>> 0).toString(16).padStart(8, '0');
 }

@@ -228,7 +228,6 @@
     "why": "A computed-key write, `Object.assign`, `Reflect.set` or `Object.defineProperty` into an object scriptc did not see built as a `{}` literal in the same function (a cast, a parameter, a helper's return) anywhere in the program makes every class method call dynamic. So the class rebuild and the entry walker write by name, the mock code writes only into literals it built, and the scriptc format transform rebuilds an object-literal record as a new literal.",
     "sites": [
       "packages/run-types/src/runtypes/entryTuple.ts",
-      "packages/run-types/src/mocking/mockType.ts",
       "packages/run-types/src/mocking/breakMock.ts"
     ]
   },

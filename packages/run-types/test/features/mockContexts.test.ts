@@ -1,4 +1,4 @@
-// How children read their parent's options: the walker and the generated mocks share these helpers.
+// How children read their parent's options, by the helpers the compiled mocks call.
 
 import {describe, expect, it} from 'vitest';
 import {MockRandom, type MockCall, type MockOptions} from '@mionjs/run-types/mocking';
@@ -37,11 +37,10 @@ const decay = getRTUtils().getPureFn(mockDecay) as Decay;
 const enter = getRTUtils().getPureFn(mockEnter) as (call: MockCall, id: string) => MockCall;
 
 function callWith(options: Partial<MockOptions>, itemLevel = 0): MockCall {
-  const random = new MockRandom(1);
-  return {r: random, o: {...defaultMockOptions, random, ...options}, d: defaultMockOptions, f: userMocks, itemLevel};
+  return {r: new MockRandom(1), o: {...defaultMockOptions, ...options}, d: defaultMockOptions, f: userMocks, itemLevel};
 }
 
-/** The length caps of five nested collections, recorded from the walker before it shared the helper. **/
+/** The length caps of five nested collections. **/
 const CAPS: Record<number, number[]> = {60: [60, 20, 4, 1, 0], 7: [7, 2, 0, 0, 0], 1: [1, 0, 0, 0, 0], 0: [0, 0, 0, 0, 0]};
 
 describe('nested collections shrink the item cap', () => {
@@ -82,13 +81,11 @@ describe('a tuple slot with an options bag', () => {
     expect(slotContext(call, 1)).toBe(call);
   });
 
-  it('the bag replaces every option, and only the random source carries over', () => {
+  it('the bag replaces every option, and nothing else', () => {
     const call = callWith({tupleOptions: [bag], maxNumber: 7}, 3);
     const slot = slotContext(call, 0);
-    expect(slot.o).toEqual({...bag, random: call.r});
+    expect(slot).toEqual({...call, o: bag});
     expect(slot.o.tupleOptions).toBeUndefined();
-    expect(slot).toEqual({...call, o: slot.o});
-    expect(bag.random).toBeUndefined();
   });
 
   it('a context field these helpers do not know is kept', () => {
@@ -101,13 +98,6 @@ describe('a tuple slot with an options bag', () => {
   it('tupleOptions win over paramsOptions', () => {
     expect(slotContext(callWith({tupleOptions: [bag], paramsOptions: [other]}), 0).o.minNumber).toBe(5);
     expect(slotContext(callWith({paramsOptions: [other]}), 0).o.minNumber).toBe(9);
-  });
-
-  it('a random source of its own is the one drawn from', () => {
-    const own = new MockRandom(2);
-    const slot = slotContext(callWith({tupleOptions: [{...bag, random: own}]}), 0);
-    expect(slot.r).toBe(own);
-    expect(slot.o.random).toBe(own);
   });
 });
 
@@ -132,7 +122,7 @@ describe('how likely an optional property is present', () => {
   });
 });
 
-// Written by hand: the walker and the generated mocks share these helpers, so comparing them finds no mistake here.
+// Written by hand.
 describe('options thin out at each visit of a type that holds itself', () => {
   it('the limit: at least 1, a fraction counts its whole levels', () => {
     const limits = [-1, 0, 1, 1.5, 2, 3, 10].map((maxMockRecursion) => recursionLimit({...defaultMockOptions, maxMockRecursion}));

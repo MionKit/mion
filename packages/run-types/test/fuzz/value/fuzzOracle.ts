@@ -66,9 +66,9 @@ export interface FuzzTarget {
 //   TR3 emit-valid       every demanded entry module evaluates (the emitted
 //                        factory code is valid JS) with no dangling refs
 //   TR4 wire-ok          the real createX factories materialise from the tuples
-//   GM1 mock-generated   createMockDataFn ran the generated mock the build served, not the walker
-//   GM2 mock-same-values a generated mock gives the walker's values from the walker's draws
-//   GM3 mock-ends        a mock throws at the depth limit only for a type no finite value fits
+//   GM1 mock-valid       the type's validator accepts its mocks
+//   GM2 mock-seeded      one seed gives the same mock again, with an empty `values` too
+//   GM3 mock-ends        a mock throws at the depth limit only for a type that holds itself
 //   GM4 mock-invalid     an `invalid` mock fails the type's validator, and one seed gives it again
 //   O12 cross-wire      jsonEncode(compactDecode(compactEncode v)) === jsonEncode(v)
 //                       — the clone and compact wires must agree on the same

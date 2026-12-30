@@ -1,4 +1,4 @@
-// One plain value for a generated mock: the answer `values` gives for it, or a draw within its settings.
+// One plain value: the answer `values` gives for it, or a draw within its settings.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
@@ -9,8 +9,8 @@ import {
   mockStringOfId,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
-import {mockBigint, mockBoolean, mockDate, mockInt, mockNumber, mockString} from './mockDraw-pure-fns.ts';
-import type {BigintDraw, BooleanDraw, DateDraw, NumberDraw, StringDraw} from './mockDraw-pure-fns.ts';
+import {mockBigint, mockBoolean, mockDate, mockInt, mockNumber, mockString} from './mockRandomDraws-pure-fns.ts';
+import type {BigintDraw, BooleanDraw, DateDraw, NumberDraw, StringDraw} from './mockRandomDraws-pure-fns.ts';
 import type {MockAnswer, MockCall} from './mockTypes.ts';
 
 export type NumberOf = (call: MockCall, ask?: MockAnswer<number> | {min?: number; max?: number}) => number;

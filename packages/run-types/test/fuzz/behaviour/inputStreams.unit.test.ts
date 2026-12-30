@@ -4,9 +4,9 @@ import {mkdtempSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {describe, expect, it} from 'vitest';
+import {MockRandom} from '../../../src/mocking/mockRandom.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {generateMock} from '../type/mockSeedFuzz.ts';
 import {planCorpus, writeCorpus, type CorpusType} from './corpus.ts';
 import {encodeInput} from './encodeResult.ts';
 import {NO_VALUE, pumpStream, textStreams, valueStreams, type Subject} from './inputStreams.ts';
@@ -63,7 +63,10 @@ describe('behaviour values', () => {
     seed: 7,
     gen: type.gen,
     runType,
-    mock: (options) => generateMock(runType, options.mock?.seed),
+    mock: (options) => {
+      const random = new MockRandom(options.mock?.seed);
+      return runType === text ? random.string(8) : {name: random.string(5), next: {name: random.string(5)}};
+    },
     fixedTuples: false,
   });
 

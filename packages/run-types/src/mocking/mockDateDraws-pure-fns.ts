@@ -1,5 +1,4 @@
-// Registered so generated mocks and the walker run the same body. The limits come from Go for generated code,
-// from mockDateTimeBounds.ts and mockTemporal.ts for the walker.
+// What generated mocks call for a date, a time or a Temporal value. The limits come from the build.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {

@@ -131,7 +131,6 @@ export const ARRAY: Record<string, GeneratedMockCase> = {
   two_levels: {
     title: 'number[][]',
     kind: 'array',
-    levels: 2,
     static: () => ({mock: createMockDataFn<number[][]>(), runType: getRunType<number[][]>()}),
     value: () => ({mock: createMockDataFn(nested2), runType: getRunType(nested2)}),
     options: lengths,
@@ -139,7 +138,6 @@ export const ARRAY: Record<string, GeneratedMockCase> = {
   three_levels_readonly: {
     title: 'three levels, some readonly',
     kind: 'array',
-    levels: 3,
     static: () => ({
       mock: createMockDataFn<readonly (readonly boolean[])[][]>(),
       runType: getRunType<readonly (readonly boolean[])[][]>(),
@@ -149,7 +147,6 @@ export const ARRAY: Record<string, GeneratedMockCase> = {
   five_levels: {
     title: 'five levels',
     kind: 'array',
-    levels: 5,
     static: () => ({mock: createMockDataFn<boolean[][][][][]>(), runType: getRunType<boolean[][][][][]>()}),
     value: () => ({mock: createMockDataFn(nested5), runType: getRunType(nested5)}),
     options: lengths,
@@ -157,7 +154,6 @@ export const ARRAY: Record<string, GeneratedMockCase> = {
   named_items: {
     title: 'an array of a named array',
     kind: 'array',
-    levels: 2,
     static: () => ({mock: createMockDataFn<Row[]>(), runType: getRunType<Row[]>()}),
     value: () => ({mock: createMockDataFn(rows), runType: getRunType(rows)}),
     options: lengths,
@@ -165,7 +161,6 @@ export const ARRAY: Record<string, GeneratedMockCase> = {
   named_at_two_levels: {
     title: 'one named array at two levels',
     kind: 'tuple',
-    levels: 2,
     static: () => ({mock: createMockDataFn<[Row[], Row]>(), runType: getRunType<[Row[], Row]>()}),
     value: () => ({mock: createMockDataFn(rowsAtTwoLevels), runType: getRunType(rowsAtTwoLevels)}),
     options: lengths,

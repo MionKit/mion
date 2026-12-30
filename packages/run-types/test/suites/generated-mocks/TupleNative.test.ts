@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {TUPLE} from './Tuple.ts';
-import {FROZEN_MOCKS} from '../../util/frozenMockValues.ts';
+import {MOCK_DIGESTS} from '../../util/mockDigests.ts';
 import {testGeneratedMocksNative} from '../../util/generatedMockNativeAsserts.ts';
 
 type OptionalAndRest = [number, string?, ...boolean[]];
@@ -12,7 +12,7 @@ const optionalAndRest: OptionalAndRest = [3];
 const restMiddle: RestMiddle = [true, 1];
 
 describe('generated mocks: tuples without await', () => {
-  testGeneratedMocksNative(TUPLE, FROZEN_MOCKS.TUPLE);
+  testGeneratedMocksNative(TUPLE, MOCK_DIGESTS.TUPLE);
 });
 
 // Not cases of validation/Tuple: scriptc 0.5.1 then refuses or breaks other cases of that suite.

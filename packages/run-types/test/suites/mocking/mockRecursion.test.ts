@@ -204,10 +204,9 @@ describe('a union takes an arm that ends once the limit is met', () => {
   /** The generated function called directly: the public one makes its own random source. */
   const drawn = (id: string, seed: number): unknown => {
     const fn: unknown = getRTUtils().findRTForType('mk', id)?.fn;
-    const random = new CappedRandom(seed);
     return (fn as GeneratedMockFn)({
-      r: random,
-      o: {...defaultMockOptions, random},
+      r: new CappedRandom(seed),
+      o: defaultMockOptions,
       d: defaultMockOptions,
       f: userMocks,
       itemLevel: 0,

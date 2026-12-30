@@ -19,21 +19,6 @@ interface Exemption {
 
 const EXEMPT: readonly Exemption[] = [
   {
-    file: 'packages/run-types/src/mocking/mockType.ts',
-    name: 'mockVisitor',
-    reason: 'runtime mock generator, replaced by generated mocks',
-  },
-  {
-    file: 'packages/run-types/src/mocking/childMatch.ts',
-    name: 'childMatchVisitor',
-    reason: 'runtime mock generator, replaced by generated mocks',
-  },
-  {
-    file: 'packages/run-types/src/mocking/recursion.ts',
-    name: 'mockStepsVisitor',
-    reason: 'runtime mock generator, replaced by generated mocks; its Go twin has the rows',
-  },
-  {
     file: 'packages/private-examples/src/guide/runtype-walk.ts',
     name: 'describeVisitor',
     reason: 'docs sample in a package with no test runner; typecheck proves every kind is listed',

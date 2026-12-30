@@ -1,11 +1,11 @@
 // Checks which functions get which values.
 
 import {describe, expect, it} from 'vitest';
+import {MockRandom} from '../../../src/mocking/mockRandom.ts';
 import type {RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {ALL_SITES} from '../core/fnSites.ts';
-import {generateMock} from '../type/mockSeedFuzz.ts';
 import {callType} from './callType.ts';
 
 const node = (kind: number, extra: object): RunType => ({id: `n${kind}`, kind, ...extra}) as unknown as RunType;
@@ -30,7 +30,10 @@ describe('callType', () => {
       (hasCycle(input) ? withCycle : withTree).add(id);
       return true;
     });
-    const mock = (options: RunTypeMockOptions): unknown => generateMock(linked, options.mock?.seed, 1);
+    const mock = (options: RunTypeMockOptions): unknown => {
+      const random = new MockRandom(options.mock?.seed);
+      return {name: random.string(5), next: {name: random.string(5)}};
+    };
     const module = {sites, runType: () => linked, mock: () => mock};
     callType({id: 'linked', preset: 'fixed', source: ''}, module, {seed: 7, fixedTuples: false}, () => {});
 

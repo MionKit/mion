@@ -156,7 +156,7 @@ func TestWalkGraphResolved_UsesTheResolver(t *testing.T) {
 	}
 }
 
-// slotsNoMockFollows: the slots eachMockedSlot skips; the walker's `mockedParts` (recursion.ts) must not read them.
+// slotsNoMockFollows: the slots eachMockedSlot skips.
 var slotsNoMockFollows = []string{
 	"Extends", "ExtendsArguments", "Implements", "Index", "IndexT", "Parameters", "Return", "TypeArguments", "TypeMeta",
 }

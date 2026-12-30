@@ -1,6 +1,5 @@
 // Unit lane, no Go binary. Each draw checks R1 a format Go formats.GeneratorProblems passes never throws, R2 a
-// Set-based reference independent of the validator's regexes, R3 stringParamsAccept, R4 only the named error throws,
-// R5 one seed draws one value.
+// Set-based reference independent of the validator's regexes, R3 only the named error throws, R3 one seed draws one value.
 
 import {describe, it, expect} from 'vitest';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
@@ -10,7 +9,6 @@ import {MOCK_REPLACEMENT_CHARS} from '../../../src/go-generated/builtinMockGener
 import {mockFromGenerator} from '../../../src/mocking/generators/index.ts';
 import {stringAccepts} from '../../../src/mocking/generators/mockGenerators-pure-fns.ts';
 import type {StringAccepts, StringRules} from '../../../src/mocking/generators/mockGenerators-pure-fns.ts';
-import {stringParamsAccept} from '../../../src/mocking/stringParamsAccept.ts';
 import {MockRandom} from '../../../src/mocking/mockRandom.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import type {StringParams} from '../../../src/formats/string/stringFormats.ts';
@@ -87,7 +85,7 @@ function buildRejects(params: StringParams): boolean {
   );
 }
 
-// R2, plain Set checks only.
+// R2, plain checks only.
 function referenceViolation(value: string, params: StringParams): string | null {
   const [lo, hi] = lengthBounds(params);
   const size = [...value].length;
@@ -97,6 +95,8 @@ function referenceViolation(value: string, params: StringParams): string | null 
     if (allowedChars && !inSet(allowedChars.val, char, allowedChars.ignoreCase)) return `char ${char} not allowed`;
     if (disallowedChars && inSet(disallowedChars.val, char, disallowedChars.ignoreCase)) return `char ${char} disallowed`;
   }
+  const {pattern} = params;
+  if (pattern && !new RegExp(pattern.source).test(value)) return `pattern ${pattern.source} refused`;
   return null;
 }
 
@@ -112,15 +112,13 @@ function checkCase(testCase: Case, draw: Draw = realDraw): string | null {
     value = draw(testCase);
   } catch (error) {
     const message = (error as Error).message;
-    if (!KNOWN_THROW.test(message)) return `R4 unexpected throw: ${message}`;
+    if (!KNOWN_THROW.test(message)) return `R3 unexpected throw: ${message}`;
     if (!buildRejects(testCase.params)) return `R1 threw on a format the build passes: ${message}`;
     return null;
   }
   const reference = referenceViolation(value, testCase.params);
   if (reference) return `R2 ${reference} in ${JSON.stringify(value)}`;
-  if (!stringParamsAccept(value, testCase.params as Record<string, unknown>, () => true))
-    return `R3 rejected ${JSON.stringify(value)}`;
-  if (draw(testCase) !== value) return 'R5 the same seed drew another value';
+  if (draw(testCase) !== value) return 'R4 the same seed drew another value';
   return null;
 }
 
@@ -134,7 +132,7 @@ describe('mock generators: property fuzz', () => {
     }
   });
 
-  it('the generators test a value against every rule as the walker does', () => {
+  it('the generators test a value against every rule', () => {
     const accepts = getRTUtils().getPureFn(stringAccepts) as StringAccepts;
     const json: StringRules = {contentMediaType: 'application/json'};
     const values = ['', 'a', 'A', '[', '1', 'MQ==', 'b💩', '-]^'];
@@ -156,12 +154,10 @@ describe('mock generators: property fuzz', () => {
     ];
     for (const [rules, accepted] of rows) {
       const label = JSON.stringify(rules);
-      const walker = values.filter((value) => stringParamsAccept(value, {...rules}, () => false));
       expect(
         values.filter((value) => accepts(value, rules)),
         label
       ).toEqual(accepted);
-      expect(walker, label).toEqual(accepted);
     }
   });
 
@@ -177,23 +173,22 @@ describe('mock generators: property fuzz', () => {
         throw new Error('values failed the format');
       })
     ).toMatch(/^R1/);
-    // R2: a length outside the bounds, a char the allowed set lacks, a disallowed char.
+    // R2: a length outside the bounds, a char the allowed set lacks, a disallowed char, a pattern.
     expect(checkCase({...base, params: {maxLength: 3}}, fixed('Smith'))).toMatch(/^R2 length/);
     expect(checkCase({...base, params: {allowedChars: {val: 'Smit'}}}, fixed('Smith'))).toMatch(/^R2 char h not allowed/);
     expect(checkCase({...base, params: {disallowedChars: {val: 'h', mockSamples: 'x'}}}, fixed('Smith'))).toMatch(
       /^R2 char h disallowed/
     );
-    // R3: a value the reference accepts but the validator mirror rejects (a pattern the reference does not read).
-    expect(checkCase({...base, params: {pattern: {source: '^Lee$'}}}, fixed('Smith'))).toMatch(/^R3/);
-    // R4: any other throw.
+    expect(checkCase({...base, params: {pattern: {source: '^Lee$'}}}, fixed('Smith'))).toMatch(/^R2 pattern/);
+    // R3: any other throw.
     expect(
       checkCase(base, () => {
         throw new Error('boom');
       })
-    ).toMatch(/^R4/);
-    // R5: a draw that changes between two calls with one seed.
+    ).toMatch(/^R3/);
+    // R4: a draw that changes between two calls with one seed.
     let calls = 0;
-    expect(checkCase(base, () => (calls++ === 0 ? 'Smith' : 'Lee'))).toMatch(/^R5/);
+    expect(checkCase(base, () => (calls++ === 0 ? 'Smith' : 'Lee'))).toMatch(/^R4/);
     // The real draw passes, and a format the build rejects may throw.
     expect(checkCase(base)).toBeNull();
     expect(checkCase({...base, params: {length: 0, allowedChars: {val: 'abc'}}})).toBeNull();

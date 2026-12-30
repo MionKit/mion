@@ -1,9 +1,8 @@
 // Every case of the generated mocks with the `invalid` option.
 import {describe, expect, it} from 'vitest';
-import {getRTUtils} from '@mionjs/run-types/runtime';
-import {getFnHash} from '../../../src/fnHash.ts';
 import {GENERATED_MOCKS} from './index.ts';
 import type {MockShape} from '../../util/generatedMockCase.ts';
+import {validatorOf} from '../../util/generatedMockAsserts.ts';
 
 const SEEDS = 20;
 const LEAF_PROBABILITIES = [0, 0.85, 1];
@@ -26,15 +25,6 @@ const NO_VALIDATOR = [
   'OBJECT_NODE: only a symbol',
   'RECORD: a record of symbols',
 ];
-
-/** None for a type that is never data: its validator throws when it is built. */
-function validatorOf(typeId: string): ((value: unknown) => boolean) | undefined {
-  try {
-    return getRTUtils().getRT(`${getFnHash('validate')}_${typeId}`)?.fn as (value: unknown) => boolean;
-  } catch {
-    return undefined;
-  }
-}
 
 /** Some cases are there to throw. */
 function throwsFor(mock: () => unknown): boolean {

@@ -3,7 +3,6 @@ import {getRTUtils} from '@mionjs/run-types/runtime';
 import type {MockOptions, MockTypeFn} from '@mionjs/run-types/mocking';
 import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
 
-/** `createMockDataFn` brings the generated function, `getRunType` the node the walker reads. */
 export interface MockShape {
   mock: (options?: Parameters<MockTypeFn>[0]) => unknown;
   runType: RunType<unknown>;
@@ -36,13 +35,12 @@ export interface GeneratedMockCase {
   static: () => MockShape;
   /** `createMockDataFn(value)`. */
   value: () => MockShape;
-  /** How many lists sit in each other, when more than one. */
-  levels?: number;
-  /** It waits on a timer, or draws until a key is new: fewer seeds, and no unset cap. */
+  /** It waits on a timer, or draws until a key is new: fewer seeds. */
   slow?: true;
-  /** Compared too, after the defaults. */
+  /** Some of its mocks throw, or hold a promise that rejects. */
+  throws?: true;
+  /** Why the validator refuses some values of this mock. */
+  refused?: string;
+  /** Mocked too, after the defaults. */
   options?: Partial<MockOptions>[];
 }
-
-/** What a native program gives too, what only Node can show (key order, `-0`, promises, draws), and the first value. */
-export type FrozenRow = [shared: string, exact: string, first: string];

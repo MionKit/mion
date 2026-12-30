@@ -1,5 +1,12 @@
 import {describe, expect, it} from 'vitest';
-import {createValidateFn, type CompTimeHints, type InjectRunTypeId, type InjectTypeFnArgs} from '@mionjs/run-types';
+import {
+  createValidateFn,
+  getRunType,
+  type CompTimeHints,
+  type InjectRunTypeId,
+  type InjectTypeFnArgs,
+  type RunType,
+} from '@mionjs/run-types';
 import {createMockDataFn, type RunTypeMockOptions} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
 
@@ -56,19 +63,20 @@ describe("a helper that declares InjectTypeFnArgs<T, 'mock'>", () => {
     expect(check<Lowered>()).toBe(true);
   });
 
-  it('mocks with only a type id, as before', () => {
-    expect(idOnly<{a: 'id only'}>()).toEqual({a: 'id only'});
+  it('with only a type id, says what to declare', () => {
+    const said = "In a helper, declare `id?: InjectTypeFnArgs<T, 'mock'>`, not `InjectRunTypeId<T>`.";
+    expect(() => idOnly<{a: 'id only'}>()).toThrow(said);
+    expect(() => idAndOptions<{b: 'id and options'}>({mock: {seed: 1}})).toThrow(said);
+    expect(() => idAndOptionsLike({helper: 1}, {mock: {seed: 1}})).toThrow(said);
   });
 
-  it('gives an invalid mock with a type id and the options', () => {
-    // Taken by no other call, so only the helper can load its validator.
-    type Either = string | number | 'id and options';
-    for (let seed = 1; seed <= 20; seed++) {
-      const wrong = idAndOptions<Either>({mock: {seed, invalid: true}});
-      expect(['string', 'number']).not.toContain(typeof wrong);
-      expect(idAndOptionsLike({a: 'x', helper: 1}, {mock: {seed, invalid: true, invalidLeafProbability: 1}})).toBeTypeOf(
-        'object'
-      );
+  it('says so for a type known only at run time', () => {
+    interface UnseenMock {
+      unseenMock: number;
     }
+    const typeOnly: RunType<unknown> = getRunType<UnseenMock>();
+    expect(() => createMockDataFn(typeOnly)).toThrow(
+      "No mock function was compiled for type 'UnseenMock'. Its type is only known at run time here"
+    );
   });
 });

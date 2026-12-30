@@ -10,7 +10,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// EmitMock settles the range as the walker does (packages/run-types/src/mocking/mockNumberFormat.ts).
 func (numberFormatEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
 	params := annotation.Params
 	limit := func(key string, open float64) float64 {
@@ -54,7 +53,7 @@ func (numberFormatEmitter) EmitMock(annotation *reflection.FormatAnnotation, cal
 // numberLimits are the declared limits, an open one infinite.
 type numberLimits struct{ from, above, to, below float64 }
 
-// uncross is the walker's `uncrossRange`: a crossed range within the limits stays, `{gt: 5; lt: 6}` draws 6 down to 5.
+// uncross: a crossed range within the limits stays, `{gt: 5; lt: 6}` draws 6 down to 5.
 func (limits numberLimits) uncross(low, high float64, integer bool) (float64, float64) {
 	least, most, last := math.Max(limits.from, limits.above), math.Min(limits.to, limits.below), high
 	if integer {
@@ -95,7 +94,6 @@ func numberNode(value float64) *codenode.Node {
 // oneSidedWidth is as wide as the default range, for a one-sided bound past its other end.
 const oneSidedWidth = 199998
 
-// EmitMock settles the range as the walker does (packages/run-types/src/mocking/mockBigIntFormat.ts).
 func (bigintFormatEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
 	params := annotation.Params
 	if len(malformedBigIntParams(params)) > 0 {

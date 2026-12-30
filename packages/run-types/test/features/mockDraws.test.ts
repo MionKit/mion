@@ -1,5 +1,4 @@
-// The draws of `MockRandom`, pinned: generated mock functions run the same registered helpers, and the walker comparison
-// would not see a change made to both.
+// The draws of `MockRandom` and its helpers, pinned: every seeded mock is built from them.
 
 import {describe, it, expect} from 'vitest';
 import {MockRandom} from '@mionjs/run-types/mocking';
@@ -262,7 +261,7 @@ describe('each MockRandom draw gives its pinned values', () => {
   }
 });
 
-/** The walker's picks for seeds 1 to 200, by number of arms, recorded before it shared the helper. **/
+/** The picks for seeds 1 to 200, by number of arms. **/
 const ARMS: Record<number, string> = {
   1: '00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
   2: '01000010000101101100100111110001111011100011010000001001111011001001010010110110010100111001010011100100111101111100001010110001001110101001110000101110110000100001110000111100011011111001111010111111',
