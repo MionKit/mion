@@ -13,7 +13,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Relative to a dist root, in sync with the side-effect imports in dist/index.js + dist/formats/index.js.
 // Left out on purpose: mocking/mockRandomDraws-pure-fns.js and mocking/generators/mockGenerators-pure-fns.js. Ordinary mock
 // code reads them from the registry, where the demand lane never serves, so hollowed they have no body to call.
-// The other mock files are in no bundle: nothing in the package imports them.
+// The other draw files are in no bundle: nothing in the package imports them.
 const BUILTIN_FILES = [
   'runtypes/pure-fns-utils.js',
   'runtypes/circular-pure-fns.js',

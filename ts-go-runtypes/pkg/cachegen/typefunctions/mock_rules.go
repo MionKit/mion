@@ -974,7 +974,7 @@ func (object *mockKeyed) keys(ctx *EmitContext) *codenode.Node {
 	return codenode.Code(ctx.UsePureFn(purefnids.MockKeyOrder), "(Object.keys(", object.record, "),Object.keys(", object.open, "))")
 }
 
-// shape goes in the order that sets the seeded values: names, pattern values, then a key per pattern. False: a type has no code.
+// shape goes names, pattern values, then a key per pattern, which sets the seeded values. False: a type has no code.
 func (object *mockKeyed) shape(body *codeBuilder, ctx *EmitContext) bool {
 	if len(object.bounds.rules.names) > 0 && !object.rename(body, ctx) {
 		return false
@@ -1086,7 +1086,7 @@ func (rules mockRules) nameFits(key *codenode.Node, ctx *EmitContext) *codenode.
 	}
 }
 
-// mockRedrawContext shrinks the lists of a value drawn again once more, at call's own itemLevel.
+// mockRedrawContext shrinks the lists of a redrawn value once more, at call's own itemLevel.
 func mockRedrawContext(from any, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	return codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "({...", from, ",itemLevel:", call.Member("itemLevel", true), "-1})")
 }

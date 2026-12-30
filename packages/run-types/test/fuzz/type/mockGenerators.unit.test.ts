@@ -1,5 +1,5 @@
 // Unit lane, no Go binary. Each draw checks R1 a format Go formats.GeneratorProblems passes never throws, R2 a
-// Set-based reference independent of the validator's regexes, R3 only the named error throws, R3 one seed draws one value.
+// Set-based reference independent of the validator's regexes, R3 only the named error throws, R4 one seed draws one value.
 
 import {describe, it, expect} from 'vitest';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';

@@ -122,7 +122,6 @@ describe('how likely an optional property is present', () => {
   });
 });
 
-// Written by hand.
 describe('options thin out at each visit of a type that holds itself', () => {
   it('the limit: at least 1, a fraction counts its whole levels', () => {
     const limits = [-1, 0, 1, 1.5, 2, 3, 10].map((maxMockRecursion) => recursionLimit({...defaultMockOptions, maxMockRecursion}));

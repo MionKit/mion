@@ -1,5 +1,4 @@
-// Default pools and option values, ported verbatim from the reference mocking/constants.mock.ts:
-// bumping any of them is a deliberate divergence.
+// Default pools and option values. Another value changes what a seed gives.
 
 import type {MockOptions} from './mockTypes.ts';
 

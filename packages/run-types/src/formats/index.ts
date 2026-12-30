@@ -4,8 +4,7 @@ import './string/string-formats-pure-fns.ts';
 // Split out of the string pure fns: the card format carries more machinery than the rest of the family.
 import './string/credit-card-pure-fns.ts';
 import './datetime/dateTime-pure-fns.ts';
-// The per-kind mock fns are NOT imported here: createMockData.ts registers them, so only a bundle
-// that mocks carries them.
+// Nothing of mocking/ is imported here, so only a bundle that mocks carries it.
 
 export type * from './string/stringFormats.ts';
 // The credit-card type, params and builder live beside the pure fns that back them.

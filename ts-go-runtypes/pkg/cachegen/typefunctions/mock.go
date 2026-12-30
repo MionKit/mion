@@ -1178,7 +1178,6 @@ func mockLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return RTCode{Node: codenode.Cast(textNode(literalText(rt)), ctx.valueType(rt), 0), Type: CodeE}
 }
 
-// mockTemplateLiteral joins texts and placeholders left to right.
 func mockTemplateLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	texts, placeholders, ok := schemadoc.TemplateParts(rt)
 	if !ok {

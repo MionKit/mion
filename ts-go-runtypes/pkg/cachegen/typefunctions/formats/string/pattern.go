@@ -222,8 +222,7 @@ func validateSampleBounds(ctx formats.EmitContext, params map[string]any) {
 	}
 }
 
-// lengthSurvivors returns the pool members satisfying every length bound, mirroring the runtime
-// filterSamplesByLength.
+// lengthSurvivors returns the pool members satisfying every length bound, the ones EmitMock picks from.
 func lengthSurvivors(params map[string]any, pool []string) []string {
 	length, hasLength := formats.ReadNumberParam(params, "length")
 	minLen, hasMin := formats.ReadNumberParam(params, "minLength")
