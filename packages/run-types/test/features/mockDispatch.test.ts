@@ -29,7 +29,7 @@ function countGenerated(id: string): () => number {
 
 afterEach(() => restore?.());
 
-describe('createMockDataFn runs the generated function', () => {
+describe('createMockDataFn runs the function of the type', () => {
   it('static: createMockDataFn<T>()', () => {
     const runs = countGenerated(getRunTypeId<Path>());
     expect(createMockDataFn<Path>()()).toMatch(/^dispatch-/);
@@ -81,7 +81,7 @@ describe('createMockDataFn runs the generated function', () => {
   });
 });
 
-describe('each mock site finds its own generated function', () => {
+describe('each mock site finds its own function', () => {
   it('in a file that mocks several types', () => {
     const mocks = [createMockDataFn<1>(), createMockDataFn<'two'>(), createMockDataFn<3n>()];
     expect(mocks.map((mock) => mock())).toEqual([1, 'two', 3n]);
@@ -105,7 +105,7 @@ describe('each mock site finds its own generated function', () => {
   });
 });
 
-describe('a literal Go spells another way than JavaScript gets a generated function', () => {
+describe('a literal Go spells another way than JavaScript', () => {
   enum Bell {
     Ring = '\x07',
   }
