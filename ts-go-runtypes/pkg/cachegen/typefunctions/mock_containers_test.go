@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/core"
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -147,7 +148,7 @@ var (
 	mockSettingsName = regexp.MustCompile(`\bs\d+\b`)
 )
 
-// mockCodeless is a kind that no mock starts from.
+// mockCodeless is a kind no type holds.
 func mockCodeless() *reflection.RunType {
 	return &reflection.RunType{ID: "fmt", Kind: reflection.KindInfer}
 }
@@ -264,7 +265,7 @@ func TestMock_ContainerContexts(t *testing.T) {
 	}
 }
 
-// TestMock_ContainersWithoutCode: a type with an item the family has no code for gets no entry and no diagnostic.
+// TestMock_ContainersWithoutCode: an item no type can hold is an internal error, as in every family.
 func TestMock_ContainersWithoutCode(t *testing.T) {
 	none := mockCodeless()
 	checkMockCodeless(t, map[string][]*reflection.RunType{
@@ -278,10 +279,10 @@ func TestMock_ContainersWithoutCode(t *testing.T) {
 func checkMockCodeless(t *testing.T, rows map[string][]*reflection.RunType) {
 	t.Helper()
 	for name, nodes := range rows {
-		for _, opts := range []RenderOpts{{EmitMode: constants.EmitFunctions}, {EmitMode: constants.EmitTS, Profile: scriptcProfile()}} {
-			if text := mockContainerEntry(t, nodes, opts); text != "" {
-				t.Errorf("%s: %s", name, text)
-			}
+		graph := FamilyByKey("mock").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitFunctions}, []ExtraRoot{{ID: "root"}})
+		graph.Cascade()
+		if entry := graph[operations.PlainHash("mock")+"_root"]; entry == nil || entry.Throw == nil || entry.Throw.Code != diagnostics.CodeUnsupportedLeafNoCode {
+			t.Errorf("%s: %+v, want a throw with %s", name, entry, diagnostics.CodeUnsupportedLeafNoCode)
 		}
 	}
 }

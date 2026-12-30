@@ -304,6 +304,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_unique: {
     title: 'matches and fillers all different',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsUnique>(), runType: runTypeOf(getRunTypeId<ContainsUnique>())}),
     value: () => ({mock: createMockDataFn(containsUnique), runType: runTypeOf(getRunTypeId(containsUnique))}),
@@ -325,6 +326,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_no_filler: {
     title: 'a filler that always matches',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsNoFiller>(), runType: runTypeOf(getRunTypeId<ContainsNoFiller>())}),
     value: () => ({mock: createMockDataFn(containsNoFiller), runType: runTypeOf(getRunTypeId(containsNoFiller))}),
@@ -333,6 +335,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_clash: {
     title: 'a child no item can be',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsClash>(), runType: runTypeOf(getRunTypeId<ContainsClash>())}),
     value: () => ({mock: createMockDataFn(containsClash), runType: runTypeOf(getRunTypeId(containsClash))}),
@@ -340,6 +343,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_clash_format: {
     title: 'two clashing ids',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsClashFormat>(), runType: runTypeOf(getRunTypeId<ContainsClashFormat>())}),
     value: () => ({mock: createMockDataFn(containsClashFormat), runType: runTypeOf(getRunTypeId(containsClashFormat))}),
@@ -354,6 +358,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_never_asked: {
     title: 'never, asked',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsNeverAsked>(), runType: runTypeOf(getRunTypeId<ContainsNeverAsked>())}),
     value: () => ({mock: createMockDataFn(containsNeverAsked), runType: runTypeOf(getRunTypeId(containsNeverAsked))}),
@@ -361,6 +366,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_no_item: {
     title: 'a list that can only be empty',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsNoItem>(), runType: runTypeOf(getRunTypeId<ContainsNoItem>())}),
     value: () => ({mock: createMockDataFn(containsNoItem), runType: runTypeOf(getRunTypeId(containsNoItem))}),
@@ -375,6 +381,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_inner: {
     title: 'an object that clashes inside',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsInner>(), runType: runTypeOf(getRunTypeId<ContainsInner>())}),
     value: () => ({mock: createMockDataFn(containsInner), runType: runTypeOf(getRunTypeId(containsInner))}),
@@ -382,6 +389,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_either: {
     title: 'one object or another',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsEither>(), runType: runTypeOf(getRunTypeId<ContainsEither>())}),
     value: () => ({mock: createMockDataFn(containsEither), runType: runTypeOf(getRunTypeId(containsEither))}),
@@ -389,6 +397,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_inner_clash: {
     title: 'an object that never fits inside',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsInnerClash>(), runType: runTypeOf(getRunTypeId<ContainsInnerClash>())}),
     value: () => ({mock: createMockDataFn(containsInnerClash), runType: runTypeOf(getRunTypeId(containsInnerClash))}),
@@ -396,6 +405,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_other_list: {
     title: 'a list of another type',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsOtherList>(), runType: runTypeOf(getRunTypeId<ContainsOtherList>())}),
     value: () => ({mock: createMockDataFn(containsOtherList), runType: runTypeOf(getRunTypeId(containsOtherList))}),
@@ -403,6 +413,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_no_date: {
     title: 'an object where dates are',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsNoDate>(), runType: runTypeOf(getRunTypeId<ContainsNoDate>())}),
     value: () => ({mock: createMockDataFn(containsNoDate), runType: runTypeOf(getRunTypeId(containsNoDate))}),
@@ -418,6 +429,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   set_either: {
     title: 'a Set of texts that holds a text or a number',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<SetEither>(), runType: runTypeOf(getRunTypeId<SetEither>())}),
     value: () => ({mock: createMockDataFn(setEither), runType: runTypeOf(getRunTypeId(setEither))}),
@@ -448,6 +460,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   set_no_room: {
     title: 'a Set with no room',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<SetNoRoom>(), runType: runTypeOf(getRunTypeId<SetNoRoom>())}),
     value: () => ({mock: createMockDataFn(setNoRoom), runType: runTypeOf(getRunTypeId(setNoRoom))}),
@@ -485,6 +498,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   map_inner: {
     title: 'a Map pair that clashes inside',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<MapInner>(), runType: runTypeOf(getRunTypeId<MapInner>())}),
     value: () => ({mock: createMockDataFn(mapInner), runType: runTypeOf(getRunTypeId(mapInner))}),
@@ -500,6 +514,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   map_clash: {
     title: 'a Map pair with two clashing ids',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<MapClash>(), runType: runTypeOf(getRunTypeId<MapClash>())}),
     value: () => ({mock: createMockDataFn(mapClash), runType: runTypeOf(getRunTypeId(mapClash))}),
@@ -514,6 +529,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   tuple_rest_contains: {
     title: 'a tuple whose rest may match too often',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<TupleRestContains>(), runType: runTypeOf(getRunTypeId<TupleRestContains>())}),
     value: () => ({mock: createMockDataFn(tupleRestContains), runType: runTypeOf(getRunTypeId(tupleRestContains))}),
@@ -521,6 +537,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   tuple_must: {
     title: 'a tuple that must hold a match',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<TupleMust>(), runType: runTypeOf(getRunTypeId<TupleMust>())}),
     value: () => ({mock: createMockDataFn(tupleMust), runType: runTypeOf(getRunTypeId(tupleMust))}),
@@ -535,6 +552,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_id_clash: {
     title: 'items whose keys clash by id',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsIdClash>(), runType: runTypeOf(getRunTypeId<ContainsIdClash>())}),
     value: () => ({mock: createMockDataFn(containsIdClash), runType: runTypeOf(getRunTypeId(containsIdClash))}),
@@ -549,6 +567,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   contains_any_date: {
     title: 'dates of which one is any date',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsAnyDate>(), runType: runTypeOf(getRunTypeId<ContainsAnyDate>())}),
     value: () => ({mock: createMockDataFn(containsAnyDate), runType: runTypeOf(getRunTypeId(containsAnyDate))}),
@@ -563,6 +582,7 @@ export const CONTAINS: Record<string, GeneratedMockCase> = {
   },
   set_unique: {
     title: 'a Set of lists, all different',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<SetUnique>(), runType: runTypeOf(getRunTypeId<SetUnique>())}),
     value: () => ({mock: createMockDataFn(setUnique), runType: runTypeOf(getRunTypeId(setUnique))}),

@@ -1,11 +1,10 @@
 import {afterEach, describe, expect, it} from 'vitest';
-import {getRunType, type RunType} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
 import type {MockFormatFn} from '../../../src/mocking/mockRegistry.ts';
 import {RunTypeKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
-import type {GeneratedMockCase, MockShape} from '../../util/generatedMockCase.ts';
-import {checkSameValues} from '../../util/sameValues.ts';
+import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
+import {mockedText} from '../../util/generatedMockNativeAsserts.ts';
 import {STRUCTURAL} from './Structural.ts';
 import {STRUCTURAL_NODE} from './StructuralNode.ts';
 
@@ -32,15 +31,15 @@ type Pairs = TF.FormattedObject<Pair, {maxProperties: 2}>;
 type FewAny = TF.FormattedObject<object, {maxProperties: 1}>;
 type Two = TF.FormattedArray<[string, string?], {uniqueItems: true}>;
 
-const LOWS = {mock: createMockDataFn<Lows>(), runType: getRunType<Lows>()};
-const LOW_BOX = {mock: createMockDataFn<LowBox>(), runType: getRunType<LowBox>()};
-const DIFFERING = {mock: createMockDataFn<Differing>(), runType: getRunType<Differing>()};
-const IDS = {mock: createMockDataFn<Ids>(), runType: getRunType<Ids>()};
-const TEXTS = {mock: createMockDataFn<Texts>(), runType: getRunType<Texts>()};
-const ENTRIES = {mock: createMockDataFn<Entries>(), runType: getRunType<Entries>()};
-const PAIRS = {mock: createMockDataFn<Pairs>(), runType: getRunType<Pairs>()};
-const FEW_ANY = {mock: createMockDataFn<FewAny>(), runType: getRunType<FewAny>()};
-const TWO = {mock: createMockDataFn<Two>(), runType: getRunType<Two>()};
+const LOWS = createMockDataFn<Lows>();
+const LOW_BOX = createMockDataFn<LowBox>();
+const DIFFERING = createMockDataFn<Differing>();
+const IDS = createMockDataFn<Ids>();
+const TEXTS = createMockDataFn<Texts>();
+const ENTRIES = createMockDataFn<Entries>();
+const PAIRS = createMockDataFn<Pairs>();
+const FEW_ANY = createMockDataFn<FewAny>();
+const TWO = createMockDataFn<Two>();
 
 const mocksOf = () => {
   const lows = ['a'] as Lows;
@@ -54,7 +53,7 @@ const mocksOf = () => {
 };
 
 /** `value` is what the user's function returns; no `held` means the mock throws. **/
-const SUPPLIED: [title: string, shape: MockShape, kind: RunTypeKindValue, value: () => unknown, held?: unknown][] = [
+const SUPPLIED: [title: string, mock: () => unknown, kind: RunTypeKindValue, value: () => unknown, held?: unknown][] = [
   ['a text for a list', LOWS, RunTypeKind.array, () => 'ab'],
   ['null for a list', LOWS, RunTypeKind.array, () => null],
   ['a list-like object for a list', LOWS, RunTypeKind.array, () => ({length: 1})],
@@ -109,7 +108,7 @@ const SUPPLIED: [title: string, shape: MockShape, kind: RunTypeKindValue, value:
 describe('generated mocks: counts and closed keys with a registered function', () => {
   afterEach(() => registerAll(() => () => undefined));
 
-  it('its answer is the value when it fits, and undefined leaves the draw to the type', async () => {
+  it('its answer is the value when it fits, and undefined leaves the draw to the type', () => {
     const answers: Partial<Record<RunTypeKindValue, unknown[]>> = {
       [RunTypeKind.array]: [[], [0], [0, 1, 2], [1, 1], 'text', null],
       [RunTypeKind.tuple]: [[], [0], [0, 1], [0, 0], {}, null],
@@ -118,28 +117,27 @@ describe('generated mocks: counts and closed keys with a registered function', (
       [RunTypeKind.class]: [new Set([1]), new Set([1, 2]), new Map([[1, 1]]), {a: 1}, null],
     };
     let answered = 0;
-    registerAll((kind) => (annotation, random) => {
-      const picked = random!.int(0, 11);
-      if (picked >= answers[kind]!.length) return undefined;
-      answered++;
-      return answers[kind]![picked];
-    });
+    let refused = 0;
     for (const testCase of CASES) {
-      for (const {runType} of [testCase.static(), testCase.value()]) {
-        const options = testCase.slow ? {maxRandomItemsLength: 4} : {};
-        const report = await checkSameValues(runType as RunType, {title: testCase.title, seeds: [1, 2, 3], calls: 3, options});
-        expect(report.generated, testCase.title).toBe(true);
-        expect(report.difference, testCase.title).toBeUndefined();
+      const options = {seed: 1, ...(testCase.slow ? {maxRandomItemsLength: 4} : {})};
+      for (const {mock} of [testCase.static(), testCase.value()]) {
+        registerAll(() => () => undefined);
+        const drawn = mockedText(() => mock({mock: options}));
+        for (let at = 0; at < 6; at++) {
+          registerAll((kind) => () => answers[kind]![at]);
+          const text = mockedText(() => mock({mock: options}));
+          if (text === drawn) continue;
+          answered++;
+          if (text.startsWith('throws')) refused++;
+        }
       }
     }
-    expect(answered).toBeGreaterThan(1000);
+    expect(answered - refused).toBeGreaterThan(100);
+    expect(refused).toBeGreaterThan(100);
   });
 
-  it.each(SUPPLIED)('%s', async (title, {mock, runType}, kind, value, held) => {
+  it.each(SUPPLIED)('%s', (_title, mock, kind, value, held) => {
     registerMockingFunction(kind, value);
-    const report = await checkSameValues(runType as RunType, {title, seeds: [1], calls: 1});
-    expect(report.generated).toBe(true);
-    expect(report.difference).toBeUndefined();
     if (held === undefined) expect(mock).toThrow('32 candidates all failed');
     else expect(mock()).toEqual(held);
   });

@@ -1,12 +1,10 @@
-// Apart from the other format draws: `mockRandom.ts` imports those, and the card table brings the format types with it.
-
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {mockCardNumberId} from '../runtypes/pure-fn-ids.generated.ts';
 import {cardNetworkRules, luhnCheckDigit} from '../formats/string/credit-card-pure-fns.ts';
 import type {CardNetworkRules} from '../formats/string/credit-card-pure-fns.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
-import {mockInt} from './mockDraw-pure-fns.ts';
-import type {NumberDraw} from './mockDraw-pure-fns.ts';
+import {mockInt} from './mockRandomDraws-pure-fns.ts';
+import type {NumberDraw} from './mockRandomDraws-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 
 export type CardNumberDraw = (random: MockRandom, networks: readonly string[] | undefined, testCards?: boolean) => string;

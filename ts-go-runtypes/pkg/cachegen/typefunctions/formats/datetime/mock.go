@@ -12,7 +12,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Ranges, clock read order and edge rules mirror packages/run-types/src/mocking/mockDateTimeBounds.ts, the walker.
+// Ranges and the order the clock is read in set the seeded values.
 
 const lastDateMs = 253402214400000 // 9999-12-31
 
@@ -79,7 +79,7 @@ func (mocker dateMocker) now() *codenode.Node {
 	return codenode.Wrap("", mocker.call.Member("r", true).Node(), ".now()")
 }
 
-// key reads the upper limits first, as the walker does.
+// key reads the upper limits first: the order sets the seeded values.
 func (mocker dateMocker) key(first, last []mockLimit) (*codenode.Node, bool) {
 	step := timeGridOf(mocker.layout.time).step.Milliseconds()
 	for _, bound := range []struct {

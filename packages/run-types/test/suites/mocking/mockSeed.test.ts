@@ -1,8 +1,7 @@
 // Seeded, repeatable mock data: `createMockDataFn(..., { mock: { seed } })` must
 // produce the SAME value for the same seed across every kind, differ across
 // seeds, and stay random with no seed. The broad kind sweep runs schema-first
-// (RT / TF / TFT builders carry their own runtype, so no plugin is needed); a
-// second block drives the plugin to pin BOTH createMockDataFn call shapes (static
+// (RT / TF / TFT builders); a second block pins BOTH createMockDataFn call shapes (static
 // `<T>()` and value-first) and their convergence — the marker coverage rule.
 //
 // A fresh factory per call is deliberate: it exercises the per-invocation reset
@@ -10,7 +9,7 @@
 
 import {describe, it, expect} from 'vitest';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import type {RunType} from '@mionjs/run-types';
+import type {InjectTypeFnArgs, RunType} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {GEN} from '@mionjs/run-types/formats';
@@ -19,8 +18,8 @@ import * as TFT from '@mionjs/run-types/formats/temporal';
 // format mocks as a plain random string). Also needed by the plugin block below.
 import '@mionjs/run-types/formats';
 
-function gen(schema: RunType<unknown>, seed: number | undefined): unknown {
-  return createMockDataFn(schema, {mock: {seed}})();
+function gen<T>(schema: RunType<T>, seed: number | undefined, id?: InjectTypeFnArgs<T, 'mock'>): unknown {
+  return createMockDataFn(schema, {mock: {seed}}, id)();
 }
 
 // A deep composite spanning the atomic kinds, formats (uuid v4/v7, date), a
@@ -48,25 +47,22 @@ describe('seeded mock data — same seed ⇒ identical value', () => {
   });
 
   it('reproduces each atomic kind and format independently', () => {
-    const cases: Array<[string, RunType<unknown>]> = [
-      ['number', TF.number()],
-      ['string', TF.string()],
-      ['bigint', TF.bigInt()],
-      ['boolean', RT.boolean()],
-      ['uuid v4', TF.uuidv4()],
-      ['uuid v7', TF.uuidv7()],
-      ['date', TF.date()],
-      ['array', RT.array(TF.string())],
+    const cases: Array<[string, () => unknown]> = [
+      ['number', () => gen(TF.number(), 999)],
+      ['string', () => gen(TF.string(), 999)],
+      ['bigint', () => gen(TF.bigInt(), 999)],
+      ['boolean', () => gen(RT.boolean(), 999)],
+      ['uuid v4', () => gen(TF.uuidv4(), 999)],
+      ['uuid v7', () => gen(TF.uuidv7(), 999)],
+      ['date', () => gen(TF.date(), 999)],
+      ['array', () => gen(RT.array(TF.string()), 999)],
     ];
-    for (const [name, schema] of cases) {
-      expect(gen(schema, 999), name).toEqual(gen(schema, 999));
-    }
+    for (const [name, mocked] of cases) expect(mocked(), name).toEqual(mocked());
   });
 
   it('reproduces Temporal values (compared by string — instances are not structurally deep-equal)', () => {
-    for (const schema of [TFT.plainDate(), TFT.instant(), TFT.plainDateTime()]) {
-      expect(String(gen(schema, 42))).toBe(String(gen(schema, 42)));
-    }
+    const mocks = [() => gen(TFT.plainDate(), 42), () => gen(TFT.instant(), 42), () => gen(TFT.plainDateTime(), 42)];
+    for (const mocked of mocks) expect(String(mocked())).toBe(String(mocked()));
   });
 });
 

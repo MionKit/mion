@@ -63,3 +63,22 @@ describe('a seeded Temporal bound on now does not read the live clock', () => {
     }
   });
 });
+
+describe('a seeded `any` does not read the live clock', () => {
+  // A Date built when the module loads repeats inside one process, so only a second load at another time shows it.
+  it('gives the same value in a process started later', async () => {
+    const loadedAt = async (time: number) => {
+      vi.resetModules();
+      vi.useFakeTimers({now: time});
+      const {anyValuesList} = await import('../../../src/mocking/constants.mock.ts');
+      return anyValuesList.filter((value) => value instanceof Date);
+    };
+    try {
+      const dates = await loadedAt(1);
+      expect(dates.length).toBeGreaterThan(0);
+      expect(await loadedAt(2)).toEqual(dates);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

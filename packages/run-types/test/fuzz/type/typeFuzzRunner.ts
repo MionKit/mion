@@ -11,10 +11,10 @@
 //         throwing  (a non-serialisable type is allowed to degrade to
 //         alwaysThrow — that's the contract, not a bug)
 //
-//   Generated mocks, on every type the build served one for:
-//     GM1 a drawn createMockDataFn<T>() ran it, not the walker
-//     GM2 it gives the walker's values from the walker's draws
-//     GM3 it throws at the depth limit when no finite value fits the type, and never when each part has one
+//   Mocks, on every type:
+//     GM1 T's validator accepts a mock
+//     GM2 one seed gives the same mock again, with `values: {}` too
+//     GM3 only a type that holds itself throws at the depth limit
 //     GM4 an `invalid` mock fails T's validator, and one seed gives it again
 //
 //   Tier B — behaviour, tier chosen from diagnostics:
@@ -27,7 +27,6 @@
 // Each iteration seeds the type AND its value stream from one number, so a
 // reported violation replays exactly.
 
-import {inspect} from 'node:util';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
@@ -42,6 +41,7 @@ import {
 } from '../core/typeGen.ts';
 import {genValidValue, validValue, corruptValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {getRunType} from '@mionjs/run-types';
+import type {MockOptions} from '@mionjs/run-types/mocking';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {
   checkDataOnlyAnswers,
@@ -57,13 +57,10 @@ import {compileType, openClient, renderFixture, FN_KEYS, type CompiledType, type
 import {isValidTypeScript} from './tsValidate.ts';
 import {randomJunk} from '../value/fuzzRunner.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
-import {isImpossible} from '../../../src/mocking/childMatch.ts';
-import {isRecursive as isLoopNode, mockedParts, mockSteps} from '../../../src/mocking/recursion.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {compactNullRisk} from '../roundtrip/roundtripOracle.ts';
-import {checkSameValues} from '../../util/sameValues.ts';
-import {valuesOf} from '../../util/valuesOf.ts';
+import {settle} from '../../util/generatedMockAsserts.ts';
 import {
   checkDropNoted,
   checkReportedThrows,
@@ -86,6 +83,7 @@ import {
   snapshot,
   type FuzzTarget,
   type Violation,
+  type OracleId,
 } from '../value/fuzzOracle.ts';
 import {compileGuard, raceCompile, type CompileGuard, type LaneBudget} from '../core/soakBudget.ts';
 
@@ -112,18 +110,12 @@ export interface TypeFuzzReport {
   /** Types that reached the value tier or the mock lane's serialize tier.
    *  With `runs` alone, a generator that makes only robustness-probed types would pass as green. **/
   strongOracleRuns: number;
-  /** The types whose drawn mock ran the generated function. **/
-  generatedMockRuns: number;
-  /** The types whose generated mock was compared with the walker. **/
-  comparedMocks: number;
-  /** Of those, the types that are an array or a tuple. **/
-  comparedListMocks: number;
+  /** The types whose mocks were checked. **/
+  checkedMocks: number;
   /** Of those, the types with a count or unique items somewhere inside. **/
-  comparedRuledMocks: number;
-  /** Of those, the types that hold themselves, compared with `maxMockRecursion: 1` too. **/
-  comparedLoopMocks: number;
-  /** Of those, the types with a part no finite value fits: their mocks may throw at the depth limit. **/
-  endlessMocks: number;
+  checkedRuledMocks: number;
+  /** Of those, the types that hold themselves. **/
+  checkedLoopMocks: number;
   /** Types whose `invalid` mocks were given to their validator. **/
   invalidMocks: number;
   iterations: number;
@@ -141,24 +133,18 @@ export interface TypeFuzzReport {
 interface FuzzStats {
   skippedInvalidTypes: number;
   strongOracleRuns: number;
-  generatedMockRuns: number;
-  comparedMocks: number;
-  comparedListMocks: number;
-  comparedRuledMocks: number;
-  comparedLoopMocks: number;
-  endlessMocks: number;
+  checkedMocks: number;
+  checkedRuledMocks: number;
+  checkedLoopMocks: number;
   invalidMocks: number;
 }
 
 const newStats = (): FuzzStats => ({
   skippedInvalidTypes: 0,
   strongOracleRuns: 0,
-  generatedMockRuns: 0,
-  comparedMocks: 0,
-  comparedListMocks: 0,
-  comparedRuledMocks: 0,
-  comparedLoopMocks: 0,
-  endlessMocks: 0,
+  checkedMocks: 0,
+  checkedRuledMocks: 0,
+  checkedLoopMocks: 0,
   invalidMocks: 0,
 });
 
@@ -243,7 +229,7 @@ export async function runTypeFuzzBudgeted(
   const holder = new ClientHolder(compileGuard(budget));
   try {
     const loop = await runFuzzLoop<Violation>({seed: options.seed, ...budget, violations, onViolation}, (round) =>
-      round.run('type', round.round, (iterSeed) => fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats, true))
+      round.run('type', round.round, (iterSeed) => fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats))
     );
     return {
       runs: loop.runs,
@@ -274,16 +260,14 @@ async function fuzzOneType(
   gen: GenOptions,
   valueSource: ValueSource,
   out: Violation[],
-  stats: FuzzStats,
-  /** Prints the walker comparison of every type, not only the differences. **/
-  printComparisons = false
+  stats: FuzzStats
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
   const before = out.length;
   const compiled = await compileWithTimeout(holder, generated, seed, out);
   if (compiled) {
     checkResolverTier(compiled, seed, out);
-    await checkGeneratedMock(compiled, seed, out, stats, printComparisons);
+    await checkValidMock(compiled, seed, out, stats);
     checkInvalidMock(compiled, seed, out, stats);
     withSeededRandom(mixSeed(seed, 'value', 0), () => checkBehaviourTier(compiled, seed, out, valueSource, stats));
   }
@@ -359,80 +343,61 @@ function checkResolverTier(compiled: CompiledType, seed: number, out: Violation[
   }
 }
 
-const COMPARED_SEEDS = 3;
-const COMPARED_CALLS = 3;
-const COMPARED_VALUES = 4;
-const COMPARED_OPTIONS = [{nonDataTypes: true}, {}];
+const MOCK_SEEDS = 3;
+const MOCK_OPTIONS = [{nonDataTypes: true}, {nonDataTypes: false}];
 // Small: a type that must hold itself five times gives five times more objects at each visit.
 const LOOP_OPTIONS = [
   {nonDataTypes: true, maxMockRecursion: 3, maxRandomItemsLength: 2},
-  {maxMockRecursion: 2, maxRandomItemsLength: 4},
-  {maxMockRecursion: 1},
+  {nonDataTypes: false, maxMockRecursion: 2, maxRandomItemsLength: 4},
+  {nonDataTypes: false, maxMockRecursion: 1},
 ];
-const VALUES_OPTIONS = [{nonDataTypes: true}, {maxMockRecursion: 2}].map((options) => ({...options, maxRandomItemsLength: 4}));
 
 // Runs on recursive types too, which the behaviour tier skips.
-async function checkGeneratedMock(
-  compiled: CompiledType,
-  seed: number,
-  out: Violation[],
-  stats: FuzzStats,
-  print: boolean
-): Promise<void> {
-  const typeId = compiled.reflectionIds.type;
-  if (!compiled.generatedMock || !typeId) return;
-  const runType = getRunType(undefined, typeId as never) as RunType;
-  const seeds = Array.from({length: COMPARED_SEEDS}, (_, i) => mixSeed(seed, 'same-values', i));
-  let compared = true;
-  const loops = isRecursive(compiled.gen);
-  const endless = loops && holdsEndless(runType);
-  const addDifference = (report: {difference?: string; line: string}) => {
-    if (!report.difference) return;
-    out.push({
-      oracle: 'GM2',
-      target: compiled.title,
-      seed,
-      phase: 'valid',
-      message: report.line,
-      value: snapshot(compiled.source),
-    });
+async function checkValidMock(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): Promise<void> {
+  const {validate, mockWith} = compiled.wired;
+  if (!mockWith) return;
+  const report = (oracle: OracleId, message: string) =>
+    out.push({oracle, target: compiled.title, seed, phase: 'valid', message, value: snapshot(compiled.source)});
+  const drawn = async (options: Partial<MockOptions>, values?: Record<string, never>) => {
+    try {
+      const value = mockWith(options, values);
+      return {value, rejected: await settle(value), text: snapshot(value)};
+    } catch (error) {
+      return {thrown: error instanceof Error ? error.message : String(error)};
+    }
   };
-  for (const options of loops ? LOOP_OPTIONS : COMPARED_OPTIONS) {
-    const title = `${compiled.title} ${JSON.stringify(options)}`;
-    const report = await checkSameValues(runType, {title, seeds, calls: COMPARED_CALLS, options});
-    if (print) console.error(`[same-values] ${report.line}`);
-    compared &&= report.generated;
-    const calls = report.seeds * report.calls;
-    // A `nonDataTypes` mock may end in an arm the count of levels leaves out.
-    const mustThrow = !options.nonDataTypes && mockSteps(runType) === Infinity;
-    const failed = report.throws + report.rejects;
-    if (report.generated && (endless ? mustThrow && failed < calls : report.pastLimit > 0))
-      out.push({
-        oracle: 'GM3',
-        target: compiled.title,
-        seed,
-        phase: 'valid',
-        message: `${failed} of ${calls} mocks threw or rejected, ${report.pastLimit} at the depth limit; ${endless ? 'all' : 'none'} should: ${title}`,
-        value: snapshot(compiled.source),
-      });
-    addDifference(report);
+  const loops = isRecursive(compiled.gen);
+  let mocked = false;
+  for (const kind of loops ? LOOP_OPTIONS : MOCK_OPTIONS) {
+    for (let i = 0; i < MOCK_SEEDS; i++) {
+      const options = {...kind, seed: mixSeed(seed, 'valid-mock', i)};
+      const title = JSON.stringify(options);
+      const first = await drawn(options);
+      const again = await drawn(options, {});
+      if (first.thrown !== again.thrown || first.text !== again.text) report('GM2', `one seed gave two mocks: ${title}`);
+      if (first.thrown !== undefined) {
+        if (!loops && first.thrown.includes('maxMockRecursion')) report('GM3', `${first.thrown}: ${title}`);
+        continue;
+      }
+      mocked = true;
+      // With `nonDataTypes` a value may hold what the validator refuses.
+      if (!validate || options.nonDataTypes || first.rejected) continue;
+      if (!accepts(validate, first.value)) report('GM1', `the validator refuses a mock: ${title} ${first.text}`);
+    }
   }
-  // createMockDataFn throws for an impossible type before it asks either side.
-  const withValues = isImpossible(runType) ? 0 : COMPARED_VALUES;
-  for (let i = 0; i < withValues; i++) {
-    const values = valuesOf(runType, mixSeed(seed, 'values', i));
-    const title = `${compiled.title} with values ${inspect(values, {depth: 8, breakLength: Infinity})}`;
-    const options = VALUES_OPTIONS[loops ? 1 : i % 2];
-    const report = await checkSameValues(runType, {title, seeds: [seeds[0]], calls: COMPARED_CALLS, options, values});
-    if (print) console.error(`[same-values] ${report.line}`);
-    addDifference(report);
+  if (!mocked) return;
+  stats.checkedMocks++;
+  if (genHasStructuralParams(compiled.gen)) stats.checkedRuledMocks++;
+  if (loops) stats.checkedLoopMocks++;
+}
+
+/** True too when the validator throws: that of a type that is never data does. **/
+function accepts(validate: (value: unknown) => boolean, value: unknown): boolean {
+  try {
+    return validate(value);
+  } catch {
+    return true;
   }
-  if (!compared) return;
-  stats.comparedMocks++;
-  if (genHasStructuralParams(compiled.gen)) stats.comparedRuledMocks++;
-  if (loops) stats.comparedLoopMocks++;
-  if (endless) stats.endlessMocks++;
-  if (runType.kind === RunTypeKind.array || runType.kind === RunTypeKind.tuple) stats.comparedListMocks++;
 }
 
 const INVALID_SEEDS = 3;
@@ -451,7 +416,7 @@ function checkInvalidMock(compiled: CompiledType, seed: number, out: Violation[]
     try {
       mockWith(valid);
     } catch {
-      // No value to break; GM2 and GM3 judge the throw.
+      // No value to break; GM3 judges the throw.
       continue;
     }
     checked = true;
@@ -464,37 +429,6 @@ function checkInvalidMock(compiled: CompiledType, seed: number, out: Violation[]
     }
   }
   if (checked) stats.invalidMocks++;
-}
-
-/** A mock can reach a looping type no finite value fits. **/
-function holdsEndless(root: RunType): boolean {
-  const seen = new Set<RunType>([root]);
-  for (const node of seen) {
-    if (isLoopNode(node) && mockSteps(node) === Infinity) return true;
-    for (const part of mockedParts(node)) seen.add(part);
-  }
-  return false;
-}
-
-function checkGeneratedMockRan(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
-  if (!compiled.generatedMock) return;
-  if (compiled.generatedMock.runs > 0) {
-    stats.generatedMockRuns++;
-    return;
-  }
-  const typeId = compiled.reflectionIds.type;
-  // Such a mock throws before either side answers.
-  if (typeId && isImpossible(getRunType(undefined, typeId as never) as RunType)) return;
-  out.push({
-    oracle: 'GM1',
-    target: compiled.title,
-    seed,
-    phase: 'valid',
-    message: compiled.wired.mock
-      ? 'the build served a generated mock, but the walker answered createMockDataFn<T>()'
-      : `the build served a generated mock, but createMockDataFn<T>() threw: ${compiled.wireErrors.mock}`,
-    value: snapshot(compiled.source),
-  });
 }
 
 // --- Tier B: behaviour ---
@@ -512,7 +446,6 @@ function checkBehaviourTier(
   if (valueSource === 'mock') {
     // One draw for every check: a mock can be slow.
     const drawn = drawMock(compiled.wired.mock);
-    checkGeneratedMockRan(compiled, seed, out, stats);
     checkMockBehaviour(compiled, drawn, seed, out, stats);
     checkDiagnosticTruth(compiled, drawn, seed, out);
     for (const violation of dataOnlyViolations(compiled, seed, drawn)) out.push(violation);

@@ -182,6 +182,7 @@ export const GENERATOR_STRING: Record<string, GeneratedMockCase> = {
   },
   generator_no_value: {
     title: 'a generator no value of which fits',
+    throws: true,
     kind: 'string',
     static: () => ({mock: createMockDataFn<NoValue>(), runType: runTypeOf(getRunTypeId<NoValue>())}),
     value: () => ({mock: createMockDataFn(noValue), runType: runTypeOf(getRunTypeId(noValue))}),
@@ -200,6 +201,7 @@ export const GENERATOR_STRING: Record<string, GeneratedMockCase> = {
   },
   generator_unregistered: {
     title: 'a generator nobody registered',
+    throws: true,
     kind: 'string',
     static: () => ({mock: createMockDataFn<Unregistered>(), runType: runTypeOf(getRunTypeId<Unregistered>())}),
     value: () => ({mock: createMockDataFn(unregistered), runType: runTypeOf(getRunTypeId(unregistered))}),
@@ -227,6 +229,7 @@ export const GENERATOR_STRING: Record<string, GeneratedMockCase> = {
 export const REDRAWN_STRING: Record<string, GeneratedMockCase> = {
   redrawn_domain: {
     title: 'a domain some samples of which are too long',
+    refused: 'a sample of its own is no domain',
     kind: 'string',
     static: () => ({mock: createMockDataFn<Domain>(), runType: runTypeOf(getRunTypeId<Domain>())}),
     value: () => ({mock: createMockDataFn(domain), runType: runTypeOf(getRunTypeId(domain))}),
@@ -251,12 +254,14 @@ export const REDRAWN_STRING: Record<string, GeneratedMockCase> = {
   },
   redrawn_never: {
     title: 'samples that never fit',
+    throws: true,
     kind: 'string',
     static: () => ({mock: createMockDataFn<EmailNever>(), runType: runTypeOf(getRunTypeId<EmailNever>())}),
     value: () => ({mock: createMockDataFn(emailNever), runType: runTypeOf(getRunTypeId(emailNever))}),
   },
   no_sample: {
     title: 'a pattern whose own sample list is empty',
+    throws: true,
     kind: 'string',
     static: () => ({mock: createMockDataFn<NoSample>(), runType: runTypeOf(getRunTypeId<NoSample>())}),
     value: () => ({mock: createMockDataFn(noSample), runType: runTypeOf(getRunTypeId(noSample))}),
@@ -266,6 +271,7 @@ export const REDRAWN_STRING: Record<string, GeneratedMockCase> = {
 export const GENERATOR_NESTED: Record<string, GeneratedMockCase> = {
   nested_members: {
     title: 'generators and redrawn texts in each kind of place',
+    refused: 'a sample of its own is no domain',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<Places>(), runType: runTypeOf(getRunTypeId<Places>())}),
     value: () => ({mock: createMockDataFn(places), runType: runTypeOf(getRunTypeId(places))}),
@@ -295,12 +301,14 @@ export const SAMPLING_UNION: Record<string, GeneratedMockCase> = {
   },
   union_no_arm: {
     title: 'no arm fits: the last error is thrown',
+    throws: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<NoArm>(), runType: runTypeOf(getRunTypeId<NoArm>())}),
     value: () => ({mock: createMockDataFn(noArm), runType: runTypeOf(getRunTypeId(noArm))}),
   },
   union_middle: {
     title: 'the arm in the middle never fits',
+    throws: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<Middle>(), runType: runTypeOf(getRunTypeId<Middle>())}),
     value: () => ({mock: createMockDataFn(middle), runType: runTypeOf(getRunTypeId(middle))}),
@@ -320,12 +328,14 @@ export const SAMPLING_UNION: Record<string, GeneratedMockCase> = {
   },
   union_other_error: {
     title: 'a plain error stops at its arm',
+    throws: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<OtherError>(), runType: runTypeOf(getRunTypeId<OtherError>())}),
     value: () => ({mock: createMockDataFn(otherError), runType: runTypeOf(getRunTypeId(otherError))}),
   },
   union_picked: {
     title: 'an arm the caller picks is not left',
+    throws: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<Picked>(), runType: runTypeOf(getRunTypeId<Picked>())}),
     value: () => ({mock: createMockDataFn(picked), runType: runTypeOf(getRunTypeId(picked))}),

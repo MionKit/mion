@@ -26,6 +26,7 @@ export const REDRAWN_URL: Record<string, GeneratedMockCase> = {
   },
   redrawn_object_never: {
     title: 'URL objects that never fit',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<UrlNever>(), runType: getRunType<UrlNever>()}),
     value: () => ({mock: createMockDataFn(url as UrlNever), runType: getRunType(url as UrlNever)}),

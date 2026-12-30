@@ -621,13 +621,10 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	if len(injecting) == 0 {
 		return nil, diags
 	}
-	// A CompTimeHints options parameter identifies a createMockDataFn-shaped signature, a wrapper redeclaring the
-	// bag included. Detection walks the SIGNATURE, so an argument-less `createMockDataFn<T>()` still counts, and
-	// the mock.seed hint is read only when the slot was filled. Behind the injecting gate above, so a plain call
-	// never pays the per-parameter annotation walk. Lenient by the marker's contract: a dynamic bag yields no
-	// hint, never a diagnostic.
+	// A CompTimeHints options parameter may carry the mock.seed hint, a wrapper redeclaring the bag included. Behind the
+	// injecting gate above, so a plain call never pays the per-parameter annotation walk. Lenient by the marker's
+	// contract: a dynamic bag yields no hint, never a diagnostic.
 	mockSeed := ""
-	mockShaped := false
 	for paramIndex := 0; paramIndex <= lastIndex && paramIndex < len(parameters); paramIndex++ {
 		if parameters[paramIndex] == nil {
 			continue
@@ -635,7 +632,6 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		if !comptimeargs.IsCompTimeHintsParamNode(state.scanChecker, parameters[paramIndex], state.sess.marker) {
 			continue
 		}
-		mockShaped = true
 		compTimeSlots[paramIndex] = true
 		if paramIndex < argsCount {
 			mockSeed = extractMockSeedHint(state.scanChecker, arguments.Nodes[paramIndex])
@@ -652,16 +648,12 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			return nil, diags
 		}
 		pending.mockSeed = mockSeed
-		// A wrapper with the options bag that still declares InjectRunTypeId: its mocks run on the graph.
-		if mockShaped && len(injecting[0].fnKeys) == 0 {
-			pending.demand = mockGraphDemand(state.sess.profile)
-		}
 		// Unused-builder-const elision: a value-first builder call whose result is provably unused in its own
 		// file (discarded, or bound to a non-exported const referenced only via `typeof` in type position)
 		// emits no reflection graph. Dropping the pending is the whole mechanism: no injection, no reflection
 		// root, the type never interned; the diagnostics collected above are KEPT. The builderResult runtime
 		// tolerates the missing id, and getRunType is excluded inside IsValueBuilderCall because it throws
-		// without one. AFTER the mock-demand block, so a mock-shaped site, never RunType-returning, is untouched.
+		// without one.
 		if pending.fnId == "" && len(pending.fnIds) == 0 &&
 			builders.IsValueBuilderCall(state.scanChecker, call, state.sess.marker) &&
 			builders.UnusedBuilderConst(state.scanChecker, call) {
@@ -1053,14 +1045,10 @@ func dedupeFnKeys(keys []string) (deduped []string, firstDup string, hadDup bool
 // mockFnKey is the one name in InjectTypeFnArgs that injects the type's own entry, not a function's.
 const mockFnKey = "mock"
 
-// mockDemand is everything a mock of T loads beside its type graph. The mock runtime finds each by the type's id.
+// mockDemand is everything a mock of T loads beside its type graph, which the format functions an app registers read.
+// The mock runtime finds each by the type's id. The validator proves an `invalid: true` mock wrong.
 func mockDemand(profile target.Profile) []protocol.SiteDemand {
-	return append(mockGraphDemand(profile), typeEntryDemand(mockFnKey))
-}
-
-// mockGraphDemand is the same without T's generated mock function. The validator proves an `invalid: true` mock wrong.
-func mockGraphDemand(profile target.Profile) []protocol.SiteDemand {
-	demands := []protocol.SiteDemand{typeEntryDemand("formatTransform")}
+	demands := []protocol.SiteDemand{typeEntryDemand(mockFnKey)}
 	if !profile.MocksWithoutValidator() {
 		demands = append(demands, typeEntryDemand("validate"))
 	}

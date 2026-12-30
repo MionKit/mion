@@ -33,7 +33,7 @@ describe('a registered mocking function that returns undefined', () => {
     registerMockingFunction(RunTypeKind.string, () => undefined);
     createMockDataFn<TF.UUIDv4>();
     const random = new MockRandom(1);
-    const call: MockCall = {r: random, o: {...defaultMockOptions, random}, d: defaultMockOptions, f: userMocks, itemLevel: 0};
+    const call: MockCall = {r: random, o: defaultMockOptions, d: defaultMockOptions, f: userMocks, itemLevel: 0};
     expect(userMocks.format!<string>(call, getRunTypeId<TF.UUIDv4>()!)).toBeUndefined();
     expect(random.float()).toBe(new MockRandom(1).float());
   });

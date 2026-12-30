@@ -88,11 +88,10 @@ export const defaultMockOptions: MockOptions = {
   maxRandomItemsLength: 60,
   optionalProbability: 0.5,
   objectList: mockObjectList,
-  maxStackDepth: 50,
   maxMockRecursion: 10,
   nonDataTypes: false,
   invalid: false,
   invalidLeafProbability: DEFAULT_LEAF_PROBABILITY,
-  // Undefined ⇒ native randomness; createMockDataFn builds the `MockRandom` instance per generation from `mock.seed`.
+  // Undefined ⇒ native randomness.
   seed: undefined,
 };

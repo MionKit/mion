@@ -1,16 +1,11 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createValidateFn, getRunType, type RunType, type TypeFormat} from '@mionjs/run-types';
+import {createValidateFn, getRunType, type TypeFormat} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
 import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
-import type {MockShape} from '../../util/generatedMockCase.ts';
-import {checkSameValues} from '../../util/sameValues.ts';
 
 type Backwards = [TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>, TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>];
-
-const compare = async (title: string, {runType}: MockShape) =>
-  checkSameValues(runType as RunType, {title, seeds: [1, 2, 3], calls: 3});
 
 describe('generated mocks: limits of dates and times no random type has', () => {
   afterEach(() => {
@@ -18,55 +13,24 @@ describe('generated mocks: limits of dates and times no random type has', () => 
     vi.unstubAllGlobals();
   });
 
-  it('limits no value fits give the lower edge, as the walker does', async () => {
-    const shapes: Record<string, [MockShape, unknown]> = {
-      date: [
-        {
-          // @mion-downgrade-error format-invalid-params
-          mock: createMockDataFn<TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>>(),
-          runType: getRunType<TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>>(),
-        },
-        '2021-01-01',
-      ],
-      'two minimums': [
-        {
-          // @mion-downgrade-error format-invalid-params
-          mock: createMockDataFn<TF.StringTime<{format: 'HH:mm'; min: '08:00'; gt: '09:00'; max: '09:01'}>>(),
-          runType: getRunType<TF.StringTime<{format: 'HH:mm'; min: '08:00'; gt: '09:00'; max: '09:01'}>>(),
-        },
-        '09:01',
-      ],
-      'two maximums': [
-        {
-          // @mion-downgrade-error format-invalid-params
-          mock: createMockDataFn<TF.StringTime<{format: 'HH'; min: '08'; max: '10'; lt: '09'}>>(),
-          runType: getRunType<TF.StringTime<{format: 'HH'; min: '08'; max: '10'; lt: '09'}>>(),
-        },
-        '08',
-      ],
+  it('limits no value fits give the lower edge', () => {
+    const shapes: Record<string, [(options: {mock: {seed: number}}) => unknown, unknown]> = {
+      // @mion-downgrade-error format-invalid-params
+      date: [createMockDataFn<TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>>(), '2021-01-01'],
+      // @mion-downgrade-error format-invalid-params
+      'two minimums': [createMockDataFn<TF.StringTime<{format: 'HH:mm'; min: '08:00'; gt: '09:00'; max: '09:01'}>>(), '09:01'],
+      // @mion-downgrade-error format-invalid-params
+      'two maximums': [createMockDataFn<TF.StringTime<{format: 'HH'; min: '08'; max: '10'; lt: '09'}>>(), '08'],
       Date: [
-        {
-          // @mion-downgrade-error format-invalid-params
-          mock: createMockDataFn<TF.Date<{gt: 'now-P1D'; min: '2023-11-14T00:00'; max: '2020-01-01T00:00'}>>(),
-          runType: getRunType<TF.Date<{gt: 'now-P1D'; min: '2023-11-14T00:00'; max: '2020-01-01T00:00'}>>(),
-        },
+        // @mion-downgrade-error format-invalid-params
+        createMockDataFn<TF.Date<{gt: 'now-P1D'; min: '2023-11-14T00:00'; max: '2020-01-01T00:00'}>>(),
         new Date('2023-11-14T00:00Z'),
       ],
-      PlainDate: [
-        {
-          // @mion-downgrade-error format-invalid-params
-          mock: createMockDataFn<Backwards>(),
-          runType: getRunType<Backwards>(),
-        },
-        '2021-01-01,2021-01-01',
-      ],
+      // @mion-downgrade-error format-invalid-params
+      PlainDate: [createMockDataFn<Backwards>(), '2021-01-01,2021-01-01'],
     };
-    for (const [title, [shape, value]] of Object.entries(shapes)) {
-      const report = await compare(title, shape);
-      expect(report.generated, title).toBe(true);
-      expect(report.difference, title).toBeUndefined();
-      expect(String(shape.mock({mock: {seed: 1}})), title).toBe(String(value));
-    }
+    for (const [title, [mock, value]] of Object.entries(shapes))
+      expect(String(mock({mock: {seed: 1}})), title).toBe(String(value));
   });
 
   it('a time limit is read as `validate` reads it', () => {

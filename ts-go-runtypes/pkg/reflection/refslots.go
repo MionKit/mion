@@ -37,7 +37,7 @@ func (runType *RunType) EachRefSlot(visit func(*RunType)) {
 	runType.SchemaChecks.eachRefSlot(visit)
 }
 
-// eachMockedSlot is EachRefSlot less the slots no mock follows; the walker's twin is `mockedParts` (recursion.ts).
+// eachMockedSlot is EachRefSlot less the slots no mock follows.
 // It lists what to skip, so a new slot is followed: a loop missed here is a mock that never ends.
 func (runType *RunType) eachMockedSlot(visit func(*RunType)) {
 	mocked := *runType

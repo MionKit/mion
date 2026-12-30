@@ -13,7 +13,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// mockAttempts is the walker's STRUCTURAL_MOCK_ATTEMPTS; a record's extra draws have the same limit.
+// mockAttempts is how often a value is drawn before its counts are given up; a record's extra draws have the same limit.
 const mockAttempts = 32
 
 // mockBounds are the counts and rules of a structural format, the zero value for any other node.
@@ -154,7 +154,7 @@ func mockBounded(rt *reflection.RunType, draw RTCode, bounds mockBounds, ctx *Em
 	return body.done(CodeRB)
 }
 
-// mockMeets is the walker's own test (structuralFormatAccepts), not the validator's: that one reads typed values.
+// mockMeets is not the validator's test: that one reads typed values.
 // given is nil for an answer of `values`.
 func mockMeets(rt *reflection.RunType, bounds mockBounds, value, given *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	if bounds.format == "formattedObject" {
@@ -279,7 +279,7 @@ func (tuple *boundedTuple) holdNamed(body *codeBuilder, named []mockNamed, ctx *
 	}
 }
 
-// shape does what dropTupleRepeats, cutTupleToMax and the walker's closed test do, in that order.
+// shape drops repeats, cuts to the maximum, then tests, in that order.
 func (tuple *boundedTuple) shape(body *codeBuilder, items *codenode.TSType, bounds mockBounds, ctx *EmitContext) *codenode.Node {
 	drops := tuple.required < tuple.count
 	slots, rest, last := tuple.slots, tuple.rest, tuple.last

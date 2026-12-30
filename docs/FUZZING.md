@@ -2,8 +2,8 @@
 
 Autonomous, reproducible fuzzing of the runtime validation and JSON round trip
 functions. The harness reuses the reflection graph the library already builds:
-because every `RunType` is walkable at runtime, the same visitor (giant switch) design as
-the mock walker drives both _valid_ and _invalid_ data generation, and a small
+because every `RunType` is walkable at runtime, one visitor (giant switch)
+breaks a valid mock into _invalid_ data, and a small
 oracle layer decides when a function misbehaves.
 
 > Status: **Phase 1 (data fuzzing) AND Phase 2 (random type generation)
@@ -26,10 +26,9 @@ All under [`packages/run-types/test/fuzz/`](../packages/run-types/test/fuzz/):
 | ---- | ---- |
 | `core/seededRng.ts` | Deterministic PRNG (`mulberry32`) + `withSeededRandom(seed, fn)` — scopes a seeded `Math.random` so a whole run replays from one number. |
 | `core/typeGen.ts` | The third generator (after the mock and invalid-value visitors): seeded random types across the WIDEST space (classes, functions, symbols, index sigs, labeled tuples, native builtins, intersections, circular interfaces, any/unknown/never/void, format leaves) + named decls + a renderer to `.ts`. |
-| `core/runTypeGen.ts` | Seeded generator of `RunType` graphs directly, for the offline lanes that need a schema without compiling a type. |
 | `core/runTypeNodes.ts` | RunType node helpers the oracles share: `unwrap`, `isRestMember`, `isOpaqueValueType`, `hasIndexSignature`, `FUNCTION_LIKE_KINDS`. |
 | `core/soakBudget.ts` | `laneBudget` (a lane's round count or soak wall clock), the soak clock that never starts an iteration the remaining budget cannot pay for, and each budgeted test's vitest timeout. |
-| `value/invalidValue.ts` | The metamorphic visitor, `invalidValueVisitor`: the inverse of `mockType.ts`. Per-kind wrong-value generation + the tandem tree walk that corrupts one provably-invalid position. |
+| `value/invalidValue.ts` | The metamorphic visitor, `invalidValueVisitor`: the inverse of a mock. Per-kind wrong-value generation + the tandem tree walk that corrupts one provably-invalid position. |
 | `value/shapeValue.ts` | Type→value: a conforming value for the serialisable subset, a strict `valueOracleSafe` gate, and a sound one-position corruption (mirrors invalidValue.ts's contract). |
 | `value/fuzzOracle.ts` | The value oracle layer: the `FuzzTarget` shape and the O1–O7 / O12 checks. (The TR1–TR4 resolver/emit checks live in `type/typeFuzzRunner.ts`; this file only declares their ids.) |
 | `value/fuzzRunner.ts` | The Phase-1 driver: `runFuzz` (fixed iterations) and `runFuzzForDuration` (autonomous soak). Type-blind junk generator. |
@@ -38,7 +37,7 @@ All under [`packages/run-types/test/fuzz/`](../packages/run-types/test/fuzz/):
 | `type/typeFuzzRunner.ts` | The Phase-2 driver: `runTypeFuzz` / `runTypeFuzzForDuration` — owns the resolver (restarts it on a hang), Tier-A (resolver/emit) on every type + Tier-B (value/robustness) per type. Hosts TR1–TR4 and the non-data O10 / O12 / O14 checks. |
 | `type/typeFuzz.integration.test.ts` | Phase-2 end-to-end sweep over generated TYPES, values from `shapeValue.ts` (needs the binary). |
 | `type/nonDataTypeFuzz.integration.test.ts` | The DataOnly non-data lane: same driver, values from the REAL `createMockDataFn`, serialize-or-fail contract. |
-| `type/mockSeedFuzz.ts`, `type/tsValidate.ts` | The mock-determinism driver, and the in-process TypeScript validity gate that filters false positives on non-compilable generated types. |
+| `type/tsValidate.ts` | The in-process TypeScript validity gate that filters false positives on non-compilable generated types. |
 | `type/*.smoke.test.ts`, `type/bugReprosValidTs.test.ts` | Pinned minimal repros for findings already fixed. |
 | `convert/convertRoundtrip.ts` + `convertFuzz.integration.test.ts` | The convert roundtrip lane — the FE, real-CLI twin of the Go atom sweep, run over the FULL generated type space (`CONVERT_GEN_OPTIONS` = the wild space + `structuralFormats`). Each iteration renders a declarations file with `getRunTypeId` probes (both call shapes for the root, asserted id-equal every draw), spawns the real `mion convert` binary over a real temp project (the shipped dist package on disk), walks TWO independently randomized form chains (builders middles closed by the type form), asserts every declaration's id after EVERY leg via the resolver's go-daemon ops, requires the two chains' final type forms to be BYTE-EQUAL, and re-converts that fixpoint once more asserting a byte no-op (C5 at the CLI level) — the canonical-fixpoint oracle that caught the path-dependent union order, dropped user import bindings, preset-vs-params id splits, and the RT.circular payload loss. Designed loud refusals reroll or count against a ceiling (`EXPECTED_REFUSALS`) so the allowlist can never swallow the lane. |
 | `roundtrip/roundtripOracle.ts` + `roundtripRunner.ts` | The all-strategy round-trip lane (`RT-*` oracles): every codec strategy for one generated serialisable type. |
@@ -64,8 +63,7 @@ from its `seed`.
 
 ### The invalid-value visitor (`invalidValueVisitor`)
 
-Mirrors `mockVisitor` in `mockType.ts`: one `case` per `RunTypeKind`. What counts
-as "wrong" depends entirely on the node, so each case returns a value of a
+One `case` per `RunTypeKind`. What counts as "wrong" depends entirely on the node, so each case returns a value of a
 **disjoint** type (a `'123'` string for `number` probes loose coercion) plus a
 `proven` flag.
 
@@ -125,7 +123,7 @@ validation functions disagreeing is almost always a bug.
 `createRemoveUnknownKeysFn<T>()` has no wire to round-trip, so its strong oracle
 is a **model**: [`cloning/referenceClone.ts`](../packages/run-types/test/fuzz/cloning/referenceClone.ts)
 is a naive, obviously-correct interpreter of the clone contract over the same
-reflected RunType graph the mock walker reads — declared members rebuild,
+reflected RunType graph — declared members rebuild,
 undeclared keys drop, opaque values (functions, symbols, promises,
 non-serializable handles) pass by reference, Date/RegExp/Map/Set/Temporal
 re-materialize, class instances keep their prototype. O15 asserts the
@@ -303,7 +301,7 @@ all and is the more common form now.
 
 ## Findings
 
-- **Negated pattern-formats mocked unsoundly** (fixed). The mock walker's
+- **Negated pattern-formats mocked unsoundly** (fixed). The mock's
   negation rejection sampling tested `url` / `domain` with a loose stand-in
   instead of their params, so `new URL()` rejected the relative references
   `UriReference` / `IriReference` exist to accept and the loose domain test
@@ -380,12 +378,10 @@ non-serialisable positions inside DROPPED subtrees, so a type can carry an Error
 and still serialize. The encoder either works or `alwaysThrow`s; that is the
 ground truth O10 / O14 are checked against.
 
-The fixture's first reflection site is `createMockDataFn<T>()`, so the build also
-serves the generated mock function of a type that has one. Both lanes compare that
-function with the mock walker, draw by draw (**GM2**), and the non-data lane checks
-that the drawn mock ran it (**GM1**). Every type's `invalid: true` mocks must fail its own
-validator and repeat for one seed (**GM4**). A floor on both counts (`GENERATED_MOCK_FLOOR`)
-fails a run where the generated functions went missing.
+The fixture's first reflection site is `createMockDataFn<T>()`. In both lanes T's validator
+must accept its mocks (**GM1**), one seed must give the same mock again (**GM2**), only a type
+that holds itself may throw at the depth limit (**GM3**), and `invalid: true` mocks must fail the
+validator and repeat for one seed (**GM4**). A floor (`MOCK_FLOOR`) fails a run that mocked too few types.
 
 The harness ([`typeFuzzHarness.ts`](../packages/run-types/test/fuzz/type/typeFuzzHarness.ts))
 reuses the vite-plugin test helpers

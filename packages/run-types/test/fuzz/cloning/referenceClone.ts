@@ -29,7 +29,7 @@ export function referenceClone(schema: RunType, value: unknown): unknown {
 
 // ─────────────────────────── ref resolution ───────────────────────────
 // `getRunType` returns a KNOTTED graph (ref slots are patched to real object
-// references post-construction — the mock walker recurses it directly), so
+// references post-construction), so
 // resolution is normally a no-op. A `{kind: -1, id}` ref node, should one
 // ever surface, resolves through an id table built from the schema graph.
 

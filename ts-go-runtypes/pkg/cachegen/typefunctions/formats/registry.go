@@ -107,7 +107,7 @@ type FormatTransformer interface {
 
 // Mocker is an OPTIONAL Emitter capability: the structural formats go without, mock_bounds.go draws them.
 type Mocker interface {
-	// EmitMock returns a JS EXPRESSION that draws as the walker's built-in mock does; false: its rules cannot be read.
+	// EmitMock returns a JS EXPRESSION that draws a value; false: its rules cannot be read.
 	// call is the node's mock context.
 	EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx EmitContext) (*codenode.Node, bool)
 }

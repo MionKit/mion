@@ -131,10 +131,10 @@ func TestMock_UnionsInAParent(t *testing.T) {
 	}
 }
 
-// TestMock_UnionsWithoutCode: no entry and no diagnostic.
+// TestMock_UnionsWithoutCode: an arm no type can hold is an internal error, as in every family.
 func TestMock_UnionsWithoutCode(t *testing.T) {
 	for name, arms := range map[string][]string{
-		"a formatted arm":              {"boo", "fmt"},
+		"an arm no type can hold":      {"boo", "fmt"},
 		"no arm":                       {},
 		"an arm missing from the dump": {"nul", "gone"},
 	} {
@@ -143,9 +143,7 @@ func TestMock_UnionsWithoutCode(t *testing.T) {
 			rows[parent] = append(nodes(), mockUnionOf("uni", arms...))
 		}
 		for place, nodes := range rows {
-			if text := mockContainerEntry(t, mockUnionGraph(nodes...), RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
-				t.Errorf("%s, %s: %s", name, place, text)
-			}
+			checkMockCodeless(t, map[string][]*reflection.RunType{name + ", " + place: mockUnionGraph(nodes...)})
 		}
 	}
 }

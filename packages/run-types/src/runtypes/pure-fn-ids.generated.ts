@@ -12,6 +12,7 @@
  *  built-in is told apart from a consumer's pure fn by this prefix, never by a list. */
 export const RUN_TYPES_PURE_FN_ID_PREFIX = '_rt:';
 
+export const mockSlotContextId = '_rt:0RWcnqnv48';
 export const isIPV4Id = '_rt:0yJQ37XnmN';
 export const mockSamplingErrorId = '_rt:1AZ0hPD0R4';
 export const fullNameShapesId = '_rt:1o3wGcTzE9';
@@ -27,7 +28,6 @@ export const mockNextMonthId = '_rt:5uYatOrdX8';
 export const mockNarrowId = '_rt:5vI4wvliKD';
 export const isSecondsWithMsId = '_rt:6E7qWsIwaF';
 export const mockIpId = '_rt:6LEI6CnXEX';
-export const mockSlotContextId = '_rt:6n9Q6XfK_8';
 export const isDateStringId = '_rt:8AgZCCAhyw';
 export const mockRedrawId = '_rt:8CD3Z1EB5J';
 export const generatorLastNamesId = '_rt:8Y9VLwPYSb';

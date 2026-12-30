@@ -74,12 +74,13 @@ import "encoding/json"
 // v52 compares dates and times in the field's layout, keeps years 0 to 99, refuses an empty bound: a v51 entry does not.
 // v53 reads every enum member's value from TypeScript under the same id: a v52 entry counts computed members by position.
 // v54 writes an infinite number literal as `1e999`: a v53 validator of one throws.
-// v55 gives bounded dates, times and Temporal types generated mock functions: a v54 entry leaves them to the walker.
+// v55 gives bounded dates, times and Temporal types generated mock functions: a v54 entry has none.
 // v56 names the `values` option in the errors of a mock: a v55 entry throws other texts.
 // v57 gives a generated mock function the user's `values`: a v56 entry ignores them.
 // v58 refuses `mockSamples` of the wrong type and a Temporal limit with a part its type drops: a v57 entry builds with no error.
 // Mocks have code for every shape, and `mockEnumIndex` picks an enum's member.
-const FormatVersion = 58
+// v59 loads the transform a mock calls with the mock entry itself: a v58 entry does not list it.
+const FormatVersion = 59
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

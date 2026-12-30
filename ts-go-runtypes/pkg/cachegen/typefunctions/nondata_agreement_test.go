@@ -95,7 +95,9 @@ func TestNonDataAgreement_RootThrowsWithItsOwnCode(t *testing.T) {
 			nonData := reflection.ValueNonData(root, resolve)
 			out, _ := renderWithDiag(t, protocol.Dump{RunTypes: nodes}, spec.Key, "root")
 			throwsInternal := strings.Contains(out, "'["+diagnostics.CodeUnsupportedLeafNoCode+"] ")
-			if throwsInternal {
+			// A mock writes a member inside its owner, so a member alone has no code; every type a user can write has a mock
+			// function (mock_demand_test.go).
+			if throwsInternal && spec.Key != "mock" {
 				t.Errorf("[%s] %s falls to %s: the family has no code for it", spec.Key, name, diagnostics.CodeUnsupportedLeafNoCode)
 			}
 			if noRootCodes[spec.Key] || nonData == reflection.Data || ownNonDataRule(spec.Emitter, nonData) {

@@ -1,10 +1,9 @@
 // Public types for the mock-value generator; `createMockDataFn<T>()` merges caller options over
-// `defaultMockOptions` before walking the runtype graph.
+// `defaultMockOptions`.
 
 import type {StringParams} from '../formats/string/stringFormats.ts';
 import type {DataOnly, DataOnlyNativeExtra} from '../runtypes/dataOnly.ts';
 import type {__rtContains, __rtFormatName, __rtLabels, __rtPatternProps, __rtPropNames} from '../runtypes/sentinelKeys.ts';
-import type {RunType} from '../runtypes/types.ts';
 import type {MockRandom} from './mockRandom.ts';
 
 /** Per-call options for value generation, ported field-for-field from the reference implementation. **/
@@ -48,8 +47,6 @@ export interface MockOptions {
   unionIndex?: number;
   tupleOptions?: MockOptions[];
   paramsOptions?: MockOptions[];
-  /** Informational only — `maxMockRecursion` decay handles the practical case. **/
-  maxStackDepth: number;
   /** Cap on stack re-entry before mocking bails to `undefined`; with the probability decay it guarantees termination. **/
   maxMockRecursion: number;
   /** Generate values for the DataOnly-stripped kinds (functions / methods / call signatures, `RegExp`, and the
@@ -72,10 +69,6 @@ export interface MockOptions {
    *  native randomness. Settable at the factory or per call, and a per-call seed overrides a factory seed.
    *  Time-based values (Date / Temporal / uuid v7) are pinned to a fixed reference instant under a seed. **/
   seed?: number;
-  /** Internal, not caller-facing: the `MockRandom` every draw of one generation shares, built by
-   *  `createMockDataFn` from `seed` and carried here so it threads through the walker.
-   *  Absent ⇒ the mock path falls back to the shared native instance. **/
-  random?: MockRandom;
 }
 
 /** What a function in `values` can draw from. **/
@@ -157,26 +150,18 @@ export interface RunTypeMockOptions<T = unknown> {
   values?: NoInfer<MockValues<T>>;
 }
 
-/** Internal: `RunTypeMockOptions` resolved over `defaultMockOptions` once per call, so the walker reads a full bag. **/
+/** Internal: `RunTypeMockOptions` resolved over `defaultMockOptions` once per call. **/
 export interface ResolvedMockOptions {
   mock: MockOptions;
-  /** Set for one index signature draw: it may make this many keys whatever `maxRandomItemsLength` says. **/
-  minIndexKeys?: number;
-  /** Set below a delayed promise: the nodes the mock was inside when it made the promise. **/
-  earlierVisits?: readonly RunType[];
-  /** See `MockCall.ending`. **/
-  ending?: boolean;
-  /** What the user's `values` hold for this node, unset when they name nothing in it. **/
+  /** The user's `values`, unset when they name nothing. **/
   part?: unknown;
-  /** Where `part` sits, for an error text: `values.address.zip`. **/
-  path?: string;
 }
 
 /** Internal: what a generated mock function reads, beside its part of `values`. Later options become fields here. **/
 export interface MockCall {
   /** Every draw of the call goes through this one source. **/
   r: MockRandom;
-  /** The options at this node, unset ones included: the generated code falls back as the walker does. **/
+  /** The options at this node, unset ones included. **/
   o: MockOptions;
   /** `defaultMockOptions`, for the pools and the character set an unset option falls back to. **/
   d: MockOptions;
@@ -194,7 +179,7 @@ export interface MockCall {
 
 /** Internal: what generated code asks of registered functions and `values`. **/
 export interface UserMocks {
-  /** The registered function's value for type `id`, `undefined` to use the built-in's; unset until one is registered. **/
+  /** The registered function's value for type `id`, `undefined` to draw by the format's rules; unset until one is registered. **/
   format: (<T>(call: MockCall, id: string) => T | undefined) | undefined;
   /** `value` after the format transform of type `id`, unchanged when none is loaded. **/
   rewrite: <T>(value: T, id: string) => T;
@@ -235,16 +220,3 @@ export type DeepPartial<T> = T extends object
     ? T
     : {[K in keyof T]?: DeepPartial<T[K]>}
   : T;
-
-/** What `literal` holds on a template literal node. **/
-export interface TemplateLiteralEnvelope {
-  templateLiteral?: {
-    texts?: string[];
-    placeholders?: TemplateLiteralPlaceholder[];
-  };
-}
-
-export interface TemplateLiteralPlaceholder {
-  kind?: number;
-  literal?: string | number | boolean;
-}

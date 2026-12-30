@@ -11,6 +11,7 @@ const impossible = {} as Impossible;
 export const UNION_NODE: Record<string, GeneratedMockCase> = {
   impossible: {
     title: 'only arms no value fits: every one is picked, and throws',
+    throws: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<Impossible>(), runType: getRunType<Impossible>()}),
     value: () => ({mock: createMockDataFn(impossible), runType: getRunType(impossible)}),

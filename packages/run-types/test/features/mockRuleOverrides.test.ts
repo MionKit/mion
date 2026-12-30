@@ -1,12 +1,9 @@
 // A rule type, or an item under a rule, with a function of the user's own.
 
 import {describe, expect, it} from 'vitest';
-import {getRunTypeId, overrideFormatTransform, overrideValidate} from '@mionjs/run-types';
+import {overrideFormatTransform, overrideValidate} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
-import type {MockShape} from '../util/generatedMockCase.ts';
-import {runTypeOf} from '../util/generatedMockCase.ts';
-import {checkSameValues} from '../util/sameValues.ts';
 
 type Child = TF.String<{maxLength: 7411; mockSamples: ['A']}>;
 type Item = TF.String<{maxLength: 7412; mockSamples: ['A', 'B']}>;
@@ -25,51 +22,37 @@ type PlainChild = TF.FormattedArray<Plain[], {contains: Plain}>;
 type PlainValue = TF.FormattedObject<{a: Plain}, {patternProperties: {'^a': Plain}}>;
 type LooseList = TF.FormattedArray<Judged[], {contains: {judged: 9}}>;
 
-async function isGenerated({runType}: MockShape): Promise<boolean> {
-  const report = await checkSameValues(runType, {title: 'rule', seeds: [1, 2, 3, 4, 5, 6, 7, 8]});
-  expect(report.difference).toBeUndefined();
-  return report.generated;
-}
+const seeded = <T>(mock: (options: {mock: {seed: number}}) => T): T[] =>
+  Array.from({length: 8}, (_, i) => mock({mock: {seed: i + 1}}));
 
 describe('rules and overrideFormatTransform', () => {
-  it('a format with one applies it, generated (static)', async () => {
-    expect(createMockDataFn<RuleChild>()()).toContain('child');
-    expect(await isGenerated({mock: createMockDataFn<RuleChild>(), runType: runTypeOf(getRunTypeId<RuleChild>())})).toBe(true);
-    expect(await isGenerated({mock: createMockDataFn<RuleItem>(), runType: runTypeOf(getRunTypeId<RuleItem>())})).toBe(true);
-    expect(await isGenerated({mock: createMockDataFn<RuleValue>(), runType: runTypeOf(getRunTypeId<RuleValue>())})).toBe(true);
-    expect(await isGenerated({mock: createMockDataFn<RuleName>(), runType: runTypeOf(getRunTypeId<RuleName>())})).toBe(true);
+  it('a format with one applies it (static)', () => {
+    for (const list of seeded(createMockDataFn<RuleChild>())) expect(list).toContain('child');
+    // Each item would match too, so the one match is all it holds.
+    for (const list of seeded(createMockDataFn<RuleItem>())) expect(list).toHaveLength(1);
+    for (const record of seeded(createMockDataFn<RuleValue>()))
+      for (const [key, value] of Object.entries(record)) if (key.startsWith('a')) expect(value).toBe('child');
+    for (const record of seeded(createMockDataFn<RuleName>())) expect(['', 'child']).toContain(Object.keys(record).join());
   });
 
-  it('a format with one applies it, generated (value)', async () => {
+  it('a format with one applies it (value)', () => {
     const list = [] as string[] as RuleChild;
     expect(createMockDataFn(list)()).toContain('child');
-    expect(await isGenerated({mock: createMockDataFn(list), runType: runTypeOf(getRunTypeId(list))})).toBe(true);
   });
 
-  it('a type with no format ignores it, generated too (static)', async () => {
-    expect(createMockDataFn<PlainChild>()()).toContainEqual({ruleText: 'A'});
-    expect(await isGenerated({mock: createMockDataFn<PlainChild>(), runType: runTypeOf(getRunTypeId<PlainChild>())})).toBe(true);
-    expect(await isGenerated({mock: createMockDataFn<PlainValue>(), runType: runTypeOf(getRunTypeId<PlainValue>())})).toBe(true);
+  it('a type with no format ignores it (static)', () => {
+    for (const list of seeded(createMockDataFn<PlainChild>())) expect(list).toContainEqual({ruleText: 'A'});
+    for (const value of seeded(createMockDataFn<PlainValue>())) expect(value).toEqual({a: {ruleText: 'A'}});
   });
 
-  it('a type with no format ignores it, generated too (value)', async () => {
+  it('a type with no format ignores it (value)', () => {
     const list = [] as Plain[] as PlainChild;
     expect(createMockDataFn(list)()).toContainEqual({ruleText: 'A'});
-    expect(await isGenerated({mock: createMockDataFn(list), runType: runTypeOf(getRunTypeId(list))})).toBe(true);
   });
 });
 
-describe('rules and overrideValidate', () => {
-  it('the user function judges a match (static)', async () => {
-    const loose = {mock: createMockDataFn<LooseList>(), runType: runTypeOf(getRunTypeId<LooseList>())};
-    expect(loose.mock()).toContainEqual({judged: 9});
-    expect(await isGenerated(loose)).toBe(true);
-  });
-
-  it('the user function judges a match (value)', async () => {
-    const list = [] as unknown as LooseList;
-    const loose = {mock: createMockDataFn(list), runType: runTypeOf(getRunTypeId(list))};
-    expect(loose.mock()).toContainEqual({judged: 9});
-    expect(await isGenerated(loose)).toBe(true);
-  });
+it('the user function of overrideValidate judges a match', () => {
+  const list = [] as unknown as LooseList;
+  for (const mock of [createMockDataFn<LooseList>(), createMockDataFn(list)])
+    for (const items of seeded(mock)) expect(items).toContainEqual({judged: 9});
 });

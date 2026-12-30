@@ -215,7 +215,7 @@ func TestMock_NativeBodies(t *testing.T) {
 	}
 }
 
-// TestMock_IterableOnALoop: the wrapper of an item (`pset`) counts no visit, as in the walker.
+// TestMock_IterableOnALoop: the wrapper of an item (`pset`) counts no visit.
 func TestMock_IterableOnALoop(t *testing.T) {
 	nodes := mockNativesGraph(append(mockObjectOf("root", mockMember{name: "a", item: "set"}), mockIterableOf("set", reflection.SubKindSet, "root")...)...)
 	const want = "HITP_root(utl){const mockInt=utl.getPureFn('_rt:mockInt');const mockPastLimit=utl.getPureFn('_rt:mockPastLimit');const mockEnter=utl.getPureFn('_rt:mockEnter');" +

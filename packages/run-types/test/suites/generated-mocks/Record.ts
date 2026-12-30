@@ -1,6 +1,5 @@
 import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import type {MockOptions} from '@mionjs/run-types/mocking';
 import {LISTS, runTypeOf} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
@@ -113,7 +112,6 @@ export const RECORD: Record<string, GeneratedMockCase> = {
     }),
     value: () => ({mock: createMockDataFn(recordOfRecords), runType: runTypeOf(getRunTypeId(recordOfRecords))}),
     options: LISTS,
-    levels: 2,
   },
   array_of_records: {
     title: 'an array of records',
@@ -124,7 +122,6 @@ export const RECORD: Record<string, GeneratedMockCase> = {
     }),
     value: () => ({mock: createMockDataFn(arrayOfRecords), runType: runTypeOf(getRunTypeId(arrayOfRecords))}),
     options: LISTS,
-    levels: 2,
   },
   record_of_arrays: {
     title: 'a record of arrays',
@@ -135,7 +132,6 @@ export const RECORD: Record<string, GeneratedMockCase> = {
     }),
     value: () => ({mock: createMockDataFn(recordOfArrays), runType: runTypeOf(getRunTypeId(recordOfArrays))}),
     options: LISTS,
-    levels: 2,
   },
   record_of_objects: {
     title: 'a record of objects',
@@ -156,7 +152,6 @@ export const RECORD: Record<string, GeneratedMockCase> = {
     }),
     value: () => ({mock: createMockDataFn(namedTwoLevels), runType: runTypeOf(getRunTypeId(namedTwoLevels))}),
     options: LISTS,
-    levels: 3,
   },
   record_of_symbols: {
     title: 'a record of symbols',

@@ -9,14 +9,8 @@ import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {ALL_FORMAT_LEAVES, NONDATA_GEN_OPTIONS} from '../core/typeGen.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
-import {
-  entrySeed,
-  INVALID_MOCK_FLOOR,
-  NONDATA_GENERATED_MOCK_FLOOR,
-  SUPPRESSION_CEILING,
-  STRONG_ORACLE_FLOOR,
-} from '../core/fuzzPolicy.ts';
-import {ignoreOrphanRejections} from '../../util/sameValues.ts';
+import {entrySeed, INVALID_MOCK_FLOOR, NONDATA_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
+import {ignoreOrphanRejections} from '../../util/orphanRejections.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 const GEN = {...NONDATA_GEN_OPTIONS, formatLeafPool: ALL_FORMAT_LEAVES};
@@ -63,22 +57,18 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
         report.strongOracleRuns,
         `only ${report.strongOracleRuns}/${report.runs} generated types reached the strong oracles — the lane is close to vacuous`
       ).toBeGreaterThanOrEqual(Math.ceil(report.runs * STRONG_ORACLE_FLOOR));
-      const mocks = `${report.generatedMockRuns} ran and ${report.comparedMocks} compared, of ${report.runs}`;
-      expect(report.generatedMockRuns, `too few generated mocks: ${mocks}`).toBeGreaterThanOrEqual(
-        Math.ceil(report.runs * NONDATA_GENERATED_MOCK_FLOOR)
-      );
       expect(report.invalidMocks, `invalid mocks checked of ${report.runs}`).toBeGreaterThanOrEqual(
         Math.ceil(report.runs * INVALID_MOCK_FLOOR)
       );
-      expect(report.comparedMocks, `too few generated mocks: ${mocks}`).toBeGreaterThanOrEqual(
-        Math.ceil(report.runs * NONDATA_GENERATED_MOCK_FLOOR)
+      expect(report.checkedMocks, `types with mocks of ${report.runs}`).toBeGreaterThanOrEqual(
+        Math.ceil(report.runs * NONDATA_MOCK_FLOOR)
       );
     },
     120_000
   );
 
   register(
-    'mocks a type that holds itself as the walker does',
+    'mocks a type that holds itself',
     async () => {
       const report = await runTypeFuzz({
         seed: entrySeed('nondata'),
@@ -90,10 +80,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       expect(report.violations.map((v) => `[${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)).toEqual([]);
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.skippedInvalidTypes).toBeLessThanOrEqual(Math.ceil(report.runs * SUPPRESSION_CEILING));
-      expect(report.comparedLoopMocks, `compared of ${report.runs}`).toBeGreaterThan(0);
-      console.error(
-        `[nondata-fuzz] ${report.comparedLoopMocks} looping types compared, ${report.endlessMocks} with an endless part`
-      );
+      expect(report.checkedLoopMocks, `checked of ${report.runs}`).toBeGreaterThan(0);
     },
     120_000
   );
@@ -107,7 +94,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
         console.error(`[nondata-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(
-        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.comparedMocks} compared mock(s), ${report.comparedListMocks} of an array or tuple, ${report.comparedLoopMocks} of a type that holds itself (${report.endlessMocks} with an endless part), ${report.invalidMocks} with invalid mocks, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
+        `[nondata-fuzz] soak finished: ${report.runs} types, ${report.checkedMocks} with mocks, ${report.checkedLoopMocks} of a type that holds itself, ${report.invalidMocks} with invalid mocks, ${report.violations.length} violation(s), ${report.skippedInvalidTypes} invalid-TS false positive(s) filtered`
       );
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));

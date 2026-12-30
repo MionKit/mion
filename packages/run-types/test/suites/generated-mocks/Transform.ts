@@ -46,6 +46,7 @@ export const TRANSFORM: Record<string, GeneratedMockCase> = {
   },
   number: {
     title: 'a number with an own rewrite',
+    refused: 'the rewrite leaves the limits',
     kind: 'number',
     static: () => ({mock: createMockDataFn<Score>(), runType: runTypeOf(getRunTypeId<Score>())}),
     value: () => ({mock: createMockDataFn(1 as Score), runType: runTypeOf(getRunTypeId(1 as Score))}),
@@ -73,6 +74,7 @@ export const TRANSFORM: Record<string, GeneratedMockCase> = {
   },
   object: {
     title: 'an object of members with own rewrites',
+    refused: 'the rewrite leaves the limits',
     kind: 'objectLiteral',
     options: [{optionalProbability: 0}, {optionalProbability: 1}],
     static: () => ({mock: createMockDataFn<Holder>(), runType: runTypeOf(getRunTypeId<Holder>())}),

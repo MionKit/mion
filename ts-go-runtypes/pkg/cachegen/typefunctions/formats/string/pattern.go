@@ -195,7 +195,7 @@ func validateSamples(ctx formats.EmitContext, source, flags string, samples []st
 }
 
 // validateSampleBounds checks the VALUE samples the mock generator would draw from against the format's
-// statically checkable siblings, mirroring the runtime mock's own rules (mocking/mockStringFormat.ts):
+// statically checkable siblings, by the rules EmitMock (mock.go) draws under:
 //
 //   - length / minLength / maxLength are a FILTER at mock time: the mock picks among the length-compatible
 //     samples and throws only when EVERY sample is filtered out, so a violation is a build Error in that case
@@ -246,8 +246,8 @@ func lengthSurvivors(params map[string]any, pool []string) []string {
 	})
 }
 
-// sampleDrawPool returns the VALUE samples the mock generator draws from, in mockStringParams' precedence
-// (mocking/mockStringFormat.ts): allowedValues.val wins, else the first present of the top-level mockSamples,
+// sampleDrawPool returns the VALUE samples the mock generator draws from, in EmitMock's precedence
+// (mock.go): allowedValues.val wins, else the first present of the top-level mockSamples,
 // the pattern's, or disallowedValues'.
 // allowedChars / disallowedChars build a value from a character set rather than picking a declared one, so
 // absent a top-level mockSamples they contribute no value whose length can be checked.

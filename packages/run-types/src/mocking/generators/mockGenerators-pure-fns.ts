@@ -1,4 +1,4 @@
-// The generators that generated mocks, the walker and `generate` of `values` share. Not in `sideEffects`, so an app that
+// The generators, which generated mocks and `generate` of `values` share. Not in `sideEffects`, so an app that
 // never mocks holds none of it; `index.ts` must import each one by name.
 
 import {registerPureFnFactory} from '../../runtypes/pureFn.ts';
@@ -27,8 +27,8 @@ import {
   stringAcceptsId,
 } from '../../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../../runtypes/rtUtils.ts';
-import {mockInt, mockSamplingError} from '../mockDraw-pure-fns.ts';
-import type {NumberDraw, SamplingError} from '../mockDraw-pure-fns.ts';
+import {mockInt, mockSamplingError} from '../mockRandomDraws-pure-fns.ts';
+import type {NumberDraw, SamplingError} from '../mockRandomDraws-pure-fns.ts';
 import type {MockRandom} from '../mockRandom.ts';
 
 /** One slot of a value: a fixed text, a word of a list, or a run of digits. **/

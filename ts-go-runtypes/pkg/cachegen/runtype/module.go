@@ -22,8 +22,8 @@ import (
 // renderFactoryArgs builds the positional-arg slice for one `rt(…)` call. An absent slot renders as "", so the
 // comma-join leaves a JS array HOLE that reads back as undefined under the runtime's index-only access at zero
 // bytes. Trailing holes are trimmed; the first two args (`id`, `kind`) are always present.
-// Non-roots pass the zero rootFacts; marks is mockMarks' answer; fixedTuples adds the fixed-length tuple slots (22, 23).
-func renderFactoryArgs(runType *reflection.RunType, root rootFacts, marks map[string][]string, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
+// Non-roots pass the zero rootFacts; `createMockDataFn` throws on an isImpossible type; fixedTuples adds slots 22 and 23.
+func renderFactoryArgs(runType *reflection.RunType, root rootFacts, isImpossible bool, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
 	jsonMaxArg := ""
 	if root.jsonMax > 0 {
 		jsonMaxArg = strconv.Itoa(root.jsonMax)
@@ -32,11 +32,8 @@ func renderFactoryArgs(runType *reflection.RunType, root rootFacts, marks map[st
 	if root.encoderOnly {
 		flags = append(slices.Clip(flags), "encoderOnly")
 	}
-	if mark := marks[runType.ID]; len(mark) > 0 {
-		flags = append(slices.Clip(flags), mark...)
-	}
-	if typefunctions.TransformsByOverride(runType, func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, nodes) }) {
-		flags = append(slices.Clip(flags), "transformOverride")
+	if isImpossible {
+		flags = append(slices.Clip(flags), "impossible")
 	}
 	args := []string{
 		quoteJS(runType.ID),                    // 0: id
@@ -380,8 +377,7 @@ func writeExpressionSpecials(buffer *strings.Builder, name string, runType *refl
 	}
 }
 
-// writeContains emits the `<ref>.contains = [{child, min, max}, …];` line, read by the mock walker and by the
-// negation matcher's occurrence counting.
+// writeContains emits the `<ref>.contains = [{child, min, max}, …];` line.
 func writeContains(buffer *strings.Builder, name string, runType *reflection.RunType) {
 	entries := make([]string, 0, len(runType.Contains))
 	for _, containsCheck := range runType.Contains {
@@ -393,8 +389,7 @@ func writeContains(buffer *strings.Builder, name string, runType *reflection.Run
 	buffer.WriteString(fmt.Sprintf("%s.contains = [%s];\n", name, strings.Join(entries, ", ")))
 }
 
-// writePatternProps / writePropNames: the patternProperties / propertyNames runtime mirrors, used for key
-// mocking and negation matching.
+// writePatternProps / writePropNames: the patternProperties / propertyNames rules, for a reader of the graph.
 func writePatternProps(buffer *strings.Builder, name string, runType *reflection.RunType) {
 	entries := make([]string, 0, len(runType.PatternProps))
 	for _, patternProp := range runType.PatternProps {

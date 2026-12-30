@@ -213,7 +213,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   list_member: {
     title: 'an object with a list of itself',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Folder>(), runType: runTypeOf(getRunTypeId<Folder>())}),
     value: () => ({mock: createMockDataFn(folder), runType: runTypeOf(getRunTypeId(folder))}),
     options: [...FEW_ITEMS, ...LIMITS.slice(0, 3), ...FIXED_LENGTH],
@@ -221,7 +220,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   pair: {
     title: 'two objects that hold each other',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Author>(), runType: runTypeOf(getRunTypeId<Author>())}),
     value: () => ({mock: createMockDataFn(author), runType: runTypeOf(getRunTypeId(author))}),
     options: [...FEW_ITEMS, ...LIKELY],
@@ -229,7 +227,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   pair_other_end: {
     title: 'two objects that hold each other, from the other end',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Book>(), runType: runTypeOf(getRunTypeId<Book>())}),
     value: () => ({mock: createMockDataFn(book), runType: runTypeOf(getRunTypeId(book))}),
     options: [...FEW_ITEMS, ...LIKELY],
@@ -237,7 +234,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   ring: {
     title: 'three objects in a ring',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Red>(), runType: runTypeOf(getRunTypeId<Red>())}),
     value: () => ({mock: createMockDataFn(red), runType: runTypeOf(getRunTypeId(red))}),
     options: [...FEW_ITEMS, ...LIKELY],
@@ -245,7 +241,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   list: {
     title: 'a list of itself',
     kind: 'array',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Nested>(), runType: runTypeOf(getRunTypeId<Nested>())}),
     value: () => ({mock: createMockDataFn(nested), runType: runTypeOf(getRunTypeId(nested))}),
     options: [...FEW_ITEMS, ...LIMITS, ...FIXED_LENGTH],
@@ -253,7 +248,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   json: {
     title: 'a union with a list and a record of itself',
     kind: 'union',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Json>(), runType: runTypeOf(getRunTypeId<Json>())}),
     value: () => ({mock: createMockDataFn(json), runType: runTypeOf(getRunTypeId(json))}),
     options: [...FEW_ITEMS, ...ARMS],
@@ -261,7 +255,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   record: {
     title: 'a record of the object that holds it',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Tagged>(), runType: runTypeOf(getRunTypeId<Tagged>())}),
     value: () => ({mock: createMockDataFn(tagged), runType: runTypeOf(getRunTypeId(tagged))}),
     options: FEW_ITEMS,
@@ -269,7 +262,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   template_keys: {
     title: 'template keys over itself',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Keyed>(), runType: runTypeOf(getRunTypeId<Keyed>())}),
     value: () => ({mock: createMockDataFn(keyed), runType: runTypeOf(getRunTypeId(keyed))}),
     options: FEW_ITEMS,
@@ -284,7 +276,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   rest: {
     title: 'a rest of itself',
     kind: 'tuple',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Rest>(), runType: runTypeOf(getRunTypeId<Rest>())}),
     value: () => ({mock: createMockDataFn(rest), runType: runTypeOf(getRunTypeId(rest))}),
     options: [...FEW_ITEMS, ...SLOT_BAGS],
@@ -292,7 +283,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   rest_middle: {
     title: 'a rest of itself before a last item',
     kind: 'tuple',
-    levels: 3,
     static: () => ({mock: createMockDataFn<RestMiddle>(), runType: runTypeOf(getRunTypeId<RestMiddle>())}),
     value: () => ({mock: createMockDataFn(restMiddle), runType: runTypeOf(getRunTypeId(restMiddle))}),
     options: FEW_ITEMS,
@@ -307,7 +297,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   two_loops: {
     title: 'two loops that share a type',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<TwoLoops>(), runType: runTypeOf(getRunTypeId<TwoLoops>())}),
     value: () => ({mock: createMockDataFn(twoLoops), runType: runTypeOf(getRunTypeId(twoLoops))}),
     options: [...FEW_ITEMS, ...LIKELY],
@@ -315,7 +304,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   parent_list: {
     title: 'a list of a type that loops',
     kind: 'array',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Folder[]>(), runType: runTypeOf(getRunTypeId<Folder[]>())}),
     value: () => ({mock: createMockDataFn(folders), runType: runTypeOf(getRunTypeId(folders))}),
     options: FEW_ITEMS,
@@ -333,7 +321,6 @@ export const RECURSIVE: Record<string, GeneratedMockCase> = {
   large_unnamed: {
     title: 'a large unnamed object on the loop, held twice',
     kind: 'objectLiteral',
-    levels: 3,
     static: () => ({mock: createMockDataFn<Grid>(), runType: runTypeOf(getRunTypeId<Grid>())}),
     value: () => ({mock: createMockDataFn(grid), runType: runTypeOf(getRunTypeId(grid))}),
     options: LIMITS,

@@ -89,7 +89,5 @@ func TestMock_ParentOfALoop(t *testing.T) {
 func TestMock_LoopWithoutCode(t *testing.T) {
 	date := mockCodeless()
 	nodes := append(mockObjectGraph(mockMember{"next?", "root", nil}, mockMember{"at", "fmt", nil}), date)
-	if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
-		t.Errorf("want no entry: %s", text)
-	}
+	checkMockCodeless(t, map[string][]*reflection.RunType{"a loop": nodes})
 }

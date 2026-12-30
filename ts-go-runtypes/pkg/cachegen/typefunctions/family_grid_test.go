@@ -193,7 +193,7 @@ func refusedRoot(class, removeUnknownKeys string) []string {
 		refused("json-prepare-" + class + "-root"), refused("json-restore-" + class + "-root"),
 		refused("json-prepare-clone-" + class + "-root"), refused("json-restore-" + class + "-root"),
 		refused("json-prepare-clone-" + class + "-root"), refused("json-restore-" + class + "-root"),
-		removeUnknownKeys, identity, code, code, refused("json-restore-" + class + "-root"), unsupported,
+		removeUnknownKeys, identity, code, code, refused("json-restore-" + class + "-root"), refused("internal-kind-not-compilable"),
 	}
 }
 
@@ -202,7 +202,7 @@ func refusedRoot(class, removeUnknownKeys string) []string {
 // compiles it to a throw with no code of its own.
 var rootless = []string{
 	unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported, unsupported,
-	identity, code, code, refused("internal-kind-not-compilable"), unsupported,
+	identity, code, code, refused("internal-kind-not-compilable"), refused("internal-kind-not-compilable"),
 }
 
 // gridRows: one cell per gridColumns entry, in order; never-built kinds pin today's answer, no user type reaches them.
@@ -237,14 +237,14 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	// busy | null. removeUnknownKeys refuses a union with an object member: it cannot tell which shape to rebuild.
 	reflection.KindUnion: {code, code, code, code, code, code, code, code, refused("unknown-keys-object-union"), code, code, code, code, code},
 	// never built: collapsed in Go before the wire.
-	reflection.KindIntersection:      {unsupported, unsupported, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, unsupported},
+	reflection.KindIntersection:      {unsupported, unsupported, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, refused("internal-kind-not-compilable")},
 	reflection.KindArray:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindTuple:             {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindTupleMember:       {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindEnumMember:        rootless, // never built
 	reflection.KindRest:              rootless, // never built
 	reflection.KindObjectLiteral:     {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
-	reflection.KindIndexSignature:    {code, code, identity, code, code, code, code, code, code, code, code, code, code, unsupported},
+	reflection.KindIndexSignature:    {code, code, identity, code, code, code, code, code, code, code, code, code, code, refused("internal-kind-not-compilable")},
 	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindMethodSignature:   refusedRoot("function", code),
 	reflection.KindInfer:             rootless, // never built

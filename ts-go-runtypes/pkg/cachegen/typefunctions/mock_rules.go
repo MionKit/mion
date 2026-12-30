@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// The walker's own limits (mockType.ts): with others the two would draw different values.
+// Tries before a rule is given up. Other limits give other seeded values.
 const (
 	mockFittingDraws = 16
 	mockFillers      = 64
@@ -274,7 +274,7 @@ func (tests *mockTests) add(when, fits *codenode.Node) {
 
 func (tests *mockTests) done() *codenode.Node { return codenode.Join(tests.list, "&&") }
 
-// The walker's keyRuleError, its reason between the two.
+// The reason goes between the two.
 const (
 	mockConstrained      = "Cannot mock a constrained child ("
 	mockConstrainedNeeds = "). Supply its values with the `values` option, so that they satisfy it."
@@ -437,7 +437,7 @@ type mockFitType struct {
 	when *codenode.Node
 }
 
-// fitBody is the walker's drawFitting (mockType.ts).
+// fitBody draws from each type the key asks for until a value fits them all.
 func (rules mockRules) fitBody(base *reflection.RunType, key, call *codenode.Accessor, ctx *EmitContext) (*codenode.Node, bool) {
 	var body codeBuilder
 	var order []mockFitType
@@ -446,7 +446,7 @@ func (rules mockRules) fitBody(base *reflection.RunType, key, call *codenode.Acc
 		switch {
 		case value.Kind == reflection.KindNever:
 			body.add("if(", mockPatternTest(pattern, key.Node(), ctx), ")return undefined;")
-		// The base's own type draws once more only beside another pattern, as in the walker.
+		// The base's own type draws once more only beside another pattern.
 		case base == nil || len(rules.patterns) > 1 || value.ID != ctx.ResolveRef(base).ID:
 			is := ctx.NextLocalVar("is")
 			body.add("const "+is+"=", mockPatternTest(pattern, key.Node(), ctx), ";")
@@ -974,7 +974,7 @@ func (object *mockKeyed) keys(ctx *EmitContext) *codenode.Node {
 	return codenode.Code(ctx.UsePureFn(purefnids.MockKeyOrder), "(Object.keys(", object.record, "),Object.keys(", object.open, "))")
 }
 
-// shape keeps the walker's order: names, pattern values, then a key per pattern. False: a type has no code.
+// shape goes in the order that sets the seeded values: names, pattern values, then a key per pattern. False: a type has no code.
 func (object *mockKeyed) shape(body *codeBuilder, ctx *EmitContext) bool {
 	if len(object.bounds.rules.names) > 0 && !object.rename(body, ctx) {
 		return false
@@ -1024,7 +1024,7 @@ func (object *mockKeyed) newKey(from *reflection.RunType, ctx *EmitContext, next
 		codenode.Annotation(ctx.walker.ts().only(typeString), false), "=", drawn, ";", next(key, isFree.Done()), "}")
 }
 
-// rename draws a new name for every key that is not declared, as the walker does, also for one that fits.
+// rename draws a new name for every key that is not declared, also for one that fits.
 func (object *mockKeyed) rename(body *codeBuilder, ctx *EmitContext) bool {
 	key := ctx.element("key", nil)
 	body.add("for(const ", key, " of ", object.keys(ctx), "){")
@@ -1086,7 +1086,7 @@ func (rules mockRules) nameFits(key *codenode.Node, ctx *EmitContext) *codenode.
 	}
 }
 
-// mockRedrawContext shrinks the lists of a value drawn again once more, as the walker does, at call's own itemLevel.
+// mockRedrawContext shrinks the lists of a value drawn again once more, at call's own itemLevel.
 func mockRedrawContext(from any, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	return codenode.Atom(ctx.UsePureFn(purefnids.MockItemContext), "({...", from, ",itemLevel:", call.Member("itemLevel", true), "-1})")
 }

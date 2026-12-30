@@ -230,6 +230,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   pattern_tuple_clash: {
     title: 'a tuple whose slot meets no pattern',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<PatternTupleClash>(), runType: runTypeOf(getRunTypeId<PatternTupleClash>())}),
     value: () => ({mock: createMockDataFn(patternTupleClash), runType: runTypeOf(getRunTypeId(patternTupleClash))}),
@@ -250,6 +251,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   named_tuple_refused: {
     title: 'a tuple whose names refuse a slot',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<NamedTupleRefused>(), runType: runTypeOf(getRunTypeId<NamedTupleRefused>())}),
     value: () => ({mock: createMockDataFn(namedTupleRefused), runType: runTypeOf(getRunTypeId(namedTupleRefused))}),
@@ -313,6 +315,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   pattern_clash: {
     title: 'a key no value fits',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<PatternClash>(), runType: runTypeOf(getRunTypeId<PatternClash>())}),
     value: () => ({mock: createMockDataFn(patternClash), runType: runTypeOf(getRunTypeId(patternClash))}),
@@ -369,6 +372,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   pattern_tuple_inner: {
     title: 'a tuple slot that clashes inside a pattern',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<PatternTupleInner>(), runType: runTypeOf(getRunTypeId<PatternTupleInner>())}),
     value: () => ({mock: createMockDataFn(patternTupleInner), runType: runTypeOf(getRunTypeId(patternTupleInner))}),
@@ -453,6 +457,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   named_refused: {
     title: 'a declared key the names refuse',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<NamedRefused>(), runType: runTypeOf(getRunTypeId<NamedRefused>())}),
     value: () => ({mock: createMockDataFn(namedRefused), runType: runTypeOf(getRunTypeId(namedRefused))}),
@@ -473,6 +478,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   named_numbers: {
     title: 'index keys that are no text order',
+    refused: '`propertyNames` draws text keys for a number index',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<NamedNumbers>(), runType: runTypeOf(getRunTypeId<NamedNumbers>())}),
     value: () => ({mock: createMockDataFn(namedNumbers), runType: runTypeOf(getRunTypeId(namedNumbers))}),
@@ -480,6 +486,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   named_list_contains: {
     title: 'a match with no index left',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<NamedListContains>(), runType: runTypeOf(getRunTypeId<NamedListContains>())}),
     value: () => ({mock: createMockDataFn(namedListContains), runType: runTypeOf(getRunTypeId(namedListContains))}),
@@ -487,6 +494,7 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
   },
   named_list_fillers: {
     title: 'fillers with too few indexes',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<NamedListFillers>(), runType: runTypeOf(getRunTypeId<NamedListFillers>())}),
     value: () => ({mock: createMockDataFn(namedListFillers), runType: runTypeOf(getRunTypeId(namedListFillers))}),

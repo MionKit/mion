@@ -1,10 +1,10 @@
-// Metamorphic invalid-value generation — the inverse of mockType.ts.
+// Metamorphic invalid-value generation — the inverse of a mock.
 //
-// Where the mock walker produces a value that PASSES `validate<T>`, this
+// Where a mock is a value that PASSES `validate<T>`, this
 // module produces a value that must FAIL it. The hard part is soundness:
 // "what is invalid" depends entirely on the node being evaluated (a number
 // is invalid for `string`, but valid for `string | number`), so generation
-// is a per-kind switch — exactly mirroring the mock walker — and the tree
+// is a per-kind switch, and the tree
 // walker only ever targets positions where invalidity is PROVABLE.
 //
 // Two pieces:

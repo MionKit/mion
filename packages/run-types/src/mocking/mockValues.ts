@@ -1,14 +1,16 @@
-// The `values` option: its check, and what the walker and generated code ask of it. Its type is in mockTypes.ts.
+// The `values` option: its check, and what generated mocks ask of it. Its type is in mockTypes.ts.
 
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
-import type {MockAnswer, MockFieldContext, UserMocks} from './mockTypes.ts';
+import type {MockFieldContext, UserMocks} from './mockTypes.ts';
 import {mockFromGenerator} from './generators/index.ts';
-import {samplingError} from './samplingError.ts';
+import {getRTUtils} from '../runtypes/rtUtils.ts';
+import {mockSamplingError} from './mockRandomDraws-pure-fns.ts';
+import type {SamplingError} from './mockRandomDraws-pure-fns.ts';
 
 type Place = {path: string; asks: string; isSought: boolean};
 
-/** `values` for both sides: throws for settings that no type takes; what needs the type is checked while mocking.
+/** Throws for settings that no type takes; what needs the type is checked while mocking.
  *  Copies them without inherited names, a list as an object keyed by position. No settings object then sits in two
  *  places, so an error can tell where one is. `places` gets each one, and whether it is the `sought` one. **/
 export function readValues(part: unknown, path = 'values', above: unknown[] = [], places?: Place[], sought?: unknown): unknown {
@@ -54,20 +56,16 @@ function textOf(value: unknown): string {
 }
 
 /** The part of `settings` under `name`, never an inherited one such as `toString`. **/
-export function partOf(settings: unknown, name: string | number): unknown {
+function partOf(settings: unknown, name: string | number): unknown {
   if (typeof settings !== 'object' || settings === null || !Object.hasOwn(settings, name)) return undefined;
   return (settings as Record<string | number, unknown>)[name];
-}
-
-export function answerOf(ask: unknown, random: MockRandom): unknown {
-  return (ask as MockAnswer<unknown>)(contextOf(random));
 }
 
 export function contextOf(random: MockRandom): MockFieldContext {
   return {random, generate: (name, params) => mockFromGenerator(name, params ?? {}, random)};
 }
 
-/** What generated code calls to refuse a part of `values`, which it names by where the part sits in them. **/
+/** What a generated mock calls to refuse a part of `values`, which it names by where the part sits in them. **/
 export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length' | 'reached' | 'noData' | 'impossible'> {
   const placeOf = (settings: unknown): string => {
     const places: Place[] = [];
@@ -99,7 +97,7 @@ export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length'
 }
 
 /** The type of `values` cannot tell a class that is no data, `Error` for one, from an object. **/
-export function noDataError(path: string): Error {
+function noDataError(path: string): Error {
   return new Error(`Cannot mock \`${path}\`: its type is no data.`);
 }
 
@@ -108,15 +106,16 @@ export function impossibleError(kind: number): Error {
   return new Error(kind === RunTypeKind.never ? 'Cannot mock never type.' : 'Cannot mock this type: no value can satisfy it.');
 }
 
-export function limitsError(path: string, min: string, max: string): Error {
+function limitsError(path: string, min: string, max: string): Error {
   return new Error(`Cannot mock \`${path}\`: its \`min\` ${min} is above its \`max\` ${max}.`);
 }
 
-export function lengthError(path: string, asked: number, bound: number): Error {
+function lengthError(path: string, asked: number, bound: number): Error {
   const side = asked < bound ? 'least' : 'most';
   return new Error(`Cannot mock \`${path}\`: its \`length\` is ${asked}, but its type takes at ${side} ${bound} items.`);
 }
 
-export function countError(path: string, asked: number, reached: number): Error {
+function countError(path: string, asked: number, reached: number): Error {
+  const samplingError = getRTUtils().getPureFn(mockSamplingError) as SamplingError;
   return samplingError(`Cannot mock \`${path}\`: its \`length\` is ${asked}, but the rules of its type gave ${reached} items.`);
 }

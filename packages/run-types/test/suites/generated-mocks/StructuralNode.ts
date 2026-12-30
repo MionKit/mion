@@ -164,6 +164,7 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
   },
   tuple_rest_first_closed: {
     title: 'closed indexes of a tuple that starts with its rest',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<RestFirstClosed>(), runType: getRunType<RestFirstClosed>()}),
     value: () => ({mock: createMockDataFn(restFirstClosed), runType: getRunType(restFirstClosed)}),
@@ -185,6 +186,7 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
   },
   tuple_closed_second: {
     title: 'no index allowed, a required slot first',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<ClosedSecond>(), runType: getRunType<ClosedSecond>()}),
     value: () => ({mock: createMockDataFn(closedSecond), runType: getRunType(closedSecond)}),
@@ -251,6 +253,7 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
   },
   template_taken: {
     title: 'a declared name that a written key can equal',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<TemplateTaken>(), runType: getRunType<TemplateTaken>()}),
     value: () => ({mock: createMockDataFn(templateTaken), runType: getRunType(templateTaken)}),

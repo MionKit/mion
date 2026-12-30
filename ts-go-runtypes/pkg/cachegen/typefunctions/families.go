@@ -31,8 +31,6 @@ type FamilyOptions struct {
 	carriesJson bool
 	// The typed body the family writes, which its TS annotations and loose-body checks follow.
 	typedBody typedBodyForm
-	// A type holding a kind the family has no code for leaves no entry and reports nothing: its caller does without.
-	partialCoverage bool
 }
 
 type typedBodyForm int
@@ -94,7 +92,7 @@ func (FormatTransformEmitter) FamilyOptions() FamilyOptions {
 }
 func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
 func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
-func (MockEmitter) FamilyOptions() FamilyOptions               { return FamilyOptions{partialCoverage: true} }
+func (MockEmitter) FamilyOptions() FamilyOptions               { return FamilyOptions{} }
 
 // family builds one registry row, binding Settings to the CacheModules key.
 func family(key string, emitter Emitter) FamilySpec {

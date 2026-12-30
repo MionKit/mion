@@ -104,7 +104,7 @@ func slotBinding(slot, id string) string {
 	return constants.EntryBindingPrefix + keyPrefixFor(slot) + id
 }
 
-var mockDeps = []string{"formatTransform", "mock", "validate"}
+var mockDeps = []string{"mock", "validate"}
 
 func TestMockMarker_Static(t *testing.T) {
 	expectMockSlots(t, `createMockDataFn<string>(); fakeOf<number>(); pair<string, boolean>();`, mockDeps,
@@ -123,10 +123,10 @@ func TestMockMarker_Schema(t *testing.T) {
 		mockSlots{"type"}, mockSlots{"type"}, mockSlots{"type"})
 }
 
-// The type graph alone loads no mock function; an options bag still brings the transform and the validator.
+// A helper that asks only for the type graph loads no function, with an options bag too.
 func TestMockMarker_RunTypeIdHelpers(t *testing.T) {
 	expectMockSlots(t, `idOnly<string>(); getRunTypeId(num);`, nil, mockSlots{"type"}, mockSlots{"type"})
-	expectMockSlots(t, `idAndOptions<string>(); idAndOptionsValue(num);`, []string{"formatTransform", "validate"}, mockSlots{"type"}, mockSlots{"type"})
+	expectMockSlots(t, `idAndOptions<string>(); idAndOptionsValue(num);`, nil, mockSlots{"type"}, mockSlots{"type"})
 }
 
 // TestMockMarker_ValidateKeepsItsOutput: 'mock' beside 'validate' changes nothing in validate's own module.
@@ -221,8 +221,6 @@ func TestMockMarker_BrokenFormatReportedOnce(t *testing.T) {
 		"errors + mock":        `errorsAndMock<Code>();`,
 		"errors + mock, value": `errorsAndMockValue(code);`,
 		"encoder + mock":       `encodeAndMock<Code>();`,
-		"id + options":         `idAndOptions<Code>();`,
-		"id + options, value":  `idAndOptionsValue(code);`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp := scopeScan(t, mockMarkerHeader+tooLongSamples+"\ndeclare const code: Code;\n"+code)

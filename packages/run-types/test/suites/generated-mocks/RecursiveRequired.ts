@@ -120,7 +120,6 @@ export const RECURSIVE_REQUIRED: Record<string, GeneratedMockCase> = {
   },
   syntax_tree: {
     title: 'a syntax tree of two unions',
-    levels: 3,
     kind: 'union',
     static: () => ({mock: createMockDataFn<Term>(), runType: runTypeOf(getRunTypeId<Term>())}),
     value: () => ({mock: createMockDataFn(syntaxTree), runType: runTypeOf(getRunTypeId(syntaxTree))}),
@@ -135,6 +134,7 @@ export const RECURSIVE_REQUIRED: Record<string, GeneratedMockCase> = {
   },
   endless: {
     title: 'an object no finite value fits',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<Endless>(), runType: runTypeOf(getRunTypeId<Endless>())}),
     value: () => ({mock: createMockDataFn(endless), runType: runTypeOf(getRunTypeId(endless))}),
@@ -142,6 +142,7 @@ export const RECURSIVE_REQUIRED: Record<string, GeneratedMockCase> = {
   },
   endless_list: {
     title: 'a list of an object no finite value fits',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<Endless[]>(), runType: runTypeOf(getRunTypeId<Endless[]>())}),
     value: () => ({mock: createMockDataFn(endlessList), runType: runTypeOf(getRunTypeId(endlessList))}),
@@ -149,6 +150,7 @@ export const RECURSIVE_REQUIRED: Record<string, GeneratedMockCase> = {
   },
   endless_member: {
     title: 'an object that holds one no finite value fits',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{tag: string; end: Endless}>(),
@@ -159,6 +161,7 @@ export const RECURSIVE_REQUIRED: Record<string, GeneratedMockCase> = {
   },
   endless_optional: {
     title: 'an optional member no finite value fits',
+    throws: true,
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{tag: string; end?: Endless}>(),
@@ -179,6 +182,7 @@ export const RECURSIVE_REQUIRED: Record<string, GeneratedMockCase> = {
   },
   endless_unions: {
     title: 'two unions no finite value fits',
+    throws: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<Ping>(), runType: runTypeOf(getRunTypeId<Ping>())}),
     value: () => ({mock: createMockDataFn(endlessUnions), runType: runTypeOf(getRunTypeId(endlessUnions))}),

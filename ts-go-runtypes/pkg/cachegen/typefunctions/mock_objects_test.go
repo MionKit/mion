@@ -173,7 +173,7 @@ func TestMock_IndexKeySkipsDeclaredNames(t *testing.T) {
 	}
 }
 
-// TestMock_ObjectsWithoutCode: a member the family has no code for leaves the whole object without entry or diagnostic.
+// TestMock_ObjectsWithoutCode: a member no type can hold is an internal error, as in every family.
 func TestMock_ObjectsWithoutCode(t *testing.T) {
 	childless := func(member *reflection.RunType) { member.Child = nil }
 	none := mockCodeless()

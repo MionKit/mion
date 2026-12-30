@@ -3,9 +3,8 @@
 // draft 2020-12 schema of the WIRE projection of `T`. NOT public API; lives
 // beside the test that proves it.
 //
-// Architecture mirrors the mock walker (mocking/mockType.ts): a runtime
-// interpreter over the reflected node graph, demanded through the reflection
-// root. A production `createJsonSchemaFn<T>()` can keep this walker (zero Go
+// Architecture: a runtime interpreter over the reflected node graph, demanded
+// through the reflection root. A production `createJsonSchemaFn<T>()` can keep this walker (zero Go
 // changes, pays the reflection payload) or move it into a Go emitter family
 // (per-type constant, build-time diagnostics) — trade-off analysed in
 // docs/investigations/json-schema/03-phase2-derived-output.md.

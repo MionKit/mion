@@ -124,7 +124,7 @@ function strictWithout(key: string, strict: (value: unknown) => boolean): (value
   targets.push({
     title: 'ClassLedger',
     schema: getRunType<CloneFuzzLedger>(),
-    // The mock walker builds PLAIN objects for class types (validate is
+    // The mock builds PLAIN objects for class types (validate is
     // structural); wrap into a real instance so the prototype-preserving
     // `Object.create(Object.getPrototypeOf(v))` rebuild path is exercised.
     mock: () => Object.assign(new CloneFuzzLedger(), mockPlain()),

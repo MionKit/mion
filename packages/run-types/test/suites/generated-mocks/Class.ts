@@ -99,7 +99,6 @@ export const CLASS: Record<string, GeneratedMockCase> = {
       runType: runTypeOf(getRunTypeId<Map<string, Map<number, string[]>>[]>()),
     }),
     value: () => ({mock: createMockDataFn(nested), runType: runTypeOf(getRunTypeId(nested))}),
-    levels: 4,
     options: LISTS,
   },
   set: {
@@ -153,7 +152,6 @@ export const CLASS: Record<string, GeneratedMockCase> = {
     kind: 'array',
     static: () => ({mock: createMockDataFn<ClassMockAccount[]>(), runType: runTypeOf(getRunTypeId<ClassMockAccount[]>())}),
     value: () => ({mock: createMockDataFn(accounts), runType: runTypeOf(getRunTypeId(accounts))}),
-    levels: 2,
     options: LISTS,
   },
   class_loop: {

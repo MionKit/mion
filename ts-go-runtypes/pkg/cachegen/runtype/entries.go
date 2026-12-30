@@ -91,7 +91,7 @@ const (
 func rowBytes(rows []string, nodes map[string]*reflection.RunType, fixedTuples bool) int {
 	size := 0
 	for _, id := range rows {
-		size += len(strings.Join(renderFactoryArgs(nodes[id], rootFacts{}, nil, nodes, fixedTuples), ",")) + 3
+		size += len(strings.Join(renderFactoryArgs(nodes[id], rootFacts{}, false, nodes, fixedTuples), ",")) + 3
 	}
 	return size
 }
@@ -159,7 +159,7 @@ func CollectEntries(dump protocol.Dump, opts RowOptions, moduleOf func(protocol.
 	// A row is written once, so it carries its size limit when it is a root anywhere in the program.
 	args := rowArgs{
 		roots:       rootRowFacts(slices.Sorted(maps.Keys(homes.roots)), nodes, opts),
-		marks:       mockMarks(nodes),
+		impossible:  typefunctions.MockImpossibleIDs(nodes),
 		fixedTuples: opts.FixedTuples,
 	}
 	sitesByModule := groupReflectionSites(dump, moduleOf)
@@ -243,7 +243,7 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 	relSlots := make([][]string, len(rows))
 	keyParts := make([]string, len(rows))
 	for i, id := range rows {
-		rowSlots[i] = renderFactoryArgs(nodes[id], args.roots[id], args.marks, nodes, args.fixedTuples)
+		rowSlots[i] = renderFactoryArgs(nodes[id], args.roots[id], args.impossible[id], nodes, args.fixedTuples)
 		// Refs ride the parallel `rels` array as row indices, or as ids for a row another module holds; only
 		// expression-specials need the footer, so ini is mostly a hole.
 		relSlots[i] = relationSlots(nodes[id], indexOf)
@@ -307,7 +307,7 @@ func reflectionSiteDemandKeys(sites []protocol.Site) map[string][]string {
 			if byRoot[site.ID] == nil {
 				byRoot[site.ID] = map[string]bool{}
 			}
-			byRoot[site.ID][demand.FnHash+"_"+demand.EntryTypeID(site)] = true
+			byRoot[site.ID][demand.FnHash+"_"+site.ID] = true
 		}
 	}
 	if len(byRoot) == 0 {
@@ -344,31 +344,10 @@ type RowOptions struct {
 	FixedTuples bool
 }
 
-// mockMarks is each row's flag for the mock, by id: `noValue` when no value can exist.
-// `nonDataValue`: `validate` drops the value from a union though the node itself is data (`{a: symbol}`).
-// `impossible`: no value satisfies it, its rules included, unless the user overrides its validator.
-// Draws ignore it, so unlike `noValue` it moves no seeded value.
-func mockMarks(nodes map[string]*reflection.RunType) map[string][]string {
-	marks := map[string][]string{}
-	resolve := func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, nodes) }
-	for id, node := range nodes {
-		if !node.NotSupported && reflection.ValueNonData(node, resolve) != reflection.Data {
-			marks[id] = []string{"nonDataValue"}
-		}
-	}
-	for id := range reflection.NoValueIDs(nodes) {
-		marks[id] = []string{"noValue"}
-	}
-	for id := range typefunctions.MockImpossibleIDs(nodes) {
-		marks[id] = append(marks[id], "impossible")
-	}
-	return marks
-}
-
 // rowArgs is what a data entry's rows render from besides the nodes.
 type rowArgs struct {
 	roots       map[string]rootFacts
-	marks       map[string][]string
+	impossible  map[string]bool
 	fixedTuples bool
 }
 
@@ -378,11 +357,11 @@ type rowArgs struct {
 // reflection graphs, which is why the bundle replaced it; kept as the allModules escape hatch.
 func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Graph {
 	graph := make(entrymodules.Graph, len(dump.RunTypes))
-	// As on the bundle path, a mock-shaped site's fmt entries ride the root node's own module as SoftDeps.
+	// As on the bundle path, the functions a mock site loads ride the root node's own module as SoftDeps.
 	extraDeps := reflectionSiteDemandKeys(dump.Sites)
 	nodes := indexNodes(dump.RunTypes)
 	roots := rootRowFacts(reflectionRoots(dump.Sites), nodes, opts)
-	marks := mockMarks(nodes)
+	impossible := typefunctions.MockImpossibleIDs(nodes)
 	for _, runType := range dump.RunTypes {
 		if runType == nil || runType.ID == "" {
 			continue
@@ -391,7 +370,7 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 		// Per-node footers wire ref slots through `c('<id>')` registry lookups, each child riding its own module
 		// dep, unlike the data bundle's row indices.
 		writeFooter(&footer, runType)
-		args := renderFactoryArgs(runType, roots[runType.ID], marks, nodes, opts.FixedTuples)
+		args := renderFactoryArgs(runType, roots[runType.ID], impossible[runType.ID], nodes, opts.FixedTuples)
 		graph.Add(&entrymodules.Entry{
 			Key:      runType.ID,
 			Kind:     entrymodules.KindRunType,

@@ -313,6 +313,7 @@ export const FORMAT_DATE: Record<string, GeneratedMockCase> = {
   },
   now_older: {
     title: 'until year 0',
+    refused: 'no four digits hold its years',
     kind: 'string',
     static: () => ({mock: createMockDataFn<NowOlder>(), runType: getRunType<NowOlder>()}),
     value: () => ({mock: createMockDataFn('x' as NowOlder), runType: getRunType('x' as NowOlder)}),
@@ -475,6 +476,7 @@ export const FORMAT_DATE: Record<string, GeneratedMockCase> = {
   },
   time_now_late: {
     title: 'HH:mm, past midnight',
+    refused: 'no time is after its limit',
     kind: 'string',
     static: () => ({mock: createMockDataFn<TimeNowLate>(), runType: getRunType<TimeNowLate>()}),
     value: () => ({mock: createMockDataFn('x' as TimeNowLate), runType: getRunType('x' as TimeNowLate)}),
@@ -499,12 +501,14 @@ export const FORMAT_DATE: Record<string, GeneratedMockCase> = {
   },
   moment_joined: {
     title: 'a date and time, nothing between',
+    refused: 'it cannot be split',
     kind: 'string',
     static: () => ({mock: createMockDataFn<MomentJoined>(), runType: getRunType<MomentJoined>()}),
     value: () => ({mock: createMockDataFn('x' as MomentJoined), runType: getRunType('x' as MomentJoined)}),
   },
   moment_long: {
     title: 'a date and time, two characters between',
+    refused: 'it cannot be split',
     kind: 'string',
     static: () => ({mock: createMockDataFn<MomentLong>(), runType: getRunType<MomentLong>()}),
     value: () => ({mock: createMockDataFn('x' as MomentLong), runType: getRunType('x' as MomentLong)}),
@@ -553,6 +557,7 @@ export const FORMAT_DATE: Record<string, GeneratedMockCase> = {
   },
   moment_fine: {
     title: 'a limit finer than the layout',
+    refused: 'the layout has no seconds',
     kind: 'string',
     static: () => ({mock: createMockDataFn<MomentFine>(), runType: getRunType<MomentFine>()}),
     value: () => ({mock: createMockDataFn('x' as MomentFine), runType: getRunType('x' as MomentFine)}),
@@ -565,6 +570,7 @@ export const FORMAT_DATE: Record<string, GeneratedMockCase> = {
   },
   moment_month: {
     title: 'YYYY-MM, after a moment',
+    refused: 'the layout has no days',
     kind: 'string',
     static: () => ({mock: createMockDataFn<MomentMonth>(), runType: getRunType<MomentMonth>()}),
     value: () => ({mock: createMockDataFn('x' as MomentMonth), runType: getRunType('x' as MomentMonth)}),

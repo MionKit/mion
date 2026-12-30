@@ -140,7 +140,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
       runType: getRunType<Map<string, ClassMockAccount>>(),
     }),
     value: () => ({mock: createMockDataFn(byName), runType: getRunType(byName)}),
-    levels: 2,
     options: LISTS,
   },
   url: {
@@ -186,6 +185,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   buffer: {
     title: 'a buffer, refused without nonDataTypes',
+    throws: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<Uint8Array>(), runType: getRunType<Uint8Array>()}),
     value: () => ({mock: createMockDataFn(bytes), runType: getRunType(bytes)}),
@@ -193,6 +193,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   buffers: {
     title: 'every buffer, and one that has none',
+    throws: true,
     kind: 'tuple',
     static: () => ({mock: createMockDataFn<Buffers>(), runType: getRunType<Buffers>()}),
     value: () => ({mock: createMockDataFn(buffers), runType: getRunType(buffers)}),
@@ -270,7 +271,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
     slow: true,
     static: () => ({mock: createMockDataFn<MapLoop>(), runType: getRunType<MapLoop>()}),
     value: () => ({mock: createMockDataFn(mapLoop), runType: getRunType(mapLoop)}),
-    levels: 3,
     options: LIMITS,
   },
   set_loop: {
@@ -279,7 +279,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
     slow: true,
     static: () => ({mock: createMockDataFn<SetLoop>(), runType: getRunType<SetLoop>()}),
     value: () => ({mock: createMockDataFn(setLoop), runType: getRunType(setLoop)}),
-    levels: 3,
     options: LIMITS,
   },
   hidden_only: {
@@ -305,6 +304,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   none_left: {
     title: 'one arm no value fits, one of non-data',
+    throws: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<NoneLeft>(), runType: getRunType<NoneLeft>()}),
     value: () => ({mock: createMockDataFn(noneLeft), runType: getRunType(noneLeft)}),
@@ -312,6 +312,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   none_left_list: {
     title: 'a list of a union with no arm left',
+    throws: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<NoneLeft[]>(), runType: getRunType<NoneLeft[]>()}),
     value: () => ({mock: createMockDataFn(noneLeftList), runType: getRunType(noneLeftList)}),
@@ -348,6 +349,7 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   loop: {
     title: 'a Promise that never ends',
+    throws: true,
     kind: 'objectLiteral',
     slow: true,
     static: () => ({mock: createMockDataFn<Loop>(), runType: getRunType<Loop>()}),

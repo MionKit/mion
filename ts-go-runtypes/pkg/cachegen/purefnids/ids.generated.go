@@ -20,6 +20,7 @@ import "sort"
 const IDPrefix = "_rt:"
 
 const (
+	MockSlotContext         = "_rt:0RWcnqnv48"
 	IsIPV4                  = "_rt:0yJQ37XnmN"
 	MockSamplingError       = "_rt:1AZ0hPD0R4"
 	FullNameShapes          = "_rt:1o3wGcTzE9"
@@ -35,7 +36,6 @@ const (
 	MockNarrow              = "_rt:5vI4wvliKD"
 	IsSecondsWithMs         = "_rt:6E7qWsIwaF"
 	MockIp                  = "_rt:6LEI6CnXEX"
-	MockSlotContext         = "_rt:6n9Q6XfK_8"
 	IsDateString            = "_rt:8AgZCCAhyw"
 	MockRedraw              = "_rt:8CD3Z1EB5J"
 	GeneratorLastNames      = "_rt:8Y9VLwPYSb"
