@@ -60,8 +60,8 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
       ).toBeGreaterThanOrEqual(Math.ceil(report.runs * STRONG_ORACLE_FLOOR));
       expect(
         report.checkedMocks,
-        `the mocks of only ${report.checkedMocks}/${report.runs} types were checked`
-      ).toBeGreaterThanOrEqual(Math.ceil(report.runs * MOCK_FLOOR));
+        `the mocks of only ${report.checkedMocks} of ${report.runs - report.refusedMocks} types were checked`
+      ).toBeGreaterThanOrEqual(Math.ceil((report.runs - report.refusedMocks) * MOCK_FLOOR));
       expect(report.invalidMocks, `invalid mocks checked of ${report.runs}`).toBeGreaterThanOrEqual(
         Math.ceil(report.runs * INVALID_MOCK_FLOOR)
       );
@@ -81,7 +81,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
       expect(report.skippedInvalidTypes).toBeLessThanOrEqual(Math.ceil(report.runs * SUPPRESSION_CEILING));
       // 14 to 23 of 100 over eight seeds.
       expect(report.checkedRuledMocks, `with rules of ${report.runs}`).toBeGreaterThanOrEqual(Math.ceil(report.runs * 0.1));
-      expect(report.checkedMocks).toBeGreaterThanOrEqual(Math.ceil(report.runs * MOCK_FLOOR));
+      expect(report.checkedMocks).toBeGreaterThanOrEqual(Math.ceil((report.runs - report.refusedMocks) * MOCK_FLOOR));
     },
     120_000
   );

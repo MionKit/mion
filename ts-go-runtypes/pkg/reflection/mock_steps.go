@@ -103,12 +103,12 @@ func MockLeavesOut(value *RunType, resolve func(*RunType) *RunType) bool {
 }
 
 // MockDrops: a mock has no key for the member, the way every family drops it.
+//
+//mion:every-kind TestMockDrops_EveryKindHasARow
 func MockDrops(member *RunType, resolve func(*RunType) *RunType) bool {
-	return member.IsStatic || mockDropsVisitor(member, resolve)
-}
-
-//mion:visitor TestMockDrops_EveryKindHasARow
-func mockDropsVisitor(member *RunType, resolve func(*RunType) *RunType) bool {
+	if member.IsStatic {
+		return true
+	}
 	switch member.Kind {
 	case KindFunction, KindMethod, KindMethodSignature, KindCallSignature:
 		return true

@@ -82,7 +82,7 @@ export const SUPPRESSION_CEILING = 0.1;
  *  Set well under the observed rate. **/
 export const STRONG_ORACLE_FLOOR = 0.1;
 
-/** Share of types that gave a mock to check, or rightly have none. **/
+/** Share of the types that hold data whose mock was checked. **/
 export const MOCK_FLOOR = 0.85;
 
 /** The same share in the non-data lane. **/
@@ -93,3 +93,9 @@ export const INVALID_MOCK_FLOOR = 0.25;
 
 /** Share of the types with non-data inside whose mock got some: without it the non-data lane would run on data alone. **/
 export const PLANTED_FLOOR = 0.7;
+
+/** Share of all types of the non-data lane that hold non-data somewhere. **/
+export const NONDATA_TYPES_FLOOR = 0.25;
+
+/** Share of types whose mock was compared with the one of `DataOnly<T>`. **/
+export const DATA_ONLY_MOCK_FLOOR = 0.3;

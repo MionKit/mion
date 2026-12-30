@@ -10,6 +10,7 @@ import {
   explainType,
   floorProblem,
   hasFixedTuples,
+  mocklessNote,
   moduleExtension,
   parseDigests,
   selectVariants,
@@ -109,6 +110,12 @@ describe('behaviour-compare: a match that proves nothing', () => {
     expect(brokenProblem(broken)).toBe('1 types did not run, first t1: SyntaxError: x');
   });
 
+  it('counts the types that run without mocks', () => {
+    const mockless = digest('t1', rows(), {counts: {calls: 5000, returned: [9, 9], isMockless: true}});
+    expect(mocklessNote([digest('t0', rows())])).toBeNull();
+    expect(mocklessNote([digest('t0', rows()), mockless])).toContain('1 of 2 types run without mocks');
+  });
+
   it('passes a full run', () => {
     expect(floorProblem([digest('t0', rows())], sites)).toBeNull();
   });
@@ -116,6 +123,7 @@ describe('behaviour-compare: a match that proves nothing', () => {
   it.each<[string, object, string]>([
     ['almost no calls', {counts: {calls: 3, returned: [1, 1]}}, '3 calls for 1 types'],
     ['a function that never returns', {counts: {calls: 5000, returned: [9, 0]}}, 'errors returned for fewer than'],
+    ['no mocks', {counts: {calls: 5000, returned: [9, 9], isMockless: true}}, '1 of 1 types run without mocks'],
   ])('%s', (_name, extra, message) => {
     expect(floorProblem([digest('t0', rows(), extra)], sites)).toContain(message);
   });

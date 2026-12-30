@@ -33,8 +33,8 @@ A native mock can then break for a type nobody tried, and no lane says so.
 
 - Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8f1 merge first. 8g follows.
 - **Mocks hold only data now** (owner, 2026-12-30), see the umbrella's Follow-ups. A mock
-  follows `DataOnly<T>` like every other function: functions, symbols, promises, `RegExp` and buffers are never mocked,
-  and the option `nonDataTypes` is gone. What that changes here: "What the prerequisites change".
+  follows `DataOnly<T>` like every other function: functions, symbols, promises, `RegExp` and buffers are never mocked.
+  What that changes here: "What the prerequisites change".
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, a case whose subject is untyped input, or one the owner listed (`textOf`,
   Blocker 2). Pins only go down; no row moved to non-strict or skipped. Typing changes annotations and casts only.
@@ -115,11 +115,11 @@ may stay:
 | --- | --- |
 | Suite `symbolIndexKeys`; JS-only files `uniqueItemsMockCallables`, `mockPromiseTimer`, `mockPromiseTransform` | symbol keys, callables and promises are never mocked |
 | Suite `Promise` and its twin `PromiseNative` | a type that is a promise, or a list of them, is a build error |
-| Many cases of `ClassNode`, `ObjectNode`, `RulesNode`, `StructuralNode`, some of `mockNoValue`, `mockObjectKeys` | functions, symbols, `RegExp`, buffers, `nonDataTypes` |
+| Many cases of `ClassNode`, `ObjectNode`, `RulesNode`, `StructuralNode`, some of `mockNoValue`, `mockObjectKeys` | functions, symbols, `RegExp`, buffers |
 | Some cases of `mockSharedValues` | they share a function or a symbol |
-| `scriptcMockGaps`: `RegExp`, function, promise, a member its value type loses, `nonDataTypes` | no native difference is left to test |
-| Registry entries 34 (`promise-rejects-an-error-only`), `mock-arm-its-type-lacks`, `mock-count-of-a-dropped-key`, `undefined-cast-to-a-member-type` | only non-data used them |
-| `RegExp` in entry 35 (`undefined-or-regexp-collection-key` until then, renamed) | it keeps `undefined` only |
+| `scriptcMockGaps`: `RegExp`, function, promise, a member its value type loses | no native difference is left to test |
+| Four entries of the workaround registry | only non-data used them |
+| `RegExp` in entry 35 | it keeps `undefined` only |
 | 5 of the 11 rows of "Native Mock Limits" | `RegExp` and functions, a union or list of non-data, key rules beside a method, buffers |
 
 Count the cases of the tables above again. The cases that changed have new recorded results, and the seed check below

@@ -44,7 +44,6 @@ import {
 import {genValidValue, validValue, corruptValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {getRunType} from '@mionjs/run-types';
 import type {MockOptions} from '@mionjs/run-types/mocking';
-import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {
   checkDataOnlyAnswers,
   checkDataOnlyMembers,
@@ -87,7 +86,7 @@ import {
   type Violation,
   type OracleId,
 } from '../value/fuzzOracle.ts';
-import {holdsNonData, reachesNonData} from '../value/plantNonData.ts';
+import {holdsNonData, reachesNonData, resolveById} from '../value/plantNonData.ts';
 import {compileGuard, raceCompile, type CompileGuard, type LaneBudget} from '../core/soakBudget.ts';
 
 /** Where the behaviour tier sources its conforming value: the abstract-shape
@@ -115,6 +114,8 @@ export interface TypeFuzzReport {
   strongOracleRuns: number;
   /** The types whose mocks were checked, those that rightly have none included. **/
   checkedMocks: number;
+  /** Types that hold no data, so they rightly have no mock. **/
+  refusedMocks: number;
   /** The types whose mocks were held against those of their DataOnly<T>. **/
   checkedDataOnlyMocks: number;
   /** Of those, the types with a count or unique items somewhere inside. **/
@@ -142,6 +143,8 @@ interface FuzzStats {
   skippedInvalidTypes: number;
   strongOracleRuns: number;
   checkedMocks: number;
+  /** Types that hold no data, so they rightly have no mock. **/
+  refusedMocks: number;
   checkedDataOnlyMocks: number;
   checkedRuledMocks: number;
   checkedLoopMocks: number;
@@ -154,6 +157,7 @@ const newStats = (): FuzzStats => ({
   skippedInvalidTypes: 0,
   strongOracleRuns: 0,
   checkedMocks: 0,
+  refusedMocks: 0,
   checkedDataOnlyMocks: 0,
   checkedRuledMocks: 0,
   checkedLoopMocks: 0,
@@ -359,13 +363,12 @@ function checkResolverTier(compiled: CompiledType, seed: number, out: Violation[
 }
 
 const nodeOf = (id: string) => getRunType(undefined, id as never) as RunType;
-const resolveNode = (node: RunType) => getRTUtils().getRunType(node.id as string) as RunType | undefined;
 
 function checkMockExists(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
   const {type} = compiled.reflectionIds;
   if (!type) return;
   const error = compiled.wireErrors.mockWith;
-  const refused = holdsNoDataVisitor(nodeOf(type), resolveNode);
+  const refused = holdsNoDataVisitor(nodeOf(type), resolveById);
   const ctx = {target: compiled.title, seed, source: compiled.source};
   if (refused === (error === undefined)) {
     const message = refused ? 'a type that holds no data has a mock' : `a type that holds data has no mock: ${error}`;
@@ -378,7 +381,7 @@ function checkMockExists(compiled: CompiledType, seed: number, out: Violation[],
   };
   push(out, checkThrowReported(outcome, ctx));
   push(out, checkReportedThrows(outcome, ctx));
-  if (refused) stats.checkedMocks++;
+  if (refused) stats.refusedMocks++;
 }
 
 const MOCK_SEEDS = 3;
@@ -407,7 +410,7 @@ function checkValidMock(compiled: CompiledType, seed: number, out: Violation[], 
   const loops = isRecursive(compiled.gen);
   // DataOnly<T> stops at a depth, holds non-data at its known gaps, and lists inherited members in another order.
   const inherits = compiled.gen.decls.some((decl) => 'extends' in decl && decl.extends?.length);
-  const comparable = !loops && !inherits && heldNonDataGaps(nodeOf(compiled.reflectionIds.type!), resolveNode).length === 0;
+  const comparable = !loops && !inherits && heldNonDataGaps(nodeOf(compiled.reflectionIds.type!), resolveById).length === 0;
   if (comparable && !mockDataOnly) report('GM6', `DataOnly<T> has no mock: ${compiled.wireErrors.mockDataOnly}`);
   let mocked = false;
   for (const kind of loops ? LOOP_OPTIONS : MOCK_OPTIONS) {
@@ -603,7 +606,7 @@ function drawMock(mock: (() => unknown) | undefined): DrawnMock {
 
 function countPlanted(compiled: CompiledType, stats: FuzzStats): void {
   const {type} = compiled.reflectionIds;
-  if (!type || !reachesNonData(getRunType(undefined, type as never) as RunType)) return;
+  if (!type || !reachesNonData(nodeOf(type))) return;
   const {value, hasValue} = drawMock(compiled.wired.mockFull);
   if (!hasValue) return;
   stats.nonDataTypes++;
@@ -780,10 +783,9 @@ export function dataOnlyViolations(compiled: CompiledType, seed: number, drawn =
   // A lost site (TR2) would wire the surviving `val` site by order and blame DataOnly.
   if (compiled.fnSiteCount !== FN_KEYS.length) return [];
   const ctx = {target: compiled.title, seed, source: compiled.source};
-  const resolve = (node: RunType) => getRTUtils().getRunType(node.id as string) as RunType | undefined;
   const typeRoot = getRunType(undefined, typeId as never) as RunType;
   const dataOnlyRoot = getRunType(undefined, dataOnlyId as never) as RunType;
-  const derefKind = (node: RunType) => deref(node, resolve)?.kind as number;
+  const derefKind = (node: RunType) => deref(node, resolveById)?.kind as number;
   const value = drawn.value;
   const validate = compiled.wired.validate as ((input: unknown) => unknown) | undefined;
   const typeThrows = compiled.wireErrors.validate !== undefined || runVerdict(validate, value) === 'throws';
@@ -792,7 +794,7 @@ export function dataOnlyViolations(compiled: CompiledType, seed: number, drawn =
   // A throwing T has no data validator to compare, and DataOnly keeps a propagating slot T refuses (`{a: symbol[]}`).
   if (typeThrows || derefKind(dataOnlyRoot) === RunTypeKind.never) return [];
   // Known gap (dataOnlyOracle.ts header): the members check skips only gap paths, the answers check any type holding one.
-  const gaps = heldNonDataGaps(typeRoot, resolve);
+  const gaps = heldNonDataGaps(typeRoot, resolveById);
   const out: Violation[] = [];
   const validateDataOnly = compiled.wired.validateDataOnly as ((input: unknown) => unknown) | undefined;
   const samples = [{label: 'mock', value}, ...mutationsOf(value)];
@@ -804,9 +806,9 @@ export function dataOnlyViolations(compiled: CompiledType, seed: number, drawn =
         (sample) => runVerdict(validate, sample),
         (sample) => runVerdict(validateDataOnly, sample),
         ctx,
-        (sample) => dataOnlyView(sample, typeRoot, dataOnlyRoot, resolve)
+        (sample) => dataOnlyView(sample, typeRoot, dataOnlyRoot, resolveById)
       )
     );
-  push(out, checkDataOnlyMembers(typeRoot, dataOnlyRoot, resolve, ctx, gaps));
+  push(out, checkDataOnlyMembers(typeRoot, dataOnlyRoot, resolveById, ctx, gaps));
   return out;
 }

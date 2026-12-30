@@ -97,7 +97,7 @@ func TestMockDrops_EveryKindHasARow(t *testing.T) {
 		var got bool
 		member := &RunType{Kind: kind, Name: "a", Index: &RunType{Kind: KindString}, Child: &RunType{Kind: KindString}}
 		if panicked(func() { got = MockDrops(member, resolve) }) {
-			t.Errorf("kind %d has no case in mockDropsVisitor: say if a mock has a key for such a member", kind)
+			t.Errorf("kind %d has no case in MockDrops: say if a mock has a key for such a member", kind)
 			continue
 		}
 		if got != drops[kind] {

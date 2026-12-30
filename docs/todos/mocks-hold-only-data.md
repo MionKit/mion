@@ -118,10 +118,10 @@ refuses a function, symbol or `RegExp` field; how the instance of a registered c
    | Index and pattern keys | never named like a declared member, a dropped one included |
    | `minProperties`, `maxProperties`, `propertyNames` | count and check only keys that are written |
 
-5. **Test helper.** `plantNonData(runType, mock)` in the fuzz folder returns a copy of a data mock with real non-data put
+5. **Test helper.** `plantNonData(runType, mock)` in the fuzz folder fills a data mock with real non-data, put
    back: a function, symbol, `RegExp`, settled `Promise` or buffer at each dropped member, a symbol key, a method, and
-   sometimes a dropped arm in a union's place. It uses the walk over a run type and its value that the unknown-key
-   helpers have. No promise it makes rejects, so the "ignore orphan rejections" helper goes too.
+   sometimes a dropped arm in a union's place. It has its own walk, on the member and arm helpers of the `DataOnly<T>`
+   oracle. No promise it makes rejects, so the "ignore orphan rejections" helper goes too.
 
 ### What goes away
 
@@ -176,6 +176,7 @@ their recorded result.
 | `{a: number; r: RegExp}` mocks `{a: 1, r: undefined}` | `{a: 1}` |
 | `{mock: {nonDataTypes: true}}` and the six other options | unknown option, a TypeScript error |
 | `random.symbol()`, `random.regExp()` in a `values` function | gone |
+| `registerMockingFunction(RunTypeKind.function, fn)` answers for a function, symbol, `RegExp` or promise member | never asked, the member is left out |
 | `TF.FormattedObject<{a: string; s: symbol}, {minProperties: 2}>` mocks | throws: every try failed the rules of the object |
 | A few seeded values | see the table above |
 
@@ -254,8 +255,9 @@ this change touched, review its report against the code, and commit it as its ow
 
 - `createMockDataFn` gives a value of `DataOnly<T>` for every row of the rule table, and is a build error plus a throw
   for the same roots as `createJsonEncoderFn`.
-- The mock is a family of the diagnostic grid and of the non-data agreement test, with no exception.
-- No option, draw, gap, registry entry or capability that only non-data used is left, and no text names one.
+- The mock is a family of the diagnostic grid and of the non-data agreement test. Only the entry of a single member, which
+  nobody can ask for, has no code.
+- No option, gap, registry entry or capability that only non-data used is left, and no draw is called. No text names one.
 - No recorded result of a type with only data changed, and the PR lists the ones that did.
 - The non-data fuzz lane passes with values from the helper, its floors as high as before.
 - `pnpm test`, the Go tests and the scriptc suites pass, no strict pin raised.
@@ -280,8 +282,10 @@ this change touched, review its report against the code, and commit it as its ow
 - The deletion is aggressive: options, draws, native gaps, registry entries, capabilities, tests and texts that only
   non-data used are gone, with no trace left.
 
-## Leftover for a follow-up
+## What shipped apart
 
-The registrations of `mockSymbol`, `mockRegExp` and `mockFunction` stay, called by nothing. The behaviour check builds the
-compiler of `main` with the pure function names of this branch, and that compiler still names the three. A small PR
-deletes them once this one is on `main`.
+- Three registrations called by nothing and one argument nobody reads stay until this is on `main`, since the behaviour
+  check still needs them: a todo of its own.
+- The behaviour check mocks `DataOnly<T>`, so both compilers get the same mocks. Where `DataOnly<T>` still holds
+  non-data (deeper than 12 levels, under a list or record), that type runs without mocks. The run prints how many, and
+  fails over half.

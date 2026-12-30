@@ -192,6 +192,8 @@ const NON_DATA_TYPES = [
 ];
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
 const BOUND_TYPES = [
+  'TF.FormattedObject<{a?: string; n?: never}, {maxProperties: 1}>',
+  "TF.FormattedObject<{a?: string; n?: never}, {propertyNames: TF.String<{pattern: {source: '^[a-z]$'; flags: ''}; mockSamples: ['a', 'n']}>}>",
   'TF.FormattedArray<string[], {minItems: 2; maxItems: 3; uniqueItems: true}>',
   'TF.FormattedArray<readonly {id: number}[], {uniqueItems: true}>',
   'TF.FormattedArray<[string, number?], {maxItems: 1}>',
