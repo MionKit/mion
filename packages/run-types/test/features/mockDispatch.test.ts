@@ -248,6 +248,20 @@ describe('a literal Go spells another way than JavaScript', () => {
     }
   });
 
+  // Here too: `TF.number()` is a plain number, no format.
+  it('a format with no rules asks the registered function', () => {
+    const url = new URL('https://mine.example');
+    const kinds = [RunTypeKind.number, RunTypeKind.bigint, RunTypeKind.class];
+    [7, 7n, url].forEach((answer, i) => registerMockingFunction(kinds[i]!, () => answer));
+    try {
+      for (const mock of [createMockDataFn<TF.Number<{}>>(), createMockDataFn(1 as TF.Number<{}>)]) expect(mock()).toBe(7);
+      for (const mock of [createMockDataFn<TF.BigInt<{}>>(), createMockDataFn(1n as TF.BigInt<{}>)]) expect(mock()).toBe(7n);
+      for (const mock of [createMockDataFn<TF.Url>(), createMockDataFn(url as TF.Url)]) expect(mock()).toBe(url);
+    } finally {
+      for (const kind of kinds) registerMockingFunction(kind, () => undefined);
+    }
+  });
+
   // Here too: no builder spells a brand of your own on a container.
   describe('a brand on a container', () => {
     type Twice = TF.String<{
