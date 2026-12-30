@@ -32,7 +32,7 @@ A native mock can then break for a type nobody tried, and no lane says so.
 ### Order, owner rules (short; 8a holds the full context)
 
 - Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8f1 merge first. 8g follows.
-- **Mocks hold only data by then** (owner, 2026-12-30), see the umbrella's Follow-ups: built before part 1b. A mock
+- **Mocks hold only data now** (owner, 2026-12-30), see the umbrella's Follow-ups. A mock
   follows `DataOnly<T>` like every other function: functions, symbols, promises, `RegExp` and buffers are never mocked,
   and the option `nonDataTypes` is gone. What that changes here: "What the prerequisites change".
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
@@ -57,8 +57,8 @@ would edit the same three files.
   `mockValues`, `mockValuesRecord`, `mockNoValue`, `mockNumberBounds`, `mockObjectKeys`, `mockOptionsCheck`,
   `mockRecursion`, `mockRegisteredFn`, `mockSeed`, `mockTuples`, `mockUnionFallback`, `perElementOptions`,
   `respectCollectionKeywords`.
-- `mock-types/` (17): `ArrayNative`, `AtomicNative`, `ClassNative`, `ContainsNative`, `FormatNative`,
-  `FormatDateNative`, `GeneratorNative`, `KeyRulesNative`, `ObjectNative`, `PromiseNative`, `RecordNative`,
+- `mock-types/` (16): `ArrayNative`, `AtomicNative`, `ClassNative`, `ContainsNative`, `FormatNative`,
+  `FormatDateNative`, `GeneratorNative`, `KeyRulesNative`, `ObjectNative`, `RecordNative`,
   `RecursiveNative`, `RecursiveRequiredNative`, `StructuralNative`, `TransformNative`, `TupleNative`, `UnionNative`.
 - Feature files (21): `mockInvalidNative`, `mockMarkerHelpers`, `mockDraws`, `mockContexts`, `mockCustomGenerators`,
   `mockFormatTransform`, `mockFormatTransformDemand`, `mockFormatTransformTwoFiles`, `mockGenerators`,
@@ -73,11 +73,9 @@ would edit the same three files.
 
 Lane lists (8a re-measured them under the target):
 
-- `NO_RUN_TESTS`: 31 tests on main, 20 of them left once mocks hold only data: `mockValues` (2), `mockCreditCard`,
+- `NO_RUN_TESTS`: 20 tests: `mockValues` (2), `mockCreditCard`,
   `mockObjectKeys` (4), `mockOptionsCheck` (4), `mockRecursion`, `mockImpossible`, `mockContexts` (3),
-  `mockCustomGenerators`, `mockNestedCollections` (3). The 11 that go test a symbol, a promise or `nonDataTypes`:
-  `symbolIndexKeys`, `mockNoValue` (2), one of `mockObjectKeys`, `ArrayNative`, `AtomicNative`, `FormatNative` and
-  `PromiseNative` (4).
+  `mockCustomGenerators`, `mockNestedCollections` (3).
 - `NO_COMPILE_TESTS`: `mockGeneratorNames` (reads repo files with `node:fs`: JS-only by nature), `mockSeed`
   (Temporal), `containsClassItems` (`URL[]` and Temporal: part 7's registry entries), `mockNoValue` and
   `mockObjectKeys` (an `Error` class value), `mockOptionsCheck` (`undefined` in an unknown record),
@@ -91,12 +89,13 @@ may stay:
 
 | Files | Reason given | In this piece |
 | --- | --- | --- |
-| 17 groups with a `...Native` twin, `coverage`, `digests` | async cases; writes the recorded results | stay: the twin runs the same cases |
+| 16 groups with a `...Native` twin, `coverage`, `digests` | compares values as `node:util` text; writes the recorded results | stay: the twin runs the same cases |
 | `Invalid`, `features/mockInvalid` | a program cannot hold a wrong value | stay (owner, 2026-12-29); `mockInvalidNative` covers the error |
 | `FormatNode`, `FormatRegistered`, `GeneratorNode` | a `URL` run type | part 7 fixes it: what is left here gets a native group |
 | `FormatTemporal`, `FormatDateLimits` | Temporal | stay, naming part 7's registry entry |
 | `ClassNode` (32 cases), `ObjectNode` (15), `RulesNode` (28), `StructuralNode` (26), `StructuralRegistered` | "types scriptc refuses in a test file" | **no entry named**: Blocker 1 |
 | `RecursiveNode` (1), `UnionNode` (1) | a cast or a bag a native build refuses | **no entry named**: Blocker 1 |
+| `mockNonData` | its types hold symbols, functions and buffers | stays: `scriptcMockGaps` covers what is left natively |
 | `mockDispatch`, `mockFormatSideEffects`, `mockDateBoundKeys`, `mockSeededNow` | wraps the cache, runs Vite, fake timers | stay: Node-only APIs |
 | `mockSharedValues`, `mockRegisteredClasses` | identity of a copy | 8g checks each reason |
 
@@ -110,12 +109,12 @@ may stay:
 
 ### What the prerequisites change (re-check here first)
 
-**Mocks hold only data.** Main shows less than on 2026-12-30:
+**Mocks hold only data.** Gone with it, while the tables above were counted before:
 
 | Gone | Why |
 | --- | --- |
 | Suite `symbolIndexKeys`; JS-only files `uniqueItemsMockCallables`, `mockPromiseTimer`, `mockPromiseTransform` | symbol keys, callables and promises are never mocked |
-| The cases of `PromiseNative` but the two with a promise member, whose key is left out | a type that is a promise, or a list of them, is a build error |
+| Suite `Promise` and its twin `PromiseNative` | a type that is a promise, or a list of them, is a build error |
 | Many cases of `ClassNode`, `ObjectNode`, `RulesNode`, `StructuralNode`, some of `mockNoValue`, `mockObjectKeys` | functions, symbols, `RegExp`, buffers, `nonDataTypes` |
 | Some cases of `mockSharedValues` | they share a function or a symbol |
 | `scriptcMockGaps`: `RegExp`, function, promise, a member its value type loses, `nonDataTypes` | no native difference is left to test |

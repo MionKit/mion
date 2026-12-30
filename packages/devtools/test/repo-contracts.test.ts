@@ -223,13 +223,13 @@ describe('@mionjs/run-types publishes the artifact its built-in pure fns are ser
     if (!existsSync(entry)) return;
     const script = `const {MockRandom} = await import(process.argv[1]);
       const random = new MockRandom(1);
-      const drawn = [random.int(1, 9), random.number(), random.bigint(), random.boolean(), random.string(3), random.symbol('s'), random.date(), random.regExp()];
+      const drawn = [random.int(1, 9), random.number(), random.bigint(), random.boolean(), random.string(3), random.date()];
       console.log(drawn.map((value) => typeof value).join(' '));`;
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(entry).href], {
       encoding: 'utf8',
     });
     expect(result.stderr).toBe('');
-    expect(result.stdout.trim()).toBe('number number bigint boolean string symbol object object');
+    expect(result.stdout.trim()).toBe('number number bigint boolean string object');
   });
 
   it('keeps every generator with its words, which a hook asks for by name', () => {

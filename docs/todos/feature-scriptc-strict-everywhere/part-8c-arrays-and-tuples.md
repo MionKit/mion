@@ -71,9 +71,6 @@ Tiny example, a pin comment that cannot stay:
   spread tuple), 16 (`literal-tuple-slot-cast-unchecked`), 8 (`date-method-on-element`), `untyped-list-length`
   (`new Array(v.length)` over an `any` takes the length as the first item), `own-key-test-on-element`. A recursive
   tuple through an array (bug 21) is 8d's (`wireTypesTree`).
-- New `no-run` skips in validation `Array` and `Tuple`: an `undefined` item or slot whose type is a RegExp or a
-  function ("a program cannot hold it"). The mock is what breaks; `scriptcMockGaps` checks the native answer. Keep the
-  skip only for that form, naming the registry entry or owner decision behind it.
 - Unique items: the `typed-unique-items` capability (the unique items pure functions take `unknown` items and run
   dynamic; typed validators check uniqueness inline) loses its typed-input half in part 5; parts 1a to 3g type the
   built-in pure function helpers that take `unknown` items. So by this piece no unique items helper should box; a
