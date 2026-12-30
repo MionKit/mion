@@ -1,5 +1,5 @@
 // A RegExp is not data: a pattern is code the receiver would run. Every codec drops a `RegExp` property like a
-// function (same build Warning), `DataOnly` strips it, a mock skips it unless `nonDataTypes` is on, the clone shares
+// function (same build Warning), `DataOnly` strips it, a mock leaves it out, the clone shares
 // it, and every family refuses it at the root (validate: validate-non-data-root). Only a build-time `pattern` format reaches a validator.
 
 import {describe, expect, expectTypeOf, it} from 'vitest';
@@ -59,10 +59,8 @@ describe('RegExp is not data', () => {
     expect(out.match).toBe(value.match);
   });
 
-  it('a mock carries a RegExp only with nonDataTypes on', () => {
-    const plain = createMockDataFn<Rule>()() as Partial<Rule>;
-    expect(plain.match).toBeUndefined();
-    const nonData = createMockDataFn<Rule>(undefined, {mock: {nonDataTypes: true}})() as Rule;
-    expect(nonData.match).toBeInstanceOf(RegExp);
+  it('a mock has no such property', () => {
+    expect(Object.keys(createMockDataFn<Rule>()())).toEqual(['name']);
+    expect(Object.keys(createMockDataFn({name: 'x', match: /a/} as Rule)())).toEqual(['name']);
   });
 });

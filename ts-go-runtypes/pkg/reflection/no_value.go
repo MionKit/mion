@@ -4,7 +4,8 @@ import "slices"
 
 // NoValueIDs lists the nodes no value can exist for, like `{a: never}`.
 // Anything that can be empty (`never[]`) counts as having one, and so does a type held only by its own loop.
-// ValueNonData asks another question: it reads `{a: never}` as data.
+// ValueNonData asks another question: it reads `{a: never}` as data. What it reads as non-data is left out of every
+// value, so it never stops one: `{a: string; b: [symbol, never]}` has values.
 func NoValueIDs(nodes map[string]*RunType) map[string]bool {
 	return NoValueUnderRules(nodes, func(*RunType) bool { return false }, func(*RunType, func(*RunType) bool) bool { return false })
 }
@@ -34,8 +35,10 @@ type noValueWalk struct {
 }
 
 func (walk *noValueWalk) answer(node *RunType) bool {
-	return !walk.isFree(node) && (walk.noValueVisitor(node) || walk.refuses(node, walk.hasNone))
+	return !walk.isFree(node) && (walk.noValueVisitor(node) || walk.refuses(node, walk.hasNone)) && !MockLeavesOut(node, walk.resolve)
 }
+
+func (walk *noValueWalk) resolve(ref *RunType) *RunType { return ResolveRef(ref, walk.nodes) }
 
 func (walk *noValueWalk) hasNone(node *RunType) bool {
 	if node == nil {
@@ -55,7 +58,9 @@ func (walk *noValueWalk) noValueVisitor(node *RunType) bool {
 	case KindNever:
 		return true
 	case KindUnion:
-		return len(node.Children) > 0 && !slices.ContainsFunc(node.Children, func(arm *RunType) bool { return !walk.hasNone(arm) })
+		return slices.ContainsFunc(node.Children, walk.hasNone) && !slices.ContainsFunc(node.Children, func(arm *RunType) bool {
+			return !walk.hasNone(arm) && !MockLeavesOut(walk.resolve(arm), walk.resolve)
+		})
 	case KindTuple, KindObjectLiteral:
 		return slices.ContainsFunc(node.Children, walk.blocks)
 	case KindClass:

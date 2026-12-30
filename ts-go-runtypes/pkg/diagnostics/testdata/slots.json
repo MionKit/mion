@@ -302,6 +302,41 @@
     "member",
     "class"
   ],
+  "mock-all-members-skipped-root": [
+    "type",
+    "members"
+  ],
+  "mock-function-property-dropped": [
+    "property"
+  ],
+  "mock-function-root": [
+    "type"
+  ],
+  "mock-method-dropped": [
+    "method"
+  ],
+  "mock-never-root": [
+    "type"
+  ],
+  "mock-non-data-property-dropped": [
+    "property",
+    "reason"
+  ],
+  "mock-non-data-root": [
+    "type"
+  ],
+  "mock-static-dropped": [
+    "member"
+  ],
+  "mock-symbol-key-dropped": [
+    "property"
+  ],
+  "mock-symbol-root": [
+    "type"
+  ],
+  "mock-union-member-dropped": [
+    "type"
+  ],
   "override-duplicate": [
     "key"
   ],

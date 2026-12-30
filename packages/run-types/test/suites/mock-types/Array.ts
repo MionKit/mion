@@ -13,7 +13,6 @@ const strings = ['x'] as string[];
 const numbers = [1] as number[];
 const bigints = [1n] as bigint[];
 const booleans = [true] as boolean[];
-const symbols = [Symbol('x')] as symbol[];
 const anys = ['x'] as any[];
 const unknowns = ['x'] as unknown[];
 const nulls = [null] as null[];
@@ -71,12 +70,6 @@ export const ARRAY: Record<string, MockCase> = {
     kind: 'array',
     static: () => ({mock: createMockDataFn<boolean[]>(), runType: getRunType<boolean[]>()}),
     value: () => ({mock: createMockDataFn(booleans), runType: getRunType(booleans)}),
-  },
-  symbol_array: {
-    title: 'symbol[]',
-    kind: 'array',
-    static: () => ({mock: createMockDataFn<symbol[]>(), runType: getRunType<symbol[]>()}),
-    value: () => ({mock: createMockDataFn(symbols), runType: getRunType(symbols)}),
   },
   any_array: {
     title: 'any[]',

@@ -16,6 +16,8 @@
 //     GM2 one seed gives the same mock again, with `values: {}` too
 //     GM3 only a type that holds itself throws at the depth limit
 //     GM4 an `invalid` mock fails T's validator, and one seed gives it again
+//     GM5 T has no mock function exactly when it holds no data, and its call site says so
+//     GM6 T and DataOnly<T> give the same mock for one seed
 //
 //   Tier B — behaviour, tier chosen from diagnostics:
 //     • clean + serialisable  → strong value oracles O1–O7 (O2 only when
@@ -49,6 +51,7 @@ import {
   checkDataOnlyRoot,
   dataOnlyView,
   heldNonDataGaps,
+  holdsNoDataVisitor,
   deref,
   mutationsOf,
   runVerdict,
@@ -60,7 +63,6 @@ import type {ResolverClient} from '../../../../devtools/src/core/resolver-client
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {compactNullRisk} from '../roundtrip/roundtripOracle.ts';
-import {settle} from '../../util/mockCaseAsserts.ts';
 import {
   checkDropNoted,
   checkReportedThrows,
@@ -90,7 +92,7 @@ import {compileGuard, raceCompile, type CompileGuard, type LaneBudget} from '../
 
 /** Where the behaviour tier sources its conforming value: the abstract-shape
  *  generator (`shapeValue.ts`, the WILD lane) or the REAL product mock
- *  (`createMockDataFn` with nonDataTypes on, the DataOnly non-data lane). **/
+ *  (`createMockDataFn` with non-data planted, the DataOnly non-data lane). **/
 export type ValueSource = 'shape' | 'mock';
 
 const EXPECTED_FN_SITES = FN_KEYS.length;
@@ -111,8 +113,10 @@ export interface TypeFuzzReport {
   /** Types that reached the value tier or the mock lane's serialize tier.
    *  With `runs` alone, a generator that makes only robustness-probed types would pass as green. **/
   strongOracleRuns: number;
-  /** The types whose mocks were checked. **/
+  /** The types whose mocks were checked, those that rightly have none included. **/
   checkedMocks: number;
+  /** The types whose mocks were held against those of their DataOnly<T>. **/
+  checkedDataOnlyMocks: number;
   /** Of those, the types with a count or unique items somewhere inside. **/
   checkedRuledMocks: number;
   /** Of those, the types that hold themselves. **/
@@ -138,6 +142,7 @@ interface FuzzStats {
   skippedInvalidTypes: number;
   strongOracleRuns: number;
   checkedMocks: number;
+  checkedDataOnlyMocks: number;
   checkedRuledMocks: number;
   checkedLoopMocks: number;
   nonDataTypes: number;
@@ -149,6 +154,7 @@ const newStats = (): FuzzStats => ({
   skippedInvalidTypes: 0,
   strongOracleRuns: 0,
   checkedMocks: 0,
+  checkedDataOnlyMocks: 0,
   checkedRuledMocks: 0,
   checkedLoopMocks: 0,
   nonDataTypes: 0,
@@ -275,7 +281,8 @@ async function fuzzOneType(
   const compiled = await compileWithTimeout(holder, generated, seed, out);
   if (compiled) {
     checkResolverTier(compiled, seed, out);
-    await checkValidMock(compiled, seed, out, stats);
+    checkMockExists(compiled, seed, out, stats);
+    checkValidMock(compiled, seed, out, stats);
     checkInvalidMock(compiled, seed, out, stats);
     withSeededRandom(mixSeed(seed, 'value', 0), () => checkBehaviourTier(compiled, seed, out, valueSource, stats));
   }
@@ -351,61 +358,84 @@ function checkResolverTier(compiled: CompiledType, seed: number, out: Violation[
   }
 }
 
+const nodeOf = (id: string) => getRunType(undefined, id as never) as RunType;
+const resolveNode = (node: RunType) => getRTUtils().getRunType(node.id as string) as RunType | undefined;
+
+function checkMockExists(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
+  const {type} = compiled.reflectionIds;
+  if (!type) return;
+  const error = compiled.wireErrors.mockWith;
+  const refused = holdsNoDataVisitor(nodeOf(type), resolveNode);
+  const ctx = {target: compiled.title, seed, source: compiled.source};
+  if (refused === (error === undefined)) {
+    const message = refused ? 'a type that holds no data has a mock' : `a type that holds data has no mock: ${error}`;
+    out.push({oracle: 'GM5', target: compiled.title, seed, phase: 'valid', message, value: snapshot(compiled.source)});
+  }
+  const outcome = {
+    key: 'mockWith' as const,
+    codesAtSite: codesAtSite(compiled, 'mockWith'),
+    ...(error === undefined ? {} : classifyThrow(new Error(error))),
+  };
+  push(out, checkThrowReported(outcome, ctx));
+  push(out, checkReportedThrows(outcome, ctx));
+  if (refused) stats.checkedMocks++;
+}
+
 const MOCK_SEEDS = 3;
-const MOCK_OPTIONS = [{nonDataTypes: true}, {nonDataTypes: false}];
+const MOCK_OPTIONS: Partial<MockOptions>[] = [{}, {optionalProbability: 1}];
 // Small: a type that must hold itself five times gives five times more objects at each visit.
-const LOOP_OPTIONS = [
-  {nonDataTypes: true, maxMockRecursion: 3, maxRandomItemsLength: 2},
-  {nonDataTypes: false, maxMockRecursion: 2, maxRandomItemsLength: 4},
-  {nonDataTypes: false, maxMockRecursion: 1},
+const LOOP_OPTIONS: Partial<MockOptions>[] = [
+  {maxMockRecursion: 3, maxRandomItemsLength: 2},
+  {maxMockRecursion: 2, maxRandomItemsLength: 4},
+  {maxMockRecursion: 1},
 ];
 
 // Runs on recursive types too, which the behaviour tier skips.
-async function checkValidMock(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): Promise<void> {
-  const {validate, mockWith} = compiled.wired;
+function checkValidMock(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
+  const {validate, mockWith, mockDataOnly} = compiled.wired;
   if (!mockWith) return;
   const report = (oracle: OracleId, message: string) =>
     out.push({oracle, target: compiled.title, seed, phase: 'valid', message, value: snapshot(compiled.source)});
-  const drawn = async (options: Partial<MockOptions>, values?: Record<string, never>) => {
+  const drawn = (mock: () => unknown): {value?: unknown; text?: string; thrown?: string} => {
     try {
-      const value = mockWith(options, values);
-      return {value, rejected: await settle(value), text: snapshot(value)};
+      const value = mock();
+      return {value, text: snapshot(value)};
     } catch (error) {
       return {thrown: error instanceof Error ? error.message : String(error)};
     }
   };
   const loops = isRecursive(compiled.gen);
+  // DataOnly<T> stops at a depth, holds non-data at its known gaps, and lists inherited members in another order.
+  const inherits = compiled.gen.decls.some((decl) => 'extends' in decl && decl.extends?.length);
+  const comparable = !loops && !inherits && heldNonDataGaps(nodeOf(compiled.reflectionIds.type!), resolveNode).length === 0;
+  if (comparable && !mockDataOnly) report('GM6', `DataOnly<T> has no mock: ${compiled.wireErrors.mockDataOnly}`);
   let mocked = false;
   for (const kind of loops ? LOOP_OPTIONS : MOCK_OPTIONS) {
     for (let i = 0; i < MOCK_SEEDS; i++) {
       const options = {...kind, seed: mixSeed(seed, 'valid-mock', i)};
       const title = JSON.stringify(options);
-      const first = await drawn(options);
-      const again = await drawn(options, {});
+      const first = drawn(() => mockWith(options));
+      const again = drawn(() => mockWith(options, {}));
       if (first.thrown !== again.thrown || first.text !== again.text) report('GM2', `one seed gave two mocks: ${title}`);
+      if (comparable && mockDataOnly) {
+        const data = drawn(() => mockDataOnly(options));
+        if (first.thrown !== data.thrown || first.text !== data.text)
+          report('GM6', `${title} gives ${first.thrown ?? first.text}, and DataOnly<T> ${data.thrown ?? data.text}`);
+      }
       if (first.thrown !== undefined) {
         if (!loops && first.thrown.includes('maxMockRecursion')) report('GM3', `${first.thrown}: ${title}`);
         continue;
       }
       mocked = true;
-      // With `nonDataTypes` a value may hold what the validator refuses.
-      if (!validate || options.nonDataTypes || first.rejected) continue;
-      if (!accepts(validate, first.value)) report('GM1', `the validator refuses a mock: ${title} ${first.text}`);
+      if (!validate) report('GM1', `a mock with no validator: ${title}`);
+      else if (!validate(first.value)) report('GM1', `the validator refuses a mock: ${title} ${first.text}`);
     }
   }
   if (!mocked) return;
   stats.checkedMocks++;
+  if (comparable && mockDataOnly) stats.checkedDataOnlyMocks++;
   if (genHasStructuralParams(compiled.gen)) stats.checkedRuledMocks++;
   if (loops) stats.checkedLoopMocks++;
-}
-
-/** True too when the validator throws: that of a type that is never data does. **/
-function accepts(validate: (value: unknown) => boolean, value: unknown): boolean {
-  try {
-    return validate(value);
-  } catch {
-    return true;
-  }
 }
 
 const INVALID_SEEDS = 3;
@@ -554,7 +584,7 @@ function runRobustnessProbe(compiled: CompiledType, seed: number, out: Violation
   }
 }
 
-// --- Tier B (mock lane): values from the REAL createMockDataFn (nonDataTypes on).
+// --- Tier B (mock lane): values from the REAL createMockDataFn, with non-data planted.
 // Serialize-vs-fail comes from the encoders, not diagnostics: the resolver also reports Errors inside DROPPED subtrees.
 /** A mock value, or none when the mock is missing or cannot build one (a stray `never` deep inside a shell). **/
 interface DrawnMock {

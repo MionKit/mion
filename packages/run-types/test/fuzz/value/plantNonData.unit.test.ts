@@ -91,6 +91,9 @@ describe('plantNonData', () => {
     type Arms = {kind: 'a'; mark: symbol} | {kind: 'b'; inner: Item};
     const arms = planted(getRunType<Arms>(), () => ({kind: 'b', inner: {id: 1}})) as {inner: Item}[];
     expect(arms.every(({inner}) => typeof inner.mark === 'symbol')).toBe(true);
+    // The mock of an arm lacks its non-data member.
+    const lacking = planted(getRunType<Arms>(), () => ({kind: 'a'})) as {mark: symbol}[];
+    expect(lacking.every(({mark}) => typeof mark === 'symbol')).toBe(true);
   });
 
   it('builds a type that is no data as a whole, without its mock', () => {

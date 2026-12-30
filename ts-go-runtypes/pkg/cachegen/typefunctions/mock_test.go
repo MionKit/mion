@@ -42,7 +42,6 @@ func TestMock_AtomicBodies(t *testing.T) {
 	typed := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	const text = "mockStringOf(c)"
 	const anyPool = "const pool0=c.o.anyValuesList??c.d.anyValuesList;return pool0[mockInt(c.r,0,pool0.length-1)]"
-	const symbol = "return mockSymbol(c.r,c.o.symbolName,c.o.symbolLength,c.o.symbolCharSet??c.d.stringCharSet)"
 	// A quote, a backslash, the start of a template placeholder and a newline.
 	const awkward, awkwardCode = "it's\\${x}\n", `'it\'s\\${x}\n'`
 	const number = "mockNumberOf(c)"
@@ -58,13 +57,11 @@ func TestMock_AtomicBodies(t *testing.T) {
 		{"number", kind(reflection.KindNumber), "return mockNumberOf(c,v)", "return mockNumberOf(c,v)"},
 		{"bigint", kind(reflection.KindBigInt), "return mockBigintOf(c,v)", "return mockBigintOf(c,v)"},
 		{"boolean", kind(reflection.KindBoolean), "return mockBooleanOf(c,v)", "return mockBooleanOf(c,v)"},
-		{"symbol", kind(reflection.KindSymbol), symbol, symbol},
 		{"any", kind(reflection.KindAny), anyPool, anyPool},
 		{"unknown", kind(reflection.KindUnknown), anyPool, anyPool},
 		{"null", kind(reflection.KindNull), "return null", "return null"},
 		{"undefined", kind(reflection.KindUndefined), "return undefined", "return undefined"},
 		{"void", kind(reflection.KindVoid), "return undefined", "return undefined"},
-		{"never", kind(reflection.KindNever), "throw new Error('Cannot mock never type.')", "throw new Error('Cannot mock never type.')"},
 		{"empty enum", enumFixture()(), "throw new Error('Cannot mock enum without values.')", "throw new Error('Cannot mock enum without values.')"},
 		{"enum", enumFixture("a", 1.0)(), "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]", "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]!"},
 		{"string literal", literalFixture(awkward)(), "return " + awkwardCode, "return " + awkwardCode + " as T_root"},
@@ -95,8 +92,8 @@ func TestMock_TypedOutput(t *testing.T) {
 		"template": mockTemplateFixture([]any{"a", "b", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
 	}
 	for _, kind := range []reflection.ReflectionKind{
-		reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindUndefined, reflection.KindNull, reflection.KindNever,
-		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt, reflection.KindSymbol,
+		reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindUndefined, reflection.KindNull,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt,
 	} {
 		nodes[fmt.Sprintf("kind %d", kind)] = []*reflection.RunType{{ID: "root", Kind: kind}}
 	}
@@ -190,14 +187,14 @@ var purefnLocalNames = func() *strings.Replacer {
 		"mockNumberOf": purefnids.MockNumberOf, "mockStringOf": purefnids.MockStringOf, "mockBooleanOf": purefnids.MockBooleanOf,
 		"mockBigintOf": purefnids.MockBigintOf, "mockDateOf": purefnids.MockDateOf, "mockIsAbsent": purefnids.MockIsAbsent,
 		"mockInt": purefnids.MockInt, "mockEnumIndex": purefnids.MockEnumIndex, "mockNumber": purefnids.MockNumber, "mockBigint": purefnids.MockBigint,
-		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString, "mockSymbol": purefnids.MockSymbol,
+		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString,
 		"mockItemContext": purefnids.MockItemContext, "mockSlotContext": purefnids.MockSlotContext,
 		"mockPropertyProbability": purefnids.MockPropertyProbability, "mockUnionArm": purefnids.MockUnionArm, "mockEnter": purefnids.MockEnter,
 		"mockPastLimit": purefnids.MockPastLimit, "mockUnionStart": purefnids.MockUnionStart, "mockUnionNext": purefnids.MockUnionNext,
 		"mockDate": purefnids.MockDate, "mockDateText": purefnids.MockDateText, "mockTimeText": purefnids.MockTimeText,
 		"mockDurationText": purefnids.MockDurationText, "mockNeedsTemporal": purefnids.MockNeedsTemporal,
-		"mockRegExp": purefnids.MockRegExp, "mockFunction": purefnids.MockFunction, "mockInstance": purefnids.MockInstance,
-		"mockPick": purefnids.MockPick, "mockChars": purefnids.MockChars, "mockUuidV4": purefnids.MockUuidV4, "mockUuidV7": purefnids.MockUuidV7,
+		"mockInstance": purefnids.MockInstance,
+		"mockPick":     purefnids.MockPick, "mockChars": purefnids.MockChars, "mockUuidV4": purefnids.MockUuidV4, "mockUuidV7": purefnids.MockUuidV7,
 		"mockCardNumber": purefnids.MockCardNumber, "mockIp": purefnids.MockIp, "mockFloat": purefnids.MockFloat, "mockMultiple": purefnids.MockMultiple,
 		"mockAttemptContext": purefnids.MockAttemptContext, "mockSamplingError": purefnids.MockSamplingError,
 		"mockIsNew": purefnids.MockIsNew, "mockKeyOrder": purefnids.MockKeyOrder, "mockTryOther": purefnids.MockTryOther, "mockNarrow": purefnids.MockNarrow, "mockRecordFits": purefnids.MockRecordFits,

@@ -319,20 +319,14 @@ export const ARRAY = {
       // @mion-downgrade-error validation-errors-non-data-root
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-non-data-root
     mockType: () => createMockDataFn<RegExp[]>(),
     mockTypeReflect: () => {
       const v: RegExp[] = [];
+      // @mion-downgrade-error mock-non-data-root
       return createMockDataFn(v);
     },
-    mockTypeExpect: 'skip', // a RegExp is not data: the mock leaves it out
     factoryThrows: true,
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason:
-        'an item is undefined, which no program can hold as a RegExp; scriptcMockGaps checks the empty list of the scriptc target',
-      version: '0.5.1',
-    },
     getSamples: () => ({valid: [], invalid: []}),
   },
 
@@ -1032,15 +1026,13 @@ export const ARRAY = {
       // @mion-downgrade-error validation-errors-symbol-root
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-symbol-root
     mockType: () => createMockDataFn<symbol[]>(),
     mockTypeReflect: () => {
       const v: symbol[] = [];
+      // @mion-downgrade-error mock-symbol-root
       return createMockDataFn(v);
     },
-    // validate/getValidationErrors throw at factory creation (alwaysThrow). The
-    // mock can still construct an array of symbols, but there is no
-    // validator to check it against.
-    mockTypeExpect: 'skip',
     factoryThrows: true,
     getSamples: () => ({valid: [], invalid: []}),
   },

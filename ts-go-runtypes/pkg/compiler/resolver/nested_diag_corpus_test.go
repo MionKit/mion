@@ -98,6 +98,7 @@ var corpusFamilies = []corpusFamily{
 	{"removeUnknownKeysShare", "createRemoveUnknownKeysFn", "{sharedValues: 'share'}"},
 	{"removeUnknownKeysRefuse", "createRemoveUnknownKeysFn", "{sharedValues: 'refuse'}"},
 	{"formatTransform", "createFormatTransformFn", ""},
+	{"mock", "createMockDataFn", ""},
 }
 
 const corpusShared = `/// <reference types="handles" />
@@ -126,6 +127,7 @@ func withCorpusSources(sources map[string]string) map[string]string {
 }
 
 const corpusImports = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn, createFormatTransformFn} from '@mionjs/run-types';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {Callable, CallableWithProp, Tagged, uniq} from './shared.ts';
 import {Counter, WithMethod, SymbolOnly} from './shared.ts';
 `
@@ -150,7 +152,6 @@ var corpusNonData = map[string]bool{
 var corpusExempt = map[string]string{
 	"jsc":  "its one diagnostic is a warning about the document, never a throw or a dropped value (a `RegExp` or `symbol[]` property checks nothing and stays silent); json_schema_left_out_test.go pins it",
 	"csr":  "internal to registerClassSerializer, it carries a class name only",
-	"mk":   "a mock of such a type is left out or throws on purpose, with no diagnostic; mock sites have their own format checks",
 	"prs":  "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
 	"prst": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
 	"pruk": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
@@ -269,7 +270,14 @@ func TestNestedDiagCorpus(t *testing.T) {
 					scanned[file] = cell.codes
 					byCase[caseOf[file]] = append(byCase[caseOf[file]], cell)
 					label := fmt.Sprintf("allInternal=%v %s:\n%s", allInternal, file, sources[file])
+					family := corpusFamilies[slices.IndexFunc(corpusFamilies, func(candidate corpusFamily) bool {
+						return strings.Contains(file, "__"+candidate.name+"__")
+					})]
 					for code := range cell.thrown {
+						// The validator a mock draws against says nothing of its own: the mock reports the same class.
+						if rest, isValidator := strings.CutPrefix(code, "validate-"); isValidator && family.name == "mock" {
+							code = "mock-" + rest
+						}
 						if !slices.Contains(cell.codes, code) {
 							t.Errorf("%s\nthrows %s at runtime but the build reports only %v", label, code, cell.codes)
 						}
@@ -279,9 +287,6 @@ func TestNestedDiagCorpus(t *testing.T) {
 							t.Errorf("%s\nreports %s but ships no function that throws it", label, code)
 						}
 					}
-					family := corpusFamilies[slices.IndexFunc(corpusFamilies, func(candidate corpusFamily) bool {
-						return strings.Contains(file, "__"+candidate.name+"__")
-					})]
 					if corpusAlwaysAccepted[trigger.name] {
 						for _, code := range cell.codes {
 							if level := diagnostics.Definitions[code].Level; level.KeepsOutput() || level == diagnostics.LevelError {

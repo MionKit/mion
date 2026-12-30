@@ -91,19 +91,9 @@ func (profile Profile) RefusesMockCollectionsBehindTwoTypes() bool {
 	return profile.active("collection-behind-two-types")
 }
 
-// RefusesMockUndefinedOrRegExpKeys: a Set item or Map key of undefined, void or RegExp has no mock.
-func (profile Profile) RefusesMockUndefinedOrRegExpKeys() bool {
-	return profile.active("undefined-or-regexp-collection-key")
-}
-
-// RefusesMockNonDataValues: a RegExp or function that is a root, an item or a Promise's value has no mock.
-func (profile Profile) RefusesMockNonDataValues() bool {
-	return profile.active("undefined-cast-to-a-member-type")
-}
-
-// RefusesMockArmsTheTypeLacks: a union's mock never picks an arm its T_<id> drops.
-func (profile Profile) RefusesMockArmsTheTypeLacks() bool {
-	return profile.active("mock-arm-its-type-lacks")
+// RefusesMockUndefinedKeys: a Set item or Map key of undefined or void has no mock.
+func (profile Profile) RefusesMockUndefinedKeys() bool {
+	return profile.active("undefined-collection-key")
 }
 
 // ReadsTupleKeysAsObject: a mocked tuple's keys are read through a parameter typed `object`.
@@ -115,11 +105,6 @@ func (profile Profile) ReadsTupleKeysAsObject() bool {
 // union goes on under its own type.
 func (profile Profile) SettlesAnswersFirst() bool {
 	return profile.active("narrowed-union-keeps-its-type")
-}
-
-// RefusesMockCountsOfDroppedKeys: an object with key rules and a member its T_<id> drops has no mock.
-func (profile Profile) RefusesMockCountsOfDroppedKeys() bool {
-	return profile.active("mock-count-of-a-dropped-key")
 }
 
 // NarrowsMockedValues: a mocked value that becomes one of another object type goes through mockNarrow.

@@ -3,7 +3,7 @@ import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
-import {LISTS, MEMBERS, NON_DATA} from '../../util/mockCase.ts';
+import {LISTS, MEMBERS} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 type Digit = 0 | 1 | 2 | 3;
@@ -212,14 +212,14 @@ export const STRUCTURAL_NODE: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<MethodKeys>(), runType: getRunType<MethodKeys>()}),
     value: () => ({mock: createMockDataFn(methodKeys), runType: getRunType(methodKeys)}),
-    options: [...MEMBERS, ...NON_DATA],
+    options: MEMBERS,
   },
   non_data_keys: {
     title: 'members of types with no data form',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<NonDataKeys>(), runType: getRunType<NonDataKeys>()}),
     value: () => ({mock: createMockDataFn(nonDataKeys), runType: getRunType(nonDataKeys)}),
-    options: [...MEMBERS, ...NON_DATA],
+    options: MEMBERS,
   },
   no_key_members: {
     title: 'members that are no keys',

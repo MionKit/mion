@@ -268,35 +268,17 @@
     "why": "A Map or Set holding its own record, or a class with a private or protected member, fails the checked cast from `T_<id>` to the program's type (`expected map<…>, got Map`): its mock throws."
   },
   {
-    "id": "promise-rejects-an-error-only",
-    "bug": 34,
-    "scope": "typed",
-    "why": "A Promise of a type rejects with an Error only (`expected Error at $, got string`), so a mock whose `promiseReject` takes any value builds a `Promise<unknown>` and casts it."
-  },
-  {
-    "id": "undefined-or-regexp-collection-key",
+    "id": "undefined-collection-key",
     "bug": 35,
-    "capability": "RefusesMockUndefinedOrRegExpKeys",
+    "capability": "RefusesMockUndefinedKeys",
     "scope": "scriptc",
-    "why": "A Set item or Map key of undefined, void or RegExp does not compile (SC1090): its mock throws."
-  },
-  {
-    "id": "mock-arm-its-type-lacks",
-    "capability": "RefusesMockArmsTheTypeLacks",
-    "scope": "scriptc",
-    "why": "A cast is checked at run time, and the `T_<id>` of a union drops its non-data arms, so returning such an arm throws: a mock never picks one."
+    "why": "A Set item or Map key of undefined or void does not compile (SC1090): its mock throws."
   },
   {
     "id": "object-keys-of-a-fixed-tuple",
     "capability": "ReadsTupleKeysAsObject",
     "scope": "typed",
     "why": "`Object.keys` of a tuple whose slots are all required does not compile (SC2020), while the same tuple typed `object` does, so the check of a mocked tuple's keys takes an `object`."
-  },
-  {
-    "id": "mock-count-of-a-dropped-key",
-    "capability": "RefusesMockCountsOfDroppedKeys",
-    "scope": "scriptc",
-    "why": "The `T_<id>` of an object drops its methods and members of no data type, so a native `Object.keys` counts fewer keys than Node: the mock of a counted or closed object with such a member throws."
   },
   {
     "id": "value-of-another-object-type",
@@ -317,12 +299,6 @@
     "scope": "all",
     "why": "An object with declared keys lists an added integer-like key after them, where Node lists it first. The key rules draw key by key, so a mock takes the order from `mockKeyOrder`, not from the finished object.",
     "sites": ["packages/run-types/src/mocking/mockDraw-pure-fns.ts"]
-  },
-  {
-    "id": "undefined-cast-to-a-member-type",
-    "capability": "RefusesMockNonDataValues",
-    "scope": "scriptc",
-    "why": "`undefined` cast to a RegExp or function type throws. A mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast; a root, a slot and a Promise's value throw, and a list of them is empty."
   },
   {
     "id": "narrowed-union-keeps-its-type",

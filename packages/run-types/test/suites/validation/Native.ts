@@ -181,12 +181,6 @@ export const NATIVE = {
 
   promise_string: {
     title: 'Promise',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
-    },
     description: 'A `Promise` is not data, so the factory throws on first call.',
     validateNotes: [
       'DataOnly strips every thenable. The Go pipeline renders an alwaysThrow factory (validate-non-data-root / validation-errors-non-data-root). Validate the resolved value with `Awaited<P>` instead.',
@@ -227,9 +221,11 @@ export const NATIVE = {
       // @mion-downgrade-error validation-errors-non-data-root
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-non-data-root
     mockType: () => createMockDataFn<Promise<string>>(),
     mockTypeReflect: () => {
       const v: Promise<string> = Promise.resolve('x');
+      // @mion-downgrade-error mock-non-data-root
       return createMockDataFn(v);
     },
     factoryThrows: true,

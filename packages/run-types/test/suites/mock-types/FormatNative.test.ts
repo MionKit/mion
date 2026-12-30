@@ -7,7 +7,7 @@ import {testMocksNative} from '../../util/mockCaseNativeAsserts.ts';
 
 type HalfSample = TF.String<{maxLength: 49; mockSamples: ['\uD800']}>;
 
-describe('mocks: value formats without await', () => {
+describe('mocks: value formats in a native build', () => {
   testMocksNative(FORMAT_STRING, MOCK_DIGESTS.FORMAT_STRING);
   testMocksNative(FORMAT_NUMBER, MOCK_DIGESTS.FORMAT_NUMBER);
   testMocksNative(FORMAT_BIGINT, MOCK_DIGESTS.FORMAT_BIGINT);

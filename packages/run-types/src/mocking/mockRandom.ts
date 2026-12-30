@@ -4,7 +4,7 @@
 // Seeded output depends on the exact order of draws, which the generated code sets: test/suites/mocking/mockSeed.test.ts
 // pins it. The fuzz harness imports `mulberry32` from here, since `src/` cannot import from `test/`.
 
-import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
+import {SEEDED_NOW_MS, anyValuesList, stringCharSet} from './constants.mock.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {
   mockBigint,
@@ -12,22 +12,11 @@ import {
   mockDate,
   mockInt,
   mockNumber,
-  mockRegExp,
   mockString,
-  mockSymbol,
   mockUuidV4,
   mockUuidV7,
 } from './mockRandomDraws-pure-fns.ts';
-import type {
-  BigintDraw,
-  BooleanDraw,
-  DateDraw,
-  NumberDraw,
-  RegExpDraw,
-  StringDraw,
-  SymbolDraw,
-  TextDraw,
-} from './mockRandomDraws-pure-fns.ts';
+import type {BigintDraw, BooleanDraw, DateDraw, NumberDraw, StringDraw, TextDraw} from './mockRandomDraws-pure-fns.ts';
 
 // splitmix32 folds a raw seed into a well-distributed 32-bit state so small seeds (0, 1, 2, …) still stream well.
 function splitmix32(seed: number): number {
@@ -88,14 +77,6 @@ export class MockRandom {
   /** `length` defaults to a random 0..30. **/
   string(length?: number, allowedChars: string = stringCharSet, disallowedChars?: string): string {
     return (getRTUtils().getPureFn(mockString) as StringDraw)(this, length, allowedChars, disallowedChars);
-  }
-
-  symbol(name?: string, length?: number, charsSet: string = stringCharSet): symbol {
-    return (getRTUtils().getPureFn(mockSymbol) as SymbolDraw)(this, name, length, charsSet);
-  }
-
-  regExp(list: RegExp[] = mockRegExpsList): RegExp {
-    return (getRTUtils().getPureFn(mockRegExp) as RegExpDraw)(this, list);
   }
 
   /** An omitted `maxDate` defaults to `now()`, which is fixed under a seed. **/

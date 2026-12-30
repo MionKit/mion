@@ -9,12 +9,18 @@ import {MOCK_TYPE_CASES} from './index.ts';
 type OddNames = {'': string; 'þ@a': number};
 
 const INSIDE = 'never a root: mocked inside its parent';
+const NO_DATA = 'no data, so it has no mock function: test/suites/mocking/mockNonData.test.ts';
 
 const UNCOVERED: Partial<Record<RunTypeKindName, string>> = {
+  never: NO_DATA,
+  symbol: NO_DATA,
+  regexp: NO_DATA,
+  function: NO_DATA,
+  promise: NO_DATA,
   intersection: 'the build turns it into an object, a union, its base type or never',
-  method: INSIDE,
-  methodSignature: INSIDE,
-  callSignature: INSIDE,
+  method: NO_DATA,
+  methodSignature: NO_DATA,
+  callSignature: NO_DATA,
   property: INSIDE,
   propertySignature: INSIDE,
   indexSignature: INSIDE,

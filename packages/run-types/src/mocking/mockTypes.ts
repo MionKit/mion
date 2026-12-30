@@ -19,21 +19,12 @@ export interface MockOptions {
   enumIndex?: number;
   /** Pool for the `object` kind. **/
   objectList: object[];
-  /** Promise resolution delay (ms). 0 = synchronous (microtask). **/
-  promiseTimeOut: number;
-  /** When set the mocked Promise rejects with this value. **/
-  promiseReject?: unknown;
-  /** Pool for the `regexp` kind, drawn only when `nonDataTypes` is on (a RegExp is not data). **/
-  regexpList: RegExp[];
   /** Upper bound used when `stringLength` is omitted. **/
   maxRandomStringLength: number;
   /** Force a specific string length. **/
   stringLength?: number;
   /** Character set used by `mockString`. **/
   stringCharSet: string;
-  symbolLength?: number;
-  symbolCharSet?: string;
-  symbolName?: string;
   /** Upper bound for array / Map / Set / indexSignature sizes. **/
   maxRandomItemsLength: number;
   /** Force a specific length. **/
@@ -48,13 +39,8 @@ export interface MockOptions {
   paramsOptions?: MockOptions[];
   /** Nested visits of one type, so a mock ends: past it `undefined`, or a throw where a value is required. **/
   maxMockRecursion: number;
-  /** Generate values for the DataOnly-stripped kinds (functions / methods / call signatures, `RegExp`, and the
-   *  non-serialisable natives) instead of skipping or throwing on them. Off by default, since a mock is a
-   *  DataOnly-shaped value; on, the mock carries the non-data members and exercises the serializers' drop / fail. **/
-  nonDataTypes?: boolean;
   /** Generate a value that FAILS `validate<T>`: a mock with ONE position replaced by a wrong value, checked by the type's
-   *  own validator. Only a type that accepts everything (`any`) still gets a valid one; a type with no validator
-   *  (a function, `symbol`, `RegExp`, …) is replaced whole. Off by default. **/
+   *  own validator. Only a type that accepts everything (`any`) still gets a valid one. Off by default. **/
   invalid?: boolean;
   /** Biases how DEEP (0..1) the `invalid` value lands: `1` breaks a leaf, `0` replaces the whole root, values in between
    *  reach every depth (a whole nested object can become a non-object). A `Date`, `Map`, `Set` or registered class is
@@ -112,7 +98,7 @@ type Inside<T, Depth extends number> = unknown extends T
       ? HasFormat<T> extends true
         ? never
         : {min?: Date; max?: Date}
-      : [T] extends [string | boolean | bigint | symbol | DataOnlyNativeExtra[keyof DataOnlyNativeExtra]]
+      : [T] extends [string | boolean | bigint | DataOnlyNativeExtra[keyof DataOnlyNativeExtra]]
         ? never
         : [T] extends [ReadonlyMap<infer K, infer V>]
           ? {keys?: FieldValues<K, Depth>; values?: FieldValues<V, Depth>}
@@ -192,8 +178,6 @@ export interface UserMocks {
   length: (settings: object, asked: number, least: number, most: number) => number;
   /** Throws when `settings` ask for another length than the list reached. **/
   reached: (settings: object, asked: number | undefined, count: number) => void;
-  /** Throws for a member that is no data. **/
-  noData: (settings: object, name: string) => never;
   /** Throws for a type that no value can satisfy. **/
   impossible: (kind: number) => never;
 }

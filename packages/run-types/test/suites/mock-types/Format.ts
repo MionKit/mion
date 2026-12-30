@@ -76,7 +76,6 @@ type FormatUnion = Uppercase | TF.Number<{gt: 5; lt: 9}> | null;
 type FormatMap = Map<Lowercase, TF.Number<{min: 2; max: 8}>>;
 type FormatSet = Set<ReplaceAll>;
 type FormatRecord = Record<TF.UUIDv4, TF.IPv4>;
-type FormatPromise = Promise<Lowercase>;
 interface FormatLoop {
   name: Lowercase;
   next?: FormatLoop;
@@ -846,7 +845,6 @@ export const FORMAT_BIGINT: Record<string, MockCase> = {
 
 const formatObject = {id: 'a', email: 'b', name: 'c', age: 1, tags: ['d']};
 const record = {key0: 'a'};
-const promised = Promise.resolve('a');
 const loop = {name: 'a', next: {name: 'b'}};
 
 export const FORMAT_NESTED: Record<string, MockCase> = {
@@ -893,12 +891,6 @@ export const FORMAT_NESTED: Record<string, MockCase> = {
     options: LISTS,
     static: () => ({mock: createMockDataFn<FormatRecord>(), runType: getRunType<FormatRecord>()}),
     value: () => ({mock: createMockDataFn(record as FormatRecord), runType: getRunType(record as FormatRecord)}),
-  },
-  promise: {
-    title: 'a promise of a format',
-    kind: 'promise',
-    static: () => ({mock: createMockDataFn<FormatPromise>(), runType: getRunType<FormatPromise>()}),
-    value: () => ({mock: createMockDataFn(promised as FormatPromise), runType: getRunType(promised as FormatPromise)}),
   },
   loop: {
     title: 'a format on a loop',

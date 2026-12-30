@@ -444,7 +444,8 @@ export function armOf(value: object, node: RunType | undefined, resolve: Resolve
     if (!isObjectShape(arm)) return false;
     const record = value as Record<string, unknown>;
     return [...keptMembers(arm, resolve, false).named].every(([name, member]) => {
-      if (!Object.hasOwn(record, name)) return Boolean(member.optional);
+      // A mock leaves a non-data member out.
+      if (!Object.hasOwn(record, name)) return Boolean(member.optional) || holdsNoDataVisitor(member.child, resolve);
       const child = deref(member.child, resolve);
       return child?.kind !== RunTypeKind.literal || child.literal === record[name];
     });

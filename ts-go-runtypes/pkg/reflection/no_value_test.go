@@ -76,6 +76,9 @@ func TestNoValueIDs(t *testing.T) {
 		{"union with no arms", &RunType{Kind: KindUnion}, false},
 		{"[string, never]", tuple(slot(str), slot(never)), true},
 		{"[string, never?]", tuple(slot(str), &RunType{Kind: KindTupleMember, Optional: true, Child: never}), false},
+		{"{b: string; a: [symbol, never]}", object(prop("b", str), prop("a", tuple(slot(&RunType{Kind: KindSymbol}), slot(never)))), false},
+		{"{a: never} | symbol", &RunType{Kind: KindUnion, Children: []*RunType{object(prop("a", never)), {Kind: KindSymbol}}}, true},
+		{"symbol | (() => void)", &RunType{Kind: KindUnion, Children: []*RunType{{Kind: KindSymbol}, {Kind: KindFunction}}}, false},
 		{"[string, ...never[]]", tuple(slot(str), &RunType{Kind: KindTupleMember, Flags: []string{"rest"}, Child: never}), false},
 	}
 	for _, testCase := range cases {

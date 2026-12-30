@@ -21,7 +21,6 @@ func TestMock_AnswersFirst(t *testing.T) {
 		want  string
 	}{
 		{"null", kind(reflection.KindNull), mockAnswerBody},
-		{"symbol", kind(reflection.KindSymbol), mockAnswerBody},
 		{"any", kind(reflection.KindAny), mockAnswerBody},
 		{"string, in its own draw", kind(reflection.KindString), "return mockStringOf(c,v)"},
 		{"object", mockObjectGraph(mockMember{name: "a", item: "boo"}), mockAnswerBody},
@@ -59,7 +58,7 @@ func TestMock_SettlesAnswersFirst(t *testing.T) {
 		{"object", mockObjectGraph(mockMember{name: "a", item: "boo"}), settled + "({a:mockBooleanOf(c,s0?.a)})"},
 		{"tuple", mockGraph(mockTupleOf("root", "boo")...), mockAnswerBody + "const s0:V_root|undefined=v;const slot0=mockSlotContext(c,0);return [mockBooleanOf(slot0,s0?.['0'])] as T_root"},
 		{"a union without settings", mockUnionGraph(mockUnionOf("root", "boo", "nul")), mockAnswerBody + "let at0=mockUnionStart(c,2,-1,v===undefined?-1:0);"},
-		{"nothing to read", mockObjectGraph(mockMember{name: "go", item: "boo", change: func(member *reflection.RunType) { member.Kind = reflection.KindMethod }}), mockAnswerBody + "return "},
+		{"nothing to read", mockObjectGraph(), mockAnswerBody + "return "},
 	} {
 		if got := graph(row.nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()}); !strings.Contains(got, row.want) {
 			t.Errorf("%s:\n got %s\nwant %s", row.name, got, row.want)

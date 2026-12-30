@@ -83,23 +83,16 @@ function isImpossible(runType: RunType): boolean {
   return false;
 }
 
-/** None for a type that is never data, its validator throws when built, or one the build saw only as `injectedId`. **/
+/** None for a type the build saw only as `injectedId`: a run type passed in brings no validator. **/
 function validatorOf(typeId: string, injectedId?: string): MockCheck | undefined {
   const family = getFnHash('validate') + '_';
-  let validate: unknown;
-  try {
-    // Through `unknown`: a direct cast is one more untyped function under scriptc.
-    validate = getRTUtils().getRT(family + typeId)?.fn;
-    if (!validate && injectedId !== undefined && injectedId !== typeId && getRTUtils().getRT(family + injectedId))
-      return undefined;
-  } catch {
-    return undefined;
-  }
-  if (!validate)
-    throw new Error(
-      "`invalid: true` needs the type's validator, which a build with `target: 'scriptc'` leaves out: run it on Node."
-    );
-  return validate as MockCheck;
+  // Through `unknown`: a direct cast is one more untyped function under scriptc.
+  const validate: unknown = getRTUtils().getRT(family + typeId)?.fn;
+  if (validate) return validate as MockCheck;
+  if (injectedId !== undefined && injectedId !== typeId && getRTUtils().getRT(family + injectedId)) return undefined;
+  throw new Error(
+    "`invalid: true` needs the type's validator, which a build with `target: 'scriptc'` leaves out: run it on Node."
+  );
 }
 
 /** The id the build injected: a plain id, or the runtype's entry, registered here before its key is read. **/
@@ -149,7 +142,6 @@ function checkBag(bag: MockOptions): void {
   checkRange('minDate', bag.minDate, 'maxDate', bag.maxDate);
   checkCount('stringLength', bag.stringLength);
   checkCount('maxRandomStringLength', bag.maxRandomStringLength);
-  checkCount('symbolLength', bag.symbolLength);
   checkCount('arrayLength', bag.arrayLength);
   checkCount('maxRandomItemsLength', bag.maxRandomItemsLength);
   checkCount('enumIndex', bag.enumIndex);

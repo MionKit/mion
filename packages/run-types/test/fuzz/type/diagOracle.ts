@@ -7,10 +7,10 @@ import type {WiredFns} from './typeFuzzHarness.ts';
 
 /** The codes an alwaysThrow entry carries (pkg/diagnostics/codes_runtype.go). **/
 const ALWAYS_THROW_CODE =
-  /^(?:(?:validate|validation-errors|json-prepare|json-prepare-clone|json-restore)-[a-z-]+-root|unknown-keys-(?:object-union|symbol-key|private-fields|shared-value-refused)|internal-kind-not-compilable)$/;
+  /^(?:(?:validate|validation-errors|mock|json-prepare|json-prepare-clone|json-restore)-[a-z-]+-root|unknown-keys-(?:object-union|symbol-key|private-fields|shared-value-refused)|internal-kind-not-compilable)$/;
 /** The notes a family leaves when it drops a member DataOnly strips. **/
 const DROP_NOTE_CODE =
-  /^(?:(?:validate|validation-errors|json-prepare|json-prepare-clone|json-restore)-[a-z-]+-dropped|unknown-keys-(?:function-shared|method-not-copied|static-dropped|non-data-shared|value-shared)|data-proto-property-dropped)$/;
+  /^(?:(?:validate|validation-errors|mock|json-prepare|json-prepare-clone|json-restore)-[a-z-]+-dropped|unknown-keys-(?:function-shared|method-not-copied|static-dropped|non-data-shared|value-shared)|data-proto-property-dropped)$/;
 
 export function isDropNote(code: string): boolean {
   return DROP_NOTE_CODE.test(code);

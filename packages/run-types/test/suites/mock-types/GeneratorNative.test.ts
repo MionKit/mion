@@ -3,7 +3,7 @@ import {GENERATOR_STRING, REDRAWN_STRING, GENERATOR_NESTED, SAMPLING_UNION} from
 import {MOCK_DIGESTS} from '../../util/mockDigests.ts';
 import {testMocksNative} from '../../util/mockCaseNativeAsserts.ts';
 
-describe('mocks: generators and sampling failures without await', () => {
+describe('mocks: generators and sampling failures in a native build', () => {
   testMocksNative(GENERATOR_STRING, MOCK_DIGESTS.GENERATOR_STRING);
   testMocksNative(REDRAWN_STRING, MOCK_DIGESTS.REDRAWN_STRING);
   testMocksNative(GENERATOR_NESTED, MOCK_DIGESTS.GENERATOR_NESTED);

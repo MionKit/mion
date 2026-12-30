@@ -12,7 +12,6 @@ import {REDRAWN_URL} from './GeneratorNode.ts';
 import {KEY_RULES} from './KeyRules.ts';
 import {OBJECT} from './Object.ts';
 import {OBJECT_NODE} from './ObjectNode.ts';
-import {PROMISE} from './Promise.ts';
 import {RECORD} from './Record.ts';
 import {RECURSIVE} from './Recursive.ts';
 import {RECURSIVE_NODE} from './RecursiveNode.ts';
@@ -51,7 +50,6 @@ export const MOCK_TYPE_CASES: Record<string, Record<string, MockCase>> = {
   KEY_RULES,
   OBJECT,
   OBJECT_NODE,
-  PROMISE,
   RECORD,
   RECURSIVE,
   RECURSIVE_NODE,

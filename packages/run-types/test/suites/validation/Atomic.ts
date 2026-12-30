@@ -659,11 +659,13 @@ export const ATOMIC = {
     },
     mockType: () => {
       const sym = Symbol('hello');
+      // @mion-downgrade-error mock-symbol-root
       return createMockDataFn<typeof sym>();
     },
     mockTypeReflect: () => {
       const sym = Symbol('hello');
       const v: typeof sym = sym;
+      // @mion-downgrade-error mock-symbol-root
       return createMockDataFn(v);
     },
     factoryThrows: true,
@@ -678,7 +680,7 @@ export const ATOMIC = {
       reason: 'no value has type `never`: the reflect forms pass `null as never`, which the binary checks and rejects',
       version: '0.5.1',
     },
-    description: 'The `never` keyword rejects every value, and mockType throws.',
+    description: 'The `never` keyword rejects every value, and it has no mock function.',
     validateNotes: 'No value satisfies `never`. The validator is hard-coded to return `false` for every input.',
     validate: () => createValidateFn<never>(),
     standardSchema: () => createStandardSchema<never>(),
@@ -705,12 +707,14 @@ export const ATOMIC = {
       const v: never = null as never;
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-never-root
     mockType: () => createMockDataFn<never>(),
     mockTypeReflect: () => {
       const v: never = null as never;
+      // @mion-downgrade-error mock-never-root
       return createMockDataFn(v);
     },
-    mockTypeExpect: 'throw',
+    mockThrows: true,
     getSamples: () => ({
       valid: [],
       invalid: [true, false, 1, '3', {}, 'hello', null, undefined, NaN, []],
@@ -931,17 +935,9 @@ export const ATOMIC = {
     // type and dispatches to the regexp-literal arm, diverging from the static form.
     getValidationErrorsReflect: 'not-supported',
     deserializeGetValidationErrorsReflect: 'not-supported',
-    // A RegExp is not data: a plain mock leaves it out (undefined), like a function.
+    // @mion-downgrade-error mock-non-data-root
     mockType: () => createMockDataFn<RegExp>(),
-    mockTypeExpect: 'skip',
     mockTypeReflect: 'not-supported',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static'],
-      reason:
-        'the mock is undefined, which no program can hold as a RegExp; scriptcMockGaps checks the error of the scriptc target',
-      version: '0.5.1',
-    },
     factoryThrows: true,
     getSamples: () => ({valid: [], invalid: []}),
   },
@@ -1036,9 +1032,11 @@ export const ATOMIC = {
       // @mion-downgrade-error validation-errors-symbol-root
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-symbol-root
     mockType: () => createMockDataFn<symbol>(),
     mockTypeReflect: () => {
       const v: symbol = Symbol();
+      // @mion-downgrade-error mock-symbol-root
       return createMockDataFn(v);
     },
     factoryThrows: true,

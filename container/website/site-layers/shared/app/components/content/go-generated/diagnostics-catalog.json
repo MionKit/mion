@@ -22,6 +22,11 @@
       "description": "From createValidateFn and createGetValidationErrorsFn."
     },
     {
+      "key": "mocking",
+      "label": "Mocking",
+      "description": "From createMockDataFn."
+    },
+    {
       "key": "serialization",
       "label": "Serialization",
       "description": "From the JSON families and createJsonSchemaFn, plus members that can never be data."
@@ -581,6 +586,105 @@
       "summary": "Same as `validate-symbol-root`, for `createGetValidationErrorsFn`. Your type is a `symbol`, or one named symbol such as `typeof mySymbol`, and each symbol's identity is lost when it crosses a network, a worker or a process. Use a string union instead.",
       "fix": "type Status = 'pending' | 'active' | 'done';",
       "example": "import {createGetValidationErrorsFn} from '@mionjs/run-types';\nexport const errorsOf = createGetValidationErrorsFn<symbol>();"
+    },
+    {
+      "code": "mock-all-members-skipped-root",
+      "subsystem": "mocking",
+      "level": "devError",
+      "headline": "Type `{type}` can never be mocked: every member is dropped ({members}), so the generated function will always fail.",
+      "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to mock is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (mock-non-data-property-dropped). Keep at least one data member. A written `{}`, an empty interface and an all-optional data interface are data.",
+      "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<{id: symbol}>();"
+    },
+    {
+      "code": "mock-function-property-dropped",
+      "subsystem": "mocking",
+      "level": "warning",
+      "headline": "Property `{property}` is a function, which is not data: the mock is made without it.",
+      "summary": "A mock holds only data, so the property is left out and the others are still mocked. You see this for an optional function property or one in a union member. A required one reports `mock-method-dropped`. Remove the property, or replace it with the data it would produce.",
+      "fix": null,
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\ninterface Button { label: string; onClick?: () => void }\nexport const mockButton = createMockDataFn<Button>();"
+    },
+    {
+      "code": "mock-function-root",
+      "subsystem": "mocking",
+      "level": "devError",
+      "headline": "Type `{type}` can never be mocked: the generated function will always fail.",
+      "summary": "Your type is a function, a method, or an interface with a call signature. A function is code, not data. Mock what it takes or returns instead.",
+      "fix": "const mockArgs = createMockDataFn<Parameters<typeof handler>>();\nconst mockResult = createMockDataFn<Awaited<ReturnType<typeof handler>>>();",
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<() => void>();"
+    },
+    {
+      "code": "mock-method-dropped",
+      "subsystem": "mocking",
+      "level": "info",
+      "headline": "Method `{method}` is not data: the mock is made without it.",
+      "summary": "A method like `greet(): string`, or a function property like `onClick: () => void`, is not data, so the mock leaves it out. The mock of a registered class is an instance, which has the methods of its class.",
+      "fix": null,
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\ninterface User { name: string; greet(): string; }\nexport const mockUser = createMockDataFn<User>();"
+    },
+    {
+      "code": "mock-never-root",
+      "subsystem": "mocking",
+      "level": "devError",
+      "headline": "Type `{type}` can never be mocked: the generated function will always fail.",
+      "summary": "Your type resolves to `never`, so no value can ever match it and there is nothing to mock. Use a concrete type that matches your data.",
+      "fix": "type Tag = 'pending' | 'active' | 'done';",
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<never>();"
+    },
+    {
+      "code": "mock-non-data-property-dropped",
+      "subsystem": "mocking",
+      "level": "warning",
+      "headline": "Property `{property}` {reason}, so it holds no data: the mock is made without it.",
+      "summary": "A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is left out, so `{ id: symbol; name: string }` is mocked as `{ name: string }`. A value that holds only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, the whole type fails with `mock-all-members-skipped-root`.",
+      "fix": null,
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\ninterface Box { id: symbol; name: string; }\nexport const mockBox = createMockDataFn<Box>();"
+    },
+    {
+      "code": "mock-non-data-root",
+      "subsystem": "mocking",
+      "level": "devError",
+      "headline": "Type `{type}` can never be mocked: the generated function will always fail.",
+      "summary": "A mock holds only data. Your type is a built-in class with no JSON form, such as `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, `Buffer` or a typed array like `Uint8Array`. Only `Date`, `Map`, `Set`, `URL` and the Temporal types are supported. Mock plain data and build the value from it.",
+      "fix": "const mockBytes = createMockDataFn<number[]>();\nconst bytes = Uint8Array.from(mockBytes());",
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<Uint8Array>();"
+    },
+    {
+      "code": "mock-static-dropped",
+      "subsystem": "mocking",
+      "level": "info",
+      "headline": "Static member `{member}` is not part of instance data: the mock is made without it.",
+      "summary": "Static members belong to the class, not its instances, so the mock leaves them out.",
+      "fix": null,
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nclass Config { static version = 1; name = ''; }\nexport const mockConfig = createMockDataFn<Config>();"
+    },
+    {
+      "code": "mock-symbol-key-dropped",
+      "subsystem": "mocking",
+      "level": "warning",
+      "headline": "Symbol-keyed property `{property}` is not data: the mock is made without it.",
+      "summary": "JSON has string keys only, so the mock leaves out a symbol-keyed property. Use a string key if the property holds real data.",
+      "fix": "interface Item {\n  id: string; // instead of [Symbol.for('id')]: string\n}",
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nconst tag = Symbol('tag');\ninterface Item { id: string; [tag]: string }\nexport const mockItem = createMockDataFn<Item>();"
+    },
+    {
+      "code": "mock-symbol-root",
+      "subsystem": "mocking",
+      "level": "devError",
+      "headline": "Type `{type}` can never be mocked: the generated function will always fail.",
+      "summary": "A mock holds only data. Your type is a `symbol`, or one named symbol such as `typeof mySymbol`, whose identity is lost when it crosses a network, a worker or a process. Use a string union instead.",
+      "fix": "type Status = 'pending' | 'active' | 'done';",
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<symbol>();"
+    },
+    {
+      "code": "mock-union-member-dropped",
+      "subsystem": "mocking",
+      "level": "warning",
+      "headline": "Union member(s) of type `{type}` can't be represented as data: the mock is always one of the remaining members.",
+      "summary": "A mock holds only data, so `Date | symbol` is mocked as `Date`. A member holding only non-data inside, like `symbol[]`, is dropped too. If no member has a data form, the whole type fails with `mock-all-members-skipped-root`.",
+      "fix": null,
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<Date | symbol>();"
     },
     {
       "code": "data-non-enumerable-required",

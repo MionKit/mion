@@ -686,17 +686,12 @@ export const TUPLE = {
       // @mion-downgrade-error validation-errors-function-root
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-function-root
     mockType: () => createMockDataFn<[number, () => any]>(),
     mockTypeReflect: () => {
       const v: [number, () => any] = [3, () => null];
+      // @mion-downgrade-error mock-function-root
       return createMockDataFn(v);
-    },
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason:
-        'the slot is undefined, which no program can hold as a function; scriptcMockGaps checks the error of the scriptc target',
-      version: '0.5.1',
     },
     factoryThrows: true,
     getSamples: (): ValidationSamples => ({valid: [], invalid: []}),

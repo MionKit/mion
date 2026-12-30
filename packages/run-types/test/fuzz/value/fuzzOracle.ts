@@ -70,6 +70,8 @@ export interface FuzzTarget {
 //   GM2 mock-seeded      one seed gives the same mock again, with an empty `values` too
 //   GM3 mock-ends        a mock throws at the depth limit only for a type that holds itself
 //   GM4 mock-invalid     an `invalid` mock fails the type's validator, and one seed gives it again
+//   GM5 mock-non-data    a type has no mock function exactly when it holds no data, `never` included
+//   GM6 mock-data-only   T and DataOnly<T> give the same mock for one seed
 //   O12 cross-wire      jsonEncode(compactDecode(compactEncode v)) === jsonEncode(v)
 //                       — the clone and compact wires must agree on the same
 //                       DataOnly value (model-free: no projection oracle needed)
@@ -131,6 +133,8 @@ export type OracleId =
   | 'GM2'
   | 'GM3'
   | 'GM4'
+  | 'GM5'
+  | 'GM6'
   | 'D1'
   | 'D2'
   | 'D3'

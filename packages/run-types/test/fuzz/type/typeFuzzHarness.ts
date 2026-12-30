@@ -73,7 +73,7 @@ export function writeTypedModule(dir: string, name: string, code: string): strin
     .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');
 }
 
-/** `mock` is the REAL product mock (nonDataTypes on), the behaviour tier's value source, so it is not in FN_KEYS. **/
+/** `mock` is the REAL product mock with non-data planted, the behaviour tier's value source, so it is not in FN_KEYS. **/
 export type WiredFns = Partial<
   Pick<
     FuzzTarget,
@@ -106,12 +106,14 @@ export type WiredFns = Partial<
     /** The mock with every optional member drawn, so D3 sees the members a plain mock may leave out. **/
     mockFull: FuzzTarget['mock'];
     mockWith: (options: Partial<MockOptions>, values?: Record<string, never>) => unknown;
+    /** `createMockDataFn<DataOnly<T>>()`, which GM6 holds against `mockWith`. **/
+    mockDataOnly: (options: Partial<MockOptions>) => unknown;
     /** `createValidateFn<DataOnly<T>>()`, which D4 holds against `validate`. **/
     validateDataOnly: FuzzTarget['validate'];
   }
 >;
 
-type FnKey = Exclude<keyof WiredFns, 'mock' | 'mockFull' | 'mockWith'>;
+type FnKey = Exclude<keyof WiredFns, 'mock' | 'mockFull' | 'mockWith' | 'mockDataOnly'>;
 type FnFactory = (value: undefined, options: undefined, tuple: never) => unknown;
 
 /** Entry-tuple tag to the function it builds and its factory. **/
@@ -179,7 +181,7 @@ export interface CompiledType {
   wireErrors: Partial<Record<keyof WiredFns, string>>;
   /** The line of each function's call site in `source`, where its diagnostics are reported. **/
   siteLines: Partial<Record<keyof WiredFns, number>>;
-  /** The reflection ids of `createMockDataFn<T>()` and `getRunTypeId<DataOnly<T>>()`. **/
+  /** The reflection ids of `createMockDataFn<T>()` and `createMockDataFn<DataOnly<T>>()`. **/
   reflectionIds: {type?: string; dataOnly?: string};
   /** The generated modules by name, as the resolver served them. **/
   entryModules: Record<string, string>;
@@ -212,13 +214,12 @@ export async function generateModules(
 /** Seeded, so every build draws the same samples for a pattern: the process keeps the first run type of an id. **/
 export const SEEDED_MOCK = 'createMockDataFn<T>(undefined, {mock: {seed: 1}});';
 
-/** One call site per family, then the T and DataOnly<T> reflection sites: compileType tells them apart by order.
- *  The T one is a mock site, so the build also loads what a mock of T needs. **/
+/** One call site per family, then the mocks of T and DataOnly<T>, which bring their reflection too: compileType tells
+ *  them apart by order. **/
 export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?: string} = {name: 'DataOnly'}): string {
   const {decls, rootExpr} = renderGenerated(gen);
   return `import {
   ${siteFactories(FIXTURE_SITES).join(',\n  ')},
-  getRunTypeId,
   type DataOnly,
 } from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -227,7 +228,7 @@ type T = ${rootExpr};
 ${FIXTURE_SITES.map((site) => `${renderSite(site)};`).join('\n')}
 ${SEEDED_MOCK}
 ${renderSite(VALIDATE_DATA_ONLY, dataOnly.name)};
-getRunTypeId<${dataOnly.name}<T>>();
+createMockDataFn<${dataOnly.name}<T>>();
 `;
 }
 
@@ -301,12 +302,12 @@ export async function compileType(
   const siteLines: CompiledType['siteLines'] = {};
   // Site positions are UTF-8 byte offsets; lines break where TypeScript's do.
   const sourceBytes = Buffer.from(source, 'utf8');
-  for (const [key, {site}] of Object.entries(byKey) as [FnKey, {site: Site}][]) {
-    siteLines[key] = sourceBytes
+  const lineOf = (site: Site) =>
+    sourceBytes
       .subarray(0, site.pos)
       .toString('utf8')
       .split(/\r\n|[\n\r\u2028\u2029]/).length;
-  }
+  for (const [key, {site}] of Object.entries(byKey) as [FnKey, {site: Site}][]) siteLines[key] = lineOf(site);
   for (const [key, factory] of WIRED) {
     wire(wired, wireErrors, key, () => factory(undefined, undefined, byKey[key]?.tuple as never) as never);
   }
@@ -316,25 +317,26 @@ export async function compileType(
     fnCacheKeys[key] = tuple[3] as string;
 
   // Pass the reflection entry tuple as the plugin does: the function factories' caches never link the reflection graph.
-  // Planted non-data makes the encoders exercise their drop / fail paths.
-  const reflectionId = reflectionSites[0]?.id;
-  const reflectionTuple = reflectionId !== undefined ? tuples[reflectionId] : undefined;
-  if (reflectionId !== undefined && reflectionTuple !== undefined) {
-    const runType = () => getRunType(undefined, reflectionId as never) as RunType;
-    // Built at the first draw: a type that is no data as a whole has values to plant, but no mock.
-    const planted = (optionalProbability: number) => {
-      let mockFn: (() => unknown) | undefined;
-      const draw = () =>
-        (mockFn ??= createMockDataFn(undefined, {mock: {nonDataTypes: true, optionalProbability}}, reflectionTuple as never))();
-      return () => plantNonData(runType(), draw, {absent: 1 - optionalProbability});
-    };
-    wire(wired, wireErrors, 'mock', () => planted(0.5));
-    wire(wired, wireErrors, 'mockFull', () => planted(1));
-    wire(wired, wireErrors, 'mockWith', () => {
-      // Without nonDataTypes a promise of non-data rejects later, with nobody waiting for it.
-      const mockFn = createMockDataFn(undefined, {mock: {nonDataTypes: true}}, reflectionTuple as never);
-      return (options, values) => mockFn({mock: options, values: values as never});
+  const wireMock = (key: 'mockWith' | 'mockDataOnly', site: Site | undefined) => {
+    const tuple = site && tuples[site.id];
+    if (!tuple) return;
+    siteLines[key] = lineOf(site);
+    wire(wired, wireErrors, key, () => {
+      const mockFn = createMockDataFn(undefined, undefined, tuple as never);
+      return (options: Partial<MockOptions>, values?: Record<string, never>) => mockFn({mock: options, values: values as never});
     });
+  };
+  wireMock('mockWith', reflectionSites[0]);
+  wireMock('mockDataOnly', reflectionSites[1]);
+  if (siteLines.mockWith !== undefined) {
+    // A type that is no data as a whole has values to plant, but no mock. Planted non-data makes the encoders
+    // exercise their drop / fail paths.
+    const planted = (optionalProbability: number) => () => {
+      const runType = getRunType(undefined, reflectionIds.type as never) as RunType;
+      return plantNonData(runType, () => wired.mockWith!({optionalProbability}), {absent: 1 - optionalProbability});
+    };
+    wired.mock = planted(0.5);
+    wired.mockFull = planted(1);
   }
 
   return {...partial, wired, wireErrors, siteLines, reflectionIds, fnCacheKeys};

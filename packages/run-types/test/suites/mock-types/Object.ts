@@ -2,7 +2,7 @@ import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
-import {LISTS, MEMBERS, NON_DATA} from '../../util/mockCase.ts';
+import {LISTS, MEMBERS} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 const tag: unique symbol = Symbol('tag');
@@ -260,7 +260,6 @@ export const OBJECT: Record<string, MockCase> = {
       runType: getRunType<{a: string; greet(): void; 'x-y': () => void; b: number}>(),
     }),
     value: () => ({mock: createMockDataFn(method), runType: getRunType(method)}),
-    options: NON_DATA,
   },
   symbol_first: {
     title: 'a symbol first',

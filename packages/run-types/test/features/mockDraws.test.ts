@@ -52,12 +52,6 @@ const CASES: Record<string, (random: MockRandom) => unknown> = {
   'string(undefined, empty)': (random) => random.string(undefined, ''),
   'string(5, abc, b)': (random) => random.string(5, 'abc', 'b'),
   'string(5, abc, cba)': (random) => random.string(5, 'abc', 'cba'),
-  'symbol()': (random) => random.symbol(),
-  'symbol(name)': (random) => random.symbol('name'),
-  'symbol(empty name)': (random) => random.symbol(''),
-  'symbol(undefined, 4)': (random) => random.symbol(undefined, 4),
-  'symbol(undefined, 4, ab)': (random) => random.symbol(undefined, 4, 'ab'),
-  'symbol(undefined, 4, empty)': (random) => random.symbol(undefined, 4, ''),
   'date()': (random) => random.date().toISOString(),
   'date(5)': (random) => random.date(5).toISOString(),
   'date(undefined, 1000)': (random) => random.date(undefined, 1000).toISOString(),
@@ -65,9 +59,6 @@ const CASES: Record<string, (random: MockRandom) => unknown> = {
   'date(7, 7)': (random) => random.date(7, 7).toISOString(),
   'date(9, 2)': (random) => random.date(9, 2).toISOString(),
   'date(Date, 2)': (random) => random.date(new Date(9), 2).toISOString(),
-  'regExp()': (random) => String(random.regExp()),
-  'regExp(two)': (random) => String(random.regExp([/a/, /b/g])),
-  'regExp(one)': (random) => String(random.regExp([/a/])),
 };
 
 const PINNED: Record<string, string[]> = {
@@ -173,36 +164,6 @@ const PINNED: Record<string, string[]> = {
     'throws Can not generate random string as allowedChars and disallowedChars are mutually exclusive | throws Can not generate random string as allowedChars and disallowedChars are mutually exclusive | throws Can not generate random string as allowedChars and disallowedChars are mutually exclusive > 0.7671707028057426',
     'throws Can not generate random string as allowedChars and disallowedChars are mutually exclusive | throws Can not generate random string as allowedChars and disallowedChars are mutually exclusive | throws Can not generate random string as allowedChars and disallowedChars are mutually exclusive > 0.4777817411813885',
   ],
-  'symbol()': [
-    'Symbol(;rA[$E) | Symbol(R) | Symbol(Al~pyIPp,y7U*iA)$t) > 0.6854795226827264',
-    'Symbol(^T4Vc6)?J&cbr{iIE;L6Ph*) | Symbol(KT)=Ht!w) | Symbol(2|]mPJ[:lvlEV_zt) > 0.0489516481757164',
-    'Symbol(92CVdgK#{.J6G%) | Symbol(C+9%DY%))Bb{?jHT) | Symbol(t@j(h%}:TSq) > 0.5053449277766049',
-  ],
-  'symbol(name)': [
-    'Symbol(name) | Symbol(name) | Symbol(name) > 0.20116398436948657',
-    'Symbol(name) | Symbol(name) | Symbol(name) > 0.7671707028057426',
-    'Symbol(name) | Symbol(name) | Symbol(name) > 0.4777817411813885',
-  ],
-  'symbol(empty name)': [
-    'Symbol() | Symbol() | Symbol() > 0.20116398436948657',
-    'Symbol() | Symbol() | Symbol() > 0.7671707028057426',
-    'Symbol() | Symbol() | Symbol() > 0.4777817411813885',
-  ],
-  'symbol(undefined, 4)': [
-    'Symbol(s;rA) | Symbol([$Ee) | Symbol(R2Al) > 0.7496121705044061',
-    'Symbol(@^T4) | Symbol(Vc6)) | Symbol(?J&c) > 0.017789018340408802',
-    'Symbol(R92C) | Symbol(VdgK) | Symbol(#{.J) > 0.6437271134927869',
-  ],
-  'symbol(undefined, 4, ab)': [
-    'Symbol(abaa) | Symbol(bbaa) | Symbol(abaa) > 0.7496121705044061',
-    'Symbol(bbbb) | Symbol(babb) | Symbol(baba) > 0.017789018340408802',
-    'Symbol(abba) | Symbol(baaa) | Symbol(bbba) > 0.6437271134927869',
-  ],
-  'symbol(undefined, 4, empty)': [
-    'throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty > 0.20116398436948657',
-    'throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty > 0.7671707028057426',
-    'throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty | throws Can not generate random string as allowedChars cannot be empty > 0.4777817411813885',
-  ],
   'date()': [
     '"1980-11-02T02:06:13.428Z" | "2022-06-13T14:46:54.558Z" | "1980-10-01T06:38:04.723Z" > 0.29764172504656017',
     '"2011-04-30T19:03:14.770Z" | "2013-10-21T13:58:11.625Z" | "1996-12-25T14:30:59.709Z" > 0.6221596174873412',
@@ -237,21 +198,6 @@ const PINNED: Record<string, string[]> = {
     'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.20116398436948657',
     'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.7671707028057426',
     'throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate | throws minDate cannot be greater than maxDate > 0.4777817411813885',
-  ],
-  'regExp()': [
-    '"/\\\\d{3}-\\\\d{3}-\\\\d{4}/" | "/\\\\/\\\\\\\\\\\\//" | "/[\\\\w]+/" > 0.29764172504656017',
-    '"/abc/gi" | "/[\'\\"]/" | "/\\\\b\\\\d{2}\\\\/\\\\d{2}\\\\/\\\\d{4}\\\\b/" > 0.6221596174873412',
-    '"/\\\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}\\\\b/i" | "/\\\\b\\\\d{1,2}\\\\/\\\\d{1,2}\\\\/\\\\d{4}\\\\b/" | "/\\\\b\\\\d{1,2}:\\\\d{2}:\\\\d{2}\\\\b/" > 0.31909019127488136',
-  ],
-  'regExp(two)': [
-    '"/a/" | "/b/g" | "/a/" > 0.29764172504656017',
-    '"/b/g" | "/b/g" | "/b/g" > 0.6221596174873412',
-    '"/a/" | "/b/g" | "/b/g" > 0.31909019127488136',
-  ],
-  'regExp(one)': [
-    '"/a/" | "/a/" | "/a/" > 0.29764172504656017',
-    '"/a/" | "/a/" | "/a/" > 0.6221596174873412',
-    '"/a/" | "/a/" | "/a/" > 0.31909019127488136',
   ],
 };
 

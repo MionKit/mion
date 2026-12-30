@@ -7,7 +7,7 @@ import {testMocksNative} from '../../util/mockCaseNativeAsserts.ts';
 
 type OddlyNamed = {'': string; 'þ@a': number};
 
-describe('mocks: objects without await', () => {
+describe('mocks: objects in a native build', () => {
   testMocksNative(OBJECT, MOCK_DIGESTS.OBJECT);
 
   it('an empty name and one that starts with `þ@`', () => {

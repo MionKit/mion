@@ -79,6 +79,10 @@ func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, bas
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	// A nested `never` throws at the call: it makes its owner impossible, and is no value to leave out.
+	if class := nonDataOf(rt, ctx); class != reflection.Data && (class != reflection.NonDataNever || ctx.IsRoot()) {
+		return RTCode{Type: CodeNS}
+	}
 	ctx.enterMockPart(rt)
 	if gap := mockGapOf(rt, ctx); gap.what != "" {
 		return gap.throw(ctx)
@@ -103,10 +107,6 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 
 	case reflection.KindBoolean:
 		return mockPlain(rt, purefnids.MockBooleanOf, ctx)
-
-	case reflection.KindSymbol:
-		return RTCode{Node: mockDraw(ctx, purefnids.MockSymbol, mockOption(ctx, "symbolName"), mockOption(ctx, "symbolLength"),
-			codenode.Code(mockOption(ctx, "symbolCharSet"), "??", mockDefault(ctx, "stringCharSet"))), Type: CodeE}
 
 	case reflection.KindAny, reflection.KindUnknown:
 		pool := ctx.NextLocalVar("pool")
@@ -161,31 +161,14 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		}
 		return RTCode{Type: CodeE, Node: picked}
 
-	case reflection.KindPromise:
-		return mockPromise(rt, ctx)
-
-	case reflection.KindRegexp:
-		return RTCode{Type: CodeE, Node: mockHeldNonData(rt, mockNonData(rt, ctx), ctx)}
-
-	case reflection.KindFunction, reflection.KindCallSignature:
-		// scriptc takes no other function in the cast around it.
-		empty := codenode.Cast(mockNonDataValue(rt, ctx), ctx.walker.ts().only(codenode.WordType("object")), 0)
-		drawn := codenode.Code(mockOption(ctx, "nonDataTypes"), "?", codenode.Cast(empty, ctx.valueType(rt), 0), ":undefined")
-		return RTCode{Type: CodeE, Node: mockHeldNonData(rt, drawn, ctx)}
-
-	// No mock starts from these or steps into one.
-	case reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
+	// Non-data, and what no mock starts from or steps into.
+	case reflection.KindSymbol, reflection.KindPromise, reflection.KindRegexp, reflection.KindFunction,
+		reflection.KindCallSignature, reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
 		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindIndexSignature, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindRef:
 		return RTCode{Type: CodeNS}
 	}
 	panic("unreachable")
-}
-
-// mockHeldNonData casts through `object`: TypeScript refuses a direct cast of `() => undefined` to a function that returns text.
-func mockHeldNonData(rt *reflection.RunType, drawn *codenode.Node, ctx *EmitContext) *codenode.Node {
-	held := codenode.Cast(drawn, ctx.walker.ts().only(codenode.UnionType(codenode.WordType("object"), typeUndefined)), codenode.GroupsChild)
-	return codenode.Cast(held, ctx.valueType(rt), 0)
 }
 
 // mockFormat is the draw of rt's own format. nil and true: the kind draws. false: its rules are wrong.
@@ -383,7 +366,7 @@ func mockHasNoValue(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // mockNoValues are the ids no value fits, among all that rt reaches.
 func mockNoValues(rt *reflection.RunType, ctx *EmitContext) map[string]bool {
-	isFree := func(node *reflection.RunType) bool { return mockIsBare(node, ctx) }
+	isFree := func(*reflection.RunType) bool { return false }
 	return reflection.NoValueUnderRules(mockReachable(rt, ctx), isFree, func(node *reflection.RunType, _ func(*reflection.RunType) bool) bool {
 		return mockGapOf(node, ctx).what != ""
 	})
@@ -416,8 +399,8 @@ type mockLoop func(index *codenode.Accessor, length, value *codenode.Node) RTCod
 // mockItems takes the collection's own context as call; named is what `values` hold for each item.
 // False: item or loop has no code.
 func mockItems(body *codeBuilder, item *reflection.RunType, named mockNamed, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, loop mockLoop) bool {
-	count, hasNone := mockCountOf(item, named, count, ctx)
-	if hasNone {
+	if mockHasNoValue(item, ctx) {
+		// Still drawn, so the values after the list do not move.
 		body.add(count, ";")
 		return true
 	}
@@ -459,12 +442,7 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if mockHasNoValue(rt.Child, ctx) || bounds.refusesKeys() && !bounds.unique {
 		mockReached(&body, list, ctx)
 	}
-	filled := list.Node()
-	if stack := ctx.walker.Stack; len(stack) > 1 && stack[len(stack)-2].RT.Kind == reflection.KindUnion && valueNonData(rt, ctx) != reflection.Data {
-		// scriptc refuses the cast from a list to a union that has no such arm.
-		filled = codenode.Cast(filled, ctx.walker.ts().only(codenode.WordType("object")), 0)
-	}
-	body.add("return ", filled)
+	body.add("return ", list)
 	return body.done(CodeRB)
 }
 
@@ -503,7 +481,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 				return values[i]
 			}
 			reads = codenode.ReadsLocal(values[i].Node, calls[i])
-			fillsList = fillsList || member.Optional && mockHasNoItem(member.Child, ctx)
+			fillsList = fillsList || member.Optional && mockHasNoValue(member.Child, ctx)
 		}
 		if reads {
 			slot := codenode.Atom(ctx.UsePureFn(purefnids.MockSlotContext), "(", ctx.Accessor(), ","+strconv.Itoa(i)+")")
@@ -596,7 +574,7 @@ func mockOptional(rt *reflection.RunType, named mockNamed, isAbsent, none *coden
 		return mockUnlessNamed(rt.Child, named, drawn.Node, ctx)
 	}
 	drawn := codenode.Code("(void(", isAbsent, "),", none, ")")
-	if !mockHasNoValue(rt.Child, ctx) && (rt.Kind != reflection.KindTupleMember || !mockIsBare(rt.Child, ctx)) {
+	if !mockHasNoValue(rt.Child, ctx) {
 		present := value(named.answered())
 		if present.Type == CodeNS {
 			return present
@@ -618,36 +596,14 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if !rt.Optional {
 		return mockPropertyValue(rt.Child, named, ctx)
 	}
-	isAbsent := mockAbsent(rt, named, ctx)
-	needsNonData := mockNeedsNonDataTypes(rt.Child, ctx)
-	if needsNonData {
-		isAbsent = codenode.Code(isAbsent, "||!", mockOption(ctx, "nonDataTypes"))
-	}
 	// TypeScript refuses a plain undefined for a type with no value.
-	return mockOptional(rt, named, isAbsent, ctx.walker.ts().nonNull(textNode("undefined")), func(named mockNamed) RTCode {
+	return mockOptional(rt, named, mockAbsent(rt, named, ctx), ctx.walker.ts().nonNull(textNode("undefined")), func(named mockNamed) RTCode {
 		return mockPropertyValue(rt.Child, named, ctx)
 	}, ctx)
 }
 
-// mockPropertyValue writes a RegExp or function uncast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
 func mockPropertyValue(child *reflection.RunType, named mockNamed, ctx *EmitContext) RTCode {
-	resolved := ctx.ResolveRef(child)
-	isWritten := resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction)
-	if !isWritten && mockIsBare(resolved, ctx) {
-		return expr("undefined")
-	}
-	if isWritten {
-		value := mockNonData(resolved, ctx)
-		if resolved.FormatAnnotation != nil {
-			given := mockGiven(resolved, codenode.WordType("object"), ctx)
-			value = codenode.Code("(", given, "=", mockAsked(resolved, ctx.walker.ts().only(codenode.WordType("object")), ctx.Accessor()), ")===undefined?", codenode.Group(value), ":", given)
-		}
-		if named.isSet() && !named.isAnswered {
-			return expr(mockIsFunction(named.at), "?", mockAsk(named.at, ctx), ":", codenode.Group(value))
-		}
-		return expr(codenode.Group(value))
-	}
-	gap := mockGapOf(resolved, ctx)
+	gap := mockGapOf(ctx.ResolveRef(child), ctx)
 	if gap.what == "" {
 		return mockChild(child, ctx.Accessor(), named, ctx)
 	}
@@ -666,8 +622,6 @@ func mockPropertyValue(child *reflection.RunType, named mockNamed, ctx *EmitCont
 // objectMock is an object's literal, and what is written after it.
 type objectMock struct {
 	literal codenode.List
-	// drawn: values of members with no key, still drawn or every later value would move.
-	drawn []*codenode.Node
 	// asType: an absent optional member holds `undefined`, which TypeScript refuses without a cast.
 	asType     bool
 	signatures []*reflection.RunType
@@ -681,10 +635,16 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	object := objectMock{literal: codenode.List{Separator: ","}, named: map[string]mockNamed{}}
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
-		if member != nil && member.IsStatic {
+		if member == nil {
+			return RTCode{Type: CodeNS}
+		}
+		if mockIsDropped(member, ctx) {
+			mockReportDrop(member, ctx)
 			continue
 		}
-		if member == nil || !object.addMember(member, ctx) {
+		if member.Kind == reflection.KindIndexSignature {
+			object.signatures = append(object.signatures, member)
+		} else if !object.addProperty(member, ctx) {
 			return RTCode{Type: CodeNS}
 		}
 	}
@@ -698,7 +658,7 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			return mockBoundedAnyKeys(rt, literal, bounds, ctx)
 		}
 		drawn = mockBoundedObject(rt, literal, object, bounds, ctx)
-	} else if len(object.signatures) > 0 || len(object.drawn) > 0 {
+	} else if len(object.signatures) > 0 {
 		drawn = mockRecord(rt, literal, object, ctx)
 	}
 	reads := object.reads.done(CodeS)
@@ -711,82 +671,50 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return RTCode{Type: CodeRB, Node: codenode.Code(reads.Node, drawn.Node)}
 }
 
-// addMember answers false when the member has no code.
-//
-//mion:kind-subset
-func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext) bool {
-	switch member.Kind {
-	case reflection.KindIndexSignature:
-		object.signatures = append(object.signatures, member)
-		return true
-	case reflection.KindCallSignature:
-		return true
-	case reflection.KindMethod, reflection.KindMethodSignature:
-		if !mockHasNoKey(member.Name) && !ctx.Profile().DataOnlyValues() {
-			key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
-			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":", codenode.Atom(ctx.UsePureFn(purefnids.MockFunction), "()"), "}:{})"), ctx)
-		}
-		return true
-	default:
-		return object.addProperty(member, ctx)
+// mockIsDropped: the member leaves nothing in the mock, no key, no draw and no field in `values`.
+func mockIsDropped(member *reflection.RunType, ctx *EmitContext) bool {
+	return reflection.MockDrops(member, ctx.ResolveRef)
+}
+
+// mockReportDrop writes the note of a dropped member, which every other family has too.
+func mockReportDrop(member *reflection.RunType, ctx *EmitContext) {
+	child := ctx.ResolveRef(member.Child)
+	switch {
+	case member.IsStatic:
+		ctx.EmitDiagnosticSlot(SlotStaticDropped, memberLabel(member))
+	case isMethodMember(member.Kind):
+		ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(member))
+	case member.Kind != reflection.KindIndexSignature:
+		strippedPropertyDrop(child, member.Name, ctx)
+	case !symbolKeyedIndexSignatureDrop(member, ctx):
+		indexSignatureValueDrop(member, child, ctx)
 	}
 }
 
+// addProperty answers false when the member has no code.
 func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitContext) bool {
-	hasNoKey := mockHasNoKey(member.Name)
-	if hasNoKey && mockHasNoValue(member.Child, ctx) {
-		return true
-	}
 	named := mockFieldPart(&object.reads, member, ctx)
 	object.named[member.Name] = named
-	code := mockChild(member, ctx.Accessor(), named, ctx)
-	if code.Type == CodeNS {
+	value := mockChild(member, ctx.Accessor(), named, ctx)
+	if value.Type == CodeNS {
 		return false
 	}
-	isData := !reflection.IsSymbolKeyedName(member.Name) &&
-		reflection.ValueNonData(ctx.ResolveRef(member.Child), ctx.ResolveRef) == reflection.Data
-	needsNonData := mockNeedsNonDataTypes(member.Child, ctx)
-	leftOut := !member.Optional && needsNonData
-	if needsNonData && named.isSet() {
-		refused := mockRefusal("noData", ctx, ctx.mockPart().at, ","+quoteJS(member.Name))
-		code = expr(named.isNamed(), "&&!", mockOption(ctx, "nonDataTypes"), "?", refused, ":", code.Node)
-	}
-	if leftOut && (hasNoKey || ctx.Profile().DataOnlyValues()) {
-		code = expr(mockOption(ctx, "nonDataTypes"), "?", code.Node, ":undefined")
-	}
-	if hasNoKey || !isData && ctx.Profile().DataOnlyValues() {
-		object.drawn = append(object.drawn, code.Node)
-		return true
-	}
 	key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
-	if leftOut {
-		// The waiting draws run even when the member is left out.
-		isIn := mockOption(ctx, "nonDataTypes")
-		if named.isSet() {
-			isIn = codenode.Code(isIn, "||", named.isNamed())
-		}
-		object.spreadHidden(object.afterDrawn(codenode.Code("(", isIn, "?{", key, ":", code.Node, "}:{})")), ctx)
+	if valueNonData(ctx.ResolveRef(member.Child), ctx) == reflection.NonDataNever {
+		// The value type has no such member, so TypeScript refuses the key in a literal.
+		hidden := codenode.Code("{", key, ":", value.Node, "}")
+		object.literal.Add("...(", codenode.Cast(hidden, ctx.walker.ts().only(codenode.WordType("object")), 0), ")")
 		return true
 	}
-	value := object.afterDrawn(code.Node)
-	var spread *codenode.Node
-	if leavesNoKey(member) {
-		own := ctx.element("own", nil)
-		spread = ctx.AsExpression(RTCode{Type: CodeRB, Node: codenode.Code("const ", own, "=", value,
-			";return ", own, "===undefined?{}:{", key, ":", own, "}")}).Node
-	}
-	switch {
-	case !isData && leavesNoKey(member):
-		object.spreadHidden(spread, ctx)
-	case !isData:
-		object.spreadHidden(codenode.Code("{", key, ":", value, "}"), ctx)
-	case leavesNoKey(member):
-		object.literal.Add("...", spread)
-		object.asType = true
-	default:
-		object.literal.Add(key, ":", value)
+	if !leavesNoKey(member) {
+		object.literal.Add(key, ":", value.Node)
 		object.asType = object.asType || member.Optional
+		return true
 	}
+	own := ctx.element("own", nil)
+	object.literal.Add("...", ctx.AsExpression(RTCode{Type: CodeRB, Node: codenode.Code("const ", own, "=", value.Node,
+		";return ", own, "===undefined?{}:{", key, ":", own, "}")}).Node)
+	object.asType = true
 	return true
 }
 
@@ -795,46 +723,13 @@ func leavesNoKey(member *reflection.RunType) bool {
 	return member.Optional && member.NonEnumerable && !isInheritedPropertyName(member.Name)
 }
 
-// afterDrawn draws the values with no key before value.
-func (object *objectMock) afterDrawn(value *codenode.Node) *codenode.Node {
-	if len(object.drawn) == 0 {
-		return value
-	}
-	list := codenode.List{Separator: ","}
-	for _, drawn := range object.drawn {
-		list.Add("void(", drawn, ")")
-	}
-	object.drawn = nil
-	return codenode.Code("(", list.Done(), ",", codenode.Group(value), ")")
-}
-
-// spreadHidden adds a key the value type does not have, which TypeScript refuses in a literal and next to an index.
-func (object *objectMock) spreadHidden(hidden *codenode.Node, ctx *EmitContext) {
-	object.literal.Add("...(", codenode.Cast(hidden, ctx.walker.ts().only(codenode.WordType("object")), 0), ")")
-}
-
-// mockHasNoKey: `validate` skips a symbol key, and `__proto__` would swap the mock's prototype.
-func mockHasNoKey(name string) bool {
-	return reflection.IsUnsafePropertyName(name) || strings.HasPrefix(name, "\xFE@")
-}
-
 // setIndexKeys moves the index keys into record. record-union-literal-as-unknown: a spread of them can crash.
-func (rules mockRules) setIndexKeys(body *codeBuilder, record, indexed *codenode.Accessor, signatures []*reflection.RunType, ctx *EmitContext) {
-	isSymbol := func(signature *reflection.RunType) bool { return isSymbolKeyedIndexSig(signature, ctx) }
-	isText := func(signature *reflection.RunType) bool { return !isSymbol(signature) }
-	move := func(keysOf string) {
-		key := ctx.element("key", nil)
-		body.add("for(const ", key, " of Object."+keysOf+"(", indexed, "))Reflect.set(", record, ",", key, ",", indexed.Index(key), ");")
-	}
-	if len(rules.patterns) > 0 || slices.ContainsFunc(signatures, isText) {
-		move("keys")
-	}
-	if slices.ContainsFunc(signatures, isSymbol) {
-		move("getOwnPropertySymbols")
-	}
+func setIndexKeys(body *codeBuilder, record, indexed *codenode.Accessor, ctx *EmitContext) {
+	key := ctx.element("key", nil)
+	body.add("for(const ", key, " of Object.keys(", indexed, "))Reflect.set(", record, ",", key, ",", indexed.Index(key), ");")
 }
 
-// mockRecord draws after the literal: the last values with no key, then the index keys.
+// mockRecord draws the index keys after the literal.
 func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMock, ctx *EmitContext) RTCode {
 	var body codeBuilder
 	types := ctx.walker.ts()
@@ -847,9 +742,6 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 		recordType = types.only(codenode.GenericNameType(codenode.MockMutable, recordType))
 	}
 	body.add("const ", record, codenode.Annotation(recordType, false), "=", literal, ";")
-	for _, drawn := range object.drawn {
-		body.add(drawn, ";")
-	}
 	target := record
 	if apart {
 		target = ctx.element("indexed", nil)
@@ -862,7 +754,7 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 		}
 	}
 	if apart {
-		mockRules{}.setIndexKeys(&body, record, target, object.signatures, ctx)
+		setIndexKeys(&body, record, target, ctx)
 	}
 	body.add("return ", record)
 	return body.done(CodeRB)
@@ -939,8 +831,6 @@ func mockCountedKey(index *reflection.RunType, counter *codenode.Accessor) *code
 		return codenode.Code("'key'+", counter)
 	case reflection.KindNumber:
 		return counter.Node()
-	case reflection.KindSymbol:
-		return codenode.Code("Symbol.for('key'+", counter, ")")
 	}
 	return nil
 }
@@ -983,31 +873,23 @@ func isLoopCount(text string) bool {
 // mockUnion makes the last arm the default, so every path returns.
 func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	arms := mockUnionArms(rt, ctx)
-	if len(arms.all) == 0 {
+	if len(arms) == 0 {
 		return RTCode{Type: CodeNS}
 	}
+	// Only for its note: the mock keeps the declared order, which sets the seeded values.
+	dataOnlyUnionMembers(rt, ctx)
 	var body codeBuilder
-	picksFrom := ""
-	countNode := textNode(strconv.Itoa(len(arms.data)))
-	if arms.differ() {
-		picksFrom = ctx.NextLocalVar("arms")
-		body.add("const "+picksFrom+"=", mockOption(ctx, "nonDataTypes"), "?"+arms.positions(arms.nonData)+":"+arms.positions(arms.data)+";")
-		countNode = textNode(picksFrom + ".length")
-	}
-	last, part, namedArm := len(arms.all)-1, ctx.mockPart().mockNamed, -1
+	countNode := textNode(strconv.Itoa(len(arms)))
+	last, part, namedArm := len(arms)-1, ctx.mockPart().mockNamed, -1
 	if part.isSet() {
-		namedArm = slices.Index(arms.all, mockNamedArm(rt, ctx))
+		namedArm = slices.Index(arms, mockNamedArm(rt, ctx))
 	}
 	hasNamed := namedArm >= 0
 	call, soonest, at := ctx.Accessor(), textNode("-1"), ""
 	loops := last > 0 && mockReachesLoop(rt, ctx)
 	if loops {
 		call = mockContext(ctx, "call")
-		ofData, ofNonData := mockSoonestArm(rt, arms.data, ctx), mockSoonestArm(rt, arms.nonData, ctx)
-		soonest = textNode(ofData)
-		if arms.differ() && ofData != ofNonData {
-			soonest = codenode.Group(mockOption(ctx, "nonDataTypes"), "?"+ofNonData+":"+ofData)
-		}
+		soonest = textNode(mockSoonestArm(rt, arms, ctx))
 	}
 	var pick *codenode.Node
 	if last > 0 {
@@ -1015,9 +897,6 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		pick = textNode(at + ".arm")
 	} else {
 		pick = mockDraw(ctx, purefnids.MockUnionArm, mockOption(ctx, "unionIndex"), countNode)
-	}
-	if arms.differ() {
-		pick = codenode.Atom(picksFrom+"[", pick, "]")
 	}
 	open, label, end := codenode.Code("switch(", pick, "){"), "default:", "}"
 	if last == 0 {
@@ -1027,11 +906,7 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		}
 	} else {
 		if hasNamed {
-			at := codenode.Code(strconv.Itoa(namedArm))
-			if arms.differ() {
-				at = codenode.Code(picksFrom + ".indexOf(" + strconv.Itoa(namedArm) + ")")
-			}
-			soonest = codenode.Code(soonest, ",", part.isUnnamed(), "?-1:", at)
+			soonest = codenode.Code(soonest, ",", part.isUnnamed(), "?-1:"+strconv.Itoa(namedArm))
 		}
 		// Any arm can fail to find a value, a registered generator's too, so every union can try the next.
 		body.add("let "+at+"=", ctx.UsePureFn(purefnids.MockUnionStart), "(", ctx.Accessor(), ",", countNode, ",", soonest, ");for(;;){")
@@ -1041,7 +916,7 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		body.add("try{")
 	}
 	body.add(open)
-	for i, arm := range arms.all {
+	for i, arm := range arms {
 		armPart := mockNamed{}
 		if i == namedArm {
 			armPart = part.answered()
@@ -1049,10 +924,6 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		value := mockChild(arm, call, armPart, ctx)
 		if value.Type == CodeNS {
 			return value
-		}
-		if reflection.ValueNonData(arm, ctx.ResolveRef) != reflection.Data {
-			// The value type has no such arm, so TypeScript refuses a direct cast.
-			value.Node = codenode.Cast(codenode.Cast(value.Node, ctx.walker.ts().only(typeUnknown), codenode.GroupsChild), ctx.valueType(rt), 0)
 		}
 		if i < last {
 			body.add("case "+strconv.Itoa(i)+":return ", value.Node, ";")
@@ -1087,35 +958,11 @@ func mockSoonestArm(rt *reflection.RunType, arms []*reflection.RunType, ctx *Emi
 	return strconv.Itoa(soonest)
 }
 
-// unionArms keep the declared order, which sets the seeded values, so never SafeUnionChildren.
-type unionArms struct {
-	// data is picked from by default, nonData with nonDataTypes; all holds both.
-	data, nonData, all []*reflection.RunType
-}
-
-func (arms unionArms) differ() bool { return !slices.Equal(arms.data, arms.nonData) }
-
-func (arms unionArms) positions(of []*reflection.RunType) string {
-	list := make([]string, len(of))
-	for i, arm := range of {
-		list[i] = strconv.Itoa(slices.Index(arms.all, arm))
-	}
-	return "[" + strings.Join(list, ",") + "]"
-}
-
-func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) (arms unionArms) {
+func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool { return ctx.ResolveRef(ref) == nil }) {
-		return arms
+		return nil
 	}
-	noValue := mockNoValues(rt, ctx)
-	arms.data = reflection.MockArms(rt, noValue, ctx.ResolveRef, false)
-	// mock-arm-its-type-lacks
-	arms.nonData = reflection.MockArms(rt, noValue, ctx.ResolveRef, !ctx.Profile().RefusesMockArmsTheTypeLacks())
-	// One holds the other.
-	if arms.all = arms.nonData; len(arms.data) > len(arms.all) {
-		arms.all = arms.data
-	}
-	return arms
+	return reflection.MockArms(rt, mockNoValues(rt, ctx), ctx.ResolveRef)
 }
 
 // mockOption reads one option as it is, unset included.
@@ -1172,9 +1019,6 @@ func mockEnum(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 // mockLiteral casts the value: TypeScript refuses a plain string where a string enum member is asked for.
 func mockLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
-	if hasFlag(rt.Flags, "symbol") {
-		return expr(mockUniqueSymbol(rt, ctx))
-	}
 	return RTCode{Node: codenode.Cast(textNode(literalText(rt)), ctx.valueType(rt), 0), Type: CodeE}
 }
 

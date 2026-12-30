@@ -391,26 +391,24 @@ func (tuple *boundedTuple) close(body *codeBuilder, items *codenode.TSType, boun
 
 // mockBoundedObject writes the index keys to a record of their own, so each key is dropped where its type allows it.
 func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object objectMock, bounds mockBounds, ctx *EmitContext) RTCode {
-	signatures := object.signatures
+	signatures, members := object.signatures, mockKeyedMembers(rt, ctx)
 	types := ctx.walker.ts()
 	var body codeBuilder
 	if bounds.needsItems() && mockOnLoop(rt, ctx) && slices.ContainsFunc(signatures, func(signature *reflection.RunType) bool {
 		return ctx.ResolveRef(signature.Index).Kind != reflection.KindTemplateLiteral
 	}) {
 		body.add(ctx.UsePureFn(purefnids.MockRecordFits), "(", ctx.Accessor().Member("o", true), ",", mockVisits(ctx), ",",
-			strconv.Itoa(len(collectSiblingNamedKeys(rt, ctx))), ","+bounds.least+");")
+			strconv.Itoa(len(members)), ","+bounds.least+");")
 	}
 	var record, indexed *codenode.Accessor
 	counts := codenode.List{Separator: "+"}
-	if len(signatures) < len(rt.Children) {
+	hasOpenKeys := len(signatures) > 0 || len(bounds.rules.patterns) > 0
+	if len(members) > 0 || !hasOpenKeys {
 		record = ctx.element("record", nil)
 		body.add("const ", record, codenode.Annotation(types.only(codenode.GenericNameType(codenode.MockMutable, dataShapeType(rt, ctx))), false), "=", literal, ";")
-		for _, drawn := range object.drawn {
-			body.add(drawn, ";")
-		}
 		counts.Add("Object.keys(", record, ").length")
 	}
-	if len(signatures) > 0 || len(bounds.rules.patterns) > 0 {
+	if hasOpenKeys {
 		indexed = ctx.element("indexed", nil)
 		body.add("const ", indexed, codenode.Annotation(types.only(bounds.rules.openType(signatures, ctx)), false), "={};")
 		counts.Add("Object.keys(", indexed, ").length")
@@ -422,7 +420,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 		for _, member := range optional {
 			if !slices.Contains(closedKeys, member.Name) {
 				drops.add("if(!", bounds.isListed(textNode(quoteJS(member.Name)), ctx), ")",
-					mockDropNamed(mockHeldMember(record, member, ctx), object.named[member.Name], mockRefusedProperty(member.Name), ctx))
+					mockDropNamed(record.Member(member.Name, member.IsSafeName), object.named[member.Name], mockRefusedProperty(member.Name), ctx))
 			}
 		}
 	}
@@ -440,7 +438,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 			return codenode.Code("&&Object.keys(", record, ").includes("+quoteJS(member.Name)+")")
 		}
 		for _, member := range optional {
-			held, own := mockHeldMember(record, member, ctx), codenode.Code("")
+			held, own := record.Member(member.Name, member.IsSafeName), codenode.Code("")
 			if bounds.closed != nil || leavesNoKey(member) {
 				own = isKey(member)
 			}
@@ -450,7 +448,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 			body.add("for(const ", key, " of Object.keys(", indexed, "))if("+isOver+"){delete ", indexed.Index(key), ";"+left+"--}")
 		}
 		for _, member := range optional {
-			held, own := mockHeldMember(record, member, ctx), codenode.Code("")
+			held, own := record.Member(member.Name, member.IsSafeName), codenode.Code("")
 			// A dropped `toString` still reads as the inherited one.
 			if isInheritedPropertyName(member.Name) {
 				own = isKey(member)
@@ -461,7 +459,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 			body.add("if("+isOver+"&&", held, "!==undefined", own, "){delete ", held, ";"+left+"--}")
 		}
 	}
-	keyed := mockKeyed{bounds: bounds, record: record, open: indexed, members: mockKeyedMembers(rt, ctx), count: count, named: object.named}
+	keyed := mockKeyed{bounds: bounds, record: record, open: indexed, members: members, declared: collectSiblingNamedKeys(rt, ctx), count: count, named: object.named}
 	if len(signatures) > 0 {
 		keyed.base = signatures[len(signatures)-1].Child
 	}
@@ -472,7 +470,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 	result := record
 	switch {
 	case record != nil && indexed != nil:
-		bounds.rules.setIndexKeys(&body, record, indexed, signatures, ctx)
+		setIndexKeys(&body, record, indexed, ctx)
 	case record == nil:
 		result = indexed
 	}
@@ -548,36 +546,11 @@ func mockVisits(ctx *EmitContext) *codenode.Node {
 	return codenode.Group(ctx.Accessor().Member("visit", true), "?.level??1")
 }
 
-// mockHasHiddenKey: a key that a native program drops, so its count or the value would differ there.
-func mockHasHiddenKey(rt *reflection.RunType, ctx *EmitContext) bool {
-	return slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool {
-		member := ctx.ResolveRef(ref)
-		if member.IsStatic || member.Kind == reflection.KindIndexSignature || mockHasNoKey(member.Name) {
-			return false
-		}
-		return mockIsHiddenKey(member, ctx)
-	})
-}
-
-// mockIsHiddenKey: the member is in the value, but `T_<id>` drops it.
-func mockIsHiddenKey(member *reflection.RunType, ctx *EmitContext) bool {
-	return isMethodMember(member.Kind) || reflection.ValueNonData(ctx.ResolveRef(member.Child), ctx.ResolveRef) != reflection.Data
-}
-
-// mockHeldMember reads a member of the record; `unknown` never reaches a native program, where such a type is a gap.
-func mockHeldMember(record *codenode.Accessor, member *reflection.RunType, ctx *EmitContext) *codenode.Accessor {
-	if ctx.EmitsTypes() && mockIsHiddenKey(member, ctx) {
-		name := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
-		record = record.As(codenode.ObjectType(codenode.TSItem{Name: name, Type: typeUnknown, Optional: true}), 0)
-	}
-	return record.Member(member.Name, member.IsSafeName)
-}
-
 // mockOptionalKeys are the members a rule may drop, in the order JavaScript lists their keys.
 func mockOptionalKeys(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	var members []*reflection.RunType
 	for _, ref := range rt.Children {
-		if member := ctx.ResolveRef(ref); member.Optional && !member.IsStatic && !mockHasNoKey(member.Name) {
+		if member := ctx.ResolveRef(ref); member.Optional && !mockIsDropped(member, ctx) {
 			members = append(members, member)
 		}
 	}
