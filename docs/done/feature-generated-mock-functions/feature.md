@@ -220,7 +220,7 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
       seeded values. `complex`. done (#978).
       `docs/done/feature-generated-mock-functions/part-10a-every-shape-has-code.md`
     - 10b. **Delete**: the runtime walker and the loose matcher removed; fuzz oracle and suites on the generated functions; guide
-      page and generated files table. `complex`. done (#PRNUM).
+      page and generated files table. `complex`. done (#979).
       `docs/done/feature-generated-mock-functions/part-10b-delete-the-walker.md`
 
 ## Follow-ups
