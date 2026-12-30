@@ -352,14 +352,11 @@ func isMockField(member *reflection.RunType) bool {
 
 // mockNamedArm is the arm that settings of a union go to: they name `X` in `X | null`. Nil when more than one is present.
 func mockNamedArm(rt *reflection.RunType, ctx *EmitContext) *reflection.RunType {
-	if mockHasBrokenArm(rt, ctx) {
-		return nil
-	}
 	var named *reflection.RunType
 	// The settings' type is the same on every target, so an arm that a native program leaves out counts here.
 	for _, arm := range reflection.MockArms(rt, reflection.NoValueIDs(mockReachable(rt, ctx)), ctx.ResolveRef, false) {
 		resolved := ctx.ResolveRef(arm)
-		if resolved.Kind == reflection.KindNull || resolved.Kind == reflection.KindUndefined || resolved.Kind == reflection.KindVoid {
+		if resolved == nil || resolved.Kind == reflection.KindNull || resolved.Kind == reflection.KindUndefined || resolved.Kind == reflection.KindVoid {
 			continue
 		}
 		if named != nil {

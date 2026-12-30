@@ -73,12 +73,22 @@ describe('generated mocks: limits of dates and times no random type has', () => 
     type OneDigit = TF.StringTime<{format: 'HH:mm'; min: '23:5'}>;
     type Minutes = TF.StringDateTime<{min: '2020-01-01T45:30'; max: '2020-01-01T46:30'}>;
     type SmallT = TF.Date<{min: '2020-01-01t10:30:00Z'; max: '2020-01-01t10:30:01Z'}>;
+    type OneDigitMinutes = TF.StringDateTime<{
+      date: {format: 'ISO'};
+      time: {format: 'mm'};
+      min: '2020-01-01T5';
+      max: '2020-01-01T30';
+    }>;
     const minute = '2020-01-01T00:46:00' as Minutes;
     const instant = new Date('2020-01-01T10:30:00Z') as SmallT;
     type Row = [(value: unknown) => boolean, ((options: {mock: {seed: number}}) => unknown)[]];
     const rows: Row[] = [
       [createValidateFn<OneDigit>(), [createMockDataFn<OneDigit>(), createMockDataFn('23:05' as OneDigit)]],
       [createValidateFn<Minutes>(), [createMockDataFn<Minutes>(), createMockDataFn(minute)]],
+      [
+        createValidateFn<OneDigitMinutes>(),
+        [createMockDataFn<OneDigitMinutes>(), createMockDataFn('2020-01-01T07' as OneDigitMinutes)],
+      ],
       [createValidateFn<SmallT>(), [createMockDataFn<SmallT>(), createMockDataFn(instant)]],
     ];
     for (const [validate, mocks] of rows)

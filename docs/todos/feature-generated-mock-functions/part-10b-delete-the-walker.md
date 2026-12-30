@@ -14,7 +14,7 @@ created: 2026-12-26
 options and resolver demand, the tests and fuzz lanes, the scriptc lists and the docs, and it turns one group of calls
 that work today into errors.
 
-Starts after part 10a (`part-10a-every-shape-has-code.md`) is merged: every shape then has generated code, and the frozen
+Starts after part 10a (`docs/done/feature-generated-mock-functions/part-10a-every-shape-has-code.md`) is merged: every shape then has generated code, and the frozen
 values exist. Two PRs, because the job that compares behaviour runs main's compiled code with the PR's library. In one PR, main's
 code would lack functions and have no walker to fall back to, so the job would report false differences.
 
@@ -34,6 +34,8 @@ The rest of this todo was written before parts 7 to 10a. Where it differs, these
 - More tests call the walker now: `mockRedrawPins`, `mockFormatPins`, `Atomic`, `mockRegisteredClasses`, `generatedMockDispatch`,
   `mockSharedValues`, `mockTemporalDraws`, and the behaviour unit tests `callType` and `inputStreams`, which borrow
   `generateMock` from `mockSeedFuzz`. `mockGenerators`, `mockSeed` and `containsClassItems` pass types known only at run time.
+- First, before anything is deleted: the frozen table also records which places ask `values`, in which order (the question log of
+  "Seeded output" below). 10a froze the values, not the questions.
 - Files to delete: `mockType`, `childMatch`, `structuralFormat`, `stringParamsAccept`, `recursion`, `mockBigIntFormat`,
   `mockNumberFormat`, `mockStringFormat`, `mockDateTimeBounds`, `mockTemporal`, `samplingError`.
 - Before the PR: search the repo for each deleted name, comments and docs included. The PR text gives `git grep -i walker` with the
@@ -332,11 +334,9 @@ and that check would be empty.
 | ------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------- |
 | the type is only known at run time (`RunType<unknown>`, a node picked from the graph) | here    | throws at creation (blocker 1)                                    |
 | a wrapper that declares only `InjectRunTypeId<T>`                                     | here    | throws at creation (blocker 1)                                    |
-| a class with its own `serialize`, scriptc target only, and any type that holds one    | here    | a generated throw naming the way out, below                       |
 | type parameter, infer, ref, enum member: never a node of their own                    | here    | internal error at build (blocker 6)                               |
 | intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)                               |
 | index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text                               |
-| an object with a member named `''` or `þ@…`                                           | here    | generated                                                         |
 | tests that call the walker, `checkSameValues`, the fuzz lanes                         | here    | blockers 2 to 4                                                   |
 
 Gone before this part. Check that none is left:
@@ -359,23 +359,15 @@ Gone before this part. Check that none is left:
 | a probability outside 0..1                                                  | the fix before part 1, it throws earlier          |
 | a wrapper with two markers                                                  | 1, when both name `'mock'`                        |
 | `invalid: true`                                                             | 9, on every target                                |
+| a class with its own `serialize`, scriptc target | 10a, a generated throw naming the way out |
+| an object with a member named `''` or `þ@…` | 10a, generated |
+| every shape a native program cannot hold, in TypeScript output | 10a: the working mock on Node, a throw or left out on `target: 'scriptc'` |
 
 A missing child drops every parent, so one leftover shape breaks many types. Before starting, read the limits and out of
 scope sections of every part again, and add what they leave.
 
 Two cells of the grid flip from "not yet" to "never": the kinds that never stand alone and the intersection. Their
 reason says so, and the test that no other `unsupported` cell is left goes by that reason.
-
-**A class with its own `serialize`, on the scriptc target.** A registered class mocks as a real instance everywhere. Off
-scriptc part 6 builds this one with `new Cls()`, and throws with a pointer to the `values` option when that fails. On scriptc
-the typed handler has no way in but the class's own wire text, which a mock does not have, so part 6 generates nothing
-there.
-
-- Solution: the generated function throws when it is called, with part 6's text: supply the value with `values`. The
-  function is asked before the throw, so `values: {price: () => new Money(5)}` works, also for a class deep inside
-  another type.
-- Without it, every type that holds such a class would lose its whole mock and throw when the factory is created, `values`
-  or not.
 
 **10. Second copies.** Most are gone: parts 1 to 9 moved each draw into one shared helper that the walker calls. Those
 helpers only lose a caller here (the draws of `MockRandom`, the item cap, the slot bag, the presence draw, the property
@@ -475,8 +467,6 @@ fake({mock: {seed: 1}}); // merges options, runs mk_User
 - **Valid and invalid.** Every validation suite case mocks and validates, both call shapes. Every `invalid: true` mock
   fails its validator.
 - **Behaviour moved from hand-built nodes** (blocker 4), both call shapes.
-- **A class with its own `serialize` on the scriptc target**: the call throws the message, an answer of `values` is used instead,
-  alone and as a member of an object.
 - **Go.** The mock column's only `unsupported` cells are the kinds that are never a node (blocker 9), every mock site
   gets a live entry, a mock-only site still reports its format diagnostics, a validator-only build demands no mock
   function.

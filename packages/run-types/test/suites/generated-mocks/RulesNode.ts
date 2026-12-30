@@ -8,6 +8,8 @@ import type {MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
+const SEEDED = {mock: {seed: 1}};
+
 type Digit = 0 | 1 | 2 | 3;
 type Mixed = string | number;
 const shortText: MockOptions = {...defaultMockOptions, maxRandomStringLength: 2};
@@ -99,10 +101,10 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     title: 'a method under a pattern',
     kind: 'objectLiteral',
     static: () => ({
-      mock: createMockDataFn<PatternMethod>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternMethod>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternMethod>()),
     }),
-    value: () => ({mock: createMockDataFn(patternMethod, {mock: {seed: 1}}), runType: runTypeOf(getRunTypeId(patternMethod))}),
+    value: () => ({mock: createMockDataFn(patternMethod, SEEDED), runType: runTypeOf(getRunTypeId(patternMethod))}),
     options: [...MEMBERS, ...NON_DATA],
   },
   named_method: {
@@ -130,10 +132,10 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     title: 'number-like keys in JavaScript order',
     kind: 'objectLiteral',
     static: () => ({
-      mock: createMockDataFn<PatternOrder>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternOrder>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternOrder>()),
     }),
-    value: () => ({mock: createMockDataFn(patternOrder, {mock: {seed: 1}}), runType: runTypeOf(getRunTypeId(patternOrder))}),
+    value: () => ({mock: createMockDataFn(patternOrder, SEEDED), runType: runTypeOf(getRunTypeId(patternOrder))}),
     options: MEMBERS,
   },
   named_order: {
@@ -154,10 +156,10 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     title: 'a key JavaScript keeps for itself',
     kind: 'objectLiteral',
     static: () => ({
-      mock: createMockDataFn<PatternProto>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternProto>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternProto>()),
     }),
-    value: () => ({mock: createMockDataFn(patternProto, {mock: {seed: 1}}), runType: runTypeOf(getRunTypeId(patternProto))}),
+    value: () => ({mock: createMockDataFn(patternProto, SEEDED), runType: runTypeOf(getRunTypeId(patternProto))}),
     options: MEMBERS,
   },
   named_rest_first: {
@@ -269,11 +271,11 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     title: 'a template keyed record under a pattern',
     kind: 'objectLiteral',
     static: () => ({
-      mock: createMockDataFn<PatternTemplate>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternTemplate>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternTemplate>()),
     }),
     value: () => ({
-      mock: createMockDataFn(patternTemplate, {mock: {seed: 1}}),
+      mock: createMockDataFn(patternTemplate, SEEDED),
       runType: runTypeOf(getRunTypeId(patternTemplate)),
     }),
     options: LISTS,
@@ -282,10 +284,10 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     title: 'a closed record with names',
     kind: 'objectLiteral',
     static: () => ({
-      mock: createMockDataFn<NamedClosed>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<NamedClosed>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<NamedClosed>()),
     }),
-    value: () => ({mock: createMockDataFn(namedClosed, {mock: {seed: 1}}), runType: runTypeOf(getRunTypeId(namedClosed))}),
+    value: () => ({mock: createMockDataFn(namedClosed, SEEDED), runType: runTypeOf(getRunTypeId(namedClosed))}),
     options: LISTS,
   },
   contains_template_record: {
@@ -302,11 +304,11 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     title: 'slots with options of their own under a pattern',
     kind: 'tuple',
     static: () => ({
-      mock: createMockDataFn<PatternSlotOptions>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternSlotOptions>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternSlotOptions>()),
     }),
     value: () => ({
-      mock: createMockDataFn(patternSlotOptions, {mock: {seed: 1}}),
+      mock: createMockDataFn(patternSlotOptions, SEEDED),
       runType: runTypeOf(getRunTypeId(patternSlotOptions)),
     }),
     options: [{tupleOptions: [shortText, longText]}],

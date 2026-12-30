@@ -26,7 +26,6 @@ import {evalEntryModules, type EntryTuple} from '../../../../devtools/test/helpe
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
 import {namedWireType, wireOfDocument, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle.ts';
-import {isMissingTuple} from '../../../src/runtypes/entryTuple.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export interface TypedEmitViolation {
@@ -53,10 +52,6 @@ export interface TypedEmitReport {
   wireShapes: number;
   /** Anti-vacuity count of TE7 compact round trips compared. **/
   compactRoundTrips: number;
-  /** Types whose mock TypeScript output leaves to the walker, of all runs: TE1 compares no mock of theirs. **/
-  walkedTypes: number;
-  /** The `walkedTypes` among the pinned runs. **/
-  pinnedWalkedTypes: number;
 }
 
 export interface TypedEmitOptions {
@@ -74,7 +69,7 @@ const SAMPLES_PER_TYPE = 5;
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const violations: TypedEmitViolation[] = [];
-  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0, wireShapes: 0, compactRoundTrips: 0, walkedTypes: 0};
+  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0, wireShapes: 0, compactRoundTrips: 0};
   const runDir = makeTypeCheckDir('rt-typed-emit-');
   const scriptc = options.target === 'scriptc';
   const both = openClient('both', scriptc);
@@ -87,7 +82,6 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       {seed: options.seed, defaultSeed: 0x75ed, rounds: typeSeeds.length, violations},
       (round) => round.run('typed', round.round, () => runType(typeSeeds[round.round]!))
     );
-    const pinnedWalkedTypes = counts.walkedTypes;
     const pinnedOnly = typeSeeds.length > 0 && options.iterations === undefined && options.durationMs === undefined;
     // Random types keep at least a quarter of the time box the pinned seeds spent first.
     const durationMs =
@@ -112,7 +106,6 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       seed: loop.seed,
       runs: pinned.runs + loop.runs,
       pinnedRuns: pinned.runs,
-      pinnedWalkedTypes,
       violations,
       crashes: [...pinned.crashes, ...loop.crashes],
       ...counts,
@@ -162,12 +155,6 @@ function callSafe<T>(fn: () => T): CallResult<T> {
   }
 }
 
-/** The mock functions the build left out. **/
-function emptyMocks(modules: Record<string, string>): string[] {
-  const tuples = evalEntryModules(modules);
-  return Object.keys(modules).filter((name) => name.startsWith('HITP_') && isMissingTuple(tuples[name]));
-}
-
 async function fuzzOneType(
   bothClient: ResolverClient,
   typedClient: ResolverClient,
@@ -175,7 +162,7 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: Omit<TypedEmitReport, 'seed' | 'runs' | 'pinnedRuns' | 'pinnedWalkedTypes' | 'violations' | 'crashes'>,
+  counts: Omit<TypedEmitReport, 'seed' | 'runs' | 'pinnedRuns' | 'violations' | 'crashes'>,
   scriptc: boolean
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
@@ -188,7 +175,6 @@ async function fuzzOneType(
   if (scriptc && errors.length > 0 && errors.every((error) => error.code.startsWith('marker-scriptc-'))) return;
   const seedDir = path.join(runDir, `seed-${seed}`);
   const strippedModules: Record<string, string> = {};
-  const parity: TypedEmitViolation[] = [];
   for (const [name, typedModule] of Object.entries(typedModules)) {
     const stripped = writeTypedModule(seedDir, name, typedModule);
     counts.typedModules++;
@@ -201,17 +187,8 @@ async function fuzzOneType(
     if (scriptc) continue;
     const twin = compiled.entryModules[name];
     const violation = twin === undefined ? `${name}: no emitMode both twin` : stripParityViolation(name, typedModule, twin);
-    if (violation) parity.push({oracle: 'TE1', seed, target: name, message: violation});
+    if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
   }
-  // TypeScript output leaves some mocks to the walker: that module is empty, and the graph's module lists it earlier.
-  const walked = emptyMocks(strippedModules);
-  if (walked.length > 0) counts.walkedTypes++;
-  const isListedEarlier = (name: string) =>
-    walked.length > 0 &&
-    name.startsWith('rt/') &&
-    stripParityViolation(name, typedModules[name]!, compiled.entryModules[name] ?? '', true) === null;
-  out.push(...parity.filter(({target}) => !walked.includes(target) && !isListedEarlier(target)));
-
   const encKey = compiled.fnCacheKeys.jsonEncode;
   const decKey = compiled.fnCacheKeys.jsonDecode;
   const bothEncode = compiled.wired.jsonEncode;

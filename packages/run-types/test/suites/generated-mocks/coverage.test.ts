@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {KIND_NAMES} from '../../util/kindRows.ts';
@@ -48,11 +49,13 @@ describe('generated mocks: coverage', () => {
   it('an empty name and one that starts with `þ@` are names like any other', () => {
     type Nested = {a: OddNames[]; b?: OddNames};
     type Indexed = {'': number; 'þ@a'?: number; [key: string]: number | undefined};
+    type Counted = TF.FormattedObject<{'': string; 'þ@a'?: number; b?: number}, {maxProperties: 2}>;
     const odd = {'': 'x', 'þ@a': 1} as OddNames;
-    const validates = [createValidateFn<Nested>(), createValidateFn<Indexed>()];
+    const validates = [createValidateFn<Nested>(), createValidateFn<Indexed>(), createValidateFn<Counted>()];
     const mocks = [
       [createMockDataFn<Nested>(), createMockDataFn({a: [odd]} as Nested)],
       [createMockDataFn<Indexed>(), createMockDataFn({'': 1} as Indexed)],
+      [createMockDataFn<Counted>(), createMockDataFn({'': 'x'} as Counted)],
     ];
     for (const [i, validate] of validates.entries())
       for (const mock of mocks[i]) for (let seed = 1; seed <= 10; seed++) expect(validate(mock({mock: {seed}}))).toBe(true);

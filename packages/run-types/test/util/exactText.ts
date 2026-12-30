@@ -45,10 +45,16 @@ async function settledPromises(value: unknown): Promise<Settled> {
   return settled;
 }
 
+const DURATION_FIELDS = 'years months weeks days hours minutes seconds milliseconds microseconds nanoseconds'.split(' ');
+
 /** The text that holds all of the value; the constructors are compared before. */
 export function textOfBuiltin(value: object): string | undefined {
   if (value instanceof RegExp || value instanceof URL) return String(value);
-  return isTemporalInstance(value) ? String(value) : undefined;
+  if (!isTemporalInstance(value)) return undefined;
+  // A duration's text writes 1000 milliseconds and 1 second the same.
+  return value instanceof Temporal.Duration
+    ? `${value} ${JSON.stringify(DURATION_FIELDS.map((field) => Reflect.get(value, field)))}`
+    : String(value);
 }
 
 export function bytesOf(value: object): Uint8Array | undefined {

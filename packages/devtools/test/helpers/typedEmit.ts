@@ -184,36 +184,12 @@ function statementDifference(typed: Side, both: Side): [Side, Side] | undefined 
   );
 }
 
-function inOneOrder(source: ts.SourceFile): ts.SourceFile {
-  let code = '';
-  let from = 0;
-  const visit = (node: ts.Node): void => {
-    if (!ts.isArrayLiteralExpression(node) || !node.elements.every(ts.isIdentifier)) return ts.forEachChild(node, visit);
-    const names = node.elements.map((element) => element.getText(source)).sort();
-    code += `${source.text.slice(from, node.getStart(source))}[${names.join()}]`;
-    from = node.end;
-  };
-  const nameOf = (statement: ts.Statement): string => {
-    if (ts.isImportDeclaration(statement)) return statement.importClause?.getText(source) ?? '';
-    return exportedConst(statement)?.name.getText(source) ?? '';
-  };
-  const statements = source.statements.map((statement) => {
-    code = '';
-    from = statement.getStart(source);
-    visit(statement);
-    return {name: nameOf(statement), code: code + source.text.slice(from, statement.end)};
-  });
-  statements.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
-  return parse(source.fileName, statements.map((statement) => statement.code).join('\n'), ts.ScriptKind.JS);
-}
-
-/** Null when the typed module minus its types is the emitMode 'both' program, `anyOrder` for its imports and entries. **/
-export function stripParityViolation(name: string, typedModule: string, bothModule: string, anyOrder = false): string | null {
-  let both = parse('both.js', bothModule, ts.ScriptKind.JS);
+/** Null when the typed module minus its types is the emitMode 'both' program. **/
+export function stripParityViolation(name: string, typedModule: string, bothModule: string): string | null {
+  const both = parse('both.js', bothModule, ts.ScriptKind.JS);
   const broken = syntaxError(parse('typed.ts', typedModule, ts.ScriptKind.TS)) ?? syntaxError(both);
   if (broken) return `${name}: does not parse, so it differs: ${broken}`;
-  let typed = parse('typed.js', stripTypeScript(typedModule), ts.ScriptKind.JS);
-  if (anyOrder) [typed, both] = [inOneOrder(typed), inOneOrder(both)];
+  const typed = parse('typed.js', stripTypeScript(typedModule), ts.ScriptKind.JS);
   const found = listDifference(
     [
       {source: typed, node: typed},

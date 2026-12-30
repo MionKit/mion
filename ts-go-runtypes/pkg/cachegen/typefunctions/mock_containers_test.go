@@ -279,8 +279,10 @@ func TestMock_ContainersWithoutCode(t *testing.T) {
 func checkMockCodeless(t *testing.T, rows map[string][]*reflection.RunType) {
 	t.Helper()
 	for name, nodes := range rows {
-		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
-			t.Errorf("%s: %s", name, text)
+		for _, opts := range []RenderOpts{{EmitMode: constants.EmitFunctions}, {EmitMode: constants.EmitTS, Profile: scriptcProfile()}} {
+			if text := mockContainerEntry(t, nodes, opts); text != "" {
+				t.Errorf("%s: %s", name, text)
+			}
 		}
 	}
 }

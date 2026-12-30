@@ -121,7 +121,7 @@ func unusedPart(typeName, limit string) string {
 			return clock
 		}
 	case "PlainYearMonth":
-		if month := temporalMonth.FindString(date); month != date {
+		if month := temporalMonth.FindString(text); month != text {
 			return text[len(month):]
 		}
 	case "PlainTime":
@@ -136,10 +136,20 @@ func unusedPart(typeName, limit string) string {
 			return offset
 		}
 	}
-	if zone := strings.IndexByte(brackets, ']') + 1; typeName == "ZonedDateTime" && !strings.Contains(brackets[:zone], "=") {
+	if typeName != "ZonedDateTime" {
+		return brackets
+	}
+	zone := strings.IndexByte(brackets, ']') + 1
+	if !strings.Contains(brackets[:zone], "=") {
 		return brackets[zone:]
 	}
-	return brackets
+	unused := ""
+	for _, bracket := range strings.SplitAfter(brackets, "]") {
+		if strings.Contains(bracket, "=") {
+			unused += bracket
+		}
+	}
+	return unused
 }
 
 func zonedRange(wallClock time.Time, offset string, zoned bool, annotations string) (earliest, latest time.Time, reading limitReading) {

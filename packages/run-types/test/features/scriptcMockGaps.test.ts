@@ -5,6 +5,7 @@ import {describe, expect, it} from 'vitest';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
+import {runsNatively} from '../util/runsNatively.ts';
 
 interface GapTree {
   name: string;
@@ -62,6 +63,9 @@ interface GapCounted {
   inner: TF.FormattedObject<{a: string; run?(): void}, {maxProperties: 2}>;
 }
 type GapSets = TF.FormattedArray<Set<string | number>[], {contains: Set<string>}>;
+type GapSet = TF.FormattedSet<Set<GapHidden>, {maxItems: 2}>;
+type GapMap = TF.FormattedMap<Map<string, GapHidden>, {maxItems: 2}>;
+type GapArms = [number, RegExp] | [string, RegExp];
 type GapUnion = {pair: [number, RegExp]} | {n: number};
 
 /** What the mock is, or the text it throws. */
@@ -77,7 +81,7 @@ function answer(make: () => unknown): string {
 /** JavaScript gives the mock; the binary's text names the place, the reason and the way out. */
 function expectGap(place: string, reason: string, wayOut: string, make: () => unknown): void {
   const got = answer(make);
-  if (['object', 'function', 'undefined'].includes(got)) return;
+  if (!runsNatively()) return expect(['object', 'function', 'undefined']).toContain(got);
   expect(got).toBe(`Cannot mock \`${place}\` in a native program, which cannot hold ${reason}. ${wayOut}`);
 }
 const OPTIONAL = 'Make the place that holds it optional, or run this mock on Node.';
@@ -93,6 +97,9 @@ describe('mocks that no native program can hold', () => {
     expectGap('GapHiddenHolder.byName', hidden, OPTIONAL, () => createMockDataFn<GapHiddenHolder>()({mock: {seed: 1}}));
     const key = 'a Set item or Map key of undefined or RegExp';
     expectGap('Set<undefined>', key, OPTIONAL, () => createMockDataFn<Set<undefined>>()({mock: {seed: 1}}));
+    expectGap('Set<regexp>', key, OPTIONAL, () => createMockDataFn<Set<RegExp>>()({mock: {seed: 1}}));
+    expectGap('GapSet', hidden, OPTIONAL, () => createMockDataFn<GapSet>()({mock: {seed: 1}}));
+    expectGap('GapMap', hidden, OPTIONAL, () => createMockDataFn<GapMap>()({mock: {seed: 1}}));
     const turned = 'a Set or Map that a rule turns into one of another type';
     expectGap('GapSets', turned, NODE, () => createMockDataFn<GapSets>()({mock: {seed: 1}}));
   });
@@ -101,6 +108,11 @@ describe('mocks that no native program can hold', () => {
     expectGap('regexp', BARE, OPTIONAL, () => createMockDataFn<RegExp>()({mock: {seed: 1}}));
     expectGap('function', BARE, OPTIONAL, () => createMockDataFn<() => string>()({mock: {seed: 1}}));
     expectGap('tuple', BARE, OPTIONAL, () => createMockDataFn<[number, RegExp]>()({mock: {seed: 1}}));
+  });
+
+  it('a promise of one, and a union where every arm is one, throw', () => {
+    expectGap('promise', BARE, OPTIONAL, () => createMockDataFn<Promise<RegExp>>()({mock: {seed: 1}}));
+    expectGap('union', 'any arm of the union', OPTIONAL, () => createMockDataFn<GapArms>()({mock: {seed: 1}}));
   });
 
   it('a member its value type loses throws', () => {
@@ -127,12 +139,14 @@ describe('mocks that no native program can hold', () => {
     const tree = createMockDataFn<GapTreeOptional>();
     const slot = createMockDataFn<GapSlotOptional>();
     const either = createMockDataFn<GapUnion>();
+    const noData = createMockDataFn<{a: symbol} | string>();
     const all = createMockDataFn<GapOptionals>();
     for (let seed = 1; seed <= 10; seed++) {
       expect(typeof tree({mock: {seed, maxMockRecursion: 2}}).name).toBe('string');
       expect(typeof slot({mock: {seed}}).n).toBe('number');
       expect(typeof all({mock: {seed, optionalProbability: 1}}).n).toBe('number');
       expect(typeof either({mock: {seed}})).toBe('object');
+      if (runsNatively()) expect(typeof noData({mock: {seed}})).toBe('string');
     }
     expect(answer(() => createMockDataFn<RegExp[]>()({mock: {seed: 1}}))).toBe('object');
     expect(answer(() => createMockDataFn<GapSlot[]>()({mock: {seed: 1}}))).toBe('object');

@@ -1,6 +1,6 @@
 // JavaScript only: a native program throws instead of holding most wrong values.
 import {afterEach, describe, expect, it} from 'vitest';
-import {createValidateFn, overrideValidate} from '@mionjs/run-types';
+import {createValidateFn, getRunType, overrideValidate, type RunType} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockTypeFn} from '@mionjs/run-types/mocking';
@@ -11,6 +11,9 @@ import {expectSeedsInvalid, seedsWhere} from '../util/mockSeeds.ts';
 interface Address {
   city: string;
   zip?: number;
+}
+interface UnseenInvalid {
+  unseenInvalid: number;
 }
 interface User {
   name: string;
@@ -51,6 +54,11 @@ describe('an invalid mock fails its validator', () => {
     expectSeedsInvalid(createMockDataFn<User>(), createValidateFn<User>());
     expectSeedsInvalid(createMockDataFn<Tagged>(), createValidateFn<Tagged>());
     expectSeedsInvalid(createMockDataFn<TF.CreditCard>(), createValidateFn<TF.CreditCard>());
+  });
+
+  it('a type known only at run time: the whole value is of another kind', () => {
+    const typeOnly: RunType<unknown> = getRunType<UnseenInvalid>();
+    expect(typeof createMockDataFn(typeOnly)({mock: {seed: 1, invalid: true}})).not.toBe('object');
   });
 
   it('value: createMockDataFn(value)', () => {

@@ -69,7 +69,7 @@ func TestMock_AtomicBodies(t *testing.T) {
 		{"void", kind(reflection.KindVoid), "return undefined", "return undefined"},
 		{"never", kind(reflection.KindNever), "throw new Error('Cannot mock never type.')", "throw new Error('Cannot mock never type.')"},
 		{"empty enum", enumFixture()(), "throw new Error('Cannot mock enum without values.')", "throw new Error('Cannot mock enum without values.')"},
-		{"enum", enumFixture("a", 1.0)(), "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]", "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]"},
+		{"enum", enumFixture("a", 1.0)(), "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]", "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]!"},
 		{"string literal", literalFixture(awkward)(), "return " + awkwardCode, "return " + awkwardCode + " as T_root"},
 		{"bigint literal", literalFixture("-12", "bigint")(), "return -12n", "return -12n as T_root"},
 		{"template", mockTemplateFixture([]any{awkward, "-", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),

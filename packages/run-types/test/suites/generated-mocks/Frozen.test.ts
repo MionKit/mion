@@ -1,7 +1,6 @@
 import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
 import {frozenRows, frozenTable} from '../../util/frozenMocks.ts';
 import type {FrozenRow} from '../../util/generatedMockCase.ts';
-import {FROZEN_MOCKS} from '../../util/frozenMockValues.ts';
 import {ignoreOrphanRejections} from '../../util/sameValues.ts';
 import {GENERATED_MOCKS} from './index.ts';
 
@@ -23,6 +22,5 @@ describe('generated mocks: seeded values stay the same', () => {
 
   it('match the frozen table', async () => {
     await expect(frozenTable(table)).toMatchFileSnapshot('../../util/frozenMockValues.ts');
-    expect(Object.keys(FROZEN_MOCKS)).toEqual(Object.keys(table));
   });
 });
