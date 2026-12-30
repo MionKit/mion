@@ -28,7 +28,8 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
     signature, union arm) vs those it cannot (array, tuple, Map and Set items). Its row test runs every kind
     (`valueNonDataVisitor`).
   - `NoValueIDs` ([no_value.go](no_value.go)): the types no value can exist for (`{a: never}`), found bottom-up over
-    all nodes at once: `CheckWalk` reads a loop as an answer, here it may turn later. Its row test runs every kind (`noValueVisitor`).
+    all nodes at once: `CheckWalk` reads a loop as an answer, here it may turn later. Its row test runs every kind
+    (`noValueVisitor`).
   - `NoValueUnderRules` (same file): the same, plus the types whose rules refuse every value. The `mk` family gives it
     the rules (`MockImpossibleIDs`) and marks those rows `impossible`: a mock throws before it draws.
 - Their object members go through `objectMembers`: THE member list a codec walks

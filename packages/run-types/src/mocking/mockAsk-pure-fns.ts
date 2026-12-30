@@ -13,12 +13,6 @@ import {mockBigint, mockBoolean, mockDate, mockInt, mockNumber, mockString} from
 import type {BigintDraw, BooleanDraw, DateDraw, NumberDraw, StringDraw} from './mockRandomDraws-pure-fns.ts';
 import type {MockAnswer, MockCall} from './mockTypes.ts';
 
-export type NumberOf = (call: MockCall, ask?: MockAnswer<number> | {min?: number; max?: number}) => number;
-export type DateOf = (call: MockCall, ask?: MockAnswer<Date> | {min?: Date; max?: Date}) => Date;
-export type StringOf = (call: MockCall, ask?: MockAnswer<string>) => string;
-export type BooleanOf = (call: MockCall, ask?: MockAnswer<boolean>) => boolean;
-export type BigintOf = (call: MockCall, ask?: MockAnswer<bigint>) => bigint;
-
 export const mockNumberOf = registerPureFnFactory(function (utl: RTUtils) {
   const number = utl.getPureFn(mockNumber) as NumberDraw;
   return function _mock_number_of(call: MockCall, ask?: MockAnswer<number> | {min?: number; max?: number}): number {

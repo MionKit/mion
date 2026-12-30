@@ -7,8 +7,6 @@ import {mockInt} from './mockRandomDraws-pure-fns.ts';
 import type {NumberDraw} from './mockRandomDraws-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 
-export type CardNumberDraw = (random: MockRandom, networks: readonly string[] | undefined, testCards?: boolean) => string;
-
 /** Always plain digits: valid whether or not the format declares separators.
  *  The table and the check digit are the format's own, so a mock cannot drift into cards its format rejects. **/
 export const mockCardNumber = registerPureFnFactory(function (utl: RTUtils) {
