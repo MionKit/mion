@@ -119,6 +119,9 @@ export async function compareSides(
         // The delayed promises beside the one that failed still draw, in the same order on both sides.
         await new Promise((resolve) => setTimeout(resolve, ORPHAN_WAIT_MS));
       }
+      // A value a Map or Set dropped as a duplicate may hold promises nobody waits for, and they still draw.
+      for (let i = 0; i < 5 && walkerRandom.log.length !== generatedRandom.log.length; i++)
+        await new Promise((resolve) => setTimeout(resolve, ORPHAN_WAIT_MS));
       const found = differenceOf(expected, actual) ?? drawDifference(walkerRandom.log, generatedRandom.log, drawsBefore);
       draws += walkerRandom.log.length - drawsBefore;
       if ('thrown' in expected) throws++;
