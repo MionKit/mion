@@ -12,7 +12,7 @@ created: 2026-12-29
 ## Size
 
 `complex`: one PR in the Go mock family, the build checks and the mock tests. Split from the deletion
-(`docs/todos/feature-generated-mock-functions/part-10b-delete-the-walker.md`): here the walker is still in the package, so each new
+(`docs/done/feature-generated-mock-functions/part-10b-delete-the-walker.md`): here the walker is still in the package, so each new
 piece of code is compared with it, and every value change stands alone in this PR.
 
 ## Problem

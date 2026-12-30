@@ -55,7 +55,7 @@ createParseFn<Record<TF.Email, number>>()({nope: 1}); // {nope: 1}
 Speed matters: a record whose key has no format keeps the same code. The disk cache version goes up, main's value + 1 at
 merge time. The implementer plans the details.
 
-**Build it after the generated mocks feature** (`feature-generated-mock-functions/`): it needs that feature's string
+**Build it after the generated mocks feature** (`docs/done/feature-generated-mock-functions/`): it needs that feature's string
 generators, and the walker that would need the same change is gone by then.
 
 ## Questions for the owner, with the plan
