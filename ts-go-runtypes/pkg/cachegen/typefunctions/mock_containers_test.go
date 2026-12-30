@@ -78,7 +78,7 @@ func mockContainerEntry(t *testing.T, nodes []*reflection.RunType, opts RenderOp
 	_, text, _ := strings.Cut(joinEntries(t, graph), "_root',")
 	_, text, _ = strings.Cut(text, "function g_")
 	text, _, _ = strings.Cut(text, "return HITP_root}")
-	if text != "" && opts.Profile.SettlesAnswersFirst() {
+	if text != "" && opts.EmitMode == constants.EmitTS {
 		for _, read := range mockUnionReads(t, text) {
 			t.Errorf("a member is read before the function is out of the union: %s in %s", read, text)
 		}
@@ -128,8 +128,8 @@ func TestMock_UnionReadsAreFound(t *testing.T) {
 		return "g_HITP_root(utl){function HITP_root(c:MockCall,v?:MockAnswer<T_root>|V_root):T_root{" + body + "}"
 	}
 	for body, want := range map[string]int{
-		"return [v?.a,v?.['0'],v['b']]":                          3,
-		"const settings0:V_root|undefined=v;return settings0?.a": 0,
+		"return [v?.a,v?.['0'],v['b']]":            3,
+		"const s0:V_root|undefined=v;return s0?.a": 0,
 	} {
 		if got := mockUnionReads(t, factory(body)); len(got) != want {
 			t.Errorf("%s: got %v, want %d reads", body, got, want)
@@ -137,14 +137,14 @@ func TestMock_UnionReadsAreFound(t *testing.T) {
 	}
 }
 
-// mockSettled drops the constant typed output keeps the settings in, which TestMock_SettlesAnswersFirst pins.
+// mockSettled drops the constant that holds the settings, which TestMock_SettlesAnswersFirst pins.
 func mockSettled(text string) string {
 	return mockSettingsName.ReplaceAllString(mockSettingsLine.ReplaceAllString(text, ""), "v")
 }
 
 var (
-	mockSettingsLine = regexp.MustCompile(`const settings\d+:V_\w+\|undefined=v;`)
-	mockSettingsName = regexp.MustCompile(`\bsettings\d+\b`)
+	mockSettingsLine = regexp.MustCompile(`const s\d+(:V_\w+\|undefined)?=v;`)
+	mockSettingsName = regexp.MustCompile(`\bs\d+\b`)
 )
 
 // mockWalked is a type the family has no code for.
@@ -160,13 +160,12 @@ func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) st
 
 // mockDrawOf cuts the part of `values` and the answer of a user's function, which TestMock_AnswersFirst pins.
 func mockDrawOf(text string) string {
-	return strings.NewReplacer("(c,v){", "(c){", mockTypedParams, "(c:MockCall)", mockAnswerBody, "", mockAnswerExpr, "return ").Replace(text)
+	return strings.NewReplacer("(c,v){", "(c){", mockTypedParams, "(c:MockCall)", mockAnswerBody, "").Replace(text)
 }
 
 const (
 	mockTypedParams = "(c:MockCall,v?:MockAnswer<T_root>|V_root)"
 	mockAnswerBody  = "if(typeof v==='function')return v(c.f.context(c.r));"
-	mockAnswerExpr  = "return typeof v==='function'?v(c.f.context(c.r)):"
 )
 
 const (

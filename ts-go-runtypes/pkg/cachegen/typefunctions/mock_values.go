@@ -69,7 +69,7 @@ func (part *mockPart) settle(rt *reflection.RunType, ctx *EmitContext) {
 	if part.isAnswered || !ctx.Profile().SettlesAnswersFirst() || !mockNamesParts(rt, ctx) {
 		return
 	}
-	part.whole, part.at = part.at, ctx.element("settings", nil)
+	part.whole, part.at = part.at, ctx.element("s", nil)
 	ctx.walker.setLocalType(part.at.Text(), part.own)
 }
 
