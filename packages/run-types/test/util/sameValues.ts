@@ -68,7 +68,9 @@ export type MockSide = (random: MockRandom, options: MockOptions) => unknown;
 
 /** Compares the walker with the type's `mk` function, called directly: whether createMockDataFn picks it is not checked. */
 export async function checkSameValues(runType: RunType, input: SameValuesInput): Promise<SameValuesReport> {
-  const fn = getRTUtils().findRTForType('mk', runType.id)?.fn as GeneratedMockFn | undefined;
+  // Through `unknown`: scriptc cannot cast the entry's function type to this one directly.
+  const generatedFn: unknown = getRTUtils().findRTForType('mk', runType.id)?.fn;
+  const fn = generatedFn as GeneratedMockFn | undefined;
   if (!fn) {
     const {title} = input;
     return {

@@ -457,7 +457,7 @@ func mockTuple(rt *reflection.RunType, ctx *EmitContext) RTCode {
 				rest.add("}")
 			}
 		} else {
-			named[i] = mockSlotPart(&body, member, i, ctx)
+			named[i] = mockSlotPart(member, i, ctx)
 			values[i] = mockInside(member, calls[i], named[i], ctx)
 			if values[i].Type == CodeNS {
 				return values[i]

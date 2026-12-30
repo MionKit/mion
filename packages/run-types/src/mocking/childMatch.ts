@@ -63,7 +63,7 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
       return typeof value === 'string' && templateLiteralMatches(value, node);
     case RunTypeKind.enum: {
       const values = Array.isArray(node.values) ? node.values : [];
-      return values.some((entry) => entry === value);
+      return values.includes(value);
     }
     case RunTypeKind.object:
       return (
@@ -87,10 +87,11 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
       // An OPEN tuple ([A, B, ...rest]) accepts any longer array; only a closed tuple bounds the length.
       // Under-matching here would let the sampler keep candidates the real validator rejects.
       if (!isOpen && value.length > members.length) return false;
-      return value.every((item, i) => {
+      for (let i = 0; i < value.length; i++) {
         const member = members[slotAt(members, i, value.length)];
-        return childMatchVisitor(item, restElement(member) ?? memberChild(member), depth + 1);
-      });
+        if (!childMatchVisitor(value[i], restElement(member) ?? memberChild(member), depth + 1)) return false;
+      }
+      return true;
     }
     case RunTypeKind.union:
       return (node.children ?? []).some((arm) => childMatchVisitor(value, arm, depth + 1));

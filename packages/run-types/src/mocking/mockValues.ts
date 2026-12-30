@@ -6,28 +6,37 @@ import type {MockAnswer, MockFieldContext, UserMocks} from './mockTypes.ts';
 import {mockFromGenerator} from './generators/index.ts';
 import {samplingError} from './samplingError.ts';
 
-/** Throws for settings that no type takes. What needs the type is checked while mocking. **/
-export function checkValues(part: unknown, path = 'values', above: unknown[] = []): void {
-  if (part === undefined || typeof part === 'function') return;
+type Place = {path: string; asks: string; isSought: boolean};
+
+/** `values` for both sides: throws for settings that no type takes; what needs the type is checked while mocking.
+ *  Copies them without inherited names, a list as an object keyed by position. No settings object then sits in two
+ *  places, so an error can tell where one is. `places` gets each one, and whether it is the `sought` one. **/
+export function readValues(part: unknown, path = 'values', above: unknown[] = [], places?: Place[], sought?: unknown): unknown {
+  if (part === undefined || typeof part === 'function') return part;
   if (typeof part !== 'object' || part === null || part instanceof Date) {
     throw new Error(`Invalid mock values: \`${path}\` must be a function or settings, got ${textOf(part)}.`);
   }
   if (above.includes(part)) throw new Error(`Invalid mock values: \`${path}\` holds itself.`);
+  const min = partOf(part, 'min');
+  const max = partOf(part, 'max');
+  if (places) places.push({path, asks: JSON.stringify([min, max, partOf(part, 'length')]), isSought: part === sought});
   above.push(part);
+  const copy: Record<string, unknown> = {};
   for (const name of Object.keys(part)) {
     const setting = partOf(part, name);
     const place = `${path}.${name}`;
     const isLimit = name === 'min' || name === 'max';
+    copy[name] = setting;
     if (isLimit && typeof setting === 'number') checkLimit(setting, place);
     else if (isLimit && setting instanceof Date) checkLimit(setting.getTime(), place);
     else if (name === 'length' && typeof setting === 'number') checkCount(`Invalid mock values: \`${place}\``, setting);
-    else checkValues(setting, place, above);
+    else copy[name] = readValues(setting, place, above, places, sought);
   }
   above.pop();
-  const min = partOf(part, 'min');
-  const max = partOf(part, 'max');
-  if (typeof min === 'number' && typeof max === 'number' && min > max) throw limitsError(path, min, max);
-  if (min instanceof Date && max instanceof Date && min.getTime() > max.getTime()) throw limitsError(path, min, max);
+  if (typeof min === 'number' && typeof max === 'number' && min > max) throw limitsError(path, String(min), String(max));
+  if (min instanceof Date && max instanceof Date && min.getTime() > max.getTime())
+    throw limitsError(path, min.toISOString(), max.toISOString());
+  return copy;
 }
 
 function checkLimit(limit: number, path: string): void {
@@ -42,10 +51,6 @@ export function checkCount(name: string, count: number | undefined): void {
 
 function textOf(value: unknown): string {
   return typeof value === 'object' ? (value === null ? 'null' : 'a Date') : typeof value;
-}
-
-function limitText(limit: unknown): string {
-  return limit instanceof Date ? limit.toISOString() : String(limit);
 }
 
 /** The part of `settings` under `name`, never an inherited one such as `toString`. **/
@@ -64,21 +69,25 @@ export function contextOf(random: MockRandom): MockFieldContext {
 
 /** What generated code calls to refuse a part of `values`, which it names by where the part sits in them. **/
 export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length' | 'reached' | 'noData' | 'impossible'> {
-  const placeOf = (settings: object): string => {
-    const places = placesOf(values, 'values', (part) => part === settings);
+  const placeOf = (settings: unknown): string => {
+    const places: Place[] = [];
+    const asked: Place[] = [];
+    readValues(values, 'values', [], places, settings);
+    readValues(settings, 'values', [], asked);
+    const exact = places.filter((place) => place.isSought);
     // A scriptc build copies settings where they become typed, so there the ones that ask for the same are meant.
-    return (places.length > 0 ? places : placesOf(values, 'values', (part) => asksTheSame(part, settings))).join('` or `');
+    const found = exact.length > 0 ? exact : places.filter((place) => place.asks === asked[0].asks);
+    return found.map((place) => place.path).join('` or `');
   };
   return {
     limits: (settings, min, max) => limitsError(placeOf(settings), min, max),
-    length: (settings, least, most) => {
-      const asked = settings.length ?? 0;
+    length: (settings, asked, least, most) => {
       const bounded = Math.max(least, Math.min(most, asked));
       if (asked !== bounded) throw lengthError(placeOf(settings), asked, bounded);
       return asked;
     },
-    reached: (settings, count) => {
-      if (settings.length !== undefined && settings.length !== count) throw countError(placeOf(settings), settings.length, count);
+    reached: (settings, asked, count) => {
+      if (asked !== undefined && asked !== count) throw countError(placeOf(settings), asked, count);
     },
     noData: (settings, name) => {
       throw noDataError(`${placeOf(settings)}.${name}`);
@@ -87,34 +96,6 @@ export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length'
       throw impossibleError(kind);
     },
   };
-}
-
-/** `values` for generated code: copies without inherited names, a list as an object keyed by position.
- *  No settings object sits in two places, so an error can tell where one is. **/
-export function plainValues<V>(values: V): V {
-  return copyOf(values) as V;
-}
-
-function isSettings(part: unknown): part is object {
-  return typeof part === 'object' && part !== null && !(part instanceof Date);
-}
-
-function copyOf(part: unknown): unknown {
-  if (!isSettings(part)) return part;
-  const copy: Record<string, unknown> = {};
-  for (const name of Object.keys(part)) copy[name] = copyOf(partOf(part, name));
-  return copy;
-}
-
-function placesOf(part: unknown, path: string, isIt: (part: object) => boolean): string[] {
-  if (!isSettings(part)) return [];
-  const inside = Object.keys(part).flatMap((name) => placesOf(partOf(part, name), `${path}.${name}`, isIt));
-  return isIt(part) ? [path, ...inside] : inside;
-}
-
-function asksTheSame(part: object, settings: object): boolean {
-  const text = (of: object): string => ['min', 'max', 'length'].map((name) => limitText(partOf(of, name))).join();
-  return text(part) === text(settings);
 }
 
 /** The type of `values` cannot tell a class that is no data, `Error` for one, from an object. **/
@@ -127,8 +108,8 @@ export function impossibleError(kind: number): Error {
   return new Error(kind === RunTypeKind.never ? 'Cannot mock never type.' : 'Cannot mock this type: no value can satisfy it.');
 }
 
-export function limitsError(path: string, min: number | Date, max: number | Date): Error {
-  return new Error(`Cannot mock \`${path}\`: its \`min\` ${limitText(min)} is above its \`max\` ${limitText(max)}.`);
+export function limitsError(path: string, min: string, max: string): Error {
+  return new Error(`Cannot mock \`${path}\`: its \`min\` ${min} is above its \`max\` ${max}.`);
 }
 
 export function lengthError(path: string, asked: number, bound: number): Error {

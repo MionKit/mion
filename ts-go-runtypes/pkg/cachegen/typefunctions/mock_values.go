@@ -37,6 +37,8 @@ type mockPart struct {
 	own *codenode.TSType
 	// passed is what the caller hands over as `v`, when the node has a function of its own.
 	passed *mockPart
+	// whole is `v` with the function still in it, when at is a constant that holds what is left of it.
+	whole *codenode.Accessor
 }
 
 func (ctx *EmitContext) mockPart() mockPart {
@@ -51,6 +53,7 @@ func (ctx *EmitContext) enterMockPart(rt *reflection.RunType) {
 	v := ctx.walker.argument(1)
 	if ctx.IsRoot() {
 		ctx.walker.mock = &mockPart{mockNamed: mockNamed{at: v}, own: mockPartType(rt, true, ctx)}
+		ctx.walker.mock.settle(rt, ctx)
 		return
 	}
 	part := ctx.walker.mock
@@ -58,6 +61,16 @@ func (ctx *EmitContext) enterMockPart(rt *reflection.RunType) {
 		return
 	}
 	ctx.walker.mock = &mockPart{mockNamed: mockNamed{at: v, isAnswered: part.isAnswered}, own: mockPartType(rt, true, ctx), passed: part}
+	ctx.walker.mock.settle(rt, ctx)
+}
+
+// settle keeps the settings in a constant of their own type (narrowed-union-keeps-its-type).
+func (part *mockPart) settle(rt *reflection.RunType, ctx *EmitContext) {
+	if part.isAnswered || !ctx.Profile().SettlesAnswersFirst() || !mockNamesParts(rt, ctx) {
+		return
+	}
+	part.whole, part.at = part.at, ctx.element("settings", nil)
+	ctx.walker.setLocalType(part.at.Text(), part.own)
 }
 
 // mockAnswerFirst asks a function of `values` before base draws.
@@ -71,10 +84,16 @@ func mockAnswerFirst(rt *reflection.RunType, base RTCode, ctx *EmitContext) RTCo
 		ctx.walker.mock = part.passed
 		part = *part.passed
 	}
+	param := part.at
+	if part.whole != nil {
+		param = part.whole
+	}
 	if !part.isAnswered {
-		isFunction, answer := mockIsFunction(part.at), mockAnswer(rt, part.at, false, ctx)
+		isFunction, answer := mockIsFunction(param), mockAnswer(rt, param, false, ctx)
 		if !ctx.IsRoot() && !hasFunction {
 			base = ctx.AsExpression(base)
+		} else if ctx.Profile().SettlesAnswersFirst() {
+			base = mockWithSettings(base, part, ctx)
 		}
 		if base.Type == CodeE {
 			base = expr(isFunction, "?", answer, ":", base.Node)
@@ -85,7 +104,20 @@ func mockAnswerFirst(rt *reflection.RunType, base RTCode, ctx *EmitContext) RTCo
 	if !hasFunction {
 		return base
 	}
-	return ctx.walker.hoistMock(rt, base, part.at, *part.passed, ctx)
+	return ctx.walker.hoistMock(rt, base, param, *part.passed, ctx)
+}
+
+// mockWithSettings is base as statements, which read the settings from their constant.
+func mockWithSettings(base RTCode, part mockPart, ctx *EmitContext) RTCode {
+	var body codeBuilder
+	if part.whole != nil && codenode.ReadsLocal(base.Node, part.at) {
+		body.add("const ", part.at, codenode.Annotation(part.own, false), "=", part.whole, ";")
+	}
+	if base.Type == CodeE {
+		body.add("return ")
+	}
+	body.add(base.Node)
+	return body.done(CodeRB)
 }
 
 // hoistMock hoists body as the function of rt, which reads its own part as local.
@@ -300,6 +332,15 @@ func mockSettingsOf(rt *reflection.RunType, ctx *EmitContext) mockSettings {
 	return mockTakesNone
 }
 
+// mockNamesParts: V_<id> is an object type. It is `undefined` for `string | null`, whose arm takes a function only.
+func mockNamesParts(rt *reflection.RunType, ctx *EmitContext) bool {
+	if rt.Kind == reflection.KindUnion {
+		arm := ctx.ResolveRef(mockNamedArm(rt, ctx))
+		return arm != nil && mockSettingsOf(arm, ctx) != mockTakesNone
+	}
+	return mockSettingsOf(rt, ctx) == mockTakesParts
+}
+
 // isMockField: a member that `values` can name.
 //
 //mion:kind-subset
@@ -414,7 +455,7 @@ func (printer *MockValuesPrinter) parts(rt *reflection.RunType) *codenode.TSType
 				slots = append(slots, part(strconv.Itoa(i), member))
 			}
 		}
-		// `plainValues` turns a list into an object with these keys.
+		// `readValues` turns a list into an object with these keys.
 		return codenode.ObjectType(slots...)
 	case reflection.KindUnion:
 		if arm := ctx.ResolveRef(mockNamedArm(rt, ctx)); mockSettingsOf(arm, ctx) != mockTakesNone {
@@ -442,16 +483,12 @@ func (printer *MockValuesPrinter) parts(rt *reflection.RunType) *codenode.TSType
 	return codenode.ObjectType(fields...)
 }
 
-// mockSlotPart reads a slot's part (optional-read-of-a-position).
-func mockSlotPart(body *codeBuilder, member *reflection.RunType, index int, ctx *EmitContext) mockNamed {
+func mockSlotPart(member *reflection.RunType, index int, ctx *EmitContext) mockNamed {
 	part := ctx.mockPart()
 	if !part.isSet() || isRestTupleMember(member) {
 		return mockNamed{}
 	}
-	if !ctx.Profile().ReadsPositionsBehindATest() {
-		return mockNamed{at: part.at.OptionalMember(strconv.Itoa(index), false)}
-	}
-	return mockLocalPart(body, member, codenode.Code(part.at, "?", part.at.At(index), ":undefined"), ctx)
+	return mockNamed{at: part.at.OptionalMember(strconv.Itoa(index), false)}
 }
 
 func mockLocalPart(body *codeBuilder, member *reflection.RunType, read *codenode.Node, ctx *EmitContext) mockNamed {
@@ -501,18 +538,18 @@ func mockListCount(bounds mockBounds, ctx *EmitContext) *codenode.Node {
 	if bounds.most != "" {
 		most = bounds.most
 	}
-	return codenode.Code(asked, "===undefined?", bounds.clamp(drawn), ":", mockRefusal("length", ctx, part.at, ","+least+","+most))
+	return codenode.Code(asked, "===undefined?", bounds.clamp(drawn), ":", mockRefusal("length", ctx, part.at, ",", part.at.Member("length", true), ","+least+","+most))
 }
 
 // mockReached throws when the rules ended a list before its asked length.
 func mockReached(body *codeBuilder, list *codenode.Accessor, ctx *EmitContext) {
 	if part := ctx.mockPart(); part.isSet() {
-		body.add("if(", part.at, ")", mockRefusal("reached", ctx, part.at, ",", list, ".length"), ";")
+		body.add("if(", part.at, ")", mockRefusal("reached", ctx, part.at, ",", part.at.Member("length", true), ",", list, ".length"), ";")
 	}
 }
 
 func mockAbsent(rt *reflection.RunType, named mockNamed, ctx *EmitContext) *codenode.Node {
-	isAbsent := codenode.Atom(ctx.UsePureFn(purefnids.MockIsAbsent), "(", ctx.Accessor(), ","+quoteJS(rt.Name)+")")
+	isAbsent := codenode.Atom(ctx.UsePureFn(purefnids.MockIsAbsent), "(", ctx.Accessor().Member("o", true), ",", ctx.Accessor().Member("r", true).Member("float", true), "(),"+quoteJS(rt.Name)+")")
 	if !named.isSet() {
 		return isAbsent
 	}

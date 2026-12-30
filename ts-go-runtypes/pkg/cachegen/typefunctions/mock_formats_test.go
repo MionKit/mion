@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -193,7 +192,7 @@ func TestMock_FormatRewrite(t *testing.T) {
 	asked := func(name, id string) string {
 		return name + ":typeof v?." + name + "==='function'?(given0=v." + name + "(c.f.context(c.r)))===undefined?undefined:rewrite0(given0):rewrite0((given0=c.f.format?.(c,'" + id + "'))===undefined?mockPick(c.r,pool0):given0)"
 	}
-	hoisted := `HITP_root(utl){const pool0=["A"];const mockPick=utl.getPureFn('` + purefnids.MockPick + `');let given0;const rewrite0=function(text){return text.toLowerCase()};`
+	hoisted := `HITP_root(utl){const pool0=["A"];const mockPick=utl.getPureFn('_rt:mockPick');let given0;const rewrite0=function(text){return text.toLowerCase()};`
 	want := hoisted + "function HITP_root(c){return ({" + asked("a", "one") + "," + asked("b", "two") + "})}"
 	if got := mockDrawOf(mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})); got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
