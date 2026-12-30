@@ -67,7 +67,7 @@ export const anyValuesList: unknown[] = [
   new Set(['zero', 1, 2, 3, 'four']),
 ];
 
-export const mockObjectList: object[] = [
+const mockObjectList: object[] = [
   {},
   {a: 1},
   {b: 2},
