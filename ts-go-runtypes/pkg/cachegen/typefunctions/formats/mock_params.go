@@ -8,10 +8,13 @@ import (
 )
 
 // MockReads is false for a value of the wrong type, such as `{minLength: '2'}`.
-// owner is the format's name, or the key the params stand under.
+// owner is the format's name, or the key the params stand under. Samples typed `string[]` hold no text: they count as none.
 func MockReads(owner string, params map[string]any) bool {
 	for key, value := range params {
-		object, _ := value.(map[string]any)
+		object, isObject := value.(map[string]any)
+		if key == "mockSamples" && isObject {
+			continue
+		}
 		if !mockParamFits(owner, key, value) || !MockReads(key, object) {
 			return false
 		}
@@ -70,12 +73,6 @@ func mockParamFits(owner, key string, value any) bool {
 	return true
 }
 
-const (
-	sampleText   = "a text"
-	sampleList   = "a list of texts"
-	sampleEither = "a text or a list of texts"
-)
-
 // wantedSamples is what `mockSamples` must be under owner, "" when it is.
 func wantedSamples(owner string, value any) string {
 	list, isList := value.([]any)
@@ -88,11 +85,11 @@ func wantedSamples(owner string, value any) string {
 	wanted, fits := "", true
 	switch owner {
 	case "disallowedChars":
-		wanted, fits = sampleText, isText
+		wanted, fits = "a text", isText
 	case "stringFormat", "localPart", "domain", "email", "url", "nativeUrl":
-		wanted, fits = sampleList, isList
+		wanted, fits = "a list of texts", isList
 	case "pattern", "names", "tld", "allowedChars", "allowedValues", "disallowedValues":
-		wanted, fits = sampleEither, isText || isList
+		wanted, fits = "a text or a list of texts", isText || isList
 	}
 	if fits {
 		return ""

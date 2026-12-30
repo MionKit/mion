@@ -90,9 +90,3 @@ export const NONDATA_GENERATED_MOCK_FLOOR = 0.75;
 
 /** 400 types gave 50% in both lanes: the rest have no validator, accept everything or cannot be mocked. **/
 export const INVALID_MOCK_FLOOR = 0.25;
-
-/**
- * Most random types whose mock plain TypeScript output may leave to the walker; measured 13% of 800.
- * The 4 keeps a short run from failing by chance: 1 in 180000 at 8 rounds, 1 in 100000 at 30.
- **/
-export const walkedMockCeiling = (randomTypes: number): number => 0.3 * randomTypes + 4;

@@ -217,7 +217,8 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    `docs/done/feature-generated-mock-functions/part-9-invalid-mocks.md`
 10. **Delete the walker**, in two parts, in order:
     - 10a. **Every shape has code**: the last shapes and readings that still reach the walker, build errors, the frozen table of
-      seeded values. `complex`. open. `part-10a-every-shape-has-code.md`
+      seeded values. `complex`. done (#PRNUM).
+      `docs/done/feature-generated-mock-functions/part-10a-every-shape-has-code.md`
     - 10b. **Delete**: the runtime walker and the loose matcher removed; fuzz oracle and suites on the generated functions; guide
       page and generated files table. `complex`. open. `part-10b-delete-the-walker.md`
 
@@ -229,7 +230,7 @@ generated functions give the same wrong value as the old code, on purpose: the t
 | Todo                                                    | Wrong today                                                              | When                               |
 | ------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------- |
 | `mocks-of-recursive-unions`                             | a recursive type with a list minimum can get huge                        | after part 10, waits for the owner |
-| `date-bounds-leftovers-1-mock-reads-bounds-differently` | five rare spellings of a date limit                                      | after part 10                      |
+| `date-bounds-leftovers-1-mock-reads-bounds-differently` | two rare date limits a mock reads otherwi                                | after part 10                      |
 | `date-bounds-leftovers-3-layouts-with-a-gap`            | a limited date-time whose layout has no day or hour: about 1 in 15 wrong | after part 10                      |
 | `date-times-with-fractions-and-offsets`                 | `.5` seconds read as 5 ms, for `validate` and mocks alike                | after part 10                      |
 | `template-joined-to-a-string-format`                    | `` `id-${string}` & TF.String<{maxLength: 6}> ``: nearly all wrong       | after part 10                      |

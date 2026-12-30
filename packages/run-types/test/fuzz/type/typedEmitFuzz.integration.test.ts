@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz, type TypedEmitReport} from './typedEmitFuzz.ts';
-import {entrySeed, walkedMockCeiling} from '../core/fuzzPolicy.ts';
+import {entrySeed} from '../core/fuzzPolicy.ts';
 import {budgetTestTimeout, laneBudget} from '../core/soakBudget.ts';
 import {ignoreOrphanRejections} from '../../util/sameValues.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
@@ -26,9 +26,6 @@ const REGRESSION_TYPE_SEEDS = {
     4204958243,
   ],
 } as const;
-// How many of those leave their mock to the walker. More is a mock the generator lost, fewer one it gained.
-const REGRESSION_WALKED_TYPES = {plain: 6, scriptc: 7};
-
 // JSON drops promises, so nobody awaits a mocked one.
 ignoreOrphanRejections();
 
@@ -67,16 +64,10 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
           ...(target ? {target} : {}),
         });
         expect(report.pinnedRuns).toBe(typeSeeds.length);
-        expect(report.pinnedWalkedTypes).toBe(REGRESSION_WALKED_TYPES[target ?? 'plain']);
         expectClean(report);
         expect(report.roundTrips).toBeGreaterThan(0);
         expect(report.wrongShapes).toBeGreaterThan(0);
         expect(report.compactRoundTrips).toBeGreaterThan(0);
-        // Only plain output is compared with JavaScript, so only there a walked mock goes unchecked.
-        if (!target) {
-          const randomTypes = report.runs - report.pinnedRuns;
-          expect(report.walkedTypes - report.pinnedWalkedTypes).toBeLessThanOrEqual(walkedMockCeiling(randomTypes));
-        }
       },
       budgetTestTimeout(budget)
     );

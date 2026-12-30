@@ -1,9 +1,6 @@
 package typefunctions
 
 import (
-	"maps"
-	"slices"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 )
@@ -28,16 +25,6 @@ func (declared *declarations) add(declaration *codenode.Declaration) *codenode.D
 	declared.byName[name] = declaration
 	declared.ordered = append(declared.ordered, declaration)
 	return declaration
-}
-
-// rewind drops the lines after the first count ones: the code that asked for them is not used.
-func (declared *declarations) rewind(count int) {
-	dropped := declared.ordered[count:]
-	declared.ordered = declared.ordered[:count]
-	for _, declaration := range dropped {
-		delete(declared.byName, declaration.Name())
-	}
-	maps.DeleteFunc(declared.byKey, func(_ string, declaration *codenode.Declaration) bool { return slices.Contains(dropped, declaration) })
 }
 
 func (declared *declarations) get(name string) *codenode.Declaration {

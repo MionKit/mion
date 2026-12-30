@@ -238,13 +238,13 @@ func visitMembers(walk *nonDataWalk, node *RunType, path string, level int) {
 
 func visitProperty(walk *nonDataWalk, member *RunType, path string, level int) {
 	if !walk.keyDropped(member, path, level) {
-		walk.visitMemberValue(member.Child, memberPath(path, member.Name), level+1)
+		walk.visitMemberValue(member.Child, MemberPath(path, member.Name), level+1)
 	}
 }
 
 func visitMethod(walk *nonDataWalk, member *RunType, path string, level int) {
 	if !walk.keyDropped(member, path, level) {
-		walk.visit(member, memberPath(path, member.Name), level+1)
+		walk.visit(member, MemberPath(path, member.Name), level+1)
 	}
 }
 
@@ -261,7 +261,7 @@ func (walk *nonDataWalk) keyDropped(member *RunType, path string, level int) boo
 	if !IsSymbolKeyedName(member.Name) && !IsUnsafePropertyName(member.Name) {
 		return false
 	}
-	walk.add(NonDataPosition{Path: memberPath(path, member.Name), Node: member, Class: NonDataSymbol, KeyDropped: true}, level)
+	walk.add(NonDataPosition{Path: MemberPath(path, member.Name), Node: member, Class: NonDataSymbol, KeyDropped: true}, level)
 	return true
 }
 
@@ -274,7 +274,8 @@ func (walk *nonDataWalk) visitMemberValue(value *RunType, path string, level int
 	walk.visit(value, path, level)
 }
 
-func memberPath(path, name string) string {
+// MemberPath adds a member to a path in a message: `a.b`, or `a[tag]` for a symbol key.
+func MemberPath(path, name string) string {
 	if IsSymbolKeyedName(name) {
 		return path + SymbolKeyLabel(name)
 	}

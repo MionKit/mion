@@ -38,7 +38,7 @@ export function mockedText(mock: () => unknown): string {
 }
 
 /** The options that give the same mock on Node and in a native program. */
-export function sharedOptions(testCase: GeneratedMockCase): Partial<MockOptions>[] {
+function sharedOptions(testCase: GeneratedMockCase): Partial<MockOptions>[] {
   // Nothing here awaits a mock, and a rejection nobody catches ends the run.
   const settled = (testCase.options ?? []).filter(({promiseReject}) => promiseReject === undefined);
   return [{}, ...settled];

@@ -5,15 +5,13 @@ import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import {isImpossible} from '../../src/mocking/childMatch.ts';
 import {impossibleError} from '../../src/mocking/mockValues.ts';
-import {userMocksOf} from '../../src/mocking/mockRegistry.ts';
-import type {GeneratedMockFn, MockOptions} from '../../src/mocking/mockTypes.ts';
-import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
+import type {MockOptions} from '../../src/mocking/mockTypes.ts';
 import {exactText, outcome} from './exactText.ts';
 import type {MockSide} from './exactText.ts';
 import {unsetOptions} from './generatedMockAsserts.ts';
 import type {FrozenRow, GeneratedMockCase, MockShape} from './generatedMockCase.ts';
 import {Digest, mockedText, sharedDigest} from './generatedMockNativeAsserts.ts';
-import {RecordingRandom} from './sameValues.ts';
+import {generatedSide, RecordingRandom} from './sameValues.ts';
 import {walkedMock} from './walkedMock.ts';
 
 const SEEDS = Array.from({length: 10}, (_, i) => i + 1);
@@ -33,13 +31,13 @@ function walkerSide({runType}: MockShape): FrozenSide {
   return {side, call: (options, seed) => side(new MockRandom(seed), {...defaultMockOptions, ...options})};
 }
 
-function generatedSide({mock, runType}: MockShape): FrozenSide {
-  const fn = getRTUtils().findRTForType('mk', runType.id)?.fn as GeneratedMockFn | undefined;
-  if (!fn) throw new Error(`no generated mock for ${runType.id}`);
+function publicSide({mock, runType}: MockShape): FrozenSide {
+  const generated = generatedSide(runType);
+  if (!generated) throw new Error(`no generated mock for ${runType.id}`);
   return {
     side: (random, options) => {
       if (isImpossible(runType)) throw impossibleError(runType.kind as number);
-      return fn({r: random, o: {...options, random}, d: defaultMockOptions, f: userMocksOf(undefined), itemLevel: 0}, undefined);
+      return generated(random, options);
     },
     call: (options, seed) => mock({mock: {...options, seed}}),
   };
@@ -53,7 +51,7 @@ export async function frozenRows(name: string, testCase: GeneratedMockCase): Pro
   for (const [rowName, shape] of Object.entries(shapes)) {
     const sameType = rowName !== name && shape.runType.id === shapes[name].runType.id;
     const row = sameType ? rows[name] : (rows[rowName] = await rowOf(testCase, walkerSide(shape)));
-    expect(await rowOf(testCase, generatedSide(shape)), `${testCase.title}: ${rowName}`).toEqual(row);
+    expect(await rowOf(testCase, publicSide(shape)), `${testCase.title}: ${rowName}`).toEqual(row);
   }
   return rows;
 }

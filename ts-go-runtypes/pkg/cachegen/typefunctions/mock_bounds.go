@@ -141,7 +141,7 @@ func mockBounded(rt *reflection.RunType, draw RTCode, bounds mockBounds, ctx *Em
 	}
 	var body codeBuilder
 	body.add("for(let "+attempt+"=0;"+attempt+"<"+strconv.Itoa(mockAttempts)+";"+attempt+"++){const ", call, "=",
-		ctx.UsePureFn(purefnids.MockAttemptContext), "(", outer, ","+attempt+"),", given, "=", mockAsked(rt, call, ctx), ",",
+		ctx.UsePureFn(purefnids.MockAttemptContext), "(", outer, ","+attempt+"),", given, "=", mockAsked(rt, ctx.valueType(rt), call), ",",
 		value, "=", given, "===undefined?", drawn, ":", given, ";")
 	body.add("if(", mockMeets(rt, bounds, value, given, ctx), ")return ")
 	rewritten := mockRewritten(rt, value.Node(), ctx)

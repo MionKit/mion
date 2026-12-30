@@ -63,7 +63,7 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
         )
       : mockRunType(runType, merged, []);
     if (!mockOpts.invalid) return mock;
-    const accepts = validatorOf(effectiveId);
+    const accepts = validatorOf(effectiveId, injectedId);
     if (!accepts) return wrongKind(mock);
     return breakMock(mock, accepts, mockOpts.invalidLeafProbability ?? DEFAULT_LEAF_PROBABILITY, mockOpts.random);
   }) as MockTypeFn<T>;
@@ -82,12 +82,15 @@ interface CreateMockDataFn {
  *  validates it, so a dynamic options bag stays legal and simply keeps the build-time knobs invisible. **/
 export const createMockDataFn: CreateMockDataFn = createMockDataFnImpl as never;
 
-/** None for a type that is never data: its validator throws when built. **/
-function validatorOf(typeId: string): MockCheck | undefined {
+/** None for a type that is never data, its validator throws when built, or one the build saw only as `injectedId`. **/
+function validatorOf(typeId: string, injectedId?: string): MockCheck | undefined {
+  const family = getFnHash('validate') + '_';
   let validate: unknown;
   try {
     // Through `unknown`: a direct cast is one more untyped function under scriptc.
-    validate = getRTUtils().getRT(getFnHash('validate') + '_' + typeId)?.fn;
+    validate = getRTUtils().getRT(family + typeId)?.fn;
+    if (!validate && injectedId !== undefined && injectedId !== typeId && getRTUtils().getRT(family + injectedId))
+      return undefined;
   } catch {
     return undefined;
   }

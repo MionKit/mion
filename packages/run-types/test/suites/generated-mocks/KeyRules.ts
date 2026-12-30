@@ -6,6 +6,8 @@ import type * as TF from '@mionjs/run-types/formats';
 import {LISTS, MEMBERS, runTypeOf} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
 
+const SEEDED = {mock: {seed: 1}};
+
 type Digit = 0 | 1 | 2 | 3;
 interface RuleNode {
   word: string;
@@ -170,11 +172,11 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     title: 'a list with a format under every index',
     kind: 'array',
     static: () => ({
-      mock: createMockDataFn<PatternListFormat>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternListFormat>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternListFormat>()),
     }),
     value: () => ({
-      mock: createMockDataFn(patternListFormat, {mock: {seed: 1}}),
+      mock: createMockDataFn(patternListFormat, SEEDED),
       runType: runTypeOf(getRunTypeId(patternListFormat)),
     }),
     options: LISTS,
@@ -183,11 +185,11 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     title: 'a list with a pattern and a match',
     kind: 'array',
     static: () => ({
-      mock: createMockDataFn<PatternListContains>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternListContains>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternListContains>()),
     }),
     value: () => ({
-      mock: createMockDataFn(patternListContains, {mock: {seed: 1}}),
+      mock: createMockDataFn(patternListContains, SEEDED),
       runType: runTypeOf(getRunTypeId(patternListContains)),
     }),
     options: LISTS,
@@ -196,11 +198,11 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     title: 'a unique list with a pattern',
     kind: 'array',
     static: () => ({
-      mock: createMockDataFn<PatternListUnique>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternListUnique>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternListUnique>()),
     }),
     value: () => ({
-      mock: createMockDataFn(patternListUnique, {mock: {seed: 1}}),
+      mock: createMockDataFn(patternListUnique, SEEDED),
       runType: runTypeOf(getRunTypeId(patternListUnique)),
     }),
     options: LISTS,
@@ -237,11 +239,11 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     title: 'a tuple whose rest meets a pattern',
     kind: 'tuple',
     static: () => ({
-      mock: createMockDataFn<PatternTupleRest>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternTupleRest>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternTupleRest>()),
     }),
     value: () => ({
-      mock: createMockDataFn(patternTupleRest, {mock: {seed: 1}}),
+      mock: createMockDataFn(patternTupleRest, SEEDED),
       runType: runTypeOf(getRunTypeId(patternTupleRest)),
     }),
     options: LISTS,
@@ -522,11 +524,11 @@ export const KEY_RULES: Record<string, GeneratedMockCase> = {
     title: 'lists in a rest under a pattern',
     kind: 'tuple',
     static: () => ({
-      mock: createMockDataFn<PatternRestLists>(undefined, {mock: {seed: 1}}),
+      mock: createMockDataFn<PatternRestLists>(undefined, SEEDED),
       runType: runTypeOf(getRunTypeId<PatternRestLists>()),
     }),
     value: () => ({
-      mock: createMockDataFn(patternRestLists, {mock: {seed: 1}}),
+      mock: createMockDataFn(patternRestLists, SEEDED),
       runType: runTypeOf(getRunTypeId(patternRestLists)),
     }),
     options: [...MEMBERS, ...LISTS],

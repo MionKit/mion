@@ -567,11 +567,8 @@ func (bounds mockBounds) endItems(body *codeBuilder, when, index *codenode.Node,
 func mockRuledArray(rt *reflection.RunType, list *codenode.Accessor, count *codenode.Node, named mockNamed, bounds mockBounds, ctx *EmitContext) RTCode {
 	var body, fill codeBuilder
 	itemCall, length := mockContext(ctx, "item"), textNode(ctx.NextLocalVar("n"))
-	hasNoItems := mockHasNoItem(rt.Child, ctx)
-	if asked := mockCountAsked(rt.Child, named, count, ctx); hasNoItems && asked != nil {
-		count, hasNoItems = asked, false
-	}
-	if hasNoItems {
+	count, hasNone := mockCountOf(rt.Child, named, count, ctx)
+	if hasNone {
 		body.add(count, ";")
 		if len(bounds.rules.contains) == 0 {
 			mockReached(&body, list, ctx)

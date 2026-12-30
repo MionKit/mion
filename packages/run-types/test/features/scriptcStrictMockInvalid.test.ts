@@ -1,6 +1,7 @@
 // A strict native build loads no validator for a mock, so `invalid` has nothing to prove the value wrong with.
 import {describe, expect, it} from 'vitest';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {runsNatively} from '../util/runsNatively.ts';
 
 interface StrictInvalidUser {
   name: string;
@@ -16,7 +17,7 @@ function answer(make: () => unknown): string {
   }
 }
 
-const REFUSED = /^`invalid: true` needs the type's validator, .+: run it on Node\.$/;
+const REFUSED = "`invalid: true` needs the type's validator, which a build with `target: 'scriptc'` leaves out: run it on Node.";
 
 describe('scriptc strict mock with the invalid option', () => {
   it('the binary says why it throws; JavaScript breaks a leaf', () => {
@@ -24,9 +25,9 @@ describe('scriptc strict mock with the invalid option', () => {
     const either = createMockDataFn<string | number>();
     for (let seed = 1; seed <= 20; seed++) {
       const got = answer(() => user({mock: {seed, invalid: true, invalidLeafProbability: 1}}));
-      expect(got === 'object' || REFUSED.test(got)).toBe(true);
+      expect(got).toBe(runsNatively() ? REFUSED : 'object');
       const other = answer(() => either({mock: {seed, invalid: true}}));
-      expect(['string', 'number', 'boolean'].includes(other) || REFUSED.test(other)).toBe(true);
+      expect(runsNatively() ? [REFUSED] : ['string', 'number', 'boolean']).toContain(other);
     }
   });
 });

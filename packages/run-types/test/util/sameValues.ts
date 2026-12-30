@@ -65,12 +65,21 @@ export class RecordingRandom extends MockRandom {
   }
 }
 
-/** Compares the walker with the type's `mk` function, called directly: whether createMockDataFn picks it is not checked. */
-export async function checkSameValues(runType: RunType, input: SameValuesInput): Promise<SameValuesReport> {
+/** The type's `mk` function called directly, or undefined without one. */
+export function generatedSide(runType: RunType, values?: unknown): MockSide | undefined {
   // Through `unknown`: scriptc cannot cast the entry's function type to this one directly.
   const generatedFn: unknown = getRTUtils().findRTForType('mk', runType.id)?.fn;
   const fn = generatedFn as GeneratedMockFn | undefined;
-  if (!fn) {
+  return (
+    fn &&
+    ((random, mock) => fn({r: random, o: {...mock, random}, d: defaultMockOptions, f: userMocksOf(values), itemLevel: 0}, values))
+  );
+}
+
+/** Compares the walker with the type's `mk` function, called directly: whether createMockDataFn picks it is not checked. */
+export async function checkSameValues(runType: RunType, input: SameValuesInput): Promise<SameValuesReport> {
+  const generated = generatedSide(runType, input.values);
+  if (!generated) {
     const {title} = input;
     return {
       title,
@@ -86,8 +95,6 @@ export async function checkSameValues(runType: RunType, input: SameValuesInput):
   }
   const walker: MockSide = (random, mock) =>
     mockRunType(runType, {mock: {...mock, random}, part: input.values, path: 'values'}, []);
-  const generated: MockSide = (random, mock) =>
-    fn({r: random, o: {...mock, random}, d: defaultMockOptions, f: userMocksOf(input.values), itemLevel: 0}, input.values);
   return compareSides(walker, generated, input);
 }
 

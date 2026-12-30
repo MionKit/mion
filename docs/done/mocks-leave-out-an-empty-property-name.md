@@ -44,8 +44,8 @@ fixing it means changing both. The real symbol keys, which Go writes with anothe
 
 ## Tests
 
-Both names in the generated mock suites and as shared cases, alone, optional, nested and next to an index signature. The
-refusal rows in `mock_objects_test.go` become "has an entry".
+Both names in `coverage.test.ts` of the generated mocks (alone, optional, nested, beside an index signature, with counted keys and
+with `values`, both call shapes), and in the native suite `ObjectNative.test.ts`. The refusal rows of the Go tests became entries.
 
 ## Docs
 

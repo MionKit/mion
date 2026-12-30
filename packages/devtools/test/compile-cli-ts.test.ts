@@ -201,7 +201,8 @@ const NON_DATA_TYPES = [
   'Promise<string>',
   'Promise<void>',
 ];
-const mocksNonData = (type: string) => `typeof createMockDataFn<${type}>()({mock: {nonDataTypes: true, promiseTimeOut: 0}})`;
+const mocksNonData = (type: string) =>
+  `typeof createMockDataFn<${type}>()({mock: {seed: 1, nonDataTypes: true, promiseTimeOut: 0}})`;
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
 const BOUND_TYPES = [
   'TF.FormattedArray<string[], {minItems: 2; maxItems: 3; uniqueItems: true}>',

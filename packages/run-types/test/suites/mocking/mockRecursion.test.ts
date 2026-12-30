@@ -9,6 +9,7 @@ import type {GeneratedMockFn} from '../../../src/mocking/mockTypes.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import {userMocks} from '../../../src/mocking/mockRegistry.ts';
 import {expectSeedsValid} from '../../util/mockSeeds.ts';
+import {runsNatively} from '../../util/runsNatively.ts';
 
 interface MockTree {
   kids: MockTree[];
@@ -55,7 +56,6 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
   interface MockRecordLoop {
     r: Record<string, MockRecordLoop>;
   }
-  /** Node always has a size: scriptc alone writes the error. */
   const sizeOrError = (size: () => number): string => {
     try {
       return `size ${size()}`;
@@ -84,8 +84,8 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
     const sets = createMockDataFn<MockSetLoop>();
     for (let seed = 1; seed <= 50; seed++) {
       const mock = {seed, maxMockRecursion: 1};
-      expect(sizeOrError(() => maps({mock}).m.size)).toMatch(/^(size 0|throws expected map<.*, got Map)$/);
-      expect(sizeOrError(() => sets({mock}).s.size)).toMatch(/^(size 0|throws expected set<.*, got Set)$/);
+      expect(sizeOrError(() => maps({mock}).m.size)).toMatch(runsNatively() ? /^throws expected map<.*, got Map$/ : /^size 0$/);
+      expect(sizeOrError(() => sets({mock}).s.size)).toMatch(runsNatively() ? /^throws expected set<.*, got Set$/ : /^size 0$/);
     }
   });
 

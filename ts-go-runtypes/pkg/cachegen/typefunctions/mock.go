@@ -191,13 +191,7 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
 	if mocker, ok := emitter.(formats.Mocker); ok {
-		declared := &ctx.walker.declarations
-		count := len(declared.ordered)
-		draw, ok := ctx.formatMock(rt, mocker)
-		if !ok {
-			declared.rewind(count)
-		}
-		return draw, ok
+		return ctx.formatMock(rt, mocker)
 	}
 	return nil, !formats.Knows(annotation.Name)
 }
@@ -217,7 +211,8 @@ func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTC
 		}
 		return mockBounded(rt, draw, bounds, ctx)
 	}
-	asked, valueType := mockAsked(rt, ctx.Accessor(), ctx), ctx.valueType(rt)
+	valueType := ctx.valueType(rt)
+	asked := mockAsked(rt, valueType, ctx.Accessor())
 	if draw.Type != CodeE && TransformsByOverride(rt, ctx.ResolveRef) {
 		draw = ctx.AsExpression(draw)
 	}
@@ -249,11 +244,7 @@ func mockRewritten(rt *reflection.RunType, value *codenode.Node, ctx *EmitContex
 }
 
 // mockAsked is the registered function's answer for rt, undefined to draw.
-func mockAsked(rt *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
-	return mockAskedAs(rt, ctx.valueType(rt), call)
-}
-
-func mockAskedAs(rt *reflection.RunType, as *codenode.TSType, call *codenode.Accessor) *codenode.Node {
+func mockAsked(rt *reflection.RunType, as *codenode.TSType, call *codenode.Accessor) *codenode.Node {
 	return codenode.Atom(call.Member("f", true).Member("format", true), "?.", codenode.TypeArguments(as), "(", call, ",", quoteJS(rt.ID), ")")
 }
 
@@ -377,12 +368,9 @@ func mockHasNoValue(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // mockNoValues are the ids no value fits, among all that rt reaches.
 func mockNoValues(rt *reflection.RunType, ctx *EmitContext) map[string]bool {
-	nodes := mockReachable(rt, ctx)
-	if !ctx.Profile().BuildsNative() {
-		return reflection.NoValueIDs(nodes)
-	}
-	return reflection.NoValueUnderRules(nodes, func(*reflection.RunType) bool { return false }, func(node *reflection.RunType, _ func(*reflection.RunType) bool) bool {
-		return mockGapOf(node, ctx).what != "" && !mockIsBare(node, ctx)
+	isFree := func(node *reflection.RunType) bool { return mockIsBare(node, ctx) }
+	return reflection.NoValueUnderRules(mockReachable(rt, ctx), isFree, func(node *reflection.RunType, _ func(*reflection.RunType) bool) bool {
+		return mockGapOf(node, ctx).what != ""
 	})
 }
 
@@ -413,14 +401,10 @@ type mockLoop func(index *codenode.Accessor, length, value *codenode.Node) RTCod
 // mockItems takes the collection's own context as call; named is what `values` hold for each item.
 // False: item or loop has no code.
 func mockItems(body *codeBuilder, item *reflection.RunType, named mockNamed, count *codenode.Node, call *codenode.Accessor, ctx *EmitContext, loop mockLoop) bool {
-	// The count is drawn all the same, so the values after an always empty list do not move.
-	if mockHasNoItem(item, ctx) {
-		if asked := mockCountAsked(item, named, count, ctx); asked != nil {
-			count = asked
-		} else {
-			body.add(count, ";")
-			return true
-		}
+	count, hasNone := mockCountOf(item, named, count, ctx)
+	if hasNone {
+		body.add(count, ";")
+		return true
 	}
 	itemCall, length := mockContext(ctx, "item"), textNode(ctx.NextLocalVar("n"))
 	value := mockInside(item, itemCall, named, ctx)
@@ -628,14 +612,15 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 // mockPropertyValue writes a RegExp or function uncast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
 func mockPropertyValue(child *reflection.RunType, named mockNamed, ctx *EmitContext) RTCode {
 	resolved := ctx.ResolveRef(child)
-	if resolved != nil && resolved.Kind == reflection.KindUnion && mockIsBare(resolved, ctx) {
+	isWritten := resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction)
+	if !isWritten && mockIsBare(resolved, ctx) {
 		return expr("undefined")
 	}
-	if resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction) {
+	if isWritten {
 		value := mockNonData(resolved, ctx)
 		if resolved.FormatAnnotation != nil {
-			given := mockGiven(resolved, typeUnknown, ctx)
-			value = codenode.Code("(", given, "=", mockAskedAs(resolved, ctx.walker.ts().only(typeUnknown), ctx.Accessor()), ")===undefined?", codenode.Group(value), ":", given)
+			given := mockGiven(resolved, codenode.WordType("object"), ctx)
+			value = codenode.Code("(", given, "=", mockAsked(resolved, ctx.walker.ts().only(codenode.WordType("object")), ctx.Accessor()), ")===undefined?", codenode.Group(value), ":", given)
 		}
 		if named.isSet() && !named.isAnswered {
 			return expr(mockIsFunction(named.at), "?", mockAsk(named.at, ctx), ":", codenode.Group(value))
@@ -1098,12 +1083,8 @@ func (arms unionArms) positions(of []*reflection.RunType) string {
 	return "[" + strings.Join(list, ",") + "]"
 }
 
-func mockHasBrokenArm(rt *reflection.RunType, ctx *EmitContext) bool {
-	return slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool { return ctx.ResolveRef(ref) == nil })
-}
-
 func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) (arms unionArms) {
-	if mockHasBrokenArm(rt, ctx) {
+	if slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool { return ctx.ResolveRef(ref) == nil }) {
 		return arms
 	}
 	noValue := mockNoValues(rt, ctx)
@@ -1166,7 +1147,7 @@ func mockEnum(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return codenode.Code("[", list.Done(), "]")
 	})
 	count := textNode(strconv.Itoa(len(rt.Values)))
-	return expr(values, "[", mockDraw(ctx, purefnids.MockEnumIndex, mockOption(ctx, "enumIndex"), count), "]")
+	return expr(ctx.walker.ts().nonNull(codenode.Code(values, "[", mockDraw(ctx, purefnids.MockEnumIndex, mockOption(ctx, "enumIndex"), count), "]")))
 }
 
 // mockLiteral casts the value: TypeScript refuses a plain string where a string enum member is asked for.

@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -33,32 +34,34 @@ var (
 
 // mockGapOf says what stands in the way at rt itself, the zero mockGap for nothing.
 //
-//mion:kind-subset
+//mion:every-kind TestKindHelpers_EveryKindHasARow
 func mockGapOf(rt *reflection.RunType, ctx *EmitContext) mockGap {
-	if !ctx.Profile().BuildsNative() {
+	if rt == nil {
 		return mockGap{}
 	}
+	if mockIsBare(rt, ctx) && rt.Kind != reflection.KindUnion {
+		return mockGapBare
+	}
 	switch rt.Kind {
-	case reflection.KindRegexp, reflection.KindFunction, reflection.KindCallSignature:
-		if mockIsBare(rt, ctx) {
-			return mockGapBare
-		}
 	case reflection.KindTuple:
 		if slices.ContainsFunc(tupleMembers(rt, ctx), func(slot *reflection.RunType) bool {
 			return !slot.Optional && !isRestTupleMember(slot) && mockIsBare(slot.Child, ctx)
 		}) {
 			return mockGapBare
 		}
+		return mockGap{}
 	case reflection.KindPromise:
 		if mockIsBare(rt.Child, ctx) {
 			return mockGapBare
 		}
+		return mockGap{}
 	case reflection.KindUnion:
 		if ctx.Profile().RefusesMockArmsTheTypeLacks() && len(rt.Children) > 0 && !slices.ContainsFunc(rt.Children, func(arm *reflection.RunType) bool {
-			return reflection.ValueNonData(arm, ctx.ResolveRef) == reflection.Data
+			return valueNonData(arm, ctx) == reflection.Data
 		}) {
 			return mockGapArms
 		}
+		return mockGap{}
 	case reflection.KindObjectLiteral:
 		return mockMemberGap(rt, ctx)
 	case reflection.KindClass:
@@ -70,8 +73,17 @@ func mockGapOf(rt *reflection.RunType, ctx *EmitContext) mockGap {
 			return mockGapSerialize
 		}
 		return mockMemberGap(rt, ctx)
+	case reflection.KindRef, reflection.KindNever, reflection.KindAny, reflection.KindUnknown,
+		reflection.KindVoid, reflection.KindObject, reflection.KindString, reflection.KindNumber,
+		reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return mockGap{}
 	}
-	return mockGap{}
+	panic("unreachable")
 }
 
 func mockCollectionGap(rt *reflection.RunType, ctx *EmitContext) mockGap {
@@ -104,10 +116,13 @@ func mockMemberGap(rt *reflection.RunType, ctx *EmitContext) mockGap {
 //
 //mion:kind-subset
 func mockLosesList(member *reflection.RunType, ctx *EmitContext) bool {
-	if member == nil || member.Optional || member.IsStatic || !isMockField(member) {
+	if !ctx.Profile().DataOnlyValues() || !isMockField(member) || member.Optional {
 		return false
 	}
 	child := ctx.ResolveRef(member.Child)
+	if child == nil {
+		return false
+	}
 	switch child.Kind {
 	case reflection.KindArray, reflection.KindTuple:
 	case reflection.KindClass:
@@ -117,12 +132,10 @@ func mockLosesList(member *reflection.RunType, ctx *EmitContext) bool {
 	default:
 		return false
 	}
-	return reflection.ValueNonData(child, ctx.ResolveRef) != reflection.Data
+	return valueNonData(child, ctx) != reflection.Data
 }
 
 // mockIsBare: such a value is held only as a member, where its key can be missing.
-//
-//mion:kind-subset
 func mockIsBare(rt *reflection.RunType, ctx *EmitContext) bool {
 	if !ctx.Profile().RefusesMockNonDataValues() {
 		return false
@@ -131,15 +144,12 @@ func mockIsBare(rt *reflection.RunType, ctx *EmitContext) bool {
 	if resolved == nil {
 		return false
 	}
-	switch resolved.Kind {
-	case reflection.KindRegexp, reflection.KindFunction, reflection.KindCallSignature:
-		return true
-	case reflection.KindUnion:
+	if resolved.Kind == reflection.KindUnion {
 		return len(resolved.Children) > 0 && !slices.ContainsFunc(resolved.Children, func(arm *reflection.RunType) bool {
-			return ctx.ResolveRef(arm).Kind != reflection.KindSymbol && !mockIsBare(arm, ctx)
+			return nonDataOf(ctx.ResolveRef(arm), ctx) != reflection.NonDataSymbol && !mockIsBare(arm, ctx)
 		})
 	}
-	return false
+	return resolved.Kind == reflection.KindRegexp || isCallableValue(resolved, ctx)
 }
 
 // mockHasNoItem: no value goes in a list, slot or collection of rt.
@@ -147,13 +157,16 @@ func mockHasNoItem(rt *reflection.RunType, ctx *EmitContext) bool {
 	return mockHasNoValue(rt, ctx) || mockIsBare(rt, ctx)
 }
 
-// mockCountAsked is count for an item that only `values` can answer for. Nil: nothing can.
-func mockCountAsked(item *reflection.RunType, named mockNamed, count *codenode.Node, ctx *EmitContext) *codenode.Node {
-	resolved := ctx.ResolveRef(item)
-	if !named.isSet() || mockGapOf(resolved, ctx).wayOut != mockToValues {
-		return nil
+// mockCountOf is count, drawn all the same when no item goes in, so the values after the list do not move.
+// hasNone: not even `values` can answer for an item.
+func mockCountOf(item *reflection.RunType, named mockNamed, count *codenode.Node, ctx *EmitContext) (asked *codenode.Node, hasNone bool) {
+	if !mockHasNoItem(item, ctx) {
+		return count, false
 	}
-	return codenode.Code(named.isNamed(), "?", codenode.Group(count), ":(void(", count, "),0)")
+	if !named.isSet() || mockGapOf(ctx.ResolveRef(item), ctx) != mockGapCount {
+		return count, true
+	}
+	return codenode.Code(named.isNamed(), "?", codenode.Group(count), ":(void(", count, "),0)"), false
 }
 
 func (gap mockGap) throw(ctx *EmitContext) RTCode {
@@ -162,20 +175,22 @@ func (gap mockGap) throw(ctx *EmitContext) RTCode {
 
 // mockPlaceText names the node by the members that lead to it, from the type the function is for.
 func mockPlaceText(ctx *EmitContext) string {
-	var place strings.Builder
+	place := ""
 	for i, item := range ctx.walker.Stack {
 		if i == 0 {
-			place.WriteString(rtTypeName(item.RT))
+			place = rtTypeName(item.RT)
 			if isSetOrMap(item.RT) {
 				var inner []string
 				for _, of := range iterableInnerTypes(item.RT, ctx) {
 					inner = append(inner, rtTypeName(ctx.ResolveRef(of)))
 				}
-				place.WriteString("<" + strings.Join(inner, ", ") + ">")
+				place += "<" + strings.Join(inner, ", ") + ">"
 			}
 		} else if item.RT.Kind == reflection.KindProperty || item.RT.Kind == reflection.KindPropertySignature {
-			place.WriteString("." + item.RT.Name)
+			place = reflection.MemberPath(place, item.RT.Name)
+		} else if item.RT.Kind == reflection.KindTupleMember && item.RT.Position != nil {
+			place += "[" + strconv.Itoa(*item.RT.Position) + "]"
 		}
 	}
-	return place.String()
+	return place
 }

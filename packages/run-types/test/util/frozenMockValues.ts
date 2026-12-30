@@ -109,7 +109,7 @@ export const FROZEN_MOCKS: Record<string, Record<string, FrozenRow>> = {
     keyless_first: ['be96922e', '50245902', '{n: number 8354}'],
     optional_run: ['a654a3ad', '2481d48d', '{f: undefined undefined, n: number 9737}'],
     holder: ['b747b45f', 'eef29c32', '{later: object [object Promise], re: undefined undefined, ru...'],
-    temporal: ['3ca63216', 'ed7eb838', '{date: {}, dateTime: {}, duration: undefined undefined, inst...'],
+    temporal: ['3ca63216', 'b29919ab', '{date: {}, dateTime: {}, duration: undefined undefined, inst...'],
     unique_symbol: ['3ed4da3b', 'ea367991', '[symbol Symbol(tag), symbol Symbol(tag), symbol Symbol(tag),...'],
     set_of_undefined: ['06618e07', '493e730b', 'Set [undefined undefined]'],
     set_of_regexp: ['d25b0872', '41f0cb72', 'Set [undefined undefined]'],

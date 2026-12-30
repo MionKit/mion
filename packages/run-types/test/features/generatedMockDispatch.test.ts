@@ -227,9 +227,19 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uD800'.repeat(3));
   });
 
+  it('samples typed only as `string[]` count as none', () => {
+    type Loose = TF.String<{maxLength: 41; mockSamples: string[]}>;
+    const validate = createValidateFn<Loose>();
+    for (const mock of [createMockDataFn<Loose>(), createMockDataFn('x' as Loose)])
+      for (let seed = 1; seed <= 5; seed++) expect(validate(mock({mock: {seed}}))).toBe(true);
+  });
+
   it('rules that nobody can read, or that no value meets, throw', () => {
     type Odd = TypeFormat<string, 'stringFormat', {generator: 'city'; disallowedChars: {val: 'x'; ignoreCase: 'yes'}}>;
     type Unknown = TypeFormat<string, 'stringFormat', {generator: 'city'; maxWords: 2}>;
+    type HalfRule = TF.String<{generator: 'city'; disallowedChars: {val: '\uD800'}}>;
+    for (const mock of [createMockDataFn<HalfRule>(), createMockDataFn('x' as HalfRule)])
+      expect(mock({mock: {seed: 1}})).toMatch(/./);
     const text = 'Cannot mock this type: its rules cannot be read, or no value meets them.';
     for (const mock of [createMockDataFn<Odd>(), createMockDataFn('x' as Odd)]) expect(() => mock()).toThrow(text);
     for (const mock of [createMockDataFn<Unknown>(), createMockDataFn('x' as Unknown)]) expect(() => mock()).toThrow(text);

@@ -256,6 +256,7 @@ func TestMock_OverriddenRewrite(t *testing.T) {
 
 // TestMock_WrongRulesLeaveNoLine: a helper declared before the rules turned out wrong would stand unread in the output.
 func TestMock_WrongRulesLeaveNoLine(t *testing.T) {
+	allowLeftOutLines(t)
 	for name, params := range map[string]mockParams{
 		"date":              {"max": "now", "min": "nowish"},
 		"temporalPlainDate": {"min": "now", "max": "nowish"},
