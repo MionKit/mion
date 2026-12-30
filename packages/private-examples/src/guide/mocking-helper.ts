@@ -4,12 +4,11 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 type User = {id: number; name: string};
 
 // start-helper
-// ✅ create the mock function where the type is written, then pass it on
 const listOf = <T>(mock: () => T, count: number) =>
   Array.from({length: count}, () => mock());
-const users = listOf(createMockDataFn<User>(), 3);
+const users = listOf(createMockDataFn<User>(), 3); // ✅ the build sees `User`
 
-// ❌ throws: here the build cannot see the type of `schema`
+// ❌ throws `No mock function was compiled for type ...`: the type is only known at run time
 const mockOf = (schema: RunType<unknown>) => createMockDataFn(schema)();
 // end-helper
 
