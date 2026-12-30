@@ -98,8 +98,8 @@ describe('mocks that no native program can hold', () => {
     const key = 'a Set item or Map key of undefined or RegExp';
     expectGap('Set<undefined>', key, OPTIONAL, () => createMockDataFn<Set<undefined>>()({mock: {seed: 1}}));
     expectGap('Set<regexp>', key, OPTIONAL, () => createMockDataFn<Set<RegExp>>()({mock: {seed: 1}}));
-    expectGap('GapSet', hidden, OPTIONAL, () => createMockDataFn<GapSet>()({mock: {seed: 1}}));
-    expectGap('GapMap', hidden, OPTIONAL, () => createMockDataFn<GapMap>()({mock: {seed: 1}}));
+    expectGap('Set<GapHidden>', hidden, OPTIONAL, () => createMockDataFn<GapSet>()({mock: {seed: 1}}));
+    expectGap('Map<string, GapHidden>', hidden, OPTIONAL, () => createMockDataFn<GapMap>()({mock: {seed: 1}}));
     const turned = 'a Set or Map that a rule turns into one of another type';
     expectGap('GapSets', turned, NODE, () => createMockDataFn<GapSets>()({mock: {seed: 1}}));
   });
@@ -112,7 +112,7 @@ describe('mocks that no native program can hold', () => {
 
   it('a promise of one, and a union where every arm is one, throw', () => {
     expectGap('promise', BARE, OPTIONAL, () => createMockDataFn<Promise<RegExp>>()({mock: {seed: 1}}));
-    expectGap('union', 'any arm of the union', OPTIONAL, () => createMockDataFn<GapArms>()({mock: {seed: 1}}));
+    expectGap('GapArms', 'any arm of the union', OPTIONAL, () => createMockDataFn<GapArms>()({mock: {seed: 1}}));
   });
 
   it('a member its value type loses throws', () => {
