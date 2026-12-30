@@ -95,7 +95,7 @@ export const mockInt = registerPureFnFactory(function () {
   };
 }, mockIntId);
 
-/** The member of an enum to mock: the one `enumIndex` names, or a random one. **/
+/** The position of the enum member to mock: `enumIndex`, or a random one. **/
 export const mockEnumIndex = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   return function _mock_enum_index(random: MockRandom, named: number | undefined, count: number): number {

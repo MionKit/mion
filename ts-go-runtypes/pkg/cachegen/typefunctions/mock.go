@@ -15,7 +15,7 @@ import (
 
 // MockEmitter draws in the walker's order (packages/run-types/src/mocking/mockType.ts), so a seed gives one value from either.
 // Its arguments: the mock call (`MockCall`), never a value, and what the user's `values` hold for the type.
-// Only a kind no mock starts from, or a graph with a missing child, answers CodeNS.
+// Only a kind no mock starts from, a missing child or an index key TypeScript refuses answers CodeNS.
 type MockEmitter struct{}
 
 func (MockEmitter) Args() []ArgSpec {
@@ -164,7 +164,7 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		return mockPromise(rt, ctx)
 
 	case reflection.KindRegexp, reflection.KindFunction, reflection.KindCallSignature:
-		// TypeScript refuses `() => undefined` for a function that returns text, without the step between.
+		// TypeScript refuses a direct cast of `() => undefined` to a function that returns text.
 		held := codenode.Cast(mockNonData(rt, ctx), ctx.walker.ts().only(codenode.UnionType(codenode.WordType("object"), typeUndefined)), codenode.GroupsChild)
 		return RTCode{Type: CodeE, Node: codenode.Cast(held, ctx.valueType(rt), 0)}
 
@@ -1031,7 +1031,7 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			return value
 		}
 		if reflection.ValueNonData(arm, ctx.ResolveRef) != reflection.Data {
-			// The value type has no such arm, so TypeScript refuses it there without the step between.
+			// The value type has no such arm, so TypeScript refuses a direct cast.
 			value.Node = codenode.Cast(codenode.Cast(value.Node, ctx.walker.ts().only(typeUnknown), codenode.GroupsChild), ctx.valueType(rt), 0)
 		}
 		if i < last {

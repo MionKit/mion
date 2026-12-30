@@ -44,7 +44,6 @@ function sharedOptions(testCase: GeneratedMockCase): Partial<MockOptions>[] {
   return [{}, ...settled];
 }
 
-/** One test per case: the public function gives the walker's values and the frozen ones, in both call shapes. */
 export function testGeneratedMocksNative(cases: Record<string, GeneratedMockCase>, frozen: Record<string, FrozenRow>): void {
   for (const [name, testCase] of Object.entries(cases)) {
     it(testCase.title, () => {

@@ -254,7 +254,7 @@ func TestMockSite_LoadsNestedTransforms(t *testing.T) {
 	}
 }
 
-// Only a type with a format that is overridden, or holds an overridden type with no format, gets the transformOverride flag.
+// Only a type with a format gets the transformOverride flag: when overridden, or holding an overridden type with no format.
 func TestMockRows_FlagOwnTransformOverride(t *testing.T) {
 	const types = `import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {overrideFormatTransform} from '@mionjs/run-types';

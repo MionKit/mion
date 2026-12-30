@@ -8,7 +8,7 @@ export type MockSide = (random: MockRandom, options: MockOptions) => unknown;
 
 export type Outcome = {value: unknown; settled: Settled} | {thrown: string};
 
-/** How each promise of a value ended, and as which one. */
+/** `position` counts the promises in the order they settled. */
 export type Settled = Map<object, {position: number; end: 'resolves to' | 'rejects with'; result: unknown}>;
 
 export async function outcome(side: MockSide, random: MockRandom, options: MockOptions): Promise<Outcome> {
@@ -116,7 +116,7 @@ export function exactText(result: Outcome): string {
   return textOf(result.value);
 }
 
-/** A class instance's own getters: the only way to see a `#private` value. */
+/** An instance's getters, inherited too: the only way to see a `#private` value. */
 export function gettersOf(value: object): [string, () => unknown][] {
   const getters: [string, () => unknown][] = [];
   if (Object.prototype.toString.call(value) !== '[object Object]') return getters;

@@ -147,7 +147,6 @@ var (
 	mockSettingsName = regexp.MustCompile(`\bs\d+\b`)
 )
 
-// mockWalked is a type the family has no code for.
 // mockCodeless is a kind that no mock starts from.
 func mockCodeless() *reflection.RunType {
 	return &reflection.RunType{ID: "fmt", Kind: reflection.KindInfer}

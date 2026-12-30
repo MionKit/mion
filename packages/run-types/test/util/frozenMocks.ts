@@ -1,4 +1,4 @@
-// One row per case of test/suites/generated-mocks: what its seeded mocks give, so that no value changes unseen.
+// What the seeded mocks of each test/suites/generated-mocks case give, so that no value changes unseen.
 
 import {expect, vi} from 'vitest';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
@@ -43,8 +43,7 @@ function publicSide({mock, runType}: MockShape): FrozenSide {
   };
 }
 
-/** The rows of a case by name: the walker's, which each generated function gives too. A second one where the value's union has its
- *  arms in another order: that is another type. */
+/** The value form gets its own row when its union has the arms in another order: that is another type. */
 export async function frozenRows(name: string, testCase: GeneratedMockCase): Promise<Record<string, FrozenRow>> {
   const rows: Record<string, FrozenRow> = {};
   const shapes = {[name]: testCase.static(), [`${name}_value`]: testCase.value()};

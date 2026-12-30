@@ -43,7 +43,7 @@ func (e temporalFormatEmitter) relBoundKind() boundKind {
 }
 
 // ValidateParams refuses calendar units on Instant, which throw in `.add()`.
-// A fixed limit is refused when `.from()` surely throws or drops a part of it; one the build cannot read is left to that call.
+// A fixed limit is refused when `.from()` surely throws or drops a part; one the build cannot read is left to that call.
 func (e temporalFormatEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil
