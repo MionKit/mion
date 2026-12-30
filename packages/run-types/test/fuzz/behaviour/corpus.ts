@@ -93,6 +93,8 @@ export function planCorpus(seed: number, count: number): CorpusType[] {
 export interface CorpusModule {
   sites: readonly (() => unknown)[];
   runType: () => unknown;
+  /** Of `DataOnly<T>`, like the mock: a mock holds only data. **/
+  dataType: () => unknown;
   mock: () => unknown;
 }
 
@@ -105,7 +107,8 @@ export const sites = [
 ${ALL_SITES.map((site) => `  () => ${renderSite(site)},`).join('\n')}
 ];
 export const runType = () => getRunType<T>();
-export const mock = () => createMockDataFn<T>(undefined, {mock: {seed: 1}});
+export const dataType = () => getRunType<DataOnly<T>>();
+export const mock = () => createMockDataFn<DataOnly<T>>(undefined, {mock: {seed: 1}});
 `;
 }
 

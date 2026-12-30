@@ -67,6 +67,12 @@ export function floorProblem(digests, siteIds) {
 
 export const countCalls = (digests) => digests.reduce((sum, {counts}) => sum + counts.calls, 0);
 
+/** The types compared without mocks, or null when every type has them. */
+export function mocklessNote(digests) {
+  const {length} = digests.filter(({counts}) => counts.isMockless);
+  return length ? `${length} of ${digests.length} types run without mocks: DataOnly<T> still holds non-data there` : null;
+}
+
 /** Per function of one type: how many answers differ, and the first one with its input. */
 export function explainType(baseRows, headRows) {
   const key = (stream, index, site) => `${stream}\0${index}\0${site}`;
