@@ -71,7 +71,7 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		hasNoItems = hasNoItems || mockHasNoValue(of, ctx)
 	}
 	for _, of := range inner {
-		// Beside a `never` nothing else would draw it.
+		// Beside a `never` nothing else would compile it.
 		if hasNoItems && reflection.MockLeavesOut(ctx.ResolveRef(of), ctx.ResolveRef) {
 			return ctx.CompileChild(of, CodeE)
 		}

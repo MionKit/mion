@@ -4,8 +4,8 @@ import "slices"
 
 // NoValueIDs lists the nodes no value can exist for, like `{a: never}`.
 // Anything that can be empty (`never[]`) counts as having one, and so does a type held only by its own loop.
-// ValueNonData asks another question: it reads `{a: never}` as data. What it reads as non-data is left out of every
-// value, so it never stops one: `{a: string; b: [symbol, never]}` has values.
+// ValueNonData asks another question: it reads `{a: never}` as data. What it reads as non-data, `never` aside, is left
+// out, so it never stops a value: `{a: string; b: [symbol, never]}` has some.
 func NoValueIDs(nodes map[string]*RunType) map[string]bool {
 	return NoValueUnderRules(nodes, func(*RunType) bool { return false }, func(*RunType, func(*RunType) bool) bool { return false })
 }

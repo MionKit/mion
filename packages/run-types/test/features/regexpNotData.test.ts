@@ -1,6 +1,6 @@
-// A RegExp is not data: a pattern is code the receiver would run. Every codec drops a `RegExp` property like a
-// function (same build Warning), `DataOnly` strips it, a mock leaves it out, the clone shares
-// it, and every family refuses it at the root (validate: validate-non-data-root). Only a build-time `pattern` format reaches a validator.
+// A RegExp is not data: a pattern is code the receiver would run. Every codec drops a `RegExp` property like a function
+// (same build Warning), `DataOnly` strips it, a mock leaves it out, the clone shares it, and every family refuses it at
+// the root (validate: validate-non-data-root). Only a build-time `pattern` format reaches a validator.
 
 import {describe, expect, expectTypeOf, it} from 'vitest';
 import {

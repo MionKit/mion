@@ -74,7 +74,6 @@ const countMockless = (digests) => digests.filter(({counts}) => counts.isMockles
 
 export const countCalls = (digests) => digests.reduce((sum, {counts}) => sum + counts.calls, 0);
 
-/** The types compared without mocks, or null when every type has them. */
 export function mocklessNote(digests) {
   const mockless = countMockless(digests);
   return mockless ? `${mockless} of ${digests.length} types run without mocks: DataOnly<T> still holds non-data there` : null;

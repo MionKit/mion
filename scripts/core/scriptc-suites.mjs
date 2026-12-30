@@ -376,7 +376,7 @@ const STRICT_SCRIPTC_SUITES = [
   // Holds types a program cannot: only their texts count, so there is no pin.
   {name: 'features/scriptcMockGaps', noCompile: 0, noRun: 0, plainBuild: true},
   {name: 'features/scriptcStrictMockInvalid', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 54}},
-  // Six of its SC6107s are untyped values, the rest comes without any rule: 1 for the Set, whose literal validator takes `any`;
+  // Only six of its SC6107s come from rules, all untyped values: 1 for the Set, whose literal validator takes `any`;
   // 3 for the Map, whose pair goes to a validator; 2 for the object, merged from two records.
   {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 61}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},

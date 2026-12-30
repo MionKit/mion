@@ -1,5 +1,5 @@
-// DataOnly non-data lane: random types carrying the DataOnly-stripped kinds, with REAL values from createMockDataFn
-// and non-data planted in them. An accepted type serializes with the stripped members dropped and both round-trips stable and
+// DataOnly non-data lane: random types carrying the DataOnly-stripped kinds, with values from createMockDataFn plus
+// planted non-data. An accepted type serializes with the stripped members dropped and both round-trips stable and
 // agreeing (O1/O3/O4/O5/O12/O14); a rejected one makes every encoder throw a `[CODE]` its own site reports (D1);
 // DataOnly<T> agrees with the Go non-data decision (D4). The tier is read off the resolver's own diagnostics, so no
 // model can drift from the Go type switch. Separate from the WILD sweep so it cannot destabilise the default run.
