@@ -691,6 +691,13 @@ export const TUPLE = {
       const v: [number, () => any] = [3, () => null];
       return createMockDataFn(v);
     },
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason:
+        'the slot is undefined, which no program can hold as a function; scriptcMockGaps checks the error of the scriptc target',
+      version: '0.5.1',
+    },
     factoryThrows: true,
     getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
   },

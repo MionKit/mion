@@ -69,8 +69,11 @@ describe('a union arm with nothing but non-data is never picked', () => {
 
   it('invalid mocks ignore the arm too', () => {
     expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
-    expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>(), {nonDataTypes: true});
     expectSeedsInvalid(createMockDataFn<DeadText>(), createValidateFn<DeadText>());
+  });
+
+  it('invalid mocks are wrong with nonDataTypes too', () => {
+    expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>(), {nonDataTypes: true});
   });
 });
 

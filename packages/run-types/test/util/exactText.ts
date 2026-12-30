@@ -51,10 +51,9 @@ const DURATION_FIELDS = 'years months weeks days hours minutes seconds milliseco
 export function textOfBuiltin(value: object): string | undefined {
   if (value instanceof RegExp || value instanceof URL) return String(value);
   if (!isTemporalInstance(value)) return undefined;
+  const text = String(value);
   // A duration's text writes 1000 milliseconds and 1 second the same.
-  return value instanceof Temporal.Duration
-    ? `${value} ${JSON.stringify(DURATION_FIELDS.map((field) => Reflect.get(value, field)))}`
-    : String(value);
+  return /^-?P/.test(text) ? `${text} ${JSON.stringify(DURATION_FIELDS.map((field) => Reflect.get(value, field)))}` : text;
 }
 
 export function bytesOf(value: object): Uint8Array | undefined {

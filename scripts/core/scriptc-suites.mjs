@@ -32,10 +32,10 @@ const ts = createRequire(import.meta.url)('typescript');
 
 // Pinned flag counts per suite: a new, stale, or wrong-kind flag fails the run.
 const SUITES = [
-  {name: 'validation/Atomic', noCompile: 0, noRun: 90},
+  {name: 'validation/Atomic', noCompile: 0, noRun: 91},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
   {name: 'validation/Object', noCompile: 0, noRun: 166},
-  {name: 'validation/Tuple', noCompile: 0, noRun: 52},
+  {name: 'validation/Tuple', noCompile: 0, noRun: 54},
   {name: 'validation/Circular', noCompile: 0, noRun: 32},
   {name: 'validation/Union', noCompile: 0, noRun: 84},
   {name: 'validation/Utility', noCompile: 0, noRun: 80},
@@ -158,7 +158,7 @@ const SUITES = [
   {name: 'features/mockInvalidNative', noCompile: 0, noRun: 0},
   {name: 'mocking/mockValues', noCompile: 0, noRun: 2},
   {name: 'mocking/mockValuesRecord', noCompile: 0, noRun: 0},
-  {name: 'mocking/mockNoValue', noCompile: 1, noRun: 0},
+  {name: 'mocking/mockNoValue', noCompile: 1, noRun: 2},
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
   {name: 'mocking/mockObjectKeys', noCompile: 1, noRun: 5},
   {name: 'mocking/mockOptionsCheck', noCompile: 1, noRun: 4},
@@ -442,6 +442,11 @@ const NO_RUN_TESTS = {
   'mocking/mockValues': [
     '=mock values that no type takes throw when they are read > a part that is no function and no settings',
     '=mock values: limits and lengths > the error names its own field when two fields share their settings',
+  ],
+  // The value type has no such arm, so no program can hold it. scriptcMockGaps checks it with the scriptc target.
+  'mocking/mockNoValue': [
+    '=a union arm with nothing but non-data is never picked > nonDataTypes keeps the arm, as it carries non-data on purpose',
+    '=a union arm with nothing but non-data is never picked > invalid mocks are wrong with nonDataTypes too',
   ],
   // The binary types a JSON value as the first union member that fits; a missing `any` field fits, so it adds the key.
   'features/unionParseKeepsKeys': ['=a parser that refuses unknown keys picks as before > checkUnknowns writes no key back'],

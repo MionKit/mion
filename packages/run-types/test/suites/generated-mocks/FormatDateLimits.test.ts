@@ -100,7 +100,8 @@ describe('generated mocks: limits of dates and times no random type has', () => 
       limit: createMockDataFn<TypeFormat<string, 'dateTime', {min: 5}>>(),
       separator: createMockDataFn<TypeFormat<string, 'dateTime', {splitChar: 5}>>(),
       half: createMockDataFn<TypeFormat<string, 'dateTime', {date: 'ISO'}>>(),
-      Date: createMockDataFn<TypeFormat<Date, 'nativeDate', {max: 5}>>(),
+      // Through getRunType: `mion convert` writes a TF.date builder else, which takes the number as no limit.
+      Date: createMockDataFn(getRunType<TypeFormat<Date, 'nativeDate', {max: 5}>>()),
     };
     for (const [title, mock] of Object.entries(mocks)) expect(() => mock(), title).toThrow('its rules cannot be read');
   });

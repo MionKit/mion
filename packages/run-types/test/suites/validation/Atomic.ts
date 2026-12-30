@@ -935,6 +935,13 @@ export const ATOMIC = {
     mockType: () => createMockDataFn<RegExp>(),
     mockTypeExpect: 'skip',
     mockTypeReflect: 'not-supported',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static'],
+      reason:
+        'the mock is undefined, which no program can hold as a RegExp; scriptcMockGaps checks the error of the scriptc target',
+      version: '0.5.1',
+    },
     factoryThrows: true,
     getSamples: () => ({valid: [], invalid: []}),
   },

@@ -148,6 +148,18 @@ const UNSUPPORTED: readonly UnsupportedCase[] = [
     says: 'stacked contains checks are not convertible yet',
     keeps: "TF.FormattedArray<TF.FormattedArray<string[], {contains: 'x'}>, {contains: 'y'}>",
   },
+  {
+    title: 'an object with an own brand (no builder knows its name)',
+    files: {
+      'main.ts':
+        "import type * as TF from '@mionjs/run-types/formats';\n" +
+        "export type Account = {owner: string} & TF.FormatBrand<'ownAccount', {k: 1}>;\n",
+    },
+    target: 'builders',
+    code: 'convert-unsupported-kind',
+    says: 'format family "own',
+    keeps: "{owner: string} & TF.FormatBrand<'ownAccount', {k: 1}>",
+  },
 
   // ── Cross-file references the run cannot see ──────────────────────────
   {

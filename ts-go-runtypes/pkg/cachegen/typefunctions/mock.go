@@ -163,10 +163,14 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	case reflection.KindPromise:
 		return mockPromise(rt, ctx)
 
-	case reflection.KindRegexp, reflection.KindFunction, reflection.KindCallSignature:
-		// TypeScript refuses a direct cast of `() => undefined` to a function that returns text.
-		held := codenode.Cast(mockNonData(rt, ctx), ctx.walker.ts().only(codenode.UnionType(codenode.WordType("object"), typeUndefined)), codenode.GroupsChild)
-		return RTCode{Type: CodeE, Node: codenode.Cast(held, ctx.valueType(rt), 0)}
+	case reflection.KindRegexp:
+		return RTCode{Type: CodeE, Node: mockHeldNonData(rt, mockNonData(rt, ctx), ctx)}
+
+	case reflection.KindFunction, reflection.KindCallSignature:
+		// scriptc takes no other function in the cast around it.
+		empty := codenode.Cast(mockNonDataValue(rt, ctx), ctx.walker.ts().only(codenode.WordType("object")), 0)
+		drawn := codenode.Code(mockOption(ctx, "nonDataTypes"), "?", codenode.Cast(empty, ctx.valueType(rt), 0), ":undefined")
+		return RTCode{Type: CodeE, Node: mockHeldNonData(rt, drawn, ctx)}
 
 	// No mock starts from these or steps into one.
 	case reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
@@ -175,6 +179,12 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		return RTCode{Type: CodeNS}
 	}
 	panic("unreachable")
+}
+
+// mockHeldNonData casts through `object`: TypeScript refuses a direct cast of `() => undefined` to a function that returns text.
+func mockHeldNonData(rt *reflection.RunType, drawn *codenode.Node, ctx *EmitContext) *codenode.Node {
+	held := codenode.Cast(drawn, ctx.walker.ts().only(codenode.UnionType(codenode.WordType("object"), typeUndefined)), codenode.GroupsChild)
+	return codenode.Cast(held, ctx.valueType(rt), 0)
 }
 
 // mockFormat is the draw of rt's own format. nil and true: the kind draws. false: its rules are wrong.
@@ -444,7 +454,12 @@ func mockArray(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if mockHasNoValue(rt.Child, ctx) || bounds.refusesKeys() && !bounds.unique {
 		mockReached(&body, list, ctx)
 	}
-	body.add("return ", list)
+	filled := list.Node()
+	if stack := ctx.walker.Stack; len(stack) > 1 && stack[len(stack)-2].RT.Kind == reflection.KindUnion && valueNonData(rt, ctx) != reflection.Data {
+		// scriptc refuses the cast from a list to a union that has no such arm.
+		filled = codenode.Cast(filled, ctx.walker.ts().only(codenode.WordType("object")), 0)
+	}
+	body.add("return ", filled)
 	return body.done(CodeRB)
 }
 
