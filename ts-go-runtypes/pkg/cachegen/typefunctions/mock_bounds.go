@@ -149,12 +149,12 @@ func mockBounded(rt *reflection.RunType, draw RTCode, bounds mockBounds, ctx *Em
 		ctx.UsePureFn(purefnids.MockAttemptContext), "(", outer, ","+attempt+"),", given, "=", mockAsked(rt, call, ctx), ",",
 		value, "=", given, "===undefined?", drawn, ":", given, ";")
 	body.add("if(", mockMeets(rt, bounds, value, given, ctx), ")return ")
-	if !isNoopForFormatTransform(rt, ctx) {
+	rewritten := mockRewritten(rt, value.Node(), ctx)
+	if !isNoopForFormatTransform(rt, ctx) && !TransformsByOverride(rt, ctx.ResolveRef) {
 		// Drawn parts are rewritten already, and a second rewrite can change them again.
-		value := codenode.Atom(outer.Member("f", true).Member("rewrite", true), codenode.TypeArguments(ctx.valueType(rt)), "(", value, ",", quoteJS(rt.ID), ")")
-		body.add(given, "!==undefined?", value, ":")
+		rewritten = codenode.Code(given, "!==undefined?", rewritten, ":", value)
 	}
-	body.add(value, "}")
+	body.add(rewritten, "}")
 	body.add(mockBoundsFailed(bounds, ctx))
 	return body.done(CodeRB)
 }

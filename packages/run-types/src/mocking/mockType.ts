@@ -183,7 +183,7 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
     if (isDrawn) candidate = mockVisitor(runType, attemptOptions, stack);
     if (structural && !structuralFormatAccepts(candidate, structural)) continue;
     // Drawn parts are rewritten already, and a second `replaceAll` can change them again.
-    if (structural && isDrawn && !hasFlag(runType.flags, 'transformOverride')) return candidate;
+    if (isDrawn && kind !== RunTypeKind.string && !hasFlag(runType.flags, 'transformOverride')) return candidate;
     // The format's transform, declared or overridden, makes the mock the canonical value.
     return annotation && candidate !== undefined ? userMocks.rewrite(candidate, runType.id) : candidate;
   }

@@ -20,6 +20,7 @@ import {RECURSIVE_REQUIRED} from './RecursiveRequired.ts';
 import {RULES_NODE} from './RulesNode.ts';
 import {STRUCTURAL} from './Structural.ts';
 import {STRUCTURAL_NODE} from './StructuralNode.ts';
+import {TRANSFORM} from './Transform.ts';
 import {TUPLE} from './Tuple.ts';
 import {UNION} from './Union.ts';
 import {UNION_NODE} from './UnionNode.ts';
@@ -58,6 +59,7 @@ export const GENERATED_MOCKS: Record<string, Record<string, GeneratedMockCase>> 
   RULES_NODE,
   STRUCTURAL,
   STRUCTURAL_NODE,
+  TRANSFORM,
   UNION,
   UNION_NODE,
 };

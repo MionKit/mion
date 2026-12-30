@@ -3,6 +3,8 @@
 import {expect, vi} from 'vitest';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
+import {isImpossible} from '../../src/mocking/childMatch.ts';
+import {impossibleError} from '../../src/mocking/mockValues.ts';
 import {userMocksOf} from '../../src/mocking/mockRegistry.ts';
 import type {GeneratedMockFn, MockOptions} from '../../src/mocking/mockTypes.ts';
 import {getRTUtils} from '../../src/runtypes/rtUtils.ts';
@@ -35,7 +37,10 @@ function generatedSide({mock, runType}: MockShape): FrozenSide {
   const fn = getRTUtils().findRTForType('mk', runType.id)?.fn as GeneratedMockFn | undefined;
   if (!fn) throw new Error(`no generated mock for ${runType.id}`);
   return {
-    side: (random, options) => fn({r: random, o: {...options, random}, d: defaultMockOptions, f: userMocksOf(undefined), itemLevel: 0}, undefined),
+    side: (random, options) => {
+      if (isImpossible(runType)) throw impossibleError(runType.kind as number);
+      return fn({r: random, o: {...options, random}, d: defaultMockOptions, f: userMocksOf(undefined), itemLevel: 0}, undefined);
+    },
     call: (options, seed) => mock({mock: {...options, seed}}),
   };
 }

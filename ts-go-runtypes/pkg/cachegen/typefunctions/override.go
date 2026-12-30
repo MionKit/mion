@@ -58,11 +58,11 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 	return runType.Overrides[opKey]
 }
 
-// TransformsByOverride: this formatted collection or object, or a part of it, has a user's transform override.
-// Only then does the mock run it on a drawn value: the walker alone misses the override of a type with no format.
+// TransformsByOverride: the mock of this type with a format runs a user's transform on the whole value. It is the type's own, or
+// one of a part with no format; a part with a format has run its own already.
 func TransformsByOverride(runType *reflection.RunType, resolve func(ref *reflection.RunType) *reflection.RunType) bool {
-	return runType.FormatAnnotation != nil && runType.FormatAnnotation.IsStructural() && reflection.MockReaches(runType, resolve, func(node *reflection.RunType) bool {
-		return overrideHashForTag(node, "fmt") != ""
+	return runType.FormatAnnotation != nil && reflection.MockReaches(runType, resolve, func(node *reflection.RunType) bool {
+		return overrideHashForTag(node, "fmt") != "" && (node.ID == runType.ID || node.FormatAnnotation == nil)
 	})
 }
 
