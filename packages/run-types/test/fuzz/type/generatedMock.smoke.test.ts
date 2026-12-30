@@ -154,9 +154,8 @@ const LOOPS: Record<string, GeneratedType> = {
   },
 };
 
-// A member with an empty name has no generated mock.
 const HOLDER: TypeShape = {kind: 'object', props: [required('', NUMBER)]};
-const WALKED: Record<string, GeneratedType> = {
+const EMPTY_NAMES: Record<string, GeneratedType> = {
   'a list of an object with an empty name': root({kind: 'array', elem: HOLDER}),
   'an object with an empty name': root(HOLDER),
   'a loop that holds an object with an empty name': {
@@ -186,20 +185,15 @@ function buried(depth: number): TypeShape {
 
 describe('the mock of the type fuzz fixture', () => {
   runIfBinary(it)(
-    'runs the generated function for the kinds that have one, else the walker',
+    'runs the generated function for every kind',
     async () => {
       const client = openClient();
       try {
-        for (const [title, gen] of Object.entries({...GENERATED, ...LOOPS})) {
+        for (const [title, gen] of Object.entries({...GENERATED, ...LOOPS, ...EMPTY_NAMES})) {
           const {wired, generatedMock} = await compileType(client, gen);
           wired.mock!();
           wired.mockFull!();
           expect(generatedMock, title).toEqual({runs: 2});
-        }
-        for (const [title, gen] of Object.entries(WALKED)) {
-          const {wired, generatedMock} = await compileType(client, gen);
-          expect(wired.mock!(), title).toBeDefined();
-          expect(generatedMock, title).toBeUndefined();
         }
       } finally {
         client.close();

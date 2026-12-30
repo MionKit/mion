@@ -154,7 +154,7 @@ func TestMock_NativeBodies(t *testing.T) {
 			mockGapText("regexp", mockGapBare)},
 		{"() => void", mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindFunction}),
 			"return c.o.nonDataTypes?(()=>undefined):undefined",
-			"if(typeof v==='function')return v(c.f.context(c.r)) as T_root;return (c.o.nonDataTypes?(()=>undefined):undefined) as object|undefined as T_root",
+			"if(typeof v==='function')return v(c.f.context(c.r)) as T_root;return (c.o.nonDataTypes?(()=>undefined) as object as T_root:undefined) as object|undefined as T_root",
 			"if(typeof v==='function')return v(c.f.context(c.r)) as T_root;" + mockGapText("function", mockGapBare)},
 		{"RegExp[]", mockNativesGraph(mockArrayOf("root", "re")),
 			"const items0=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(typeof v?.items==='function'?v.items(item0.f.context(item0.r)):item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined)}return items0", "const items0:T_re[]=[];const n0=v?.length??c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength);const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(typeof v?.items==='function'?v.items(item0.f.context(item0.r)):(item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined) as object|undefined as T_re)}return items0",
@@ -187,10 +187,10 @@ func TestMock_NativeBodies(t *testing.T) {
 		{"Promise<{a?: T}>, which can end", mockNativesGraph(append(mockObjectOf("obj", mockMember{name: "a?", item: "root"}), mockPromiseOf("root", "obj"))...),
 			loopStart + loopPlain, loopStart + loopTyped, loopStart + strings.Replace(loopTyped, "ctxFn2", "ctxFn3", 1)},
 		{"null | (() => void), picked with nonDataTypes", mockNativesGraph(mockUnionOf("root", "nul", "fn")),
-			"const arms0=c.o.nonDataTypes?[0,1]:[0];" + mockTried("c", "arms0.length", "arms0[at0.arm]", "case 0:return null;default:return c.o.nonDataTypes?(()=>undefined):undefined"), "const arms0=c.o.nonDataTypes?[0,1]:[0];let at0=mockUnionStart(c,arms0.length,-1);for(;;){try{switch(arms0[at0.arm]){case 0:return null;default:return ((c.o.nonDataTypes?(()=>undefined):undefined) as object|undefined as T_fn) as unknown as T_root}}catch(e){at0=mockUnionNext(at0,e)}}",
+			"const arms0=c.o.nonDataTypes?[0,1]:[0];" + mockTried("c", "arms0.length", "arms0[at0.arm]", "case 0:return null;default:return c.o.nonDataTypes?(()=>undefined):undefined"), "const arms0=c.o.nonDataTypes?[0,1]:[0];let at0=mockUnionStart(c,arms0.length,-1);for(;;){try{switch(arms0[at0.arm]){case 0:return null;default:return ((c.o.nonDataTypes?(()=>undefined) as object as T_fn:undefined) as object|undefined as T_fn) as unknown as T_root}}catch(e){at0=mockUnionNext(at0,e)}}",
 			"mockUnionArm(c.r,c.o.unionIndex,1);return null"},
 		{"only () => void", mockNativesGraph(mockUnionOf("root", "fn")),
-			"if(v===undefined)mockUnionArm(c.r,c.o.unionIndex,1);return c.o.nonDataTypes?(()=>undefined):undefined", "if(v===undefined)mockUnionArm(c.r,c.o.unionIndex,1);return ((c.o.nonDataTypes?(()=>undefined):undefined) as object|undefined as T_fn) as unknown as T_root",
+			"if(v===undefined)mockUnionArm(c.r,c.o.unionIndex,1);return c.o.nonDataTypes?(()=>undefined):undefined", "if(v===undefined)mockUnionArm(c.r,c.o.unionIndex,1);return ((c.o.nonDataTypes?(()=>undefined) as object as T_fn:undefined) as object|undefined as T_fn) as unknown as T_root",
 			mockGapText("union", mockGapArms)},
 	} {
 		if row.typed == "" {
@@ -289,4 +289,19 @@ func hasPanic(run func()) (did bool) {
 	defer func() { did = recover() != nil }()
 	run()
 	return false
+}
+
+// TestMock_CastsScriptcTakes pins two type-only texts: without them scriptc refuses to build the module.
+func TestMock_CastsScriptcTakes(t *testing.T) {
+	for _, row := range []struct {
+		name, want string
+		nodes      []*reflection.RunType
+	}{
+		{"null | symbol[]", "return items0 as object}", mockNativesGraph(mockUnionOf("root", "nul", "arr"), mockArrayOf("arr", "sym"), &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol})},
+		{"[any] with at most 1 boolean", "filled0.filter((item0:T_root[number]):boolean=>", mockRuled(mockRules{contains: []*reflection.ContainsCheck{mockHolds("boo", 0, 1)}}, mockTupleOf("root", "any")...)},
+	} {
+		if got := mockContainerEntry(t, row.nodes, RenderOpts{EmitMode: constants.EmitTS}); !strings.Contains(got, row.want) {
+			t.Errorf("%s: no %q in %q", row.name, row.want, got)
+		}
+	}
 }

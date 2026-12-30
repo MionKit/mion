@@ -108,6 +108,7 @@ describe('mocks that no native program can hold', () => {
     expectGap('regexp', BARE, OPTIONAL, () => createMockDataFn<RegExp>()({mock: {seed: 1}}));
     expectGap('function', BARE, OPTIONAL, () => createMockDataFn<() => string>()({mock: {seed: 1}}));
     expectGap('tuple', BARE, OPTIONAL, () => createMockDataFn<[number, RegExp]>()({mock: {seed: 1}}));
+    expectGap('tuple', BARE, OPTIONAL, () => createMockDataFn<[number, () => any]>()({mock: {seed: 1}}));
   });
 
   it('a promise of one, and a union where every arm is one, throw', () => {
@@ -133,6 +134,14 @@ describe('mocks that no native program can hold', () => {
       bytes({mock: {seed: 1, nonDataTypes: true}})
     );
     expect(typeof bytes({mock: {seed: 1}}).n).toBe('number');
+  });
+
+  it('`nonDataTypes` picks an arm of non-data on Node only', () => {
+    const either = createMockDataFn<{a: symbol} | string>();
+    let objects = 0;
+    for (let seed = 1; seed <= 20; seed++) if (answer(() => either({mock: {seed, nonDataTypes: true}})) === 'object') objects++;
+    if (runsNatively()) expect(objects).toBe(0);
+    else expect(objects).toBeGreaterThan(0);
   });
 
   it('an optional place, a union and a list leave it out', () => {

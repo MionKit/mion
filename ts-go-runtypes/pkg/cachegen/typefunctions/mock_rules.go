@@ -81,6 +81,11 @@ func (room mockRoom) isUnnamed() *codenode.Node {
 	return tests.Done()
 }
 
+// mockNoGuard: TypeScript reads the arrow as a type guard, whose narrowed list scriptc cannot hold.
+func mockNoGuard(ctx *EmitContext) *codenode.Node {
+	return codenode.Annotation(ctx.walker.ts().only(typeBoolean), false)
+}
+
 // refuses is what else must hold when a filler matches check; nil: nothing.
 func (room mockRoom) refuses(check *reflection.ContainsCheck, of *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	isUnnamed := room.isUnnamed()
@@ -89,7 +94,7 @@ func (room mockRoom) refuses(check *reflection.ContainsCheck, of *reflection.Run
 	}
 	count := codenode.Code(room.held)
 	if fits := mockFits(check.Child, of, room.entry, ctx); fits.Value() != codenode.ValueTrue {
-		count = codenode.Code(room.held, ".filter((", room.entry, codenode.Annotation(ctx.walker.ts().only(room.entryType), false), ")=>", fits, ")")
+		count = codenode.Code(room.held, ".filter((", room.entry, codenode.Annotation(ctx.walker.ts().only(room.entryType), false), ")", mockNoGuard(ctx), "=>", fits, ")")
 	}
 	return codenode.Group(isUnnamed, "||", count, ".length>="+formats.FormatNumber(check.Max))
 }
@@ -1207,7 +1212,7 @@ func (rules mockRules) tupleContains(body *codeBuilder, drawn *codenode.Node, it
 		case codenode.ValueTrue:
 			body.add("if(", filled, ".length"+most+")", refused(), ";")
 		default:
-			body.add("if(", filled, ".filter((", item, codenode.Annotation(ctx.walker.ts().only(items), false), ")=>", fits, ").length"+most+")", refused(), ";")
+			body.add("if(", filled, ".filter((", item, codenode.Annotation(ctx.walker.ts().only(items), false), ")", mockNoGuard(ctx), "=>", fits, ").length"+most+")", refused(), ";")
 		}
 	}
 	return filled.Node()

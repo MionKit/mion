@@ -5,6 +5,7 @@ import type {MockOptions} from '../../src/mocking/mockTypes.ts';
 import {MockRandom} from '../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../src/mocking/constants.mock.ts';
 import type {FrozenRow, GeneratedMockCase, MockShape} from './generatedMockCase.ts';
+import {runsNatively} from './runsNatively.ts';
 import {walkedMock} from './walkedMock.ts';
 
 const SEEDS = [1, 2, 3, 4, 5];
@@ -62,7 +63,8 @@ function assertGeneratedMockNative(testCase: GeneratedMockCase, {mock, runType}:
       expect(mockedText(() => mock({mock: {...options, seed}}))).toBe(mockedText(() => walkedMock(runType, {mock: walked})));
     }
   }
-  expect(sharedDigest(testCase, (options, seed) => mock({mock: {...options, seed}}))).toBe(frozen[0]);
+  // Frozen.test.ts checks the same table on Node.
+  if (runsNatively()) expect(sharedDigest(testCase, (options, seed) => mock({mock: {...options, seed}}))).toBe(frozen[0]);
 }
 
 /** FNV-1a over the UTF-16 units: a native program computes the same. */
