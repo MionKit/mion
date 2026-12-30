@@ -14,11 +14,14 @@ interface Row {
   mock: () => string;
   shape: RegExp;
 }
-const row = <T extends string>(schema: RunType<T>, shape: RegExp, fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): Row => ({
-  validate: createValidateFn(schema, undefined, fns?.[0]),
-  mock: createMockDataFn(schema, undefined, fns?.[1]) as () => string,
-  shape,
-});
+function row<T extends string>(_schema: RunType<T>, shape: RegExp, fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): Row {
+  return {
+    validate: createValidateFn<T>(undefined, undefined, fns?.[0]),
+    // Called where it is made: a native build cannot hold a mock function of `T`.
+    mock: () => createMockDataFn<T>(undefined, undefined, fns?.[1])() as unknown as string,
+    shape,
+  };
+}
 
 // One schema per built-in, plus the shape each output must have.
 const GENERATORS: Record<string, Row> = {

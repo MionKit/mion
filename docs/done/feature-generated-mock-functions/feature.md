@@ -2,7 +2,7 @@
 type: feature
 spec: guidelines
 size: feature
-status: open
+status: done
 created: 2026-12-26
 ---
 
@@ -15,7 +15,7 @@ rejection sampling, invalid mocks and seeded draw order. Several parts, one PR e
 
 ## Status
 
-Open. Its blocker, the visitor contract test feature, is done (`docs/done/feature-visitor-contract-test/`): every
+Done: every part is merged. Its blocker, the visitor contract test feature, is done (`docs/done/feature-visitor-contract-test/`): every
 new Go kind walk lands under that check (labelled switch, row test, per `ts-go-runtypes/AGENTS.md`). Owner order
 (2026-12-26): this feature, then the scriptc strict feature, which waits for it; that feature's part 7 (mocking
 compiles statically) is re-planned against this feature's result.
@@ -220,12 +220,12 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
       seeded values. `complex`. done (#978).
       `docs/done/feature-generated-mock-functions/part-10a-every-shape-has-code.md`
     - 10b. **Delete**: the runtime walker and the loose matcher removed; fuzz oracle and suites on the generated functions; guide
-      page and generated files table. `complex`. open. `part-10b-delete-the-walker.md`
+      page and generated files table. `complex`. done (#PRNUM).
+      `docs/done/feature-generated-mock-functions/part-10b-delete-the-walker.md`
 
 ## Follow-ups
 
-Wrong mocks that are known and not fixed yet, checked on 2026-12-27. Each has its own todo in `docs/todos/`. Until its fix lands, the
-generated functions give the same wrong value as the old code, on purpose: the two are compared.
+Wrong mocks that are known and not fixed yet, checked on 2026-12-27. Each has its own todo in `docs/todos/`.
 
 | Todo                                                    | Wrong today                                                              | When                               |
 | ------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------- |
@@ -240,7 +240,7 @@ generated functions give the same wrong value as the old code, on purpose: the t
 | `scriptc-mock-and-brand-differences`                    | what is left: see the todo                                                | after part 10                      |
 | `small-finds-of-the-generated-mocks`                    | `Infinity` for huge limits, and other small ones, not run again yet      | after part 10                      |
 
-After part 10 there is one place to fix instead of two. The owner picks which ones to build and in what order.
+There is one place to fix. The owner picks which ones to build and in what order.
 
 ## Docs
 
