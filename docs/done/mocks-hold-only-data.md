@@ -178,7 +178,7 @@ their recorded result.
 | `{mock: {nonDataTypes: true}}` and the six other options | unknown option, a TypeScript error |
 | `random.symbol()`, `random.regExp()` in a `values` function | gone |
 | `registerMockingFunction(RunTypeKind.function, fn)` answers for a function, symbol, `RegExp` or promise member | never asked, the member is left out |
-| `TF.FormattedObject<{a: string; s: symbol}, {minProperties: 2}>` mocks | throws: every try failed the rules of the object |
+| `TF.FormattedObject<{a: string; s: symbol}, {minProperties: 2}>` mocks | throws "Cannot mock a structural format: 32 candidates all failed the formattedObject constraints. Supply its values with the `values` option, so that they satisfy them.", as `{a: string}` does today |
 | A few seeded values | see the table above |
 
 ### Stages, each leaving the tree working
