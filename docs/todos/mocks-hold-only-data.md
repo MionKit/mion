@@ -72,7 +72,7 @@ a non-data root is silent for a mock today.
 | Non-data below the root | `removeUnknownKeys` passes it on by reference. The others drop it | dropped: a mock has no input to pass on |
 | Non-data root of `createFormatTransformFn` and the JSON schema | no diagnostic | the diagnostic, as the validator has it |
 | `{list: symbol[]}`, `{b: {s: symbol}}`, `{e: Error}` | the functions drop `list`, `b` and `e`. The type `DataOnly<T>` keeps `never[]`, `{}` and the shape of `Error` | dropped, as the functions do. A type cannot do better, a known limit |
-| `{a: string; n: never}` | accepts `{a: 'x'}` | throws, as today: see the owner question |
+| `{a: string; n: never}` | accepts `{a: 'x'}` | throws, as today: see the owner answers |
 
 ## Blockers
 
@@ -260,16 +260,26 @@ this change touched, review its report against the code, and commit it as its ow
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
 
-## Owner question (open)
+## Owner answers (2026-12-30)
 
-**Should a required `never` member be left out of a mock too?** By the letter of the rule yes: validators accept
-`{a: 'x'}` here, and `DataOnly<T>` is `{a: string}`.
+- The plan is approved, the seeded changes of its table included. A type with only data and no `any` or `unknown` keeps
+  every seeded value: this is proven, and every recorded result that moves is listed with its reason. A result that moves
+  for another reason stops the work.
+- A required `never` member keeps the throw "no value can satisfy it", as today:
 
-```ts
-createMockDataFn<{a: string; n: never}>()(); // today: throws "no value can satisfy it"
-```
+  ```ts
+  createMockDataFn<{a: string; n: never}>()(); // throws "no value can satisfy it"
+  ```
 
-Recommendation: keep the throw. A `never` member is no non-data value to skip, it says that the object cannot exist, and
-such a type is nearly always a mistake (two joined types that disagree on `id`). What validators do there is an open
-decision, and mocks should follow it when it is taken. The plan above is built this way and changes little if the
-answer is yes.
+  A `never` member is no non-data value to skip, it says that the object cannot exist.
+- This only strips non-data. The generated data type `T_<id>` is already right and shared with the encoder, so no type is
+  printed in a new way. The function draws only what its type says, the casts through `unknown` go, and the settings type
+  `V_<id>` loses its non-data fields. The mock reads the shared classifiers of every other function, no rules of its own.
+- The deletion is aggressive: options, draws, native gaps, registry entries, capabilities, tests and texts that only
+  non-data used are gone, with no trace left.
+
+## Leftover for a follow-up
+
+The registrations of `mockSymbol`, `mockRegExp` and `mockFunction` stay, called by nothing. The behaviour check builds the
+compiler of `main` with the pure function names of this branch, and that compiler still names the three. A small PR
+deletes them once this one is on `main`.
