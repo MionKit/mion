@@ -88,8 +88,8 @@ a non-data root is silent for a mock today.
    move every seeded `any`. Solution: swap each for a data value at the same position, so only draws that hit one of the
    two change.
 4. **Key rules count non-data keys.** `validate` counts every key of a value, `run` included. A mock no longer has that
-   key, so `TF.FormattedObject<{a: string; s: symbol}, {minProperties: 2}>` has no mock: it throws that no value can
-   satisfy it. A decoded JSON value of this type is refused too. Correct, and listed as breaking.
+   key, so `TF.FormattedObject<{a: string; s: symbol}, {minProperties: 2}>` has no mock: it throws the error of an
+   object whose key rules no try meets, the same as `{a: string}` with that rule. A decoded JSON value of this type is refused too. Correct, and listed as breaking.
 
 None other found. Checked: the public type `MockTypeFn<T>` already answers `DataOnly<T>`; the type of `values` already
 refuses a function, symbol or `RegExp` field; how the instance of a registered class is built does not change.
@@ -176,7 +176,7 @@ their recorded result.
 | `{a: number; r: RegExp}` mocks `{a: 1, r: undefined}` | `{a: 1}` |
 | `{mock: {nonDataTypes: true}}` and the six other options | unknown option, a TypeScript error |
 | `random.symbol()`, `random.regExp()` in a `values` function | gone |
-| `TF.FormattedObject<{a: string; s: symbol}, {minProperties: 2}>` mocks | throws: no value can satisfy it |
+| `TF.FormattedObject<{a: string; s: symbol}, {minProperties: 2}>` mocks | throws: every try failed the rules of the object |
 | A few seeded values | see the table above |
 
 ### Stages, each leaving the tree working
@@ -230,7 +230,8 @@ this change touched, review its report against the code, and commit it as its ow
   `nonDataTypes`.
 - **New rule**: the mock site joins the check that a build error means a throw, and a throw means a build error.
 - **New rule**: `T` and `DataOnly<T>` give the same mock for one seed, on types that lose only object members and hold
-  none of the known gaps of the type.
+  none of the known gaps of the type. Left out too: a type that holds itself, and a type with inherited members, which
+  `DataOnly<T>` lists in another order.
 - The lane that compares two builds of mion and the clone lane take the helper for their streams with non-data.
 
 ## Out of scope
@@ -247,6 +248,7 @@ this change touched, review its report against the code, and commit it as its ow
 - `DataOnly<T>` leaves everything under a counted list or record as it is. The mock drops the non-data there.
 - A pool the user gives (`anyValuesList: [Symbol()]`) is used as it is.
 - With a cast or in plain JavaScript a removed option is ignored without a word.
+- Under scriptc a `values` function for an item that is left out of a list, Set or Map is ignored without a word.
 
 ## Done when
 
