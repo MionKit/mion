@@ -55,6 +55,14 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
   interface MockRecordLoop {
     r: Record<string, MockRecordLoop>;
   }
+  /** Node always has a size: scriptc alone writes the error. */
+  const sizeOrError = (size: () => number): string => {
+    try {
+      return `size ${size()}`;
+    } catch (error) {
+      return `throws ${(error as Error).message}`;
+    }
+  };
   class MockStaticLoop {
     static shared: MockStaticLoop;
     tags: string[] = [];
@@ -71,9 +79,17 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
     expectSeedsValid(createMockDataFn(schema), createValidateFn(schema), {maxMockRecursion: 1});
   });
 
-  it('a loop through a Map, a Set, a tuple or a record', () => {
-    expectSeedsValid(createMockDataFn<MockMapLoop>(), (value) => (value as MockMapLoop).m.size === 0, {maxMockRecursion: 1});
-    expectSeedsValid(createMockDataFn<MockSetLoop>(), (value) => (value as MockSetLoop).s.size === 0, {maxMockRecursion: 1});
+  it('a loop through a Map or a Set, which a native program cannot hold', () => {
+    const maps = createMockDataFn<MockMapLoop>();
+    const sets = createMockDataFn<MockSetLoop>();
+    for (let seed = 1; seed <= 50; seed++) {
+      const mock = {seed, maxMockRecursion: 1};
+      expect(sizeOrError(() => maps({mock}).m.size)).toMatch(/^(size 0|throws expected map<.*, got Map)$/);
+      expect(sizeOrError(() => sets({mock}).s.size)).toMatch(/^(size 0|throws expected set<.*, got Set)$/);
+    }
+  });
+
+  it('a loop through a tuple or a record', () => {
     expectSeedsValid(createMockDataFn<MockSlotLoop>(), (value) => (value as MockSlotLoop).t.length === 1, {maxMockRecursion: 1});
     expectSeedsValid(createMockDataFn<MockRecordLoop>(), (value) => JSON.stringify(value) === '{"r":{}}', {maxMockRecursion: 1});
   });

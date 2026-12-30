@@ -18,6 +18,8 @@ import {FORMAT_LEAVES} from '../core/typeGen.ts';
 import type {AttackKind} from './attackDictionary.ts';
 import {isEnvelope} from './attackDictionary.ts';
 
+const FORMAT_KINDS = {string: 'format-string', number: 'format-number', bigint: 'bigint'} as const;
+
 export interface Position {
   path: Array<string | number>;
   kind: AttackKind;
@@ -90,7 +92,7 @@ function walk(
     case 'unknown':
       return push(out, {...base, kind: 'any'});
     case 'format':
-      return push(out, {...base, kind: FORMAT_LEAVES[shape.name].family === 'number' ? 'format-number' : 'format-string'});
+      return push(out, {...base, kind: FORMAT_KINDS[FORMAT_LEAVES[shape.name].family]});
     case 'array':
     case 'set':
       push(out, {...base, kind: shape.kind});

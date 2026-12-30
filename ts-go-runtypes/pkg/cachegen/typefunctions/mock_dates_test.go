@@ -51,6 +51,11 @@ func TestMock_DateDraws(t *testing.T) {
 		{"a Date, a minimum", class, "nativeDate", mockParams{"min": "2020-01-01T00:00"}, "new Date(mockEpochMs(c.r,c.r.now(),1577836800000))"},
 		{"a Date before", class, "nativeDate", mockParams{"lt": "2020-01-01T00:00"}, "new Date(mockEpochMs(c.r,Math.min(1577836799999,c.r.now())))"},
 		{"a Date of the last day", class, "nativeDate", mockParams{"min": "now-P1D", "max": "now"}, "new Date(mockEpochMs(c.r,Math.min(c.r.now(),rNow0(c.r.now())),rNow1(c.r.now())))"},
+		{"a time limit of one digit", text, "time", mockParams{"format": "HH:mm", "min": "1:30"}, `mockTimeLayout(mockEpochMs(c.r,86340000,5400000),"HH:mm")`},
+		{"a time limit with a sign", text, "time", mockParams{"format": "HH:mm", "min": "+1:30"}, `mockTimeLayout(mockEpochMs(c.r,86340000,5400000),"HH:mm")`},
+		{"a limit with another separator", text, "dateTime", mockParams{"min": "2020-01-01t00:00"}, `mockDateTimeLayout(mockEpochMs(c.r,253402300799999,1577836800000),"ISO","T","ISO")`},
+		{"a limit read in minutes", text, "dateTime", mockParams{"min": "2020-01-01T45:30"}, `mockDateTimeLayout(mockEpochMs(c.r,253402300799999,1577839530000),"ISO","T","ISO")`},
+		{"a limit read in minutes from 24 on", text, "dateTime", mockParams{"min": "2020-01-01T24:30"}, `mockDateTimeLayout(mockEpochMs(c.r,253402300799999,1577838270000),"ISO","T","ISO")`},
 
 		{"a layout that is no text", text, "date", mockParams{"format": 5.0}, ""},
 		{"a layout nobody knows", text, "date", mockParams{"format": "nope"}, ""},
@@ -61,15 +66,10 @@ func TestMock_DateDraws(t *testing.T) {
 		{"an empty date limit", text, "date", mockParams{"gt": ""}, ""},
 		{"a broken now", text, "date", mockParams{"lt": "now+1"}, ""},
 		{"a time limit that is no text", text, "time", mockParams{"min": 5.0}, ""},
-		{"a time limit of one digit", text, "time", mockParams{"format": "HH:mm", "min": "1:30"}, ""},
-		{"a time limit with a sign", text, "time", mockParams{"format": "HH:mm", "min": "+1:30"}, ""},
 		{"a separator that is no text", text, "dateTime", mockParams{"splitChar": 5.0}, ""},
 		{"a half that is no object", text, "dateTime", mockParams{"date": "ISO"}, ""},
 		{"a half layout that is no text", text, "dateTime", mockParams{"time": mockParams{"format": 5.0}}, ""},
 		{"a half layout nobody knows", text, "dateTime", mockLayouts("nope", "ISO"), ""},
-		{"a limit with another separator", text, "dateTime", mockParams{"min": "2020-01-01t00:00"}, ""},
-		{"a limit read in minutes", text, "dateTime", mockParams{"min": "2020-01-01T45:30"}, ""},
-		{"a limit read in minutes from 24 on", text, "dateTime", mockParams{"min": "2020-01-01T24:30"}, ""},
 		{"a date-time limit that is no text", text, "dateTime", mockParams{"min": 5.0}, ""},
 		{"a Date limit that is no text", class, "nativeDate", mockParams{"min": 5.0}, ""},
 		{"a Date limit nobody can read", class, "nativeDate", mockParams{"max": "x"}, ""},
@@ -83,7 +83,7 @@ func TestMock_TemporalDraws(t *testing.T) {
 	for _, row := range []struct {
 		name   string
 		params mockParams
-		// want is what the hoisted function returns. Empty: the walker keeps the type.
+		// want is what the hoisted function returns. Empty: the mock throws `mockWrongRules`.
 		want string
 	}{
 		{"temporalInstant", mockParams{"min": "2020-01-01T00:00Z"}, `temporal.Instant.fromEpochNanoseconds(mockTemporalKey(c.r,1n,temporal.Instant.from("2020-01-01T00:00Z").epochNanoseconds,undefined))`},
@@ -93,7 +93,6 @@ func TestMock_TemporalDraws(t *testing.T) {
 		{"temporalPlainTime", mockParams{"min": "08:00"}, `temporal.Instant.fromEpochNanoseconds(mockTemporalKey(c.r,1n,temporal.PlainDate.from('1970-01-01').toPlainDateTime(temporal.PlainTime.from("08:00")).toZonedDateTime('UTC').epochNanoseconds,undefined,0n,86399999999999n)` + utc + ".toPlainTime()"},
 		{"temporalPlainDateTime", mockParams{"max": "now"}, `temporal.Instant.fromEpochNanoseconds(mockTemporalKey(c.r,1n,undefined,zonedNow0(c).toPlainDateTime().toZonedDateTime('UTC').epochNanoseconds)` + utc + ".toPlainDateTime()"},
 		{"temporalPlainYearMonth", mockParams{"min": "2020-01", "max": "now"}, `temporal.PlainYearMonth.from('0000-01').add({months:Number(mockTemporalKey(c.r,1n,BigInt(temporal.PlainYearMonth.from('0000-01').until(temporal.PlainYearMonth.from("2020-01"),{largestUnit:'months'}).months),BigInt(temporal.PlainYearMonth.from('0000-01').until(zonedNow0(c).toPlainDate().toPlainYearMonth(),{largestUnit:'months'}).months)))})`},
-		{"temporalPlainYearMonth", mockParams{"min": "2020-01-01[u-ca=hebrew]"}, ""},
 		{"temporalPlainDate", mockParams{"min": 5.0}, ""},
 		{"temporalPlainDate", mockParams{"max": "now+1"}, ""},
 		{"temporalPlainDate", mockParams{"max": "nowish"}, ""},
@@ -102,8 +101,8 @@ func TestMock_TemporalDraws(t *testing.T) {
 		nodes := []*reflection.RunType{mockFormatted("root", reflection.KindClass, row.name, row.params)}
 		got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
 		if row.want == "" {
-			if got != "" {
-				t.Errorf("%s %v: the walker keeps it, got %s", row.name, row.params, got)
+			if !strings.HasSuffix(got, "throw new Error("+quoteJS(mockWrongRules)+")}") {
+				t.Errorf("%s %v: want the error of wrong rules, got %s", row.name, row.params, got)
 			}
 			continue
 		}

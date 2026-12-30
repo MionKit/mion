@@ -15,7 +15,7 @@ import (
 
 // MockEmitter draws in the walker's order (packages/run-types/src/mocking/mockType.ts), so a seed gives one value from either.
 // Its arguments: the mock call (`MockCall`), never a value, and what the user's `values` hold for the type.
-// A kind with no code answers CodeNS: the walker mocks that type.
+// Only a kind no mock starts from, or a graph with a missing child, answers CodeNS.
 type MockEmitter struct{}
 
 func (MockEmitter) Args() []ArgSpec {
@@ -82,18 +82,13 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	if gap := mockGapOf(rt, ctx); gap.what != "" {
 		return gap.throw(ctx)
 	}
-	// A NaN literal is not in the type graph.
-	if reflection.IsNaN(rt.Literal) {
-		return RTCode{Type: CodeNS}
-	}
-	// Asked before the kind draws, so no helper is hoisted and then unused.
 	if draw, ok := mockFormat(rt, ctx); !ok {
-		return RTCode{Type: CodeNS}
+		return mockThrow(mockWrongRules)
 	} else if draw != nil {
 		return RTCode{Node: draw, Type: CodeE}
 	}
-	if !mockRulesOf(rt).haveCode() {
-		return RTCode{Type: CodeNS}
+	if mockRulesOf(rt).contradict() {
+		return mockThrow(mockWrongRules)
 	}
 	switch rt.Kind {
 	case reflection.KindString:
@@ -182,33 +177,44 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	panic("unreachable")
 }
 
-// mockFormat is the draw of rt's own format. nil and true: the kind draws. false: the walker mocks it.
+// mockFormat is the draw of rt's own format. nil and true: the kind draws. false: its rules are wrong.
 func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool) {
 	annotation := rt.FormatAnnotation
 	if annotation == nil {
 		return nil, true
 	}
-	if annotation.Refused() != "" {
+	if mockIsWrong(rt) {
 		return nil, false
 	}
-	// Nothing reads the params of a brand of the user's own.
-	known := formats.Knows(annotation.Name)
-	if known && !formats.MockReads(annotation.Name, annotation.Params) {
-		return nil, false
-	}
-	if bounds := mockBoundsOf(rt); bounds.format != "" {
-		return nil, bounds.haveCode(rt)
+	if mockBoundsOf(rt).format != "" {
+		return nil, true
 	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
 	if mocker, ok := emitter.(formats.Mocker); ok {
-		return ctx.formatMock(rt, mocker)
+		declared := &ctx.walker.declarations
+		count := len(declared.ordered)
+		draw, ok := ctx.formatMock(rt, mocker)
+		if !ok {
+			declared.rewind(count)
+		}
+		return draw, ok
 	}
-	return nil, !known
+	return nil, !formats.Knows(annotation.Name)
+}
+
+func mockIsWrong(rt *reflection.RunType) bool {
+	annotation, bounds := rt.FormatAnnotation, mockBoundsOf(rt)
+	// Nothing reads the params of a brand of the user's own.
+	return annotation.Refused() != "" || formats.Knows(annotation.Name) && !formats.MockReads(annotation.Name, annotation.Params) ||
+		bounds.format != "" && (bounds.contradict() || !bounds.fitsKind(rt))
 }
 
 // mockFormatLayers wraps the draw: a function the user registered answers first, and the format's rewrite comes last.
 func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTCode {
 	if bounds := mockBoundsOf(rt); bounds.format != "" {
+		if mockIsWrong(rt) {
+			return draw
+		}
 		return mockBounded(rt, draw, bounds, ctx)
 	}
 	asked, valueType := mockAsked(rt, ctx.Accessor(), ctx), ctx.valueType(rt)
@@ -711,9 +717,6 @@ func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext
 	case reflection.KindCallSignature:
 		return true
 	case reflection.KindMethod, reflection.KindMethodSignature:
-		if mockIsMisread(member.Name) {
-			return false
-		}
 		if !mockHasNoKey(member.Name) && !ctx.Profile().DataOnlyValues() {
 			key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
 			object.spreadHidden(codenode.Code("(", mockOption(ctx, "nonDataTypes"), "?{", key, ":", codenode.Atom(ctx.UsePureFn(purefnids.MockFunction), "()"), "}:{})"), ctx)
@@ -725,9 +728,6 @@ func (object *objectMock) addMember(member *reflection.RunType, ctx *EmitContext
 }
 
 func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitContext) bool {
-	if mockIsMisread(member.Name) {
-		return false
-	}
 	hasNoKey := mockHasNoKey(member.Name)
 	if hasNoKey && mockHasNoValue(member.Child, ctx) {
 		return true
@@ -811,11 +811,6 @@ func (object *objectMock) spreadHidden(hidden *codenode.Node, ctx *EmitContext) 
 // mockHasNoKey: `validate` skips a symbol key, and `__proto__` would swap the mock's prototype.
 func mockHasNoKey(name string) bool {
 	return reflection.IsUnsafePropertyName(name) || strings.HasPrefix(name, "\xFE@")
-}
-
-// mockIsMisread: the walker reads an empty name as none and `þ@` as a symbol, so only it can mock them.
-func mockIsMisread(name string) bool {
-	return name == "" || strings.HasPrefix(name, "þ@")
 }
 
 // setIndexKeys moves the index keys into record. record-union-literal-as-unknown: a spread of them can crash.
@@ -1146,6 +1141,9 @@ func mockBoundedDraw(ctx *EmitContext, id string) *codenode.Node {
 	return mockDraw(ctx, id, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
 }
 
+// mockWrongRules is the one error for rules with a silenced build error, or of a type that no build error names.
+const mockWrongRules = "Cannot mock this type: its rules cannot be read, or no value meets them."
+
 func mockThrow(message string) RTCode {
 	return RTCode{Node: textNode("throw new Error(" + quoteJS(message) + ")"), Type: CodeRB}
 }
@@ -1167,10 +1165,8 @@ func mockEnum(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		}
 		return codenode.Code("[", list.Done(), "]")
 	})
-	last := textNode(strconv.Itoa(len(rt.Values) - 1))
-	picked := codenode.Atom(values, "[", mockOption(ctx, "enumIndex"), "??", mockDraw(ctx, purefnids.MockInt, textNode("0"), last), "]")
-	// A cast, not `!`: past the end scriptc then throws instead of ending the program.
-	return RTCode{Node: codenode.Cast(picked, enumType, 0), Type: CodeE}
+	count := textNode(strconv.Itoa(len(rt.Values)))
+	return expr(values, "[", mockDraw(ctx, purefnids.MockEnumIndex, mockOption(ctx, "enumIndex"), count), "]")
 }
 
 // mockLiteral casts the value: TypeScript refuses a plain string where a string enum member is asked for.

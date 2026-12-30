@@ -31,9 +31,8 @@ func mockRulesOf(rt *reflection.RunType) mockRules {
 	return mockRules{contains: rt.Contains, patterns: rt.PatternProps, names: rt.PropNames}
 }
 
-// haveCode: counts that no value meets stay on the walker, as a structural format's do.
-func (rules mockRules) haveCode() bool {
-	return !slices.ContainsFunc(rules.contains, func(check *reflection.ContainsCheck) bool {
+func (rules mockRules) contradict() bool {
+	return slices.ContainsFunc(rules.contains, func(check *reflection.ContainsCheck) bool {
 		return check.Max >= 0 && check.Min > check.Max
 	})
 }

@@ -80,6 +80,7 @@ const (
 	LuhnSum                 = "_rt:VJiknJ2exR"
 	MockDateTimeLayout      = "_rt:VzV-NzjF56"
 	MockTryOther            = "_rt:W7aKV8dk-6"
+	MockEnumIndex           = "_rt:WHH8Eg941M"
 	MockUnionArm            = "_rt:WLVH24fa6M"
 	DrawGenerated           = "_rt:X3-HfGYlWR"
 	IsMultipleOf            = "_rt:XiGtOt0w_0"
@@ -220,6 +221,7 @@ var ids = map[string]bool{
 	MockDecay:               true,
 	MockDurationText:        true,
 	MockEnter:               true,
+	MockEnumIndex:           true,
 	MockEpochMs:             true,
 	MockFloat:               true,
 	MockFunction:            true,
@@ -352,6 +354,7 @@ var names = map[string]string{
 	MockDecay:               "mockDecay",
 	MockDurationText:        "mockDurationText",
 	MockEnter:               "mockEnter",
+	MockEnumIndex:           "mockEnumIndex",
 	MockEpochMs:             "mockEpochMs",
 	MockFloat:               "mockFloat",
 	MockFunction:            "mockFunction",

@@ -218,38 +218,23 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     }
   });
 
-  it('params the walker reads another way keep the walker', async () => {
+  it('a sample or character set with half a character is drawn as written', () => {
     type Half = TF.String<{maxLength: 47; mockSamples: ['\uD800']}>;
+    type OtherHalf = TF.String<{maxLength: 48; mockSamples: ['\uD801']}>;
     type HalfSet = TF.String<{length: 3; allowedChars: {val: '\uD800'}}>;
-    for (const runType of [getRunType<Half>(), getRunType('x' as Half)])
-      expect((await checkSameValues(runType, {title: 'odd', seeds: [1]})).generated).toBe(false);
-    for (const mock of [createMockDataFn<Half>(), createMockDataFn('x' as Half)]) expect(mock()).toBe('\uFFFD'.repeat(3));
-    for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uFFFD'.repeat(3));
+    for (const mock of [createMockDataFn<Half>(), createMockDataFn('x' as Half)]) expect(mock()).toBe('\uD800');
+    for (const mock of [createMockDataFn<OtherHalf>(), createMockDataFn('x' as OtherHalf)]) expect(mock()).toBe('\uD801');
+    for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uD800'.repeat(3));
   });
 
-  it('generator params the walker reads another way, or has an error for, keep the walker', async () => {
+  it('rules that nobody can read, or that no value meets, throw', () => {
     type Odd = TypeFormat<string, 'stringFormat', {generator: 'city'; disallowedChars: {val: 'x'; ignoreCase: 'yes'}}>;
     type Unknown = TypeFormat<string, 'stringFormat', {generator: 'city'; maxWords: 2}>;
-    type HalfRule = TF.String<{generator: 'city'; disallowedChars: {val: '\uD800'}}>;
-    // A mock site is what makes the build look for a generated mock.
-    for (const mock of [createMockDataFn<Odd>(), createMockDataFn('x' as Odd)])
-      expect(mock({mock: {seed: 1}})).toMatch(/^[^x]+$/);
-    for (const mock of [createMockDataFn<HalfRule>(), createMockDataFn('x' as HalfRule)])
-      expect(mock({mock: {seed: 1}})).not.toBe('');
-    for (const mock of [createMockDataFn<Unknown>(), createMockDataFn('x' as Unknown)]) expect(() => mock()).toThrow('maxWords');
-    const runTypes = [
-      getRunType<Odd>(),
-      getRunType('x' as Odd),
-      getRunType<Unknown>(),
-      getRunType('x' as Unknown),
-      getRunType<HalfRule>(),
-      getRunType('x' as HalfRule),
-    ];
-    for (const runType of runTypes)
-      expect(
-        (await checkSameValues(runType, {title: 'odd', seeds: [1]})).generated,
-        JSON.stringify(runType.formatAnnotation)
-      ).toBe(false);
+    const text = 'Cannot mock this type: its rules cannot be read, or no value meets them.';
+    for (const mock of [createMockDataFn<Odd>(), createMockDataFn('x' as Odd)]) expect(() => mock()).toThrow(text);
+    for (const mock of [createMockDataFn<Unknown>(), createMockDataFn('x' as Unknown)]) expect(() => mock()).toThrow(text);
+    for (const mock of [createMockDataFn<Odd[]>(), createMockDataFn(['x'] as Odd[])])
+      expect(mock({mock: {seed: 1}, values: {length: 1, items: () => 'mine' as Odd}})).toEqual(['mine']);
   });
 
   it('another error than a sampling failure leaves the union: no next arm', async () => {

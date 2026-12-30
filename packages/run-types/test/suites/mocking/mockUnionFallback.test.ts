@@ -51,7 +51,7 @@ describe('a union tries its next arm after every sampling failure', () => {
     // @mion-downgrade-error format-invalid-params
     const mock = createMockDataFn<Empty>();
     const attempt = (): number[] => seedsWhere(mock, () => true);
-    expect(attempt).toThrow('minContains exceeds maxContains');
+    expect(attempt).toThrow('no value meets them');
   });
 
   it('an error of the caller still throws', () => {

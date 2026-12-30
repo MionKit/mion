@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {getRunType, type RunType, type TypeFormat} from '@mionjs/run-types';
+import {createValidateFn, getRunType, type RunType, type TypeFormat} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
 import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
@@ -69,37 +69,30 @@ describe('generated mocks: limits of dates and times no random type has', () => 
     }
   });
 
-  it('a limit only the runtime can read stays on the walker', async () => {
-    const shapes: Record<string, MockShape> = {
-      'one digit': {
-        mock: createMockDataFn<TF.StringTime<{format: 'HH:mm'; min: '1:05'}>>(),
-        runType: getRunType<TF.StringTime<{format: 'HH:mm'; min: '1:05'}>>(),
-      },
-      'minutes, not hours': {
-        mock: createMockDataFn<TF.StringDateTime<{min: '2020-01-01T45:30'}>>(),
-        runType: getRunType<TF.StringDateTime<{min: '2020-01-01T45:30'}>>(),
-      },
-      'a small t': {
-        mock: createMockDataFn<TF.Date<{min: '2020-01-01t10:30:00Z'}>>(),
-        runType: getRunType<TF.Date<{min: '2020-01-01t10:30:00Z'}>>(),
-      },
-    };
-    for (const [title, shape] of Object.entries(shapes)) {
-      expect((await compare(title, shape)).generated, title).toBe(false);
-      expect(shape.mock({mock: {seed: 1}}), title).toEqual(shape.mock({mock: {seed: 1}}));
-    }
+  it('a time limit is read as `validate` reads it', () => {
+    type OneDigit = TF.StringTime<{format: 'HH:mm'; min: '23:5'}>;
+    type Minutes = TF.StringDateTime<{min: '2020-01-01T45:30'; max: '2020-01-01T46:30'}>;
+    type SmallT = TF.Date<{min: '2020-01-01t10:30:00Z'; max: '2020-01-01t10:30:01Z'}>;
+    const minute = '2020-01-01T00:46:00' as Minutes;
+    const instant = new Date('2020-01-01T10:30:00Z') as SmallT;
+    type Row = [(value: unknown) => boolean, ((options: {mock: {seed: number}}) => unknown)[]];
+    const rows: Row[] = [
+      [createValidateFn<OneDigit>(), [createMockDataFn<OneDigit>(), createMockDataFn('23:05' as OneDigit)]],
+      [createValidateFn<Minutes>(), [createMockDataFn<Minutes>(), createMockDataFn(minute)]],
+      [createValidateFn<SmallT>(), [createMockDataFn<SmallT>(), createMockDataFn(instant)]],
+    ];
+    for (const [validate, mocks] of rows)
+      for (const mock of mocks) for (let seed = 1; seed <= 20; seed++) expect(validate(mock({mock: {seed}}))).toBe(true);
   });
 
-  it('params of a wrong type stay on the walker', async () => {
-    const shapes: Record<string, RunType> = {
-      limit: getRunType<TypeFormat<string, 'dateTime', {min: 5}>>() as RunType,
-      separator: getRunType<TypeFormat<string, 'dateTime', {splitChar: 5}>>() as RunType,
-      half: getRunType<TypeFormat<string, 'dateTime', {date: 'ISO'}>>() as RunType,
-      Date: getRunType<TypeFormat<Date, 'nativeDate', {max: 5}>>() as RunType,
+  it('params of a wrong type throw', () => {
+    const mocks = {
+      limit: createMockDataFn<TypeFormat<string, 'dateTime', {min: 5}>>(),
+      separator: createMockDataFn<TypeFormat<string, 'dateTime', {splitChar: 5}>>(),
+      half: createMockDataFn<TypeFormat<string, 'dateTime', {date: 'ISO'}>>(),
+      Date: createMockDataFn<TypeFormat<Date, 'nativeDate', {max: 5}>>(),
     };
-    for (const [title, runType] of Object.entries(shapes)) {
-      expect((await compare(title, {runType} as MockShape)).generated, title).toBe(false);
-    }
+    for (const [title, mock] of Object.entries(mocks)) expect(() => mock(), title).toThrow('its rules cannot be read');
   });
 
   it('a Temporal limit fails at the call, not when the mock is made, and a registered function answers first', () => {

@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: simple
-status: ready
+final-size: simple
+status: done
 created: 2026-12-27
 ---
 

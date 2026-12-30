@@ -6,8 +6,8 @@ import {testGeneratedMocksNative, mockedText} from '../../util/generatedMockNati
 describe('generated mocks: atomic types without await', () => {
   testGeneratedMocksNative(ATOMIC, FROZEN_MOCKS.ATOMIC);
 
-  it('an enum index past the end does not end the program', () => {
-    // JS reads undefined there; a native build throws.
-    expect(mockedText(() => ATOMIC.string_enum.static().mock({mock: {enumIndex: 9}}))).toMatch(/^(undefined undefined|throws )/);
+  it('an enum index past the end throws', () => {
+    const text = mockedText(() => ATOMIC.string_enum.static().mock({mock: {enumIndex: 9}}));
+    expect(text).toBe('throws enumIndex must be below 2, the number of enum members, got 9.');
   });
 });

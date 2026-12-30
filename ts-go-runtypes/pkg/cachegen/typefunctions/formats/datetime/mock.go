@@ -1,10 +1,8 @@
 package datetime
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
@@ -68,40 +66,17 @@ func noLimits(params map[string]any) bool {
 	return !slices.ContainsFunc(boundOps, func(bound boundOp) bool { return hasBound(params, bound.key) })
 }
 
-// limit: ok is false for one the walker must read.
+// limit: ok is false for one nobody can read.
 func (mocker dateMocker) limit(key string) (limit mockLimit, ok bool) {
 	fixed, clock, ok := readBound(mocker.ctx, mocker.params, key, mocker.kind, mocker.layout)
 	if clock != nil {
 		return mockLimit{live: codenode.Atom(clock, "(", mocker.now(), ")")}, true
 	}
-	bound, _ := stringParam(mocker.params, key)
-	return mockLimit{fixed: fixed}, ok && mocker.walkerReadsAlike(bound)
+	return mockLimit{fixed: fixed}, ok
 }
 
 func (mocker dateMocker) now() *codenode.Node {
 	return codenode.Wrap("", mocker.call.Member("r", true).Node(), ".now()")
-}
-
-var plainTimeText = regexp.MustCompile(`^(\d\d)(:\d\d(:\d\d(\.\d{3})?)?)?([Zz]|[+-]\d\d:\d\d)?$`)
-
-// walkerReadsAlike is false for a time the runtime reads another way, such as `1:5` or `45:30` as an hour.
-func (mocker dateMocker) walkerReadsAlike(bound string) bool {
-	if mocker.kind == dateKind {
-		return true
-	}
-	if mocker.kind == dateTimeKind {
-		_, half, found := strings.Cut(bound, mocker.layout.split)
-		if !found {
-			return false
-		}
-		bound = half
-	}
-	parts := plainTimeText.FindStringSubmatch(bound)
-	if parts == nil {
-		return false
-	}
-	isTwoParts := parts[2] != "" && parts[3] == ""
-	return !isTwoParts || parts[1] <= "23" || mocker.layout.time == "mm:ss"
 }
 
 // key reads the upper limits first, as the walker does.
@@ -289,10 +264,6 @@ func (e temporalFormatEmitter) mockLimit(bound string, call *codenode.Accessor, 
 		return nil, false
 	}
 	if !isRelative {
-		// Another calendar counts other months; only the runtime can tell.
-		if e.info.Name == "PlainYearMonth" && strings.Contains(bound, "[") {
-			return nil, false
-		}
 		return codenode.Atom("temporal." + e.info.Name + ".from(" + jsquote.Double(bound) + ")"), true
 	}
 	// A seeded value depends on neither the live clock nor the host's zone.

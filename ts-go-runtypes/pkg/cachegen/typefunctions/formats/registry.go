@@ -107,7 +107,7 @@ type FormatTransformer interface {
 
 // Mocker is an OPTIONAL Emitter capability: without it, the runtime walker mocks every type that holds the format.
 type Mocker interface {
-	// EmitMock returns a JS EXPRESSION that draws as the walker's built-in mock does; false: a form with no code yet.
+	// EmitMock returns a JS EXPRESSION that draws as the walker's built-in mock does; false: its rules cannot be read.
 	// call is the node's mock context.
 	EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx EmitContext) (*codenode.Node, bool)
 }

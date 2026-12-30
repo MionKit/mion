@@ -68,7 +68,7 @@ var ruleKeys = []struct {
 	{"isRegex", nil}, {"contentMediaType", nil}, {"contentEncoding", nil},
 }
 
-// generatorRules is false for a param it does not know: only the walker has the run-time error for it.
+// generatorRules is false for a param it does not know.
 // formats.MockReads has checked the types.
 func generatorRules(params map[string]any) (string, bool) {
 	var rules []string
