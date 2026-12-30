@@ -186,7 +186,7 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	if annotation == nil {
 		return nil, true
 	}
-	if annotation.Refused() != "" || overrideHashForTag(rt, "fmt") != "" {
+	if annotation.Refused() != "" {
 		return nil, false
 	}
 	// Nothing reads the params of a brand of the user's own.
@@ -195,14 +195,13 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 		return nil, false
 	}
 	if bounds := mockBoundsOf(rt); bounds.format != "" {
-		return nil, bounds.haveCode(rt) && !TransformsByOverride(rt, ctx.ResolveRef)
+		return nil, bounds.haveCode(rt)
 	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)
 	if mocker, ok := emitter.(formats.Mocker); ok {
 		return ctx.formatMock(rt, mocker)
 	}
-	// A container with a brand of its own: the walker rewrites its strings a second time.
-	return nil, !known && isNoopForFormatTransform(rt, ctx)
+	return nil, !known
 }
 
 // mockFormatLayers wraps the draw: a function the user registered answers first, and the format's rewrite comes last.
@@ -210,25 +209,44 @@ func mockFormatLayers(rt *reflection.RunType, draw RTCode, ctx *EmitContext) RTC
 	if bounds := mockBoundsOf(rt); bounds.format != "" {
 		return mockBounded(rt, draw, bounds, ctx)
 	}
-	asked := mockAsked(rt, ctx.Accessor(), ctx)
+	asked, valueType := mockAsked(rt, ctx.Accessor(), ctx), ctx.valueType(rt)
+	if draw.Type != CodeE && TransformsByOverride(rt, ctx.ResolveRef) {
+		draw = ctx.AsExpression(draw)
+	}
 	if draw.Type != CodeE {
 		given := ctx.element("given", nil)
 		var body codeBuilder
-		body.add("const ", given, "=", asked, ";if(", given, "!==undefined)return ", given, ";", draw.Node)
+		body.add("const ", given, "=", asked, ";if(", given, "!==undefined)return ", mockRewritten(rt, given.Node(), ctx), ";", draw.Node)
 		return body.done(CodeRB)
 	}
-	given := mockGiven(rt, ctx.valueType(rt), ctx)
-	value := expr("(", given, "=", asked, ")===undefined?", draw.Node, ":", given)
-	if rt.Kind != reflection.KindString || !mockRewrites(rt) {
+	given := mockGiven(rt, valueType, ctx)
+	isAsked := codenode.Code("(", given, "=", asked, ")===undefined?")
+	if rt.Kind == reflection.KindString || TransformsByOverride(rt, ctx.ResolveRef) {
+		return expr(mockRewritten(rt, codenode.Code(isAsked, draw.Node, ":", given), ctx))
+	}
+	// A drawn value's parts are rewritten already.
+	return expr(isAsked, draw.Node, ":", mockRewritten(rt, given, ctx))
+}
+
+// mockRewritten is value in the form its format gives it.
+func mockRewritten(rt *reflection.RunType, value *codenode.Node, ctx *EmitContext) *codenode.Node {
+	if isNoopForFormatTransform(rt, ctx) {
 		return value
 	}
-	return expr(mockRewrite(rt, value.Node, ctx))
+	if rt.Kind == reflection.KindString && !TransformsByOverride(rt, ctx.ResolveRef) {
+		return mockRewrite(rt, value, ctx)
+	}
+	// Only the run time knows whether the user's function is there: its call may never have run.
+	return codenode.Atom(ctx.Accessor().Member("f", true).Member("rewrite", true), codenode.TypeArguments(ctx.valueType(rt)), "(", value, ",", quoteJS(rt.ID), ")")
 }
 
 // mockAsked is the registered function's answer for rt, undefined to draw.
 func mockAsked(rt *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) *codenode.Node {
-	return codenode.Atom(call.Member("f", true).Member("format", true), "?.", codenode.TypeArguments(ctx.valueType(rt)),
-		"(", call, ",", quoteJS(rt.ID), ")")
+	return mockAskedAs(rt, ctx.valueType(rt), call)
+}
+
+func mockAskedAs(rt *reflection.RunType, as *codenode.TSType, call *codenode.Accessor) *codenode.Node {
+	return codenode.Atom(call.Member("f", true).Member("format", true), "?.", codenode.TypeArguments(as), "(", call, ",", quoteJS(rt.ID), ")")
 }
 
 // mockGiven is a hoisted slot for a user function's answer, read right after it is set, so nodes can share it.
@@ -592,14 +610,15 @@ func mockProperty(rt *reflection.RunType, ctx *EmitContext) RTCode {
 // mockPropertyValue writes a RegExp or function uncast (undefined-cast-to-a-member-type): `T_<id>` drops the member.
 func mockPropertyValue(child *reflection.RunType, named mockNamed, ctx *EmitContext) RTCode {
 	if resolved := ctx.ResolveRef(child); resolved != nil && (resolved.Kind == reflection.KindRegexp || resolved.Kind == reflection.KindFunction) {
+		value := mockNonData(resolved, ctx)
 		if resolved.FormatAnnotation != nil {
-			// The walker asks a registered function for it.
-			return RTCode{Type: CodeNS}
+			given := mockGiven(resolved, typeUnknown, ctx)
+			value = codenode.Code("(", given, "=", mockAskedAs(resolved, ctx.walker.ts().only(typeUnknown), ctx.Accessor()), ")===undefined?", codenode.Group(value), ":", given)
 		}
 		if named.isSet() && !named.isAnswered {
-			return expr(mockIsFunction(named.at), "?", mockAsk(named.at, ctx), ":", codenode.Group(mockNonData(resolved, ctx)))
+			return expr(mockIsFunction(named.at), "?", mockAsk(named.at, ctx), ":", codenode.Group(value))
 		}
-		return expr(codenode.Group(mockNonData(resolved, ctx)))
+		return expr(codenode.Group(value))
 	}
 	return mockChild(child, ctx.Accessor(), named, ctx)
 }

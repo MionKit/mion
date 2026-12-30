@@ -195,11 +195,11 @@ func mockAnswer(rt *reflection.RunType, part *codenode.Accessor, takesUndefined 
 	if bounds := mockBoundsOf(rt); bounds.format != "" {
 		return mockAnswerInBounds(rt, part, bounds, takesUndefined, ctx)
 	}
-	if rt.Kind != reflection.KindString || !mockRewrites(rt) {
+	if isNoopForFormatTransform(rt, ctx) {
 		return mockAsk(part, ctx)
 	}
 	given := mockGiven(rt, ctx.valueType(rt), ctx)
-	return codenode.Code("(", given, "=", mockAsk(part, ctx), ")===undefined?", mockNoAnswer(takesUndefined, ctx), ":", mockRewrite(rt, given, ctx))
+	return codenode.Code("(", given, "=", mockAsk(part, ctx), ")===undefined?", mockNoAnswer(takesUndefined, ctx), ":", mockRewritten(rt, given, ctx))
 }
 
 func mockNoAnswer(takesUndefined bool, ctx *EmitContext) *codenode.Node {
@@ -226,12 +226,7 @@ func mockAnswerInBounds(rt *reflection.RunType, part *codenode.Accessor, bounds 
 		var body codeBuilder
 		body.add("for(let "+attempt+"=0;"+attempt+"<"+strconv.Itoa(mockAttempts)+";"+attempt+"++){const ", value, "=", mockAsk(ask, ctx), ";if(", value, "===undefined)return ", mockNoAnswer(takesUndefined, ctx), ";")
 		body.add("if(", mockMeets(rt, bounds, value, nil, ctx), ")return ")
-		if isNoopForFormatTransform(rt, ctx) {
-			body.add(value)
-		} else {
-			body.add(inner.Member("f", true).Member("rewrite", true), codenode.TypeArguments(ctx.valueType(rt)), "(", value, ",", quoteJS(rt.ID), ")")
-		}
-		body.add("}", mockBoundsFailed(bounds, ctx))
+		body.add(mockRewritten(rt, value.Node(), ctx), "}", mockBoundsFailed(bounds, ctx))
 		types := ctx.walker.ts()
 		return codenode.Function(codenode.FunctionCode{
 			Params: []codenode.Param{
@@ -248,10 +243,6 @@ func mockAnswerInBounds(rt *reflection.RunType, part *codenode.Accessor, bounds 
 func mockBoundsFailed(bounds mockBounds, ctx *EmitContext) *codenode.Node {
 	return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock a structural format: "+strconv.Itoa(mockAttempts)+" candidates all failed the "+
 		bounds.format+" constraints. Supply its values with the `values` option, so that they satisfy them.")))
-}
-
-func mockRewrites(rt *reflection.RunType) bool {
-	return formatTransformExpr(rt, codenode.Argument("text"), formats.NewScratchEmitContext()) != nil
 }
 
 // mockRewrite is in a function: a rewrite can name its value twice, and a draw must run once.

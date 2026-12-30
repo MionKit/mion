@@ -282,17 +282,19 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
     type Kept = {a: TF.String<{maxLength: 37; mockSamples: ['A-a']}>} & TF.FormatBrand<'myBrand', {k: 1}>;
     afterEach(() => registerMockingFunction(RunTypeKind.objectLiteral, () => undefined));
 
-    it('with a rewritten string inside, the walker makes the mock', async () => {
+    it('a rewritten string inside is rewritten once', async () => {
       const value = {a: 'x'} as Rewritten;
-      for (const runType of [getRunType<Rewritten>(), getRunType(value)])
-        expect((await checkSameValues(runType, {title: 'rewritten', seeds: [1]})).generated).toBe(false);
+      for (const runType of [getRunType<Rewritten>(), getRunType(value)]) {
+        const report = await checkSameValues(runType, {title: 'rewritten', seeds: [1]});
+        expect([report.generated, report.difference]).toEqual([true, undefined]);
+      }
       const mocks = [createMockDataFn<Rewritten>(), createMockDataFn(value)];
-      for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aaaa-aaaa'});
+      for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aa-aa'});
       registerMockingFunction(RunTypeKind.objectLiteral, () => ({a: 'a-a'}));
       for (const mock of mocks) expect(mock({mock: {seed: 1}})).toEqual({a: 'aa-aa'});
     });
 
-    it('a generator inside keeps the generated mock, a rewritten one the walker', async () => {
+    it('a generator inside keeps the generated mock, a rewritten one too', async () => {
       type Named = {a: TF.String<{generator: 'city'; maxLength: 10}>} & TF.FormatBrand<'myBrand', {k: 1}>;
       type Upper = {a: TF.Uppercase<{generator: 'city'; maxLength: 10}>} & TF.FormatBrand<'myBrand', {k: 1}>;
       for (const runType of [getRunType<Named>(), getRunType({a: 'x'} as Named)]) {
@@ -301,17 +303,21 @@ describe('a literal Go spells another way than JavaScript gets a generated funct
       }
       for (const mock of [createMockDataFn<Named>(), createMockDataFn({a: 'x'} as Named)])
         expect(mock({mock: {seed: 1}}).a).toMatch(/^.{1,10}$/);
-      for (const runType of [getRunType<Upper>(), getRunType({a: 'x'} as Upper)])
-        expect((await checkSameValues(runType, {title: 'upper', seeds: [1]})).generated).toBe(false);
+      for (const runType of [getRunType<Upper>(), getRunType({a: 'x'} as Upper)]) {
+        const report = await checkSameValues(runType, {title: 'upper', seeds: [1]});
+        expect([report.generated, report.difference]).toEqual([true, undefined]);
+      }
       for (const mock of [createMockDataFn<Upper>(), createMockDataFn({a: 'x'} as Upper)])
         expect(mock({mock: {seed: 1}}).a).toMatch(/^[^a-z]{1,10}$/);
     });
 
-    it('on a function member, the walker makes the mock and asks the registered function', () => {
+    it('on a function member, the registered function answers', () => {
       type Handler = {run: (() => void) & TF.FormatBrand<'myBrand', {k: 1}>};
       registerMockingFunction(RunTypeKind.function, () => 'mine');
       try {
         for (const mock of [createMockDataFn<Handler>(), createMockDataFn({} as Handler)]) expect(mock()).toEqual({run: 'mine'});
+        for (const runType of [getRunType<Handler>(), getRunType({} as Handler)])
+          expect(getRTUtils().findRTForType('mk', runType.id)).toBeDefined();
       } finally {
         registerMockingFunction(RunTypeKind.function, () => undefined);
       }

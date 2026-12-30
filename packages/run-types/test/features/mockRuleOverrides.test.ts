@@ -32,18 +32,18 @@ async function isGenerated({runType}: MockShape): Promise<boolean> {
 }
 
 describe('rules and overrideFormatTransform', () => {
-  it('a format with one stays on the walker, which applies it (static)', async () => {
+  it('a format with one applies it, generated (static)', async () => {
     expect(createMockDataFn<RuleChild>()()).toContain('child');
-    expect(await isGenerated({mock: createMockDataFn<RuleChild>(), runType: runTypeOf(getRunTypeId<RuleChild>())})).toBe(false);
-    expect(await isGenerated({mock: createMockDataFn<RuleItem>(), runType: runTypeOf(getRunTypeId<RuleItem>())})).toBe(false);
-    expect(await isGenerated({mock: createMockDataFn<RuleValue>(), runType: runTypeOf(getRunTypeId<RuleValue>())})).toBe(false);
-    expect(await isGenerated({mock: createMockDataFn<RuleName>(), runType: runTypeOf(getRunTypeId<RuleName>())})).toBe(false);
+    expect(await isGenerated({mock: createMockDataFn<RuleChild>(), runType: runTypeOf(getRunTypeId<RuleChild>())})).toBe(true);
+    expect(await isGenerated({mock: createMockDataFn<RuleItem>(), runType: runTypeOf(getRunTypeId<RuleItem>())})).toBe(true);
+    expect(await isGenerated({mock: createMockDataFn<RuleValue>(), runType: runTypeOf(getRunTypeId<RuleValue>())})).toBe(true);
+    expect(await isGenerated({mock: createMockDataFn<RuleName>(), runType: runTypeOf(getRunTypeId<RuleName>())})).toBe(true);
   });
 
-  it('a format with one stays on the walker, which applies it (value)', async () => {
+  it('a format with one applies it, generated (value)', async () => {
     const list = [] as string[] as RuleChild;
     expect(createMockDataFn(list)()).toContain('child');
-    expect(await isGenerated({mock: createMockDataFn(list), runType: runTypeOf(getRunTypeId(list))})).toBe(false);
+    expect(await isGenerated({mock: createMockDataFn(list), runType: runTypeOf(getRunTypeId(list))})).toBe(true);
   });
 
   it('a type with no format ignores it, generated too (static)', async () => {

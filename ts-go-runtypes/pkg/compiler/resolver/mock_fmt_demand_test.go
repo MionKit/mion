@@ -254,7 +254,7 @@ func TestMockSite_LoadsNestedTransforms(t *testing.T) {
 	}
 }
 
-// Only a formatted list or object that is overridden, or holds an overridden type, gets the transformOverride flag.
+// Only a type with a format that is overridden, or holds an overridden type with no format, gets the transformOverride flag.
 func TestMockRows_FlagOwnTransformOverride(t *testing.T) {
 	const types = `import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {overrideFormatTransform} from '@mionjs/run-types';
@@ -275,8 +275,8 @@ type Bares = TF.FormattedArray<Bare[], {minItems: 1}>;
 	if got := flags(""); got != 0 {
 		t.Errorf("no override: %d flags, want none", got)
 	}
-	if got := flags("overrideFormatTransform<Text>((value) => value);\n"); got != 0 {
-		t.Errorf("a string in no formatted list overridden: %d flags, want none", got)
+	if got := flags("overrideFormatTransform<Text>((value) => value);\n"); got != 1 {
+		t.Errorf("a formatted string overridden: %d flags, want 1", got)
 	}
 	if got := flags("overrideFormatTransform<Bare>((value) => value);\n"); got != 1 {
 		t.Errorf("the items of a formatted list overridden: %d flags, want 1", got)
