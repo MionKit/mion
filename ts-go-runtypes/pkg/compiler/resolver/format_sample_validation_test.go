@@ -146,7 +146,7 @@ export const _ = createValidateFn<TypeFormat<string, 'stringFormat', {
 }
 
 // TestFormatSamples_PartialLengthSurvivorNoFormatSampleOutOfBounds — a length bound is a
-// FILTER at mock time (filterSamplesByLength), so a sample list where SOME
+// FILTER at mock time (lengthSurvivors), so a sample list where SOME
 // survive is valid: the mock draws from the survivors. format-sample-out-of-bounds must NOT fire
 // here (only the all-violate case throws). Guards the false positive found on
 // the `Alpha<{maxLength:3}>` / `['aa','aaaaaa']` fixtures.

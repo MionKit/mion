@@ -14,8 +14,7 @@ import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {GEN} from '@mionjs/run-types/formats';
 import * as TFT from '@mionjs/run-types/formats/temporal';
-// Side-effect import: registers the per-kind format mock fns (without it every
-// format mocks as a plain random string). Also needed by the plugin block below.
+// Side-effect import: registers the format pure fns that compiled functions look up.
 import '@mionjs/run-types/formats';
 
 function gen<T>(schema: RunType<T>, seed: number | undefined, id?: InjectTypeFnArgs<T, 'mock'>): unknown {

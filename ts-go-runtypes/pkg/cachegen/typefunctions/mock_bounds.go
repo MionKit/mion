@@ -279,7 +279,7 @@ func (tuple *boundedTuple) holdNamed(body *codeBuilder, named []mockNamed, ctx *
 	}
 }
 
-// shape drops repeats, cuts to the maximum, then tests, in that order.
+// shape drops repeats, cuts to the maximum, then tests.
 func (tuple *boundedTuple) shape(body *codeBuilder, items *codenode.TSType, bounds mockBounds, ctx *EmitContext) *codenode.Node {
 	drops := tuple.required < tuple.count
 	slots, rest, last := tuple.slots, tuple.rest, tuple.last

@@ -4,7 +4,7 @@
 import {expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-// Type-only bindings erase the named import; a value import must register format mocks first (AGENTS.md).
+// Type-only bindings erase the named import, so this one registers the format pure fns.
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 

@@ -1,4 +1,4 @@
-// Every case of the mocks with the `invalid` option.
+// Every mock case with the `invalid` option.
 import {describe, expect, it} from 'vitest';
 import {MOCK_TYPE_CASES} from './index.ts';
 import type {MockShape} from '../../util/mockCase.ts';

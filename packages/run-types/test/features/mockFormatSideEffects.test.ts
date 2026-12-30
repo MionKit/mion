@@ -1,4 +1,4 @@
-// A production Vite build honours `sideEffects`, so a mock registration import it does not keep makes mocks fail.
+// A production Vite build honours `sideEffects`, so an import of pure functions it does not keep makes mocks fail.
 
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {globSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
@@ -12,7 +12,7 @@ const packageRoot = path.resolve(__dirname, '../..');
 const repoRoot = path.resolve(packageRoot, '../..');
 const MOCK_ROUNDS = 50;
 
-// One format per registration file; type-only formats import, like a consumer that brands types.
+// Type-only formats import, like a consumer that brands types.
 const APP = `import {createValidateFn} from '${path.join(packageRoot, 'src/index.ts')}';
 import {createMockDataFn} from '${path.join(packageRoot, 'src/mocking/index.ts')}';
 import type * as TF from '${path.join(packageRoot, 'src/formats/index.ts')}';

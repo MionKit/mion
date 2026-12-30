@@ -34,7 +34,6 @@ export type RegExpDraw = (random: MockRandom, list: RegExp[]) => RegExp;
 export type TextDraw = (random: MockRandom) => string;
 export type SamplingError = (message: string) => Error;
 
-/** Inclusive random integer in [min, max]. **/
 export const mockInt = registerPureFnFactory(function () {
   return function _mock_int(random: MockRandom, min: number = 0, max: number = 10000): number {
     return Math.floor(random.float() * (max - min + 1)) + min;

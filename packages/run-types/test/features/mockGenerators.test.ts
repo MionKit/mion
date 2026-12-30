@@ -14,7 +14,7 @@ interface Row {
   mock: () => string;
   shape: RegExp;
 }
-const row = <T extends string>(schema: RunType<T>, shape = /./, fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): Row => ({
+const row = <T extends string>(schema: RunType<T>, shape: RegExp, fns?: InjectTypeFnArgs<T, 'validate', 'mock'>): Row => ({
   validate: createValidateFn(schema, undefined, fns?.[0]),
   mock: createMockDataFn(schema, undefined, fns?.[1]) as () => string,
   shape,
@@ -53,16 +53,16 @@ describe('mock generators: every built-in', () => {
 
 describe('mock generators: under the format rules', () => {
   const bounded: Record<string, Row> = {
-    'fullName within 6..8': row(TF.string({generator: GEN.fullName, minLength: 6, maxLength: 8})),
-    'companyName exactly 12': row(TF.string({generator: GEN.companyName, length: 12})),
-    'loremIpsum 200..220': row(TF.string({generator: GEN.loremIpsum, minLength: 200, maxLength: 220})),
-    'loremIpsum up to 3': row(TF.string({generator: GEN.loremIpsum, maxLength: 3})),
-    'postcode exactly 10': row(TF.string({generator: GEN.postcode, length: 10})),
-    'phoneNumber exactly 11': row(TF.string({generator: GEN.phoneNumber, length: 11})),
-    'streetAddress up to 10': row(TF.string({generator: GEN.streetAddress, maxLength: 10})),
-    'firstName lowercase only': row(TF.string({generator: GEN.firstName, transform: {lowercase: true}})),
-    'city without spaces': row(TF.string({generator: GEN.city, disallowedChars: {val: ' '}})),
-    'Alpha firstName up to 4': row(TF.alpha({generator: GEN.firstName, maxLength: 4})),
+    'fullName within 6..8': row(TF.string({generator: GEN.fullName, minLength: 6, maxLength: 8}), /./),
+    'companyName exactly 12': row(TF.string({generator: GEN.companyName, length: 12}), /./),
+    'loremIpsum 200..220': row(TF.string({generator: GEN.loremIpsum, minLength: 200, maxLength: 220}), /./),
+    'loremIpsum up to 3': row(TF.string({generator: GEN.loremIpsum, maxLength: 3}), /./),
+    'postcode exactly 10': row(TF.string({generator: GEN.postcode, length: 10}), /./),
+    'phoneNumber exactly 11': row(TF.string({generator: GEN.phoneNumber, length: 11}), /./),
+    'streetAddress up to 10': row(TF.string({generator: GEN.streetAddress, maxLength: 10}), /./),
+    'firstName lowercase only': row(TF.string({generator: GEN.firstName, transform: {lowercase: true}}), /./),
+    'city without spaces': row(TF.string({generator: GEN.city, disallowedChars: {val: ' '}}), /./),
+    'Alpha firstName up to 4': row(TF.alpha({generator: GEN.firstName, maxLength: 4}), /./),
   };
   for (const [label, {validate, mock}] of Object.entries(bounded)) {
     it(`${label}: every draw validates`, () => {

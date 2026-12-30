@@ -4,9 +4,9 @@
 // beside the test that proves it.
 //
 // Architecture: a runtime interpreter over the reflected node graph, demanded
-// through the reflection root. A production `createJsonSchemaFn<T>()` can keep this walker (zero Go
-// changes, pays the reflection payload) or move it into a Go emitter family
-// (per-type constant, build-time diagnostics) — trade-off analysed in
+// through the reflection root. A production `createJsonSchemaFn<T>()` can keep
+// it (zero Go changes, pays the reflection payload) or move it into a Go emitter
+// family (per-type constant, build-time diagnostics); trade-off analysed in
 // docs/investigations/json-schema/03-phase2-derived-output.md.
 //
 // Behavior contract (per the phase-1 mapping doc):

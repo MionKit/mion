@@ -47,7 +47,7 @@ const numbers: Partial<MockOptions>[] = [
   {minNumber: -3, maxNumber: 3},
   {minNumber: 5, maxNumber: 5},
   {maxNumber: 1},
-  // Both sides throw.
+  // Above the default maximum: throws.
   {minNumber: 20000},
 ];
 const enums: Partial<MockOptions>[] = [{enumIndex: 0}, {enumIndex: 1}, {enumIndex: 9}];

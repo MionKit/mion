@@ -1,9 +1,8 @@
 // Every random draw of the mock generator goes through ONE `MockRandom`, so one call shares a single cursor.
 // SOUNDNESS CONTRACT: native mode MUST call the platform source inside the method body, NEVER a reference captured at
 // construction, or the fuzz harness (`test/fuzz/core/seededRng.ts`) swapping `Math.random` is silently defeated.
-// Seeded output depends on the exact order of draws, which the generated code sets;
-// test/suites/mocking/mockSeed.test.ts pins it. The fuzz harness imports `mulberry32` from here, since `src/` cannot
-// import from `test/`.
+// Seeded output depends on the exact order of draws, which the generated code sets: test/suites/mocking/mockSeed.test.ts
+// pins it. The fuzz harness imports `mulberry32` from here, since `src/` cannot import from `test/`.
 
 import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';

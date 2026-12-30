@@ -1,12 +1,11 @@
-// Public types for the mock-value generator; `createMockDataFn<T>()` merges caller options over
-// `defaultMockOptions`.
+// Public types for the mock-value generator; `createMockDataFn<T>()` merges caller options over `defaultMockOptions`.
 
 import type {StringParams} from '../formats/string/stringFormats.ts';
 import type {DataOnly, DataOnlyNativeExtra} from '../runtypes/dataOnly.ts';
 import type {__rtContains, __rtFormatName, __rtLabels, __rtPatternProps, __rtPropNames} from '../runtypes/sentinelKeys.ts';
 import type {MockRandom} from './mockRandom.ts';
 
-/** Per-call options for value generation, ported field-for-field from the reference implementation. **/
+/** Set at the factory or per call. **/
 export interface MockOptions {
   /** Pool for `any` / `unknown` kinds. **/
   anyValuesList: unknown[];
@@ -47,7 +46,7 @@ export interface MockOptions {
   unionIndex?: number;
   tupleOptions?: MockOptions[];
   paramsOptions?: MockOptions[];
-  /** Cap on stack re-entry before mocking bails to `undefined`; with the probability decay it guarantees termination. **/
+  /** Nested visits of one type, so a mock ends: past it `undefined`, or a throw where a value is required. **/
   maxMockRecursion: number;
   /** Generate values for the DataOnly-stripped kinds (functions / methods / call signatures, `RegExp`, and the
    *  non-serialisable natives) instead of skipping or throwing on them. Off by default, since a mock is a
@@ -179,7 +178,7 @@ export interface MockCall {
 
 /** Internal: what generated code asks of registered functions and `values`. **/
 export interface UserMocks {
-  /** The registered function's value for type `id`, `undefined` to draw by the format's rules; unset until one is registered. **/
+  /** The registered function's value for type `id`, `undefined` to draw by the format; unset until one is registered. **/
   format: (<T>(call: MockCall, id: string) => T | undefined) | undefined;
   /** `value` after the format transform of type `id`, unchanged when none is loaded. **/
   rewrite: <T>(value: T, id: string) => T;

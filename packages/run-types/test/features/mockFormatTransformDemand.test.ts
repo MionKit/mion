@@ -1,18 +1,6 @@
-// A createMockDataFn site must be able to apply declared format transforms
-// WITHOUT a createFormatTransformFn call site in scope.
-//
-// The mock function calls the type's compiled fmt (formatTransform) entry, so
-// that entry loads with it. Without it a Lowercase pool sample 'MiXeD' would
-// come out as it is.
-//
-// This file must therefore contain NO createFormatTransformFn call — the
-// entire point is that the mock site alone compiles the transform. The format
-// params (maxLength: 33) are id-relevant, keeping this type's id distinct from
-// other suites' Lowercase formats so no foreign call site can mask a
-// regression.
-//
-// (Marker coverage rule: both getRunTypeId call shapes, with a convergence
-// assert, on the same format type.)
+// A createMockDataFn site alone applies a format's transform: for a string the rewrite is inside the mock function.
+// Nothing here may call createFormatTransformFn, and `maxLength: 33` keeps this type's id apart from other suites'
+// Lowercase formats, so no other call site can hide a regression. Both getRunTypeId call shapes are covered.
 
 import {describe, expect, it} from 'vitest';
 import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
