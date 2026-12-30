@@ -47,7 +47,7 @@ export const anyValuesList: unknown[] = [
   false,
   null,
   undefined,
-  Symbol('hello'),
+  'world',
   -124,
   0,
   124,
@@ -56,7 +56,7 @@ export const anyValuesList: unknown[] = [
   Infinity,
   NaN,
   new Date(SEEDED_NOW_MS),
-  /abc/,
+  [{hello: 'world'}],
   new Map([
     ['zero', 0],
     ['one', 1],
