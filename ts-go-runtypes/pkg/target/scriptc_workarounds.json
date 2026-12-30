@@ -326,10 +326,10 @@
     "why": "`undefined` cast to a RegExp or function type throws. A mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast; a root, an item and a Promise's value are left to the walker. Before lifting this, give those three their cast back: a bare `undefined` is not a RegExp to TypeScript."
   },
   {
-    "id": "optional-read-of-a-position",
+    "id": "narrowed-union-keeps-its-type",
     "bug": 38,
-    "capability": "ReadsPositionsBehindATest",
-    "scope": "all",
-    "why": "An optional read of a position, `v?.[0]`, crashes the compiler when a `typeof` test narrowed the union `v`, so every output tests the value first and keeps what it read in a local."
+    "capability": "SettlesAnswersFirst",
+    "scope": "typed",
+    "why": "After a `typeof` test the compiler still sees the whole union, and some reads of it crash: `v?.[0]`, `v?.['0']`, `v?.['b-c']`. A mock function returns the answer first and hands the settings on as a constant of their own type."
   }
 ]

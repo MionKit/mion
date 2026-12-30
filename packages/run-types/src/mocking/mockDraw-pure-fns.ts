@@ -66,7 +66,7 @@ export type PropertyProbability = (
   probability: number,
   byName: Record<string | number, number> | undefined
 ) => number;
-export type IsAbsent = (call: MockCall, name: string) => boolean;
+export type IsAbsent = (options: MockCall['o'], drawn: number, name: string) => boolean;
 export type UnionArm = (random: MockRandom, forced: number | undefined, count: number) => number;
 // `MockCall['o']`: typed output would copy a named MockOptions into the function, its `unknown` fields included.
 export type RecursionLimit = (options: MockCall['o']) => number;
@@ -368,11 +368,11 @@ export const mockPropertyProbability = registerPureFnFactory(function () {
   };
 }, mockPropertyProbabilityId);
 
-/** Whether an optional property that `values` does not name is left out. **/
+/** Whether an optional property that `values` does not name is left out, by a drawn number from 0 to 1. **/
 export const mockIsAbsent = registerPureFnFactory(function (utl: RTUtils) {
   const probabilityOf = utl.getPureFn(mockPropertyProbability) as PropertyProbability;
-  return function _mock_is_absent(call: MockCall, name: string): boolean {
-    return call.r.float() > probabilityOf(name, call.o.optionalProbability, call.o.optionalPropertyProbability);
+  return function _mock_is_absent(options: MockCall['o'], drawn: number, name: string): boolean {
+    return drawn > probabilityOf(name, options.optionalProbability, options.optionalPropertyProbability);
   };
 }, mockIsAbsentId);
 

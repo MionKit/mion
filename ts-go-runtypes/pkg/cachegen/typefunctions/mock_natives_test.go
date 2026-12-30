@@ -209,7 +209,7 @@ func TestMock_IterableOnALoop(t *testing.T) {
 	nodes := mockNativesGraph(append(mockObjectOf("root", mockMember{name: "a", item: "set"}), mockIterableOf("set", reflection.SubKindSet, "root")...)...)
 	const want = "HITP_root(utl){const mockInt=utl.getPureFn('_rt:mockInt');const mockPastLimit=utl.getPureFn('_rt:mockPastLimit');const mockEnter=utl.getPureFn('_rt:mockEnter');" +
 		"const ctxFn0=function(item0,part2){const call2=mockEnter(item0,'root');return call2.pastLimit&&part2===undefined?mockPastLimit(call2.o):HITP_root(call2,part2)};" +
-		"const mockItemContext=utl.getPureFn('_rt:IchESYk-PK');const ctxFn1=function(call1,v){if(typeof v==='function')return v(call1.f.context(call1.r));const n0=call1.o.arrayLength??mockInt(call1.r,0,call1.o.maxRandomItemsLength),entries0=new Set();const item0=mockItemContext(call1);" +
+		"const mockItemContext=utl.getPureFn('_rt:mockItemContext');const ctxFn1=function(call1,v){if(typeof v==='function')return v(call1.f.context(call1.r));const n0=call1.o.arrayLength??mockInt(call1.r,0,call1.o.maxRandomItemsLength),entries0=new Set();const item0=mockItemContext(call1);" +
 		mockEntryLoop + "ctxFn0(item0,v?.items);if(!entries0.has(key0))entries0.add(key0)}return entries0};" +
 		"const ctxFn2=function(call0,part1){const call1=mockEnter(call0,'set');return call1.pastLimit&&part1===undefined?mockPastLimit(call1.o):ctxFn1(call1,part1)};" +
 		"const ctxFn3=function(c,part0){const call0=mockEnter(c,'aroot');return call0.pastLimit&&part0===undefined?mockPastLimit(call0.o):ctxFn2(call0,part0)};function HITP_root(c){c=c.visit?c:mockEnter(c,'root');return ({a:ctxFn3(c,v?.a)})}"

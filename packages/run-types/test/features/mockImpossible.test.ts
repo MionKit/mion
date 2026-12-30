@@ -28,7 +28,7 @@ interface MockEndless {
 type OwnRule = {a: string; own: TextWithNumber};
 type HoldsOwnRule = {own: OwnRule; id: number};
 overrideValidate<OwnRule>((value): value is OwnRule => typeof value === 'object');
-type NeverRecord = TF.FormattedObject<Record<string, never>, {minProperties: 1; patternProperties: {'^a$': string}}>;
+type NeverRecord = TF.FormattedObject<Record<string, never>, {minProperties: 1; patternProperties: {'^a$': number}}>;
 type MaybeSlot = TF.FormattedArray<[string?], {contains: undefined}>;
 type Deep = {deep: {rows: RuledKey}};
 type OrText = RuledKey | string;
@@ -123,7 +123,7 @@ describe('a type that no value can satisfy', () => {
   });
 
   it('a type that another rule still allows takes a whole answer', () => {
-    const record = {a: 'x'} as unknown as NeverRecord;
+    const record = {a: 1} as unknown as NeverRecord;
     const slot = [undefined] as unknown as MaybeSlot;
     for (const mock of [createMockDataFn<NeverRecord>(), createMockDataFn(record)]) {
       expect(Object.keys(mock({values: () => record}))).toEqual(['a']);

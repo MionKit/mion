@@ -26,7 +26,7 @@ export const mockNumberOf = registerPureFnFactory(function (utl: RTUtils) {
     if (typeof ask === 'function') return ask(call.f.context(call.r));
     const min = ask.min ?? call.o.minNumber ?? 0;
     const max = ask.max ?? call.o.maxNumber ?? 10000;
-    if (min > max) throw call.f.limits(ask, min, max);
+    if (min > max) throw call.f.limits(ask, String(min), String(max));
     // The draw goes in whole steps from `min`, so a fraction can pass `max`.
     return Math.min(number(call.r, min, max), max);
   };
@@ -40,7 +40,7 @@ export const mockDateOf = registerPureFnFactory(function (utl: RTUtils) {
     const min = ask.min ?? call.o.minDate;
     const max = ask.max ?? call.o.maxDate;
     if (Number(min ?? 0) > Number(max ?? call.r.now()))
-      throw call.f.limits(ask, new Date(min ?? 0), new Date(max ?? call.r.now()));
+      throw call.f.limits(ask, new Date(min ?? 0).toISOString(), new Date(max ?? call.r.now()).toISOString());
     return date(call.r, min, max);
   };
 }, mockDateOfId);

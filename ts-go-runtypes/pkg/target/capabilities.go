@@ -112,9 +112,10 @@ func (profile Profile) ReadsTupleKeysAsObject() bool {
 	return profile.active("object-keys-of-a-fixed-tuple")
 }
 
-// ReadsPositionsBehindATest: a position is read as `v ? v[0] : undefined`, never as `v?.[0]`.
-func (profile Profile) ReadsPositionsBehindATest() bool {
-	return profile.active("optional-read-of-a-position")
+// SettlesAnswersFirst: a function of `values` returns its answer in a statement of its own, and what is left of the
+// union goes on under its own type.
+func (profile Profile) SettlesAnswersFirst() bool {
+	return profile.active("narrowed-union-keeps-its-type")
 }
 
 // RefusesMockCountsOfDroppedKeys: an object with key rules and a member its T_<id> drops is mocked by the walker.

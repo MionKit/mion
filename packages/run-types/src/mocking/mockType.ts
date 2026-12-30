@@ -213,7 +213,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const askedMax = partOf(options.part, 'max');
       const min = typeof askedMin === 'number' ? askedMin : (mOps.minNumber ?? 0);
       const max = typeof askedMax === 'number' ? askedMax : (mOps.maxNumber ?? DEFAULT_MAX_NUMBER);
-      if (options.part && min > max) throw limitsError(String(options.path), min, max);
+      if (options.part && min > max) throw limitsError(String(options.path), String(min), String(max));
       const drawn = random.number(min, max);
       // The draw goes in whole steps from `min`, so a fraction can pass `max`.
       return options.part ? Math.min(drawn, max) : drawn;
@@ -275,7 +275,11 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         const minDate = askedMin instanceof Date ? askedMin : mOps.minDate;
         const maxDate = askedMax instanceof Date ? askedMax : mOps.maxDate;
         if (options.part && Number(minDate ?? 0) > Number(maxDate ?? random.now())) {
-          throw limitsError(String(options.path), new Date(minDate ?? 0), new Date(maxDate ?? random.now()));
+          throw limitsError(
+            String(options.path),
+            new Date(minDate ?? 0).toISOString(),
+            new Date(maxDate ?? random.now()).toISOString()
+          );
         }
         return random.date(minDate, maxDate);
       }
