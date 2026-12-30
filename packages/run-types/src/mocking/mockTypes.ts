@@ -157,7 +157,7 @@ export interface ResolvedMockOptions {
   part?: unknown;
 }
 
-/** Internal: what a generated mock function reads, beside its part of `values`. Later options become fields here. **/
+/** Internal: what a mock function reads, beside its part of `values`. Later options become fields here. **/
 export interface MockCall {
   /** Every draw of the call goes through this one source. **/
   r: MockRandom;
@@ -209,7 +209,7 @@ interface MockVisit {
 }
 
 /** Internal: a type's `mk` function. **/
-export type GeneratedMockFn = (call: MockCall, values?: unknown) => unknown;
+export type MockFn = (call: MockCall, values?: unknown) => unknown;
 
 /** `values` is written out: with `RunTypeMockOptions<T>`, no mock fits `(options?: RunTypeMockOptions) => unknown`. **/
 export type MockTypeFn<T = unknown> = (options?: Omit<RunTypeMockOptions, 'values'> & {values?: MockValues<T>}) => DataOnly<T>;

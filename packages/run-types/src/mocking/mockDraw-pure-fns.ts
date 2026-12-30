@@ -1,4 +1,4 @@
-// What generated mocks call for texts, classes, unions and the options a child reads.
+// What mocks call for texts, classes, unions and the options a child reads.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {

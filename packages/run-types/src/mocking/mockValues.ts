@@ -1,4 +1,4 @@
-// The `values` option: its check, and what generated mocks ask of it. Its type is in mockTypes.ts.
+// The `values` option: its check, and what mocks ask of it. Its type is in mockTypes.ts.
 
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -65,7 +65,7 @@ export function contextOf(random: MockRandom): MockFieldContext {
   return {random, generate: (name, params) => mockFromGenerator(name, params ?? {}, random)};
 }
 
-/** What a generated mock calls to refuse a part of `values`, which it names by where the part sits in them. **/
+/** What a mock calls to refuse a part of `values`, which it names by where the part sits in them. **/
 export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length' | 'reached' | 'noData' | 'impossible'> {
   const placeOf = (settings: unknown): string => {
     const places: Place[] = [];

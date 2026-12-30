@@ -5,7 +5,7 @@ import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn, MockRandom} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {getRTUtils} from '@mionjs/run-types/runtime';
-import type {GeneratedMockFn} from '../../../src/mocking/mockTypes.ts';
+import type {MockFn} from '../../../src/mocking/mockTypes.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import {userMocks} from '../../../src/mocking/mockRegistry.ts';
 import {expectSeedsValid} from '../../util/mockSeeds.ts';
@@ -204,7 +204,7 @@ describe('a union takes an arm that ends once the limit is met', () => {
   /** The generated function called directly: the public one makes its own random source. */
   const drawn = (id: string, seed: number): unknown => {
     const fn: unknown = getRTUtils().findRTForType('mk', id)?.fn;
-    return (fn as GeneratedMockFn)({
+    return (fn as MockFn)({
       r: new CappedRandom(seed),
       o: defaultMockOptions,
       d: defaultMockOptions,

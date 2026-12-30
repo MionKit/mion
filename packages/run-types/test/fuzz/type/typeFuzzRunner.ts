@@ -60,7 +60,7 @@ import type {ResolverClient} from '../../../../devtools/src/core/resolver-client
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {compactNullRisk} from '../roundtrip/roundtripOracle.ts';
-import {settle} from '../../util/generatedMockAsserts.ts';
+import {settle} from '../../util/mockCaseAsserts.ts';
 import {
   checkDropNoted,
   checkReportedThrows,

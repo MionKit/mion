@@ -1,4 +1,4 @@
-// What generated mocks call for a date, a time or a Temporal value. The limits come from the build.
+// What mocks call for a date, a time or a Temporal value. The limits come from the build.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {
