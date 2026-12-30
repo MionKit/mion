@@ -15,36 +15,38 @@ entries, plus the eight functions that hand it an entry), the native test runner
 strict suite, lower pins). It may add one scriptc bug entry with its repro, and, only if a probe says so, one Go
 change to the type name the entry writer puts on each typed entry. No behaviour change on Node.
 
-One PR, not two: the bisect below shows the walker and the runner each keep every class method dynamic on their own,
-so neither half can prove the done check alone. They are measured together.
+One PR, not two: the walker and the runner share the lane work, the new strict suite and the pins, and each strict pin
+counts both. They are measured together.
 
 ## Problem
 
-In a scriptc strict build of a real program, every class method call is dynamic, `MockRandom` included, and the
-user's own classes too. A program only has to call one run-types factory. Dynamic here means scriptc's slower
-runtime-typed tier: `scriptc build --strict` reports it as SC6107, and the scriptc suites pin the count.
+In a scriptc strict build the code that receives generated entries, and the test harness, are untyped. Dynamic here
+means scriptc's slower runtime-typed tier: `scriptc build --strict` reports it as SC6107, and the scriptc suites pin
+the count. The harness costs more than its own functions: in a program that uses the native runner, **every method of
+every class is dynamic**, the user's own classes included.
 
-The computed writes that used to cause it are gone (class rebuild, entry relations, mock walkers). Measured: the kept
-strict build of `features/scriptcStrictClassSerializer` plus one `MockRandom` call went from 262 to 261 dynamic
-functions when they went, but `MockRandom` stayed dynamic. What is left is the untyped code that reads the cache
-entries, and the test harness.
+Tiny example (scriptc 0.5.1, `scriptc coverage --strict --tier static-only --explain-dynamic`, 2026-12-30):
 
-Tiny example of the effect (scriptc 0.5.1, `scriptc coverage --explain-dynamic`): a program that builds a
-`MockRandom` and calls its methods has 2 dynamic functions and every `MockRandom` method static. Add the native
-runner's `describe` / `it` / `expect`, and every `MockRandom` method is listed dynamic.
+```ts
+class Counter { … add(by: number): number { … } }   // alone, or beside a run-types factory: static
+describe('a', () => { it('b', () => { expect(c.add(2)).toBe(4); }); }); // with the runner: every Counter method dynamic
+```
+
+**`MockRandom` has two separate causes**, each enough alone: the untyped mock library (part 7) and the native runner
+(this part). Part 7 measured it: with the mock library typed by hand, a program without the runner keeps 1 dynamic
+function, and the mock suites keep the whole `MockRandom` spread, now caused by the runner alone.
 
 ## Context
 
 ### Status and order
 
-- Blocked like the whole feature (owner, 2026-12-25): no part starts before the generated code optimisation feature
-  and the visitor contract test feature are fully merged. This plan was written before they landed: the build session
-  re-checks it against main first (see "What the prerequisites will likely change" below).
+- Blocked by the order of the feature: it comes after parts 5 and 5b and before part 7. The feature's prerequisites
+  (optimised generated code, visitor contract test, generated mocks) are merged; checked against main on 2026-12-30.
 - Part 5 (typed inputs by default for generated functions) merges before this part. It changes generated function
   inputs and the "+2 per row" restore entries in the wire suite pins, not the walker or the runner, so there is no
   code seam. Its only effect here: every pin moves, so this part measures its baseline after part 5 is on main.
-- Part 7 (the rest of mocking compiles statically) comes after and depends on this part: its own measurement of
-  `MockRandom` waits for the walker and the runner to be typed.
+- Part 7 (mocking compiles statically) comes after: its mock pins only lose the `MockRandom` spread once both parts are
+  in, so `MockRandom` itself is checked there. This part proves its half with a class of the test's own.
 
 ### Owner rules that bind this part (from the umbrella)
 
@@ -71,10 +73,11 @@ runner's `describe` / `it` / `expect`, and every `MockRandom` method is listed d
   writer mirrors them, and a Go test reads the arrays back from the TS source to pin both ends.
 - The entry arrives through a marker parameter. The build injects the entry module's binding as the trailing argument
   of a call (`getRunTypeId`, `getRunType`, every `createX` factory, `registerPureFn` / `registerPureFnFactory`,
-  `registerClassSerializer`, `createMockData`, the value-first builders). The marker slot types are one object shape
+  `registerClassSerializer`, `createMockDataFn`, the value-first builders). The marker slot types are one object shape
   with optional members each (`RunTypeIdEntry`, `TypeFnSlotEntry`), on purpose: an intersection with a union splits
   per arm and the Go scanner then loses the marker's name. Each receiving function's implementation signature still
-  takes the slot as `unknown`.
+  takes the slot as `unknown`. **Typing that injected id slot is this part's work for every receiver**, mocks included
+  (`createMockDataFn` reads it through `injectedIdOf(id: unknown)`); part 7 leaves it here.
 - **The walker** registers an entry's whole dependency closure: a shape test tells an entry from a string id or a
   value-first schema; then a post-order walk over deps thunks (a per-call visiting set ends cycles; a cross-call set
   of processed keys prunes subtrees still in the registry; a code-only copy registered earlier gets its live factory
@@ -95,31 +98,40 @@ runner's `describe` / `it` / `expect`, and every `MockRandom` method is listed d
 - In strict mode the lane writes `// scriptc-allow SC6107` onto line 1 of every suite's entry file: scriptc attaches
   synthetic runtime bridges for the runner's dynamic expect helpers to that line.
 
-### Evidence: the bisect (scriptc 0.5.1, `scriptc coverage --explain-dynamic`)
+### Evidence (scriptc 0.5.1, `scriptc coverage --strict --tier static-only --explain-dynamic`)
 
-Counts are dynamic functions in the kept strict build at each step. Line numbers re-checked on 2026-12-25 and still
-true; search by name if they moved.
+Measured on main, 2026-12-30, with a small user class `Counter` in the same program:
 
-- `MockRandom` alone: 2 dynamic functions, its methods static.
-- Plus the native runner's `describe` / `it` / `expect`: every `MockRandom` method dynamic (115).
-- Plus one `registerPureFnFactory` call (`src/runtypes/pureFn.ts:93`), which reaches `initFromTuple`
-  (`src/runtypes/entryTuple.ts:571`): dynamic (104).
-- In `initFromTuple`, dropping `collectClosure` (`entryTuple.ts:576`, body at `:633`) and `wireBundleRelations`
-  (`:579`, body at `:588`) together makes it clean (59, `MockRandom` 1). Either alone is not enough.
-- Inside `wireBundleRelations`, the read `const relRow = rels[i];` (`:599`) over `bundleRels(bundle)` keeps it
-  dynamic: with `collectClosure` dropped, removing that loop gives 64, `MockRandom` 1.
-- Small probes of the same read shapes alone are clean, so the trigger is not yet isolated.
-- The `tupleToRecord` write (`entryTuple.ts:355`) carries a `scriptc-allow SC6107` mark that names no scriptc bug:
-  scriptc reports its shared untyped-object helpers (`dyn.class.bagSet`, `bagGet`, `keys`) at the first write that
-  uses them. Without the mark, `features/scriptcStrictClassSerializer` counts 7 dynamic functions against its pin of
-  6 (pin still 6 on 2026-12-25); `Object.fromEntries` in its place gives 19.
+| Program | `Counter` methods |
+| --- | --- |
+| `Counter` + a typed-input validator factory | static |
+| `Counter` + one `registerPureFnFactory` | static |
+| `Counter` + `getRunType` of a recursive type (bundle with relation rows) | static |
+| `Counter` + the native runner's `describe` / `it` / `expect` | **all dynamic** |
+
+- **The runner's trigger is found:** `actual instanceof (ctor as new (...args: unknown[]) => unknown)`, an untyped value
+  against a constructor known only at run time. It is written in three places of `nativeRunner.ts` (`matchesAny`,
+  `toBeInstanceOf`, `not.toBeInstanceOf`). With all three cut, `Counter` is static; any one alone brings the effect
+  back. Cutting the deep compare, the subset match or `deepStrictEqual` changes nothing. The same line in a ten line
+  program is clean, so the minimal repro is still missing.
+- **The walker no longer spreads to other classes on main.** An older bisect had one `registerPureFnFactory` call make
+  every `MockRandom` method dynamic, down to `collectClosure` and `wireBundleRelations`. That is history: relation
+  wiring writes by name since. The walker's own functions are still dynamic (its marked lines).
+- `MockRandom` imported alone from `@mionjs/run-types/mocking` gives 52 dynamic functions, all its methods included: the
+  mock library's own untyped code (part 7). Adding the walker keeps 52, adding the runner gives 58.
+- The `tupleToRecord` write carries a `scriptc-allow SC6107` mark that names no scriptc bug: scriptc reports its shared
+  untyped-object helpers (`dyn.class.bagSet`, `bagGet`, `keys`) at the first write that uses them. Without the mark,
+  `features/scriptcStrictClassSerializer` counted 7 dynamic functions against its pin of 6 (still 6);
+  `Object.fromEntries` in its place gives 19.
+- `scriptcStrictMockInvalid` has 73 more dynamic functions on marked lines of the walker and the runner. Its pin counts
+  3 of the runner's directly, as do the other mock suites.
 
 ### Known scriptc facts this plan leans on (registry, scriptc 0.5.1)
 
 - Bug 30 (computed write, class dispatch): a computed-key write, `Object.assign`, `Reflect.set` or
   `Object.defineProperty` into an object scriptc did not see built as a `{}` literal in the same function, anywhere in
-  the program, makes every class method call dynamic. That is why the class rebuild, the walker's relation wiring and
-  the mock walkers already write by name.
+  the program, makes every class method call dynamic. That is why the class rebuild and the walker's relation wiring
+  write by name.
 - Bug 31 (const tuple index order): an `as const` list of 11 or more items read by a variable index returns the wrong
   item. That is why the relation key list is typed `readonly RunTypeRelKey[]`, not `as const`.
 - Bug 7: a recursive union with a `Set` or `Map` arm does not compile (SC2009).
@@ -127,8 +139,8 @@ true; search by name if they moved.
 - The Go entry writer keeps every pure function entry a plain `PureFnEntry` "as scriptc copies differently typed
   entries a deps list holds": a list holding entries of several declared types gets copied (SC6001).
 - Per-class versus program-wide: `--explain-dynamic` says "an instance of `X` flows into untyped code" when one class's
-  instance reaches an untyped value (only that class goes dynamic); bug 30 lists every class. Which one the runner
-  and the walker trigger is what stage 1 finds out.
+  instance reaches an untyped value; bug 30 lists every class. The runner reports the first wording, yet it hits a class
+  whose instances never reach it.
 
 ### The open work that gives both function kinds one entry layout
 
@@ -139,7 +151,7 @@ true; search by name if they moved.
   register functions, the live factory fill and the "still registered" check); a public call to register a generated
   module (adds a new entry point taking `unknown` with a `scriptc-allow SC6107` mark); and a real-import output form
   (adds an `fn` member to entries).
-- **None has landed** (checked 2026-12-25): the Go entry module package still has its old name; `entryTuple.ts` still
+- **None has landed** (checked 2026-12-30): the Go entry module package still has its old name; `entryTuple.ts` still
   has two key lists for the two function kinds, with different member names (`rtFnHash` / `key`,
   `createRTFn` / `createPureFn`, two dependency lists) and two factory slot constants; there is one cache per kind.
 - The earlier direction said: typing the entry shapes is easier once both kinds share one layout, so do it after that
@@ -153,39 +165,30 @@ true; search by name if they moved.
 - The public register call, if it lands first, takes this part's typed entry parameter and loses its mark here. If it
   lands after, it declares the typed parameter from the start.
 
-### What the prerequisites will likely change under this plan
+### What landed on main
 
-- **Optimise part 6 (types said once)** keeps `FnTypeEntry`, `PureFnEntry`, `RTUtils` and `PureFnId` as they are, and
-  starts relying on the entry's `createRTFn` field type `(utl: RTUtils) => unknown` to type the factory's `utl`
-  (its header annotation goes). Re-check: any reshaping of the entry types here must keep that field's contextual
-  type. It also keeps pure function entries plain because of the deps list copy fact above: re-check it still says so.
-- **Optimise part 7 (nodes for text)** retypes the class handler module's unread `_id` parameter (today
-  `FnTypeEntry | string`) to `unknown`, or keeps it if scriptc refuses. The class registration identity typed here
-  must match what it ended at.
-- Optimise parts 3, 3b, 4 and 5 change generated bytes, not the entry module renderer or the runtime: every strict
-  pin will have moved, so take the baseline fresh.
-- **The visitor contract test** adds a row test per TS `...Visitor` and enforces the one-switch form. This part adds
-  one switch over entry kinds (not RunType kinds): write it in the same one-switch form, and re-check whether the
-  contract by then also covers kind switches not named `...Visitor`.
+- `FnTypeEntry`, `PureFnEntry`, `RTUtils` and `PureFnId` are unchanged, but the factory header no longer annotates
+  `utl`: the entry's `createRTFn: (utl: RTUtils) => unknown` field types it. Any reshaping here must keep that
+  contextual type. Pure function entries stay plain (the deps list copy fact above).
+- A class handler module's unread `_id` parameter is `unknown`. The class registration identity typed here matches it.
+- The walker knows the `mk` family (generated mocks): its noop throws, its entry has `mockArgs`, and a facade is never
+  "still registered". Type these like the rest.
+- **Visitor contract test:** it covers RunType kinds. The switch over entry kinds this part adds needs no label, but is
+  written in the same one-switch form. Any new RunType kind walk is a visitor with a label and a row test.
+- Pins: exact today in `scripts/core/scriptc-suites.mjs`; parts 1a to 5b move them, so take the baseline fresh.
 
 ## Blockers
 
-1. **The trigger is not isolated.** The bisect points at the deps walk and the relation rows, but small probes of the
-   same reads are clean. Solution: stage 1 reduces the kept output of the bisect build until removing any further
-   line makes it clean, time-boxed to one day. Candidates, each with a cheap check:
-   - function objects written with properties (`it.skip = …`, `expect.any = …`): one probe with a class and one such
-     write;
-   - reads off `Record<string, unknown>` by a computed key (the runner's deep compare, the relation row read on the
-     object form);
-   - a `WeakMap` keyed by `bundle as object`;
-   - an `unknown[]` element read handed to a function taking `unknown`;
-   - the generic tuple-to-record helper's computed write into its own literal.
-
-   A minimal repro that is a scriptc bug → registry entry with a bug number, repro file, the workaround named in its
-   `why`, and filed upstream like the registry's other bugs (a filing is outward-facing: it needs the owner's
-   go-ahead). If no single trigger exists, the typing below still removes every candidate. Rejected: typing first and
-   skipping the isolation. The done check would pass without knowing which user code shape triggers the effect, and
-   part 10 needs it on the guide page.
+1. **The runner's trigger is a line, not yet a repro.** The runtime `instanceof` (Evidence) makes unrelated classes
+   dynamic, but the same line in a tiny program is clean. Solution: stage 1 reduces the kept runner program until
+   removing any further line makes it clean, time-boxed to one day. Isolated or not, the three sites go:
+   an `instanceof` with the class written by name (`value instanceof Date`) is static (probed). So the matchers test the
+   built-ins the suites pass by name (`Date`, `Map`, `Set`, `URL`, `RegExp`, …), and a suite checking its own class
+   (`toBeInstanceOf(Money)`, about 25 classes) writes `expect(value instanceof Money).toBe(true)`. A minimal repro that
+   is a scriptc bug → registry entry with a bug number, repro file, the workaround named in its `why`, and filed
+   upstream like the registry's other bugs (a filing is outward-facing: it needs the owner's go-ahead). A user can
+   write the same line in their own code, so part 10 needs the answer for the guide page. Rejected: typing the rest and
+   skipping the isolation.
 2. **Discriminating entry kinds without `unknown` or casts.** A discriminated union of six object types needs `in`
    narrowing, and a deps list holding several declared entry types gets copied (the fact above). Solution: the walker
    reads entries through **one entry shape**: one object type with every kind's members optional, like the marker
@@ -227,20 +230,21 @@ true; search by name if they moved.
    out of the scriptc build through the run-types package's scriptc import condition, like the collection brand file:
    the owner's rule for code that never runs under scriptc (2026-12-25, set for part 7b1's `new Function` rebuild and
    runtime class registry; not an exception). A noop scriptc cannot even leave out is a bug entry. The noops do run in
-   the plain lane passes (main and fixed-tuples, built without `--target scriptc`), so a variant needs the per-pass
-   lane rule first: the lane's link step resolves runtime variants to their `source` arm in passes without `--target
-   scriptc` (`#collection-brand` stays as today). Whoever adds the first runtime variant (part 6 or 7b1) adds the lane
-   rule; the other reuses it; part 8a deletes it with the plain passes.
+   the plain lane passes (main and fixed-tuples, built without `--target scriptc`), so a variant needs the rule shared
+   with parts 7 and 7b1:
+   **variants resolve to the plain source in a pass without the target, in the test lane and in the
+   benchmark stage. The first of the three parts to need it adds it in both. Part 8a deletes it in the lane, part 9 in
+   the benchmark stage.** Today `linkPackage` (`scriptc-suites.mjs`) and `linkRunTypesPackage` (`scriptc-bench.mjs`,
+   called for the stage and for its output) always take the `scriptc` arm, and a benchmark run passes the target only
+   when every shard is strict, so a full run does not. `#collection-brand` stays as today.
 8. **The runner compares values of any shape.** Deep equality, subset match and property paths walk values whose
    type the runner cannot know. A closed type for "any test value" is a recursive union with `Map` and `Set` arms,
    which scriptc does not compile (bug 7). Solution: the runner's registration (`describe`, `it`, `it.each`,
    `it.skip`, `afterEach`) and every matcher that does not walk a structure become typed: `expect<T>(actual: T)`,
    scalar matchers read `actual` through `T`. The structural compare stays one module over `unknown`, its marks
-   naming bug 7, **only if** stage 1 shows it does not trigger the class method effect (owner, 2026-12-25, 6b:
-   allowed, test only). If it does trigger it, that is a scriptc bug (an untyped walk making unrelated class methods
-   dynamic) with its own entry and repro, and the workaround follows from the isolated trigger. If function object
-   properties are the trigger, the runner exports plain functions and the lane's copy rewrites `it.each(` style
-   member calls to them through the AST (never text replace), since test files keep vitest's spelling. Rejected:
+   naming bug 7, **only if** it does not trigger the class method effect (owner, 2026-12-25, 6b: allowed, test only).
+   Measured: it does not, the runtime `instanceof` does (Evidence); re-check once those sites are gone. Function object
+   properties (`it.each = …`) do not trigger it either, so test files and the runner keep vitest's spelling. Rejected:
    comparing through `JSON.stringify` (Dates, Maps, `undefined` members and key order differ from vitest, and bug
    17 changes key order); matchers typed `expected: T` everywhere (asymmetric matchers and loose `toEqual` literals in
    existing suites would stop compiling: typing the suites' calls is part 8).
@@ -252,9 +256,8 @@ Owner decisions (2026-12-25), both as recommended at planning:
 
 - 6a, order against the one-layout work: this part goes on its own; it does not wait for it and does not absorb it.
 - 6b, the runner's structural compare (`isDeepEqual`, behind `toEqual`, in scriptc test binaries only, never shipped)
-  stays untyped, test only, its marks naming bug 7, provided stage 1 shows it does not make other code in the binary
-  (other classes' methods) dynamic; if it spreads, the spread is a scriptc bug with its own entry and repro, and its
-  workaround follows from the isolated trigger. The owner first asked where this compare is used in serialisation:
+  stays untyped, test only, its marks naming bug 7, provided it does not make other code in the binary (other classes'
+  methods) dynamic. Measured 2026-12-30: it does not. The owner first asked where this compare is used in serialisation:
   nowhere in shipped code, only in the native test runner's matchers (checked 2026-12-25: the native runner under the
   run-types tests is the only file naming it).
 
@@ -285,7 +288,8 @@ Owner decisions (2026-12-25), both as recommended at planning:
   stops writing its line-1 mark once no bridge lands there (check the kept output: if a bridge remains, the mark
   stays, named by its cause).
 - **A strict suite that pins the effect**: one test file calls a run-types factory, registers a pure function
-  factory, registers a bundle with relation rows, and calls `MockRandom` methods; it sits in the strict suites list
+  factory, registers a bundle with relation rows, and calls methods of a class of its own (not `MockRandom`: the mock
+  library alone keeps that one dynamic until part 7); it sits in the strict suites list
   with its measured pin, ideally `{}`. A regression of the class method effect then fails the lane.
 
 ### Stages (each leaves the tree green on Node)
@@ -298,7 +302,7 @@ Owner decisions (2026-12-25), both as recommended at planning:
 3. **Type the walker**: the entry shape, the boundary function, the per-kind builders with their slot pins, the walk,
    the kind switch, bundles and relations, phase 2 pairs, the noops. Node suites green.
 4. **Type the receiving functions' entry slots** and the builders' trailing argument union.
-5. **Type the runner** as decided by stage 1; if needed, the lane's AST rewrite of member calls.
+5. **Type the runner**: the three runtime `instanceof` sites go, registration and scalar matchers typed.
 6. **Lane and pins**: add the strict suite; drop the line-1 mark if no bridge needs it; re-measure every strict suite
    and lower each pin to its new value. Expect the drop in the suites whose pin comment names the native runner or
    the entry walker (the strict fast path, class serializer, class rebuild, bundle relations, both deep unique items
@@ -340,7 +344,7 @@ holes.
 ## Out of scope
 
 - Generated function bodies and their inputs: parts 1a to 5.
-- The mock walkers, `MockOptions` and the mocking helpers: part 7. This part only calls `MockRandom` in its suite.
+- The mock library (`MockRandom`, the options, the `invalid` step, the draw functions): part 7.
 - Typing how each test suite calls `expect` (typed inputs, the one cast helper): part 8.
 - The one-layout work, the one-registry work, the public register call and the real-import output: their own flat
   todos.
@@ -350,7 +354,7 @@ holes.
   generated code calls (unique items, canonical JSON, the key scan, the cycle walker): part 7c. Pure function modules
   writing `any` for an author's type: part 7d.
 - RunType's own open members (`literal`, `defaultVal`, `values`, `typeMeta`, …): this part only passes them through.
-  If stage 1 shows the pass-through alone dynamic, type them here; otherwise part 7, whose walkers read them.
+  If stage 1 shows the pass-through alone dynamic, type them here; otherwise part 8a (mocks no longer read them).
 
 ## Limits
 
@@ -361,8 +365,9 @@ holes.
 
 ## Done when
 
-- The kept strict build of a suite that calls a run-types factory and a `MockRandom` method lists no `MockRandom`
-  function as dynamic, and that suite sits in the strict suites list with its pin.
+- The kept strict build of a suite that calls a run-types factory and methods of its own class lists none of that
+  class's methods as dynamic, with the native runner in the program, and that suite sits in the strict suites list with
+  its pin. (`MockRandom` static is part 7's done check: it needs the mock library typed too.)
 - The `tupleToRecord` mark in `entryTuple.ts` and the `dyn.class` bag helpers are gone; no walker or receiving
   function keeps a `scriptc-allow` mark that names no registered scriptc bug.
 - If the trigger is a scriptc bug: its registry entry, repro and upstream report (with the owner's go-ahead) exist.

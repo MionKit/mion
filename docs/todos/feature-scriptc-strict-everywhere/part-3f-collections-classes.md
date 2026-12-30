@@ -15,9 +15,9 @@ writer's same-name type, the encoder's root signature) and the Go emitters (clas
 gate, value copy gate, the class handler module), plus the public run-types types (a new first overload on the encoder
 factory). It adds one abstraction shared with part 5b (a factory call returns the generated function's own type),
 changes a public type (owner-visible) and lifts a scriptc refusal for test-local classes. `feature` because users see
-the return type change. If the plan review finds it too big, split it in two parts that merge in order: first the
-shared call result rewrite with root agreement and the `Price` row (stages 2 and 3 of the Design), then the class
-slot, rebuild, removeUnknownKeys, `_id` and test-local classes (stages 4 to 6).
+the return type change. If the plan review finds it too big, split it in two parts that merge in order: first the shared
+call result rewrite with root agreement and the `Price` row (stages 2 and 3 of the Design), then the class slot,
+rebuild, removeUnknownKeys, `id` and test-local classes (stages 4 to 6).
 
 ## Problem
 
@@ -32,7 +32,7 @@ After parts 1a to 3e, collections and classes still leave these gaps:
   type, not the generated function's own type, and no channel carries the generated type to the user's call.
 - **On the plain typed build (`emitMode: 'ts'`) a registry-serialized class makes the wire walks loose**
   (`registrySerializedClass`: the class registry is untyped without static class handlers, a scriptc-only capability),
-  and the class slot is `let cs_x: any, cs_x_ep = -1`.
+  and the class slot is `let cs_x: any`.
 - **The class rebuild** writes `const ci0: any = utl.newClassInstance(cs)` then sets members by name.
 - **A loose decoder of a class root** returns `T_<id>` through `returnsRegisteredClass` (an `any` instance would hit
   the dynamic tier): a patch on the loose path.
@@ -41,9 +41,8 @@ After parts 1a to 3e, collections and classes still leave these gaps:
 - **Test-local classes are refused under scriptc** (`marker-scriptc-class-not-importable`: the typed code imports the
   class type, so the class must be a non-generic top-level exported class or come from a package). Owner rule: in
   scope.
-- **The class handler module's `_id` parameter** becomes `_id?: unknown` with generated code optimisation part 7 (an
-  unread parameter receiving the injected entry or a user string). Part 4 types it only if this part does not: this
-  part takes it.
+- **The class handler module's `id` parameter** is `id?: unknown` (an unread parameter receiving the injected entry or a
+  user string). This part takes it.
 - **The wireTypesClasses pin** `{SC6101: 4, SC6107: 41}` was raised from 9 with the owner's approval; "the
   generated-code typing work brings it back down".
 
@@ -69,7 +68,7 @@ After parts 1a to 3e, collections and classes still leave these gaps:
   `FnTypeEntry`) cannot type an explicit `createPrepareForJsonFn<Price>()`. Part 5b's planner designed a working
   mechanism for the same job, but part 5b comes after this part. Decided: this part builds the shared "a call returns
   the generated function's own type" rewrite from that design (each entry module exports a type named like its entry,
-  derived from the function; the call-site rewrite replaces the call's type arguments with it; a new first overload in
+  the function's own type; the call-site rewrite replaces the call's type arguments with it; a new first overload in
   run-types picked only by a function type argument). Part 5b reuses it for the compact families and only adds
   `CompactJSONShape<T>` and its compile rewrite. Order stays: 3f, then 5, then 5b. Never two channels.
 
@@ -79,7 +78,7 @@ Part 4 deletes the loose gate on every typed build. Cost here: the class slot, t
 removeUnknownKeys collection / class predicates exist only on the plain typed build (scriptc has static class handlers
 and data-only values). Superseded by the decision: "if the owner says no, those drop out of this part".
 
-### How it works today (main, 2026-12-25)
+### How it works today (main `ce9995ede`, 2026-12-30)
 
 - **Class wires**: `registerClassSerializer<T, W>(Class, {serialize, deserialize})` states the class's wire type `W`;
   the resolver reads it into the build's class wires (`ClassWires`), and `W_` of the class prints it. A `W` of `any` /
@@ -87,12 +86,12 @@ and data-only values). Superseded by the decision: "if the owner says no, those 
 - **Under scriptc** (`StaticClassHandlers`, scope `scriptc`): "A runtime class registry is untyped: a registered class
   calls its typed `h/<id>` handler instead, and `registerClassSerializer` calls are rewritten to typed register fns."
   The handler module is TypeScript only, compiled by scriptc, never shipped as JS.
-- **On the plain typed build** the JSON functions look the serializer up at run time: an epoch slot pair
-  `let cs_x: any, cs_x_ep = -1` refreshed when `utl.csEpoch()` moves (`classSerializerLookup`), then `cs_x.serialize`
-  or the structural copy; decode calls `cs_x.deserialize` or rebuilds (`classRebuild`: `utl.newClassInstance(cs)`,
-  members written by name because a computed-key write makes every scriptc method call dynamic, bug 30
+- **On the plain typed build** the JSON functions look the serializer up at run time: an epoch slot pair `let cs_x: any`
+  / `let cs_x_ep = -1` refreshed when `utl.csEpoch()` moves (`classSerializerLookup`), then `cs_x.serialize` or the
+  structural copy; decode calls `cs_x.deserialize` or rebuilds (`classRebuild`: `utl.newClassInstance(cs)`, members
+  written by name because a computed-key write makes every scriptc method call dynamic, bug 30
   `computed-write-class-dispatch`). A registry-serialized class in a wire walk trips `registrySerializedClass`
-  (`walker.go:933`) and the walk goes loose.
+  (`walker.go`) and the walk goes loose.
 - **The public type** `PrepareForJsonFn<T> = (value: T) => JSONShape<T>` (`packages/run-types/src/createRTFunctions.ts`).
   `JSONShape` is a type-level mapping of `T`'s props; it cannot see a runtime registration. The emit mode `ts` call
   site rewrite passes the typed entry as the third argument (`createPrepareForJsonFn<DateMap>(undefined, undefined,
@@ -103,9 +102,9 @@ and data-only values). Superseded by the decision: "if the owner says no, those 
   same entry (`createPrepareForJsonFn<Price>()` and `createPrepareForJsonFn(price)`). The rewrite never changes a
   call's type arguments today. Options are compile time: `T`, the family and the data-only depth are baked into the
   entry key.
-- **Entries are one plain `FnTypeEntry` on purpose.** scriptc copies a list that holds entries of several declared
-  types (SC6001), and deps thunks hold entries (the deps-list copy rule). The same rule keeps pure function entries a
-  plain `PureFnEntry`; the generated code optimisation's part 6 rejected "a typed entry per pure fn" for that reason.
+- **Entries are one plain `FnTypeEntry` on purpose.** scriptc copies a list that holds entries of several declared types
+  (SC6001), and deps thunks hold entries (the deps-list copy rule). The same rule keeps pure function entries a plain
+  `PureFnEntry`; "a typed entry per pure fn" was rejected for that reason.
 - **The same-name type precedent.** A typed pure function module exports `export type __rt_pf… = <signature>` beside
   its entry const of the same name, and generated code fetches it as `utl.getPureFn<__rt_pf…>(…)`. One import of the
   name brings both the value and the type.
@@ -119,7 +118,7 @@ and data-only values). Superseded by the decision: "if the owner says no, those 
   an `unknown` copy. A listed exception; it stays in this part. Part 7c later keys unique items by type on every
   target (owner, 2026-12-25), so the helper and this copy lose their last caller there.
 
-### Facts found (re-check each)
+### Facts found (re-check the scriptc and TypeScript ones)
 
 Probe recipe: as in part 3a (`mion-bin/mion compile --target scriptc --gen-dir gen`; `--emit-mode ts --fixed-tuples`
 for the plain typed build; read after `createRTFn:`). scriptc could not run on the planning host.
@@ -127,8 +126,7 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
 - Under scriptc, `Map<string, Date>`, `Set<bigint>`, `Map<Date, {a: bigint}>` and a plain class `Coin` are typed in
   every family; a Map keyed by a union and `Set<[Date, string]>`'s typed validator hoist an `any` entry function
   (part 4).
-- On the plain typed build: removeUnknownKeys of Map, Set and class types is loose; the class slot is
-  `let cs_x: any, cs_x_ep = -1`.
+- On the plain typed build: removeUnknownKeys of Map, Set and class types is loose; the class slot is `let cs_x: any`.
 - Seed table note: "Each new class in a build adds one branch to these untyped functions, which is why class rows live
   in their own suite."
 - wireTypesClasses pin comment: "native runner's expects and the class registry's error path; each class adds a branch
@@ -150,21 +148,44 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
     `create<Price, 2>(…)` skip it (the constraint fails) and keep the plain types; `create<__rt_x>(…, __rt_x)`, where
     `__rt_x` is both the entry const and a function type alias, returns the alias type; the value-first
     `create<__rt_x>(price, …)` accepts the user's value through the function type's parameter.
-  - **The generated code optimisation drops the factory's declared result type** (its part 6: "nobody reads the
-    header"; the entry's field type types `utl`). Once it lands, the generated function's type is written only in the
-    body. Its part 6 derives the pure fn alias from the body the same way (`export type __rt_pf… = ReturnType<typeof
-    f>` with the factory bound to a module-local name), probe-gated there.
+  - **The factory has no declared result type** ("nobody reads the header"; the entry's field type types `utl`), so the
+    generated function's type is written only on the inner function.
 
-### What the prerequisites will likely change under this plan (re-check here first)
+### What landed under this plan (2026-12-30, main `ce9995ede`)
 
-- **Optimisation part 7:** the `h/` module becomes one tree printed once with a method form and `_id?: unknown`; the
-  slot pair is split into two declarations (`let cs_x: any;` and `let cs_x_ep = -1;`, type still `any`); one Map / Set
-  encoder for clone and compact. Look at: the slot, the handler module's parameter.
-- **Optimisation part 6:** loose return casts and `utl: RTUtils` go. Look at: the class root decoder's return.
-- **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1a to 3e:** gap reasons "Map / Set in a value copy or mutate prepare" (the mutate half is part 3g), "unique
-  items copy (bug 14)", "registry-serialized class", "class slot", "class rebuild instance", "class member guards"
-  (the guard is part 3e's typed member guard; this part types the class side it calls).
+- The `h/` module is one node tree; its register functions take `(cls, handler, id?: unknown)`. The slot pair is two
+  declarations, `let cs_x: any;` and `let cs_x_ep = -1;`. Clone and compact share one Map / Set encoder.
+- No factory header type, no `utl` annotation, no return cast.
+- **The pure fn alias is spelled out**: `export type __rt_pf… = (value: string) => number`, from the signature the entry
+  carries (`TypeText`). Reading it off the body (`ReturnType<typeof f>`) never landed: it needs a second module-level
+  name, which can clash when many entries share one file. This part uses the spelled form too.
+- The encoder factory has four overloads: the two `strategy: 'compact'` ones first, then the two plain ones.
+- A new refusal, `marker-scriptc-class-registrations-differ`: every registration of one class needs the same `serialize`
+  and `deserialize`. The class form chosen for test-local classes must keep it.
+- **scriptc facts found since:** bug 33 `collection-behind-two-types` (a Map or Set holding its own record, or a class
+  with a private or protected member, fails the checked cast from `T_x` to the program's type), bug 36 and
+  `value-of-another-object-type` (a value of one object type does not compile where another is expected unless each
+  member fits). They bear on a user value passed to a function typed `(v: T_x) => W_x`: stage 1 probes both.
+- **Generated mocks.** Family `mk` prints no `any` for a class or collection; its refusals of such types are listed
+  under "Native Mock Limits" on the guide page. The class rebuild, the registry gate and the slot do not concern it.
+- New kind switches carry a `//mion:visitor`, `//mion:every-kind` or `//mion:kind-subset` label and a row test.
+- **Parts 1a to 3e, still to come:** gap reasons "Map / Set in a value copy", "unique items copy (bug 14)",
+  "registry-serialized class", "class slot", "class rebuild instance", "class member guards" (the guard is part 3e's
+  typed member guard; this part types the class side it calls).
+
+### Who joins the shared rewrite later
+
+Build the three pieces (Blockers) so a family joins by being listed, never by a second channel:
+
+- **part 5b**: the compact families (`cj`, `cjr`, `prc`, `prck`);
+- **part 7**: the mock family (`mk`), so `createMockDataFn` gets its value type and settings type from the generated
+  function. It differs in two ways. Its rewritten call passes the **run type** entry, not the function entry
+  (`createMockDataFn<Tup>(undefined, undefined, __rt_TbHf18a)`, the function is then found by type id), so the function
+  entry's type has to be imported on its own. And the factory returns a closure over the options, not the function, so
+  its overload maps the function type to the public one instead of returning `F`.
+
+So the family list, the type import and the overload's result are three separate choices per family, not one hard-wired
+to the encoder.
 
 ## Blockers
 
@@ -174,46 +195,45 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
   `(value: T) => boolean` against generated `(v: T_x) => boolean` keeps native structs). Decided (owner, 2026-12-25):
   add the public encoder overload, probe-gated, built as the shared mechanism part 5b reuses (Context). Solution,
   three pieces:
-  - **A same-name type.** In typed builds every clone encoder entry module (family `pjs`) also exports a type named
-    like its entry: the generated function's own type, derived from the body (the factory bound to a module-local
-    name, the alias read off it), never a second copy of the signature
-    text. Every entry of the family exports it, used or not: entry modules are disk cached by key, so module text must
-    not depend on call sites.
-  - **A typed first overload** on the run-types encoder factory, selected only by a function type argument
-    (`<F extends (v: never) => unknown>`): a plain `<Price>` or `<Price, 2>` fails the constraint and keeps the plain
-    overloads. Its value slot is typed from the function type (the encoder's input), so the static shape passes
-    `undefined` and the value-first shape passes the user's value with no `unknown` parameter; its options accept every
-    option the plain clone overload accepts; it returns `F`.
-  - **A type argument edit at the call site.** At a clone encoder site in a typed build the rewrite replaces the
-    call's type argument list with the same-name type, or inserts one when the call has none (value-first shape).
-    `T` and the data-only depth are already baked into the entry, so nothing the user wrote is lost; the value import
-    line already brings the name. `createPrepareForJsonFn<Price>()` becomes
-    `createPrepareForJsonFn<__rt_x>(undefined, undefined, __rt_x)` and returns `(v: T_x) => W_x`, where `W_x` of
-    `Price` is `string`.
-  Scope: every clone encoder site in every typed build (emit mode `ts`, which `target: 'scriptc'` forces), not only
-  classes: the same-name type exists for every entry anyway, a per-site condition would be a second rule, and every
-  clone encoder call then holds its generated type under scriptc whether or not `JSONShape<T>` matches `W_x`. JS
-  builds keep `PrepareForJsonFn<T>`. The mutate encoder keeps `PrepareForJsonFn<T>` (Limits). Part 5b adds the
-  compact families to the same three pieces.
-  Gate (stage 1, `tsc` and the pinned scriptc under `--strict --tier static-only`): the overload resolves at the
-  rewritten call, both call shapes; the call result is static (0 SC6107 at a call of the result); the derived alias
-  resolves (`ReturnType` of a module-local factory), and how that factory gets `utl` typed once its header is gone (an
-  annotation back on these modules, or a contextual `satisfies`); if scriptc refuses the derived form, the alias is
-  spelled out for this family (the signature then written twice, a recorded cost); the value slot probes: a value
-  whose type has non-data members (methods) may be copied into `T_x` at that one call per factory (SC6001), and the
-  `RunType<T>` first argument must be assignable to the overload's run type form (if either fails: the value slot
-  takes the run type form only and the value-first call keeps its argument typed by an inserted second type argument;
-  if neither holds, stop and ask); the user's own declared variable type (if they annotate `PrepareForJsonFn<Price>`)
-  is reported (a type error in the typed build, or SC6107 in the strict build), not silently wrong. The overload is
-  decided (owner, 2026-12-25); if its probe fails, stop and report before stage 2.
-  Rejected:
+  - **A same-name type.** In typed builds every clone encoder entry module (family `pjs`) also exports a type named like
+    its entry: `export type __rt_x = (v: T_x) => W_x`, the generated function's own type. It is spelled out, the form
+    main uses for pure functions, and printed from the same signature row and refs the generator already uses for the
+    function and its lookups, so the two cannot differ. A Go test compares them. Every entry of the family exports it,
+    used or not: entry modules are disk cached by key, so module text must not depend on call sites.
+  - **A typed first overload** on the run-types encoder factory, selected only by a function type argument (`<F extends
+    (v: never) => unknown>`): a plain `<Price>` or `<Price, 2>` fails the constraint and keeps the plain overloads. Its
+    value slot is typed from the function type (the encoder's input), so the static shape passes `undefined` and the
+    value-first shape passes the user's value with no `unknown` parameter; its options accept every option the plain
+    clone overload accepts; it returns `F`. It goes before the two compact overloads, and must not catch their calls (a
+    compact site keeps its user type argument until part 5b).
+  - **A type argument edit at the call site.** At a clone encoder site in a typed build the rewrite replaces the call's
+    type argument list with the same-name type, or inserts one when the call has none (value-first shape). `T` and the
+    data-only depth are already baked into the entry, so nothing the user wrote is lost; the value import line already
+    brings the name. `createPrepareForJsonFn<Price>()` becomes `createPrepareForJsonFn<__rt_x>(undefined, undefined,
+    __rt_x)` and returns `(v: T_x) => W_x`, where `W_x` of `Price` is `string`. Scope: every clone encoder site in every
+    typed build (emit mode `ts`, which `target: 'scriptc'` forces), not only classes: the same-name type exists for
+    every entry anyway, a per-site condition would be a second rule, and every clone encoder call then holds its
+    generated type under scriptc whether or not `JSONShape<T>` matches `W_x`. JS builds keep `PrepareForJsonFn<T>`. The
+    mutate encoder keeps `PrepareForJsonFn<T>` (Limits). Part 5b adds the compact families to the same three pieces.
+    Gate (stage 1, `tsc` and the pinned scriptc under `--strict --tier static-only`): the overload resolves at the
+    rewritten call, both call shapes; the call result is static (0 SC6107 at a call of the result); the spelled alias
+    resolves through the one import that brings the entry; the value slot probes: a value whose type has non-data
+    members (methods) may be copied into `T_x` at that one call per factory (SC6001), a class with a private member or a
+    self-holding Map or Set may not cross from the program's type to `T_x` at all (bug 33), and the `RunType<T>` first
+    argument must be assignable to the overload's run type form (if either fails: the value slot takes the run type form
+    only and the value-first call keeps its argument typed by an inserted second type argument; if neither holds, stop
+    and ask); the user's own declared variable type (if they annotate `PrepareForJsonFn<Price>`) is reported (a type
+    error in the typed build, or SC6107 in the strict build), not silently wrong. The overload is decided (owner,
+    2026-12-25); if its probe fails, stop and report before stage 2. Rejected:
+  - **Deriving the alias from the body** (`ReturnType<typeof f>` over a factory bound to a module-local name), this
+    plan's earlier form: main tried it for pure functions and dropped it, the extra name can clash in single-file module
+    mode.
   - **`FnTypeEntry` gaining a type parameter for its factory's result**, with an encoder overload returning that
-    function type when the third argument is such an entry: this part's first plan, superseded (owner, 2026-12-25,
-    "3f builds it, 5b reuses"). An explicit type argument blocks the inference it needs: with
+    function type when the third argument is such an entry: this part's first plan, superseded (owner, 2026-12-25, "3f
+    builds it, 5b reuses"). An explicit type argument blocks the inference it needs: with
     `createPrepareForJsonFn<Price>()`, the common static shape, the entry's type parameter takes its default (fact
     above), so it cannot type the call; an unused type parameter that does infer trips TS6133 under `noUnusedLocals`;
-    and per-entry declared types break the deps-list copy rule (SC6001) that keeps every entry a plain `FnTypeEntry`,
-    the reason the optimisation's part 6 rejected typed entries too.
+    and per-entry declared types break the deps-list copy rule (SC6001) that keeps every entry a plain `FnTypeEntry`.
   - Teaching `JSONShape` the class: TS cannot see a runtime registration, and structural matching would hit every
     class with the same props.
   - A cast of the function at the call site: scriptc adapts the cast with SC6107.
@@ -238,9 +258,9 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
   `W_x` and the walk is typed; `registrySerializedClass` leaves the gate. Rejected: widening `StaticClassHandlers` to
   the plain typed build (it rewrites the user's `registerClassSerializer` calls on Node, a runtime change for no
   typing gain).
-- **The class rebuild's `any` instance.** Solution: `utl.newClassInstance` becomes generic over the slot's class, so
-  `const ci0: T_x = utl.newClassInstance(cs_x)`; members are written by name (bug 30), each value typed. Then
-  `returnsRegisteredClass` has nothing to patch and goes. Rejected: a cast of the instance.
+- **The class rebuild's `any` instance.** Solution: `utl.newClassInstance` (returns `object` today) becomes generic over
+  the slot's class, so `const ci0: T_x = utl.newClassInstance(cs_x)`; members are written by name (bug 30), each value
+  typed. Then `returnsRegisteredClass` has nothing to patch and goes. Rejected: a cast of the instance.
 - **Non-public members.** TypeScript refuses `ci0.secret = …` for a private member from outside the class, but allows
   element access with a literal key (`ci0['secret'] = …`). Solution: a non-public member is written `ci0['name']`;
   probe that scriptc keeps a literal-key element write static and that bug 30 (computed-key writes) does not count it
@@ -254,10 +274,10 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
   user's module next to the call (a rewrite the user does not see, like the call-site rewrites today). If neither
   holds, stop and ask the owner. Once typed, `marker-scriptc-class-not-importable` goes with every trace (catalog,
   slots fixture, tests, docs). Rejected: keeping the refusal (owner rule).
-- **The handler module's `_id` parameter.** Nothing reads it; it only exists because the rewritten register call
-  passes the third argument. Solution: the rewrite stops passing it to the typed register function, and the parameter
-  goes (no `unknown`, no `FnTypeEntry` import). Rejected: `_id?: unknown` (the rule); `FnTypeEntry | string` (an import
-  per module for an unread value).
+- **The handler module's `id` parameter.** Nothing reads it; it only exists because the rewritten register call passes
+  the third argument. Solution: the rewrite stops passing it to the typed register function, and the parameter goes (no
+  `unknown`, no `FnTypeEntry` import). Rejected: `id?: unknown` (the rule); `FnTypeEntry | string` (an import per module
+  for an unread value).
 - **removeUnknownKeys on the plain typed build.** Solution: the Map, Set, class and non-data predicates go; Map and Set
   copies are typed already under scriptc (same body); a user class copy goes through its slot or rebuild (above); a
   non-data member is dropped the same way scriptc's typed body does only under `DataOnlyValues`: on the plain typed
@@ -272,9 +292,10 @@ new runtime path on Node. The marker call shapes are unchanged, but the rewrite 
 
 ### End state
 
-- **The shared call result rewrite.** In every typed build each clone encoder call returns the generated function's
-  own type, both call shapes: every `pjs` entry exports its same-name type, the encoder factory has the typed first
-  overload, the call-site rewrite edits the type arguments. Part 5b reuses all three for the compact families.
+- **The shared call result rewrite.** In every typed build each clone encoder call returns the generated function's own
+  type, both call shapes: every `pjs` entry exports its same-name type, the encoder factory has the typed first
+  overload, the call-site rewrite edits the type arguments. Part 5b reuses all three for the compact families, part 7
+  for the mock family.
 - **Root agreement.** The encoder's first signature returns `W_x` for a user value; fixed root tuples with batch
   `null` slots carry the placeholder form as a second signature.
 - A class with its own `serialize` therefore returns its wire type from the encoder factory at a rewritten call site;
@@ -282,7 +303,7 @@ new runtime path on Node. The marker call shapes are unchanged, but the rewrite 
 - No `registrySerializedClass` or `returnsRegisteredClass`; the class slot and rebuild are typed; non-public members
   are written by literal key.
 - Test-local classes build under scriptc; no `marker-scriptc-class-not-importable`.
-- No `_id` parameter in the handler module.
+- No `id` parameter in the handler module.
 - removeUnknownKeys has no Map / Set / class / non-data predicate.
 - Bug 14 stays the one named exception here, until part 7c removes the helper call its copy feeds.
 
@@ -298,7 +319,7 @@ new runtime path on Node. The marker call shapes are unchanged, but the rewrite 
 3. **Root agreement and the `Price` row.** The two-signature encoder type at fixed root tuples with batch `null`
    slots; the every-kind row test; the `Price` row moves to the native class suite.
 4. **Slot, rebuild, private members.** The typed slot, the generic rebuild; drop the two gate predicates.
-5. **removeUnknownKeys gate, `_id`.**
+5. **removeUnknownKeys gate, `id`.**
 6. **Test-local classes.** The chosen form; delete the refusal with every trace.
 7. **Proof.** Go and JS suites (node, fixed-tuples, ts-emit), scriptc suites full and `--fixed-tuples`, the
    wireTypesClasses pin lowered to the measured value, part 2's gap list shrunk.
@@ -309,10 +330,11 @@ new runtime path on Node. The marker call shapes are unchanged, but the rewrite 
   are equal): `createPrepareForJsonFn<Price>()` and `createPrepareForJsonFn(price)` are rewritten with the same entry
   and the same same-name type argument; a call with `<Price, 2>` loses both type arguments; mutate and compact encoder
   sites, restore and parse sites, and every JS build keep today's rewrite (no type argument edit, no alias export).
-- Go, type functions: every `pjs` entry module exports its same-name type, other families do not; the every-kind row
-  test of the encoder's first result type (`W_x`, fixed and not fixed tuples).
+- Go, type functions: every `pjs` entry module exports its same-name type, equal to the type its lookup prints, in every
+  module mode (one file per entry and one file for all), other families do not; the every-kind row test of the encoder's
+  first result type (`W_x`, fixed and not fixed tuples).
 - Go: typed slot and rebuild in clone and compact (plain typed profile); a private member written by literal key;
-  removeUnknownKeys of Map, Set and a class typed on the plain typed build; the handler module without `_id`; the
+  removeUnknownKeys of Map, Set and a class typed on the plain typed build; the handler module without `id`; the
   test-local class's typed code.
 - TS type tests (run-types): the factory returns the function type argument `F` when called with one (for `Price`,
   a function returning `string`), `PrepareForJsonFn<T>` with a data type argument or none; the value-first shape
@@ -326,12 +348,12 @@ new runtime path on Node. The marker call shapes are unchanged, but the rewrite 
 
 ## Docs
 
-- `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, existing section "Compile Checks" (the
-  class refusal) and "Compiler Limits" (the class lines): drop what this part types; say a class with its own
-  `serialize` returns its wire type; existing section "Native Fast Path": a clone encoder call holds the generated
-  function's own type in typed builds.
-- The run-types page that documents `registerClassSerializer` and the JSON encoder factory (find it with a search for
-  `registerClassSerializer` under `container/website/content/`): the return type sentence.
+- `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, existing section "Compiler Limits", the row
+  "Classes and methods" (the not-importable refusal, the `TypeError` of `createPrepareForJsonFn` on a class with
+  `serialize`): drop what this part types; say a class with its own `serialize` returns its wire type; existing section
+  "Native Fast Path": a clone encoder call holds the generated function's own type in typed builds.
+- `container/website/content/02.runtypes/02.guide/04.json-round-trip.md`, existing section "Custom JSON for a Class":
+  the return type sentence.
 - The diagnostics catalog page is generated: it loses the not-importable entry.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
@@ -348,7 +370,8 @@ generated code oracle's base vs head comparison covers Map and Set.
 - Hoisted entry functions `e0?: any` (Map keyed by a union, Set entries): part 4.
 - Class members inside union guards (the typed member guard): part 3e.
 - `mutate` on Map / Set (`const ml0: any[]`): part 3g.
-- The compact families on the shared call result rewrite, `CompactJSONShape<T>` and its compile rewrite: part 5b.
+- The compact families on the shared call result rewrite, `CompactJSONShape<T>` and its compile rewrite: part 5b. The
+  mock family on it: part 7.
 - Clone restore and parse call results, and `JSONShape<T>` against `W_x`: part 5 (its blockers), with part 5b
   extending this rewrite to them when part 5's probe needs it.
 
@@ -367,7 +390,7 @@ generated code oracle's base vs head comparison covers Map and Set.
 - In every typed build each clone encoder call returns the generated function's own type, both call shapes, with
   paired marker tests; the every-kind root agreement test passes.
 - The `Price` row runs in the native class suite with its JSON checked; every touched pin went down.
-- No class slot / rebuild `any`, no registry gate, no `_id` parameter, no not-importable refusal; removeUnknownKeys has
+- No class slot / rebuild `any`, no registry gate, no `id` parameter, no not-importable refusal; removeUnknownKeys has
   no collection or class predicate.
 - Part 2's gap list lost this part's rows; Go and JS suites pass; scriptc suites pass with no pin raised, each pin
   this part moved lowered to the measured value.

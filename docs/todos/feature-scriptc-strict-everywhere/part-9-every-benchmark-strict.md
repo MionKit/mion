@@ -53,9 +53,8 @@ types, no cast, and the shard builds strict with an empty pin.
 
 - Parts 1a to 8 merged. Part 4 left no loose path in the generator, part 5 decided every generated function's input
   type, part 8 made every scriptc test suite strict with typed fixtures and ONE documented cast helper.
-- The whole feature is blocked until the generated code optimisation feature and the visitor contract test feature
-  merge (umbrella Status). This plan was written before those and before parts 1a to 8: the build session re-checks
-  it against main first (see "What the earlier work will likely change" below).
+- The feature's prerequisites are merged. This plan was written before parts 1a to 8: the build session re-checks it
+  against main first (see "What the earlier work will likely change" below).
 
 ### Owner rules that bind this part (from the umbrella and the seed)
 
@@ -110,12 +109,14 @@ types, no cast, and the shard builds strict with an empty pin.
   - *Parse* (the parse page and the scriptc page): stages the competitor-agnostic shared parse cases (zero library
     imports, samples typed `unknown[]` by their contract, used by zod, typebox, ajv and typia too) and lifts the case
     builders out of the Node mion competitor's clone list as text (`createParseFn<T>()`), timing valid and invalid
-    samples (`runParseCase`). Two cases are skipped as scriptc limits: `Temporal` and `URL` are not supported in
-    scriptc 0.5.1.
+    samples (`runParseCase`). Two cases are skipped as scriptc limits: `Temporal` and `URL` "not supported in scriptc
+    0.5.1". The `URL` half is no longer sure (Blocker 7).
   - *Typed validation* (its own page): six bench-only cases with `TF.*` formats and bounds, where valid and invalid
     samples both match `T` (invalid ones fail formats or bounds only). One shard times four validators per case: the
     typed-input validator and typed-input validation errors, and the default `unknown` validator and validation errors
     as the baseline (`runTypedValidationCase`). The Node half reruns the same staged entry on Node.
+  - Mocks have no benchmark, native or not, and this part adds none (checked 2026-12-30). The word is only in the
+    `mockSamples` param of some fixtures.
 - **The strict gate today.** A shard marked strict builds with `--strict --tier static-only --print diagnostics`; its
   findings are compared with the shard's exact pin (`strictDiagnostics`; above or below both fail, below is allowed
   only on a filtered run). Within its pin it is rebuilt without `--strict` and run, so a native failure never hides
@@ -133,6 +134,11 @@ types, no cast, and the shard builds strict with an empty pin.
   package imports in playground and benches"), two days BEFORE the plan asked for `customConditions: ['scriptc']`.
   Fact: adding that condition to the stage tsconfig alone changes nothing today, since no condition map is left for it
   to pick from. Re-check: read the package files the stage writes.
+- **The stage mixes the two worlds once part 6 lands.** It always takes the `scriptc` arm of `imports`, also in a full
+  run, which compiles without the target. Harmless with one variant (`#collection-brand`). Parts 6, 7 and 7b1 add
+  modules left out of the native build, and plain generated code may call into them. So their rule "variants resolve to
+  the plain source in a pass without the target" must hold in this stage too, until this part always passes the target
+  and deletes it here. Re-check what those parts did in `linkRunTypesPackage`.
 - **CI.** The bench lane (label `bench`, `pr-heavy.yml`) runs `bench typed-validation --quick`,
   `bench parse --quick --only mion-scriptc` and `bench serialization --quick --only mion-scriptc` for the
   `mion-scriptc` item (path filter: the scriptc bench folder, the mion parse case list, the stage script, the shared
@@ -161,7 +167,7 @@ types, no cast, and the shard builds strict with an empty pin.
   competitor-cases type import and the `twoPass` helper removed by regex). Related to this part, so fixed here: each
   is either gone with the typed fixtures or rewritten on the AST.
 - **The `REALWORLD` allow comment's reason**, from the code: "Cold startup object-property arrows (called once before
-  timing) emit fn.adapt thunks in scriptc 0.5.1." No entry in the scriptc workaround registry covers it (34 entries,
+  timing) emit fn.adapt thunks in scriptc 0.5.1." No entry in the scriptc workaround registry covers it (47 entries,
   none about function adaptation of property arrows). Not yet known whether it is a scriptc bug or a shape the bench
   can avoid (see Blockers).
 - **One cast in the typed validation cases**: an empty tag list in an invalid `BatchPayload` sample is written
@@ -177,16 +183,9 @@ types, no cast, and the shard builds strict with an empty pin.
 
 ### What the earlier work will likely change under this plan (re-check here first)
 
-- **Generated code optimisation feature.** Fewer bytes and dropped spaces (parts 3, 3b), functions hoisted once
-  (part 4) and dropped work never compiled (part 5) change the generated output and its speed: numbers move, the
-  staging does not. Types said once (part 6) removes the factory header's type and the loose factory's cast and
-  types the format helpers' locals: the `REALWORLD` pin may already be lower or zero when this part starts, and the
-  typed validation shard's format checks (domain, email, date-time helpers) should no longer type locals `any`.
-  Nodes for text (part 7) moves arrow functions, the errors families' path and list, and the class handler module
-  (`h/<id>`) onto nodes: the serialization groups with classes (large class unions) and every validation errors
-  function go through that code. Its Limits say no function or type changes file, so the stage's file layout holds.
-- **Visitor contract test feature.** Nothing in the bench scripts or harness walks type kinds, so nothing here needs
-  a label. Only a generator fix this part makes (Blockers) that adds a switch over kinds lands under that check.
+- **Already on main**: the generated code optimisation (the `REALWORLD` pin is still `{SC6107: 1}` after it) and the
+  visitor contract test. Nothing in the bench scripts or harness walks type kinds; only a generator fix this part makes
+  (Blockers) that adds a switch over kinds lands under that check.
 - **Parts 1a to 8.** Part 4 should leave the generated code with no `any`; part 5 sets the input types the shards
   call with (the typed validation baseline and the parse inputs depend on it); part 8 types the serialization suite
   fixtures and adds the one cast helper, and may have moved or retyped the fixtures' `scriptc` skip metadata and
@@ -294,13 +293,15 @@ Rejected: adding the line and leaving the flattening (a setting that does nothin
 (it was approved; if the check shows it cannot work, say so in the PR).
 
 **7. `--target scriptc` changes what the stage compiles.** With every shard strict, the compile always passes
-`--target scriptc` (it sets the typed emit mode and fixed tuples itself; check the CLI accepts dropping the two
-explicit flags, else keep them). The target refuses some cases (a root typed `any` / `unknown` by the user stays
-refused; the umbrella keeps that) and turns on the scriptc workarounds.
-Solution: the stage drops refused cases through the same per-case metadata the test lane uses (the fixtures'
-`scriptc` skip, as read today, or whatever channel part 8 moved it to), never a bench-only list. The two parse skips
-(`Temporal`, `URL`) stay: scriptc 0.5.1 has neither built-in (the scriptc guide page lists both under built-ins), and
-they show as "not supported" with that reason. Filtered and full runs then compile the same way.
+`--target scriptc` (it sets the typed emit mode and fixed tuples itself; check the CLI accepts dropping the two explicit
+flags, else keep them). The target refuses some cases (a root typed `any` / `unknown` by the user stays refused; the
+umbrella keeps that) and turns on the scriptc workarounds.
+Solution: the stage drops refused cases through the same per-case metadata the test lane uses (the fixtures' `scriptc`
+skip, as read today, or whatever channel part 8 moved it to), never a bench-only list. The `Temporal` parse skip stays:
+scriptc 0.5.1 has no such built-in. The `URL` one is built again: `new URL(text)`, `instanceof URL` and a `URL` member
+compile strict and run (part 7 measured it), so the case likely works and its skip goes. If it still fails, it names
+part 7's registry entry. A skipped case shows as "not supported" with its reason. Filtered and full runs then compile
+the same way.
 
 **8. A generator gap the strict bench build finds.** Parts 1a to 8 should leave none, but bench types differ from
 test rows (typed validation formats, parse unions, large class unions).
@@ -327,7 +328,7 @@ already gives).
   reason and the scriptc version. The "within its pin, rebuild without `--strict` and run" step stays, so a pinned
   shard still runs.
 - **One compile per stage, always `--target scriptc`**, and run-types resolved through its package conditions with
-  `customConditions: ['scriptc']` (Blocker 6).
+  `customConditions: ['scriptc']` (Blocker 6). The stage's own rule for plain passes is gone.
 - **No text edits of source.** The stage copies fixtures as they are and changes them only at AST nodes: removing a
   stripped case or thunk, removing the `satisfies` clause of a stripped group, rewriting a module path at its import
   node. Group discovery reads the serialization index with the TypeScript parser. The parse builders are lifted from
@@ -421,8 +422,8 @@ decode, invalid samples rejected, `verifyDecoded`), which is the oracle that a s
 
 - The typed validation untyped baseline stays on the dynamic tier by design of its subject, pinned; its numbers show
   the cost of untyped input, not a gap.
-- `Temporal` and `URL` parse cases stay "not supported" on scriptc 0.5.1 (no built-in); they get the slower result in
-  the geometric mean, as the scriptc page already says.
+- The `Temporal` parse case stays "not supported" on scriptc 0.5.1 (no built-in), and `URL` too if it does not build
+  (Blocker 7); they get the slower result in the geometric mean, as the scriptc page already says.
 - Cases the fixtures mark as a scriptc skip, and roots the user typed `any` / `unknown`, stay out of the native
   columns.
 - Under Blocker 5's decision, scriptc's invalid parse timing covers only invalid samples that fit the input layout;

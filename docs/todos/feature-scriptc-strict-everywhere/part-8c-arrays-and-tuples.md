@@ -33,7 +33,7 @@ Tiny example, a pin comment that cannot stay:
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1a to 7d and pieces 8a, 8b merge first. 8d, 8e, 8f, 8g follow.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a, 8b merge first. 8d, 8e, 8f, 8g follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15): no "by design". Only exceptions: a registry-listed
   scriptc bug with a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go
   down; no row moved to non-strict or skipped. Rest-not-last tuples are in scope (owner, 2026-12-15; typed by part
@@ -41,9 +41,9 @@ Tiny example, a pin comment that cannot stay:
 - One cast helper, once per value at setup; wrong-shaped values judged by 8a's native rule.
 - Part 9 relies on part 8 for typed serialization fixtures: this piece types the `Arrays` and `Tuples` groups.
 
-### The suites of this piece (counted 2026-12-25)
+### The suites of this piece (counted 2026-12-30)
 
-- Tables: validation `Array` (18 cases), `Tuple` (12); serialization `Arrays` (10), `Tuples` (7); cloning `Arrays`
+- Tables: validation `Array` (18 cases), `Tuple` (13); serialization `Arrays` (10), `Tuples` (7); cloning `Arrays`
   (13), `Tuples` (9); parse `Array`, `Tuple` (per-test files).
 - The former fixed-tuples suites (one list since 8a, all built fixed natively, the Node half too):
   `features/tupleFixedLengthWire` (was fixed-only), `jsonShapeWire`, `tupleWireModes`, `jsonSchemaDialectSpec`,
@@ -52,6 +52,8 @@ Tiny example, a pin comment that cannot stay:
 - Unique items suites, strict since before part 8: `uniqueItemsDeepCollections` and `uniqueItemsDeepValues`
   (`{SC6107: 5}` each: "the native runner and the shared runtime's error class; every validator is typed"),
   `uniqueItemsFallback` (`{SC6107: 12}`, the "by design" comment above), plus `uniqueItemsKinds`.
+  `uniqueItemsDeepCollections` and `uniqueItemsFallback` are also cut whole from the plain pass on main
+  (`typed-set-as-unknown`); 8a removes that with the pass.
 - Feature files to start from (confirm by reading each file's types): `tupleLabels`, `tupleRestNotLastShortWire`,
   `tupleStructuralId`, `labeledSlots`, `comptimeargs-spread`, plus the fixed-tuples and unique items suites above.
 - Lane lists with entries for these suites: `NO_RUN_TESTS` for `parse/Tuple`, `tupleFixedLengthWire`,
@@ -68,6 +70,9 @@ Tiny example, a pin comment that cannot stay:
   spread tuple), 16 (`literal-tuple-slot-cast-unchecked`), 8 (`date-method-on-element`), `untyped-list-length`
   (`new Array(v.length)` over an `any` takes the length as the first item), `own-key-test-on-element`. A recursive
   tuple through an array (bug 21) is 8d's (`wireTypesTree`).
+- New `no-run` skips in validation `Array` and `Tuple`: an `undefined` item or slot whose type is a RegExp or a
+  function ("a program cannot hold it"). The mock is what breaks; `scriptcMockGaps` checks the native answer. Keep the
+  skip only for that form, naming the registry entry or owner decision behind it.
 - Unique items: the `typed-unique-items` capability (the unique items pure functions take `unknown` items and run
   dynamic; typed validators check uniqueness inline) loses its typed-input half in part 5; parts 1a to 3g type the
   built-in pure function helpers that take `unknown` items. So by this piece no unique items helper should box; a
@@ -77,8 +82,8 @@ Tiny example, a pin comment that cannot stay:
 
 ### What the prerequisites will likely change (re-check here first)
 
-- Part 3a: rest-not-last tuples get a fixed wire and the tuple trim helper goes; spread tuples settled. Optimise
-  feature: tuple and array bodies shrink (counts move). Visitor contract test: nothing in the harness to label.
+- Part 3a: rest-not-last tuples get a fixed wire and the tuple trim helper goes; spread tuples settled. Until then the
+  target refuses them: 60 sites in `tupleRestNotLastShortWire` and `encoderWireAgreement` (8g) alone.
 - 8b: the typed case form and its transition shim, its exact names.
 
 ## Blockers

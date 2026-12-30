@@ -20,10 +20,10 @@ an owner decision, so it is `complex`, not `medium`.
 ## Problem
 
 Every type function family has a typed body and a "loose" body. A walk takes the loose body when some node it reaches
-has no typed form yet: argument 0 becomes `any`, the result becomes `any` and is cast back at the factory, every
-hoisted function takes `v?: any`, and the emitters write `any` on their own locals. Under `--target scriptc` that code
-runs on scriptc's dynamic tier (SC6107, SC6101), and the strict build fails or the strict pins stay up. Under a plain
-typed build (`emitMode: 'ts'`) it prints `any` where TypeScript could have checked the code.
+has no typed form yet: argument 0 becomes `any`, the result becomes `any`, every hoisted function takes `v?: any`, and
+the emitters write `any` on their own locals. Under `--target scriptc` that code runs on scriptc's dynamic tier (SC6107,
+SC6101), and the strict build fails or the strict pins stay up. Under a plain typed build (`emitMode: 'ts'`) it prints
+`any` where TypeScript could have checked the code.
 
 Parts 3a to 3g close the per-kind reasons. This part removes the mechanism itself, so a node with no typed form can no
 longer fall back to `any` silently: it either has a typed form or the build stops with a clear reason.
@@ -35,7 +35,7 @@ function rpEK_x(v: any): any {          // loose: inner typed any, result any
   const r0: any = {};                   // loose locals
   ...
 }
-return rpEK_x as unknown as (v: T_x) => C_x; // cast back at the factory
+return rpEK_x;
 ```
 
 After this part there is no way to print that shape: the walker has no loose branch, the signature table has no loose
@@ -62,19 +62,19 @@ rows, and the emitters have no `any` word to write.
 - Original part line (umbrella, 2026-12-15): "delete the `loose` signatures, `useLooseInner`,
   `emitTypedWireLooseFallbackCode` and the `"any"` fallbacks. A node that still cannot be typed under
   `--target scriptc` fails the build with a marker naming the scriptc bug, never a silent `any`."
-- Blocked (owner, 2026-12-25): no part starts before the generated code optimisation feature and the visitor contract
-  test feature are fully merged. This plan was written before them; see "What the prerequisites will change" below.
+- Order (owner, 2026-12-25): no part starts before the generated code optimisation, the visitor contract test and the
+  generated mocks are fully merged. They are. This part waits for parts 1a to 3g.
 
-### How the loose path works today (main, 2026-12-25)
+### How the loose path works today (main `ce9995ede`, 2026-12-30)
 
 Names are search keys in `ts-go-runtypes/pkg/cachegen/typefunctions/`; verify them, they move.
 
-- **The gate.** One walker predicate (`useLooseInner`) answers "does this walk take the loose body?". It is read in
-  four places: the inner function's parameters (argument 0 becomes `any`), the inner result type (`any`), the
-  factory's closure types (a return cast `as unknown as <fn type>`), and hoisted function typing (`typeCtxFn`: a walk
-  that is not "signed" types every hoisted parameter and result `any`). Emitters ask it too, through "typed encode"
-  checks, and then write `const r0: any = {}` and the like. Each reason the gate fires is a node kind with no typed
-  form yet (umbrella, "Shared cause": give that node a typed form and the gate goes typed on its own).
+- **The gate.** One walker predicate (`useLooseInner`) answers "does this walk take the loose body?". It is read in four
+  places: "is this encoder typed" (`typedEncode`), the inner function's parameters (argument 0 becomes `any`), the inner
+  result type (`any`), and hoisted function typing (`typeCtxFn`: a walk that is not "signed" types every hoisted
+  parameter and result `any`). The tuple wire asks it as well. Emitters ask through `typedEncode`, and then write `const
+  r0: any = {}` and the like. Each reason the gate fires is a node kind with no typed form yet (umbrella, "Shared
+  cause": give that node a typed form and the gate goes typed on its own).
 - **The gate's reasons, per typed body** (as read on main):
   - Wire bodies (clone and compact encoders): a spread tuple wire under the `spread-tuple-parse-unchecked` workaround
     (not under fixed tuples); a root union that does not encode member by member (`typed-union-arms` is a scriptc-only
@@ -82,66 +82,70 @@ Names are search keys in `ts-go-runtypes/pkg/cachegen/typefunctions/`; verify th
     or, under `mixed-index-signature-write`, a mixed index signature (`looseIndexSig`); a compact walk over a union
     with object members (`compactObjectUnion`); off static class handlers, a class whose `serialize` writes `W_`
     (`registrySerializedClass`).
-  - Value bodies (remove unknown keys, format): a root union without `typed-union-arms`; under `data-only-values` the
-    index signature reason above; without it (every plain typed build) any reachable index signature, Map, Set,
-    class, optional or non-enumerable property, or non-data member.
-  - In-place bodies (mutate): any reachable readonly node.
-  - Typed-input decoders: the spread tuple reason, a root union that `typed-union-arms` cannot decode, the index
-    signature and compact union reasons, and under `optional-rest-tuple-value` a tuple with an optional or rest item.
+  - Value bodies (remove unknown keys): a root union without `typed-union-arms`; under `data-only-values` the index
+    signature reason above; without it (every plain typed build) any reachable index signature, Map, Set, class,
+    optional or non-enumerable property, or non-data member.
+  - In-place bodies (format transform): any reachable readonly node, and a mixed index signature it writes keys of.
+  - Mutate has no typed body, so it never asks the gate (part 3g gives it one).
+  - Typed-input decoders: the spread tuple reason, a root union that `typed-union-arms` cannot decode (restores only; a
+    typed parse falls back inside its typed signature), the index signature and compact union reasons, and under
+    `optional-rest-tuple-value` a tuple with an optional or rest item.
 - **The loose fallback inside typed decoders.** A typed-input parse or restore that meets a node with no typed form
   renders that subtree as the plain variant over a fresh `let u: any = v` local (`emitTypedWireLooseFallbackCode`
   through the walker's loose frame, which turns the typed-input option off for the subtree). Callers today: unions with
   no typed layout and registry classes with a structural fallback.
 - **Loose signatures.** The signature table has a `loose` flag: the body cannot meet a precise result, so it returns
-  `any` and the factory casts. Rows with it: the plain JSON restore / parse families (`sigFromJson`), the mutate
-  encoder and decoder variants (`sigEncoderLoose`, `sigDecoderLoose`, used by `jeMU`, `jdMU`, `jpMU*`), and the JSON
-  schema builder when the `recursive-json-union-literal` workaround is active (typed scope, so every typed build).
-  Not flagged but just as untyped: the mutate prepare (`sigToJson`, family `pj`) takes an `any` inner argument and
-  returns `unknown`, and the validator and errors rows take an `any` inner argument (the input row, see Blockers).
+  `any`. Rows with it: the plain JSON restore / parse families (`sigFromJson`), the mutate encoder and decoder variants
+  (`sigEncoderLoose`, `sigDecoderLoose`, used by `jeMU`, `jdMU`, `jpMU*`), and the JSON schema builder when the
+  `recursive-json-union-literal` workaround is active (typed scope, so every typed build). Not flagged but just as
+  untyped: the mutate prepare (`sigToJson`, family `pj`) takes an `any` inner argument and returns `unknown`, and the
+  validator and errors rows take an `any` inner argument (the input row, see Blockers).
 - **Loose bodies need explicit `any`** (umbrella): when the gate fires, argument 0 is typed `any` and the nodes say
   `any` themselves (`v?: any`, `const r0: any = {}`).
 - **Lookup types are not the plain signature** (umbrella): dependency lookups are loosened for the mutate families
-  (their in-place wire has no type to look a dependency up by: `(v: any, ...rest: any[])`) and for the error
-  collectors under a scriptc workaround (`typed-array-copied-into-untyped-call`, a typed-scope bug: a typed array
-  passed to a function scriptc runs untyped is silently copied, so the callee's writes never reach the caller; the
-  lookup passes `pth` / `er` as `...rest: any[]`; guarded by the overrides suite, the validation error paths suite and
-  the nested order benchmark). Under `fixedTuples` an encoder's input and wires differ from `T_` / `W_` / `C_`. Each
-  stays a typed choice made when the node is built. Two more loosened lookups exist: the JSON composite's prepare
-  lookup of a root with no wire type (`any` input, `any` rest, `unknown` result) and the lookup of a child no value
-  is ever written to (`neverWire`: `unknown` input, so the caller is not dropped off the static tier by `any`).
+  (their in-place wire has no type to look a dependency up by: `(v: any)`) and for the error collectors under a scriptc
+  workaround (`typed-array-copied-into-untyped-call`, a typed-scope bug: a typed array passed to a function scriptc runs
+  untyped is silently copied, so the callee's writes never reach the caller; the lookup passes `pth` / `er` as `...rest:
+  any[]`; guarded by the overrides suite, the validation error paths suite and the nested order benchmark). Under
+  `fixedTuples` an encoder's input and wires differ from `T_` / `W_` / `C_`. Each stays a typed choice made when the
+  node is built. Two more loosened lookups exist: the JSON composite's prepare lookup of a root with no wire type (`any`
+  input, `any` rest, `unknown` result) and the lookup of a child no value is ever written to (`neverWire`: `unknown`
+  input, so the caller is not dropped off the static tier by `any`).
 - **The JSON composite** (encoder / decoder / parse entry around the families) has its own loose roots: a mutate
   strategy root, a root with no wire type (it returns the raw `JSON.parse` result through a `try` that maps scriptc's
   checked-cast `TypeError` to the parse error), and an encoder armed with the circular guard, whose input is `any`
   because "a typed root is copied, breaking the identity cycle guard" (the guard's skeleton constant `cyP` is also
   typed `any`).
-- **`any` sites outside the gate** (about 30 in the type function emitters, outside the signature table, 2026-12-25;
-  re-check by reading every use of the `any` word type and of the context's "any type" helper): parse union locals
-  (`let el0: any`, `const src0: any = {...v}`), the grouped union's hoisted predicate `(x0: any)`, the unknown keys
-  predicate `(k: any)`, the compact restore's `const r0: any`, the restore clone's and prepare clone's loose index
-  signature copies, the keyed-write-order copy (`const _r: any = {a: x as any}`), the merged union encoder's
-  `(v as any)`, the class serializer slot `let cs_x: any` and the class deserialize instance, the override redirect
-  `((v: any, pth?: any, er?: any): any => f(v, pth, er))`, the proven literal tag cast (`as any`: "a string enum
-  member's type takes no plain literal"), the validator's weak-type gate cast, the union dropped-key try predicate,
-  the tuple trim helper's `(tuple: any, length: any)`, and the format helpers' `any` annotations.
+- **`any` sites outside the gate** (about 35 in the type function emitters, outside the signature table and the mocks,
+  2026-12-30; re-check by reading every use of the `any` word type and of the context's "any type" helper): parse union
+  locals (`let el0: any`, `const src0: any = {...v}`), the grouped union's hoisted predicate `(x0: any)`, the unknown
+  keys predicate `(k: any)`, the plain compact restore's `const r0: any`, the restore clone's and prepare clone's loose
+  index signature copies, the keyed-write-order copy (`const _r: any = {a: x as any}`), the merged union encoder's `(v
+  as any)`, the class serializer slot `let cs_x: any` and the class deserialize instance, the override redirect `((v:
+  any, pth?: any, er?: any): any => f(v, pth, er))`, the proven literal tag cast (`as any`: "a string enum member's type
+  takes no plain literal"), the validator's weak-type gate cast, the union dropped-key try predicate, the tuple trim
+  helper's `tuple: any`, and the format transform's rebuilt record.
 - **Not part of the loose path, keep them:** the weak-type check named `looseCheckGate` (TypeScript's rule for an
-  all-optional shape: a declared prop is present or the value is `{}`); the wire printers' `"any"` arm, which prints
-  a node the user typed `any` (never reached under scriptc: `dynamic-roots` refuses such a site); the entry's
-  `typeName` for an anonymous `any` kind (`rtTypeName`, a kind name, not a TypeScript type); the union group's base
-  shape key `"any"` (an internal grouping key). The umbrella listed the last two as `"any"` fallbacks: checked on
-  2026-12-25 by reading them, they print no type.
+  all-optional shape: a declared prop is present or the value is `{}`); the wire printers' `"any"` arm, which prints a
+  node the user typed `any` (never reached under scriptc: `dynamic-roots` refuses such a site); the entry's `typeName`
+  for an anonymous `any` kind (`rtTypeName`, a kind name, not a TypeScript type); the union group's base shape key
+  `"any"` (an internal grouping key). The umbrella listed the last two as `"any"` fallbacks: checked on 2026-12-25 by
+  reading them, they print no type. The mock capabilities (`RefusesMock…`, `NarrowsMockedValues`, `SettlesAnswersFirst`,
+  …) refuse a type or pick a typed form; none goes loose.
 - **Capabilities that answer "go loose"** (registry entries with `bug`): `LooseJsonSchemaBuilder`
   (`recursive-json-union-literal`), `LooseMixedIndexSignatures` (`mixed-index-signature-write`, scope all),
   `LooseReorderedKeyedWrites` (`keyed-write-order`), `UntypedOptionalRestTuples` (`optional-rest-tuple-value`),
   `UntypedSpreadTupleDecode` (`spread-tuple-parse-unchecked`, scope all), `UntypedErrorCollectors`
-  (`typed-array-copied-into-untyped-call`). And two refusals the owner keeps, both staying:
-  `RefusesMutateStrategy` (owner, 2026-12-25: mutate stays refused under scriptc, wherever it is picked; part 3g
-  widens the check and types mutate on the plain typed build) and `RefusesDynamicRoots`. Superseded: "part 3g gives
-  mutate a typed form" under scriptc and deletes the refusal (the first part 3g plan).
+  (`typed-array-copied-into-untyped-call`), `CopiesTypedCollectionsToUnknown` (`typed-set-as-unknown`, gone with part
+  7c) and, for some records, `RebuildsRecordsAsLiterals` (`computed-write-class-dispatch`, part 3c). And two refusals
+  the owner keeps, both staying: `RefusesMutateStrategy` (owner, 2026-12-25: mutate stays refused under scriptc,
+  wherever it is picked; part 3g widens the check and types mutate on the plain typed build) and `RefusesDynamicRoots`.
+  Superseded: "part 3g gives mutate a typed form" under scriptc and deletes the refusal (the first part 3g plan).
 - **Diagnostics tied to the loose path:** `scriptc-union-not-discriminated` (warning: an undiscriminated object union's
   JSON functions stay untyped; part 3d types them) and `marker-scriptc-class-wire-any` (warning: a class whose
   registration states a `W` that is `any`, `unknown` or unreadable gets the wire type `any` under scriptc).
 
-### Measured facts (2026-12-24 / 2026-12-25; re-check, parts 1a to 3g and the prerequisites move them)
+### Measured facts (2026-12-24; re-measure at the start)
 
 Router corpus (the realistic app corpus of the comparison tool), measured by the generated code optimisation work on
 2026-12-24 and handed to this feature. Re-check:
@@ -149,44 +153,39 @@ Router corpus (the realistic app corpus of the comparison tool), measured by the
 file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen` (the JS
 `code` string sits before it).
 
-- Most body `any`s are the loose path. `ts` run: 451 of 1,123 typed factories are loose (inner `(v: any): any`, return
-  cast, about 15.3 KB or 2.0% of the typed text). Outside them the only body `any`s are the validator inputs (`v: any`,
-  the signature table), their hoisted functions' `v?: any` (66), the errors lookups' `...rest: any[]` (60), the class
-  registration slot `let cs_x: any`, and 3 `const r0: any`. `scriptc` run: 47 of 960 loose (about 1.6 KB); outside
-  them the validator inputs, the parse union try arm's `let el: any` (14), the loose fallback `let u: any` (10) and one
-  `src: any`. Mutate lookups with `...rest: any[]`: 3 in the `ts` run, 0 in the `scriptc` run.
+- Most body `any`s are the loose path. `ts` run: 451 of 1,123 typed factories are loose (inner `(v: any): any`). Outside
+  them the only body `any`s are the validator inputs (`v: any`, the signature table), their hoisted functions' `v?: any`
+  (66), the errors lookups' `...rest: any[]` (60), the class registration slot `let cs_x: any`, and 3 `const r0: any`.
+  `scriptc` run: 47 of 960 loose; outside them the validator inputs, the parse union try arm's `let el: any` (14), the
+  loose fallback `let u: any` (10) and one `src: any`. Loosened mutate lookups: 3 in the `ts` run, 0 in the `scriptc`
+  run.
 - The gap between the runs (451 vs 47) is mostly the scriptc-only capabilities: on a plain typed build
   `typed-union-arms`, `data-only-values` and `static-class-handlers` are off, so every union root and every value body
   reaching an index signature, Map, Set, class or optional property goes loose (read from the gate's reasons above, not
   counted per reason).
-- Not re-measured on 2026-12-25: this host had no compare output cached, and the run is long. The build session
-  re-measures at its start, and counts per reason by reading the coverage test of part 2, which lists every remaining
-  gap by node kind and family.
-- Strict scriptc pins on main (`scripts/core/scriptc-suites.mjs`, 2026-12-25), the ones the loose path feeds:
+- Not measured again since: the run is long. The build session re-measures at its start, and counts per reason by
+  reading the coverage test of part 2, which lists every remaining gap by node kind and family.
+- Strict scriptc pins on main (`scripts/core/scriptc-suites.mjs`, 2026-12-30, exact), the ones the loose path feeds:
   `wireTypesUnions` SC6101 2 / SC6107 117, `wireTypesClasses` SC6101 4 / SC6107 41, `wireTypesOthers` SC6107 28,
-  `wireTypesEveryNode` SC6101 5 / SC6107 64, `inlineFactoryCalls` SC6001 5 / SC6101 3 / SC6107 159,
-  `scriptcStrictFastPath` SC6107 7. Parts 3a to 3g lower them first; this part lowers them to the measured value.
+  `wireTypesEveryNode` SC6101 5 / SC6107 64, `inlineFactoryCalls` SC6001 4 / SC6107 62 (mostly the mock library, parts 5
+  to 7), `scriptcStrictFastPath` SC6107 7. Parts 3a to 3g lower them first; this part lowers them to the measured value.
 
-### What the prerequisites will change under this plan (re-check here first)
+### What landed under this plan (2026-12-30, main `ce9995ede`)
 
-- **Generated code optimisation, part 6 (types said once):** removes the factory header's result type, the `utl`
-  annotation, the loose return cast and the override redirect's cast, so the closure types' "return cast" may already
-  be gone (skip it, say so in the PR). It turns the mutate lookup into `(v: any) => …` with no rest. It takes `any` out
-  of the format helpers (they get known word types). It keeps the tuple trim helper's `any` tuple parameter on purpose
-  ("`any` stays in the emitters' own vocabulary for that and for the scriptc work's sites"): part 3a
-  removes it. A value cast becomes one node carrying its form.
-- **Generated code optimisation, part 7 (nodes for text):** the override redirect becomes an arrow function node (its
-  `any` parameters stay text-free but still `any`); the class slot becomes one `let` with its type on the slot ("`any`
-  today, part 6 may set a better one"); the class handler module is rebuilt as nodes and its register function's unread
-  id parameter becomes `_id?: unknown` if scriptc accepts it (an `unknown` part 3f takes); the errors path and
-  list become parameter leaves; every format helper gets a context, so the `any` annotation helpers lose their nil
-  branch.
-- **Generated code optimisation, parts 3, 3b, 4, 5:** names, bytes and hoisting move, so every count above moves; part
-  5 (never compile dropped work) may drop the probe walkers the gate builds and calls to never-written children.
-- **Visitor contract test:** every switch on a kind in the type functions carries a visitor or kind-subset label and a
-  row test. Deleting a predicate deletes its label; a switch this part adds needs both, or the contract test fails.
-- **Parts 1a to 3g:** part 1b's contract is what every position reads its type from; part 2's coverage test lists the
-  gaps; 3a to 3g remove each gate reason. This part assumes all of that merged.
+- **Done already, drop these steps:** the factory header's result type, the `utl` annotation and the loose return cast
+  (types said once); the mutate lookup's rest arguments; the format helpers' `any`; the trim helper's `length: any`.
+- **Changed form, still `any`:** the override redirect is an arrow function node; the class slot is a `let` of its own;
+  the class handler module is nodes and its register function takes `id?: unknown` (part 3f); the trim helper's tuple
+  (part 3a); a proven tag.
+- **New site:** the format transform rebuilds a record as a literal typed `any` for some records (bug 30, part 3c).
+- **Generated mocks have no loose path.** Family `mk` never reads the gate, its signature row is typed and its bodies
+  print no `any`. What is left there is `unknown` in a few places, each with an owner in part 1b's table. So the gate's
+  deletion does not touch it, and "no `any` vocabulary" holds for it already.
+- **Visitor contract test:** every switch on a kind carries a `//mion:visitor`, `//mion:every-kind` or
+  `//mion:kind-subset` label; the first two name a row test. Deleting a predicate deletes its label; a switch this part
+  adds needs both.
+- **Parts 1a to 3g, still to come:** part 1b's contract is what every position reads its type from; part 2's coverage
+  test lists the gaps; 3a to 3g remove each gate reason. This part assumes all of that merged.
 
 ## Blockers
 
@@ -210,11 +209,11 @@ file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/
   `v?: any`). Typing them is part 5's subject (typed inputs by default, untrusted input keeps structural checks).
   Solution: this part leaves exactly that input row and its propagation, as one named row in the signature table, and
   nothing else may spell `any`. The coverage test's gap list after this part holds only input gaps, each marked for part
-  5. The `loose` flag goes anyway: once the return cast is gone (optimise part 6) a plain restore's `any` body returns
-  into `T_x` with no cast (TypeScript accepts an `any` result where `T_x` is expected, probed by optimise part 6), and
-  under scriptc the plain wire decoders already delegate to their typed sibling through one checked cast
-  (`typed-decode-delegates`), so their result is typed. Rejected: running part 5 first (the umbrella order is fixed);
-  deleting the input `any` here (it is part 5's design: what a caller holding an untyped value passes).
+  5. The `loose` flag goes anyway: a plain restore's `any` body returns into `T_x` with no cast (TypeScript accepts an
+  `any` result where `T_x` is expected, and main's factories rely on it), and under scriptc the plain wire decoders
+  already delegate to their typed sibling through one checked cast (`typed-decode-delegates`), so their result is typed.
+  Rejected: running part 5 first (the umbrella order is fixed); deleting the input `any` here (it is part 5's design:
+  what a caller holding an untyped value passes).
 - **Error collector lookups work around a real scriptc bug.** The `...rest: any[]` keeps a typed list from being
   copied into a callee scriptc runs untyped. A callee runs untyped because its input is `any`, which part 5 removes.
   Solution: re-run the bug's repro and its guard suites (overrides, validation error paths, the nested order bench)
@@ -281,15 +280,15 @@ run-types type change.
 2. **No loose fallback.** Typed-input decoders have a typed form for every node; there is no plain-variant subtree over
    an `any` local, and the walker never turns the typed-input option off mid-walk.
 3. **No loose signatures.** The signature table has no `loose` flag and no loose variants; the mutate families use the
-   typed signature part 3g gave them; closure types have no return cast field (if optimise part 6 left one).
+   typed signature part 3g gave them.
 4. **Lookups typed.** A dependency lookup carries the callee's own signature. The only differences left are typed
    choices made when the node is built (the fixed tuples input and wires, a typed-throw root's `never`, a void root's
    `undefined`). The mutate loosening, the no-wire prepare loosening and the never-written child's `unknown` input are
    gone; the error collectors' loosening stays only for plain callees until part 5.
-5. **No `any` vocabulary in the type functions**, except the one input row part 5 removes. Every site listed in Context
-   either has its typed form from parts 3a to 3g or gets it here (override redirect: the family's own parameter types;
-   proven tag: the member's value type; trim helper: part 3a takes it; class slot: part 3f takes it; circular
-   guard: see Blockers).
+5. **No `any` vocabulary in the type functions**, except the one input row part 5 removes (and the mocks' listed
+   `unknown`s, part 1b's table). Every site listed in Context either has its typed form from parts 3a to 3g or gets it
+   here (override redirect: the family's own parameter types; proven tag: the member's value type; trim helper: part 3a
+   takes it; class slot: part 3f takes it; circular guard: see Blockers).
 6. **Capabilities answer typed forms or refusals, never "go loose".** Each "go loose" capability is deleted (bug
    fixed or avoided by the typed form everywhere) or becomes the typed workaround form, with a new name if its meaning
    changed.
@@ -303,17 +302,17 @@ run-types type change.
    coverage test, list every gap with its reason; read the gate's reasons on both typed profiles; re-measure the router
    corpus counts above; run the strict suites row by row where a count moved. Re-run the repros of the bugs this part
    touches (`recursive-json-union-literal`, `keyed-write-order`, `typed-array-copied-into-untyped-call`,
-   `optional-rest-tuple-value`, `spread-tuple-parse-unchecked`, `mixed-index-signature-write`) with the pinned scriptc.
-   Stop and ask if a per-kind reason is too big to fix here, or a finding raises a pin.
+   `optional-rest-tuple-value` if part 3a kept it, `spread-tuple-parse-unchecked`, `mixed-index-signature-write`) with
+   the pinned scriptc. Stop and ask if a per-kind reason is too big to fix here, or a finding raises a pin.
 2. **Leftover per-kind sites**, if any, each its own commit and test.
 3. **The non-kind sites**: JSON schema builder, keyed-write-order copy, circular guard encoder, override redirect,
    proven tag, never-written child lookup, no-wire JSON composite roots (gone once every kind
    has a wire type; delete the `hasWire` false branches after checking the coverage test proves it).
 4. **Delete the mechanism**: the gate and its probes, the loose frame, the loose fallback, the loose signature flag and
-   rows, the return cast field, the mutate lookup table (part 3g typed the lookups on the plain typed build; scriptc
-   never builds mutate), the `any` defaults in hoisted function typing, and the `any`
-   word type from the emitters (only the input row stays). Delete or rename the capabilities, update the registry and
-   its test, and remove `scriptc-union-not-discriminated` if nothing can raise it.
+   rows, the mutate lookup table (part 3g typed the lookups on the plain typed build; scriptc never builds mutate), the
+   `any` defaults in hoisted function typing, and the `any` word type from the emitters (only the input row stays).
+   Delete or rename the capabilities, update the registry and its test, and remove `scriptc-union-not-discriminated` if
+   nothing can raise it.
 5. **The refusal**, only if stage 1 found a bug-named gap (owner, 2026-12-25): the diagnostic, its examples, the
    catalog regeneration. The class wire refusal under target scriptc (owner, 2026-12-25).
 6. **Pins and proof**: the strict suites full and fixed tuples, every pin lowered to the measured value; the Go
@@ -365,12 +364,12 @@ reasons.
 
 - Input positions (validators, validation errors, plain restore and parse taking untrusted input, their hoisted
   functions, the plain error collector lookups, the remaining `unknown` outer parameters): part 5.
-- The class handler module's register id `unknown` and the entry walker and native test runner: part 6; the rest of
-  the run-types library (runtime utilities, class registry beyond its entry slot, schema helpers): part 7b1; the
-  built-in helpers generated code calls (the cycle walker that the guard encoder's skeleton feeds, unique items,
-  canonical JSON, the key scan): part 7c. The generated `_id` parameter is taken by part 3f.
-- Mocking walkers: part 7. Test suites and harness casts: part 8. Benchmarks: part 9. The guide page's gotchas list:
-  part 10.
+- The class handler module's register id `unknown` and the entry walker and native test runner: part 6; the rest of the
+  run-types library (runtime utilities, class registry beyond its entry slot, schema helpers): part 7b1; the built-in
+  helpers generated code calls (the cycle walker that the guard encoder's skeleton feeds, unique items, canonical JSON,
+  the key scan): part 7c. The generated `id` parameter is taken by part 3f.
+- The mock library, and the mocks' `unknown`s: part 7 and the owners in part 1b's table. Test suites and harness casts:
+  part 8. Benchmarks: part 9. The guide page's gotchas list: part 10.
 - scriptc bugs that refuse a type outright, not an `any` (`recursive-union-set-map-arm`,
   `recursive-tuple-through-array`, `template-keyed-record`): they surface as scriptc's own errors, not a loose path.
   Filing them upstream is a flat follow-up of the umbrella.

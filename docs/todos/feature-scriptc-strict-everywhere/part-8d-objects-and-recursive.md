@@ -18,12 +18,12 @@ owner, 2026-12-25): 8d1 objects, records and utility types; 8d2 circular, recurs
 
 ## Problem
 
-After 8c the object and recursive tables still use the old untyped case form, so their pins are mostly harness
-boxing. They also hold the most native skips: index signature types crash the binary (segfaults recorded on scriptc
-0.5.1 with no registry entry), `Object.create(proto)` values are refused as class instances, and several recursive
+After 8c the object and recursive tables still use the old untyped case form, so their pins are mostly harness boxing.
+They also hold the most native skips: index signature types crash the binary (segfaults recorded on scriptc 0.5.1, in
+skips that name no registry entry), `Object.create(proto)` values are refused as class instances, and several recursive
 shapes are pinned on scriptc bugs. Under the owner rule each skip must be gone or name a registered bug.
 
-Tiny example, a skip with no registry entry behind it:
+Tiny example, a skip that names no registry entry:
 
 ```ts
 scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types', version: '0.5.1'},
@@ -33,7 +33,7 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1a to 7d and pieces 8a to 8c merge first. 8e, 8f, 8g follow.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8c merge first. 8e, 8f, 8g follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go down; no row moved to
   non-strict or skipped. Typing changes annotations and casts only. General causes first. Findings fixed here, or stop
@@ -45,9 +45,9 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
 - The cycle walker (`nav`, the circular reference check's value walk) is part 7c's, not this piece's: the circular
   suites here only verify it.
 
-### The suites of this piece (counted 2026-12-25)
+### The suites of this piece (counted 2026-12-30)
 
-- validation `Object` (34 cases), `Utility` (20), `TypeMappings` (3), `Circular` (7), `CircularGuard` (16),
+- validation `Object` (34 cases), `Utility` (20), `TypeMappings` (3), `Circular` (8), `CircularGuard` (16),
   `CircularGuardModes`; serialization `Objects` (21), `Records` (8), `UtilityTypes` (10), `LargeObjects` (5),
   `CircularRefs` (7), `CircularGuard` (17); cloning `Objects` (24), `Records` (11), `UtilityTypes` (11),
   `LargeObjects` (5), `CircularRefs` (7); format-validation `CircularGuard` (2) and format-serialization
@@ -58,7 +58,10 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
   `overlappingIndexSignatures`, `repeatedIndexSignature`, `mixedRecord`, `patternPropsCodecs`,
   `templateKeyedRecordWire`, `dataOnlyOptionalMember`, `quotedKeyLoopName`, `symbol-keyed-member-drop`,
   `nonEnumerableGuard`, `prototypeKeys`, `cloneRestoreShapes`, `jsonRestoreNoMutation`, `deepErrorLists`,
-  `repeatedTypes`, `modelTypes`, `circular`, `wireTypesTree`.
+  `repeatedTypes`, `modelTypes`, `circular`, `wireTypesTree`, `objectRuleValues`, `nonDataRuleValues`,
+  `restoreInheritedNames`.
+- `objectRuleValues` holds `any` / `unknown` in most types (102 refused sites) and `restoreInheritedNames` picks mutate
+  in 42 calls. 8a cuts those, so check what is still left to run natively.
 - Lane lists with entries for these suites (8a re-measured them under the target): `NO_RUN_TESTS` for
   `parse/CircularGuard` (a wire `Set<SetNode>` cycle), `parse/Object`, `parse/Records`, `features/circular`,
   `indexSigNamedSibling`, `overlappingIndexSignatures`, `prototypeKeys`, `cloneRestoreShapes`, `modelTypes`;
@@ -68,13 +71,22 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
 
 ### Skips and scriptc facts in this group
 
-- Per-case `no-run`: "scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types" (7), "... segfaults
-  on a value-first call or a mock for an index-signature type" (5, one also "its static mock holds a number key the
-  binary union cannot represent"), "scriptc crashes (SIGSEGV) on `Record<string, T>` encoder/decoder calls" (1),
-  "`Object.create(proto)` is refused as a class instance" (5, cloning `Objects`). `no-compile`: "template-literal index
-  signature in `JsonEncoderFn<T>` (SC2009)" (2), "Date inside recursive `string | object` union in `JsonEncoderFn<T>`
-  (SC2009)" (1). The guide page's limits table says index signatures "crash during value inference, mocking, JSON
-  encode/decode and `parse`". No registry entry covers the crash.
+- Per-case `no-run`: "scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types" (7), "... segfaults on
+  a value-first call or a mock for an index-signature type" (5, one also "its static mock holds a number key the binary
+  union cannot represent"), "scriptc crashes (SIGSEGV) on `Record<string, T>` encoder/decoder calls" (1),
+  "`Object.create(proto)` is refused as a class instance" (5: four in cloning `Objects`, one in cloning `LargeObjects`).
+  `no-compile`: "template-literal index signature in `JsonEncoderFn<T>` (SC2009)" (2), "Date inside recursive
+  `string | object` union in `JsonEncoderFn<T>` (SC2009)" (1). The guide page's limits table says index signatures
+  "crash during value inference, mocking, JSON encode/decode and `parse`". Bug 15 (`record-union-literal-as-unknown`)
+  now likely covers it: once a call in the program uses a union of a record and an object, `typeof` on any record seen
+  as `unknown` crashes.
+
+  ```ts
+  make(v?: Record<string, number> | Box) {return kind(v)} // this call in the program
+  kind({a: 1} as Record<string, number>);                 // crashes this one, when `kind` takes `unknown`
+  ```
+
+  In favour: all 16 record mock cases run natively without a crash.
 - Strict pins today: `templateKeyedRecordWire` `{SC2004: 9, SC2006: 2, SC2009: 9}` ("only the test's own
   template-keyed records, which scriptc refuses; every generated fn is typed": bug 10, `template-keyed-record`);
   `wireTypesTree` `{SC2009: 4, SC2004: 2}` (the compact wire of a tree, a tuple holding itself through an array: bug
@@ -92,17 +104,19 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
 ### What the prerequisites will likely change (re-check here first)
 
 - Parts 3b, 3c, 3d: object shapes, index signatures and object unions typed (the known `v: any` emitters gone). Part
-  7c: the cycle walker static (a typed walk generated per type). Optimise feature: counts move. Visitor contract test:
-  nothing to label in the harness.
+  7c: the cycle walker static (a typed walk generated per type).
+- Part 3f: test-local classes. Until then the target refuses 12 sites in serialization `Objects`, two in parse
+  `Object`, and `prototypeKeys` and `cloneRestoreShapes` (`marker-scriptc-class-not-importable`).
 - 8b: the typed case form; 8a: the native rule, batch groups (class rows add branches to shared code).
 
 ## Blockers
 
 **1. Index signature crashes.** A segfault aborts the binary, the worst outcome for the lane. Solution: build each
-crashing case alone on the current scriptc. Runs: the skip goes. Still crashes: reduce it to a minimal repro, add a
-registry entry (scriptc version, repro), delegate the upstream report (delegate-finding), and the skip names the entry.
-If the crash comes from a shape mion generates and can avoid (a typed form part 3c did not cover), type it here with a
-Go test.
+crashing case alone, in its own binary, on the current scriptc. Runs: the crash came from another suite in the same
+binary or from an untyped reader that is gone, and the skip goes. Still crashes: check bug 15's shape first and name it
+if it fits. Else reduce it to a minimal repro, add a registry entry (scriptc version, repro), delegate the upstream
+report (delegate-finding), and the skip names the entry. If the crash comes from a shape mion generates and can avoid (a
+typed form part 3c did not cover), type it here with a Go test.
 
 **2. `Object.create(proto)` values.** Five cloning cases build values with a prototype; scriptc refuses them as class
 instances. Solution: decide per case whether the subject is the prototype (then the value is untyped input by nature:

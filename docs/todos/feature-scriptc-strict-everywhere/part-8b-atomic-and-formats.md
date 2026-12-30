@@ -10,7 +10,7 @@ created: 2026-12-25
 
 ## Size
 
-`complex`: a new abstraction in every table family's harness (the typed case form), then about 330 cases converted
+`complex`: a new abstraction in every table family's harness (the typed case form), then about 360 cases converted
 across validation, serialization, cloning, the three format families and parse, plus their feature files, and the
 tools that read the serialization fixtures. Mostly one area (tests), but the abstraction and the tool change are
 decisions the owner sees. If the plan review finds it too big, split it in two PRs in order (allowed by the owner,
@@ -42,8 +42,8 @@ string: validationCase({validate: () => createValidateFn<string>(),
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature (the generated code optimisation and visitor contract test features merge first),
-  then parts 1a to 7d and piece 8a merge before this one. 8c, 8d, 8e, 8f, 8g follow, each its own PR.
+- Blocked by the order of the feature: parts 1a to 7d and piece 8a merge before this one. 8c, 8d, 8e, 8f, 8g follow,
+  each its own PR.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug
   with a minimal repro and the scriptc version, or a case whose subject is untyped input (the target refuses a type the
   user wrote as `any` / `unknown`), pinned with its reason. Pins only go down: no pin raised, no row moved to
@@ -62,15 +62,15 @@ string: validationCase({validate: () => createValidateFn<string>(),
 - The cast helper, the native wrong-shape rule in the shared asserts, and a cast budget test (per-file count of casts
   to `any` / `unknown` / `never` in lane files, only goes down).
 
-### The tables of this piece (counted 2026-12-25)
+### The tables of this piece (counted 2026-12-30)
 
-- validation `Atomic` (21 cases), `DateTime` (9), `TemplateLiteral` (7); serialization `Atomic` (22), `DateTime`
-  (9), `TemplateLiterals` (4); cloning `Atomic` (21), `DateTime` (12), `TemplateLiterals` (4); parse `Atomic`,
+- validation `Atomic` (22 cases), `DateTime` (9), `TemplateLiteral` (10); serialization `Atomic` (23), `DateTime`
+  (9), `TemplateLiterals` (7); cloning `Atomic` (21), `DateTime` (12), `TemplateLiterals` (7); parse `Atomic`,
   `DateTime`, `TemplateLiteral` (per-test files, not tables).
 - format-validation (all groups but `CircularGuard`, which is 8d's): `StringFormat` (69), `DateTime` (32),
-  `StructuralFormat` (14), `NumberFormat` (12), `BigintFormat` (8), `Currency` (3), `Realworld` (2),
-  `CollectionBuilders`; format-transform `StringFormat` (30), `NumberFormat` (4), `BigintFormat` (2);
-  format-serialization (all but `CircularGuard`): `StringFormat` (9), `DateTime` (7), `Realworld` (3),
+  `StructuralFormat` (19), `NumberFormat` (12), `BigintFormat` (8), `Currency` (3), `Realworld` (2),
+  `CollectionBuilders`; format-transform `StringFormat` (32), `Containers` (23), `NumberFormat` (4), `BigintFormat`
+  (2); format-serialization (all but `CircularGuard`): `StringFormat` (9), `DateTime` (7), `Realworld` (3),
   `NumberFormat` (2), `BigintFormat` (1), `Currency` (1).
 - Feature files to start from (confirm by reading each file's types; a file spanning groups goes to the latest piece
   covering one of them, 8g at the latest): `brand`, `boundAliases`, `typeFormats`, `contentFormats`,
@@ -78,7 +78,10 @@ string: validationCase({validate: () => createValidateFn<string>(),
   `domainAllowedValues`, `formatErrorType`, `formatLengthOverrides`, `formatTransformCallable`, `transformIsolation`,
   `transformSpellings`, `numberMultipleOf`, `builtinPatternSamples`, `generatedPatternSamples`, `jsOnlyPatterns`,
   `unsafePatternOptOut`, `datetime-splitchar-lane-disagreement`, `enumBuilder`, `sameTextLiterals`,
-  `symbolLiteralWire`, `kindConstants`.
+  `symbolLiteralWire`, `kindConstants`, `dateLimits`, `dateTimeBoundLayouts`, `formatLimits`, `patternFlags`,
+  `templateLiteralFormat`, `enumValues`, `infiniteLiteral`.
+- `format-transform/Containers` is marked `plainBuild`. With typed thunks it gets a normal pin and loses the mark.
+- Many `StructuralFormat` cases hold `any` / `unknown` (105 refused sites), so 8a cuts them. The rest is typed here.
 - Lane lists with entries for these suites (8a re-measured them under the target): `NO_RUN_TESTS` for
   `parse/DateTime`, `enumBuilder`, `kindConstants`, `typeFormats`; `NO_COMPILE_TESTS` for `parse/DateTime` (nine
   Temporal tests, SC2020), `formatErrorType` ("asserts the per-format errorType a brand types; mion compile strips
@@ -113,9 +116,12 @@ string: validationCase({validate: () => createValidateFn<string>(),
 
 ### Skips in these tables
 
-- Temporal: 57 per-case `no-compile` skips across the suites, almost all in these Date groups and parse `DateTime`;
-  plus `URL` (3). scriptc 0.5.1 has neither built-in (SC2020). Part 7 adds registry entries for both: each skip names
-  that entry and the version.
+- Temporal: 57 per-case `no-compile` skips across the suites, almost all in these Date groups and parse `DateTime`.
+  scriptc 0.5.1 has no `Temporal` (SC2020). Each skip names part 7's registry entry and the version.
+- `URL`: 3 skipped cases (a `URL` in serialization `Atomic` and in cloning `DateTime`, and cloning's `{link: URL}`),
+  `urlObject` cut whole (19 tests). `new URL(text)`, `instanceof URL` and a `URL` member build strict and run (part 7
+  measured it), so build each one again. What passes loses its skip. Only `URL` read as a value, `URL[]` and
+  `Set<URL>` may keep one, naming part 7's entry.
 - `serialization/Atomic` `number_not_supported` (`Infinity` writes `null`): `no-run`, "scriptc throws on a wrong shape
   at decode": 8a's native rule decides it; the skip goes.
 - Cases whose type the user wrote as `any` / `unknown` (the `any` and `unknown` atomic cases, broad best-effort
@@ -125,13 +131,13 @@ string: validationCase({validate: () => createValidateFn<string>(),
 
 ### What the prerequisites will likely change (re-check here first)
 
-- Optimise feature: generated output and its counts move; types said once types the format helpers' locals (no more
-  `any` locals in the domain, email and date-time checks), which removes findings these format suites would show.
-  Nodes for text moves the errors families' `pth` / `er` onto nodes: the errors asserts see the same values.
-- Visitor contract test: the harness has no switch over kinds; nothing to label unless a generator fix adds one.
+- The generated code optimisation and the visitor contract test are on main. The harness has no switch over kinds;
+  nothing to label unless a generator fix adds one.
 - Part 5: `typedInput` gone, validators take `T`, parse and restore take the wire type, tests that pass wrong values
-  cast `as any` at the call (to be folded into the helper here). Part 7: Temporal / `URL` registry entries, typed mocks.
-- 8a: the exact names of the helper, the native rule and the batch groups.
+  cast `as any` at the call (to be folded into the helper here). Part 7: `URL` members, the Temporal and `URL`
+  registry entries, typed mocks.
+- 8a: the exact names of the helper, the native rule and the batch groups; how it cuts the mutate thunks, since the
+  typed form must keep a case valid without them.
 
 ## Blockers
 
@@ -189,8 +195,8 @@ setup; the oracle helpers are already generic over `T`.
   asserts take typed functions and typed samples, and apply 8a's native rule to `wrongShape`.
 - This piece's tables (listed above) and parse files use it. Their ad hoc casts are gone (cast budget at zero for
   these files); wrong-shaped values come from the helper.
-- Their per-case skips: Temporal / `URL` name part 7's entries; the wrong-shape skip gone; any other skip either gone
-  (passes now) or naming a registry bug and version; dynamic-roots cuts unchanged.
+- Their per-case skips: Temporal names part 7's entry, and so does any `URL` case that still fails; the wrong-shape skip
+  gone; any other skip either gone (passes now) or naming a registry bug and version; dynamic-roots cuts unchanged.
 - Their suites' pins measured and lowered, `{}` the goal; any finding left names a registry bug with its repro.
 - Their feature files typed the same way (helper for wrong values, no erased harness).
 - Agent docs: the test folder's and the serialization suite's describe the typed case form.
@@ -225,14 +231,16 @@ None: no runtime behaviour change; the Node against binary comparison is the ora
 
 ## Out of scope
 
-- Arrays and tuples (8c), objects, records and every circular guard suite including the format ones (8d), unions
-  (8e), the rest of the tables and deleting the old form (8f), the remaining feature files and the close-out (8g).
+- Arrays and tuples (8c), objects, records and every circular guard suite including the format ones (8d), unions (8e),
+  the rest of the tables, every mock suite and deleting the old form (8f), the remaining feature files and the close-out
+  (8g).
 - Benchmark shards and staging: part 9 (it reads the fixtures typed here).
 - Generator typing per kind (parts 3a to 3g); mocking internals (part 7).
 
 ## Limits
 
-- Temporal and `URL` cases stay out of the native build while scriptc has no lowering (registry entries).
+- Temporal cases, and `URL` read as a value or held in a list or `Set`, stay out of the native build while scriptc
+  refuses them (registry entries).
 - Cases the target refuses because the user wrote `any` / `unknown` stay out of the native build.
 
 ## Done when

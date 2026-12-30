@@ -33,16 +33,15 @@ registerPureFn(function addBox(b: Box, n: number): number { return b.v + n; });
 export function addBox(b: any, n: number): number { return b.v + n; }
 ```
 
-Optimise part 6 makes the pure fn alias `ReturnType<typeof f>`, so an `any` the copier writes also flows into every
-caller's typed fetch.
+The typed module also spells the signature out as the alias callers fetch the function with (`export type __rt_pf… =
+(b: any, n: number) => number`), so an `any` the copier writes also flows into every caller.
 
 ## Status
 
-Blocked like every part: the generated code optimisation feature and the visitor contract test feature merge first, then
-parts 1a to 7. Order: 7 → 7b1 → 7b2 → 7c → 7d → 8a. This part may run beside parts 7b1 and 7b2: it touches only Go in
-the pure function copier, the pure function index and the diagnostics registry, which 7b1 and 7b2 do not touch. It must
-merge before part 8a. The build session re-checks this plan against main first (see "What the prerequisites will likely
-change").
+Blocked by the order of the feature: parts 1a to 7 merge first. The feature's prerequisites (optimised generated code,
+visitor contract test, generated mocks) are merged; checked against main on 2026-12-30. Order: 7 → 7b1 → 7b2 → 7c → 7d
+→ 8a. This part may run beside parts 7b1 and 7b2: it touches only Go in the pure function copier, the pure function
+index and the diagnostics registry, which 7b1 and 7b2 do not touch. It must merge before part 8a.
 
 ## Context
 
@@ -69,10 +68,13 @@ change").
   the same rule to the classes and enums the typed copier meets: it imports the exported named type, and never prints
   a class or an enum structurally.
 
-### Where the copier writes `any` today (checked in `typedtext.go` and `typedtext_test.go` at d65d606)
+### Where the copier writes `any` today (`typedtext.go`, `typedtext_test.go`, 2026-12-30)
 
 - A type reference to anything but a top-level type alias or interface (`copyable`): a class (`Box`), an enum, an
   interface inside `declare module`.
+- **A type with a key read from a module's value** (`{[brand]: 1}`, `interface Row {[Kind.A]: number}`): the copy cannot
+  stand alone, so the whole type, alias or interface becomes `any` (`transformTypeLiteral`, `standsAlone`,
+  `isModuleKey`). Most `TF` formats are such types: today's guide tip says to use a plain `string` for a strict build.
 - `Box<Other>`: a non-copyable reference drops its type arguments with it.
 - `typeof x` for an outer value (`cfg: typeof config` → `any`): `transformTypeQuery` keeps `typeof x` when the span or
   the platform declares `x`, else prints `x`'s type only when the print "names nothing" (an `as const` list). The test
@@ -169,7 +171,11 @@ change").
 7. **Built-in pure functions.** run-types' own helpers take `unknown`; part 7c stops generated code calling them under
    target scriptc or marks them with a bug. Solution: built-in ids stay exempt here (`purefnids.Has`), as for
    `purefn-too-many-copied-types`; part 7c owns them.
-8. **Copy count.** Structural copies and imports can push a module past 20 copied types. Solution: keep the existing
+8. **Types with a key from a module's value.** Two cases:
+   - a **format or brand** (`TF.Email`, `string & {readonly [brand]: 'x'}`): under target scriptc the copier writes the
+     base type (`string`), as the metadata strip already does for project sources. No refusal, and the guide tip goes;
+   - an **object type** (`interface Row {[Kind.A]: number}`): owner question 3.
+9. **Copy count.** Structural copies and imports can push a module past 20 copied types. Solution: keep the existing
    dev error and its count; record in the PR which corpus modules move.
 
 ## Design
@@ -199,22 +205,25 @@ change").
 2. **Refusal.** The diagnostic(s), corpus rows, nested grid, paired marker tests, docs catalog entry.
 3. **Artifact field and consumer check.** Field written on every typed row; consumer refusal; AST check for older rows.
 
-## What the prerequisites will likely change under this plan
+## What landed on main
 
-- **Optimise part 6 (types said once)**: the pure fn alias becomes `ReturnType<typeof f>`, so the signature lives only
-  in the body text this part copies; the separate signature text goes for typed pure fns, an untyped one keeps
-  `(...args: any[]) => any`. Read its merged copier before stage 1.
-- **Optimise part 7 (nodes for text)**: keeps the pure fn typed text and its name list (`runTypesNames`) as they are;
-  no conflict expected.
-- **Visitor contract test**: no kind visitor here.
-- **Part 7b1**: no shared file; it may run in parallel.
+- The pure fn alias stays spelled out (reading it off the body was dropped: its extra name can clash in single-file
+  module mode), so a copy is written in two places, the body and the alias. An untyped pure function keeps
+  `(...args: any[]) => any`.
+- The typed text keeps its name list `runTypesNames`; run-types' public type names are written as imports, never copied.
+- No RunType kind visitor here, so nothing for the visitor contract test.
+- Open flat todos on the same copier; re-read whichever landed: `copied-types-replace-a-global-type.md` (names of
+  copies), `copied-type-parameter-loses-its-constraint.md` (its fix writes `any` for the whole type, which target
+  scriptc would then refuse; importing the class by name removes most cases), `unused-type-imports-in-ts-output.md`,
+  `pure-functions-call-each-other-directly.md`.
 
 ## Tests
 
 - Go copier tests: each `any` row of `typedtext_test.go` under target scriptc (copied, imported, or refused) and
   copied or imported the same way under a plain typed build (refused rows keep today's `any` there); an exported class and an exported enum imported by name in the body and in an
   inner position; a non-exported class in the signature reports only `purefn-signature-type-not-exported`, in the body
-  this part's code; a written `any` and a written `unknown` refused, a built-in pure fn not.
+  this part's code; a written `any` and a written `unknown` refused, a built-in pure fn not; a `TF`
+  format parameter written as its base type.
 - Diagnostic: corpus rows (own source and, if split, installed package), nested grid, paired marker tests covering both
   `getRunTypeId` call shapes.
 - Artifact: the new field written on every typed row; a consumer target scriptc build refuses a row with gaps, an
@@ -229,7 +238,8 @@ change").
   stops naming it.
 - Pure functions guide (`09.pure-functions.md`): the line saying overrides, batch mappers and `.js` files need no
   written types (true for plain builds; under target scriptc the override takes its context and `.js` is refused);
-  the "too many copied types" line if counts move; the `overrideJsonEncoder<User>((user) => …)` example stays valid.
+  the "Copied Type Limit" tip on `TF` formats goes; the "too many copied types" line if counts move; the
+  `overrideJsonEncoder<User>((user) => …)` example stays valid.
 - The diagnostic catalog entry comes from the code's Headline / Summary / Fix (add-diagnostic skill).
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
@@ -264,6 +274,13 @@ answer per row.
 - No strict pin rises; Node suites and fuzz lanes pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Owner question (open)
+
+3. **An object type with a key from a module's value.** `enum Kind {A = 'a'}`, `interface Row {[Kind.A]: number}`, used
+   as a parameter of a pure function: today `any`. Recommendation: the rule of question 2, import `Row` by name when it
+   is exported, else refuse under target scriptc (a plain typed build keeps `any`). Alternative: copy it with the key
+   resolved (`{a: number}`), which needs no export but does not work for a `unique symbol` key.
 
 ## Owner questions (decided 2026-12-25)
 
