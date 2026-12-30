@@ -1,4 +1,4 @@
-import {afterAll, beforeAll, describe, expect, inject, it, vi} from 'vitest';
+import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
 import {frozenRows, frozenTable} from '../../util/frozenMocks.ts';
 import type {FrozenRow} from '../../util/generatedMockCase.ts';
 import {FROZEN_MOCKS} from '../../util/frozenMockValues.ts';
@@ -16,9 +16,7 @@ describe('generated mocks: seeded values stay the same', () => {
     const rows: Record<string, FrozenRow> = (table[group] = {});
     describe(group, () => {
       for (const [name, testCase] of Object.entries(cases)) {
-        // TypeScript output has no generated mock here to compare: the rows stay as they are.
-        const kept = testCase.jsOnly && inject('emitsTypes');
-        it(testCase.title, async () => void Object.assign(rows, kept ? keptRows(group, name) : await frozenRows(name, testCase)));
+        it(testCase.title, async () => void Object.assign(rows, await frozenRows(name, testCase)));
       }
     });
   }
@@ -28,8 +26,3 @@ describe('generated mocks: seeded values stay the same', () => {
     expect(Object.keys(FROZEN_MOCKS)).toEqual(Object.keys(table));
   });
 });
-
-function keptRows(group: string, name: string): Record<string, FrozenRow> {
-  const names = [name, `${name}_value`].filter((row) => FROZEN_MOCKS[group][row]);
-  return Object.fromEntries(names.map((row) => [row, FROZEN_MOCKS[group][row]]));
-}

@@ -92,11 +92,11 @@ export const FROZEN_MOCKS: Record<string, Record<string, FrozenRow>> = {
     date_arm: ['d800c260', '54d7151d', 'object null'],
     data_class: ['a562a5cf', '488c7110', '{id: number 2011, locked: boolean false, nick: undefined und...'],
     class_list: ['9c70cc60', '8dfc7728', '[{id: number 9737, locked: boolean true, nick: string $t0Y]!...'],
-    map_of_class: ['7a2c6507', '6c0175d9', 'Map [[string rA[$EeR2Al~pyIPp,y7U*iA)$t0Y]!nBp!@a y]k&#D<e*1...'],
     class_loop: ['32a9da76', 'afff8946', '{name: string ;rA[$EeR2Al~pyIPp,y7U, next: undefined undefin...'],
     generic_class: ['9ca9dcec', '30e01414', '{item: number 2011}'],
   },
   CLASS_NODE: {
+    map_of_class: ['7a2c6507', '6c0175d9', 'Map [[string rA[$EeR2Al~pyIPp,y7U*iA)$t0Y]!nBp!@a y]k&#D<e*1...'],
     url: ['9ffd09ea', '36c6314d', '{}'],
     object: ['58f980bc', 'db8d7624', '{a: number 1}'],
     object_member: ['2c2b066c', '814addbf', '{o: {a: string hello, b: number 2, c: string wold, d: number...'],

@@ -122,6 +122,14 @@ func (rules mockRules) contained(value *codenode.Node, of *reflection.RunType, r
 // mockFits never inlines child's `validate`: the call types the value, and a validator of the user's own counts.
 // `of` is the type value was drawn from, nil when not known.
 func mockFits(child, of *reflection.RunType, value any, ctx *EmitContext) *codenode.Node {
+	if known := mockKnownFit(child, of, ctx); known != nil {
+		return known
+	}
+	return codenode.Atom(mockValidator(child, ctx), "(", value, ")")
+}
+
+// mockKnownFit is nil when only the value can tell.
+func mockKnownFit(child, of *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	resolved := ctx.ResolveRef(child)
 	// scriptc refuses to use a value as a type it can never have.
 	if of != nil && overrideHashForTag(resolved, "val") == "" && mockNeverBoth(resolved, ctx.ResolveRef(of)) {
@@ -133,7 +141,7 @@ func mockFits(child, of *reflection.RunType, value any, ctx *EmitContext) *coden
 	case matchesNone:
 		return codenode.False()
 	}
-	return codenode.Atom(mockValidator(resolved, ctx), "(", value, ")")
+	return nil
 }
 
 func mockValidator(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
@@ -148,20 +156,21 @@ type mockConversion struct {
 }
 
 // narrows: a plain test of the value is not enough to use it as `to`. from is nil when not known.
-func (conversion mockConversion) narrows(ctx *EmitContext) (narrows, hasCode bool) {
-	from, to := conversion.from, ctx.ResolveRef(conversion.to)
-	if from != nil {
-		from = ctx.ResolveRef(from)
-		if mockHoldsType(to, from, ctx) {
-			return false, true
-		}
+func (conversion mockConversion) narrows(ctx *EmitContext) bool {
+	if from := conversion.from; from != nil && mockHoldsType(ctx.ResolveRef(conversion.to), ctx.ResolveRef(from), ctx) {
+		return false
 	}
 	// value-of-another-object-type
-	if !ctx.Profile().NarrowsMockedValues() {
-		return false, true
-	}
+	return ctx.Profile().NarrowsMockedValues()
+}
+
+// isGap: the value would have to be narrowed, and no native program can.
+func (conversion mockConversion) isGap(ctx *EmitContext) bool {
 	// value-of-another-collection-type
-	return true, !ctx.Profile().RefusesMockedCollections() || from != nil && !conversion.isKey && !reflection.MockReaches(from, ctx.walker.resolveRef, isSetOrMap)
+	if !ctx.Profile().RefusesMockedCollections() || !conversion.narrows(ctx) || mockKnownFit(conversion.to, conversion.from, ctx) != nil {
+		return false
+	}
+	return conversion.from == nil || conversion.isKey || reflection.MockReaches(ctx.ResolveRef(conversion.from), ctx.walker.resolveRef, isSetOrMap)
 }
 
 // narrow declares found: the drawn value as `{value}` of the type `to`, undefined when its validator refuses it.
@@ -482,6 +491,11 @@ func mockFitDraws(body *codeBuilder, drawn mockFitType, order []mockFitType, cal
 			continue
 		}
 		hasOthers = true
+		conversion := mockConversion{from: drawn.rt, to: other.rt}
+		if other.when == nil && conversion.isGap(ctx) {
+			isAlone, tests.refuses = false, true
+			continue
+		}
 		fits := mockFits(other.rt, drawn.rt, value, ctx)
 		if other.when != nil {
 			others.Add(other.when)
@@ -489,11 +503,8 @@ func mockFitDraws(body *codeBuilder, drawn mockFitType, order []mockFitType, cal
 			continue
 		}
 		isAlone = false
-		conversion := mockConversion{from: drawn.rt, to: other.rt}
-		if narrows, hasCode := conversion.narrows(ctx); fits.Value() == codenode.ValueTrue || fits.Value() == codenode.ValueFalse || !narrows {
+		if fits.Value() == codenode.ValueTrue || fits.Value() == codenode.ValueFalse || !conversion.narrows(ctx) {
 			tests.add(nil, fits)
-		} else if !hasCode {
-			return false
 		} else {
 			narrowed = conversion
 		}
@@ -557,7 +568,10 @@ func (bounds mockBounds) endItems(body *codeBuilder, when, index *codenode.Node,
 func mockRuledArray(rt *reflection.RunType, list *codenode.Accessor, count *codenode.Node, named mockNamed, bounds mockBounds, ctx *EmitContext) RTCode {
 	var body, fill codeBuilder
 	itemCall, length := mockContext(ctx, "item"), textNode(ctx.NextLocalVar("n"))
-	hasNoItems := mockHasNoValue(rt.Child, ctx)
+	hasNoItems := mockHasNoItem(rt.Child, ctx)
+	if asked := mockCountAsked(rt.Child, named, count, ctx); hasNoItems && asked != nil {
+		count, hasNoItems = asked, false
+	}
 	if hasNoItems {
 		body.add(count, ";")
 		if len(bounds.rules.contains) == 0 {
@@ -613,11 +627,7 @@ func mockContainsItems(body *codeBuilder, rt *reflection.RunType, list *codenode
 			return false
 		}
 		put := codenode.Code(matched, ".push(", match, ")")
-		once := mockMatch(mockConversion{from: check.Child, to: rt.Child}, draw.Node, match, "the items type are contradictory.", put, ctx)
-		if once == nil {
-			return false
-		}
-		body.code(mockTimes(check.Min, ctx, once))
+		body.code(mockTimes(check.Min, ctx, mockMatch(mockConversion{from: check.Child, to: rt.Child}, draw.Node, match, "the items type are contradictory.", put, ctx)))
 		body.add(";")
 	}
 	var isNew *codenode.Accessor
@@ -686,10 +696,13 @@ func mockTimes(times float64, ctx *EmitContext, body *codenode.Node) RTCode {
 	return countLoop(ctx.counter("i"), textNode(formats.FormatNumber(times)), RTCode{Node: body, Type: CodeS})
 }
 
-// mockMatch throws when the collection's own type refuses the drawn match, else runs next. Nil: no code.
+// mockMatch throws when the collection's own type refuses the drawn match, else runs next.
 func mockMatch(conversion mockConversion, draw *codenode.Node, match *codenode.Accessor, clash string, next *codenode.Node, ctx *EmitContext) *codenode.Node {
 	throws := func() *codenode.Node {
 		return mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: the contains child and "+clash+mockNeedsValues)))
+	}
+	if conversion.isGap(ctx) {
+		return codenode.Code("void(", draw, ");", mockGapConversion.throw(ctx).Node)
 	}
 	switch fits := mockFits(conversion.to, conversion.from, match, ctx); fits.Value() {
 	case codenode.ValueTrue:
@@ -697,11 +710,7 @@ func mockMatch(conversion mockConversion, draw *codenode.Node, match *codenode.A
 	case codenode.ValueFalse:
 		return codenode.Code("void(", draw, ");", throws())
 	default:
-		narrows, hasCode := conversion.narrows(ctx)
-		if !hasCode {
-			return nil
-		}
-		if !narrows {
+		if !conversion.narrows(ctx) {
 			return codenode.Code("const ", match, "=", draw, ";if(!", fits, ")", throws(), ";", next)
 		}
 		found := ctx.element("found", nil)
@@ -734,11 +743,7 @@ func mockMatches(body *codeBuilder, rt *reflection.RunType, entries mockCollecti
 			match := ctx.element("match", nil)
 			put := codenode.Code("if(", entries.isNew(match), "){", entries.add(match), ";"+placed+"=true}")
 			conversion := mockConversion{from: check.Child, to: entries.inner[0], isKey: true}
-			found := mockMatch(conversion, draw.Node, match, "the Set member type are contradictory.", put, ctx)
-			if found == nil {
-				return false
-			}
-			once.add(found)
+			once.add(mockMatch(conversion, draw.Node, match, "the Set member type are contradictory.", put, ctx))
 		}
 		once.add("}if(!"+placed+")", mockSamplingThrow(ctx, textNode(quoteJS("Cannot mock contains: "+collapse+mockNeedsValues))))
 		body.code(mockTimes(check.Min, ctx, once.done(CodeS).Node))
@@ -813,8 +818,23 @@ func mockPairMatch(child *reflection.RunType, draw *codenode.Node, entries mockC
 			read = codenode.Code(holdsPair, "?", read, ":undefined")
 		}
 		drawnHalf := mockHalf(child, i, ctx)
-		fits, named, choice := mockFits(entries.inner[i], drawnHalf, half, ctx), entries.named[i], codenode.Code("")
-		if named.isSet() && mockIsOpenHalf(child, i, ctx) {
+		conversion, named, choice := mockConversion{from: drawnHalf, to: entries.inner[i], isKey: i == 0}, entries.named[i], codenode.Code("")
+		isAsked := named.isSet() && mockIsOpenHalf(child, i, ctx)
+		if conversion.isGap(ctx) {
+			refused := mockGapConversion.throw(ctx).Node
+			if !isAsked {
+				body.add(refused)
+				return body.done(CodeS).Node
+			}
+			value := mockChild(entries.inner[i], entries.call, named, ctx)
+			if value.Type == CodeNS {
+				return nil
+			}
+			body.add("if(", named.isUnnamed(), ")", refused, ";const ", part, "=", value.Node, ";")
+			continue
+		}
+		fits := mockFits(conversion.to, drawnHalf, half, ctx)
+		if isAsked {
 			value := mockChild(entries.inner[i], entries.call, named, ctx)
 			if value.Type == CodeNS {
 				return nil
@@ -836,12 +856,7 @@ func mockPairMatch(child *reflection.RunType, draw *codenode.Node, entries mockC
 		case fits.Value() == codenode.ValueFalse:
 			body.add("const ", part, "=", own.Node, ";")
 		default:
-			conversion := mockConversion{from: drawnHalf, to: entries.inner[i], isKey: i == 0}
-			narrows, hasCode := conversion.narrows(ctx)
-			if !hasCode {
-				return nil
-			}
-			if !narrows {
+			if !conversion.narrows(ctx) {
 				body.add("const ", half, "=", read, ",", part, "=", choice, fits, "?", half, ":", own.Node, ";")
 				continue
 			}
@@ -971,7 +986,7 @@ func (object *mockKeyed) drop(member *reflection.RunType, reason string, ctx *Em
 	if !member.Optional {
 		return codenode.Code(mockConstrainedThrow(reason, ctx), ";")
 	}
-	return mockDropNamed(object.record.Member(member.Name, member.IsSafeName), object.named[member.Name], reason, ctx)
+	return mockDropNamed(mockHeldMember(object.record, member, ctx), object.named[member.Name], reason, ctx)
 }
 
 func mockDropNamed(held *codenode.Accessor, named mockNamed, reason string, ctx *EmitContext) *codenode.Node {
@@ -1083,7 +1098,7 @@ func (object *mockKeyed) redraw(body *codeBuilder, ctx *EmitContext) bool {
 	if len(object.members) > 0 {
 		body.add("switch(", key, "){")
 		for _, member := range object.members {
-			held := object.record.Member(member.Name, member.IsSafeName)
+			held := mockHeldMember(object.record, member, ctx)
 			fit := rules.fitOf(member, object.named[member.Name], held.Node(), ctx)
 			if fit == nil {
 				return false
@@ -1205,7 +1220,8 @@ func (rules mockRules) tupleContains(body *codeBuilder, drawn *codenode.Node, it
 // openType is the record of the keys that are not declared.
 func (rules mockRules) openType(signatures []*reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	var keys []*codenode.TSType
-	if len(rules.patterns) > 0 {
+	// `Object.keys` reads a record of symbols too.
+	if len(rules.patterns) > 0 || slices.ContainsFunc(signatures, func(signature *reflection.RunType) bool { return isSymbolKeyedIndexSig(signature, ctx) }) {
 		keys = append(keys, typeString)
 	}
 	for _, signature := range signatures {

@@ -397,10 +397,6 @@ func (tuple *boundedTuple) close(body *codeBuilder, items *codenode.TSType, boun
 // mockBoundedObject writes the index keys to a record of their own, so each key is dropped where its type allows it.
 func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object objectMock, bounds mockBounds, ctx *EmitContext) RTCode {
 	signatures := object.signatures
-	// mock-count-of-a-dropped-key
-	if ctx.Profile().RefusesMockCountsOfDroppedKeys() && mockHasHiddenKey(rt, ctx) {
-		return RTCode{Type: CodeNS}
-	}
 	types := ctx.walker.ts()
 	var body codeBuilder
 	if bounds.needsItems() && mockOnLoop(rt, ctx) && slices.ContainsFunc(signatures, func(signature *reflection.RunType) bool {
@@ -431,7 +427,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 		for _, member := range optional {
 			if !slices.Contains(closedKeys, member.Name) {
 				drops.add("if(!", bounds.isListed(textNode(quoteJS(member.Name)), ctx), ")",
-					mockDropNamed(record.Member(member.Name, member.IsSafeName), object.named[member.Name], mockRefusedProperty(member.Name), ctx))
+					mockDropNamed(mockHeldMember(record, member, ctx), object.named[member.Name], mockRefusedProperty(member.Name), ctx))
 			}
 		}
 	}
@@ -449,7 +445,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 			return codenode.Code("&&Object.keys(", record, ").includes("+quoteJS(member.Name)+")")
 		}
 		for _, member := range optional {
-			held, own := record.Member(member.Name, member.IsSafeName), codenode.Code("")
+			held, own := mockHeldMember(record, member, ctx), codenode.Code("")
 			if bounds.closed != nil || leavesNoKey(member) {
 				own = isKey(member)
 			}
@@ -459,7 +455,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 			body.add("for(const ", key, " of Object.keys(", indexed, "))if("+isOver+"){delete ", indexed.Index(key), ";"+left+"--}")
 		}
 		for _, member := range optional {
-			held, own := record.Member(member.Name, member.IsSafeName), codenode.Code("")
+			held, own := mockHeldMember(record, member, ctx), codenode.Code("")
 			// A dropped `toString` still reads as the inherited one.
 			if isInheritedPropertyName(member.Name) {
 				own = isKey(member)
@@ -564,8 +560,22 @@ func mockHasHiddenKey(rt *reflection.RunType, ctx *EmitContext) bool {
 		if member.IsStatic || member.Kind == reflection.KindIndexSignature || mockHasNoKey(member.Name) {
 			return false
 		}
-		return isMethodMember(member.Kind) || reflection.ValueNonData(ctx.ResolveRef(member.Child), ctx.ResolveRef) != reflection.Data
+		return mockIsHiddenKey(member, ctx)
 	})
+}
+
+// mockIsHiddenKey: the member is in the value, but `T_<id>` drops it.
+func mockIsHiddenKey(member *reflection.RunType, ctx *EmitContext) bool {
+	return isMethodMember(member.Kind) || reflection.ValueNonData(ctx.ResolveRef(member.Child), ctx.ResolveRef) != reflection.Data
+}
+
+// mockHeldMember reads a member of the record; `unknown` never reaches a native program, where such a type is a gap.
+func mockHeldMember(record *codenode.Accessor, member *reflection.RunType, ctx *EmitContext) *codenode.Accessor {
+	if ctx.EmitsTypes() && mockIsHiddenKey(member, ctx) {
+		name := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
+		record = record.As(codenode.ObjectType(codenode.TSItem{Name: name, Type: typeUnknown, Optional: true}), 0)
+	}
+	return record.Member(member.Name, member.IsSafeName)
 }
 
 // mockOptionalKeys are the members a rule may drop, in the order JavaScript lists their keys.

@@ -189,6 +189,10 @@ func mockAsk(part *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 // mockAnswer is what the function in part answers for rt, in the form its format gives a value.
 // takesUndefined: the place may be left out.
 func mockAnswer(rt *reflection.RunType, part *codenode.Accessor, takesUndefined bool, ctx *EmitContext) *codenode.Node {
+	if reflection.FamilyOf(rt.Kind) == reflection.FamilyFunction {
+		// mockPartArms types the answer `unknown`.
+		return codenode.Cast(mockAsk(part, ctx), ctx.valueType(rt), 0)
+	}
 	if rt.FormatAnnotation == nil {
 		return mockAsk(part, ctx)
 	}
@@ -348,8 +352,12 @@ func isMockField(member *reflection.RunType) bool {
 
 // mockNamedArm is the arm that settings of a union go to: they name `X` in `X | null`. Nil when more than one is present.
 func mockNamedArm(rt *reflection.RunType, ctx *EmitContext) *reflection.RunType {
+	if mockHasBrokenArm(rt, ctx) {
+		return nil
+	}
 	var named *reflection.RunType
-	for _, arm := range mockUnionArms(rt, ctx).data {
+	// The settings' type is the same on every target, so an arm that a native program leaves out counts here.
+	for _, arm := range reflection.MockArms(rt, reflection.NoValueIDs(mockReachable(rt, ctx)), ctx.ResolveRef, false) {
 		resolved := ctx.ResolveRef(arm)
 		if resolved.Kind == reflection.KindNull || resolved.Kind == reflection.KindUndefined || resolved.Kind == reflection.KindVoid {
 			continue

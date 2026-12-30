@@ -114,12 +114,12 @@ func TestMock_RuleValueOfAnotherType(t *testing.T) {
 		{"an item type that takes all", with(mockRuled(one("left"), mockArrayOf("root", "all")), append(left, &reflection.RunType{ID: "all", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("any"), makeRef("boo")}})...), nil, "mockNarrow(drawn0,Eq2V_"},
 		{"another object", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), nil, "mockNarrow(drawn0,Eq2V_"},
 		{"another object, fixed", with(mockRuled(one("right"), mockArrayOf("root", "left")), append(left, right...)...), []string{narrowed}, "const match0="},
-		{"another Set", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), nil, ""},
+		{"another Set", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), nil, mockGapConversion.what},
 		{"another Set, fixed", with(mockRuled(one("sb"), mockArrayOf("root", "sa")), set("sa", "str"), set("sb", "boo")), []string{collection}, "mockNarrow(drawn0,Eq2V_sa.fn)"},
-		{"another member", with(mockRuled(one("right"), set("root", "left")), append(left, right...)...), nil, ""},
+		{"another member", with(mockRuled(one("right"), set("root", "left")), append(left, right...)...), nil, mockGapConversion.what},
 	} {
 		text := mockContainerEntry(t, row.nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile().WithFixed(row.fixed...)})
-		if row.want == "" && text != "" || !strings.Contains(text, row.want) {
+		if !strings.Contains(text, row.want) {
 			t.Errorf("%s: no %q in %q", row.name, row.want, text)
 		}
 		if narrows := strings.Contains(row.want, "mockNarrow"); narrows != strings.Contains(text, "mockNarrow(") {

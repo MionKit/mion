@@ -1,7 +1,7 @@
 // The one runner of test/suites/generated-mocks: each case in both call shapes, over seeds and option bags.
 
 import {inspect} from 'node:util';
-import {expect, inject} from 'vitest';
+import {expect} from 'vitest';
 import type {RunType} from '../../src/runtypes/types.ts';
 import type {MockOptions} from '../../src/mocking/mockTypes.ts';
 import {isImpossible} from '../../src/mocking/childMatch.ts';
@@ -12,13 +12,6 @@ import type {GeneratedMockCase, MockShape} from './generatedMockCase.ts';
 import {checkSameValues, compareSides} from './sameValues.ts';
 import {valuesOf} from './valuesOf.ts';
 import {walkedMock} from './walkedMock.ts';
-
-declare module 'vitest' {
-  interface ProvidedContext {
-    /** Set by vitest.ts-emit.config.ts. */
-    emitsTypes?: true;
-  }
-}
 
 const SEEDS = Array.from({length: 50}, (_, i) => i + 1);
 /** For lists of thousands of items. */
@@ -98,8 +91,7 @@ function comparePublicMock({mock, runType}: MockShape, title: string, options: P
 }
 
 export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<void> {
-  const {levels = 1, slow, jsOnly} = testCase;
-  const generated = !(jsOnly && inject('emitsTypes'));
+  const {levels = 1, slow} = testCase;
   const unset = unsetOptions(testCase.kind);
   for (const shape of ['static', 'value'] as const) {
     const {runType, mock} = testCase[shape]();
@@ -111,7 +103,7 @@ export async function assertGeneratedMock(testCase: GeneratedMockCase): Promise<
       if (unsetCap && (levels > 1 || slow)) continue;
       const {seeds, calls} = unsetCap ? UNCAPPED : levels > 2 || slow ? DEEP : {seeds: SEEDS, calls: 5};
       const report = await checkSameValues(runType, {title, seeds, calls, options});
-      expect(report.generated, `${title} has a generated mock`).toBe(generated);
+      expect(report.generated, `${title} has a generated mock`).toBe(true);
       expect(report.difference, `${title} ${Object.keys(options)}`).toBeUndefined();
     }
     await assertSameWithValues(runType, title, levels > 2 || slow ? 10 : 40);

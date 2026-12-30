@@ -86,23 +86,22 @@ func (profile Profile) MocksWithoutValidator() bool {
 	return profile.active("mock-holds-no-wrong-value")
 }
 
-// RefusesMockCollectionsBehindTwoTypes: the walker mocks a Map or Set on a loop, or of a class with a hidden member.
-// Any typed output asks, as for the next two: a native build of plain typed output looks the same from here.
+// RefusesMockCollectionsBehindTwoTypes: a Map or Set on a loop, or of a class with a hidden member, has no mock.
 func (profile Profile) RefusesMockCollectionsBehindTwoTypes() bool {
 	return profile.active("collection-behind-two-types")
 }
 
-// RefusesMockUndefinedOrRegExpKeys: a Set item or Map key of undefined, void or RegExp is mocked by the walker.
+// RefusesMockUndefinedOrRegExpKeys: a Set item or Map key of undefined, void or RegExp has no mock.
 func (profile Profile) RefusesMockUndefinedOrRegExpKeys() bool {
 	return profile.active("undefined-or-regexp-collection-key")
 }
 
-// RefusesMockNonDataValues: a RegExp or function that is a root, an item or a Promise's value is mocked by the walker.
+// RefusesMockNonDataValues: a RegExp or function that is a root, an item or a Promise's value has no mock.
 func (profile Profile) RefusesMockNonDataValues() bool {
 	return profile.active("undefined-cast-to-a-member-type")
 }
 
-// RefusesMockArmsTheTypeLacks: a union with an arm its T_<id> drops is mocked by the walker.
+// RefusesMockArmsTheTypeLacks: a union's mock never picks an arm its T_<id> drops.
 func (profile Profile) RefusesMockArmsTheTypeLacks() bool {
 	return profile.active("mock-arm-its-type-lacks")
 }
@@ -118,7 +117,7 @@ func (profile Profile) SettlesAnswersFirst() bool {
 	return profile.active("narrowed-union-keeps-its-type")
 }
 
-// RefusesMockCountsOfDroppedKeys: an object with key rules and a member its T_<id> drops is mocked by the walker.
+// RefusesMockCountsOfDroppedKeys: an object with key rules and a member its T_<id> drops has no mock.
 func (profile Profile) RefusesMockCountsOfDroppedKeys() bool {
 	return profile.active("mock-count-of-a-dropped-key")
 }
@@ -128,7 +127,7 @@ func (profile Profile) NarrowsMockedValues() bool {
 	return profile.active("value-of-another-object-type")
 }
 
-// RefusesMockedCollections: a mocked Set or Map never becomes one of another type; the walker mocks what would need it.
+// RefusesMockedCollections: a mocked Set or Map never becomes one of another type.
 func (profile Profile) RefusesMockedCollections() bool {
 	return profile.active("value-of-another-collection-type")
 }

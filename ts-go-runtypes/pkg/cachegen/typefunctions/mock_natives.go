@@ -24,9 +24,6 @@ func mockClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return mockIterable(rt, ctx)
 	case reflection.SubKindNonSerializable:
-		if ctx.Profile().DataOnlyValues() {
-			return RTCode{Type: CodeNS}
-		}
 		return mockNonSerializable(rt, ctx)
 	case reflection.SubKindTemporalInstant:
 		return mockTemporal(rt, ".fromEpochMilliseconds(", mockDraw(ctx, purefnids.MockInt, textNode("0"), textNode("4102444800000")), ctx)
@@ -66,18 +63,13 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		ctor = "Map"
 	}
 	inner := iterableInnerTypes(rt, ctx)
-	// collection-behind-two-types, undefined-or-regexp-collection-key
-	if ctx.Profile().RefusesMockCollectionsBehindTwoTypes() && (mockOnLoop(rt, ctx) || mockReachesHiddenMember(rt, ctx)) ||
-		ctx.Profile().RefusesMockUndefinedOrRegExpKeys() && mockIsUndefinedOrRegExp(ctx.ResolveRef(inner[0])) {
-		return RTCode{Type: CodeNS}
-	}
 	fresh := codenode.Code("new "+ctor, codenode.TypeArguments(iterableTypeArgs(inner, ctx)...), "()")
 	hasNoItems := false
 	for _, of := range inner {
 		if of == nil {
 			return expr(fresh)
 		}
-		hasNoItems = hasNoItems || mockHasNoValue(of, ctx)
+		hasNoItems = hasNoItems || mockHasNoItem(of, ctx)
 	}
 	bounds := mockBoundsOf(rt)
 	count := bounds.clamp(codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor())))
@@ -172,10 +164,6 @@ func mockIsUndefinedOrRegExp(key *reflection.RunType) bool {
 // mockUserClass is an instance only when the class is registered.
 func mockUserClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	registration, isRegistered := scriptcClassReg(rt, ctx)
-	if isRegistered && registration.HasSerialize {
-		// Its deserialize reads the wire, which a mock does not have.
-		return RTCode{Type: CodeNS}
-	}
 	data := mockObject(rt, ctx)
 	className := registryClassName(rt, ctx)
 	switch {
@@ -258,6 +246,10 @@ func mockNonSerializable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	var body codeBuilder
 	body.add("if(!", mockOption(ctx, "nonDataTypes"), ")throw new Error("+quoteJS("Mock is disabled for non-serializable types.")+");")
+	if ctx.Profile().DataOnlyValues() {
+		body.add(mockGapNoData.throw(ctx).Node)
+		return body.done(CodeRB)
+	}
 	// Through `object`: a T_<id> of a buffer is another type.
 	asObject := codenode.Cast(textNode(value), ctx.walker.ts().only(codenode.WordType("object")), codenode.GroupsChild)
 	body.add("return ", codenode.Cast(asObject, ctx.valueType(rt), 0))

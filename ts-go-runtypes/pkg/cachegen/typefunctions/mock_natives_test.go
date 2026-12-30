@@ -96,7 +96,11 @@ func TestMock_EveryClassSubKindHasARow(t *testing.T) {
 	}
 }
 
-// TestMock_NativeBodies: "-" in typed or scriptc is a type left to the walker there, "" the plain body.
+func mockGapText(place string, gap mockGap) string {
+	return "throw mockSamplingError('Cannot mock `" + place + "` in a native program, which cannot hold " + gap.what + ". " + gap.wayOut + "')"
+}
+
+// TestMock_NativeBodies: "" in typed is the plain body, in scriptc the typed one.
 func TestMock_NativeBodies(t *testing.T) {
 	const reject = "if(c.o.promiseReject)return reject(c.o.promiseReject);try{resolve("
 	const settled = ")}catch(e){reject(e)}};if(wait0>0)setTimeout(settle,wait0);else settle()});return promise0"
@@ -122,13 +126,17 @@ func TestMock_NativeBodies(t *testing.T) {
 		{"Set<never>", mockNativesGraph(mockIterableOf("root", reflection.SubKindSet, "nvr")...),
 			"c.o.arrayLength??" + mockListLength + ";return new Set()", "c.o.arrayLength??" + mockListLength + ";return new Set<T_nvr>()", ""},
 		{"Set<undefined>", mockNativesGraph(mockIterableOf("root", reflection.SubKindSet, "und")...),
-			mockEntries + "Set();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.items==='function'?v.items(item0.f.context(item0.r)):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0", "-", ""},
+			mockEntries + "Set();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.items==='function'?v.items(item0.f.context(item0.r)):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0", "const n0=c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength),entries0=new Set<T_und>();const item0=mockItemContext(c);for(let i0=0;entries0.size<n0&&i0<Math.max(n0,1)*32;i0++){const key0=typeof v?.items==='function'?v.items(item0.f.context(item0.r)):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0",
+			mockGapText("set<undefined>", mockGapKey)},
 		{"Set<RegExp>", mockNativesGraph(mockIterableOf("root", reflection.SubKindSet, "re")...),
-			mockEntries + "Set();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.items==='function'?v.items(item0.f.context(item0.r)):item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0", "-", ""},
+			mockEntries + "Set();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.items==='function'?v.items(item0.f.context(item0.r)):item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0", "const n0=c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength),entries0=new Set<T_re>();const item0=mockItemContext(c);for(let i0=0;entries0.size<n0&&i0<Math.max(n0,1)*32;i0++){const key0=typeof v?.items==='function'?v.items(item0.f.context(item0.r)):(item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined) as object|undefined as T_re;if(!entries0.has(key0))entries0.add(key0)}return entries0",
+			mockGapText("set<regexp>", mockGapKey)},
 		{"Set<void>", mockNativesGraph(mockIterableOf("root", reflection.SubKindSet, "voi")...),
-			mockEntries + "Set();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.items==='function'?v.items(item0.f.context(item0.r)):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0", "-", ""},
+			mockEntries + "Set();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.items==='function'?v.items(item0.f.context(item0.r)):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0", "const n0=c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength),entries0=new Set<T_voi>();const item0=mockItemContext(c);for(let i0=0;entries0.size<n0&&i0<Math.max(n0,1)*32;i0++){const key0=typeof v?.items==='function'?v.items(item0.f.context(item0.r)):undefined;if(!entries0.has(key0))entries0.add(key0)}return entries0",
+			mockGapText("set<void>", mockGapKey)},
 		{"Map<undefined, null>", mockNativesGraph(mockIterableOf("root", reflection.SubKindMap, "und", "nul")...),
-			mockEntries + "Map();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.keys==='function'?v.keys(item0.f.context(item0.r)):undefined;const value0=typeof v?.values==='function'?v.values(item0.f.context(item0.r)):null;if(!entries0.has(key0))entries0.set(key0,value0)}return entries0", "-", ""},
+			mockEntries + "Map();const item0=mockItemContext(c);" + mockEntryLoop + "typeof v?.keys==='function'?v.keys(item0.f.context(item0.r)):undefined;const value0=typeof v?.values==='function'?v.values(item0.f.context(item0.r)):null;if(!entries0.has(key0))entries0.set(key0,value0)}return entries0", "const n0=c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength),entries0=new Map<T_und,T_nul>();const item0=mockItemContext(c);for(let i0=0;entries0.size<n0&&i0<Math.max(n0,1)*32;i0++){const key0=typeof v?.keys==='function'?v.keys(item0.f.context(item0.r)):undefined;const value0=typeof v?.values==='function'?v.values(item0.f.context(item0.r)):null;if(!entries0.has(key0))entries0.set(key0,value0)}return entries0",
+			mockGapText("map<undefined, null>", mockGapKey)},
 		{"a class with a method and a static member", mockNativesGraph(mockUserClassOf("root", "User", mockMember{name: "a", item: "boo"},
 			mockMember{name: "go", change: func(member *reflection.RunType) { member.Kind, member.Child = reflection.KindMethod, nil }},
 			mockMember{name: "all", item: "boo", change: func(member *reflection.RunType) { member.IsStatic = true }})...),
@@ -137,21 +145,26 @@ func TestMock_NativeBodies(t *testing.T) {
 			"return ({a:mockBooleanOf(c,v?.a)})"},
 		{"SharedArrayBuffer", mockGraph(mockClassOf("root", reflection.SubKindNonSerializable, "SharedArrayBuffer")),
 			mockBufferRefused + "typeof SharedArrayBuffer!=='undefined'?new SharedArrayBuffer(8):new ArrayBuffer(8)",
-			mockBufferRefused + "(typeof SharedArrayBuffer!=='undefined'?new SharedArrayBuffer(8):new ArrayBuffer(8)) as object as T_root", "-"},
+			mockBufferRefused + "(typeof SharedArrayBuffer!=='undefined'?new SharedArrayBuffer(8):new ArrayBuffer(8)) as object as T_root", "if(!c.o.nonDataTypes)throw new Error('Mock is disabled for non-serializable types.');" + mockGapText("SharedArrayBuffer", mockGapNoData)},
 		{"object", mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindObject}),
 			"return c.o.objectList[mockInt(c.r,0,c.o.objectList.length-1)]", "return c.o.objectList[mockInt(c.r,0,c.o.objectList.length-1)]!", ""},
 		{"RegExp", mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindRegexp}),
 			"return c.o.nonDataTypes?mockRegExp(c.r,c.o.regexpList??c.d.regexpList):undefined",
-			"-", ""},
+			"return (c.o.nonDataTypes?mockRegExp(c.r,c.o.regexpList??c.d.regexpList):undefined) as object|undefined as T_root",
+			mockGapText("regexp", mockGapBare)},
 		{"() => void", mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindFunction}),
 			"return c.o.nonDataTypes?(()=>undefined):undefined",
-			"-", ""},
+			"if(typeof v==='function')return v(c.f.context(c.r)) as T_root;return (c.o.nonDataTypes?(()=>undefined):undefined) as object|undefined as T_root",
+			"if(typeof v==='function')return v(c.f.context(c.r)) as T_root;" + mockGapText("function", mockGapBare)},
 		{"RegExp[]", mockNativesGraph(mockArrayOf("root", "re")),
-			"const items0=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(typeof v?.items==='function'?v.items(item0.f.context(item0.r)):item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined)}return items0", "-", ""},
+			"const items0=[];const n0=v?.length??c.o.arrayLength??" + mockListLength + ";const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(typeof v?.items==='function'?v.items(item0.f.context(item0.r)):item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined)}return items0", "const items0:T_re[]=[];const n0=v?.length??c.o.arrayLength??mockInt(c.r,0,c.o.maxRandomItemsLength);const item0=mockItemContext(c);for(let i0=0;i0<n0;i0++){items0.push(typeof v?.items==='function'?v.items(item0.f.context(item0.r)):(item0.o.nonDataTypes?mockRegExp(item0.r,item0.o.regexpList??item0.d.regexpList):undefined) as object|undefined as T_re)}return items0",
+			"const items0:T_re[]=[];v?.length??c.o.arrayLength??" + mockListLength + ";return items0"},
 		{"Promise<RegExp>", mockNativesGraph(mockPromiseOf("root", "re")),
-			"const wait0=c.o.promiseTimeOut||0;const inner0=wait0>0?{...c,itemLevel:0}:c;const promise0=new Promise((resolve,reject)=>{const settle=()=>{" + reject + "inner0.o.nonDataTypes?mockRegExp(inner0.r,inner0.o.regexpList??inner0.d.regexpList):undefined" + settled, "-", ""},
+			"const wait0=c.o.promiseTimeOut||0;const inner0=wait0>0?{...c,itemLevel:0}:c;const promise0=new Promise((resolve,reject)=>{const settle=()=>{" + reject + "inner0.o.nonDataTypes?mockRegExp(inner0.r,inner0.o.regexpList??inner0.d.regexpList):undefined" + settled, "const wait0=c.o.promiseTimeOut||0;const inner0=wait0>0?{...c,itemLevel:0}:c;const promise0=new Promise<unknown>((resolve,reject)=>{const settle=()=>{if(c.o.promiseReject)return reject(c.o.promiseReject);try{resolve((inner0.o.nonDataTypes?mockRegExp(inner0.r,inner0.o.regexpList??inner0.d.regexpList):undefined) as object|undefined as T_re)}catch(e){reject(e)}};if(wait0>0)setTimeout(settle,wait0);else settle()});return promise0 as T_root",
+			mockGapText("promise", mockGapBare)},
 		{"{a: RegExp[]}", mockNativesGraph(append(mockObjectOf("root", mockMember{name: "a", item: "list"}), mockArrayOf("list", "re"))...),
-			"return ({...({a:ctxFn0(c,v?.a)})})", "-", ""},
+			"return ({...({a:ctxFn0(c,v?.a)})})", "return ({...({a:ctxFn0(c,v?.a)} as object)})",
+			mockGapText("objectLiteral", mockGap{"its member `a`, which is no data", mockToOptional})},
 		{"a unique symbol", mockGraph(mockSymbolLiteral("root", "it's")), "return uniqueSymbol0", "", ""},
 		{"Promise<boolean>", mockGraph(mockPromiseOf("root", "boo")),
 			"const wait0=c.o.promiseTimeOut||0;const inner0=wait0>0?{...c,itemLevel:0}:c;const promise0=new Promise((resolve,reject)=>{const settle=()=>{" + reject + "mockBooleanOf(inner0)" + settled,
@@ -165,18 +178,20 @@ func TestMock_NativeBodies(t *testing.T) {
 			"const record0:T_root={};typeof v?.a==='function'?v.a(c.f.context(c.r)):(c.o.nonDataTypes?(()=>undefined):undefined);" + mockAbsentB + "?undefined:(c.o.nonDataTypes?mockRegExp(c.r,c.o.regexpList??c.d.regexpList):undefined);return record0"},
 		{"{a: ArrayBuffer, b?: ArrayBuffer}", mockNativesGraph(mockObjectOf("root", mockMember{name: "a", item: "buf"}, mockMember{name: "b?", item: "buf"})...),
 			"return ({...((c.o.nonDataTypes||v?.a!==undefined?{a:v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a)}:{})),...({b:v?.b!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'b'):" + mockAbsentB + "||!c.o.nonDataTypes?undefined:HITP_buf.fn(c,v?.b)})})",
-			"return ({...((c.o.nonDataTypes||v?.a!==undefined?{a:v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a)}:{}) as object),...({b:v?.b!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'b'):" + mockAbsentB + "||!c.o.nonDataTypes?undefined:HITP_buf.fn(c,v?.b)} as object)})", "-"},
+			"return ({...((c.o.nonDataTypes||v?.a!==undefined?{a:v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a)}:{}) as object),...({b:v?.b!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'b'):" + mockAbsentB + "||!c.o.nonDataTypes?undefined:HITP_buf.fn(c,v?.b)} as object)})", "const record0:T_root={};c.o.nonDataTypes?v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a):undefined;v?.b!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'b'):typeof v?.b==='function'?v.b(c.f.context(c.r)):v?.b===undefined&&mockIsAbsent(c.o,c.r.float(),'b')||!c.o.nonDataTypes?undefined:HITP_buf.fn(c,v?.b);return record0"},
 		{"{[tag]: boolean, a: ArrayBuffer, b: boolean}", mockNativesGraph(mockObjectOf("root", mockMember{name: "\xFE@tag", item: "boo"}, mockMember{name: "a", item: "buf"}, mockMember{name: "b", item: "boo"})...),
 			"return ({...((void(mockBooleanOf(c)),((c.o.nonDataTypes||v?.a!==undefined?{a:v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a)}:{})))),b:mockBooleanOf(c,v?.b)})",
-			"return ({...((void(mockBooleanOf(c)),((c.o.nonDataTypes||v?.a!==undefined?{a:v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a)}:{}))) as object),b:mockBooleanOf(c,v?.b)})", "-"},
+			"return ({...((void(mockBooleanOf(c)),((c.o.nonDataTypes||v?.a!==undefined?{a:v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a)}:{}))) as object),b:mockBooleanOf(c,v?.b)})", "return ({b:(void(mockBooleanOf(c)),void(c.o.nonDataTypes?v?.a!==undefined&&!c.o.nonDataTypes?c.f.noData(v,'a'):HITP_buf.fn(c,v?.a):undefined),mockBooleanOf(c,v?.b))})"},
 		{"Promise<{a: T}>, which never ends", mockNativesGraph(append(mockObjectOf("obj", mockMember{name: "a", item: "root"}), mockPromiseOf("root", "obj"))...),
 			loopStart + refusedAtOnce + loopPlain, loopStart + refusedAtOnce + loopTyped, loopStart + refusedAtOnce + strings.Replace(loopTyped, "ctxFn2", "ctxFn3", 1)},
 		{"Promise<{a?: T}>, which can end", mockNativesGraph(append(mockObjectOf("obj", mockMember{name: "a?", item: "root"}), mockPromiseOf("root", "obj"))...),
 			loopStart + loopPlain, loopStart + loopTyped, loopStart + strings.Replace(loopTyped, "ctxFn2", "ctxFn3", 1)},
 		{"null | (() => void), picked with nonDataTypes", mockNativesGraph(mockUnionOf("root", "nul", "fn")),
-			"const arms0=c.o.nonDataTypes?[0,1]:[0];" + mockTried("c", "arms0.length", "arms0[at0.arm]", "case 0:return null;default:return c.o.nonDataTypes?(()=>undefined):undefined"), "-", ""},
+			"const arms0=c.o.nonDataTypes?[0,1]:[0];" + mockTried("c", "arms0.length", "arms0[at0.arm]", "case 0:return null;default:return c.o.nonDataTypes?(()=>undefined):undefined"), "const arms0=c.o.nonDataTypes?[0,1]:[0];let at0=mockUnionStart(c,arms0.length,-1);for(;;){try{switch(arms0[at0.arm]){case 0:return null;default:return ((c.o.nonDataTypes?(()=>undefined):undefined) as object|undefined as T_fn) as unknown as T_root}}catch(e){at0=mockUnionNext(at0,e)}}",
+			"mockUnionArm(c.r,c.o.unionIndex,1);return null"},
 		{"only () => void", mockNativesGraph(mockUnionOf("root", "fn")),
-			"if(v===undefined)mockUnionArm(c.r,c.o.unionIndex,1);return c.o.nonDataTypes?(()=>undefined):undefined", "-", ""},
+			"if(v===undefined)mockUnionArm(c.r,c.o.unionIndex,1);return c.o.nonDataTypes?(()=>undefined):undefined", "if(v===undefined)mockUnionArm(c.r,c.o.unionIndex,1);return ((c.o.nonDataTypes?(()=>undefined):undefined) as object|undefined as T_fn) as unknown as T_root",
+			mockGapText("union", mockGapArms)},
 	} {
 		if row.typed == "" {
 			row.typed = row.plain
@@ -192,12 +207,8 @@ func TestMock_NativeBodies(t *testing.T) {
 			{"typed", row.typed, RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()}},
 			{"scriptc", row.scriptc, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}},
 		} {
-			want := output.want + "}"
-			if output.want == "-" {
-				want = ""
-			}
 			_, got, _ := strings.Cut(mockRootBody(t, row.nodes, output.opts), "{")
-			if got != want {
+			if want := output.want + "}"; got != want {
 				t.Errorf("%s, %s:\n got %s\nwant %s", row.name, output.name, got, want)
 			}
 		}
@@ -216,12 +227,15 @@ func TestMock_IterableOnALoop(t *testing.T) {
 	if got := mockDrawOf(mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})); got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
-	if got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()}); got != "" {
-		t.Errorf("want no typed entry: %s", got)
+	if got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()}); !strings.Contains(got, "new Set<T_root>()") || strings.Contains(got, "mockSamplingError") {
+		t.Errorf("typed: got %s", got)
+	}
+	if got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}); !strings.Contains(got, mockGapText("objectLiteral.a", mockGapLoop)) {
+		t.Errorf("scriptc: got %s", got)
 	}
 }
 
-// TestMock_IterableOfAHiddenMember: typed output leaves a Map or Set of a class with a hidden member to the walker.
+// TestMock_IterableOfAHiddenMember: a native program cannot hold a Map or Set of a class with a hidden member.
 func TestMock_IterableOfAHiddenMember(t *testing.T) {
 	for _, visibility := range []int{reflection.VisibilityPublic, reflection.VisibilityProtected, reflection.VisibilityPrivate} {
 		hidden := func(member *reflection.RunType) { member.Visibility = &visibility }
@@ -232,12 +246,15 @@ func TestMock_IterableOfAHiddenMember(t *testing.T) {
 			"Map of an object":    append(mockIterableOf("root", reflection.SubKindMap, "str", "held"), held...),
 			"object of the class": append(mockObjectOf("root", mockMember{name: "u", item: "user"}), held...),
 		} {
-			typed := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()})
-			if want := visibility != reflection.VisibilityPublic && name != "object of the class"; (typed == "") != want {
-				t.Errorf("%s, visibility %d: on the walker %v, want %v", name, visibility, typed == "", want)
+			gap := mockGapHidden.what
+			native := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()})
+			if want := visibility != reflection.VisibilityPublic && name != "object of the class"; strings.Contains(native, gap) != want {
+				t.Errorf("%s, visibility %d: want a throw %v, got %s", name, visibility, want, native)
 			}
-			if mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}) == "" {
-				t.Errorf("%s, visibility %d: no JavaScript entry", name, visibility)
+			for output, opts := range map[string]RenderOpts{"plain": {EmitMode: constants.EmitFunctions}, "typed": {EmitMode: constants.EmitTS, Profile: target.TypedOutput()}} {
+				if text := mockContainerEntry(t, nodes, opts); text == "" || strings.Contains(text, gap) {
+					t.Errorf("%s, visibility %d, %s: %q", name, visibility, output, text)
+				}
 			}
 		}
 	}
@@ -259,7 +276,7 @@ func TestMock_RegisteredClassNative(t *testing.T) {
 	}{
 		{"no handler", ClassRegistration{}, "(c:MockCall):T_root{return __rtcs_root.des((" + data + "))}"},
 		{"deserialize", ClassRegistration{HasDeserialize: true}, "(c:MockCall):T_root{const data0:D_root=(" + data + "),ci0=__rtcs_root.des(data0);if(data0.a!==undefined)ci0.a=data0.a;return ci0}"},
-		{"serialize", ClassRegistration{HasSerialize: true, HasDeserialize: true}, ""},
+		{"serialize", ClassRegistration{HasSerialize: true, HasDeserialize: true}, "(c:MockCall):T_root{" + mockGapText("User", mockGapSerialize) + "}"},
 	} {
 		opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile(), ClassRegistrations: map[string]ClassRegistration{"root": row.registration}}
 		if got := mockRootBody(t, nodes, opts); got != row.want {

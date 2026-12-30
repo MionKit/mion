@@ -17,7 +17,7 @@
     "id": "mock-holds-no-wrong-value",
     "capability": "MocksWithoutValidator",
     "scope": "scriptc",
-    "why": "A typed value cannot hold a wrong one, so a mock made with `invalid: true` throws nearly always. The validators that would place the wrong value would only add untyped functions."
+    "why": "A typed value cannot hold a wrong one, so `invalid: true` throws. The validators that would place the wrong value would only add untyped functions."
   },
   {
     "id": "typed-union-arms",
@@ -265,8 +265,8 @@
     "id": "collection-behind-two-types",
     "bug": 33,
     "capability": "RefusesMockCollectionsBehindTwoTypes",
-    "scope": "typed",
-    "why": "A Map or Set holding its own record, or a class with a private or protected member, fails the checked cast from `T_<id>` to the program's type (`expected map<…>, got Map`), so typed output leaves its mock to the walker."
+    "scope": "scriptc",
+    "why": "A Map or Set holding its own record, or a class with a private or protected member, fails the checked cast from `T_<id>` to the program's type (`expected map<…>, got Map`): its mock throws."
   },
   {
     "id": "promise-rejects-an-error-only",
@@ -278,14 +278,14 @@
     "id": "undefined-or-regexp-collection-key",
     "bug": 35,
     "capability": "RefusesMockUndefinedOrRegExpKeys",
-    "scope": "typed",
-    "why": "A Set item or Map key of undefined, void or RegExp does not compile (SC1090), so typed output leaves its mock to the walker."
+    "scope": "scriptc",
+    "why": "A Set item or Map key of undefined, void or RegExp does not compile (SC1090): its mock throws."
   },
   {
     "id": "mock-arm-its-type-lacks",
     "capability": "RefusesMockArmsTheTypeLacks",
-    "scope": "typed",
-    "why": "A cast is checked at run time, and the `T_<id>` of a union drops its non-data arms, so returning such an arm throws: typed output leaves the union's mock to the walker."
+    "scope": "scriptc",
+    "why": "A cast is checked at run time, and the `T_<id>` of a union drops its non-data arms, so returning such an arm throws: a mock never picks one."
   },
   {
     "id": "object-keys-of-a-fixed-tuple",
@@ -296,8 +296,8 @@
   {
     "id": "mock-count-of-a-dropped-key",
     "capability": "RefusesMockCountsOfDroppedKeys",
-    "scope": "typed",
-    "why": "The `T_<id>` of an object drops its methods and members of no data type, so a native `Object.keys` counts fewer keys than Node: typed output leaves the mock of a counted or closed object with such a member to the walker."
+    "scope": "scriptc",
+    "why": "The `T_<id>` of an object drops its methods and members of no data type, so a native `Object.keys` counts fewer keys than Node: the mock of a counted or closed object with such a member throws."
   },
   {
     "id": "value-of-another-object-type",
@@ -309,8 +309,8 @@
     "id": "value-of-another-collection-type",
     "bug": 36,
     "capability": "RefusesMockedCollections",
-    "scope": "typed",
-    "why": "A Set or Map narrowed from `unknown` to one of another item type throws. A Set member or Map key narrowed to a list throws too, and one narrowed to a union does not compile (SC2020). Typed output leaves a mock to the walker when it holds such a Set or Map, or would narrow a member or key."
+    "scope": "scriptc",
+    "why": "A Set or Map narrowed from `unknown` to one of another item type throws. A Set member or Map key narrowed to a list throws too, and one narrowed to a union does not compile (SC2020). A mock that would need it throws."
   },
   {
     "id": "added-index-key-order",
@@ -322,8 +322,8 @@
   {
     "id": "undefined-cast-to-a-member-type",
     "capability": "RefusesMockNonDataValues",
-    "scope": "typed",
-    "why": "`undefined` cast to a RegExp or function type throws. A mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast; a root, an item and a Promise's value are left to the walker. Before lifting this, give those three their cast back: a bare `undefined` is not a RegExp to TypeScript."
+    "scope": "scriptc",
+    "why": "`undefined` cast to a RegExp or function type throws. A mocked member of such a type, `undefined` without `nonDataTypes`, is written without a cast; a root, a slot and a Promise's value throw, and a list of them is empty."
   },
   {
     "id": "narrowed-union-keeps-its-type",

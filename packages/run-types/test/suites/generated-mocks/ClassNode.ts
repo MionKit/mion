@@ -4,6 +4,7 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {LISTS, MEMBERS, NON_DATA} from '../../util/generatedMockCase.ts';
 import type {GeneratedMockCase} from '../../util/generatedMockCase.ts';
+import {ClassMockAccount} from './Class.ts';
 import {PROMISES} from './Promise.ts';
 
 const tag: unique symbol = Symbol('tag');
@@ -88,6 +89,7 @@ const optionalRun = {} as OptionalRun;
 const oneArmLeft = {} as OneArmLeft;
 const soonestMoves = {} as SoonestMoves;
 const noneLeftList = [] as NoneLeft[];
+const byName = new Map() as Map<string, ClassMockAccount>;
 const url = new URL('https://example.com');
 const object = {} as object;
 const objectOf = {} as {o?: object};
@@ -130,6 +132,17 @@ const LIMITS: Partial<MockOptions>[] = [1, 2, 3].flatMap((maxMockRecursion) => [
 ]);
 
 export const CLASS_NODE: Record<string, GeneratedMockCase> = {
+  map_of_class: {
+    title: 'a Map of a class',
+    kind: 'class',
+    static: () => ({
+      mock: createMockDataFn<Map<string, ClassMockAccount>>(),
+      runType: getRunType<Map<string, ClassMockAccount>>(),
+    }),
+    value: () => ({mock: createMockDataFn(byName), runType: getRunType(byName)}),
+    levels: 2,
+    options: LISTS,
+  },
   url: {
     title: 'a URL',
     kind: 'class',
@@ -152,7 +165,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   regexp: {
     title: 'a RegExp',
-    jsOnly: true,
     kind: 'regexp',
     static: () => ({mock: createMockDataFn<RegExp>(), runType: getRunType<RegExp>()}),
     value: () => ({mock: createMockDataFn(regexp), runType: getRunType(regexp)}),
@@ -160,7 +172,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   function: {
     title: 'a function',
-    jsOnly: true,
     kind: 'function',
     static: () => ({mock: createMockDataFn<() => string>(), runType: getRunType<() => string>()}),
     value: () => ({mock: createMockDataFn(fn), runType: getRunType(fn)}),
@@ -168,7 +179,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   call_signature: {
     title: 'an interface that is only a call signature',
-    jsOnly: true,
     kind: 'function',
     static: () => ({mock: createMockDataFn<Callable>(), runType: getRunType<Callable>()}),
     value: () => ({mock: createMockDataFn(callable), runType: getRunType(callable)}),
@@ -190,7 +200,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   hidden: {
     title: 'members with no data form',
-    jsOnly: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<Hidden>(), runType: getRunType<Hidden>()}),
     value: () => ({mock: createMockDataFn(hidden), runType: getRunType(hidden)}),
@@ -234,7 +243,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   set_of_undefined: {
     title: 'a Set of undefined',
-    jsOnly: true,
     kind: 'class',
     slow: true,
     static: () => ({mock: createMockDataFn<Set<undefined>>(), runType: getRunType<Set<undefined>>()}),
@@ -243,7 +251,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   set_of_regexp: {
     title: 'a Set of RegExp',
-    jsOnly: true,
     kind: 'class',
     slow: true,
     static: () => ({mock: createMockDataFn<Set<RegExp>>(), runType: getRunType<Set<RegExp>>()}),
@@ -252,7 +259,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   map_of_functions: {
     title: 'a Map of functions',
-    jsOnly: true,
     kind: 'class',
     static: () => ({mock: createMockDataFn<Map<string, () => void>>(), runType: getRunType<Map<string, () => void>>()}),
     value: () => ({mock: createMockDataFn(functions), runType: getRunType(functions)}),
@@ -260,7 +266,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   map_loop: {
     title: 'a type that holds itself in a Map and a Set',
-    jsOnly: true,
     kind: 'objectLiteral',
     slow: true,
     static: () => ({mock: createMockDataFn<MapLoop>(), runType: getRunType<MapLoop>()}),
@@ -270,7 +275,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   set_loop: {
     title: 'a type that holds itself in a Set',
-    jsOnly: true,
     kind: 'objectLiteral',
     slow: true,
     static: () => ({mock: createMockDataFn<SetLoop>(), runType: getRunType<SetLoop>()}),
@@ -280,7 +284,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   hidden_only: {
     title: 'a union of only non-data',
-    jsOnly: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<HiddenOnly>(), runType: getRunType<HiddenOnly>()}),
     value: () => ({mock: createMockDataFn(hiddenOnly), runType: getRunType(hiddenOnly)}),
@@ -288,7 +291,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   hidden_arm: {
     title: 'an arm of non-data next to a text',
-    jsOnly: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<HiddenArm>(), runType: getRunType<HiddenArm>()}),
     value: () => ({mock: createMockDataFn(hiddenArm), runType: getRunType(hiddenArm)}),
@@ -303,7 +305,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   none_left: {
     title: 'one arm no value fits, one of non-data',
-    jsOnly: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<NoneLeft>(), runType: getRunType<NoneLeft>()}),
     value: () => ({mock: createMockDataFn(noneLeft), runType: getRunType(noneLeft)}),
@@ -311,7 +312,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   none_left_list: {
     title: 'a list of a union with no arm left',
-    jsOnly: true,
     kind: 'array',
     static: () => ({mock: createMockDataFn<NoneLeft[]>(), runType: getRunType<NoneLeft[]>()}),
     value: () => ({mock: createMockDataFn(noneLeftList), runType: getRunType(noneLeftList)}),
@@ -319,7 +319,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   one_arm_left: {
     title: 'a loop through a union that keeps one arm',
-    jsOnly: true,
     kind: 'union',
     static: () => ({mock: createMockDataFn<OneArmLeft>(), runType: getRunType<OneArmLeft>()}),
     value: () => ({mock: createMockDataFn(oneArmLeft), runType: getRunType(oneArmLeft)}),
@@ -327,7 +326,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   soonest_moves: {
     title: 'a loop whose soonest arm changes with nonDataTypes',
-    jsOnly: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<SoonestMoves>(), runType: getRunType<SoonestMoves>()}),
     value: () => ({mock: createMockDataFn(soonestMoves), runType: getRunType(soonestMoves)}),
@@ -335,7 +333,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   optional_union: {
     title: 'an optional union with an arm of non-data',
-    jsOnly: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<{p?: HiddenArm; m: number}>(), runType: getRunType<{p?: HiddenArm; m: number}>()}),
     value: () => ({mock: createMockDataFn(optionalUnion), runType: getRunType(optionalUnion)}),
@@ -343,7 +340,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   promise_arm: {
     title: 'a RegExp or a Promise',
-    jsOnly: true,
     kind: 'union',
     slow: true,
     static: () => ({mock: createMockDataFn<RegExp | Promise<string>>(), runType: getRunType<RegExp | Promise<string>>()}),
@@ -368,7 +364,6 @@ export const CLASS_NODE: Record<string, GeneratedMockCase> = {
   },
   loop_or_function: {
     title: 'a Promise of the type or a function',
-    jsOnly: true,
     kind: 'objectLiteral',
     slow: true,
     static: () => ({mock: createMockDataFn<LoopSkip>(), runType: getRunType<LoopSkip>()}),

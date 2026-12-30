@@ -209,18 +209,14 @@ func TestMock_FormatBeforeAStatementBody(t *testing.T) {
 	}
 }
 
-// TestMock_BrandOnAContainer: with a rewritten string inside, the walker keeps the type.
+// TestMock_BrandOnAContainer: a drawn string is rewritten where it is drawn, a value from outside once as a whole.
 func TestMock_BrandOnAContainer(t *testing.T) {
-	for want, params := range map[bool]mockParams{
-		true:  {"maxLength": 9.0},
-		false: {"maxLength": 9.0, "transform": mockParams{"lowercase": true}},
-	} {
-		array := mockArrayOf("root", "fmt")
-		array.FormatAnnotation = &reflection.FormatAnnotation{Name: "myList"}
-		nodes := []*reflection.RunType{array, mockFormatted("fmt", reflection.KindString, "stringFormat", params)}
-		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); (text != "") != want {
-			t.Errorf("generated: want %v, got %s", want, text)
-		}
+	array := mockArrayOf("root", "fmt")
+	array.FormatAnnotation = &reflection.FormatAnnotation{Name: "myList"}
+	nodes := []*reflection.RunType{array, mockFormatted("fmt", reflection.KindString, "stringFormat", mockParams{"maxLength": 9.0, "transform": mockParams{"lowercase": true}})}
+	got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+	if !strings.Contains(got, "return c.f.rewrite(given1,'root')") || !strings.HasSuffix(got, "return items0}") {
+		t.Errorf("got %s", got)
 	}
 }
 
@@ -248,11 +244,12 @@ func TestMock_FormatOfAKey(t *testing.T) {
 	}
 }
 
-// TestMock_OverriddenRewrite: a custom formatTransform is the walker's.
+// TestMock_OverriddenRewrite: a custom formatTransform is asked at run time.
 func TestMock_OverriddenRewrite(t *testing.T) {
 	node := mockFormatted("root", reflection.KindString, "stringFormat", nil)
 	node.Overrides = map[string]string{overrideOpKeyForTag("fmt"): "abc"}
-	if got := mockContainerEntry(t, []*reflection.RunType{node}, RenderOpts{EmitMode: constants.EmitFunctions}); got != "" {
-		t.Errorf("want no entry: %s", got)
+	got := mockContainerEntry(t, []*reflection.RunType{node}, RenderOpts{EmitMode: constants.EmitFunctions})
+	if want := "mockChars(c.r,mockInt(c.r,1,16)):given0,'root')}"; !strings.HasSuffix(got, want) {
+		t.Errorf("\n got %s\nwant %s", got, want)
 	}
 }

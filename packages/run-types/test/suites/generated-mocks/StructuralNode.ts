@@ -119,7 +119,6 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<LoopSetNode>(), runType: getRunType<LoopSetNode>()}),
     value: () => ({mock: createMockDataFn(loopSetNode), runType: getRunType(loopSetNode)}),
     options: LOOPS,
-    jsOnly: true,
   },
   inherited_name_max: {
     title: 'a dropped member named as an inherited one, under a maximum',
@@ -212,7 +211,6 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MethodKeys>(), runType: getRunType<MethodKeys>()}),
     value: () => ({mock: createMockDataFn(methodKeys), runType: getRunType(methodKeys)}),
     options: [...MEMBERS, ...NON_DATA],
-    jsOnly: true,
   },
   non_data_keys: {
     title: 'members of types with no data form',
@@ -220,7 +218,6 @@ export const STRUCTURAL_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<NonDataKeys>(), runType: getRunType<NonDataKeys>()}),
     value: () => ({mock: createMockDataFn(nonDataKeys), runType: getRunType(nonDataKeys)}),
     options: [...MEMBERS, ...NON_DATA],
-    jsOnly: true,
   },
   no_key_members: {
     title: 'members that are no keys',

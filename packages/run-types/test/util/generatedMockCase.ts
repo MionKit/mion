@@ -40,8 +40,6 @@ export interface GeneratedMockCase {
   levels?: number;
   /** It waits on a timer, or draws until a key is new: fewer seeds, and no unset cap. */
   slow?: true;
-  /** TypeScript output leaves it to the walker: a native program could not take the generated value. */
-  jsOnly?: true;
   /** Compared too, after the defaults. */
   options?: Partial<MockOptions>[];
 }

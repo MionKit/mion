@@ -82,15 +82,20 @@ interface CreateMockDataFn {
  *  validates it, so a dynamic options bag stays legal and simply keeps the build-time knobs invisible. **/
 export const createMockDataFn: CreateMockDataFn = createMockDataFnImpl as never;
 
-/** None for a type that is never data (its validator throws when built), or that a scriptc build validates nowhere. **/
+/** None for a type that is never data: its validator throws when built. **/
 function validatorOf(typeId: string): MockCheck | undefined {
+  let validate: unknown;
   try {
     // Through `unknown`: a direct cast is one more untyped function under scriptc.
-    const validate: unknown = getRTUtils().getRT(getFnHash('validate') + '_' + typeId)?.fn;
-    return validate as MockCheck | undefined;
+    validate = getRTUtils().getRT(getFnHash('validate') + '_' + typeId)?.fn;
   } catch {
     return undefined;
   }
+  if (!validate)
+    throw new Error(
+      "`invalid: true` needs the type's validator, which a build with `target: 'scriptc'` leaves out: run it on Node."
+    );
+  return validate as MockCheck;
 }
 
 /** The id the build injected: a plain id, or the runtype's entry, registered here before its key is read. **/

@@ -8,6 +8,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 func mockBound(params mockParams, nodes ...*reflection.RunType) []*reflection.RunType {
@@ -118,25 +119,26 @@ func TestMock_BoundSuppliedRewrite(t *testing.T) {
 	}
 }
 
-// TestMock_BoundOnTheWalker: an override of a part, or a key a native program cannot hold.
-func TestMock_BoundOnTheWalker(t *testing.T) {
+// TestMock_BoundNativeGap: a key that a native program drops is no part of the count there.
+func TestMock_BoundNativeGap(t *testing.T) {
+	nodes := mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"}, mockMember{name: "go", change: mockMethodMember})...)
+	for name, opts := range map[string]RenderOpts{
+		"plain":   {EmitMode: constants.EmitFunctions},
+		"typed":   {EmitMode: constants.EmitTS, Profile: target.TypedOutput()},
+		"scriptc": {EmitMode: constants.EmitTS, Profile: scriptcProfile()},
+	} {
+		if text := mockContainerEntry(t, nodes, opts); text == "" || strings.Contains(text, mockGapCount.what) != (name == "scriptc") {
+			t.Errorf("%s: %q", name, text)
+		}
+	}
+}
+
+// TestMock_BoundOverriddenItem: the item runs its own rewrite, the list rewrites only a supplied value.
+func TestMock_BoundOverriddenItem(t *testing.T) {
 	item := mockObjectOf("item", mockMember{name: "a", item: "boo"})
 	item[0].Overrides = map[string]string{overrideOpKeyForTag("fmt"): "abc"}
-	overridden := mockBound(mockParams{"minItems": 1.0}, append([]*reflection.RunType{mockArrayOf("root", "item")}, item...)...)
-	withMethod := mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"}, mockMember{name: "go", change: mockMethodMember})...)
-	plain, typed := RenderOpts{EmitMode: constants.EmitFunctions}, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
-	for _, row := range []struct {
-		name  string
-		nodes []*reflection.RunType
-		opts  RenderOpts
-		want  bool
-	}{
-		{"an overridden item", overridden, plain, false},
-		{"a method, JavaScript", withMethod, plain, true},
-		{"a method, TypeScript", withMethod, typed, false},
-	} {
-		if text := mockContainerEntry(t, row.nodes, row.opts); (text != "") != row.want {
-			t.Errorf("%s: generated %v, want %v", row.name, text != "", row.want)
-		}
+	nodes := mockBound(mockParams{"minItems": 1.0}, append([]*reflection.RunType{mockArrayOf("root", "item")}, item...)...)
+	if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); strings.Count(text, "c.f.rewrite(") != 1 {
+		t.Errorf("got %s", text)
 	}
 }
