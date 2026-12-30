@@ -33,7 +33,7 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8c merge first. 8e, 8f, 8g follow.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8c merge first. 8e, 8f1, 8f2, 8g follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go down; no row moved to
   non-strict or skipped. Typing changes annotations and casts only. General causes first. Findings fixed here, or stop
@@ -163,7 +163,7 @@ None: no runtime behaviour change.
 ## Out of scope
 
 - The cycle walker itself: part 7c. Object union typing: parts 3d, 3e; union tables: 8e.
-- Class feature files and class serializer suites: 8f. Benchmarks: part 9.
+- Class feature files and class serializer suites: 8f1. Benchmarks: part 9.
 
 ## Limits
 

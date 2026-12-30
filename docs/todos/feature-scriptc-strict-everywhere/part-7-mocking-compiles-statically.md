@@ -33,8 +33,12 @@ untyped read by a computed key makes scriptc compile every method of every class
 
 ### Status and order
 
-- Blocked by the order of the feature: it comes after part 6 and before part 7b1. Its own prerequisites (generated
-  mocks, visitor contract, optimised generated code) are done.
+- Blocked by the order of the feature: it comes after part 6 and before part 7b1. The features it needs (generated
+  mocks, visitor contract, optimised generated code) are merged.
+- Mocks hold only data by then (owner, 2026-12-30), see the umbrella's Follow-ups: built before part 1b. Functions,
+  symbols, promises, `RegExp` and buffers are never mocked. The options `nonDataTypes` and `promiseReject` are gone, and
+  so are `random.symbol()` and `random.regExp()`. The `any` pool holds only data, still 23 values.
+- The numbers below were measured before that change.
 - The build session re-measures first (stage 1): parts 3f, 5 and 6 change the numbers below.
 
 ### How a mock is made today
@@ -104,20 +108,21 @@ params' rules read by name 3, options merged field by field 2, `pattern` given o
 | Where | What | Typed form |
 | --- | --- | --- |
 | Options | the partial options cast before the merge | merge field by field (Design 1) |
-| Options | pools `anyValuesList`, `objectList`; `promiseReject` | types stay, see Design 1 |
+| Options | pools `anyValuesList`, `objectList` | types stay, see Design 1 |
+
 | `values` | the reader, its copy, the place search | rows listed by generated code (Design 2) |
 | `values` | the option is `any` for a type nobody knows | stays on the public type only (Design 2) |
 | `createMockDataFn` | lookup result, closure, injected id, cast to the public type | typed entry (Design 2), id: part 6 |
 | `createMockDataFn` | run type `flags` and `kind` | typed members (Design 4) |
 | `invalid` | the whole step, the validator lookup | not in the native build (Design 3) |
-| Registry | the answer of a registered function | typed per kind (Design 4), Owner question 1 |
+| Registry | the answer of a registered function | typed for text and number kinds, `unknown` for the others (Design 4) |
 | Registry | the transform lookup | a typed call of the transform's entry (Design 4) |
 | Registry, generators | params read as a record of `unknown` | the string params type (Design 4) |
-| `MockRandom.any` | list and result | left out natively (Design 1), Owner question 2 |
+| `MockRandom.any` | list and result | left out natively, a call without a list throws (Design 1) |
 | Draw functions | caught errors in the union retry and the rule retry | `Error`, narrowed in the catch (Design 4) |
 | Draw functions | build a class instance member by member | not in the native build (Design 3) |
 | Draw functions | narrow a drawn value with a validator | a registered scriptc limit (Blocker 5) |
-| Generated text | an answer for a function type, a promise's `Promise<unknown>` | stay: no data, and scriptc bug 34 |
+
 | Generated text | validators called by rules take `any` | part 5 |
 
 ### What a native program still cannot mock
@@ -125,16 +130,17 @@ params' rules read by name 3, options merged field by field 2, `pattern` given o
 | Refused or left out | Why | This part |
 | --- | --- | --- |
 | `Map` or `Set` in a type that holds itself, or of a class with a private member | scriptc bug 33 | nothing |
-| `Set` item or `Map` key of `undefined` or `RegExp` | scriptc bug 35 | nothing |
+| `Set` item or `Map` key of `undefined` | scriptc bug 35 | nothing |
 | `Set` or `Map` that a rule turns into another type | scriptc bug 36 | nothing |
-| Bare `RegExp` or function, a union of no data, a class with its own `serialize`, key rules beside a dropped member | the generated value type holds data only | nothing: clear errors today |
+| A class with its own `serialize` | the generated value type holds data only | nothing: a clear error today |
+
 | `invalid: true` | a typed value cannot hold a wrong one | one clear error always (Design 3) |
 | A `URL` run type | its data module reads `globalThis.URL`, which scriptc refuses | **fixed here** (Design 5) |
 | `URL[]`, `Set<URL>` | scriptc refuses the type (`SC2009`) | registry entry |
 | Any Temporal type | scriptc refuses the type, and has no `Temporal` at run time | registry entry |
 
-The many mock cases that run on Node only are mostly async cases with a native twin, not gaps. Rows 54, 62, 72, 73, 75,
-83, 84, 85, 104 and 106 of the small finds list touch mocks. The owner decides on them later and they are not planned
+The many mock cases that run on Node only are mostly async cases with a native twin, not gaps. Rows 54, 62, 72, 73, 83,
+84, 85 and 104 of the small finds list touch mocks. The owner decides on them later and they are not planned
 here, with one overlap: the merge of Design 1 no longer hits the bug of row 62.
 
 ### Owner rules that hold
@@ -199,10 +205,10 @@ here, with one overlap: the merge of Design 1 no longer hits the bug of row 62.
   inside `optionalPropertyProbability`. Slot lists keep whole bags. A type-only breaking change.
 - The pool types stay `unknown[]` and `object[]`. Measured: the types cost nothing, only the default `any` list and
   the draw from it do. The `any` and `unknown` kinds are refused natively at compile time, so that list never serves a
-  native mock. It moves to a module whose native variant is empty. A draw from an empty default list throws, naming
-  the option that supplies one.
-- `promiseReject` stays `unknown`: the user picks what a promise rejects with. Its generated `Promise<unknown>` is
-  scriptc bug 34.
+  native mock. It moves to a module whose native variant is empty.
+- `random.any()` without a list throws in a native program (owner, 2026-12-30): "`random.any()` has no default list in
+  a native program: pass a list, like `random.any(['a', 'b'])`." With a list it works on both sides. Node is unchanged.
+
 
 **2. `values`.**
 
@@ -242,7 +248,8 @@ function list_User(v: V_User, path: string, rows: Row[]): void {
 **4. Small typed forms.**
 
 - A registered function answers in the type of its kind: `string`, `number` or `bigint`, or `undefined` to leave the
-  draw to mion. Other kinds: Owner question 1.
+  draw to mion. A list, a class or any other kind does not say its type, so there the answer stays `unknown`, a listed
+  exception (owner, 2026-12-30). Generated code reads it through a checked cast, as today.
 - The transform of a format is called through its typed entry, which the mock function already depends on. A type with
   an overriding transform keeps the lookup by id, because the override applies only once its own call has run.
   Part 7b1 types that getter.
@@ -264,9 +271,9 @@ function list_User(v: V_User, path: string, rows: Row[]): void {
 
 ### Stages (each leaves the tree working)
 
-1. **Measure.** Pins and split again. A new strict suite holds what no suite has: the `User` program, `values` with
-   nested settings, a registered function, a format with a transform, a custom generator, a `URL` member. Settle
-   Blockers 5 and 6.
+1. **Measure.** Pins, split and every table above again, now that mocks hold only data. A new strict suite holds what
+   no suite has: the `User` program, `values` with nested settings, a registered function, a format with a transform, a
+   custom generator, a `URL` member. Settle Blockers 5 and 6.
 2. **Options**: the merge, the option type, the pool module, the registry entry of Blocker 3.
 3. **Native variants**: the `invalid` step, the class instance function, and the lane rule if it is not there yet.
 4. **Small typed forms**: generators first, then registry, run type members and catches.
@@ -287,7 +294,10 @@ function list_User(v: V_User, path: string, rows: Row[]): void {
 - **Lister text** (Go): one row per kind that takes settings. It extends the existing visitor that prints the settings
   type. A switch of its own needs the visitor contract test.
 - **`invalid: true`** natively throws the one text, with and without a validator in the program.
-- **Types**: the answer type of each registered kind, right and wrong; the new option type.
+- **Types**: the answer type of each registered text and number kind, right and wrong; `unknown` for a list and a class
+  kind; the new option type.
+- **A registered list and class function** natively: a right answer passes the checked cast.
+- **`random.any()`**: natively it throws the one text without a list and draws with one; on Node both draw as today.
 - **`URL`**: a member, an optional member and an answer from `values`, natively. The Node-only entries whose reason is
   the `URL` run type are looked at again.
 - **Seeds**: the seeded mock suites pass unchanged.
@@ -297,7 +307,8 @@ function list_User(v: V_User, path: string, rows: Row[]): void {
 
 - Native scriptc guide, existing section "Compiler Limits": the built-ins row (`URL` members work, `URL[]` does not),
   the index signature row (check whether mocking still crashes) and the mocks row.
-- Same page, existing section "Native Mock Limits": the `invalid: true` row, and `anyValuesList` if question 2 is a yes.
+- Same page, existing section "Native Mock Limits": the `invalid: true` row, and a new row for `random.any()` without a
+  list ("Pass a list").
 - Mocking guide, existing section "Mock Options": only if the text on partial options changes.
 - Release note for the two type changes: partial options, and the answer types of `registerMockingFunction`.
 
@@ -317,8 +328,9 @@ shared reader. If row 109 is built first, use its settings generator.
 - Validators that take `any`, and their spread: part 5.
 - `RunType`'s open members `literal`, `defaultVal`, `values`, `typeMeta`: part 8a. Mocks no longer read them.
 - Unique items and key scans: part 7c. The mock library has no copy of the unique items text any more.
-- Every mock suite on the strict lane: part 8a and later.
-- The rows of the small finds list, and the todo on symbol mocks and tuple brands.
+- Every mock suite on the strict lane: parts 8a and 8f2.
+
+- The rows of the small finds list, and the todo on tuple brands.
 
 ## Limits
 
@@ -331,15 +343,17 @@ shared reader. If row 109 is built first, use its settings generator.
 ## Done when
 
 - No `any` or `unknown` in the mock library's native build, but for the kept option types, the registered scriptc
-  limits and what the owner decides below. No mark without a registry entry that has a bug number and a repro.
+  limits and the answer of a function registered for a kind that does not say its type. No mark without a registry
+  entry that has a bug number and a repro.
 - The mock pins are lower and exact, `SC6001` is 0 from the mock library, and no pin went up.
 - `createMockDataFn<{home: URL}>()()` runs in a strict native program.
+- `random.any()` without a list throws its one text natively and still draws on Node.
 - Every wrong `values` setting throws the same text on Node and natively, but for the Limits.
 - No seeded value changed.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
 
-## Owner questions (open)
+## Owner questions (decided 2026-12-30)
 
 1. **What may a function registered for a list or class kind return?** For text and numbers the kind says the type. For
    other kinds it does not:
@@ -349,7 +363,8 @@ shared reader. If row 109 is built first, use its settings generator.
    ```
 
    Recommendation: keep `unknown` for those kinds as a listed exception. It works natively today through a checked
-   cast. The alternative is a clear native error, which takes a working thing away.
+   cast. The alternative is a clear native error, which takes a working thing away. Decided as recommended (owner,
+   2026-12-30): `unknown` for those kinds, a listed exception; text and number kinds are typed.
 2. **May `random.any()` without a list throw in a native program?** It draws from a list of mixed values that no typed
    native mock can use, and the list alone costs a dynamic function in every program:
 
@@ -357,4 +372,5 @@ shared reader. If row 109 is built first, use its settings generator.
    values: {note: ({random}) => String(random.any())} // Node: one of 23 values. Native: throws, pass a list
    ```
 
-   Recommendation: yes. `random.any(['a', 'b'])` keeps working on both sides.
+   Recommendation: yes. `random.any(['a', 'b'])` keeps working on both sides. Decided as recommended (owner,
+   2026-12-30): it throws there with a clear text; Node is unchanged.

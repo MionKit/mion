@@ -183,14 +183,13 @@ New sites found in the re-check, not in the seed list (each a position the audit
 the loose gate, and 26 probed types (atomics, tuples, records, unions, collections) print no `any` or `unknown` on any
 build. What is left, each a position the audit must list:
 
-- a union arm that draws a value of no data (a function) returns `x as unknown as T_x`: `T_x` holds data only, so the
-  value has no type of its own. Plain typed build only, scriptc refuses such an arm (`mock-arm-its-type-lacks`);
-- a property of no data that a key rule must see is read through `{name?: unknown}`, plain typed build only;
 - a mock of `object` or `{}` with key rules fills a `Record<string, unknown>`;
-- a promise mock builds `new Promise<unknown>` (bug 34, `promise-rejects-an-error-only`);
-- a settings type `V_x` answers a function member with `MockAnswer<unknown>`;
 - validators a rule calls are looked up as `(v: unknown) => v is T_x` (untrusted input, part 5), and `mockNarrow` takes
   `unknown` (`value-of-another-object-type`, part 7).
+
+Not in this list: today a mock also writes `unknown` for values of no data (a function arm, a function member of the
+settings type, a member a key rule must see, a promise). Mocks will hold only data, and that change removes these forms
+(owner, 2026-12-30). It waits for nothing and lands before part 7, best before this part: see the answer in Design 4.
 
 Counted on 2026-12-30: about 50 lines in about 28 files of the type functions package name `any` / `unknown`, 7 of them
 in the mock emitters. About 150 call sites picked a typed answer through the helpers on 2026-12-25, before the mock
@@ -263,8 +262,7 @@ text after `createRTFn:` under `node_modules/.cache/mion-compare/results/head/rp
   its root is refused anyway (`dynamic-roots`). Solution: the printers answer the word itself with no reason (part 1a),
   and the contract builds no gap from it, so the coverage test of part 2 skips it.
 - **Workaround `any`s are named by their bug.** Bugs 1, 3, 4, 11, 13, 14, 17, 30 each make an `any` / `unknown` today
-  behind a Profile capability. Bug 34 (`new Promise<unknown>` in a mock) has an entry and no capability: give it one
-  here, printing the same text. Solution: their refusal reason carries the registry id and reads the same capability;
+  behind a Profile capability. Solution: their refusal reason carries the registry id and reads the same capability;
   when the entry is marked fixed the capability goes off and the reason with it.
 - **Render cost.** One more call per type position. Atomic type nodes are shared immutable values already. Solution:
   check the render benchmark (`BenchmarkRender`, allocs/op of the typed sub-benchmark, head minus main): no rise
@@ -320,16 +318,13 @@ changes; no JS package source changes.
    | untrusted input: validator and errors inner `any`, `unknown` outer inputs, fromJson families, typed decode delegate | 5 |
    | untrusted input in a mock: a rule's validator lookup | 5 |
    | `mockNarrow` | 7 |
-   | mock of a value with no data type: function arm, function member, `MockAnswer<unknown>` | listed exception, see the
-    question below |
-   | error collector lookups (bug 1); JSON schema builder (bug 3); the promise mock (bug 34) | scriptc bug, kept while
-    the entry is open |
+   | error collector lookups (bug 1); JSON schema builder (bug 3) | scriptc bug, kept while the entry is open |
 
-   **Question for the owner: may a mock keep `unknown` for a value with no data type?** `type A = string | (() => void)`
-   has `T_A = string`, so the drawn function goes out as `x as unknown as T_A`: no generated type can name it. Same for
-   `{name?: unknown}` and `MockAnswer<unknown>`. Recommended: yes, list it as an exception (part 7 already keeps the
-   settings one). scriptc refuses the arm and the property read is on plain typed builds only, so neither reaches a
-   native program. The other way is a function type in `T_x`, which would put non-data in every data type.
+   **May a mock keep `unknown` for a value with no data type? No** (owner, 2026-12-30): "the mock should be also
+   dataOnly, so functions and other stuff wont be mocked, following exact same rules for data onky as any otger
+   fucntion". So there is no exception. A mock of `string | (() => void)` only ever draws a string, and every value it
+   gives has a type in `T_x`. That change is a work of its own and removes the forms. If it has not landed when this part
+   is built, they get one gap reason, "mock of a value that is no data", which it deletes.
 
 5. **The gap type node** (owner decision 1c). The type node model (in the printer package since part 1a) gains one
    kind: a gap, holding its reason, printing exactly what is printed today (`any`, `unknown`, `any[]`, ...). Only the

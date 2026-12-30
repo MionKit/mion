@@ -99,6 +99,14 @@ Anything not on this list is typed. Each exception is pinned with its reason whe
 7. **Test cases whose subject is untyped input** (2026-12-15), pinned with their reason: test cases with a
    user-written `any` / `unknown` type and the four `deserialize` validation forms that rebuild functions from text
    (`new Function`) are left out of the native test build and still run on Node (part 8a).
+8. **The answer of a function registered with `registerMockingFunction` for a kind that does not say its type** (a
+   list, a class, any kind but text and numbers): stays `unknown`, read through a checked cast (part 7, 2026-12-30).
+9. **The mock test runner's one text function** (`textOf`): test code, never shipped, stays untyped. It costs 2 dynamic
+   functions per binary, however many types, and slows nothing else (part 8f2, 2026-12-30).
+10. **`uniqueItems` over `object` items refused under scriptc** (part 7c, 2026-12-30): `object` declares no field to
+    compare. Plain builds keep comparing the values.
+11. **An object type with a key from a module's value, in a user pure function, refused under scriptc when it is not
+    exported** (part 7d, 2026-12-30). Exported, it is imported by name. A plain typed build keeps `any`.
 
 Not exceptions: code that never runs under scriptc (the `new Function` rebuild, the runtime class registry, noops of
 refused roots) is left out of the scriptc build through the run-types `scriptc` import condition (parts 6, 7b1).
@@ -112,6 +120,8 @@ Generic wrappers that pick a function family at run time get a typed form (part 
 - Splits after planning (2026-12-25): part 1 became 1a (printers answer type nodes) and 1b (audit and contract) when
   the owner chose to widen the shared printer; part 7b became 7b1 (runtime library) and 7b2 (generic wrappers) when
   two owner decisions pushed it past `complex`.
+- Part 8f became 8f1 (the rest of the tables, the class files, deleting the old case form) and 8f2 (every mock suite)
+  because the generated mocks added 57 suites to it (owner, 2026-12-30). Order 8f1, then 8f2.
 - Part 3f builds the shared "a call returns the generated function's own type" rewrite that part 5b designed; 5b
   reuses it (owner, 2026-12-25, "3f builds it, 5b reuses"). Order stays.
 
@@ -201,8 +211,10 @@ Sizes are each part todo's own.
 8d. **Object, record and recursive tables strict**, every circular guard suite. `complex`, open.
     `part-8d-objects-and-recursive.md`
 8e. **Union tables strict.** `complex`, open. `part-8e-unions.md`
-8f. **The rest of the tables strict**, the old untyped case form deleted, and every mock suite. `complex`, open.
-    `part-8f-rest-of-the-tables.md`
+8f1. **The rest of the tables strict**, the class files included, and the old untyped case form deleted. `complex`,
+     open. `part-8f1-rest-of-the-tables.md`
+8f2. **Every mock suite strict**, no mock case on Node only without a reason. `complex`, open.
+     `part-8f2-every-mock-suite.md`
 8g. **Remaining feature files and close-out**, the guide page, the cast budget at zero. `complex`, open.
     `part-8g-features-and-close-out.md`
 9. **Every benchmark shard strict**, numbers re-run, benchmark pages updated. `complex`, open.
@@ -214,6 +226,9 @@ Sizes are each part todo's own.
 
 Flat todos outside the feature's build order, each with what it waits for:
 
+- `mocks-hold-only-data.md`: mocks follow `DataOnly<T>` like every other function, so functions, symbols, promises,
+  `RegExp` and buffers are never mocked and the option `nonDataTypes` goes (owner, 2026-12-30). Waits for nothing;
+  built before part 1b. Parts 1b, 2, 7, 8f1, 8f2, 8g and 10 count on it.
 - `scriptc-union-class-arm-target-parity.md`: a registered class's union member index differs between targets (a
   wire bug on main). Waits for nothing; build any time.
 - `scriptc-upstream-bug-reports.md`: file the scriptc bugs of the workaround registry upstream. Waits for nothing.

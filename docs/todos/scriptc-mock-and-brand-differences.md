@@ -25,8 +25,9 @@ Seen while building the mock functions and the branded texts, 2026-12-27. Not ru
 | `createMockDataFn<symbol>()()`                                 | a symbol    | no value             |
 | ``type Id = `id-${string}` & {unit?: ['kg']}``                 | builds      | build error `SC2009` |
 
-- Row 1: the public type of a mock is the data-only version of the type, and for a symbol that is `never`. A native build
-  trusts the type, so it drops the value.
+- Row 1 needs nothing here: once mocks hold only data (planned on its own, owner 2026-12-30), a mock of `symbol` is a
+  build error on both sides. Until then: the public type of a mock is the data-only version of the type, and for a
+  symbol that is `never`. A native build trusts the type, so it drops the value.
 - Row 2: a brand whose mark holds a tuple. `` `id-${string}` & {__brand: 'x'} `` builds, and so does
   `string & {unit?: ['kg']}`.
 - No prior discussion.
