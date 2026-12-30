@@ -157,7 +157,8 @@ describe('mocks that no native program can hold', () => {
       expect(typeof either({mock: {seed}})).toBe('object');
       if (runsNatively()) expect(typeof noData({mock: {seed}})).toBe('string');
     }
-    expect(answer(() => createMockDataFn<RegExp[]>()({mock: {seed: 1}}))).toBe('object');
+    const patterns = createMockDataFn<RegExp[]>()({mock: {seed: 1, arrayLength: 2}}) as unknown[];
+    expect(patterns.length).toBe(runsNatively() ? 0 : 2);
     expect(answer(() => createMockDataFn<GapSlot[]>()({mock: {seed: 1}}))).toBe('object');
   });
 

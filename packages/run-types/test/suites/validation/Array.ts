@@ -326,6 +326,13 @@ export const ARRAY = {
     },
     mockTypeExpect: 'skip', // a RegExp is not data: the mock leaves it out
     factoryThrows: true,
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason:
+        'an item is undefined, which no program can hold as a RegExp; scriptcMockGaps checks the empty list of the scriptc target',
+      version: '0.5.1',
+    },
     getSamples: () => ({valid: [], invalid: []}),
   },
 

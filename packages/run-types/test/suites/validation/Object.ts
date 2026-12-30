@@ -1445,6 +1445,13 @@ export const OBJECT = {
     },
     // Function kinds mock to `undefined`, which a validator could never check anyway.
     mockTypeExpect: 'skip',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason:
+        'the mock is undefined, which no program can hold as a function; scriptcMockGaps checks the error of the scriptc target',
+      version: '0.5.1',
+    },
     factoryThrows: true,
     getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
   },
