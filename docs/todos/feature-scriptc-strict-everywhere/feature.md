@@ -226,9 +226,9 @@ Sizes are each part todo's own.
 
 Flat todos outside the feature's build order, each with what it waits for:
 
-- `mocks-hold-only-data.md`: mocks follow `DataOnly<T>` like every other function, so functions, symbols, promises,
-  `RegExp` and buffers are never mocked and the option `nonDataTypes` goes (owner, 2026-12-30). Waits for nothing;
-  built before part 1b. Parts 1b, 2, 7, 8f1, 8f2, 8g and 10 count on it.
+- Mocks hold only data: built on 2026-12-30. Mocks follow `DataOnly<T>` like every other function, so functions,
+  symbols, promises, `RegExp` and buffers are never mocked and the option `nonDataTypes` is gone. Parts 1b, 2, 7, 8f1,
+  8f2, 8g and 10 count on it.
 - `scriptc-union-class-arm-target-parity.md`: a registered class's union member index differs between targets (a
   wire bug on main). Waits for nothing; build any time.
 - `scriptc-upstream-bug-reports.md`: file the scriptc bugs of the workaround registry upstream. Waits for nothing.

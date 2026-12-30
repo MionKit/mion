@@ -165,12 +165,11 @@ pins to zero.
 - Suites: 290 in the main list, 7 fixed-tuples, 20 strict. 140 of the 317 rows have a non-zero skip count.
 - `test/suites/`: about 825 table cases, plus 769 mock cases under `mock-types/`; about 58,000 lines.
   `test/features/`: 200 test files, 163 in the main list, 1 fixed-only, 7 strict-only, 29 JS-only.
-- Per-case scriptc skips: 114. 75 `no-compile` (57 Temporal, 3 `URL`, the rest optional / rest / template-keyed
-  tuple or record elements, `Set<void>`, `Object.defineProperty`, a Date inside a recursive union), 39 `no-run`
+- Per-case scriptc skips: 108. 75 `no-compile` (57 Temporal, 3 `URL`, the rest optional / rest / template-keyed
+  tuple or record elements, `Set<void>`, `Object.defineProperty`, a Date inside a recursive union), 33 `no-run`
   (index-signature segfaults, `Object.create(proto)` refused as a class instance, class identity of mocks, `Int8Array`
   through generic object types, typed Set / Map constructors needing unaliased references, one "scriptc throws on a
-  wrong shape at decode", five in `validation/Native` because the shared type bundle reads `globalThis.URL`, four
-  `undefined` read as a RegExp or function). Re-check: read every `scriptc:` property on the AST.
+  wrong shape at decode", four in `validation/Native` because the shared type bundle reads `globalThis.URL`). Re-check: read every `scriptc:` property on the AST.
 - Ad hoc casts across `packages/run-types/test/`: 26 `as any`, 273 `as unknown as`, 125 `as never`. In the files the
   lane builds: 3 `as any` in 2 files, 190 `as unknown as` in 55 files, 64 `as never` in 23 files. The rest are in
   `types/` (tsc-only type tests), `fuzz/`, the playground and JS-only files, none built by the lane. Biggest lane
@@ -297,9 +296,7 @@ must match the binary:
 - **The target flag.** Mocks that a native program cannot hold throw from generated code, so a Node run built for the
   target throws the same text. `features/scriptcMockGaps` and `mocking/mockRecursion` ask `runsNatively()` today and
   would fail there. They read a provided flag instead, "built for scriptc", like `fixedTuples`. `mockRecursion` then
-  expects mion's `Cannot mock ...` text on both sides, not scriptc's `expected map<...>, got Map`. The same goes for the
-  mock of four validation cases that give `undefined` on Node (a bare RegExp or function in `Atomic`, `Array`, `Object`
-  and `Tuple`, skipped natively today). `runsNatively` goes if nothing reads it any more.
+  expects mion's `Cannot mock ...` text on both sides, not scriptc's `expected map<...>, got Map`. `runsNatively` goes if nothing reads it any more.
 
 `pnpm test` keeps its three run-types projects unchanged (default, `runtypes-ts`, fixed-tuples), so Node still covers
 the js target and both tuple modes.

@@ -136,7 +136,7 @@ so any run replays from a single number.
   names an undeclared type (pinned by `typeGen.unit.test.ts`). Never generated,
   each an unconditional build error or a known mismatch: a non-serialisable
   built-in as a base, a member named `__proto__` / `constructor` / `prototype`,
-  `static` members (the mock keeps them, every emitter drops them) and
+  `static` members (every function drops them) and
   `private` / `protected` members (validated, but invisible to `DataOnly<T>`).
 
   Four presets tune the space:
@@ -264,7 +264,8 @@ agree on the mock and its mutations, and each object keeps the same members.
 The fixture holds a real `createMockDataFn<T>()` site. **GM1**: T's validator accepts
 its mocks. **GM2**: one seed gives the same mock again, with `values: {}` too. **GM3**:
 only a type that holds itself throws at the depth limit. **GM4**: an `invalid: true` mock
-fails the validator, and one seed gives it again. 100 recursive types get their own run,
+fails the validator, and one seed gives it again. **GM5**: T has no mock function exactly
+when it holds no data. **GM6**: T and `DataOnly<T>` give the same mock for one seed. 100 recursive types get their own run,
 with small options because their values grow fast. `MOCK_FLOOR` (lower in the non-data
 lane) keeps a lane that mocks too few types from passing.
 
@@ -279,7 +280,7 @@ lane) keeps a lane that mocks too few types from passing.
   (`MION_FUZZ_TYPES_SOAK_MS`).
 - `nonDataTypeFuzz.integration.test.ts` — the DataOnly lane: types deliberately
   carrying symbols/functions/methods/typed-arrays/`Promise`, fed **real**
-  `createMockDataFn` values, checking the serialize-vs-drop-vs-fail contract
+  `createMockDataFn` values with non-data planted in them (`value/plantNonData.ts`), checking the serialize-vs-drop-vs-fail contract
   (`MION_FUZZ_NONDATA_SOAK_MS`).
 - `bugReprosValidTs.test.ts` — a corpus of minimal, seed-pinned repros of bugs
   the type fuzzer found (each compiles clean; includes a negative control).

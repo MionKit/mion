@@ -188,7 +188,7 @@ const NON_DATA_TYPES = [
   'TF.FormattedObject<{a?: string; e?: symbol; run?(): string}, {maxProperties: 1}>',
   "TF.FormattedObject<{a: string; run?(): string}, {closed: ['a']}>",
   'TF.FormattedObject<{a: string; run(): string}, {minProperties: 1}>',
-  'TF.FormattedObject<{[key: symbol]: number}, {maxProperties: 2}>',
+  'TF.FormattedObject<{a?: number; [key: symbol]: number}, {maxProperties: 2}>',
 ];
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
 const BOUND_TYPES = [
@@ -323,7 +323,7 @@ const twoFnsSlot = twoFns<Shape>();
 
 type Tag = \`v\${number}-\${string}\`;
 const tag: Tag = 'v1-a';
-const mockNever = createMockDataFn<never>();
+const mockNever = createMockDataFn<{a: never}>();
 let neverError = '';
 try {
   mockNever();
@@ -386,7 +386,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   twoFnsSlot,
   enumMocks: ${ENUM_MOCKS},
   mocks: [
-    typeof createMockDataFn<string>()(), typeof createMockDataFn<number>()(), typeof createMockDataFn<symbol>()(),
+    typeof createMockDataFn<string>()(), typeof createMockDataFn<number>()(),
 
     createValidateFn<Tag>()(createMockDataFn<Tag>()()), String(createMockDataFn<12n>()()), neverError,
     createValidateFn<Tag>()(createMockDataFn(tag)()),
@@ -528,7 +528,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           standard: [true, true],
           twoFnsSlot: 2,
           enumMocks: [true, true],
-          mocks: ['string', 'number', 'symbol', true, '12', 'Cannot mock never type.', true],
+          mocks: ['string', 'number', true, '12', 'Cannot mock this type: no value can satisfy it.', true],
           unionMocks: UNION_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
@@ -536,28 +536,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           formatMocks: FORMAT_TYPES.map(() => true),
           dateMocks: DATE_TYPES.map(() => true),
           classMocks: CLASS_TYPES.map(() => true),
-          nonDataMocks: [
-            'function',
-            'object',
-            'object',
-            'object',
-            'object',
-            'string',
-            'string',
-            'object',
-            'object',
-            'object',
-            'object',
-            'object',
-            'object',
-            'object',
-            'object',
-            'object',
-            'object',
-            'symbol',
-            'object',
-            'object',
-          ],
+          nonDataMocks: NON_DATA_TYPES.map(() => true),
           valueMocks: VALUE_TYPES.map(() => true),
           absentSlot: [2, true],
           fakes: [true, ['a', 2], ['string', 'number'], true, true],
