@@ -104,7 +104,6 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     }),
     value: () => ({mock: createMockDataFn(patternMethod, {mock: {seed: 1}}), runType: runTypeOf(getRunTypeId(patternMethod))}),
     options: [...MEMBERS, ...NON_DATA],
-    jsOnly: true,
   },
   named_method: {
     title: 'a method the names refuse',
@@ -112,7 +111,6 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<NamedMethod>(), runType: runTypeOf(getRunTypeId<NamedMethod>())}),
     value: () => ({mock: createMockDataFn(namedMethod), runType: runTypeOf(getRunTypeId(namedMethod))}),
     options: [...MEMBERS, ...NON_DATA],
-    jsOnly: true,
   },
   pattern_symbol: {
     title: 'a symbol key beside a pattern',
@@ -203,7 +201,6 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<ContainsOtherSet>(), runType: runTypeOf(getRunTypeId<ContainsOtherSet>())}),
     value: () => ({mock: createMockDataFn(containsOtherSet), runType: runTypeOf(getRunTypeId(containsOtherSet))}),
     options: LISTS,
-    jsOnly: true,
   },
   set_inner: {
     title: 'a Set of objects that clash inside',
@@ -211,7 +208,6 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<SetInner>(), runType: runTypeOf(getRunTypeId<SetInner>())}),
     value: () => ({mock: createMockDataFn(setInner), runType: runTypeOf(getRunTypeId(setInner))}),
     options: [...MEMBERS, ...LISTS],
-    jsOnly: true,
   },
   contains_any: {
     title: 'any and unknown',
@@ -240,7 +236,6 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<MapUnknown>(), runType: runTypeOf(getRunTypeId<MapUnknown>())}),
     value: () => ({mock: createMockDataFn(mapUnknown), runType: runTypeOf(getRunTypeId(mapUnknown))}),
     options: [...MEMBERS, ...LISTS],
-    jsOnly: true,
     slow: true,
   },
   rule_fallback: {
@@ -322,6 +317,5 @@ export const RULES_NODE: Record<string, GeneratedMockCase> = {
     static: () => ({mock: createMockDataFn<NamedClass>(), runType: runTypeOf(getRunTypeId<NamedClass>())}),
     value: () => ({mock: createMockDataFn(namedClass), runType: runTypeOf(getRunTypeId(namedClass))}),
     options: [...MEMBERS, ...NON_DATA],
-    jsOnly: true,
   },
 };

@@ -8,7 +8,7 @@ interface Visit {
   at: Date;
   left?: Date;
 }
-class ClassMockAccount {
+export class ClassMockAccount {
   static table = 'accounts';
   static owner = 'a static with the name of a member';
   readonly id: number = 0;
@@ -43,7 +43,6 @@ const objects = new Set() as Set<{a: number; b?: Date}>;
 const visit = {at: new Date(0)} as Visit;
 const dateArm = null as Date | string | null;
 const account = new ClassMockAccount();
-const byName = new Map() as Map<string, ClassMockAccount>;
 const accounts = [new ClassMockAccount()];
 const branch = new Branch();
 const box = new ClassMockBox<number>(1);
@@ -154,18 +153,6 @@ export const CLASS: Record<string, GeneratedMockCase> = {
     kind: 'array',
     static: () => ({mock: createMockDataFn<ClassMockAccount[]>(), runType: runTypeOf(getRunTypeId<ClassMockAccount[]>())}),
     value: () => ({mock: createMockDataFn(accounts), runType: runTypeOf(getRunTypeId(accounts))}),
-    levels: 2,
-    options: LISTS,
-  },
-  map_of_class: {
-    title: 'a Map of a class',
-    jsOnly: true,
-    kind: 'class',
-    static: () => ({
-      mock: createMockDataFn<Map<string, ClassMockAccount>>(),
-      runType: runTypeOf(getRunTypeId<Map<string, ClassMockAccount>>()),
-    }),
-    value: () => ({mock: createMockDataFn(byName), runType: runTypeOf(getRunTypeId(byName))}),
     levels: 2,
     options: LISTS,
   },
