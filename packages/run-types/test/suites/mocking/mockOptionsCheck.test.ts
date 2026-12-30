@@ -77,7 +77,7 @@ describe('a probability outside 0 to 1 always throws', () => {
 });
 
 describe('limits the wrong way round and counts no list has always throw', () => {
-  const counts = ['stringLength', 'maxRandomStringLength', 'symbolLength', 'arrayLength', 'maxRandomItemsLength'];
+  const counts = ['stringLength', 'maxRandomStringLength', 'arrayLength', 'maxRandomItemsLength'];
 
   it('at the factory and at the call, whether the type uses them or not', () => {
     for (const mock of [createMockDataFn<boolean>(), createMockDataFn(TF.string())]) {

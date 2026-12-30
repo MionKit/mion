@@ -1,6 +1,6 @@
-// scriptc 0.5.1 bug 35: A `Set` item or `Map` key of `undefined`, `void` or `RegExp` does not compile.
+// scriptc 0.5.1 bug 35: A `Set` item or `Map` key of `undefined` or `void` does not compile.
 //
-// `new Set<RegExp>()` and `new Map<undefined, number>()` stop the same way.
+// `new Map<undefined, number>()` stops the same way.
 
 const items = new Set<undefined>();
 items.add(undefined);

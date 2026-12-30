@@ -80,19 +80,6 @@ export const ATOMIC: Record<string, MockCase> = {
     static: () => ({mock: createMockDataFn<boolean>(), runType: getRunType<boolean>()}),
     value: () => ({mock: createMockDataFn(true as boolean), runType: getRunType(true as boolean)}),
   },
-  symbol: {
-    title: 'symbol',
-    kind: 'symbol',
-    static: () => ({mock: createMockDataFn<symbol>(), runType: getRunType<symbol>()}),
-    value: () => ({mock: createMockDataFn(Symbol('x') as symbol), runType: getRunType(Symbol('x') as symbol)}),
-    options: [
-      {symbolName: 'fixed'},
-      {symbolName: ''},
-      {symbolLength: 4},
-      {symbolCharSet: 'xyz'},
-      {symbolLength: 0, symbolCharSet: ''},
-    ],
-  },
   any: {
     title: 'any',
     kind: 'any',
@@ -124,13 +111,6 @@ export const ATOMIC: Record<string, MockCase> = {
     kind: 'void',
     static: () => ({mock: createMockDataFn<void>(), runType: getRunType<void>()}),
     value: () => ({mock: createMockDataFn(undefined as void), runType: getRunType(undefined as void)}),
-  },
-  never: {
-    title: 'never throws',
-    throws: true,
-    kind: 'never',
-    static: () => ({mock: createMockDataFn<never>(), runType: getRunType<never>()}),
-    value: () => ({mock: createMockDataFn(text as never), runType: getRunType(text as never)}),
   },
   string_literal: {
     title: 'string literal with quotes, a backslash, `${` and a new line',

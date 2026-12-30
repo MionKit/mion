@@ -8,7 +8,6 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 func mockBound(params mockParams, nodes ...*reflection.RunType) []*reflection.RunType {
@@ -119,16 +118,18 @@ func TestMock_BoundSuppliedRewrite(t *testing.T) {
 	}
 }
 
-// TestMock_BoundNativeGap: a native program drops a method's key, so counted keys throw there.
-func TestMock_BoundNativeGap(t *testing.T) {
-	nodes := mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"}, mockMember{name: "go", change: mockMethodMember})...)
+// TestMock_BoundCountsOnlyData: a method has no key, so a counted object is the same with and without one.
+func TestMock_BoundCountsOnlyData(t *testing.T) {
+	counted := func(members ...mockMember) []*reflection.RunType {
+		return mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", append([]mockMember{{name: "a?", item: "boo"}}, members...)...)...)
+	}
 	for name, opts := range map[string]RenderOpts{
 		"plain":   {EmitMode: constants.EmitFunctions},
-		"typed":   {EmitMode: constants.EmitTS, Profile: target.TypedOutput()},
 		"scriptc": {EmitMode: constants.EmitTS, Profile: scriptcProfile()},
 	} {
-		if text := mockContainerEntry(t, nodes, opts); text == "" || strings.Contains(text, mockGapCount.what) != (name == "scriptc") {
-			t.Errorf("%s: %q", name, text)
+		want := mockContainerEntry(t, counted(), opts)
+		if got := mockContainerEntry(t, counted(mockMember{name: "go", change: mockMethodMember}), opts); got == "" || got != want {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, want)
 		}
 	}
 }

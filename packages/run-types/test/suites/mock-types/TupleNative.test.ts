@@ -11,7 +11,7 @@ type RestMiddle = [boolean, ...string[], number];
 const optionalAndRest: OptionalAndRest = [3];
 const restMiddle: RestMiddle = [true, 1];
 
-describe('mocks: tuples without await', () => {
+describe('mocks: tuples in a native build', () => {
   testMocksNative(TUPLE, MOCK_DIGESTS.TUPLE);
 });
 

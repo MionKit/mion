@@ -41,6 +41,12 @@ const SUBSYSTEMS = [
     prefixes: ['validate-', 'validation-errors-'],
   },
   {
+    key: 'mocking',
+    label: 'Mocking',
+    description: 'From createMockDataFn.',
+    prefixes: ['mock-'],
+  },
+  {
     key: 'serialization',
     label: 'Serialization',
     description: 'From the JSON families and createJsonSchemaFn, plus members that can never be data.',

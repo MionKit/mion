@@ -11,54 +11,32 @@ import type {MockCase} from './mockCase.ts';
 
 const SEEDS = Array.from({length: 20}, (_, i) => i + 1);
 const SLOW_SEEDS = SEEDS.slice(0, 4);
-/** Undefined for a type that is never data: its validator throws when it is built. */
-export function validatorOf(typeId: string): ((value: unknown) => boolean) | undefined {
-  try {
-    return getRTUtils().getRT(`${getFnHash('validate')}_${typeId}`)?.fn as (value: unknown) => boolean;
-  } catch {
-    return undefined;
-  }
-}
 
-/** Waits for every promise in value, and in what those settle with. True when one rejected. */
-export async function settle(value: unknown, seen = new Set<unknown>()): Promise<boolean> {
-  if (typeof value !== 'object' || value === null || seen.has(value) || ArrayBuffer.isView(value)) return false;
-  seen.add(value);
-  if (value instanceof Promise) {
-    return value.then(
-      (result) => settle(result, seen),
-      () => true
-    );
-  }
-  const parts = value instanceof Map ? [...value].flat() : value instanceof Set ? [...value] : [];
-  for (const key of Reflect.ownKeys(value)) parts.push(Reflect.get(value, key));
-  const rejected = await Promise.all(parts.map((part) => settle(part, seen)));
-  return rejected.includes(true);
+export function validatorOf(typeId: string): (value: unknown) => boolean {
+  return getRTUtils().getRT(`${getFnHash('validate')}_${typeId}`)?.fn as (value: unknown) => boolean;
 }
 
 type Outcome = {value: unknown; failed: boolean; text: string};
 
-async function outcome(mock: () => unknown): Promise<Outcome> {
+function outcome(mock: () => unknown): Outcome {
   try {
     const value = mock();
-    const failed = await settle(value);
-    // The stack of an error names the place that made it.
-    return {value, failed, text: failed ? 'rejects' : inspect(value, {depth: Infinity, maxArrayLength: Infinity, getters: true})};
+    return {value, failed: false, text: inspect(value, {depth: Infinity, maxArrayLength: Infinity, getters: true})};
   } catch (error) {
     return {value: undefined, failed: true, text: `throws ${(error as Error).message}`};
   }
 }
 
-/** What the options ask for, not the type: a bound or an index out of range, a depth limit, a rejected promise. */
-const OPTION_ERROR = /cannot be greater than|must be between 0 and|must be below|maxMockRecursion|allowedChars cannot|^rejects$/;
+/** What the options ask for, not the type: a bound or an index out of range, a depth limit. */
+const OPTION_ERROR = /cannot be greater than|must be between 0 and|must be below|maxMockRecursion|allowedChars cannot/;
 
-export async function assertMock(testCase: MockCase): Promise<void> {
+export function assertMock(testCase: MockCase): void {
   const {title, throws, refused} = testCase;
   useSeededClock();
   try {
     const found: Found = {errors: [], refusals: []};
-    await runShape(testCase, 'static', found);
-    await runShape(testCase, 'value', found);
+    runShape(testCase, 'static', found);
+    runShape(testCase, 'value', found);
     if (throws) expect(found.errors, `${title} throws`).not.toEqual([]);
     else expect(found.errors, title).toEqual([]);
     if (refused) expect(found.refusals, `${title}: ${refused}`).not.toEqual([]);
@@ -81,27 +59,24 @@ function useSeededClock(): void {
 }
 
 interface Found {
-  /** Mocks that threw or rejected though their options are fine. */
+  /** Mocks that threw though their options are fine. */
   errors: string[];
   /** Mocked values the validator refuses. */
   refusals: string[];
 }
 
-async function runShape({title, kind, slow, options = [], ...shapes}: MockCase, name: 'static' | 'value', found: Found) {
+function runShape({title, kind, slow, options = [], ...shapes}: MockCase, name: 'static' | 'value', found: Found) {
   const {mock, runType} = shapes[name]();
   expect(runType.kind, title).toBe(RunTypeKind[kind]);
   const validate = validatorOf(runType.id);
   for (const given of [{}, ...options] as Partial<MockOptions>[]) {
     for (const seed of slow ? SLOW_SEEDS : SEEDS) {
       const at = `${name}, seed ${seed}, ${inspect(given)}`;
-      const {value, failed, text} = await outcome(() => mock({mock: {...given, seed}}));
-      expect((await outcome(() => mock({mock: {...given, seed}, values: {}}))).text, `${title} (${at}): the same again`).toBe(
-        text
-      );
+      const {value, failed, text} = outcome(() => mock({mock: {...given, seed}}));
+      expect(outcome(() => mock({mock: {...given, seed}, values: {}})).text, `${title} (${at}): the same again`).toBe(text);
       const asked = Object.keys(given).length > 0 && OPTION_ERROR.test(text);
       if (failed && !asked) found.errors.push(`${at}: ${text}`);
-      // With `nonDataTypes` a value may hold what the validator refuses.
-      if (!failed && validate && !given.nonDataTypes && !validate(value)) found.refusals.push(`${at}: ${text}`);
+      if (!failed && !validate(value)) found.refusals.push(`${at}: ${text}`);
     }
   }
 }

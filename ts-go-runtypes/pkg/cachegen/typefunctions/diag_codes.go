@@ -193,6 +193,30 @@ func (ValidationErrorsEmitter) DiagCodeForLeaf(leaf *reflection.RunType, resolve
 	return validationErrorsRootCodes.codeFor(leaf, resolve)
 }
 
+var mockCodes = map[DiagSlot]string{
+	SlotFunctionPropDropped:        diagnostics.CodeMKFunctionPropDropped,
+	SlotMethodDropped:              diagnostics.CodeMKMethodDropped,
+	SlotStaticDropped:              diagnostics.CodeMKStaticDropped,
+	SlotSymbolKeyedDropped:         diagnostics.CodeMKSymbolKeyedDropped,
+	SlotUnionMemberDropped:         diagnostics.CodeMKUnionMemberDropped,
+	SlotNonSerializablePropDropped: diagnostics.CodeMKNonSerializablePropDrop,
+	SlotUnsafeNamePropDropped:      diagnostics.CodeUnsafePropertyName,
+}
+
+func (MockEmitter) DiagCodeFor(slot DiagSlot) string { return mockCodes[slot] }
+
+var mockRootCodes = rootCodeMap{
+	reflection.NonDataNever:      diagnostics.CodeMKNeverRoot,
+	reflection.NonDataOpaque:     diagnostics.CodeMKNonSerializableRoot,
+	reflection.NonDataFunction:   diagnostics.CodeMKFunctionRoot,
+	reflection.NonDataSymbol:     diagnostics.CodeMKSymbolRoot,
+	reflection.NonDataAllSkipped: diagnostics.CodeMKAllSkippedRoot,
+}
+
+func (MockEmitter) DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string {
+	return mockRootCodes.codeFor(leaf, resolve)
+}
+
 var removeUnknownKeysCodes = map[DiagSlot]string{
 	SlotFunctionPropDropped:        diagnostics.CodeRUKFunctionPropDropped,
 	SlotMethodDropped:              diagnostics.CodeRUKMethodDropped,
@@ -248,11 +272,9 @@ func (RemoveUnknownKeysEmitter) DiagLabelForLeaf(leaf *reflection.RunType) strin
 func (FormatTransformEmitter) DiagCodeFor(DiagSlot) string                                { return "" }
 func (JsonSchemaDocEmitter) DiagCodeFor(DiagSlot) string                                  { return "" }
 func (ClassSerializerRegEmitter) DiagCodeFor(DiagSlot) string                             { return "" }
-func (MockEmitter) DiagCodeFor(DiagSlot) string                                           { return "" }
 func (FormatTransformEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string    { return "" }
 func (JsonSchemaDocEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string      { return "" }
 func (ClassSerializerRegEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string { return "" }
-func (MockEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string               { return "" }
 func (PrepareForJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                 { return "" }
 func (PrepareForJsonCloneEmitter) DiagLabelForLeaf(*reflection.RunType) string            { return "" }
 func (RestoreFromJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                { return "" }

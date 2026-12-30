@@ -66,7 +66,7 @@ export function contextOf(random: MockRandom): MockFieldContext {
 }
 
 /** What a mock calls to refuse a part of `values`, which it names by where the part sits in them. **/
-export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length' | 'reached' | 'noData' | 'impossible'> {
+export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length' | 'reached' | 'impossible'> {
   const placeOf = (settings: unknown): string => {
     const places: Place[] = [];
     const asked: Place[] = [];
@@ -87,18 +87,10 @@ export function refusalsOf(values: unknown): Pick<UserMocks, 'limits' | 'length'
     reached: (settings, asked, count) => {
       if (asked !== undefined && asked !== count) throw countError(placeOf(settings), asked, count);
     },
-    noData: (settings, name) => {
-      throw noDataError(`${placeOf(settings)}.${name}`);
-    },
     impossible: (kind) => {
       throw impossibleError(kind);
     },
   };
-}
-
-/** The type of `values` cannot tell a class that is no data, `Error` for one, from an object. **/
-function noDataError(path: string): Error {
-  return new Error(`Cannot mock \`${path}\`: its type is no data.`);
 }
 
 /** For a type that no value can satisfy: an answer cannot help either. **/

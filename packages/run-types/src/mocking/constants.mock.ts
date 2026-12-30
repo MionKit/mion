@@ -2,34 +2,6 @@
 
 import type {MockOptions} from './mockTypes.ts';
 
-export const mockRegExpsList: RegExp[] = [
-  /abc/,
-  /def/,
-  /123/,
-  /xyz/,
-  /[\w]+/,
-  /\d{3}-\d{3}-\d{4}/,
-  /[A-Z]/,
-  /[a-z]/,
-  /\d+/,
-  /\s+/,
-  /^https:\/\/[\w.-]+\.[a-zA-Z]{2,}$/i,
-  /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i,
-  /\b\d{2}\/\d{2}\/\d{4}\b/,
-  /\b\d{1,2}:\d{2}\b/,
-  /\b\d{1,2}:\d{2}:\d{2}\b/,
-  /\b\d{1,2}\/\d{1,2}\/\d{2}\b/,
-  /\b\d{1,2}\/\d{1,2}\/\d{4}\b/,
-  /\b\d{1,2}:\d{2}:\d{2} [AP]M\b/,
-  /\b\d{1,2}:\d{2} [AP]M\b/,
-  /abc/gi,
-  /['"]/,
-  /\/(.*)\/(.*)?/,
-  /\/\//,
-  /`/,
-  /\/\\\//,
-];
-
 export const stringCharSet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890 .>?<~!@#$%^&*()_+-=[]{}|;:,';
 
 // Replaces the wall clock in seeded mocks and the `any` list, so they don't drift run to run; the instant is arbitrary.
@@ -80,15 +52,12 @@ export const DEFAULT_LEAF_PROBABILITY = 0.85;
 
 export const defaultMockOptions: MockOptions = {
   anyValuesList,
-  promiseTimeOut: 1,
-  regexpList: mockRegExpsList,
   maxRandomStringLength: 100,
   stringCharSet,
   maxRandomItemsLength: 60,
   optionalProbability: 0.5,
   objectList: mockObjectList,
   maxMockRecursion: 10,
-  nonDataTypes: false,
   invalid: false,
   invalidLeafProbability: DEFAULT_LEAF_PROBABILITY,
   // Undefined ⇒ native randomness.

@@ -1,6 +1,5 @@
-// Temporary smoke check: the real createMockDataFn (nonDataTypes:true) wires off
-// the reflection site, produces non-data values (a function for `f`), and the
-// serializers drop them so the round-trip is wire-stable.
+// A mock leaves non-data out, the planted value of the fuzz lane holds it, and the serializers drop it so the
+// round-trip is wire-stable.
 import {describe, expect} from 'vitest';
 import {runIfBinary} from '../../../../devtools/test/helpers/inline.ts';
 import {it} from 'vitest';
@@ -46,7 +45,7 @@ describe('nonData mock smoke', () => {
       .finally(() => client.close());
   });
 
-  runIfBinary(it)('mocks non-data values and round-trips stably', () => {
+  runIfBinary(it)('plants non-data values and round-trips stably', () => {
     const client = openClient();
     return compileType(client, objectWithMethod)
       .then((compiled) => {
@@ -57,8 +56,8 @@ describe('nonData mock smoke', () => {
         const value = compiled.wired.mock!() as Record<string, unknown>;
         expect(typeof value).toBe('object');
         expect(typeof value.a).toBe('string');
-        // nonDataTypes:true => the function-typed member is a real function.
         expect(typeof value.f).toBe('function');
+        expect(Object.keys(compiled.wired.mockWith!({}) as object)).toEqual(['a']);
 
         // JSON: encode drops the function, round-trip is wire-stable.
         const enc = compiled.wired.jsonEncode!;

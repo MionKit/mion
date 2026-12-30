@@ -82,7 +82,7 @@ export const SUPPRESSION_CEILING = 0.1;
  *  Set well under the observed rate. **/
 export const STRONG_ORACLE_FLOOR = 0.1;
 
-/** Share of types that gave a mock to check. **/
+/** Share of types that gave a mock to check, or rightly have none. **/
 export const MOCK_FLOOR = 0.85;
 
 /** The same share in the non-data lane. **/

@@ -120,11 +120,11 @@ export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_instance( // scriptc-allow SC6107
     entry: Parameters<RTUtils['newClassInstance']>[0],
     data: object,
-    methodNames: string[],
-    set: (target: object, key: PropertyKey, value: unknown) => boolean
+    // Always empty, and never read.
+    _names: string[],
+    set: (target: object, key: string, value: unknown) => boolean
   ): object {
-    const drawn: Record<PropertyKey, unknown> = {...data};
-    for (const name of methodNames) delete drawn[name];
+    const drawn: Record<string, unknown> = {...data};
     let instance: object;
     try {
       instance = entry.deserialize && !entry.serialize ? (entry.deserialize({...drawn}) as object) : utl.newClassInstance(entry);
@@ -140,7 +140,6 @@ export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
       );
     }
     for (const key of Object.keys(drawn)) if (drawn[key] !== undefined) set(instance, key, drawn[key]);
-    for (const key of Object.getOwnPropertySymbols(drawn)) if (drawn[key] !== undefined) set(instance, key, drawn[key]);
     return instance;
   };
 }, mockInstanceId);

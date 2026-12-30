@@ -3,7 +3,7 @@ import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
-import {LISTS, MEMBERS, NON_DATA} from '../../util/mockCase.ts';
+import {LISTS, MEMBERS} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 const tag: unique symbol = Symbol('tag');
@@ -14,18 +14,11 @@ interface HiddenAndIndex {
   [k: `id-${number}`]: string;
 }
 type CountedSymbols = TF.FormattedObject<{a: string; [k: symbol]: number}, {maxProperties: 4}>;
-interface Callable {
-  (): void;
-  a: string;
-  b?: number;
-}
 
 // So few numbers that a key is drawn twice.
 const keys: Partial<MockOptions>[] = [...LISTS, {minNumber: 0, maxNumber: 0}, {minNumber: 0, maxNumber: 2}];
 
 const proto = JSON.parse('{"a":"x","b":"x"}') as {a: string; ['__proto__']: {x: number}; b: string};
-const callable = Object.assign(() => {}, {a: 'x'}) as Callable;
-const symbolOnly = {s: Symbol('s')} as {s: symbol};
 const withTuples = {t: [1], r: [1]} as {t: [number, string?]; r: [number, ...string[]]};
 const symbolKeys = {[tag]: 'x'} as {[k: symbol]: string};
 const twoKeys = {a: 'x'} as {[k: string]: string; [k: number]: 'a'};
@@ -48,19 +41,6 @@ export const OBJECT_NODE: Record<string, MockCase> = {
       runType: getRunType<{a: string; ['__proto__']: {x: number}; b: string}>(),
     }),
     value: () => ({mock: createMockDataFn(proto), runType: getRunType(proto)}),
-  },
-  callable: {
-    title: 'a call signature with members',
-    kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<Callable>(), runType: getRunType<Callable>()}),
-    value: () => ({mock: createMockDataFn(callable), runType: getRunType(callable)}),
-    options: MEMBERS,
-  },
-  symbol_only: {
-    title: 'only a symbol',
-    kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<{s: symbol}>(), runType: getRunType<{s: symbol}>()}),
-    value: () => ({mock: createMockDataFn(symbolOnly), runType: getRunType(symbolOnly)}),
   },
   with_tuples: {
     title: 'members that are tuples',
@@ -151,7 +131,6 @@ export const OBJECT_NODE: Record<string, MockCase> = {
       runType: getRunType<{greet(): void; [k: `a${number}`]: string}>(),
     }),
     value: () => ({mock: createMockDataFn(indexAndMethod), runType: getRunType(indexAndMethod)}),
-    options: NON_DATA,
   },
   readonly_other_value: {
     title: 'a readonly index next to a member of another type',

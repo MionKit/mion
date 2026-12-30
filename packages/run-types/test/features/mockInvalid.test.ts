@@ -135,11 +135,6 @@ describe('what an invalid mock holds', () => {
     }
   });
 
-  it('a type without a validator is replaced whole', () => {
-    expect(createMockDataFn<symbol>()({mock: {invalid: true}})).toBe(123);
-    expect(createMockDataFn<symbol[]>()({mock: {invalid: true, nonDataTypes: true}})).toBe('not-an-array');
-  });
-
   it('a type that accepts everything gives a valid mock', () => {
     const isJson = createValidateFn<Json>();
     expect(seedsWhere(createMockDataFn<Json>(), isJson, {invalid: true})).toHaveLength(200);

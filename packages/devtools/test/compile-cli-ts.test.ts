@@ -180,29 +180,16 @@ const CLASS_TYPES = [
 ];
 const NON_DATA_TYPES = [
   // A slot, an item or an arm that no native program can hold: only here is their text checked by TypeScript.
-  '() => string',
-  '(RegExp | (() => number))[]',
-  '[() => string, RegExp?]',
-  'Map<string, () => void>',
   'Set<undefined>',
   'string | (() => string)',
   '{a: symbol} | string',
-  '{kids: Set<{name: string; run?: () => string}>; bytes: Uint8Array[]}',
+  '{kids: Set<{name: string; run?: () => string}>; bytes: Uint8Array[]; kept: number}',
   "Set<import('./models.ts').Pinned>",
   'TF.FormattedObject<{a?: string; e?: symbol; run?(): string}, {maxProperties: 1}>',
   "TF.FormattedObject<{a: string; run?(): string}, {closed: ['a']}>",
   'TF.FormattedObject<{a: string; run(): string}, {minProperties: 1}>',
   'TF.FormattedObject<{[key: symbol]: number}, {maxProperties: 2}>',
-  'Uint8Array',
-  'SharedArrayBuffer',
-  'BigInt64Array',
-  'Blob',
-  "typeof import('./models.ts').mark",
-  'Promise<string>',
-  'Promise<void>',
 ];
-const mocksNonData = (type: string) =>
-  `typeof createMockDataFn<${type}>()({mock: {seed: 1, nonDataTypes: true, promiseTimeOut: 0}})`;
 const mocksItsValue = (type: string) => `createValidateFn<${type}>()(createMockDataFn({} as ${type})())`;
 const BOUND_TYPES = [
   'TF.FormattedArray<string[], {minItems: 2; maxItems: 3; uniqueItems: true}>',
@@ -411,7 +398,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   formatMocks: [${FORMAT_TYPES.map(mocksItself).join(', ')}],
   dateMocks: [${DATE_TYPES.map(mocksItself).join(', ')}],
   classMocks: [${CLASS_TYPES.map(mocksItself).join(', ')}],
-  nonDataMocks: [${NON_DATA_TYPES.map(mocksNonData).join(', ')}],
+  nonDataMocks: [${NON_DATA_TYPES.map(mocksItself).join(', ')}],
   valueMocks: [${VALUE_TYPES.map(mocksItsValue).join(', ')}],
   absentSlot: [absentSlot.length, absentSlot[1] === undefined],
   fakes: [isLowered(fakeOf<Lowered>()), fakePair<'a', 2>(), fakePair<Lowered, number>().map((fake) => typeof fake), fakeChecked<Lowered>(), createValidateFn<Tag>()(fakeOf(tag))],

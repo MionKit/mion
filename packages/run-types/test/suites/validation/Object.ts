@@ -1438,19 +1438,12 @@ export const OBJECT = {
       // @mion-downgrade-error validation-errors-function-root
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-function-root
     mockType: () => createMockDataFn<() => void>(),
     mockTypeReflect: () => {
       const v: () => void = () => {};
+      // @mion-downgrade-error mock-function-root
       return createMockDataFn(v);
-    },
-    // Function kinds mock to `undefined`, which a validator could never check anyway.
-    mockTypeExpect: 'skip',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason:
-        'the mock is undefined, which no program can hold as a function; scriptcMockGaps checks the error of the scriptc target',
-      version: '0.5.1',
     },
     factoryThrows: true,
     getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
@@ -1460,12 +1453,6 @@ export const OBJECT = {
 
   interface_callable: {
     title: 'Callable interface',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason: 'the mock is a plain object, and the binary checks it against the callable type',
-      version: '0.5.1',
-    },
     description:
       'An interface with a call signature is function-like, so the factory throws on first call, like a bare function.',
     validateNotes: [
@@ -1540,6 +1527,7 @@ export const OBJECT = {
       // @mion-downgrade-error validation-errors-function-root
       return deserializeGetValidationErrors(v);
     },
+    // @mion-downgrade-error mock-function-root
     mockType: () => createMockDataFn<{(a: number, b: boolean): string; extra: string}>(),
     mockTypeReflect: () => {
       const v: {(a: number, b: boolean): string; extra: string} = Object.assign(
@@ -1548,10 +1536,9 @@ export const OBJECT = {
         },
         {extra: 'x'}
       );
+      // @mion-downgrade-error mock-function-root
       return createMockDataFn(v);
     },
-    // The mock generates the data properties only, not the function-ness.
-    mockTypeExpect: 'skip',
     factoryThrows: true,
     getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
   },

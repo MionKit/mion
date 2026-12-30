@@ -290,16 +290,6 @@ describe('a literal Go spells another way than JavaScript', () => {
         expect(mock({mock: {seed: 1}}).a).toMatch(/^[^a-z]{1,10}$/);
     });
 
-    it('on a function member, the registered function answers', () => {
-      type Handler = {run: (() => void) & TF.FormatBrand<'myBrand', {k: 1}>};
-      registerMockingFunction(RunTypeKind.function, () => 'mine');
-      try {
-        for (const mock of [createMockDataFn<Handler>(), createMockDataFn({} as Handler)]) expect(mock()).toEqual({run: 'mine'});
-      } finally {
-        registerMockingFunction(RunTypeKind.function, () => undefined);
-      }
-    });
-
     it('with none, the mock asks the registered function', () => {
       const value = {a: 'x'} as Kept;
       for (const answer of [undefined, {a: 'mine'}]) {

@@ -13,13 +13,13 @@ func mockStepsRows() map[ReflectionKind]noValueRow {
 		KindIntersection:  {&RunType{Kind: KindIntersection, Children: []*RunType{member}}, true},
 		KindClass:         {&RunType{Kind: KindClass, Children: []*RunType{member}}, true},
 	}
-	for _, kind := range []ReflectionKind{KindNever, KindProperty, KindPropertySignature, KindTupleMember, KindParameter, KindPromise} {
+	for _, kind := range []ReflectionKind{KindNever, KindProperty, KindPropertySignature, KindTupleMember, KindParameter} {
 		rows[kind] = noValueRow{&RunType{Kind: kind, Child: never}, true}
 	}
 	for _, kind := range []ReflectionKind{KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean,
 		KindSymbol, KindBigInt, KindNull, KindUndefined, KindRegexp, KindLiteral, KindTemplateLiteral, KindMethod, KindFunction,
 		KindTypeParameter, KindEnum, KindArray, KindEnumMember, KindRest, KindIndexSignature, KindMethodSignature, KindInfer,
-		KindCallSignature} {
+		KindCallSignature, KindPromise} {
 		rows[kind] = noValueRow{&RunType{Kind: kind, Child: never}, false}
 	}
 	return rows
@@ -58,6 +58,9 @@ func TestMockSteps(t *testing.T) {
 	}
 	optional, rest, static := object(self), &RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: self, Flags: []string{"rest"}}}}, object(self)
 	optional.Children[0].Optional, static.Children[0].IsStatic = true, true
+	promises := list(func(node *RunType) {
+		node.Child, node.Contains = &RunType{Kind: KindPromise, Child: self}, []*ContainsCheck{{Child: self, Min: 1}}
+	})
 	for name, row := range map[string]struct {
 		root *RunType
 		want int
@@ -78,11 +81,47 @@ func TestMockSteps(t *testing.T) {
 		"T[] that may contain a T":     {list(func(node *RunType) { node.Contains = []*ContainsCheck{{Child: self}} }), 1},
 		"a union arm that is not data": {union(&RunType{Kind: KindFunction, NotSupported: true}, object(str)), 1},
 		"a union arm of non-data":      {object(union(object(self), &RunType{Kind: KindFunction})), MockNeverEnds},
-		"a union of only non-data":     {object(union(&RunType{Kind: KindSymbol}, &RunType{Kind: KindFunction})), 1},
+		"a member that is not data":    {&RunType{Kind: KindObjectLiteral, Children: []*RunType{object(str).Children[0], {Kind: KindProperty, Name: "b", Child: promises}}}, 1},
 	} {
 		row.root.ID = "root"
 		if got := MockSteps(map[string]*RunType{"root": row.root})["root"]; got != row.want {
 			t.Errorf("%s: %d steps, want %d", name, got, row.want)
+		}
+	}
+}
+
+func TestMockDrops_EveryKindHasARow(t *testing.T) {
+	drops := map[ReflectionKind]bool{KindFunction: true, KindMethod: true, KindMethodSignature: true, KindCallSignature: true}
+	resolve := func(ref *RunType) *RunType { return ref }
+	for kind := KindNever; kind < NumKinds; kind++ {
+		var got bool
+		member := &RunType{Kind: kind, Name: "a", Index: &RunType{Kind: KindString}, Child: &RunType{Kind: KindString}}
+		if panicked(func() { got = MockDrops(member, resolve) }) {
+			t.Errorf("kind %d has no case in mockDropsVisitor: say if a mock has a key for such a member", kind)
+			continue
+		}
+		if got != drops[kind] {
+			t.Errorf("kind %d: drops = %v, want %v", kind, got, drops[kind])
+		}
+	}
+	str, symbol, never := &RunType{Kind: KindString}, &RunType{Kind: KindSymbol}, &RunType{Kind: KindNever}
+	for name, row := range map[string]struct {
+		member *RunType
+		want   bool
+	}{
+		"static a: string":        {&RunType{Kind: KindProperty, Name: "a", IsStatic: true, Child: str}, true},
+		"a: symbol":               {&RunType{Kind: KindProperty, Name: "a", Child: symbol}, true},
+		"a?: symbol[]":            {&RunType{Kind: KindProperty, Name: "a", Optional: true, Child: &RunType{Kind: KindArray, Child: symbol}}, true},
+		"a: never":                {&RunType{Kind: KindProperty, Name: "a", Child: never}, false},
+		"a: never[]":              {&RunType{Kind: KindProperty, Name: "a", Child: &RunType{Kind: KindArray, Child: never}}, false},
+		"[Symbol.iterator]: text": {&RunType{Kind: KindProperty, Name: "@@iterator", Child: str}, true},
+		"__proto__: string":       {&RunType{Kind: KindProperty, Name: "__proto__", Child: str}, true},
+		"[key: symbol]: string":   {&RunType{Kind: KindIndexSignature, Index: symbol, Child: str}, true},
+		"[key: string]: symbol":   {&RunType{Kind: KindIndexSignature, Index: str, Child: symbol}, true},
+		"[key: string]: never":    {&RunType{Kind: KindIndexSignature, Index: str, Child: never}, false},
+	} {
+		if got := MockDrops(row.member, resolve); got != row.want {
+			t.Errorf("%s: drops = %v, want %v", name, got, row.want)
 		}
 	}
 }

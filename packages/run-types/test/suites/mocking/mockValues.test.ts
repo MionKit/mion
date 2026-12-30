@@ -383,17 +383,6 @@ describe('mock values beside the rules of a type', () => {
   });
 });
 
-describe('mock values beside a part they do not name', () => {
-  it('a delayed promise that never ends still throws at once', () => {
-    interface Job {
-      id: number;
-      next: Promise<Job>;
-    }
-    // `values` cannot name what a promise holds.
-    expect(() => createMockDataFn<Job>()({values: {id: () => 1}})).toThrow('maxMockRecursion (10) was reached');
-  });
-});
-
 describe('mock values that no type takes throw when they are read', () => {
   const create = (values: unknown) => () => createMockDataFn<User>(undefined, {values: values as never});
 

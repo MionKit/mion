@@ -189,10 +189,6 @@ func mockAsk(part *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 // mockAnswer is what the function in part answers for rt, in the form its format gives a value.
 // takesUndefined: the place may be left out.
 func mockAnswer(rt *reflection.RunType, part *codenode.Accessor, takesUndefined bool, ctx *EmitContext) *codenode.Node {
-	if reflection.FamilyOf(rt.Kind) == reflection.FamilyFunction {
-		// mockPartArms types the answer `unknown`.
-		return codenode.Cast(mockAsk(part, ctx), ctx.valueType(rt), 0)
-	}
 	if rt.FormatAnnotation == nil {
 		return mockAsk(part, ctx)
 	}
@@ -307,7 +303,7 @@ func mockSettingsOf(rt *reflection.RunType, ctx *EmitContext) mockSettings {
 	case reflection.KindArray, reflection.KindTuple:
 		return mockTakesParts
 	case reflection.KindObjectLiteral:
-		if slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool { return isMockField(ctx.ResolveRef(ref)) }) {
+		if slices.ContainsFunc(rt.Children, func(ref *reflection.RunType) bool { return isMockField(ctx.ResolveRef(ref), ctx) }) {
 			return mockTakesParts
 		}
 	case reflection.KindUnion:
@@ -337,24 +333,15 @@ func mockNamesParts(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 // isMockField: a member that `values` can name.
-//
-//mion:kind-subset
-func isMockField(member *reflection.RunType) bool {
-	if member == nil || member.IsStatic || member.Child == nil || mockHasNoKey(member.Name) {
-		return false
-	}
-	switch member.Kind {
-	case reflection.KindProperty, reflection.KindPropertySignature:
-		return true
-	}
-	return false
+func isMockField(member *reflection.RunType, ctx *EmitContext) bool {
+	return member != nil && member.Child != nil && member.Kind != reflection.KindIndexSignature && !mockIsDropped(member, ctx)
 }
 
 // mockNamedArm is the arm that settings of a union go to: they name `X` in `X | null`. Nil when more than one is present.
 func mockNamedArm(rt *reflection.RunType, ctx *EmitContext) *reflection.RunType {
 	var named *reflection.RunType
 	// The settings' type is the same on every target, so an arm that a native program leaves out counts here.
-	for _, arm := range reflection.MockArms(rt, reflection.NoValueIDs(mockReachable(rt, ctx)), ctx.ResolveRef, false) {
+	for _, arm := range reflection.MockArms(rt, reflection.NoValueIDs(mockReachable(rt, ctx)), ctx.ResolveRef) {
 		resolved := ctx.ResolveRef(arm)
 		if resolved == nil || resolved.Kind == reflection.KindNull || resolved.Kind == reflection.KindUndefined || resolved.Kind == reflection.KindVoid {
 			continue
@@ -388,10 +375,7 @@ func mockPartArms(rt *reflection.RunType, isAnswered bool, ctx *EmitContext) []*
 	var arms []*codenode.TSType
 	if !isAnswered {
 		answer := codenode.NameType(valueName(rt.ID))
-		if reflection.FamilyOf(rt.Kind) == reflection.FamilyFunction {
-			// Its default values have no type text.
-			answer = typeUnknown
-		} else if takesUndefined {
+		if takesUndefined {
 			answer = codenode.UnionType(answer, typeUndefined)
 		}
 		arms = append(arms, codenode.GenericNameType(codenode.MockAnswer, answer))
@@ -469,7 +453,7 @@ func (printer *MockValuesPrinter) parts(rt *reflection.RunType) *codenode.TSType
 	var fields []codenode.TSItem
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
-		if !isMockField(member) {
+		if !isMockField(member, ctx) {
 			continue
 		}
 		name := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
@@ -497,7 +481,7 @@ func mockLocalPart(body *codeBuilder, member *reflection.RunType, read *codenode
 // mockFieldPart reads a member's part, a name that every object inherits only when it is the user's own key.
 func mockFieldPart(body *codeBuilder, member *reflection.RunType, ctx *EmitContext) mockNamed {
 	part := ctx.mockPart()
-	if !part.isSet() || !isMockField(member) {
+	if !part.isSet() || !isMockField(member, ctx) {
 		return mockNamed{}
 	}
 	if !isInheritedPropertyName(member.Name) {

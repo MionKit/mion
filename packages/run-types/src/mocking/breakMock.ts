@@ -72,7 +72,7 @@ function listPlaces(
   }
 }
 
-/** A Date, Map, buffer, promise or registered class is not opened, so it is replaced whole. **/
+/** A Date, Map or registered class is not opened, so it is replaced whole. **/
 function openKeys(value: unknown): string[] | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   if (Array.isArray(value)) return Object.keys(value);

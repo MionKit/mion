@@ -626,6 +626,73 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['member', 'class'],
   },
+  'mock-all-members-skipped-root': {
+    headline:
+      'Type `{type}` can never be mocked: every member is dropped ({members}), so the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'members'],
+  },
+  'mock-function-property-dropped': {
+    headline: 'Property `{property}` is a function, which is not data: the mock is made without it.',
+    level: 'warning',
+    family: 'runtype',
+    slots: ['property'],
+  },
+  'mock-function-root': {
+    headline: 'Type `{type}` can never be mocked: the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type'],
+  },
+  'mock-method-dropped': {
+    headline: 'Method `{method}` is not data: the mock is made without it.',
+    level: 'info',
+    family: 'runtype',
+    slots: ['method'],
+  },
+  'mock-never-root': {
+    headline: 'Type `{type}` can never be mocked: the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type'],
+  },
+  'mock-non-data-property-dropped': {
+    headline: 'Property `{property}` {reason}, so it holds no data: the mock is made without it.',
+    level: 'warning',
+    family: 'runtype',
+    slots: ['property', 'reason'],
+  },
+  'mock-non-data-root': {
+    headline: 'Type `{type}` can never be mocked: the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type'],
+  },
+  'mock-static-dropped': {
+    headline: 'Static member `{member}` is not part of instance data: the mock is made without it.',
+    level: 'info',
+    family: 'runtype',
+    slots: ['member'],
+  },
+  'mock-symbol-key-dropped': {
+    headline: 'Symbol-keyed property `{property}` is not data: the mock is made without it.',
+    level: 'warning',
+    family: 'runtype',
+    slots: ['property'],
+  },
+  'mock-symbol-root': {
+    headline: 'Type `{type}` can never be mocked: the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type'],
+  },
+  'mock-union-member-dropped': {
+    headline: "Union member(s) of type `{type}` can't be represented as data: the mock is always one of the remaining members.",
+    level: 'warning',
+    family: 'runtype',
+    slots: ['type'],
+  },
   'override-duplicate': {
     headline: 'Duplicate override for `{key}`: there can be exactly one override per (type, function).',
     level: 'devError',

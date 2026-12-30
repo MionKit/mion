@@ -15,7 +15,6 @@ import {hasBinary} from './typeFuzzHarness.ts';
 import {replayTypeFuzzSeeds, runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed, MOCK_FLOOR, INVALID_MOCK_FLOOR, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
-import {ignoreOrphanRejections} from '../../util/orphanRejections.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 // A class naming itself 7 times: DataOnly<T> over it ran past the resolver's 10 s limit (TR1).
@@ -23,8 +22,6 @@ const PINNED_SEEDS = [1059719272];
 
 // The pinned seeds above keep the default pool, or they would draw other types.
 const GEN = {formatLeafPool: ALL_FORMAT_LEAVES};
-
-ignoreOrphanRejections();
 
 describe('fuzz / type-generation — oracle sweep over generated types', () => {
   const register = hasBinary() ? it : it.skip;

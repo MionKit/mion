@@ -344,15 +344,6 @@ export function assertGetValidationErrorsSchema(c: AssertableCase): void {
 /** Drives one mock fn for MOCK_ITERATIONS iterations and asserts each
  *  generated value passes the case's static validate. **/
 function runMockPass(c: AssertableCase, mockFn: () => unknown, label: string): void {
-  // expectMode === 'skip' means we exercise the mock generator but can't
-  // validate output — either because the kind has no validate semantic
-  // (functions) or because the paired validate factory is alwaysThrow
-  // (root symbol). Either way, skip the validate call so it doesn't blow up.
-  const expectMode = c.factoryThrows ? 'skip' : (c.mockTypeExpect ?? 'value');
-  if (expectMode === 'skip') {
-    for (let i = 0; i < MOCK_ITERATIONS; i++) mockFn();
-    return;
-  }
   const validateFactory = resolveThunk(c.validate);
   if (!validateFactory) {
     throw new Error(`case ${c.title}: mockType needs paired validate thunk to validate`);
@@ -369,30 +360,24 @@ function runMockPass(c: AssertableCase, mockFn: () => unknown, label: string): v
   }
 }
 
-/** Static form: createMockDataFn<T>(). **/
-export function assertMockTypeStatic(c: AssertableCase): void {
-  const factory = resolveThunk(c.mockType);
+/** A type with no data has no mock function: creating one throws the text of its build error. **/
+function assertMockType(c: AssertableCase, factory: (() => () => unknown) | undefined, label: string): void {
   if (!factory) return;
-  const expectMode = c.factoryThrows ? 'skip' : (c.mockTypeExpect ?? 'value');
-  if (expectMode === 'throw') {
-    const mockFn = factory();
-    expect(() => mockFn(), `${c.title} [static]: mock fn should throw`).toThrow();
+  if (c.factoryThrows || c.mockThrows) {
+    expect(() => factory(), `${c.title} [${label}]: createMockDataFn should throw`).toThrow(/^\[mock-[a-z-]+-root\] /);
     return;
   }
-  runMockPass(c, factory(), 'static');
+  runMockPass(c, factory(), label);
+}
+
+/** Static form: createMockDataFn<T>(). **/
+export function assertMockTypeStatic(c: AssertableCase): void {
+  assertMockType(c, resolveThunk(c.mockType), 'static');
 }
 
 /** Reflect form: createMockDataFn(value). **/
 export function assertMockTypeReflect(c: AssertableCase): void {
-  const factory = resolveThunk(c.mockTypeReflect);
-  if (!factory) return;
-  const expectMode = c.factoryThrows ? 'skip' : (c.mockTypeExpect ?? 'value');
-  if (expectMode === 'throw') {
-    const mockFn = factory();
-    expect(() => mockFn(), `${c.title} [reflect]: mock fn should throw`).toThrow();
-    return;
-  }
-  runMockPass(c, factory(), 'reflect');
+  assertMockType(c, resolveThunk(c.mockTypeReflect), 'reflect');
 }
 
 // =========================================================================

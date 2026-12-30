@@ -23,8 +23,6 @@ func mockClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return expr("new URL('https://example.com')")
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return mockIterable(rt, ctx)
-	case reflection.SubKindNonSerializable:
-		return mockNonSerializable(rt, ctx)
 	case reflection.SubKindTemporalInstant:
 		return mockTemporal(rt, ".fromEpochMilliseconds(", mockDraw(ctx, purefnids.MockInt, textNode("0"), textNode("4102444800000")), ctx)
 	case reflection.SubKindTemporalPlainDate:
@@ -41,8 +39,9 @@ func mockClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return mockTemporal(rt, ".from(", codenode.Code(mockDraw(ctx, purefnids.MockDateText), ".slice(5)"), ctx)
 	case reflection.SubKindTemporalDuration:
 		return mockTemporal(rt, ".from(", mockDraw(ctx, purefnids.MockDurationText), ctx)
-	case reflection.SubKindMapKey, reflection.SubKindMapValue, reflection.SubKindSetItem:
+	case reflection.SubKindNonSerializable,
 		// Never a class: a parameter around a Map's or Set's type.
+		reflection.SubKindMapKey, reflection.SubKindMapValue, reflection.SubKindSetItem:
 		return RTCode{Type: CodeNS}
 	}
 	panic("unreachable")
@@ -69,7 +68,13 @@ func mockIterable(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		if of == nil {
 			return expr(fresh)
 		}
-		hasNoItems = hasNoItems || mockHasNoItem(of, ctx)
+		hasNoItems = hasNoItems || mockHasNoValue(of, ctx)
+	}
+	for _, of := range inner {
+		// Beside a `never` nothing else would draw it.
+		if hasNoItems && reflection.MockLeavesOut(ctx.ResolveRef(of), ctx.ResolveRef) {
+			return ctx.CompileChild(of, CodeE)
+		}
 	}
 	bounds := mockBoundsOf(rt)
 	count := bounds.clamp(codenode.Code(mockOption(ctx, "arrayLength"), "??", mockItemCount(ctx, ctx.Accessor())))
@@ -157,8 +162,8 @@ func mockReachesHiddenMember(rt *reflection.RunType, ctx *EmitContext) bool {
 	return reflection.MockReaches(rt, ctx.walker.resolveRef, isHiddenMember)
 }
 
-func mockIsUndefinedOrRegExp(key *reflection.RunType) bool {
-	return key != nil && (key.Kind == reflection.KindUndefined || key.Kind == reflection.KindVoid || key.Kind == reflection.KindRegexp)
+func mockIsUndefined(key *reflection.RunType) bool {
+	return key != nil && (key.Kind == reflection.KindUndefined || key.Kind == reflection.KindVoid)
 }
 
 // mockUserClass is an instance only when the class is registered.
@@ -172,18 +177,11 @@ func mockUserClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case isRegistered:
 		return mockHandledClass(rt, ctx.AsExpression(data).Node, registration, ctx)
 	}
-	methods := codenode.List{Separator: ","}
-	for _, ref := range rt.Children {
-		member := ctx.ResolveRef(ref)
-		if isMethodMember(member.Kind) && !member.IsStatic && !mockHasNoKey(member.Name) {
-			methods.Add(quoteJS(member.Name))
-		}
-	}
 	entry, drawn := ctx.element("cls", nil), ctx.element("data", nil)
 	var body codeBuilder
 	body.add("const ", entry, "=", ctx.utl(), ".getClassSerializer("+quoteJS(rt.ID)+","+quoteJS(className)+"),",
 		drawn, codenode.Annotation(ctx.valueType(rt), false), "=", ctx.AsExpression(data).Node, ";")
-	instance := codenode.Atom(ctx.UsePureFn(purefnids.MockInstance), "(", entry, ",", drawn, ",[", methods.Done(), "],Reflect.set)")
+	instance := codenode.Atom(ctx.UsePureFn(purefnids.MockInstance), "(", entry, ",", drawn, ",[],Reflect.set)")
 	body.add("return ", entry, "?", codenode.Cast(instance, ctx.valueType(rt), 0), ":", drawn)
 	return body.done(CodeRB)
 }
@@ -207,110 +205,5 @@ func mockHandledClass(rt *reflection.RunType, data *codenode.Node, registration 
 		body.add("if(", value, "!==undefined)", instance.Member(member.Name, safe), "=", value, ";")
 	}
 	body.add("return ", instance)
-	return body.done(CodeRB)
-}
-
-func mockNonData(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	return codenode.Code(mockOption(ctx, "nonDataTypes"), "?", mockNonDataValue(rt, ctx), ":undefined")
-}
-
-//mion:kind-subset
-func mockNonDataValue(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	switch rt.Kind {
-	case reflection.KindRegexp:
-		return mockDraw(ctx, purefnids.MockRegExp, codenode.Code(mockOption(ctx, "regexpList"), "??", mockDefault(ctx, "regexpList")))
-	case reflection.KindFunction, reflection.KindCallSignature:
-		return codenode.Group("()=>undefined")
-	}
-	panic("unreachable")
-}
-
-func mockNonSerializable(rt *reflection.RunType, ctx *EmitContext) RTCode {
-	name := rt.TypeName
-	if name == "" {
-		name = rt.Name
-	}
-	value := "new Uint8Array([1,2,3])"
-	switch name {
-	case "ArrayBuffer":
-		value = "new ArrayBuffer(8)"
-	case "SharedArrayBuffer":
-		value = "typeof SharedArrayBuffer!=='undefined'?new SharedArrayBuffer(8):new ArrayBuffer(8)"
-	case "DataView":
-		value = "new DataView(new ArrayBuffer(8))"
-	case "Int8Array", "Int32Array":
-		value = "new " + name + "([1,2,3])"
-	case "Float64Array":
-		value = "new Float64Array([1.5,2.5])"
-	}
-	var body codeBuilder
-	body.add("if(!", mockOption(ctx, "nonDataTypes"), ")throw new Error("+quoteJS("Mock is disabled for non-serializable types.")+");")
-	if ctx.Profile().DataOnlyValues() {
-		body.add(mockGapNoData.throw(ctx).Node)
-		return body.done(CodeRB)
-	}
-	// Through `object`: a T_<id> of a buffer is another type.
-	asObject := codenode.Cast(textNode(value), ctx.walker.ts().only(codenode.WordType("object")), codenode.GroupsChild)
-	body.add("return ", codenode.Cast(asObject, ctx.valueType(rt), 0))
-	return body.done(CodeRB)
-}
-
-// mockNeedsNonDataTypes: a native with no data form, or a union with one and no data arm, is left out as a member.
-func mockNeedsNonDataTypes(rt *reflection.RunType, ctx *EmitContext) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return false
-	}
-	if rt.Kind == reflection.KindUnion {
-		return rt.NotSupported && slices.ContainsFunc(rt.Children, func(arm *reflection.RunType) bool { return mockNeedsNonDataTypes(arm, ctx) })
-	}
-	return rt.Kind == reflection.KindClass && rt.SubKind == reflection.SubKindNonSerializable
-}
-
-// mockUniqueSymbol is one symbol per function, so every call gives the same.
-func mockUniqueSymbol(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	return ctx.Hoist("uniqueSymbol", rt.ID, func() *codenode.Node {
-		literal, _ := rt.Literal.(map[string]any)
-		description, _ := literal["symbol"].(string)
-		return textNode("Symbol(" + quoteJS(description) + ")")
-	})
-}
-
-// mockPromise draws its value when it settles: on a timer, after the rest of the mock.
-func mockPromise(rt *reflection.RunType, ctx *EmitContext) RTCode {
-	call, promiseReject := ctx.Accessor(), mockOption(ctx, "promiseReject")
-	wait := ctx.NextLocalVar("wait")
-	inner := mockContext(ctx, "inner")
-	value := expr("undefined")
-	if rt.Child != nil {
-		if value = mockChild(rt.Child, inner, mockNamed{}, ctx); value.Type == CodeNS {
-			return value
-		}
-	}
-	var body codeBuilder
-	body.add("const "+wait+"=", mockOption(ctx, "promiseTimeOut"), "||0;")
-	if mockOnLoop(rt, ctx) && reflection.MockSteps(mockReachable(rt, ctx))[rt.ID] == reflection.MockNeverEnds {
-		// After the delay no caller is left to catch it.
-		body.add("if("+wait+">0&&!", promiseReject, ")", ctx.UsePureFn(purefnids.MockPastLimit), "(", call.Member("o", true), ");")
-	}
-	if codenode.ReadsLocal(value.Node, inner) {
-		body.add("const ", inner, "="+wait+">0?{...", call, ",itemLevel:0}:", call, ";")
-	}
-	canPassLimit := rt.Child != nil && mockReachesLoop(rt, ctx)
-	pastLimit, types := ctx.NextLocalVar("pastLimit"), ctx.walker.ts()
-	failed := "reject(e)"
-	if canPassLimit {
-		body.add("let "+pastLimit, codenode.Annotation(types.only(codenode.UnionType(codenode.WordType("Error"), typeUndefined)), false), ";")
-		failed = "if(" + wait + "<=0&&e instanceof Error&&e.name==='MockRecursionError')" + pastLimit + "=e;else reject(e)"
-	}
-	promise := ctx.element("promise", nil)
-	// Of unknown: promise-rejects-an-error-only.
-	body.add("const ", promise, "=new Promise", codenode.TypeArguments(types.only(typeUnknown)), "((resolve,reject)=>{const settle=()=>{")
-	body.add("if(", promiseReject, ")return reject(", promiseReject, ");try{resolve(", value.Node, ")}catch(e){"+failed+"}};")
-	body.add("if(" + wait + ">0)setTimeout(settle," + wait + ");else settle()});")
-	if canPassLimit {
-		body.add("if(" + pastLimit + ")throw " + pastLimit + ";")
-	}
-	body.add("return ", codenode.Cast(codenode.Code(promise), ctx.valueType(rt), 0))
 	return body.done(CodeRB)
 }

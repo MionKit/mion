@@ -23,7 +23,6 @@ const arrayOfRecords = [{a: 'x'}] as Record<string, string>[];
 const recordOfArrays = {a: ['x']} as Record<string, string[]>;
 const recordOfObjects = {a: {}} as Record<string, {a?: string}>;
 const namedTwoLevels = {n: {a: [1]}, r: {a: {a: [1]}}} as {n: Lists; r: Record<string, Lists>};
-const recordOfSymbols = {a: Symbol('s')} as Record<string, symbol>;
 const recordOfNever = {a: 'x', r: {}, b: 'x'} as {a: string; r: Record<string, never>; b: string};
 const recordOfHidden = {a: {a: 'x'}} as Record<string, Hidden>;
 
@@ -151,16 +150,6 @@ export const RECORD: Record<string, MockCase> = {
       runType: runTypeOf(getRunTypeId<{n: Lists; r: Record<string, Lists>}>()),
     }),
     value: () => ({mock: createMockDataFn(namedTwoLevels), runType: runTypeOf(getRunTypeId(namedTwoLevels))}),
-    options: LISTS,
-  },
-  record_of_symbols: {
-    title: 'a record of symbols',
-    kind: 'objectLiteral',
-    static: () => ({
-      mock: createMockDataFn<Record<string, symbol>>(),
-      runType: runTypeOf(getRunTypeId<Record<string, symbol>>()),
-    }),
-    value: () => ({mock: createMockDataFn(recordOfSymbols), runType: runTypeOf(getRunTypeId(recordOfSymbols))}),
     options: LISTS,
   },
   record_of_never: {

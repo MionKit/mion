@@ -143,7 +143,7 @@ export const UNION: Record<string, MockCase> = {
     kind: 'union',
     static: () => ({mock: createMockDataFn<string | symbol>(), runType: runTypeOf(getRunTypeId<string | symbol>())}),
     value: () => ({mock: createMockDataFn(oneArm), runType: runTypeOf(getRunTypeId(oneArm))}),
-    options: [...TWO_ARMS, {nonDataTypes: true}],
+    options: TWO_ARMS,
   },
   no_value_arm: {
     title: 'an arm no value fits is never picked',
@@ -153,7 +153,7 @@ export const UNION: Record<string, MockCase> = {
       runType: runTypeOf(getRunTypeId<{a: never} | string | number>()),
     }),
     value: () => ({mock: createMockDataFn(noValue), runType: runTypeOf(getRunTypeId(noValue))}),
-    options: [...TWO_ARMS, {nonDataTypes: true}],
+    options: TWO_ARMS,
   },
   named_objects: {
     title: 'named objects with a discriminator',

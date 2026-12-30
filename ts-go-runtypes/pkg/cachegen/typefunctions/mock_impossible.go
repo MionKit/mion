@@ -49,7 +49,7 @@ func (types mockTypes) refuse(node *reflection.RunType, hasNone func(*reflection
 			return true
 		}
 		for _, pattern := range rules.patterns {
-			if surelyMatches(pattern.Source, place.name) && (hasNone(pattern.Value) || types.neverMeet(place.rt, pattern.Value)) {
+			if surelyMatches(pattern.Source, place.name) && (types.takesNone(pattern.Value, hasNone) || types.neverMeet(place.rt, pattern.Value)) {
 				return true
 			}
 		}
@@ -69,9 +69,14 @@ func (types mockTypes) refuse(node *reflection.RunType, hasNone func(*reflection
 		if check.Min <= 0 {
 			return false
 		}
-		return bounds.most != "" && check.Min > bounds.max || hasNone(check.Child) ||
+		return bounds.most != "" && check.Min > bounds.max || types.takesNone(check.Child, hasNone) ||
 			isUnique && types.fewerThan([]*reflection.RunType{check.Child}, check.Min) || items.takeFewer(check, types)
 	})
+}
+
+// takesNone: a rule of type rt takes no value that a mock can hold.
+func (types mockTypes) takesNone(rt *reflection.RunType, hasNone func(*reflection.RunType) bool) bool {
+	return hasNone(rt) || reflection.MockLeavesOut(types.resolve(rt), types.resolve)
 }
 
 // mockHeld is what the values of a node hold.
@@ -137,7 +142,7 @@ func (types mockTypes) itemsOf(node *reflection.RunType, bounds mockBounds) (hel
 		}
 		for _, ref := range node.Children {
 			member := types.resolve(ref)
-			if member == nil || member.Optional || member.IsStatic || mockHasNoKey(member.Name) {
+			if member == nil || member.Optional || reflection.MockDrops(member, types.resolve) {
 				continue
 			}
 			if member.Kind == reflection.KindProperty || member.Kind == reflection.KindPropertySignature {

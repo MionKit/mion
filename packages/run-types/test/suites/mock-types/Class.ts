@@ -1,7 +1,7 @@
 import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
-import {LISTS, MEMBERS, NON_DATA, runTypeOf} from '../../util/mockCase.ts';
+import {LISTS, MEMBERS, runTypeOf} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 interface Visit {
@@ -145,7 +145,7 @@ export const CLASS: Record<string, MockCase> = {
     kind: 'class',
     static: () => ({mock: createMockDataFn<ClassMockAccount>(), runType: runTypeOf(getRunTypeId<ClassMockAccount>())}),
     value: () => ({mock: createMockDataFn(account), runType: runTypeOf(getRunTypeId(account))}),
-    options: [...MEMBERS, ...LISTS, ...NON_DATA],
+    options: [...MEMBERS, ...LISTS],
   },
   class_list: {
     title: 'a list of a class',

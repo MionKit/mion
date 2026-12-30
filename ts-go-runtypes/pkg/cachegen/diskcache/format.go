@@ -80,7 +80,8 @@ import "encoding/json"
 // v58 refuses `mockSamples` of the wrong type and a Temporal limit with a part its type drops: a v57 entry builds with no error.
 // Mocks have code for every shape, and `mockEnumIndex` picks an enum's member.
 // v59 loads the transform a mock calls with the mock entry itself: a v58 entry does not list it.
-const FormatVersion = 59
+// v60 leaves non-data out of a mock and reports it: a v59 entry draws it, with no report.
+const FormatVersion = 60
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

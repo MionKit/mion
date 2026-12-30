@@ -3,7 +3,7 @@ import {createValidateFn, getRunType} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {expectSeedsValid, expectSeedsInvalid, seedsWhere} from '../../util/mockSeeds.ts';
+import {expectSeedsValid, expectSeedsInvalid} from '../../util/mockSeeds.ts';
 
 const NO_VALUE = 'Cannot mock this type: no value can satisfy it.';
 
@@ -62,18 +62,9 @@ describe('a union arm with nothing but non-data is never picked', () => {
     expectSeedsValid(createMockDataFn(schema), (value) => typeof value === 'string');
   });
 
-  it('nonDataTypes keeps the arm, as it carries non-data on purpose', () => {
-    const picked = seedsWhere(createMockDataFn<SymbolArm>(), (value) => typeof value === 'object', {nonDataTypes: true});
-    expect(picked.length).toBeGreaterThan(50);
-  });
-
   it('invalid mocks ignore the arm too', () => {
     expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
     expectSeedsInvalid(createMockDataFn<DeadText>(), createValidateFn<DeadText>());
-  });
-
-  it('invalid mocks are wrong with nonDataTypes too', () => {
-    expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>(), {nonDataTypes: true});
   });
 });
 
@@ -159,50 +150,5 @@ describe('a collection of values that can never exist is always empty', () => {
     const minRecord = createMockDataFn<TF.FormattedObject<Record<string, never>, {minProperties: 1}>>();
     expect(() => minSet({mock: {seed: 1}})).toThrow(NO_VALUE);
     expect(() => minRecord({mock: {seed: 1}})).toThrow(NO_VALUE);
-  });
-});
-
-describe('a member that is not data is left out', () => {
-  type WithBuffer = {a: string; b: Uint8Array; z: number};
-  type OptionalBuffer = {a: string; b?: Uint8Array; z: number};
-
-  it('static createMockDataFn<T>()', () => {
-    expectSeedsValid(createMockDataFn<WithBuffer>(), createValidateFn<WithBuffer>());
-    expectSeedsValid(createMockDataFn<WithBuffer>(), (value) => !('b' in (value as object)));
-    expectSeedsValid(createMockDataFn<OptionalBuffer>(), (value) => (value as OptionalBuffer).b === undefined);
-    expectSeedsValid(createMockDataFn<OptionalBuffer>(), createValidateFn<OptionalBuffer>());
-    expectSeedsValid(createMockDataFn<{a: string; l: ArrayBufferLike}>(), (value) => !('l' in (value as object)));
-    expectSeedsValid(createMockDataFn<{a: string; l: Uint8Array | (() => void)}>(), (value) => !('l' in (value as object)));
-  });
-
-  it('an Error member', () => {
-    expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), createValidateFn<{a: string; e: Error}>());
-    expectSeedsValid(createMockDataFn<{a: string; e: Error}>(), (value) => !('e' in (value as object)));
-    // TypeScript sees the shape of an object, so it lets the name through.
-    const named = () => createMockDataFn<{a: string; e: Error}>()({values: {e: () => new Error('mine')}});
-    expect(named).toThrow('Cannot mock `values.e`: its type is no data.');
-  });
-
-  it('value-first createMockDataFn(schema)', () => {
-    const schema = RT.object({a: TF.string(), b: RT.classType(Uint8Array)});
-    expectSeedsValid(createMockDataFn(schema), (value) => !('b' in (value as object)));
-  });
-
-  it('`values` cannot name it', () => {
-    const values: unknown = {b: () => 'mine'};
-    const message = 'Cannot mock `values.b`: its type is no data.';
-    expect(() => createMockDataFn<WithBuffer>()({values: values as never})).toThrow(message);
-    expect(() => createMockDataFn<OptionalBuffer>()({values: values as never})).toThrow(message);
-  });
-
-  it('an optional one keeps its presence draw, so the next member does not move', () => {
-    const buffer = createMockDataFn<OptionalBuffer>();
-    const plain = createMockDataFn<{a: string; b?: null; z: number}>();
-    for (let seed = 1; seed <= 20; seed++) expect(buffer({mock: {seed}}).z).toBe(plain({mock: {seed}}).z);
-  });
-
-  it('nonDataTypes still writes it', () => {
-    const mocked = createMockDataFn<WithBuffer>()({mock: {seed: 1, nonDataTypes: true}}) as {b?: unknown};
-    expect(mocked.b).toBeInstanceOf(Uint8Array);
   });
 });

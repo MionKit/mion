@@ -10,13 +10,10 @@
 import {describe, expect, it} from 'vitest';
 import {getRunType, type RunType} from '@mionjs/run-types';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
-import {ignoreOrphanRejections} from '../../util/orphanRejections.ts';
 import {heldNonDataGaps} from './dataOnlyOracle.ts';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
 import {dataOnlyViolations, replayTypeFuzzSeeds} from './typeFuzzRunner.ts';
 import {NONDATA_GEN_OPTIONS, type GeneratedType, type TypeShape} from '../core/typeGen.ts';
-
-ignoreOrphanRejections();
 
 const PINNED_SEEDS = [
   1680075118, 3063578975, 1528970412, 4181522326, 2357953336, 360858409, 2649564061, 3811392738, 3065189181, 982099663,

@@ -424,7 +424,7 @@ func TestLevelsThatMoved(t *testing.T) {
 		}
 	}
 	// A method or static is never data, so its drop is Info; validation-errors has no union-member drop.
-	for _, prefix := range []string{"validate-", "validation-errors-", "json-prepare-", "json-prepare-clone-", "json-restore-"} {
+	for _, prefix := range []string{"validate-", "validation-errors-", "mock-", "json-prepare-", "json-prepare-clone-", "json-restore-"} {
 		for suffix, want := range map[string]Level{
 			"function-property-dropped": LevelWarning, "symbol-key-dropped": LevelWarning, "union-member-dropped": LevelWarning,
 			"non-data-property-dropped": LevelWarning, "method-dropped": LevelInfo, "static-dropped": LevelInfo,

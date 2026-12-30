@@ -60,7 +60,7 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 		return MockNeverEnds
 	case KindUnion:
 		least := MockNeverEnds
-		for _, arm := range MockArms(node, walk.noValue, walk.resolve, false) {
+		for _, arm := range MockArms(node, walk.noValue, walk.resolve) {
 			least = min(least, walk.of(arm))
 		}
 		return least
@@ -69,14 +69,12 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 			return 0
 		}
 		return walk.of(node.Child)
-	case KindPromise:
-		return walk.longest([]*RunType{node.Child})
 	case KindArray, KindTuple, KindObjectLiteral, KindIntersection, KindClass:
 		return walk.longest(walk.needed(node))
 	case KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindSymbol, KindBigInt,
 		KindNull, KindUndefined, KindRegexp, KindLiteral, KindTemplateLiteral, KindMethod, KindFunction,
 		KindTypeParameter, KindEnum, KindEnumMember, KindRest, KindIndexSignature, KindMethodSignature, KindInfer,
-		KindCallSignature, KindRef:
+		KindCallSignature, KindPromise, KindRef:
 		return 0
 	}
 	panic("unreachable")
@@ -85,22 +83,53 @@ func (walk *mockStepsWalk) mockStepsVisitor(node *RunType) int {
 func (walk *mockStepsWalk) resolve(ref *RunType) *RunType { return ResolveRef(ref, walk.nodes) }
 
 // MockArms are the arms a union mock picks from. Their order and count set the seeded values.
-func MockArms(union *RunType, noValue map[string]bool, resolve func(*RunType) *RunType, nonDataTypes bool) []*RunType {
-	arms := slices.DeleteFunc(slices.Clone(union.Children), func(ref *RunType) bool {
+// A union whose data arms all have no value keeps those: its mock throws what they throw.
+func MockArms(union *RunType, noValue map[string]bool, resolve func(*RunType) *RunType) []*RunType {
+	data := slices.DeleteFunc(slices.Clone(union.Children), func(ref *RunType) bool {
 		arm := resolve(ref)
-		return arm == nil || arm.NotSupported || noValue[arm.ID] || !nonDataTypes && ValueNonData(arm, resolve) != Data
+		return arm == nil || ValueNonData(arm, resolve) != Data
 	})
+	arms := slices.DeleteFunc(slices.Clone(data), func(ref *RunType) bool { return noValue[resolve(ref).ID] })
 	if len(arms) == 0 {
-		return union.Children
+		return data
 	}
 	return arms
+}
+
+// MockLeavesOut: the value holds no data. A `never` is no such value, it says that what holds it cannot exist.
+func MockLeavesOut(value *RunType, resolve func(*RunType) *RunType) bool {
+	class := ValueNonData(value, resolve)
+	return class != Data && class != NonDataNever
+}
+
+// MockDrops: a mock has no key for the member, the way every family drops it.
+func MockDrops(member *RunType, resolve func(*RunType) *RunType) bool {
+	return member.IsStatic || mockDropsVisitor(member, resolve)
+}
+
+//mion:visitor TestMockDrops_EveryKindHasARow
+func mockDropsVisitor(member *RunType, resolve func(*RunType) *RunType) bool {
+	switch member.Kind {
+	case KindFunction, KindMethod, KindMethodSignature, KindCallSignature:
+		return true
+	case KindIndexSignature:
+		return NonDataOf(resolve(member.Index), resolve) == NonDataSymbol || MockLeavesOut(member.Child, resolve)
+	case KindProperty, KindPropertySignature:
+		return IsSymbolKeyedName(member.Name) || IsUnsafePropertyName(member.Name) || MockLeavesOut(member.Child, resolve)
+	case KindNever, KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindSymbol, KindBigInt,
+		KindNull, KindUndefined, KindRegexp, KindLiteral, KindTemplateLiteral, KindParameter, KindPromise, KindClass,
+		KindTypeParameter, KindEnum, KindUnion, KindIntersection, KindArray, KindTuple, KindTupleMember, KindEnumMember,
+		KindRest, KindObjectLiteral, KindInfer, KindRef:
+		return false
+	}
+	panic("unreachable")
 }
 
 // needed leaves out what a record needs for `minProperties`.
 func (walk *mockStepsWalk) needed(node *RunType) []*RunType {
 	parts := slices.DeleteFunc(slices.Clone(node.Children), func(ref *RunType) bool {
 		member := ResolveRef(ref, walk.nodes)
-		return member != nil && member.IsStatic
+		return member != nil && MockDrops(member, walk.resolve)
 	})
 	for _, check := range node.Contains {
 		if check.Min > 0 {

@@ -48,7 +48,7 @@ type MockTypeThunk = Thunk<AnyMockTypeFn>;
  *  sentinel (the variant is then a documented opt-out; explain the reason in
  *  `validateNotes`). This guarantees every `createX` form is consciously
  *  accounted for per case rather than silently missing. Only non-thunk metadata
- *  (`description`, `validateNotes`, `getExpectedErrors`, `mockTypeExpect`, and
+ *  (`description`, `validateNotes`, `getExpectedErrors`, `mockThrows`, and
  *  the divergence/throw flags) stays optional. */
 export interface ValidationCase {
   title: string;
@@ -152,12 +152,8 @@ export interface ValidationCase {
   mockType: MockTypeThunk;
   /** Reflect form. Write union values `x as U`: `const v: U = x` narrows `T`, while mocks emit any `U` member. */
   mockTypeReflect: MockTypeThunk;
-  /** Adapter expectation for the mock case:
-   *  - `'value'` (default) — every generated value must pass `validate<T>()`.
-   *  - `'throw'` — calling the mock fn must throw (e.g. `never`).
-   *  - `'skip'` — the mock fn runs but its output is not validate-checked
-   *    (e.g. function kinds where the mock returns `undefined`). **/
-  mockTypeExpect?: 'value' | 'throw' | 'skip';
+  /** `createMockDataFn` throws when called, though the validator works (`never`). `factoryThrows` says it for the rest. **/
+  mockThrows?: true;
 
   /** When true, every adapter thunk (validate / getValidationErrors / mockType
    *  and their deserialize / reflect variants) is expected to throw

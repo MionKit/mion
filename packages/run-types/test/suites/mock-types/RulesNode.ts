@@ -3,7 +3,7 @@
 import {getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
-import {LISTS, MEMBERS, NON_DATA, runTypeOf} from '../../util/mockCase.ts';
+import {LISTS, MEMBERS, runTypeOf} from '../../util/mockCase.ts';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import type {MockCase} from '../../util/mockCase.ts';
@@ -105,15 +105,14 @@ export const RULES_NODE: Record<string, MockCase> = {
       runType: runTypeOf(getRunTypeId<PatternMethod>()),
     }),
     value: () => ({mock: createMockDataFn(patternMethod, SEEDED), runType: runTypeOf(getRunTypeId(patternMethod))}),
-    options: [...MEMBERS, ...NON_DATA],
+    options: MEMBERS,
   },
   named_method: {
     title: 'a method the names refuse',
-    throws: true,
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<NamedMethod>(), runType: runTypeOf(getRunTypeId<NamedMethod>())}),
     value: () => ({mock: createMockDataFn(namedMethod), runType: runTypeOf(getRunTypeId(namedMethod))}),
-    options: [...MEMBERS, ...NON_DATA],
+    options: MEMBERS,
   },
   pattern_symbol: {
     title: 'a symbol key beside a pattern',
@@ -323,6 +322,6 @@ export const RULES_NODE: Record<string, MockCase> = {
     kind: 'class',
     static: () => ({mock: createMockDataFn<NamedClass>(), runType: runTypeOf(getRunTypeId<NamedClass>())}),
     value: () => ({mock: createMockDataFn(namedClass), runType: runTypeOf(getRunTypeId(namedClass))}),
-    options: [...MEMBERS, ...NON_DATA],
+    options: MEMBERS,
   },
 };

@@ -3,7 +3,6 @@ import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz, type TypedEmitReport} from './typedEmitFuzz.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {budgetTestTimeout, laneBudget} from '../core/soakBudget.ts';
-import {ignoreOrphanRejections} from '../../util/orphanRejections.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
@@ -14,7 +13,6 @@ if (badSeed !== undefined) throw new Error(`MION_FUZZ_TYPEDEMIT_TYPE_SEEDS: '${b
 const replaySeeds = replayTexts.map(Number);
 // Type seeds a soak found failing, one per class, on the target that showed it.
 const REGRESSION_TYPE_SEEDS = {
-  // 22152 and 78004 mock a promise of never.
   plain: [
     22152, 78004, 2147590778, 2682728202, 2822485226, 3927834291, 816231472, 1346312334, 811108967, 1585653162, 2612879686,
     4040791915, 3543627980, 3083348506, 4283264673, 1622558721, 55006043, 1105768676, 3832495641, 3236139858, 1090507512,
@@ -26,8 +24,6 @@ const REGRESSION_TYPE_SEEDS = {
     4204958243,
   ],
 } as const;
-// JSON drops promises, so nobody awaits a mocked one.
-ignoreOrphanRejections();
 
 function expectClean(report: TypedEmitReport): void {
   const summary = report.violations

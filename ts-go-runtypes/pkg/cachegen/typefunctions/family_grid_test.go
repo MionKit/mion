@@ -193,7 +193,7 @@ func refusedRoot(class, removeUnknownKeys string) []string {
 		refused("json-prepare-" + class + "-root"), refused("json-restore-" + class + "-root"),
 		refused("json-prepare-clone-" + class + "-root"), refused("json-restore-" + class + "-root"),
 		refused("json-prepare-clone-" + class + "-root"), refused("json-restore-" + class + "-root"),
-		removeUnknownKeys, identity, code, code, refused("json-restore-" + class + "-root"), refused("internal-kind-not-compilable"),
+		removeUnknownKeys, identity, code, code, refused("json-restore-" + class + "-root"), refused("mock-" + class + "-root"),
 	}
 }
 
@@ -209,7 +209,7 @@ var rootless = []string{
 var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindNever: {code, code, refused("json-prepare-never-root"), refused("json-restore-never-root"),
 		refused("json-prepare-clone-never-root"), refused("json-restore-never-root"), refused("json-prepare-clone-never-root"),
-		refused("json-restore-never-root"), identity, identity, code, code, refused("json-restore-never-root"), code},
+		refused("json-restore-never-root"), identity, identity, code, code, refused("json-restore-never-root"), refused("mock-never-root")},
 	reflection.KindAny:     {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity, code},
 	reflection.KindUnknown: {identity, identity, identity, identity, identity, identity, identity, identity, identity, identity, code, code, identity, code},
 	reflection.KindVoid:    {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
@@ -217,20 +217,20 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindString:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindNumber:  {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindBoolean: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
-	reflection.KindSymbol:  append(refusedRoot("symbol", identity)[:13], code), // a mock holds any symbol
+	reflection.KindSymbol:  refusedRoot("symbol", identity),
 	reflection.KindBigInt:  {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
 	reflection.KindNull:    {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// undefined: the JSON families write and read the absent marker.
 	reflection.KindUndefined:       {code, code, code, code, code, code, code, code, identity, identity, code, code, code, code},
-	reflection.KindRegexp:          append(refusedRoot("non-data", code)[:13], code),
+	reflection.KindRegexp:          refusedRoot("non-data", code),
 	reflection.KindLiteral:         {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	reflection.KindTemplateLiteral: {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
 	// A member renders as its own entry: its child's work. prepareForJsonMutate leaves a Date to JSON.stringify.
 	reflection.KindProperty:      {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindMethod:        refusedRoot("function", code),
-	reflection.KindFunction:      append(refusedRoot("function", code)[:13], code),
+	reflection.KindFunction:      refusedRoot("function", code),
 	reflection.KindParameter:     rootless,
-	reflection.KindPromise:       append(refusedRoot("non-data", code)[:13], code),
+	reflection.KindPromise:       refusedRoot("non-data", code),
 	reflection.KindClass:         {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindTypeParameter: rootless, // never built
 	reflection.KindEnum:          {code, code, identity, identity, identity, identity, identity, identity, identity, identity, code, code, code, code},
@@ -248,7 +248,7 @@ var gridRows = map[reflection.ReflectionKind][]string{
 	reflection.KindPropertySignature: {code, code, identity, code, code, code, code, code, code, code, code, code, code, code},
 	reflection.KindMethodSignature:   refusedRoot("function", code),
 	reflection.KindInfer:             rootless, // never built
-	reflection.KindCallSignature:     append(refusedRoot("function", code)[:13], code),
+	reflection.KindCallSignature:     refusedRoot("function", code),
 }
 
 var gridShapeRows = map[string][]string{
@@ -256,7 +256,7 @@ var gridShapeRows = map[string][]string{
 	"Map":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, code},
 	"Set":                 {code, code, code, code, code, code, code, code, code, code, code, code, code, code},
 	"class of strings":    {code, code, identity, identity, code, code, code, code, code, identity, code, code, code, code},
-	"Promise of a string": append(refusedRoot("non-data", code)[:13], code),
+	"Promise of a string": refusedRoot("non-data", code),
 	"Map of strings":      {code, code, code, code, code, code, code, code, code, identity, code, code, code, code},
 	"Set of strings":      {code, code, code, code, code, code, code, code, code, identity, code, code, code, code},
 	"array of strings":    {code, code, identity, identity, identity, identity, identity, identity, code, identity, code, code, code, code},

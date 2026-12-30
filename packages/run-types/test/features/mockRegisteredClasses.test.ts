@@ -103,6 +103,7 @@ class MockedPicky {
 }
 class MockedKeyed {
   [key: symbol]: number;
+  n = 0;
 }
 class MockedProto {
   ['__proto__'] = 'own';
@@ -199,14 +200,14 @@ const INSTANCES: InstanceCase[] = [
 ];
 
 /** Registering changes no value a plain mock gives. */
-function expectInstance({cls, mock, validate, register, computed = []}: InstanceCase, options?: Partial<MockOptions>) {
+function expectInstance({cls, mock, validate, register, computed = []}: InstanceCase) {
   const draw = drawOf(mock);
   for (let seed = 1; seed <= 30; seed++) {
     clearClassSerializers();
-    const plain = draw(options, seed);
+    const plain = draw({}, seed);
     expect(Object.getPrototypeOf(plain)).toBe(Object.prototype);
     register();
-    const made = draw(options, seed);
+    const made = draw({}, seed);
     expect(made).toBeInstanceOf(cls);
     expect(validate(made)).toBe(true);
     for (const [key, value] of Object.entries(plain as object)) {
@@ -219,7 +220,7 @@ describe('a mock of a registered class is an instance', () => {
   for (const row of INSTANCES) {
     const how = row.cls === MockedCounter && row !== INSTANCES[0] ? ' by value' : '';
     it(`${row.cls.name}${how}: the drawn values in an instance validate accepts`, () => {
-      expectInstance(row, {promiseTimeOut: 0});
+      expectInstance(row);
     });
   }
 
@@ -246,7 +247,7 @@ describe('a mock of a registered class is an instance', () => {
       },
     });
     const draw = drawOf(createMockDataFn<MockedPoint>());
-    const made = draw({nonDataTypes: true}) as MockedPoint;
+    const made = draw() as MockedPoint;
     expect(seen.at(-1)).toEqual({x: made.x, y: made.y});
     expect(made.x).toBeLessThan(1000000);
     expect(made.sum()).toBe(made.x + made.y);
@@ -273,22 +274,18 @@ describe('a mock of a registered class is an instance', () => {
     expect((frozen() as MockedFrozen).size).toBe(7);
   });
 
-  it('a method stays its own with nonDataTypes', () => {
+  it('a method, a RegExp and a Promise member stay the own ones of the class', async () => {
     registerClassSerializer(MockedCounter);
-    const draw = drawOf(createMockDataFn<MockedCounter>());
-    const made = draw({nonDataTypes: true}) as MockedCounter;
-    expect(Object.keys(made)).not.toContain('half');
-    expect(made.half()).toBe(made.count / 2);
-  });
-
-  it('a RegExp and a Promise member: the class keeps its own only when nothing is drawn', async () => {
+    const counter = drawOf(createMockDataFn<MockedCounter>())() as MockedCounter;
+    expect(Object.keys(counter)).not.toContain('half');
+    expect(counter.half()).toBe(counter.count / 2);
     registerClassSerializer(MockedTools);
-    const draw = drawOf(createMockDataFn<MockedTools>());
-    const bare = draw({promiseTimeOut: 0}) as MockedTools;
-    expect(bare.pattern.source).toBe('own');
-    expect(await bare.later).toBeGreaterThanOrEqual(0);
-    const full = draw({promiseTimeOut: 0, nonDataTypes: true, regexpList: [/drawn/]}) as MockedTools;
-    expect(full.pattern.source).toBe('drawn');
+    const own = new MockedTools();
+    for (const mock of [createMockDataFn<MockedTools>(), createMockDataFn(own)]) {
+      const made = drawOf(mock)() as MockedTools;
+      expect(made.pattern).toEqual(own.pattern);
+      expect(await made.later).toBe(await own.later);
+    }
   });
 
   it('generic, in a list, in a Map, in a union, and inside itself down to the last level', () => {
@@ -345,13 +342,12 @@ describe('a mock of a registered class is an instance', () => {
     expect(() => picky()).toThrow(/^no such age$/);
   });
 
-  it('a symbol key is set, and `__proto__` swaps no prototype', () => {
+  it('a symbol key is left out, and `__proto__` swaps no prototype', () => {
     registerClassSerializer(MockedKeyed);
     registerClassSerializer(MockedProto);
-    const keyed = drawOf(createMockDataFn<MockedKeyed>());
-    const made = keyed({maxRandomItemsLength: 5}, 4) as MockedKeyed;
+    const made = drawOf(createMockDataFn<MockedKeyed>())() as MockedKeyed;
     expect(made).toBeInstanceOf(MockedKeyed);
-    expect(typeof made[Symbol.for('key0')]).toBe('number');
+    expect(Reflect.ownKeys(made)).toEqual(['n']);
     const proto = drawOf(createMockDataFn<MockedProto>());
     const kept = proto() as object;
     expect(Object.getPrototypeOf(kept)).toBe(MockedProto.prototype);

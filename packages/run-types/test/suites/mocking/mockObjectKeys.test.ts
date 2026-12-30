@@ -76,18 +76,6 @@ describe('a property named by a symbol is left out', () => {
     expectSeedsValid(mock, (value) => JSON.stringify(Reflect.ownKeys(value as object)) === '["a"]');
     expectSeedsInvalid(mock, createValidateFn<Tagged>());
   });
-
-  it('a method named by one is left out under nonDataTypes too', () => {
-    type TaggedMethod = {[mockKeyTag](): void; run(): void};
-    const mock = createMockDataFn<TaggedMethod>();
-    expectSeedsValid(mock, (value) => JSON.stringify(Reflect.ownKeys(value as object)) === '["run"]', {nonDataTypes: true});
-  });
-
-  it('keeps its draws, so the next member does not move', () => {
-    const tagged = createMockDataFn<Tagged>();
-    const plain = createMockDataFn<{tag: string; a: number}>();
-    for (let seed = 1; seed <= 20; seed++) expect(tagged({mock: {seed}}).a).toBe(plain({mock: {seed}}).a);
-  });
 });
 
 describe('a property named __proto__ leaves the prototype alone', () => {
@@ -99,12 +87,6 @@ describe('a property named __proto__ leaves the prototype alone', () => {
     const mock = createMockDataFn<ProtoNamed>();
     expectSeedsValid(mock, isPlain);
     expectSeedsValid(mock, createValidateFn<ProtoNamed>());
-  });
-
-  it('keeps its draws, so the next member does not move', () => {
-    const proto = createMockDataFn<ProtoNamed>();
-    const plain = createMockDataFn<{p: {x: number}; a: number}>();
-    for (let seed = 1; seed <= 20; seed++) expect(proto({mock: {seed}}).a).toBe(plain({mock: {seed}}).a);
   });
 
   it('invalid mocks leave it alone too', () => {

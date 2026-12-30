@@ -19,7 +19,6 @@ export const LISTS: Partial<MockOptions>[] = [
   {maxRandomItemsLength: 3},
   {arrayLength: 2, maxRandomItemsLength: 4},
 ];
-export const NON_DATA: Partial<MockOptions>[] = [{nonDataTypes: true}, {nonDataTypes: true, optionalProbability: 1}];
 
 /** Not `getRunType`: with a record there, a native build crashes on any record held as `unknown`. */
 export function runTypeOf(id: string): RunType<unknown> {
@@ -35,9 +34,9 @@ export interface MockCase {
   static: () => MockShape;
   /** `createMockDataFn(value)`. */
   value: () => MockShape;
-  /** It waits on a timer, or draws until a key is new: fewer seeds. */
+  /** It draws until a key is new: fewer seeds. */
   slow?: true;
-  /** Some of its mocks throw, or hold a promise that rejects. */
+  /** Some of its mocks throw. */
   throws?: true;
   /** Why the validator refuses some values of this mock. */
   refused?: string;
