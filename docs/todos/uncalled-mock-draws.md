@@ -24,20 +24,10 @@ compiler of `main` names them, deleting them makes that check fail. Once `main` 
 - `mockFunction` in `packages/run-types/src/mocking/mockDraw-pure-fns.ts`.
 - `mockSymbol` and `mockRegExp` in `packages/run-types/src/mocking/mockRandomDraws-pure-fns.ts`, with their types
   `SymbolDraw` and `RegExpDraw`.
-- The third argument of `mockInstance`, always `[]` and never read. The compiler writes it in every mock of a registered
-  class:
-
-  ```ts
-  mockInstance(entry, data, [], Reflect.set); // today
-  mockInstance(entry, data, Reflect.set); // after
-  ```
 
 ## Direction
 
-Delete the three draws first. The argument takes two steps, or an owner who accepts one run of the behaviour check
-without a comparison: `main` calls it with four arguments until the change is there.
-
-Write the ids again with `pnpm miondevx core codegen all`. The changed call moves the disk cache format up by one.
+Delete the three draws and write the ids again with `pnpm miondevx core codegen all`.
 
 ## Docs
 

@@ -181,7 +181,7 @@ func mockUserClass(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	var body codeBuilder
 	body.add("const ", entry, "=", ctx.utl(), ".getClassSerializer("+quoteJS(rt.ID)+","+quoteJS(className)+"),",
 		drawn, codenode.Annotation(ctx.valueType(rt), false), "=", ctx.AsExpression(data).Node, ";")
-	instance := codenode.Atom(ctx.UsePureFn(purefnids.MockInstance), "(", entry, ",", drawn, ",[],Reflect.set)")
+	instance := codenode.Atom(ctx.UsePureFn(purefnids.MockInstance), "(", entry, ",", drawn, ",Reflect.set)")
 	body.add("return ", entry, "?", codenode.Cast(instance, ctx.valueType(rt), 0), ":", drawn)
 	return body.done(CodeRB)
 }

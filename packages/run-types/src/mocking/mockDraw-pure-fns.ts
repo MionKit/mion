@@ -120,8 +120,6 @@ export const mockInstance = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_instance( // scriptc-allow SC6107
     entry: Parameters<RTUtils['newClassInstance']>[0],
     data: object,
-    // Always empty, and never read.
-    _names: string[],
     set: (target: object, key: string, value: unknown) => boolean
   ): object {
     const drawn: Record<string, unknown> = {...data};
