@@ -74,7 +74,7 @@ func TestMockUnion_Arms(t *testing.T) {
 	}
 }
 
-// A value of an arm that `T_<id>` lacks: every output still has the mock function, only `target: 'scriptc'` leaves the arm out.
+// An arm that `T_<id>` lacks: every output still has the mock function, only `target: 'scriptc'` leaves the arm out.
 func TestMockUnion_ArmTheTypeLacks(t *testing.T) {
 	for _, types := range []string{
 		`type T = {a: symbol} | string;`,

@@ -49,7 +49,6 @@ declare const code: Code;`, `export const mock = createMockDataFn(code);`)
 	expectMockSiteDiag(t, resp, diagnostics.CodeFMTInvalidParams)
 }
 
-// The email's samples are a text, not a list.
 const samplesOfTheWrongType = `import type {TypeFormat} from '@mionjs/run-types';
 type Code = TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>;`
 

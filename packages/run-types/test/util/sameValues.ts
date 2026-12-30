@@ -65,7 +65,6 @@ export class RecordingRandom extends MockRandom {
   }
 }
 
-/** The type's `mk` function called directly, or undefined without one. */
 export function generatedSide(runType: RunType, values?: unknown): MockSide | undefined {
   // Through `unknown`: scriptc cannot cast the entry's function type to this one directly.
   const generatedFn: unknown = getRTUtils().findRTForType('mk', runType.id)?.fn;

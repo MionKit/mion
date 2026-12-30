@@ -119,7 +119,7 @@ func TestMock_BoundSuppliedRewrite(t *testing.T) {
 	}
 }
 
-// TestMock_BoundNativeGap: a key that a native program drops is no part of the count there.
+// TestMock_BoundNativeGap: a native program drops a method's key, so counted keys throw there.
 func TestMock_BoundNativeGap(t *testing.T) {
 	nodes := mockBound(mockParams{"maxProperties": 1.0}, mockObjectOf("root", mockMember{name: "a?", item: "boo"}, mockMember{name: "go", change: mockMethodMember})...)
 	for name, opts := range map[string]RenderOpts{
@@ -133,7 +133,7 @@ func TestMock_BoundNativeGap(t *testing.T) {
 	}
 }
 
-// TestMock_BoundOverriddenItem: the item runs its own rewrite, the list rewrites only a supplied value.
+// TestMock_BoundOverriddenItem: an item with no format is rewritten once, with the whole list.
 func TestMock_BoundOverriddenItem(t *testing.T) {
 	item := mockObjectOf("item", mockMember{name: "a", item: "boo"})
 	item[0].Overrides = map[string]string{overrideOpKeyForTag("fmt"): "abc"}

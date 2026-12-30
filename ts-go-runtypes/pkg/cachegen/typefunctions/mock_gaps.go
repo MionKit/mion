@@ -9,8 +9,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// mockGap is why a native program cannot hold the mock of a type. A union, an optional member or a list leaves such a type
-// out, as one with no value; anywhere else its mock throws.
+// mockGap is why a native program cannot hold the mock of a type.
+// A union, optional member or list leaves such a type out, as one with no value; anywhere else its mock throws.
 type mockGap struct{ what, wayOut string }
 
 const (
