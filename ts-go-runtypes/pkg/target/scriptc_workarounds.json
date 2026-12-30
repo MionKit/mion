@@ -329,7 +329,7 @@
     "id": "narrowed-union-keeps-its-type",
     "bug": 38,
     "capability": "SettlesAnswersFirst",
-    "scope": "typed",
+    "scope": "all",
     "why": "After a `typeof` test the compiler still sees the whole union, and some reads of it crash: `v?.[0]`, `v?.['0']`, `v?.['b-c']`. A mock function returns the answer first and hands the settings on as a constant of their own type."
   }
 ]

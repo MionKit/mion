@@ -20,11 +20,11 @@ func TestMock_AnswersFirst(t *testing.T) {
 		nodes []*reflection.RunType
 		want  string
 	}{
-		{"null", kind(reflection.KindNull), mockAnswerExpr},
-		{"symbol", kind(reflection.KindSymbol), mockAnswerExpr},
+		{"null", kind(reflection.KindNull), mockAnswerBody},
+		{"symbol", kind(reflection.KindSymbol), mockAnswerBody},
 		{"any", kind(reflection.KindAny), mockAnswerBody},
 		{"string, in its own draw", kind(reflection.KindString), "return mockStringOf(c,v)"},
-		{"object", mockObjectGraph(mockMember{name: "a", item: "boo"}), mockAnswerExpr},
+		{"object", mockObjectGraph(mockMember{name: "a", item: "boo"}), mockAnswerBody},
 		{"list", mockGraph(mockArrayOf("root", "boo")), mockAnswerBody},
 		{"tuple", mockGraph(mockTupleOf("root", "boo")...), mockAnswerBody},
 		{"union", mockUnionGraph(mockUnionOf("root", "boo", "nul")), mockAnswerBody},
@@ -38,9 +38,6 @@ func TestMock_AnswersFirst(t *testing.T) {
 		} {
 			_, got, _ := strings.Cut(mockContainerEntry(t, row.nodes, output.opts), "function HITP_root")
 			want := output.head + row.want
-			if output.opts.Profile.SettlesAnswersFirst() {
-				want = mockAnswerInStatement(want)
-			}
 			if !strings.HasPrefix(got, want) {
 				t.Errorf("%s:\n got %s\nwant %s", row.name, got, want)
 			}
@@ -48,32 +45,28 @@ func TestMock_AnswersFirst(t *testing.T) {
 	}
 }
 
-// mockAnswerInStatement is how a typed root answers, where plain JavaScript does it in one expression.
-func mockAnswerInStatement(text string) string {
-	return strings.Replace(text, mockAnswerExpr, mockAnswerBody+"return ", 1)
-}
-
-// TestMock_SettlesAnswersFirst: typed, all but the answer reads the settings from a constant without the function.
+// TestMock_SettlesAnswersFirst: all but the answer reads the settings from a constant without the function.
 func TestMock_SettlesAnswersFirst(t *testing.T) {
 	graph := func(nodes []*reflection.RunType, opts RenderOpts) string {
 		return purefnLocalNames.Replace(joinEntries(t, FamilyByKey("mock").Collect(protocol.Dump{RunTypes: nodes}, opts, []ExtraRoot{{ID: "root"}})))
 	}
-	const settled = mockAnswerBody + "const settings0:V_root|undefined=v;return "
+	const settled = mockAnswerBody + "const s0:V_root|undefined=v;return "
 	for _, row := range []struct {
 		name  string
 		nodes []*reflection.RunType
 		want  string
 	}{
-		{"object", mockObjectGraph(mockMember{name: "a", item: "boo"}), settled + "({a:mockBooleanOf(c,settings0?.a)})"},
-		{"tuple", mockGraph(mockTupleOf("root", "boo")...), mockAnswerBody + "const settings0:V_root|undefined=v;const slot0=mockSlotContext(c,0);return [mockBooleanOf(slot0,settings0?.['0'])] as T_root"},
+		{"object", mockObjectGraph(mockMember{name: "a", item: "boo"}), settled + "({a:mockBooleanOf(c,s0?.a)})"},
+		{"tuple", mockGraph(mockTupleOf("root", "boo")...), mockAnswerBody + "const s0:V_root|undefined=v;const slot0=mockSlotContext(c,0);return [mockBooleanOf(slot0,s0?.['0'])] as T_root"},
 		{"a union without settings", mockUnionGraph(mockUnionOf("root", "boo", "nul")), mockAnswerBody + "let at0=mockUnionStart(c,2,-1,v===undefined?-1:0);"},
 		{"nothing to read", mockObjectGraph(mockMember{name: "go", item: "boo", change: func(member *reflection.RunType) { member.Kind = reflection.KindMethod }}), mockAnswerBody + "return "},
 	} {
 		if got := graph(row.nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()}); !strings.Contains(got, row.want) {
 			t.Errorf("%s:\n got %s\nwant %s", row.name, got, row.want)
 		}
-		if got := graph(row.nodes, RenderOpts{EmitMode: constants.EmitFunctions}); strings.Contains(got, "settings0") {
-			t.Errorf("%s: only typed output needs the constant: %s", row.name, got)
+		plain := strings.NewReplacer(":V_root|undefined", "", " as T_root", "").Replace(row.want)
+		if got := graph(row.nodes, RenderOpts{EmitMode: constants.EmitFunctions}); !strings.Contains(got, plain) {
+			t.Errorf("%s, plain:\n got %s\nwant %s", row.name, got, plain)
 		}
 	}
 }
