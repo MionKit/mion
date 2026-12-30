@@ -1,5 +1,5 @@
 // The mock functions an app registers, ONE per ReflectionKind: all string formats share one, a switch on the format name.
-// A generated mock asks here before it draws a value with a format.
+// A mock asks here before it draws a value with a format.
 
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';

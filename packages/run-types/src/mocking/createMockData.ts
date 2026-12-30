@@ -13,14 +13,7 @@ import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {checkCount, impossibleError, readValues} from './mockValues.ts';
 import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
 import {userMocksOf} from './mockRegistry.ts';
-import type {
-  GeneratedMockFn,
-  MockOptions,
-  MockTypeFn,
-  RunTypeMockOptions,
-  ResolvedMockOptions,
-  DeepPartial,
-} from './mockTypes.ts';
+import type {MockFn, MockOptions, MockTypeFn, RunTypeMockOptions, ResolvedMockOptions, DeepPartial} from './mockTypes.ts';
 
 function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunTypeMockOptions<T>, id?: unknown): MockTypeFn<T> {
   const injectedId = injectedIdOf(id);
@@ -41,7 +34,7 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
   // Through `unknown`: a direct cast is one more untyped function under scriptc.
   const generatedFn: unknown = utils.findRTForType('mk', effectiveId)?.fn;
   if (!generatedFn) throw missingMock(runType, passedId !== undefined);
-  const generated = generatedFn as GeneratedMockFn;
+  const generated = generatedFn as MockFn;
   const factoryOpts = mergeMockOptions(defaultResolvedOptions, options as DeepPartial<RunTypeMockOptions> | undefined);
   // Both answer `unknown`; only the public MockTypeFn<T> type names `DataOnly<T>`.
   return ((callOpts: DeepPartial<RunTypeMockOptions> | undefined): unknown => {

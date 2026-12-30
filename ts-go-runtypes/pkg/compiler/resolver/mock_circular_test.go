@@ -86,7 +86,7 @@ func TestMockCircular_RepeatedTypeIsNoLoop(t *testing.T) {
 	}
 }
 
-// The type arguments of a labeled `RT.tuple` loop, its value does not: it has a generated mock.
+// The type arguments of a labeled `RT.tuple` loop, its value does not: it has a mock.
 func TestMockCircular_LoopInATypeArgumentIsNoLoop(t *testing.T) {
 	const labeled = mockCircularHeader + `import type {InferType} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';

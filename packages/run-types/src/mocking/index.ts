@@ -10,9 +10,9 @@ export type {
   MockValues,
   RunTypeMockOptions,
 } from './mockTypes.ts';
-/** Internal: a generated mock names them. **/
+/** Internal: a mock names them. **/
 export type {GeneratorShapes, StringRules} from './generators/mockGenerators-pure-fns.ts';
-/** Internal: a generated mock fills a readonly index signature through it. **/
+/** Internal: a mock fills a readonly index signature through it. **/
 export type {Mutable as MockMutable} from '../runtypes/types.ts';
 // A custom fn registered here receives this random source, so it stays reproducible under a seed.
 export {MockRandom} from './mockRandom.ts';

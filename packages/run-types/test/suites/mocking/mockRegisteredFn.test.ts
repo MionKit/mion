@@ -28,8 +28,8 @@ describe('a registered mocking function that returns undefined', () => {
     registerMockingFunction(RunTypeKind.string, () => undefined);
   });
 
-  // A generated mock makes the built-in draw itself, so an answer from the built-in here would draw twice.
-  it('is not answered by the built-in one when a generated mock asks', () => {
+  // A mock makes the built-in draw itself, so an answer from the built-in here would draw twice.
+  it('is not answered by the built-in one when a mock asks', () => {
     registerMockingFunction(RunTypeKind.string, () => undefined);
     createMockDataFn<TF.UUIDv4>();
     const random = new MockRandom(1);

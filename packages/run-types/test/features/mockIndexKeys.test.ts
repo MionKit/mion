@@ -1,4 +1,4 @@
-// A generated mock with index keys runs in a native program that also calls a function with a union of a record and an
+// A mock with index keys runs in a native program that also calls a function with a union of a record and an
 // object (record-union-literal-as-unknown). In its own binary, as that call crashes other suites.
 
 import {expect, it} from 'vitest';

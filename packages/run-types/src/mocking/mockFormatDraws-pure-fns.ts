@@ -1,4 +1,4 @@
-// What generated mocks call for a format, whose params the build has settled.
+// What mocks call for a format, whose params the build has settled.
 
 import {registerPureFnFactory} from '../runtypes/pureFn.ts';
 import {

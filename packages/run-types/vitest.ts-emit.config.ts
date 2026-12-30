@@ -70,7 +70,7 @@ export default defineConfig({
       'test/suites/id-integrity/**/*.test.ts',
       'test/suites/value-first-define/**/*.test.ts',
       'test/suites/mocking/**/*.test.ts',
-      'test/suites/generated-mocks/**/*.test.ts',
+      'test/suites/mock-types/**/*.test.ts',
     ],
     // the fixed-length tuple suite runs in vitest.fixedTuples.config.ts, built with fixedTuples on
     exclude: [...configDefaults.exclude, 'test/features/tupleFixedLengthWire.test.ts'],
