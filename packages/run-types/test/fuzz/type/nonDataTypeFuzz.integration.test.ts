@@ -10,9 +10,11 @@ import {runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {ALL_FORMAT_LEAVES, NONDATA_GEN_OPTIONS} from '../core/typeGen.ts';
 import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {
+  DATA_ONLY_MOCK_FLOOR,
   entrySeed,
   INVALID_MOCK_FLOOR,
   NONDATA_MOCK_FLOOR,
+  NONDATA_TYPES_FLOOR,
   PLANTED_FLOOR,
   SUPPRESSION_CEILING,
   STRONG_ORACLE_FLOOR,
@@ -64,11 +66,17 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       expect(report.invalidMocks, `invalid mocks checked of ${report.runs}`).toBeGreaterThanOrEqual(
         Math.ceil(report.runs * INVALID_MOCK_FLOOR)
       );
+      expect(report.nonDataTypes, `types with non-data of ${report.runs}`).toBeGreaterThanOrEqual(
+        Math.ceil(report.runs * NONDATA_TYPES_FLOOR)
+      );
+      expect(report.checkedDataOnlyMocks, `mocks compared with DataOnly<T> of ${report.runs}`).toBeGreaterThanOrEqual(
+        Math.ceil(report.runs * DATA_ONLY_MOCK_FLOOR)
+      );
       expect(report.plantedTypes, `types with non-data planted of ${report.nonDataTypes}`).toBeGreaterThanOrEqual(
         Math.ceil(report.nonDataTypes * PLANTED_FLOOR)
       );
       expect(report.checkedMocks, `types with mocks of ${report.runs}`).toBeGreaterThanOrEqual(
-        Math.ceil(report.runs * NONDATA_MOCK_FLOOR)
+        Math.ceil((report.runs - report.refusedMocks) * NONDATA_MOCK_FLOOR)
       );
     },
     120_000

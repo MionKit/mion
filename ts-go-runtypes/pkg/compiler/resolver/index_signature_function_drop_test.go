@@ -11,6 +11,7 @@ import (
 // `label` keeps data in `handlers`, else the whole value is dropped one level up.
 
 const indexSignatureFunctionImports = `import {createValidateFn, createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 `
 
 func expectIndexSignatureNote(t *testing.T, site, code string) {
@@ -47,6 +48,15 @@ func TestIndexSignatureFunction_CloneDecoder_Value(t *testing.T) {
 export const decode = createJsonDecoderFn(value);`, diagnostics.CodeRJFunctionPropDropped)
 }
 
+func TestIndexSignatureFunction_Mock_Static(t *testing.T) {
+	expectIndexSignatureNote(t, `export const mock = createMockDataFn<{handlers: {[key: number]: () => void; label: string}}>();`, diagnostics.CodeMKFunctionPropDropped)
+}
+
+func TestIndexSignatureFunction_Mock_Value(t *testing.T) {
+	expectIndexSignatureNote(t, `declare const value: {handlers: {[key: number]: () => void; label: string}};
+export const mock = createMockDataFn(value);`, diagnostics.CodeMKFunctionPropDropped)
+}
+
 // A symbol key never reaches JSON or a for-in loop, so its index signature drops with the symbol-key note.
 func TestIndexSignatureSymbolKey_Validate_Static(t *testing.T) {
 	expectIndexSignatureNote(t, `export const check = createValidateFn<{p0: number; [k: string | symbol]: number}>();`, diagnostics.CodeVLSymbolKeyedDropped)
@@ -73,6 +83,15 @@ func TestIndexSignatureSymbolKey_CloneDecoder_Static(t *testing.T) {
 func TestIndexSignatureSymbolKey_CloneDecoder_Value(t *testing.T) {
 	expectIndexSignatureNote(t, `declare const value: {[k: symbol]: number; a: string};
 export const decode = createJsonDecoderFn(value);`, diagnostics.CodeRJSymbolKeyedDropped)
+}
+
+func TestIndexSignatureSymbolKey_Mock_Static(t *testing.T) {
+	expectIndexSignatureNote(t, `export const mock = createMockDataFn<{p0: number; [k: string | symbol]: number}>();`, diagnostics.CodeMKSymbolKeyedDropped)
+}
+
+func TestIndexSignatureSymbolKey_Mock_Value(t *testing.T) {
+	expectIndexSignatureNote(t, `declare const value: {p0: number; [k: string | symbol]: number};
+export const mock = createMockDataFn(value);`, diagnostics.CodeMKSymbolKeyedDropped)
 }
 
 // The in-place codecs dedup index signatures by value type; the symbol one must still get its note.

@@ -35,7 +35,7 @@ type noValueWalk struct {
 }
 
 func (walk *noValueWalk) answer(node *RunType) bool {
-	return !walk.isFree(node) && (walk.noValueVisitor(node) || walk.refuses(node, walk.hasNone)) && !MockLeavesOut(node, walk.resolve)
+	return (walk.isFree == nil || !walk.isFree(node)) && (walk.noValueVisitor(node) || walk.refuses(node, walk.hasNone)) && !MockLeavesOut(node, walk.resolve)
 }
 
 func (walk *noValueWalk) resolve(ref *RunType) *RunType { return ResolveRef(ref, walk.nodes) }

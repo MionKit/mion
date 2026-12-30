@@ -13,7 +13,7 @@ interface Callable {
   (): string;
   label: string;
 }
-class Holder {
+class NonDataHolder {
   re?: RegExp;
   bytes = new Uint8Array();
   run?: () => void;
@@ -59,7 +59,7 @@ describe('a type with no data in it has no mock function', () => {
     // @mion-downgrade-error mock-all-members-skipped-root
     refused('mock-all-members-skipped-root', () => createMockDataFn<Record<string, symbol>>());
     // @mion-downgrade-error mock-all-members-skipped-root
-    refused('mock-all-members-skipped-root', () => createMockDataFn<Holder>());
+    refused('mock-all-members-skipped-root', () => createMockDataFn<NonDataHolder>());
     // @mion-downgrade-error mock-all-members-skipped-root
     refused('mock-all-members-skipped-root', () => createMockDataFn<Endless>());
     // @mion-downgrade-error mock-all-members-skipped-root
@@ -96,7 +96,7 @@ describe('a type with no data in it has no mock function', () => {
     // @mion-downgrade-error mock-all-members-skipped-root
     refused('mock-all-members-skipped-root', () => createMockDataFn({} as Record<string, symbol>));
     // @mion-downgrade-error mock-all-members-skipped-root
-    refused('mock-all-members-skipped-root', () => createMockDataFn(new Holder()));
+    refused('mock-all-members-skipped-root', () => createMockDataFn(new NonDataHolder()));
     // @mion-downgrade-error mock-all-members-skipped-root
     refused('mock-all-members-skipped-root', () => createMockDataFn({} as Endless));
     // @mion-downgrade-error mock-all-members-skipped-root

@@ -41,11 +41,6 @@ func (rules mockRules) needsMatches() bool {
 	return slices.ContainsFunc(rules.contains, func(check *reflection.ContainsCheck) bool { return check.Min > 0 })
 }
 
-// mockRuleTakesNone: a rule of this type takes no value that a mock can hold.
-func mockRuleTakesNone(rt *reflection.RunType, ctx *EmitContext) bool {
-	return valueNonData(ctx.ResolveRef(rt), ctx) != reflection.Data
-}
-
 func mockPatternTest(pattern *reflection.PatternPropCheck, key *codenode.Node, ctx *EmitContext) *codenode.Node {
 	return codenode.Atom(ctx.hoistRegex(pattern.Source), ".test(", key, ")")
 }
@@ -358,7 +353,7 @@ func (rules mockRules) fitNamed(place *reflection.RunType, ctx *EmitContext) *co
 		}
 		var body codeBuilder
 		for _, pattern := range rules.patterns {
-			if mockRuleTakesNone(pattern.Value, ctx) {
+			if isStrippedUnionMember(ctx.ResolveRef(pattern.Value), ctx) {
 				body.add("if(", mockPatternTest(pattern, name.Node(), ctx), ")return undefined;")
 			}
 		}
@@ -449,7 +444,7 @@ func (rules mockRules) fitBody(base *reflection.RunType, key, call *codenode.Acc
 	for _, pattern := range rules.patterns {
 		value := ctx.ResolveRef(pattern.Value)
 		switch {
-		case mockRuleTakesNone(value, ctx):
+		case isStrippedUnionMember(value, ctx):
 			body.add("if(", mockPatternTest(pattern, key.Node(), ctx), ")return undefined;")
 		// The base's own type draws once more only beside another pattern.
 		case base == nil || len(rules.patterns) > 1 || value.ID != ctx.ResolveRef(base).ID:
@@ -1059,7 +1054,7 @@ func (object *mockKeyed) rename(body *codeBuilder, ctx *EmitContext) bool {
 		return true
 	}
 	fits := func(name *codenode.Accessor) *codenode.Node { return object.bounds.rules.nameFits(name.Node(), ctx) }
-	if slices.ContainsFunc(object.bounds.rules.names, func(name *reflection.RunType) bool { return mockRuleTakesNone(name, ctx) }) {
+	if slices.ContainsFunc(object.bounds.rules.names, func(name *reflection.RunType) bool { return isStrippedUnionMember(ctx.ResolveRef(name), ctx) }) {
 		body.add("delete ", object.open.Index(key), "}")
 		return true
 	}

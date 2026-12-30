@@ -2,13 +2,14 @@ import {describe, expect, it} from 'vitest';
 import {getRunType} from '@mionjs/run-types';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
-import {isNonDataType, plantNonData, reachesNonData, type PlantOptions} from './plantNonData.ts';
+import {expectKindRows, kindSample} from '../../util/kindRows.ts';
+import {buildVisitor, fillVisitor, isNonDataType, plantNonData, reachesNonData} from './plantNonData.ts';
 
 const SEEDS = 60;
 
-function planted(type: RunType, mock: () => unknown, options?: PlantOptions): unknown[] {
+function planted(type: RunType, mock: () => unknown, optionalProbability?: number): unknown[] {
   return Array.from({length: SEEDS}, (_, at) =>
-    withSeededRandom(mixSeed(7, 'plant', at), () => plantNonData(type, mock, options))
+    withSeededRandom(mixSeed(7, 'plant', at), () => plantNonData(type, mock, optionalProbability))
   );
 }
 
@@ -43,10 +44,10 @@ describe('plantNonData', () => {
     }
   });
 
-  it('puts every kind at an optional member, sometimes, and always with `absent: 0`', () => {
+  it('puts every kind at an optional member, sometimes, and always with `optionalProbability` 1', () => {
     const type = getRunType<Partial<EveryKind>>();
     const all = ['bytes', 'call', 'mark', 'marks', 'method', 'pattern', 'text', 'wait'];
-    for (const value of planted(type, () => ({text: 'a'}), {absent: 0})) {
+    for (const value of planted(type, () => ({text: 'a'}), 1)) {
       expect(Object.keys(value as object).sort()).toEqual(all);
     }
     const values = planted(type, () => ({text: 'a'})) as Partial<EveryKind>[];
@@ -62,7 +63,7 @@ describe('plantNonData', () => {
       text: string;
       [key: symbol]: number;
     }
-    const marked = planted(getRunType<Marked>(), () => ({text: 'a'}), {absent: 0}) as object[];
+    const marked = planted(getRunType<Marked>(), () => ({text: 'a'}), 1) as object[];
     expect(marked.every((value) => Object.getOwnPropertySymbols(value).length === 1)).toBe(true);
   });
 
@@ -103,11 +104,79 @@ describe('plantNonData', () => {
     expect(pairs.every(([mark, text]) => typeof mark === 'symbol' && typeof text === 'string')).toBe(true);
   });
 
+  it('builds the data beside it with the value its type says', () => {
+    interface Beside {
+      mark: symbol;
+      link: URL;
+      at: Date;
+      day: Temporal.PlainDate;
+      span: Temporal.Duration;
+    }
+    for (const list of planted(getRunType<[symbol, Beside]>(), refuse) as [symbol, Beside][]) {
+      expect(list[1].link).toBeInstanceOf(URL);
+      expect(list[1].at).toBeInstanceOf(Date);
+      expect(list[1].day).toBeInstanceOf(Temporal.PlainDate);
+      expect(list[1].span).toBeInstanceOf(Temporal.Duration);
+    }
+  });
+
   it('plants nothing where the type is data', () => {
     const value = {name: 'a', at: new Date(0), tags: ['x']};
     for (const drawn of planted(getRunType<{name: string; at: Date; tags: string[]; none?: never}>(), () => value)) {
       expect(drawn).toEqual({name: 'a', at: new Date(0), tags: ['x']});
     }
+  });
+});
+
+describe('fillVisitor every kind has a row', () => {
+  it('steps into the containers, and gives any other value back as it is', () => {
+    const steppedInto = ['union', 'array', 'tuple', 'class', 'objectLiteral'] as const;
+    expectKindRows<unknown[]>(
+      [
+        {
+          // No fixture holds non-data, so a container comes back with the same content.
+          kinds: [
+            ...steppedInto,
+            ...(['never', 'any', 'unknown', 'void', 'object', 'string', 'number', 'boolean', 'symbol', 'bigint'] as const),
+            ...(['null', 'undefined', 'regexp', 'literal', 'templateLiteral', 'property', 'propertySignature'] as const),
+            ...(['method', 'methodSignature', 'function', 'callSignature', 'parameter', 'promise', 'typeParameter'] as const),
+            ...(['enum', 'enumMember', 'intersection', 'tupleMember', 'rest', 'indexSignature', 'infer', 'ref'] as const),
+          ],
+          check: ([before, after]) => before === after,
+        },
+      ],
+      (type, name) => {
+        const value = kindSample(name);
+        return [value, fillVisitor(type, value, 1)];
+      }
+    );
+  });
+});
+
+describe('buildVisitor every kind has a row', () => {
+  it('builds a value of the kind, or nothing where no value stands for it', () => {
+    expectKindRows<unknown>(
+      [
+        {kinds: ['function', 'method', 'methodSignature', 'callSignature'], check: (value) => typeof value === 'function'},
+        {kinds: ['symbol'], check: (value) => typeof value === 'symbol'},
+        {kinds: ['regexp'], check: (value) => value instanceof RegExp},
+        {kinds: ['promise'], check: (value) => value instanceof Promise},
+        {kinds: ['array'], check: (value) => (value as unknown[]).every((item) => item === 'planted')},
+        {kinds: ['tuple'], is: ['planted']},
+        {kinds: ['objectLiteral', 'class'], is: {a: 'planted'}},
+        {kinds: ['literal', 'enum'], is: 'a'},
+        {kinds: ['string', 'templateLiteral', 'union'], is: 'planted'},
+        {kinds: ['property', 'propertySignature', 'tupleMember', 'parameter'], is: 'planted'},
+        {kinds: ['number'], is: 1},
+        {kinds: ['boolean'], is: true},
+        {kinds: ['bigint'], is: 1n},
+        {kinds: ['null'], is: null},
+        {kinds: ['object'], is: {}},
+        {kinds: ['never', 'any', 'unknown', 'void', 'undefined', 'typeParameter', 'intersection'], is: undefined},
+        {kinds: ['enumMember', 'rest', 'indexSignature', 'infer', 'ref'], is: undefined},
+      ],
+      (type) => buildVisitor(type, 0)
+    );
   });
 });
 

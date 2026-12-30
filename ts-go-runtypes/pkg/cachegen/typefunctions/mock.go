@@ -79,10 +79,6 @@ func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, bas
 //
 //mion:visitor TestFamilyEmitters_EveryKindHasARow
 func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	// A nested `never` throws at the call: it makes its owner impossible, and is no value to leave out.
-	if class := nonDataOf(rt, ctx); class != reflection.Data && (class != reflection.NonDataNever || ctx.IsRoot()) {
-		return RTCode{Type: CodeNS}
-	}
 	ctx.enterMockPart(rt)
 	if gap := mockGapOf(rt, ctx); gap.what != "" {
 		return gap.throw(ctx)
@@ -129,6 +125,10 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 		return expr("undefined")
 
 	case reflection.KindNever:
+		if ctx.IsRoot() {
+			return RTCode{Type: CodeNS}
+		}
+		// It makes its owner impossible, and is no value to leave out.
 		return mockThrow("Cannot mock never type.")
 
 	case reflection.KindArray:
@@ -366,8 +366,7 @@ func mockHasNoValue(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // mockNoValues are the ids no value fits, among all that rt reaches.
 func mockNoValues(rt *reflection.RunType, ctx *EmitContext) map[string]bool {
-	isFree := func(*reflection.RunType) bool { return false }
-	return reflection.NoValueUnderRules(mockReachable(rt, ctx), isFree, func(node *reflection.RunType, _ func(*reflection.RunType) bool) bool {
+	return reflection.NoValueUnderRules(mockReachable(rt, ctx), nil, func(node *reflection.RunType, _ func(*reflection.RunType) bool) bool {
 		return mockGapOf(node, ctx).what != ""
 	})
 }
@@ -632,6 +631,9 @@ type objectMock struct {
 
 // mockObject keeps the graph's order in one literal: JavaScript draws and lists the members in that order.
 func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	if isCallableValue(rt, ctx) {
+		return RTCode{Type: CodeNS}
+	}
 	object := objectMock{literal: codenode.List{Separator: ","}, named: map[string]mockNamed{}}
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
@@ -678,17 +680,11 @@ func mockIsDropped(member *reflection.RunType, ctx *EmitContext) bool {
 
 // mockReportDrop writes the note of a dropped member, which every other family has too.
 func mockReportDrop(member *reflection.RunType, ctx *EmitContext) {
-	child := ctx.ResolveRef(member.Child)
-	switch {
-	case member.IsStatic:
-		ctx.EmitDiagnosticSlot(SlotStaticDropped, memberLabel(member))
-	case isMethodMember(member.Kind):
-		ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(member))
-	case member.Kind != reflection.KindIndexSignature:
-		strippedPropertyDrop(child, member.Name, ctx)
-	case !symbolKeyedIndexSignatureDrop(member, ctx):
-		indexSignatureValueDrop(member, child, ctx)
+	if info := wireMemberOf(member, ctx); info.Role != roleIndex {
+		reportMemberDrop(info, ctx)
+		return
 	}
+	reportIndexDrop(member, ctx)
 }
 
 // addProperty answers false when the member has no code.
@@ -700,7 +696,7 @@ func (object *objectMock) addProperty(member *reflection.RunType, ctx *EmitConte
 		return false
 	}
 	key := jsonObjectKeyLiteral(member.Name, member.IsSafeName)
-	if valueNonData(ctx.ResolveRef(member.Child), ctx) == reflection.NonDataNever {
+	if !member.Optional && valueNonData(ctx.ResolveRef(member.Child), ctx) == reflection.NonDataNever {
 		// The value type has no such member, so TypeScript refuses the key in a literal.
 		hidden := codenode.Code("{", key, ":", value.Node, "}")
 		object.literal.Add("...(", codenode.Cast(hidden, ctx.walker.ts().only(codenode.WordType("object")), 0), ")")
@@ -1019,6 +1015,9 @@ func mockEnum(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 // mockLiteral casts the value: TypeScript refuses a plain string where a string enum member is asked for.
 func mockLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	if literalFlavour(rt) == litSymbol {
+		return RTCode{Type: CodeNS}
+	}
 	return RTCode{Node: codenode.Cast(textNode(literalText(rt)), ctx.valueType(rt), 0), Type: CodeE}
 }
 

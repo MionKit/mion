@@ -25,33 +25,18 @@ var (
 )
 
 // mockGapOf says what stands in the way at rt itself, the zero mockGap for nothing.
-//
-//mion:every-kind TestKindHelpers_EveryKindHasARow
 func mockGapOf(rt *reflection.RunType, ctx *EmitContext) mockGap {
-	if rt == nil {
+	if rt == nil || rt.Kind != reflection.KindClass {
 		return mockGap{}
 	}
-	switch rt.Kind {
-	case reflection.KindClass:
-		if isSetOrMap(rt) {
-			return mockCollectionGap(rt, ctx)
-		}
-		if registration, isRegistered := scriptcClassReg(rt, ctx); isRegistered && registration.HasSerialize {
-			// Its deserialize reads the wire, which a mock does not have.
-			return mockGapSerialize
-		}
-		return mockGap{}
-	case reflection.KindRef, reflection.KindNever, reflection.KindAny, reflection.KindUnknown,
-		reflection.KindVoid, reflection.KindObject, reflection.KindString, reflection.KindNumber,
-		reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
-		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
-		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
-		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection, reflection.KindArray,
-		reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
-		reflection.KindUnion, reflection.KindObjectLiteral, reflection.KindPromise, reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
-		return mockGap{}
+	if isSetOrMap(rt) {
+		return mockCollectionGap(rt, ctx)
 	}
-	panic("unreachable")
+	if registration, isRegistered := scriptcClassReg(rt, ctx); isRegistered && registration.HasSerialize {
+		// Its deserialize reads the wire, which a mock does not have.
+		return mockGapSerialize
+	}
+	return mockGap{}
 }
 
 func mockCollectionGap(rt *reflection.RunType, ctx *EmitContext) mockGap {

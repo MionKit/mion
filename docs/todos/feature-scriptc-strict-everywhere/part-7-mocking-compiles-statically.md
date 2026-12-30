@@ -36,8 +36,7 @@ untyped read by a computed key makes scriptc compile every method of every class
 - Blocked by the order of the feature: it comes after part 6 and before part 7b1. The features it needs (generated
   mocks, visitor contract, optimised generated code) are merged.
 - Mocks hold only data now (owner, 2026-12-30), see the umbrella's Follow-ups. Functions,
-  symbols, promises, `RegExp` and buffers are never mocked. The options `nonDataTypes` and `promiseReject` are gone, and
-  so are `random.symbol()` and `random.regExp()`. The `any` pool holds only data, still 23 values.
+  symbols, promises, `RegExp` and buffers are never mocked. The `any` pool holds only data, still 23 values.
 - The numbers below were measured before that change.
 - The build session re-measures first (stage 1): parts 3f, 5 and 6 change the numbers below.
 

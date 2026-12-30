@@ -101,8 +101,7 @@ Tiny example, a pin cause that parts 5 and 6 should have removed and this piece 
 ### What the prerequisites will likely change (re-check here first)
 
 - Parts 3f, 3g, 4, 5, 6, 7, 7b1, 7b2, 7c, 7d and 8a (`RunType<T>`, the native rule, the "built for scriptc" flag).
-- Mocks hold only data now, see the umbrella's Follow-ups: the option `nonDataTypes` is gone, and the mock case of
-  `regexpNotData` runs natively.
+- Mocks hold only data now, see the umbrella's Follow-ups: the mock case of `regexpNotData` runs natively.
 - 8b: the typed case form and the shim this piece deletes.
 
 ## Blockers

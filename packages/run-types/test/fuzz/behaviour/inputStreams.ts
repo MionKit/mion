@@ -65,8 +65,10 @@ export function valueStreams(subject: Subject): ValueStream[] {
   const drawn = (kind: MockKind, index: number): unknown =>
     deepCopyValue(mock!({mock: {...SMALL, ...MOCK_OPTIONS[kind], seed: mixSeed(seed, `${id}/${kind}`, index)}}));
   const mocked = (kind: MockKind, index: number): unknown => {
-    const absent = 1 - (MOCK_OPTIONS[kind]?.optionalProbability ?? 0.5);
-    return runType && kind !== 'mockData' ? plantNonData(runType, () => drawn(kind, index), {absent}) : drawn(kind, index);
+    const {optionalProbability} = MOCK_OPTIONS[kind] ?? {};
+    return runType && kind !== 'mockData'
+      ? plantNonData(runType, () => drawn(kind, index), optionalProbability)
+      : drawn(kind, index);
   };
   const stream = (name: string, count: number, build: (index: number) => unknown): ValueStream => ({
     name,

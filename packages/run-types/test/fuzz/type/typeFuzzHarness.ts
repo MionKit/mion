@@ -333,7 +333,7 @@ export async function compileType(
     // exercise their drop / fail paths.
     const planted = (optionalProbability: number) => () => {
       const runType = getRunType(undefined, reflectionIds.type as never) as RunType;
-      return plantNonData(runType, () => wired.mockWith!({optionalProbability}), {absent: 1 - optionalProbability});
+      return plantNonData(runType, () => wired.mockWith!({optionalProbability}), optionalProbability);
     };
     wired.mock = planted(0.5);
     wired.mockFull = planted(1);
