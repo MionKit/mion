@@ -214,8 +214,7 @@ export async function generateModules(
 /** Seeded, so every build draws the same samples for a pattern: the process keeps the first run type of an id. **/
 export const SEEDED_MOCK = 'createMockDataFn<T>(undefined, {mock: {seed: 1}});';
 
-/** One call site per family, then the mocks of T and DataOnly<T>, which bring their reflection too: compileType tells
- *  them apart by order. **/
+/** compileType tells T's sites from those of `DataOnly<T>` by order; the two mocks bring the reflection sites. **/
 export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?: string} = {name: 'DataOnly'}): string {
   const {decls, rootExpr} = renderGenerated(gen);
   return `import {
@@ -329,8 +328,7 @@ export async function compileType(
   wireMock('mockWith', reflectionSites[0]);
   wireMock('mockDataOnly', reflectionSites[1]);
   if (siteLines.mockWith !== undefined) {
-    // A type that is no data as a whole has values to plant, but no mock. Planted non-data makes the encoders
-    // exercise their drop / fail paths.
+    // Planted non-data takes the encoders down their drop / fail paths; a type that is no data has it but no mock.
     const planted = (optionalProbability: number) => () => {
       const runType = getRunType(undefined, reflectionIds.type as never) as RunType;
       return plantNonData(runType, () => wired.mockWith!({optionalProbability}), optionalProbability);

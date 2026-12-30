@@ -374,7 +374,6 @@ func (rules mockRules) fitNamed(place *reflection.RunType, ctx *EmitContext) *co
 	})
 }
 
-// mockOwnType is the type of a member's value, or the item's type itself.
 func mockOwnType(place *reflection.RunType) *reflection.RunType {
 	if isMockWrapper(place) {
 		return place.Child

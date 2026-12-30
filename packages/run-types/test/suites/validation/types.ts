@@ -152,7 +152,7 @@ export interface ValidationCase {
   mockType: MockTypeThunk;
   /** Reflect form. Write union values `x as U`: `const v: U = x` narrows `T`, while mocks emit any `U` member. */
   mockTypeReflect: MockTypeThunk;
-  /** `createMockDataFn` throws when called, though the validator works (`never`). `factoryThrows` says it for the rest. **/
+  /** `createMockDataFn` throws though the validator works (`never`); `factoryThrows` covers the rest. **/
   mockThrows?: true;
 
   /** When true, every adapter thunk (validate / getValidationErrors / mockType

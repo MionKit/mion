@@ -112,15 +112,15 @@ export interface TypeFuzzReport {
   /** Types that reached the value tier or the mock lane's serialize tier.
    *  With `runs` alone, a generator that makes only robustness-probed types would pass as green. **/
   strongOracleRuns: number;
-  /** The types whose mocks were checked, those that rightly have none included. **/
+  /** The types whose mocks were checked. **/
   checkedMocks: number;
   /** Types that hold no data, so they rightly have no mock. **/
   refusedMocks: number;
   /** The types whose mocks were held against those of their DataOnly<T>. **/
   checkedDataOnlyMocks: number;
-  /** Of those, the types with a count or unique items somewhere inside. **/
+  /** Of `checkedMocks`, the types with a count or unique items somewhere inside. **/
   checkedRuledMocks: number;
-  /** Of those, the types that hold themselves. **/
+  /** Of `checkedMocks`, the types that hold themselves. **/
   checkedLoopMocks: number;
   /** Mock lane: types with non-data somewhere inside, and those whose mock had some planted. **/
   nonDataTypes: number;
@@ -143,7 +143,6 @@ interface FuzzStats {
   skippedInvalidTypes: number;
   strongOracleRuns: number;
   checkedMocks: number;
-  /** Types that hold no data, so they rightly have no mock. **/
   refusedMocks: number;
   checkedDataOnlyMocks: number;
   checkedRuledMocks: number;

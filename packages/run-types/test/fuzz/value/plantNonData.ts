@@ -19,7 +19,7 @@ export const resolveById: Resolve = (node) => getRTUtils().getRunType(node.id as
 export const isNonDataType = (type: RunType | undefined): boolean =>
   deref(type, resolveById)?.kind !== RunTypeKind.never && holdsNoDataVisitor(type, resolveById);
 
-/** Some type inside is no data: a mock of a type with such a member drops it, and draws nothing. **/
+/** Some type inside is no data, which a mock drops without a draw. **/
 export function reachesNonData(type: RunType | undefined, seen = new Set<RunType>()): boolean {
   const node = deref(type, resolveById);
   if (!node || seen.has(node)) return false;
@@ -147,7 +147,6 @@ function fillUnion(union: RunType, value: unknown, optionalProbability: number):
 
 function fillObject(node: RunType, record: Record<PropertyKey, unknown>, optionalProbability: number): void {
   const {named, indexes, methods} = keptMembers(node, resolveById, false);
-  // Before the members are planted, whose keys are declared.
   const undeclared = Object.keys(record).filter((key) => !named.has(key) && !methods.has(key));
   for (const name of methods) record[name] = () => undefined;
   for (const [name, member] of named) {
@@ -193,7 +192,7 @@ export function buildVisitor(node: RunType, depth: number): unknown {
     case RunTypeKind.regexp:
       return /planted/g;
     case RunTypeKind.promise:
-      // Settled well: nobody waits for it.
+      // Never rejects: nobody awaits it.
       return Promise.resolve(build(node.child, depth));
     case RunTypeKind.union: {
       const arms = unionArms(node);

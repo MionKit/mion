@@ -1,5 +1,4 @@
-// A mock leaves non-data out, the planted value of the fuzz lane holds it, and the serializers drop it so the
-// round-trip is wire-stable.
+// A mock leaves non-data out, the fuzz lane plants it back, and the serializers drop it for a wire-stable round-trip.
 import {describe, expect} from 'vitest';
 import {runIfBinary} from '../../../../devtools/test/helpers/inline.ts';
 import {it} from 'vitest';
