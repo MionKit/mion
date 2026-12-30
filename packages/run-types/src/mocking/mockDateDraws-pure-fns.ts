@@ -12,18 +12,7 @@ import {
 import type {RTUtils} from '../runtypes/rtUtils.ts';
 import type {MockRandom} from './mockRandom.ts';
 
-export type EpochMsDraw = (random: MockRandom, last: number, first?: number) => number;
-export type NextMonth = (ms: number) => number;
 export type LayoutText = (ms: number, layout: string) => string;
-export type DateTimeLayoutText = (ms: number, dateLayout: string, separator: string, timeLayout: string) => string;
-export type TemporalKeyDraw = (
-  random: MockRandom,
-  step: bigint,
-  first: bigint | undefined,
-  last: bigint | undefined,
-  start?: bigint,
-  end?: bigint
-) => bigint;
 
 /** Never before 1901, unless `last` is: then from year 0, or `last` itself when earlier. No draw for one value. **/
 export const mockEpochMs = registerPureFnFactory(function () {

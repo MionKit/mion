@@ -19,9 +19,6 @@ import type {NumberDraw, SamplingError} from './mockRandomDraws-pure-fns.ts';
 import type {MockRandom} from './mockRandom.ts';
 
 export type Pick = (random: MockRandom, pool: readonly string[]) => string;
-export type CharsDraw = (random: MockRandom, length: number, chars?: string) => string;
-export type IpDraw = (random: MockRandom, version: number, allowLocalHost: boolean, allowPort: boolean) => string;
-export type FloatDraw = (random: MockRandom, min: number, max: number) => number;
 export type IsMultipleOf = (value: number, step: number, tolerance?: number) => boolean;
 export type Multiple = (
   value: number,
@@ -32,9 +29,7 @@ export type Multiple = (
   below: number,
   tolerance?: number
 ) => number;
-export type BigintRangeDraw = (random: MockRandom, min: bigint, max: bigint) => bigint;
 export type BigintMultiple = (value: bigint, step: bigint, min: bigint | undefined, max: bigint | undefined) => bigint;
-export type Redraw = (draw: () => string, min: number | undefined, max: number | undefined) => string;
 export type NoSample = () => string;
 
 /** Even a pool of one costs a draw. **/

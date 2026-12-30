@@ -33,7 +33,6 @@ import {mockInt, mockSamplingError} from './mockRandomDraws-pure-fns.ts';
 import type {NumberDraw, SamplingError} from './mockRandomDraws-pure-fns.ts';
 import type {MockCall} from './mockTypes.ts';
 
-export type NeedsTemporal = (temporal: object | undefined) => void;
 export type Instance = (
   entry: Parameters<RTUtils['newClassInstance']>[0],
   data: object,
@@ -46,12 +45,10 @@ export type PropertyProbability = (
   probability: number,
   byName: Record<string | number, number> | undefined
 ) => number;
-export type IsAbsent = (options: MockCall['o'], drawn: number, name: string) => boolean;
 export type UnionArm = (random: MockRandom, forced: number | undefined, count: number) => number;
 // `MockCall['o']`: typed output would copy a named MockOptions into the function, its `unknown` fields included.
 export type RecursionLimit = (options: MockCall['o']) => number;
 export type Decay = (options: MockCall['o'], level: number) => MockCall['o'];
-export type PastLimit = (options: MockCall['o']) => never;
 export interface UnionTry {
   call: MockCall;
   arm: number;
@@ -61,9 +58,6 @@ export interface UnionTry {
 }
 export type UnionStart = (call: MockCall, count: number, soonest: number, named?: number) => UnionTry;
 export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
-export type EnumIndex = (random: MockRandom, named: number | undefined, count: number) => number;
-export type SlotContext = (call: MockCall, index: number) => MockCall;
-export type AttemptContext = (call: MockCall, attempt: number) => MockCall;
 export type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
 
 /** The position of the enum member to mock: `enumIndex`, or a random one. **/
