@@ -285,8 +285,8 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## What shipped apart
 
-- Three registrations called by nothing and one argument nobody reads stay until this is on `main`, since the behaviour
-  check still needs them: a todo of its own.
+- Three registrations called by nothing stay until this is on `main`, since the behaviour check still needs them: a todo
+  of its own.
 - The behaviour check mocks `DataOnly<T>`, so both compilers get the same mocks. Where `DataOnly<T>` still holds
   non-data (deeper than 12 levels, under a list or record), that type runs without mocks. The run prints how many, and
   fails over half.
