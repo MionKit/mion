@@ -33,8 +33,8 @@ createMockDataFn<Rows>(); // 28 of 60 are over 100 kB as JSON, up to 5.8 MB
 - Every mock is valid: a union that meets the depth limit takes its arm that ends soonest.
 - Why huge: `minItems: 5` wins over the "empty list at the limit" rule. Five items a level over ten levels grow very fast.
   `type S = string | S[]` with no minimum is fine: 4 kB at most.
-- The build already counts how soon each arm ends (`MockSteps` in Go, `mockSteps` in the walker), and the mock context
-  already says "take the soonest arm from here down" (`ending`).
+- The build already counts how soon each arm ends (`MockSteps` in Go), and the mock context already says
+  "take the soonest arm from here down" (`ending`).
 
 ## Direction
 
