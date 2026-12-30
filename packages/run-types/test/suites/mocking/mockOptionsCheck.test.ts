@@ -126,6 +126,12 @@ describe('an enumIndex that is no whole number, 0 or more, always throws', () =>
     }
   });
 
+  it('past the last member, where an enum is drawn', () => {
+    const text = 'enumIndex must be below 2, the number of enum members, got 2.';
+    for (const mock of mocks.slice(0, 2)) expect(() => mock({mock: {enumIndex: 2}})).toThrow(text);
+    expect(mocks[2]({mock: {enumIndex: 2}})).toBeTypeOf('string');
+  });
+
   it('a whole number or undefined does not', () => {
     for (const mock of mocks.slice(0, 2)) {
       expect(mock({mock: {enumIndex: 1}})).toBe(Answer.Yes);

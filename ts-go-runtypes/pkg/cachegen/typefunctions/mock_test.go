@@ -69,7 +69,7 @@ func TestMock_AtomicBodies(t *testing.T) {
 		{"void", kind(reflection.KindVoid), "return undefined", "return undefined"},
 		{"never", kind(reflection.KindNever), "throw new Error('Cannot mock never type.')", "throw new Error('Cannot mock never type.')"},
 		{"empty enum", enumFixture()(), "throw new Error('Cannot mock enum without values.')", "throw new Error('Cannot mock enum without values.')"},
-		{"enum", enumFixture("a", 1.0)(), "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)]", "return enumValues0[c.o.enumIndex??mockInt(c.r,0,1)] as T_root"},
+		{"enum", enumFixture("a", 1.0)(), "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]", "return enumValues0[mockEnumIndex(c.r,c.o.enumIndex,2)]"},
 		{"string literal", literalFixture(awkward)(), "return " + awkwardCode, "return " + awkwardCode + " as T_root"},
 		{"bigint literal", literalFixture("-12", "bigint")(), "return -12n", "return -12n as T_root"},
 		{"template", mockTemplateFixture([]any{awkward, "-", ""}, map[string]any{"kind": int(reflection.KindNumber)}, map[string]any{"kind": int(reflection.KindString)}),
@@ -194,19 +194,19 @@ type dateMockEmitter struct {
 }
 
 func (emitter dateMockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expected CodeType) RTCode {
-	if emitter.coversDate && rt.FormatAnnotation != nil {
+	if emitter.coversDate && rt.Kind == reflection.KindInfer {
 		return expr("'2020-01-01'")
 	}
 	return emitter.MockEmitter.EmitVisitor(rt, ctx, expected)
 }
 
 func (emitter dateMockEmitter) IsRTInlined(ctx *InlineContext) bool {
-	return !(emitter.ownEntry && ctx.RT.FormatAnnotation != nil) && DefaultIsRTInlined(ctx)
+	return !(emitter.ownEntry && ctx.RT.Kind == reflection.KindInfer) && DefaultIsRTInlined(ctx)
 }
 
 // TestMock_MissingKindsAndDiskCache: no mock code leaves no entry, diagnostic or file, so a later build with it works.
 func TestMock_MissingKindsAndDiskCache(t *testing.T) {
-	date := *mockWalked()
+	date := *mockCodeless()
 	date.ID = "date"
 	for _, row := range []struct {
 		name     string
@@ -256,7 +256,7 @@ var purefnLocalNames = func() *strings.Replacer {
 	for name, id := range map[string]string{
 		"mockNumberOf": purefnids.MockNumberOf, "mockStringOf": purefnids.MockStringOf, "mockBooleanOf": purefnids.MockBooleanOf,
 		"mockBigintOf": purefnids.MockBigintOf, "mockDateOf": purefnids.MockDateOf, "mockIsAbsent": purefnids.MockIsAbsent,
-		"mockInt": purefnids.MockInt, "mockNumber": purefnids.MockNumber, "mockBigint": purefnids.MockBigint,
+		"mockInt": purefnids.MockInt, "mockEnumIndex": purefnids.MockEnumIndex, "mockNumber": purefnids.MockNumber, "mockBigint": purefnids.MockBigint,
 		"mockBoolean": purefnids.MockBoolean, "mockString": purefnids.MockString, "mockSymbol": purefnids.MockSymbol,
 		"mockItemContext": purefnids.MockItemContext, "mockSlotContext": purefnids.MockSlotContext,
 		"mockPropertyProbability": purefnids.MockPropertyProbability, "mockUnionArm": purefnids.MockUnionArm, "mockEnter": purefnids.MockEnter,

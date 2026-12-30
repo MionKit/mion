@@ -342,7 +342,13 @@ func filterSamples(pool []string, predicate func(string) bool) []string {
 // Neither Go's len() (bytes) nor JS `String.length` (UTF-16 units) matches it, and either would report an
 // astral sample as out of bounds while it validates fine at run time.
 func codePointLen(s string) int {
-	return utf8.RuneCountInString(s)
+	count := utf8.RuneCountInString(s)
+	// Half a surrogate pair is one character in JavaScript, three broken bytes here.
+	for at, _ := jsquote.HalfCharacter(s); at >= 0; at, _ = jsquote.HalfCharacter(s) {
+		count -= 2
+		s = s[at+3:]
+	}
+	return count
 }
 
 // quoteJoin renders a sample list as double-quoted JS string literals for a diagnostic message.

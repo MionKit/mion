@@ -336,7 +336,7 @@ and that check would be empty.
 | type parameter, infer, ref, enum member: never a node of their own                    | here    | internal error at build (blocker 6)                               |
 | intersection: never a node, it collapses to an object                                 | here    | internal error at build (blocker 6)                               |
 | index key that is not string, number, symbol or template: no TypeScript type has one  | here    | a generated throw with today's text                               |
-| an object with a member named `''` or `þ@…`                                           | here    | generated, `docs/todos/mocks-leave-out-an-empty-property-name.md` |
+| an object with a member named `''` or `þ@…`                                           | here    | generated                                                         |
 | tests that call the walker, `checkSameValues`, the fuzz lanes                         | here    | blockers 2 to 4                                                   |
 
 Gone before this part. Check that none is left:

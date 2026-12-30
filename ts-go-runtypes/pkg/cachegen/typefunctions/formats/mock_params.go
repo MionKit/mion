@@ -4,17 +4,15 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// MockReads tells whether Go reads the params as the walker does. No for a value of the wrong type (`mockSamples: 'a'` where
-// a list belongs) and for a text with half of a surrogate pair, which the reflected params lose.
+// MockReads is false for a value of the wrong type, such as `{minLength: '2'}`.
 // owner is the format's name, or the key the params stand under.
 func MockReads(owner string, params map[string]any) bool {
 	for key, value := range params {
 		object, _ := value.(map[string]any)
-		if !mockParamFits(owner, key, value) || !isWholeText(value) || !MockReads(key, object) {
+		if !mockParamFits(owner, key, value) || !MockReads(key, object) {
 			return false
 		}
 	}
@@ -123,18 +121,4 @@ func isDateOwner(owner string) bool {
 	}
 	_, isTemporal := reflection.TemporalInfoByFormatName(owner)
 	return isTemporal
-}
-
-func isWholeText(value any) bool {
-	if text, isText := value.(string); isText {
-		at, _ := jsquote.HalfCharacter(text)
-		return at < 0
-	}
-	list, _ := value.([]any)
-	for _, item := range list {
-		if !isWholeText(item) {
-			return false
-		}
-	}
-	return true
 }

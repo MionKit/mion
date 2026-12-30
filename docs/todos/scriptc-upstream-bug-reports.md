@@ -6,7 +6,7 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report twenty-seven compiler bugs upstream
+# scriptc 0.5.1: report thirty compiler bugs upstream
 
 ## Size
 
@@ -14,9 +14,9 @@ medium: one entry per bug in the workaround registry, each a repro run and an up
 
 ## Why
 
-Twenty-nine scriptc bugs, each an entry with a `bug` number in
+Thirty scriptc bugs, each an entry with a `bug` number in
 `ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a standalone repro in
-`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-six force workarounds in mion; bug 19 has none,
+`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-seven force workarounds in mion; bug 19 has none,
 mion's emitted code never hits it, and bug 32 has none: no valid value has a `never` slot. Bug 21 has none yet: a
 `--strict` build of a type holding itself through an array fails. None is filed upstream yet.
 
@@ -37,6 +37,20 @@ Seen in the `features/getRunType` + `features/jsonSchemaClosedness` pair, which 
 `createJsonSchemaFn<{a: number} | Record<string, string>>()` call in the second crashed the binary at start-up,
 before any test, in `scr_dyn_typed_ref_materialize`. Either suite alone passed. The repro shows this smaller trigger.
 Once fixed, `jsonSchemaClosedness.test.ts` can take the bare index signature back.
+
+## Bug 33: a Map or Set that holds its own record
+
+The mock of such a type works on Node and throws in a native program. No mion code is needed to see it:
+
+```ts
+interface Tree { kids: Map<string, Tree> }
+type SameTree = {kids: Map<string, SameTree>};
+const loose: unknown = {kids: new Map<string, SameTree>()} as SameTree;
+console.log((loose as Tree).kids.size); // Node: 0. Native: throws `expected map<string,record:…> at $.kids, got Map`
+```
+
+Both types say the same, but the checked cast wants a map of the second type's own record. Once fixed, `mockRecursion.test.ts` can
+expect the same on both.
 
 ## Bug 6: upstream fix ready
 

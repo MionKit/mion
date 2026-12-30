@@ -1,14 +1,11 @@
 import {describe, expect, it} from 'vitest';
-import {getRunType} from '@mionjs/run-types';
+import {createValidateFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {RunTypeKindName} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {KIND_NAMES} from '../../util/kindRows.ts';
-import {checkSameValues} from '../../util/sameValues.ts';
 import {GENERATED_MOCKS} from './index.ts';
-import type {MockShape} from '../../util/generatedMockCase.ts';
 
-// A member with an empty name has no generated code.
-type NoName = {'': string};
+type OddNames = {'': string; 'þ@a': number};
 
 const INSIDE = 'never a root: mocked inside its parent';
 
@@ -48,23 +45,23 @@ describe('generated mocks: coverage', () => {
     }
   });
 
-  it('a type with no generated code yet has no generated mock, and still mocks', async () => {
-    const lists = [{'': 'x'}] as NoName[];
-    const noName = {'': 'x'} as NoName;
-    const nested = [{a: {'': 'x'}}] as {a: NoName}[];
-    const walked: MockShape[] = [
-      {mock: createMockDataFn<{a: NoName}[]>(), runType: getRunType<{a: NoName}[]>()},
-      {mock: createMockDataFn(nested), runType: getRunType(nested)},
-      // A list or object that holds one on the walker or a rule is on the walker as a whole.
-      {mock: createMockDataFn<NoName[]>(), runType: getRunType<NoName[]>()},
-      {mock: createMockDataFn(lists), runType: getRunType(lists)},
-      {mock: createMockDataFn<NoName>(), runType: getRunType<NoName>()},
-      {mock: createMockDataFn(noName), runType: getRunType(noName)},
+  it('an empty name and one that starts with `þ@` are names like any other', () => {
+    type Nested = {a: OddNames[]; b?: OddNames};
+    type Indexed = {'': number; 'þ@a'?: number; [key: string]: number | undefined};
+    const odd = {'': 'x', 'þ@a': 1} as OddNames;
+    const validates = [createValidateFn<Nested>(), createValidateFn<Indexed>()];
+    const mocks = [
+      [createMockDataFn<Nested>(), createMockDataFn({a: [odd]} as Nested)],
+      [createMockDataFn<Indexed>(), createMockDataFn({'': 1} as Indexed)],
     ];
-    for (const {mock, runType} of walked) {
-      const report = await checkSameValues(runType, {title: 'walked', seeds: [1]});
-      expect(report.generated).toBe(false);
-      expect(mock({mock: {seed: 1}})).toEqual(mock({mock: {seed: 1}}));
+    for (const [i, validate] of validates.entries())
+      for (const mock of mocks[i]) for (let seed = 1; seed <= 10; seed++) expect(validate(mock({mock: {seed}}))).toBe(true);
+    for (const mock of [createMockDataFn<OddNames>(), createMockDataFn(odd)]) {
+      const value = mock({mock: {seed: 1}});
+      expect(Object.keys(value)).toEqual(['', 'þ@a']);
+      expect([typeof value[''], typeof value['þ@a']]).toEqual(['string', 'number']);
+      const named = mock({mock: {seed: 1}, values: {'': () => 'mine', 'þ@a': () => 7}});
+      expect(named).toEqual({'': 'mine', 'þ@a': 7});
     }
   });
 });

@@ -122,7 +122,9 @@ export type FormatLeafName =
   | 'jsonContent'
   // Have no JSON Schema keyword.
   | 'mixedCase'
-  | 'cityName';
+  | 'cityName'
+  | 'creditCard'
+  | 'min5max50';
 
 /** Structural constraint params the generator can attach to an array / Set /
  *  Map / record shape. Rendered through the SHIPPED `TF.FormattedArray` /
@@ -156,14 +158,22 @@ export interface ObjectStructural {
 /** The email pattern the fuzz brand carries (fixture alias + oracle predicate
  *  share it). Deliberately backslash-free — see FUZZ_FORMAT_PREAMBLE. **/
 export const FUZZ_EMAIL_PATTERN = '^[a-z0-9.]+@[a-z0-9-]+[.][a-z]{2,}$';
+function passesLuhn(card: string): boolean {
+  let sum = 0;
+  for (const [i, digit] of [...card].reverse().entries()) {
+    const weighted = Number(digit) * (i % 2 === 0 ? 1 : 2);
+    sum += weighted > 9 ? weighted - 9 : weighted;
+  }
+  return sum % 10 === 0;
+}
 export interface FormatLeafSpec {
-  family: 'string' | 'number';
+  family: 'string' | 'number' | 'bigint';
   tsText: string;
   schema: Record<string, unknown>;
   /** Drawn only by a lane that asks for `ALL_FORMAT_LEAVES`. **/
   lateLeaf?: true;
-  valid: readonly (string | number)[];
-  counter: readonly (string | number)[];
+  valid: readonly (string | number | bigint)[];
+  counter: readonly (string | number | bigint)[];
   /** Reference predicate (base-kind check INCLUDED) for the offline oracle in
    *  shapeValue.unit — the integration lanes still defer to the real engine. **/
   test: (value: unknown) => boolean;
@@ -452,6 +462,24 @@ export const FORMAT_LEAVES: Record<FormatLeafName, FormatLeafSpec> = {
     valid: ['Lisbon', 'Springfield'],
     counter: ['Rome', 'longer than twelve'],
     test: (value) => typeof value === 'string' && value.length >= 5 && value.length <= 12,
+  },
+  creditCard: {
+    family: 'string',
+    tsText: 'TF.CreditCard',
+    schema: {type: 'string'},
+    lateLeaf: true,
+    valid: ['4111111111111111', '378282246310005'],
+    counter: ['4111111111111112', 'no card'],
+    test: (value) => typeof value === 'string' && /^\d{12,19}$/.test(value) && passesLuhn(value),
+  },
+  min5max50: {
+    family: 'bigint',
+    tsText: 'TF.BigInt<{min: 5n; max: 50n; multipleOf: 5n}>',
+    schema: {type: 'string'},
+    lateLeaf: true,
+    valid: [5n, 25n, 50n],
+    counter: [0n, 7n, 55n],
+    test: (value) => typeof value === 'bigint' && value >= 5n && value <= 50n && value % 5n === 0n,
   },
 };
 export const ALL_FORMAT_LEAVES = Object.keys(FORMAT_LEAVES) as readonly FormatLeafName[];

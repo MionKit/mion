@@ -340,7 +340,7 @@ func mockNamesParts(rt *reflection.RunType, ctx *EmitContext) bool {
 //
 //mion:kind-subset
 func isMockField(member *reflection.RunType) bool {
-	if member == nil || member.IsStatic || member.Child == nil || mockHasNoKey(member.Name) || mockIsMisread(member.Name) {
+	if member == nil || member.IsStatic || member.Child == nil || mockHasNoKey(member.Name) {
 		return false
 	}
 	switch member.Kind {

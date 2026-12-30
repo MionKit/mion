@@ -74,7 +74,7 @@ func TestMockUnion_Arms(t *testing.T) {
 	}
 }
 
-// TypeScript output may be built natively, where a value must fit `T_<id>`: the walker mocks the union.
+// A value of an arm that `T_<id>` lacks: every output still has the mock function, only `target: 'scriptc'` leaves the arm out.
 func TestMockUnion_ArmTheTypeLacks(t *testing.T) {
 	for _, types := range []string{
 		`type T = {a: symbol} | string;`,
@@ -89,8 +89,8 @@ func TestMockUnion_ArmTheTypeLacks(t *testing.T) {
 			modules, _ := driftScan(t, mockCircularHeader+types+"\n"+site, "", constants.EmitTS, 0)
 			key := keyPrefixFor("mock") + scopeScan(t, mockCircularHeader+types+"\n"+site).Sites[0].ID
 			entry := moduleConsts(modules[key])[constants.EntryBindingPrefix+key].AsObjectLiteralExpression()
-			if first := entry.Properties.Nodes[0].Name().Text(); first != "entryKind" {
-				t.Errorf("%s, %s: a typed mock function, starting with %s", types, shape, first)
+			if first := entry.Properties.Nodes[0].Name().Text(); first == "entryKind" {
+				t.Errorf("%s, %s: no typed mock function", types, shape)
 			}
 		}
 	}

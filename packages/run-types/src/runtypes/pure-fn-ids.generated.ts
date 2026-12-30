@@ -72,6 +72,7 @@ export const mockIsAbsentId = '_rt:VAcjBXpCYZ';
 export const luhnSumId = '_rt:VJiknJ2exR';
 export const mockDateTimeLayoutId = '_rt:VzV-NzjF56';
 export const mockTryOtherId = '_rt:W7aKV8dk-6';
+export const mockEnumIndexId = '_rt:WHH8Eg941M';
 export const mockUnionArmId = '_rt:WLVH24fa6M';
 export const drawGeneratedId = '_rt:X3-HfGYlWR';
 export const isMultipleOfId = '_rt:XiGtOt0w_0';

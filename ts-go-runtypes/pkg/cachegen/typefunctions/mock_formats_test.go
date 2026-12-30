@@ -35,7 +35,7 @@ type mockFormatRow struct {
 	kind   reflection.ReflectionKind
 	name   string
 	params mockParams
-	// want is the draw. Empty: the walker keeps the type.
+	// want is the draw. Empty: the mock throws `mockWrongRules`.
 	want string
 }
 
@@ -113,8 +113,8 @@ var mockFormatRows = func() []mockFormatRow {
 		{"an ip version as text", text, "ip", mockParams{"version": "4"}, ""},
 		{"any ip version", text, "ip", mockParams{"version": "any"}, "mockIp(c.r,0,false,false)"},
 		{"one sample of a domain part", text, "domain", mockParams{"tld": mockParams{"mockSamples": "net"}}, `"example"+"."+mockPick(c.r,["net"])`},
-		{"a sample with half a character", text, "stringFormat", mockSamplesOf("\xed\xa0\x80"), ""},
-		{"a character set with half a character", text, "stringFormat", mockParams{"allowedChars": mockVal("a\xed\xa0\x80")}, ""},
+		{"a sample with half a character", text, "stringFormat", mockSamplesOf("\xed\xa0\x80"), `mockPick(c.r,["\ud800"])`},
+		{"a character set with half a character", text, "stringFormat", mockParams{"allowedChars": mockVal("a\xed\xa0\x80")}, `mockChars(c.r,mockInt(c.r,1,16),"a\ud800")`},
 	}
 }()
 
@@ -136,8 +136,8 @@ func checkMockDraws(t *testing.T, rows []mockFormatRow) {
 		} {
 			text := mockContainerEntry(t, nodes, opts)
 			if row.want == "" {
-				if text != "" {
-					t.Errorf("%s, %s: the walker keeps it, got %s", row.title, name, text)
+				if !strings.HasSuffix(text, "throw new Error("+quoteJS(mockWrongRules)+")}") {
+					t.Errorf("%s, %s: want the error of wrong rules, got %s", row.title, name, text)
 				}
 				continue
 			}
@@ -224,7 +224,7 @@ func TestMock_BrandOnAContainer(t *testing.T) {
 func TestMock_FormatOfAKey(t *testing.T) {
 	for name, key := range map[string]*reflection.RunType{
 		"email": mockFormatted("fmt", reflection.KindString, "email", nil),
-		"date":  mockWalked(),
+		"date":  mockFormatted("fmt", reflection.KindString, "date", nil),
 	} {
 		nodes := append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), key)
 		got := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
@@ -251,5 +251,32 @@ func TestMock_OverriddenRewrite(t *testing.T) {
 	got := mockContainerEntry(t, []*reflection.RunType{node}, RenderOpts{EmitMode: constants.EmitFunctions})
 	if want := "mockChars(c.r,mockInt(c.r,1,16)):given0,'root')}"; !strings.HasSuffix(got, want) {
 		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestMock_WrongRulesLeaveNoLine: a helper declared before the rules turned out wrong would stand unread in the output.
+func TestMock_WrongRulesLeaveNoLine(t *testing.T) {
+	for name, params := range map[string]mockParams{
+		"date":              {"max": "now", "min": "nowish"},
+		"temporalPlainDate": {"min": "now", "max": "nowish"},
+	} {
+		kind := reflection.KindString
+		if name == "temporalPlainDate" {
+			kind = reflection.KindClass
+		}
+		text := mockContainerEntry(t, []*reflection.RunType{mockFormatted("root", kind, name, params)}, RenderOpts{EmitMode: constants.EmitFunctions})
+		if !strings.HasSuffix(text, "throw new Error("+quoteJS(mockWrongRules)+")}") || strings.Contains(text, "const rNow") || strings.Contains(text, "zonedNow") {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+}
+
+// TestMock_HalvesApart: the cache entry of `'\ud800'` is not the one of `'\ud801'`.
+func TestMock_HalvesApart(t *testing.T) {
+	pool := func(sample string) string {
+		return samplePool(mockFormatted("root", reflection.KindString, "stringFormat", mockSamplesOf(sample)), constants.CacheModules["mock"].Tag)
+	}
+	if pool("\xed\xa0\x80") == pool("\xed\xa0\x81") {
+		t.Error("two halves share one entry")
 	}
 }

@@ -47,6 +47,7 @@ import {
   mockUnionNext,
   mockUnionStart,
   mockPastLimit,
+  mockEnumIndex,
 } from './mockDraw-pure-fns.ts';
 import type {
   AttemptContext,
@@ -60,6 +61,7 @@ import type {
   SlotContext,
   UnionNext,
   UnionStart,
+  EnumIndex,
 } from './mockDraw-pure-fns.ts';
 import {stringCharSet} from './constants.mock.ts';
 import {mockBoundedNativeDate} from './mockDateTimeBounds.ts';
@@ -242,8 +244,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       if (!Array.isArray(values) || values.length === 0) {
         throw new Error('Cannot mock enum without values.');
       }
-      const index = mOps.enumIndex ?? random.int(0, values.length - 1);
-      return values[index];
+      return values[(getRTUtils().getPureFn(mockEnumIndex) as EnumIndex)(random, mOps.enumIndex, values.length)];
     }
     case RunTypeKind.enumMember:
       throw new Error('Mock enum member is not supported.');

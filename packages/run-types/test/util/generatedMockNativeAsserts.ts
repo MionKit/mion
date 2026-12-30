@@ -39,10 +39,8 @@ export function mockedText(mock: () => unknown): string {
 
 /** The options that give the same mock on Node and in a native program. */
 export function sharedOptions(testCase: GeneratedMockCase): Partial<MockOptions>[] {
-  // Past the end JS gives undefined and a native build throws.
-  const inRange = (testCase.options ?? []).filter(({enumIndex}) => enumIndex === undefined || enumIndex < 2);
   // Nothing here awaits a mock, and a rejection nobody catches ends the run.
-  const settled = inRange.filter(({promiseReject}) => promiseReject === undefined);
+  const settled = (testCase.options ?? []).filter(({promiseReject}) => promiseReject === undefined);
   return [{}, ...settled];
 }
 

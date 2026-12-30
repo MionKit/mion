@@ -173,20 +173,21 @@ func TestMock_IndexKeySkipsDeclaredNames(t *testing.T) {
 	}
 }
 
-// TestMock_ObjectsOnTheWalker: a member the family has no code for leaves the whole object without entry or diagnostic.
-func TestMock_ObjectsOnTheWalker(t *testing.T) {
+// TestMock_ObjectsWithoutCode: a member the family has no code for leaves the whole object without entry or diagnostic.
+func TestMock_ObjectsWithoutCode(t *testing.T) {
 	childless := func(member *reflection.RunType) { member.Child = nil }
-	date := mockWalked()
-	rows := map[string][]*reflection.RunType{
-		"{a: Date}":                    append(mockObjectGraph(mockMember{name: "a", item: "fmt"}), date),
-		"{a: null, b?: Date}":          append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "fmt"}), date),
-		"Record<string, Date>":         append(mockObjectGraph(mockMember{item: "fmt", change: mockIndexed("str")}), date),
+	none := mockCodeless()
+	checkMockCodeless(t, map[string][]*reflection.RunType{
+		"{a: infer}":                   append(mockObjectGraph(mockMember{name: "a", item: "fmt"}), none),
+		"{a: null, b?: infer}":         append(mockObjectGraph(mockMember{name: "a", item: "nul"}, mockMember{name: "b?", item: "fmt"}), none),
+		"Record<string, infer>":        append(mockObjectGraph(mockMember{item: "fmt", change: mockIndexed("str")}), none),
 		"a property with no child":     mockObjectGraph(mockMember{name: "a", change: childless}),
 		"a key kind with no numbering": mockObjectGraph(mockMember{item: "nul", change: mockIndexed("boo")}),
-		"{'': null}":                   mockObjectGraph(mockMember{name: "", item: "nul"}),
-		"{'þ@x': null}":                mockObjectGraph(mockMember{name: "þ@x", item: "nul"}),
-		"{'þ@x'(): void}":              mockObjectGraph(mockMember{name: "þ@x", change: mockMethodMember}),
-	}
+	})
+}
+
+func TestMock_ObjectsOfWrongRules(t *testing.T) {
+	rows := map[string][]*reflection.RunType{}
 	for name, add := range map[string]func(node *reflection.RunType){
 		"counts no value meets": func(node *reflection.RunType) {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: map[string]any{"minProperties": 3.0, "maxProperties": 1.0}}
@@ -199,9 +200,18 @@ func TestMock_ObjectsOnTheWalker(t *testing.T) {
 		add(object[0])
 		rows["object, "+name] = mockGraph(object...)
 	}
-	for name, nodes := range rows {
-		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
-			t.Errorf("%s: %s", name, text)
+	checkMockWrongRules(t, rows)
+}
+
+// TestMock_OddNames: an empty name is a name, and only the byte 0xFE marks a symbol key.
+func TestMock_OddNames(t *testing.T) {
+	for want, member := range map[string]mockMember{
+		"{'':typeof v?.['']===":                               {name: "", item: "nul"},
+		"{'þ@x':typeof v?.['þ@x']===":                         {name: "þ@x", item: "nul"},
+		"{...((c.o.nonDataTypes?{'þ@x':mockFunction()}:{}))}": {name: "þ@x", change: mockMethodMember},
+	} {
+		if got := mockRootBody(t, mockObjectGraph(member), RenderOpts{EmitMode: constants.EmitFunctions}); !strings.Contains(got, want) {
+			t.Errorf("got %s, want %s", got, want)
 		}
 	}
 }
@@ -246,7 +256,7 @@ func TestMock_ObjectContexts(t *testing.T) {
 	}
 }
 
-// TestMock_IndexKeyKinds: a key kind with no code leaves the record on the walker.
+// TestMock_IndexKeyKinds: a key kind TypeScript has no signature for has no code.
 func TestMock_IndexKeyKinds(t *testing.T) {
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		key := mockKeyTemplate("key", "id-", reflection.KindNumber)

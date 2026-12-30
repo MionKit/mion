@@ -148,8 +148,9 @@ var (
 )
 
 // mockWalked is a type the family has no code for.
-func mockWalked() *reflection.RunType {
-	return &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "date", Params: mockParams{"rt$refused": "why"}}}
+// mockCodeless is a kind that no mock starts from.
+func mockCodeless() *reflection.RunType {
+	return &reflection.RunType{ID: "fmt", Kind: reflection.KindInfer}
 }
 
 func mockRootBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
@@ -264,18 +265,39 @@ func TestMock_ContainerContexts(t *testing.T) {
 	}
 }
 
-// TestMock_ContainersOnTheWalker: a type with an item the family has no code for gets no entry and no diagnostic.
-func TestMock_ContainersOnTheWalker(t *testing.T) {
-	date := mockWalked()
-	notANumber := &reflection.RunType{ID: "nan", Kind: reflection.KindLiteral, Literal: math.NaN()}
-	rows := map[string][]*reflection.RunType{
-		"Date[]":                 mockGraph(date, mockArrayOf("root", "fmt")),
-		"[boolean, Date?]":       mockGraph(append(mockTupleOf("root", "boo", "fmt?"), date)...),
-		"[boolean, ...Date[]]":   mockGraph(append(mockTupleOf("root", "boo", "...fmt"), date)...),
-		"NaN[]":                  mockGraph(notANumber, mockArrayOf("root", "nan")),
-		"[boolean, NaN]":         mockGraph(append(mockTupleOf("root", "boo", "nan"), notANumber)...),
+// TestMock_ContainersWithoutCode: a type with an item the family has no code for gets no entry and no diagnostic.
+func TestMock_ContainersWithoutCode(t *testing.T) {
+	none := mockCodeless()
+	checkMockCodeless(t, map[string][]*reflection.RunType{
+		"infer[]":                mockGraph(none, mockArrayOf("root", "fmt")),
+		"[boolean, infer?]":      mockGraph(append(mockTupleOf("root", "boo", "fmt?"), none)...),
+		"[boolean, ...infer[]]":  mockGraph(append(mockTupleOf("root", "boo", "...fmt"), none)...),
 		"an array with no child": mockGraph(&reflection.RunType{ID: "root", Kind: reflection.KindArray}),
+	})
+}
+
+func checkMockCodeless(t *testing.T, rows map[string][]*reflection.RunType) {
+	t.Helper()
+	for name, nodes := range rows {
+		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
+			t.Errorf("%s: %s", name, text)
+		}
 	}
+}
+
+func checkMockWrongRules(t *testing.T, rows map[string][]*reflection.RunType) {
+	t.Helper()
+	for name, nodes := range rows {
+		for _, opts := range []RenderOpts{{EmitMode: constants.EmitFunctions}, {EmitMode: constants.EmitTS, Profile: scriptcProfile()}} {
+			if text := mockContainerEntry(t, nodes, opts); !strings.HasSuffix(text, "throw new Error("+quoteJS(mockWrongRules)+")}") {
+				t.Errorf("%s: %s", name, text)
+			}
+		}
+	}
+}
+
+func TestMock_ContainersOfWrongRules(t *testing.T) {
+	rows := map[string][]*reflection.RunType{}
 	rule := map[string]func(node *reflection.RunType){
 		"counts no value meets": func(node *reflection.RunType) {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"minItems": 3.0, "maxItems": 1.0}}
@@ -299,9 +321,13 @@ func TestMock_ContainersOnTheWalker(t *testing.T) {
 		add(tuple[0])
 		maps.Copy(rows, map[string][]*reflection.RunType{"array, " + name: mockGraph(array), "tuple, " + name: mockGraph(tuple...)})
 	}
-	for name, nodes := range rows {
-		if text := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions}); text != "" {
-			t.Errorf("%s: %s", name, text)
-		}
+	checkMockWrongRules(t, rows)
+}
+
+// TestMock_NotANumber: an enum whose only value is NaN is mocked as NaN.
+func TestMock_NotANumber(t *testing.T) {
+	notANumber := &reflection.RunType{ID: "nan", Kind: reflection.KindLiteral, Literal: math.NaN()}
+	if got := mockRootBody(t, mockGraph(notANumber, mockArrayOf("root", "nan")), RenderOpts{EmitMode: constants.EmitFunctions}); !strings.Contains(got, ":NaN)}") {
+		t.Errorf("got %s", got)
 	}
 }

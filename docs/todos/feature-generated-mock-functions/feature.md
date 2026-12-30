@@ -229,7 +229,6 @@ generated functions give the same wrong value as the old code, on purpose: the t
 | Todo                                                    | Wrong today                                                              | When                               |
 | ------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------- |
 | `mocks-of-recursive-unions`                             | a recursive type with a list minimum can get huge                        | after part 10, waits for the owner |
-| `mocks-leave-out-an-empty-property-name`                | the mock of `{'': string}` lacks `''`                                    | with part 10                       |
 | `date-bounds-leftovers-1-mock-reads-bounds-differently` | five rare spellings of a date limit                                      | after part 10                      |
 | `date-bounds-leftovers-3-layouts-with-a-gap`            | a limited date-time whose layout has no day or hour: about 1 in 15 wrong | after part 10                      |
 | `date-times-with-fractions-and-offsets`                 | `.5` seconds read as 5 ms, for `validate` and mocks alike                | after part 10                      |
@@ -237,7 +236,7 @@ generated functions give the same wrong value as the old code, on purpose: the t
 | `record-key-formats-are-never-checked`                  | keys of `Record<TF.Email, number>` are no emails                         | after part 10                      |
 | `invalid-mock-wrong-value-for-every-union-member`       | `invalid: true` on a type that accepts everything gives a valid mock     | after part 10                      |
 | `uppercase-text-types-accept-any-value`                 | the mock of `Uppercase<string>` can be any value                         | after part 10, waits for the owner |
-| `scriptc-mock-and-brand-differences`                    | a symbol and an enum index past the end differ in native programs        | after part 10                      |
+| `scriptc-mock-and-brand-differences`                    | what is left: see the todo                                                | after part 10                      |
 | `small-finds-of-the-generated-mocks`                    | `Infinity` for huge limits, and other small ones, not run again yet      | after part 10                      |
 
 After part 10 there is one place to fix instead of two. The owner picks which ones to build and in what order.

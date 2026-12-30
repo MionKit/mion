@@ -53,7 +53,7 @@ const (
 	mockBufferRefused = "if(!c.o.nonDataTypes)throw new Error('Mock is disabled for non-serializable types.');return "
 )
 
-// TestMock_EveryClassSubKindHasARow pins each class sub kind; "" is a type left to the walker.
+// TestMock_EveryClassSubKindHasARow pins each class sub kind; "" is one no mock starts from.
 func TestMock_EveryClassSubKindHasARow(t *testing.T) {
 	rows := map[reflection.ReflectionSubKind]string{
 		reflection.SubKindNone:                   "return ({})",

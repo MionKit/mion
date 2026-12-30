@@ -11,6 +11,7 @@ import {
   mockDecayId,
   mockDurationTextId,
   mockEnterId,
+  mockEnumIndexId,
   mockInstanceId,
   mockIntId,
   mockIsAbsentId,
@@ -81,6 +82,7 @@ export interface UnionTry {
 }
 export type UnionStart = (call: MockCall, count: number, soonest: number, named?: number) => UnionTry;
 export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
+export type EnumIndex = (random: MockRandom, named: number | undefined, count: number) => number;
 export type SamplingError = (message: string) => Error;
 export type SlotContext = (call: MockCall, index: number) => MockCall;
 export type AttemptContext = (call: MockCall, attempt: number) => MockCall;
@@ -92,6 +94,16 @@ export const mockInt = registerPureFnFactory(function () {
     return Math.floor(random.float() * (max - min + 1)) + min;
   };
 }, mockIntId);
+
+/** The member of an enum to mock: the one `enumIndex` names, or a random one. **/
+export const mockEnumIndex = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
+  return function _mock_enum_index(random: MockRandom, named: number | undefined, count: number): number {
+    if (named === undefined) return int(random, 0, count - 1);
+    if (named >= count) throw new Error(`enumIndex must be below ${count}, the number of enum members, got ${named}.`);
+    return named;
+  };
+}, mockEnumIndexId);
 
 export const mockNumber = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;

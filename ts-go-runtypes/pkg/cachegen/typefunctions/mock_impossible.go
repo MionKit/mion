@@ -40,7 +40,7 @@ func (types mockTypes) refuse(node *reflection.RunType, hasNone func(*reflection
 	if bounds.format != "" && !bounds.fitsKind(node) {
 		return false
 	}
-	if bounds.contradict() || !rules.haveCode() {
+	if bounds.contradict() || rules.contradict() {
 		return true
 	}
 	items := types.itemsOf(node, bounds)

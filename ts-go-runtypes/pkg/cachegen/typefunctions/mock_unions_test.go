@@ -25,7 +25,7 @@ func mockUnionGraph(nodes ...*reflection.RunType) []*reflection.RunType {
 	return mockGraph(append(append(graph, nodes...), mkStr(),
 		&reflection.RunType{ID: "usy", Kind: reflection.KindSymbol, NotSupported: true},
 		&reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: `it's \`},
-		mockWalked())...)
+		mockCodeless())...)
 }
 
 // mockTried is a union that reaches no loop: `pick` reads its arm.
@@ -131,8 +131,8 @@ func TestMock_UnionsInAParent(t *testing.T) {
 	}
 }
 
-// TestMock_UnionsOnTheWalker: no entry and no diagnostic.
-func TestMock_UnionsOnTheWalker(t *testing.T) {
+// TestMock_UnionsWithoutCode: no entry and no diagnostic.
+func TestMock_UnionsWithoutCode(t *testing.T) {
 	for name, arms := range map[string][]string{
 		"a formatted arm":              {"boo", "fmt"},
 		"no arm":                       {},

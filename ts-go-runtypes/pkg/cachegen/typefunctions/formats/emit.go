@@ -1,7 +1,7 @@
 package formats
 
 import (
-	"encoding/json"
+	"fmt"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
@@ -115,11 +115,7 @@ func HoistText(ctx EmitContext, prefix, code string) *codenode.Node {
 	return ctx.Hoist(prefix, code, func() *codenode.Node { return codenode.Text(code) })
 }
 
-// ParamsKey is the hoist key of a line built from params alone; empty when they cannot be spelled.
+// ParamsKey is the hoist key of a line built from params alone. JSON would write each half of a surrogate pair alike.
 func ParamsKey(params map[string]any) string {
-	key, err := json.Marshal(params)
-	if err != nil {
-		return ""
-	}
-	return string(key)
+	return fmt.Sprintf("%#v", params)
 }
