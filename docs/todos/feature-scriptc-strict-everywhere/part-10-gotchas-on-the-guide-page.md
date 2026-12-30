@@ -22,7 +22,7 @@ The scriptc guide page is the one place a user reads what behaves differently un
 gotchas are missing and others will be wrong once parts 1a to 9 land. A user should never meet a scriptc gotcha the
 page does not name, and never read a limit that no longer exists.
 
-Tiny example of each kind, measured on main on 2026-12-25:
+Tiny example of each kind, true on main on 2026-12-30:
 
 - Missing: under scriptc, `createRemoveUnknownKeysFn` leaves function and symbol members out of its copy instead of
   copying them. The page says nothing about it (search the page for "symbol": 0 hits).
@@ -68,7 +68,7 @@ Tiny example of each kind, measured on main on 2026-12-25:
   Parts 3b and 3d plan to type all three. If they did, the case is not listed and is recorded as gone; if one is still
   dynamic, it is listed. Never dropped without that check.
 
-### The page today (2026-12-25)
+### The page today (2026-12-30)
 
 `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, sections in order:
 
@@ -89,7 +89,9 @@ Tiny example of each kind, measured on main on 2026-12-25:
   an optional property named like an `Object` method, and helpers "on the slower dynamic path by design":
   `checkUnknowns` key checks and `uniqueItems` on `unknown` / `any` / index signature / class items). Then "For a flat
   object type ... pass the strict build", a paragraph on the non-strict build passing the suites, and a table by area
-  (dynamic code, built-ins, index signatures, classes and methods, JSON and parse).
+  (dynamic code, built-ins, index signatures, classes and methods, mocks, JSON and parse).
+- **Native Mock Limits** (new with the generated mocks): the types whose mock throws, 11 rows of "Type", "Example that
+  throws" and "What to do", plus the error text. `features/scriptcMockGaps` tests these rows.
 - **Waiting on scriptc Fixes**: 9 rows, "Fails today" + "Workaround".
 
 The bullet "helpers ... by design" contradicts the owner rule above: after the feature it is either gone (typed by a
@@ -115,10 +117,12 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
 - The devtools contract test over the registry already checks that every `guide` text is a row of "Waiting on
   scriptc Fixes" and every row belongs to an entry (it reads the cell before the first ` | `). So a row is never
   edited on the page alone: the entry's `guide` text changes in the same commit, or the test fails.
-- Today (2026-12-25): 34 entries. 8 are capability-only design entries with no bug number (`static-class-handlers`,
-  `data-only-values`, `typed-union-arms`, `typed-decode-delegates`, `slow-constructor-compare`, `typed-unique-items`,
-  `dynamic-roots`, `mutate-typed-structs`); 23 have a bug number (1 to 21, 30, 31); 3 have none
-  (`typed-entry-copy`, `own-key-test-on-element`, `untyped-list-length`). 10 entries carry a `guide`, 9 distinct
+- Today (2026-12-30): 47 entries. 9 are capability-only design entries with no bug number (`static-class-handlers`,
+  `data-only-values`, `mock-holds-no-wrong-value`, `typed-union-arms`, `typed-decode-delegates`,
+  `slow-constructor-compare`, `typed-unique-items`, `dynamic-roots`, `mutate-typed-structs`); 30 have a bug number (1
+  to 21, 30 to 38); 8 have none (`typed-entry-copy`, `own-key-test-on-element`, `untyped-list-length`,
+  `mock-arm-its-type-lacks`, `object-keys-of-a-fixed-tuple`, `mock-count-of-a-dropped-key`,
+  `value-of-another-object-type`, `undefined-cast-to-a-member-type`). 10 entries carry a `guide`, 9 distinct
   texts (the spread tuple and optional / rest tuple entries share one), matching the 9 rows. No entry is `fixed` and
   none has an `issue` yet.
 - Numbered entries with no `guide` today, each to classify: 2 (tuple-branded strings, "only hand-written scriptc code
@@ -129,12 +133,19 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
   `typeof` segfaults, "nothing works around it"), 18 (`new Date(s)` dynamic after narrowing), 19 (undefined arm not
   narrowed, "mion never converts it"), 20 (`typeof` over a cast read matching several arms), 30 (one computed-key
   write anywhere makes every class method call dynamic), 31 (an `as const` list of 11+ items read by a variable
-  index returns the wrong item). Plus the three unnumbered ones.
-- **Re-count before classifying.** The census above is of 2026-12-25 and changes before this part runs: part 7b1
-  resolves `typed-entry-copy` and part 7c resolves `own-key-test-on-element` and `untyped-list-length` (each gets a bug
-  number and repro, or goes), part 7c removes `typed-unique-items` with its capability (unique items keyed by type),
-  and parts 5, 6, 7b1 and 7c add or delete entries from their probes. Re-count every group (capability-only,
-  numbered, unnumbered, with `guide`) from the registry on main, and classify that list, not this one.
+  index returns the wrong item), 32 (a cast to a type with a `never` slot throws), 37 (an added integer-like key is
+  listed last), 38 (a narrowed union keeps its whole type, some reads crash). Plus the unnumbered ones.
+- **Entries a user meets through "Native Mock Limits"**: 33 (`Map` or `Set` of a type that holds itself, or of a class
+  with a private member), 35 (`undefined` or `RegExp` as a `Set` item or `Map` key), 36 (a `Set` or `Map` a rule turns
+  into another type), `mock-arm-its-type-lacks`, `mock-count-of-a-dropped-key` and `mock-holds-no-wrong-value`. 34 (a
+  promise rejects with an `Error` only) has a workaround in the mock. That section already says them, so they get no
+  `guide` and no waiting row: a fact stands once. The sheet records the section instead.
+- **Re-count before classifying.** The census above is of 2026-12-30 and changes before this part runs. Part 7 adds
+  entries for a spread that loses a field, `URL` and Temporal; part 7b1 resolves `typed-entry-copy` and part 7c resolves
+  `own-key-test-on-element` and `untyped-list-length` (each gets a bug number and repro, or goes), part 7c removes
+  `typed-unique-items` with its capability (unique items keyed by type), and parts 5, 6, 7b1 and 7c add or delete
+  entries from their probes. Re-count every group (capability-only, numbered, unnumbered, with `guide`) from the
+  registry on main, and classify that list, not this one.
 - The scriptc pin is `"scriptc": "0.5.1"` in the root `package.json`. The page, its table header and the
   configuration page all say `scriptc 0.5.1`.
 
@@ -143,7 +154,8 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
 - The done specs of the scriptc work, in the done folder: names starting `scriptc-`, `native-`, `typed-`, `wire-`,
   `purefn-`, plus the done specs on class serializer wire types, `uniqueItems` semantics, encoder wire
   inconsistencies, JSON parse security, typed-input validation and type generators per wire form (about 55 files,
-  about 7,500 lines on 2026-12-25). The ones the original filing named on purpose: the typed pure functions, typed
+  about 7,500 lines on 2026-12-25), and the done folders of the generated mock functions and of the generated code
+  optimisation. The ones the original filing named on purpose: the typed pure functions, typed
   `uniqueItems`, class serializer registration, wrong-shape JSON and typed-inner (no loose fallback) specs. Useful
   sections: "What shipped", "Shipped", "Deviations", "Limits", "Left", "Status", "Resolution".
 - The part todos 1a to 9 of this feature, by then in the done folder of this feature, and any flat scriptc follow-up
@@ -152,12 +164,14 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
 - The skip reasons the scriptc suites keep: `noCompileReason` per suite and the per-case `no-run` / `no-compile`
   reasons in `scripts/core/scriptc-suites.mjs`, the JS-only file list with its reasons, and the strict pins
   (`strictDiagnostics`). A run of the lane prints them grouped ("no-run by reason", "no-compile by reason"). Today:
-  261 suite rows, 129 with a non-zero skip count, 16 strict rows with pinned scriptc codes.
+  317 suite rows, 140 with a non-zero skip count, 17 strict rows with pinned scriptc codes, 3 marked `plainBuild`. After
+  part 8a it is one list.
 - Part 2's coverage test gap list: after part 4 it holds only gaps naming a listed scriptc bug.
 
-### Gotchas found while planning, not on the page today (2026-12-25)
+### Gotchas found while planning, not on the page (2026-12-25)
 
-Each is a line for the audit to check, not a decided page edit: parts 1a to 9 may remove some.
+Each is a line for the audit to check, not a decided page edit: parts 1a to 9 may remove some, and the mocks work may
+have added one since.
 
 - `createRemoveUnknownKeysFn` copies under scriptc leave function and symbol members out (from the typed-inner
   spec's deviations).
@@ -182,13 +196,10 @@ existing bug 1 row.
 
 ### What the prerequisites and earlier parts change under this plan
 
-- **Generated code optimisation**, part 6 "types said once": if scriptc refuses dropping the factory header type,
-  the `utl` annotation or a loose cast, the form stays for scriptc behind a new Profile capability with a registry
-  entry (with `bug` and a repro when it is a scriptc bug). Those are new entries to classify; likely not
-  user-visible (a form of generated code only), so `guide` empty. Part 7 "nodes for text" rebuilds the `h/<id>`
-  class handler module as nodes; its file layout may move (the check above).
-- **Visitor contract test**: output changes only where a test proves a bug. No page impact expected; any fix that
-  changes scriptc behaviour shows in the registry or the diagnostics.
+- **Already on main**: the generated code optimisation, the visitor contract test and the generated mock functions.
+  The census above includes the entries they added.
+- **Part 7** changes three things on the page: the built-ins row (`URL` members work, `URL[]` does not), the index
+  signature row (whether mocking still crashes) and the `invalid: true` mock row.
 - **Parts 3a to 5** each remove their own limits from the page in their own PR (umbrella Docs). This part does not
   trust that: it re-checks every line.
 - **Part 4** makes a node that still cannot be typed fail the build with a marker naming the scriptc bug, only if such
@@ -214,6 +225,8 @@ existing bug 1 row.
 - **The waiting table cannot change on the page alone.** The contract test pins each row to a registry `guide`.
   Solution: every added, reworded or dropped row changes the entry's `guide` in the same commit. Rejected: loosening
   the test, it is what keeps the table honest when a scriptc fix lands.
+- **Rows of "Native Mock Limits" have no test tying them to the page.** Solution: stage 3 checks each row against
+  `scriptcMockGaps` and its registry entry, and probes a row that has neither. A row whose bug is `fixed` goes.
 - **Rows for fixed bugs.** Nothing stops an entry marked `fixed` from keeping its `guide`, so a row could outlive
   the fix. Solution: one more assertion in the same contract test, an entry with `fixed: true` has no `guide`; the
   audit drops the matching rows. Rejected: a new registry field recording "user can hit it" per entry, the `why`
@@ -247,11 +260,13 @@ existing bug 1 row.
 
 - Every behaviour difference, limit and workaround a user can meet under `--target scriptc` is on the guide page or
   recorded as gone with how it was checked.
-- "Compiler Limits" holds only what is still true after the feature: scriptc design limits (dynamic code, built-ins
-  such as `Temporal`, `globalThis.URL`, `Int8Array`, `Set<void>`, if still so), the refused user `any` / `unknown`
-  root, behaviour differences that remain (class instances, wrong-typed values through `any`, the list above), each
-  with the scriptc version it was measured on. No "by design" wording for anything mion could type.
-- "Waiting on scriptc Fixes" has one row per user-reachable registry entry that is not `fixed`, and no other row.
+- "Compiler Limits" holds only what is still true after the feature: scriptc design limits (dynamic code, built-ins such
+  as `Temporal`, `URL` as a value or in a list, `Int8Array`, `Set<void>`, if still so), the refused user `any` /
+  `unknown` root, behaviour differences that remain (class instances, wrong-typed values through `any`, the list above),
+  each with the scriptc version it was measured on. No "by design" wording for anything mion could type.
+- "Waiting on scriptc Fixes" has one row per user-reachable registry entry that is not `fixed` and not already said in
+  "Native Mock Limits", and no other row.
+- "Native Mock Limits" lists every type whose mock still throws natively, and no other.
 - The `::warning` "does not pass yet for most programs", "For a flat object type ..." and the non-strict paragraph
   are rewritten to what part 9 measured (likely dropped).
 - Other pages state no scriptc limit the guide page contradicts; each links to the guide section.
@@ -267,8 +282,9 @@ existing bug 1 row.
    line and every registry entry.
 3. **Check.** Run each line's check (Blockers, "A page line needs proof"). Record the result.
 4. **Waiting table.** Per registry entry: user-reachable and not fixed → its `guide` holds the row text and the
-   workaround cell says what mion does; not reachable → empty `guide`, reason in the sheet; `fixed` → no `guide`, no
-   row. Add the contract test assertion for `fixed` entries.
+   workaround cell says what mion does; met only through a mock → a row of "Native Mock Limits", empty `guide`; not
+   reachable → empty `guide`, reason in the sheet; `fixed` → no `guide`, no row. Add the contract test assertion for
+   `fixed` entries.
 5. **Page edits.** Add missing gotchas in the section whose job they fit (website "Where a change goes": a new
    value of a covered limit is a table row or one sentence, never a new section unless it is a new job). Drop false
    ones. Then apply the merge / rewrite / split check to every changed section; a shrunk "Compiler Limits" likely
@@ -290,12 +306,12 @@ existing bug 1 row.
 
 ## Docs
 
-The native scriptc guide page, existing sections "Building a Native Binary", "Generated Typed Output", "Metadata
-Removal Limits", "Native Fast Path", "Compile Checks", "scriptc Build Errors", "Converting Untrusted Input",
-"Compiler Limits" and "Waiting on scriptc Fixes". The configuration page, existing row `target` and section
-"Building with scriptc"; the JSON round trip, parse, CLI and about pages where they state a scriptc behaviour; the
-limit statements of the scriptc, typed validation, JSON round trip and parse benchmark pages. A Node-side difference
-found on the way goes to its format page.
+The native scriptc guide page, existing sections "Building a Native Binary", "Generated Typed Output", "Metadata Removal
+Limits", "Native Fast Path", "Compile Checks", "scriptc Build Errors", "Converting Untrusted Input", "Compiler Limits",
+"Native Mock Limits" and "Waiting on scriptc Fixes". The configuration page, existing row `target` and section "Building
+with scriptc"; the JSON round trip, parse, CLI and about pages where they state a scriptc behaviour; the limit
+statements of the scriptc, typed validation, JSON round trip and parse benchmark pages. A Node-side difference found on
+the way goes to its format page.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
@@ -324,8 +340,8 @@ None: a docs audit has no random input.
   or recorded as no longer true, with its check, in this todo's done record.
 - The three dynamic cases (undiscriminated object unions with the warning, discriminated unions with a per-member
   shared property type, formatted objects) are each listed if still dynamic, else recorded as gone.
-- The waiting table has one row per user-reachable, unfixed registry entry; the contract test passes with the new
-  `fixed` assertion.
+- The waiting table has one row per user-reachable, unfixed registry entry that "Native Mock Limits" does not say; the
+  contract test passes with the new `fixed` assertion.
 - No page says a limit is kept "by design" unless it is a scriptc design limit.
 - Other pages agree with the guide page and link to it; no dead anchor.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,

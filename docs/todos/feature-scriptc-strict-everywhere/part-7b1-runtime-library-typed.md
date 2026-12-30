@@ -13,14 +13,14 @@ created: 2026-12-25
 `complex`: one PR, mostly TS in the run-types library (runtime utilities `rtUtils.ts`, the `createX` option handling
 in `createRTFunctions.ts`, the class registry, the JSON schema document and standard schema helpers, issue mapping,
 the string format pure functions, the circular error class, builder helpers, pure function registration), the
-run-types `package.json` `imports` (new scriptc variant modules), the scriptc suites lane (one per-pass rule), a small
-Go change at the generated call sites whose helper signature changes (catch sites, `kindOf`), and scriptc bug registry
-entries for every claim a probe confirms. Some public types change, each listed in the PR with its reason. It stays
-`complex` because every change is annotation, cast or module-split work over files that already exist; no new
-family, no new generator. Re-sized 2026-12-25: two owner decisions added scope (the Standard JSON Schema boundary
-typed, generic wrappers typed). With both, the part crossed `complex` (run-types, core, the Go call-site rewrite), so
-it was split: this part keeps the runtime library with the JSON schema boundary typed (run-types only, Blocker 9);
-part 7b2 takes the generic wrappers.
+run-types `package.json` `imports` (new scriptc variant modules), the scriptc suites lane and benchmark stage (one
+per-pass rule), a small Go change at the generated call sites whose helper signature changes (catch sites, `kindOf`),
+and scriptc bug registry entries for every claim a probe confirms. Some public types change, each listed in the PR with
+its reason. It stays `complex` because every change is annotation, cast or module-split work over files that already
+exist; no new family, no new generator. Re-sized 2026-12-25: two owner decisions added scope (the Standard JSON Schema
+boundary typed, generic wrappers typed). With both, the part crossed `complex` (run-types, core, the Go call-site
+rewrite), so it was split: this part keeps the runtime library with the JSON schema boundary typed (run-types only,
+Blocker 9); part 7b2 takes the generic wrappers.
 
 ## Problem
 
@@ -38,20 +38,20 @@ kindOf(v: unknown): JsonKind { return kindOf(v); }
 // generated parse code: throw utl.invalid('string', '$.name', utl.kindOf(v.name));
 ```
 
-Marks counted at d65d606 (re-check: `grep -rc "scriptc-allow" packages/run-types/src --include=*.ts`; a quick count,
-not shipped code): 102 in 13 files, the same 102 the previous planner counted at 8f30590. Part 6 takes the entry path
-(`entryTuple.ts` 40, `markers.ts` 1, every entry id slot). This part takes the rest outside the built-in helpers
-(those are part 7c). After part 6 the count is re-taken; the per-file split below is the plan.
+Marks counted on 2026-12-30 (re-check: `grep -rc "scriptc-allow" packages/run-types/src --include=*.ts`): 115 in 14
+files. Part 6 takes the entry path (`entryTuple.ts` 40, `markers.ts` 1, every entry id slot), part 7 the two in the mock
+library. This part takes the rest outside the built-in helpers (those are part 7c). After part 6 the count is re-taken;
+the per-file split below is the plan.
 
 ## Status
 
-Blocked like every part: the generated code optimisation feature and the visitor contract test feature merge first,
-then parts 1a to 7. Order inside the library work: 7 → 7b1 → 7b2 → 7c → 7d → 8a. Part 7d may run beside this part
-(different files: 7d is Go in the pure function copier, the pure function index artifact and the diagnostics registry;
-this part is run-types TS, its `package.json` and the suites lane). Part 7b2 comes after this part (both touch the
-`createX` file). This part waits for part 4 (redirect and JSON schema builder
-types), part 5 (input typing; `createStandardSchema` keeps its spec input) and part 6 (entry id slots, the receiving
-path). The build session re-checks this plan against main first (see "What the prerequisites will likely change").
+Blocked by the order of the feature: parts 1a to 7 merge first. The feature's prerequisites (optimised generated code,
+visitor contract test, generated mocks) are merged; checked against main on 2026-12-30. Order inside the library work:
+7 → 7b1 → 7b2 → 7c → 7d → 8a. Part 7d may run beside this part (different files: 7d is Go in the pure function copier,
+the pure function index artifact and the diagnostics registry; this part is run-types TS, its `package.json` and the
+suites lane). Part 7b2 comes after this part (both touch the `createX` file). This part waits for part 4 (redirect and
+JSON schema builder types), part 5 (input typing; `createStandardSchema` keeps its spec input) and part 6 (entry id
+slots, the receiving path). The build session re-checks what those parts moved (see "What landed on main").
 
 ## Context
 
@@ -79,19 +79,20 @@ path). The build session re-checks this plan against main first (see "What the p
   several families (core's route adapter is the one mion case) get a typed form, no exception. Moved to part 7b2 by
   the re-size above.
 
-### Marks by file and owner (d65d606)
+### Marks by file and owner (2026-12-30)
 
 | File | Marks | Part 6 takes | This part takes |
 | --- | --- | --- | --- |
 | `runtypes/entryTuple.ts` | 40 | all | none |
 | `runtypes/rtUtils.ts` | 15 | none | all |
 | `createRTFunctions.ts` | 13 | the `args` slot, maybe `val` (receiving path: `resolveTupleEntry`, two factory builders) | `options?: unknown`, the `as unknown as CreateX` casts of the 10 public `createX`, the `F extends AnyFn` identity fallbacks; re-count after part 6 |
-| `runtypes/pure-fns-utils.ts` | 10 | none | none (part 7c) |
+| `runtypes/pure-fns-utils.ts` | 12 | none | none (part 7c) |
+| `mocking/mockDraw-pure-fns.ts` | 2 | none | none (part 7) |
 | `runtypes/classSerializerRegistry.ts` | 7 | identity, `registerClassSerializer`'s `id` | `cls`, `handler`, `classSerializerName`, `getClassSerializer`, `newClassInstance` (3 marks) |
-| `standard/jsonSchemaDoc.ts` | 5 | none | `DIALECT_KEY_SET` (SC6001), `isPortable`, `encoderStrategyOf`, `closeDeclaredObjects`, `stripDialect` |
+| `standard/jsonSchemaDoc.ts` | 15 | none | `DIALECT_KEY_SET` (SC6001), the options readers (`isPortable`, `encoderStrategyOf`), the document walks (`stripDialect`, `mapSubschemas`, `followRef`, `closeNode`, and the planner that closes objects: `planNode`, `planUnion`, `armsOf`, `isPairArm`, `isMergedObjectArm`, `pairPayload`, `keepsUndeclaredKeys`, `isOneIndexSignature`) |
 | `runtypes/builderCore.ts` | 4 | the `builderResult` id slot | its carrier `unknown`, the `RunType<T>` SC6001 cast, the `standIn` computed copy loop, `presetBuilder` |
 | `runtypes/pureFn.ts` | 2 | `id?: unknown` | `fn: unknown` |
-| `formats/string/string-formats-pure-fns.ts` | 2 | none | the catch `err instanceof Error`, `[...label].some` |
+| `formats/string/string-formats-pure-fns.ts` | 1 | none | `[...label].some(isRtlLetter)` |
 | `standard/issueMapping.ts` | 1 | none | the SC6001 `errs.map` literal with a conditional spread |
 | `standard/createStandardSchema.ts` | 1 | the ids | `valOrSchema`, `_options`, the `as unknown as` (its `validate(value: unknown)` is part 5's exception) |
 | `runtypes/circular.ts` | 1 | none | `this.name` in the `CircularReferenceError` subclass |
@@ -109,17 +110,19 @@ not exact: re-count after part 6.
 - `types.ts`: `AnyFn` and `PureFunction` are `any` functions; `PureFunctionFactory` and `createRTFn` return `unknown`.
 - `RTUtils.getRTFn` returns `(...args: any[]) => any`; `getPureFn` / `usePureFn` default to `PureFunction`.
 - `RTUtils` is `typeof rtUtils`, so every method signature above is public through it.
-- Not here: `RunType`'s own open members (`literal`, `defaultVal`, `values`, `typeMeta`): part 7 and part 8a.
+- Not here: `RunType`'s own open members (`literal`, `defaultVal`, `values`, `typeMeta`): part 8a (mocks no longer read
+  them; the typed `kind` / `flags` of a run type are part 7's).
 
-### Generated call sites (Go `cachegen/typefunctions`, seed count at 8f30590)
+### Generated call sites (Go `cachegen/typefunctions`)
 
-Method sites in generated code: `invalid` 141, `kindOf` 55, `getRT` 47, `getPureFn` 15, `atPath` 12, `isInvalid` 9,
-`usePureFn` 9, `newClassInstance` 9, `getClassSerializer` 8, `csEpoch` 6, `invalidShape` 6, `circularError` 4.
-Re-check with a quick grep over non-test Go files before planning. Catch sites today: `atPath(e, …)` in
-`parse_path.go` and `json_composite.go`, `isInvalid(e)` in the union parse files, `invalidShape(e)` in
-`typed_delegate.go` (behind `if(!(e instanceof TypeError))throw e;`).
+Since the emitters write nodes, most utility calls go through one shared helper, so there are few places to change.
+Counted on 2026-12-30 (`.name(` in non-test files): `isInvalid` 5, `getClassSerializer` 4, `getRT` 3, `getPureFn` 3,
+`csEpoch` 3, `invalid` 2, `atPath` 2, `kindOf`, `usePureFn`, `newClassInstance`, `invalidShape`, `circularError` 1 each.
+Catch sites: `atPath(e, …)` in `parse_path.go` and `json_composite.go`; `isInvalid(e)` in `parse_union.go`,
+`parse_union_merge.go`, `parse_union_group.go` and `union_dropped_key.go`; `invalidShape(e)` in `typed_delegate.go`
+(behind `if(!(e instanceof TypeError))throw e;`; part 5 removes it). The mock rules' retry catches are part 7's.
 
-### Code that never runs under target scriptc (checked in the code at d65d606)
+### Code that never runs under target scriptc
 
 - **The `new Function` rebuild.** `buildFactoryFromCode`, `buildPureFnFactoryFromCode` and the rebuild arm of
   `buildOrNameEntry` (its `EvalError` message names emit mode `'code'`) turn a code string into a function. Emit mode
@@ -147,11 +150,11 @@ Re-check with a quick grep over non-test Go files before planning. Catch sites t
   said to delete `#collection-brand`; it still exists, and a flat follow-up of the umbrella (collection brand parity)
   may remove it later. This part adds runtime (not type-only) variants beside it.
 
-### Lane passes today (checked in `scripts/core/scriptc-suites.mjs` at d65d606)
+### Lane passes today (`scripts/core/scriptc-suites.mjs`, 2026-12-30)
 
-The main pass (236 suites) and the fixed-tuples pass (7) compile with `--emit-mode ts` and no `--target scriptc`:
+The main pass (290 suites) and the fixed-tuples pass (7) compile with `--emit-mode ts` and no `--target scriptc`:
 `StaticClassHandlers` is off there, so those suites use the runtime class registry and the `countEnumKeys` fast path.
-Only the strict pass (15 suites) uses `--target scriptc`. Part 8a moves every suite to `--target scriptc` and calls a
+Only the strict pass (20 suites) uses `--target scriptc`. Part 8a moves every suite to `--target scriptc` and calls a
 pass without it "a mode no user builds natively". The native page says `scriptcEntry` needs `target: 'scriptc'`.
 
 ### Claims in comments with no registry entry (each one is a probe)
@@ -178,9 +181,12 @@ design capability, not a bug: it stays.
 
 ### Other facts
 
-- Optimise part 6 keeps `FnTypeEntry`, `RTUtils`, `PureFnEntry` and `PureFnId` unchanged, relies on `createRTFn:
-  (utl: RTUtils) => unknown`, and keeps the `as PureFnId` cast on each pure fn fetch (owner, in that feature). This
-  part keeps all three facts.
+- The factory header no longer annotates `utl`: the entry's `createRTFn: (utl: RTUtils) => unknown` field types it, and
+  each pure fn fetch keeps its `as PureFnId` cast (owner). This part keeps both, and `FnTypeEntry`, `RTUtils`,
+  `PureFnEntry` and `PureFnId` as they are.
+- Two flat todos touch the same surface. If `class-serializer-lookup-without-epoch.md` lands first, `csEpoch` and
+  `newClassInstance` are gone from the utilities; if `pure-functions-call-each-other-directly.md` lands first,
+  `PureFnId` and the `getPureFnByKey` family are. Drop them from this plan then.
 - The override redirect (`override.go` `buildRedirectEntry`) writes `utl.usePureFn(id)` with an untyped return and
   `any` parameters; part 4 owns the redirect's types. `usePureFn` has no type parameter today; `getPureFn` has one, and
   generated code writes `utl.getPureFn<binding>(id)!` (`emitter.go`).
@@ -188,29 +194,30 @@ design capability, not a bug: it stays.
   `LooseJsonSchemaBuilder`). The Standard JSON Schema spec types `libraryOptions` as `Record<string, unknown>`
   (`standard/spec.ts`); `JsonSchemaFn` / `JsonSchemaDocFn` return `Record<string, unknown>`; the guide example passes
   `{libraryOptions: {portable: true}}` and `{encoderStrategy: 'clone'}`.
-- `CircularReferenceError` is exported from `index.ts`; the parse and JSON round trip guide pages name it. The native
-  page's classes limits line says "Also Error subclasses". The `uniqueItemsDeepCollections` / `uniqueItemsDeepValues`
-  strict pins (SC6107: 5 each) blame "the native runner and the shared runtime's error class".
+- `CircularReferenceError` is exported from `index.ts`; the parse and JSON round trip guide pages name it. The
+  `uniqueItemsDeepCollections` / `uniqueItemsDeepValues` strict pins (SC6107: 5 each) blame "the native runner and the
+  shared runtime's error class".
 - TypeScript only allows `any` or `unknown` on a `catch` binding (language rule); part 2's coverage test does not see
   the implicit `unknown` of a catch binding (part 2, Limits).
-- Existing Go tests near the lock-in idea: `scriptcbuild/sweep_test.go`, `scriptc_mode_test.go`. The registry test
-  (`target/registry_test.go`) already checks every bug has its repro and back.
+- Existing Go test near the lock-in idea: `TestGeneratedCode_HasNoScriptcAllow` in `scriptcbuild/sweep_test.go`. The
+  registry test (`target/registry_test.go`) already checks every bug has its repro and back.
 
 ## Blockers
 
 1. **`kindOf` must report the runtime kind, not the declared one.** On Node a typed parse can still meet a wrong value
-   (that is why it reports `got <kind>`). A typed `kindOf<V>(v: V)` keeps Node behaviour; whether scriptc keeps a
-   generic helper static for each call's `V` is unknown. Solution: probe the generic form; if static, use it. If not,
-   Go writes the kind expression inline at each site (`v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v`),
-   which reads a typed value directly. Rejected: answering from the declared type, or Go writing the kind as a literal
-   when the position has one static JSON kind (both give the wrong `got` text on Node for a wrong value, the very case
-   the call reports); keeping `unknown` (boxes every call site).
+   (that is why it reports `got <kind>`). Solution: a generic `kindOf<V>(v: V)`. It keeps Node
+   behaviour, and scriptc compiles it static for a string, a `string | null`, an object and an array with the same
+   answer as Node (probed 2026-12-30, `scriptc build --strict --tier static-only`). Rejected: Go writing the kind
+   expression inline at each site (the same text many times); answering from the declared type, or Go writing the kind
+   as a literal when the position has one static JSON kind (both give the wrong `got` text on Node for a wrong value,
+   the very case the call reports); keeping `unknown` (boxes every call site).
 2. **Catch bindings are `unknown` by language rule.** `atPath`, `invalidShape`, `isInvalid` take the caught value.
    Solution: they take `Error`; each generated catch narrows first with the same answer for a non-Error that Node gives
    today: `atPath` returns a non-Error unchanged, so `throw e instanceof Error ? utl.atPath(e, p) : e`; `isInvalid` is
    false for a non-Error, so `e instanceof Error && utl.isInvalid(e)`; `invalidShape` is already behind `instanceof
-   TypeError`. The library's own catches (string formats) narrow the same way. Probe 4 and 5 decide `instanceof
-   TypeError` against `instanceof Error`. Rejected: a typed catch clause (not legal TypeScript).
+   TypeError`. A typed `atPath(e: Error, …)` behind
+   `e instanceof Error ? … : e` compiles static (probed 2026-12-30). Probe 4 and 5 decide `instanceof TypeError` against
+   `instanceof Error`. Rejected: a typed catch clause (not legal TypeScript).
 3. **Code that never runs under scriptc still compiles into the binary.** Solution (owner rule above): each such piece
    moves to its own module with a `scriptc` variant reached through a new `imports` entry like `#collection-brand`:
    - registry variant: `registerClassSerializer` does nothing, lookups answer `undefined`, `csEpoch` answers `0`,
@@ -222,13 +229,16 @@ design capability, not a bug: it stays.
    `./runtime` types do not change; a type test pins that the two modules' exports are assignable both ways. Rejected:
    typing the registry (bug 5 refuses it); a mark (no bug blocks code that never runs); deleting the functions (public
    API on Node).
-4. **Plain lane passes still use the runtime registry and `countEnumKeys`.** The main and fixed-tuples passes compile
-   without `--target scriptc`, and `linkPackage()` resolves `scriptc` imports in every pass, so the registry variant
-   would break the class serializer suites there (their noCompile counts 18 / 7 / 4 / 4 / 6 / 14 in the plain lane).
-   Solution: the lane's link step resolves the new variant entries to their `source` arm in passes without `--target
-   scriptc`, keeping `#collection-brand` as today. Whoever adds the first runtime variant (part 6, for a noop it
-   cannot type, or this part) adds the lane rule; the other reuses it. Part 8a removes those passes and deletes this
-   rule with them. Rejected: target scriptc in every pass now (that is part 8a's whole job).
+4. **Plain lane passes and full benchmark runs still use the runtime registry and `countEnumKeys`.** The main and
+   fixed-tuples passes compile without `--target scriptc`, and `linkPackage()` resolves `scriptc` imports in every
+   pass, so the registry variant would break the class serializer suites there (their noCompile counts 18 / 7 / 4 / 4 /
+   6 / 14 in the plain lane). Solution, the rule shared with parts 6 and 7: **variants resolve to the plain source in a
+   pass without the target, in the test lane and in the benchmark stage. The first of the three parts to need it adds
+   it in both. Part 8a deletes it in the lane, part 9 in the benchmark stage.** Today `linkPackage`
+   (`scriptc-suites.mjs`) and `linkRunTypesPackage` (`scriptc-bench.mjs`, called for the stage and for its output)
+   always take the `scriptc` arm, and a benchmark run passes the target only when every shard is strict, so a full run
+   does not. `#collection-brand` stays as today. Rejected: target scriptc in every pass now (that is part 8a's whole
+   job).
 5. **A code-only entry could still reach a native build.** Solution: stage 1 checks every path that hands entries to a
    target scriptc build (an installed package's precompiled entries, pure fns served from `mion-pure-fns/`, which
    `servePackagePureFns` emits in the render's emit mode). If one can hand over a code-only entry, mion compile refuses
@@ -305,29 +315,28 @@ design capability, not a bug: it stays.
 
 ### Stages (each leaves the tree working)
 
-1. **Re-count and probe.** Re-count marks after part 6; run probes 1 to 8 (claims) plus `kindOf<V>`, typed catch
-   narrowing, the top function type, the mark text format, the Error subclass and the code-only entry paths, each a
-   minimal `.ts` built with the pinned scriptc. Write a registry entry and repro for each confirmed bug.
-2. **Leave out never-run code.** New variant modules and `imports` entries, the lane's per-pass rule (or part 6's, if it
-   added the first variant), the exports type test. Pins should drop for suites linking the registry.
+1. **Re-count and probe.** Re-count marks after part 6; run probes 1 to 8 (claims) plus the top function type, the mark
+   text format, the Error subclass and the code-only entry paths, each a minimal `.ts` built with the pinned scriptc.
+   Write a registry entry and repro for each confirmed bug.
+2. **Leave out never-run code.** New variant modules and `imports` entries, the per-pass rule in lane and benchmark
+   stage (unless part 6 or 7 added it), the exports type test. Pins should drop for suites linking the registry.
 3. **Runtime utilities and Go call sites.** `kindOf`, catch helpers, `getRTFn` / `usePureFn` / `getPureFn` types,
    cache entry type; Go changes at the catch and `kindOf` sites, `usePureFn<binding>` at redirect sites.
 4. **`createX`, builders, registration.** Option types, casts, fallbacks, `builderCore`, `pureFn.ts`.
 5. **Standard and formats.** JSON schema typed options, document and converter (Blocker 9) with the conformance type
    test, issue mapping, the `createStandardSchema` surroundings, string formats, the circular error class.
 
-## What the prerequisites will likely change under this plan
+## What landed on main
 
-- **Optimise part 6 (types said once)**: the factory header loses its function type and `utl: RTUtils`; typed lookups
-  name their own type; the pure fn alias becomes `ReturnType<typeof f>`. Run-types' public types stay (that feature's
-  owner rule), so this part's type changes come after it and must keep `createRTFn: (utl) => unknown` and `as
-  PureFnId`.
-- **Optimise part 7 (nodes for text)**: Go internals (`cyR`, `okVar`, the `h/<id>` class handler module); the catch
-  and `kindOf` sites may be nodes by then: change them through the node, not text.
-- **Optimise parts 3 to 5**: bytes and hoisting; may move pins. Read pins on main.
-- **Visitor contract test**: a per-kind row test for every `...Visitor`; no visitor is added here.
-- **Parts 4 to 6 of this feature**: redirect types and the JSON schema document type (4), `createStandardSchema`'s
-  exception and input typing (5), id slots and receiving functions (6). Re-read their merged PRs.
+- The factory header has no result type and no `utl: RTUtils`; the pure fn alias stays spelled out in the module.
+- Go internals are nodes (`cyR`, `okVar`, the `h/<id>` class handler module, whose `_id` parameter is `unknown`): change
+  the catch and `kindOf` sites through the node.
+- Pins are exact today; parts 1a to 7 move them. Read them on main.
+- Visitor contract test: a new RunType kind walk is a labelled visitor with a row test. None is planned here; the JSON
+  schema document walks go over a document, not over RunType kinds.
+- **Parts 4 to 7 of this feature, still to come**: redirect types and the JSON schema document type (4),
+  `createStandardSchema`'s exception and input typing (5), id slots and receiving functions (6), `getPureFn` calls of
+  the mock library (7). Re-read their merged PRs.
 
 ## Tests
 
@@ -341,7 +350,7 @@ design capability, not a bug: it stays.
 - scriptc: each new registry entry's repro in the registry test; `pnpm miondevx core scriptc-suites --strict` with no
   pin raised; pins that drop lowered to the measured value (`scriptcStrictClassSerializer`, `scriptcStrictClassRebuild`,
   `wireTypesClasses`, `uniqueItemsDeep*`, `inlineFactoryCalls`, `bundleRelations` are the likely movers); the plain
-  lane still green with the per-pass rule.
+  lane and a full mion-scriptc benchmark build still green with the per-pass rule.
 - Rebuild tests that only make sense on Node stay as they are (they are already JS-only or no-run in the lane:
   `publicCompiledFnExports`, `entryTuplePureFn`, `entryTupleLiveFactoryFill`, `generatedCodeAudit`, the rtUtils
   suite's functions-mode body derivation and its 5 no-run cases, `unionUnknownKeys`, `test/util/
@@ -351,8 +360,8 @@ design capability, not a bug: it stays.
 
 - Native scriptc page (`container/website/content/02.runtypes/02.guide/06.native-scriptc.md`), "Compiler Limits":
   the "Dynamic code" row (functions rebuilt from code strings) says a native build has no rebuild at all (left out,
-  throws a named error) and that target scriptc never needs one; the classes line "Also Error subclasses" updated from
-  the probe; any new registry bug a user meets through mion gets its line (part 10 owns the gotchas list format).
+  throws a named error) and that target scriptc never needs one; any new registry bug a user meets through mion gets
+  its line (part 10 owns the gotchas list format).
 - Pure functions guide (`09.pure-functions.md`), the cross-bundle restore section: say `buildFactoryFromCode` is
   Node-only (throws in a native binary).
 - JSON schemas guide (`08.json-schemas.md`): the options section names the typed `libraryOptions` fields
@@ -373,8 +382,8 @@ runtime utilities and must stay green.
   `countEnumKeys`) and the AST lock-in test over every mark: part 7c.
 - Pure function modules writing `any` for an author's type: part 7d.
 - `createStandardSchema`'s `unknown` input: part 5 (5c). The redirect's parameter types: part 4.
-- `RunType`'s open members and `RunType<T>` compiling for recursive or function types: parts 7 and 8a.
-- Deleting the per-pass lane rule: part 8a.
+- `RunType`'s open members and `RunType<T>` compiling for recursive or function types: part 8a.
+- Deleting the per-pass rule: part 8a in the lane, part 9 in the benchmark stage.
 - Generic wrappers (`getRTFunction`, markers covering several families, core's route adapter): part 7b2.
 
 ## Limits

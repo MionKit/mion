@@ -56,9 +56,9 @@ encoder returns it, compact restore and parse take it, `JSON.parse` output (`any
 
 ### Status and order
 
-- Blocked like the whole feature (owner, 2026-12-25): no part starts before the generated code optimisation feature
-  and the visitor contract test feature are fully merged. Parts 1a to 5 merge before this one; part 6 (typed entry
-  walker and native test runner) comes after.
+- Blocked by the order of the feature: parts 1a to 5 merge before this one; part 6 (typed entry walker and native test
+  runner) comes after. The feature's prerequisites (optimised generated code, visitor contract test, generated mocks)
+  are merged.
 - Part 3f builds the shared call result rewrite (the same-name type export, the typed first overload, the type
   argument edit) and the root agreement (the two-signature encoder type) for the clone encoder (owner, 2026-12-25).
   This part re-checks what part 3f landed and adds the compact families to it; it never adds a second channel.
@@ -69,7 +69,8 @@ encoder returns it, compact restore and parse take it, `JSON.parse` output (`any
 - Part 6 measures its baseline after part 5; this part moves the pins of the suites it touches again, so part 6
   takes its baseline after this part too (no code seam: part 6 changes the entry walker, not entry module text or
   the factory overloads).
-- The build session re-checks this plan against main first (see "What the prerequisites will likely change").
+- Checked against main on 2026-12-30. The build session re-checks what parts 3a, 3f and 5 move (see "What landed on
+  main").
 
 ### Owner decisions
 
@@ -147,8 +148,8 @@ Probe recipe: a scratch project with a tsconfig (`strict`, `customConditions: ['
 [{name: 'mion', onlyDataTypes: false}]`), `node_modules/@mionjs/run-types` linked to `packages/run-types`, then
 `mion-bin/mion compile --target scriptc --gen-dir gen` (and `--emit-mode ts` for the plain typed build). Read the
 rewritten source in `outDir` and each entry's `createRTFn:` signature in `gen/types/`. TypeScript facts: `tsc --strict`
-(6.0.3) over a tiny file. scriptc could not run on the planning host (its native install was not built: "native
-installation is incomplete because its install script did not run"), so every scriptc answer is a stage 1 gate.
+(6.0.3) over a tiny file. No scriptc answer here was measured, so each is a stage 1 gate; scriptc does run on this
+host once `pnpm rebuild scriptc` has run (the scriptc lane does it).
 
 1. **The compact wire needs declaration order.** For `interface User {id: number; name: string; at: Date;
    tags?: string[]}` the compact module prints `[number, string, string, C_tags | 0]` (declaration order, an absent
@@ -176,29 +177,25 @@ installation is incomplete because its install script did not run"), so every sc
    `create<User>(…)` and `create<User, 2>(…)` skip it (the constraint fails) and keep the plain types;
    `create<__rt_x>(…, __rt_x)`, where `__rt_x` is both the entry const and a function type alias, returns the alias
    type; the value-first `create<__rt_x>(user, …)` accepts the user's value through `ReturnType<F>`.
-7. **The generated code optimisation drops the factory's declared result type** (its part 6: "nobody reads the
-   header"; the entry's field type types `utl`). Once it lands, the generated function's type is written only in the
-   body (the inner function's signature). Its part 6 derives the pure fn alias from the body the same way
-   (`export type __rt_pf… = ReturnType<typeof f>` with the factory bound to a module-local name), probe-gated there.
+7. **The factory header has no result type** (landed on main; "nobody reads the header": the entry's field type types
+   `utl`), so the generated function's type is written only on the inner function. The pure fn alias stays **spelled
+   out** (`export type __rt_pf… = (value: string) => number`): reading it off the body with `ReturnType<typeof f>` was
+   dropped, as it needs a second module-level name that can clash in single-file module mode.
 8. **No public way to type the compact wire exists**: no run-types export names it; `JSONShape<T>` documents itself as
    the clone wire and "wider than `W_`" where a type cannot tell.
 
-### What the prerequisites will likely change under this plan
+### What landed on main, and what earlier parts still change
 
-- **Optimise part 6 (types said once):** drops the factory header's result type and its `utl: RTUtils`; derives the
-  pure fn alias from the body. Look at: whether the derived alias form landed (reuse it for the same-name type) or
-  scriptc kept the header under a capability (then the alias can name the header's type; part 3f settled which form
-  the clone encoder uses); the batch `null` tuple types it reshaped ("written once per factory"), which part 3f's
-  two-signature encoder type covers and Blocker 3 extends; whether the delegate's
-  `let w: C_x; try{w = … as C_x}` is gone (part 5 removes it).
-- **Optimise part 7 (nodes for text):** keeps the entry module renderer as text and derives a module's imports from
-  what its TypeScript print names. Look at: where the same-name type export and its imports are written.
-- **Optimise parts 3 to 5:** bytes and hoisting only; re-measure pins.
-- **Visitor contract test:** any kind switch this part adds (the agreement test's per-kind rows, the encoder's root
-  signature choice) carries its label and row test from the first commit.
+- **Landed:** no factory result type, no loose return cast; batch `null` slots print `W | null` with `null` last
+  (part 3f's two-signature encoder type covers them, Blocker 3 extends it); the delegate's
+  `let w: C_x; try{w = v as C_x}` is still there and part 5 removes it. Pins and bytes: re-measure at the start.
+- **Visitor contract test:** a new RunType kind walk is a visitor with a label and a row test (the agreement test's
+  per-kind rows, the encoder's root signature choice), from the first commit.
+- **Generated mocks:** part 7, after this part, extends the same call result rewrite to `createMockDataFn` (family
+  `mk`) and adds a `types/v/` folder for the mock settings types. Keep the rewrite open to more families.
 - **Parts 3a, 3f, 5:** 3a's fixed wire for middle-rest tuples (the placeholder slots it keeps); 3f's call result
   rewrite and root agreement as landed, with its probe answers (Blocker 1, Blocker 3); 5's compact seam, its Blocker 1
-  outcome and its record of the clone gaps (`JSONShape<T>` against `W_x`, Blocker 11).
+  table and its record of the clone gaps (`JSONShape<T>` against `W_x`, Blocker 11).
 
 ## Blockers
 
@@ -207,8 +204,8 @@ installation is incomplete because its install script did not run"), so every sc
    generated `(v: T_x) => boolean` keeps native structs). This part designed the channel; part 3f builds it first for
    the clone encoder (owner, 2026-12-25, "3f builds it, 5b reuses"). Solution: the compact families join it:
    - the entry module of each compact family (`cj`, `cjr`, `prc`, `prck`) also exports a **same-name type**: the
-     generated function's own type, derived from the body in the form part 3f landed (fact 7: the factory bound to a
-     module-local name, the alias read off it), never a second copy of the signature text;
+     generated function's own type, in the form part 3f landed. Main's precedent (fact 7) is a spelled-out alias: it and
+     the inner function are both printed from the one signature table row, so they cannot differ;
    - the run-types compact factories get the **typed overload first**, selected only by a function type argument
      (fact 6), its options limited to `strategy: 'compact'` with every option the plain overload accepts (no excess
      property error on `{strategy: 'compact', checkUnionUnknowns: true}`), returning that function type; the encoder's
@@ -218,9 +215,8 @@ installation is incomplete because its install script did not run"), so every sc
      encoder sites. `T` and the data-only depth are already baked into the entry, so nothing the user wrote is lost.
      The import line already brings the name.
    Stage 1 probes, each with the pinned scriptc under `--strict --tier static-only`, re-run for the compact families
-   (part 3f ran them for the clone encoder): the call result is static (0 SC6107 at a call of the result); the
-   derived alias resolves for these modules and gets `utl` typed the way part 3f settled; if scriptc refuses the
-   derived form, the alias is spelled out for these families (the signature then written twice, a recorded cost).
+   (part 3f ran them for the clone encoder): the call result is static (0 SC6107 at a call of the result) and the
+   same-name type resolves for these modules.
    Rejected: the entry's declared type carrying the function type, the plan part 3f first had for its encoder
    overload, rejected there too (owner, 2026-12-25; facts 4 and 5: it cannot type `createX<T>()`, and per-entry
    declared types get copied in deps lists); a cast of the returned function at the call (scriptc adapts it, SC6107;
@@ -258,12 +254,13 @@ installation is incomplete because its install script did not run"), so every sc
    user code. The clone side: part 3f gave the clone encoder the same two signatures; whether its result feeds part
    5's public clone input `JSONShape<T>` is part 5's blocker, solved here when needed (Blocker 11).
 4. **`JSON.parse` output and untyped values.** `JSON.parse` returns `any`; `dec(JSON.parse(s))` type checks on both
-   sides of the rewrite, and under scriptc the `any` is converted at the call, which is part 5's Blocker 1 (its
-   recorded outcome applies here unchanged). The fast form, documented as the way: name the wire in the cast or the
-   envelope (`JSON.parse(s) as Envelope`, a field typed `CompactJSONShape<Item>`), which the rewrite turns into the
-   typed `JSON.parse(s) as C_x` read mion's own JSON composites use: one checked parse, then static calls. A wrong
-   shape then throws scriptc's shape `TypeError` at the user's cast, not the parse error (Limit, the same as part 5's);
-   JSON text through `createJsonDecoderFn` / `createJsonParseFn` with `strategy: 'compact'` keeps the parse error.
+   sides of the rewrite, and under scriptc the `any` is converted at the call: a wrong shape throws a catchable
+   `TypeError` there (part 5's Blocker 1, measured for validators; stage 1 repeats it with a `C_x` input). The fast
+   form, documented as the way: name the wire in the cast or the envelope (`JSON.parse(s) as Envelope`, a field typed
+   `CompactJSONShape<Item>`), which the rewrite turns into the typed `JSON.parse(s) as C_x` read mion's own JSON
+   composites use: one checked parse, then static calls. A wrong shape then throws scriptc's shape `TypeError` at the
+   user's cast, not the parse error (Limit, the same as part 5's); JSON text through `createJsonDecoderFn` /
+   `createJsonParseFn` with `strategy: 'compact'` keeps the parse error.
 5. **The parse override receives compact values.** After part 5 `overrideParse`'s function is typed by `ParseFn<T>`,
    whose input is the clone wire, yet the same function runs for compact parse. Solution: its input becomes
    `JSONShape<T> | CompactJSONShape<T>` (mutate shares the clone shape); the pure function signature reader, which
@@ -332,7 +329,7 @@ typed form in part 7b2).
 - **The parse override** takes either wire, typed exactly in typed builds.
 - **Reused, not new**: part 3f's call result rewrite (same-name type, typed first overload, type argument edit) and
   its two-signature root encoder type, the marker site resolution and its diagnostics, the same-name type precedent of
-  pure functions, the body-derived alias form of the generated code optimisation, the type-position rewrite pattern of
+  pure functions, the type-position rewrite pattern of
   the metadata strip, the existing interface-typed factories. **New**: one public type, one site kind (a type
   reference marker), the type-only import clause, the compact (and, if needed, clone decoder) families joining part
   3f's rewrite.
@@ -341,7 +338,7 @@ typed form in part 7b2).
 
 1. **Re-check and probe.** Part check against main (prerequisites, parts 3f and 5). Record what part 3f landed
    (Blockers 1, 3, 10) and part 5's list of types whose `JSONShape<T>` differs from `W_x` (Blocker 11). With the
-   pinned scriptc: the typed compact call result static at a call, the derived alias on the compact modules, the
+   pinned scriptc: the typed compact call result static at a call, the same-name type on the compact modules, the
    overloaded compact root encoder type, the union override parameter, the value slot probes, and part 5's recorded
    outcome for an `any` at a typed parameter. Each answer goes in the todo's first commit; an answer that says stop
    goes to the owner.

@@ -81,11 +81,10 @@ and the type node in the tree carries that reason.
   plain typed build only (part 3g). The reason table below keeps mutate's sites with 3g.
 - Untrusted input still gets full structural checks on every target. Typing changes annotations and casts only: JS
   behaviour, wire and errors stay the same on Node.
-- Tidy-up (owner, 2026-12-25): one umbrella for the whole scriptc goal; every part planned up front knowing the
-  prerequisites will move code under the plans; no scriptc part starts before the generated code optimisation feature
-  and the visitor contract test feature are fully merged.
+- Tidy-up (owner, 2026-12-25): one umbrella for the whole scriptc goal; no scriptc part starts before the generated code
+  optimisation, the visitor contract test and the generated mocks are fully merged. All three are on main now.
 
-### How generated code is built today (umbrella facts, re-checked 2026-12-25 on main, head `8f30590`)
+### How generated code is built today (umbrella facts, re-checked 2026-12-30 on main `ce9995ede`)
 
 - The code the Go resolver generates for each type is a tree of code nodes, one factory tree per function, printed
   once as JS and once as TypeScript. A type is a node of its own (`codenode.TSType`: a name, a word, a union, a tuple,
@@ -116,18 +115,18 @@ and the type node in the tree carries that reason.
 ### Where `any` / `unknown` enter today: the seed list re-checked
 
 The umbrella's starting points were written before the node tree landed. Re-checked by reading the type functions
-package on 2026-12-25 (search keys below; re-check by searching for the shared `any` / `unknown` type values, the
+package on 2026-12-30 (search keys below; re-check by searching for the shared `any` / `unknown` type values, the
 context's any helper and the formats' any helpers):
 
-1. **The signature table** (`tssignature.go`). Still holds. Validate and errors families type the inner parameter
-   `any` (their outer input is `unknown`); the mutate encoder `pj` types its inner `any` and returns `unknown`; the
-   fromJson families (`rj`, `rjs`, `cjr`, every `pr*` parse family) take `unknown`, type the inner `any`, return `any`
-   and are cast at the factory (loose). Loose variants today: `sigFromJson`, `sigEncoderLoose` (`jeMU`),
+1. **The signature table** (`tssignature.go`). Still holds. Validate and errors families type the inner parameter `any`
+   (their outer input is `unknown`); the mutate encoder `pj` types its inner `any` and returns `unknown`; the fromJson
+   families (`rj`, `rjs`, `cjr`, every `pr*` parse family) take `unknown`, type the inner `any` and return `any` (loose;
+   the factory casts nothing and names no result type). Loose variants today: `sigFromJson`, `sigEncoderLoose` (`jeMU`),
    `sigDecoderLoose` (`jdMU`, `jpMU`, `jpMUS`, `jpMUU`), and `sigJsonSchema`, **which is now loose only while the
    `recursive-json-union-literal` workaround (bug 3) is active**. Not in the seed list, same table: dependency lookups
-   of the mutate families are retyped `(v: any, ...rest: any[])`; error collector lookups get `...rest: any[]` under
-   bug 1 (`typed-array-copied-into-untyped-call`); a child no value is written to takes an `unknown` input; the JSON
-   composite retypes clone / compact encoder lookups `(v: any, ...rest: any[]) => unknown` when the root has no wire.
+   of the mutate families are retyped `(v: any)`; error collector lookups get `...rest: any[]` under bug 1
+   (`typed-array-copied-into-untyped-call`); a child no value is written to takes an `unknown` input; the JSON composite
+   retypes clone / compact encoder lookups `(v: any, ...rest: any[]) => unknown` when the root has no wire.
 2. **The loose gate** (`useLooseInner`). Still holds, with four groups (the seed named only the first):
    - wire encoders (clone, compact): a short tuple's variadic wire, a root union without typed arms, any reachable
      `patternProperties` object or (bug 11) mixed index signature, a compact object union, a class whose `serialize`
@@ -135,10 +134,12 @@ context's any helper and the formats' any helpers):
    - value copies (removeUnknownKeys): a root union off typed union arms; under data-only values only the index
      signature cases above; otherwise any index signature, Map, Set, class, optional or non-enumerable property, or
      non-data node;
-   - in-place writes (formatTransform): any readonly node;
-   - typed-input decoders: the short tuple wire, a root union without typed decode arms, the index signature cases, a
-     compact object union, an optional or rest tuple member under bug 13 (`optional-rest-tuple-value`).
-   Every predicate is a node kind with no typed form yet.
+   - in-place writes (formatTransform, the only family with an in-place body; mutate has no typed body at all): any
+     readonly node, and a mixed index signature (bug 11) the transform writes keys of;
+   - typed-input decoders: the short tuple wire, a root union without typed decode arms (restore only: a typed parse of
+     a root union keeps its typed signature with a `let u0: any` inside), the index signature cases, a compact object
+     union, an optional or rest tuple member under bug 13 (`optional-rest-tuple-value`). Every predicate is a node kind
+     with no typed form yet.
 3. **The loose fallback** (`emitTypedWireLooseFallbackCode`, `let u0: any = v`). Still holds, three callers: the
    restore fallback, a union parse with no typed layout, a registry class parse.
 4. **Wire printers returning `"any"`**: no longer a generator source. The two wire printers answer `any` only for a
@@ -157,12 +158,15 @@ context's any helper and the formats' any helpers):
 
 New sites found in the re-check, not in the seed list (each a position the audit must list):
 
-- class serializer slot `let cs_x: any` and the class rebuild's instance `const ci0: any`;
+- class serializer slot `let cs_x: any` (its epoch is a `let` of its own now) and the class rebuild's instance `const
+  ci0: any`; the class handler module's `id?: unknown` parameter;
+- the format transform's rebuilt record, `any` unless every value has one type and nothing is declared or readonly
+  (scriptc bug 30, `computed-write-class-dispatch`, capability `RebuildsRecordsAsLiterals`);
 - the circular skeleton constant `const cyP: any`;
 - a proven union tag cast `'a' as any` (a string enum member takes no plain literal);
 - a typed-input validator's union child read `(v as any)` (several arms cannot narrow `v`);
-- the raw key copy `(o as unknown as Record<string, unknown>)[k]` and the optional inherited member literal
-  `{…} as unknown as T_x`;
+- the raw key copy `(o as unknown as Record<string, unknown>)[k]` and the optional inherited member literal `{…} as
+  unknown as W_x` in the encoders and remove unknown keys (the typed decoders cast once, `{…} as T_x`);
 - unique items' copy into `new Set<unknown>()` / `new Map<unknown, unknown>()` (bug 14, `typed-set-as-unknown`);
 - the sibling patterns predicate `(k: any) => …`, the union dropped key probe `((w: any) => {try …})`;
 - remove unknown keys' item function with no item type (`any` parameter);
@@ -173,20 +177,34 @@ New sites found in the re-check, not in the seed list (each a position the audit
   (`src`, `el`, `kept`);
 - an optional or rest tuple literal annotated `any` (bug 13), the keyed-write-order copy `const _r: any = {a: x as any}`
   (bug 17);
-- the tuple trim helper's `any` tuple parameter.
+- the tuple trim helper's `any` tuple parameter (its `length` is a `number` already).
 
-Counted on 2026-12-25: about 45 lines in about 30 files of the type functions package name `any` / `unknown`;
-about 150 call sites pick a typed answer through the helpers. Both counts move with the prerequisites; the build
-session re-counts.
+**The mock family (`mk`)** is typed: its signature is `(c: MockCall, v?: MockAnswer<T_x> | V_x) => T_x`, it never takes
+the loose gate, and 26 probed types (atomics, tuples, records, unions, collections) print no `any` or `unknown` on any
+build. What is left, each a position the audit must list:
 
-### Baseline measured on the router corpus (2026-12-24, from the optimisation feature)
+- a union arm that draws a value of no data (a function) returns `x as unknown as T_x`: `T_x` holds data only, so the
+  value has no type of its own. Plain typed build only, scriptc refuses such an arm (`mock-arm-its-type-lacks`);
+- a property of no data that a key rule must see is read through `{name?: unknown}`, plain typed build only;
+- a mock of `object` or `{}` with key rules fills a `Record<string, unknown>`;
+- a promise mock builds `new Promise<unknown>` (bug 34, `promise-rejects-an-error-only`);
+- a settings type `V_x` answers a function member with `MockAnswer<unknown>`;
+- validators a rule calls are looked up as `(v: unknown) => v is T_x` (untrusted input, part 5), and `mockNarrow` takes
+  `unknown` (`value-of-another-object-type`, part 7).
 
-Re-check: `pnpm miondevx core output-compare --variant rpc-router/ts --variant rpc-router/scriptc --keep`, then count
-in each file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`.
+Counted on 2026-12-30: about 50 lines in about 28 files of the type functions package name `any` / `unknown`, 7 of them
+in the mock emitters. About 150 call sites picked a typed answer through the helpers on 2026-12-25, before the mock
+emitters came. The build session re-counts both.
 
-- `ts` run: 451 of 1,123 typed factories are loose (inner `(v: any): any`, return cast). Outside them the only body
-  `any`s are the validator inputs (`v: any`), their hoisted functions' `v?: any` (66), the errors lookups'
-  `...rest: any[]` (60), the class registration slot `let cs_x: any`, and 3 `const r0: any`.
+### Baseline measured on the router corpus (2026-12-24, before the last optimisation parts and the mocks)
+
+Re-measure at the start, the counts below are stale (the return cast is gone, the lookups changed). Command: `pnpm
+miondevx core output-compare --variant rpc-router/ts --variant rpc-router/scriptc --keep`, then count in each file's
+text after `createRTFn:` under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`.
+
+- `ts` run: 451 of 1,123 typed factories are loose (inner `(v: any): any`). Outside them the only body `any`s are the
+  validator inputs (`v: any`), their hoisted functions' `v?: any` (66), the errors lookups' `...rest: any[]` (60), the
+  class registration slot `let cs_x: any`, and 3 `const r0: any`.
 - `scriptc` run: 47 of 960 loose; outside them the validator inputs, the parse union try arm's `let el: any` (14), the
   loose fallback `let u: any` (10) and one `src: any`.
 - Strict pins today (`scripts/core/scriptc-suites.mjs`): for example `wireTypesUnions` SC6101 2 / SC6107 117,
@@ -209,29 +227,21 @@ in each file's text after `createRTFn:` under `node_modules/.cache/mion-compare/
 
 ## Blockers
 
-- **Blocked on two features and part 1a (owner, 2026-12-25).** The generated code optimisation feature (fewer bytes,
-  unneeded spaces, hoisting, dropped work, types said once, nodes for text) rewrites the same typed output this part
-  routes; the visitor contract test feature labels every kind switch and gives each visitor a row test. Part 1a gives
-  the printers their node answers and views. Solution: build after all three merge; the build session re-runs this
-  todo's audit against main first. What the features will likely change under this plan:
-  - Optimisation part 6 (types said once): drops the factory header's result type and the `utl: RTUtils` annotation,
-    drops the loose return cast `as unknown as <fn type>` (scriptc takes both, so no capability), makes a cast one node carrying its form, gives batch `null` slots one helper, removes the context's any
-    type from the format packages (format helpers get `string` / `number`; a tuple trim helper keeps an `any` tuple
-    parameter on purpose), and drops the mutate lookup's `...rest`. Look at: the factory position list, the closure
-    types (gone), the format sites (fewer, but the trim helper's `any` becomes a gap reason here),
-    the lookup rows. Its owner decision: every body `any` its list named belongs to this scriptc work.
-  - Optimisation part 7 (nodes for text): arrow functions become function constructs (the sibling patterns predicate,
-    `.map((uk0: T_x) => …)`, the override redirect), so their parameters become real parameter positions; the `h/`
-    class handler module becomes nodes (with an `_id?: unknown` parameter); the class slot pair `let cs_x, cs_x_ep`
-    splits; `okVar` / `cyR` become locals; the two Map / Set encoders merge into one; the errors path and list become
-    leaves. Look at: hoisted function and class handler positions, the class slot gap.
-  - Optimisation parts 3 to 5: locals read once are inlined, per-call functions hoisted (more hoisted parameters to
-    type), compiled-then-dropped work no longer compiled. Look at: the hoisted `?: any` count, site names.
-  - Visitor contract test: every Go kind switch carries `//mion:visitor <RowTest>` or `//mion:kind-subset`, enforced by
-    a contract test; may fix the "no code needed" answers of two noop visitors (more nodes emit code, so more
-    positions). Look at: this part adds no kind switch (the per-output answers are part 1a's printers); a switch it
-    finds it needs carries the label and a row test from its first commit. The former plan's "this part adds three new
-    visitors" is superseded by owner decision 1a (2026-12-25).
+- **Blocked by the order of the feature: part 1a merges first.** It gives the printers their node answers and views. The
+  feature's own prerequisites are done. The build session re-runs this todo's audit first. What landed under this plan,
+  folded into the facts above:
+  - Types said once: a factory writes no header result type, no `utl` annotation and no return cast, so those three
+    positions are gone from the audit; a cast is one node carrying its form; batch `null` slots have one helper; no
+    format helper writes `any`; the tuple trim helper keeps an `any` tuple on purpose, a gap reason here.
+  - Nodes for text: arrow functions are function nodes, so their parameters are real parameter positions (the sibling
+    patterns predicate, `.map((uk0: T_x) => …)`, the override redirect); the `h/` class handler module is nodes; one Map
+    / Set encoder instead of two.
+  - Fewer locals, more hoisted functions: more hoisted parameters to type. Re-count the hoisted `?: any`.
+  - The visitor contract test: every Go kind switch carries `//mion:visitor <RowTest>`, `//mion:every-kind <RowTest>` or
+    `//mion:kind-subset`. This part adds no kind switch (the per-output answers are part 1a's printers); one it finds it
+    needs carries the label and a row test from its first commit.
+  - Generated mocks: one more family, `mk`, with its own signature row and a settings type module `V_x`. The contract
+    needs a position for the settings type and `mk` rows in the audit table.
 - **Body types are nodes, module types are text.** Solved by part 1a (owner decision 1a, 2026-12-25): the printers
   answer type nodes and views. The former solution (beside each module printer, one body type visitor for the same
   output, with an agreement test) is a rejected option below.
@@ -252,9 +262,10 @@ in each file's text after `createRTFn:` under `node_modules/.cache/mion-compare/
 - **User-typed `any` / `unknown` is not a gap.** A node of kind `any` / `unknown` is the user's type; under scriptc
   its root is refused anyway (`dynamic-roots`). Solution: the printers answer the word itself with no reason (part 1a),
   and the contract builds no gap from it, so the coverage test of part 2 skips it.
-- **Workaround `any`s are named by their bug.** Bugs 1, 3, 11, 13, 14, 17 each make an `any` / `unknown` today behind
-  a Profile capability. Solution: their refusal reason carries the registry id and reads the same capability; when the
-  entry is marked fixed the capability goes off and the reason with it.
+- **Workaround `any`s are named by their bug.** Bugs 1, 3, 4, 11, 13, 14, 17, 30 each make an `any` / `unknown` today
+  behind a Profile capability. Bug 34 (`new Promise<unknown>` in a mock) has an entry and no capability: give it one
+  here, printing the same text. Solution: their refusal reason carries the registry id and reads the same capability;
+  when the entry is marked fixed the capability goes off and the reason with it.
 - **Render cost.** One more call per type position. Atomic type nodes are shared immutable values already. Solution:
   check the render benchmark (`BenchmarkRender`, allocs/op of the typed sub-benchmark, head minus main): no rise
   beyond the gap reason nodes.
@@ -271,10 +282,10 @@ changes; no JS package source changes.
    result (context fns, item functions, predicates), local, literal (object, list, `new Array`), dependency call,
    cast, hoisted constant (skeleton, class slot). Every emitter that writes a type names its position.
 2. **Outputs and views.** Per family the signature table stays the one map from position to output slot (value `T`,
-   keyed wire `W`, compact wire `C`, the `fixedTuples` encoder input and wires). Views are the types an emitter needs
-   that are not a node's own module: array item, tuple slot and rest items, property, index signature value, Map
-   entry / key / value, Set member, union member (value side: the member's type; wire side: its pair `[i, X]` or the
-   object pair), the merged record of an undiscriminated union (every member's field optional), a sub-wrap pair
+   keyed wire `W`, compact wire `C`, mock settings `V`, the `fixedTuples` encoder input and wires). Views are the types
+   an emitter needs that are not a node's own module: array item, tuple slot and rest items, property, index signature
+   value, Map entry / key / value, Set member, union member (value side: the member's type; wire side: its pair `[i, X]`
+   or the object pair), the merged record of an undiscriminated union (every member's field optional), a sub-wrap pair
    `[0, A] | [1, B]`, a registered class's data `D_x`, error path and list, batch `null` slot. Each view is a named
    answer of the output's printer (part 1a), asked by the contract; error path and list are run-types types the front
    door names, not node views.
@@ -294,16 +305,31 @@ changes; no JS package source changes.
    | --- | --- |
    | short tuple variadic wire; optional / rest tuple value (bug 13); rest-not-last tuple; tuple trim helper | 3a |
    | readonly array or tuple written in place | 3a |
-   | optional inherited member cast; empty object `{}`; formatted object decoder; readonly property written in place; keyed-write-order copy (bug 17); optional / non-enumerable member in a value copy | 3b |
-   | `patternProperties` object; mixed index signature (bug 11); index signature member in a value copy; raw key copy | 3c |
+   | optional inherited member cast in the copies; empty object `{}`; formatted object decoder; readonly property
+    written in place; keyed-write-order copy (bug 17); optional / non-enumerable member in a value copy; a mock of
+    `object` or `{}` with key rules | 3b |
+   | `patternProperties` object; mixed index signature (bug 11), written in place too; the format transform's rebuilt
+    record (bug 30); index signature member in a value copy; raw key copy | 3c |
    | compact object union; undiscriminated or sub-wrapped merged props; merged record `any`, `(v as any)` reads, object pair `unknown`; parse merged unwrap; recursive prop holding undefined in a union | 3d |
    | root union without typed arms (encode, decode, value); flat union restore `(v as unknown)`; parse union try-arm locals; grouped union predicate; union dropped key probe; proven tag cast; typed-input union child read; class member guards | 3e |
    | Map / Set in a value copy; unique items copy (bug 14, gone once 7c keys unique items by type); registry-serialized class; class slot; class rebuild instance | 3f |
    | mutate prepare (`ml0: any[]`); mutate families' signatures and lookups | 3g |
-   | loose signatures and loose return casts; override redirect; JSON composite `any` root; hoisted function `?: any` of an unsigned walk (the Map-union key entry included); loose fallback local; circular skeleton | 4 |
+   | loose signatures; override redirect; JSON composite `any` root; hoisted function `?: any` of an unsigned walk (the
+    Map-union key entry included); loose fallback local; circular skeleton | 4 |
    | recursive index signature and array validators | 4 (gate), 5 (validator inner `any`) |
    | untrusted input: validator and errors inner `any`, `unknown` outer inputs, fromJson families, typed decode delegate | 5 |
-   | error collector lookups (bug 1); JSON schema builder (bug 3) | scriptc bug, kept while the entry is open |
+   | untrusted input in a mock: a rule's validator lookup | 5 |
+   | `mockNarrow` | 7 |
+   | mock of a value with no data type: function arm, function member, `MockAnswer<unknown>` | listed exception, see the
+    question below |
+   | error collector lookups (bug 1); JSON schema builder (bug 3); the promise mock (bug 34) | scriptc bug, kept while
+    the entry is open |
+
+   **Question for the owner: may a mock keep `unknown` for a value with no data type?** `type A = string | (() => void)`
+   has `T_A = string`, so the drawn function goes out as `x as unknown as T_A`: no generated type can name it. Same for
+   `{name?: unknown}` and `MockAnswer<unknown>`. Recommended: yes, list it as an exception (part 7 already keeps the
+   settings one). scriptc refuses the arm and the property read is on plain typed builds only, so neither reaches a
+   native program. The other way is a function type in `T_x`, which would put non-data in every data type.
 
 5. **The gap type node** (owner decision 1c). The type node model (in the printer package since part 1a) gains one
    kind: a gap, holding its reason, printing exactly what is printed today (`any`, `unknown`, `any[]`, ...). Only the
@@ -319,12 +345,11 @@ changes; no JS package source changes.
 
 ### Stages
 
-1. **Re-check and plan, then the owner.** On main after the prerequisites and part 1a: re-run the audit above (every
-   `any` / `unknown` site, the loose gate's groups, the helpers' call sites), re-measure the router corpus baseline and
-   list every SC6107 / SC6101 of the strict suites with its generated function (`scriptc coverage --explain-dynamic`).
-   Write the final audit table (position x family group: type, view or reason with owner) and the contract shape into
-   the plan. **The plan goes to the owner before any code** (umbrella rule). Their changes fold into this todo in the
-   PR's first commit.
+1. **Re-check and plan, then the owner.** On main after part 1a: re-run the audit above (every `any` / `unknown` site,
+   the loose gate's groups, the helpers' call sites), re-measure the router corpus baseline and list every SC6107 /
+   SC6101 of the strict suites with its generated function (`scriptc coverage --explain-dynamic`). Write the final audit
+   table (position x family group: type, view or reason with owner) and the contract shape into the plan. **The plan
+   goes to the owner before any code** (umbrella rule). Their changes fold into this todo in the PR's first commit.
 2. **Contract skeleton.** Positions, reasons, the gap type node, the front door over part 1a's printers. Nothing calls
    it yet; the tree builds and every test passes.
 3. **Typed sites.** Every helper that picks a typed answer today asks the contract instead and then goes away. Output

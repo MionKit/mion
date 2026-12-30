@@ -21,11 +21,11 @@ new. Still `complex`: Go resolver and generator, a new printed type family, a di
 
 ## Problem
 
-- **Every mutate family is untyped on the plain typed build (`emitMode: 'ts'`).** The mutate encoder (`pj`) is
-  `(v: any): unknown` under a header `(v: T) => unknown`; the mutate restore (`rj`) and parse (`prm`) are loose with an
-  `unknown` outer input; the mutate prepare of a Map or Set builds `const ml0: any[] = []` (the wire type of an entry is
-  known); the mutate lookups are loosened to `(v: any, ...rest: any[])` (generated code optimisation part 6 removes the
-  rest). Under the every-typed-build rule (owner, 2026-12-25) the plain typed build has no untyped path either.
+- **Every mutate family is untyped on the plain typed build (`emitMode: 'ts'`).** The mutate encoder (`pj`) is `(v:
+  any): unknown`; the mutate restore (`rj`) and parse (`prm`) are loose with an `unknown` outer input; the mutate
+  prepare of a Map or Set builds `const ml0: any[] = []` (the wire type of an entry is known); the mutate lookups are
+  loosened to `(v: any)`. Under the every-typed-build rule (owner, 2026-12-25) the plain typed build has no untyped path
+  either.
 - **Under scriptc, `strategy: 'mutate'` stays refused, and the owner wants every way to pick it refused** (owner,
   2026-12-25). Today the refusal is one check in the resolver's marker scan: `--target scriptc` fails a marker site
   whose operation mutates with `marker-scriptc-mutate-strategy` (level error; registry entry `mutate-typed-structs`,
@@ -78,7 +78,7 @@ prep(v); // v.at is now the string "1970-01-01T00:00:00.000Z": the value itself 
 - Typing changes annotations and casts only: JS behaviour, wire and errors stay the same on Node.
 - scriptc workarounds read a `Profile` capability, never the target or the emit mode.
 
-### How it works today (main, 2026-12-25)
+### How it works today (main `ce9995ede`, 2026-12-30)
 
 - The mutate families: `prepareForJsonMutate` (`pj`, typed body none: no typed form at all), `restoreFromJsonMutate`
   (`rj`), `parseMutate` / `parseMutateStrict` / `parseMutateUnionKeys` (`prm`, `prmt`, `prmk`), `jsonParseMutate` and
@@ -129,31 +129,30 @@ Probe recipe: as in part 3a, with mutate sites (`createPrepareForJsonFn<T>(undef
 `createRestoreFromJsonFn<T>(undefined, {strategy: 'mutate'})`, `createParseFn<T>(undefined, {strategy: 'mutate'})`)
 and `mion-bin/mion compile --emit-mode ts --fixed-tuples --gen-dir gents`; `--target scriptc` for the refusal.
 
-- Plain typed build: `pj` is `(v: any): unknown` with header `(v: T) => unknown`; the Set mutate prepare has
-  `const ml0: any[] = []`; `rj` and `prm` are loose with outer `(v: unknown)`.
+- Plain typed build: `pj` is `(v: any): unknown`; the Set mutate prepare has `const ml0: any[] = []`; `rj` and `prm` are
+  loose with outer `(v: unknown)`.
 - `--target scriptc` refuses the probe file with `marker-scriptc-mutate-strategy` (10 errors, one per site).
 - `tsc --strict` accepts an in-place conversion through a transit type (probe, TypeScript 5):
   `type XT = {d: Date | string; n: bigint | string}; const o: XT = v; o.d = v.d.toISOString(); o.n = v.n.toString();
   return o as W;` with `v: {d: Date; n: bigint}`, no `any` / `unknown`.
-- Router corpus (umbrella evidence, 2026-12-24): mutate lookups with `...rest: any[]`: 3 in the `ts` run, 0 in the
-  `scriptc` run.
+- Router corpus (umbrella evidence, 2026-12-24): 3 loosened mutate lookups in the `ts` run, 0 in the `scriptc` run.
 - The every-node wire suite file that holds `mutatePairs` is on the scriptc suites' JS-only list, reason "the scriptc
   target refuses any, unknown, a method, a record of undefined, a template key index and the mutate strategy; the
   binary refuses a serialized class through PrepareForJsonFn". It also runs in the ts-emit project (typed modules on
   Node), which includes every feature file.
 
-### What the prerequisites will likely change under this plan (re-check here first)
+### What landed under this plan (2026-12-30, main `ce9995ede`)
 
-- **Optimisation part 6:** the mutate lookup's `...rest` goes; loose return casts go. Look at: the errors lookups in
-  mutate parse.
-- **Optimisation part 7:** one Map / Set encoder for clone and compact (mutate's iterable prepare may share it).
-- **Part 5 (typed inputs by default):** its table gives the mutate restore and parse the wire type in, through this
-  part's mutate form. The mutate decoders (`rj`, `prm`) have no typed-input sibling today; whichever of part 5 and
-  this part lands first gives them a typed wire input, the other only checks it. Re-check part 5's todo before
-  stage 3.
-- **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1a to 3f:** gap reasons "mutate signatures and lookups", "Map / Set in a mutate prepare"; the transit type is
-  printed through part 1b's contract by part 1a's printers.
+- The mutate lookup is `(v: any) => …`, with no `...rest`. No factory header type, no return cast. Clone and compact
+  share one Map / Set encoder; mutate keeps its own iterable prepare.
+- A mutate family never asks the loose gate: it has no typed body form at all. This part gives it one.
+- New kind switches carry a `//mion:visitor`, `//mion:every-kind` or `//mion:kind-subset` label and a row test.
+- Mocks (`mk`) have no mutate form and no strategy, so nothing here concerns them.
+- **Part 5 (typed inputs by default), after this part:** its table gives the mutate restore and parse the wire type in,
+  through this part's mutate form. The mutate decoders (`rj`, `prm`) have no typed-input sibling today; this part gives
+  them a typed wire input and part 5 checks it.
+- **Parts 1a to 3f, still to come:** gap reasons "mutate signatures and lookups", "Map / Set in a mutate prepare"; the
+  transit type is printed through part 1b's contract by part 1a's printers.
 
 ## Blockers
 
@@ -187,10 +186,10 @@ and `mion-bin/mion compile --emit-mode ts --fixed-tuples --gen-dir gents`; `--ta
 - **The mutate Map / Set prepare `ml0: any[]`.** Solution: the entry list is typed by the entry's wire type (`W_x`'s
   item).
 - **The mutate signatures and lookups.** `pj`'s result becomes the wire (`W_x`, the clone encoder's result row), `rj` /
-  `prm` take the wire (part 5 seam above) and return `T_x`; the `jeMU` / `jdMU` / `jpMU*` loose signatures go typed
-  like their clone twins. A mutate lookup carries its callee's typed signature (the transit or wire type in, the wire
-  or value type out) instead of `(v: any, ...rest: any[])`; part 4 then deletes the mutate lookup table. Each change
-  is a row in the signature table with its row test.
+  `prm` take the wire (part 5 seam above) and return `T_x`; the `jeMU` / `jdMU` / `jpMU*` loose signatures go typed like
+  their clone twins. A mutate lookup carries its callee's typed signature (the transit or wire type in, the wire or
+  value type out) instead of `(v: any)`; part 4 then deletes the mutate lookup table. Each change is a row in the
+  signature table with its row test.
 - **The `mutatePairs` rows cannot join a strict scriptc suite**: the target refuses them. Solution: they stay in the
   Node-only file, and the JS-only reason keeps "the mutate strategy" as the owner's exception; the ts-emit project
   runs them on the typed modules. Superseded (owner, 2026-12-25): the first plan moved them into a strict scriptc

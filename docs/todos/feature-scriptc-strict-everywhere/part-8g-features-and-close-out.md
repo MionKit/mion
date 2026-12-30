@@ -33,8 +33,8 @@ Tiny example, the last plain build and its reason:
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1a to 7d and pieces 8a to 8f merge first. Part 9 (benchmarks) follows part 8;
-  part 10 (the guide page's gotchas list) comes last.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8f merge first. Part 9 (benchmarks) follows part
+  8; part 10 (the guide page's gotchas list) comes last.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a suite whose subject is untyped input, pinned with its reason. Pins only
   go down; no row moved to non-strict or skipped. Typing changes annotations and casts only. General causes first.
@@ -52,13 +52,14 @@ Tiny example, the last plain build and its reason:
   `marker-call-position`, `nestedMarkerCalls`, `external-module`, `getRTFunctionRecovery`, `serializationNoop`,
   `bundleRelations`, `scriptcStrictFastPath`, `inlineFactoryCalls`, `scriptcTargetWire`, `wireTypesEveryNode`,
   `writtenAnyUnknown` (cut from the native build whole by 8a, owner 2026-12-25: it still runs on Node, nothing to
-  type here), and the typed-input test part 5 folded under a new name.
-- Strict pins today: `scriptcStrictFastPath` `{SC6107: 7}` ("the shared `checkUnknowns` key scan (for-in over
-  `object`) and the native runner"); `inlineFactoryCalls` `{SC6001: 5, SC6101: 3, SC6107: 159}` (#813 took it from
-  SC6001 6 and SC6107 167); `bundleRelations` `{SC6001: 6, SC6107: 6}`; `wireTypesEveryNode` `{SC6101: 5, SC6107: 64}`
-  ("6 in the native runner, 2 per decoded row (typed restore of untyped JSON), the `object` row's own values. Plus
-  untyped emitter code: index signature by a Date prop; recursive array, index signature, union holding undefined";
-  66 on main before the Date prop row stopped writing index pairs).
+  type here), and `typedInput` (or the name part 5 folded it under).
+- Mock suites are none of this piece: 8f has them all.
+- Strict pins today (2026-12-30): `scriptcStrictFastPath` `{SC6107: 7}` ("the shared `checkUnknowns` key scan (for-in
+  over `object`) and the native runner"); `inlineFactoryCalls` `{SC6001: 4, SC6107: 62}`, most of it the mock library
+  and the validators' inputs, so parts 7 and 5; `bundleRelations` `{SC6001: 6, SC6107: 6}`; `wireTypesEveryNode`
+  `{SC6101: 5, SC6107: 64}` ("6 in the native runner, 2 per decoded row (typed restore of untyped JSON), the `object`
+  row's own values. Plus untyped emitter code: index signature by a Date prop; recursive array, index signature, union
+  holding undefined"; 66 on main before the Date prop row stopped writing index pairs).
 - Lane lists for these suites (8a re-measured under the target): `NO_RUN_TESTS` for `compiledFnDataWire`,
   `createValidate`, `encoderModes`, `entryTupleReregister`, `entryTupleRunType`, `external-module` (value-first over an
   imported schema; a whole imported option bag), `getRTFunctionRecovery`, `jsonMaxBytesOnRow`, `nestedMarkerCalls`,
@@ -78,28 +79,28 @@ Tiny example, the last plain build and its reason:
   and 5 should have removed every one of these findings.
 - **Why `scriptcTargetWire` builds plain**: its whole-value expects boxed in the runner. Part 6 typed the runner's
   registration and `expect<T>` (its structural compare possibly left on `unknown` under bug 7, a registered bug).
-- **`JS_ONLY_FILES`** (24 entries) are never built natively. Some reasons are Node-only APIs (`vi.spyOn`, fake timers,
-  `node:fs`, subprocesses) and stay. Others are scriptc refusals parts have since removed or may have:
-  `wireTypesEveryNodeJs` ("the scriptc target refuses `any`, `unknown`, a method, a record of `undefined`, a template
-  key index and the mutate strategy; the binary refuses a serialized class through `PrepareForJsonFn`": parts 3a, 3d
-  moved rows out of it; the mutate rows stay, since target scriptc keeps refusing mutate (owner, 2026-12-25), so the
-  reason keeps "the mutate strategy" as the owner's exception), `classRebuild` (the rebuilt instance copied into the
-  decoder's data-only return), `nonDataMembersSkipped` (symbols, functions, `Map<string, symbol>` samples),
-  `uniqueItemsMockCallables`, `mockPromiseTimer` (a mock of `never` is a never-returning stub natively).
-  Under the owner rule a file kept off the lane needs a reason that is not a choice.
+- **`JS_ONLY_FILES`** (63 entries on main; 8f decides on the 34 under `suites/`, all mock files) are never built
+  natively. Some reasons are Node-only APIs (`vi.spyOn`, fake timers, `node:fs`, subprocesses) and stay. Others are
+  scriptc refusals parts have since removed or may have: `wireTypesEveryNodeJs` ("the scriptc target refuses `any`,
+  `unknown`, a method, a record of `undefined`, a template key index and the mutate strategy; the binary refuses a
+  serialized class through `PrepareForJsonFn`": parts 3a, 3d moved rows out of it; the mutate rows stay, since target
+  scriptc keeps refusing mutate (owner, 2026-12-25), so the reason keeps "the mutate strategy" as the owner's
+  exception), `classRebuild` (the rebuilt instance copied into the decoder's data-only return), `nonDataMembersSkipped`
+  (symbols, functions, `Map<string, symbol>` samples), `uniqueItemsMockCallables`, `mockPromiseTimer` (a mock of `never`
+  is a never-returning stub natively), `mockPromiseTransform` (async), `mockSharedValues` (which object a mock gives;
+  natively a copy), `mockRegisteredClasses` (the same, and `scriptcStrictMockClass` covers it). Under the owner rule a
+  file kept off the lane needs a reason that is not a choice.
 - **The guide page today** (`06.native-scriptc.md`): "The strict build does not pass yet for most programs";
   "For a flat object type, `createJsonEncoderFn` and `{typedInput: true}` validators pass the strict build" (part 5
   edits the `typedInput` part); "Built without `--strict` (running `scriptc build` yourself), typed output passes
   RunTypes' validation, format, JSON, parse, cloning, override, builder, mocking, id-integrity, feature and
   fixed-tuples suites, with these limits", then the limits table (dynamic code, built-ins, index signatures, classes
-  and methods, JSON and parse).
+  and methods, mocks, JSON and parse) and the section "Native Mock Limits".
 
 ### What the prerequisites will likely change (re-check here first)
 
-- Parts 4, 5 (the factory family findings), 6 (runner, line-1 mark), 7b1 (runtime library), 7b2 (generic wrappers), 7c
-  (built-in helpers), 7d (pure function modules). Optimise feature: counts move; the JSON schema and compiled function
-  data features read generated output that the optimisation changed. Visitor contract test: nothing in the harness to
-  label.
+- Parts 4, 5 (the factory family findings), 6 (runner, line-1 mark), 7 (the mock findings), 7b1 (runtime library), 7b2
+  (generic wrappers), 7c (built-in helpers), 7d (pure function modules).
 - 8a: the batch groups (their pins should be empty now: generated code is clean, the runner and library typed) and
   the cast budget test (its map should list only this piece's files).
 
@@ -110,8 +111,9 @@ into the strict fast path suite (one suite holds every family's inline calls, bo
 delete the file and its list entry. A family that still adds a finding is a generator or library gap typed here with
 its own test, or a registry bug. Rejected: keeping two suites with the same subject.
 
-**2. `plainBuild` goes.** Solution: `scriptcTargetWire` builds strict like every suite; its expects are typed through
-the runner. The flag and its handling leave no trace in the lane.
+**2. `plainBuild` goes.** Three suites have it on main. 8b types `format-transform/Containers` and 8f
+`scriptcMockGaps`, so one is left. Solution: `scriptcTargetWire` builds strict like every suite; its expects are typed
+through the runner. The flag and its handling leave no trace in the lane.
 
 **3. Batch group pins.** Solution: every batch pin empty; a finding left in a shared file is typed or names a
 registry bug. If none is left, the batch pin field can go too.
@@ -148,8 +150,8 @@ agreeing; Node `pnpm test` stays green; the cast budget test at an empty map.
 - `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, existing section "Native Fast Path": a
   sentence that RunTypes' own test suites build with `--strict --tier static-only` (part 9 adds the benchmarks to it).
   Existing section "Compiler Limits": the "built without `--strict`" paragraph and the limits table rewritten to what
-  the strict lanes show (each limit removed that a part fixed; each kept one naming its scriptc version). The gotchas
-  list is part 10's.
+  the strict lanes show (each limit removed that a part fixed; each kept one naming its scriptc version). Section
+  "Native Mock Limits" stays, checked row by row against `scriptcMockGaps`. The gotchas list is part 10's.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
@@ -164,8 +166,8 @@ None: no runtime behaviour change.
 
 ## Limits
 
-- Pins left naming registry bugs (template-keyed records, recursive tuples through arrays, Temporal, `URL`, and
-  whatever the pieces registered) stay until scriptc fixes them.
+- Pins and skips left naming registry bugs (template-keyed records, recursive tuples through arrays, Temporal, `URL` as
+  a value or in a list or `Set`, and whatever the pieces registered) stay until scriptc fixes them.
 - Cases the target refuses because the user wrote `any` / `unknown` stay out of the native build.
 
 ## Done when

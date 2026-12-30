@@ -6,398 +6,355 @@ status: blocked
 created: 2026-12-25
 ---
 
-# scriptc part 7: the rest of mocking compiles statically
-
-## Re-plan needed (owner, 2026-12-26)
-
-The owner chose a generated mock function per type, as its own feature built before this one, and the runtime mock
-walker is deleted there. Before building, a planning session rewrites this todo against main: the value type design
-below (one shared `MockValue`, converted to `T` per call) is superseded for the walker; options, registry, hook,
-Temporal / `URL` and format params facts below still apply to whatever the generated family leaves. The reasons, from
-the owner discussion: a dictionary value converted to an interface like `User` was never proven to compile
-statically (the probe list below never tests it), and the owner prefers removing the dynamic path over a test-only
-exception. The hook described below is gone: typed `values` replaced it, so skip every hook step.
+# scriptc part 7: what is left of mocking compiles statically
 
 ## Size
 
-`complex`: one PR in the run-types library (the mock generator under `packages/run-types/src/mocking/`, the format
-mock registry, the mock option types), plus one new strict scriptc suite and the scriptc bug registry. It changes
-public mocking types (options, hook, registered format functions), each a decision listed in the PR. TS only, no Go.
-If the first probe shows scriptc refuses the value type outright, the walker stage shrinks to registry entries and
-marks, and the size drops to `medium`.
+`complex`: one PR over the mock library, the mock generator and two public types. It adds one small generated function
+per `values` type and two modules left out of the native build. It stays a part of its own: the mock library, not the
+runtime library of part 7b1, holds most of the findings, so there is nothing to merge away.
 
 ## Problem
 
-The mock generator (`createMockDataFn<T>()` and the walker behind it) is a runtime interpreter: it walks the run type
-tree of `T` and builds a value. Under `scriptc build --strict --tier static-only` most of it runs on scriptc's
-dynamic tier, so every strict build of code that mocks fails, and part 8 cannot build the test suites strict: every
-validation suite mocks each case (the mock family of the validation asserts calls `createMockDataFn` per case).
-
-Measured (#813, 2026-12-15, scriptc 0.5.1): in the strict build of the atomic validation suite, 77 mocking functions
-are still dynamic (83 before #813), 610 statements on the dynamic tier (664 before). Not re-measured since #815
-changed the walkers' writes (2026-12-16) nor since parts 1a to 6: stage 1 re-counts.
-
-Tiny example of the shape that boxes, today's walker:
+Every type has a generated mock function, and its text is typed. The library around it is not: options, `values`, the
+registry and the `invalid` step still handle `unknown`. scriptc then compiles them to its slow dynamic tier, and a
+strict build fails.
 
 ```ts
-function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunType[]): unknown {
-  const kind = runType.kind as RunTypeKindValue; // `kind` is typed `unknown` on the node
-  ...
-  case RunTypeKind.array: { const items: unknown[] = []; ... return items; }
-}
+interface User {name: string; age: number}
+const made = createMockDataFn<User>()({mock: {seed: 1}});
 ```
 
-`unknown` in, `unknown` out, `unknown` node fields read and cast: each is a boxed value in scriptc.
-
-Goal (unchanged from the original request): the mock generator compiles strict with no `any` / `unknown` slow path.
-Typing only: the same mocks on Node, same public behaviour, same seeded values.
-
-## Status
-
-Blocked, like every part: the generated code optimisation feature and the visitor contract test feature merge first,
-then parts 1a to 6 of this feature. The build session re-checks this plan against main before planning (see
-"What the prerequisites will likely change" below).
+This program alone, with no test runner, has 52 functions on the dynamic tier. Many of them are only a spread: one
+untyped read by a computed key makes scriptc compile every method of every class in the program dynamically,
+`MockRandom` first.
 
 ## Context
 
-### How the mock generator works today
+### Status and order
 
-- `createMockDataFn<T>(valOrSchema?, options?)` finds the run type of `T` in the runtime cache, merges the factory
-  options over the defaults once, and returns a function. Each call merges the call options over that, picks the
-  random source (`new MockRandom(seed)` when a seed is set, else the shared native instance), then runs the walker
-  (`mockRunType`) or, with `invalid: true`, the invalid walker (`mockRunTypeInvalid`).
-- Mocking has no per-type generated function. Unlike every other family, the Go resolver emits nothing for it: the
-  walker reads the run type tree at runtime.
-- The walker (`mockType.ts`) is one visitor over every kind (`mockVisitor`, a `switch` with
-  `default: kind satisfies never`), plus helpers: object building (index signatures, `formattedObject` key bounds,
-  `patternProperties`, `propertyNames`), Map and Set (`drawCollectionEntries`, shared `contains` / `uniqueItems`
-  draw), template literal strings, Promise, the non-data mocks (`nonDataTypes`).
-- Rejection sampling: a structural format node (`formattedArray`, `formattedObject`, ...) draws up to 32 candidates
-  and keeps the first that `structuralFormatAccepts`; `contains`, `patternProperties` and `propertyNames` test
-  candidates with the loose matcher (`childMatch.ts`, `childMatchVisitor`, another kind visitor over values).
-- The invalid walker (`mockInvalid.ts`) mocks a valid value, collects every position by walking the value with its
-  node, picks one by depth, and replaces it with a value of the wrong type, copying the path (never mutating).
-- Format mocks: `registerMockingFunction(kind, fn)` keeps one function per kind (string, number, bigint); each is a
-  switch on the format name. Users register their own (public, guide page "Format-Aware Mocks"). String formats can
-  name a generator (`registerMockGenerator`, typed `(ctx) => string` already).
-- After the kind mock, a node with a format annotation runs its generated format transform (`fmt` family, looked up
-  through `findRTForType`), so a mock of a lowercased format comes out lowercased.
-- Hooks (`MockNodeHook<C>`): a caller cursor of their own type `C`, stepped down per property / item / slot / Map key
-  or value / Set member; the hook can supply a value, bounds, a length or presence.
-- Randomness: every draw goes through one `MockRandom` instance carried on the options. Seeded output depends on the
-  exact order of draws (`mockSeed.test.ts` pins it); native mode must call `Math.random()` live (the fuzz harness
-  swaps it).
+- Blocked by the order of the feature: it comes after part 6 and before part 7b1. Its own prerequisites (generated
+  mocks, visitor contract, optimised generated code) are done.
+- The build session re-measures first (stage 1): parts 3f, 5 and 6 change the numbers below.
 
-### History (what earlier PRs already did)
+### How a mock is made today
 
-- #813 (2026-12-15): the walker reads a typed, fully resolved options bag (`ResolvedMockOptions`, internal) merged
-  once per call; typed helpers (`injectedIdOf`, `runTypeIdOf`, `hasFlag`, `mergeMockOptions`, `shortArrays`, ...);
-  `DeepPartial` keeps a hook whole; a call-time hook needs `root`. Dynamic mocking functions 83 → 77. Strict pin
-  `features/inlineFactoryCalls` SC6001 6 → 5, SC6107 167 → 159. No `scriptc-allow` mark added.
-- #815 (2026-12-16): removed every computed-write trigger of scriptc bug 30 (`computed-write-class-dispatch`: a
-  computed write, `Object.assign`, `Reflect.set` or `defineProperty` into an object scriptc did not see built as a
-  `{}` literal in the same function makes every class method call in the program dynamic). The mock walkers now
-  write only into literals they built; the invalid walker copies the path; `MockOptions.parentObj` is gone. Its probe:
-  `MockRandom` + a class with a method + the old rebuild, 71 dynamic functions; with only the computed write removed,
-  41, every `MockRandom` method static.
-- Still: in a real program `MockRandom` stays dynamic. #815's bisect points at the untyped entry walker
-  (`runtypes/entryTuple.ts`) and the native test runner, not at a write. Part 6 types both.
+1. The build writes one mock function per type, family `mk`: `(c: MockCall, v?: MockAnswer<T_x> | V_x) => T_x`. `T_x`
+   is the generated type of the value, `V_x` of its settings. `c` carries the random source, the options and a few
+   helpers. Neither `any` nor `unknown` is in its signature.
+2. `createMockDataFn` finds that function by type id, through an `unknown` lookup, and returns a closure.
+3. Each call merges the options (call over factory over defaults), checks them, reads `values`, makes the random source
+   and calls the function.
+4. `values` is read by one shared reader that walks an `unknown` by key names. It refuses wrong shapes and wrong
+   numbers, makes a copy, and later finds the place to name in an error (`values.home.age`).
+5. The registry holds what the user registers at run time: one function per kind (`registerMockingFunction`) and named
+   string generators (`registerMockGenerator`).
+6. With `invalid: true` a last step breaks the finished mock and asks the validator whether the result is wrong.
 
-### Known causes of the 77 (from the original request, re-measure first)
+### What the strict pins hold today (measured 2026-12-30, main `ce9995ede`, scriptc 0.5.1)
 
-- **`MockRandom` method calls**: every class method call in the program is dynamic. No computed write causes it any
-  more; the untyped entry walker and the native test runner still do. Re-measure once part 6 has typed them.
-- **`MockOptions` keeps open pools**: `unknown[]` (`anyValuesList`) and `unknown` (`promiseReject`), and per-kind
-  options read by key (`optionalPropertyProbability[name]`, `tupleOptions[index]` / `paramsOptions[index]`, format
-  params read by name off a `Record<string, unknown>`).
-- **The walker** (`mockType.ts`, `mockInvalid.ts`, `childMatch.ts`, `generators/`) dispatches on the run type tree and
-  returns values of any shape.
-- **`mergeMockOptions` takes `DeepPartial<RunTypeMockOptions>`**, a conditional mapped type.
-- The strict-tests plan's first PR listed the same leftover: "`MockOptions` and the mocking helpers take open
-  records and run dynamic", pinned meanwhile, each pin naming the work that removes it.
+Pins on main are exact. `SC6107` counts dynamic functions, `SC6001` counts conversions that copy.
 
-Found while planning (re-check each):
+| Group of the SC6107 pin | `MockInvalid` | `MockClass` | `MockRules` | `inlineFactoryCalls` | Owner |
+| --- | --- | --- | --- | --- | --- |
+| The `invalid` step | 13 | 17 | 11 | 13 | this part |
+| Options, lookup, `createMockDataFn` | 3 | 3 | 3 | 3 | this part |
+| String generators' params | 5 | 5 | 5 | 5 | this part |
+| Registry, `values`, the `any` pool | 5 | 5 | 5 | 5 | this part |
+| Draw functions, `MockRandom` spread | 26 | 27 | 17 | 11 | this part and part 6 |
+| Validators and their spread | 0 | 0 | 18 | 21 | part 5 (typed inputs) |
+| Class handler, run type data module | 0 | 1 | 1 | 1 | parts 3f and 7b1 |
+| Native test runner | 3 | 3 | 3 | 3 | part 6 |
+| The test file itself | 1 | 2 | 0 | 0 | the suite |
+| **Pin** | **56** | **63** | **63** | **62** | |
 
-- Every node field the walker reads is typed `unknown` on the public `RunType` (`kind`, `subKind`, `name`, `literal`,
-  `values`, `flags`, `optional`, `typeName`), "typed permissively, the concrete schema lives on the Go side". Each
-  read is a cast of a boxed value. Re-check: the `RunType` interface in `runtypes/types.ts`.
-- `FormatAnnotation.params` defaults to `Record<string, unknown>`; the format mocks cast it per format name
-  (`params as StringParams`, `as Partial<UUIDParams>`, ...).
-- The format transform is looked up as `(value: unknown) => unknown` and called with the mock.
-- The hook cursor is stored as `unknown` (`hookCursor`), so every hook call passes a boxed cursor to the user's typed
-  method.
-- The Temporal mocks reach `globalThis.Temporal` through a cast and type every instance `unknown`. scriptc 0.5.1 has
-  no lowering for Temporal, nor for `URL` (SC2020): nine suite or file pins in `scripts/core/scriptc-suites.mjs` give
-  "Temporal" or "URL/Temporal (scriptc 0.5.1 SC2020)" as their reason (`mocking/mockSeed` among them), and no scriptc
-  bug registry entry names either.
-- `MockFormatFn` returns `unknown`; a registered user function is a function value typed loosely.
+- The spread lands on whichever dynamic line comes first, so its row and the validators' row are not a clean split.
+- `SC6001` is 2 in every suite, both from the options merge. `inlineFactoryCalls` has 2 more in the test file.
+- Functions on lines with a `scriptc-allow` mark are not in a pin. `MockInvalid` has 91 more of them: 73 in the entry
+  walker and the runner (part 6), 8 in rtUtils and 3 in the class registry (part 7b1), 7 in the test file. The mock
+  library itself has two marked lines: the class instance function (Design 3) and the narrowing (Blocker 5).
 
-### Owner rules that apply (umbrella, 2026-12-15)
+**What typing the mock library gives.** The forms of the Design were tried by hand on kept build output:
 
-- Nothing stays on the dynamic tier by choice. The only allowed exception is a real scriptc bug: an entry in the
-  scriptc bug registry (`ts-go-runtypes/pkg/target/scriptc_workarounds.json` + its repro under
-  `testdata/scriptc-bugs/`) with a minimal repro and the scriptc version.
-- Pins only go down.
-- Typing changes annotations and casts only: same JS behaviour on Node.
-- From the original request: a public type change is listed in the PR with its reason; prefer none.
-- Overall note (owner, 2026-12-25): the goal stays no untyped / slow path; fix almost all types; exceptions are
-  exceptions (a registered scriptc bug with a repro, an external spec forcing `unknown`, or one the owner listed).
-- The rest of the library after this part is split three ways (owner, 2026-12-25): 7b the runtime library (runtime
-  utilities, class registry, schema helpers), 7c generated code stops calling the untyped built-ins (a typed cycle
-  walk per type, a typed unknown-key check, typed unique items), 7d pure function modules write no `any` (7d may run
-  beside 7b). Code that never runs under scriptc (the `new Function` rebuild, the runtime class registry) is left out
-  of the scriptc build through a scriptc-only import file, like the collection brand one: not an exception. Part 7b
-  was later split (2026-12-25) into 7b1 (runtime library) and 7b2 (generic wrappers typed, owner decision).
+| Program | Before | Mock library typed | What is left |
+| --- | --- | --- | --- |
+| The `User` program above, no runner | 52 | 1 | the default pool of `any` values |
+| `scriptcStrictMockInvalid` | 56 | 33 | the `MockRandom` spread, now caused by the runner |
+| `scriptcStrictMockClass` | 63 | 37 | the same |
+| `scriptcStrictMockRules` | 63 | 41 | the same, plus validators that take `any` |
+| `inlineFactoryCalls` | 62 | 39 | the same |
 
-The original request allowed one exception: "code that really walks a value of unknown shape carries a
-`scriptc-allow SC6107` mark naming the scriptc bug that blocks the typed form". Under the rules above that holds only
-when a registered scriptc bug blocks the typed form. A value "of unknown shape" has a typed form here (the value type
-below), so a mark needs the bug that refuses it.
+`SC6001` falls to 0 (2 in `inlineFactoryCalls`). So there are two causes, and each one alone keeps `MockRandom`
+dynamic: the mock library and the native runner. Part 6 types the second. Two caveats: `values` was cut out for the
+table and tried in small programs only (Blocker 1), and the `invalid` step was replaced by a throw (Blocker 2).
+
+The steps on the `User` program, one after another: without the `invalid` step 35, the impossible flag typed 34, the
+`any` draw typed 33, generator params typed 31, `isRegex` read by name 30, **`values` not read by key 5**, the
+params' rules read by name 3, options merged field by field 2, `pattern` given one shape 1.
+
+**How to check again:**
+
+- Pins: run the strict suites lane for one suite. `scriptc coverage --strict --tier static-only --print diagnostics`
+  on the kept output gives the same counts in two seconds, `scriptc coverage --explain-dynamic` lists each function.
+- Split: put a `scriptc-allow SC6107` mark on one line at a time and take the drop.
+- Vitest wipes the generated folder, so copy the output right after the native build.
+
+### Every `any` and `unknown` left
+
+| Where | What | Typed form |
+| --- | --- | --- |
+| Options | the partial options cast before the merge | merge field by field (Design 1) |
+| Options | pools `anyValuesList`, `objectList`; `promiseReject` | types stay, see Design 1 |
+| `values` | the reader, its copy, the place search | rows listed by generated code (Design 2) |
+| `values` | the option is `any` for a type nobody knows | stays on the public type only (Design 2) |
+| `createMockDataFn` | lookup result, closure, injected id, cast to the public type | typed entry (Design 2), id: part 6 |
+| `createMockDataFn` | run type `flags` and `kind` | typed members (Design 4) |
+| `invalid` | the whole step, the validator lookup | not in the native build (Design 3) |
+| Registry | the answer of a registered function | typed per kind (Design 4), Owner question 1 |
+| Registry | the transform lookup | a typed call of the transform's entry (Design 4) |
+| Registry, generators | params read as a record of `unknown` | the string params type (Design 4) |
+| `MockRandom.any` | list and result | left out natively (Design 1), Owner question 2 |
+| Draw functions | caught errors in the union retry and the rule retry | `Error`, narrowed in the catch (Design 4) |
+| Draw functions | build a class instance member by member | not in the native build (Design 3) |
+| Draw functions | narrow a drawn value with a validator | a registered scriptc limit (Blocker 5) |
+| Generated text | an answer for a function type, a promise's `Promise<unknown>` | stay: no data, and scriptc bug 34 |
+| Generated text | validators called by rules take `any` | part 5 |
+
+### What a native program still cannot mock
+
+| Refused or left out | Why | This part |
+| --- | --- | --- |
+| `Map` or `Set` in a type that holds itself, or of a class with a private member | scriptc bug 33 | nothing |
+| `Set` item or `Map` key of `undefined` or `RegExp` | scriptc bug 35 | nothing |
+| `Set` or `Map` that a rule turns into another type | scriptc bug 36 | nothing |
+| Bare `RegExp` or function, a union of no data, a class with its own `serialize`, key rules beside a dropped member | the generated value type holds data only | nothing: clear errors today |
+| `invalid: true` | a typed value cannot hold a wrong one | one clear error always (Design 3) |
+| A `URL` run type | its data module reads `globalThis.URL`, which scriptc refuses | **fixed here** (Design 5) |
+| `URL[]`, `Set<URL>` | scriptc refuses the type (`SC2009`) | registry entry |
+| Any Temporal type | scriptc refuses the type, and has no `Temporal` at run time | registry entry |
+
+The many mock cases that run on Node only are mostly async cases with a native twin, not gaps. Rows 54, 62, 72, 73, 75,
+83, 84, 85, 104 and 106 of the small finds list touch mocks. The owner decides on them later and they are not planned
+here, with one overlap: the merge of Design 1 no longer hits the bug of row 62.
+
+### Owner rules that hold
+
+- Nothing stays on the dynamic tier by choice. Exceptions: a registered scriptc bug with a repro, an external spec, or
+  one the owner listed.
+- What does not work natively gives a clear error there. Node never throws only because scriptc cannot do something.
+- Same behaviour on Node and native. Pins only go down. No seeded value changes without the owner's OK.
+- Code that never runs natively is left out through the `scriptc` import condition. That is not an exception.
+- `values` gives "only the static type guarantee": the type of an answer is never checked while mocking.
 
 ## Blockers
 
-**1. The prerequisites move code under this plan.** The optimisation feature, the visitor contract test feature and
-parts 1a to 6 merge first. Solution: the build session's re-check reads "What the prerequisites will likely change"
-below and re-measures before planning. Rejected: building before them (owner, 2026-12-25).
+1. **Settings of `values` have no common type.** `V_User` and `V_Home` share no members, so one shared typed reader
+   cannot exist. Measured with small programs:
+   - a generic function that reads `v[name]` for each key does not compile (`SC1090`);
+   - a generic function whose options name the public conditional type of `values` does not compile (`SC2009`);
+   - a function written per type, which lists the parts by name, compiles strict with no finding, and so does passing
+     settings through a type parameter of their own.
 
-**2. `MockRandom` is dynamic until part 6.** Every `MockRandom` method call is dynamic in a real program (bug 30 style
-class-method dispatch, today traced to the entry walker and the native runner). Solution: part 6 makes them static;
-this part starts by re-measuring. If `MockRandom` is still dynamic after part 6, stop and report: part 6's done-when
-says no `MockRandom` function is dynamic. Rejected: replacing the class with free functions (a public class users
-receive in registered format functions; a public change for a cause part 6 removes).
+   Solution: Design 2. Rejected:
+   - keep the reader and mark it: no scriptc bug forces it, and its spread costs 25 functions;
+   - check only while drawing: wrong settings that are not drawn would pass, and both sides promise to throw at once;
+   - drop the checks natively: `min` above `max` would behave differently there.
+2. **The `invalid` step works on any value, so it has no typed form.** It also never gives a value natively: a strict
+   native build loads no validator and throws, and when the program happens to hold one, the broken value fails
+   scriptc's checked cast. Solution: Design 3. Rejected: a generated breaking function per type, much code for a value
+   that no typed program can hold.
+3. **A spread under a partial type loses fields natively.** `{...base, ...options}` with `options` a `Partial` drops a
+   default whose type is `object[]`. Repro without mion, `lost` natively and `1` on Node:
 
-**3. Values whose shape is known only at runtime.** The walker builds a value from a run type tree, so its result has
-no static type; `unknown` is the dynamic tier. Solution: one closed value type for everything a mock can hold
-(below, "the value type"). Every walker and helper takes and returns it. Rejected:
-- keep `unknown` and mark each walker `scriptc-allow SC6107`: no scriptc bug blocks a typed form, so the owner rule
-  forbids it;
-- `any`: the same dynamic tier;
-- a non-recursive top type (`string | number | ... | object`): reading the keys of an `object` is dynamic (the strict
-  fast path suite's pin is exactly a for-in over `object`);
-- per-type generated mock functions in this part: the full fix, but a new generated family (see Out of scope).
+   ```ts
+   interface O {list: object[]; n: number}
+   const base: O = {list: [{a: 1}], n: 1};
+   const merge = (o: Partial<O>): O => ({...base, ...o});
+   console.log(merge({}).list === undefined ? 'lost' : merge({}).list.length);
+   ```
 
-Known scriptc bugs this value type will likely hit, each already in the registry:
-- bug 7 `recursive-union-set-map-arm`: a recursive union with a Set or Map arm does not compile (SC2009), nothing
-  works around it. So the Map and Set arms cannot hold the value type itself;
-- bug 3 `recursive-json-union-literal`: an object literal typed as a recursive JSON union throws at run time
-  (generated code builds such rows field by field);
-- bug 9 `typed-set-recursive-union-from-untyped`: a typed Set of a recursive union, passed from untyped code, throws;
-- bug 15 `record-union-literal-as-unknown`: once an object literal fills a `Record<string, number>` union, `typeof` on
-  a record seen as unknown segfaults;
-- bug 14 `typed-set-as-unknown`: a typed Set or Map cannot be passed where `ReadonlySet<unknown>` is expected (the
-  structural format checks take those today).
-Solution: probe first (stage 1). Where scriptc refuses or misruns a form, the refusal is one of these bugs (or a new
-one, registered with a repro): that function keeps the narrowest untyped slot (for bug 7, Map / Set entries typed
-`unknown`) with a `scriptc-allow` mark naming the bug. No mark without a bug.
-
-**4. Node fields are `unknown`.** The walker cannot read a node statically while `RunType`'s fields are `unknown`.
-Solution: the node's fields get their real types (`kind: RunTypeKindValue`, `subKind`, `name: string | number`,
-`flags: string[]`, `values`, `literal` as the literal union plus the template literal envelope, format params by
-format name). This overlaps part 6, which types the entry walker that builds the nodes: if part 6 typed the node's
-fields, this part only reads them; if not, this part types them (a public type change on `RunType`, listed in the
-PR). Re-check which at the start. Rejected: per-read typed readers (`kindOf(node)` with `typeof` checks): each still
-reads a boxed field. Risk: a field typed as the kind union makes every `switch` on it fall under the visitor rule
-(`ts-go-runtypes/AGENTS.md`): a switch over node kinds names every kind and ends in
-`default: { kind satisfies never; ... }`. The template literal placeholder switch and the index signature key switch
-(both `switch (kind as number)` with a plain `default`) then either list every kind or stay a typed subset with a
-reason.
-
-**5. Format params are a `Record<string, unknown>` cast per format.** Solution: the format annotation becomes a union
-keyed by format name, each with its own params type (the params types already exist: `StringParams`, `UUIDParams`,
-`DateParams`, `FormattedCollectionParams`, ...). The format mocks narrow on the name and read typed params. The
-registry gets one typed slot per kind: the string slot returns `string | undefined`, number `number | undefined`,
-bigint `bigint | undefined` (overloads of `registerMockingFunction` by kind). Public change: `MockFormatFn`'s return
-type. The guide example (returns a string or `undefined`) still compiles. Rejected: keep `unknown` returns: a
-registered function then returns a boxed value to the walker. Depends on blocker 4 for the annotation's type.
-
-**6. The hook cursor is a caller type.** `MockNodeHook<C>` is generic over the caller's cursor; the options bag types
-the hook `MockNodeHook` (so `C = unknown`) and the walker stores the cursor as `unknown`. Solution: bind the hook once
-where its `C` is known: the factory interface (`CreateMockDataFn`) and the returned function each take a type
-parameter for the cursor, inferred from the passed hook, and an internal generic `bindHook<C>(hook)` turns it into a
-cursor-free bound hook (descend returns the next bound hook or `undefined`; value / bounds / length / presence take
-only the node). The walker sees only the bound hook. Probe in stage 1: if scriptc still boxes the cursor of a generic
-instance, that is a scriptc bug to register (repro: a generic function closing over a `C` value), and the binding
-carries its mark. Rejected: a cursor-free public hook API (a hook returning a new hook from `descend`): breaks every
-user hook; the owner prefers no public change.
-
-**7. The format transform is looked up untyped.** Solution: only string formats declare a transform (the Go format
-transform family: string transforms at any position, objects / arrays / tuples only recurse to reach them; Map, Set,
-Date and union arms pass through). So the walker looks the transform up as a typed string-to-string function and
-applies it at string nodes only. Risk: today a compound node with its own format annotation (a `formattedObject`, a
-`formattedArray`) also runs its type's transform, which re-runs the leaf transforms already applied below. That is
-harmless for idempotent transforms (trim, case); check `replace` and `stripSeparators`: if a compound node applies a
-non-idempotent leaf transform twice today, that is a bug, fixed here with its own test. Rejected: keeping the
-compound call: it needs the transform typed by the compound's own type, which the walker does not have.
-
-**8. Temporal and `URL`.** scriptc 0.5.1 lowers neither (SC2020), so the Temporal mocks and the `URL` object mock
-cannot be static. Solution: a registry entry each, with a repro (if still missing when this part builds), and a mark
-naming it on the access; their values join the value type as opaque arms. Rejected: typing the instances as
-interfaces only (the global read stays dynamic).
-
-**9. Seeded draw order.** Seeded output is a function of the exact order of `random.*` calls. Solution: no stage
-reorders a draw; `mockSeed.test.ts` and the invalid-mock distribution test are the check. The native `MockRandom`
-soundness contract (call the platform source inside each method) stays.
-
-None found for: bundle size (mocking is its own entry, off the main one), the wire, the Go side.
+   Solution: merge field by field and test with `in`, so an option set to `undefined` still replaces the default as
+   today. Checked natively. The spread bug gets a registry entry with this repro. Rejected: `??` per field, which
+   ignores an explicit `undefined`.
+4. **Import condition variants run in lanes without a target.** Some native passes compile without `--target scriptc`
+   and would resolve the native variant while the generated code is the plain one. Solution: the rule shared with parts
+   6 and 7b1: variants resolve to the plain source in a pass without the target, in the test lane and in the benchmark
+   stage (`linkRunTypesPackage` in `scriptc-bench.mjs`). The first of the three parts to need it adds it. Part 8a
+   deletes it in the lane, part 9 in the benchmark stage.
+5. **Narrowing a drawn value to another object type** needs `unknown`, and the function that does it carries a mark
+   without a bug number. A narrowed copy written member by member compiles for a flat object. Solution: stage 1 tries
+   that form for the nested types the rules reach. If it holds, generated code writes it and the mark goes. If not, the
+   registry entry gets a bug number and a repro. Only programs with such a rule load it.
+6. **Registered functions and format transforms are in no strict suite**, so their cost is unknown. Solution: stage 1
+   adds them to the new strict suite and measures first.
 
 ## Design
 
 ### End state
 
-- **The value type** (exported from the mocking entry as `MockValue`): `string | number | bigint | boolean | symbol |
-  null | undefined`, arrays of it, records of it keyed by string or number, `Date`, `RegExp`, `Error` (for
-  `promiseReject`), `Promise<MockValue>`, the non-data function mock, the non-serializable natives the walker builds
-  (`ArrayBuffer`, `DataView`, typed arrays), Map and Set (entries typed `unknown` while bug 7 holds, marked),
-  Temporal and `URL` instances (opaque, blocker 8). Every walker and helper takes and returns it: the walker, the
-  object / collection / template / promise helpers, the invalid walker (targets, `negativeFor`, the path copy), the
-  loose matcher, the structural format checks and the unique tracker.
-- **Options**: pools typed with the value type (`anyValuesList: MockValue[]`, `objectList` as records of it,
-  `promiseReject?: MockValue`); per-property and per-element tables stay keyed tables of typed values. Call-time and
-  factory-time options use `Partial<MockOptions>` in place of `DeepPartial`. Fact (re-check by reading the type): over
-  `MockOptions`, `DeepPartial` equals `Partial` but for `optionalPropertyProbability` values also allowing
-  `undefined`, since every other field is a primitive, an array, a `Date`, a `MockRandom` or a hook, all kept whole;
-  and `mergeMockOptions` reads only the `mock` slot and the hook, so a field a user augments onto
-  `RunTypeMockOptions<T>` is not read by the walker either way (`mockOptionsAugmentation.test.ts` keeps passing).
-- **Registry**: typed per kind (blocker 5); format params typed by format name.
-- **Hook**: bound once, cursor-free inside the walker (blocker 6).
-- **Nodes**: typed fields (blocker 4).
-- **Format transform**: typed string-to-string lookup at string nodes (blocker 7).
-- **Boundary**: the function `createMockDataFn` returns keeps its public type `(options?) => DataOnly<T>`; the value
-  type is converted to `DataOnly<T>` once per mock call there (Limits).
-- **Lock-in**: a new strict scriptc suite (a `features/scriptcStrictMocking`-style suite in the strict pool of
-  `scripts/core/scriptc-suites.mjs`) mocking one type per kind group (atomic, array, tuple, object, index signature,
-  union, Map / Set, template literal, Promise), a seeded mock, an invalid mock, a hook and a registered format
-  function, pinned at its measured count (the goal: only bug marks, no finding). Part 8 later moves every suite to
-  strict; this one already is.
-- Each `scriptc-allow` mark in the mock generator names a registry bug; the strict build of the atomic validation
-  suite lists only those functions as dynamic.
+**1. Options.**
+
+- One merge, field by field, typed from `Partial<MockOptions>` to `MockOptions`. No cast, no copy finding.
+- The public option type becomes `Partial` instead of the recursive `DeepPartial`, which only added `undefined` values
+  inside `optionalPropertyProbability`. Slot lists keep whole bags. A type-only breaking change.
+- The pool types stay `unknown[]` and `object[]`. Measured: the types cost nothing, only the default `any` list and
+  the draw from it do. The `any` and `unknown` kinds are refused natively at compile time, so that list never serves a
+  native mock. It moves to a module whose native variant is empty. A draw from an empty default list throws, naming
+  the option that supplies one.
+- `promiseReject` stays `unknown`: the user picks what a promise rejects with. Its generated `Promise<unknown>` is
+  scriptc bug 34.
+
+**2. `values`.**
+
+- For each settings type the build also writes a **lister**: a function that walks the settings by name and adds one
+  row per part, `{path, min, max, length}`. It draws nothing and checks nothing.
+- Everything else is shared and typed over rows: a limit that is not finite, `min` above `max`, a `length` that is no
+  whole number, and the place to name in a later error. Texts stay as they are.
+- Native errors keep today's rule: with equal settings in two places, the error names both.
+- The lister sits on the type's `mk` entry, so `createMockDataFn` can run it when the factory is made, where wrong
+  settings throw today. Rejected: running it inside the mock function, which would report factory settings only at the
+  first call.
+- It is written for `target: 'scriptc'` only, behind a capability in the target profile. Elsewhere the shared reader
+  stays, since plain JavaScript callers can pass wrong shapes, and bundles do not grow. Both produce the same rows,
+  and the checks after them are the same code.
+- The reader that takes `unknown` moves to its own module, left out of the native build.
+- `createMockDataFn` gets the function typed: its type parameters are the value type and the settings type, both from
+  the typed entry. That is part 3f's rewrite of a call to the generated function's own type, extended to this family.
+  An `unknown` lookup works too but costs one dynamic function per type.
+- The public option type stays, with its `any` for a type nobody knows. The implementation never names that type.
+
+```ts
+// one generated lister, as an idea
+function list_User(v: V_User, path: string, rows: Row[]): void {
+  rows.push({path});
+  const age = v.age;
+  if (age !== undefined && typeof age !== 'function') rows.push({path: path + '.age', min: age.min, max: age.max});
+}
+```
+
+**3. Left out of the native build**, each a module with a native variant:
+
+- the `invalid` step with its validator lookup. The variant throws one text always: "`invalid: true` cannot run in a
+  native program: a typed value cannot hold a wrong one. Run it on Node.";
+- the function that builds an instance through the runtime class registry. Native mocks use the typed class handlers
+  and none of the strict suites calls it. Part 7b1 leaves the registry itself out.
+
+**4. Small typed forms.**
+
+- A registered function answers in the type of its kind: `string`, `number` or `bigint`, or `undefined` to leave the
+  draw to mion. Other kinds: Owner question 1.
+- The transform of a format is called through its typed entry, which the mock function already depends on. A type with
+  an overriding transform keeps the lookup by id, because the override applies only once its own call has run.
+  Part 7b1 types that getter.
+- Generator params are the string params type. The rules read each param by name, `isRegex` is declared, and `pattern`
+  is read as `{source, flags}`, the shape its two forms share. The union of the two forms cost one function.
+- The run type's `kind` and `flags` are typed. Mocks read no other open member any more.
+- The two retry helpers take `Error`. The generated catch throws anything else again before the call, the same rule as
+  part 7b1.
+
+**5. `URL` and Temporal.**
+
+- The data module of a `URL` type leaves out the class reference under `target: 'scriptc'`. Generated code never needs
+  it there: `new URL(text)`, `instanceof URL` and a `URL` member all compile strict and run. So `{home: URL}` mocks
+  natively.
+- Two registry entries, each with a repro. `URL` as a value (`{classType: URL}`, `SC2020`) and in a list or `Set`
+  (`SC2009`). Temporal: `interface A {on: Temporal.PlainDate}` is refused with `SC2009`, and
+  `Temporal.PlainDate.from('2024-01-02')` compiles but throws `Temporal is not defined`. Part 8a names their ids in
+  its skip reasons.
 
 ### Stages (each leaves the tree working)
 
-1. **Re-check, measure, probe.** Re-check this plan against main (prerequisites landed). Measure: keep a copy of the
-   atomic validation suite (`pnpm miondevx core scriptc-suites --suite validation/Atomic --keep`; the suite is not in
-   the strict pool), compile it with `--target scriptc`, run `scriptc build --strict --tier static-only`, then
-   `scriptc coverage --explain-dynamic`; count the dynamic functions defined under `src/mocking/` and group them by
-   cause (`MockRandom`, options, node reads, values, hook, registry, Temporal / `URL`). Record the before count for
-   the PR.
-   Probe in small strict builds, one at a time: the value type with records and arrays (build, return, read back);
-   with Map and Set arms (expect bug 7); a record literal filled then returned as the value type (bug 3 / 15); a
-   generic hook binding closing over a `string` cursor; a typed per-kind registry slot called through the Map; a
-   typed string-to-string transform lookup. Each answer decides its stage below; a refusal is matched to its
-   registry bug or registered as a new one with a repro.
-2. **Options and registry.** `Partial<MockOptions>` in place of `DeepPartial`, pools typed, the registry typed per
-   kind, format params typed by name (with blocker 4's annotation type), generator signatures checked (already
-   `(ctx) => string`). Node behaviour unchanged; type tests updated.
-3. **Node fields** (only if part 6 left them `unknown`): the real field types on `RunType`, every switch on a typed
-   kind following the visitor rule.
-4. **The value type through the walkers**: walker, helpers, invalid walker, loose matcher, structural checks, unique
-   tracker. Same draws in the same order. The typed transform lookup.
-5. **Hook binding.**
-6. **What scriptc refuses**: Temporal, `URL` and every probe refusal get their registry entry (repro + scriptc
-   version) and a mark naming it, on the narrowest line.
-7. **Lock-in suite and pins**: the new strict suite at its measured pin; every strict pin that drops (mocking code is
-   in `features/inlineFactoryCalls` today) lowered to the measured value; none raised.
-
-## What the prerequisites will likely change under this plan
-
-- **Optimise generated code, part 6 (types said once)**: the typed factory header loses its function type and its
-  `utl: RTUtils`; the entry's `createRTFn` stays typed `(utl) => unknown`, and each typed lookup names its own type.
-  The walker's format transform lookup (blocker 7) must name its type the same way generated lookups do. Format
-  helpers type their locals with known types: no effect on the mock walker.
-- **Optimise part 5 (never compile dropped work)**: may change which noop `fmt` entries exist; the walker already
-  treats a missing or noop transform entry as "no transform". Re-check that path.
-- **Optimise part 7 (nodes for text)**: Go internals only (locals like `cyR`, the class handler module, the format
-  helper context); no effect on mocking.
-- **Optimise parts 3, 3b, 4**: output bytes and hoisting; no effect on the walker. They may move strict pins: read the
-  pins on main, not the numbers above.
-- **Visitor contract test, part 3 (TS)**: adds a per-kind Vitest row test (one row per kind and `ref`, run against
-  the real function) for every TS `...Visitor` without one. `mockVisitor` and `childMatchVisitor` have none today, so
-  they will have one. Those row tests are this part's safety net: typing keeps every row's answer. A new switch over
-  kinds added here is a `...Visitor` with its own row test.
-- **Part 6 of this feature**: `MockRandom` static (blocker 2); possibly the node fields typed (blocker 4). Read part
-  6's merged PR for both.
-- **Parts 1a to 5**: generated code, not the walker. Part 5 (typed inputs by default) may change the validators the
-  validation suites call after mocking; no effect on the mock values.
+1. **Measure.** Pins and split again. A new strict suite holds what no suite has: the `User` program, `values` with
+   nested settings, a registered function, a format with a transform, a custom generator, a `URL` member. Settle
+   Blockers 5 and 6.
+2. **Options**: the merge, the option type, the pool module, the registry entry of Blocker 3.
+3. **Native variants**: the `invalid` step, the class instance function, and the lane rule if it is not there yet.
+4. **Small typed forms**: generators first, then registry, run type members and catches.
+5. **`values`**: rows and shared checks on Node first, with no change of behaviour, then the lister, then the typed
+   lookup.
+6. **`URL` and Temporal.**
+7. **Close**: lower every pin that dropped, rewrite the pin comments (one still says 147 findings over a pin of 63),
+   docs, passes.
 
 ## Tests
 
-- Node: every mocking suite (`test/suites/mocking/`) passes unchanged, including the seeded values (`mockSeed`), the
-  invalid mocks and their depth distribution, hooks, per-element options, collection keywords, credit cards.
-- Fuzz lanes (`unit`, `types`, `nondata`) pass: they mock through the same generator.
-- Type tests (`test/types/mockCallOptions`, `mockReturnType`, `mockOptionsAugmentation`, `mockGenerators`): updated
-  for each public change; new ones pin the typed registry slots (a string slot returning a number is refused) and a
-  hook whose cursor type is inferred.
-- The visitor row tests of `mockVisitor` and `childMatchVisitor` (from the visitor contract feature) keep every row.
-- If blocker 7's check finds a double-applied transform: a test of a compound annotated node over a `replace` format.
-- scriptc: the new strict suite at its pin; `pnpm miondevx core scriptc-suites --strict` with no pin raised; the
-  mocking suites in the plain scriptc lane as today; each new registry entry's repro in the registry test.
-- The atomic validation suite's strict build: dynamic mocking functions before and after, in the PR.
+- **Strict suites**: the four pins above and the new suite go down to what is measured. Target after part 6: no finding
+  in a mock library file.
+- **Merge** (Node and native): call over factory over defaults for every option, and an explicit `undefined`.
+- **`values`** (Node and native): one table of wrong settings with the full error text, thrown when the factory is made
+  and at a call: nested, in a list, in a `Map`, two places with equal settings.
+- **Listers** (Node): for random settings, the rows of the generated lister equal those of the shared reader.
+- **Lister text** (Go): one row per kind that takes settings. It extends the existing visitor that prints the settings
+  type. A switch of its own needs the visitor contract test.
+- **`invalid: true`** natively throws the one text, with and without a validator in the program.
+- **Types**: the answer type of each registered kind, right and wrong; the new option type.
+- **`URL`**: a member, an optional member and an answer from `values`, natively. The Node-only entries whose reason is
+  the `URL` run type are looked at again.
+- **Seeds**: the seeded mock suites pass unchanged.
+- The marker API does not change. The typed lookup is tested with both `getRunTypeId` call shapes.
 
 ## Docs
 
-- Native scriptc page (`container/website/content/02.runtypes/02.guide/06.native-scriptc.md`), existing section
-  "Compiler Limits": the mocking lines (mocks of classes, callables and types with methods; index signatures crashing
-  in mocking) re-checked against the strict build and updated; the section's list of code that runs dynamic gains
-  whatever mocking keeps marked, with its scriptc bug. Fix the generated files table line that lists "mock functions"
-  among the compiled per-type functions in `<genDir>/types/*.ts`: mocking has no per-type function.
-- Mocking guide page (`container/website/content/02.runtypes/02.guide/07.mocking.md`), existing sections "Mock
-  Options" (pool types), "Per-Node Hook" (cursor type inferred) and "Format-Aware Mocks" (typed return per kind).
+- Native scriptc guide, existing section "Compiler Limits": the built-ins row (`URL` members work, `URL[]` does not),
+  the index signature row (check whether mocking still crashes) and the mocks row.
+- Same page, existing section "Native Mock Limits": the `invalid: true` row, and `anyValuesList` if question 2 is a yes.
+- Mocking guide, existing section "Mock Options": only if the text on partial options changes.
+- Release note for the two type changes: partial options, and the answer types of `registerMockingFunction`.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
 
 ## Fuzzing
 
-No new fuzz test: typing only, no new behaviour. The existing fuzz lanes already use the generator as an oracle (every
-mock validates); they must stay green.
+The type fuzz lanes no longer try random `values` (small finds row 109, the owner decides on it later). So this part
+adds its own small check to the mock lane: random settings for a random type, and the lister gives the same rows as the
+shared reader. If row 109 is built first, use its settings generator.
 
 ## Out of scope
 
-- **Per-type generated mock functions** (the generator emitting a typed mock per type): the full fix for the walker,
-  removing the runtime interpreter and the boundary conversion. The original request said they "belong to the
-  generated-code typing work", but no part of this feature takes them: parts 1a to 4 type the families that exist, and
-  mocking is not one. It is a new generated family over every kind, hooks, registered format functions, structural
-  rejection sampling, invalid mocks and seeded draw-order parity: feature-sized. Taken by nobody: they stay out of
-  this feature (owner, 2026-12-25). Any walker this part leaves marked is listed in the PR as a gap a generated mock
-  would close.
-- **The cycle walker** (`nav` / `dfs` of the circular reference check, the `findCycle` pure function) also walks
-  values of any shape: it reads `value[key]` through `as any`, iterates arrays, Sets, Maps and own keys, and stores a
-  descent stack of `unknown`. It is not mocking: the armed `{rejectCircularRefs: true}` validators, error collectors,
-  parse and JSON functions call it inline with their own input and a skeleton the Go side bakes per type. A typed
-  value cannot reach an `unknown` parameter without boxing, so its static form is a typed walk generated per type from
-  that skeleton: generated-code work on input checks. Owner: part 7c (owner split, 2026-12-25; part 5 did not take
-  it). The earlier proposals (part 5, else a part of its own after part 6) are superseded. Not taken here.
-- Moving the mocking suites and the validation suites to strict: part 8.
-- Typing the entry walker and the native test runner: part 6.
+- The native runner, the entry walker, the injected id slot: part 6.
+- `getPureFn` and `getRTFn` types, the runtime class registry, other catches: part 7b1.
+- Validators that take `any`, and their spread: part 5.
+- `RunType`'s open members `literal`, `defaultVal`, `values`, `typeMeta`: part 8a. Mocks no longer read them.
+- Unique items and key scans: part 7c. The mock library has no copy of the unique items text any more.
+- Every mock suite on the strict lane: part 8a and later.
+- The rows of the small finds list, and the todo on symbol mocks and tuple brands.
 
 ## Limits
 
-- The value a mock call returns is built as the value type and converted to `DataOnly<T>` once per call, at the
-  function `createMockDataFn` returns: a scriptc checked conversion, not a native struct built in place. Only per-type
-  generated mocks remove it.
-- User callbacks stay function values: a registered format function, a generator and a hook run through their typed
-  slot; one whose type differs from the slot's is adapted at the call.
-- Map and Set mocks hold `unknown` entries while scriptc bug 7 holds; Temporal and `URL` mocks stay unavailable
-  natively while scriptc lowers neither. Each such line carries a mark naming its bug.
-- Public type changes (each listed in the PR): `MockOptions` pool types, `MockFormatFn` return per kind, the hook's
-  value type and inferred cursor, `RunTypeMockOptions.mock` as `Partial<MockOptions>`, the new exported `MockValue`,
-  and the node fields if this part types them.
+- The types in the table of refused mocks stay refused, `URL` members aside.
+- Natively, settings changed at run time to hold themselves throw past the 8 levels their type allows, so the place in
+  the text is deeper than on Node.
+- Natively, wrong shapes passed to `values` through `any` fail with scriptc's own cast error, not with mion's text.
+- Until part 5 lands its typed validators, a mock with rules keeps their findings.
 
 ## Done when
 
-- The mocking functions in the strict build of the atomic validation suite drop to the marked ones only, each mark
-  naming a registered scriptc bug; the count before and after is in the PR.
-- The new strict mocking suite builds strict at its measured pin; no strict scriptc pin rises; pins that drop are
-  lowered to the measured value.
-- Node mocks unchanged: the mocking tests (seeded values included) and the fuzz lanes pass.
-- Every public type change is listed in the PR with its reason; the type tests pin each.
-- Every walker left marked is listed in the PR as a gap per-type generated mocks would close.
-- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
-  each committed on its own.
+- No `any` or `unknown` in the mock library's native build, but for the kept option types, the registered scriptc
+  limits and what the owner decides below. No mark without a registry entry that has a bug number and a repro.
+- The mock pins are lower and exact, `SC6001` is 0 from the mock library, and no pin went up.
+- `createMockDataFn<{home: URL}>()()` runs in a strict native program.
+- Every wrong `values` setting throws the same text on Node and natively, but for the Limits.
+- No seeded value changed.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.
 
-## Owner decisions
+## Owner questions (open)
 
-- **Per-type generated mock functions: nobody in this feature** (owner, 2026-12-25, as recommended). Mocks run in
-  tests, not on hot paths; a generated mock family is feature-sized; this part's value type already removes every
-  dynamic function scriptc does not refuse. The cost: one checked conversion per mock call (Limits). The rejected
-  alternative: a new part after part 7, sized as its own feature.
+1. **What may a function registered for a list or class kind return?** For text and numbers the kind says the type. For
+   other kinds it does not:
+
+   ```ts
+   registerMockingFunction(RunTypeKind.array, () => ['x']); // answers for string[] and for {id: number}[]
+   ```
+
+   Recommendation: keep `unknown` for those kinds as a listed exception. It works natively today through a checked
+   cast. The alternative is a clear native error, which takes a working thing away.
+2. **May `random.any()` without a list throw in a native program?** It draws from a list of mixed values that no typed
+   native mock can use, and the list alone costs a dynamic function in every program:
+
+   ```ts
+   values: {note: ({random}) => String(random.any())} // Node: one of 23 values. Native: throws, pass a list
+   ```
+
+   Recommendation: yes. `random.any(['a', 'b'])` keeps working on both sides.

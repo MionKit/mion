@@ -65,7 +65,7 @@ that moves most of the 451 loose factories of the plain typed build. The owner s
 keeps the scope at `scriptc`, the plain typed build keeps its union walks loose, and part 4 must keep a gate for
 it".
 
-### How it works today (main, 2026-12-25)
+### How it works today (main `ce9995ede`, 2026-12-30)
 
 - The capability registry (`ts-go-runtypes/pkg/target/scriptc_workarounds.json`) holds `typed-union-arms`
   (capability `TypedUnionArms`, scope `scriptc`, no bug): "An any view of a union runs on the dynamic tier: unions
@@ -73,36 +73,36 @@ it".
   Scope decides on which profiles it is active (`scriptc` only, `typed` every typed build, `all`).
 - **Root gate**: a wire walk (clone and compact encoders) of a root union is loose unless `typedUnionArmsRoot` (needs
   the capability and a layout with typed object arms); the value copy (removeUnknownKeys) of a root union is loose
-  unless the capability is on; a typed-input decoder of a root union is loose unless `typedUnionArmsDecodeRoot`.
-- **`typedWireUnionLayout`** (`typed_wire_union.go:11`) refuses: no capability or the union-member-keys families
+  unless the capability is on; a typed-input restore of a root union is loose unless `typedUnionArmsDecodeRoot`; a typed
+  parse of one keeps its typed signature and falls back inside (`let u0: any`).
+- **`typedWireUnionLayout`** (`typed_wire_union.go`) refuses: no capability or the union-member-keys families
   (`ChecksUnionMemberKeys`); compact with object members (part 3d); no typed object arms; a merged prop with more than
   one candidate (unless it is the discriminant); and any atomic member without a direct value test that is read by its
-  JSON kind when that kind is array or object, or when another bare member shares the kind (`bareKindShared`). A
-  refusal reaches `emitTypedWireLooseFallbackCode` (`typed_wire.go:153`), which writes `let u0: any`.
-- **Member guards**: an encoder picks the member a value belongs to with `unionMemberValidateCheck`
-  (`json_prepare.go:472`): a leaf member inlines its own check (`tryInlineLeafValidateCheck`, `:488`); any other
-  calls the plain validator through the cache, `Eq2V_<member>?.fn(v)`, typed by the plain validate signature (input
-  `unknown`, inner `any`). The typed validate signature exists (`sigValidateTyped`, `tssignature.go:105`: input the
-  value, result `boolean`), picked today by `signatureForVariant(tag, typedInput)` (`tssignature.go:150`) only for
-  the typed-input validator variant.
-- **Typed-input validators' union arm** (`validate.go:646`) casts `v` to `any` for the whole union when
-  `unionNeedsAnyCast` (`validate.go:712`): more than one non-nullish member and one object-like, array, tuple, class or
-  named member. TypeScript cannot narrow the arms' property reads without it.
-- Related scriptc bugs (registry): bug 15 `record-union-literal-as-unknown` (once an object literal fills a
-  `Record<string, number>` union, `typeof` on it seen as `unknown` segfaults; no workaround, the suite holding it runs
-  its own binary); bug 11 (part 3c); bug 16 `literal-tuple-slot-cast-unchecked`; bug 18 `date-from-narrowed-union`
-  (`new Date(s)` dynamic when `s` was narrowed out of `string | 0`, capability `CastsDateConstructorArg`); bug 19
-  `undefined-arm-not-narrowed` (a union value checked by `typeof v === 'undefined'` still converts as the whole union
-  into a tuple slot typed `undefined | null`, SC2003; no workaround: a union's undefined member writes the `null` JSON
-  holds, so mion never converts it); bug 20 `typeof-cast-read-several-arms` (`typeof` over a cast property read
-  matching several union arms does not compile, SC1090, capability `CastsTypeofOperand`, so a typed union encoder casts
-  that operand to `object | null`).
+  JSON kind when that kind is array or object, or when another bare member shares the kind (`bareKindShared`). A refusal
+  reaches `emitTypedWireLooseFallbackCode` (`typed_wire.go`), which writes `let u0: any`.
+- **Member guards**: an encoder picks the member a value belongs to with `unionMemberValidateCheck` (`json_prepare.go`):
+  a leaf member inlines its own check (`tryInlineLeafValidateCheck`); any other calls the plain validator through the
+  cache, `Eq2V_<member>?.fn(v)`, typed by the plain validate signature (input `unknown`, inner `any`). The typed
+  validate signature exists (`sigValidateTyped`, `tssignature.go`: input the value, result `boolean`), picked today by
+  `signatureForVariant(tag, typedInput)` only for the typed-input validator variant.
+- **Typed-input validators' union arm** (`validate.go`) casts `v` to `any` for the whole union when `unionNeedsAnyCast`:
+  more than one non-nullish member and one object-like, array, tuple, class or named member. TypeScript cannot narrow
+  the arms' property reads without it.
+- Related scriptc bugs (registry): bug 15 `record-union-literal-as-unknown` (once a call uses a union of a
+  `Record<string, T>` and an object, `typeof` on such a record seen as `unknown` segfaults; no workaround, the suite
+  holding it runs its own binary); bug 11 (part 3c); bug 16 `literal-tuple-slot-cast-unchecked`; bug 18
+  `date-from-narrowed-union` (`new Date(s)` dynamic when `s` was narrowed out of `string | 0`, capability
+  `CastsDateConstructorArg`); bug 19 `undefined-arm-not-narrowed` (a union value checked by `typeof v === 'undefined'`
+  still converts as the whole union into a tuple slot typed `undefined | null`, SC2003; no workaround: a union's
+  undefined member writes the `null` JSON holds, so mion never converts it); bug 20 `typeof-cast-read-several-arms`
+  (`typeof` over a cast property read matching several union arms does not compile, SC1090, capability
+  `CastsTypeofOperand`, so a typed union encoder casts that operand to `object | null`).
 - From the strict tests work (its PR, #798): "Typed union encoders: a cast property read casts its `typeof` operand to
   `object | null` and asserts its tag read (`!`), both TS-only" and "Nullable discriminated union arms read through a
   cast accessor: the tag read gets a TS-only `!`"; "Undefined union arm: typed encoders write `void v` (new scriptc bug
   19)". These stay as they are unless stage 1 finds bug 19 or 20 fixed.
 
-### Facts found (re-check each)
+### Facts found (probes run again on 2026-12-30)
 
 Probe recipe: as in part 3a (`mion-bin/mion compile --target scriptc --gen-dir gen`; `--emit-mode ts --fixed-tuples`
 for the plain typed build; read after `createRTFn:`). scriptc could not run on the planning host.
@@ -116,15 +116,15 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
   string, `{p?: Date | string}` (`(v.p as any)`) and the sub-wrapped union; a self call reads `mjzh((v[i0] as any))`.
 - On the plain typed build every root union encoder is loose, the recursive clone encoder of a union is loose, and the
   Map keyed by a union's parse uses the fallback `let u0: any = mk0`.
-- Router corpus (handed over by the generated code optimisation; re-check:
+- Router corpus (handed over by the generated code optimisation; re-measure at the start, the counts are of 2026-12-24:
   `pnpm miondevx core output-compare --variant rpc-router/ts --variant rpc-router/scriptc --keep`, count after
   `createRTFn:` under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`): **most body `any`s are the
-  loose path**. Plain typed run: 451 of 1,123 typed factories are loose (inner `(v: any): any`, return cast); outside
-  them the only body `any`s are the validator inputs (`v: any`, the signature table), their hoisted functions' `v?:
-  any` (66), the errors lookups' `...rest: any[]` (60), the class registration slot `let cs_x: any`, and 3 `const r0:
-  any`. scriptc run: 47 of 960 loose; outside them the validator inputs, the parse union try arm's `let el: any` (14),
-  the loose fallback `let u: any` (10) and one `src: any`. (Owners: validator inputs and errors lookups part 5, hoisted
-  functions part 4, class slot part 3f, `const r0` part 3b, `src` part 3d, try arm and loose fallback here.)
+  loose path**. Plain typed run: 451 of 1,123 typed factories are loose (inner `(v: any): any`); outside them the only
+  body `any`s are the validator inputs (`v: any`, the signature table), their hoisted functions' `v?: any` (66), the
+  errors lookups' `...rest: any[]` (60), the class registration slot `let cs_x: any`, and 3 `const r0: any`. scriptc
+  run: 47 of 960 loose; outside them the validator inputs, the parse union try arm's `let el: any` (14), the loose
+  fallback `let u: any` (10) and one `src: any`. (Owners: validator inputs and errors lookups part 5, hoisted functions
+  part 4, class slot part 3f, `const r0` part 3b, `src` part 3d, try arm and loose fallback here.)
 - wireTypesUnions pin `{SC6101: 2, SC6107: 117}`: "34 for the untyped code the emitters still write for an object
   union (… a colliding union inside 4, a tuple beside a string 6); +1 per tuple member type, the validator the encoder
   picks it by reads `v: any` (3 + 3 + 3 + 4 with their collisions)". This part's share: colliding inside 4, tuple
@@ -134,47 +134,57 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
 
 ### Evidence: gap 4, class members reaching guard and sub-wrap code (umbrella, kept whole)
 
-`{a: Tock[]} | {a: string[]}`, `Bag[] | string[]`, `Bag | Record<string, number>`. Line numbers of #808 head 93e41bd;
-today's in brackets.
+`{a: Tock[]} | {a: string[]}`, `Bag[] | string[]`, `Bag | Record<string, number>`. Measured on #808 head 93e41bd; every
+function named here is still on main (2026-12-30).
 
-- Where: member guards call the plain validator, `unionMemberValidateCheck` (`json_prepare.go:491`) [now `:472`] →
-  `Eq2V_<member>?.fn(v)`, typed by `sigValidate` (`tssignature.go`) with an `any` inner. A class with an index
-  signature (`Bag`) also fails `typedObjectArms` (`union_flat_layout.go:705`, `hasIndexSignatureMember` `:488`) [now
-  `:694`, `:471`] and trips `looseIndexSig` (`walker.go:789`); a class serializer writing `W_` trips
-  `registrySerializedClass` (`walker.go:915`) [now `:933`, part 3f].
-- Typed form: on a typed walk the guard calls a typed validator with the union slot type as input
-  (`sigValidateTyped`, `tssignature.go`, picked by `signatureForVariant`), or inlines `instanceof` for a class (copy
-  `tryInlineLeafValidateCheck`). An index-signature member copies declared props by name and the rest with
-  `for (const k in v)` into a `Record<string, X>` local (copy `emitMergedObjectOpenClone`,
-  `json_prepare_clone.go:1118`) [now `:1128`].
+- Where: member guards call the plain validator, `unionMemberValidateCheck` (`json_prepare.go`) →
+  `Eq2V_<member>?.fn(v)`, typed by `sigValidate` (`tssignature.go`) with an `any` inner. A class with an index signature
+  (`Bag`) also fails `typedObjectArms` (`union_flat_layout.go`, `hasIndexSignatureMember`) and trips `looseIndexSig`
+  (`walker.go`); a class serializer writing `W_` trips `registrySerializedClass` (`walker.go`, part 3f).
+- Typed form: on a typed walk the guard calls a typed validator with the union slot type as input (`sigValidateTyped`,
+  `tssignature.go`, picked by `signatureForVariant`), or inlines `instanceof` for a class (copy
+  `tryInlineLeafValidateCheck`). An index-signature member copies declared props by name and the rest with `for (const k
+  in v)` into a `Record<string, X>` local (copy `emitMergedObjectOpenClone`, `json_prepare_clone.go`).
 - Risks: bug 15 (no literal typed as a union holding a Record), bug 11 mixed index, bug 19 undefined-arm-not-narrowed,
   bug 20.
 - Removes: most of `{a: Tock[]} | {a: string[]}` (11/+2 → ~0-3), 2-4 per `Bag` row.
 - Done check (for gaps 1 to 4): `pnpm miondevx core scriptc-suites --strict --suite wireTypesUnions` and
   `--suite wireTypesClasses`, each row alone against the base, and the JSON text unchanged (no wire change).
 
-### What the prerequisites will likely change under this plan (re-check here first)
+### What landed under this plan (2026-12-30, main `ce9995ede`)
 
-- **Optimisation part 6:** a cast accessor becomes one node; a proven tag cast and batch-null shapes are said once.
-  Look at: `(v as any)` reads, the `'a' as any` tag cast.
-- **Optimisation part 7:** arrows become function constructs (the dropped key probe `((w: any) => …)`, the grouped
-  predicate). Look at: what still carries `any` after it.
-- **Part 5 (typed inputs by default)** removes the `typedInput` option and its variant axis entirely; its union
-  validator arms reuse this part's typed member guard. So the guard is described below without the variant name, and
-  must not depend on `ctx.TypedInput()` or `signatureForVariant`'s `typedInput` flag.
-- **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1a to 3d:** gap reasons "root union without typed arms", "`(v as any)` reads", "flat union restore `(v as
-  unknown)`", "parse union locals", "grouped union predicate", "union dropped key probe", "proven tag cast",
-  "typed-input union child read"; part 3d's typed object arms for undiscriminated and compact object unions.
+- A cast accessor is one node, a proven tag cast is still `'a' as any`; arrows are function nodes (the dropped key probe
+  and the grouped predicate still take `any`). No factory header type, no return cast.
+- **scriptc facts found since, that the guards meet:**
+  - bug 38 `narrowed-union-keeps-its-type` (capability `SettlesAnswersFirst`): after a `typeof` test scriptc still sees
+    the whole union, and an optional chain on it (`v?.[0]`, `v?.['b-c']`) crashes. A guard reads with no `?.` on the
+    narrowed value;
+  - `value-of-another-object-type`: a value of one object type does not compile where another is expected (SC2002,
+    SC1090), even after a type guard, unless each member fits. So `v is T_member` alone may not let the arm hand `v` to
+    a function taking `T_member`. It compiles when narrowed from `unknown`, which is not an option here: stage 1 checks
+    the guard with the arm's next call;
+  - bug 15 is wider: the crash also needs only a call over a union of a `Record<string, T>` and an object, and a spread
+    of the record crashes too.
+- New kind switches carry a `//mion:visitor`, `//mion:every-kind` or `//mion:kind-subset` label and a row test.
+- **Mocks** call validators only for the type's rules (part 5's typed inputs) and pick a union arm by number, so they
+  use no member guard.
+- **Part 5 (typed inputs by default), after this part,** removes the `typedInput` option and its variant axis entirely;
+  its union validator arms reuse this part's typed member guard. So the guard is described below without the variant
+  name, and must not depend on `ctx.TypedInput()` or `signatureForVariant`'s `typedInput` flag.
+- **Parts 1a to 3d, still to come:** gap reasons "root union without typed arms", "`(v as any)` reads", "flat union
+  restore `(v as unknown)`", "parse union locals", "grouped union predicate", "union dropped key probe", "proven tag
+  cast", "typed-input union child read"; part 3d's typed object arms for undiscriminated and compact object unions.
 
 ## Blockers
 
 - **Widening `TypedUnionArms` to every typed build.** On Node the member-by-member code must do the same thing as the
   flat code: same wire, same errors (the capability carries no `shapesWire`). Solution: change the registry scope to
-  `typed`; run every JS suite in the ts-emit project and the generated code oracle (base vs head) over the router
-  corpus to prove the output and errors identical; the undiscriminated-union warning the capability reports must not
-  reach plain typed builds for shapes part 3d typed (if no case is left, the warning goes with every trace).
-  Rejected: a second, plain-build-only typed union path (two paths to keep, against the one-contract rule).
+  `typed`; run every JS suite in the ts-emit project and the generated code oracle (base vs head) over the router corpus
+  to prove the output and errors identical. Bug 20's capability (`CastsTypeofOperand`) is scope `scriptc`, and the cast
+  it adds sits in the typed arms: check whether the plain typed build, compiled by scriptc, now needs it, and widen its
+  scope with this one if so. The undiscriminated-union warning the capability reports must not reach plain typed builds
+  for shapes part 3d typed (if no case is left, the warning goes with every trace). Rejected: a second, plain-build-only
+  typed union path (two paths to keep, against the one-contract rule).
 - **Atomic members read by JSON kind next to an array or object member.** The typed arm needs a test that tells the
   members apart on the wire. Solution: each bare member's arm narrows by its JSON kind with a typed guard on the wire
   slot type (`Array.isArray(u)` for the array member, `typeof u === 'object' && u !== null` for the object member,
@@ -194,8 +204,8 @@ today's in brackets.
   bug 20 (read the operand into a local first). Rejected: calling the plain validator (input `unknown`, inner `any`);
   casting the value to the member before the test (an early member cast throws on a sibling under scriptc).
 - **The validator's union cast `(v as any)`.** Solution: the union arm of the validator tests each member through the
-  typed member guard above, so no cast of the whole union is needed; `unionNeedsAnyCast` and `castUnionAccessor` go.
-  Self calls of a recursive validator pass the narrowed value. Rejected: a cast per read.
+  typed member guard above, so no cast of the whole union is needed; `unionNeedsAnyCast` goes with its one use. Self
+  calls of a recursive validator pass the narrowed value. Rejected: a cast per read.
 - **Parse union locals.** Solution: the try arm declares one local for the input (the slot type) and a second for the
   rebuilt value (the member's type), both typed, instead of one `any` assigned back; the kept list is typed by the
   member's list type; the grouped predicate's parameter takes the slot type. Rejected: a cast at the assignment.
@@ -203,7 +213,7 @@ today's in brackets.
   survives, one `unknown`-free local of the wire slot union read once.
 - **The proven tag cast `'a' as any`** and **the dropped key probe `((w: any) => {try …})`.** Solution: the tag is a
   literal of the discriminant's type, written as such (`'a' as const` or the literal in a typed slot); the probe takes
-  the wire slot type. Re-check both after optimisation parts 6 and 7.
+  the wire slot type.
 - **The tuple member pick.** Solution: the encoder picks a tuple member through the typed member guard (input the slot
   type, `Array.isArray` plus length first), so no `v: any` validator.
 - **Bug 19 and bug 20.** Solution: keep `void v` for the undefined member and the `object | null` operand cast with the

@@ -2,7 +2,7 @@
 type: chore
 spec: full-plan
 size: complex
-status: blocked
+status: ready
 created: 2026-12-25
 ---
 
@@ -57,8 +57,9 @@ the array's item view, it answers `W_arr[number]` as a node. Part 1b makes every
 - Overall rule (owner, 2026-12-25): the goal stays no untyped / slow path; fix almost all types; exceptions are
   exceptions (a registered scriptc bug with a repro, an external spec forcing `unknown`, or a decision the owner listed
   explicitly).
-- Tidy-up (owner, 2026-12-25): no scriptc part starts before the generated code optimisation feature and the visitor
-  contract test feature are fully merged; every part was planned up front knowing those will move code under it.
+- Tidy-up (owner, 2026-12-25): no scriptc part starts before the generated code optimisation, the visitor contract test
+  and the generated mocks are fully merged. All three are on main now, so nothing blocks this part. The facts below were
+  checked again on 2026-12-30 (main `ce9995ede`).
 
 ### Owner rules from the umbrella that bind this part (2026-12-15 unless marked)
 
@@ -70,7 +71,7 @@ the array's item view, it answers `W_arr[number]` as a node. Part 1b makes every
   as one object with every member's field optional, a Map's entries).
 - Typing changes annotations and casts only. This part changes no output at all.
 
-### How type printing works today (read on 2026-12-25, main `8f30590`)
+### How type printing works today (checked on 2026-12-30, main `ce9995ede`)
 
 - **The shared front door.** `typeprint.Print` resolves refs, asks the printer's `Reference` hook (a node printed as a
   name), guards cycles (`BackEdge`), asks `Format` (a format brand spelled instead of the kind), dispatches to the
@@ -109,9 +110,14 @@ the array's item view, it answers `W_arr[number]` as a node. Part 1b makes every
   package of the type functions package, which imports nothing from the type functions package. Its print records the
   modules a name needs imported. It has no intersection, no readonly operator, no readonly / accessor / tagged members,
   no method or call signature members.
-- **Body types today.** About 15 helpers pick a body type (value type, wire type, wire type of a child, the typed
-  target annotation, the readonly array fill form `T_x[number][]`, local binders, the signature rows, the copy type,
-  …). They name modules and narrow them by position (`W_x[number]`); none asks a printer.
+- **The mock settings type is on nodes already.** `MockValuesPrinter` prints each `V_x` module from type nodes. It is
+  not a `typeprint.Printer` and has nothing to convert; it only follows the node model when that moves. The mocks also
+  added names to the model that move with it: a generic over an imported name (`MockAnswer<T_x>`), `MockCall`,
+  `MockValues` and `MockMutable`.
+- **Body types today.** About 15 helpers pick a body type (value type, wire type, wire type of a child, the typed target
+  annotation, the readonly array fill form `T_x[number][]`, local binders, the signature rows, the copy type, …), and
+  the mock emitters pick theirs the same way (list items, the readonly view `MockMutable<T_x>`, the settings type). They
+  name modules and narrow them by position (`W_x[number]`); none asks a printer.
 - **Row tests over the printers** (the visitor rule's coverage tests):
   - `TestPrinters_PrintOrRefuseEachKind` (convert): per kind, the declaration, data-only and source printers all print
     the kind's smallest node, or all refuse it with the "not convertible yet" diagnostic.
@@ -123,18 +129,16 @@ the array's item view, it answers `W_arr[number]` as a node. Part 1b makes every
     (reference, back edge, format and metadata order; the member container and index).
 - **The visitor rule** (`ts-go-runtypes/AGENTS.md`): one `...Visitor` function per walk over kinds, one switch, every
   kind, no `default`; "Another output → its own visitor"; a variant is an option field read inside a case; each node
-  enters through its front door (`typeprint.Print` is one); a coverage test per walk; never an interface with one
-  method per kind.
+  enters through its front door (`typeprint.Print` is one); a coverage test per walk; never an interface with one method
+  per kind. The visitor contract test fails a kind switch without a label: `//mion:visitor <RowTest>`,
+  `//mion:every-kind <RowTest>` (a helper about one node that lists every kind) or `//mion:kind-subset`.
 
 ## Blockers
 
-- **Blocked on two features (owner, 2026-12-25).** The visitor contract test feature labels every kind switch
-  (`//mion:visitor <RowTest>` or `//mion:kind-subset`) and gives each visitor a row test: the five printer switches and
-  the fake get their labels there, and this part keeps them. The generated code optimisation feature (part 6, types said
-  once; part 7, nodes for text) reshapes the body types and the type node model this part extends: part 6 makes a
-  cast one node carrying its form and removes the context's any type from the format packages; part 7 turns arrow
-  functions, the class handler module and more text into nodes. Solution: build after both merge; stage 1 re-reads this
-  todo against main (printer list, helper list, type node kinds, row tests, labels).
+- **The code moved under this plan.** The prerequisites landed: the five printer switches and the fake carry their
+  labels and row tests, which this part keeps; a cast is one node carrying its form; arrow functions and the class
+  handler module are nodes; the mock emitters came in as a new family. The interface, the printer list and the twelve
+  type node kinds are as described above. Solution: stage 1 still re-reads the helper lists, which nobody pinned.
 - **Text becomes nodes without moving a byte.** Every module file, every `mion convert` output and every api-types
   declaration must print exactly as today. Solution: each shared helper and each printer case builds the node that
   prints today's text; the node print is the only text producer. Proof: the existing golden and module tests unchanged,
@@ -199,8 +203,8 @@ change; generated bodies untouched (no body asks a printer until part 1b).
    refusal. Module text, `mion convert` text and api-types text are that node's print; part 1b's contract hands the same
    node to generated bodies. So "one printer per output" holds for bodies too, with no second answer that could drift.
 2. **Every printer, converters included.** The five printers and the fake answer nodes for every kind they print today;
-   their switches stay the same switches (same kinds, same refusals, same labels from the visitor contract test feature).
-   The converters build their nodes through the grown model; nothing they print becomes text glued into a node.
+   their switches stay the same switches (same kinds, same refusals, same labels). The converters build their nodes
+   through the grown model; nothing they print becomes text glued into a node.
 3. **Views.** A view is "the type at a part of this node" for one output, set on the walk by the front door and read
    inside the kind's case:
    - structural views every output shares, answered by the shared helpers, so a printer using a helper answers them with
@@ -224,10 +228,10 @@ change; generated bodies untouched (no body asks a printer until part 1b).
 
 ### Stages
 
-1. **Re-check and plan, then the owner.** On main after the prerequisites: re-read the printer list, the shared helpers,
-   the converter-only spellings, the type node kinds, the body helpers' views (every view a body narrows or spells today)
-   and the row tests with their new labels. Write the node model growth, the view list (per view: owning printer, case,
-   named or structural answer) and the printer reason list into the plan. **The plan goes to the owner before any code**
+1. **Re-check and plan, then the owner.** On main: re-read the printer list, the shared helpers, the converter-only
+   spellings, the type node kinds, the body helpers' views (every view a body narrows or spells today, the mock emitters
+   included) and the row tests. Write the node model growth, the view list (per view: owning printer, case, named or
+   structural answer) and the printer reason list into the plan. **The plan goes to the owner before any code**
    (umbrella rule). Their changes fold into this todo in the PR's first commit.
 2. **The node model moves and grows.** The type node model and its print move into the printer package with the new
    kinds and flags; the code node package uses them. No printer changes; every test passes.

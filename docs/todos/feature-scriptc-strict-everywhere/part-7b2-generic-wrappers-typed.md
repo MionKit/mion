@@ -46,8 +46,8 @@ function guard<T>(fns?: InjectTypeFnArgs<T, 'validate', 'validationErrors'>) {
 
 ### Status and order
 
-- Blocked like the whole feature (owner, 2026-12-25): no part starts before the generated code optimisation feature
-  and the visitor contract test feature are fully merged.
+- Blocked by the order of the feature (next line). The feature's prerequisites (optimised generated code, visitor
+  contract test, generated mocks) are merged; checked against main on 2026-12-30.
 - Order inside the library work: 7 → 7b1 → 7b2 → 7c → 7d → 8a. This part waits for part 3f (the shared call result
   rewrite), parts 5 and 5b (the families' public types at `T`: validators take `T`, clone wire `JSONShape<T>`, compact
   wire `CompactJSONShape<T>`), part 6 (the receiving functions' typed injected slot) and part 7b1 (the `createX` file,
@@ -70,12 +70,13 @@ function guard<T>(fns?: InjectTypeFnArgs<T, 'validate', 'validationErrors'>) {
   casts only, so JS behaviour, the wire and the errors stay the same on Node; types on every typed build; a caller
   holding an untyped value passes it `as any`, never `as unknown as T`.
 
-### How it works today (checked 2026-12-25, re-check)
+### How it works today (checked 2026-12-30)
 
 - **`getRTFunction<K>(injected: unknown, fallback?)`** (run-types, exported on `./runtime`) recovers any family's
   compiled function from an injected entry and returns `RTFunctionByKey[K]`, or the fallback (identity) on a key
-  miss. `RTFunctionByKey` maps every family key a marker can name to its function type; its comment: "Generic
-  families get `T = unknown`; `createX<T>()` keeps `T`."
+  miss. `RTFunctionByKey` maps every family key `getRTFunction` can recover to its function type; its comment: "Generic
+  families get `T = unknown`; `createX<T>()` keeps `T`." Three marker names are not in it: `mock` (its slot holds `T`'s
+  own entry, and the typed mock lookup is part 7's), `jsonSchema` and `classSerializerReg`. They stay out.
 - **The multi-family marker.** `InjectTypeFnArgs<T, F1, …, F12>`: the injected value is an array of entries, one per
   named family in declaration order; a wrapper destructures it positionally or projects it by family tag. A family
   named twice reports `marker-duplicate-function-family`. Helper signatures must spell the marker out (the scanner
@@ -104,9 +105,10 @@ function guard<T>(fns?: InjectTypeFnArgs<T, 'validate', 'validationErrors'>) {
    `getRTFunction<K, T>(injected, fallback?)` returns `RTFunctionByKey<T>[K]`; its injected slot takes the typed entry
    slot part 6 gave the receiving functions, never `unknown`. Rejected: keeping the default and documenting the
    explicit form (the untyped form stays the easy one).
-2. **A generic wrapper's calls are static only if scriptc specialises the body per instantiation.** Probe (stage 1,
-   pinned scriptc, `--strict --tier static-only`): a wrapper like the example, instantiated for an object type and a
-   union, called from typed code: 0 SC6107 / SC6101 at the inner call. If scriptc keeps a generic body dynamic, that
+2. **A generic wrapper's calls are static only if scriptc specialises the body per instantiation.** It does for the
+   plain shape: `guard<T>(is: (v: T) => boolean)` returning `(v: T) => is(v)`, instantiated for an object type and a
+   union, builds under `--strict --tier static-only` with no finding (probed 2026-12-30). Stage 1 repeats it with the
+   function recovered from an injected entry. If scriptc keeps a generic body dynamic, that
    is a scriptc bug with a minimal repro and a registry entry (the allowed exception kind), and the wrapper's docs say
    so; or the part stops and asks.
 3. **Value-level JSON families inside a wrapper meet a public type that is not the generated one.** At `T`, the clone
@@ -170,8 +172,8 @@ stays off the scriptc build.
 
 ## Docs
 
-- `container/website/content/02.runtypes/02.guide/10.compiler-markers.md`: the `getRTFunction` and multi-family
-  marker text (the `T` argument, the typed result).
+- `container/website/content/02.runtypes/02.guide/10.compiler-markers.md`: sections "Requesting Several Functions in One
+  Marker", "Turning a Handle into a Function" and "Wrapping Generated Functions" (the `T` argument, the typed result).
 - `06.native-scriptc.md`, "Native Fast Path": generic wrappers are static once instantiated (or the registered bug, per
   Blocker 2).
 - Breaking (TypeScript only): a `!` commit with a release note (`RTFunctionByKey` needs `T`; `getRTFunction` takes

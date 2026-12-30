@@ -84,32 +84,32 @@ profiles; part 3e turns them on for the plain typed build. Cost of the assumptio
 part 3e widening; the plain typed build's root union encoders are all loose today (even `string | number | boolean`),
 which part 3e fixes.
 
-### How it works today (main, 2026-12-25)
+### How it works today (main `ce9995ede`, 2026-12-30)
 
-- **The shared cause** (umbrella's union gaps, measured on #808 head 93e41bd, scriptc 0.5.1): `Walker.useLooseInner()`
-  (`walker.go:798` today, `:781` then). When it fires, `innerParams` types argument 0 `any`, `innerResultType`
-  returns `any`, `createFnInContext` types closure parameters `v?: any`, and the emitters write `any` on their locals.
-  Each gap below is one reason the gate fires: give that node a typed form and the gate goes typed on its own.
+- **The shared cause** (umbrella's union gaps, measured on #808 head 93e41bd, scriptc 0.5.1): `Walker.useLooseInner()`.
+  When it fires, `innerParams` types argument 0 `any`, `innerResultType` returns `any`, `createFnInContext` types
+  closure parameters `v?: any`, and the emitters write `any` on their locals. Each gap below is one reason the gate
+  fires: give that node a typed form and the gate goes typed on its own.
 - A union's members are laid out once (`FlatLayout`, `wireUnionOf`): atomic members, object members, merged props
   (one prop name shared by several object members, with its candidates), a discriminant if one exists.
-- **Typed object arms** (`typedObjectArms`, `union_flat_layout.go:693`): the encoder and decoder go member by member
-  when there is at most one object member or a discriminant, an atomic exclusion test exists, no member has an index
+- **Typed object arms** (`typedObjectArms`, `union_flat_layout.go`): the encoder and decoder go member by member when
+  there is at most one object member or a discriminant, an atomic exclusion test exists, no member has an index
   signature (part 3e, gap 4), the layout is not positional-merged, and no merged prop has `NeedsDiscriminator` or
   `HasStrippedCandidate`. The root gate asks for it through `typedUnionArmsRoot` (needs `TypedUnionArms`).
-- **Merged props that need a pair** are flagged `NeedsDiscriminator` (every candidate written
-  `[candidateIndex, value]`, as two candidates decode one JSON kind differently) or `HasStrippedCandidate` (a member
-  declared the name with a type data-only strips). **Stale name:** the umbrella's evidence says "`typedObjectArms`
-  excludes `NeedsSubWrap`"; `NeedsSubWrap` no longer exists (checked 2026-12-25 with a search of
-  `ts-go-runtypes/pkg/`): `typedObjectArms` now excludes merged props with `NeedsDiscriminator` or
-  `HasStrippedCandidate`, the same family of cases.
-- **Compact**: `compactObjectUnion` (`walker.go:858`) marks any compact walk reaching a union with object members
-  loose; `typedWireUnionLayout` (`typed_wire_union.go:11`) refuses the compact form with object members ("the compact
-  wire merges object members into one record or array, so no member arm reads its own shape"). A refusal reaches
-  `emitTypedWireLooseFallbackCode` (`typed_wire.go:153`), which writes `let u0: any`.
+- **Merged props that need a pair** are flagged `NeedsDiscriminator` (every candidate written `[candidateIndex, value]`,
+  as two candidates decode one JSON kind differently) or `HasStrippedCandidate` (a member declared the name with a type
+  data-only strips). **Stale name:** the umbrella's evidence says "`typedObjectArms` excludes `NeedsSubWrap`";
+  `NeedsSubWrap` no longer exists (checked again on 2026-12-30): `typedObjectArms` now excludes merged props with
+  `NeedsDiscriminator` or `HasStrippedCandidate`, the same family of cases.
+- **Compact**: `compactObjectUnion` (`walker.go`) marks any compact walk reaching a union with object members loose;
+  `typedWireUnionLayout` (`typed_wire_union.go`) refuses the compact form with object members ("the compact wire merges
+  object members into one record or array, so no member arm reads its own shape"). A refusal reaches
+  `emitTypedWireLooseFallbackCode` (`typed_wire.go`), which writes `let u0: any`. A typed parse of a root union goes
+  through it inside a typed signature: the root gate is for the restores only.
 - **scriptc warnings**: `scriptc-union-not-discriminated` is reported for undiscriminated object unions;
   `unknown-keys-object-union` refuses removeUnknownKeys of object unions on every target (out of scope).
 
-### Facts found (re-check each)
+### Facts found (probes run again on 2026-12-30)
 
 Probe recipe: as in part 3a (`mion-bin/mion compile --target scriptc --gen-dir gen`; `--emit-mode ts --fixed-tuples`
 for the plain typed build; read after `createRTFn:`). scriptc could not run on the planning host.
@@ -138,33 +138,30 @@ for the plain typed build; read after `createRTFn:`). scriptc could not run on t
 
 ### Evidence: gap 1, undiscriminated object unions, clone and compact (umbrella, kept whole)
 
-Line numbers are of #808 head 93e41bd; today's in brackets (2026-12-25).
+Measured on #808 head 93e41bd; every function named here is still on main (2026-12-30).
 
-- Where: `A0Qb` goes loose at `walker.go:788` (`!typedUnionArmsRoot`, `:848`) [now `:806`, `:867`]; body
-  `unionPrepareForJsonCloneCode` (`json_prepare_clone.go:856`), whose typed branch (`:929`) is skipped because
-  `layout.typedObjectArms` (`union_flat_layout.go:704`) [now `:693`] is false, so it casts `(v as any)` at `:958`.
-  `rpEK` and `q3Cv` go loose through `compactObjectUnion` (`walker.go:839`, `:818`) [now `:858`];
-  `typedWireUnionLayout` (`typed_wire_union.go:11`) refuses compact with object members. `Tkkg` goes loose at
-  `walker.go:817`, with untyped `const rN = {}` from `emitMergedPropsRebuild` / `emitMergedPropsOpenRebuild`
-  (`json_restore_clone.go:536`, `:547`) [now `emitMergedPropsRebuild` at `:492`; `emitMergedPropsOpenRebuild` no
-  longer exists, only named in a comment of `union_flat.go`] and `let uN: any` from `emitTypedWireLooseFallbackCode`
-  (`typed_wire.go:169`) [now `:153`].
+- Where: `A0Qb` goes loose in `useLooseInner` (`!typedUnionArmsRoot`); body `unionPrepareForJsonCloneCode`
+  (`json_prepare_clone.go`), whose typed branch is skipped because `layout.typedObjectArms` (`union_flat_layout.go`) is
+  false, so it casts `(v as any)`. `rpEK` and `q3Cv` go loose through `compactObjectUnion`; `typedWireUnionLayout`
+  (`typed_wire_union.go`) refuses compact with object members. `Tkkg` goes loose in the same gate's typed-input group,
+  with untyped `const rN = {}` from `emitMergedPropsRebuild` (`json_restore_clone.go`) and `let uN: any` from
+  `emitTypedWireLooseFallbackCode` (`typed_wire.go`).
 - Why: `typedObjectArms` needs one object member per arm, picked by a tag. With no tag the wire is one merged record,
   and no typed form says which member it came from.
 - Typed form: the probe in Problem (0 findings under strict, correct output). A typed form needs no per-member
   validate: the encoder reads the union as one object with every member's fields optional and returns the merged wire
   type; the decoder takes that wire type and returns the union.
-- Go: the encoder gets a "merged, no tag" branch next to the typed branch of `unionPrepareForJsonCloneCode`:
-  `const _r: W_ = {...}`, shared props read off `v`, member-only props behind `'k' in v` (copy `memberArmAccumulator`
-  [`json_prepare_clone.go:1100`] and `mergedObjectPrepareLiteral` [`:975`], without `as any`). The decoder picks the
-  member with the tests `mergedPropRestoreCode` (`union_flat.go:426`) [now `:419`] already writes, then builds that
-  member typed (copy `emitTypedWireUnionRestoreArms` (`typed_wire_union.go:224`) [now `:203`], with
-  `bindBareObjectWire` / `withMergedView` / `requiredReadAccessor`). Never cast the merged record to the union: `r as
-  U` gives SC2003 (no unambiguous layout: the record fits two members by width). Then `typedObjectArms` (or a sibling)
-  is true for this layout, and `compactObjectUnion` leaves `useLooseInner` once compact builds the same record.
-- Risks: bug 17 keyed-write-order (write props in declared order), bug 20 typeof-cast-read-several-arms (read into a
-  local first), bug 3 recursive-json-union-literal (build recursive rows field by field), and never cast `v` to a
-  member before its test (an early member cast throws on a sibling).
+- Go: the encoder gets a "merged, no tag" branch next to the typed branch of `unionPrepareForJsonCloneCode`: `const _r:
+  W_ = {...}`, shared props read off `v`, member-only props behind `'k' in v` (copy `memberArmAccumulator`
+  (`json_prepare_clone.go`) and `mergedObjectPrepareLiteral`, without `as any`). The decoder picks the member with the
+  tests `mergedPropRestoreCode` (`union_flat.go`) already writes, then builds that member typed (copy
+  `emitTypedWireUnionRestoreArms` (`typed_wire_union.go`), with `bindBareObjectWire` / `withMergedView` /
+  `requiredReadAccessor`). Never cast the merged record to the union: `r as U` gives SC2003 (no unambiguous layout: the
+  record fits two members by width). Then `typedObjectArms` (or a sibling) is true for this layout, and
+  `compactObjectUnion` leaves `useLooseInner` once compact builds the same record.
+- Risks: bug 17 keyed-write-order (write props in declared order), bug 38 narrowed-union-keeps-its-type, bug 20
+  typeof-cast-read-several-arms (read into a local first), bug 3 recursive-json-union-literal (build recursive rows
+  field by field), and never cast `v` to a member before its test (an early member cast throws on a sibling).
 - Removes: `{a: R} | {a: Date}` 9 → ~0, `{next: R | null} | {next: Date}` 20 → ~0 (bug 3 may keep a few), most of
   `{} | Date[]`. `scriptc-union-not-discriminated` is no longer reported for these rows.
 
@@ -172,19 +169,18 @@ Line numbers are of #808 head 93e41bd; today's in brackets (2026-12-25).
 
 `{v: string} | {v: Date}`, `{a: Tock[]} | {a: string[]}`.
 
-- Where: encode `emitUnionAccessorCopy` / `mergedPropPrepareBody` / `emitUnionPrepareForJsonFlat` (`union_flat.go:167`,
-  `:205`, `:83`) [now `:153`, `:187`, `:63`] write `[i, value]` into the merged prop; decode `mergedPropRestoreCode`
-  (`union_flat.go:426`, pair branch `:436-457`) [now `:419`] reads the pair and rewrites it in place (`x = x[1]`).
+- Where: encode `emitUnionAccessorCopy` / `mergedPropPrepareBody` / `emitUnionPrepareForJsonFlat` (`union_flat.go`)
+  write `[i, value]` into the merged prop; decode `mergedPropRestoreCode` (its pair branch) reads the pair and rewrites
+  it in place (`x = x[1]`).
 - Why: besides the gap 1 gate, an in-place rewrite cannot be typed.
 - Typed form (probe: 0 findings, the class round trips): `W_` prints the prop as `[0, A] | [1, B]`; the decoder reads
   the pair into a new `const p`, narrows on `p[0] === n`, decodes `p[1]` into a new local, never assigns back. Copy
-  `unionPairLengthCheck` (`typed_wire_union.go:337`) [now `:329`] and `emitTypedWireUnionParseArms` (`:122`) [now
-  `:115`].
+  `unionPairLengthCheck` (`typed_wire_union.go`) and `emitTypedWireUnionParseArms` (same file).
 - Risks: bug 16 literal-tuple-slot-cast-unchecked (narrow on the const), bug 21 recursive-tuple-through-array, bug 7
   recursive-union-set-map-arm.
 - Removes: the two SC6101 "a for loop over any[]" in `q3Cv` / `Tkkg` of `{a: Tock[]} | {a: string[]}`.
-- Part 1b also lists the object pair's `unknown` read (the pair read through an `unknown` cast) under this gap: the new
-  `const p` with the printed pair type removes it.
+- Part 1b also lists the object pair's `unknown` read (`Extract<W, [-1, unknown]>[1]`) under this gap: the new `const p`
+  with the printed pair type removes it.
 
 ### Evidence: handed over by the generated code optimisation (this part's sites)
 
@@ -198,15 +194,23 @@ Router corpus. Re-check: `pnpm miondevx core output-compare --variant rpc-router
   the grouped union's hoisted predicate are part 3e's.
 - From the body-locals bullet (kept whole in part 3a): the merged union object's `const r0: any = {}` is this part's.
 
-### What the prerequisites will likely change under this plan (re-check here first)
+### What landed under this plan (2026-12-30, main `ce9995ede`)
 
-- **Optimisation part 6:** a cast accessor becomes one node (`v.a` read through a cast); one batch-null shape; a
-  restored object returned at once becomes `return {…}`. Look at: the `(v as any)` reads, the merged rebuild locals.
-- **Optimisation parts 3 to 5, 7:** hoisting and bytes move; arrows become constructs. Look at: the hoisted closures
-  of the union arms.
-- **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1a to 3c:** the gap reasons "compact object union", "undiscriminated or sub-wrapped merged props", "merged
-  record `any`", "object pair `unknown`"; part 3b's `Record<string, never>` for `{}` (gap 3, needed by `{} | Date[]`).
+- A cast accessor is one node; batch `null` slots have one shape; a restored object returned at once is `return {…}`;
+  arrows are function nodes. No factory header type, no return cast.
+- **scriptc facts found since, that this part's forms meet:**
+  - bug 38 `narrowed-union-keeps-its-type`: after a `typeof` test scriptc still sees the whole union, and an optional
+    chain on it (`v?.['b-c']`) crashes. So the encoder reads a shared prop into a local and tests that, no `?.` on `v`;
+  - `value-of-another-object-type`: a value of one object type does not compile where another is expected (SC2002,
+    SC1090) unless each member fits, not even after a type guard. So the decoder builds the member, as planned, and
+    never passes the merged record on as a member;
+  - bug 15 is wider: a union of a `Record<string, T>` and an object used by a call makes `typeof` on such a record seen
+    as `unknown`, or a spread of one, segfault. It rules out `{...v}` for the merged record.
+- New kind switches carry a `//mion:visitor`, `//mion:every-kind` or `//mion:kind-subset` label and a row test.
+- **Mocks are not a site here.** A mock draws one member and builds it typed; it has no merged record.
+- **Parts 1a to 3c, still to come:** the gap reasons "compact object union", "undiscriminated or sub-wrapped merged
+  props", "merged record `any`", "object pair `unknown`"; part 3b's `Record<string, never>` for `{}` (gap 3, needed by
+  `{} | Date[]`).
 
 ## Blockers
 

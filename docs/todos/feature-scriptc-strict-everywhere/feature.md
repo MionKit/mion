@@ -2,7 +2,7 @@
 type: feature
 spec: guidelines
 size: feature
-status: blocked
+status: ready
 created: 2026-12-15
 ---
 
@@ -15,17 +15,12 @@ suite and benchmark on the strict build. Each part at most complex, its own PR a
 
 ## Status
 
-Blocked. No part starts before these are fully merged (owner, 2026-12-25):
+Ready, and waits for the owner's word to start building. The three features it waited for are merged: the generated
+code optimisation, the visitor contract test and the generated mock functions
+(`docs/done/feature-generated-mock-functions/`, last PR #979). Every part todo was checked against that main on
+2026-12-30. A part is `blocked` only by the parts before it.
 
-- The generated code optimisation feature (every open part: fewer bytes, unneeded spaces, hoisting, dropped work,
-  types said once, nodes for text). It rewrites the same typed output this work types.
-- The visitor contract test feature (every kind switch labelled, every visitor with a row test). The typing contract
-  adds new switches over kinds; they must land under that check.
-- The generated mock functions feature (one typed mock function per type, the runtime mock walker deleted). Owner
-  (2026-12-26): mocking becomes a generated family, planned and built in its own session before this feature; part 7
-  is re-planned once it merges.
-
-Each part's build session re-checks its todo against main first: the plans were written before those landed.
+Each part's build session re-checks its todo against main first, and measures its strict pins again.
 
 ## Intent
 
@@ -113,8 +108,7 @@ Generic wrappers that pick a function family at run time get a typed form (part 
 
 - One umbrella for the whole scriptc goal. The earlier separate scriptc todos that are steps of this goal became
   parts below, every fact carried into the part todo. Blocked or independent ones stay flat, under Follow-ups.
-- scriptc work starts only after the generated code follow-ups listed in Status.
-- Every part was planned up front (`spec: full-plan`), knowing the prerequisites will move code under the plans.
+- Every part was planned up front (`spec: full-plan`), then refreshed once the features before it had merged.
 - Splits after planning (2026-12-25): part 1 became 1a (printers answer type nodes) and 1b (audit and contract) when
   the owner chose to widen the shared printer; part 7b became 7b1 (runtime library) and 7b2 (generic wrappers) when
   two owner decisions pushed it past `complex`.
@@ -149,7 +143,7 @@ the part 3 todos, each item in the part that types it; parts 4 and 5 hold the si
 ## Parts
 
 Each part: plan, build, PR, merge, before the next starts. A part ticks its line here with its PR number.
-Sizes are each part todo's own. Every part is `blocked` until the prerequisites in Status merge.
+Sizes are each part todo's own.
 
 1a. **Printers answer type nodes**: every type printer, converters included, answers type nodes and the views
     bodies need; module text is their print; byte-identical output. `complex`, open.
@@ -183,9 +177,9 @@ Sizes are each part todo's own. Every part is `blocked` until the prerequisites 
     `complex`, open. `part-5b-compact-calls-get-their-wire-type.md`
 6. **Typed entry walker and native test runner**: no class method left dynamic. `complex`, open.
    `part-6-typed-entry-walker.md`
-7. **Mocking compiles statically**: re-planned once the generated mock functions feature merges (owner, 2026-12-26):
-   the runtime walker is gone by then, so what is left is the mocking leftovers (options, registry, Temporal / `URL`).
-   The current plan (one shared mock value type) is superseded for the walker. `complex`, needs re-plan.
+7. **Mocking compiles statically**: the library around the generated mock functions typed: option merge, the reader of
+   `values` (one small generated lister per settings type), registry, string generators. `invalid: true` leaves the
+   native build with one clear error, `URL` members work. `complex`, open.
    `part-7-mocking-compiles-statically.md`
 7b1. **Runtime library typed**: rtUtils, the class registry, schema helpers (the Standard JSON Schema boundary
      typed), parse errors; code that never runs under scriptc left out of its build through a `scriptc` import
@@ -207,7 +201,7 @@ Sizes are each part todo's own. Every part is `blocked` until the prerequisites 
 8d. **Object, record and recursive tables strict**, every circular guard suite. `complex`, open.
     `part-8d-objects-and-recursive.md`
 8e. **Union tables strict.** `complex`, open. `part-8e-unions.md`
-8f. **The rest of the tables strict**, the old untyped case form deleted. `complex`, open.
+8f. **The rest of the tables strict**, the old untyped case form deleted, and every mock suite. `complex`, open.
     `part-8f-rest-of-the-tables.md`
 8g. **Remaining feature files and close-out**, the guide page, the cast budget at zero. `complex`, open.
     `part-8g-features-and-close-out.md`

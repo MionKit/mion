@@ -33,7 +33,7 @@ encoder picks it by reads `v: any`, 3 + 3 + 3 + 4). Raised from 77 with the owne
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1a to 7d and pieces 8a to 8d merge first. 8f and 8g follow.
+- Blocked by the order of the feature: parts 1a to 7d and pieces 8a to 8d merge first. 8f and 8g follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go down (the earlier
   raise of this suite's pin, from 77, predates the rule); no row moved to non-strict or skipped. Typing changes
@@ -41,7 +41,7 @@ encoder picks it by reads `v: any`, 3 + 3 + 3 + 4). Raised from 77 with the owne
 - One cast helper, once per value at setup; a value of no member's type is a wrong shape, judged by 8a's native rule.
 - Part 9 relies on part 8 for typed serialization fixtures: this piece types the `Unions` group.
 
-### The suites of this piece (counted 2026-12-25)
+### The suites of this piece (counted 2026-12-30)
 
 - validation `Union` (21 cases); serialization `Unions` (27), `RecordUnionEncoding`; cloning `Unions` (22); parse
   `Union` (per-test file).
@@ -52,8 +52,11 @@ encoder picks it by reads `v: any`, 3 + 3 + 3 + 4). Raised from 77 with the owne
 - Lane lists (8a re-measured under the target): `NO_RUN_TESTS` for `parse/Union`,
   `serialization/RecordUnionEncoding`, `indexSigUnionDispatch`, `recordUnionUnknownKeys`, `compactWireForm`, and for
   `unionParseKeepsKeys` / `unionRestoreDroppedKey` with the cause "the binary types a JSON value as the first union
-  member that fits; a missing `any` field fits, so it adds the key" (a fill for `any`-typed fields only, which parts 4
-  and 5 should have removed: re-check, the entries go if the tests pass).
+  member that fits; a missing `any` field fits, so it adds the key".
+- Those two files, and `unionEncodeMemberPick`, are mostly about types with an `any` member (24, 123 and 48 refused
+  sites on main). The target refuses such types, so 8a cuts those tests with the `dynamic-roots` reason, and the two
+  `NO_RUN_TESTS` entries go with them. What is left to type here is their tests without `any`.
+- `unionNeedsDiscriminator` picks mutate in 53 calls: 8a cuts them too.
 
 ### scriptc facts that touch unions (registry, scriptc 0.5.1)
 
@@ -70,8 +73,7 @@ encoder picks it by reads `v: any`, 3 + 3 + 3 + 4). Raised from 77 with the owne
 ### What the prerequisites will likely change (re-check here first)
 
 - Parts 3d (object unions: merged record, pairs, compact object unions), 3e (typed union arms and member guards on
-  every typed build), 5 (the restore entry takes the wire type: the "+2 per colliding union row" goes). Optimise
-  feature: counts move. Visitor contract test: nothing in the harness to label.
+  every typed build), 5 (the restore entry takes the wire type: the "+2 per colliding union row" goes).
 - 8b: the typed case form. Union samples typed `T` need no cast: a member value is a `T`.
 
 ## Blockers
@@ -82,7 +84,7 @@ if it needs a design choice; a scriptc cause names its registry entry. The pin c
 
 **2. Union samples and the first-member fill.** A JSON value typed as the first member that fits gains a key under
 scriptc. Solution: samples typed `T` built as the member they are (no cross-member literal), wrong shapes through the
-helper; the two `NO_RUN_TESTS` entries re-checked (Context).
+helper; the two `NO_RUN_TESTS` entries go with 8a's cuts (Context).
 
 ## Design
 

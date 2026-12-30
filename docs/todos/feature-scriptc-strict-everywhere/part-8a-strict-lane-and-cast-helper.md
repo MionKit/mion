@@ -10,21 +10,22 @@ created: 2026-12-25
 
 ## Size
 
-`complex`: one PR across the scriptc suites lane script, a new Node config for the lane, the shared test helpers
-(the one cast helper, the native rule for wrong-shaped values), a public run-types type (`RunType<T>`), the agent
-testing doc, and a measured pin for every suite. It crosses areas (dev scripts, test harness, library) and may change
-a public type. It types no table: pieces 8b to 8f do, 8g closes.
+`complex`: one PR across the scriptc suites lane script, a new Node config for the lane, the shared test helpers (the
+one cast helper, the native rule for wrong-shaped values), a public run-types type (`RunType<T>` and its open members),
+the agent testing doc, and a measured pin for every suite. It crosses areas (dev scripts, test harness, library) and may
+change a public type. It types no table: pieces 8b to 8f do, 8g closes.
 
 ## Problem
 
 The scriptc suites lane is meant to prove that mion's typed output runs natively with no slow path. Today most of it
 does not check that:
 
-- The lane runs three passes. The main pass (236 suites) and the fixed-tuples pass (7 suites) build with a plain
-  `scriptc build`, which accepts dynamic code silently. Only the strict pass (15 suites) compiles with
-  `mion compile --target scriptc` and builds with `scriptc build --strict --tier static-only`.
+- The lane runs three passes. The main pass (290 suites) and the fixed-tuples pass (7 suites) build with a plain
+  `scriptc build`, which accepts dynamic code silently. Only the strict pass (20 suites) compiles with
+  `mion compile --target scriptc`, and 17 of its suites build with `scriptc build --strict --tier static-only`; the
+  other 3 are marked `plainBuild`.
 - So a change that puts generated code, the library or the test harness back on scriptc's dynamic tier (its slower
-  path for values it cannot type: boxing) fails nothing in 221 of 236 suites.
+  path for values it cannot type: boxing) fails nothing in 279 of the 290 suites.
 - Test fixtures widen values to `any` / `unknown` on purpose, and the table harnesses erase the case's type, so even a
   strict build of them would mostly measure the harness.
 
@@ -43,12 +44,12 @@ pins to zero.
 
 ### Order and status
 
-- Blocked like the whole feature: nothing starts before the generated code optimisation feature and the visitor
-  contract test feature are fully merged (owner, 2026-12-25). Then parts 1a to 7d merge before this piece: part 4
-  leaves no loose path, part 5 makes typed inputs the only form (5b the compact value-level input), part 6 types the
-  entry walker and the native test runner, part 7 makes mocking static, part 7b1 makes the runtime library static,
-  part 7c makes generated code stop calling the untyped built-ins (the cycle walker `nav`, unique items, the key scan),
-  part 7d makes pure function modules write no `any` (owner split, 2026-12-25).
+- Blocked by the order of the feature. Its prerequisites (generated code optimisation, visitor contract test, generated
+  mock functions) are merged. Parts 1a to 7d merge before this piece: part 4 leaves no loose path, part 5 makes typed
+  inputs the only form (5b the compact value-level input), part 6 types the entry walker and the native test runner,
+  part 7 makes mocking static, part 7b1 makes the runtime library static, part 7c makes generated code stop calling the
+  untyped built-ins (the cycle walker `nav`, unique items, the key scan), part 7d makes pure function modules write no
+  `any` (owner split, 2026-12-25).
 - Part 8 is seven pieces, each its own PR, in this order (owner, 2026-12-25, "fewer, bigger pieces"): 8a (this one),
   8b atomic and formats, 8c arrays and tuples, 8d objects and recursive, 8e unions, 8f the rest of the tables, 8g
   feature files and close-out. Each piece is `complex` at most. 8b and 8d may each split in two (8b1 / 8b2, 8d1 / 8d2)
@@ -106,21 +107,23 @@ pins to zero.
 
 ### How the lane works today (`pnpm miondevx core scriptc-suites`)
 
-- **The lists.** `SUITES` (main, 236 entries), `FIXED_TUPLES_SUITES` (7) and `STRICT_SCRIPTC_SUITES` (15), each
+- **The lists.** `SUITES` (main, 290 entries), `FIXED_TUPLES_SUITES` (7) and `STRICT_SCRIPTC_SUITES` (20), each
   entry with pinned `noCompile` / `noRun` counts; strict entries add `strictDiagnostics` (exact per-code finding
-  counts) and one has `plainBuild: true` (`features/scriptcTargetWire`: "its whole-value expects box, so a strict pin
-  would grow with each case"). Six fixed-tuples suites and ten strict suites are also in the main list, so they build
-  twice; `features/tupleFixedLengthWire` and the five wire types suites are only in their own list. Distinct suites:
-  242. Every file under `test/suites/` and `test/features/` must be in a list or in `JS_ONLY_FILES` (24 files, each
-  with a reason): a full run fails on an uncovered file.
+  counts), or `plainBuild: true`: `features/scriptcTargetWire` ("its whole-value expects box, so a strict pin would
+  grow with each case"), `format-transform/Containers` and `features/scriptcMockGaps`. Six fixed-tuples suites and 13
+  strict suites are also in the main list, so they build twice. Only in their own list: `features/tupleFixedLengthWire`,
+  the five wire types suites, `scriptcMockGaps` and `scriptcStrictMockInvalid`. Distinct suites: 298. Every file under
+  `test/suites/` and `test/features/` must be in a list or in `JS_ONLY_FILES` (63 files, each with a reason): a full
+  run fails on an uncovered file.
 - **Copy.** Each suite's test file and every test file it reaches are copied, `vitest` imports point at the native
   runner (`test/util/nativeRunner.ts`), and cases are cut or flagged from their metadata, read on the AST: a case
   object's `scriptc: {skip: 'no-compile' | 'no-run', forms?, reason, version}` (`ScriptcSkip`). `no-compile` cases are
   removed from the copy; `no-run` cases are built and skipped by the runner. Per-suite lists add more:
-  `NO_COMPILE_TESTS` with `NO_COMPILE_REASONS`, `NO_RUN_TESTS` (51 suites, 118 tests: "Record<string, T> segfaults,
-  recursive/Set/Map<Self> boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return
-  layout conversion"), applied only in plain passes, and `NO_RUN_FORMS` (the four `deserialize` validation forms,
-  no-run on every case: they rebuild a function with `new Function`, which builds but throws `EvalError` natively).
+  `NO_COMPILE_TESTS` (16 suites, 32 tests) with `NO_COMPILE_REASONS`, `NO_RUN_TESTS` (62 suites, 157 tests:
+  "Record<string, T> segfaults, recursive/Set/Map<Self> boundary stack overflow, closure wrapper identity on
+  non-primitives, class/Date/mutate return layout conversion"), applied only in plain passes, and `NO_RUN_FORMS` (the
+  four `deserialize` validation forms, no-run on every case: they rebuild a function with `new Function`, which builds
+  but throws `EvalError` natively).
 - **Compile.** One `mion compile` over all copies, with `MION_STRIP_METADATA=1` (brands and type metadata stripped
   from the written sources, #837). Plain passes use `--emit-mode ts` (plus `--fixed-tuples` in that pass); the strict
   pass adds `--target scriptc`.
@@ -157,24 +160,37 @@ pins to zero.
   capability; the scan walks members). It also refuses every `strategy: 'mutate'` pick (`mutate-typed-structs`), and
   keeps doing so after part 3g (owner, 2026-12-25).
 
-### Counts (re-verified 2026-12-25; the build session re-counts)
+### Counts (2026-12-30, main `ce9995ede`; the build session re-counts)
 
-- Suites: 236 in the main list (the earlier spec said 224 on 2026-12-11), 7 fixed-tuples, 15 strict.
-- `test/suites/`: 808 table cases, about 46,800 lines. `test/features/`: 177 files, 168 of them test files, 139 in
-  the main list, 1 fixed-only, 5 strict-only, 23 JS-only.
-- Per-case scriptc skips: 110. 76 `no-compile` (57 Temporal, 3 `URL`, the rest optional / rest / template-keyed
-  tuple or record elements, `Set<void>`, `Object.defineProperty`, a Date inside a recursive union), 35 `no-run`
+- Suites: 290 in the main list, 7 fixed-tuples, 20 strict. 140 of the 317 rows have a non-zero skip count.
+- `test/suites/`: about 825 table cases, plus 769 mock cases under `mock-types/`; about 58,000 lines.
+  `test/features/`: 200 test files, 163 in the main list, 1 fixed-only, 7 strict-only, 29 JS-only.
+- Per-case scriptc skips: 114. 75 `no-compile` (57 Temporal, 3 `URL`, the rest optional / rest / template-keyed
+  tuple or record elements, `Set<void>`, `Object.defineProperty`, a Date inside a recursive union), 39 `no-run`
   (index-signature segfaults, `Object.create(proto)` refused as a class instance, class identity of mocks, `Int8Array`
   through generic object types, typed Set / Map constructors needing unaliased references, one "scriptc throws on a
-  wrong shape at decode"). Re-check: read every `scriptc:` property on the AST.
-- Ad hoc casts across `packages/run-types/test/`: 33 `as any`, 187 `as unknown as`, 98 `as never` (an earlier count
-  said 97). In the files the lane builds (suites, listed features, `util/`, `support/`, JS-only files excluded): 4
-  `as any` in 2 files, 119 `as unknown as` in 41 files, 42 `as never` in 16 files. The rest are in `types/` (tsc-only
-  type tests), `fuzz/`, the playground and JS-only files, none built by the lane. Biggest lane files:
-  `suites/value-first-define/index.ts` (38), `features/temporal.test.ts` (9), `suites/validation/Atomic.ts` (6),
-  `util/deserializeRTFunctions.ts` (6). Re-check with the AST (as-expressions whose type is `any`, `unknown` or
-  `never`), not a text search.
-- `typedInput`: 67 uses, 65 in `features/`, 2 in `fuzz/`, none in a table suite. Part 5 removes the option.
+  wrong shape at decode", five in `validation/Native` because the shared type bundle reads `globalThis.URL`, four
+  `undefined` read as a RegExp or function). Re-check: read every `scriptc:` property on the AST.
+- Ad hoc casts across `packages/run-types/test/`: 26 `as any`, 273 `as unknown as`, 125 `as never`. In the files the
+  lane builds: 3 `as any` in 2 files, 190 `as unknown as` in 55 files, 64 `as never` in 23 files. The rest are in
+  `types/` (tsc-only type tests), `fuzz/`, the playground and JS-only files, none built by the lane. Biggest lane
+  files: `suites/value-first-define/index.ts` (38), `suites/mock-types/Contains.ts` (17), `features/mockKeyRules`
+  (12), `features/objectRuleValues` (12), `suites/mock-types/KeyRules.ts` (11), `features/temporal` (9). Re-check with
+  the AST (as-expressions whose type is `any`, `unknown` or `never`), not a text search.
+- `typedInput`: about 70 uses, two in `fuzz/`, the rest in `features/`, none in a table suite. Part 5 removes the
+  option.
+
+### What the target refuses today in the lane's own test files (measured 2026-12-30)
+
+`mion compile --target scriptc` over the 275 suites that are not cut whole, at `ce9995ede`. It takes 40 seconds, so
+run it again at the start:
+
+| Error | Sites | Files | What happens to them |
+| --- | --- | --- | --- |
+| `marker-scriptc-any-or-unknown` | 811 | 53 | cut (Blocker 3). Most in `unionRestoreDroppedKey` (123), `format-validation/StructuralFormat` (105), `objectRuleValues` (102) |
+| `marker-scriptc-mutate-strategy` | 661 | 59 | cut (Blocker 3). Every serialization table, `unionNeedsDiscriminator`, `parse/Strategies`, `restoreInheritedNames` |
+| `marker-tuple-rest-not-last` | 118 | 8 | gone after part 3a |
+| `marker-scriptc-class-not-importable` | 24 | 7 | gone after part 3f. `serialization/Objects` has 12 |
 
 ### Every table family erases `T` on purpose
 
@@ -252,42 +268,49 @@ Strict needs a harness redesign, not casts. Facts (re-check each in the suite's 
 
 ### What the prerequisites will likely change under this plan (re-check here first)
 
-- **Optimise feature**: fewer bytes, dropped spaces, hoisting and dropped work change the generated output, so every
-  measured count moves (re-measure, never copy a number from this todo). Types said once (its part 6) drops the
-  factory header type and the loose return cast. Nodes for text (its part 7) puts the errors families' path and list
-  on nodes and builds the class handler module (`h/<id>`) from nodes; no function changes file. None of it touches
-  the lane script or the test harness.
-- **Visitor contract test feature**: the lane script and the shared asserts have no switch over kinds; only a
-  generator fix made here would need a label and a row test.
-- **Parts 1a to 7d**: generated code with no `any` / `unknown` (parts 1a to 4), typed inputs only (part 5: the
-  validator thunks become `(value: any) => boolean`, call sites with wrong values cast `as any`), a typed runner
-  (part 6: typed registration and `expect<T>`, the structural compare possibly left on `unknown` under bug 7, the
-  line-1 mark gone if no bridge needs it), static mocking (part 7: Temporal and `URL` registry entries), static library
-  (part 7b1), no untyped built-ins called from generated code (part 7c), pure function modules with no `any` (part 7d).
-  Expect the findings left for part 8 to come from the harness (erased `T`), fixtures and ad hoc casts.
+- **Already on main**: the generated code optimisation, the visitor contract test (the lane script and the shared
+  asserts have no switch over kinds; only a generator fix made here needs a label and a row test) and the generated
+  mock functions. The numbers above include them. Parts 1a to 7d move them again: re-measure, never copy.
+- **Parts 1a to 7d**: generated code with no `any` / `unknown` (parts 1a to 4), typed inputs only (part 5: the validator
+  thunks become `(value: any) => boolean`, call sites with wrong values cast `as any`), a typed runner (part 6: typed
+  registration and `expect<T>`, the structural compare possibly left on `unknown` under bug 7, the line-1 mark gone if
+  no bridge needs it), static mocking (part 7: `URL` members run natively; registry entries for Temporal and for `URL`
+  as a value or in a list or `Set`), static library (part 7b1), no untyped built-ins called from generated code (part
+  7c), pure function modules with no `any` (part 7d). Expect the findings left for part 8 to come from the harness
+  (erased `T`), fixtures and ad hoc casts.
 - Re-check: the lane script still has the three lists and passes; part 5's probe outcome and the wording of its
   strict row; whether part 6 dropped the line-1 mark; part 7's registry ids for Temporal and `URL`; the per-pass lane
-  rule (runtime variants resolved to their `source` arm in passes without `--target scriptc`) that part 6 or part 7b1
-  added with the first runtime variant.
+  rule (variants resolve to the plain source in a pass without the target), which the first of parts 6, 7 and 7b1 to
+  need it adds and this piece deletes.
 
 ## Blockers
 
 **1. `--target scriptc` builds the fixed tuple wire, so the Node half must match.** The strict pass compares with
-`runtypes-ts` (target js, no fixed tuples). It works today only because the 15 strict suites assert no tuple text. A
+`runtypes-ts` (target js, no fixed tuples). It works today only because the 20 strict suites assert no tuple text. A
 serialization suite that pins tuple JSON would differ.
-Solution: the lane gets its own Node config, the same as the native compile: run-types plugin with
-`target: 'scriptc'`, every lane suite included, `provide: {fixedTuples: true}`, brands stripped like the native
-compile. Tests whose expectation depends on the tuple mode read the existing `fixedTuples` flag (six files do today).
+Solution: the lane gets its own Node config, the same as the native compile: run-types plugin with `target: 'scriptc'`,
+every lane suite included, `provide: {fixedTuples: true}`, brands stripped like the native compile. Tests whose
+expectation depends on the tuple mode read the existing `fixedTuples` flag (seven lane files do today). Two more things
+must match the binary:
+- **The library.** The config resolves the run-types `scriptc` import condition, as the binary does. Else Node runs the
+  plain variant of a module beside generated code written for the native one.
+- **The target flag.** Mocks that a native program cannot hold throw from generated code, so a Node run built for the
+  target throws the same text. `features/scriptcMockGaps` and `mocking/mockRecursion` ask `runsNatively()` today and
+  would fail there. They read a provided flag instead, "built for scriptc", like `fixedTuples`. `mockRecursion` then
+  expects mion's `Cannot mock ...` text on both sides, not scriptc's `expected map<...>, got Map`. The same goes for the
+  mock of four validation cases that give `undefined` on Node (a bare RegExp or function in `Atomic`, `Array`, `Object`
+  and `Tuple`, skipped natively today). `runsNatively` goes if nothing reads it any more.
+
 `pnpm test` keeps its three run-types projects unchanged (default, `runtypes-ts`, fixed-tuples), so Node still covers
 the js target and both tuple modes.
-Rejected: comparing with `runtypes-ts` (different generated code: workarounds and tuple wire); switching
-`runtypes-ts` itself to target scriptc (Node loses ts emit on the js target, a supported user mode); allowing the
-target without fixed tuples (the profile refuses it). Consequence, a Limit: the six suites built both ways lose their
-native non-fixed build, a mode no user can build natively.
+Rejected: comparing with `runtypes-ts` (different generated code: workarounds and tuple wire); switching `runtypes-ts`
+itself to target scriptc (Node loses ts emit on the js target, a supported user mode); allowing the target without fixed
+tuples (the profile refuses it). Consequence, a Limit: the six suites built both ways lose their native non-fixed build,
+a mode no user can build natively.
 Probe: run the new config once on Node over every suite; every failure is a target-only behaviour difference: a test
 reading the target or tuple mode, or a bug fixed here (Node behaviour must be the same on both targets).
 
-**2. Batching under strict.** Unbatched, the 145 feature suites become 145 binaries instead of about 30.
+**2. Batching under strict.** Unbatched, the 171 feature suites become 171 binaries instead of about 45.
 Solution (owner, 2026-12-25): keep batching; split findings back to suites by file. Each finding carries file and
 line. A finding in a file only one suite reaches (its test files, a generated module only its markers use) counts on
 that suite's pin; a finding in a shared file (the runner, `util/`, the library, a generated module several suites
@@ -301,19 +324,29 @@ Rejected: no batching (CI time); free batches of five by list order (batch pins 
 
 **3. First pins versus "pins only go down".** A suite built plain today has no strict pin. Solution: its first strict
 pin is its measured count (a new pin, not a raise), with a comment naming the causes by group, like today's strict
-comments. The 15 existing pins stay or drop. `noCompile` / `noRun` counts are re-measured under the target with
+comments. The 17 existing pins stay or drop. `noCompile` / `noRun` counts are re-measured under the target with
 `--recheck-flags`: a count may rise only for cases the target refuses because the user wrote `any` / `unknown` (the
 owner's exception), each cut with a reason naming the `dynamic-roots` registry entry; any other rise is fixed here or
-the session stops and asks. `NO_RUN_TESTS` (applied today only to plain passes) is re-measured under the target:
-an entry still needed stays with a reason naming a registry entry, the rest go.
-The earlier spec said "only a suite that really tests `unknown` / `any` input stays non-strict, with a pinned reason
-and count like the existing `noCompile` / `noRun` pins". Under the target such a case cannot compile at all (it is
-refused), so "non-strict" would mean a second, non-target pass. Decided (owner, 2026-12-25, as recommended): cut
-those cases from the native build (and `features/writtenAnyUnknown` whole, `noCompileReason`) with the
-`dynamic-roots` reason; they still run on Node. A user's own scriptc build refuses them the same way, so the lane shows
-what users get. Cases that pick `strategy: 'mutate'` (or a mutate router `parser`) are cut the same way, their reason
-naming `mutate-typed-structs` (the refusal the owner kept, 2026-12-25). Rejected: a second pass without the target (a
-mode no user builds natively, and more CI time).
+the session stops and asks. `NO_RUN_TESTS` (applied today only to plain passes) is re-measured under the target: an
+entry still needed stays with a reason naming a registry entry, the rest go.
+The earlier spec said "only a suite that really tests `unknown` / `any` input stays non-strict, with a pinned reason and
+count like the existing `noCompile` / `noRun` pins". Under the target such a case cannot compile at all (it is refused),
+so "non-strict" would mean a second, non-target pass. Decided (owner, 2026-12-25, as recommended): cut those cases from
+the native build (and `features/writtenAnyUnknown` whole, `noCompileReason`) with the `dynamic-roots` reason; they still
+run on Node. A user's own scriptc build refuses them the same way, so the lane shows what users get. Cases that pick
+`strategy: 'mutate'` (or a mutate router `parser`) are cut the same way, their reason naming `mutate-typed-structs` (the
+refusal the owner kept, 2026-12-25). Rejected: a second pass without the target (a mode no user builds natively, and
+more CI time).
+
+Cut only what is refused, never the whole case for one form:
+- Nearly every serialization case has a `mutateEncoder` and a `mutateDecoder`. The copy drops those two thunks and the
+  three forms that use them (`mutate - mutate`, `mutate - clone`, `clone - mutate`). The clone, compact and schema
+  forms stay native. Cutting the cases would empty every serialization table.
+- So the lane learns `no-compile` with `forms`. Today it throws on it ("no-compile removes the whole case").
+- Mock cases of `any` / `unknown` (ATOMIC `any` and `unknown`, ARRAY `any_array` and `unknown_array`, two objects with
+  an open member) are cut one by one. `MockCase` has no `scriptc` field and the lane knows no mock titles: add both. A
+  cut case drops out of the digest compare, the other digests stay. No case of the 17 native mock groups turns into a
+  refused mock under the target (measured).
 
 **4. The `deserialize` forms cannot run natively.** A binary has no `eval`; today the four forms are built and skipped
 on every case, and their `new Function` sites are built too. Decided (owner, 2026-12-25, as recommended): the copy
@@ -339,21 +372,35 @@ Solution: measure the lane; spread suites evenly over shards (shard 1 no longer 
 across shards; raise the shard count (the lane's items and the workflow's `/4`) if a shard passes the lane's time
 budget. Builds drop back to one per binary as pieces empty the pins.
 
-**7. The public `RunType<T>` marker.** `RunType<T>` of a recursive, callable, template literal or `never` `T`
-(builders, `getRunType`) does not compile or copies (the earlier spec; #798 kept it). The node carries a phantom
+**7. The public `RunType<T>` marker.** `RunType<T>` of a recursive, callable, template literal or `never` `T` (builders,
+`getRunType`) does not compile or copies (the earlier spec; #798 kept it). The node carries a phantom
 `__rtType?: {t: T}` slot so `InferType` recovers `T`; never set at runtime. Likely causes, to confirm: scriptc lays out
 `T` inside every `RunType<T>` struct (a recursive layout, a function field, a template type, a `never` field), and
 returning the cache node as `RunType<T>` copies it (SC6001), so tests that expect "the SAME node" (getRunType, compose
 builders, live builder results, today in `NO_RUN_TESTS`) fail natively. It is a general cause: every table case has a
 value-first `schema` form.
-Solution: stage 1 probe, a strict build of `getRunType<T>()` and an `RT.*` builder result for each of the four `T`
-kinds plus a plain object, recording compile error or copy. Then give the phantom slot one layout for every `T`
-that still lets TypeScript recover `T` (for example a function type returning `T`, to probe), if needed only in the
-package's `scriptc` export-condition arm (the way `#collection-brand` drops brands for scriptc); the public functions
-return the node with no typed copy. A public type change is still made, and said in the PR.
+Solution: stage 1 probe, a strict build of `getRunType<T>()` and an `RT.*` builder result for each of the four `T` kinds
+plus a plain object, recording compile error or copy. Then give the phantom slot one layout for every `T` that still
+lets TypeScript recover `T` (for example a function type returning `T`, to probe), if needed only in the package's
+`scriptc` export-condition arm (the way `#collection-brand` drops brands for scriptc); the public functions return the
+node with no typed copy. A public type change is still made, and said in the PR.
 Rejected: dropping `T` from `RunType` (breaks `InferType` for every user); stripping it in `mion compile` (the library
 declaration is not user source; call sites still instantiate it); a `scriptc-allow` mark (banned).
 It stays in this piece (owner, 2026-12-25): library work, but it blocks every table.
+
+**The open members are here too, and in no other part**: `literal`, `defaultVal`, `values` and `typeMeta` are typed
+`unknown` although the build writes only a few shapes into them. Measure their cost first, then type what it writes:
+
+```ts
+literal?: string | number | bigint | boolean | symbol | null;
+defaultVal?: string | number | boolean | null;
+values?: (string | number)[]; // the values of an enum
+typeMeta?: RunType[];
+```
+
+Check each against the Go writer first: a kind missing here would be a wrong public type. Readers that narrow today
+(`typeof node.literal === 'string'`, the drizzle and core packages, the reflection guide example) must still typecheck.
+Type-only change on Node. A member that stays dynamic although it is typed is a scriptc bug with an entry and a repro.
 
 **8. Bug 2, format transforms with a tuple param.** Probably fixed by #837. Solution: a strict build of a format
 transform over a string format with a tuple param (`mockSamples`), both from a type and from a value-first builder.
@@ -369,14 +416,15 @@ lines, the testing doc's three-pass text: gone, no alias, no hint. An old flag f
 
 ### End state
 
-- **One pass.** Every suite (one list, 242 entries plus JS-only files) is copied, compiled once with
+- **One pass.** Every suite (one list, 298 entries plus JS-only files) is copied, compiled once with
   `mion compile --target scriptc` (emit mode `ts` and fixed tuples follow, metadata stripped), and built with
   `scriptc build --strict --tier static-only --print diagnostics`. Findings are split to suite and batch pins
   (Blocker 2) and compared exactly. Within its pin a binary is rebuilt plain and run (kept for every suite). The Node
   half is the lane's scriptc-target config (Blocker 1).
 - **One list entry shape**: name, `noCompile`, `noRun`, `strictDiagnostics` (measured, `{}` the goal), a comment
-  naming each cause; named batch groups with their own `strictDiagnostics` for shared files. `plainBuild` stays only
-  for `features/scriptcTargetWire` until 8g.
+  naming each cause; named batch groups with their own `strictDiagnostics` for shared files. `plainBuild` stays only on
+  the three suites that have it: 8b types `format-transform/Containers`, 8f `features/scriptcMockGaps`, 8g
+  `features/scriptcTargetWire` and removes the flag.
 - **Skips**: every `scriptc:` skip and list entry names its reason; a dynamic-roots cut names that entry; a scriptc
   limit names its registry entry and version.
 - **The one cast helper**, in `test/util/`, documented in its file: why it exists, the cast-once rule, the native
@@ -387,7 +435,8 @@ lines, the testing doc's three-pass text: gone, no alias, no hint. An old flag f
 - **A cast budget test** (devtools contract tests): reads every lane-built test file on the TypeScript AST, counts
   as-expressions to `any`, `unknown` or `never` outside the helper, per file, against a pinned map. Only goes down;
   8b to 8f lower their files, 8g ends with an empty map.
-- **`RunType<T>`** compiles for every `T` kind with no copy (Blocker 7); bug 2 closed or pinned (Blocker 8).
+- **`RunType<T>`** compiles for every `T` kind with no copy, and its four open members are typed (Blocker 7); bug 2
+  closed or pinned (Blocker 8).
 - **Docs**: the agent testing doc describes the one pass.
 
 ### Stages, each leaving the lane green
@@ -396,10 +445,10 @@ lines, the testing doc's three-pass text: gone, no alias, no hint. An old flag f
    (local switch, not committed) and `--keep`; list every finding per suite with `scriptc coverage --explain-dynamic`,
    grouped by cause: generator, library, runner, harness, fixture, scriptc. Write the table in the PR. Run the
    Blocker 1 Node probe and the Blocker 2, 7 and 8 probes.
-2. **General causes first**: `RunType<T>`; any generator or library gap the table shows across many suites (fixed
-   here with its own test, or stop and ask if too big); bug 2.
-3. **The lane**: one pass, one list, the Node config, batch groups and the finding split, `deserialize` forms cut,
-   flags and lists removed, shards rebalanced. Delete the per-pass lane rule part 6 / 7b1 added (with one pass that
+2. **General causes first**: `RunType<T>` and its open members; any generator or library gap the table shows across many
+   suites (fixed here with its own test, or stop and ask if too big); bug 2.
+3. **The lane**: one pass, one list, the Node config, batch groups and the finding split, `deserialize` and mutate forms
+   cut, flags and lists removed, shards rebalanced. Delete the per-pass lane rule of parts 6, 7 and 7b1 (one pass that
    always uses `--target scriptc`, every runtime variant resolves to its `scriptc` arm); no trace of it stays.
 4. **Helper and asserts**: the helper, the native rule, the cast budget test at today's counts.
 5. **Pins**: every suite and batch measured and pinned with its cause comment; `--recheck-flags` clean.
@@ -409,12 +458,13 @@ lines, the testing doc's three-pass text: gone, no alias, no hint. An old flag f
 
 - Lane unit tests (devtools, next to the existing compare and rewrite tests): the finding split puts a suite-only
   file on the suite pin and a shared file on the batch pin; a batch pin above or below fails; a suite with no pin and
-  findings fails; the copy cuts the `deserialize` forms; one compile with `--target scriptc`.
+  findings fails; the copy cuts the `deserialize` forms, the mutate thunks with their three forms, and a flagged mock
+  case; one compile with `--target scriptc`.
 - The asserts' native rule: a unit test feeding a thrown shape `TypeError` (scriptc's text) for a wrong-shaped sample
   passes natively and fails on Node; any other error fails both.
 - The cast budget test, with a planted extra cast failing it.
 - `RunType<T>`: a strict suite row per `T` kind (recursive, callable, template literal, `never`) asserting the node is
-  the same object.
+  the same object. One row that reads each open member, and a type test of what each may hold.
 - The lane itself: every suite strict, within its pin, binary and Node agreeing; the Node `pnpm test` run green.
 
 ## Docs
@@ -432,9 +482,9 @@ None: no new runtime behaviour. The lane's Node against binary comparison is the
 
 ## Out of scope
 
-- The typed case form and typing the tables and their feature files: 8b (atomic, formats), 8c (arrays, tuples),
-  8d (objects, recursive), 8e (unions), 8f (the rest; deletes the old form). Serialization suite fixtures are typed
-  there, which part 9 relies on.
+- The typed case form and typing the tables and their feature files: 8b (atomic, formats), 8c (arrays, tuples), 8d
+  (objects, recursive), 8e (unions), 8f (the rest and every mock suite; deletes the old form). Serialization suite
+  fixtures are typed there, which part 9 relies on.
 - `inlineFactoryCalls` joining the strict fast path suite, `plainBuild` going, the guide page: 8g.
 - Benchmarks (staging, harness, shards, pages, numbers): part 9.
 - Per-kind generator typing (parts 3a to 3g), the loose path (4), input types (5), runner and entry walker (6), mocking
@@ -445,8 +495,11 @@ None: no new runtime behaviour. The lane's Node against binary comparison is the
 
 - After this piece most pins are not empty: by design, pieces 8b to 8g empty them.
 - No native build of the non-fixed tuple wire (Blocker 1); Node keeps it.
-- Cases the target refuses because the user wrote `any` / `unknown`, and Temporal and `URL` cases (no scriptc
-  lowering, part 7's registry entries), do not run natively.
+- These do not run natively: cases the target refuses because the user wrote `any` / `unknown`, the mutate forms,
+  Temporal cases, and `URL` read as a value or held in a list or `Set` (part 7's registry entries). A `URL` member
+  does run.
+- A mock case stays on Node only for a registered scriptc bug or an owner decision (2026-12-29: what a native program
+  cannot mock is a clear error there, listed in the native guide).
 
 ## Owner decisions (2026-12-25, each as recommended)
 
@@ -465,10 +518,10 @@ None: no new runtime behaviour. The lane's Node against binary comparison is the
   measured pin (and its batch group's), the within-pin plain rebuild kept; the strict and fixed-tuples lists and flags
   leave no trace.
 - No pin raised; every new `noCompile` is a dynamic-roots cut or a mutate refusal cut naming its entry, or a
-  `deserialize` form cut; `--recheck-flags` clean.
+  `deserialize` form cut; no serialization table lost its clone, compact or schema forms; `--recheck-flags` clean.
 - The one cast helper, the native wrong-shape rule and the cast budget test exist.
 - `RunType<T>` compiles for recursive, callable, template literal and `never` `T` with no copy, or names a registry
-  bug with its repro; bug 2 closed or pinned.
+  bug with its repro; its `literal`, `defaultVal`, `values` and `typeMeta` are typed; bug 2 closed or pinned.
 - The testing doc updated; CI green, the scriptc lane included.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
