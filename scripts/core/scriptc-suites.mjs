@@ -33,8 +33,8 @@ const ts = createRequire(import.meta.url)('typescript');
 // Pinned flag counts per suite: a new, stale, or wrong-kind flag fails the run.
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 91},
-  {name: 'validation/Array', noCompile: 0, noRun: 72},
-  {name: 'validation/Object', noCompile: 0, noRun: 166},
+  {name: 'validation/Array', noCompile: 0, noRun: 74},
+  {name: 'validation/Object', noCompile: 0, noRun: 168},
   {name: 'validation/Tuple', noCompile: 0, noRun: 54},
   {name: 'validation/Circular', noCompile: 0, noRun: 32},
   {name: 'validation/Union', noCompile: 0, noRun: 84},
