@@ -13,6 +13,8 @@ import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 import type {CloneFuzzTarget} from './cloneOracle.ts';
+import {plantNonData} from '../value/plantNonData.ts';
+import type {RunType} from '../../../src/runtypes/types.ts';
 
 // Class corpus members need a single module-scope identity shared by every
 // marker call site AND by the instance-building mock wrapper (same rule as
@@ -51,6 +53,8 @@ function strictWithout(key: string, strict: (value: unknown) => boolean): (value
     return strict(data);
   };
 }
+
+const plantedMock = (type: RunType, mock: () => unknown) => () => plantNonData(type, mock);
 
 // --- target: flat object of primitives ---
 {
@@ -295,7 +299,7 @@ function strictWithout(key: string, strict: (value: unknown) => boolean): (value
   targets.push({
     title: 'RegExpProp',
     schema: getRunType<RegExpProp>(),
-    mock: createMockDataFn<RegExpProp>(undefined, {mock: {nonDataTypes: true}}),
+    mock: plantedMock(getRunType<RegExpProp>(), createMockDataFn<RegExpProp>()),
     validate: createValidateFn<RegExpProp>(),
     validateStrict: strictWithout('pattern', strictRegExpProp),
     clone: createRemoveUnknownKeysFn<RegExpProp>(),
@@ -462,9 +466,8 @@ function strictWithout(key: string, strict: (value: unknown) => boolean): (value
   targets.push({
     title: 'FnProp',
     schema: getRunType<FnProp>(),
-    // nonDataTypes makes the mock carry a REAL function so the shared-by-
-    // reference contract is exercised (default mocks skip non-data members).
-    mock: createMockDataFn<FnProp>(undefined, {mock: {nonDataTypes: true}}),
+    // A real function: the clone shares it by reference.
+    mock: plantedMock(getRunType<FnProp>(), createMockDataFn<FnProp>()),
     validate: createValidateFn<FnProp>(),
     validateStrict: strictWithout('onClick', strictFnProp),
     clone: createRemoveUnknownKeysFn<FnProp>(),
@@ -482,7 +485,7 @@ function strictWithout(key: string, strict: (value: unknown) => boolean): (value
   targets.push({
     title: 'BigintSymbol',
     schema: getRunType<BigintSymbol>(),
-    mock: createMockDataFn<BigintSymbol>(),
+    mock: plantedMock(getRunType<BigintSymbol>(), createMockDataFn<BigintSymbol>()),
     validate: createValidateFn<BigintSymbol>(),
     validateStrict: strictWithout('sym', strictBigintSymbol),
     clone: createRemoveUnknownKeysFn<BigintSymbol>(),

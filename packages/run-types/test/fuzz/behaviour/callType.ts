@@ -5,6 +5,7 @@ import type {RunType} from '../../../src/runtypes/types.ts';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {ALL_SITES, INPUTS_ROW, STRATEGIES, type FnSite, type SiteKind} from '../core/fnSites.ts';
 import {mutateWireKind} from '../type/wrongShapeOracle.ts';
+import {isNonDataType, reachesNonData} from '../value/plantNonData.ts';
 import type {CorpusModule, CorpusType} from './corpus.ts';
 import {encodeInput, encodeInputAfter, encodeOutcome, type Outcome} from './encodeResult.ts';
 import {
@@ -25,6 +26,8 @@ export interface CallCounts {
   calls: number;
   /** Per function, in `ALL_SITES` order. **/
   returned: number[];
+  /** `DataOnly<T>` still holds non-data (past its depth limit, a platform class), which the mock of T drops. **/
+  isMockless?: boolean;
 }
 
 type AnyFn = (input?: unknown) => unknown;
@@ -170,6 +173,12 @@ function baseWire(caller: TypeCaller, values: readonly unknown[]): string | unde
   return texts.findLast((text) => text.length <= MAX_BASE_WIRE) ?? texts[0];
 }
 
+/** A type that is no data as a whole has values to plant, but no mock. **/
+function mockOf(caller: TypeCaller, module: CorpusModule, runType: RunType): Subject['mock'] {
+  if (isNonDataType(runType)) return () => undefined;
+  return caller.static<NonNullable<Subject['mock']>>('mock', () => module.mock());
+}
+
 export function callType(type: CorpusType, module: CorpusModule, options: CallOptions, record: RecordRow): CallCounts {
   const caller = new TypeCaller(module, record);
   const schema = siteAt('jsonSchema');
@@ -179,7 +188,8 @@ export function callType(type: CorpusType, module: CorpusModule, options: CallOp
     return outcome?.returned;
   });
   const runType = caller.static<RunType>('runType', () => module.runType(), ['id']);
-  const mock = caller.static<NonNullable<Subject['mock']>>('mock', () => module.mock());
+  caller.counts.isMockless = !runType || (!isNonDataType(runType) && reachesNonData(module.dataType() as RunType));
+  const mock = caller.counts.isMockless ? undefined : mockOf(caller, module, runType!);
   const subject: Subject = {id: type.id, gen: type.gen, runType, mock, ...options};
 
   const streams = valueStreams(subject);

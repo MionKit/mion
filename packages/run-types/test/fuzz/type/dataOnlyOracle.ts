@@ -18,7 +18,7 @@ const DATA_ONLY_DEPTH = 12;
 const MAX_MUTATIONS = 16;
 const MUTATION_DEPTH = 3;
 
-type Resolve = (node: RunType) => RunType | undefined;
+export type Resolve = (node: RunType) => RunType | undefined;
 
 /** A validator's verdict, or the code-less marker for a throw. **/
 type Verdict = boolean | 'throws';
@@ -435,7 +435,7 @@ function stripDropped(value: unknown, type: RunType | undefined, dataOnly: RunTy
 }
 
 /** The one union arm a value fits, by its container kind, required names and literals. Undefined when several do: left as drawn. **/
-function armOf(value: object, node: RunType | undefined, resolve: Resolve): RunType | undefined {
+export function armOf(value: object, node: RunType | undefined, resolve: Resolve): RunType | undefined {
   if (node?.kind !== RunTypeKind.union) return node;
   return onlyArm(node, resolve, (arm) => {
     if (Array.isArray(value)) return arm.kind === RunTypeKind.array || arm.kind === RunTypeKind.tuple;
@@ -476,7 +476,7 @@ function isKeptNative(node: RunType): boolean {
 }
 
 /** Only T's side reads the Go `notSupported` flags; DataOnly's side keeps what it reflects. **/
-function keptMembers(
+export function keptMembers(
   node: RunType,
   resolve: Resolve,
   goDropsNonData: boolean

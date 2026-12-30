@@ -34,7 +34,7 @@ describe('callType', () => {
       const random = new MockRandom(options.mock?.seed);
       return {name: random.string(5), next: {name: random.string(5)}};
     };
-    const module = {sites, runType: () => linked, mock: () => mock};
+    const module = {sites, runType: () => linked, dataType: () => linked, mock: () => mock};
     callType({id: 'linked', preset: 'fixed', source: ''}, module, {seed: 7, fixedTuples: false}, () => {});
 
     const ids = ALL_SITES.map(({id}) => id);
@@ -48,7 +48,7 @@ describe('callType', () => {
       const rows: string[] = [];
       const sites = ALL_SITES.map(() => () => Object.defineProperty(() => true, 'name', {value: `hash_${typeId}`}));
       const runType = {...node(RunTypeKind.string, {}), id: typeId} as RunType;
-      const module = {sites, runType: () => runType, mock: () => () => 'text'};
+      const module = {sites, runType: () => runType, dataType: () => runType, mock: () => () => 'text'};
       callType({id: 'renamed', preset: 'fixed', source: ''}, module, {seed: 7, fixedTuples: false}, (...row) => {
         rows.push(row.join(' '));
       });
@@ -57,5 +57,28 @@ describe('callType', () => {
     const rows = rowsWithId('first');
     expect(rows.length).toBeGreaterThan(ALL_SITES.length);
     expect(rowsWithId('second')).toEqual(rows);
+  });
+
+  it('gives no mock, and says so, when `DataOnly<T>` still holds non-data', () => {
+    const property = (name: string, child: RunType): RunType => node(RunTypeKind.property, {name, child});
+    const kept = node(RunTypeKind.objectLiteral, {children: [property('text', node(RunTypeKind.string, {}))]});
+    const holding = node(RunTypeKind.objectLiteral, {
+      children: [...kept.children!, property('blob', node(RunTypeKind.symbol, {notSupported: true}))],
+    });
+    const run = (dataType: RunType) => {
+      const streams = new Set<string>();
+      const module = {sites: [], runType: () => holding, dataType: () => dataType, mock: () => () => ({text: 'a'})};
+      const {isMockless} = callType(
+        {id: 'held', preset: 'fixed', source: ''},
+        module,
+        {seed: 7, fixedTuples: false},
+        (stream) => {
+          streams.add(stream);
+        }
+      );
+      return {isMockless, hasMock: streams.has('mock')};
+    };
+    expect(run(kept)).toEqual({isMockless: false, hasMock: true});
+    expect(run(holding)).toEqual({isMockless: true, hasMock: false});
   });
 });

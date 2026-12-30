@@ -12,6 +12,7 @@ import {
   createJsonParseFn,
   createRemoveUnknownKeysFn,
   createFormatTransformFn,
+  getRunType,
   type ParseFn,
   type JsonParseFn,
   type RemoveUnknownKeysFn,
@@ -33,6 +34,8 @@ import {tmpdir} from 'node:os';
 import {FIXTURE_SITES, VALIDATE_DATA_ONLY, renderSite, siteFactories} from '../core/fnSites.ts';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
 import type {FuzzTarget} from '../value/fuzzOracle.ts';
+import {plantNonData} from '../value/plantNonData.ts';
+import type {RunType} from '../../../src/runtypes/types.ts';
 
 export {hasBinary, BIN};
 
@@ -313,18 +316,20 @@ export async function compileType(
     fnCacheKeys[key] = tuple[3] as string;
 
   // Pass the reflection entry tuple as the plugin does: the function factories' caches never link the reflection graph.
-  // nonDataTypes:true makes the value carry the stripped members, so the encoders exercise their drop / fail paths.
+  // Planted non-data makes the encoders exercise their drop / fail paths.
   const reflectionId = reflectionSites[0]?.id;
   const reflectionTuple = reflectionId !== undefined ? tuples[reflectionId] : undefined;
   if (reflectionId !== undefined && reflectionTuple !== undefined) {
-    wire(wired, wireErrors, 'mock', () => {
-      const mockFn = createMockDataFn(undefined, {mock: {nonDataTypes: true}}, reflectionTuple as never);
-      return (() => mockFn()) as WiredFns['mock'];
-    });
-    wire(wired, wireErrors, 'mockFull', () => {
-      const mockFn = createMockDataFn(undefined, {mock: {nonDataTypes: true, optionalProbability: 1}}, reflectionTuple as never);
-      return (() => mockFn()) as WiredFns['mockFull'];
-    });
+    const runType = () => getRunType(undefined, reflectionId as never) as RunType;
+    // Built at the first draw: a type that is no data as a whole has values to plant, but no mock.
+    const planted = (optionalProbability: number) => {
+      let mockFn: (() => unknown) | undefined;
+      const draw = () =>
+        (mockFn ??= createMockDataFn(undefined, {mock: {nonDataTypes: true, optionalProbability}}, reflectionTuple as never))();
+      return () => plantNonData(runType(), draw, {absent: 1 - optionalProbability});
+    };
+    wire(wired, wireErrors, 'mock', () => planted(0.5));
+    wire(wired, wireErrors, 'mockFull', () => planted(1));
     wire(wired, wireErrors, 'mockWith', () => {
       // Without nonDataTypes a promise of non-data rejects later, with nobody waiting for it.
       const mockFn = createMockDataFn(undefined, {mock: {nonDataTypes: true}}, reflectionTuple as never);

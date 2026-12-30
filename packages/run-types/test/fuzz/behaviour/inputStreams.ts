@@ -10,6 +10,7 @@ import {bigintSafe, blindAttack, dictionaryAttacks} from '../security/treeMutati
 import {randomJunk} from '../value/fuzzRunner.ts';
 import {hideOwnKey} from '../value/hiddenKeyValue.ts';
 import {applyMutation, collectMutationTargets} from '../value/invalidValue.ts';
+import {plantNonData} from '../value/plantNonData.ts';
 import {corruptValue, validValue} from '../value/shapeValue.ts';
 import {plantUnknownKey} from '../value/unknownKeyPositions.ts';
 import type {CorpusType} from './corpus.ts';
@@ -53,16 +54,20 @@ const orNoValue = (value: unknown): unknown => (value === null ? NO_VALUE : valu
 
 type MockKind = 'mock' | 'mockData' | 'mockFull';
 const MOCK_OPTIONS: Readonly<Record<MockKind, RunTypeMockOptions['mock']>> = {
-  mock: {nonDataTypes: true},
+  mock: {optionalProbability: 0.5},
   mockData: {},
-  mockFull: {nonDataTypes: true, optionalProbability: 1},
+  mockFull: {optionalProbability: 1},
 };
 
 export function valueStreams(subject: Subject): ValueStream[] {
   const {id, seed, gen, runType, mock} = subject;
   // A copy: the mock hands out the objects of one shared list for `any`, and a call may change them.
-  const mocked = (kind: MockKind, index: number): unknown =>
+  const drawn = (kind: MockKind, index: number): unknown =>
     deepCopyValue(mock!({mock: {...SMALL, ...MOCK_OPTIONS[kind], seed: mixSeed(seed, `${id}/${kind}`, index)}}));
+  const mocked = (kind: MockKind, index: number): unknown => {
+    const absent = 1 - (MOCK_OPTIONS[kind]?.optionalProbability ?? 0.5);
+    return runType && kind !== 'mockData' ? plantNonData(runType, () => drawn(kind, index), {absent}) : drawn(kind, index);
+  };
   const stream = (name: string, count: number, build: (index: number) => unknown): ValueStream => ({
     name,
     count,

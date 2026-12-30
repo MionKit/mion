@@ -85,6 +85,7 @@ import {
   type Violation,
   type OracleId,
 } from '../value/fuzzOracle.ts';
+import {holdsNonData, reachesNonData} from '../value/plantNonData.ts';
 import {compileGuard, raceCompile, type CompileGuard, type LaneBudget} from '../core/soakBudget.ts';
 
 /** Where the behaviour tier sources its conforming value: the abstract-shape
@@ -116,6 +117,9 @@ export interface TypeFuzzReport {
   checkedRuledMocks: number;
   /** Of those, the types that hold themselves. **/
   checkedLoopMocks: number;
+  /** Mock lane: types with non-data somewhere inside, and those whose mock had some planted. **/
+  nonDataTypes: number;
+  plantedTypes: number;
   /** Types whose `invalid` mocks were given to their validator. **/
   invalidMocks: number;
   iterations: number;
@@ -136,6 +140,8 @@ interface FuzzStats {
   checkedMocks: number;
   checkedRuledMocks: number;
   checkedLoopMocks: number;
+  nonDataTypes: number;
+  plantedTypes: number;
   invalidMocks: number;
 }
 
@@ -145,6 +151,8 @@ const newStats = (): FuzzStats => ({
   checkedMocks: 0,
   checkedRuledMocks: 0,
   checkedLoopMocks: 0,
+  nonDataTypes: 0,
+  plantedTypes: 0,
   invalidMocks: 0,
 });
 
@@ -449,6 +457,7 @@ function checkBehaviourTier(
     checkMockBehaviour(compiled, drawn, seed, out, stats);
     checkDiagnosticTruth(compiled, drawn, seed, out);
     for (const violation of dataOnlyViolations(compiled, seed, drawn)) out.push(violation);
+    countPlanted(compiled, stats);
     return;
   }
   const serialisable = valueOracleSafe(compiled.gen);
@@ -560,6 +569,15 @@ function drawMock(mock: (() => unknown) | undefined): DrawnMock {
   } catch {
     return {hasValue: false};
   }
+}
+
+function countPlanted(compiled: CompiledType, stats: FuzzStats): void {
+  const {type} = compiled.reflectionIds;
+  if (!type || !reachesNonData(getRunType(undefined, type as never) as RunType)) return;
+  const {value, hasValue} = drawMock(compiled.wired.mockFull);
+  if (!hasValue) return;
+  stats.nonDataTypes++;
+  if (holdsNonData(value)) stats.plantedTypes++;
 }
 
 function checkMockBehaviour(compiled: CompiledType, drawn: DrawnMock, seed: number, out: Violation[], stats: FuzzStats): void {

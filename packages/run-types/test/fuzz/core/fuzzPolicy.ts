@@ -90,3 +90,6 @@ export const NONDATA_MOCK_FLOOR = 0.75;
 
 /** 400 types gave 50% in both lanes: the rest have no validator, accept everything or cannot be mocked. **/
 export const INVALID_MOCK_FLOOR = 0.25;
+
+/** Share of the types with non-data inside whose mock got some: without it the non-data lane would run on data alone. **/
+export const PLANTED_FLOOR = 0.7;
