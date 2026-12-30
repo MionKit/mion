@@ -217,7 +217,7 @@ test, and raises the `nondata` fuzz floor (part 1 adds all three), so random typ
    `docs/done/feature-generated-mock-functions/part-9-invalid-mocks.md`
 10. **Delete the walker**, in two parts, in order:
     - 10a. **Every shape has code**: the last shapes and readings that still reach the walker, build errors, the frozen table of
-      seeded values. `complex`. done (#PRNUM).
+      seeded values. `complex`. done (#978).
       `docs/done/feature-generated-mock-functions/part-10a-every-shape-has-code.md`
     - 10b. **Delete**: the runtime walker and the loose matcher removed; fuzz oracle and suites on the generated functions; guide
       page and generated files table. `complex`. open. `part-10b-delete-the-walker.md`
