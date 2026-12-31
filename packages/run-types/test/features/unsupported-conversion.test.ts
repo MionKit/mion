@@ -44,13 +44,8 @@ const MARKER = "import {getRunTypeId} from '@mionjs/run-types';\n";
 
 const UNSUPPORTED: readonly UnsupportedCase[] = [
   // ── No spelling exists for the shape ──────────────────────────────────
-  // NOT listed: a generic declaration (`type Box<T> = …`). It is left as
-  // written, but that is a SKIP, not a refusal — a type parameter has no
-  // runtime shape, so there is nothing to convert, exactly as for a class or a
-  // function declaration. It reports convert-generic-declaration at WARNING severity and the run
-  // still exits 0; its INSTANTIATIONS convert wherever they are reflected.
-  // (As an error it failed a whole file over one type-level helper, which is
-  // what stopped the suites' own harness files converting.)
+  // NOT listed: a generic declaration. A type parameter has no runtime shape, so it is skipped with a warning, exit 0.
+  // As an error, one type-level helper would fail its whole file. Instantiations still convert where reflected.
   {
     title: 'a cycle that never passes through a named type (name the inner type to fix it)',
     files: {'main.ts': "export type Outer = {inner: {back?: Outer['inner']}};\n"},
@@ -84,19 +79,10 @@ const UNSUPPORTED: readonly UnsupportedCase[] = [
     keeps: '/** @nonEnumerable */\n  secret?: string;',
   },
 
-  // NOT listed: recursive declarations. Every named recursive declaration now
-  // converts — plain data shapes through RT.circular/RT.self(), and the
-  // shapes RT.circular cannot carry (a getRunType escape on the cycle, a
-  // cycle closing on a tuple slot) through the LAZY PAIR: the type stays a
-  // real declaration and gains a `getRunType<Name>()` handle const.
-  //
-  // A CALL SITE has no declaration to pair with, so the same cycles refuse
-  // there when the recursive type is local to the enclosing function and a
-  // mapped type (DataOnly<T>, Partial<T>) stands between the call and the
-  // name: the mapping hands the printer an anonymous copy of the loop. A call
-  // that names the local recursive type directly is left as written instead (a
-  // skip, not a refusal), since the name still works in type form; a top-level
-  // recursive type converts as a declaration and its calls ride the escape.
+  // NOT listed: named recursive declarations, which all convert, through RT.circular or the lazy pair (printLazyPair).
+  // A call site has no declaration to pair with, so a cycle RT.circular cannot close is refused there
+  // when a mapped type (DataOnly<T>, Partial<T>) hands the printer an unnamed copy of a function-local recursive type.
+  // Naming the local type directly is a skip; a top-level recursive type's calls ride the escape.
   {
     title: 'a recursive type below the root, reaching a call site through a mapped type (DataOnly)',
     files: {

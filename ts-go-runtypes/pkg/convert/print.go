@@ -462,8 +462,7 @@ func refusedFormatDiag(annotation *reflection.FormatAnnotation, decl *declaratio
 	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(decl), Message: annotation.Refused()}
 }
 
-// joinedFormatDiag refuses a template or a literal joined to a format: the printed brand holds only the format's rules.
-// A format the build refuses keeps its own reason, from refusedFormatDiag.
+// joinedFormatDiag: the printed brand would drop the template or literal; a refused format keeps its own reason.
 func joinedFormatDiag(node *reflection.RunType, decl *declaration) *Diagnostic {
 	if node.FormatAnnotation == nil || node.FormatAnnotation.Refused() != "" || node.Kind != reflection.KindTemplateLiteral && node.Kind != reflection.KindLiteral {
 		return nil
