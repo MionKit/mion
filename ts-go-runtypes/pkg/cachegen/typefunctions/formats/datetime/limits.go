@@ -51,7 +51,7 @@ func limitMessages(params map[string]any, label string, values valueSet) []strin
 	if upperKey == "" {
 		return nil
 	}
-	sameOne := lower == upper && (lowerExclusive || upperExclusive) && !maybeType(lower)
+	sameOne := lower == upper && (lowerExclusive || upperExclusive)
 	if lowerKey != "" && (sameOne || relativesNeverFit(lower, upper, lowerExclusive, upperExclusive, values.relative)) {
 		return []string{fmt.Sprintf("%s: no value fits both `%s: %q` and `%s: %q`", label, lowerKey, lower, upperKey, upper)}
 	}
@@ -69,11 +69,6 @@ func limitMessages(params map[string]any, label string, values valueSet) []strin
 		return []string{fmt.Sprintf("%s: no value fits `%s: %q`", label, upperKey, upper)}
 	}
 	return []string{fmt.Sprintf("%s: no value fits both `%s: %q` and `%s: %q`", label, lowerKey, lower, upperKey, upper)}
-}
-
-// maybeType: a limit wider than one value, such as `string` or `'a' | 'b'`, reaches the build as the text of its type.
-func maybeType(limit string) bool {
-	return !strings.HasPrefix(limit, "now") && strings.IndexAny(limit, "0123456789+-") != 0
 }
 
 // edge is the limit of one side; ValidateParams already refused two.
@@ -296,7 +291,7 @@ func nestedLimits(params map[string]any, label string) []string {
 	for _, half := range []string{"date", "time"} {
 		nested, _ := params[half].(map[string]any)
 		for _, key := range boundSpellings {
-			if limit, ok := nested[key]; ok && limit != "undefined" {
+			if _, ok := nested[key]; ok {
 				messages = append(messages, label+": `"+key+"` inside `"+half+"` is not checked: write it next to `"+half+"`, on the whole date-time")
 				break
 			}
