@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: small
-status: blocked
+status: ready
 created: 2026-12-31
 ---
 
@@ -11,6 +11,10 @@ created: 2026-12-31
 ## Size
 
 `small`: the redirect to an override exists, these calls do not reach it.
+
+## Order
+
+Any time. It edits `typefunctions/module.go`, so not beside another change of that file.
 
 ## Intent
 
@@ -49,7 +53,7 @@ override. No prior discussion.
 
 ## Direction
 
-Owner decides, per case: run the override, or keep skipping it and say so in the guide. Blocked until then. To run it:
+Owner, 2026-12-31: the user's override always runs, in all three cases.
 
 - A, B: the typed function redirects to the override like the plain one: `renderEntry` in `typefunctions/module.go` drops its
   `typedInput` exception. An override takes `unknown`, so it accepts a typed value.
@@ -61,12 +65,15 @@ None known.
 
 ## Docs
 
-"Overriding Generated Functions" in the pure functions guide, for each case that keeps skipping the override.
+"Overriding Generated Functions" in the pure functions guide: with `rejectCircularRefs`, the cycle check runs first, then the
+override.
+
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this change
 touched, review its report against the code, and commit it as its own commit.
 
 ## Done when
 
-- Each case runs the override, or the guide says it does not, with a test either way.
+- Each case runs the override, at the root and nested, with a test, in JavaScript and in a scriptc build.
+- A circular value still throws the cycle error before the override is called.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.

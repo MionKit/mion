@@ -28,9 +28,13 @@ Reproduced with `mion compile` on 2026-12-26, no cache, the shared files identic
 
 ```ts
 // a.ts
-export interface Item {at: Date}
+export interface Item {
+  at: Date;
+}
 // b.ts
-export interface Item {qty: bigint}
+export interface Item {
+  qty: bigint;
+}
 // shared.ts
 import type {Item as A} from './a.js';
 import type {Item as B} from './b.js';
@@ -39,11 +43,11 @@ export type L = A[] | B[];
 
 The server imports only `shared.ts`. The client imports `b.ts` first, then `shared.ts`. The client sends an `A[]`:
 
-| what                                            | result on the server                                              |
-| ----------------------------------------------- | ----------------------------------------------------------------- |
-| JSON `[1,[{"at":"1970-01-01T00:00:00.000Z"}]]`  | throws `expected string at $[1][0].qty, got undefined`            |
-| compact `[1,[["1970-01-01T00:00:00.000Z"]]]`    | throws `expected bigint at $[1][0][0], got string`                |
-| same, with `b.ts` as `Item {at: string}`        | **no error**: `at` comes back as a text, where a `Date` was sent  |
+| what                                           | result on the server                                             |
+| ---------------------------------------------- | ---------------------------------------------------------------- |
+| JSON `[1,[{"at":"1970-01-01T00:00:00.000Z"}]]` | throws `expected string at $[1][0].qty, got undefined`           |
+| compact `[1,[["1970-01-01T00:00:00.000Z"]]]`   | throws `expected bigint at $[1][0][0], got string`               |
+| same, with `b.ts` as `Item {at: string}`       | **no error**: `at` comes back as a text, where a `Date` was sent |
 
 The last row also happens with `A | B` directly: the client writes `{"at":[1,"1970-…"]}`, and the server gives a text.
 
@@ -70,29 +74,29 @@ The last row also happens with `A | B` directly: the client writes `{"at":[1,"19
 
 The options:
 
-| option                                                                      | what it gives                                                  | cost                                                                             |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| a. One fixed order, taken from the members' content, for every index sent   | same type id, same numbers, always                             | breaks stored JSON and older peers of many unions                                |
-| b. The fixed order only for ties (same name or no name, different files)    | cures the example, breaks fewer unions                         | two spellings of one type (another name, one id) can still differ                |
-| c. Send something stable for the member instead of its place                | does not depend on any order                                   | longer JSON, breaks every indexed union                                          |
-| d. Put the member order in the type id                                      | a mismatch can be seen, where ids are compared                 | good data is still refused; one type gets several ids                            |
-| e. A build warning for two members with the same name from different files   | the user can rename one                                        | nothing is cured, and a warning on correct code                                  |
+| option                                                                     | what it gives                                  | cost                                                              |
+| -------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| a. One fixed order, taken from the members' content, for every index sent  | same type id, same numbers, always             | breaks stored JSON and older peers of many unions                 |
+| b. The fixed order only for ties (same name or no name, different files)   | cures the example, breaks fewer unions         | two spellings of one type (another name, one id) can still differ |
+| c. Send something stable for the member instead of its place               | does not depend on any order                   | longer JSON, breaks every indexed union                           |
+| d. Put the member order in the type id                                     | a mismatch can be seen, where ids are compared | good data is still refused; one type gets several ids             |
+| e. A build warning for two members with the same name from different files | the user can rename one                        | nothing is cured, and a warning on correct code                   |
 
 Decided: **a**. It is the only one that makes "same type id" mean "same JSON". It leaves the format's shape as it is:
 only the numbers change.
 
-Still open, show the owner with the plan:
+Still open, show the owner with the plan: whether only the number in the JSON follows the fixed order, or the member
+order everything reads. The second also moves seeded mocks, `unionIndex`, and which member wins when a value fits two.
 
-- Whether only the number in the JSON follows the fixed order, or the member order everything reads. The second also
-  moves seeded mocks, `unionIndex`, and which member wins when a value fits two.
-- How a stored value or an older peer is handled: refused, or read by a version mark.
+Owner, 2026-12-31: JSON written with the old numbers is not supported. No version mark and no old reader. The release
+notes say that stored JSON must be converted before the update, and that client and server update together.
 
 The fixed order must not depend on file paths, names or the cache. The implementer plans the details.
 
 ## Limits
 
 - Until it is built, the way round is to give the two types different names.
-- JSON already stored with the old numbers cannot be told from the new one, unless the design adds a mark.
+- JSON already stored with the old numbers cannot be told from the new one.
 
 ## Docs
 
@@ -104,7 +108,8 @@ change touched, review its report against the code, and commit it as its own com
 
 ## Done when
 
-- The owner saw the two open points in the plan.
+- The owner saw the open point in the plan.
+- The release notes say what to do with stored JSON.
 - Two projects that share the three files above, and load them in another order, read each other's JSON: default,
   compact and the bare `A | B`, for both rows of `b.ts`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
