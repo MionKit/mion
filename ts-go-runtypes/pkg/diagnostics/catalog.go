@@ -178,8 +178,8 @@ type Diagnostic struct {
 	// Level and Severity stay whatever the catalog says, so a consumer deciding whether to halt reads
 	// this flag alongside its own `downgradeErrors` setting.
 	Downgraded bool `json:"downgraded,omitempty"`
-	// RefusedFormat is why the build refuses the format of the same call, so siteFormatDiagnostics does not repeat the mistake.
-	RefusedFormat string `json:"-"`
+	// ExplainsRefusals: this message already names these refused formats, each at one call (resolver refusalKey).
+	ExplainsRefusals []string `json:"-"`
 }
 
 // Definition is one code's catalog entry, text included (see Register).

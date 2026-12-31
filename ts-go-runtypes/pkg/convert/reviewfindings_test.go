@@ -233,11 +233,16 @@ func TestOutsideSet_BuilderPropertyReferenceErrors(t *testing.T) {
 
 func TestRefusedFormat_IsNotConverted(t *testing.T) {
 	for spelled, message := range map[string]string{
-		"TF.Email & TF.UUIDv4":                                                     "`TF.Email` and `TF.UUIDv4` are joined",
-		"'abc' & TF.Email & TF.UUIDv4":                                             "`TF.Email` and `TF.UUIDv4` are joined",
-		"{run(id: 'abc' & TF.Email & TF.UUIDv4): void}":                            "`TF.Email` and `TF.UUIDv4` are joined",
-		"{a: TF.Number<{min: 5} & {min: 6}>}":                                      "`TF.Number` has two values",
-		"TF.FormattedObject<{a: string}, {minProperties: 1} & {minProperties: 2}>": "`TF.FormattedObject` has two values",
+		"TF.Email & TF.UUIDv4":                                                         "`TF.Email` and `TF.UUIDv4` are joined",
+		"'abc' & TF.Email & TF.UUIDv4":                                                 "`TF.Email` and `TF.UUIDv4` are joined",
+		"{run(id: 'abc' & TF.Email & TF.UUIDv4): void}":                                "`TF.Email` and `TF.UUIDv4` are joined",
+		"{a: TF.Number<{min: 5} & {min: 6}>}":                                          "`TF.Number` has two values",
+		"TF.FormattedObject<{a: string}, {minProperties: 1} & {minProperties: 2}>":     "`TF.FormattedObject` has two values",
+		"TF.Number<{min: number; max: 3}>":                                             "`min` is `number`",
+		"TF.Number<{max?: 5}>":                                                         "`max` is `5 | undefined`",
+		"{a: TF.String<{allowedValues: {val: string[]}}>}":                             "`allowedValues.val` is `string[]`",
+		"TF.FormattedSet<Set<string>, {contains: string; maxContains: number}>":        "`maxContains` is `number`",
+		"TF.FormattedObject<{a: string}, {patternProperties: Record<string, number>}>": "a key of `patternProperties` is `string`",
 	} {
 		source := "import * as TF from '@mionjs/run-types/formats';\nexport type Joined = " + spelled + ";\n"
 		output, diags := convertOne(t, source, convert.Options{Target: convert.TargetBuilders})
@@ -251,11 +256,22 @@ func TestRefusedFormat_IsNotConverted(t *testing.T) {
 }
 
 func TestRefusedFormat_IsNotConvertedToATypeEither(t *testing.T) {
-	for _, builder := range []string{"RT.intersection(TF.email(), TF.uuidv4())", "RT.intersection(RT.literal('abc'), RT.intersection(TF.email(), TF.uuidv4()))"} {
+	for builder, message := range map[string]string{
+		"RT.intersection(TF.email(), TF.uuidv4())":                                     "`TF.Email` and `TF.UUIDv4` are joined",
+		"RT.intersection(RT.literal('abc'), RT.intersection(TF.email(), TF.uuidv4()))": "`TF.Email` and `TF.UUIDv4` are joined",
+		"TF.number({max: 3 as number})":                                                "`max` is `number`",
+	} {
 		source := buildersHeader + "export const Joined = " + builder + ";\nexport type Joined = InferType<typeof Joined>;\n"
 		_, diags := convertOne(t, source, convert.Options{Target: convert.TargetType})
-		if len(diags) != 1 || !strings.Contains(diags[0].Message, "`TF.Email` and `TF.UUIDv4` are joined") {
+		if len(diags) != 1 || !strings.Contains(diags[0].Message, message) {
 			t.Errorf("%s: want the refusal, got %+v", builder, diags)
 		}
+	}
+}
+
+func TestUndefinedParam_LeftOut(t *testing.T) {
+	source := "import type * as TF from '@mionjs/run-types/formats';\nexport type Low = TF.Number<{min: 1; max: undefined}>;\n"
+	if output := convertAndCheckIDs(t, source, convert.TargetBuilders); !strings.Contains(output, "TF.number({min: 1})") {
+		t.Errorf("want only the written limit:\n%s", output)
 	}
 }

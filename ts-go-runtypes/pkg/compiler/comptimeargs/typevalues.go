@@ -8,6 +8,7 @@ package comptimeargs
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
@@ -15,23 +16,21 @@ import (
 
 // TypeValueOptions parameterizes the type-literal walk.
 type TypeValueOptions struct {
+	// Path is where the type sits, as in `allowedValues.val`: the walk grows it and hands it to both functions below.
+	Path string
 	// PropertyOverride intercepts every object property at every nesting level BEFORE the generic
 	// literal read; return (value, true) to supply the value from elsewhere. typeid recovers
 	// `typeof p` pattern bundles from the declaring AST this way, a regex source having no type to
 	// ride.
 	PropertyOverride func(path string, symbol *ast.Symbol) (any, bool)
 	// NonLiteralFallback renders a type the walk can't read as a literal (unions, template literals,
-	// plain `number`, a list of unknown length, …); nil yields nil. path is where it sits, as in `allowedValues.val`.
+	// plain `number`, a list of unknown length, …); nil yields nil.
 	NonLiteralFallback func(path string, tsType *checker.Type) any
 }
 
 // TypeLiteralObject collects an object-literal type's literal-valued properties. A zero-param `{}`
 // answers nil, for compactness, and a property set to `undefined` counts as left out.
 func TypeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, opts TypeValueOptions) map[string]any {
-	return typeLiteralObject(typeChecker, objectType, opts, "")
-}
-
-func typeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, opts TypeValueOptions, path string) map[string]any {
 	if objectType == nil {
 		return nil
 	}
@@ -42,17 +41,15 @@ func typeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, o
 		if propertyType != nil && propertyType.Flags()&checker.TypeFlagsUndefined != 0 {
 			continue
 		}
-		propertyPath := symbol.Name
-		if path != "" {
-			propertyPath = path + "." + symbol.Name
-		}
+		inner := opts
+		inner.Path = strings.TrimPrefix(opts.Path+"."+symbol.Name, ".")
 		if opts.PropertyOverride != nil {
-			if value, ok := opts.PropertyOverride(propertyPath, symbol); ok {
+			if value, ok := opts.PropertyOverride(inner.Path, symbol); ok {
 				out[symbol.Name] = value
 				continue
 			}
 		}
-		out[symbol.Name] = typeLiteralValue(typeChecker, propertyType, opts, propertyPath)
+		out[symbol.Name] = TypeLiteralValue(typeChecker, propertyType, inner)
 	}
 	if len(out) == 0 {
 		return nil
@@ -64,10 +61,6 @@ func typeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, o
 // boolean / bigint literals, tuples, and nested object literals. Anything else goes through
 // opts.NonLiteralFallback.
 func TypeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts TypeValueOptions) any {
-	return typeLiteralValue(typeChecker, tsType, opts, "")
-}
-
-func typeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts TypeValueOptions, path string) any {
 	if tsType == nil {
 		return nil
 	}
@@ -94,7 +87,9 @@ func typeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts T
 			elements := typeChecker.GetTypeArguments(tsType)
 			out := make([]any, 0, len(elements))
 			for index, element := range elements {
-				out = append(out, typeLiteralValue(typeChecker, element, opts, fmt.Sprintf("%s[%d]", path, index)))
+				inner := opts
+				inner.Path = fmt.Sprintf("%s[%d]", opts.Path, index)
+				out = append(out, TypeLiteralValue(typeChecker, element, inner))
 			}
 			return out
 		}
@@ -103,10 +98,10 @@ func typeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts T
 			break
 		}
 		// Empty objects come back nil, so callers' canonical keys stay compact (`k=null`, not `k={}`).
-		return typeLiteralObject(typeChecker, tsType, opts, path)
+		return TypeLiteralObject(typeChecker, tsType, opts)
 	}
 	if opts.NonLiteralFallback != nil {
-		return opts.NonLiteralFallback(path, tsType)
+		return opts.NonLiteralFallback(opts.Path, tsType)
 	}
 	return nil
 }

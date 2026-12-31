@@ -266,8 +266,8 @@ func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type
 			classMember = member
 		}
 	}
-	// Two brands are not the shape we handle, unless the build refuses them, and the object merge keeps key rules.
-	if classMember == nil || !hasRules || len(rules.annotations) > 1 && MergeFormatAnnotations(rules.annotations).Refused() == "" || len(rules.patternIDs) > 0 || len(rules.propNamesIDs) > 0 {
+	// Two brands are not the shape we handle, and the object merge keeps key rules.
+	if classMember == nil || !hasRules || len(rules.annotations) > 1 || len(rules.patternIDs) > 0 || len(rules.propNamesIDs) > 0 {
 		return nil, "", false
 	}
 	return classMember, computer.rulesKey(rules), true
