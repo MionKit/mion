@@ -10,7 +10,7 @@ created: 2026-12-31
 
 ## Size
 
-`medium`: thirteen small causes and one question for the owner, all in the mock generator and its helpers.
+`medium`: sixteen small causes and one question for the owner, all in the mock generator and its helpers.
 
 ## Order
 
@@ -46,10 +46,13 @@ Found with the options, run on 2026-12-31, 200 seeds:
 
 Found while planning the sample checks, run on 2026-12-31:
 
-| type                                                                           | today               | right  |
-| ------------------------------------------------------------------------------ | ------------------- | ------ |
-| 13. `TF.String<{pattern: {source: '^[A-Z]+$'}; transform: {lowercase: true}}>` | invalid, 100 of 100 | throws |
-| 14. `TF.String<{allowedChars: {val: 'ABC'}; transform: {lowercase: true}}>`    | invalid             | throws |
+| type                                                                                                              | today                                      | right              |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------ |
+| 13. `TF.String<{pattern: {source: '^[A-Z]+$'}; transform: {lowercase: true}}>`                                    | invalid, 100 of 100                        | throws             |
+| 14. `TF.String<{allowedChars: {val: 'ABC'}; transform: {lowercase: true}}>`                                       | invalid                                    | throws             |
+| 15. `TF.String<{disallowedChars: {val: 'ab'; mockSamples: 'AB'}; transform: {lowercase: true}}>`                  | `'abba'`                                   | throws             |
+| 16. `TypeFormat<string, 'domain', {names: {allowedValues: {val: ['foo']}}; tld: {allowedValues: {val: ['io']}}}>` | `'example.com'`, 100 of 100 invalid        | `'foo.io'`         |
+| 17. `TF.StringDateTime<{…; splitChar: '5'}>`                                                                      | invalid when the date holds a 5, 54 of 100 | a date without a 5 |
 
 - 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
 - 3: owner, 2026-12-31: a time limit past midnight throws. This is a breaking change: if this todo waits, build row 3
@@ -64,7 +67,7 @@ Found while planning the sample checks, run on 2026-12-31:
   the defaults changes seeded mocks that pass such a bag.
 - 12: owner rule: an option that is passed is checked, used or not. `enumIndex: -1` throws already. An index past the
   last member can only be checked where a union is mocked.
-- 13 and 14: no value can pass, but nobody wrote a sample, so the build does not see it. Generated samples differ per
+- 13 to 15: no value can pass, but nobody wrote a sample, so the build does not see it. Generated samples differ per
   build, so a build error could come and go.
 
 ## Direction
