@@ -5,18 +5,17 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// The FUSED validator families behind `{checkUnknowns: true}`: one function, one walk, "valid AND no undeclared keys".
-// Each is a plain emitter with `keyCheckAll` (families.go); the key check is spliced only into emitObjectValidate /
-// emitObjectValidationErrors, gated on ctx.ChecksUnknownKeys(), so there is one switch, not two that can drift.
-// validationErrorsStrict adds one `{expected:'never'}` per undeclared key at its owning node, interleaved in walk order
-// beside that object's type errors (pinned by test).
-// Index signatures, Maps and Sets take no check. A union has no keys of its own: each member arm carries its own check,
-// so `{kind:'cat', meows:true, barks:3}` fails on the `cat` arm (pinned in checkUnknowns.test.ts), and
-// emitUnionValidationErrors must pick the STRICT validator or it reports nothing for a value its validator rejects.
-// A FAMILY, not a ValidateOptions variant: a variant is never disk-cached. The key check runs after the property checks, so the validator's leading
-// guard is the only one (TestCheckUnknowns_ValidatorKeyCheckAddsNoGuard). Arrays take no key check, their elements do.
+// The fused validator families behind `{checkUnknowns: true}`: one walk answers "valid AND no undeclared keys".
+// ctx.ChecksUnknownKeys() is the one switch for both, so the validator and its error twin cannot drift.
+// The error twin adds one `{expected:'never'}` per undeclared key, in walk order beside its object's type errors.
+// Index signatures, Maps, Sets and arrays take no key check; array elements do.
+// A union has no keys of its own: each member arm checks its own, so `{kind:'cat', meows:true, barks:3}` fails on `cat`,
+// and emitUnionValidationErrors must ask the STRICT validator or it reports nothing for a value that validator rejects.
+// Families, not a ValidateOptions variant: a variant is never disk-cached.
+// The key check runs after the property checks, so the leading guard is the only one
+// (TestCheckUnknowns_ValidatorKeyCheckAddsNoGuard).
 // An array reaching an OBJECT node (`[1, 2]` satisfies `{length: number}`) is undefined: the two families may disagree
-// (key count vs key names, `length` is not enumerable), and guarding it would cost every object for a shape nobody writes.
+// (key count vs key names, `length` is not enumerable), and a guard would cost every object for a shape nobody writes.
 
 // emitsUnknownKeyCheck is the ONE decision both fused families ask of an object node: does it carry a key check at all?
 // The validator and its error twin must answer identically at every node, or a caller gets a rejection and an empty list

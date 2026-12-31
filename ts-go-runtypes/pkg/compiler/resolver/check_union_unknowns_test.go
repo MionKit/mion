@@ -48,8 +48,7 @@ export const isSomething = createValidateFn<Something>(undefined, {checkUnknowns
 	}
 }
 
-// A NAMED union member is dep-called into its own entry, so the family must render one for it: a variant would render
-// only the root and the member would lose the check.
+// A NAMED union member is dep-called into its own entry, so the family must render one for it.
 func TestCheckUnionUnknowns_RendersEntriesForNamedMembers(t *testing.T) {
 	modules := scanEntryModules(t, `import {createValidateFn} from '@mionjs/run-types';
 interface Cat {kind: 'cat'; meows: boolean}

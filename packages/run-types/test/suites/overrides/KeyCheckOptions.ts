@@ -1,5 +1,4 @@
-// A validation override must also run when `checkUnknowns` / `checkUnionUnknowns` swap the call to its key-checking family,
-// or `numberMode` swaps it to the functions of that mode.
+// A validation override must also run when `checkUnknowns`, `checkUnionUnknowns` or `numberMode` swaps the function called.
 
 import {it, expect} from 'vitest';
 import {createValidateFn, overrideValidate, createGetValidationErrorsFn, overrideGetValidationErrors} from '@mionjs/run-types';

@@ -737,10 +737,9 @@ func emitTemplateLiteralValidationErrors(rt *reflection.RunType, ctx *EmitContex
 	return checkOrErr(ctx, validateExpr, "templateLiteral")
 }
 
-// emitUnionValidationErrors delegates to the union's boolean validator: ONE error, never a per-arm breakdown.
+// emitUnionValidationErrors asks the union's boolean validator: ONE error, never a per-arm breakdown.
 // It takes THIS WALKER'S variant, else a `{numberMode}` error function rejects a value its own validator accepts.
-// registerRTLookup records a CROSS-family edge: module.go's per-fn dangling-dep cascade cannot satisfy a validate ref,
-// and dispatch.go's cross-family fixpoint renders the entry, variant included.
+// That is a cross-family edge: dispatch.go's fixpoint renders the entry, module.go's dangling-dep cascade cannot.
 func emitUnionValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	// DataOnly = never: compile one member so the walker latches its leaf and this family throws like validate.
 	if members := dataOnlyUnionMembers(rt, ctx); len(members) > 0 && isStrippedUnionMember(ctx.ResolveRef(members[0]), ctx) {
@@ -752,7 +751,7 @@ func emitUnionValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *code
 	case ctx.ChecksUnknownKeys():
 		checkOp = "validateStrict"
 	case ctx.ChecksUnionMemberKeys():
-		// Same reason as the strict case: the plain validator accepts a value this family's own validator rejects.
+		// Same reason: the plain validator accepts a value this family's own validator rejects.
 		checkOp = "validateUnionKeys"
 	}
 	validateHash := ctx.CrossFamilyVariantHash(checkOp) + "_" + rt.ID

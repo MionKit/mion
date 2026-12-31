@@ -31,12 +31,12 @@ func strictDump() protocol.Dump {
 	return protocol.Dump{RunTypes: []*reflection.RunType{str, num, propA, propB, obj}}
 }
 
-// The fused validators ship as FAMILIES rather than variants, and being
-// disk-cacheable is half the reason. A variant is never written to disk
+// The fused validators ship as FAMILIES rather than variants because they are
+// then disk-cacheable. A variant is never written to disk
 // (module.go gates the write on an empty variant suffix), so a fused entry
 // stored under its own tag is what proves the design actually landed.
 //
-// The other half is that the tags must not collide: vst.json and vest.json sit
+// The tags must not collide either: vst.json and vest.json sit
 // beside val.json for the same type id, each holding its own body.
 func TestRenderFnModule_DiskCache_StrictFamiliesRoundTrip(t *testing.T) {
 	for _, family := range []struct{ key, tag, mustContain string }{
