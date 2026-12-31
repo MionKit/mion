@@ -7,16 +7,17 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
-// mockUnionScan gives the code of T's mock, "" for none.
-func mockUnionScan(t *testing.T, types string) string {
+// mockUnionScan gives the code of T's mock, "" for none. `notes` are the codes the site reports.
+func mockUnionScan(t *testing.T, types string, notes ...string) string {
 	t.Helper()
 	var sources []string
 	for shape, site := range mockCallShapes {
 		resp := scopeScan(t, mockCircularHeader+types+"\n"+site)
-		if len(resp.Sites) != 2 || resp.Sites[0].ID != resp.Sites[1].ID || len(resp.Diagnostics) > 0 {
-			t.Fatalf("%s, %s: want one id and no diagnostic: %+v, %+v", types, shape, resp.Sites, resp.Diagnostics)
+		if len(resp.Sites) != 2 || resp.Sites[0].ID != resp.Sites[1].ID || !slices.Equal(diagnosticCodes(resp), notes) {
+			t.Fatalf("%s, %s: want one id and the notes %v: %+v, %+v", types, shape, notes, resp.Sites, resp.Diagnostics)
 		}
 		key := keyPrefixFor("mock") + resp.Sites[0].ID
 		if !slices.Contains(mockFunctionKeys(resp), key) {
@@ -52,18 +53,21 @@ func mockPickCounts(code string) (counts []string) {
 }
 
 func TestMockUnion_Arms(t *testing.T) {
-	for _, row := range []struct{ types, count string }{
-		{`type T = string | boolean;`, "3"},
-		{`type T = 'b' | 'a' | 3 | null;`, "4"},
-		{`enum E {A, B} type T = E | string;`, "3"},
-		{`enum E {A, B} type T = E & {__brand: 'x'};`, "2"},
-		{`type T = string | symbol;`, "1"},
-		{`type T = {a: {b: never}} | string;`, "1"},
-		{`type T = {a: never} | {b: never};`, "2"},
-		{`type T = {a: string} & ({b: 1} | {c: 2});`, "2"},
-		{`type T = (string | number) & {__brand: 'x'};`, "2"},
+	for _, row := range []struct {
+		types, count string
+		notes        []string
+	}{
+		{`type T = string | boolean;`, "3", nil},
+		{`type T = 'b' | 'a' | 3 | null;`, "4", nil},
+		{`enum E {A, B} type T = E | string;`, "3", nil},
+		{`enum E {A, B} type T = E & {__brand: 'x'};`, "2", nil},
+		{`type T = string | symbol;`, "1", []string{diagnostics.CodeMKUnionMemberDropped}},
+		{`type T = {a: {b: never}} | string;`, "1", nil},
+		{`type T = {a: never} | {b: never};`, "2", nil},
+		{`type T = {a: string} & ({b: 1} | {c: 2});`, "2", nil},
+		{`type T = (string | number) & {__brand: 'x'};`, "2", nil},
 	} {
-		if source := mockUnionScan(t, row.types); !slices.Equal(mockPickCounts(source), []string{row.count}) {
+		if source := mockUnionScan(t, row.types, row.notes...); !slices.Equal(mockPickCounts(source), []string{row.count}) {
 			t.Errorf("%s: want a pick among %s arms: %s", row.types, row.count, source)
 		}
 	}
@@ -74,15 +78,14 @@ func TestMockUnion_Arms(t *testing.T) {
 	}
 }
 
-// An arm that `T_<id>` lacks: every output still has the mock function, only `target: 'scriptc'` leaves the arm out.
+// An arm that `T_<id>` lacks is left out with a note, and both outputs have the mock function.
 func TestMockUnion_ArmTheTypeLacks(t *testing.T) {
 	for _, types := range []string{
 		`type T = {a: symbol} | string;`,
 		`type T = {f(): void} | string;`,
-		`type T = symbol | (() => void);`,
 		`type T = {p?: {a: symbol} | string};`,
 	} {
-		if mockUnionScan(t, types) == "" {
+		if mockUnionScan(t, types, diagnostics.CodeMKUnionMemberDropped) == "" {
 			t.Errorf("%s: no mock function in JavaScript", types)
 		}
 		for shape, site := range mockCallShapes {

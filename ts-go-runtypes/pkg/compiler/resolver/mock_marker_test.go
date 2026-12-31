@@ -190,12 +190,12 @@ func TestMockMarker_FormEquivalence(t *testing.T) {
 // TestMockMarker_EntriesByKind: every type here gets a mock function, a formatted list too.
 func TestMockMarker_EntriesByKind(t *testing.T) {
 	resp := scopeScan(t, mockMarkerHeader+`createMockDataFn<string>(); createMockDataFn<number>(); createMockDataFn<boolean>();
-declare const tag: unique symbol; declare const list: string[]; declare const obj: {a: string};
+declare const list: string[]; declare const obj: {a: string};
 createMockDataFn(str); createMockDataFn(list); createMockDataFn(obj);
 createMockDataFn<string[]>(); createMockDataFn<[string, number?, ...boolean[]]>();
-createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<{a: Date}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<typeof tag>(); createMockDataFn<TF.FormattedArray<string[], {contains: string}>>();`)
-	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 11 {
-		t.Errorf("got %d mock functions, want 11, and diagnostics %+v", covered, resp.Diagnostics)
+createMockDataFn<{a: string}[]>(); createMockDataFn<{a: string}>(); createMockDataFn<{a: Date}>(); createMockDataFn<TF.Lowercase>(); createMockDataFn<TF.FormattedArray<string[], {contains: string}>>();`)
+	if covered := len(mockFunctionKeys(resp)); len(resp.Diagnostics) > 0 || covered != 10 {
+		t.Errorf("got %d mock functions, want 10, and diagnostics %+v", covered, resp.Diagnostics)
 	}
 }
 

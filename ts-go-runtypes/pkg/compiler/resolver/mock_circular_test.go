@@ -9,6 +9,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
 const mockCircularHeader = `import {getRunTypeId} from '@mionjs/run-types';
@@ -43,25 +45,33 @@ var mockCircularTypes = map[string]string{
 	"mutual pair of objects":        `interface T {b?: B} interface B {a?: T}`,
 }
 
-// mockCircularNoLoop: the only loop runs through a part no mock follows.
+// mockCircularNoLoop: the only loop runs through a method, which a mock leaves out with a note.
 var mockCircularNoLoop = map[string]string{
 	"method":           `interface T {clone(): T; name: string}`,
 	"type argument":    `interface Box<Item> {size: number; take(value: Item): void} interface T {box: Box<T>}`,
 	"parent interface": `interface Base {make(): T; name: string} interface T extends Base {extra: boolean}`,
 }
 
+func diagnosticCodes(resp protocol.Response) (codes []string) {
+	for _, diagnostic := range resp.Diagnostics {
+		codes = append(codes, diagnostic.Code)
+	}
+	return codes
+}
+
 func TestMockCircular_Generated(t *testing.T) {
 	for _, group := range []struct {
 		types map[string]string
 		loops bool
-	}{{mockCircularTypes, true}, {mockCircularNoLoop, false}} {
+		notes []string
+	}{{mockCircularTypes, true, nil}, {mockCircularNoLoop, false, []string{diagnostics.CodeMKMethodDropped}}} {
 		for name, types := range group.types {
 			for shape, site := range mockCallShapes {
 				resp := scopeScan(t, mockCircularHeader+types+"\n"+site)
 				if len(resp.Sites) != 2 || resp.Sites[0].ID != resp.Sites[1].ID {
 					t.Errorf("%s, %s: the two sites must share one id: %+v", name, shape, resp.Sites)
 				}
-				if !slices.Contains(mockFunctionKeys(resp), keyPrefixFor("mock")+resp.Sites[0].ID) || len(resp.Diagnostics) > 0 {
+				if !slices.Contains(mockFunctionKeys(resp), keyPrefixFor("mock")+resp.Sites[0].ID) || !slices.Equal(diagnosticCodes(resp), group.notes) {
 					t.Errorf("%s, %s: got mock functions %v and diagnostics %+v", name, shape, mockFunctionKeys(resp), resp.Diagnostics)
 				}
 				if _, got := resp.EntryModules[mockEnterKey]; got != group.loops {
