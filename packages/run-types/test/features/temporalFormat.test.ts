@@ -101,8 +101,9 @@ describe('Temporal bounds — parsed once, clock read per call', () => {
     expect(validate(soon)).toBe(true);
   });
 
-  // The build only refuses text that starts like a date. The rest is parsed when the validator is created.
-  it('a malformed absolute bound throws when the validator is created', () => {
+  // The build fails on an expect-error comment that matches no error, so the comment pins the build error.
+  it('a malformed absolute bound is a build error, and throws when the validator is created', () => {
+    // @mion-expect-error format-invalid-params
     expect(() => createValidateFn<{a?: TFT.PlainDate<{min: 'tomorrow'}>}>()).toThrow(RangeError);
   });
 });
