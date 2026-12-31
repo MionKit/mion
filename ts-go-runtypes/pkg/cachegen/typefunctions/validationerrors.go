@@ -739,7 +739,6 @@ func emitTemplateLiteralValidationErrors(rt *reflection.RunType, ctx *EmitContex
 
 // emitUnionValidationErrors delegates to the union's boolean validator: ONE error, never a per-arm breakdown.
 // It takes THIS WALKER'S variant, else a `{numberMode}` error function rejects a value its own validator accepts.
-// A union the walker does NOT inline is dep-called and resolves the plain hash.
 // registerRTLookup records a CROSS-family edge: module.go's per-fn dangling-dep cascade cannot satisfy a validate ref,
 // and dispatch.go's cross-family fixpoint renders the entry, variant included.
 func emitUnionValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

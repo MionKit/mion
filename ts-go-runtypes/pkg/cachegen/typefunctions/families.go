@@ -14,7 +14,7 @@ type FamilySpec struct {
 	Emitter  Emitter
 }
 
-// FamilyOptions is copied once per walker, so the root and every child entry agree (unlike root-scoped VariantOptions).
+// FamilyOptions is copied once per walker, so the root and every child entry agree.
 type FamilyOptions struct {
 	keyCheck           keyCheckMode
 	keepsNestedNonData bool

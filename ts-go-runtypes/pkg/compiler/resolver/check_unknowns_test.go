@@ -17,10 +17,8 @@ import (
 // those families must render their own entries for NESTED NAMED types, and the
 // emitted bodies must carry the key check placed after the property checks.
 //
-// The nested-named-type assertion is the load-bearing one. A compile-time
-// variant keeps the plain family's InnerPrefix, so a named nested type would be
-// dependency-called on the PLAIN entry and its extra keys would go unchecked —
-// the exact regression this design avoids.
+// The nested-named-type assertion is the load-bearing one: dependency-called on
+// the PLAIN entry, a named nested type would leave its extra keys unchecked.
 
 // familyPrefix derives an entry-key prefix from the operation registry rather
 // than hardcoding a hash, so a future FnHashLen bump cannot turn a real

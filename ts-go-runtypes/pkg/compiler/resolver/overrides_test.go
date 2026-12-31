@@ -8,6 +8,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -610,5 +611,41 @@ export const isString = createValidateFn<string>();
 	out := resp.Transformed["call.ts"].Code
 	if !strings.Contains(out, "(() => {}) as any") {
 		t.Fatalf("expected typed emit override hollow to be (() => {}) as any:\n%s", out)
+	}
+}
+
+// An override answers for its type whatever numberMode the call asks for, at the root and inside another type.
+func TestOverride_HoldsUnderNumberMode(t *testing.T) {
+	const source = "import {createGetValidationErrorsFn, createParseFn, createValidateFn, overrideValidate} from '@mionjs/run-types';\n" +
+		"type Own = {n: number} | {s: string};\n" +
+		"interface Holder {own: Own}\n" +
+		"declare const own: Own;\ndeclare const nested: {holder: Holder};\n" +
+		"overrideValidate<Own>((v): v is Own => v === 'mine');\n"
+	for _, tc := range []struct{ name, static, value string }{
+		{"root", "createValidateFn<Own>(undefined, {numberMode: 'typeof'});", "createValidateFn(own, {numberMode: 'typeof'});"},
+		{"nested", "createValidateFn<{holder: Holder}>(undefined, {numberMode: 'typeof'});", "createValidateFn(nested, {numberMode: 'typeof'});"},
+		{"errors of a union ask the validator", "createGetValidationErrorsFn<{holder: Holder}>(undefined, {numberMode: 'typeof'});", "createGetValidationErrorsFn(nested, {numberMode: 'typeof'});"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := scanFilesWith(t, map[string]string{"entry.ts": source + tc.static + "\n" + tc.value + "\n"}, constants.TargetJS, nil)
+			var calls []protocol.Site
+			for _, site := range resp.Sites {
+				if site.FnId != wantValFnId(t) {
+					calls = append(calls, site)
+				}
+			}
+			if len(calls) != 2 || calls[0].ID != calls[1].ID || calls[0].FnId != calls[1].FnId {
+				t.Fatalf("the static and value-first forms must share one function, got %v", calls)
+			}
+			redirect := ""
+			for name, module := range resp.EntryModules {
+				if strings.HasPrefix(name, wantValFnId(t, "numberTypeof")+"_") && overrideRedirectRE.MatchString(module) {
+					redirect = name
+				}
+			}
+			if redirect == "" {
+				t.Errorf("no validate function with the option runs the override:\n%s", allEntrySources(resp))
+			}
+		})
 	}
 }
