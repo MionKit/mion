@@ -19,32 +19,43 @@ type TypeValueOptions struct {
 	// literal read; return (value, true) to supply the value from elsewhere. typeid recovers
 	// `typeof p` pattern bundles from the declaring AST this way, a regex source having no type to
 	// ride.
-	PropertyOverride func(symbol *ast.Symbol) (any, bool)
+	PropertyOverride func(path string, symbol *ast.Symbol) (any, bool)
 	// NonLiteralFallback renders a type the walk can't read as a literal (unions, template literals,
-	// plain `number`, …); nil yields nil. typeid passes TypeToString so non-literal params still
-	// differentiate cache entries.
-	NonLiteralFallback func(tsType *checker.Type) any
+	// plain `number`, a list of unknown length, …); nil yields nil. path is where it sits, as in `allowedValues.val`.
+	NonLiteralFallback func(path string, tsType *checker.Type) any
 }
 
 // TypeLiteralObject collects an object-literal type's literal-valued properties. A zero-param `{}`
-// answers nil, for compactness.
+// answers nil, for compactness, and a property set to `undefined` counts as left out.
 func TypeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, opts TypeValueOptions) map[string]any {
+	return typeLiteralObject(typeChecker, objectType, opts, "")
+}
+
+func typeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, opts TypeValueOptions, path string) map[string]any {
 	if objectType == nil {
 		return nil
 	}
 	properties := typeChecker.GetPropertiesOfType(objectType)
-	if len(properties) == 0 {
-		return nil
-	}
 	out := make(map[string]any, len(properties))
 	for _, symbol := range properties {
+		propertyType := typeChecker.GetTypeOfSymbol(symbol)
+		if propertyType != nil && propertyType.Flags()&checker.TypeFlagsUndefined != 0 {
+			continue
+		}
+		propertyPath := symbol.Name
+		if path != "" {
+			propertyPath = path + "." + symbol.Name
+		}
 		if opts.PropertyOverride != nil {
-			if value, ok := opts.PropertyOverride(symbol); ok {
+			if value, ok := opts.PropertyOverride(propertyPath, symbol); ok {
 				out[symbol.Name] = value
 				continue
 			}
 		}
-		out[symbol.Name] = TypeLiteralValue(typeChecker, typeChecker.GetTypeOfSymbol(symbol), opts)
+		out[symbol.Name] = typeLiteralValue(typeChecker, propertyType, opts, propertyPath)
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -53,6 +64,10 @@ func TypeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, o
 // boolean / bigint literals, tuples, and nested object literals. Anything else goes through
 // opts.NonLiteralFallback.
 func TypeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts TypeValueOptions) any {
+	return typeLiteralValue(typeChecker, tsType, opts, "")
+}
+
+func typeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts TypeValueOptions, path string) any {
 	if tsType == nil {
 		return nil
 	}
@@ -75,19 +90,23 @@ func TypeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts T
 		return typeChecker.TypeToString(tsType)
 	case flags&checker.TypeFlagsObject != 0:
 		// Checked before the object-recursion branch: a tuple is also flagged TypeFlagsObject.
-		if checker.IsTupleType(tsType) {
+		if checker.IsTupleType(tsType) && checker.TupleType_combinedFlags(tsType.TargetTupleType())&(checker.ElementFlagsOptional|checker.ElementFlagsVariable) == 0 {
 			elements := typeChecker.GetTypeArguments(tsType)
 			out := make([]any, 0, len(elements))
-			for _, element := range elements {
-				out = append(out, TypeLiteralValue(typeChecker, element, opts))
+			for index, element := range elements {
+				out = append(out, typeLiteralValue(typeChecker, element, opts, fmt.Sprintf("%s[%d]", path, index)))
 			}
 			return out
 		}
+		// Its values are unknown, and the walk below would read its methods.
+		if checker.IsTupleType(tsType) || typeChecker.IsArrayType(tsType) {
+			break
+		}
 		// Empty objects come back nil, so callers' canonical keys stay compact (`k=null`, not `k={}`).
-		return TypeLiteralObject(typeChecker, tsType, opts)
+		return typeLiteralObject(typeChecker, tsType, opts, path)
 	}
 	if opts.NonLiteralFallback != nil {
-		return opts.NonLiteralFallback(tsType)
+		return opts.NonLiteralFallback(path, tsType)
 	}
 	return nil
 }

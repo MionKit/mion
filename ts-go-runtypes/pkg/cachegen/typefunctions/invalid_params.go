@@ -19,7 +19,8 @@ const (
 
 // InvalidParams lists a node's contradicting params, the rules its type never checks and the ones no data can meet.
 func InvalidParams(rt *reflection.RunType, resolve RefResolver) []string {
-	if rt == nil {
+	// A refused format has its own message at each call (siteFormatDiagnostics).
+	if rt == nil || rt.FormatAnnotation.Refused() != "" {
 		return nil
 	}
 	var messages []string

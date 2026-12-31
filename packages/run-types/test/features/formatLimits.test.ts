@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createValidateFn} from '@mionjs/run-types';
+import {createValidateFn, registerFormatPattern} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -81,5 +81,54 @@ describe('formats joined on one value', () => {
     type SameId = {id: TF.UUIDv4} & {id: TF.UUIDv4};
     const isSame = createValidateFn<SameId>();
     expect([isSame({id: 'b7e6c2a4-6f0d-4c1e-9a53-0d8f5b1e2c37'}), isSame({id: 'x'})]).toEqual([true, false]);
+  });
+});
+
+describe('params that are not one exact value', () => {
+  enum Level {
+    Low = 1,
+    High = 3,
+  }
+  type AtMost<Max extends number | undefined> = TF.Number<{max: Max}>;
+  const slug = registerFormatPattern({source: '^[a-z]+$', mockSamples: ['abc'], message: 'a slug'});
+
+  // A downgraded call checks the base type only.
+  it('are build errors in a type', () => {
+    // @mion-downgrade-error format-invalid-params
+    const isNumber = createValidateFn<TF.Number<{min: number; max: 3}>>();
+    expect([-9, 'a'].map((value) => isNumber(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
+    const isEither = createValidateFn<TF.Number<{max: 1 | 2}>>();
+    expect([9, 'a'].map((value) => isEither(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
+    const isText = createValidateFn<TF.String<{mockSamples: string[]}>>();
+    expect(['a', 1].map((value) => isText(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
+    const isPattern = createValidateFn<TF.String<{pattern: {source: '^a$'; flags: string; mockSamples: ['a']}}>>();
+    expect(['b', 1].map((value) => isPattern(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
+    const isList = createValidateFn<TF.FormattedSet<Set<string>, {contains: string; maxContains: number}>>();
+    expect([new Set(['a']), []].map((value) => isList(value))).toEqual([true, false]);
+  });
+
+  it('are build errors in a builder', () => {
+    const wide: number = 3;
+    // @mion-downgrade-error format-invalid-params
+    const isNumber = createValidateFn(TF.number({max: wide}));
+    expect([9, 'a'].map((value) => isNumber(value))).toEqual([true, false]);
+  });
+
+  it('one exact value builds, however it is written', () => {
+    for (const isLow of [createValidateFn<TF.Number<{max: Level.High}>>(), createValidateFn<AtMost<3>>()])
+      expect([3, 9].map((value) => isLow(value))).toEqual([true, false]);
+    for (const isSlug of [createValidateFn<TF.String<{pattern: typeof slug}>>(), createValidateFn(TF.string({pattern: slug}))])
+      expect(['abc', 'A1'].map((value) => isSlug(value))).toEqual([true, false]);
+  });
+
+  it('`undefined` is no limit', () => {
+    const isAny = createValidateFn<AtMost<undefined>>();
+    expect([9, 'a'].map((value) => isAny(value))).toEqual([true, false]);
+    const isAtLeast = createValidateFn<TF.Number<{min: 1; max: undefined}>>();
+    expect([0, 9].map((value) => isAtLeast(value))).toEqual([false, true]);
   });
 });

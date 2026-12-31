@@ -27,7 +27,8 @@ var mockRelevantFormatCodes = map[string]bool{
 
 // siteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
 // The mock walks the whole graph, so every reachable format is checked; Dedupe drops the same report from a validator.
-func (sess *Session) siteFormatDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
+// earlier holds the scan's diagnostics: a refused format one of them already explains is not reported again in that file.
+func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diagnostics.Diagnostic) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil
 	}
@@ -36,6 +37,12 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site) []diagnostics.
 	refused := false
 	for _, node := range refTable {
 		refused = refused || node.FormatAnnotation.Refused() != ""
+	}
+	explained := map[string]bool{}
+	for _, diagnostic := range earlier {
+		if diagnostic.RefusedFormat != "" {
+			explained[diagnostic.Site.FilePath+"\x00"+diagnostic.RefusedFormat] = true
+		}
 	}
 	var out []diagnostics.Diagnostic
 	for _, site := range sites {
@@ -46,7 +53,7 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site) []diagnostics.
 		recorder := &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, refTable: refTable, seen: map[string]bool{}, members: map[string]string{}}
 		reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
 			if refused {
-				recorder.checkRefused(node)
+				recorder.checkRefused(node, explained[site.File+"\x00"+node.FormatAnnotation.Refused()])
 			}
 			if isMockSite(site) {
 				recorder.check(node)
@@ -83,9 +90,9 @@ type formatProblemRecorder struct {
 }
 
 // checkRefused reports a refused format once, under the first member that holds it.
-func (recorder *formatProblemRecorder) checkRefused(node *reflection.RunType) {
+func (recorder *formatProblemRecorder) checkRefused(node *reflection.RunType, explained bool) {
 	member := recorder.members[node.ID]
-	if reason := node.FormatAnnotation.Refused(); reason != "" {
+	if reason := node.FormatAnnotation.Refused(); reason != "" && !explained {
 		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, member+reason)
 	}
 	if node.Name != "" {
