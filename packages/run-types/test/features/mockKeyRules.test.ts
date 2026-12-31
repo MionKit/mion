@@ -245,8 +245,9 @@ describe('`values` under patternProperties', () => {
     createMockDataFn<RuledRecord>(undefined, {values: {a: () => ++calls}})();
     expect(calls).toBe(1);
     type Even = TF.FormattedObject<{n: number}, {patternProperties: {'^n$': TF.Number<{multipleOf: 2}>}}>;
-    for (let i = 0; i < DRAWS; i++) {
-      const {n} = createMockDataFn<Even>()({values: {n: {min: 1, max: 4}}});
+    // Seeded: 16 odd draws in a row throw, about once in 65,536 mocks.
+    for (let seed = 1; seed <= DRAWS; seed++) {
+      const {n} = createMockDataFn<Even>()({mock: {seed}, values: {n: {min: 1, max: 4}}});
       expect(n === 2 || n === 4).toBe(true);
     }
   });
