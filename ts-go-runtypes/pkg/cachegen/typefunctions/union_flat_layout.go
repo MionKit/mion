@@ -315,7 +315,8 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 			continue
 		}
 		if ctx.Profile().StaticClassHandlers() {
-			if _, registered := scriptcClassReg(m.Resolved, ctx); registered && layout.claimedBefore(m, ctx) {
+			// Plain JS output, the bundled routes' client, imports no handler module.
+			if _, registered := scriptcClassReg(m.Resolved, ctx); registered && ctx.walker.Typed && layout.claimedBefore(m, ctx) {
 				arms = append(arms, atomicDispatchArm{Member: m, Guard: classCheckExpr(m.Resolved, v)})
 			}
 			continue
@@ -345,53 +346,42 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 
 // claimedBefore: a structural arm tried before the class's own could accept an instance of it.
 func (layout FlatLayout) claimedBefore(class FlatAtomic, ctx *EmitContext) bool {
-	passed := false
-	for _, m := range layout.AtomicMembers {
-		switch {
-		case m.OriginalIndex == class.OriginalIndex:
-			passed = true
-		case (m.ClassName == "" || !passed) && writesObject(m.Resolved, ctx) && mayHoldKeysOf(class.Resolved, m.Resolved, ctx):
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(layout.AtomicMembers, func(member FlatAtomic) bool {
+		triedFirst := member.ClassName == "" || member.OriginalIndex < class.OriginalIndex
+		return triedFirst && writesObject(member.Resolved, ctx) && mayHoldKeysOf(class.Resolved, member.Resolved, ctx)
+	})
 }
 
-// takesPlainValues: another member's plain value could reach the class's structural arm.
-func (layout FlatLayout) takesPlainValues(class FlatAtomic, ctx *EmitContext) bool {
-	if !readsClassAsData(class.Resolved, ctx) {
+// takesPlainValues: a plain value of another member could reach the class's structural arm.
+func takesPlainValues(class *reflection.RunType, members []*reflection.RunType, ctx *EmitContext) bool {
+	// A class's own `serialize` takes no less than an instance.
+	if !ctx.Profile().CopiesClassAsData() || !isNamedUserClass(class) || handlerOwnsWire(class, ctx) {
 		return false
 	}
-	for _, m := range layout.AtomicMembers {
-		if m.OriginalIndex != class.OriginalIndex && writesObject(m.Resolved, ctx) && mayHoldKeysOf(m.Resolved, class.Resolved, ctx) {
-			return true
-		}
-	}
-	for _, m := range layout.ObjectMembers {
-		if mayHoldKeysOf(m.Resolved, class.Resolved, ctx) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(members, func(member *reflection.RunType) bool {
+		return member != nil && member.ID != class.ID && writesObject(member, ctx) && mayHoldKeysOf(member, class, ctx)
+	})
 }
 
-// takesPlainValues is the layout's rule over candidate i.
-func (mp FlatMergedProp) takesPlainValues(i int, ctx *EmitContext) bool {
-	class := mp.Candidates[i].Resolved
-	if !readsClassAsData(class, ctx) {
-		return false
+// memberTypes are the types of the union's members.
+func (layout FlatLayout) memberTypes() []*reflection.RunType {
+	var types []*reflection.RunType
+	for _, member := range layout.AtomicMembers {
+		types = append(types, member.Resolved)
 	}
-	for j, other := range mp.Candidates {
-		if j != i && other.Resolved != nil && writesObject(other.Resolved, ctx) && mayHoldKeysOf(other.Resolved, class, ctx) {
-			return true
-		}
+	for _, member := range layout.ObjectMembers {
+		types = append(types, member.Resolved)
 	}
-	return false
+	return types
 }
 
-// readsClassAsData: scriptc refuses a plain value read as its class, unlike Node. A class's own `serialize` takes no less.
-func readsClassAsData(rt *reflection.RunType, ctx *EmitContext) bool {
-	return ctx.Profile().StaticClassHandlers() && isNamedUserClass(rt) && !handlerOwnsWire(rt, ctx)
+// candidateTypes are the types the merged property has in the union's members.
+func (mp FlatMergedProp) candidateTypes() []*reflection.RunType {
+	var types []*reflection.RunType
+	for _, candidate := range mp.Candidates {
+		types = append(types, candidate.Resolved)
+	}
+	return types
 }
 
 // writesObject: some value of rt is a keyed object, in either wire form.
@@ -399,15 +389,16 @@ func writesObject(rt *reflection.RunType, ctx *EmitContext) bool {
 	return jsonKindsVisitor(rt, ctx, wireKeyed)&jsonObject != 0
 }
 
-// mayHoldKeysOf: a value of rt can hold every property shape requires, so shape's guard could accept it.
+// mayHoldKeysOf: a value of rt can hold every key shape's guard asks for. True when unsure.
+// Not mayAccept: that one takes `key: X | undefined` as always there, and Node's JSON depends on its answers.
 func mayHoldKeysOf(rt, shape *reflection.RunType, ctx *EmitContext) bool {
-	if rt.Kind != reflection.KindObjectLiteral && rt.Kind != reflection.KindClass || objectHasIndexSignature(rt, ctx) {
+	if !isPlainObject(rt, ctx) || wireShapeOf(shape, ctx) != wireObject {
 		return true
 	}
 	_, declared := collectObjectChildNames(rt, ctx)
-	required, _ := collectObjectChildNames(shape, ctx)
-	return !slices.ContainsFunc(required, func(name string) bool {
-		return memberRequiresProp(shape, name, ctx) && !slices.Contains(declared, name)
+	return !slices.ContainsFunc(wireObjectOf(shape, ctx, wireKeyed).Props(), func(prop wireMemberInfo) bool {
+		needed := !prop.Member.Optional && !acceptsUndefined(ctx.ResolveRef(prop.Member.Child), ctx)
+		return needed && !slices.Contains(declared, prop.Member.Name)
 	})
 }
 

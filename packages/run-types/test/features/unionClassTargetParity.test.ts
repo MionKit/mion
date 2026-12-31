@@ -39,6 +39,14 @@ registerClassSerializer(ParityBox, {
   deserialize: (data) => new ParityBox(data.when, data.big, data.list, data.tags, data.marks),
 });
 
+export class ParityGap {
+  constructor(
+    public n: string,
+    public m: string | undefined
+  ) {}
+}
+registerClassSerializer(ParityGap, {deserialize: (data) => new ParityGap(data.n, data.m)});
+
 export class ParityLate {
   constructor(public late: string) {}
 }
@@ -52,6 +60,8 @@ type PointOrTick = {n: string} | ParityTick;
 type TickOrTock = ParityTick | ParityTock;
 type FreeOrMore = {f: string; g?: string} | ParityFree;
 type BoxOrPlain = {when: Date; big: bigint; list: string[][]; tags: Set<string>; marks: Map<string, number>} | ParityBox;
+type PointOrGap = {n: string} | ParityGap;
+type GapOrTick = ParityGap | ParityTick;
 type LateOrRecord = ParityLate | Record<string, string>;
 
 // Runs on Node and as a scriptc binary, so each expected JSON is what both must write.
@@ -110,6 +120,10 @@ describe('a union with a class picks the same member on every target', () => {
     expect(compact(box)).toBe(compact(plain));
   });
 
+  it('a class key that may be undefined may be missing', () => {
+    expect(createJsonEncoderFn<PointOrGap>()({n: 'x'})).toBe('[0,{"n":"x","m":null}]');
+  });
+
   it('decodes the class index through its handler, and the other index without it', () => {
     const before = tickBuilds;
     expect(createJsonDecoderFn<PointOrTick>()('[0,{"n":"x"}]')).toMatchObject({n: 'x'});
@@ -121,10 +135,13 @@ describe('a union with a class picks the same member on every target', () => {
     expect(tickBuilds - before).toBe(2);
   });
 
-  it('two classes of one shape', () => {
+  it('two classes that accept the same object', () => {
     const encode = createJsonEncoderFn<TickOrTock>();
     expect(encode(new ParityTick('x'))).toBe('[0,{"n":"x"}]');
     expect(encode(new ParityTock('x'))).toBe('[1,{"n":"x"}]');
+    const encodeGap = createJsonEncoderFn<GapOrTick>();
+    expect(encodeGap(new ParityTick('x'))).toBe('[1,{"n":"x"}]');
+    expect(encodeGap(new ParityGap('x', undefined))).toBe('[0,{"n":"x","m":null}]');
   });
 
   it('an unregistered class beside an object with one more optional key', () => {
@@ -134,8 +151,12 @@ describe('a union with a class picks the same member on every target', () => {
   });
 
   it('a property that is a class in one member and a plain object in another', () => {
-    const encode = createJsonEncoderFn<{a: ParityTick} | {a: {n: string; m?: string}}>();
+    type Merged = {a: ParityTick} | {a: {n: string; m?: string}};
+    const encode = createJsonEncoderFn<Merged>();
     expect(encode({a: new ParityTick('x')})).toBe('{"a":[0,{"n":"x"}]}');
     expect(encode({a: {n: 'x', m: 'y'}})).toBe('{"a":[0,{"n":"x"}]}');
+    const compact = createJsonEncoderFn<Merged>(undefined, {strategy: 'compact'});
+    expect(compact({a: new ParityTick('x')})).toBe('[[0,["x"]]]');
+    expect(compact({a: {n: 'x', m: 'y'}})).toBe('[[0,["x"]]]');
   });
 });
