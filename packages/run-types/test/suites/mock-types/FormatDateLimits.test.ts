@@ -1,3 +1,5 @@
+/// <reference lib="esnext.temporal" />
+
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createValidateFn, getRunType, type TypeFormat} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
@@ -24,13 +26,8 @@ describe('mocks: limits of dates and times no random type has', () => {
         createMockDataFn<TF.Date<{gt: 'now-P1D'; min: '2023-11-14T00:00'; max: '2020-01-01T00:00'}>>(),
         new Date('2023-11-14T00:00Z'),
       ],
-      PlainDate: [
-        // @mion-downgrade-error format-invalid-params
-        createMockDataFn<
-          [TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>, TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>]
-        >(),
-        '2021-01-01,2021-01-01',
-      ],
+      // @mion-downgrade-error format-invalid-params
+      PlainDate: [createMockDataFn<TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>>(), '2021-01-01'],
     };
     for (const [title, [mock, value]] of Object.entries(shapes))
       expect(String(mock({mock: {seed: 1}})), title).toBe(String(value));
