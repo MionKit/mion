@@ -5,8 +5,6 @@ import type * as TFT from '@mionjs/run-types/formats/temporal';
 import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
-type Backwards = [TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>, TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>];
-
 describe('mocks: limits of dates and times no random type has', () => {
   afterEach(() => {
     registerMockingFunction(RunTypeKind.class, () => undefined);
@@ -26,8 +24,13 @@ describe('mocks: limits of dates and times no random type has', () => {
         createMockDataFn<TF.Date<{gt: 'now-P1D'; min: '2023-11-14T00:00'; max: '2020-01-01T00:00'}>>(),
         new Date('2023-11-14T00:00Z'),
       ],
-      // @mion-downgrade-error format-invalid-params
-      PlainDate: [createMockDataFn<Backwards>(), '2021-01-01,2021-01-01'],
+      PlainDate: [
+        // @mion-downgrade-error format-invalid-params
+        createMockDataFn<
+          [TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>, TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>]
+        >(),
+        '2021-01-01,2021-01-01',
+      ],
     };
     for (const [title, [mock, value]] of Object.entries(shapes))
       expect(String(mock({mock: {seed: 1}})), title).toBe(String(value));
