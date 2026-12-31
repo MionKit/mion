@@ -1,4 +1,5 @@
 import {describe, it, expect} from 'vitest';
+import {deserializeGetValidationErrors, deserializeValidate} from '../util/deserializeRTFunctions.ts';
 // Everything below is imported from the PACKAGE BARREL (`@mionjs/run-types`), not
 // from source relative paths — the whole point of this suite is to pin that the
 // compiled-fn data model + reconstruction helpers are reachable from the public
@@ -94,6 +95,26 @@ describe('public compiled-fn exports — reachable + reconstructable from the pa
     // and the reconstructed CompiledPureFunction is accepted by the public write-back.
     getRTUtils().addPureFn(data.id, {...compiled, createPureFn: factory});
     expect(getRTFnCaches().pureFnsCache[data.id]).toBeDefined();
+  });
+
+  it('a function rebuilt from its code finds its children under the options it was built with', () => {
+    interface Child {
+      n: number;
+    }
+    interface Parent {
+      child: Child;
+      kids: Parent[];
+    }
+    const sample: Parent = {child: {n: 1}, kids: []};
+    const value = {child: {n: 1}, kids: [{child: {n: NaN}, kids: []}]};
+    expect(deserializeValidate<Parent>(undefined, {numberMode: 'typeof'})(value)).toBe(true);
+    expect(deserializeValidate(sample, {numberMode: 'typeof'})(value)).toBe(true);
+    expect(deserializeValidate<Parent>()(value)).toBe(false);
+    expect(deserializeValidate(sample)(value)).toBe(false);
+    expect(deserializeGetValidationErrors<Parent>(undefined, {numberMode: 'typeof'})(value)).toEqual([]);
+    expect(deserializeGetValidationErrors(sample, {numberMode: 'typeof'})(value)).toEqual([]);
+    expect(deserializeGetValidationErrors<Parent>()(value)).toHaveLength(1);
+    expect(deserializeGetValidationErrors(sample)(value)).toHaveLength(1);
   });
 
   it('CompiledFnArgs and AnyFn are nameable at the type level from the barrel', () => {
