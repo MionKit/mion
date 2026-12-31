@@ -1145,6 +1145,35 @@ func TestTypedWire_ReadonlyArrayRestoreFillsAMutableArray(t *testing.T) {
 	}
 }
 
+// A read-only Map or Set type has no `set` / `add`, so a restore types what it fills as the writable collection.
+func TestTypedWire_ReadonlyCollectionRestoreFillsAWritableCollection(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"str": {ID: "str", Kind: reflection.KindString},
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+	}
+	refs["mm"] = collectionOf("mm", reflection.SubKindMap, makeRef("str"), makeRef("dat"))
+	refs["rm"] = collectionOf("rm", reflection.SubKindMap, makeRef("str"), makeRef("dat"))
+	refs["rs"] = collectionOf("rs", reflection.SubKindSet, makeRef("dat"))
+	refs["rm"].Readonly, refs["rs"].Readonly = true, true
+	for tag, emitter := range map[string]Emitter{
+		"rjs": RestoreFromJsonCloneEmitter{},
+		"prs": ParseEmitter{strategy: parseStrategyClone},
+	} {
+		for id, want := range map[string]string{
+			"mm": ":T_mm=new Map()",
+			"rm": ":Map<T_str,T_dat>=new Map()",
+			"rs": ":Set<T_dat>=new Set()",
+		} {
+			walker := newTypedWireTestWalker(refs[id], tag, emitter, refs)
+			walker.Profile = scriptcProfile()
+			code := compileText(walker).all()
+			if ts := code.ts; !strings.Contains(ts, want) {
+				t.Errorf("%s %s: expected %q in TS:\n%s", tag, id, want, ts)
+			}
+		}
+	}
+}
+
 // A property only holding `undefined` has no key on a keyed wire: clone leaves it out, mutate deletes it, restore never
 // reads it and writes a required one back as `undefined`.
 func TestTypedWire_UndefinedOnlyPropertyHasNoKey(t *testing.T) {

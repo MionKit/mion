@@ -245,8 +245,8 @@ func (computer *Computer) ownRulesKey(tsType *checker.Type) string {
 	return computer.rulesKey(rules)
 }
 
-// builtinClassNamesID are the lib.d.ts interfaces both collapse passes treat as builtin-class bases.
-var builtinClassNamesID = map[string]bool{"Date": true, "Map": true, "Set": true, "RegExp": true}
+// builtinClassNamesID are, beside NativeCollectionOf, the lib.d.ts interfaces both collapse passes treat as builtin-class bases.
+var builtinClassNamesID = map[string]bool{"Date": true, "RegExp": true}
 
 // splitBuiltinClassBrandID mirrors the serialize-side splitBuiltinClassBrand.
 // The returned key makes brands differing only in params hash apart.
@@ -259,7 +259,7 @@ func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type
 			hasRules = true
 			continue
 		}
-		if IsBuiltinClassMember(member) {
+		if IsBuiltinClassMember(computer.typeChecker, member) {
 			if classMember != nil {
 				return nil, "", false // two builtin classes — ambiguous
 			}
@@ -279,12 +279,15 @@ func containsIDKey(childID string, minCount, maxCount float64) string {
 	return childID + ":" + strconv.FormatFloat(minCount, 'g', -1, 64) + ":" + strconv.FormatFloat(maxCount, 'g', -1, 64)
 }
 
-// IsBuiltinClassMember reports a brandable builtin class for both collapse passes: Date/Map/Set/RegExp, URL or Temporal.X.
-func IsBuiltinClassMember(member *checker.Type) bool {
+// IsBuiltinClassMember reports a brandable builtin class for both collapse passes: Date, RegExp, a Map or Set, URL or Temporal.X.
+func IsBuiltinClassMember(typeChecker *checker.Checker, member *checker.Type) bool {
 	if _, ok := TemporalInfoForType(member); ok {
 		return true
 	}
 	if IsNativeUrl(member) {
+		return true
+	}
+	if class, _ := NativeCollectionOf(typeChecker, member); class != "" {
 		return true
 	}
 	symbol := member.Symbol()

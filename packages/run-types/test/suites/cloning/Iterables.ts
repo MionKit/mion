@@ -32,6 +32,12 @@ interface Row {
   tags: string[];
 }
 
+interface ReadonlySets {
+  own: ReadonlySet<string>;
+  list: ReadonlySet<number>[];
+  either: ReadonlySet<{a: string}> | null;
+}
+
 export const ITERABLES = {
   set_string: {
     title: 'Set<string>',
@@ -200,6 +206,24 @@ export const ITERABLES = {
     getTestData: () => ({
       values: [new Set<unknown>([{a: 'x', extra: 'gone'}])],
       expected: [new Set([{a: 'x'}])],
+    }),
+  },
+  readonlyMapObjectValues: {
+    title: 'ReadonlyMap with object values',
+    description: 'Copied as a Map: a fresh one, with fresh values; value extras drop.',
+    clone: () => createRemoveUnknownKeysFn<ReadonlyMap<string, {a: string}>>(),
+    getTestData: () => ({
+      values: [new Map([['k1', {a: 'x', extra: 'gone'} as {a: string}]])],
+      expected: [new Map([['k1', {a: 'x'}]])],
+    }),
+  },
+  readonlySetInPositions: {
+    title: 'ReadonlySet in a property, a list and a union',
+    description: 'Copied as a Set at every position.',
+    clone: () => createRemoveUnknownKeysFn<ReadonlySets>(),
+    getTestData: () => ({
+      values: [{own: new Set(['a']), list: [new Set([1])], either: new Set<unknown>([{a: 'x', extra: 'gone'}])}],
+      expected: [{own: new Set(['a']), list: [new Set([1])], either: new Set([{a: 'x'}])}],
     }),
   },
   deepComposition: {

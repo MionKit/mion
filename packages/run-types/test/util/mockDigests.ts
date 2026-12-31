@@ -83,6 +83,8 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     set: '840c8091',
     set_of_booleans: '29f5bc15',
     set_of_objects: 'e6cfd51f',
+    readonly_map: '524bd25f',
+    readonly_set_in_positions: 'e7816504',
     dates: '56b6919a',
     date_arm: 'd800c260',
     data_class: '45f168a7',

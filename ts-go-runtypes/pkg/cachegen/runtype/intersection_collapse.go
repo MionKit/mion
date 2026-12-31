@@ -304,7 +304,7 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 			hasRules = true
 			continue
 		}
-		if typeid.IsBuiltinClassMember(member) {
+		if typeid.IsBuiltinClassMember(cache.typeChecker, member) {
 			if classMember != nil {
 				return nil, nil // two builtin classes — ambiguous
 			}

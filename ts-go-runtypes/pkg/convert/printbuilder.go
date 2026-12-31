@@ -443,6 +443,10 @@ func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (stri
 // argument when the node carries one, mirroring the array arm. A payload outside the public bag
 // escapes whole.
 func (ctx *printContext) collectionBuilder(node *reflection.RunType, builder, argsText string) (string, *Diagnostic) {
+	// No builder makes a read-only Map or Set.
+	if node.Readonly {
+		return ctx.builderEscape(node)
+	}
 	if !hasStructuralPayload(node) {
 		ctx.needs.useRT = true
 		return ctx.names.RT + "." + fmt.Sprintf("%s(%s)", builder, argsText), nil

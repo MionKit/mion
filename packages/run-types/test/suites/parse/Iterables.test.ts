@@ -204,6 +204,37 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     }
   });
 
+  it('ReadonlyMap<string, Date> (static & reflection)', () => {
+    const iso = '2026-04-05T00:00:00.000Z';
+    const parseStatic = createParseFn<ReadonlyMap<string, Date>>();
+    const oracleStatic = createReferenceParse<ReadonlyMap<string, Date>>(
+      createRestoreFromJsonFn<ReadonlyMap<string, Date>>(),
+      createValidateFn<ReadonlyMap<string, Date>>()
+    );
+    for (const input of [[], [['k', iso]], [['k', 'bad-date']], [[1, iso]], ['not-entry'], null]) {
+      assertParseMatchesOracle(parseStatic, oracleStatic, input);
+    }
+    expect(parseStatic([['k', iso]])).toEqual(new Map([['k', new Date(iso)]]));
+    expectValidationError(parseStatic, new Map(), 'array');
+    expectValidationError(parseStatic, [['k', 'bad-date']], 'date');
+
+    const sample: ReadonlyMap<string, Date> = new Map([['k', new Date(iso)]]);
+    expect(createParseFn(sample)).toBe(parseStatic);
+  });
+
+  it('ReadonlySet in a property, a list and a union (static & reflection)', () => {
+    type Bag = {own: ReadonlySet<Date>; list: ReadonlySet<bigint>[]; either: ReadonlySet<string> | number};
+    const iso = '2026-04-05T00:00:00.000Z';
+    const parseStatic = createParseFn<Bag>();
+    const parsed = parseStatic({own: [iso], list: [['1']], either: ['a']});
+    expect(parsed).toEqual({own: new Set([new Date(iso)]), list: [new Set([1n])], either: new Set(['a'])});
+    expectValidationError(parseStatic, {own: 5, list: [], either: 1}, 'array');
+    expectValidationError(parseStatic, {own: [], list: [['x']], either: 1}, 'bigint');
+
+    const sample: Bag = {own: new Set(), list: [], either: 1 as Bag['either']};
+    expect(createParseFn(sample)).toBe(parseStatic);
+  });
+
   it('never mutates wire input arrays for Set and Map in clone mode', () => {
     const iso = '2026-07-08T00:00:00.000Z';
     const setWire = [iso];

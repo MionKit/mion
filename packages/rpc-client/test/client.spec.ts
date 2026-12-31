@@ -1231,6 +1231,31 @@ describe('client', () => {
       }
     });
 
+    it('a ReadonlyMap and a ReadonlySet travel as a Map and a Set, alone, in a list and in a union', async () => {
+      const {routes, middlewares} = initClient<MyApi>({baseURL});
+      middlewares.auth.onRequest((auth) => auth(authHeaders));
+      const day = new Date('2024-02-02T02:02:02.000Z');
+      const stock: ReadonlyMap<string, Date> = new Map([['a', day]]);
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      try {
+        const [names, namesError] = await routes.getStockNames(stock).call();
+        expect(namesError).toBeUndefined();
+        expect(names).toEqual(new Set(['a']));
+        expect(requestsOf(fetchSpy)[0].body.getStockNames).toEqual([[['a', '2024-02-02T02:02:02.000Z']]]);
+
+        const [held, heldError] = await routes.getSameShelves([stock, new Map()], new Set([1n])).call();
+        expect(heldError).toBeUndefined();
+        expect(held).toEqual({shelves: [stock, new Map()], extra: new Set([1n])});
+        const [empty] = await routes.getSameShelves([], null).call();
+        expect(empty).toEqual({shelves: [], extra: null});
+
+        const [, wrongError] = await routes.getStockNames(new Map([['a', 5]]) as any).call();
+        expect(wrongError).toMatchObject({type: 'validation-error'});
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
     it('a bigint rides as a whole-number string in ONE round trip', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL});
       middlewares.auth.onRequest((auth) => auth(authHeaders));

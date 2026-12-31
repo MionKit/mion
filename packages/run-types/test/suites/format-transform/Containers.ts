@@ -66,6 +66,26 @@ export const CONTAINERS = {
     formatTransform: () => createFormatTransformFn<Set<TF.Lowercase>>(),
     getCases: () => [{input: new Set(['AB', 'Cd']), expected: new Set(['ab', 'cd'])}],
   },
+  readonly_map_keys_and_values: {
+    title: 'ReadonlyMap<TF.Lowercase, TF.Uppercase> — rewrites keys and values',
+    formatTransform: () => createFormatTransformFn<ReadonlyMap<TF.Lowercase, TF.Uppercase>>(),
+    getCases: () => [{input: new Map([['KEY', 'val']]), expected: new Map([['key', 'VAL']])}],
+  },
+  readonly_set_in_positions: {
+    title: 'ReadonlySet<TF.Lowercase> in a property, a list and a union — rewrites each item',
+    formatTransform: () =>
+      createFormatTransformFn<{
+        own: ReadonlySet<TF.Lowercase>;
+        list: ReadonlySet<TF.Lowercase>[];
+        either: ReadonlySet<TF.Lowercase> | null;
+      }>(),
+    getCases: () => [
+      {
+        input: {own: new Set(['AB']), list: [new Set(['CD'])], either: new Set(['EF'])},
+        expected: {own: new Set(['ab']), list: [new Set(['cd'])], either: new Set(['ef'])},
+      },
+    ],
+  },
   union_nullable: {
     title: '{a: TF.Lowercase | null} — reaches the string member, keeps null',
     formatTransform: () => createFormatTransformFn<{a: TF.Lowercase | null}>(),

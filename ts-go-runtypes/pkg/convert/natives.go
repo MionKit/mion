@@ -30,13 +30,13 @@ func (ctx *printContext) nativeClassText(n *reflection.RunType) (text string, ok
 		if err != nil {
 			return "", true, err
 		}
-		return fmt.Sprintf("Map<%s, %s>", keyText, valueText), true, nil
+		return fmt.Sprintf("%sMap<%s, %s>", readonlyPrefix(n), keyText, valueText), true, nil
 	case reflection.SubKindSet:
 		itemText, err := typeprint.SetItemText(ctx.walk, n, false)
 		if err != nil {
 			return "", true, err
 		}
-		return fmt.Sprintf("Set<%s>", itemText), true, nil
+		return fmt.Sprintf("%sSet<%s>", readonlyPrefix(n), itemText), true, nil
 	}
 	if info, ok := reflection.TemporalInfoBySubKind(n.SubKind); ok {
 		// Builtin is the qualified global name; the convert-temporal-lib-missing guard already ensured its lib loads.
@@ -46,4 +46,12 @@ func (ctx *printContext) nativeClassText(n *reflection.RunType) (text string, ok
 		return "RegExp", true, nil
 	}
 	return "", false, nil
+}
+
+// readonlyPrefix turns `Map` / `Set` into the read-only lib name the node was written with.
+func readonlyPrefix(node *reflection.RunType) string {
+	if node.Readonly {
+		return "Readonly"
+	}
+	return ""
 }

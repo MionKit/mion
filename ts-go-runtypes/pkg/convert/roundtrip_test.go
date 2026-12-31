@@ -616,6 +616,26 @@ func TestChain_ReadonlyCollections(t *testing.T) {
 			"RT.intersection(RT.readonly(RT.record(RT.union([TF.number(), TF.string()]))), RT.object({a: TF.string()}))",
 			"readonly [key: string]: number | string",
 		},
+		{
+			"export type RoMap = ReadonlyMap<string, readonly number[]>;\n",
+			"getRunType<ReadonlyMap<string, readonly number[]>>()",
+			"export type RoMap = ReadonlyMap<string, readonly number[]>;",
+		},
+		{
+			"export type RoSets = {s: ReadonlySet<Date>; l: ReadonlySet<string>[]};\n",
+			"getRunType<ReadonlySet<Date>>()",
+			"s: ReadonlySet<Date>",
+		},
+		{
+			"import * as TF from '@mionjs/run-types/formats';\nexport type RoFmtMap = TF.FormattedMap<ReadonlyMap<string, number>, {minItems: 1}>;\n",
+			"getRunType<",
+			"TF.FormattedMap<ReadonlyMap<string, number>, {minItems: 1}>",
+		},
+		{
+			"export type RoTree = {kids: ReadonlyMap<string, RoTree>};\n",
+			"getRunType<",
+			"kids: ReadonlyMap<string, RoTree>",
+		},
 	} {
 		builderForm := convertAndCheckIDs(t, testCase.source, convert.TargetBuilders)
 		if !strings.Contains(builderForm, testCase.builder) {
@@ -631,15 +651,16 @@ func TestChain_ReadonlyCollections(t *testing.T) {
 func TestChain_ReadonlyNotAliasedToMutableTwin(t *testing.T) {
 	source := "export type K4 = {a?: K4} | readonly [K4];\nexport type K6 = {a?: K6} | [K6];\n" +
 		"export type RoList = readonly string[];\nexport type List = string[];\n" +
-		"export type RoMap = {readonly [k: string]: number};\nexport type Map2 = {[k: string]: number};\n"
+		"export type RoMap = {readonly [k: string]: number};\nexport type Map2 = {[k: string]: number};\n" +
+		"export type RoSet = ReadonlySet<string>;\nexport type Set2 = Set<string>;\n"
 	ids := declIDs(t, source)
-	for _, pair := range [][2]string{{"K4", "K6"}, {"RoList", "List"}, {"RoMap", "Map2"}} {
+	for _, pair := range [][2]string{{"K4", "K6"}, {"RoList", "List"}, {"RoMap", "Map2"}, {"RoSet", "Set2"}} {
 		if ids[pair[0]] == ids[pair[1]] {
 			t.Errorf("%s and %s differ only in readonly but share id %s", pair[0], pair[1], ids[pair[0]])
 		}
 	}
 	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)
-	for _, alias := range []string{"k6RT = getRunType<K4>()", "listRT = getRunType<RoList>()", "map2RT = getRunType<RoMap>()"} {
+	for _, alias := range []string{"k6RT = getRunType<K4>()", "listRT = getRunType<RoList>()", "map2RT = getRunType<RoMap>()", "set2RT = getRunType<RoSet>()"} {
 		if strings.Contains(builderForm, alias) {
 			t.Errorf("a mutable declaration was aliased to its readonly twin (%s):\n%s", alias, builderForm)
 		}

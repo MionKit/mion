@@ -15,7 +15,14 @@
 import * as TF from '@mionjs/run-types/formats';
 import type {FormatValidationCase} from './types.ts';
 import '@mionjs/run-types/formats';
-import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly, type AnyOf} from '@mionjs/run-types';
+import {
+  createValidateFn,
+  createGetValidationErrorsFn,
+  createStandardSchema,
+  getRunType,
+  type DataOnly,
+  type AnyOf,
+} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
@@ -30,6 +37,7 @@ type SmallSet = TF.FormattedSet<Set<string>, {minItems: 1; maxItems: 2}>;
 type UniqueSet = TF.FormattedSet<Set<{id: number}>, {uniqueItems: true}>;
 type NumberSomewhere = TF.FormattedSet<Set<unknown>, {contains: number}>;
 type SmallMap = TF.FormattedMap<Map<string, number>, {minItems: 1; maxItems: 2}>;
+type SmallReadonlyMap = TF.FormattedMap<ReadonlyMap<string, number>, {minItems: 1; maxItems: 2}>;
 type UniqueMap = TF.FormattedMap<Map<{id: number}, string>, {uniqueItems: true}>;
 type AdminSomewhere = TF.FormattedMap<Map<string, number>, {contains: ['admin', unknown]}>;
 type OnePerfectScore = TF.FormattedMap<Map<string, number>, {contains: [unknown, 100]; maxContains: 1}>;
@@ -309,6 +317,64 @@ export const STRUCTURAL_FORMAT = {
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<SmallMap>>(),
     getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.map(TF.string(), TF.number(), {minItems: 1, maxItems: 2})),
     mockType: () => createMockDataFn<SmallMap>(),
+    getSamples: () => ({
+      valid: [
+        new Map<unknown, unknown>([['a', 1]]),
+        new Map<unknown, unknown>([
+          ['a', 1],
+          ['b', 2],
+        ]),
+      ],
+      invalid: [
+        new Map<unknown, unknown>(),
+        new Map<unknown, unknown>([
+          ['a', 1],
+          ['b', 2],
+          ['c', 3],
+        ]),
+        {a: 1} as unknown,
+      ],
+    }),
+    expectedFormatErrors: () => [
+      {name: 'formattedMap', val: 1, formatPathTail: 'minItems'},
+      {name: 'formattedMap', val: 2, formatPathTail: 'maxItems'},
+      null,
+    ],
+  },
+
+  readonly_map_bounds: {
+    title: 'FormattedMap minItems / maxItems on a ReadonlyMap',
+    description: 'A ReadonlyMap keeps the count bounds of a Map.',
+    validate: () => createValidateFn<SmallReadonlyMap>(),
+    standardSchema: () => createStandardSchema<SmallReadonlyMap>(),
+    validateReflect: () => {
+      const v: SmallReadonlyMap = new Map([['a', 1]]) as SmallReadonlyMap;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<SmallReadonlyMap>(),
+    deserializeValidateReflect: () => {
+      const v: SmallReadonlyMap = new Map([['a', 1]]) as SmallReadonlyMap;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v: SmallReadonlyMap = new Map([['a', 1]]) as SmallReadonlyMap;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<SmallReadonlyMap>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v: SmallReadonlyMap = new Map([['a', 1]]) as SmallReadonlyMap;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v: SmallReadonlyMap = new Map([['a', 1]]) as SmallReadonlyMap;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<SmallReadonlyMap>>(),
+    validateSchema: () => createValidateFn(getRunType<SmallReadonlyMap>()),
+    getValidationErrors: () => createGetValidationErrorsFn<SmallReadonlyMap>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<SmallReadonlyMap>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(getRunType<SmallReadonlyMap>()),
+    mockType: () => createMockDataFn<SmallReadonlyMap>(),
     getSamples: () => ({
       valid: [
         new Map<unknown, unknown>([['a', 1]]),

@@ -39,6 +39,17 @@ const DISTINCT_PAIRS: ReadonlyArray<[string, () => unknown, () => unknown]> = [
     () => createValidateFn(RT.object({a: TF.number()})),
     () => createValidateFn(RT.object({a: TF.string()})),
   ],
+  // a read-only collection is its own type, as a read-only list is
+  [
+    'ReadonlyMap<string, number> vs Map<string, number>',
+    () => createValidateFn<ReadonlyMap<string, number>>(),
+    () => createValidateFn(RT.map(TF.string(), TF.number())),
+  ],
+  [
+    'ReadonlySet<string> vs Set<string>',
+    () => createValidateFn<ReadonlySet<string>>(),
+    () => createValidateFn(RT.set(TF.string())),
+  ],
   // array element type differs
   ['number[] vs string[]', () => createValidateFn(RT.array(TF.number())), () => createValidateFn(RT.array(TF.string()))],
 ];

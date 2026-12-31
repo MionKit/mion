@@ -59,4 +59,6 @@ Read before changing what counts as data or what enters a structural type id.
 - Yet it is in the structural id (`readonlyBit` in [typeid.go](typeid.go)) and in reflection.
 - Why: equal ids share ONE node. A flag left out of the id → reflection, the `jsonSchema` doc's `tsReadonly`
   and `mion convert` report whichever twin was projected first.
+- `ReadonlyMap` / `ReadonlySet` = the Map / Set kind + `readonly` (`NativeCollectionOf` in
+  [nativecollection.go](nativecollection.go)), only as the bundled lib declares them (`declaredBy`, as `URL`).
 - New readonly position → projection + id together, through one shared predicate (`typeid.IsReadonlyCollection`).
