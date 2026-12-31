@@ -27,7 +27,7 @@ var mockRelevantFormatCodes = map[string]bool{
 
 // siteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
 // The mock walks the whole graph, so every reachable format is checked; Dedupe drops the same report from a validator.
-// earlier holds the scan's diagnostics: a refused format one of them already explains is not reported again at that call.
+// A refused format that one of the earlier diagnostics explains is not reported again at that call.
 func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diagnostics.Diagnostic) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil

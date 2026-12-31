@@ -187,7 +187,7 @@ func TestWideParam_MemberOfATypeParameterIsReported(t *testing.T) {
 	}
 }
 
-// The id must be the one of the format without the param, so a helper type has a way to say "no limit".
+// Same id as without the param, so a helper type can say "no limit".
 func TestUndefinedParam_IsLeftOut(t *testing.T) {
 	sites, _ := scanJoin(t, `getRunTypeId<TF.Number<{min: 1; max: undefined}>>();
 getRunTypeId<TF.Number<{min: 1}>>();
