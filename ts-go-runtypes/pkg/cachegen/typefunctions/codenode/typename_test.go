@@ -6,7 +6,7 @@ import (
 )
 
 func TestNamed_PrintsItsModulesPrefix(t *testing.T) {
-	prints := map[TypeModule]string{ValueType: "T_ab", WireType: "W_ab", CompactType: "C_ab", ClassData: "D_ab", ClassHandler: "__rtcs_ab", MockValues: "V_ab", RunTypesType: "ab"}
+	prints := map[TypeModule]string{ValueType: "T_ab", WireType: "W_ab", CompactType: "C_ab", ClassData: "D_ab", ClassHandler: "__rtcs_ab", ClassCheck: "__rtcsIs_ab", MockValues: "V_ab", RunTypesType: "ab"}
 	for module := range typeModuleCount {
 		name := TypeName{Module: module, ID: "ab"}
 		node := Named(name)

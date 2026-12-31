@@ -70,10 +70,13 @@ func TestClassHandlerModule_InheritedNameReadsOwnKey(t *testing.T) {
 var classHandlerRows = []classHandlerRow{
 	{name: "serialize and deserialize", registration: ClassRegistration{HasSerialize: true, HasDeserialize: true}, properties: []string{"x"}, want: `let ser_point:((v:T_point)=>W_point)|undefined=undefined;
 let des_point:((data:W_point)=>T_point)|undefined=undefined;
-export function __rtcsReg_point(_cls:abstract new(...args:never[])=>T_point,handler:{serialize:(v:T_point)=>W_point;deserialize:(data:W_point)=>T_point},_id?:unknown):void{
+let cls_point:(abstract new(...args:never[])=>T_point)|undefined=undefined;
+export function __rtcsReg_point(cls:abstract new(...args:never[])=>T_point,handler:{serialize:(v:T_point)=>W_point;deserialize:(data:W_point)=>T_point},_id?:unknown):void{
   ser_point = handler.serialize;
   des_point = handler.deserialize;
+  cls_point = cls;
 }
+export function __rtcsIs_point(v:unknown):boolean{return cls_point!==undefined&&typeof v==='object'&&v!==null&&v.constructor===cls_point}
 export const __rtcs_point = {
   ser(v:T_point):W_point{
     const serialize=ser_point;
@@ -89,10 +92,13 @@ export const __rtcs_point = {
 `},
 	{name: "optional serialize", registration: ClassRegistration{HasSerialize: true, SerializeOptional: true}, properties: []string{"x"}, want: `let ser_point:((v:T_point)=>W_point)|undefined=undefined;
 let des_point:((data:W_point)=>T_point)|undefined=undefined;
-export function __rtcsReg_point(_cls:abstract new(...args:never[])=>T_point,handler:{serialize?:(v:T_point)=>W_point;deserialize?:(data:W_point)=>T_point},_id?:unknown):void{
+let cls_point:(abstract new(...args:never[])=>T_point)|undefined=undefined;
+export function __rtcsReg_point(cls:abstract new(...args:never[])=>T_point,handler:{serialize?:(v:T_point)=>W_point;deserialize?:(data:W_point)=>T_point},_id?:unknown):void{
   ser_point = handler.serialize;
   des_point = handler.deserialize;
+  cls_point = cls;
 }
+export function __rtcsIs_point(v:unknown):boolean{return cls_point!==undefined&&typeof v==='object'&&v!==null&&v.constructor===cls_point}
 export const __rtcs_point = {
   ser(v:T_point):W_point{
     const serialize=ser_point;
@@ -108,10 +114,13 @@ export const __rtcs_point = {
 `},
 	{name: "serialize alone", registration: ClassRegistration{HasSerialize: true}, properties: []string{"x"}, want: `let ser_point:((v:T_point)=>W_point)|undefined=undefined;
 let des_point:((data:W_point)=>T_point)|undefined=undefined;
-export function __rtcsReg_point(_cls:abstract new(...args:never[])=>T_point,handler:{serialize:(v:T_point)=>W_point;deserialize?:(data:W_point)=>T_point},_id?:unknown):void{
+let cls_point:(abstract new(...args:never[])=>T_point)|undefined=undefined;
+export function __rtcsReg_point(cls:abstract new(...args:never[])=>T_point,handler:{serialize:(v:T_point)=>W_point;deserialize?:(data:W_point)=>T_point},_id?:unknown):void{
   ser_point = handler.serialize;
   des_point = handler.deserialize;
+  cls_point = cls;
 }
+export function __rtcsIs_point(v:unknown):boolean{return cls_point!==undefined&&typeof v==='object'&&v!==null&&v.constructor===cls_point}
 export const __rtcs_point = {
   ser(v:T_point):W_point{
     const serialize=ser_point;
@@ -126,9 +135,12 @@ export const __rtcs_point = {
 };
 `},
 	{name: "deserialize only", registration: ClassRegistration{HasDeserialize: true}, properties: []string{"x"}, want: `let des_point:((data:D_point)=>T_point)|undefined=undefined;
-export function __rtcsReg_point(_cls:abstract new(...args:never[])=>T_point,handler:{deserialize:(data:D_point)=>T_point},_id?:unknown):void{
+let cls_point:(abstract new(...args:never[])=>T_point)|undefined=undefined;
+export function __rtcsReg_point(cls:abstract new(...args:never[])=>T_point,handler:{deserialize:(data:D_point)=>T_point},_id?:unknown):void{
   des_point = handler.deserialize;
+  cls_point = cls;
 }
+export function __rtcsIs_point(v:unknown):boolean{return cls_point!==undefined&&typeof v==='object'&&v!==null&&v.constructor===cls_point}
 export const __rtcs_point = {
   des(data:D_point):T_point{
     const deserialize=des_point;
@@ -138,6 +150,7 @@ export const __rtcs_point = {
 };
 `},
 	{name: "no handler", properties: []string{"x", "quoted"}, want: `let des_point:((data:D_point)=>T_point)|undefined=undefined;
+let cls_point:(new()=>T_point)|undefined=undefined;
 export function __rtcsReg_point(cls:new()=>T_point,handler?:{deserialize?:(data:D_point)=>T_point},_id?:unknown):void{
   const deserialize=handler?.deserialize;
   des_point = deserialize ? deserialize : (data:D_point):T_point=>{
@@ -151,7 +164,9 @@ export function __rtcsReg_point(cls:new()=>T_point,handler?:{deserialize?:(data:
     if (data.x!==undefined) instance.x = data.x;
     return instance;
   };
+  cls_point = cls;
 }
+export function __rtcsIs_point(v:unknown):boolean{return cls_point!==undefined&&typeof v==='object'&&v!==null&&v.constructor===cls_point}
 export const __rtcs_point = {
   des(data:D_point):T_point{
     const deserialize=des_point;
@@ -161,9 +176,12 @@ export const __rtcs_point = {
 };
 `},
 	{name: "no handler, not rebuildable", properties: []string{"x", "readonly"}, want: `let des_point:((data:D_point)=>T_point)|undefined=undefined;
-export function __rtcsReg_point(_cls:abstract new(...args:never[])=>T_point,handler?:{deserialize?:(data:D_point)=>T_point},_id?:unknown):void{
+let cls_point:(abstract new(...args:never[])=>T_point)|undefined=undefined;
+export function __rtcsReg_point(cls:abstract new(...args:never[])=>T_point,handler?:{deserialize?:(data:D_point)=>T_point},_id?:unknown):void{
   des_point = handler?.deserialize;
+  cls_point = cls;
 }
+export function __rtcsIs_point(v:unknown):boolean{return cls_point!==undefined&&typeof v==='object'&&v!==null&&v.constructor===cls_point}
 export const __rtcs_point = {
   des(data:D_point):T_point{
     const deserialize=des_point;

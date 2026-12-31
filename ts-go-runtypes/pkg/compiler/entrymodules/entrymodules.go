@@ -110,6 +110,8 @@ type Entry struct {
 	MockValuesImports []string
 	// HandlerImports are the class type ids whose typed handlers (`h/<id>`) this entry calls (target scriptc).
 	HandlerImports []string
+	// ClassCheckImports are the class type ids whose exact-class check (`h/<id>` too) this entry calls.
+	ClassCheckImports []string
 	// ModuleBody, on a KindTypeDecl, replaces the type alias export with this source: a class's handler module.
 	ModuleBody string
 	// Ambient are free names the typed text only reads under `typeof`, declared `unknown` at module top (emitMode ts).
@@ -615,7 +617,7 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 	}
 	body.WriteString(imports.String())
 	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, entry.CompactTypeImports, entry.MockValuesImports, typed, spell))
-	body.WriteString(classImportLines(graph, entry.DataTypeImports, entry.HandlerImports, typed, spell))
+	body.WriteString(classImportLines(graph, entry.DataTypeImports, entry.HandlerImports, entry.ClassCheckImports, typed, spell))
 	body.WriteString(pureFnTypeImportLines([]*Entry{entry}, typed, spell))
 
 	// The deps thunk never includes self, every consumer of the tuple already holding it; a dep-less entry
@@ -688,7 +690,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 	for i, key := range members {
 		memberEntries[i] = graph[key]
 	}
-	var typeImports, wireTypeImports, compactTypeImports, mockValuesImports, dataTypeImports, handlerImports, ambient []string
+	var typeImports, wireTypeImports, compactTypeImports, mockValuesImports, dataTypeImports, handlerImports, checkImports, ambient []string
 	for memberIndex, key := range members {
 		entry := graph[key]
 		exportName := ExportName(entry)
@@ -698,6 +700,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		mockValuesImports = append(mockValuesImports, entry.MockValuesImports...)
 		dataTypeImports = append(dataTypeImports, entry.DataTypeImports...)
 		handlerImports = append(handlerImports, entry.HandlerImports...)
+		checkImports = append(checkImports, entry.ClassCheckImports...)
 		ambient = append(ambient, entry.Ambient...)
 		if entry.Kind == KindMissing {
 			body.WriteString(missingExport(entry, &names, typed))
@@ -741,7 +744,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		body.WriteString(export)
 	}
 	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, compactTypeImports, mockValuesImports, typed, spell)+
-		classImportLines(graph, dataTypeImports, handlerImports, typed, spell)+pureFnTypeImportLines(memberEntries, typed, spell)+body.String(),
+		classImportLines(graph, dataTypeImports, handlerImports, checkImports, typed, spell)+pureFnTypeImportLines(memberEntries, typed, spell)+body.String(),
 		&names, ambientLines(ambient), typed), nil
 }
 
@@ -974,18 +977,23 @@ func typeImportLines(graph Graph, typeIDs, wireTypeIDs, compactTypeIDs, mockValu
 	return lines.String()
 }
 
-// classImportLines imports registered classes' data types (type-only) and typed handlers (values), sorted.
-func classImportLines(graph Graph, dataIDs []string, handlerIDs []string, typed bool, spell importpath.Speller) string {
+// classImportLines imports registered classes' data types (type-only), typed handlers and class checks (values), sorted.
+func classImportLines(graph Graph, dataIDs, handlerIDs, checkIDs []string, typed bool, spell importpath.Speller) string {
 	if !typed {
 		return ""
 	}
 	var lines strings.Builder
 	writeImportLines(&lines, graph, dataIDs, ClassDataDeclKey, "import type ", spell)
 	writeImportLines(&lines, graph, handlerIDs, ClassHandlerDeclKey, "import ", spell)
+	writeNamedImportLines(&lines, graph, checkIDs, ClassHandlerDeclKey, "import ", func(id string) string { return constants.ClassCheckRefPrefix + id }, spell)
 	return lines.String()
 }
 
 func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf func(string) string, clause string, spell importpath.Speller) {
+	writeNamedImportLines(lines, graph, ids, keyOf, clause, func(id string) string { return ExportName(graph[keyOf(id)]) }, spell)
+}
+
+func writeNamedImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf func(string) string, clause string, nameOf func(string) string, spell importpath.Speller) {
 	sorted := slices.Clone(ids)
 	sort.Strings(sorted)
 	for _, typeID := range slices.Compact(sorted) {
@@ -993,7 +1001,7 @@ func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf f
 		if graph[key] == nil {
 			continue
 		}
-		lines.WriteString(clause + "{" + ExportName(graph[key]) + "} from " + jsquote.Single(spell(importpath.Module(key))) + ";\n")
+		lines.WriteString(clause + "{" + nameOf(typeID) + "} from " + jsquote.Single(spell(importpath.Module(key))) + ";\n")
 	}
 }
 

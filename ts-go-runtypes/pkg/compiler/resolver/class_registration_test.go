@@ -604,7 +604,7 @@ func assertCannotRebuild(t *testing.T, source, reason string) {
 	t.Helper()
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
 	handler := classModule(t, resp, "h/")
-	assertContains(t, handler, "cannot be rebuilt without one: "+reason, "_cls:abstract new")
+	assertContains(t, handler, "cannot be rebuilt without one: "+reason, "cls:abstract new")
 	if strings.Contains(handler, "new cls()") {
 		t.Errorf("must not rebuild with new cls():\n%s", handler)
 	}

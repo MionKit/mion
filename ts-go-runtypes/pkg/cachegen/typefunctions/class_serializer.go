@@ -93,6 +93,10 @@ func classHandler(rt *reflection.RunType) *codenode.Node {
 	return codenode.Named(codenode.TypeName{Module: codenode.ClassHandler, ID: rt.ID})
 }
 
+func classCheckExpr(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
+	return codenode.Code(codenode.Named(codenode.TypeName{Module: codenode.ClassCheck, ID: rt.ID}), "(", v, ")")
+}
+
 func classSerializeExpr(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
 	return codenode.Code(classHandler(rt), ".ser(", v, ")")
 }

@@ -22,7 +22,7 @@ func functionModules(resp protocol.Response) map[string]string {
 }
 
 // expectImportsAreTheNamesUsed: a function's module imports exactly the type names its code spells.
-func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse, homeUse string) {
+func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, eitherUse, moneyUse, homeUse string) {
 	t.Helper()
 	registered := func(source string) protocol.Response {
 		return scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
@@ -44,6 +44,7 @@ func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse, ho
 		"nothing to convert": plain(plainUse),
 		"mocked":             mocked,
 		"class rebuilt":      registered(pointNoHandler + pointUse),
+		"class in a union":   registered(pointNoHandler + "type Either = Point | Record<string, number>;\n" + eitherUse),
 		"class serialized":   registered(moneySerialize + moneyUse),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -77,6 +78,7 @@ func TestFunctionTypeImports_AreTheNamesUsed_Static(t *testing.T) {
 	expectImportsAreTheNamesUsed(t,
 		"export const enc = createJsonEncoderFn<Plain>(undefined, {strategy: 'mutate'});\nexport const id = getRunTypeId<Plain>();\n",
 		"export const dec = createJsonDecoderFn<Point>();\nexport const id = getRunTypeId<Point>();\n",
+		"export const enc = createJsonEncoderFn<Either>();\nexport const id = getRunTypeId<Either>();\n",
 		"export const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n",
 		"export const mock = createMockDataFn<Resident>();\nexport const id = getRunTypeId<Resident>();\n")
 }
@@ -85,6 +87,7 @@ func TestFunctionTypeImports_AreTheNamesUsed_Value(t *testing.T) {
 	expectImportsAreTheNamesUsed(t,
 		"const value: Plain = {a: 'a', b: 1};\nexport const enc = createJsonEncoderFn(value, {strategy: 'mutate'});\nexport const id = getRunTypeId(value);\n",
 		"const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n",
+		"const either: Either = {x: 1} as Either;\nexport const enc = createJsonEncoderFn(either);\nexport const id = getRunTypeId(either);\n",
 		"const money = new Money(1);\nexport const enc = createJsonEncoderFn(money);\nexport const dec = createJsonDecoderFn(money);\nexport const id = getRunTypeId(money);\n",
 		"const resident: Resident = {home: {zip: 'z'}, age: 1};\nexport const mock = createMockDataFn(resident);\nexport const id = getRunTypeId(resident);\n")
 }

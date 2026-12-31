@@ -102,6 +102,7 @@ func TestDiskCache_TypeNameRecordEdited(t *testing.T) {
 		"a prefix of no kind":  {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = "X_" }, false},
 		"a class data prefix":  {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = constants.ClassDataRefPrefix }, false},
 		"a class handler":      {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = constants.ClassHandlerRefPrefix }, false},
+		"a class check":        {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = constants.ClassCheckRefPrefix }, false},
 		"a hash never read":    {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "other" }, false},
 		"an empty hash":        {decoder, func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "" }, false},
 		"no run-types name":    {errorsFn, func(entry *diskcache.RTEntry) { entry.TypeNames[0].ID = "RTUtil" }, false},

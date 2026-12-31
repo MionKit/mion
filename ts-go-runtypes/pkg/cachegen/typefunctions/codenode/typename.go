@@ -19,6 +19,8 @@ const (
 	ClassData
 	// ClassHandler is `__rtcs_<id>`, a registered class's typed handler: a value, so untyped code spells it too.
 	ClassHandler
+	// ClassCheck is `__rtcsIs_<id>`, a registered class's exact-class check, a value from the handler's module.
+	ClassCheck
 	// MockValues is `V_<id>`, the settings that the `values` of a mock can hold for the type.
 	MockValues
 	// RunTypesType is a type run-types exports, under its own name: no prefix, no `rtmod:` module.
@@ -57,6 +59,8 @@ func (module TypeModule) Prefix() string {
 		return constants.ClassDataRefPrefix
 	case ClassHandler:
 		return constants.ClassHandlerRefPrefix
+	case ClassCheck:
+		return constants.ClassCheckRefPrefix
 	case MockValues:
 		return constants.MockValuesRefPrefix
 	case RunTypesType:

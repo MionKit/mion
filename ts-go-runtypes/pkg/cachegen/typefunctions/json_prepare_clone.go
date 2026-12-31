@@ -891,7 +891,11 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 				memberV = castTS(m.Resolved, v, ctx)
 			}
 			var ok bool
-			member, ok = safeChildCode(m.Ref, memberV, ctx)
+			if layout.takesPlainValues(m, ctx) {
+				member, ok = dataReadCode(m.Resolved, v, ctx)
+			} else {
+				member, ok = safeChildCode(m.Ref, memberV, ctx)
+			}
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
@@ -970,6 +974,38 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	body.node(flatUnionEncodeError(ctx))
 	body.text(")")
 	return body.done(CodeRB)
+}
+
+// dataReadCode copies the class's declared keys from an instance or a plain value, which its own encoder's param refuses.
+func dataReadCode(rt *reflection.RunType, v *codenode.Accessor, ctx *EmitContext) (RTCode, bool) {
+	read := ctx.Hoist("asData", rt.ID, func() *codenode.Node {
+		value, data := codenode.Argument("a"), ctx.element("d", nil)
+		emit := objectPrepareForJsonCloneCode
+		if ctx.wireForm() == wireCompact {
+			emit = emitObjectCompactForJson
+		}
+		copied := emit(rt, ctx, data)
+		if copied.Type == CodeNS {
+			return nil
+		}
+		var result *codenode.TSType
+		if ctx.walker.typedEncode() {
+			result = ctx.wireType(rt)
+		}
+		// Any takes both; the cast is to the data type, since a cast to the class keeps the refusal.
+		bind := codenode.Code("const ", data, "=", codenode.Cast(codenode.Code(value), dataShapeType(rt, ctx), 0), ";")
+		body := codenode.Code(bind, fullStopCode(copied).Node)
+		if copied.Type == CodeE {
+			body = codenode.Code(bind, "return ", copied.Node, ";")
+		}
+		return codenode.Function(codenode.FunctionCode{
+			Params: []codenode.Param{{Local: value, Type: ctx.AnyType()}}, Result: result, Body: body,
+		})
+	})
+	if read == nil {
+		return RTCode{Type: CodeNS}, false
+	}
+	return expr(read, "(", v, ")"), true
 }
 
 // castsOnlyObject: a typed body reads the one object member through its own T_<member>.
@@ -1185,7 +1221,13 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 		if cand.Resolved == nil {
 			continue
 		}
-		candCode, ok := safeChildCode(cand.ChildRef, accessor, ctx)
+		var candCode RTCode
+		var ok bool
+		if mp.takesPlainValues(i, ctx) {
+			candCode, ok = dataReadCode(cand.Resolved, accessor, ctx)
+		} else {
+			candCode, ok = safeChildCode(cand.ChildRef, accessor, ctx)
+		}
 		if !ok {
 			return RTCode{Type: CodeNS}, false
 		}
