@@ -1,9 +1,9 @@
-// Typecheck gate: every Go format maps to its params type here, and each param is sampled or excluded with a reason
-// in ts-go-runtypes/pkg/cachegen/typefunctions/formats/errorkeys_samples.go. The type-only value is
-// referenced by `test` so lint leaves it.
+// Typecheck gate: every Go format maps to its params type here, and the options of both are the same.
+// The build refuses an option missing from ts-go-runtypes/pkg/schemadoc/format_params.go. The type-only values are
+// referenced by `test` so lint leaves them.
 
 import {expect, test} from 'vitest';
-import type {FormatSampledParams} from '../../src/go-generated/formatErrorKeys.generated.ts';
+import type {FormatOptionPaths} from '../../src/go-generated/formatErrorKeys.generated.ts';
 import type {FormatErrorKeys as PublicFormatErrorKeys} from '@mionjs/run-types/formats';
 import type {FormatName} from '../../src/go-generated/typeFormats.generated.ts';
 import type {NumberParams} from '../../src/formats/numberFormats.ts';
@@ -52,12 +52,30 @@ type ParamsByFormat = Exhaustive<{
 }>;
 type Exhaustive<Map extends Record<FormatName, object>> = Map;
 
-// A new param is listed here under its format: sample it, or exclude it with a reason, then regenerate.
-type Unsampled = {[Name in FormatName]: Exclude<keyof ParamsByFormat[Name] & string, FormatSampledParams[Name]>};
-const everyParamSampled: {[Name in FormatName]: never} = null as unknown as Unsampled;
+// `contains`, `patternProperties` and `propertyNames` hold a type, and a list or a RegExp has no options inside.
+type HoldsOptions<Value> = Value extends readonly unknown[] | RegExp
+  ? never
+  : Value extends object
+    ? string extends keyof Value
+      ? never
+      : Value
+    : never;
+type OptionPaths<Params> = Params extends unknown
+  ? {
+      [Name in keyof Params & string]-?: [NonNullable<Params[Name]>] extends [never]
+        ? never
+        : Name | `${Name}.${OptionPaths<HoldsOptions<NonNullable<Params[Name]>>>}`;
+    }[keyof Params & string]
+  : never;
 
-test('every format param has an error-key sample (checked by tsc)', () => {
-  expect(everyParamSampled).toBeNull();
+// A new option is listed here under its format: add it to the Go list, then regenerate.
+type MissingInGo = {[Name in FormatName]: Exclude<OptionPaths<ParamsByFormat[Name]>, FormatOptionPaths[Name]>};
+type MissingInTypes = {[Name in FormatName]: Exclude<FormatOptionPaths[Name], OptionPaths<ParamsByFormat[Name]>>};
+type None = {[Name in FormatName]: never};
+const everyOptionListed: [None, None] = null as unknown as [MissingInGo, MissingInTypes];
+
+test('the build knows the options the types have, and no other (checked by tsc)', () => {
+  expect(everyOptionListed).toBeNull();
 });
 
 // The public `/formats` subpath carries the same key table code built on run-types reads.

@@ -1,5 +1,5 @@
 // gen-format-error-keys prints packages/run-types/src/go-generated/formatErrorKeys.generated.ts: per format,
-// the error keys it declares and the params its samples cover.
+// the error keys it declares and the options it takes.
 //
 //	pnpm miondevx core codegen errorkeys [--check]
 package main
@@ -14,6 +14,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	_ "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/all"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 func main() {
@@ -88,10 +89,10 @@ func Generate() string {
 	}
 	out.WriteString("} as const;\n\n")
 
-	out.WriteString("// The params each format's samples set or exclude on purpose; a param outside it fails a type test.\n")
-	out.WriteString("export type FormatSampledParams = {\n")
+	out.WriteString("// The options each format takes, a nested one by its path; the build refuses any other.\n")
+	out.WriteString("export type FormatOptionPaths = {\n")
 	for _, name := range names {
-		fmt.Fprintf(&out, "  %s: %s;\n", name, union(formats.SampledParams(name)))
+		fmt.Fprintf(&out, "  %s: %s;\n", name, union(schemadoc.FormatParamsByName[name].PublicPaths()))
 	}
 	out.WriteString("};\n")
 	return out.String()

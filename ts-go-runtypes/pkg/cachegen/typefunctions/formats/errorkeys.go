@@ -65,20 +65,6 @@ func HasErrorKeySamples(name string) bool {
 	return len(errorKeySamples[name]) > 0
 }
 
-// SampledParams returns the params a format's samples set, plus the ones excluded on purpose.
-func SampledParams(name string) []string {
-	seen := map[string]bool{}
-	for _, params := range errorKeySamples[name] {
-		for key := range params {
-			seen[key] = true
-		}
-	}
-	for key := range excludedParams[name] {
-		seen[key] = true
-	}
-	return sortedKeys(seen)
-}
-
 // ExcludedParams returns a format's deliberately unsampled params, keyed to the reason.
 func ExcludedParams(name string) map[string]string {
 	return excludedParams[name]

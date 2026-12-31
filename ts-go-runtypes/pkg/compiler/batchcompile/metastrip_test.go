@@ -11,6 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
@@ -54,7 +55,7 @@ func stripProject(t *testing.T, strip bool, target constants.Target) string {
 		StripMetadata: strip,
 		ResolverOpts: resolver.Options{Cwd: tmp, EmitMode: constants.EmitTS, ModuleMode: constants.ModuleModeDefault,
 			InlineMode: constants.InlineModeDefault, CacheDir: filepath.Join(tmp, ".cache"),
-			Target: target, FixedTuples: target == constants.TargetScriptc},
+			Target: target, FixedTuples: target == constants.TargetScriptc, JSEngine: jsengine.NewSidecar("")},
 	})
 	if err != nil {
 		t.Fatalf("compile: %v", err)

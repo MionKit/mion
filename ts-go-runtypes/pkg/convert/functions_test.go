@@ -105,7 +105,7 @@ func TestLiteralJoinedToAFormat_Refused(t *testing.T) {
 		"export type Joined = " + template + "TF.String<{maxLength: 6}>;",
 		"export type Joined = " + template + "TF.String<{maxLength: 6}, 'ShortId'>;",
 		"export type Joined = " + template + "TF.String<{maxLength: 6}> & {readonly tag: 1};",
-		"export type Joined = " + template + "TF.String<{trim: true}>;",
+		"export type Joined = " + template + "TF.String<{transform: {trim: true}}>;",
 		"export type Joined = " + template + "TF.Email;",
 		"export type Joined = " + template + "TF.IP;",
 		"export type Joined = " + template + "TF.CreditCard;",

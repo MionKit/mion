@@ -159,7 +159,7 @@ func (creditCardEmitter) ValidateParams(annotation *reflection.FormatAnnotation)
 			}
 		}
 	}
-	messages = append(messages, formats.ValidateTransformParams(annotation.Params, "FormatCreditCard", "stripSeparators")...)
+	messages = append(messages, formats.ValidateTransformParams(annotation.Params, "FormatCreditCard")...)
 	if strip, _ := formats.ReadBoolParam(formats.ReadTransformParams(annotation.Params), "stripSeparators"); strip {
 		// Not a harmless no-op: the author expected a rewrite that can never happen.
 		separators, hasSeparators := annotation.Params["separators"].(string)

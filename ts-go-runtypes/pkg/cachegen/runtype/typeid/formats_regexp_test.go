@@ -21,7 +21,8 @@ func scanFormatPattern(t *testing.T, constDecl string) (*reflection.RunType, map
 	root := runFormatScan(t, `
 import {getRunTypeId} from '@mionjs/run-types';
 import type {TypeFormat} from '@mionjs/run-types';
-interface FormatPattern { readonly __fmtPatternBrand: true }
+declare const patternBrand: unique symbol;
+interface FormatPattern { readonly [patternBrand]: true }
 declare function registerFormatPattern(args: {regexp: RegExp; mockSamples: readonly string[]; message?: string}): FormatPattern;
 `+constDecl+`
 type Branded = TypeFormat<string, 'stringFormat', {pattern: typeof p}>;
@@ -156,7 +157,8 @@ func TestFormatPattern_ValueFirstRegisterFormatPatternValue(t *testing.T) {
 	// `pattern: p` where p is a registerFormatPattern(...) const — recovered by
 	// resolving the identifier to its initializer call (mockSamples included).
 	pattern := scanValueFirstPattern(t, `
-interface FormatPattern { readonly __fmtPatternBrand: true }
+declare const patternBrand: unique symbol;
+interface FormatPattern { readonly [patternBrand]: true }
 declare function registerFormatPattern(args: {regexp: RegExp; mockSamples: readonly string[]}): FormatPattern;
 const p = registerFormatPattern({regexp: /^[0-9a-f]+$/i, mockSamples: ['dead']});
 const M = { hex: { type: 'string' as const, pattern: p } };`, "hex")

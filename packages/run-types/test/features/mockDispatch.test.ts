@@ -214,13 +214,11 @@ describe('a literal Go spells another way than JavaScript', () => {
 
   it('rules that nobody can read, or that no value meets, throw', () => {
     type Odd = TypeFormat<string, 'stringFormat', {generator: 'city'; disallowedChars: {val: 'x'; ignoreCase: 'yes'}}>;
-    type Unknown = TypeFormat<string, 'stringFormat', {generator: 'city'; maxWords: 2}>;
     type HalfRule = TF.String<{generator: 'city'; disallowedChars: {val: '\uD800'}}>;
     for (const mock of [createMockDataFn<HalfRule>(), createMockDataFn('x' as HalfRule)])
       expect(mock({mock: {seed: 1}})).toMatch(/./);
     const text = 'Cannot mock this type: its rules cannot be read, or no value meets them.';
     for (const mock of [createMockDataFn<Odd>(), createMockDataFn('x' as Odd)]) expect(() => mock()).toThrow(text);
-    for (const mock of [createMockDataFn<Unknown>(), createMockDataFn('x' as Unknown)]) expect(() => mock()).toThrow(text);
     for (const mock of [createMockDataFn<Odd[]>(), createMockDataFn(['x'] as Odd[])])
       expect(mock({mock: {seed: 1}, values: {length: 1, items: () => 'mine' as Odd}})).toEqual(['mine']);
   });

@@ -430,21 +430,21 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'structural',
     label: 'array(item, {params})',
-    fixed: 475,
+    fixed: 469,
     marginal: 99,
     mk: (i) => `const a${i} = RT.array(TF.string(), {minItems: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
   {
     group: 'structural',
     label: 'record(value, {params})',
-    fixed: 517,
+    fixed: 511,
     marginal: 118,
     mk: (i) => `const a${i} = RT.record(TF.number(), {minProperties: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
   {
     group: 'structural',
     label: 'object(config, {params})',
-    fixed: 661,
+    fixed: 655,
     marginal: 194,
     mk: (i) => `const a${i} = RT.object({k: TF.string()}, {minProperties: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
@@ -632,7 +632,7 @@ const MEMBER_CASES: MemberCase[] = [
   {
     group: 'container-scale',
     label: 'array, N deep',
-    base: 374,
+    base: 370,
     perMember: 9,
     mk: (n) =>
       `const a = ${'RT.array('.repeat(n)}TF.string()${')'.repeat(n)}; type A = InferType<typeof a>; declare const va: A; const x = va;`,

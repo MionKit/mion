@@ -132,21 +132,29 @@ func TestRefusedFormat_EveryFactoryReportsIt(t *testing.T) {
 	}
 }
 
-// A call that checks nothing reports a refused format only, never a wrong limit.
+// A refused format in one call hides no wrong limit in another.
 const refusedBesideLimits = `type Limits = {n: TF.Number<{min: 5; max: 0}>};
 export const refused = createValidateFn<TF.Email & TF.UUIDv4>();
 `
 
-func TestRefusedFormat_GetRunTypeIdReportsNoOtherParam(t *testing.T) {
-	requireOneMessage(t, refusedBesideLimits+"getRunTypeId<Limits>();\n", "`TF.Email` and `TF.UUIDv4`")
+func requireBothMistakes(t *testing.T, call string) {
+	t.Helper()
+	_, messages := scanJoin(t, refusedBesideLimits+call)
+	if len(messages) != 2 || !strings.HasPrefix(messages[0], "`TF.Email` and `TF.UUIDv4`") || !strings.HasPrefix(messages[1], "NumberFormat: no value fits") {
+		t.Errorf("want the refused format, then the wrong limit, got %q", messages)
+	}
 }
 
-func TestRefusedFormat_GetRunTypeIdReportsNoOtherParam_Reflect(t *testing.T) {
-	requireOneMessage(t, refusedBesideLimits+"declare const value: Limits;\ngetRunTypeId(value);\n", "`TF.Email` and `TF.UUIDv4`")
+func TestRefusedFormat_GetRunTypeIdReportsTheWrongLimitToo(t *testing.T) {
+	requireBothMistakes(t, "getRunTypeId<Limits>();\n")
 }
 
-func TestRefusedFormat_JsonEncoderReportsNoOtherParam(t *testing.T) {
-	requireOneMessage(t, refusedBesideLimits+"createJsonEncoderFn<Limits>();\n", "`TF.Email` and `TF.UUIDv4`")
+func TestRefusedFormat_GetRunTypeIdReportsTheWrongLimitToo_Reflect(t *testing.T) {
+	requireBothMistakes(t, "declare const value: Limits;\ngetRunTypeId(value);\n")
+}
+
+func TestRefusedFormat_JsonEncoderReportsTheWrongLimitToo(t *testing.T) {
+	requireBothMistakes(t, "createJsonEncoderFn<Limits>();\n")
 }
 
 // A refused type keeps one id per message, away from every type that builds.

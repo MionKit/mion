@@ -132,14 +132,22 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	}
 	paramsType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(paramsSymbol))
 	annotation := &reflection.FormatAnnotation{Name: name}
-	params, twice, wide := literalParamsFromType(typeChecker, paramsType)
+	unknown := findUnknownOptions(typeChecker, paramsType, schemadoc.FormatParamsByName[name])
+	params, twice, wide := literalParamsFromType(typeChecker, paramsType, unknown)
 	annotation.Params = params
-	if twice != "" {
-		return paramTwice(annotation, twice)
-	}
+	mistakes := unknown.reasons
 	// mion does not read the params of a user's own format.
 	if len(wide) > 0 && schemadoc.ShipsFormat(annotation) {
-		return reflection.RefusedFormat(name, "`"+schemadoc.FormatTypeName(annotation)+"`: "+wide.reason())
+		mistakes = append(mistakes, wide.reason())
+	}
+	if twice != "" {
+		if len(mistakes) == 0 {
+			return paramTwice(annotation, twice)
+		}
+		mistakes = append(mistakes, "two values for "+twice+". Write it once")
+	}
+	if len(mistakes) > 0 {
+		return refusedOptions(annotation, mistakes)
 	}
 	if key := canonicalizeBoundAliases(params); key != "" {
 		return paramTwice(annotation, "`"+key+"`")
@@ -463,7 +471,7 @@ func literalNumberOf(typeChecker *checker.Checker, symbol *ast.Symbol) (float64,
 
 // literalParamsFromType keeps a non-literal value as its type string: params stay JSON-serialisable and tell ids apart.
 // twice says what was written twice, empty when nothing: TypeScript turns that param, or all of them, into `never`.
-func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Type) (params map[string]any, twice string, wide wideParams) {
+func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Type, unknown unknownOptions) (params map[string]any, twice string, wide wideParams) {
 	// An intersection that reads as `never` keeps its own flags and has no property.
 	// A named string format maps over its params: `never` gives index signatures only.
 	if paramsType != nil && (paramsType.Flags()&checker.TypeFlagsNever != 0 || len(typeChecker.GetPropertiesOfType(paramsType)) == 0 &&
@@ -473,12 +481,16 @@ func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Typ
 	options := formatTypeValueOptions(typeChecker, &wide)
 	readProperty := options.PropertyOverride
 	options.PropertyOverride = func(path string, symbol *ast.Symbol) (any, bool) {
+		if unknown.paths[path] {
+			return nil, true
+		}
 		if value, ok := readProperty(path, symbol); ok {
 			return value, true
 		}
 		// Two objects or lists stay an intersection.
 		if typeChecker.GetTypeOfSymbol(symbol).Flags()&(checker.TypeFlagsNever|checker.TypeFlagsIntersection) != 0 {
 			twice = "`" + symbol.Name + "`"
+			return nil, true
 		}
 		return nil, false
 	}

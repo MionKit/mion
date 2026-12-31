@@ -227,6 +227,8 @@ type Session struct {
 	// patternGenFailures: per `source \x00 flags`, why the pattern-sample pass could not generate a pool.
 	// Read at emit time by the format-sample-generation-failed lane, which has the call sites to anchor it.
 	patternGenFailures map[string]formats.PatternGenFailure
+	// formatProblems: what the format check says of each type, by id, so a type used at many calls is checked once.
+	formatProblems map[string][]diskcache.CachedDiagnostic
 	// overridesBuilt guards the one-time whole-program `overrideX<T>(pureFn)` pass (ensureOverrides), which must run
 	// before any AssignID so every id folds the override suffix; reset on SetProgram / Reset.
 	overridesBuilt bool
@@ -495,6 +497,7 @@ func (sess *Session) resetProgramMemos() {
 	sess.ownPackageName, sess.ownPackageRoot, sess.ownPackageDone = "", "", false
 	sess.verdictsByChecker = map[*checker.Checker]map[*checker.Type]markerVerdict{}
 	sess.stringifyCastMemos = nil
+	sess.formatProblems = nil
 	sess.scriptcEncodedRoots = nil
 	sess.plainStringifyIDs = nil
 	sess.overridesBuilt = false
