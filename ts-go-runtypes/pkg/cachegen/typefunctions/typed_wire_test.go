@@ -1145,7 +1145,7 @@ func TestTypedWire_ReadonlyArrayRestoreFillsAMutableArray(t *testing.T) {
 	}
 }
 
-// A read-only Map or Set type has no `set` / `add`, so a restore types what it fills as the writable collection.
+// A read-only Map or Set type has no `set` / `add` to fill it with.
 func TestTypedWire_ReadonlyCollectionRestoreFillsAWritableCollection(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"str": {ID: "str", Kind: reflection.KindString},

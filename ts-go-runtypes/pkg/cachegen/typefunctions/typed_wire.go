@@ -68,7 +68,7 @@ func typedArrayTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Nod
 	return codenode.Annotation(ctx.valueType(rt).Items().Array(), false)
 }
 
-// typedCollectionTargetAnn: a read-only T_<id> has no `set` / `add`, so the collection a restore fills is the writable one.
+// typedCollectionTargetAnn: a read-only T_<id> has no `set` / `add`, so a restore fills the writable type.
 func typedCollectionTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if writable := writableCollectionType(rt, ctx); writable != nil {
 		return codenode.Annotation(writable, false)

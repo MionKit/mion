@@ -149,7 +149,7 @@ func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diag
 		}
 		return rt(fmt.Sprintf("promise(%s)", childText))
 	case reflection.KindClass:
-		// No builder makes a read-only Map or Set; asked before the arguments, whose builders would add imports.
+		// No builder makes a read-only Map or Set. Stays before the arguments: their builders add imports.
 		if node.Readonly {
 			return ctx.builderEscape(node)
 		}

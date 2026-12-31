@@ -8,8 +8,8 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// NativeClassName is the symbol's name, except the lib's `ReadonlyMap` / `ReadonlySet`: they are "Map" / "Set" plus readonly.
-// An author's own interface of that name keeps it, so it stays a plain object.
+// NativeClassName is the symbol's name, but the lib's `ReadonlyMap` / `ReadonlySet` are a readonly "Map" / "Set".
+// An author's own type of that name, or a merge of theirs that adds members, keeps it: it is not a Map or Set.
 func NativeClassName(typeChecker *checker.Checker, tsType *checker.Type) (name string, readonly bool) {
 	symbol := tsType.Symbol()
 	if symbol == nil {
@@ -27,7 +27,7 @@ func inBundledLib(declaration *ast.Node) bool {
 	return isPlatformDeclaration(declaration, nil)
 }
 
-// KeepClassMember picks the class of an intersection from the one kept so far (nil at first) and the next, nil when ambiguous.
+// KeepClassMember picks one class from kept (nil at first) and member, nil when ambiguous.
 // `Map & ReadonlyMap` is one runtime class, so the writable one stays.
 func KeepClassMember(typeChecker *checker.Checker, kept, member *checker.Type) *checker.Type {
 	if kept == nil {

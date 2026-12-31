@@ -292,7 +292,7 @@ func emitIterableFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 		return RTCode{Type: CodeS}
 	}
 	snapshot := ctx.element("s", v)
-	// An untyped body reads v as `any`: only the cast gives a read-only collection's items their type.
+	// A read-only node makes the body read v as `any`: only the cast types the items.
 	source := v
 	if writable := writableCollectionType(rt, ctx); writable != nil {
 		source = v.As(writable, 0)

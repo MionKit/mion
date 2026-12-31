@@ -48,7 +48,6 @@ func (ctx *printContext) nativeClassText(n *reflection.RunType) (text string, ok
 	return "", false, nil
 }
 
-// readonlyClassPrefix turns `Map` / `Set` into the read-only lib name the node was written with.
 func readonlyClassPrefix(node *reflection.RunType) string {
 	if node.Readonly {
 		return "Readonly"
