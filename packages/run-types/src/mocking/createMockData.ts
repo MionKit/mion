@@ -105,12 +105,12 @@ function injectedIdOf(id: unknown): string | undefined {
 
 const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
 
-/** Shallow merge of the `mock` slot over `base`: a given pool replaces the other, and `undefined` counts as left out. **/
+/** A given pool replaces the one in `base`, never merges with it; `undefined` counts as left out. **/
 function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions {
   const optsMock = opts?.mock as Partial<MockOptions> | undefined;
   const mock = {...base.mock, ...optsMock};
   if (optsMock) {
-    // Not a function of its own: scriptc would count one more untyped one.
+    // Inline: scriptc would count a separate function as one more untyped one.
     const from = base.mock as unknown as Record<string, unknown>;
     const merged = mock as unknown as Record<string, unknown>;
     for (const name of Object.keys(merged)) if (merged[name] === undefined) merged[name] = from[name];
