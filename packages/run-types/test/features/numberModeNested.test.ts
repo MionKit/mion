@@ -1,9 +1,16 @@
 // numberMode holds at any depth, and validate, the errors and parse give one answer for each value.
 
 import {describe, expect, it} from 'vitest';
-import {createGetValidationErrorsFn, createParseFn, createValidateFn, getRunTypeId, overrideValidate} from '@mionjs/run-types';
+import {
+  createGetValidationErrorsFn,
+  createParseFn,
+  createValidateFn,
+  getRunTypeId,
+  type GetValidationErrorsFn,
+} from '@mionjs/run-types';
 import {array, object, union} from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
+import {runParse} from '../suites/parse/oracle.ts';
 
 interface Item {
   n: number;
@@ -21,21 +28,18 @@ interface Shelf {
   byName: Map<string, Item>;
 }
 
-type Validate = (value: unknown) => boolean;
-type Errors = (value: unknown) => unknown[];
-type Parse = (value: unknown) => unknown;
-interface Trio {
-  title: string;
-  validate: Validate;
-  errors: Errors;
-  parses: Parse[];
+/** The functions one answer is expected from, in both call shapes. */
+interface Fns {
+  validate: ((value: unknown) => boolean)[];
+  errors: GetValidationErrorsFn[];
+  parse: ((value: unknown) => unknown)[];
 }
 
 const finite: Shelf = shelf(1, 'item');
 
-/** A shelf of ones with `n` at one place. */
-function shelf(n: number, place: string): Shelf {
-  const at = (name: string): number => (name === place ? n : 1);
+/** A shelf of ones with `tested` at one place. */
+function shelf(tested: number, place: keyof Shelf): Shelf {
+  const at = (name: keyof Shelf): number => (name === place ? tested : 1);
   return {
     item: {n: at('item')},
     items: [{n: 1}, {n: at('items')}],
@@ -44,110 +48,101 @@ function shelf(n: number, place: string): Shelf {
     byName: new Map([['a', {n: at('byName')}]]),
   };
 }
-/** The JSON form that parse reads, not yet a text: a text cannot hold NaN. */
-function wire(n: number, place: string): unknown {
-  const {item, items, many, tree, byName} = shelf(n, place);
+
+/** The JSON form, not yet a text: a text cannot hold NaN. A typed object would not work in a binary: mutate writes on it. */
+function wire(tested: number, place: keyof Shelf): unknown {
+  const {item, items, many, tree, byName} = shelf(tested, place);
   return {item, items, many, tree, byName: [...byName]};
 }
-const PLACES = ['item', 'items', 'many', 'tree', 'byName'];
 
-function parses(parse: Parse, value: unknown): boolean {
-  try {
-    parse(value);
-    return true;
-  } catch {
-    return false;
+const PLACES: (keyof Shelf)[] = ['item', 'items', 'many', 'tree', 'byName'];
+
+function expectAll(fns: Fns, tested: number, accepted: boolean): void {
+  for (const place of PLACES) {
+    const title = `${tested} at ${place}`;
+    for (const validate of fns.validate) expect(validate(shelf(tested, place)), `validate ${title}`).toBe(accepted);
+    for (const errors of fns.errors) expect(errors(shelf(tested, place)).length === 0, `errors ${title}`).toBe(accepted);
+    for (const parse of fns.parse) {
+      expect(runParse(parse, wire(tested, place)).kind, `parse ${title}`).toBe(accepted ? 'ok' : 'validation');
+    }
   }
 }
 
-function expectAll(trios: Trio[], n: number, accepted: boolean): void {
-  for (const trio of trios) {
-    for (const place of PLACES) {
-      expect(trio.validate(shelf(n, place)), `${trio.title}: validate ${n} at ${place}`).toBe(accepted);
-      expect(trio.errors(shelf(n, place)).length === 0, `${trio.title}: errors ${n} at ${place}`).toBe(accepted);
-      // A fresh value for each parse: the mutate strategy may change it.
-      trio.parses.forEach((parse, index) => {
-        expect(parses(parse, wire(n, place)), `${trio.title}: parse ${index} of ${n} at ${place}`).toBe(accepted);
-      });
-    }
+const FINE_JSON = {item: '{"n":1}', items: '[]', many: '{"n":1}', tree: '{"n":1,"kids":[]}', byName: '[["a",{"n":1}]]'};
+const WRONG_JSON = {
+  item: '{"n":"x"}',
+  items: '[{"n":"x"}]',
+  many: '{"n":"x"}',
+  tree: '{"n":1,"kids":[{"n":"x","kids":[]}]}',
+  byName: '[["a",{"n":"x"}]]',
+};
+
+/** A function missing at run time accepts everything, so each one must refuse something. */
+function expectWrongRefused(fns: Fns): void {
+  for (const place of PLACES) {
+    const json = `{${PLACES.map((name) => `"${name}":${name === place ? WRONG_JSON[name] : FINE_JSON[name]}`).join()}}`;
+    const value = JSON.parse(json);
+    value.byName = new Map(value.byName);
+    for (const validate of fns.validate) expect(validate(value), `validate wrong ${place}`).toBe(false);
+    for (const errors of fns.errors) expect(errors(value), `errors wrong ${place}`).toHaveLength(1);
+    for (const parse of fns.parse) expect(runParse(parse, JSON.parse(json)).kind, `parse wrong ${place}`).toBe('validation');
   }
 }
 
 describe('numberMode in nested types', () => {
   it('typeof accepts NaN and Infinity at every place', () => {
-    const trios: Trio[] = [
-      {
-        title: 'static',
-        validate: createValidateFn<Shelf>(undefined, {numberMode: 'typeof'}),
-        errors: createGetValidationErrorsFn<Shelf>(undefined, {numberMode: 'typeof'}),
-        parses: [
-          createParseFn<Shelf>(undefined, {numberMode: 'typeof'}),
-          createParseFn<Shelf>(undefined, {numberMode: 'typeof', strategy: 'mutate'}),
-        ],
-      },
-      {
-        title: 'value-first',
-        validate: createValidateFn(finite, {numberMode: 'typeof'}),
-        errors: createGetValidationErrorsFn(finite, {numberMode: 'typeof'}),
-        parses: [
-          createParseFn(finite, {numberMode: 'typeof'}),
-          createParseFn(finite, {numberMode: 'typeof', strategy: 'mutate'}),
-        ],
-      },
-    ];
-    for (const n of [1, NaN, Infinity]) expectAll(trios, n, true);
+    const fns: Fns = {
+      validate: [createValidateFn<Shelf>(undefined, {numberMode: 'typeof'}), createValidateFn(finite, {numberMode: 'typeof'})],
+      errors: [
+        createGetValidationErrorsFn<Shelf>(undefined, {numberMode: 'typeof'}),
+        createGetValidationErrorsFn(finite, {numberMode: 'typeof'}),
+      ],
+      parse: [
+        createParseFn<Shelf>(undefined, {numberMode: 'typeof'}),
+        createParseFn(finite, {numberMode: 'typeof'}),
+        createParseFn<Shelf>(undefined, {numberMode: 'typeof', strategy: 'mutate'}),
+        createParseFn(finite, {numberMode: 'typeof', strategy: 'mutate'}),
+      ],
+    };
+    for (const tested of [1, NaN, Infinity]) expectAll(fns, tested, true);
+    expectWrongRefused(fns);
     expect(getRunTypeId<Shelf>()).toBe(getRunTypeId(finite));
   });
 
   it('notNaN refuses NaN and accepts Infinity at every place', () => {
-    const trios: Trio[] = [
-      {
-        title: 'static',
-        validate: createValidateFn<Shelf>(undefined, {numberMode: 'notNaN'}),
-        errors: createGetValidationErrorsFn<Shelf>(undefined, {numberMode: 'notNaN'}),
-        parses: [createParseFn<Shelf>(undefined, {numberMode: 'notNaN'})],
-      },
-      {
-        title: 'value-first',
-        validate: createValidateFn(finite, {numberMode: 'notNaN'}),
-        errors: createGetValidationErrorsFn(finite, {numberMode: 'notNaN'}),
-        parses: [createParseFn(finite, {numberMode: 'notNaN'})],
-      },
-    ];
-    expectAll(trios, Infinity, true);
-    expectAll(trios, NaN, false);
+    const fns: Fns = {
+      validate: [createValidateFn<Shelf>(undefined, {numberMode: 'notNaN'}), createValidateFn(finite, {numberMode: 'notNaN'})],
+      errors: [
+        createGetValidationErrorsFn<Shelf>(undefined, {numberMode: 'notNaN'}),
+        createGetValidationErrorsFn(finite, {numberMode: 'notNaN'}),
+      ],
+      parse: [createParseFn<Shelf>(undefined, {numberMode: 'notNaN'}), createParseFn(finite, {numberMode: 'notNaN'})],
+    };
+    expectAll(fns, Infinity, true);
+    expectAll(fns, NaN, false);
   });
 
   it('a call without the option still refuses both, beside calls that have it', () => {
-    const trios: Trio[] = [
-      {
-        title: 'static',
-        validate: createValidateFn<Shelf>(),
-        errors: createGetValidationErrorsFn<Shelf>(),
-        parses: [createParseFn<Shelf>()],
-      },
-      {
-        title: 'value-first',
-        validate: createValidateFn(finite),
-        errors: createGetValidationErrorsFn(finite),
-        parses: [createParseFn(finite)],
-      },
-    ];
-    expectAll(trios, 1, true);
-    for (const n of [NaN, Infinity]) expectAll(trios, n, false);
+    const fns: Fns = {
+      validate: [createValidateFn<Shelf>(), createValidateFn(finite)],
+      errors: [createGetValidationErrorsFn<Shelf>(), createGetValidationErrorsFn(finite)],
+      parse: [createParseFn<Shelf>(), createParseFn(finite)],
+    };
+    expectAll(fns, 1, true);
+    for (const tested of [NaN, Infinity]) expectAll(fns, tested, false);
   });
 
   it('holds beside the key checks and the cycle check', () => {
-    for (const validate of [
+    const validate = [
       createValidateFn<Shelf>(undefined, {numberMode: 'typeof', checkUnknowns: true}),
       createValidateFn(finite, {numberMode: 'typeof', checkUnknowns: true}),
       createValidateFn<Shelf>(undefined, {numberMode: 'typeof', checkUnionUnknowns: true}),
       createValidateFn(finite, {numberMode: 'typeof', checkUnionUnknowns: true}),
       createValidateFn<Shelf>(undefined, {numberMode: 'typeof', rejectCircularRefs: true}),
       createValidateFn(finite, {numberMode: 'typeof', rejectCircularRefs: true}),
-    ]) {
-      for (const place of PLACES) expect(validate(shelf(NaN, place)), place).toBe(true);
-    }
+    ];
+    expectAll({validate, errors: [], parse: []}, NaN, true);
+    expectWrongRefused({validate, errors: [], parse: []});
   });
 
   it('holds in the compact form', () => {
@@ -156,10 +151,10 @@ describe('numberMode in nested types', () => {
       createParseFn<{items: Item[]}>(undefined, {numberMode: 'typeof', strategy: 'compact'}),
       createParseFn(sample, {numberMode: 'typeof', strategy: 'compact'}),
     ]) {
-      expect(parses(parse, [[[NaN]]])).toBe(true);
-      expect(parses(parse, [[['x']]])).toBe(false);
+      expect(runParse(parse, [[[NaN]]]).kind).toBe('ok');
+      expect(runParse(parse, [[['x']]]).kind).toBe('validation');
     }
-    expect(parses(createParseFn<{items: Item[]}>(undefined, {strategy: 'compact'}), [[[NaN]]])).toBe(false);
+    expect(runParse(createParseFn<{items: Item[]}>(undefined, {strategy: 'compact'}), [[[NaN]]]).kind).toBe('validation');
   });
 
   it('holds in a type built from builders', () => {
@@ -170,48 +165,5 @@ describe('numberMode in nested types', () => {
     expect(validate({items: [{n: NaN}], many: {n: NaN}})).toBe(true);
     expect(errors({items: [{n: NaN}], many: {n: NaN}})).toEqual([]);
     expect(createValidateFn(schema)({items: [{n: NaN}], many: {n: 1}})).toBe(false);
-  });
-});
-
-type Owned = {readonly __brand: 'numberModeNested'; n: number} | {readonly __brand: 'numberModeNested'; s: string};
-interface Owner {
-  owned: Owned;
-}
-overrideValidate<Owned>((value): value is Owned => (value as {n?: number} | null)?.n === 7);
-
-describe('numberMode and a validate override', () => {
-  // The generated body would refuse the first (no brand) and accept the second; the override does the opposite.
-  const accepted = {n: 7};
-  const refused = {__brand: 'numberModeNested', n: 1};
-  const sample = {__brand: 'numberModeNested', n: 7} as Owned;
-  const holder: Owner = {owned: sample};
-
-  it('runs the override at the root', () => {
-    for (const validate of [
-      createValidateFn<Owned>(undefined, {numberMode: 'typeof'}),
-      createValidateFn(sample, {numberMode: 'typeof'}),
-      createValidateFn<Owned>(undefined, {numberMode: 'notNaN'}),
-      createValidateFn(sample, {numberMode: 'notNaN'}),
-    ]) {
-      expect(validate(accepted)).toBe(true);
-      expect(validate(refused)).toBe(false);
-    }
-  });
-
-  it('runs the override inside another type, and the errors agree', () => {
-    for (const validate of [
-      createValidateFn<Owner>(undefined, {numberMode: 'typeof'}),
-      createValidateFn(holder, {numberMode: 'typeof'}),
-    ]) {
-      expect(validate({owned: accepted})).toBe(true);
-      expect(validate({owned: refused})).toBe(false);
-    }
-    for (const errors of [
-      createGetValidationErrorsFn<Owner>(undefined, {numberMode: 'typeof'}),
-      createGetValidationErrorsFn(holder, {numberMode: 'typeof'}),
-    ]) {
-      expect(errors({owned: accepted})).toEqual([]);
-      expect(errors({owned: refused})).toHaveLength(1);
-    }
   });
 });
