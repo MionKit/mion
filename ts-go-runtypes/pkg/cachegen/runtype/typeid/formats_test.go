@@ -423,3 +423,31 @@ func TestMergeFormatAnnotations_GeneratorsClash(t *testing.T) {
 		t.Fatalf("the same generator must merge, got %+v", merged)
 	}
 }
+
+// `Map & ReadonlyMap` is one runtime class: beside the rules the writable one stays, whatever the order.
+func TestFormatAnnotation_MapBesideItsReadonlyTwinStaysAMap(t *testing.T) {
+	assertMapBesideItsReadonlyTwin(t, func(typeText string) string { return "getRunTypeId<" + typeText + ">();\n" })
+}
+
+func TestFormatAnnotation_MapBesideItsReadonlyTwinStaysAMapReflect(t *testing.T) {
+	assertMapBesideItsReadonlyTwin(t, func(typeText string) string {
+		return "declare const value: " + typeText + ";\ngetRunTypeId(value);\n"
+	})
+}
+
+func assertMapBesideItsReadonlyTwin(t *testing.T, ask func(typeText string) string) {
+	t.Helper()
+	const imports = "import {getRunTypeId} from '@mionjs/run-types';\nimport type {TypeFormat} from '@mionjs/run-types';\n"
+	const formatted = "TypeFormat<Map<string, number>, 'fixture', {minItems: 1}>"
+	want := runFormatScan(t, imports+ask(formatted))
+	for _, typeText := range []string{formatted + " & ReadonlyMap<string, number>", "ReadonlyMap<string, number> & " + formatted} {
+		node := runFormatScan(t, imports+ask(typeText))
+		if node.ID != want.ID || node.SubKind != reflection.SubKindMap || node.Readonly || node.FormatAnnotation == nil {
+			t.Errorf("%s: must be the formatted Map %q, got kind %d id %q", typeText, want.ID, node.Kind, node.ID)
+		}
+	}
+	twins := runFormatScan(t, imports+ask("TypeFormat<Map<string, number>, 'fixture', {minItems: 1}> & Set<string>"))
+	if twins.SubKind == reflection.SubKindMap || twins.SubKind == reflection.SubKindSet {
+		t.Errorf("a Map beside a Set is no one class, got subKind %d", twins.SubKind)
+	}
+}

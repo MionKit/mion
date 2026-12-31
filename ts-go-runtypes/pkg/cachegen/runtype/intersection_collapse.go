@@ -305,10 +305,9 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 			continue
 		}
 		if typeid.IsBuiltinClassMember(cache.typeChecker, member) {
-			if classMember != nil {
-				return nil, nil // two builtin classes — ambiguous
+			if classMember = typeid.KeepClassMember(cache.typeChecker, classMember, member); classMember == nil {
+				return nil, nil
 			}
-			classMember = member
 		}
 	}
 	// The object merge keeps key rules.

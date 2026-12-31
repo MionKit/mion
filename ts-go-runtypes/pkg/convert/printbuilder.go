@@ -149,6 +149,10 @@ func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diag
 		}
 		return rt(fmt.Sprintf("promise(%s)", childText))
 	case reflection.KindClass:
+		// No builder makes a read-only Map or Set; asked before the arguments, whose builders would add imports.
+		if node.Readonly {
+			return ctx.builderEscape(node)
+		}
 		switch node.SubKind {
 		case reflection.SubKindDate:
 			return tf("date()")
@@ -443,10 +447,6 @@ func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (stri
 // argument when the node carries one, mirroring the array arm. A payload outside the public bag
 // escapes whole.
 func (ctx *printContext) collectionBuilder(node *reflection.RunType, builder, argsText string) (string, *Diagnostic) {
-	// No builder makes a read-only Map or Set.
-	if node.Readonly {
-		return ctx.builderEscape(node)
-	}
 	if !hasStructuralPayload(node) {
 		ctx.needs.useRT = true
 		return ctx.names.RT + "." + fmt.Sprintf("%s(%s)", builder, argsText), nil

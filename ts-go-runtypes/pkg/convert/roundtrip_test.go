@@ -648,6 +648,13 @@ func TestChain_ReadonlyCollections(t *testing.T) {
 	}
 }
 
+func TestBuilders_ReadonlyMapEscapeAddsNoBuilderImports(t *testing.T) {
+	builderForm := convertAndCheckIDs(t, "export type RoMap = ReadonlyMap<string, readonly number[]>;\n", convert.TargetBuilders)
+	if strings.Contains(builderForm, "import * as") {
+		t.Errorf("a read-only Map is written as a type, so no builder import is used:\n%s", builderForm)
+	}
+}
+
 func TestChain_ReadonlyNotAliasedToMutableTwin(t *testing.T) {
 	source := "export type K4 = {a?: K4} | readonly [K4];\nexport type K6 = {a?: K6} | [K6];\n" +
 		"export type RoList = readonly string[];\nexport type List = string[];\n" +

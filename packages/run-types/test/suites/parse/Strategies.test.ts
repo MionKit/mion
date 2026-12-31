@@ -131,6 +131,25 @@ describe('parse phase 6: mutate strategy', () => {
     expectValidationError(parseStrict, {name: 'Ada', createdAt: ISO, rogue: 1}, 'never');
   });
 
+  it('reads a ReadonlyMap and a ReadonlySet as their writable twins (static & reflection)', () => {
+    type Shelves = {byName: ReadonlyMap<string, UserObj>; dates: ReadonlySet<Date>};
+    const makeSample = (): Shelves => ({
+      byName: new Map([['k', {name: 'Ada', createdAt: new Date(ISO)}]]),
+      dates: new Set([new Date(ISO)]),
+    });
+    const sample = makeSample();
+    const encode = createJsonEncoderFn<Shelves>(undefined, {strategy: 'mutate'});
+    const parse = createParseFn<Shelves>(undefined, {strategy: 'mutate'});
+    expect(createParseFn(sample, {strategy: 'mutate'})).toBe(parse);
+    const oracle = createReferenceParse<Shelves>(
+      createRestoreFromJsonFn<Shelves>(undefined, {strategy: 'mutate'}),
+      createValidateFn<Shelves>()
+    );
+    const wire = encodeToWire(encode, makeSample());
+    assertParseMatchesOracle(parse, oracle, deepCloneForRoundTrip(wire), {allowInputMutation: true});
+    expect(parse(wire)).toEqual(sample);
+  });
+
   it('mutates arrays, maps, sets, and records in place (static & reflection)', () => {
     const parseArr = createParseFn<Date[]>(undefined, {strategy: 'mutate'});
     const arrSample: Date[] = [new Date(ISO)];
@@ -340,6 +359,25 @@ describe('parse phase 6: compact strategy', () => {
     expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io'], 'object');
     expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io', '1', 'extra-slot'], 'object');
     expectValidationError(parseStatic, [['Ada', 'not-a-date', 0], [], 'https://mion.io', '1'], 'date');
+  });
+
+  it('reads a ReadonlyMap and a ReadonlySet as their writable twins (static & reflection)', () => {
+    type Shelves = {byName: ReadonlyMap<string, UserObj>; dates: ReadonlySet<Date>};
+    const makeSample = (): Shelves => ({
+      byName: new Map([['k', {name: 'Ada', createdAt: new Date(ISO)}]]),
+      dates: new Set([new Date(ISO)]),
+    });
+    const sample = makeSample();
+    const encode = createJsonEncoderFn<Shelves>(undefined, {strategy: 'compact'});
+    const parse = createParseFn<Shelves>(undefined, {strategy: 'compact'});
+    expect(createParseFn(sample, {strategy: 'compact'})).toBe(parse);
+    const oracle = createReferenceParse<Shelves>(
+      createRestoreFromJsonFn<Shelves>(undefined, {strategy: 'compact'}),
+      createValidateFn<Shelves>()
+    );
+    const wire = encodeToWire(encode, makeSample());
+    assertParseMatchesOracle(parse, oracle, deepCloneForRoundTrip(wire));
+    expect(parse(wire)).toEqual(sample);
   });
 
   it('handles compact arrays, tuples, maps, sets, and keyed index-signature objects', () => {
