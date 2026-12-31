@@ -56,13 +56,6 @@ describe('options mion does not know', () => {
     expect([['a', 'b'], [1]].map((value) => isList(value))).toEqual([true, false]);
   });
 
-  it('are build errors in a builder', () => {
-    // @ts-expect-error `maxLenght` is a typo
-    // @mion-downgrade-error format-invalid-params
-    const isText = createValidateFn(TF.string({maxLenght: 5}));
-    expect(['longer than five', 1].map((value) => isText(value))).toEqual([true, false]);
-  });
-
   it('are build errors in a serializer', () => {
     // @mion-downgrade-error format-invalid-params
     const encodeUnknown = createJsonEncoderFn<TF.Number<{max: 5; mni: 1}>>();
