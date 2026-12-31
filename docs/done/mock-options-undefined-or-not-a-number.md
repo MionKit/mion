@@ -73,7 +73,8 @@ change touched, review its report against the code, and commit it as its own com
   - `minDate`, `maxDate`: a date or timestamp that a `Date` can hold, so `1e300` throws.
   - `unionIndex` that is not finite throws the text of the draw, also with no union in the type.
 - **Bigint**: a limit such as 1.5 is fine for a number, so it throws only where a bigint is drawn, naming the option. A
-  template with `${bigint}` now draws through the same function.
+  template with `${bigint}` now draws through the same function. The disk cache version goes to 62, else an old cached
+  template mock keeps the raw error.
 - **Slot bags stay as they are**: a bag replaces every option, so `undefined` there is unset, like a key left out.
 - Seeded mocks of calls that pass no such option are the same: no pinned value was edited.
 - Native: the merge loop sits inside `mergeMockOptions`, as a function of its own raised a strict limit by one. A slot bag

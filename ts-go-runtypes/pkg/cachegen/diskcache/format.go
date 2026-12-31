@@ -82,7 +82,8 @@ import "encoding/json"
 // v59 loads the transform a mock calls with the mock entry itself: a v58 entry does not list it.
 // v60 leaves non-data out of a mock and reports it: a v59 entry draws it, with no report.
 // v61 copies a class member as plain data in a scriptc union a plain value can reach: a v60 entry throws on that value.
-const FormatVersion = 61
+// v62 checks the limits of a bigint in a template mock: a v61 entry throws a raw RangeError on a fractional one.
+const FormatVersion = 62
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
