@@ -45,8 +45,7 @@ export interface FormattedCollectionParams<Contains = unknown> {
   readonly maxContains?: number;
 }
 
-// The literal keywords that ride `__rtFormatParams`; values pass through verbatim, so the id is
-// whatever the caller wrote. The `contains` trio is absent by construction: it belongs to the sentinel below.
+// Values pass through verbatim, so the id is whatever the caller wrote; the `contains` trio rides the sentinel below.
 type CollectionLiteralKeys = 'minItems' | 'maxItems' | 'uniqueItems';
 type CollectionLiteralPart<P> = {readonly [K in Extract<keyof P, CollectionLiteralKeys>]: P[K]};
 

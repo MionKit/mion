@@ -528,12 +528,10 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		trailingComma = arguments.HasTrailingComma()
 	}
 	compTimeSlots := make([]bool, len(parameters))
-	// The CompTimeArgs / PureFunction validation below is independent of injection: registerPureFnFactory and any
-	// other non-injection branded function must be checked too.
+	// CompTimeArgs and PureFunction are checked without an injection marker too, as on registerPureFnFactory.
 	var diags, literalDiags []diagnostics.Diagnostic
 	var markers []injectMarker
-	// analyzeCall stays diagnosis-complete: a marker-comptime-arg-* / purefn-* that lands in a dependency's own source is
-	// filtered downstream by dispatchScanFiles (dropExternalLibraryDiagnostics), one chokepoint on the whole list.
+	// Findings in a dependency's own source are kept here: dropExternalLibraryDiagnostics filters the whole list later.
 	for paramIndex := 0; paramIndex <= lastIndex; paramIndex++ {
 		paramSymbol := parameters[paramIndex]
 		if paramSymbol == nil {
@@ -570,8 +568,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			}
 			markers = append(markers, injectMarker{paramIndex: paramIndex, kind: kind, typeArg: typeArg, fnKeys: fnKeys})
 		case marker.KindCompTimeArgs, marker.KindCompTimeFnArgs:
-			// Both validate the argument is fully literal (marker-comptime-arg-*). CompTimeFnArgs additionally marks the
-			// fn-selecting slot, whose value the scanner reads positionally.
+			// Both need a fully literal argument; CompTimeFnArgs also marks the fn-selecting slot, read by position.
 			compTimeSlots[paramIndex] = true
 			if paramIndex >= argsCount {
 				continue
@@ -1752,7 +1749,7 @@ func refusalKey(file string, pos int, refusal string) string {
 	return file + "\x00" + strconv.Itoa(pos) + "\x00" + refusal
 }
 
-// refusalsAtUses lists the refusal at builder and at each call of the file that takes its result, inline or through a const.
+// refusalsAtUses lists the refusal at builder and at each call in the file using its result, inline or by variable.
 func (state scanState) refusalsAtUses(file string, builder *ast.Node, refusal string) []string {
 	sourceFile := ast.GetSourceFileOfNode(builder)
 	followed := map[*ast.Symbol]bool{}

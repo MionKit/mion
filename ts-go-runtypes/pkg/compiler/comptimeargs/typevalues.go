@@ -16,20 +16,15 @@ import (
 
 // TypeValueOptions parameterizes the type-literal walk.
 type TypeValueOptions struct {
-	// Path is where the type sits, as in `allowedValues.val`: the walk grows it and hands it to both functions below.
+	// Path is where the type sits, as in `allowedValues.val`.
 	Path string
-	// PropertyOverride intercepts every object property at every nesting level BEFORE the generic
-	// literal read; return (value, true) to supply the value from elsewhere. typeid recovers
-	// `typeof p` pattern bundles from the declaring AST this way, a regex source having no type to
-	// ride.
+	// PropertyOverride runs before the literal read, at every level: a regex has its source in the AST, not in its type.
 	PropertyOverride func(path string, symbol *ast.Symbol) (any, bool)
-	// NonLiteralFallback renders a type the walk can't read as a literal (unions, template literals,
-	// plain `number`, a list of unknown length, …); nil yields nil.
+	// NonLiteralFallback renders a type that is no literal, as `number` or a list of unknown length; nil yields nil.
 	NonLiteralFallback func(path string, tsType *checker.Type) any
 }
 
-// TypeLiteralObject collects an object-literal type's literal-valued properties. A zero-param `{}`
-// answers nil, for compactness, and a property set to `undefined` counts as left out.
+// TypeLiteralObject counts a property set to `undefined` as left out, and answers nil when none is left.
 func TypeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, opts TypeValueOptions) map[string]any {
 	if objectType == nil {
 		return nil
@@ -57,9 +52,7 @@ func TypeLiteralObject(typeChecker *checker.Checker, objectType *checker.Type, o
 	return out
 }
 
-// TypeLiteralValue extracts a Go value from a literal-typed *checker.Type: string / number /
-// boolean / bigint literals, tuples, and nested object literals. Anything else goes through
-// opts.NonLiteralFallback.
+// TypeLiteralValue reads literals, tuples and nested objects; anything else goes through opts.NonLiteralFallback.
 func TypeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts TypeValueOptions) any {
 	if tsType == nil {
 		return nil
@@ -82,7 +75,7 @@ func TypeLiteralValue(typeChecker *checker.Checker, tsType *checker.Type, opts T
 	case flags&checker.TypeFlagsBigIntLiteral != 0:
 		return typeChecker.TypeToString(tsType)
 	case flags&checker.TypeFlagsObject != 0:
-		// Checked before the object-recursion branch: a tuple is also flagged TypeFlagsObject.
+		// Before the object walk: a tuple is also flagged TypeFlagsObject.
 		if checker.IsTupleType(tsType) && checker.TupleType_combinedFlags(tsType.TargetTupleType())&(checker.ElementFlagsOptional|checker.ElementFlagsVariable) == 0 {
 			elements := typeChecker.GetTypeArguments(tsType)
 			out := make([]any, 0, len(elements))

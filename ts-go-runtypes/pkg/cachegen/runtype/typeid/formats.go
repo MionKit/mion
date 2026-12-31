@@ -106,7 +106,7 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	}
 	properties := typeChecker.GetPropertiesOfType(tsType)
 	var nameSymbol, paramsSymbol *ast.Symbol
-	// Read last: a type read whole must be refused for the reason its first brand is.
+	// Returned last: a type read whole must give the reason its first brand gives.
 	var ruleRefusal *reflection.FormatAnnotation
 	for _, symbol := range properties {
 		switch {
@@ -490,13 +490,10 @@ func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Typ
 	return params, twice, wide
 }
 
-// formatTypeValueOptions binds the format-domain knobs into the generic walk.
 func formatTypeValueOptions(typeChecker *checker.Checker, wide *wideParams) comptimeargs.TypeValueOptions {
 	return comptimeargs.TypeValueOptions{
 		PropertyOverride: func(path string, symbol *ast.Symbol) (any, bool) {
-			// Type channel FIRST: a generic FormatPattern<A> (registerFormatPattern) or an inline
-			// {source, flags, …} literal carries the pattern as LITERAL types on the property, so it survives a
-			// published .d.ts and a downstream consumer can still recover alpha/email/url/… patterns.
+			// Type first: a pattern's literal types survive a published .d.ts, its declaring code does not.
 			writtenType := typeChecker.GetTypeOfSymbol(symbol)
 			patternType := typeChecker.GetNonNullableType(writtenType)
 			// `pattern?: {…}` is a pattern or nothing, not one exact value.
@@ -506,12 +503,11 @@ func formatTypeValueOptions(typeChecker *checker.Checker, wide *wideParams) comp
 			if pattern, ok := formatPatternFromType(typeChecker, patternType, path, wide); ok {
 				return pattern, true
 			}
-			// AST fallback: the value-first path (`pattern: /…/`, or a registerFormatPattern({…}) const in scan
-			// scope) where the literal lives only in the declaring AST, not the type.
+			// AST fallback: a `/…/` regex, inline or registered, has its source only in the code, not in its type.
 			if pattern, ok := formatPatternFromSymbol(typeChecker, symbol); ok {
 				return pattern, true
 			}
-			// Neither road read it: marked so the emitter reports format-pattern-unreadable instead of a validator that skips the check.
+			// Marked, so the emitter reports format-pattern-unreadable instead of a validator that skips the check.
 			if symbol.Name == "pattern" && patternType != nil && patternType.Flags()&checker.TypeFlagsObject != 0 {
 				return map[string]any{"unrecovered": typeChecker.TypeToString(patternType)}, true
 			}
@@ -528,11 +524,7 @@ func formatTypeValueOptions(typeChecker *checker.Checker, wide *wideParams) comp
 	}
 }
 
-// formatPatternFromType recovers a pattern bundle from the RESOLVED TYPE of a `pattern` property — the
-// type-level channel that survives a published `.d.ts`, where source/flags/mockSamples/message are LITERAL
-// types on the property (the brand symbol is ignored). Returns (nil, false) when `source` isn't a string
-// literal — the legacy opaque shape (`source: string`) or any non-pattern property — so the caller falls
-// back to the AST channel. Shapes the same map the AST reader returns, so consumers are unchanged.
+// formatPatternFromType builds the same map as the AST reader, and is false when `source` is not a string literal.
 func formatPatternFromType(typeChecker *checker.Checker, patternType *checker.Type, path string, wide *wideParams) (map[string]any, bool) {
 	if patternType == nil || patternType.Flags()&checker.TypeFlagsObject == 0 {
 		return nil, false
@@ -554,19 +546,17 @@ func formatPatternFromType(typeChecker *checker.Checker, patternType *checker.Ty
 			},
 		})
 	}
-	// flags is ALWAYS present (default "") so a type-first {source, flags:""}
-	// converges with the AST regex reader's {source, flags:""} for an inline /re/.
+	// flags is always set, so `{source, flags: ''}` gets the same id as an inline `/re/`.
 	flags, _ := readField("flags", typeChecker.GetTypeOfPropertyOfType(patternType, "flags")).(string)
 	out := map[string]any{"source": source, "flags": flags}
-	// `message` and `unsafePattern` are optional keys on every registered pattern, so their `| undefined` is not a second value.
+	// Every registered pattern has `message` and `unsafePattern` as optional keys: `| undefined` is no second value.
 	if message, ok := readField("message", nonNullablePropertyType(typeChecker, patternType, "message")).(string); ok {
 		out["message"] = message
 	}
 	if samples, ok := readField("mockSamples", typeChecker.GetTypeOfPropertyOfType(patternType, "mockSamples")).([]any); ok && len(samples) > 0 {
 		out["mockSamples"] = samples
 	}
-	// The opt-out from the build-time backtracking check. Recorded only when it is actually asked for, so a
-	// pattern that never mentions it keeps the id it had.
+	// The backtracking-check opt-out, recorded only when asked for: a pattern without it keeps its id.
 	if optOut, ok := readField("unsafePattern", nonNullablePropertyType(typeChecker, patternType, "unsafePattern")).(bool); ok && optOut {
 		out["unsafePattern"] = true
 	}
