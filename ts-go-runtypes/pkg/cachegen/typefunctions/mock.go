@@ -981,10 +981,6 @@ func mockStringDraw(ctx *EmitContext) *codenode.Node {
 		codenode.Code(mockOption(ctx, "stringCharSet"), "||", mockDefault(ctx, "stringCharSet")))
 }
 
-func mockBoundedDraw(ctx *EmitContext, id string) *codenode.Node {
-	return mockDraw(ctx, id, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
-}
-
 // mockWrongRules is the one error for rules with a silenced build error, or of a type that no build error names.
 const mockWrongRules = "Cannot mock this type: its rules cannot be read, or no value meets them."
 
@@ -1057,9 +1053,9 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 		}
 		return textNode(literal)
 	case reflection.KindNumber:
-		return mockBoundedDraw(ctx, purefnids.MockNumber)
+		return mockDraw(ctx, purefnids.MockNumber, mockOption(ctx, "minNumber"), mockOption(ctx, "maxNumber"))
 	case reflection.KindBigInt:
-		return mockBoundedDraw(ctx, purefnids.MockBigint)
+		return codenode.Atom(ctx.UsePureFn(purefnids.MockBigintOf), "(", ctx.Accessor(), ")")
 	case reflection.KindString, reflection.KindAny, reflection.KindUnknown:
 		return mockStringDraw(ctx)
 	case reflection.KindNever, reflection.KindVoid, reflection.KindObject, reflection.KindBoolean, reflection.KindSymbol,

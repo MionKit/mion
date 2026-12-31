@@ -58,7 +58,15 @@ export const mockBooleanOf = registerPureFnFactory(function (utl: RTUtils) {
 
 export const mockBigintOf = registerPureFnFactory(function (utl: RTUtils) {
   const bigint = utl.getPureFn(mockBigint) as BigintDraw;
+  const checkWhole = (name: string, limit: number | undefined): void => {
+    if (limit === undefined || Number.isInteger(limit)) return;
+    throw new Error(`${name} must be a whole number to mock a bigint, got ${limit}.`);
+  };
   return function _mock_bigint_of(call: MockCall, ask?: MockAnswer<bigint>): bigint {
-    return typeof ask === 'function' ? ask(call.f.context(call.r)) : bigint(call.r, call.o.minNumber, call.o.maxNumber);
+    if (typeof ask === 'function') return ask(call.f.context(call.r));
+    const {minNumber, maxNumber} = call.o;
+    checkWhole('minNumber', minNumber);
+    checkWhole('maxNumber', maxNumber);
+    return bigint(call.r, minNumber, maxNumber);
   };
 }, mockBigintOfId);

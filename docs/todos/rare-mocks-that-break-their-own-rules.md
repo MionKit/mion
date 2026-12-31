@@ -10,7 +10,7 @@ created: 2026-12-31
 
 ## Size
 
-`medium`: eight small causes, all in the mock generator and its helpers.
+`medium`: ten small causes and one question for the owner, all in the mock generator and its helpers.
 
 ## Order
 
@@ -35,6 +35,14 @@ Each example was run on `main`, 2026-12-30.
 | 7. `TF.FormattedArray<string[], {contains: string; minContains: 0; minItems: 1}>`                       | throws, 200 of 200                  | a list of texts          |
 | 8. `TF.FormattedObject<{b: string; [key: number]: string}, {propertyNames: TF.String<{maxLength: 3}>}>` | text keys, 195 of 200 invalid       | number keys              |
 
+Found with the options, run on 2026-12-31, 200 seeds:
+
+| mock and options                                                                | today                                  | right               |
+| ------------------------------------------------------------------------------- | -------------------------------------- | ------------------- |
+| 9. `createMockDataFn<number>()`, `{minNumber: 0, maxNumber: 1.5}`               | `2`, above the maximum: 40 of 200      | 1.5 at most         |
+| 10. `createMockDataFn<number>()`, `{minNumber: -1e308, maxNumber: 1e308}`       | `Infinity`, 200 of 200                 | a number between    |
+| 11. `createMockDataFn<[string[]]>()`, `{tupleOptions: [{}]}` (needs a cast)     | lists of up to 9940 items              | owner decides       |
+
 - 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
 - 3: owner, 2026-12-31: a time limit past midnight throws. This is a breaking change: if this todo waits, build row 3
   on its own, in the breaking release.
@@ -42,6 +50,10 @@ Each example was run on `main`, 2026-12-30.
 - 6: the code asks `name in object`, which is true for every inherited name. Ask for an own key.
 - 7: the same with `minContains: 1; minItems: 5`. Tried before: put refused items back in the last of the 32 tries, 25
   to 40 lines in Go. No valid mock changed.
+- 9: the draw goes in whole steps from the minimum. With settings in `values` the result is already cut at the maximum.
+- 10: the same cause as row 1.
+- 11: the bag of a tuple slot replaces every option, the defaults too, so what it leaves out is unset. Filling it with
+  the defaults changes seeded mocks that pass such a bag.
 
 ## Direction
 

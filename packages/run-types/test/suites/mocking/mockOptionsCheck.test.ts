@@ -1,11 +1,16 @@
 import {describe, expect, it} from 'vitest';
 import * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createMockDataFn, type MockOptions} from '@mionjs/run-types/mocking';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import {seedsWhere} from '../../util/mockSeeds.ts';
 
 interface Pair {
   pair: [Pair | undefined, number?];
+}
+
+interface Chain {
+  a?: number;
+  next?: Chain;
 }
 
 type MockBag = Record<string, unknown>;
@@ -64,7 +69,14 @@ describe('a probability outside 0 to 1 always throws', () => {
       expect(() => factory({[name]: undefined, tupleOptions: [{[name]: undefined}]})).not.toThrow();
     }
     expect(() => call(mock, {optionalPropertyProbability: {a: undefined}, tupleOptions: [{}, undefined]})).not.toThrow();
-    expect(seedsWhere(mock, (value) => (value as {a?: number}).a === undefined, {optionalProbability: undefined})).toEqual([]);
+    const absent = seedsWhere(mock, (value) => (value as {a?: number}).a === undefined, {optionalProbability: undefined});
+    expect(absent).toEqual(seedsWhere(mock, (value) => (value as {a?: number}).a === undefined));
+    expect(absent.length).toBeGreaterThan(0);
+    for (const loop of [createMockDataFn<Chain>(), createMockDataFn({} as Chain)]) {
+      for (let seed = 1; seed <= 50; seed++) {
+        expect(call(loop, {seed, optionalPropertyProbability: {a: undefined}})).toEqual(call(loop, {seed}));
+      }
+    }
   });
 
   it('a bag that holds itself, and a list with empty places', () => {
@@ -137,5 +149,126 @@ describe('an enumIndex that is no whole number, 0 or more, always throws', () =>
       expect(mock({mock: {enumIndex: 1}})).toBe(Answer.Yes);
       expect([Answer.No, Answer.Yes]).toContain(mock({mock: {enumIndex: undefined}}));
     }
+  });
+});
+
+describe('undefined is the same as leaving the option out', () => {
+  interface Everything {
+    text: string;
+    list: string[];
+    count: number;
+    big: bigint;
+    when: Date;
+    either: string | number;
+    free: object;
+    child?: Everything;
+  }
+  const nothing: Everything = {text: '', list: [], count: 0, big: 0n, when: new Date(0), either: 1, free: {}};
+  const makers = {static: createMockDataFn<Everything>(), value: createMockDataFn(nothing)};
+  const unset: Partial<MockOptions>[] = [
+    {maxRandomItemsLength: undefined, maxRandomStringLength: undefined, optionalProbability: undefined},
+    {objectList: undefined, anyValuesList: undefined, stringCharSet: undefined},
+    {minNumber: undefined, maxNumber: undefined, minDate: undefined, maxDate: undefined},
+    {stringLength: undefined, arrayLength: undefined, enumIndex: undefined, unionIndex: undefined},
+    {maxMockRecursion: undefined, invalid: undefined, invalidLeafProbability: undefined, testCreditCards: undefined},
+    {optionalPropertyProbability: undefined, tupleOptions: undefined, paramsOptions: undefined},
+  ];
+
+  for (const [title, mock] of Object.entries(makers)) {
+    it(`at the call (${title})`, () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        const plain = mock({mock: {seed}});
+        for (const options of unset) expect(mock({mock: {...options, seed}})).toEqual(plain);
+      }
+    });
+  }
+
+  it('at the factory', () => {
+    const plain = createMockDataFn<Everything>();
+    const options = {mock: {maxRandomItemsLength: undefined, optionalProbability: undefined, objectList: undefined}};
+    const mocks = [createMockDataFn<Everything>(undefined, options), createMockDataFn(nothing, options)];
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const mock of mocks) expect(mock({mock: {seed}})).toEqual(plain({mock: {seed}}));
+    }
+  });
+
+  it('at the call it keeps what the factory was given', () => {
+    const mock = createMockDataFn<number>(undefined, {mock: {minNumber: 5, maxNumber: 5}});
+    expect(mock({mock: {minNumber: undefined, maxNumber: undefined}})).toBe(5);
+    const seeded = createMockDataFn<number>(undefined, {mock: {seed: 7}});
+    expect(seeded({mock: {seed: undefined}})).toBe(seeded());
+  });
+
+  it('for a plain object', () => {
+    for (const mock of [createMockDataFn<object>(), createMockDataFn({} as object)]) {
+      expect(mock({mock: {objectList: undefined, seed: 1}})).toEqual(mock({mock: {seed: 1}}));
+    }
+  });
+
+  it('in a slot bag, which takes no defaults', () => {
+    const mock = createMockDataFn<[string[]]>();
+    const {maxRandomItemsLength: _cap, ...bag} = {...defaultMockOptions, maxRandomStringLength: 1};
+    const left = (slot: unknown): unknown => mock({mock: {seed: 3, tupleOptions: [slot as MockOptions]}});
+    expect(left({...bag, maxRandomItemsLength: undefined})).toEqual(left(bag));
+  });
+});
+
+describe('a limit that is not finite, or no date, always throws', () => {
+  const mocks = [createMockDataFn<boolean>(), createMockDataFn(true as boolean), createMockDataFn(TF.string())];
+
+  it('numbers', () => {
+    for (const wrong of [NaN, Infinity, -Infinity]) {
+      const bags: [string, Partial<MockOptions>][] = [
+        ['minNumber', {minNumber: wrong}],
+        ['maxNumber', {maxNumber: wrong}],
+        ['maxMockRecursion', {maxMockRecursion: wrong}],
+        ['seed', {seed: wrong}],
+      ];
+      for (const [name, bag] of bags) {
+        const text = `${name} must be a finite number, got ${wrong}.`;
+        for (const mock of mocks) expect(() => mock({mock: bag})).toThrow(text);
+        expect(() => mocks[0]({mock: {tupleOptions: [{...defaultMockOptions, ...bag}]}})).toThrow(text);
+      }
+      const arms = 'unionIndex must be between 0 and the number of types in the union.';
+      for (const mock of mocks) expect(() => mock({mock: {unionIndex: wrong}})).toThrow(arms);
+    }
+    expect(() => createMockDataFn<boolean>(undefined, {mock: {minNumber: NaN}})).toThrow('minNumber must be a finite number');
+    expect(() => createMockDataFn<boolean>(undefined, {mock: {maxNumber: Infinity}})).toThrow('maxNumber must be a finite');
+  });
+
+  it('dates and timestamps', () => {
+    // The last timestamp a Date can hold.
+    const last = 8640000000000000;
+    for (const mock of mocks) {
+      expect(() => mock({mock: {minDate: new Date(NaN)}})).toThrow('minDate must be a valid date or timestamp, got NaN.');
+      expect(() => mock({mock: {maxDate: new Date(NaN)}})).toThrow('maxDate must be a valid date or timestamp, got NaN.');
+      expect(() => mock({mock: {minDate: -Infinity}})).toThrow('minDate must be a valid date or timestamp, got -Infinity.');
+      expect(() => mock({mock: {maxDate: last + 1}})).toThrow(`maxDate must be a valid date or timestamp, got ${last + 1}.`);
+      expect(() => mock({mock: {minDate: -last, maxDate: new Date(last)}})).not.toThrow();
+    }
+    const slot = {...defaultMockOptions, minDate: new Date(NaN)};
+    expect(() => mocks[0]({mock: {paramsOptions: [slot]}})).toThrow('minDate must be a valid date');
+  });
+});
+
+describe('a limit that is no whole number', () => {
+  type Tagged = `big-${bigint}`;
+  const bigints = [createMockDataFn<bigint>(), createMockDataFn(1n as bigint)];
+  const texts = [createMockDataFn<Tagged>(), createMockDataFn('big-1' as Tagged)];
+
+  it('throws where a bigint is drawn', () => {
+    for (const mock of [...bigints, ...texts]) {
+      expect(() => mock({mock: {minNumber: 0.5}})).toThrow('minNumber must be a whole number to mock a bigint, got 0.5.');
+      expect(() => mock({mock: {maxNumber: 1.5}})).toThrow('maxNumber must be a whole number to mock a bigint, got 1.5.');
+    }
+    const pair = createMockDataFn<[bigint]>();
+    const slot = {...defaultMockOptions, minNumber: 0.5};
+    expect(() => pair({mock: {tupleOptions: [slot]}})).toThrow('minNumber must be a whole number');
+  });
+
+  it('is fine for a number, and a whole one for a bigint', () => {
+    expect(createMockDataFn<number>()({mock: {minNumber: 0.5, maxNumber: 0.5}})).toBe(0.5);
+    for (const mock of bigints) expect(mock({mock: {minNumber: 4, maxNumber: 4}})).toBe(4n);
+    for (const mock of texts) expect(mock({mock: {minNumber: 4, maxNumber: 4}})).toBe('big-4');
   });
 });
