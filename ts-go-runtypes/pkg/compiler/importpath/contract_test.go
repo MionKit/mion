@@ -68,7 +68,9 @@ var printCalls = map[string]bool{"Src": true, "PrintAs": true, "PrintWithBody": 
 // printSites counts the prints in each function allowed to print a code tree.
 var printSites = map[string]int{
 	"../../cachegen/typefunctions/printclosure.go slots":                   4, // one per emit mode, and the entry's function beside a TypeScript factory
-	"../../cachegen/typefunctions/formats/formatstest/context.go Hoist":    1, // a hoisted line, for a test
+	"../../cachegen/typefunctions/formats/formatstest/context.go Hoist":    2, // the name of a hoisted line, for a test
+	"../../cachegen/typefunctions/formats/rewrite_check.go Hoist":          1, // a hoisted line of the sample check
+	"../../cachegen/typefunctions/formats/rewrite_check.go RewriteCheck":   2, // the rewrite and the check of a sample
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple":        1, // a slot's number, in a diagnostic
 	"../../cachegen/typefunctions/mock_values.go mockRewrite":              1, // the sharing key of a string rewrite
 	"../../cachegen/typefunctions/mock_values.go Text":                     1, // the type a `v/<id>` module declares

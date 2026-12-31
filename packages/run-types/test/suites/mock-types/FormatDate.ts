@@ -65,8 +65,6 @@ type TimeNowHm = TF.StringTime<{format: 'HH:mm'; gt: 'now-PT1H'; lt: 'now+PT1H'}
 type TimeNowLate = TF.StringTime<{format: 'HH:mm'; min: 'now+PT2H'}>;
 type TimeNowMm = TF.StringTime<{format: 'mm'; min: 'now-PT10M5S'}>;
 type MomentSpace = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'HH:mm'}; splitChar: ' '}>;
-type MomentJoined = TF.StringDateTime<{date: {format: 'YYYY-MM-DD'}; time: {format: 'HH:mm'}; splitChar: ''}>;
-type MomentLong = TF.StringDateTime<{date: {format: 'DD-MM-YYYY'}; time: {format: 'HH'}; splitChar: ' T'}>;
 type MomentGap = TF.StringDateTime<{date: {format: 'MM-DD'}; time: {format: 'mm:ss'}}>;
 type MomentMin = TF.StringDateTime<{min: '2020-01-01T10:30:00Z'}>;
 type MomentMax = TF.StringDateTime<{date: {format: 'ISO'}; time: {format: 'ISO'}; max: '1901-01-01T00:00:00.250Z'}>;
@@ -498,20 +496,6 @@ export const FORMAT_DATE: Record<string, MockCase> = {
     kind: 'string',
     static: () => ({mock: createMockDataFn<MomentSpace>(), runType: getRunType<MomentSpace>()}),
     value: () => ({mock: createMockDataFn('x' as MomentSpace), runType: getRunType('x' as MomentSpace)}),
-  },
-  moment_joined: {
-    title: 'a date and time, nothing between',
-    refused: 'it cannot be split',
-    kind: 'string',
-    static: () => ({mock: createMockDataFn<MomentJoined>(), runType: getRunType<MomentJoined>()}),
-    value: () => ({mock: createMockDataFn('x' as MomentJoined), runType: getRunType('x' as MomentJoined)}),
-  },
-  moment_long: {
-    title: 'a date and time, two characters between',
-    refused: 'it cannot be split',
-    kind: 'string',
-    static: () => ({mock: createMockDataFn<MomentLong>(), runType: getRunType<MomentLong>()}),
-    value: () => ({mock: createMockDataFn('x' as MomentLong), runType: getRunType('x' as MomentLong)}),
   },
   moment_gap: {
     title: 'a date and time, neither whole',

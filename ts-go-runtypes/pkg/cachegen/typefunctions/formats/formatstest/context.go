@@ -2,8 +2,6 @@
 package formatstest
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -12,16 +10,13 @@ import (
 var ErrorsList = codenode.Argument("er")
 
 type Context struct {
-	*formats.ScratchEmitContext
-	// Items holds each hoisted line under its name, Lines in order.
-	Items   map[string]string
-	Lines   []string
-	PureFns []string
-	shared  map[string]string
+	*formats.CodeContext
+	// Items holds each hoisted line under its name.
+	Items map[string]string
 }
 
 func NewContext() *Context {
-	return &Context{ScratchEmitContext: formats.NewScratchEmitContext(), Items: map[string]string{}, shared: map[string]string{}}
+	return &Context{CodeContext: formats.NewCodeContext(), Items: map[string]string{}}
 }
 
 // UsePureFn spells the readable name: the real alias is a hash.
@@ -31,20 +26,11 @@ func (ctx *Context) UsePureFn(id string) *codenode.Node {
 }
 
 func (ctx *Context) Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node {
-	if name, known := ctx.shared[prefix+key]; known {
-		return codenode.Text(name)
+	name := ctx.CodeContext.Hoist(prefix, key, build)
+	if name != nil {
+		if _, known := ctx.Items[name.Src()]; !known {
+			ctx.Items[name.Src()] = ctx.Lines[len(ctx.Lines)-1]
+		}
 	}
-	value := build()
-	if value == nil {
-		return nil
-	}
-	name := ctx.NextLocalVar(prefix)
-	line := "const " + name + "=" + value.Src()
-	ctx.Items[name], ctx.Lines = line, append(ctx.Lines, line)
-	if key != "" {
-		ctx.shared[prefix+key] = name
-	}
-	return codenode.Text(name)
+	return name
 }
-
-func (ctx *Context) Prologue() string { return strings.Join(ctx.Lines, ";") }

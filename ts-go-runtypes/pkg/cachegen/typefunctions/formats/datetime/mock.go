@@ -177,22 +177,17 @@ func (dateTimeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *c
 	if !ok {
 		return nil, false
 	}
-	separator := layout.split
-	if raw, present := stringParam(params, "splitChar"); present {
-		// An empty one is printed as is; only its limits are read with a T.
-		separator = raw
-	}
 	mocker := dateMocker{call: call, ctx: ctx, params: params, kind: dateTimeKind, layout: layout}
 	if noLimits(params) {
 		dateText, _ := mocker.date()
 		timeText, _ := mocker.time()
-		return codenode.Code(dateText, "+"+jsquote.Double(separator)+"+", timeText), true
+		return codenode.Code(dateText, "+"+jsquote.Double(layout.split)+"+", timeText), true
 	}
 	key, ok := mocker.key(nil, []mockLimit{{fixed: lastDateMs + lastTimeMs(layout.time)}})
 	if !ok {
 		return nil, false
 	}
-	return mocker.text(purefnids.MockDateTimeLayout, key, layout.date, separator, layout.time), true
+	return mocker.text(purefnids.MockDateTimeLayout, key, layout.date, layout.split, layout.time), true
 }
 
 // EmitMock also caps a limited Date at now, to keep it out of the future; without limits the kind draws.

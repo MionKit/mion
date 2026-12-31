@@ -63,6 +63,15 @@ func (engine *hostEngine) GeneratePattern(req GenerateRequest) (GenerateResult, 
 	return GenerateResult{CompileError: result.CompileError, GenerateError: result.GenerateError, TimedOut: result.TimedOut, Values: result.Values}, nil
 }
 
+func (engine *hostEngine) CheckRewrites(code string, samples []string) (RewriteResult, error) {
+	hook, ok := engineHook()
+	if !ok {
+		return RewriteResult{}, errors.New("no " + HookGlobalName + " host hook installed")
+	}
+	result, err := engine.callHook(hook, sidecarJob{Op: "rewrite", Source: code, Samples: samples})
+	return RewriteResult{TimedOut: result.TimedOut, Broken: result.Broken}, err
+}
+
 func engineHook() (js.Value, bool) {
 	hook := js.Global().Get(HookGlobalName)
 	if hook.Type() == js.TypeFunction {

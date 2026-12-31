@@ -25,13 +25,14 @@ type sidecarJob struct {
 }
 
 type sidecarResult struct {
-	ID            int      `json:"id"`
-	CompileError  string   `json:"compileError"`
-	TimedOut      string   `json:"timedOut"`
-	Offenders     []string `json:"offenders"`
-	Values        []string `json:"values"`
-	GenerateError string   `json:"generateError"`
-	Error         string   `json:"error"`
+	ID            int            `json:"id"`
+	CompileError  string         `json:"compileError"`
+	TimedOut      string         `json:"timedOut"`
+	Offenders     []string       `json:"offenders"`
+	Broken        []BrokenSample `json:"broken"`
+	Values        []string       `json:"values"`
+	GenerateError string         `json:"generateError"`
+	Error         string         `json:"error"`
 }
 
 type sidecarResponse struct {

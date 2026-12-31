@@ -1140,8 +1140,8 @@
       "code": "format-no-js-runtime",
       "subsystem": "formats",
       "level": "devError",
-      "headline": "TypeFormat pattern /{pattern}/ cannot be checked: {reason}; pattern validation requires a JavaScript runtime; install one or pass --js-runtime.",
-      "summary": "mion checks each `pattern` on a real JavaScript engine (that it compiles and that its `mockSamples` match), and no JavaScript runtime could be started. Install node or bun (both found on your PATH), or point `--js-runtime` or `MION_JS_RUNTIME` at another runtime such as deno. Projects with no patterns never need this.",
+      "headline": "TypeFormat {check} cannot be checked: {reason}; this check requires a JavaScript runtime; install one or pass --js-runtime.",
+      "summary": "mion checks each `pattern` on a real JavaScript engine (that it compiles and that its `mockSamples` match), and each sample of a format with a `transform`, and no JavaScript runtime could be started. Install node or bun (both found on your PATH), or point `--js-runtime` or `MION_JS_RUNTIME` at another runtime such as deno. Projects with neither never need this.",
       "fix": null,
       "example": null
     },
@@ -1149,7 +1149,7 @@
       "code": "format-pattern-timeout",
       "subsystem": "formats",
       "level": "devError",
-      "headline": "TypeFormat pattern /{pattern}/ could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.",
+      "headline": "TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.",
       "summary": "Each `mockSample` runs through your pattern with a time limit, and this one ran out of time even on a longer retry. Either the pattern backtracks without end (nested repeats such as `(a+)+` on a long input are the usual cause), or the machine was too busy. The next build checks again, so a one-off slowdown clears by itself. If it keeps failing on an idle machine, rewrite the pattern without nested repeats, or shorten the sample it times out on.",
       "fix": null,
       "example": null
@@ -1204,7 +1204,7 @@
       "subsystem": "formats",
       "level": "devError",
       "headline": "TypeFormat mockSample violates a sibling constraint: {reason}",
-      "summary": "A `mockSample` breaks another setting of the same format: `length`, `minLength`, `maxLength`, `allowedChars`, `disallowedChars` or `disallowedValues`. Mock data would then be invalid, or `createMockDataFn` would drop every sample and throw. Lengths count code points, the same as the validator: `💩` is one. Change the sample or relax the setting.",
+      "summary": "A `mockSample` breaks another setting of the same format: `length`, `minLength`, `maxLength`, `allowedChars`, `disallowedChars` or `disallowedValues`. Or the `transform` of the format turns it into a value the format refuses, such as `'  x  '` with `trim` and `minLength: 3`. Mock data would then be invalid, or `createMockDataFn` would drop every sample and throw. Lengths count code points, the same as the validator: `💩` is one. Change the sample or relax the setting.",
       "fix": "type B = String<{minLength: 1; pattern: {source: '^b+$'; mockSamples: ['b', 'bb']}}>;",
       "example": null
     },

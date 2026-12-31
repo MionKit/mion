@@ -60,11 +60,11 @@
     "reason"
   ],
   "format-no-js-runtime": [
-    "pattern",
+    "check",
     "reason"
   ],
   "format-pattern-timeout": [
-    "pattern",
+    "check",
     "reason"
   ],
   "format-pattern-unreadable": [

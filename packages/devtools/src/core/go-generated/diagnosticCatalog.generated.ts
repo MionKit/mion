@@ -152,17 +152,17 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'format-no-js-runtime': {
     headline:
-      'TypeFormat pattern /{pattern}/ cannot be checked: {reason}; pattern validation requires a JavaScript runtime; install one or pass --js-runtime.',
+      'TypeFormat {check} cannot be checked: {reason}; this check requires a JavaScript runtime; install one or pass --js-runtime.',
     level: 'devError',
     family: 'runtype',
-    slots: ['pattern', 'reason'],
+    slots: ['check', 'reason'],
   },
   'format-pattern-timeout': {
     headline:
-      'TypeFormat pattern /{pattern}/ could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.',
+      'TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.',
     level: 'devError',
     family: 'runtype',
-    slots: ['pattern', 'reason'],
+    slots: ['check', 'reason'],
   },
   'format-pattern-unreadable': {
     headline: 'TypeFormat pattern `{pattern}` is a value the build cannot read, so the validator would not check it.',

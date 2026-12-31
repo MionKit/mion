@@ -44,6 +44,20 @@ type GenerateResult struct {
 	Values []string
 }
 
+// RewriteResult lists the samples that are valid as written and invalid once rewritten.
+type RewriteResult struct {
+	// TimedOut mirrors TestResult.TimedOut.
+	TimedOut string
+	Broken   []BrokenSample
+}
+
+// BrokenSample is a sample, what the rewrite makes of it, and the rule that one breaks (`minLength: 3`).
+type BrokenSample struct {
+	Sample  string `json:"sample"`
+	Becomes string `json:"becomes"`
+	Rule    string `json:"rule"`
+}
+
 // Engine answers pattern jobs; implementations must be safe for concurrent use, render walks call TestPattern in parallel.
 type Engine interface {
 	// TestPattern tests every sample against source+flags; an empty sample list is a pure compile check.
@@ -53,4 +67,7 @@ type Engine interface {
 	// reproduces across builds, an unpinned one re-rolls per session, and identical asks within one session memoize to one pool.
 	// Error semantics mirror TestPattern: a non-nil error is the engine failing to run, pattern-level outcomes live in the result.
 	GeneratePattern(req GenerateRequest) (GenerateResult, error)
+	// CheckRewrites runs code, a function body the format emitters print (formats.RewriteCheck), over the samples.
+	// Error semantics mirror TestPattern.
+	CheckRewrites(code string, samples []string) (RewriteResult, error)
 }

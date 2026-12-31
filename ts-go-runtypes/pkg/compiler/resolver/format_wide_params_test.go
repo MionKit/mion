@@ -22,7 +22,7 @@ var refusedWide = []limitCase{
 	{"TF.Number<{integer: boolean}>", "TF.number({integer: true as boolean})", "`integer` is `boolean`"},
 	{"TF.Number<{multipleOf: number}>", "", "`multipleOf` is `number`"},
 	{"TF.Number<{max?: 5}>", "", "`max` is `5 | undefined`"},
-	{"TF.Number<{max: null}>", "", "`max` is `null`"},
+	{"TF.Number<{max: null}>", "", "`max` must be a number, not `null`"},
 	{"TF.Number<any>", "", "`TF.Number`: the params object is `any`"},
 	{"TF.Number<{min: 1} | {max: 3}>", "", "the params object is `{ min: 1; } | { max: 3; }`"},
 	{"TF.Number<TF.NumberParams>", "", "`min` is `number | undefined`"},

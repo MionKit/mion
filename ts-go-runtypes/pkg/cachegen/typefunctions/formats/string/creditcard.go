@@ -143,19 +143,14 @@ func (creditCardEmitter) ValidateParams(annotation *reflection.FormatAnnotation)
 		return nil
 	}
 	var messages []string
-	if raw, present := annotation.Params["networks"]; present {
-		list, ok := raw.([]any)
-		if !ok {
-			messages = append(messages, "FormatCreditCard: `networks` must be a list of network names")
-		} else if len(list) == 0 {
+	if list, present := readCardNetworks(annotation.Params); present {
+		if len(list) == 0 {
 			messages = append(messages, "FormatCreditCard: `networks` must name at least one network — omit it to accept any")
-		} else {
-			for _, entry := range list {
-				name, isString := entry.(string)
-				if !isString || !cardNetworks[name] {
-					messages = append(messages, "FormatCreditCard: unknown `networks` entry — must be one of "+cardNetworkNames())
-					break
-				}
+		}
+		for _, entry := range list {
+			if name, _ := entry.(string); !cardNetworks[name] {
+				messages = append(messages, "FormatCreditCard: unknown `networks` entry — must be one of "+cardNetworkNames())
+				break
 			}
 		}
 	}
@@ -168,14 +163,8 @@ func (creditCardEmitter) ValidateParams(annotation *reflection.FormatAnnotation)
 				"FormatCreditCard: `transform.stripSeparators` needs separators to strip — it does nothing with `separators: ''`")
 		}
 	}
-	if raw, present := annotation.Params["separators"]; present {
-		// The empty string is the OPT-OUT: the format defaults to ' -', so it is the only way to say digits only.
-		separators, ok := raw.(string)
-		if !ok {
-			messages = append(messages, "FormatCreditCard: `separators` must be a string of separator characters ('' for digits only)")
-		} else if strings.ContainsAny(separators, "0123456789") {
-			messages = append(messages, "FormatCreditCard: `separators` must not contain a digit")
-		}
+	if separators, _ := annotation.Params["separators"].(string); strings.ContainsAny(separators, "0123456789") {
+		messages = append(messages, "FormatCreditCard: `separators` must not contain a digit")
 	}
 	return messages
 }

@@ -139,16 +139,12 @@ func TestCreditCard_ValidateParams(t *testing.T) {
 		{"known networks", map[string]any{"networks": []any{"visa", "amex"}}, false},
 		{"unknown network", map[string]any{"networks": []any{"visa", "switch"}}, true},
 		{"empty networks", map[string]any{"networks": []any{}}, true},
-		{"networks not a list", map[string]any{"networks": "visa"}, true},
 		{"separators", map[string]any{"separators": " -"}, false},
 		// '' is the digits-only opt-out from the ' -' default, not a mistake.
 		{"empty separators opts out", map[string]any{"separators": ""}, false},
-		{"separators not a string", map[string]any{"separators": 7}, true},
 		{"digit separator", map[string]any{"separators": "-0"}, true},
 		{"stripSeparators", map[string]any{"transform": strip(true), "separators": " -"}, false},
 		{"stripSeparators off", map[string]any{"transform": strip(false)}, false},
-		{"stripSeparators not a boolean", map[string]any{"transform": map[string]any{"stripSeparators": "yes"}}, true},
-		{"transform not an object", map[string]any{"transform": true}, true},
 		{"shared rewrite inside transform", map[string]any{"transform": map[string]any{"trim": true, "stripSeparators": true}}, false},
 		// Asking to strip when nothing is accepted can never do anything.
 		{"stripSeparators with nothing to strip", map[string]any{"transform": strip(true), "separators": ""}, true},

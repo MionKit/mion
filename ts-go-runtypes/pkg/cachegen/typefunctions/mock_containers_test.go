@@ -304,12 +304,6 @@ func TestMock_ContainersOfWrongRules(t *testing.T) {
 		"counts no value meets": func(node *reflection.RunType) {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"minItems": 3.0, "maxItems": 1.0}}
 		},
-		"count that is a text": func(node *reflection.RunType) {
-			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"maxItems": "2"}}
-		},
-		"uniqueItems that is a number": func(node *reflection.RunType) {
-			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"uniqueItems": 1.0}}
-		},
 		"format of another kind": func(node *reflection.RunType) {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedSet"}
 		},

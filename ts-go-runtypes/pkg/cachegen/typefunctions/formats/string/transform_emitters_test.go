@@ -72,9 +72,9 @@ func TestEmail_PartTransformsRewriteTheirPart(t *testing.T) {
 func TestEmail_ValidatesThePartTransforms(t *testing.T) {
 	for _, part := range []string{"localPart", "domain"} {
 		bad := &reflection.FormatAnnotation{Name: "email", Params: map[string]any{
-			part: map[string]any{"transform": map[string]any{"lowercase": "yes"}}}}
+			part: map[string]any{"transform": map[string]any{"replace": map[string]any{"searchValue": "a"}}}}}
 		messages := (emailEmitter{}).ValidateParams(bad)
-		if len(messages) != 1 || !strings.Contains(messages[0], "FormatEmail "+part+": `transform.lowercase` must be a boolean") {
+		if len(messages) != 1 || !strings.Contains(messages[0], "FormatEmail "+part+": `transform.replace` needs both") {
 			t.Errorf("%s: want one message; got %v", part, messages)
 		}
 	}
@@ -93,9 +93,9 @@ func TestNamedFormats_ValidateTransformBlock(t *testing.T) {
 	for name, validator := range validators {
 		t.Run(name, func(t *testing.T) {
 			bad := &reflection.FormatAnnotation{Name: name, Params: map[string]any{
-				"transform": map[string]any{"lowercase": "yes"}}}
+				"transform": map[string]any{"replace": map[string]any{"searchValue": "a"}}}}
 			messages := validator.ValidateParams(bad)
-			if len(messages) != 1 || !strings.Contains(messages[0], "`transform.lowercase` must be a boolean") {
+			if len(messages) != 1 || !strings.Contains(messages[0], "`transform.replace` needs both") {
 				t.Errorf("%s: want one message; got %v", name, messages)
 			}
 			good := &reflection.FormatAnnotation{Name: name, Params: map[string]any{

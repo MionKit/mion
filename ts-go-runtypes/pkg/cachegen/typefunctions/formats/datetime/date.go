@@ -59,10 +59,7 @@ func (dateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	if annotation == nil {
 		return nil
 	}
-	format, ok := readFormat(annotation.Params)
-	if !ok {
-		return []string{"FormatStringDate: `format` must be a string"}
-	}
+	format, _ := readFormat(annotation.Params)
 	if _, known := dateFormatPureFn(format); !known {
 		return []string{"FormatStringDate: unknown `format` " + strconv.Quote(format)}
 	}

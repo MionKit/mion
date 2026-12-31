@@ -126,6 +126,10 @@ func (recorder *formatProblemRecorder) check(node *reflection.RunType) {
 	}
 	if emitter, ok := formats.LookupForRunType(node); ok {
 		emitter.EmitValidateCheck(node.FormatAnnotation, codenode.Argument("v"), recorder)
+		// A format with another mistake may not run.
+		if len(recorder.findings) == 0 {
+			recorder.checkRewrittenSamples(node, emitter)
+		}
 	}
 }
 

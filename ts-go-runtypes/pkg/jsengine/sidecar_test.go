@@ -96,6 +96,21 @@ func TestSidecar_JSAuthority(t *testing.T) {
 	}
 }
 
+func TestSidecar_CheckRewrites(t *testing.T) {
+	engine := newTestEngine(t)
+	const code = `return {rewrite: (v) => v.trim(), errors: (v) => v.length < 3 ? [{format: {formatPath: ['minLength'], val: 3}}] : []}`
+	result, err := engine.CheckRewrites(code, []string{" abc ", "  x  ", "x"})
+	if want := []BrokenSample{{"  x  ", "x", "minLength: 3"}}; err != nil || !slices.Equal(result.Broken, want) {
+		t.Fatalf("got %+v, %v, want %+v", result, err, want)
+	}
+	if endless, err := engine.CheckRewrites(`return {rewrite: () => {for (;;);}, errors: () => []}`, []string{"a"}); err != nil || endless.TimedOut == "" {
+		t.Fatalf("want a timeout, got %+v, %v", endless, err)
+	}
+	if _, err := engine.CheckRewrites("not code", []string{"a"}); err == nil {
+		t.Fatal("want an error for code that does not run")
+	}
+}
+
 func TestSidecar_MemoizesVerdicts(t *testing.T) {
 	engine := newTestEngine(t)
 	for range 3 {

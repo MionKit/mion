@@ -89,7 +89,7 @@ func Generate() string {
 	}
 	out.WriteString("} as const;\n\n")
 
-	out.WriteString("// The options each format takes; the build refuses any other.\n")
+	out.WriteString("// The options each format takes and what each holds; the build refuses any other.\n")
 	out.WriteString("export type FormatOptions = {\n")
 	for _, name := range names {
 		fmt.Fprintf(&out, "  %s: %s;\n", name, optionsShape(schemadoc.FormatParamsByName[name]))
@@ -101,11 +101,34 @@ func Generate() string {
 func optionsShape(known schemadoc.FormatParams) string {
 	var fields []string
 	for _, name := range known.PublicNames() {
-		inner := "1"
-		if known[name].Params != nil {
-			inner = optionsShape(known[name].Params)
-		}
-		fields = append(fields, name+": "+inner)
+		fields = append(fields, name+": "+optionHolds(known[name]))
 	}
 	return "{" + strings.Join(fields, "; ") + "}"
+}
+
+func optionHolds(param schemadoc.FormatParam) string {
+	switch param.Type {
+	case schemadoc.OptionsParam:
+		return optionsShape(param.Params)
+	case schemadoc.TextParam:
+		if param.Values != nil {
+			return union(param.Values)
+		}
+		return "string"
+	case schemadoc.NumberParam:
+		return "number"
+	case schemadoc.BigintParam:
+		return "bigint"
+	case schemadoc.BoolParam:
+		return "boolean"
+	case schemadoc.TextsParam:
+		return "readonly string[]"
+	case schemadoc.TextOrTextsParam:
+		return "string | readonly string[]"
+	case schemadoc.NumberOrTextParam:
+		return "number | " + union(param.Values)
+	case schemadoc.AnyParam:
+		return "unknown"
+	}
+	panic("unreachable")
 }
