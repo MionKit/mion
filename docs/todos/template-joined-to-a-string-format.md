@@ -37,7 +37,19 @@ Checked on `main`, 2026-12-27:
 
 - The owner chose to stop at validate, errors and parse when the two rules were joined (2026-12-26). This todo holds
   the rest.
-- `mion convert` loses the pattern too. That is not this todo: a refusal is built apart and first.
+- `mion convert` refuses such a type. That is not this todo.
+- `mion api-types` fails on such a type from another library, run on 2026-12-31. A type the project declares is fine.
+
+  ```ts
+  // node_modules/lib-user/index.d.ts, used by a route
+  export type LibUser = {id: `id-${string}` & TF.String<{maxLength: 6}>};
+  // the copy in _outside/ is printed as TF.String<{maxLength: 6}>: the pattern is gone, a wider type
+  // exit code 1: "the trimmed declarations do not type-check on their own: the API's type ids changed at …"
+  ```
+
+  The id check stops the wrong package, with a message no user can act on. The printer of these copies drops the
+  template, and a literal joined to a format goes through the same code. It should print both rules. Refusing in that
+  printer instead would keep the import of the library, with a warning.
 - Owner, 2026-12-31: a rewrite that would break the template is a build error, any other rewrite is done.
   `lowercase` on `` `ID-${string}` `` breaks it, `trim` on `` `id-${string}` `` does not.
 
@@ -47,7 +59,8 @@ Checked on `main`, 2026-12-27:
    format has a pattern too.
 2. The mock draws a value that fits both. Simple way: draw from the template with free parts as long as the format
    allows, check the result, draw again a fixed number of times, then throw as it does for a pattern with no sample.
-3. The rewrite: check it against the fixed parts of the template at build time. It would change one → build error.
+3. The copy of a library type in `mion api-types` prints the template and the format, joined with `&`.
+4. The rewrite: check it against the fixed parts of the template at build time. It would change one → build error.
    Else the text is rewritten, as for a plain string format.
 
 The implementer plans the details.
@@ -67,6 +80,7 @@ change touched, review its report against the code, and commit it as its own com
 ## Done when
 
 - Mocks of the example validate for 2000 seeds.
+- `mion api-types` builds a package whose library type is the example, with the same id on both sides.
 - The JSON schema refuses `'id-12345678'` and `'zz'`.
 - `lowercase` on `` `ID-${string}` `` is a build error, `trim` on `` `id-${string}` `` is applied. The release notes
   name both.
