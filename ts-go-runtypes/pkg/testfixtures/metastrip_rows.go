@@ -19,6 +19,8 @@ var MetadataStripRows = []MetadataStripRow{
 	{"TF.FormattedArray<string[], {minItems: 1}>", "string[]", "['a']"},
 	{"TF.FormattedSet<Set<string>, {maxItems: 3}>", "Set<string>", "new Set(['a'])"},
 	{"TF.FormattedMap<Map<string, number>, {minItems: 1}>", "Map<string, number>", "new Map([['a', 1]])"},
+	{"TF.FormattedSet<ReadonlySet<string>, {maxItems: 3}>", "ReadonlySet<string>", "new Set(['a'])"},
+	{"TF.FormattedMap<ReadonlyMap<string, number>, {minItems: 1}>", "ReadonlyMap<string, number>", "new Map([['a', 1]])"},
 	// A mapped type mixes data and sentinels in one object: id stays, the brand-only member drops.
 	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Readonly<{id: string}>", "{id: 'a'}"},
 	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<{id: string}>", "{id: 'a'}"},

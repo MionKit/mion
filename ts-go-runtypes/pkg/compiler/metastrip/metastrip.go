@@ -262,15 +262,13 @@ func (stripper *Stripper) globalClassName(member *checker.Type) (string, bool) {
 	if _, ok := typeid.TemporalInfoForType(member); ok {
 		return reflection.TemporalNamespace + "." + member.Symbol().Name, true
 	}
-	if !typeid.IsBuiltinClassMember(member) {
+	if class, _ := typeid.NativeCollectionOf(stripper.checker, member); class != "" {
 		return "", false
 	}
-	switch name := member.Symbol().Name; name {
-	case "Map", "Set":
+	if !typeid.IsBuiltinClassMember(stripper.checker, member) {
 		return "", false
-	default:
-		return name, true
 	}
+	return member.Symbol().Name, true
 }
 
 // metadataArm is one union arm: the members a plain type keeps, and its metadata members (none for a plain arm).

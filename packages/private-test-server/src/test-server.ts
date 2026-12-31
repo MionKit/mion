@@ -70,6 +70,7 @@ export type UserWithFormats = {
 };
 
 // returned by the session middleware
+type ReadonlyShelves = {shelves: ReadonlyMap<string, Date>[]; extra: ReadonlySet<bigint> | null};
 type SessionInfo = {userId: string; role: 'admin' | 'user'; expiresAt: number};
 
 // ============ Drizzle-derived models ============
@@ -472,6 +473,10 @@ const routes = {
   getSameNestedMap: route((_ctx, nested: Map<string, Map<string, bigint>>): Map<string, Map<string, bigint>> => nested),
   getSameDateSet: route((_ctx, dates: Set<Date>): Set<Date> => dates),
   getSameMapOfDates: route((_ctx, dates: Map<string, Date>): Map<string, Date> => dates),
+  getStockNames: route((_ctx, stock: ReadonlyMap<string, Date>): ReadonlySet<string> => new Set(stock.keys())),
+  getSameShelves: route(
+    (_ctx, shelves: ReadonlyMap<string, Date>[], extra: ReadonlySet<bigint> | null): ReadonlyShelves => ({shelves, extra})
+  ),
   // a union of a JSON member and a JavaScript-only one: its wire form is a [index, value] envelope,
   // which the optimistic body cannot write, so this route is the retry case
   echoStringOrDate: route((_ctx, value: string | Date): string => (value instanceof Date ? value.toISOString() : value)),

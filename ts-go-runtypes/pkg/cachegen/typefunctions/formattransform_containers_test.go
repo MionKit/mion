@@ -113,8 +113,10 @@ func TestFormatTransform_MapAndSetRefillInPlace(t *testing.T) {
 	num := &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}
 	lower := lowerString("lw")
 	item := objectOf("o1", prop("", "a", false, lower))
-	// ReadonlyMap and ReadonlySet are built as non-serializable classes, never as a Map or Set.
-	readonlyMap := &reflection.RunType{ID: "rm", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "ReadonlyMap"}
+	readonlyMap := collectionOf("rm", reflection.SubKindMap, str, lower)
+	readonlyMap.Readonly = true
+	readonlySet := collectionOf("rs", reflection.SubKindSet, lower)
+	readonlySet.Readonly = true
 	expectTypedBodies(t, []typedBodyRow{
 		{"Map values", collectionOf("m1", reflection.SubKindMap, str, lower), "formatTransform",
 			"{const s0=Array.from(v);for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lw}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}",
@@ -128,7 +130,12 @@ func TestFormatTransform_MapAndSetRefillInPlace(t *testing.T) {
 		{"Set of objects", collectionOf("e2", reflection.SubKindSet, item), "formatTransform",
 			"for(let e0 of s0){e0.a=(e0.a as string).toLowerCase() as T_lw;s0[i0++]=e0}",
 			"for(let e0 of s0){e0.a=e0.a.toLowerCase();s0[i0++]=e0}"},
-		{"ReadonlyMap", readonlyMap, "formatTransform", "(v:T_rm):T_rm{return v}", "function formatTransform(v){return v}"},
+		{"ReadonlyMap values", readonlyMap, "formatTransform",
+			"(v:any):any{const s0=Array.from(v as Map<T_s1,T_lw>);for(const e0 of s0){e0[1]=(e0[1] as string).toLowerCase() as T_lw}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}",
+			"{const s0=Array.from(v);for(const e0 of s0){e0[1]=e0[1].toLowerCase()}v.clear();for(const e0 of s0){v.set(e0[0],e0[1])}return v}"},
+		{"ReadonlySet items", readonlySet, "formatTransform",
+			"const s0=Array.from(v as Set<T_lw>);let i0=0;",
+			"{const s0=Array.from(v);let i0=0;for(let e0 of s0){e0=e0.toLowerCase();s0[i0++]=e0}v.clear();for(const e0 of s0){v.add(e0)}return v}"},
 		{"Map of plain values", collectionOf("m3", reflection.SubKindMap, str, num), "formatTransform", "(v:T_m3):T_m3{return v}",
 			"function formatTransform(v){return v}"},
 	})

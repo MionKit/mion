@@ -510,7 +510,11 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 	// Built-in classes — Date / Map / Set — get their own subKind id: the numeric prefix is the SubKind
 	// (2001 / 2002 / 2003), not KindClass.
 	if symbol := tsType.Symbol(); symbol != nil {
-		switch symbol.Name {
+		className, readonly := symbol.Name, false
+		if collection, readonlyCollection := NativeCollectionOf(computer.typeChecker, tsType); collection != "" {
+			className, readonly = collection, readonlyCollection
+		}
+		switch className {
 		case "Date":
 			return strconv.Itoa(int(reflection.SubKindDate))
 		case "Map":
@@ -519,7 +523,7 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 				if len(typeArguments) == 2 {
 					return strconv.Itoa(int(reflection.SubKindMap)) + "{" +
 						strconv.Itoa(int(reflection.SubKindMapKey)) + ":" + computer.Compute(typeArguments[0]) + "," +
-						strconv.Itoa(int(reflection.SubKindMapValue)) + ":" + computer.Compute(typeArguments[1]) + "}"
+						strconv.Itoa(int(reflection.SubKindMapValue)) + ":" + computer.Compute(typeArguments[1]) + "}" + readonlyBit(readonly)
 				}
 			}
 			return strconv.Itoa(int(reflection.SubKindMap))
@@ -528,7 +532,7 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 				typeArguments := computer.typeChecker.GetTypeArguments(tsType)
 				if len(typeArguments) == 1 {
 					return strconv.Itoa(int(reflection.SubKindSet)) + "{" +
-						strconv.Itoa(int(reflection.SubKindSetItem)) + ":" + computer.Compute(typeArguments[0]) + "}"
+						strconv.Itoa(int(reflection.SubKindSetItem)) + ":" + computer.Compute(typeArguments[0]) + "}" + readonlyBit(readonly)
 				}
 			}
 			return strconv.Itoa(int(reflection.SubKindSet))
@@ -1160,6 +1164,9 @@ func objectKind(typeChecker *checker.Checker, tsType *checker.Type) reflection.R
 	if IsNativeUrl(tsType) {
 		return reflection.KindClass
 	}
+	if class, _ := NativeCollectionOf(typeChecker, tsType); class != "" {
+		return reflection.KindClass
+	}
 	if symbol := tsType.Symbol(); symbol != nil {
 		if reflection.IsPromiseSymbol(symbol.Name) {
 			return reflection.KindPromise
@@ -1167,8 +1174,8 @@ func objectKind(typeChecker *checker.Checker, tsType *checker.Type) reflection.R
 		switch symbol.Name {
 		case "RegExp":
 			return reflection.KindRegexp
-		case "Date", "Map", "Set":
-			// Built-in interfaces from lib.d.ts that we treat as classes.
+		case "Date":
+			// A lib.d.ts interface that we treat as a class.
 			return reflection.KindClass
 		}
 	}

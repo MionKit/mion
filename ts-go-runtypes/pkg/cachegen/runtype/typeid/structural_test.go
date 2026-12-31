@@ -1,6 +1,7 @@
 package typeid_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -384,6 +385,8 @@ func TestStructural_ReadonlySplitsFromMutableTwin(t *testing.T) {
 		{"readonly string[]", "string[]"},
 		{"ReadonlyArray<string>", "string[]"},
 		{"{readonly [k: string]: number}", "{[k: string]: number}"},
+		{"ReadonlyMap<string, number>", "Map<string, number>"},
+		{"ReadonlySet<string>", "Set<string>"},
 		{"readonly [x: number, y?: string]", "[x: number, y?: string]"},
 	} {
 		_, readonlyNode := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ngetRunTypeId<"+testCase.readonlyType+">();\n")
@@ -399,6 +402,8 @@ func TestStructural_ReadonlySplitsFromMutableTwinReflect(t *testing.T) {
 		{"readonly [number, string]", "[number, string]"},
 		{"readonly string[]", "string[]"},
 		{"{readonly [k: string]: number}", "{[k: string]: number}"},
+		{"ReadonlyMap<string, number>", "Map<string, number>"},
+		{"ReadonlySet<string>", "Set<string>"},
 		{"readonly [x: number, y?: string]", "[x: number, y?: string]"},
 	} {
 		_, readonlyNode := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ndeclare const value: "+testCase.readonlyType+";\ngetRunTypeId(value);\n")
@@ -410,7 +415,7 @@ func TestStructural_ReadonlySplitsFromMutableTwinReflect(t *testing.T) {
 }
 
 func TestStructural_ReadonlyFormEquivalence(t *testing.T) {
-	for _, typeText := range []string{"readonly [number, string]", "readonly string[]", "ReadonlyArray<string>"} {
+	for _, typeText := range []string{"readonly [number, string]", "readonly string[]", "ReadonlyArray<string>", "ReadonlyMap<string, Date>", "ReadonlySet<Date>"} {
 		_, static := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ngetRunTypeId<"+typeText+">();\n")
 		_, reflected := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ndeclare const value: "+typeText+";\ngetRunTypeId(value);\n")
 		if static.ID != reflected.ID || !static.Readonly || !reflected.Readonly {
@@ -428,5 +433,71 @@ getRunTypeId<ReadonlyArray<string>>();
 	_, global := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ngetRunTypeId<readonly string[]>();\n")
 	if local.Readonly || local.ID == global.ID {
 		t.Errorf("a local ReadonlyArray interface must not read as the global readonly array: %q vs %q", local.ID, global.ID)
+	}
+}
+
+// A read-only Map or Set is the same kind, class and arguments as its mutable twin, plus the flag.
+func TestStructural_ReadonlyMapAndSetAreTheMapAndSetKinds(t *testing.T) {
+	for _, testCase := range []struct {
+		readonlyType, class string
+		subKind             reflection.ReflectionSubKind
+		arguments           int
+	}{
+		{"ReadonlyMap<string, Date>", "Map", reflection.SubKindMap, 2},
+		{"ReadonlySet<Date>", "Set", reflection.SubKindSet, 1},
+	} {
+		_, node := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ngetRunTypeId<"+testCase.readonlyType+">();\n")
+		if node.Kind != reflection.KindClass || node.SubKind != testCase.subKind || !node.Readonly || node.TypeName != testCase.class ||
+			node.ClassRef == nil || node.ClassRef.Builtin != testCase.class || len(node.Arguments) != testCase.arguments {
+			t.Errorf("%s must be a readonly %s node, got %+v", testCase.readonlyType, testCase.class, node)
+		}
+	}
+}
+
+// Whose declaration it is decides: an empty merge keeps the lib type, an own interface or an added member makes it the author's.
+func TestStructural_ReadonlyMapAndSetCountOnlyAsTheLibDeclaresThem(t *testing.T) {
+	const imports = "import {getRunTypeId} from '@mionjs/run-types';\n"
+	for _, name := range []string{"ReadonlyMap", "ReadonlySet"} {
+		parameters, arguments := "<K, V>", "<string, number>"
+		if name == "ReadonlySet" {
+			parameters, arguments = "<T>", "<string>"
+		}
+		ask := map[string]string{
+			"static":  "getRunTypeId<" + name + arguments + ">();\n",
+			"reflect": "declare const value: " + name + arguments + ";\ngetRunTypeId(value);\n",
+		}
+		for form, call := range ask {
+			_, lib := rootFor(t, imports+call)
+			_, merged := rootFor(t, imports+"declare global { interface "+name+parameters+" {} }\n"+call)
+			if merged.ID != lib.ID || !merged.Readonly {
+				t.Errorf("%s (%s): an empty merge must keep the lib type: %q vs %q", name, form, merged.ID, lib.ID)
+			}
+			for label, declaration := range map[string]string{
+				"own interface": "interface " + name + parameters + " {label: string}\n",
+				"added member":  "declare global { interface " + name + parameters + " {label: string} }\n",
+			} {
+				_, own := rootFor(t, imports+declaration+call)
+				if own.ID == lib.ID || own.Kind != reflection.KindObjectLiteral {
+					t.Errorf("%s (%s, %s): must stay the author's object, got kind %d id %q", name, form, label, own.Kind, own.ID)
+				}
+			}
+		}
+	}
+}
+
+// Cached files are found by id and an id embeds its children's, so a type holding a read-only Map, at any depth, never
+// finds the file written when that Map was not data.
+func TestStructural_HoldersOfAReadonlyMapGetANewID(t *testing.T) {
+	texts := idTexts(t, `export type Leaf = ReadonlyMap<string, number>;
+export type Holder = {m: ReadonlyMap<string, number>};
+export type TwoAbove = {list: {holder: Holder}[]};
+`)
+	if notData := strconv.Itoa(int(reflection.SubKindNonSerializable)); strings.HasPrefix(texts["Leaf"], notData) {
+		t.Fatalf("a read-only Map must not carry the not-data id %s: %q", notData, texts["Leaf"])
+	}
+	for _, name := range []string{"Holder", "TwoAbove"} {
+		if !strings.Contains(texts[name], texts["Leaf"]) {
+			t.Errorf("%s must embed the read-only Map's id %q, got %q", name, texts["Leaf"], texts[name])
+		}
 	}
 }

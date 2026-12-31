@@ -68,6 +68,29 @@ func typedArrayTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Nod
 	return codenode.Annotation(ctx.valueType(rt).Items().Array(), false)
 }
 
+// typedCollectionTargetAnn: a read-only T_<id> has no `set` / `add`, so the collection a restore fills is the writable one.
+func typedCollectionTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	if writable := writableCollectionType(rt, ctx); writable != nil {
+		return codenode.Annotation(writable, false)
+	}
+	return typedTargetAnn(rt, ctx)
+}
+
+// writableCollectionType is the `Map<K,V>` / `Set<E>` behind a read-only one, nil when rt is writable or untyped.
+func writableCollectionType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
+	if !rt.Readonly {
+		return nil
+	}
+	typeArgs := iterableTypeArgs(iterableInnerTypes(rt, ctx), ctx)
+	if len(typeArgs) == 0 {
+		return nil
+	}
+	if rt.SubKind == reflection.SubKindMap {
+		return codenode.GenericType("Map", typeArgs...)
+	}
+	return codenode.GenericType("Set", typeArgs...)
+}
+
 // bindWireLocal types local, a possible hoisted context fn param, as ref's wire; its read casts to the result.
 func bindWireLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitContext) *codenode.TSType {
 	wire := wireTypeOf(ref, ctx)
@@ -442,7 +465,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 }
 
 func typedIterableRestore(rt *reflection.RunType, ctx *EmitContext, v, index, result *codenode.Accessor, class string, fill RTCode) RTCode {
-	return RTCode{Node: codenode.Code("if(", isArray(v), "){const ", result, typedTargetAnn(rt, ctx), "=new "+class+"();",
+	return RTCode{Node: codenode.Code("if(", isArray(v), "){const ", result, typedCollectionTargetAnn(rt, ctx), "=new "+class+"();",
 		countLoop(index, lengthOf(v), fill).Node, "return ", result, "}", throwInvalidAt(ctx, "array", v)), Type: CodeRB}
 }
 
@@ -1107,7 +1130,7 @@ func emitTypedWireSetParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		fill.add("const ", item, "=", v.Index(index).As(itemType, 0), ";")
 	}
 	fill.writeRead(read, codenode.Code(result, ".add("), innerTypeAt(innerTypes, 0), ");", ctx)
-	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedTargetAnn(rt, ctx), "=new Set();",
+	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedCollectionTargetAnn(rt, ctx), "=new Set();",
 		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 
@@ -1140,7 +1163,7 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	fill.add(value.prologue, result, ".set(", brandValue(innerTypeAt(innerTypes, 0), key.value, ctx).Node, ",",
 		brandValue(innerTypeAt(innerTypes, 1), value.value, ctx).Node, ");")
-	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedTargetAnn(rt, ctx), "=new Map();",
+	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedCollectionTargetAnn(rt, ctx), "=new Map();",
 		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 

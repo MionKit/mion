@@ -8,6 +8,11 @@ interface Visit {
   at: Date;
   left?: Date;
 }
+interface ReadonlySets {
+  own: ReadonlySet<string>;
+  list: ReadonlySet<Date>[];
+  either: ReadonlySet<number> | null;
+}
 export class ClassMockAccount {
   static table = 'accounts';
   static owner = 'a static with the name of a member';
@@ -40,6 +45,8 @@ const nested = [] as Map<string, Map<number, string[]>>[];
 const set = new Set() as Set<string>;
 const both = new Set() as Set<boolean>;
 const objects = new Set() as Set<{a: number; b?: Date}>;
+const readonlyMap = new Map() as ReadonlyMap<string, number>;
+const readonlySets = {own: new Set(), list: [], either: null} as ReadonlySets;
 const visit = {at: new Date(0)} as Visit;
 const dateArm = null as Date | string | null;
 const account = new ClassMockAccount();
@@ -124,6 +131,23 @@ export const CLASS: Record<string, MockCase> = {
       runType: runTypeOf(getRunTypeId<Set<{a: number; b?: Date}>>()),
     }),
     value: () => ({mock: createMockDataFn(objects), runType: runTypeOf(getRunTypeId(objects))}),
+    options: [...LISTS, ...MEMBERS],
+  },
+  readonly_map: {
+    title: 'a ReadonlyMap',
+    kind: 'class',
+    static: () => ({
+      mock: createMockDataFn<ReadonlyMap<string, number>>(),
+      runType: runTypeOf(getRunTypeId<ReadonlyMap<string, number>>()),
+    }),
+    value: () => ({mock: createMockDataFn(readonlyMap), runType: runTypeOf(getRunTypeId(readonlyMap))}),
+    options: LISTS,
+  },
+  readonly_set_in_positions: {
+    title: 'a ReadonlySet in a property, a list and a union',
+    kind: 'objectLiteral',
+    static: () => ({mock: createMockDataFn<ReadonlySets>(), runType: runTypeOf(getRunTypeId<ReadonlySets>())}),
+    value: () => ({mock: createMockDataFn(readonlySets), runType: runTypeOf(getRunTypeId(readonlySets))}),
     options: [...LISTS, ...MEMBERS],
   },
   dates: {

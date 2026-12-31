@@ -292,16 +292,21 @@ func emitIterableFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 		return RTCode{Type: CodeS}
 	}
 	snapshot := ctx.element("s", v)
+	// An untyped body reads v as `any`: only the cast gives a read-only collection's items their type.
+	source := v
+	if writable := writableCollectionType(rt, ctx); writable != nil {
+		source = v.As(writable, 0)
+	}
 	// Every item is transformed before the clear: a throw leaves the collection whole for validation to report.
 	if isMap {
 		// A Map entry writes into its own pair.
-		return statements("const ", snapshot, "=Array.from(", v, ");for(const ", entry, " of ", snapshot, "){",
+		return statements("const ", snapshot, "=Array.from(", source, ");for(const ", entry, " of ", snapshot, "){",
 			joinStatementCodes(parts...).Node, "}", v, ".clear();for(const ", entry, " of ", snapshot, "){",
 			v, ".set(", entry.At(0), ",", entry.At(1), ")}")
 	}
 	// A Set item rebinds its loop local.
 	slot := ctx.key("i", snapshot)
-	return statements("const ", snapshot, "=Array.from(", v, ");let ", slot, "=0;for(let ", entry, " of ", snapshot, "){",
+	return statements("const ", snapshot, "=Array.from(", source, ");let ", slot, "=0;for(let ", entry, " of ", snapshot, "){",
 		joinStatementCodes(append(parts, statements(snapshot, "[", slot, "++]=", entry))...).Node, "}", v,
 		".clear();for(const ", entry, " of ", snapshot, "){", v, ".add(", entry, ")}")
 }
