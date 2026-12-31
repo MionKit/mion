@@ -1090,7 +1090,7 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 	if selected, swapped := wordOptionOperation(typeChecker, call, lastIndex, argsCount, op); swapped {
 		op = selected
 	}
-	// Both options swap the OPERATION, not a variant: a variant is root-scoped and would miss named nested types.
+	// Both options swap the OPERATION, not a variant: a variant is never disk-cached.
 	// Downstream is unchanged, so both still take numberMode / rejectCircularRefs.
 	checkUnknowns := extractBoolValidateOption(typeChecker, call, lastIndex, argsCount, "checkUnknowns")
 	checkUnionUnknowns := extractBoolValidateOption(typeChecker, call, lastIndex, argsCount, "checkUnionUnknowns")

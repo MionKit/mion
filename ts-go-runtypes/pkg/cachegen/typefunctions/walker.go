@@ -41,10 +41,9 @@ type Walker struct {
 	// RTFnHash is the namespaced JS cache key, so a runtype id can have one entry per rt fn in the global rtFnsCache.
 	// A dependency call to it is self-recursive.
 	RTFnHash string
-	// InnerPrefix namespaces childIDs to match the factory keys; the renderer sets it after NewWalker.
+	// InnerPrefix namespaces childIDs to match the factory keys, this walker's options included: they hold at any depth.
+	// The renderer sets it after NewWalker.
 	InnerPrefix string
-	// VariantPrefix is InnerPrefix with this walker's own options: a type moved out only for its size must keep them.
-	VariantPrefix string
 	// OverrideOpKey is this family's op key: a child overridden for it is dependency-called to reach its cfn redirect.
 	// Empty for a family that is not publicly overridable, and for unit-test walkers.
 	OverrideOpKey string
@@ -61,10 +60,10 @@ type Walker struct {
 	// Emitter supplies the per-fn args, dispatch, and finalize logic.
 	Emitter Emitter
 	// VariantOptions is the `ValidateOptions` set of THIS walker, one walker per option tuple seen at a call site.
-	// Root-scoped: children dispatch through plain dep calls. Empty for the plain entry.
+	// Every child entry shares it (InnerPrefix). Empty for the plain entry.
 	VariantOptions map[string]bool
 	// RejectCircular renders the armed (`{rejectCircularRefs: true}`) variant of a CircularGuarded family.
-	// Root-scoped like VariantOptions: only the root body carries the inline guard.
+	// Root-scoped, unlike VariantOptions: only the root body carries the inline guard.
 	RejectCircular bool
 	// CircularSkeleton is the cycle-capable graph the inline guard walks, nil for an acyclic type, which gets no guard.
 	CircularSkeleton *CircularSkeleton
@@ -412,8 +411,7 @@ func (w *Walker) UpdateDependencies(childHash string, childIsNoop bool) {
 // recordCrossFamilyDep records childID as a cross-family lookup edge, deduped. registerRTLookup funnels same-family dep
 // calls here too, so the prefix gate separates the two; a unit-test walker (InnerPrefix "") records nothing.
 func (w *Walker) recordCrossFamilyDep(childID string) {
-	ownVariant := w.VariantPrefix != "" && strings.HasPrefix(childID, w.VariantPrefix)
-	if w.InnerPrefix == "" || ownVariant || strings.HasPrefix(childID, w.InnerPrefix) {
+	if w.InnerPrefix == "" || strings.HasPrefix(childID, w.InnerPrefix) {
 		return
 	}
 	for _, existing := range w.CrossFamilyDeps {
@@ -662,9 +660,6 @@ func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, over
 
 // childID is the JS cache key of a child's own function (the prefixes are empty in unit-test walkers).
 func (w *Walker) childID(rt *reflection.RunType) string {
-	if w.repeats.Shared[rt.ID] {
-		return w.VariantPrefix + rt.ID
-	}
 	return w.InnerPrefix + rt.ID
 }
 

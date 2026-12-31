@@ -13,8 +13,7 @@ import (
 // Index signatures, Maps and Sets take no check. A union has no keys of its own: each member arm carries its own check,
 // so `{kind:'cat', meows:true, barks:3}` fails on the `cat` arm (pinned in checkUnknowns.test.ts), and
 // emitUnionValidationErrors must pick the STRICT validator or it reports nothing for a value its validator rejects.
-// A FAMILY, not a ValidateOptions variant: a variant is root-scoped (a named nested type would dep-call the PLAIN entry),
-// never disk-cached, and skips user overrides. The key check runs after the property checks, so the validator's leading
+// A FAMILY, not a ValidateOptions variant: a variant is never disk-cached. The key check runs after the property checks, so the validator's leading
 // guard is the only one (TestCheckUnknowns_ValidatorKeyCheckAddsNoGuard). Arrays take no key check, their elements do.
 // An array reaching an OBJECT node (`[1, 2]` satisfies `{length: number}`) is undefined: the two families may disagree
 // (key count vs key names, `length` is not enumerable), and guarding it would cost every object for a shape nobody writes.

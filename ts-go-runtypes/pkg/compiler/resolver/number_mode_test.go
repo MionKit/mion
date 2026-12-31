@@ -1,11 +1,15 @@
 package resolver_test
 
 import (
+	"fmt"
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -100,5 +104,122 @@ createValidateFn<number>(undefined, {numberMode: 'notNaN'});
 		if s.FnId != want[i] {
 			t.Errorf("Site[%d].FnId = %q, want %q", i, s.FnId, want[i])
 		}
+	}
+}
+
+// numberModeChildren hold a number in a child that gets a function of its own, so the option must reach that function.
+var numberModeChildren = []struct{ name, declares, typeName string }{
+	{"named child", "interface Item {n: number}\n", "{i: Item}"},
+	{"two levels down", "interface Item {n: number}\ninterface Box {i: Item}\n", "{b: Box}"},
+	{"array item", "interface Item {n: number}\n", "Item[]"},
+	{"map value", "interface Item {n: number}\n", "Map<string, Item>"},
+	{"holds itself", "interface Tree {n: number; kids: Tree[]}\n", "Tree"},
+	{"hold each other", "interface Left {n: number; right?: Right}\ninterface Right {n: number; left?: Left}\n", "Left"},
+	{"union member of another file", "import type {Member} from './member';\n", "Member | {s: string}"},
+	{"named union", "type Many = {n: number} | {s: string}\n", "{u: Many}"},
+}
+
+const numberModeImports = "import {createGetValidationErrorsFn, createParseFn, createValidateFn} from '@mionjs/run-types';\n"
+
+// numberModeCalls is a static and a value-first call of each family that reads numberMode.
+func numberModeCalls(options ...string) string {
+	calls := ""
+	for _, call := range []struct{ factory, option string }{
+		{"createValidateFn", ""}, {"createValidateFn", "checkUnknowns: true"}, {"createValidateFn", "checkUnionUnknowns: true"},
+		{"createValidateFn", "rejectCircularRefs: true"},
+		{"createGetValidationErrorsFn", ""}, {"createGetValidationErrorsFn", "checkUnknowns: true"},
+		{"createParseFn", ""}, {"createParseFn", "strategy: 'mutate'"}, {"createParseFn", "strategy: 'compact'"},
+	} {
+		list := strings.Join(append(append([]string(nil), options...), call.option), ", ")
+		calls += fmt.Sprintf("%[1]s<Root>(undefined, {%[2]s});\n%[1]s(value, {%[2]s});\n", call.factory, strings.TrimSuffix(list, ", "))
+	}
+	return calls
+}
+
+func scanNumberMode(t *testing.T, declares, typeName, calls string, extra ...func(*resolver.Options)) protocol.Response {
+	t.Helper()
+	resp := scanFilesWith(t, map[string]string{
+		"member.ts": "export interface Member {n: number}\n",
+		"entry.ts":  numberModeImports + declares + "type Root = " + typeName + ";\ndeclare const value: Root;\n" + calls,
+	}, constants.TargetJS, func(opts *resolver.Options) {
+		opts.SingleThreaded = true
+		for _, set := range extra {
+			set(opts)
+		}
+	})
+	if len(resp.Diagnostics) != 0 {
+		t.Fatalf("want no diagnostic, got %v", resp.Diagnostics)
+	}
+	for index := 0; index < len(resp.Sites); index += 2 {
+		static, value := resp.Sites[index], resp.Sites[index+1]
+		if static.ID != value.ID || static.FnId != value.FnId {
+			t.Errorf("the static and value-first forms must share one function, got %s_%s and %s_%s", static.FnId, static.ID, value.FnId, value.ID)
+		}
+	}
+	return resp
+}
+
+// The option of the call, or of the project, holds in every child's function; one left out would answer with the default.
+func TestNumberMode_ReachesEveryChild(t *testing.T) {
+	for _, child := range numberModeChildren {
+		for _, mode := range []string{"typeof", "notNaN"} {
+			byCall := scanNumberMode(t, child.declares, child.typeName, numberModeCalls("numberMode: '"+mode+"'"))
+			byProject := scanNumberMode(t, child.declares, child.typeName, numberModeCalls(), func(opts *resolver.Options) {
+				opts.ValidateDefaults = resolver.ValidateDefaults{NumberMode: mode}
+			})
+			for source, resp := range map[string]protocol.Response{"call": byCall, "project": byProject} {
+				t.Run(child.name+"/"+mode+"/"+source, func(t *testing.T) {
+					checks := 0
+					for name, module := range resp.EntryModules {
+						if strings.Contains(module, "isFinite") {
+							t.Errorf("%s checks a number with the default mode:\n%s", name, module)
+						}
+						checks += strings.Count(module, "'number\\'")
+					}
+					if checks == 0 {
+						t.Error("no function checks a number, so this proves nothing")
+					}
+				})
+			}
+		}
+	}
+}
+
+// A call without the option keeps its exact functions when another call has it, and the other way round.
+func TestNumberMode_LeavesTheOtherCallsAlone(t *testing.T) {
+	option := numberModeCalls("numberMode: 'typeof'")
+	for _, child := range numberModeChildren {
+		t.Run(child.name, func(t *testing.T) {
+			both := scanNumberMode(t, child.declares, child.typeName, numberModeCalls()+option)
+			for _, calls := range []string{numberModeCalls(), option} {
+				for name, module := range scanNumberMode(t, child.declares, child.typeName, calls).EntryModules {
+					if both.EntryModules[name] != module {
+						t.Errorf("%s changes beside a call with another mode\nalone:\n%s\nboth:\n%s", name, module, both.EntryModules[name])
+					}
+				}
+			}
+		})
+	}
+}
+
+// The cache holds functions of the default mode only: a build with the option must neither read one nor leave its own.
+func TestNumberMode_DiskCacheKeepsTheModesApart(t *testing.T) {
+	for _, child := range numberModeChildren {
+		t.Run(child.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cached := func(opts *resolver.Options) { opts.CacheDir = dir }
+			plain, option := numberModeCalls(), numberModeCalls("numberMode: 'typeof'")
+			scanNumberMode(t, child.declares, child.typeName, plain, cached)
+			if cachedEntryCount(t, dir) == 0 {
+				t.Fatal("the first build cached nothing, so the next one proves nothing")
+			}
+			for _, calls := range []string{option, plain} {
+				cold := scanNumberMode(t, child.declares, child.typeName, calls).EntryModules
+				warm := scanNumberMode(t, child.declares, child.typeName, calls, cached).EntryModules
+				if !maps.Equal(cold, warm) {
+					t.Errorf("a warm build differs from a cold one\ncold: %v\nwarm: %v", cold, warm)
+				}
+			}
+		})
 	}
 }

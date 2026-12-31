@@ -159,8 +159,7 @@ func (ctx *EmitContext) ParentIsUnion() bool {
 }
 
 // HasVariantOption reports whether the current walker is rendering the variant `name`; always false for a
-// plain walker. Root-scoped: children dispatch to plain factories, so only the variant root's own emit sees
-// `true` and a nested same-kind node renders with the option turned OFF.
+// plain walker. Children dispatch to the same variant, so a nested node reads the same answer at any depth.
 func (ctx *EmitContext) HasVariantOption(name string) bool {
 	if ctx.walker == nil || ctx.walker.VariantOptions == nil {
 		return false
@@ -197,7 +196,7 @@ func (ctx *EmitContext) CrossFamilyVariantHash(opName string) string {
 }
 
 // ChecksUnknownKeys: the fused validateStrict / validationErrorsStrict families; object-ish arms splice the check.
-// Unlike HasVariantOption, not root-scoped: every child entry shares it, so these are families (validate_strict.go).
+// Every child entry shares it (validate_strict.go).
 func (ctx *EmitContext) ChecksUnknownKeys() bool {
 	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckAll
 }
@@ -209,13 +208,12 @@ func (ctx *EmitContext) keepsNestedNonData() bool {
 }
 
 // ChecksUnionMemberKeys: each union arm asserts the matched member declares every key (validateUnionKeys families).
-// Not root-scoped, like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.
+// Every child entry shares it, like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.
 func (ctx *EmitContext) ChecksUnionMemberKeys() bool {
 	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckUnionMembers
 }
 
-// NumberMode returns the numberMode the current variant root is rendering: "typeof" / "notNaN" / "isFinite"
-// (default). Root-scoped like HasVariantOption, so nested same-kind nodes render with the default check.
+// NumberMode returns the numberMode the current walker is rendering: "typeof" / "notNaN" / "isFinite" (default).
 func (ctx *EmitContext) NumberMode() string {
 	return constants.NumberModeFromOptions(ctx.HasVariantOption)
 }

@@ -107,7 +107,7 @@ func familyOp(settings constants.CacheModuleSettings) operations.Operation {
 }
 
 // innerPrefix is a family's inner-fn name prefix: the registry's plain (default-variant) fnHash plus `_`.
-// It also namespaces the JS cache key, and same-family child deps resolve to it, so a variant root uses plain children.
+// It also namespaces the JS cache key. A variant and its same-family children use variantKey's prefix instead.
 func innerPrefix(settings constants.CacheModuleSettings) string {
 	return operations.PlainHash(familyOp(settings).Name) + "_"
 }
@@ -171,20 +171,16 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 	enqueueChildren := func(deps []string, parentSuffix string, parentOptions []string) {
 		variantPrefix := variantKey(settings, parentSuffix, parentOptions, "", false)
 		for _, dep := range deps {
-			childSuffix, childOptions := parentSuffix, parentOptions
 			childHash, own := strings.CutPrefix(dep, variantPrefix)
 			if !own {
-				if childHash, own = strings.CutPrefix(dep, innerPrefix); !own {
-					continue
-				}
-				childSuffix, childOptions = "", nil
+				continue
 			}
-			key := childSuffix + "\x00" + childHash
+			key := parentSuffix + "\x00" + childHash
 			if queued[key] {
 				continue
 			}
 			queued[key] = true
-			childQueue = append(childQueue, queuedChild{id: childHash, variantSuffix: childSuffix, options: childOptions})
+			childQueue = append(childQueue, queuedChild{id: childHash, variantSuffix: parentSuffix, options: parentOptions})
 		}
 	}
 
@@ -216,8 +212,8 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 		if existing, exists := graph[entryID]; exists {
 			return existing.Deps, true
 		}
-		// Option variants and the armed variant change behaviour an override can't express, so emit structurally.
-		if !rejectCircular && suffix == "" {
+		// An override also answers for numberMode; it has no circular guard and takes no typed input, so those emit structurally.
+		if !rejectCircular && !slices.Contains(options, constants.TypedInputOption) {
 			if cfnID := overrideHashForTag(runType, settings.Tag); cfnID != "" {
 				graph.Add(buildRedirectEntry(entryID, settings.Tag, runType, cfnID, opts))
 				return nil, true // a redirect has no same-family child deps
@@ -594,7 +590,7 @@ func compileEntry(setup func() *Walker) (*Walker, compiledFn) {
 func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheModuleSettings, emitter Emitter, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts, variantSuffix string, variantOptions []string, rejectCircular bool) entryRender {
 	innerName := variantKey(settings, variantSuffix, variantOptions, runType.ID, rejectCircular)
 
-	// An option variant is one cheap extra root, so it stays session-rendered.
+	// The cache key names no options, so an option variant and its children are rendered every session.
 	// The armed circular variant shares the PLAIN basename with a different body, so it must never touch that cache.
 	cacheTag := settings.Tag
 	// A program's class registrations reshape bodies the (id, tag) key cannot tell apart, so they bypass the disk cache.
@@ -613,12 +609,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		walker.inlineCtx.InlineAllInternal = opts.InlineMode.AllInternal()
 		walker.RefTable = refTable
 		walker.facts = opts.Facts
-		// typedInput propagates to same-family children so nested named structs stay on scriptc's flat-struct path.
-		walker.InnerPrefix = innerPrefix
-		walker.VariantPrefix = variantKey(settings, variantSuffix, variantOptions, "", false)
-		if slices.Contains(variantOptions, constants.TypedInputOption) {
-			walker.InnerPrefix = walker.VariantPrefix
-		}
+		walker.InnerPrefix = variantKey(settings, variantSuffix, variantOptions, "", false)
 		walker.OverrideOpKey = overrideOpKeyForTag(settings.Tag)
 		if len(variantOptions) > 0 {
 			walker.VariantOptions = make(map[string]bool, len(variantOptions))
