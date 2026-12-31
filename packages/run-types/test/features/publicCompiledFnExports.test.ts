@@ -1,11 +1,7 @@
 import {describe, it, expect} from 'vitest';
 import {deserializeGetValidationErrors, deserializeValidate} from '../util/deserializeRTFunctions.ts';
-// Everything below is imported from the PACKAGE BARREL (`@mionjs/run-types`), not
-// from source relative paths — the whole point of this suite is to pin that the
-// compiled-fn data model + reconstruction helpers are reachable from the public
-// surface, so a consumer shipping compiled functions over the wire (mion router →
-// client is the concrete case) can consume mion instead of reimplementing
-// the structs. If any of these stops being exported the import itself fails.
+// Import these from the package's public entries, never source paths: a dropped export must fail this suite.
+// A consumer shipping compiled functions over the wire (mion router to client) needs them.
 import {
   type CompiledFnData,
   type CompiledTypeFn,

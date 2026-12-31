@@ -67,8 +67,7 @@ func FnHashFor(op Operation, optionNames []string, strategy string, rejectCircul
 	return FnHash(Canonical(op, optionNames, strategy, rejectCircular))
 }
 
-// PlainHash returns the fnHash of an operation's DEFAULT variant (no options, default strategy, no circular guard), for cross-family
-// references that always target the plain form: the union-discriminator `validate` check.
+// PlainHash is FnHashFor's default variant, for cross-family references that never follow the caller's options.
 // Panics on an unknown name, a programmer error caught at the first call.
 func PlainHash(name string) string {
 	op, ok := byName[name]

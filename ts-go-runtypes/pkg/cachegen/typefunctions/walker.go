@@ -41,8 +41,7 @@ type Walker struct {
 	// RTFnHash is the namespaced JS cache key, so a runtype id can have one entry per rt fn in the global rtFnsCache.
 	// A dependency call to it is self-recursive.
 	RTFnHash string
-	// InnerPrefix namespaces childIDs to match the factory keys, this walker's options included: they hold at any depth.
-	// The renderer sets it after NewWalker.
+	// InnerPrefix is the key prefix of this walker's variant, shared by its children; the renderer sets it after NewWalker.
 	InnerPrefix string
 	// OverrideOpKey is this family's op key: a child overridden for it is dependency-called to reach its cfn redirect.
 	// Empty for a family that is not publicly overridable, and for unit-test walkers.
@@ -658,7 +657,7 @@ func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, over
 	return shouldDepend, overrideChild
 }
 
-// childID is the JS cache key of a child's own function (the prefixes are empty in unit-test walkers).
+// childID is the JS cache key of a child's own function (InnerPrefix is empty in unit-test walkers).
 func (w *Walker) childID(rt *reflection.RunType) string {
 	return w.InnerPrefix + rt.ID
 }

@@ -106,8 +106,7 @@ func familyOp(settings constants.CacheModuleSettings) operations.Operation {
 	return op
 }
 
-// innerPrefix is a family's inner-fn name prefix: the registry's plain (default-variant) fnHash plus `_`.
-// It also namespaces the JS cache key. A variant and its same-family children use variantKey's prefix instead.
+// innerPrefix is the plain variant's inner-fn name and JS cache key prefix; other variants use variantKey's.
 func innerPrefix(settings constants.CacheModuleSettings) string {
 	return operations.PlainHash(familyOp(settings).Name) + "_"
 }
@@ -130,24 +129,11 @@ type ExtraRoot struct {
 	Options       []string
 }
 
-// CollectFamilyEntries compiles one family's demanded cache entries: one per demanded (root, variant) plus the
-// transitive closure of same-family child factories they reference. Each entry's Deps carry BOTH the same-family
-// child deps and the cross-family edges, whose foreign entries the resolver's cross-family fixpoint renders.
-//
-// extraRoots seeds roots beyond the family's own call-site demand, each collected as its own entry plus its
-// same-family closure; its variant fields are empty for a plain edge and carry the referring walker's options
-// when the edge names a variant entry.
-//
-// With no dump.Sites and no extraRoots the collector emits a factory for every interned RunType the emitter
-// supports, the unit-test (and embedded-API) shape predating demand scoping.
-//
-// Pure-fn deps are intentionally NOT module deps: a pure fn registers itself at its own `registerPureFnFactory`
-// call site when the defining module is imported, always before any factory materializes.
+// CollectFamilyEntries compiles one family's demanded entries, extraRoots included, plus their same-family closure.
+// With no dump.Sites and no extraRoots it renders every supported RunType, for unit tests and the embedded API.
 func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSettings, emitter Emitter, innerPrefix string, opts RenderOpts, extraRoots []ExtraRoot) entrymodules.Graph {
-	// Cache entries store every child slot as a ref (`{kind: -1, id: …}`), so
-	// without this table the walker would dispatch on the placeholder kind and
-	// panic. opts.RefTable (the full session cache) wins when provided, so a
-	// collect resolves children the per-request dump.RunTypes may not contain.
+	// Child slots are refs (`{kind: -1, id: …}`), and the walker panics on an unresolved one.
+	// opts.RefTable, the full session cache, also holds children that dump.RunTypes may lack.
 	refTable := opts.RefTable
 	if refTable == nil {
 		refTable = make(map[string]*reflection.RunType, len(dump.RunTypes))

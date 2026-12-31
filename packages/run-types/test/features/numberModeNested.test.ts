@@ -37,7 +37,6 @@ interface Fns {
 
 const finite: Shelf = shelf(1, 'item');
 
-/** A shelf of ones with `tested` at one place. */
 function shelf(tested: number, place: keyof Shelf): Shelf {
   const at = (name: keyof Shelf): number => (name === place ? tested : 1);
   return {

@@ -12,13 +12,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// End-to-end coverage for the `{checkUnknowns: true}` fused validators: the
-// call site must route to the vst / vest FAMILIES (not a variant of val / verr),
-// those families must render their own entries for NESTED NAMED types, and the
-// emitted bodies must carry the key check placed after the property checks.
-//
-// The nested-named-type assertion is the load-bearing one: dependency-called on
-// the PLAIN entry, a named nested type would leave its extra keys unchecked.
+// `{checkUnknowns: true}` must route to the fused vst / vest FAMILIES, not a variant of val / verr, and render an entry
+// of that family for each nested named type: on the PLAIN entry its extra keys would go unchecked.
 
 // familyPrefix derives an entry-key prefix from the operation registry rather
 // than hardcoding a hash, so a future FnHashLen bump cannot turn a real
@@ -63,10 +58,7 @@ export const isUser = createValidateFn<User>();
 	}
 }
 
-// The design's whole point: a NAMED nested type is emitted as its own entry and
-// dependency-called, so the fused family must render a fused entry for it too.
-// Two vst entries (the root and the nested type) prove the recursion; a variant
-// would produce one.
+// A NAMED nested type is dependency-called, so it needs a fused entry of its own beside the root's.
 func TestCheckUnknowns_RendersFusedEntryForNestedNamedType(t *testing.T) {
 	modules := scanEntryModules(t, `import {createValidateFn} from '@mionjs/run-types';
 interface Address {street: string; city: string}

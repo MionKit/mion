@@ -158,8 +158,7 @@ func (ctx *EmitContext) ParentIsUnion() bool {
 	return parent != nil && parent.Kind == reflection.KindUnion
 }
 
-// HasVariantOption reports whether the current walker is rendering the variant `name`; always false for a
-// plain walker. Children dispatch to the same variant, so a nested node reads the same answer at any depth.
+// HasVariantOption reports whether this walker renders the variant `name`; children share it, so it holds at any depth.
 func (ctx *EmitContext) HasVariantOption(name string) bool {
 	if ctx.walker == nil || ctx.walker.VariantOptions == nil {
 		return false
@@ -195,8 +194,7 @@ func (ctx *EmitContext) CrossFamilyVariantHash(opName string) string {
 	return operations.VariantHash(opName, ctx.VariantOptionNames())
 }
 
-// ChecksUnknownKeys: the fused validateStrict / validationErrorsStrict families; object-ish arms splice the check.
-// Every child entry shares it (validate_strict.go).
+// ChecksUnknownKeys is true in the fused strict families, every child entry included (validate_strict.go).
 func (ctx *EmitContext) ChecksUnknownKeys() bool {
 	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckAll
 }
@@ -207,8 +205,8 @@ func (ctx *EmitContext) keepsNestedNonData() bool {
 	return ctx != nil && ctx.walker != nil && ctx.walker.options.keepsNestedNonData
 }
 
-// ChecksUnionMemberKeys: each union arm asserts the matched member declares every key (validateUnionKeys families).
-// Every child entry shares it, like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.
+// ChecksUnionMemberKeys is true in the validateUnionKeys families, every child entry included.
+// Each union arm then asserts that the matched member declares every key.
 func (ctx *EmitContext) ChecksUnionMemberKeys() bool {
 	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckUnionMembers
 }

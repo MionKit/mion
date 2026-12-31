@@ -23,10 +23,7 @@ describe('checkUnknowns — createValidateFn', () => {
     expect(isUser({a: 'x', b: 'not a number'})).toBe(false);
   });
 
-  // The whole reason this ships as a family rather than a variant: a NAMED
-  // nested type is emitted as its own entry and dependency-called, so a
-  // root-scoped variant would leave it checked by the plain validator and miss
-  // the extra key entirely.
+  // A NAMED nested type is dependency-called, so its own entry must check keys too.
   it('rejects an extra key on a NAMED nested type', () => {
     type Address = {street: string; city: string};
     type Person = {name: string; address: Address};
