@@ -1,11 +1,14 @@
 ---
 type: chore
 spec: full-plan
-status: ready
+status: closed
 created: 2026-12-12
 ---
 
 # Rename the fetch-metadata middleware to the RunTypes modules name
+
+**Closed, not built (owner, 2026-12-31).** The rename touches about 58 files and breaks the route id, with nothing
+gained for a user.
 
 ## Problem
 

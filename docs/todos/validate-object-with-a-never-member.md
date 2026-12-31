@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
-status: blocked
+status: ready
 created: 2026-12-26
 ---
 
@@ -13,9 +13,10 @@ created: 2026-12-26
 `complex`: a small change in the validator, but it changes what a documented rule means, in Go and in the `DataOnly<T>`
 type, and every family that picks a union member follows it.
 
-## Status
+## Order
 
-Blocked: filed, not to be built yet (owner, 2026-12-26). The owner picks one of the options below first.
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Intent
 
@@ -61,8 +62,10 @@ property is silently not validated"). `mion compile` exits 1 but still writes th
   - `[never]` refuses `[]` and `[1]`; `never[]` accepts only `[]`; `never` at the root refuses everything.
 - The JSON schema of `{a: never}` has the property with an empty schema and not as required, so it accepts any object
   too.
-- The mock generator is being fixed on its own: it will never pick a union member that can never exist.
-- No prior discussion.
+- The mocks never pick a union member that can never exist: the build has a mark for such types.
+- Two text literals that clash, `{k: 'x'} & {k: 'y'}`, and `{id: string} & {id: number}` are the same case.
+- The mock already throws "no value can satisfy it" for these types, and stays so.
+- Owner, 2026-12-31: **option a** below. Reason: the type decides, and every function follows it exactly.
 
 ## Direction
 
@@ -73,13 +76,12 @@ property is silently not validated"). `mion compile` exits 1 but still writes th
 | c. Only skip such a member in a union                                                            | cures the example, smallest                           | `{a: never}` alone still accepts anything                          |
 | d. Keep the behaviour, make the message an error with `onlyDataTypes: false` too                 | no value changes                                      | the function that is written is still wrong                        |
 
-Recommended: **a**. When every member of a union is such an object, the union refuses everything.
+Decided: **a**. When every member of a union is such an object, the union refuses everything.
 
 - The encoders, the decoders, parse, unknown keys and the JSON schema must agree with the validator on such a member. A
   union's member numbers in JSON must not move: the member keeps its place and is never picked.
 - The warning's text must then say that no value fits, instead of "not validated".
-- Reuse the build's mark for a union member that can never exist, if the mock fix has added it by then. One rule
-  decides it.
+- Reuse the build's mark for a type that can never exist. One rule decides it.
 - If a stored function body changes, the disk cache version goes up: main's value + 1 at merge time.
 - The implementer plans the details.
 
@@ -102,6 +104,7 @@ change touched, review its report against the code, and commit it as its own com
 
 - The first table gives its "expected" column, through both call shapes, nested in a property and in an array too.
 - The types listed as already right answer as before.
+- The release notes name the change.
 - `DataOnly<T>` and the validator say the same about a required `never`, pinned by a type test.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.

@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-size: medium
+size: complex
 status: ready
 created: 2026-12-27
 ---
@@ -10,7 +10,13 @@ created: 2026-12-27
 
 ## Size
 
-`medium`: one rule in the JSON decoder, for each kind of slot, plus the disk cache version.
+`complex`, since it is breaking: one rule in the JSON decoder and in parse, for each kind of slot, plus the disk cache
+version.
+
+## Order
+
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Intent
 
@@ -41,16 +47,19 @@ createValidateFn<Pair>()(back); // false
   `undefined`.
 - It is easy to meet: mocks put `undefined` in an absent optional slot. A tuple that is simply shorter, `[0]`, works.
 - With the `fixedTuples` option a missing item has its own stand-in value. Not checked here.
-- No prior discussion.
+- 90 of 200 mocks of `Pair` fail `validate` after a round trip. The default decoder and `compact` are wrong, `mutate`
+  and `createJsonParseFn` are right. Optional route params are fine (all checked 2026-12-30).
+- Not checked: a route with `parser: 'compact'`, and a tuple that a route returns, read by the client.
+- Owner, 2026-12-31: an empty slot decodes to `undefined`. `null` stays `null` where the type allows it, the same in the
+  decoder and in parse. This changes what parse gives for `(number | null)?` holding `null`.
 
 ## Direction
 
 1. In the decoder, an optional slot whose type does not hold `null` turns `null` into `undefined`, the same rule the
    parse function follows. Use one rule for both, not two.
-2. `(number | null)?`: JSON cannot tell the two apart. Decoder and parse should at least agree. Recommended: `null` stays
-   `null`, since it is what the JSON says. Ask the owner, because it changes what the parse function gives today.
-3. Check every JSON strategy, a slot in a nested tuple, and `Parameters<typeof fn>`, which is a tuple too: an optional
-   route parameter may be hit.
+2. `(number | null)?`: JSON cannot tell the two apart. `null` stays `null` in both, since it is what the
+   JSON says. Parse changes for it.
+3. Check every JSON strategy, a slot in a nested tuple, and the two cases listed as not checked.
 
 Speed matters here: tuples with no optional slot must keep the same code. The disk cache version goes up, main's
 value + 1 at merge time. The implementer plans the details.
@@ -69,6 +78,7 @@ change touched, review its report against the code, and commit it as its own com
 ## Done when
 
 - Every invalid row above gives `undefined`, through both call shapes, in JavaScript and in a scriptc build.
+- `(number | null)?` holding `null` gives `null` in the decoder and in parse. The release notes name it.
 - The round trip fuzz test draws tuples with `undefined` in an optional slot.
 - Code of tuples with no optional slot is unchanged.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each

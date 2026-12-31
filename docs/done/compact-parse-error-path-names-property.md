@@ -1,11 +1,14 @@
 ---
 type: fix
 spec: guidelines
-status: parked
+status: closed
 created: 2026-12-14
 ---
 
 # Compact parse errors name the property, not the array index
+
+**Closed, not built (owner, 2026-12-31).** The behaviour stays: `$[0]` is the place in the data the caller sent, and a
+test pins it.
 
 **Parked: keep current behaviour.** The compact wire is an array, so `$[0]` points at the slot in the input the
 caller actually sent. Both the loose and typed compact paths already report it that way, and the test pins it.

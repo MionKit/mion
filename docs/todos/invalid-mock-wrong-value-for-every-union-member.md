@@ -1,8 +1,8 @@
 ---
 type: fix
 spec: guidelines
-size: normal
-status: open
+size: complex
+status: ready
 created: 2026-12-26
 ---
 
@@ -10,7 +10,12 @@ created: 2026-12-26
 
 ## Size
 
-`normal`: one throw in the mocking runtime, one build message at mock sites, their tests and docs.
+`complex`: one throw in the mocking runtime and a new build error at mock sites. Small code, but breaking.
+
+## Order
+
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Intent
 
@@ -30,25 +35,22 @@ Other unions were on this list and are solved: `{a: string; j: Json}`, `{v: stri
 ## What is left
 
 - `any`, `unknown`, and unions with them.
-- `Json`, and any union that takes a string, a number, a boolean, an object, a list and `null`. Only values JSON cannot carry are
-  refused there: `1n`, `NaN`, a symbol, a function.
+- `Json`, and any union that takes a string, a number, a boolean, an object, a list and `null`. Only values JSON
+  cannot carry are refused there: `1n`, `NaN`, a symbol, a function. `Json` gave a valid value 200 of 200 times
+  (2026-12-30).
 
-## Decided (owner, 2026-12-29)
+## Decided (owner, 2026-12-29 and 2026-12-31)
 
 - What goes wrong while mocking throws, the same in Node and in native programs. So such a call throws: "this type accepts every value,
   so it has no invalid mock". Breaking: today a valid value comes back.
 - Where `invalid: true` is written as a literal and the build can tell, it is a build error too. `any` / `unknown` as the whole type is
   the easy case, others may be too hard to find. The same type mocked without `invalid` stays fine.
+- 2026-12-31: `Json` throws too, like `any` and `unknown`. The last value tried is never one JSON cannot carry (`1n`).
 
 ## Direction
 
 - The runtime place is the last step of `breakMock`, where nothing was refused.
 - The build reads the literal from the options of the factory call. A call that passes `invalid` later, or as a variable, only throws.
-
-## Question for the owner
-
-May the last value tried be one JSON cannot carry (`1n`)? Then `Json` has an invalid mock and only `any` / `unknown` throw, but
-`JSON.stringify` throws on that mock. The proposal to add a bigint was not taken on 2026-12-26, before the throw was decided.
 
 ## Tests
 

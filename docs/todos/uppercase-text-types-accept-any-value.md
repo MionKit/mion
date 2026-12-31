@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
-status: blocked
+status: ready
 created: 2026-12-26
 ---
 
@@ -13,11 +13,10 @@ created: 2026-12-26
 `complex`: the compiler learns to read these types as text, which is small, but the JSON of some of them changes, and
 that is a breaking change.
 
-## Status
+## Order
 
-Blocked: filed, not to be built yet (owner, 2026-12-26). It lands after the fix that makes a branded template literal
-type (`` `id-${string}` & {__brand: 'x'} ``) keep its text base. That fix is being built now, and changes the same
-place: how an intersection becomes one simple node.
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Intent
 
@@ -60,7 +59,10 @@ number, `false` or `null`.
 | `Uppercase<string> \| Date`, value `'AB'`        | `[1,"AB"]`                      | `[0,"AB"]`                   |
 | `{c: Uppercase<string>; d: Date}`, compact       | `{"c":"AB","d":"1970-…"}`       | `["AB","1970-…"]`            |
 
-- No prior discussion.
+- A branded template literal keeps its text base already: that fix changed the same place.
+- 175 of 200 mocks of `Uppercase<string>` are not text (2026-12-30).
+- Owner, 2026-12-31: **option a** below, check only that the value is a text. The case can come later. The JSON change
+  is accepted, in the breaking release.
 
 ## Direction
 
@@ -71,10 +73,9 @@ number, `false` or `null`.
 | c. For joined templates, check every pattern                                       | same, for templates                         | a node must hold several patterns: its own design                       |
 | d. Keep the behaviour and add a build diagnostic                                   | no JSON change                              | the validator still accepts everything                                  |
 
-Recommended: **a**, for the four case types and for intersections made only of templates and case types. Join it to a
-release that may break the JSON format, or accept the break for these types, as the owner prefers.
+Decided: **a**, for the four case types and for intersections made only of templates and case types.
 
-**Option for the owner: b.** A value is uppercase when `v === v.toUpperCase()`; the other three follow the same idea,
+**Later, not here: b.** A value is uppercase when `v === v.toUpperCase()`; the other three follow the same idea,
 on the whole text or the first letter. The rule could reuse what the case formats have, without their transform.
 
 - The type id of these types changes (today they share the one of `unknown`), so the disk cache version goes up: main's
@@ -86,14 +87,14 @@ on the whole text or the first letter. The rule could reuse what the case format
 
 ## Limits
 
-- With option a, `'ab'` still passes `Uppercase<string>`, and joined templates check that the value is a text, not the
+- `'ab'` still passes `Uppercase<string>`, and joined templates check that the value is a text, not the
   patterns.
 - `` `x-${Uppercase<string>}` `` still takes any case after `x-`, and `` Uppercase<`a${string}`> `` after the `A`.
 
 ## Docs
 
 The page on string formats, existing section on the text formats: one line that `Uppercase<string>` is checked as a
-text only, and that `TF.Uppercase` checks the case. With option b, say that the case is checked.
+text only, and that `TF.Uppercase` checks the case.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
 change touched, review its report against the code, and commit it as its own commit.
@@ -103,6 +104,6 @@ change touched, review its report against the code, and commit it as its own com
 - No row of the first table accepts `5`, `null` or `{}`, through both call shapes (`getRunTypeId<T>()` and
   `getRunTypeId(value)`), alone, in a property, in an array and in a union.
 - The JSON schema says `string`, and every mock is a text that validates.
-- The owner agreed the JSON change, and the release notes name it.
+- The release notes name the JSON change.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.

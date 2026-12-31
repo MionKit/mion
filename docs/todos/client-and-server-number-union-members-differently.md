@@ -2,19 +2,21 @@
 type: fix
 spec: guidelines
 size: complex
-status: blocked
+status: ready
 created: 2026-12-26
 ---
 
 # A client and a server built apart can number the members of a union differently
 
-**Do not build this as is.** The cure changes the JSON format, which is a breaking change. It is designed with the
-owner before any build (owner, 2026-12-26). This todo only keeps the finding, the options and a recommendation.
+## Order
+
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Size
 
 `complex` at least: it changes the JSON format of some unions, and crosses the compiler, every JSON family and the
-mocks. The owner's design may split it.
+mocks.
 
 ## Intent
 
@@ -59,11 +61,14 @@ The last row also happens with `A | B` directly: the client writes `{"at":[1,"19
   `{at: Date} | {qty: bigint}` directly decodes well.
 - One build is always right with itself. A disk cache that keeps an old member order is another bug with its own small
   fix. That fix does not help here.
-- No prior discussion beyond the owner's answer above.
+- It needs another load order: seen with `files: ["src/main.ts"]` in both projects, not with `include: ["src"]` in both.
+- Owner, 2026-12-31: **option a** below, one fixed order taken from the members' content. The JSON format changes
+  once: this change, the texts read as `unknown` today (`Uppercase<string>`), and a union member with an `unknown`
+  property ship in the same release.
 
 ## Direction
 
-The options, for the design with the owner:
+The options:
 
 | option                                                                      | what it gives                                                  | cost                                                                             |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -73,19 +78,20 @@ The options, for the design with the owner:
 | d. Put the member order in the type id                                      | a mismatch can be seen, where ids are compared                 | good data is still refused; one type gets several ids                            |
 | e. A build warning for two members with the same name from different files   | the user can rename one                                        | nothing is cured, and a warning on correct code                                  |
 
-Recommended: **a**, once, in a release that may break the JSON format. It is the only one that makes "same type id"
-mean "same JSON". It leaves the format's shape as it is: only the numbers change.
+Decided: **a**. It is the only one that makes "same type id" mean "same JSON". It leaves the format's shape as it is:
+only the numbers change.
 
-To settle in the design:
+Still open, show the owner with the plan:
 
 - Whether only the number in the JSON follows the fixed order, or the member order everything reads. The second also
   moves seeded mocks, `unionIndex`, and which member wins when a value fits two.
 - How a stored value or an older peer is handled: refused, or read by a version mark.
-- The fixed order must not depend on file paths, names or the cache.
+
+The fixed order must not depend on file paths, names or the cache. The implementer plans the details.
 
 ## Limits
 
-- Nothing is fixed until the design is agreed. Until then the way round is to give the two types different names.
+- Until it is built, the way round is to give the two types different names.
 - JSON already stored with the old numbers cannot be told from the new one, unless the design adds a mark.
 
 ## Docs
@@ -98,7 +104,7 @@ change touched, review its report against the code, and commit it as its own com
 
 ## Done when
 
-- The owner agreed the design, and this todo was rewritten to it.
+- The owner saw the two open points in the plan.
 - Two projects that share the three files above, and load them in another order, read each other's JSON: default,
   compact and the bare `A | B`, for both rows of `b.ts`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each

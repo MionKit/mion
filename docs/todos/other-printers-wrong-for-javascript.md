@@ -11,6 +11,10 @@ created: 2026-12-27
 A bell, an unprintable character past U+FFFF, half a character (`'\ud800'`) and an infinite number are right in literals,
 enum values, property names, `replace` rules and the validator of a template text. These places are not.
 
+## Order
+
+After the breaking release (owner, 2026-12-31).
+
 ## Problem
 
 ```ts
@@ -29,7 +33,7 @@ Run and seen in JavaScript:
    without a message: `getRunType<TF.Number<{max: 1e999}>>().formatAnnotation` is `undefined`, since the annotation writer
    skips a value that JSON refuses.
 
-Seen in the printed code only, so show each one failing in JavaScript first:
+Items 3 to 7 were run and seen in JavaScript too (2026-12-30). Item 8 was not, so show it failing first:
 
 3. **Credit card `separators`.** The string formats' param printer uses `strconv.Quote`: `separators: '\x07'` accepts `a`.
 4. **Character and value lists.** `allowedChars: {val: '\ud800'}` refuses `'\ud800'`: the string formats' own regular

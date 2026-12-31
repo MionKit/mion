@@ -1,0 +1,64 @@
+---
+type: fix
+spec: guidelines
+size: medium
+status: ready
+created: 2026-12-31
+---
+
+# Rare mocks that break the rules of their type
+
+## Size
+
+`medium`: eight small causes, all in the mock generator and its helpers.
+
+## Order
+
+After the breaking release (owner, 2026-12-31).
+
+## Intent
+
+A mock is valid, or it throws (owner, 2026-12-31).
+
+## Context
+
+Each example was run on `main`, 2026-12-30.
+
+| type                                                                                                    | today                               | right                    |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------ |
+| 1. `TF.Number<{min: -1e308; max: 1e308}>`                                                               | `Infinity`                          | a number between them    |
+| 2. `TF.Number<{gt: 1e17; multipleOf: 1}>`                                                               | invalid, 200 of 200                 | the next number there is |
+| 3. `TF.StringTime<{format: 'HH:mm'; min: 'now+PT2H'}>`, late in the day                                 | `'24:13'`                           | throws                   |
+| 4. `TF.Date<{min: 'now+P1D'}>`                                                                          | the limit itself, 9 of 20,000 fail  | a later moment           |
+| 5. `TF.FormattedObject<{toString?: string}, {minProperties: 1}>`                                        | `{toString: undefined}`, 103 of 200 | `toString` holds a text  |
+| 6. `propertyNames: 'toString' \| 'valueOf'` on a `Record<string, number>`                               | always `{}`, or throws              | these keys               |
+| 7. `TF.FormattedArray<string[], {contains: string; minContains: 0; minItems: 1}>`                       | throws, 200 of 200                  | a list of texts          |
+| 8. `TF.FormattedObject<{b: string; [key: number]: string}, {propertyNames: TF.String<{maxLength: 3}>}>` | text keys, 195 of 200 invalid       | number keys              |
+
+- 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
+- 3: owner, 2026-12-31: a time limit past midnight throws. This is a breaking change: if this todo waits, build row 3
+  on its own, in the breaking release.
+- 5: owner, 2026-12-31: a member written as `undefined` counts like any other key, the cheap way.
+- 6: the code asks `name in object`, which is true for every inherited name. Ask for an own key.
+- 7: the same with `minContains: 1; minItems: 5`. Tried before: put refused items back in the last of the 32 tries, 25
+  to 40 lines in Go. No valid mock changed.
+
+## Direction
+
+- 4: an open end gets a range, and a `now` limit is kept a few seconds away.
+
+Seeded values may change only for the types above and for `now` limits. The implementer plans the details.
+
+## Docs
+
+The mocking guide: only if it says something about a time limit past midnight.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
+change touched, review its report against the code, and commit it as its own commit.
+
+## Done when
+
+- Each row gives its right result for 2000 seeds, in JavaScript and in a scriptc build.
+- Seeded values of every other type are the same as before.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.

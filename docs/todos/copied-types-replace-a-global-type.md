@@ -13,6 +13,11 @@ created: 2026-12-27
 `medium`: one area (the step that copies types into a pure function's typed module), but names must be known before
 the first copy is written, which is a new pass over the types.
 
+## Order
+
+After the breaking release (owner, 2026-12-31). Build the two todos on copied types in a pure function's module
+together: same code.
+
 ## Intent
 
 A TypeScript build (`emitMode: 'ts'`) copies the types a pure function names into its generated module. A copy must
@@ -87,7 +92,7 @@ Options:
    many more are globals, so ordinary types get renamed with no clash, and the output changes with the `lib` setting.
 3. **Always add a suffix to copies.** Rejected: every name in the output changes and it reads worse.
 
-The owner asked for this todo. There was no further discussion of the options.
+Owner, 2026-12-31: option 1.
 
 ## Direction
 

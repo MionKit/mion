@@ -12,6 +12,10 @@ created: 2026-12-27
 
 `small`: one place in the validator's typed output.
 
+## Order
+
+After the breaking release (owner, 2026-12-31).
+
 ## Intent
 
 A TypeScript build (`emitMode: 'ts'`) must give modules that pass the user's type check. With `typedInput: true` one
