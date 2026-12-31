@@ -787,8 +787,7 @@ export const errorsOf = createGetValidationErrorsFn<unknown>();`,
 export const isAnything = createValidateFn<unknown>();`,
 	})
 
-	// A format annotation is checked wherever it sits (ScopeGraph); the missing-runtime code is about
-	// the host, not the type, hence ScopeNotSource.
+	// A format is checked wherever it sits (ScopeGraph); the missing-runtime code is about the host, hence ScopeNotSource.
 	Register(Definition{Code: CodeFMTSampleMismatch, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format mockSample does not match pattern",
 		Headline: "TypeFormat mockSample \"{sample}\" does not match its pattern /{pattern}/; fix the sample or the pattern.",
 		Summary:  "A `mockSample` does not match its `pattern` (checked with the same regex your validator uses), so mock data built from it would fail validation. Change the sample or the pattern so they agree.",
@@ -796,7 +795,7 @@ export const isAnything = createValidateFn<unknown>();`,
 	})
 	Register(Definition{Code: CodeFMTInvalidParams, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "invalid type-format params",
 		Headline: "Invalid type-format params: {reason}",
-		Summary:  "A format's settings break one of its rules, so its validator would be wrong or would throw. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, `mockSamples` of the wrong type, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Two different formats on one value (`TF.Email & TF.String<{maxLength: 20}>`) and one param with two values (`TF.Number<{min: 5}> & TF.Number<{min: 8}>`) are refused: put every param in one format, `TF.Email<{maxLength: 20}>`. Each param needs one exact value, so `{min: number}`, `{max: 1 | 2}` and `{max?: 5}` are refused too: write the value, or `undefined` for no limit. An unknown param such as `{maxLenght: 5}` is refused, except in a format with your own name. So are options a builder does not take, such as `TF.int8({min: 1})`. Change the settings the message names.",
+		Summary:  "A format's settings break one of its rules. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, `mockSamples` of the wrong type, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Two different formats on one value (`TF.Email & TF.String<{maxLength: 20}>`) and one param with two values (`TF.Number<{min: 5}> & TF.Number<{min: 8}>`) are refused: put every param in one format, `TF.Email<{maxLength: 20}>`. Each param needs one exact value, so `{min: number}`, `{max: 1 | 2}` and `{max?: 5}` are refused too: write the value, or `undefined` for no limit. An unknown param (`{maxLenght: 5}`) and options a builder does not take (`TF.int8({min: 1})`) are refused too. A `TF.FormatBrand` with your own name takes any param. Change the settings the message names.",
 	})
 	Register(Definition{Code: CodeFMTSampleBounds, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format mockSample violates a sibling constraint",
 		Headline: "TypeFormat mockSample violates a sibling constraint: {reason}",
