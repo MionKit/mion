@@ -23,26 +23,26 @@ func Name(unknown string, candidates []string) string {
 }
 
 // editDistance counts added, dropped, changed and swapped letters between two short ASCII names.
-func editDistance(a, b string) int {
-	rows := make([][]int, len(a)+1)
+func editDistance(unknown, candidate string) int {
+	rows := make([][]int, len(unknown)+1)
 	for i := range rows {
-		rows[i] = make([]int, len(b)+1)
+		rows[i] = make([]int, len(candidate)+1)
 		rows[i][0] = i
 	}
 	for j := range rows[0] {
 		rows[0][j] = j
 	}
-	for i := 1; i <= len(a); i++ {
-		for j := 1; j <= len(b); j++ {
+	for i := 1; i <= len(unknown); i++ {
+		for j := 1; j <= len(candidate); j++ {
 			cost := 1
-			if a[i-1] == b[j-1] {
+			if unknown[i-1] == candidate[j-1] {
 				cost = 0
 			}
 			rows[i][j] = min(rows[i][j-1]+1, rows[i-1][j]+1, rows[i-1][j-1]+cost)
-			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+			if i > 1 && j > 1 && unknown[i-1] == candidate[j-2] && unknown[i-2] == candidate[j-1] {
 				rows[i][j] = min(rows[i][j], rows[i-2][j-2]+1)
 			}
 		}
 	}
-	return rows[len(a)][len(b)]
+	return rows[len(unknown)][len(candidate)]
 }

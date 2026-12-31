@@ -128,6 +128,7 @@ function assertionsValueFirstDefine(): void {
   // exec?: never blocker on StringPatternArgs, load-bearing now that a
   // RegExp — which has source + flags — would otherwise fit structurally).
   // @ts-expect-error — a bare `/regex/` is not a valid pattern.
+  // @mion-expect-error format-invalid-params
   TF.string({pattern: /^[a-z-]+$/});
 
   // Leaf builders return `RunType<FormatX<P>>` — the generic run-type carrying
@@ -177,6 +178,7 @@ function assertionsValueFirstDefine(): void {
   TF.date({integer: true});
 
   // @ts-expect-error — `boolean` takes no params at all.
+  // @mion-expect-error format-invalid-params
   RT.boolean({maxLength: 5});
 
   // @ts-expect-error — `pattern` is a string-only param, not a number param.
@@ -185,6 +187,7 @@ function assertionsValueFirstDefine(): void {
 
   // @ts-expect-error — `bigint` bounds are bigint-valued; a number `5` (not
   // `5n`) errors on the value type.
+  // @mion-expect-error format-invalid-params
   TF.bigInt({min: 5});
 
   // @ts-expect-error — a temporal builder's only params are min/max/gt/lt; a
@@ -284,8 +287,10 @@ function assertionsEmailPresetRoads(): void {
   void (undefined as unknown as [AddressWithLocalPart, IdnWithDomain]);
 
   // @ts-expect-error — the builders pin the same keys.
+  // @mion-expect-error format-invalid-params
   TF.emailAddress({localPart: {maxLength: 8}});
   // @ts-expect-error — same on the idn builder.
+  // @mion-expect-error format-invalid-params
   TF.idnEmail({domain: {maxLength: 253}});
 
   // EmailParts pins its split keys: they ARE the format.
@@ -308,8 +313,10 @@ function assertionsQuickPresetsRejectParts(): void {
   type PunycodeDomain = TF.EmailPunycode<{domain: {maxLength: 100}}>;
   void (undefined as unknown as [DomainMaxParts, HostnameNames, EmailLocalPart, PunycodeDomain]);
   // @ts-expect-error — the builders reject the same keys.
+  // @mion-expect-error format-invalid-params
   TF.domain({maxLength: 100, maxParts: 2});
   // @ts-expect-error — same on the email builder.
+  // @mion-expect-error format-invalid-params
   TF.email({maxLength: 100, localPart: {maxLength: 8}});
   // allowedValues is a whole-value check, so the quick domain keeps it.
   TF.domain({allowedValues: {val: ['example.com']}});

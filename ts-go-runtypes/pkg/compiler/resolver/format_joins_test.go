@@ -90,11 +90,7 @@ var acceptedJoins = []limitCase{
 
 func scanJoin(t *testing.T, source string) (sites []protocol.Site, messages []string) {
 	t.Helper()
-	session := setupInline(t, map[string]string{"a.ts": `import {createValidateFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
-import * as RT from '@mionjs/run-types/builders';
-import * as TF from '@mionjs/run-types/formats';
-` + source})
+	session := setupInline(t, map[string]string{"a.ts": optionsHeader + source})
 	response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true, IncludeRunTypes: true})
 	if response.Error != "" {
 		t.Fatal(response.Error)

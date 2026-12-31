@@ -15,13 +15,14 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// siteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
 // Every call reports the wrong formats its type reaches, whatever its functions read; Dedupe drops the same report from a validator.
 // A refused format that one of the earlier diagnostics explains is not reported again at that call.
 func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diagnostics.Diagnostic) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil
 	}
+	// The checks count generated samples, and a scan of the whole program can add types after the last call.
+	sess.enrichPatternSamples()
 	refTable := sess.cache.NodesView()
 	refused, wrong := sess.checkFormats(refTable)
 	if !refused && len(wrong) == 0 {

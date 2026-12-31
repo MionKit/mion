@@ -80,403 +80,227 @@ export const FORMAT_ERROR_KEYS = {
   uuid: ['version'],
 } as const;
 
-// The options each format takes, a nested one by its path; the build refuses any other.
-export type FormatOptionPaths = {
-  bigintFormat: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum' | 'multipleOf';
-  creditCard:
-    | 'networks'
-    | 'separators'
-    | 'transform'
-    | 'transform.capitalize'
-    | 'transform.lowercase'
-    | 'transform.replace'
-    | 'transform.replace.replaceValue'
-    | 'transform.replace.searchValue'
-    | 'transform.replaceAll'
-    | 'transform.replaceAll.replaceValue'
-    | 'transform.replaceAll.searchValue'
-    | 'transform.stripSeparators'
-    | 'transform.trim'
-    | 'transform.uppercase';
-  date: 'exclusiveMaximum' | 'exclusiveMinimum' | 'format' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  dateTime:
-    | 'date'
-    | 'date.exclusiveMaximum'
-    | 'date.exclusiveMinimum'
-    | 'date.format'
-    | 'date.gt'
-    | 'date.lt'
-    | 'date.max'
-    | 'date.maximum'
-    | 'date.min'
-    | 'date.minimum'
-    | 'exclusiveMaximum'
-    | 'exclusiveMinimum'
-    | 'gt'
-    | 'lt'
-    | 'max'
-    | 'maximum'
-    | 'min'
-    | 'minimum'
-    | 'splitChar'
-    | 'time'
-    | 'time.exclusiveMaximum'
-    | 'time.exclusiveMinimum'
-    | 'time.format'
-    | 'time.gt'
-    | 'time.lt'
-    | 'time.max'
-    | 'time.maximum'
-    | 'time.min'
-    | 'time.minimum';
-  domain:
-    | 'allowedValues'
-    | 'allowedValues.desc'
-    | 'allowedValues.errorMessage'
-    | 'allowedValues.ignoreCase'
-    | 'allowedValues.mockSamples'
-    | 'allowedValues.val'
-    | 'maxLength'
-    | 'maxParts'
-    | 'minLength'
-    | 'minParts'
-    | 'mockSamples'
-    | 'names'
-    | 'names.allowedValues'
-    | 'names.allowedValues.desc'
-    | 'names.allowedValues.errorMessage'
-    | 'names.allowedValues.ignoreCase'
-    | 'names.allowedValues.mockSamples'
-    | 'names.allowedValues.val'
-    | 'names.disallowedValues'
-    | 'names.disallowedValues.desc'
-    | 'names.disallowedValues.errorMessage'
-    | 'names.disallowedValues.ignoreCase'
-    | 'names.disallowedValues.mockSamples'
-    | 'names.disallowedValues.val'
-    | 'names.maxLength'
-    | 'names.minLength'
-    | 'names.mockSamples'
-    | 'names.pattern'
-    | 'names.pattern.flags'
-    | 'names.pattern.message'
-    | 'names.pattern.mockSamples'
-    | 'names.pattern.source'
-    | 'names.pattern.unsafePattern'
-    | 'pattern'
-    | 'pattern.flags'
-    | 'pattern.message'
-    | 'pattern.mockSamples'
-    | 'pattern.source'
-    | 'pattern.unsafePattern'
-    | 'pattern.val'
-    | 'tld'
-    | 'tld.allowedValues'
-    | 'tld.allowedValues.desc'
-    | 'tld.allowedValues.errorMessage'
-    | 'tld.allowedValues.ignoreCase'
-    | 'tld.allowedValues.mockSamples'
-    | 'tld.allowedValues.val'
-    | 'tld.disallowedValues'
-    | 'tld.disallowedValues.desc'
-    | 'tld.disallowedValues.errorMessage'
-    | 'tld.disallowedValues.ignoreCase'
-    | 'tld.disallowedValues.mockSamples'
-    | 'tld.disallowedValues.val'
-    | 'tld.maxLength'
-    | 'tld.minLength'
-    | 'tld.mockSamples'
-    | 'tld.pattern'
-    | 'tld.pattern.flags'
-    | 'tld.pattern.message'
-    | 'tld.pattern.mockSamples'
-    | 'tld.pattern.source'
-    | 'tld.pattern.unsafePattern'
-    | 'transform'
-    | 'transform.capitalize'
-    | 'transform.lowercase'
-    | 'transform.replace'
-    | 'transform.replace.replaceValue'
-    | 'transform.replace.searchValue'
-    | 'transform.replaceAll'
-    | 'transform.replaceAll.replaceValue'
-    | 'transform.replaceAll.searchValue'
-    | 'transform.trim'
-    | 'transform.uppercase';
-  email:
-    | 'domain'
-    | 'domain.allowedValues'
-    | 'domain.allowedValues.desc'
-    | 'domain.allowedValues.errorMessage'
-    | 'domain.allowedValues.ignoreCase'
-    | 'domain.allowedValues.mockSamples'
-    | 'domain.allowedValues.val'
-    | 'domain.maxLength'
-    | 'domain.maxParts'
-    | 'domain.minLength'
-    | 'domain.minParts'
-    | 'domain.mockSamples'
-    | 'domain.names'
-    | 'domain.names.allowedValues'
-    | 'domain.names.allowedValues.desc'
-    | 'domain.names.allowedValues.errorMessage'
-    | 'domain.names.allowedValues.ignoreCase'
-    | 'domain.names.allowedValues.mockSamples'
-    | 'domain.names.allowedValues.val'
-    | 'domain.names.disallowedValues'
-    | 'domain.names.disallowedValues.desc'
-    | 'domain.names.disallowedValues.errorMessage'
-    | 'domain.names.disallowedValues.ignoreCase'
-    | 'domain.names.disallowedValues.mockSamples'
-    | 'domain.names.disallowedValues.val'
-    | 'domain.names.maxLength'
-    | 'domain.names.minLength'
-    | 'domain.names.mockSamples'
-    | 'domain.names.pattern'
-    | 'domain.names.pattern.flags'
-    | 'domain.names.pattern.message'
-    | 'domain.names.pattern.mockSamples'
-    | 'domain.names.pattern.source'
-    | 'domain.names.pattern.unsafePattern'
-    | 'domain.pattern'
-    | 'domain.pattern.flags'
-    | 'domain.pattern.message'
-    | 'domain.pattern.mockSamples'
-    | 'domain.pattern.source'
-    | 'domain.pattern.unsafePattern'
-    | 'domain.pattern.val'
-    | 'domain.tld'
-    | 'domain.tld.allowedValues'
-    | 'domain.tld.allowedValues.desc'
-    | 'domain.tld.allowedValues.errorMessage'
-    | 'domain.tld.allowedValues.ignoreCase'
-    | 'domain.tld.allowedValues.mockSamples'
-    | 'domain.tld.allowedValues.val'
-    | 'domain.tld.disallowedValues'
-    | 'domain.tld.disallowedValues.desc'
-    | 'domain.tld.disallowedValues.errorMessage'
-    | 'domain.tld.disallowedValues.ignoreCase'
-    | 'domain.tld.disallowedValues.mockSamples'
-    | 'domain.tld.disallowedValues.val'
-    | 'domain.tld.maxLength'
-    | 'domain.tld.minLength'
-    | 'domain.tld.mockSamples'
-    | 'domain.tld.pattern'
-    | 'domain.tld.pattern.flags'
-    | 'domain.tld.pattern.message'
-    | 'domain.tld.pattern.mockSamples'
-    | 'domain.tld.pattern.source'
-    | 'domain.tld.pattern.unsafePattern'
-    | 'domain.transform'
-    | 'domain.transform.capitalize'
-    | 'domain.transform.lowercase'
-    | 'domain.transform.replace'
-    | 'domain.transform.replace.replaceValue'
-    | 'domain.transform.replace.searchValue'
-    | 'domain.transform.replaceAll'
-    | 'domain.transform.replaceAll.replaceValue'
-    | 'domain.transform.replaceAll.searchValue'
-    | 'domain.transform.trim'
-    | 'domain.transform.uppercase'
-    | 'localPart'
-    | 'localPart.allowedChars'
-    | 'localPart.allowedChars.desc'
-    | 'localPart.allowedChars.errorMessage'
-    | 'localPart.allowedChars.ignoreCase'
-    | 'localPart.allowedChars.mockSamples'
-    | 'localPart.allowedChars.val'
-    | 'localPart.allowedValues'
-    | 'localPart.allowedValues.desc'
-    | 'localPart.allowedValues.errorMessage'
-    | 'localPart.allowedValues.ignoreCase'
-    | 'localPart.allowedValues.mockSamples'
-    | 'localPart.allowedValues.val'
-    | 'localPart.contentEncoding'
-    | 'localPart.contentMediaType'
-    | 'localPart.disallowedChars'
-    | 'localPart.disallowedChars.desc'
-    | 'localPart.disallowedChars.errorMessage'
-    | 'localPart.disallowedChars.ignoreCase'
-    | 'localPart.disallowedChars.mockSamples'
-    | 'localPart.disallowedChars.val'
-    | 'localPart.disallowedValues'
-    | 'localPart.disallowedValues.desc'
-    | 'localPart.disallowedValues.errorMessage'
-    | 'localPart.disallowedValues.ignoreCase'
-    | 'localPart.disallowedValues.mockSamples'
-    | 'localPart.disallowedValues.val'
-    | 'localPart.generator'
-    | 'localPart.length'
-    | 'localPart.maxLength'
-    | 'localPart.minLength'
-    | 'localPart.mockSamples'
-    | 'localPart.pattern'
-    | 'localPart.pattern.flags'
-    | 'localPart.pattern.message'
-    | 'localPart.pattern.mockSamples'
-    | 'localPart.pattern.source'
-    | 'localPart.pattern.unsafePattern'
-    | 'localPart.transform'
-    | 'localPart.transform.capitalize'
-    | 'localPart.transform.lowercase'
-    | 'localPart.transform.replace'
-    | 'localPart.transform.replace.replaceValue'
-    | 'localPart.transform.replace.searchValue'
-    | 'localPart.transform.replaceAll'
-    | 'localPart.transform.replaceAll.replaceValue'
-    | 'localPart.transform.replaceAll.searchValue'
-    | 'localPart.transform.trim'
-    | 'localPart.transform.uppercase'
-    | 'maxLength'
-    | 'minLength'
-    | 'mockSamples'
-    | 'pattern'
-    | 'pattern.flags'
-    | 'pattern.message'
-    | 'pattern.mockSamples'
-    | 'pattern.source'
-    | 'pattern.unsafePattern'
-    | 'pattern.val'
-    | 'transform'
-    | 'transform.capitalize'
-    | 'transform.lowercase'
-    | 'transform.replace'
-    | 'transform.replace.replaceValue'
-    | 'transform.replace.searchValue'
-    | 'transform.replaceAll'
-    | 'transform.replaceAll.replaceValue'
-    | 'transform.replaceAll.searchValue'
-    | 'transform.trim'
-    | 'transform.uppercase';
-  formattedArray: 'contains' | 'maxContains' | 'maxItems' | 'minContains' | 'minItems' | 'uniqueItems';
-  formattedMap: 'contains' | 'maxContains' | 'maxItems' | 'minContains' | 'minItems' | 'uniqueItems';
-  formattedObject:
-    | 'additionalOwn'
-    | 'closed'
-    | 'closedPatterns'
-    | 'maxProperties'
-    | 'minProperties'
-    | 'patternProperties'
-    | 'propertyNames';
-  formattedSet: 'contains' | 'maxContains' | 'maxItems' | 'minContains' | 'minItems' | 'uniqueItems';
-  ip:
-    | 'allowLocalHost'
-    | 'allowPort'
-    | 'transform'
-    | 'transform.capitalize'
-    | 'transform.lowercase'
-    | 'transform.replace'
-    | 'transform.replace.replaceValue'
-    | 'transform.replace.searchValue'
-    | 'transform.replaceAll'
-    | 'transform.replaceAll.replaceValue'
-    | 'transform.replaceAll.searchValue'
-    | 'transform.trim'
-    | 'transform.uppercase'
-    | 'version';
-  nativeDate: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  nativeUrl:
-    | 'maxLength'
-    | 'minLength'
-    | 'mockSamples'
-    | 'pattern'
-    | 'pattern.flags'
-    | 'pattern.message'
-    | 'pattern.mockSamples'
-    | 'pattern.source'
-    | 'pattern.unsafePattern'
-    | 'pattern.val';
-  numberFormat:
-    | 'exclusiveMaximum'
-    | 'exclusiveMinimum'
-    | 'float'
-    | 'gt'
-    | 'integer'
-    | 'isCurrency'
-    | 'lt'
-    | 'max'
-    | 'maximum'
-    | 'min'
-    | 'minimum'
-    | 'multipleOf'
-    | 'multipleOfTolerance';
-  stringFormat:
-    | 'allowedChars'
-    | 'allowedChars.desc'
-    | 'allowedChars.errorMessage'
-    | 'allowedChars.ignoreCase'
-    | 'allowedChars.mockSamples'
-    | 'allowedChars.val'
-    | 'allowedValues'
-    | 'allowedValues.desc'
-    | 'allowedValues.errorMessage'
-    | 'allowedValues.ignoreCase'
-    | 'allowedValues.mockSamples'
-    | 'allowedValues.val'
-    | 'contentEncoding'
-    | 'contentMediaType'
-    | 'disallowedChars'
-    | 'disallowedChars.desc'
-    | 'disallowedChars.errorMessage'
-    | 'disallowedChars.ignoreCase'
-    | 'disallowedChars.mockSamples'
-    | 'disallowedChars.val'
-    | 'disallowedValues'
-    | 'disallowedValues.desc'
-    | 'disallowedValues.errorMessage'
-    | 'disallowedValues.ignoreCase'
-    | 'disallowedValues.mockSamples'
-    | 'disallowedValues.val'
-    | 'generator'
-    | 'length'
-    | 'maxLength'
-    | 'minLength'
-    | 'mockSamples'
-    | 'pattern'
-    | 'pattern.flags'
-    | 'pattern.message'
-    | 'pattern.mockSamples'
-    | 'pattern.source'
-    | 'pattern.unsafePattern'
-    | 'transform'
-    | 'transform.capitalize'
-    | 'transform.lowercase'
-    | 'transform.replace'
-    | 'transform.replace.replaceValue'
-    | 'transform.replace.searchValue'
-    | 'transform.replaceAll'
-    | 'transform.replaceAll.replaceValue'
-    | 'transform.replaceAll.searchValue'
-    | 'transform.trim'
-    | 'transform.uppercase';
-  temporalInstant: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  temporalPlainDate: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  temporalPlainDateTime: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  temporalPlainTime: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  temporalPlainYearMonth: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  temporalZonedDateTime: 'exclusiveMaximum' | 'exclusiveMinimum' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  time: 'exclusiveMaximum' | 'exclusiveMinimum' | 'format' | 'gt' | 'lt' | 'max' | 'maximum' | 'min' | 'minimum';
-  url:
-    | 'maxLength'
-    | 'minLength'
-    | 'mockSamples'
-    | 'pattern'
-    | 'pattern.flags'
-    | 'pattern.message'
-    | 'pattern.mockSamples'
-    | 'pattern.source'
-    | 'pattern.unsafePattern'
-    | 'pattern.val'
-    | 'transform'
-    | 'transform.capitalize'
-    | 'transform.lowercase'
-    | 'transform.replace'
-    | 'transform.replace.replaceValue'
-    | 'transform.replace.searchValue'
-    | 'transform.replaceAll'
-    | 'transform.replaceAll.replaceValue'
-    | 'transform.replaceAll.searchValue'
-    | 'transform.trim'
-    | 'transform.uppercase';
-  uuid: 'version';
+// The options each format takes; the build refuses any other.
+export type FormatOptions = {
+  bigintFormat: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1; multipleOf: 1};
+  creditCard: {
+    networks: 1;
+    separators: 1;
+    transform: {
+      capitalize: 1;
+      lowercase: 1;
+      replace: {replaceValue: 1; searchValue: 1};
+      replaceAll: {replaceValue: 1; searchValue: 1};
+      stripSeparators: 1;
+      trim: 1;
+      uppercase: 1;
+    };
+  };
+  date: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  dateTime: {
+    date: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+    exclusiveMaximum: 1;
+    exclusiveMinimum: 1;
+    gt: 1;
+    lt: 1;
+    max: 1;
+    maximum: 1;
+    min: 1;
+    minimum: 1;
+    splitChar: 1;
+    time: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  };
+  domain: {
+    allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+    maxLength: 1;
+    maxParts: 1;
+    minLength: 1;
+    minParts: 1;
+    mockSamples: 1;
+    names: {
+      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      maxLength: 1;
+      minLength: 1;
+      mockSamples: 1;
+      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+    };
+    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+    tld: {
+      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      maxLength: 1;
+      minLength: 1;
+      mockSamples: 1;
+      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+    };
+    transform: {
+      capitalize: 1;
+      lowercase: 1;
+      replace: {replaceValue: 1; searchValue: 1};
+      replaceAll: {replaceValue: 1; searchValue: 1};
+      trim: 1;
+      uppercase: 1;
+    };
+  };
+  email: {
+    domain: {
+      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      maxLength: 1;
+      maxParts: 1;
+      minLength: 1;
+      minParts: 1;
+      mockSamples: 1;
+      names: {
+        allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+        disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+        maxLength: 1;
+        minLength: 1;
+        mockSamples: 1;
+        pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+      };
+      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+      tld: {
+        allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+        disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+        maxLength: 1;
+        minLength: 1;
+        mockSamples: 1;
+        pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+      };
+      transform: {
+        capitalize: 1;
+        lowercase: 1;
+        replace: {replaceValue: 1; searchValue: 1};
+        replaceAll: {replaceValue: 1; searchValue: 1};
+        trim: 1;
+        uppercase: 1;
+      };
+    };
+    localPart: {
+      allowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      contentEncoding: 1;
+      contentMediaType: 1;
+      disallowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+      generator: 1;
+      length: 1;
+      maxLength: 1;
+      minLength: 1;
+      mockSamples: 1;
+      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+      transform: {
+        capitalize: 1;
+        lowercase: 1;
+        replace: {replaceValue: 1; searchValue: 1};
+        replaceAll: {replaceValue: 1; searchValue: 1};
+        trim: 1;
+        uppercase: 1;
+      };
+    };
+    maxLength: 1;
+    minLength: 1;
+    mockSamples: 1;
+    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+    transform: {
+      capitalize: 1;
+      lowercase: 1;
+      replace: {replaceValue: 1; searchValue: 1};
+      replaceAll: {replaceValue: 1; searchValue: 1};
+      trim: 1;
+      uppercase: 1;
+    };
+  };
+  formattedArray: {contains: 1; maxContains: 1; maxItems: 1; minContains: 1; minItems: 1; uniqueItems: 1};
+  formattedMap: {contains: 1; maxContains: 1; maxItems: 1; minContains: 1; minItems: 1; uniqueItems: 1};
+  formattedObject: {
+    additionalOwn: 1;
+    closed: 1;
+    closedPatterns: 1;
+    maxProperties: 1;
+    minProperties: 1;
+    patternProperties: 1;
+    propertyNames: 1;
+  };
+  formattedSet: {contains: 1; maxContains: 1; maxItems: 1; minContains: 1; minItems: 1; uniqueItems: 1};
+  ip: {
+    allowLocalHost: 1;
+    allowPort: 1;
+    transform: {
+      capitalize: 1;
+      lowercase: 1;
+      replace: {replaceValue: 1; searchValue: 1};
+      replaceAll: {replaceValue: 1; searchValue: 1};
+      trim: 1;
+      uppercase: 1;
+    };
+    version: 1;
+  };
+  nativeDate: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  nativeUrl: {
+    maxLength: 1;
+    minLength: 1;
+    mockSamples: 1;
+    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+  };
+  numberFormat: {
+    exclusiveMaximum: 1;
+    exclusiveMinimum: 1;
+    float: 1;
+    gt: 1;
+    integer: 1;
+    isCurrency: 1;
+    lt: 1;
+    max: 1;
+    maximum: 1;
+    min: 1;
+    minimum: 1;
+    multipleOf: 1;
+    multipleOfTolerance: 1;
+  };
+  stringFormat: {
+    allowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+    allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+    contentEncoding: 1;
+    contentMediaType: 1;
+    disallowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+    disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
+    generator: 1;
+    length: 1;
+    maxLength: 1;
+    minLength: 1;
+    mockSamples: 1;
+    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+    transform: {
+      capitalize: 1;
+      lowercase: 1;
+      replace: {replaceValue: 1; searchValue: 1};
+      replaceAll: {replaceValue: 1; searchValue: 1};
+      trim: 1;
+      uppercase: 1;
+    };
+  };
+  temporalInstant: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  temporalPlainDate: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  temporalPlainDateTime: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  temporalPlainTime: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  temporalPlainYearMonth: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  temporalZonedDateTime: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  time: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  url: {
+    maxLength: 1;
+    minLength: 1;
+    mockSamples: 1;
+    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+    transform: {
+      capitalize: 1;
+      lowercase: 1;
+      replace: {replaceValue: 1; searchValue: 1};
+      replaceAll: {replaceValue: 1; searchValue: 1};
+      trim: 1;
+      uppercase: 1;
+    };
+  };
+  uuid: {version: 1};
 };

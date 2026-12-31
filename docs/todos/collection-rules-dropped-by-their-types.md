@@ -6,7 +6,7 @@ status: ready
 created: 2026-12-31
 ---
 
-# Collection and object rules in a union or an optional key are ignored, with no message
+# Collection and object rules that their types drop are ignored, with no message
 
 ## Size
 
@@ -41,13 +41,15 @@ createValidateFn<TF.FormattedArray<string[], {minContains: 2}>>(); // no rule, t
     its members share, here none.
   - An optional rule: `P extends {contains: infer C}` is false for an optional key, so the rule becomes `unknown`.
   - `minContains` or `maxContains` without `contains`: `CollectionLiteralPart` keeps both keys out, and only
-    `contains` brings them back. It affects arrays and sets.
+    `contains` brings them back. It affects arrays, sets and maps.
+- A builder drops one known option too: `ObjectParamsType` leaves out `additionalOwn`, so
+  `RT.object({a: TF.string()}, {minProperties: 1, additionalOwn: ['a']})` ignores it. The type form keeps it.
 
 ## Direction
 
 Make the types pass on what was written, so the check in the params reader (`typeid/formats.go`) refuses it with the
 same message as the others. No second check. `contains: string | undefined` with a required key stays a valid rule: the
-entry may be `undefined`.
+entry may be `undefined`. A count without `contains` needs its own message, such as "`minContains` needs `contains`".
 
 These types run on every formatted collection: measure the type cost (`type-budget`) before and after. The
 implementer plans the details.

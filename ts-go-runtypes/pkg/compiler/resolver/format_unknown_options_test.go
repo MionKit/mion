@@ -26,6 +26,8 @@ var refusedUnknown = []limitCase{
 	{"TF.Email<{maxLength: 50; minLenght: 5}>", "TF.email({maxLength: 50, minLenght: 5})", "`TF.Email`: unknown option `minLenght`"},
 	{"TF.Date<{max: 'now'; mn: 'now-P1D'}>", "TF.date({max: 'now', mn: 'now-P1D'})", "`TF.Date`: unknown option `mn`, did you mean `min`?"},
 	{"TFT.PlainDate<{max: 'now'; mn: 'now-P1D'}>", "TFT.plainDate({max: 'now', mn: 'now-P1D'})", "`TFT.PlainDate`: unknown option `mn`"},
+	{"TF.String<{transform: {stripSeparators: true}}>", "TF.string({transform: {stripSeparators: true}})", "`TF.String`: unknown option `transform.stripSeparators`"},
+	{"TF.CreditCard<{transform: {stripSeparator: true}}>", "TF.creditCard({transform: {stripSeparator: true}})", "`TF.CreditCard`: unknown option `transform.stripSeparator`, did you mean `stripSeparators`?"},
 	{"TF.CreditCard<{separators: ''; network: ['visa']}>", "TF.creditCard({separators: '', network: ['visa']})", "`TF.CreditCard`: unknown option `network`, did you mean `networks`?"},
 	{"TF.Url<{maxLength: 50; minLenght: 5}>", "TF.url({maxLength: 50, minLenght: 5})", "`TF.Url`: unknown option `minLenght`"},
 	{"TF.IP<{version: 4; allowPorts: true}>", "TF.ip({version: 4, allowPorts: true})", "`TF.IP`: unknown option `allowPorts`"},
@@ -140,6 +142,122 @@ func TestWrongOption_EachCallReportsIt(t *testing.T) {
 		"2 format-invalid-params NumberFormat", "3 format-invalid-params NumberFormat")
 }
 
+func TestWrongOption_EachCallReportsIt_Reflect(t *testing.T) {
+	requireOptionMessages(t, "type Wrong = TF.Number<{min: 9; max: 1}>; declare const value: Wrong;\ngetRunTypeId(value);\nexport const _ = createJsonEncoderFn<{a: Wrong}>();",
+		"2 format-invalid-params NumberFormat", "3 format-invalid-params NumberFormat")
+}
+
+// The message is part of the id.
+func TestFormatOptions_MessageKeepsItsOrder(t *testing.T) {
+	want := "1 format-invalid-params `TF.Number`: unknown option `mni`, did you mean `min`? Also: `max` is `number`, `min` is `number`"
+	requireOptionMessages(t, "getRunTypeId<TF.Number<{mni: 1; min: number; max: number}>>();", want)
+	requireOptionMessages(t, "getRunTypeId<TF.Number<{max: number; min: number; mni: 1}>>();", want)
+}
+
+func TestFormatOptions_AllMistakesInOneMessage(t *testing.T) {
+	requireOptionMessages(t, "getRunTypeId<TF.Number<{mni: 1; max: 8; maximum: 5}>>();",
+		"1 format-invalid-params `TF.Number`: unknown option `mni`, did you mean `min`? Also: two values for `max`. Write it once")
+}
+
+const optionsNotTaken = " does not take these options, so none of them counts. Fix the error TypeScript reports on this call"
+
+func TestLostOptions_InABuilder(t *testing.T) {
+	for call, want := range map[string]string{
+		"TF.domain({maxLength: 100, maxParts: 2})":              "`TF.domain`" + optionsNotTaken,
+		"TF.email({maxLength: 100, localPart: {maxLength: 8}})": "`TF.email`" + optionsNotTaken,
+		"TF.string({maxLength: 'x'})":                           "`TF.string`" + optionsNotTaken,
+		"TF.string({maxLength: 'x', maxLenght: 5})":             "`TF.String`: unknown option `maxLenght`, did you mean `maxLength`?",
+		"TF.string({pattern: /^a$/})":                           "`TF.string`" + optionsNotTaken,
+		"RT.array(TF.string(), {maxItems: 'x'})":                "`RT.array`" + optionsNotTaken,
+		"RT.map(TF.string(), TF.string(), {maxItems: 'x'})":     "`RT.map`" + optionsNotTaken,
+		"RT.object({a: TF.string()}, {maxProperties: 'x'})":     "`RT.object`" + optionsNotTaken,
+		"TF.uuidv7({version: '7'})":                             "`TF.uuidv7` takes no options here, so none of them counts. Remove them",
+		"TF.int8({min: 1})":                                     "`TF.int8` takes no options here, so none of them counts. Remove them",
+		"RT.boolean({maxLength: 5})":                            "`RT.boolean` takes no options here, so none of them counts. Remove them",
+	} {
+		t.Run(call, func(t *testing.T) {
+			requireOptionMessages(t, call+";", "1 format-invalid-params "+want)
+			requireOptionMessages(t, "export const _ = createValidateFn("+call+");", "1 format-invalid-params "+want)
+		})
+	}
+}
+
+func TestLostOptions_EveryBuilderTakesItsOwnArguments(t *testing.T) {
+	textBuilders := "string alpha alphaNumeric numeric lowercase uppercase capitalize base16 base32 base64 jsonContent jsonContentBase64 jsonPointer relativeJsonPointer regexString " +
+		"stringDuration stringUrl stringUrlFile stringUrlHttp url urlFile urlHttp uri uriReference uriTemplate iri iriReference hostname idnHostname " +
+		"domain domainParts domainPunycode domainUnicode email emailAddress emailParts emailPunycode idnEmail"
+	options := map[string][]string{
+		"TF.": strings.Fields("uuid uuidv4 uuidv7 integer float positive negative positiveInt negativeInt int8 int16 int32 uint8 uint16 uint32 " +
+			"bigPositive bigNegative bigPositiveInt bigNegativeInt bigInt64 bigUInt64"),
+		"RT.": strings.Fields("any unknown never voidType boolean symbol regexp"),
+	}
+	var calls []string
+	for prefix, names := range options {
+		for _, name := range names {
+			calls = append(calls, prefix+name+"()", prefix+name+"(undefined)")
+		}
+	}
+	for names, arguments := range map[string][]string{
+		textBuilders: {"{maxLength: 50}", "{maxLength: 50, minLength: undefined}"},
+		"ip ipv4 ipv6 ipWithPort ipv4WithPort ipv6WithPort": {"{allowLocalHost: true}", "{allowLocalHost: undefined}"},
+		"number currency": {"{min: 1}", "{min: 1, max: undefined}"},
+		"bigInt":          {"{min: 1n}", "{min: 1n, max: undefined}"},
+		"date":            {"{min: 'now'}", "{min: 'now', max: undefined}"},
+		"creditCard":      {"{networks: ['visa']}", "{separators: ' -', networks: undefined}"},
+		"stringDate":      {"{format: 'YYYY-MM-DD'}", "{format: 'YYYY-MM-DD', min: undefined}"},
+		"stringTime":      {"{format: 'HH:mm'}", "{format: 'HH:mm', min: undefined}"},
+	} {
+		for _, name := range strings.Fields(names) {
+			calls = append(calls, "TF."+name+"()", "TF."+name+"(undefined)")
+			for _, argument := range arguments {
+				calls = append(calls, "TF."+name+"("+argument+")")
+			}
+		}
+	}
+	for _, name := range strings.Fields("instant zonedDateTime plainDate plainTime plainDateTime plainYearMonth") {
+		calls = append(calls, "TFT."+name+"()", "TFT."+name+"({max: 'now', min: undefined})")
+	}
+	calls = append(calls, "TF.stringDateTime()", "TF.string({maxLength: 5}, TF.brand('Name'))", "TF.number({min: 1}, TF.brand('Age'))",
+		"TF.string({pattern: {source: '^a$', flags: 'i', mockSamples: ['a']}})", "TF.string({pattern: slug})", "TFT.duration()", "TFT.plainMonthDay()")
+	const text = "TF.string()"
+	for _, arguments := range []string{"", ", {minItems: 1}", ", {minItems: 1, maxItems: undefined}", ", {contains: %s, minContains: 2}"} {
+		one, pair := strings.Replace(arguments, "%s", text, 1), strings.Replace(arguments, "%s", "RT.tuple({required: ["+text+", "+text+"]})", 1)
+		calls = append(calls, "RT.array("+text+one+")", "RT.set("+text+one+")", "RT.map("+text+", "+text+pair+")")
+	}
+	for _, arguments := range []string{"", ", {minProperties: 1}", ", {minProperties: 1, maxProperties: undefined}"} {
+		calls = append(calls, "RT.object({a: "+text+"}"+arguments+")", "RT.record("+text+arguments+")", "RT.record(TF.alpha(), "+text+arguments+")")
+	}
+	calls = append(calls, "RT.literal('a')", "RT.tuple(["+text+"])", "RT.tuple([RT.slot('a', "+text+")])", "RT.union(["+text+", TF.number()])",
+		"RT.intersection(RT.object({a: "+text+"}), RT.object({b: "+text+"}))", "RT.promise("+text+")", "RT.partial(RT.object({a: "+text+"}))",
+		"RT.pick(RT.object({a: "+text+"}), ['a'])", "RT.exclude(RT.union(["+text+", TF.number()]), TF.number())", "RT.func(["+text+"], "+text+")",
+		"RT.object({a: RT.propMod({optional: true}, "+text+"), b: RT.optional("+text+")})", "RT.enumType({A: 'a'} as const)",
+		"RT.object({a: "+text+"}, {closed: ['a'], patternProperties: {'^b': "+text+"}, propertyNames: TF.alpha()})")
+	header := "import * as TFT from '@mionjs/run-types/formats/temporal';\nconst slug = registerFormatPattern({source: '^a$', mockSamples: ['a']});\n"
+	for _, body := range []string{strings.Join(calls, ";\n") + ";", "export const _ = [\n" + strings.Join(calls, ",\n") + "];"} {
+		for _, message := range optionMessages(t, protocol.OpScanFiles, header+body) {
+			if strings.Contains(message, "options") || strings.Contains(message, "format-invalid-params") {
+				t.Error(message)
+			}
+		}
+	}
+}
+
+// A builder's id is passed on by a wrapper, or by the build in a file it already transformed.
+func TestLostOptions_AnIDIsNotOptions(t *testing.T) {
+	for _, body := range []string{
+		"export const own = (id: InjectRunTypeId<TF.String>) => TF.string(id);",
+		"export const own = (id?: InjectRunTypeId<TF.String>) => TF.string(id);",
+		"export const own = (id?: InjectRunTypeId<TF.String>) => TF.string(id!);",
+		"export const own = (id: InjectRunTypeId<TF.Int8>) => TF.int8(id);",
+		"export const own = (id: InjectRunTypeId<string[]>) => RT.array(TF.string(), id);",
+		"declare const entry: readonly [0, 'a']; export const own = [TF.string(entry as never), TF.int8(entry as never), RT.array(TF.string(entry as never), entry as never)];",
+	} {
+		t.Run(body, func(t *testing.T) {
+			requireOptionMessages(t, "import type {InjectRunTypeId} from '@mionjs/run-types'; "+body)
+		})
+	}
+}
+
 func TestUnknownOption_InABuilder(t *testing.T) {
 	for name, body := range map[string]string{
 		"variable":  "const text = TF.string({maxLenght: 5}); export const _ = createValidateFn(text);",
@@ -156,6 +274,16 @@ func TestUnknownOption_InABuilder(t *testing.T) {
 	}
 }
 
+func TestUnknownOption_InTransform(t *testing.T) {
+	for _, call := range []string{"TF.transform(TF.string(), {trimm: true})", "TF.transform(TF.string(), {trimm: true, lowercase: true})", "TF.transform(TF.email(), {trimm: true})"} {
+		for _, body := range []string{call + ";", "export const _ = createValidateFn(" + call + ");"} {
+			requireOptionMessages(t, body, "1 format-invalid-params `TF.transform`: unknown option `trimm`, did you mean `trim`?")
+		}
+	}
+	requireOptionMessages(t, "export const _ = createValidateFn(TF.transform(TF.string(), {stripSeparators: true}));", "1 format-invalid-params `TF.transform`: unknown option `stripSeparators`")
+	requireOptionMessages(t, "export const _ = [TF.transform(TF.string(), {trim: true}), TF.transform(TF.creditCard({separators: ' -'}), {stripSeparators: true})];")
+}
+
 func TestUnknownOption_InsideAnUnusedBuilder(t *testing.T) {
 	requireOptionMessages(t, "TF.string({transform: {trimm: true}});", "1 format-invalid-params `TF.String`: unknown option `transform.trimm`")
 }
@@ -170,6 +298,7 @@ func TestUnknownOption_InRegisterFormatPattern(t *testing.T) {
 	requireOptionMessages(t, "export const slug = registerFormatPattern({source: '^a$', flag: 'i', mockSamples: ['a']});", want)
 	requireOptionMessages(t, "const slug = registerFormatPattern({source: '^a$', flag: 'i', mockSamples: ['a']});\nexport const _ = createValidateFn<TF.String<{pattern: typeof slug}>>();", want)
 	requireOptionMessages(t, "export const slug = registerFormatPattern({source: '^a$', flags: 'i', mockSamples: ['a'], message: 'm', unsafePattern: false});")
+	requireOptionMessages(t, "function own() {\n  const registerFormatPattern = (options: {flag: string}) => options; registerFormatPattern({flag: 'i'});\n}")
 }
 
 // The memory of checked formats must not outlive an edit, in either direction.
@@ -229,5 +358,18 @@ func TestFormatOptions_CheckASharedTypeOnce(t *testing.T) {
 	}
 	if one, many := tested(1), tested(6); one == 0 || many != one {
 		t.Errorf("want the same number of pattern checks, got %d for one call and %d for six", one, many)
+	}
+}
+
+func TestFormatOptions_AFileNotAskedForKeepsItsSamples(t *testing.T) {
+	session := setupInline(t, map[string]string{
+		"a.ts": optionsHeader + "export const _ = createJsonEncoderFn<string>();",
+		"b.ts": optionsHeader + "export const _ = createJsonEncoderFn<TF.String<{pattern: {source: '^[a-c]{3}$'; flags: ''}}>>();",
+	})
+	for _, name := range []string{"a.ts", "b.ts"} {
+		response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{name}, IncludeEntryModules: true})
+		if response.Error != "" || len(response.Diagnostics) > 0 {
+			t.Errorf("%s: %s %v", name, response.Error, response.Diagnostics)
+		}
 	}
 }

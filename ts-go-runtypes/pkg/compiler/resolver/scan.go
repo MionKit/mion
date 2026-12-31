@@ -598,7 +598,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		}
 	}
 	if len(literalDiags) == 0 {
-		literalDiags = state.unknownBuilderOptions(file, call, markers, arguments, argsCount)
+		literalDiags = state.lostBuilderOptions(file, call, markers, arguments, argsCount)
 	}
 	if len(literalDiags) > 0 {
 		for _, slot := range markers {

@@ -99,18 +99,6 @@ func (known FormatParams) PublicNames() []string {
 	return names
 }
 
-// PublicPaths are the public options and the ones inside them, as `pattern.flags`, sorted.
-func (known FormatParams) PublicPaths() []string {
-	var paths []string
-	for _, name := range known.PublicNames() {
-		paths = append(paths, name)
-		for _, inner := range known[name].Params.PublicPaths() {
-			paths = append(paths, name+"."+inner)
-		}
-	}
-	return paths
-}
-
 // UnknownReason says that the option parent+name is not one of known, with the closest one or all of them.
 func (known FormatParams) UnknownReason(parent, name string) string {
 	names := known.PublicNames()

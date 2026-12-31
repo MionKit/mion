@@ -85,20 +85,6 @@ func FormatTypeName(annotation *reflection.FormatAnnotation) string {
 	return "TF." + family.TypeAlias
 }
 
-// ShipsFormat tells mion's own formats from a user's.
-func ShipsFormat(annotation *reflection.FormatAnnotation) bool {
-	_, known := FormatFamilies[annotation.Name]
-	return known || annotation.Name == "uuid" || annotation.IsStructural()
-}
-
-func setOf(keys ...string) map[string]bool {
-	out := make(map[string]bool, len(keys))
-	for _, key := range keys {
-		out[key] = true
-	}
-	return out
-}
-
 // LeafFormat resolves a node's annotation to a printable leaf family; false when the annotation is
 // structural (handled at the kind branches) or unknown. uuid resolves through its version param, which
 // the preset alias already carries, so the printed params drop the key. A param no builder takes, a preset's
@@ -116,11 +102,9 @@ func LeafFormat(annotation *reflection.FormatAnnotation) (FormatFamily, map[stri
 	if !known {
 		return FormatFamily{}, nil, false
 	}
-	if !family.Exact {
-		for key := range annotation.Params {
-			if FormatParamsByName[annotation.Name][key].Internal {
-				return FormatFamily{Exact: true, Base: family.Base, BigintParams: family.BigintParams}, annotation.Params, true
-			}
+	for key := range annotation.Params {
+		if FormatParamsByName[annotation.Name][key].Internal {
+			return FormatFamily{Exact: true, Base: family.Base, BigintParams: family.BigintParams}, annotation.Params, true
 		}
 	}
 	return family, annotation.Params, true

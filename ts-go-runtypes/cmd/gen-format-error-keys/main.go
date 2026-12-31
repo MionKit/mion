@@ -89,11 +89,23 @@ func Generate() string {
 	}
 	out.WriteString("} as const;\n\n")
 
-	out.WriteString("// The options each format takes, a nested one by its path; the build refuses any other.\n")
-	out.WriteString("export type FormatOptionPaths = {\n")
+	out.WriteString("// The options each format takes; the build refuses any other.\n")
+	out.WriteString("export type FormatOptions = {\n")
 	for _, name := range names {
-		fmt.Fprintf(&out, "  %s: %s;\n", name, union(schemadoc.FormatParamsByName[name].PublicPaths()))
+		fmt.Fprintf(&out, "  %s: %s;\n", name, optionsShape(schemadoc.FormatParamsByName[name]))
 	}
 	out.WriteString("};\n")
 	return out.String()
+}
+
+func optionsShape(known schemadoc.FormatParams) string {
+	var fields []string
+	for _, name := range known.PublicNames() {
+		inner := "1"
+		if known[name].Params != nil {
+			inner = optionsShape(known[name].Params)
+		}
+		fields = append(fields, name+": "+inner)
+	}
+	return "{" + strings.Join(fields, "; ") + "}"
 }

@@ -40,8 +40,10 @@ type _neither = Str<{disallowedChars: {val: '@'}}>;
 // @ts-expect-error the preset types follow the rule too
 type _presetBoth = TF.Alpha<{generator: 'firstName'; mockSamples: ['Ann']}>;
 // @ts-expect-error and so do the builders
+// @mion-expect-error format-invalid-params
 const _builderBoth = TF.string({generator: 'city', mockSamples: ['Rome']});
 // @ts-expect-error a string preset builder too
+// @mion-expect-error format-invalid-params
 const _presetBuilderBoth = TF.alpha({generator: 'firstName', mockSamples: ['Ann']});
 const _builderGeneratorOnly = TF.string({generator: 'city', disallowedChars: {val: '@'}});
 
