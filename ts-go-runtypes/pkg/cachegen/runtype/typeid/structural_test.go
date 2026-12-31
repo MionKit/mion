@@ -445,7 +445,6 @@ var readonlyCollectionKinds = []struct {
 	{"ReadonlySet<Date>", "Set", reflection.SubKindSet, 1},
 }
 
-// A read-only Map or Set is the same kind, class and arguments as its mutable twin, plus the flag.
 func TestStructural_ReadonlyMapAndSetAreTheMapAndSetKinds(t *testing.T) {
 	for _, testCase := range readonlyCollectionKinds {
 		_, node := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ngetRunTypeId<"+testCase.readonlyType+">();\n")
@@ -478,8 +477,7 @@ func TestStructural_ReadonlyMapAndSetCountOnlyAsTheLibDeclaresThemReflect(t *tes
 	})
 }
 
-// Whose declaration it is decides: an empty or a `.d.ts` merge keeps the lib type, an own declaration or an added member
-// makes it the author's.
+// An empty or `.d.ts` merge keeps the lib type; an own declaration or a member added in source makes it the author's.
 func assertWhoseReadonlyCollection(t *testing.T, ask func(typeText string) string) {
 	t.Helper()
 	const imports = "import {getRunTypeId} from '@mionjs/run-types';\n"
@@ -517,8 +515,7 @@ func assertWhoseReadonlyCollection(t *testing.T, ask func(typeText string) strin
 	}
 }
 
-// Cached files are found by id and an id embeds its children's, so a type holding a read-only Map, at any depth, never
-// finds the file written when that Map was not data.
+// Cached files are found by id: with its old id, a holder would read the file written when that Map was not data.
 func TestStructural_HoldersOfAReadonlyMapGetANewID(t *testing.T) {
 	texts := idTexts(t, `export type Leaf = ReadonlyMap<string, number>;
 export type Holder = {m: ReadonlyMap<string, number>};
