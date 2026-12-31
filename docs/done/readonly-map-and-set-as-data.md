@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-31
 ---
 
@@ -11,6 +12,7 @@ created: 2026-12-31
 ## Size
 
 `complex`: one more spelling of two known kinds, but every function follows it. Breaking.
+Final: as sized.
 
 ## Order
 
@@ -148,3 +150,11 @@ Breaking → `!` commit and a release note.
 
 ### 9. Fuzzing
 Not proposed: a fix, and the code paths are the Map / Set ones already fuzzed.
+
+### Built differently from the plan
+
+- `IsBuiltinClassMember` takes the checker: the read-only names are checked by where they are declared.
+- No `CHANGELOG.md` edit: git-cliff writes it from the breaking commit at the release.
+- The native validation suite skips the builder form of its three new cases: `getRunType` loads the suite's shared type
+  bundle, which reads `globalThis.URL` there. It is the skip the mocks of that suite already have.
+- No recursive case was added, so no recursive native skip either.
