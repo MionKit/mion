@@ -25,6 +25,9 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		return "", ctx.anonymousCycleDiag()
 	}
 	defer leave()
+	if diag := joinedFormatDiag(node, ctx.decl); diag != nil {
+		return "", diag
+	}
 	if len(node.TypeMeta) > 0 || hasStructuralPayload(node) && !takesStructuralBag(node) {
 		// No builder spells user metadata, or params it has no bag for; the escape carries both.
 		return ctx.builderEscape(node)
