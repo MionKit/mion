@@ -291,12 +291,14 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*checker.Type, *reflection.RunType) {
 	var classMember *checker.Type
 	rules := &reflection.RunType{}
-	var annotations []*reflection.FormatAnnotation
 	hasRules := false
 	for _, member := range objectMembers {
 		carries, annotation := cache.liftRules(member, rules)
 		if annotation != nil {
-			annotations = append(annotations, annotation)
+			if rules.FormatAnnotation != nil {
+				return nil, nil // two brands — not the shape we handle
+			}
+			rules.FormatAnnotation = annotation
 		}
 		if carries {
 			hasRules = true
@@ -309,9 +311,8 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 			classMember = member
 		}
 	}
-	rules.FormatAnnotation = typeid.MergeFormatAnnotations(annotations)
-	// Two brands are not the shape we handle, unless the build refuses them, and the object merge keeps key rules.
-	if !hasRules || len(annotations) > 1 && rules.FormatAnnotation.Refused() == "" || len(rules.PatternProps) > 0 || len(rules.PropNames) > 0 {
+	// The object merge keeps key rules.
+	if !hasRules || len(rules.PatternProps) > 0 || len(rules.PropNames) > 0 {
 		return nil, nil
 	}
 	return classMember, rules

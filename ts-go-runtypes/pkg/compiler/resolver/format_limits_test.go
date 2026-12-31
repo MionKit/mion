@@ -150,9 +150,7 @@ export const _ = createValidateFn`+argument+`;
 }
 
 func eachSpelling(row limitCase, run func(argument string)) {
-	if row.typed != "" {
-		run("<" + row.typed + ">()")
-	}
+	run("<" + row.typed + ">()")
 	if row.builder != "" {
 		run("(" + row.builder + ")")
 	}

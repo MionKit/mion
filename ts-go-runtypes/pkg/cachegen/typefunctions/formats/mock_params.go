@@ -8,13 +8,10 @@ import (
 )
 
 // MockReads is false for a value of the wrong type, such as `{minLength: '2'}`.
-// owner is the format's name, or the key the params stand under. Samples typed `string[]` hold no text: they count as none.
+// owner is the format's name, or the key the params stand under.
 func MockReads(owner string, params map[string]any) bool {
 	for key, value := range params {
-		object, isObject := value.(map[string]any)
-		if key == "mockSamples" && isObject {
-			continue
-		}
+		object, _ := value.(map[string]any)
 		if !mockParamFits(owner, key, value) || !MockReads(key, object) {
 			return false
 		}

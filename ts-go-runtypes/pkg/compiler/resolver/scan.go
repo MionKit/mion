@@ -581,7 +581,11 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 				continue
 			}
 			if diagnostic, ok := state.checkCompTimeArgs(file, argumentNode); ok {
-				literalDiags = append(literalDiags, diagnostic)
+				if kind == marker.KindCompTimeArgs {
+					literalDiags = append(literalDiags, diagnostic)
+				} else {
+					diags = append(diags, diagnostic)
+				}
 			}
 		case marker.KindPureFunction, marker.KindPureFunctionFactory:
 			// Both pure-fn form markers enforce the same inline + purity rules (purefn-not-inline / the purity codes):
@@ -596,13 +600,13 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			diags = append(diags, state.checkPureFunction(file, argumentNode)...)
 		}
 	}
-	for _, diagnostic := range literalDiags {
-		for _, m := range markers {
-			if m.typeArg != nil && diagnostic.RefusedFormat == "" {
-				diagnostic.RefusedFormat = typeid.FormatAnnotationFromType(state.scanChecker, m.typeArg).Refused()
+	if len(literalDiags) > 0 {
+		for _, slot := range markers {
+			if refusal := typeid.FormatAnnotationFromType(state.scanChecker, slot.typeArg).Refused(); refusal != "" {
+				literalDiags[0].ExplainsRefusals = append(literalDiags[0].ExplainsRefusals, state.refusalsAtUses(file, call, refusal)...)
 			}
 		}
-		diags = append(diags, diagnostic)
+		diags = append(diags, literalDiags...)
 	}
 	if len(markers) == 0 {
 		return nil, diags
@@ -1741,6 +1745,47 @@ func (state scanState) markerDiagNarrowedValue(file string, argZero *ast.Node) (
 		state.scanChecker.TypeToString(declaredType),
 		state.scanChecker.TypeToString(locationType),
 	), true
+}
+
+// refusalKey names one refused format at the call whose id goes in at pos.
+func refusalKey(file string, pos int, refusal string) string {
+	return file + "\x00" + strconv.Itoa(pos) + "\x00" + refusal
+}
+
+// refusalsAtUses lists the refusal at builder and at each call of the file that takes its result, inline or through a const.
+func (state scanState) refusalsAtUses(file string, builder *ast.Node, refusal string) []string {
+	sourceFile := ast.GetSourceFileOfNode(builder)
+	followed := map[*ast.Symbol]bool{}
+	var keys []string
+	var climb func(node *ast.Node)
+	climb = func(node *ast.Node) {
+		for ; node != nil && !ast.IsFunctionLike(node); node = node.Parent {
+			if ast.IsCallExpression(node) || ast.IsNewExpression(node) {
+				pos, _ := injectionPos(node)
+				keys = append(keys, refusalKey(file, pos, refusal))
+			}
+			if !ast.IsVariableDeclaration(node) {
+				continue
+			}
+			symbol := state.scanChecker.GetSymbolAtLocation(node.Name())
+			if symbol == nil || followed[symbol] {
+				return
+			}
+			followed[symbol] = true
+			var visit ast.Visitor
+			visit = func(use *ast.Node) bool {
+				if ast.IsIdentifier(use) && use.Text() == symbol.Name && use.Parent != node && state.scanChecker.GetSymbolAtLocation(use) == symbol {
+					climb(use)
+				}
+				use.ForEachChild(visit)
+				return false
+			}
+			sourceFile.AsNode().ForEachChild(visit)
+			return
+		}
+	}
+	climb(builder)
+	return keys
 }
 
 // injectionPos is the closing `)` (End is one past it), or the end of a paren-less `new X`, which needs noArgList.

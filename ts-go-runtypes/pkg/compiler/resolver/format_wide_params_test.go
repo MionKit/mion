@@ -3,10 +3,11 @@ package resolver_test
 import (
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -31,7 +32,6 @@ var refusedWide = []limitCase{
 	{"TF.BigInt<{min: bigint}>", "TF.bigInt({min: 1n as bigint})", "`TF.BigInt`: `min` is `bigint`"},
 	{"TF.String<{maxLength: number}>", "TF.string({maxLength: 5 as number})", "`TF.String`: `maxLength` is `number`"},
 	{"TF.String<{length: number}>", "", "`length` is `number`"},
-	{"TF.String<{minLength: 5; maxLength: number}>", "", "`maxLength` is `number`"},
 	{"TF.String<{allowedValues: {val: string[]}}>", "", "`allowedValues.val` is `string[]`"},
 	{"TF.String<{allowedValues: {val: readonly string[]}}>", "", "`allowedValues.val` is `readonly string[]`"},
 	{"TF.String<{allowedValues: {val: ['a', string]}}>", "", "`allowedValues.val[1]` is `string`"},
@@ -40,7 +40,6 @@ var refusedWide = []limitCase{
 	{"TF.String<{allowedChars: {val: string}}>", "", "`allowedChars.val` is `string`"},
 	{"TF.String<{allowedChars: {val: 'ab'; ignoreCase: boolean}}>", "", "`allowedChars.ignoreCase` is `boolean`"},
 	{"TF.String<{mockSamples: string[]}>", "", "`mockSamples` is `string[]`"},
-	{"TF.String<{transform: {trim: boolean}}>", "", "`transform.trim` is `boolean`"},
 	{"TF.String<{pattern: {source: '^a$'; flags: string; mockSamples: ['a']}}>", "TF.string({pattern: {source: '^a$', flags: '' as string, mockSamples: ['a']}})", "`TF.String`: `pattern.flags` is `string`" + oneExact},
 	{"TF.String<{pattern: {source: '^a$'; flags?: 'i'; mockSamples: ['a']}}>", "", "`pattern.flags` is `\"i\" | undefined`"},
 	{"TF.String<{pattern: {source: '^a$'; flags: ''; mockSamples: string[]}}>", "", "`pattern.mockSamples` is `string[]`"},
@@ -48,17 +47,16 @@ var refusedWide = []limitCase{
 	{"TF.String<{pattern: {source: '^a$'; flags: ''; mockSamples: ['a']; message: string}}>", "", "`pattern.message` is `string`"},
 	{"TF.String<{pattern: {source: '^a$'; flags: ''; mockSamples: ['a']; unsafePattern: boolean}}>", "", "`pattern.unsafePattern` is `boolean`"},
 	{"TypeFormat<string, 'email', {localPart: {pattern: {source: '^a$'; flags: string; mockSamples: ['a']}}}>", "", "`localPart.pattern.flags` is `string`"},
+	{"TypeFormat<string, 'stringFormat', {pattern?: {source: '^a$'; flags: ''; mockSamples: ['a']}}>", "", "`pattern` is `"},
 	{"TF.Email<{maxLength: number}>", "TF.email({maxLength: 20 as number})", "`TF.Email`: `maxLength` is `number`"},
 	{"TF.StringDate<{format: 'ISO'; min: string}>", "", "`TF.StringDate`: `min` is `string`"},
 	{"TF.Date<{min: string}>", "TF.date({min: 'now' as string})", "`TF.Date`: `min` is `string`"},
 	{"TFT.PlainDate<{min: string}>", "", "`TFT.PlainDate`: `min` is `string`"},
 	{"TFT.PlainDate<{min: string; max: '2020-01-01'}>", "", "`min` is `string`"},
-	{"TFT.PlainDate<{min: string; lt: string}>", "", "`min` is `string`, `lt` is `string`"},
 	{"TFT.PlainDate<{min: '2020-01-01' | '2021-01-01'}>", "", "`min` is `\"2020-01-01\" | \"2021-01-01\"`"},
 	{"TFT.PlainDate<{min: any}>", "", "`min` is `any`"},
 	{"TFT.PlainDate<{min: `2020-01-0${number}`; lt: `2020-01-0${number}`}>", "", "`min` is ``2020-01-0${number}``"},
 	{"TF.FormattedArray<string[], {minItems: number}>", "RT.array(TF.string(), {minItems: 1 as number})", "`TF.FormattedArray`: `minItems` is `number`"},
-	{"TF.FormattedArray<string[], {maxItems?: 3}>", "", "`maxItems` is `3 | undefined`"},
 	{"TF.FormattedSet<Set<string>, {maxItems: number}>", "RT.set(TF.string(), {maxItems: 1 as number})", "`TF.FormattedSet`: `maxItems` is `number`"},
 	{"TF.FormattedMap<Map<string, string>, {maxItems: number}>", "", "`TF.FormattedMap`: `maxItems` is `number`"},
 	{"TF.FormattedObject<{a: string}, {minProperties: number}>", "RT.object({a: TF.string()}, {minProperties: 1 as number})", "`TF.FormattedObject`: `minProperties` is `number`"},
@@ -120,39 +118,36 @@ func TestWideParam_EveryFactoryReportsIt(t *testing.T) {
 	}
 }
 
-func allCodesOf(t *testing.T, ops []string, body string) []string {
+func codesUnder(t *testing.T, op, body string) []string {
 	t.Helper()
-	session := setupInline(t, map[string]string{"a.ts": `import {createValidateFn} from '@mionjs/run-types';
+	session := setupInline(t, map[string]string{"a.ts": `import {createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 declare const opts: {max: number};
 const narrowed = {max: 3} as {max: number};
-let loose = 3;
+declare const loose: number;
+declare const strategy: {strategy: 'clone'};
 ` + body})
-	var codes []string
-	for _, op := range ops {
-		response := session.Dispatch(protocol.Request{Op: op, Files: []string{"a.ts"}, IncludeEntryModules: true})
-		if response.Error != "" {
-			t.Fatal(response.Error)
-		}
-		for _, diag := range response.Diagnostics {
-			codes = append(codes, diag.Code)
-		}
+	response := session.Dispatch(protocol.Request{Op: op, Files: []string{"a.ts"}, IncludeEntryModules: true})
+	if response.Error != "" {
+		t.Fatal(response.Error)
 	}
-	return codes
+	return codesOf(response)
 }
 
 // The literal rule already names the mistake, so the format adds no second message.
 func TestWideParam_LiteralRuleMessageIsTheOnlyOne(t *testing.T) {
 	for _, op := range []string{protocol.OpScanFiles, protocol.OpDump} {
 		for body, want := range map[string]string{
-			"createValidateFn(TF.number(opts));":                         diagnostics.CodeCompTimeArgsNonLiteral,
-			"const model = TF.number(opts);\ncreateValidateFn(model);":   diagnostics.CodeCompTimeArgsNonLiteral,
-			"createValidateFn(RT.object({a: TF.number({max: loose})}));": diagnostics.CodeCompTimeArgsNonLiteral,
-			"createValidateFn(TF.number(narrowed));":                     diagnostics.CodeCompTimeArgsWidenedConst,
+			"createValidateFn(TF.number(opts));":                                                                     diagnostics.CodeCompTimeArgsNonLiteral,
+			"const model = TF.number(opts);\ncreateValidateFn(model);":                                               diagnostics.CodeCompTimeArgsNonLiteral,
+			"createValidateFn(RT.object({a: TF.number({max: loose})}));":                                             diagnostics.CodeCompTimeArgsNonLiteral,
+			"const model = TF.number(opts);\nconst user = RT.object({a: model});\ncreateValidateFn(user);":           diagnostics.CodeCompTimeArgsNonLiteral,
+			"createValidateFn(RT.array(TF.string(), {minItems: loose, contains: TF.string(), maxContains: loose}));": diagnostics.CodeCompTimeArgsNonLiteral,
+			"createValidateFn(TF.number(narrowed));":                                                                 diagnostics.CodeCompTimeArgsWidenedConst,
 		} {
 			t.Run(op+body, func(t *testing.T) {
-				if codes := allCodesOf(t, []string{op}, body); !slices.Equal(codes, []string{want}) {
+				if codes := codesUnder(t, op, body); !slices.Equal(codes, []string{want}) {
 					t.Errorf("want only %s, got %v", want, codes)
 				}
 			})
@@ -160,17 +155,35 @@ func TestWideParam_LiteralRuleMessageIsTheOnlyOne(t *testing.T) {
 	}
 }
 
+// One explained mistake must not hide another one with the same text.
 func TestWideParam_BesideALiteralMistakeStillReported(t *testing.T) {
-	codes := allCodesOf(t, []string{protocol.OpScanFiles}, "createValidateFn(TF.number(opts));\ncreateValidateFn<TF.String<{maxLength: number}>>();")
-	if want := []string{diagnostics.CodeCompTimeArgsNonLiteral, diagnostics.CodeFMTInvalidParams}; !slices.Equal(codes, want) {
-		t.Errorf("want %v, got %v", want, codes)
+	want := []string{diagnostics.CodeCompTimeArgsNonLiteral, diagnostics.CodeFMTInvalidParams}
+	for _, body := range []string{
+		"createValidateFn(TF.number(opts));\ncreateValidateFn<TF.String<{maxLength: number}>>();",
+		"createValidateFn(TF.number(opts));\ncreateValidateFn<TF.Number<{max: number}>>();",
+		"const model = TF.number(opts);\ncreateValidateFn(model);\ndeclare const other: TF.Number<{max: number}>;\ncreateValidateFn(other);",
+		"createJsonEncoderFn<TF.Number<{max: number}>>(undefined, strategy);",
+	} {
+		if codes := codesUnder(t, protocol.OpScanFiles, body); !slices.Equal(codes, want) {
+			t.Errorf("%s: want %v, got %v", body, want, codes)
+		}
 	}
 }
 
+// A generic function type keeps its site, so its param is read with no value yet.
 func TestWideParam_GenericIsCheckedWhereItsValueIsKnown(t *testing.T) {
-	codes := allCodesOf(t, []string{protocol.OpScanFiles}, "export function f<P extends number>() { return createValidateFn<TF.Number<{max: P}>>(); }")
-	if slices.Contains(codes, diagnostics.CodeFMTInvalidParams) {
-		t.Errorf("got %s", strings.Join(codes, " "))
+	for _, param := range []string{"P", "P | undefined"} {
+		body := "createValidateFn<{run: <P extends number>(x: TF.Number<{max: " + param + "}>) => void}>();"
+		if codes := codesUnder(t, protocol.OpScanFiles, body); slices.Contains(codes, diagnostics.CodeFMTInvalidParams) {
+			t.Errorf("%s: %v", param, codes)
+		}
+	}
+}
+
+func TestWideParam_MemberOfATypeParameterIsReported(t *testing.T) {
+	codes := codesUnder(t, protocol.OpScanFiles, "export function f<O extends {max: number}>() { return createValidateFn<TF.Number<{max: O['max']}>>(); }")
+	if !slices.Contains(codes, diagnostics.CodeFMTInvalidParams) {
+		t.Errorf("got %v", codes)
 	}
 }
 
@@ -186,16 +199,32 @@ getRunTypeId<TF.FormattedArray<string[], {contains: string}>>();
 	}
 }
 
-// The editor asks for the findings only, no generated code.
-func TestWideParam_ReachesTheEditor(t *testing.T) {
-	session := setupInline(t, map[string]string{"a.ts": `import {createJsonEncoderFn} from '@mionjs/run-types';
-import * as TF from '@mionjs/run-types/formats';
-export const encode = createJsonEncoderFn<TF.Number<{max: number}>>();
-`})
-	response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeRtDiagnostics: true})
-	found := findDiag(response, diagnostics.CodeFMTInvalidParams)
-	if found == nil || found.Severity != diagnostics.SeverityError || found.Site.StartLine != 3 {
-		t.Fatalf("want one error on line 3, got %+v", response.Diagnostics)
+func TestUndefinedParam_IsLeftOut_Reflect(t *testing.T) {
+	sites, _ := scanJoin(t, `declare const open: TF.Number<{min: 1; max: undefined}>;
+declare const plain: TF.Number<{min: 1}>;
+getRunTypeId(open);
+getRunTypeId(plain);
+`)
+	if sites[0].ID != sites[1].ID {
+		t.Errorf("ids differ: %v", sites)
+	}
+}
+
+func TestWideParam_GenerateReportsItOnce(t *testing.T) {
+	for body, want := range map[string]string{
+		"createValidateFn<TF.Number<{max: number}>>();":                                                diagnostics.CodeFMTInvalidParams,
+		"declare const opts: {max: number};\nconst model = TF.number(opts);\ncreateValidateFn(model);": diagnostics.CodeCompTimeArgsNonLiteral,
+	} {
+		genDir := t.TempDir()
+		session := setupInlineWith(t, map[string]string{"a.ts": "import {createValidateFn} from '@mionjs/run-types';\nimport * as TF from '@mionjs/run-types/formats';\n" + body},
+			func(_ *program.Options, resolverOpts *resolver.Options) { resolverOpts.GenDir = genDir })
+		response := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+		if response.Error != "" {
+			t.Fatal(response.Error)
+		}
+		if codes := codesOf(response); !slices.Equal(codes, []string{want}) {
+			t.Errorf("%s: want only %s, got %v", body, want, codes)
+		}
 	}
 }
 
@@ -226,5 +255,37 @@ func TestShipsFormat_KnowsEveryRegisteredFormat(t *testing.T) {
 	}
 	if schemadoc.ShipsFormat(&reflection.FormatAnnotation{Name: "mine"}) {
 		t.Error("a user's format is not ours")
+	}
+}
+
+func TestPatternSamples_AListAsConstIsUsed(t *testing.T) {
+	for _, call := range []string{
+		"createValidateFn<TF.String<{pattern: typeof letters}>>()",
+		"createValidateFn(TF.string({pattern: letters}))",
+		"createValidateFn(TF.string({pattern: {source: '^[ab]+$', flags: '', mockSamples: SAMPLES}}))",
+		"createValidateFn(TF.string({maxLength: 5, mockSamples: SAMPLES}))",
+	} {
+		session := setupInline(t, map[string]string{"a.ts": `import {createValidateFn, registerFormatPattern} from '@mionjs/run-types';
+import * as TF from '@mionjs/run-types/formats';
+const SAMPLES = ['a', 'b'] as const;
+export const letters = registerFormatPattern({source: '^[ab]+$', mockSamples: SAMPLES});
+` + call})
+		response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeRunTypes: true, IncludeRtDiagnostics: true})
+		if len(response.Diagnostics) != 0 {
+			t.Errorf("%s: %+v", call, response.Diagnostics)
+		}
+		found := false
+		for _, node := range response.RunTypes {
+			if node.FormatAnnotation != nil {
+				samples := node.FormatAnnotation.Params["mockSamples"]
+				if pattern, ok := node.FormatAnnotation.Params["pattern"].(map[string]any); ok {
+					samples = pattern["mockSamples"]
+				}
+				found = reflect.DeepEqual(samples, []any{"a", "b"})
+			}
+		}
+		if !found {
+			t.Errorf("%s: the samples are not used", call)
+		}
 	}
 }

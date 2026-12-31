@@ -125,6 +125,18 @@ describe('params that are not one exact value', () => {
       expect(['abc', 'A1'].map((value) => isSlug(value))).toEqual([true, false]);
   });
 
+  it('a list of samples written `as const` is used', () => {
+    const SAMPLES = ['abba', 'baab'] as const;
+    const letters = registerFormatPattern({source: '^[ab]+$', mockSamples: SAMPLES});
+    for (const mock of [
+      createMockDataFn<TF.String<{pattern: typeof letters}>>(),
+      createMockDataFn(TF.string({pattern: letters})),
+      createMockDataFn(TF.string({pattern: {source: '^[ab]+$', flags: '', mockSamples: SAMPLES}})),
+      createMockDataFn(TF.string({maxLength: 43, mockSamples: SAMPLES})),
+    ])
+      for (let seed = 1; seed <= 5; seed++) expect(SAMPLES).toContain(mock({mock: {seed}}));
+  });
+
   it('`undefined` is no limit', () => {
     const isAny = createValidateFn<AtMost<undefined>>();
     expect([9, 'a'].map((value) => isAny(value))).toEqual([true, false]);

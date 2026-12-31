@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
@@ -105,12 +106,12 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	}
 	properties := typeChecker.GetPropertiesOfType(tsType)
 	var nameSymbol, paramsSymbol *ast.Symbol
+	// Read last: a type read whole must be refused for the reason its first brand is.
+	var ruleRefusal *reflection.FormatAnnotation
 	for _, symbol := range properties {
 		switch {
-		case isSentinelProp(symbol.Name, containsChildProp), isSentinelProp(symbol.Name, patternPropsProp):
-			if refused := refusedRule(typeChecker, symbol); refused != nil {
-				return refused
-			}
+		case ruleRefusal == nil && (isSentinelProp(symbol.Name, containsChildProp) || isSentinelProp(symbol.Name, patternPropsProp)):
+			ruleRefusal = refusedRule(typeChecker, symbol)
 		case isSentinelProp(symbol.Name, formatNameProp):
 			nameSymbol = symbol
 		case isSentinelProp(symbol.Name, formatParamsProp):
@@ -118,7 +119,7 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 		}
 	}
 	if nameSymbol == nil || paramsSymbol == nil {
-		return nil
+		return ruleRefusal
 	}
 	// The sentinels are optional, so a `string` stays assignable to an unbranded format: drop their `undefined`.
 	nameType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(nameSymbol))
@@ -142,6 +143,9 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	}
 	if key := canonicalizeBoundAliases(params); key != "" {
 		return paramTwice(annotation, "`"+key+"`")
+	}
+	if ruleRefusal != nil {
+		return ruleRefusal
 	}
 	return annotation
 }
@@ -223,7 +227,7 @@ type wideParams []string
 
 func (wide *wideParams) note(typeChecker *checker.Checker, param string, tsType *checker.Type) {
 	// A type parameter gets its value where the generic is used.
-	if tsType.Flags()&(checker.TypeFlagsInstantiableNonPrimitive|checker.TypeFlagsIndex) == 0 {
+	if _, free := marker.FindFreeTypeParameter(typeChecker, tsType); !free {
 		*wide = append(*wide, param+" is `"+typeChecker.TypeToString(tsType)+"`")
 	}
 }
@@ -240,23 +244,19 @@ func refusedRule(typeChecker *checker.Checker, sentinel *ast.Symbol) *reflection
 		for _, info := range typeChecker.GetIndexInfosOfType(ruleType) {
 			wide.note(typeChecker, "a key of `patternProperties`", info.KeyType())
 		}
-		if len(wide) > 0 {
-			return reflection.RefusedFormat("formattedObject", wide.reason())
+	} else {
+		for _, count := range [][2]string{{containsMinKey, "`minContains`"}, {containsMaxKey, "`maxContains`"}} {
+			countType := typeChecker.GetTypeOfPropertyOfType(ruleType, count[0])
+			if countType != nil && countType.Flags()&(checker.TypeFlagsNumberLiteral|checker.TypeFlagsUndefined) == 0 {
+				wide.note(typeChecker, count[1], countType)
+			}
 		}
+	}
+	if len(wide) == 0 {
 		return nil
 	}
-	for _, property := range typeChecker.GetPropertiesOfType(ruleType) {
-		param := map[string]string{containsMinKey: "`minContains`", containsMaxKey: "`maxContains`"}[property.Name]
-		countType := typeChecker.GetTypeOfSymbol(property)
-		if param != "" && countType.Flags()&(checker.TypeFlagsNumberLiteral|checker.TypeFlagsUndefined) == 0 {
-			wide.note(typeChecker, param, countType)
-		}
-	}
-	if len(wide) > 0 {
-		// A Set or a Map holds the same rule, so the reason names no format.
-		return reflection.RefusedFormat("formattedArray", wide.reason())
-	}
-	return nil
+	// Any structural name does: an array, a Set, a Map and an object share these rules, so the reason names no format.
+	return reflection.RefusedFormat("formattedArray", wide.reason())
 }
 
 // sentinelProps lists every run-types metadata key. None carries user data, so one match marks metadata.
@@ -470,10 +470,6 @@ func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Typ
 		(paramsType.Flags()&checker.TypeFlagsIntersection != 0 || len(typeChecker.GetIndexInfosOfType(paramsType)) > 0)) {
 		return nil, "one param", nil
 	}
-	if paramsType != nil && paramsType.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
-		wide.note(typeChecker, "the params object", paramsType)
-		return nil, "", wide
-	}
 	options := formatTypeValueOptions(typeChecker, &wide)
 	readProperty := options.PropertyOverride
 	options.PropertyOverride = func(path string, symbol *ast.Symbol) (any, bool) {
@@ -487,6 +483,10 @@ func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Typ
 		return nil, false
 	}
 	params = comptimeargs.TypeLiteralObject(typeChecker, paramsType, options)
+	if paramsType != nil && paramsType.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
+		wide = nil
+		wide.note(typeChecker, "the params object", paramsType)
+	}
 	return params, twice, wide
 }
 
@@ -497,7 +497,12 @@ func formatTypeValueOptions(typeChecker *checker.Checker, wide *wideParams) comp
 			// Type channel FIRST: a generic FormatPattern<A> (registerFormatPattern) or an inline
 			// {source, flags, …} literal carries the pattern as LITERAL types on the property, so it survives a
 			// published .d.ts and a downstream consumer can still recover alpha/email/url/… patterns.
-			patternType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(symbol))
+			writtenType := typeChecker.GetTypeOfSymbol(symbol)
+			patternType := typeChecker.GetNonNullableType(writtenType)
+			// `pattern?: {…}` is a pattern or nothing, not one exact value.
+			if symbol.Name == "pattern" && writtenType != nil && writtenType.Flags()&checker.TypeFlagsUnion != 0 {
+				return nil, false
+			}
 			if pattern, ok := formatPatternFromType(typeChecker, patternType, path, wide); ok {
 				return pattern, true
 			}
@@ -532,7 +537,7 @@ func formatPatternFromType(typeChecker *checker.Checker, patternType *checker.Ty
 	if patternType == nil || patternType.Flags()&checker.TypeFlagsObject == 0 {
 		return nil, false
 	}
-	source, ok := stringLiteralOf(stringPropertyType(typeChecker, patternType, "source"))
+	source, ok := stringLiteralOf(nonNullablePropertyType(typeChecker, patternType, "source"))
 	if !ok || source == "" {
 		return nil, false
 	}
@@ -542,45 +547,36 @@ func formatPatternFromType(typeChecker *checker.Checker, patternType *checker.Ty
 			return nil
 		}
 		return comptimeargs.TypeLiteralValue(typeChecker, fieldType, comptimeargs.TypeValueOptions{
-			NonLiteralFallback: func(within string, tsType *checker.Type) any {
-				wide.note(typeChecker, "`"+path+"."+name+within+"`", tsType)
+			Path: path + "." + name,
+			NonLiteralFallback: func(path string, tsType *checker.Type) any {
+				wide.note(typeChecker, "`"+path+"`", tsType)
 				return nil
 			},
 		})
 	}
 	// flags is ALWAYS present (default "") so a type-first {source, flags:""}
 	// converges with the AST regex reader's {source, flags:""} for an inline /re/.
-	flags, _ := readField("flags", propertyType(typeChecker, patternType, "flags")).(string)
+	flags, _ := readField("flags", typeChecker.GetTypeOfPropertyOfType(patternType, "flags")).(string)
 	out := map[string]any{"source": source, "flags": flags}
 	// `message` and `unsafePattern` are optional keys on every registered pattern, so their `| undefined` is not a second value.
-	if message, ok := readField("message", stringPropertyType(typeChecker, patternType, "message")).(string); ok {
+	if message, ok := readField("message", nonNullablePropertyType(typeChecker, patternType, "message")).(string); ok {
 		out["message"] = message
 	}
-	if samples, ok := readField("mockSamples", propertyType(typeChecker, patternType, "mockSamples")).([]any); ok && len(samples) > 0 {
+	if samples, ok := readField("mockSamples", typeChecker.GetTypeOfPropertyOfType(patternType, "mockSamples")).([]any); ok && len(samples) > 0 {
 		out["mockSamples"] = samples
 	}
 	// The opt-out from the build-time backtracking check. Recorded only when it is actually asked for, so a
 	// pattern that never mentions it keeps the id it had.
-	if optOut, ok := readField("unsafePattern", stringPropertyType(typeChecker, patternType, "unsafePattern")).(bool); ok && optOut {
+	if optOut, ok := readField("unsafePattern", nonNullablePropertyType(typeChecker, patternType, "unsafePattern")).(bool); ok && optOut {
 		out["unsafePattern"] = true
 	}
 	return out, true
 }
 
-// stringPropertyType is propertyType without `undefined`.
-func stringPropertyType(typeChecker *checker.Checker, objectType *checker.Type, name string) *checker.Type {
-	if found := propertyType(typeChecker, objectType, name); found != nil {
+// nonNullablePropertyType is nil when the property is absent.
+func nonNullablePropertyType(typeChecker *checker.Checker, objectType *checker.Type, name string) *checker.Type {
+	if found := typeChecker.GetTypeOfPropertyOfType(objectType, name); found != nil {
 		return typeChecker.GetNonNullableType(found)
-	}
-	return nil
-}
-
-// propertyType is nil when the property is absent. (The checker shim exposes no by-name getter, so we scan.)
-func propertyType(typeChecker *checker.Checker, objectType *checker.Type, name string) *checker.Type {
-	for _, symbol := range typeChecker.GetPropertiesOfType(objectType) {
-		if symbol.Name == name {
-			return typeChecker.GetTypeOfSymbol(symbol)
-		}
 	}
 	return nil
 }
