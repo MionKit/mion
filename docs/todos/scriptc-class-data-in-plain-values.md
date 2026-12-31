@@ -10,12 +10,16 @@ created: 2026-12-31
 
 ## Size
 
-medium: two code paths in the Go generator, each with a test on Node and native.
+medium: two code paths in the Go generator, each with a test on Node and native. In one todo because both answer the
+same question: may a plain value stand where a class is declared?
 
 ## Why
 
 TypeScript accepts a plain object where a class with the same public properties is declared. Node encodes and cleans
-such a value by its properties. The native build throws in the two cases below. No wrong data is written: it is a throw.
+such a value by its properties. Native does too with no union, and for a class that is itself a union member. It throws
+in the two cases below. No wrong data is written: it is a throw.
+
+Out of scope: a class with its own `serialize` takes only a real instance on native. The guide names that limit.
 
 Both use:
 
@@ -37,6 +41,9 @@ but its nested properties are still read as their class. The copy has to go down
 The same happens one union deeper: `{a: Tick | null} | {a: {n: string}}` with `{a: {n: 'x'}}`. Node writes
 `{"a":[0,{"n":"x"}]}`, native throws `expected Tick at $, got object`.
 
+And for lists and tuples: `Tick[] | {n: string}[]` with `[{n: 'x'}]`. Node writes `[0,[{"n":"x"}]]`, native throws
+`a '{ n: string }[]' value is not representable in the target union`.
+
 ## 2. Removing unknown keys from a plain value
 
 `createRemoveUnknownKeysFn<Tick | Record<string, string>>()({n: 'x', m: 'y'})`.
@@ -52,5 +59,5 @@ The owner decides, for each case: give native the Node result, or keep the throw
 
 ## Done when
 
-- Each case gives the Node result on native, or the guide page names it as a limit.
+- The owner's answer is written here for each case. Native then gives the Node result, or the guide names the limit.
 - A test runs each case on Node and native. No strict scriptc pin goes up.
