@@ -45,13 +45,12 @@ func (ctx *CodeContext) Prologue() string { return strings.Join(ctx.Lines, ";") 
 
 // Sampler is an OPTIONAL Emitter capability: the values a mock builds from the samples the user wrote.
 type Sampler interface {
-	// WrittenSamples returns whole values, and the params that judge them: a part with no written sample holds a filler
-	// and loses its rules. isGenerated tells the build's own pattern samples apart.
+	// WrittenSamples returns whole values and the params judging them: a part with no sample holds a filler and no rules.
+	// isGenerated tells the build's own pattern samples apart.
 	WrittenSamples(params map[string]any, isGenerated func(source string) bool) ([]string, map[string]any)
 }
 
-// RewriteCheck is a function body returning a format's `rewrite` and `errors`, both as its emitters print them.
-// Empty when the format rewrites nothing or checks nothing.
+// RewriteCheck is a function body returning a format's printed `rewrite` and `errors`, empty when it lacks either.
 func RewriteCheck(emitter Emitter, annotation *reflection.FormatAnnotation) (body string, pureFns []string) {
 	transformer, ok := emitter.(FormatTransformer)
 	if !ok {

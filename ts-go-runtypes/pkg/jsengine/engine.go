@@ -67,7 +67,6 @@ type Engine interface {
 	// reproduces across builds, an unpinned one re-rolls per session, and identical asks within one session memoize to one pool.
 	// Error semantics mirror TestPattern: a non-nil error is the engine failing to run, pattern-level outcomes live in the result.
 	GeneratePattern(req GenerateRequest) (GenerateResult, error)
-	// CheckRewrites runs code, a function body the format emitters print (formats.RewriteCheck), over the samples.
-	// Error semantics mirror TestPattern.
+	// CheckRewrites runs code, a formats.RewriteCheck body, over the samples; error semantics mirror TestPattern.
 	CheckRewrites(code string, samples []string) (RewriteResult, error)
 }

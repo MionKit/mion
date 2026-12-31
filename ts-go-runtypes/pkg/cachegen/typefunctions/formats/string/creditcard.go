@@ -136,8 +136,8 @@ func (creditCardEmitter) EmitFormatTransform(annotation *reflection.FormatAnnota
 	return formats.EmitStringTransformAfter(annotation.Params, v, stripCall)
 }
 
-// ValidateParams: `networks` must be a non-empty list of known names, and `separators` a string with no digit,
-// which could not be told from the number itself. The EMPTY string is the digits-only opt-out from the ' -' default.
+// ValidateParams refuses a digit in `separators`, which could not be told from the number itself.
+// The EMPTY string is the digits-only opt-out from the ' -' default.
 func (creditCardEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil

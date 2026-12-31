@@ -1,4 +1,4 @@
-// Typecheck gate: every Go format maps to its params type here, and the options of both are the same and hold the same.
+// Typecheck gate: every Go format maps to its params type here, with the same options holding the same types.
 // The build refuses an option missing from ts-go-runtypes/pkg/schemadoc/format_params.go. The type-only values are
 // referenced by `test` so lint leaves them.
 

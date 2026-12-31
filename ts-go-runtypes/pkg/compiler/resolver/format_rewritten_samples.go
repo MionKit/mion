@@ -53,7 +53,7 @@ func (recorder *formatProblemRecorder) checkRewrittenSamples(node *reflection.Ru
 	}
 }
 
-// pureFnFactories declares the `utl` a body reads its helpers from; false when one is not installed, which has its own error.
+// pureFnFactories declares the `utl` a body reads its helpers from; false for an uninstalled one, which has its own error.
 func (sess *Session) pureFnFactories(ids []string) (string, bool) {
 	var demands []purefnindex.Demand
 	for _, id := range ids {

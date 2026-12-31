@@ -44,7 +44,7 @@ func reportUnrecoveredPattern(ctx formats.EmitContext, params map[string]any) bo
 	return unrecovered
 }
 
-// recoverSamples reads the samples of the pattern and the format's own: both must match the pattern.
+// recoverSamples joins the pattern's samples and the format's own: both must match the pattern.
 func recoverSamples(params map[string]any) []string {
 	return append(samplesFromValue(paramObject(params, "pattern")["mockSamples"]), samplesFromValue(params["mockSamples"])...)
 }
@@ -160,14 +160,12 @@ func validateSamples(ctx formats.EmitContext, source, flags string, samples []st
 		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, "pattern /"+source+"/"+flags+" does not compile as a JS RegExp: "+verdict.CompileError)
 		return
 	}
-	// Transient on purpose (diagnostics.IsTransient, so the disk cache skips the entry): a saturated host blows
-	// the budget on a perfectly fine pattern, and the next build must judge it again, not replay this verdict.
+	// Transient (diagnostics.IsTransient), so the disk cache skips it: a saturated host blows the budget on a fine pattern.
 	if verdict.TimedOut != "" {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTPatternTimeout, check, verdict.TimedOut)
 		return
 	}
-	// One diagnostic naming every mismatch: the walker dedups per code per walk, so per-sample ones would
-	// collapse to the first offender.
+	// One diagnostic for all: the walker dedups per code per walk, so per-sample ones would collapse to the first.
 	if len(verdict.Offenders) > 0 {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTSampleMismatch, strings.Join(verdict.Offenders, ", "), source)
 	}
@@ -293,8 +291,8 @@ func lengthBoundViolations(params map[string]any, pool []string) []string {
 	return messages
 }
 
-// charValueViolations returns one composed message per violated char/value sibling; format-invalid-params allows only one
-// complex param, so at most one applies. Plain Go string ops, no regex, so no RE2 concern.
+// charValueViolations: at most one applies, as format-invalid-params allows only one complex param.
+// Plain Go string ops, no regex, so no RE2 concern.
 func charValueViolations(params map[string]any, pool []string) []string {
 	var messages []string
 	if val, _, ok := formats.ReadCharParam(params, "allowedChars"); ok {
