@@ -105,11 +105,17 @@ function injectedIdOf(id: unknown): string | undefined {
 
 const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
 
-/** Shallow merge of the `mock` slot over `base`, so nested pool arrays are replaced when supplied, never merged. **/
+/** Shallow merge of the `mock` slot over `base`: a given pool replaces the other, and `undefined` counts as left out. **/
 function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions {
   const optsMock = opts?.mock as Partial<MockOptions> | undefined;
   const mock = {...base.mock, ...optsMock};
-  if (optsMock) checkOptions(mock);
+  if (optsMock) {
+    // Not a function of its own: scriptc would count one more untyped one.
+    const from = base.mock as unknown as Record<string, unknown>;
+    const merged = mock as unknown as Record<string, unknown>;
+    for (const name of Object.keys(merged)) if (merged[name] === undefined) merged[name] = from[name];
+    checkOptions(mock);
+  }
   const values = opts?.values === undefined ? base.part : readValues(opts.values);
   // `{}` names nothing.
   const part = typeof values === 'object' && values !== null && Object.keys(values).length === 0 ? undefined : values;
@@ -138,6 +144,12 @@ function checkBag(bag: MockOptions): void {
     checkProbability('optionalProbability', probability);
   }
   checkProbability('invalidLeafProbability', bag.invalidLeafProbability);
+  checkFinite('minNumber', bag.minNumber);
+  checkFinite('maxNumber', bag.maxNumber);
+  checkFinite('maxMockRecursion', bag.maxMockRecursion);
+  checkFinite('seed', bag.seed);
+  checkDate('minDate', bag.minDate);
+  checkDate('maxDate', bag.maxDate);
   checkRange('minNumber', bag.minNumber, 'maxNumber', bag.maxNumber);
   checkRange('minDate', bag.minDate, 'maxDate', bag.maxDate);
   checkCount('stringLength', bag.stringLength);
@@ -145,6 +157,20 @@ function checkBag(bag: MockOptions): void {
   checkCount('arrayLength', bag.arrayLength);
   checkCount('maxRandomItemsLength', bag.maxRandomItemsLength);
   checkCount('enumIndex', bag.enumIndex);
+  // Only a mocked union knows how many types it has.
+  if (bag.unionIndex !== undefined && !Number.isFinite(bag.unionIndex))
+    throw new Error('unionIndex must be between 0 and the number of types in the union.');
+}
+
+function checkFinite(name: string, value: number | undefined): void {
+  if (value === undefined || Number.isFinite(value)) return;
+  throw new Error(`${name} must be a finite number, got ${value}.`);
+}
+
+/** A finite timestamp can still be past the last date there is. **/
+function checkDate(name: string, limit: number | Date | undefined): void {
+  if (limit === undefined || !Number.isNaN(new Date(msOf(limit)).getTime())) return;
+  throw new Error(`${name} must be a valid date or timestamp, got ${msOf(limit)}.`);
 }
 
 function checkProbability(name: string, probability: number | undefined): void {

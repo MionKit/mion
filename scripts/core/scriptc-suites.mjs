@@ -161,7 +161,7 @@ const SUITES = [
   {name: 'mocking/mockNoValue', noCompile: 0, noRun: 0},
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
   {name: 'mocking/mockObjectKeys', noCompile: 1, noRun: 5},
-  {name: 'mocking/mockOptionsCheck', noCompile: 1, noRun: 4},
+  {name: 'mocking/mockOptionsCheck', noCompile: 1, noRun: 5},
   {name: 'mocking/mockRecursion', noCompile: 0, noRun: 1},
   {name: 'mocking/mockRegisteredFn', noCompile: 0, noRun: 0},
   {name: 'mocking/mockSeed', noCompile: 1, noRun: 0},
@@ -513,6 +513,8 @@ const NO_RUN_TESTS = {
     '=a probability outside 0 to 1 always throws > in a slot bag of a type that holds itself',
     '=a probability outside 0 to 1 always throws > at the factory, also when the call passes a good value',
     '=a probability outside 0 to 1 always throws > a bag that holds itself, and a list with empty places',
+    // A slot bag without a required number, which a binary cannot hold.
+    '=undefined is the same as leaving the option out > in a slot bag, which takes no defaults',
   ],
   'mocking/mockRecursion': [
     '=maxMockRecursion: 0 means 1 > in a tuple slot',

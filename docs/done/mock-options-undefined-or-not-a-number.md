@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-31
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-31
 ## Size
 
 `small`: two rules where the mock options are merged and checked.
+
+Final: `small`. As planned, plus one line in the Go printer for `${bigint}` in a template.
 
 ## Order
 
@@ -57,3 +60,25 @@ change touched, review its report against the code, and commit it as its own com
 - Each row gives its right result, in JavaScript and in a scriptc build.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: as built (approved 2026-12-31)
+
+- **Merge** (`createMockData.ts`): after the spread, a key that is `undefined` takes the value it is merged over. At the
+  call that is the factory's value, else the default. A call can no longer lift a factory's limit with `undefined`.
+- **`optionalPropertyProbability: {a: undefined}`** in a type that holds itself: `a` was always there, now it follows the
+  general probability at every level.
+- **Check** of the options, and of every bag in `tupleOptions` / `paramsOptions`:
+  - `minNumber`, `maxNumber`, `maxMockRecursion`, `seed`: a finite number. `maxMockRecursion: Infinity` throws too
+    (approved with the plan: one rule for all numbers).
+  - `minDate`, `maxDate`: a date or timestamp that a `Date` can hold, so `1e300` throws.
+  - `unionIndex` that is not finite throws the text of the draw, also with no union in the type.
+- **Bigint**: a limit such as 1.5 is fine for a number, so it throws only where a bigint is drawn, naming the option. A
+  template with `${bigint}` now draws through the same function.
+- **Slot bags stay as they are**: a bag replaces every option, so `undefined` there is unset, like a key left out.
+- Seeded mocks of calls that pass no such option are the same: no pinned value was edited.
+- Native: the merge loop sits inside `mergeMockOptions`, as a function of its own raised a strict limit by one. A slot bag
+  with a required number left out runs in JavaScript only: a binary cannot hold it.
+- Not a fuzz candidate: a short fixed list of options, a table covers it.
+
+Three more finds went to the todo on rare mocks: a fractional maximum that a number passes, limits too far apart, and a
+slot bag with no maximum.

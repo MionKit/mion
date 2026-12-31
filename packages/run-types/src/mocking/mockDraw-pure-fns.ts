@@ -217,7 +217,7 @@ export const mockDecay = registerPureFnFactory(function (utl: RTUtils) {
     if (options.optionalPropertyProbability) {
       const byName = Object.entries(options.optionalPropertyProbability).map(([name, value]): [string, number] => [
         name,
-        share(value),
+        share((value as number | undefined) ?? options.optionalProbability),
       ]);
       next.optionalPropertyProbability = Object.fromEntries(byName);
     }

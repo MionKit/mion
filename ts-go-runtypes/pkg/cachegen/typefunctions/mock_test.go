@@ -160,7 +160,7 @@ func TestMock_PlaceholderKinds(t *testing.T) {
 	covered := map[reflection.ReflectionKind]string{
 		reflection.KindLiteral: "'x'",
 		reflection.KindNumber:  "mockNumber(",
-		reflection.KindBigInt:  "mockBigint(",
+		reflection.KindBigInt:  "mockBigintOf(c)",
 		reflection.KindString:  "mockString(",
 		reflection.KindAny:     "mockString(",
 		reflection.KindUnknown: "mockString(",
