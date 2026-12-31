@@ -6,33 +6,27 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// unknownOptions are the options of one format mion does not know: where each is, and one message for each.
-type unknownOptions struct {
+// UnknownOptions are the options of one format mion does not know: where each is, and one message for each.
+type UnknownOptions struct {
 	paths   map[string]bool
-	reasons []string
+	Reasons []string
 }
 
-// UnknownOptionReasons gives one message for each option in optionsType that is not in known.
-func UnknownOptionReasons(typeChecker *checker.Checker, optionsType *checker.Type, known schemadoc.FormatParams) []string {
-	return findUnknownOptions(typeChecker, optionsType, known).reasons
-}
-
-// findUnknownOptions finds nothing without a list: a user's own format takes any option.
-func findUnknownOptions(typeChecker *checker.Checker, optionsType *checker.Type, known schemadoc.FormatParams) unknownOptions {
-	found := unknownOptions{paths: map[string]bool{}}
+// FindUnknownOptions finds nothing without a list: a user's own format takes any option.
+func FindUnknownOptions(typeChecker *checker.Checker, optionsType *checker.Type, known schemadoc.FormatParams) UnknownOptions {
+	found := UnknownOptions{paths: map[string]bool{}}
 	if known != nil {
 		found.collect(typeChecker, optionsType, known, "")
 	}
 	// The message is part of the id, so it must not change with the order the options are written in.
-	slices.Sort(found.reasons)
+	slices.Sort(found.Reasons)
 	return found
 }
 
-func (found *unknownOptions) collect(typeChecker *checker.Checker, optionsType *checker.Type, known schemadoc.FormatParams, parent string) {
+func (found *UnknownOptions) collect(typeChecker *checker.Checker, optionsType *checker.Type, known schemadoc.FormatParams, parent string) {
 	if optionsType == nil || optionsType.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 || isListOrRegExp(typeChecker, optionsType) {
 		return
 	}
@@ -44,7 +38,7 @@ func (found *unknownOptions) collect(typeChecker *checker.Checker, optionsType *
 		param, isKnown := known[option.Name]
 		if !isKnown {
 			found.paths[parent+option.Name] = true
-			found.reasons = append(found.reasons, known.UnknownReason(parent, option.Name))
+			found.Reasons = append(found.Reasons, known.UnknownReason(parent, option.Name))
 			continue
 		}
 		if param.Params != nil {
@@ -66,10 +60,6 @@ func isListOrRegExp(typeChecker *checker.Checker, optionsType *checker.Type) boo
 	}
 	exec := typeChecker.GetTypeOfPropertyOfType(optionsType, "exec")
 	return exec != nil && len(typeChecker.GetSignaturesOfType(exec, checker.SignatureKindCall)) > 0
-}
-
-func refusedOptions(annotation *reflection.FormatAnnotation, mistakes []string) *reflection.FormatAnnotation {
-	return reflection.RefusedFormat(annotation.Name, OptionMistakes(schemadoc.FormatTypeName(annotation), mistakes))
 }
 
 // OptionMistakes is one message for all the option mistakes of one format or call.

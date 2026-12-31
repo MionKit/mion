@@ -3,7 +3,7 @@
 // referenced by `test` so lint leaves them.
 
 import {expect, test} from 'vitest';
-import type {FormatOptionPaths} from '../../src/go-generated/formatErrorKeys.generated.ts';
+import type {FormatOptions} from '../../src/go-generated/formatErrorKeys.generated.ts';
 import type {FormatErrorKeys as PublicFormatErrorKeys} from '@mionjs/run-types/formats';
 import type {FormatName} from '../../src/go-generated/typeFormats.generated.ts';
 import type {NumberParams} from '../../src/formats/numberFormats.ts';
@@ -69,8 +69,8 @@ type OptionPaths<Params> = Params extends unknown
   : never;
 
 // A new option is listed here under its format: add it to the Go list, then regenerate.
-type MissingInGo = {[Name in FormatName]: Exclude<OptionPaths<ParamsByFormat[Name]>, FormatOptionPaths[Name]>};
-type MissingInTypes = {[Name in FormatName]: Exclude<FormatOptionPaths[Name], OptionPaths<ParamsByFormat[Name]>>};
+type MissingInGo = {[Name in FormatName]: Exclude<OptionPaths<ParamsByFormat[Name]>, OptionPaths<FormatOptions[Name]>>};
+type MissingInTypes = {[Name in FormatName]: Exclude<OptionPaths<FormatOptions[Name]>, OptionPaths<ParamsByFormat[Name]>>};
 type None = {[Name in FormatName]: never};
 const everyOptionListed: [None, None] = null as unknown as [MissingInGo, MissingInTypes];
 

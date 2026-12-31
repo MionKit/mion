@@ -917,7 +917,7 @@ func (r *docRenderer) objectKeywordText(node *reflection.RunType) string {
 }
 
 // itemRules are the rules an array document can say.
-var itemRules = setOf("minItems", "maxItems", "uniqueItems", "contains", "minProperties", "maxProperties")
+var itemRules = map[string]bool{"minItems": true, "maxItems": true, "uniqueItems": true, "contains": true, "minProperties": true, "maxProperties": true}
 
 // itemParams reads a key count as an item count: the keys of an array are its indexes.
 func itemParams(node *reflection.RunType) map[string]any {

@@ -427,7 +427,7 @@ export {sql as convert} from 'drizzle-orm';`,
 
       it('reports an unknown and a wrong option once each, in a type and in a builder', () => {
         const reports = reportsFor('dev-error', 'wrong-options.ts');
-        expect(reports.sort((a, b) => a.line - b.line).map(({line, message}) => [line, message])).toEqual([
+        expect(reports.sort((first, second) => first.line - second.line).map(({line, message}) => [line, message])).toEqual([
           [4, expect.stringContaining('unknown option `maxLenght`, did you mean `maxLength`?')],
           [5, expect.stringContaining('no value fits both `min: 9` and `max: 1`')],
           [6, expect.stringContaining('unknown option `maxLenght`, did you mean `maxLength`?')],

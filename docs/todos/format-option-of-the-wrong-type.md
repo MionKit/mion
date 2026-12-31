@@ -28,6 +28,8 @@ createValidateFn<TF.Number<{integer: 'yes'}>>();
 ```
 
 - TypeScript refuses both. The build and the editor plugin say nothing, and Vite does not check types.
+- Only the type form is open. A builder is an error already: `TF.string({maxLength: 'x'})` says that the builder does
+  not take these options.
 - An unknown option and a value that is not one exact value (`{max: number}`) are errors already.
 - mion has one Go list of the options of each built-in format, nested: `FormatParamsByName` in
   `ts-go-runtypes/pkg/schemadoc/format_params.go`. It holds names only.
@@ -38,7 +40,7 @@ createValidateFn<TF.Number<{integer: 'yes'}>>();
 ## Direction
 
 Give each option in `FormatParamsByName` its type, and check it where the unknown options are found
-(`typeid/unknown_options.go`), so a type and a builder both give one message. Keep one list: `mockParamFits` reads the
+(`typeid/unknown_options.go`), so the message names the option, in a type and in a builder. Keep one list: `mockParamFits` reads the
 types from it, or goes if nothing can reach it any more. A format with the user's own name keeps taking anything.
 The implementer plans the details.
 
@@ -48,7 +50,7 @@ The type formats overview: extend the line about unknown params.
 
 ## Done when
 
-- Both examples are build errors, as a type and as a builder, through both call shapes, and named once.
+- Both examples are build errors, through both call shapes, and named once. The builder form names the option too.
 - Every built-in format has a test for an option of the wrong type.
 - The types of the options live in one place.
 - The release notes name the new error.

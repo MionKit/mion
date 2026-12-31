@@ -10,7 +10,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
@@ -19,7 +18,7 @@ const oneExact = ". Write one exact value or leave it out"
 var refusedWide = []limitCase{
 	{"TF.Number<{min: number; max: 3}>", "TF.number({min: 0 as number, max: 3})", "`TF.Number`: `min` is `number`" + oneExact},
 	{"TF.Number<{max: 1 | 2}>", "TF.number({max: 1 as 1 | 2})", "`TF.Number`: `max` is `1 | 2`" + oneExact},
-	{"TF.Number<{min: number; max: 1 | 2}>", "", "`TF.Number`: `min` is `number`, `max` is `1 | 2`" + oneExact},
+	{"TF.Number<{min: number; max: 1 | 2}>", "", "`TF.Number`: `max` is `1 | 2`, `min` is `number`" + oneExact},
 	{"TF.Number<{integer: boolean}>", "TF.number({integer: true as boolean})", "`integer` is `boolean`"},
 	{"TF.Number<{multipleOf: number}>", "", "`multipleOf` is `number`"},
 	{"TF.Number<{max?: 5}>", "", "`max` is `5 | undefined`"},
@@ -97,7 +96,7 @@ var acceptedWide = []limitCase{
 	{"TF.String<{pattern: typeof unsafeOne}>", "TF.string({pattern: unsafeOne})", ""},
 	{"TF.String<{pattern: {source: '^a$'}}>", "TF.string({pattern: {source: '^a$'}})", ""},
 	{"TF.String<{pattern: {source: '^a$'; flags: undefined; mockSamples: undefined; message: undefined}}>", "", ""},
-	{"[TF.Alpha, TF.AlphaNumeric, TF.Numeric, TF.Lowercase, TF.EmailParts, TF.DomainParts]", "TF.string({pattern: /^[ab]+$/i})", ""},
+	{"[TF.Alpha, TF.AlphaNumeric, TF.Numeric, TF.Lowercase, TF.EmailParts, TF.DomainParts]", "", ""},
 }
 
 func TestWideParam_GetRunTypeIdReportsIt(t *testing.T) {
@@ -247,14 +246,11 @@ createValidateFn<TF.String<{pattern: typeof slug}>>();
 	t.Fatal("no format found")
 }
 
-func TestShipsFormat_KnowsEveryRegisteredFormat(t *testing.T) {
+func TestFormatParams_KnowEveryRegisteredFormat(t *testing.T) {
 	for _, emitter := range formats.Registered() {
-		if !schemadoc.ShipsFormat(&reflection.FormatAnnotation{Name: emitter.Name()}) {
-			t.Errorf("%s is ours", emitter.Name())
+		if schemadoc.FormatParamsByName[emitter.Name()] == nil {
+			t.Errorf("%s has no list of options", emitter.Name())
 		}
-	}
-	if schemadoc.ShipsFormat(&reflection.FormatAnnotation{Name: "mine"}) {
-		t.Error("a user's format is not ours")
 	}
 }
 

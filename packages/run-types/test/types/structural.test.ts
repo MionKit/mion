@@ -53,6 +53,7 @@ function assertionsMapContainsTakesAPair(): void {
   // The value-first twin carries the same constraint through `RT.map`.
   const pairSchema = RT.map(TF.string(), TF.number(), {contains: RT.tuple({required: [RT.literal('admin'), RT.unknown()]})});
   // @ts-expect-error — a single-value schema is not a Map entry schema
+  // @mion-expect-error format-invalid-params
   const bareSchema = RT.map(TF.string(), TF.number(), {contains: TF.number()});
 
   void (null as unknown as Roles);

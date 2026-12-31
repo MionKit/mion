@@ -30,6 +30,11 @@ const GetRunTypeName = "getRunType"
 // IsIdLookupCall exempts `getRunType` from optimisations that assume a RunType-returning call can be
 // reconstructed from its arguments.
 func IsIdLookupCall(typeChecker *checker.Checker, call *ast.Node, markerOpts marker.Options) bool {
+	return IsMarkerFunctionCall(typeChecker, call, GetRunTypeName, markerOpts)
+}
+
+// IsMarkerFunctionCall reports a call of the function the marker package declares under name, whatever its import calls it.
+func IsMarkerFunctionCall(typeChecker *checker.Checker, call *ast.Node, name string, markerOpts marker.Options) bool {
 	if typeChecker == nil || call == nil || call.Kind != ast.KindCallExpression {
 		return false
 	}
@@ -44,7 +49,7 @@ func IsIdLookupCall(typeChecker *checker.Checker, call *ast.Node, markerOpts mar
 	if target := checker.SkipAlias(symbol, typeChecker); target != nil {
 		symbol = target
 	}
-	return symbol.Name == GetRunTypeName && markerOpts.DeclaredInMarkerPackage(symbol)
+	return symbol.Name == name && markerOpts.DeclaredInMarkerPackage(symbol)
 }
 
 // IsMarkerBuilderCall reports a value-first builder the marker package declares, the only kind that runs without an id.
