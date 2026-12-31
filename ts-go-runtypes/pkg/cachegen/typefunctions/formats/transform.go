@@ -18,10 +18,9 @@ func ReadTransformParams(params map[string]any) map[string]any {
 	return transform
 }
 
-// EmitStringTransform chains the `transform` rewrites onto v: replace, replaceAll, trim, then the case ones, nil when none is set.
-// The replacements run BEFORE trim so a second pass changes nothing: a rewrite runs on the client and again on the server.
-// Trimming first is not stable: removing a leading `-` can expose a tab the NEXT pass would trim (found by the transformIdempotence fuzz).
-// Every string-family FormatTransformer goes through here; creditcard.go prepends its separator strip.
+// EmitStringTransform chains the `transform` rewrites onto v for every string-family format, nil when none is set.
+// Replacements run BEFORE trim so a second pass (client, then server) changes nothing.
+// Trimming first, a removed leading `-` can expose a tab the NEXT pass would trim (transformIdempotence fuzz).
 func EmitStringTransform(params map[string]any, v *codenode.Accessor) *codenode.Node {
 	return EmitStringTransformAfter(params, v, "")
 }
@@ -69,7 +68,7 @@ func readReplaceParam(transform map[string]any, key string) (search, replace str
 	return jsquote.GoForm(searchValue), jsquote.GoForm(replaceValue), true
 }
 
-// ValidateTransformParams is the format-invalid-params shape check for params["transform"]; formatLabel ("FormatEmail") prefixes each message.
+// ValidateTransformParams checks the shape of params["transform"]; formatLabel ("FormatEmail") prefixes each message.
 func ValidateTransformParams(params map[string]any, formatLabel string) []string {
 	raw, present := params[TransformParamsKey]
 	if !present {

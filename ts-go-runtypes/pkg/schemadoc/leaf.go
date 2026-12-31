@@ -85,10 +85,8 @@ func FormatTypeName(annotation *reflection.FormatAnnotation) string {
 	return "TF." + family.TypeAlias
 }
 
-// LeafFormat resolves a node's annotation to a printable leaf family; false when the annotation is
-// structural (handled at the kind branches) or unknown. uuid resolves through its version param, which
-// the preset alias already carries, so the printed params drop the key. A param no builder takes, a preset's
-// `isRegex`, resolves as `Exact`.
+// LeafFormat returns the annotation's printable leaf family; false when structural (the kind branches do it) or unknown.
+// The uuid alias carries the version, so its params drop. A param no builder takes, a preset's `isRegex`, gives `Exact`.
 func LeafFormat(annotation *reflection.FormatAnnotation) (FormatFamily, map[string]any, bool) {
 	if annotation.Name == "uuid" {
 		version, _ := annotation.Params["version"].(string)

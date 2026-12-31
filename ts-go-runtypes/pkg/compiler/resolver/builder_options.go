@@ -18,8 +18,8 @@ import (
 
 const registerPatternName = "registerFormatPattern"
 
-// lostBuilderOptions reports the options a mion builder or registerFormatPattern does not take, when its result lost them:
-// TypeScript picks a builder's overload without options, or fills them in from their widest type, and a pattern keeps only its own fields.
+// lostBuilderOptions reports options a mion builder or registerFormatPattern does not take, when its result lost them:
+// TypeScript picks an overload without options, or widens them, and a pattern keeps only its own fields.
 func (state scanState) lostBuilderOptions(file string, call *ast.Node, markers []injectMarker, arguments *ast.NodeList, argsCount int) []diagnostics.Diagnostic {
 	if argsCount == 0 {
 		return nil
@@ -89,7 +89,7 @@ func (state scanState) unknownOptions(file string, argument *ast.Node, name stri
 	return []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeFMTInvalidParams, site, message)}
 }
 
-// optionsOf is the format the options at index are of, by its name in messages, and what it takes; nil when that argument holds no options.
+// optionsOf returns the format's name in messages and the options it takes; nil when the argument at index holds none.
 func (state scanState) optionsOf(call *ast.Node, index int, made *reflection.FormatAnnotation) (string, schemadoc.FormatParams) {
 	callee := state.scanChecker.GetTypeAtLocation(call.Expression())
 	for _, signature := range state.scanChecker.GetSignaturesOfType(callee, checker.SignatureKindCall) {

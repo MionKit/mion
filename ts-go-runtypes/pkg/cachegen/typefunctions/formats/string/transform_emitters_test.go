@@ -80,9 +80,7 @@ func TestEmail_ValidatesThePartTransforms(t *testing.T) {
 	}
 }
 
-// TestNamedFormats_ValidateTransformBlock — every string-family ValidateParams
-// runs the shared shape check, so a wrong value inside `transform` is a format-invalid-params for
-// each of them, not just for String.
+// Every string-family ValidateParams must run the shared `transform` check, not just String's.
 func TestNamedFormats_ValidateTransformBlock(t *testing.T) {
 	validators := map[string]formats.ParamValidator{
 		"email":        emailEmitter{},

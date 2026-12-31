@@ -15,8 +15,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// Every call reports the wrong formats its type reaches, whatever its functions read; Dedupe drops the same report from a validator.
-// A refused format that one of the earlier diagnostics explains is not reported again at that call.
+// Every call reports the wrong formats its type reaches, whatever its functions read; Dedupe drops repeats.
+// A refused format an earlier diagnostic explains is not reported again at that call.
 func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diagnostics.Diagnostic) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil

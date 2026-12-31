@@ -27,13 +27,12 @@ const SlotSentinel = "__slotLabel"
 // from its arguments, while this one has nothing to look up and throws.
 const GetRunTypeName = "getRunType"
 
-// IsIdLookupCall exempts `getRunType` from optimisations that assume a RunType-returning call can be
-// reconstructed from its arguments.
+// IsIdLookupCall exempts `getRunType` from optimisations that rebuild a RunType-returning call from its arguments.
 func IsIdLookupCall(typeChecker *checker.Checker, call *ast.Node, markerOpts marker.Options) bool {
 	return IsMarkerFunctionCall(typeChecker, call, GetRunTypeName, markerOpts)
 }
 
-// IsMarkerFunctionCall reports a call of the function the marker package declares under name, whatever its import calls it.
+// IsMarkerFunctionCall reports a call of the marker package's function `name`, whatever its import calls it.
 func IsMarkerFunctionCall(typeChecker *checker.Checker, call *ast.Node, name string, markerOpts marker.Options) bool {
 	if typeChecker == nil || call == nil || call.Kind != ast.KindCallExpression {
 		return false

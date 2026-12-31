@@ -85,10 +85,7 @@ function assertionsAcceptUnknown(): void {
 }
 
 function assertionsValueFirstDefine(): void {
-  // Valid models compile — no directive. Each builder type-checks its own params,
-  // and `RT.object(...)` assembles them. Property modifiers apply via the
-  // `RT.optional(field)` shortcut or the general `RT.propMod({optional?,
-  // readonly?}, field)`.
+  // Valid models compile, with both modifier spellings: `RT.optional(field)` and `RT.propMod({...}, field)`.
   const _ok = RT.object({
     name: TF.string({minLength: 1, maxLength: 50}),
     age: TF.number({min: 0, max: 120, integer: true}),
@@ -102,16 +99,11 @@ function assertionsValueFirstDefine(): void {
   });
   void _ok;
 
-  // Date sharing the number bounds is fine — `min`/`max`/`gt`/`lt` are valid
-  // for the date param interface too.
+  // `min` / `max` / `gt` / `lt` are date params too.
   const _okDate = RT.object({born: TF.date({min: 'now', max: '2030-01-01T00:00:00'})});
   void _okDate;
 
-  // A `pattern` is allowed on a string field as an inline `{source, flags?,
-  // mockSamples?}` object or a `registerFormatPattern` result. mockSamples
-  // are optional: a samples-less pattern gets its pool generated from the
-  // regex at build time (a `StringParams.pattern`, same as the type-first
-  // surface).
+  // mockSamples are optional: the build generates a missing pool from the regex.
   const _okRegex = RT.object({
     slug: TF.string({pattern: {source: '^[a-z-]+$', flags: '', mockSamples: ['a-b']}}),
     digits: TF.string({pattern: {source: '^[0-9]+$', flags: '', mockSamples: ['123']}}),
@@ -119,8 +111,6 @@ function assertionsValueFirstDefine(): void {
   });
   void _okRegex;
 
-  // An inline `{source, flags}` pattern without mockSamples is valid — the
-  // build generates the samples.
   TF.string({pattern: {source: '^[0-9]+$', flags: ''}});
 
   // A bare `/regex/` VALUE stays rejected: `typeof /x/` is plain RegExp, so
@@ -131,8 +121,7 @@ function assertionsValueFirstDefine(): void {
   // @mion-expect-error format-invalid-params
   TF.string({pattern: /^[a-z-]+$/});
 
-  // Leaf builders return `RunType<FormatX<P>>` — the generic run-type carrying
-  // the source type — NOT the bare brand.
+  // A builder returns the generic `RunType<...>`, NOT the bare brand.
   const _s: RunType<TF.String<{maxLength: 5}>> = TF.string({maxLength: 5});
   const _n: RunType<TF.Number<{min: 0}>> = TF.number({min: 0});
   const _b: RunType<boolean> = RT.boolean();
@@ -140,9 +129,7 @@ function assertionsValueFirstDefine(): void {
   void _n;
   void _b;
 
-  // `InferType<…>` recovers the format type the RunType carries — both
-  // directions compile only if it resolves EXACTLY to `TF.String<P>` (the
-  // no-`infer` indexed-access round-trip).
+  // Both directions compile only if `InferType<...>` resolves EXACTLY to `TF.String<P>`.
   const _rtToFormat = (x: InferType<RunType<TF.String<{maxLength: 5}>>>): TF.String<{maxLength: 5}> => x;
   const _formatToRt = (x: TF.String<{maxLength: 5}>): InferType<RunType<TF.String<{maxLength: 5}>>> => x;
   void _rtToFormat;
@@ -152,18 +139,14 @@ function assertionsValueFirstDefine(): void {
   const _notBareFormat: TF.String<{maxLength: 5}> = TF.string({maxLength: 5});
   void _notBareFormat;
 
-  // A bare `optional(...)` / `propMod(...)` outside `object` is well-defined — it
-  // yields the modifier carrier (which `object` unwraps). The carrier is NOT
-  // itself a usable format brand, so it can't leak into a reflected position.
+  // Outside `object`, a modifier yields a carrier, NOT a usable format brand, so it can't leak into a reflected position.
   const _carrier = RT.optional(TF.number({min: 0}));
   void _carrier;
   // @ts-expect-error — the modifier carrier is not assignable to the bare format.
   const _carrierLeak: TF.Number<{min: 0}> = RT.optional(TF.number({min: 0}));
   void _carrierLeak;
 
-  // Cross-family param misuse is caught at the BUILDER CALL — each builder
-  // types its own params arg, so the bad key errors locally (no exclusive-union
-  // machinery needed). These replace the old inline-config leakage assertions.
+  // Each builder types its own params, so another family's key errors at the BUILDER CALL.
 
   // @ts-expect-error — `maxLength` is a string param, not a number param.
   // @mion-expect-error format-invalid-params
@@ -208,7 +191,7 @@ function assertionsValueFirstDefine(): void {
 // would quietly re-open the gap. Each `@ts-expect-error` pins a rejection; a
 // regression that makes the line compile surfaces as TS2578 "unused directive".
 function assertionsExactParams(): void {
-  // Valid params (single OR multiple valid keys) still compile — no directive.
+  // Valid params (one key or several) still compile.
   const _okNum = TF.number({min: 0, lt: 50, integer: true});
   const _okStr = TF.string({minLength: 1, maxLength: 50, transform: {trim: true}});
   const _okBig = TF.bigInt({min: 0n, max: 1000n});
@@ -229,9 +212,7 @@ function assertionsExactParams(): void {
   // @mion-expect-error format-invalid-params
   TF.number({minn: 0});
 
-  // The REGRESSION-CRITICAL cases: an excess / misspelled key alongside a VALID
-  // key. Without `ExactParams` these compiled (the excess key was silently
-  // swallowed and its constraint dropped). Each must now error.
+  // An excess key alongside a VALID one: without `ExactParams` these compiled and the excess constraint was dropped.
 
   // @ts-expect-error — `mn` (typo for `max`) is not a number param, even with a valid `min`.
   // @mion-expect-error format-invalid-params

@@ -215,7 +215,7 @@ func ByFamilyTag(tag string) (Operation, bool) {
 }
 
 // SuggestFnKey returns the marker token a mistyped one most likely meant, or "" when nothing is close.
-// The common case is a RETIRED short tag, which maps straight back to its operation; anything else falls back to edit distance.
+// The common case is a RETIRED short tag, which maps straight back to its operation.
 func SuggestFnKey(unknown string) string {
 	if unknown == "" {
 		return ""
