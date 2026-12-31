@@ -283,6 +283,7 @@ const SUITES = [
   {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
   {name: 'features/nonDataRuleValues', noCompile: 0, noRun: 0},
   {name: 'features/numberMultipleOf', noCompile: 0, noRun: 0},
+  {name: 'features/numberModeNested', noCompile: 0, noRun: 0},
   {name: 'features/overlappingIndexSignatures', noCompile: 0, noRun: 2},
   {name: 'features/patternFlags', noCompile: 0, noRun: 0},
   {name: 'features/patternPropsCodecs', noCompile: 0, noRun: 0},
