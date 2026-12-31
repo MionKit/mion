@@ -37,3 +37,8 @@ None, no page names them.
 ## Done when
 
 - No name above is left in the repo, and `pnpm test`, the Go tests and the behaviour check pass.
+
+## What shipped with it
+
+The behaviour check mocks `T` again, no longer `DataOnly<T>`. `DataOnly<T>` writes a type that holds itself out 12 levels
+deep, so its mock had 700000 parts instead of a few hundred, and the check hung on it. No type runs without mocks anymore.

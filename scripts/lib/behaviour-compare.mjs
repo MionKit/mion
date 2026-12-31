@@ -56,28 +56,16 @@ export function brokenProblem(digests) {
   return broken.length ? `${broken.length} types did not run, first ${broken[0].type}: ${broken[0].broken}` : null;
 }
 
-/** Some types have no mock at all; more than this and the run says little about mocks. */
-const MAX_MOCKLESS_SHARE = 0.5;
-
 /** Why the answers of a side prove nothing even when they match, or null. */
 export function floorProblem(digests, siteIds) {
   const calls = countCalls(digests);
   if (calls < digests.length * MIN_CALLS_PER_TYPE) return `${calls} calls for ${digests.length} types, under ${MIN_CALLS_PER_TYPE} per type`;
   const silent = siteIds.filter((_, at) => digests.filter(({counts}) => counts.returned[at] > 0).length < digests.length * MIN_RETURNING_TYPES);
   if (silent.length) return `${silent.join(', ')} returned for fewer than ${MIN_RETURNING_TYPES * 100}% of the types`;
-  const mockless = countMockless(digests);
-  if (mockless > digests.length * MAX_MOCKLESS_SHARE) return `${mockless} of ${digests.length} types run without mocks, over ${MAX_MOCKLESS_SHARE * 100}%`;
   return null;
 }
 
-const countMockless = (digests) => digests.filter(({counts}) => counts.isMockless).length;
-
 export const countCalls = (digests) => digests.reduce((sum, {counts}) => sum + counts.calls, 0);
-
-export function mocklessNote(digests) {
-  const mockless = countMockless(digests);
-  return mockless ? `${mockless} of ${digests.length} types run without mocks: DataOnly<T> still holds non-data there` : null;
-}
 
 /** Per function of one type: how many answers differ, and the first one with its input. */
 export function explainType(baseRows, headRows) {
