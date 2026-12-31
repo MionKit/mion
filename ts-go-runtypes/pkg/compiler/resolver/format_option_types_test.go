@@ -12,7 +12,7 @@ import (
 )
 
 var optionValues = map[schemadoc.ParamType]struct{ right, wrong []string }{
-	schemadoc.OptionsParam:      {[]string{"{}"}, []string{"5", "'x'", "['x']", "null"}},
+	schemadoc.OptionsParam:      {[]string{"{}"}, []string{"5", "'x'", "['x']", "() => void", "null"}},
 	schemadoc.TextParam:         {[]string{"'x'"}, []string{"5", "true", "['x']", "null"}},
 	schemadoc.NumberParam:       {[]string{"5"}, []string{"'5'", "5n", "true", "{a: 1}", "null"}},
 	schemadoc.BigintParam:       {[]string{"5n"}, []string{"5", "'5'", "null"}},
@@ -32,53 +32,58 @@ func eachOption(known schemadoc.FormatParams, path, open, end string, visit func
 	}
 }
 
-// Every option of every format, so a new one is covered by its line in the list.
-func TestOptionTypes_EveryOptionOfEveryFormat(t *testing.T) {
-	for shape, call := range map[string]string{"getRunTypeId": "getRunTypeId<%s>();", "getRunTypeId_Reflect": "getRunTypeId(null as unknown as %s);"} {
-		t.Run(shape, func(t *testing.T) {
-			var lines []string
-			wants := map[int]string{}
-			for _, format := range slices.Sorted(maps.Keys(schemadoc.FormatParamsByName)) {
-				eachOption(schemadoc.FormatParamsByName[format], "", "", "", func(path string, param schemadoc.FormatParam, params func(value string) string) {
-					add := func(value, want string) {
-						lines = append(lines, fmt.Sprintf(call, "TypeFormat<string, '"+format+"', "+params(value)+">"))
-						wants[len(lines)] = want
-					}
-					values := optionValues[param.Type]
-					right, wrong := values.right, values.wrong
-					if param.Values != nil {
-						wrong = append([]string{"'nope'"}, wrong...)
-						if param.Type == schemadoc.TextParam {
-							right = nil
-						}
-						for _, value := range param.Values {
-							right = append(right, "'"+value+"'")
-						}
-					}
-					for _, value := range append(right, "undefined") {
-						add(value, "")
-					}
-					for _, value := range wrong {
-						add(value, "`"+path+"` must be "+param.Wants()+", not `")
-					}
-				})
+func TestOptionTypes_EveryOption_GetRunTypeId(t *testing.T) {
+	checkEveryOption(t, "getRunTypeId<%s>();")
+}
+
+func TestOptionTypes_EveryOption_GetRunTypeId_Reflect(t *testing.T) {
+	checkEveryOption(t, "getRunTypeId(null as unknown as %s);")
+}
+
+// checkEveryOption: a new option is covered by its line in the list.
+func checkEveryOption(t *testing.T, call string) {
+	t.Helper()
+	var lines []string
+	wants := map[int]string{}
+	for _, format := range slices.Sorted(maps.Keys(schemadoc.FormatParamsByName)) {
+		eachOption(schemadoc.FormatParamsByName[format], "", "", "", func(path string, param schemadoc.FormatParam, params func(value string) string) {
+			add := func(value, want string) {
+				lines = append(lines, fmt.Sprintf(call, "TypeFormat<string, '"+format+"', "+params(value)+">"))
+				wants[len(lines)] = want
 			}
-			found := map[int]string{}
-			for _, message := range optionMessages(t, protocol.OpScanFiles, "import type {TypeFormat} from '@mionjs/run-types';\n"+strings.Join(lines, "\n")) {
-				var line int
-				_, _ = fmt.Sscanf(message, "%d ", &line)
-				found[line-1] += message
-			}
-			for index, line := range lines {
-				got, want := found[index+1], wants[index+1]
-				if want == "" && strings.Contains(got, " must be ") && strings.Contains(got, ", not `") || !strings.Contains(got, want) {
-					t.Errorf("%s: want %q, got %q", line, want, got)
+			values := optionValues[param.Type]
+			right, wrong := values.right, values.wrong
+			if param.Values != nil {
+				wrong = append([]string{"'nope'"}, wrong...)
+				if param.Type == schemadoc.TextParam {
+					right = nil
+				}
+				for _, value := range param.Values {
+					right = append(right, "'"+value+"'")
 				}
 			}
-			if len(lines) < 1000 {
-				t.Errorf("only %d rows", len(lines))
+			for _, value := range append(right, "undefined") {
+				add(value, "")
+			}
+			for _, value := range wrong {
+				add(value, "`"+path+"` must be "+param.Wants()+", not `")
 			}
 		})
+	}
+	found := map[int]string{}
+	for _, message := range optionMessages(t, protocol.OpScanFiles, "import type {TypeFormat} from '@mionjs/run-types';\n"+strings.Join(lines, "\n")) {
+		var line int
+		_, _ = fmt.Sscanf(message, "%d ", &line)
+		found[line-1] += message
+	}
+	for index, line := range lines {
+		got, want := found[index+1], wants[index+1]
+		if want == "" && strings.Contains(got, " must be ") && strings.Contains(got, ", not `") || !strings.Contains(got, want) {
+			t.Errorf("%s: want %q, got %q", line, want, got)
+		}
+	}
+	if len(lines) < 1000 {
+		t.Errorf("only %d rows", len(lines))
 	}
 }
 
@@ -112,25 +117,4 @@ var acceptedTypes = []limitCase{
 func TestOptionTypes_InRegisterFormatPattern(t *testing.T) {
 	requireOptionMessages(t, "export const slug = registerFormatPattern({source: '^a$', flags: 5, mockSamples: ['a']});",
 		"1 format-invalid-params `registerFormatPattern`: `flags` must be a text, not `")
-}
-
-// An empty list is the same as none, down to the id.
-func TestEmptySamples_KeepTheID(t *testing.T) {
-	for _, calls := range [][2]string{
-		{"getRunTypeId<TF.String<{maxLength: 5; mockSamples: []}>>();", "getRunTypeId<TF.String<{maxLength: 5}>>();"},
-		{"getRunTypeId(TF.string({maxLength: 5, mockSamples: []}));", "getRunTypeId(TF.string({maxLength: 5}));"},
-		{"getRunTypeId<TF.DomainParts<{names: {maxLength: 5; mockSamples: []}; tld: {maxLength: 5}}>>();", "getRunTypeId<TF.DomainParts<{names: {maxLength: 5}; tld: {maxLength: 5}}>>();"},
-	} {
-		session := setupInline(t, map[string]string{"a.ts": optionsHeader + calls[0] + "\n" + calls[1]})
-		response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}})
-		ids := map[string]bool{}
-		for _, site := range response.Sites {
-			if strings.HasPrefix(site.ID, "") && site.Pos > 0 {
-				ids[site.ID] = true
-			}
-		}
-		if response.Error != "" || len(ids) != 1 {
-			t.Errorf("%s: want one id, got %v %s", calls[0], ids, response.Error)
-		}
-	}
 }

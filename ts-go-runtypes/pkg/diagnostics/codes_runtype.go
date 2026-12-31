@@ -818,7 +818,7 @@ type B = String<{maxLength: 5; mockSamples: ['aaa']}>; // same samples
 // or leave them out: type B = String<{maxLength: 5}>;`,
 	})
 	Register(Definition{Code: CodeFMTPatternTimeout, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Transient: true, Title: "format pattern evaluation timed out",
-		Headline: "TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.",
+		Headline: "TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to check it.",
 		Summary:  "Each `mockSample` runs through your pattern with a time limit, and this one ran out of time even on a longer retry. Either the pattern backtracks without end (nested repeats such as `(a+)+` on a long input are the usual cause), or the machine was too busy. The next build checks again, so a one-off slowdown clears by itself. If it keeps failing on an idle machine, rewrite the pattern without nested repeats, or shorten the sample it times out on.",
 	})
 	Register(Definition{Code: CodeFMTPatternUnsafe, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format pattern can be made to backtrack exponentially",

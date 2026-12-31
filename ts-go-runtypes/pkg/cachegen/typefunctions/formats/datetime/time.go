@@ -51,7 +51,7 @@ func (timeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	if annotation == nil {
 		return nil
 	}
-	format, _ := readFormat(annotation.Params)
+	format := readFormat(annotation.Params)
 	if _, known := timeFormatPureFn(format); !known {
 		return []string{"FormatStringTime: unknown `format` " + strconv.Quote(format)}
 	}
@@ -62,10 +62,7 @@ func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v 
 	if annotation == nil {
 		return nil
 	}
-	format, ok := readFormat(annotation.Params)
-	if !ok {
-		return nil
-	}
+	format := readFormat(annotation.Params)
 	fnID, ok := timeFormatPureFn(format)
 	if !ok {
 		return nil
@@ -77,10 +74,7 @@ func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if annotation == nil {
 		return nil
 	}
-	format, ok := readFormat(annotation.Params)
-	if !ok {
-		return nil
-	}
+	format := readFormat(annotation.Params)
 	fnID, ok := timeFormatPureFn(format)
 	if !ok {
 		return nil

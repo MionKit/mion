@@ -158,8 +158,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     slots: ['check', 'reason'],
   },
   'format-pattern-timeout': {
-    headline:
-      'TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.',
+    headline: 'TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to check it.',
     level: 'devError',
     family: 'runtype',
     slots: ['check', 'reason'],

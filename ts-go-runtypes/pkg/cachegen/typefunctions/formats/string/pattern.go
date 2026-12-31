@@ -44,15 +44,9 @@ func reportUnrecoveredPattern(ctx formats.EmitContext, params map[string]any) bo
 	return unrecovered
 }
 
-// recoverSamples reads the pattern object's own mockSamples first, where samples live with the regex they
-// validate, then falls back to a top-level mockSamples. Both the array form and a single string are accepted.
+// recoverSamples reads the samples of the pattern and the format's own: both must match the pattern.
 func recoverSamples(params map[string]any) []string {
-	if pattern, ok := params["pattern"].(map[string]any); ok {
-		if samples := samplesFromValue(pattern["mockSamples"]); samples != nil {
-			return samples
-		}
-	}
-	return samplesFromValue(params["mockSamples"])
+	return append(samplesFromValue(paramObject(params, "pattern")["mockSamples"]), samplesFromValue(params["mockSamples"])...)
 }
 
 func samplesFromValue(raw any) []string {
@@ -281,19 +275,19 @@ func lengthBoundViolations(params map[string]any, pool []string) []string {
 	if value, ok := formats.ReadNumberParam(params, "length"); ok {
 		want := int(value)
 		if offenders := filterSamples(pool, func(sample string) bool { return codePointLen(sample) != want }); len(offenders) > 0 {
-			messages = append(messages, "sample(s) "+quoteJoin(offenders)+" are not exactly length "+formats.FormatNumber(value))
+			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" are not exactly length "+formats.FormatNumber(value))
 		}
 	}
 	if value, ok := formats.ReadNumberParam(params, "minLength"); ok {
 		min := int(value)
 		if offenders := filterSamples(pool, func(sample string) bool { return codePointLen(sample) < min }); len(offenders) > 0 {
-			messages = append(messages, "sample(s) "+quoteJoin(offenders)+" are shorter than minLength "+formats.FormatNumber(value))
+			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" are shorter than minLength "+formats.FormatNumber(value))
 		}
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok {
 		max := int(value)
 		if offenders := filterSamples(pool, func(sample string) bool { return codePointLen(sample) > max }); len(offenders) > 0 {
-			messages = append(messages, "sample(s) "+quoteJoin(offenders)+" are longer than maxLength "+formats.FormatNumber(value))
+			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" are longer than maxLength "+formats.FormatNumber(value))
 		}
 	}
 	return messages
@@ -307,20 +301,20 @@ func charValueViolations(params map[string]any, pool []string) []string {
 		allowed := runeSet(val)
 		offenders := filterSamples(pool, func(sample string) bool { return !onlyRunes(sample, allowed) })
 		if len(offenders) > 0 {
-			messages = append(messages, "sample(s) "+quoteJoin(offenders)+" contain characters outside allowedChars "+jsquote.Double(val))
+			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" contain characters outside allowedChars "+jsquote.Double(val))
 		}
 	}
 	if val, _, ok := formats.ReadCharParam(params, "disallowedChars"); ok {
 		offenders := filterSamples(pool, func(sample string) bool { return strings.ContainsAny(sample, val) })
 		if len(offenders) > 0 {
-			messages = append(messages, "sample(s) "+quoteJoin(offenders)+" contain disallowed characters from disallowedChars "+jsquote.Double(val))
+			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" contain disallowed characters from disallowedChars "+jsquote.Double(val))
 		}
 	}
 	if vals, flags, ok := readValuesParam(params, "disallowedValues"); ok {
 		ignoreCase := strings.Contains(flags, "i")
 		offenders := filterSamples(pool, func(sample string) bool { return inValueSet(sample, vals, ignoreCase) })
 		if len(offenders) > 0 {
-			messages = append(messages, "sample(s) "+quoteJoin(offenders)+" are in the disallowedValues set")
+			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" are in the disallowedValues set")
 		}
 	}
 	return messages
@@ -349,15 +343,6 @@ func codePointLen(s string) int {
 		s = s[at+3:]
 	}
 	return count
-}
-
-// quoteJoin renders a sample list as double-quoted JS string literals for a diagnostic message.
-func quoteJoin(samples []string) string {
-	quoted := make([]string, len(samples))
-	for i, sample := range samples {
-		quoted[i] = jsquote.Double(sample)
-	}
-	return strings.Join(quoted, ", ")
 }
 
 // runeSet returns the set of runes in val (an allowedChars character set).

@@ -87,7 +87,7 @@ describe('runJobs, rewrite op', () => {
   it('stops at a sample the host gives up on', () => {
     setPatternMatcher(() => MATCH_TIMED_OUT);
     const [result] = runJobs([{id: 32, op: 'rewrite', source: minLength3, samples: ['  x  ']}]);
-    expect(result.timedOut).toBeTruthy();
+    expect(result.timedOut).toBe('the check of a 5-character sample timed out');
     expect(result.broken).toBeUndefined();
   });
 });

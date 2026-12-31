@@ -41,16 +41,12 @@ func dateFormatPureFn(format string) (string, bool) {
 	return "", false
 }
 
-// readFormat extracts the `format` string param, defaulting to "ISO" when absent; false only when non-string.
-func readFormat(params map[string]any) (string, bool) {
-	raw, ok := params["format"]
-	if !ok {
-		return "ISO", true
+// readFormat reads the `format` layout, "ISO" by default.
+func readFormat(params map[string]any) string {
+	if value, isString := params["format"].(string); isString {
+		return value
 	}
-	if value, isString := raw.(string); isString {
-		return value, true
-	}
-	return "", false
+	return "ISO"
 }
 
 // ValidateParams checks the `format` layout is supported and validates the min/max bounds, a relative one using
@@ -59,7 +55,7 @@ func (dateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	if annotation == nil {
 		return nil
 	}
-	format, _ := readFormat(annotation.Params)
+	format := readFormat(annotation.Params)
 	if _, known := dateFormatPureFn(format); !known {
 		return []string{"FormatStringDate: unknown `format` " + strconv.Quote(format)}
 	}
@@ -70,10 +66,7 @@ func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v 
 	if annotation == nil {
 		return nil
 	}
-	format, ok := readFormat(annotation.Params)
-	if !ok {
-		return nil
-	}
+	format := readFormat(annotation.Params)
 	fnID, ok := dateFormatPureFn(format)
 	if !ok {
 		return nil
@@ -85,10 +78,7 @@ func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if annotation == nil {
 		return nil
 	}
-	format, ok := readFormat(annotation.Params)
-	if !ok {
-		return nil
-	}
+	format := readFormat(annotation.Params)
 	fnID, ok := dateFormatPureFn(format)
 	if !ok {
 		return nil

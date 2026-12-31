@@ -382,7 +382,7 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     card_two: 'df56e456',
   },
   GENERATOR_NESTED: {
-    nested_members: '9d5bf2db',
+    nested_members: '83f82177',
     nested_index: '8c0dbcf8',
   },
   GENERATOR_STRING: {
@@ -404,11 +404,12 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     generator_custom_in_email: '28688c46',
   },
   REDRAWN_STRING: {
-    redrawn_domain: 'ddffac96',
+    redrawn_domain: '7bc5b7a3',
     redrawn_domain_parts: '845271ac',
     redrawn_email: 'e908d9ee',
     redrawn_url: 'af0e84a1',
     redrawn_never: 'ed9c19b4',
+    empty_samples: '86cfafd1',
     no_sample: 'cf59b5d9',
   },
   SAMPLING_UNION: {

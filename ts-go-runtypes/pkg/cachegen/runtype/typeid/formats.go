@@ -135,9 +135,6 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	known, isOurs := schemadoc.FormatParamsByName[name]
 	wrong := FindWrongOptions(typeChecker, paramsType, known)
 	params, twice, wide := literalParamsFromType(typeChecker, paramsType, wrong)
-	if isOurs {
-		dropEmptySamples(params)
-	}
 	annotation.Params = params
 	mistakes := wrong.Reasons
 	// mion does not read the params of a user's own format.
@@ -160,17 +157,6 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 		return ruleRefusal
 	}
 	return annotation
-}
-
-// dropEmptySamples: an empty list counts as not given, so the id is the one without it.
-func dropEmptySamples(params map[string]any) {
-	for key, value := range params {
-		if nested, isObject := value.(map[string]any); isObject {
-			dropEmptySamples(nested)
-		} else if samples, isList := value.([]any); key == "mockSamples" && isList && len(samples) == 0 {
-			delete(params, key)
-		}
-	}
 }
 
 // boundAliasCanonical maps the JSON Schema bound keyword spellings to the

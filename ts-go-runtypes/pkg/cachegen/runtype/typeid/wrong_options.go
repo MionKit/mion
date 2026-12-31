@@ -66,7 +66,8 @@ func takes(typeChecker *checker.Checker, param schemadoc.FormatParam, optionType
 	}
 	switch param.Type {
 	case schemadoc.OptionsParam:
-		return flags&checker.TypeFlagsObject != 0 && !checker.IsTupleType(optionType) && !typeChecker.IsArrayType(optionType)
+		return flags&checker.TypeFlagsObject != 0 && !checker.IsTupleType(optionType) && !typeChecker.IsArrayType(optionType) &&
+			len(typeChecker.GetSignaturesOfType(optionType, checker.SignatureKindCall)) == 0
 	case schemadoc.TextParam:
 		return isText
 	case schemadoc.NumberParam:

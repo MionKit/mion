@@ -7,8 +7,6 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 )
 
 // bigIntRawString returns a bigint param's raw decimal digits, unwrapping the `{val, …}` meta object.
@@ -19,7 +17,7 @@ func bigIntRawString(params map[string]any, key string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	switch typed := formats.ParamVal(raw).(type) {
+	switch typed := raw.(type) {
 	case string:
 		// The digits are emitted unquoted as a bigint literal, so anything but `-?[0-9]+` is refused (format-invalid-params).
 		digits := strings.TrimSuffix(typed, "n")

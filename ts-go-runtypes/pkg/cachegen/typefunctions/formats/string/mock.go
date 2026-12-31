@@ -144,7 +144,7 @@ func paramObject(params map[string]any, key string) map[string]any {
 }
 
 func ownOrPatternSamples(params map[string]any) []string {
-	if own := samplesFromValue(params["mockSamples"]); own != nil {
+	if own := samplesFromValue(params["mockSamples"]); len(own) > 0 {
 		return own
 	}
 	return samplesFromValue(paramObject(params, "pattern")["mockSamples"])
