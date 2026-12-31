@@ -156,7 +156,7 @@ func lastTimeMs(layout string) int64 {
 }
 
 func (dateEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	format, _ := readFormat(annotation.Params)
+	format := readFormat(annotation.Params)
 	if _, known := dateFormatPureFn(format); !known {
 		return nil, false
 	}
@@ -164,7 +164,7 @@ func (dateEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *coden
 }
 
 func (timeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *codenode.Accessor, ctx formats.EmitContext) (*codenode.Node, bool) {
-	format, _ := readFormat(annotation.Params)
+	format := readFormat(annotation.Params)
 	if _, known := timeFormatPureFn(format); !known {
 		return nil, false
 	}

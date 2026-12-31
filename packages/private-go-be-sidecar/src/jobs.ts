@@ -218,7 +218,9 @@ function runRewrite(job: SidecarJob): SidecarResult {
     },
   };
   for (const sample of job.samples ?? []) {
-    if (boundedMatch(tester, sample) === MATCH_TIMED_OUT) return {id: job.id, timedOut: runawayMessage(sample)};
+    if (boundedMatch(tester, sample) === MATCH_TIMED_OUT) {
+      return {id: job.id, timedOut: `the check of a ${[...sample].length}-character sample timed out`};
+    }
   }
   return broken.length > 0 ? {id: job.id, broken} : {id: job.id};
 }

@@ -1149,7 +1149,7 @@
       "code": "format-pattern-timeout",
       "subsystem": "formats",
       "level": "devError",
-      "headline": "TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.",
+      "headline": "TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to check it.",
       "summary": "Each `mockSample` runs through your pattern with a time limit, and this one ran out of time even on a longer retry. Either the pattern backtracks without end (nested repeats such as `(a+)+` on a long input are the usual cause), or the machine was too busy. The next build checks again, so a one-off slowdown clears by itself. If it keeps failing on an idle machine, rewrite the pattern without nested repeats, or shorten the sample it times out on.",
       "fix": null,
       "example": null

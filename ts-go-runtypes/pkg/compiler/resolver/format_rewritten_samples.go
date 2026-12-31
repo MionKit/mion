@@ -32,7 +32,7 @@ func (recorder *formatProblemRecorder) checkRewrittenSamples(node *reflection.Ru
 	if !ok {
 		return
 	}
-	check := "samples " + quotedList(samples)
+	check := "samples " + jsquote.DoubleList(samples)
 	engine := recorder.JSEngine()
 	if engine == nil {
 		recorder.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, check, "no JS engine configured")
@@ -51,14 +51,6 @@ func (recorder *formatProblemRecorder) checkRewrittenSamples(node *reflection.Ru
 		}
 		recorder.EmitDiagnostic(diagnostics.CodeFMTSampleBounds, strings.Join(messages, "; "))
 	}
-}
-
-func quotedList(texts []string) string {
-	quoted := make([]string, len(texts))
-	for index, text := range texts {
-		quoted[index] = jsquote.Double(text)
-	}
-	return strings.Join(quoted, ", ")
 }
 
 // pureFnFactories declares the `utl` a body reads its helpers from; false when one is not installed, which has its own error.

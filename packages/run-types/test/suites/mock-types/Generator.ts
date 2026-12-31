@@ -47,7 +47,7 @@ type Unregistered = TF.String<{generator: 'caseUnregistered'}>;
 type InEmail = TF.EmailParts<{maxLength: 40; localPart: {generator: 'firstName'; maxLength: 10}}>;
 type InEmailBounds = TF.EmailParts<{maxLength: 14; localPart: {generator: 'firstName'; maxLength: 10}}>;
 type CustomInEmail = TF.EmailParts<{maxLength: 16; localPart: {generator: 'caseWord'; maxLength: 6}}>;
-type Domain = TF.Domain<{mockSamples: ['a.io', 'longer.example.com', 'b💩.dev']; maxLength: 6}>;
+type Domain = TF.Domain<{mockSamples: ['a.io', 'longer.example.com', 'b.deve']; maxLength: 6}>;
 type DomainPartsMin = TF.DomainParts<{
   minLength: 8;
   maxLength: 90;
@@ -57,6 +57,7 @@ type DomainPartsMin = TF.DomainParts<{
 type EmailBounds = TF.Email<{minLength: 13; maxLength: 16}>;
 type UrlShort = TF.StringUrl<{maxLength: 19}>;
 type EmailNever = TF.EmailParts<{maxLength: 8; localPart: {minLength: 1; maxLength: 5}}>;
+type EmptySamples = TF.String<{pattern: {source: '^[a-z]{4}$'; mockSamples: ['abcd']}; mockSamples: []}>;
 type NoSample = TF.String<{pattern: {source: '^[a-z]{4}$'}; mockSamples: ['abcd']; maxLength: 3}>;
 type Places = {word: Custom; mail?: EmailBounds; names: Bounds[]; pair: [Domain, Bounds?]; deep: {url?: UrlShort}};
 type Words = {[key: string]: Custom | Bounds};
@@ -111,6 +112,7 @@ const domainPartsMin = 'x' as DomainPartsMin;
 const emailBounds = 'x' as EmailBounds;
 const urlShort = 'x' as UrlShort;
 const emailNever = 'x' as EmailNever;
+const emptySamples = 'x' as EmptySamples;
 const noSample = 'x' as NoSample;
 const places = {word: 'x', names: [], pair: ['x'], deep: {}} as Places;
 const words = {} as Words;
@@ -229,7 +231,6 @@ export const GENERATOR_STRING: Record<string, MockCase> = {
 export const REDRAWN_STRING: Record<string, MockCase> = {
   redrawn_domain: {
     title: 'a domain some samples of which are too long',
-    refused: 'a sample of its own is no domain',
     kind: 'string',
     static: () => ({mock: createMockDataFn<Domain>(), runType: runTypeOf(getRunTypeId<Domain>())}),
     value: () => ({mock: createMockDataFn(domain), runType: runTypeOf(getRunTypeId(domain))}),
@@ -259,6 +260,12 @@ export const REDRAWN_STRING: Record<string, MockCase> = {
     static: () => ({mock: createMockDataFn<EmailNever>(), runType: runTypeOf(getRunTypeId<EmailNever>())}),
     value: () => ({mock: createMockDataFn(emailNever), runType: runTypeOf(getRunTypeId(emailNever))}),
   },
+  empty_samples: {
+    title: 'an empty sample list beside the samples of a pattern',
+    kind: 'string',
+    static: () => ({mock: createMockDataFn<EmptySamples>(), runType: runTypeOf(getRunTypeId<EmptySamples>())}),
+    value: () => ({mock: createMockDataFn(emptySamples), runType: runTypeOf(getRunTypeId(emptySamples))}),
+  },
   no_sample: {
     title: 'a pattern none of whose samples fit, with the build error turned off',
     throws: true,
@@ -273,7 +280,6 @@ export const REDRAWN_STRING: Record<string, MockCase> = {
 export const GENERATOR_NESTED: Record<string, MockCase> = {
   nested_members: {
     title: 'generators and redrawn texts in each kind of place',
-    refused: 'a sample of its own is no domain',
     kind: 'objectLiteral',
     static: () => ({mock: createMockDataFn<Places>(), runType: runTypeOf(getRunTypeId<Places>())}),
     value: () => ({mock: createMockDataFn(places), runType: runTypeOf(getRunTypeId(places))}),

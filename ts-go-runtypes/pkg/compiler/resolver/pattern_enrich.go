@@ -100,21 +100,21 @@ func (sess *Session) mockSeedBasis() map[string][]string {
 // enrichParamsTree enriches one params-like map, then recurses into its map-valued children (sub-format
 // params). A non-format map is a harmless no-op, having no nested `pattern` key. Depth is bounded
 // defensively: real annotations nest two levels at most.
-func (sess *Session) enrichParamsTree(engine jsengine.Engine, params map[string]any, nodeID string, seeds []string, depth int) {
+func (sess *Session) enrichParamsTree(engine jsengine.Engine, params map[string]any, path string, seeds []string, depth int) {
 	if params == nil || depth > 8 {
 		return
 	}
-	sess.enrichOneParams(engine, params, nodeID, seeds)
-	for _, value := range params {
+	sess.enrichOneParams(engine, params, path, seeds)
+	for key, value := range params {
 		if child, ok := value.(map[string]any); ok {
-			sess.enrichParamsTree(engine, child, nodeID, seeds, depth+1)
+			sess.enrichParamsTree(engine, child, path+"\x00"+key, seeds, depth+1)
 		}
 	}
 }
 
 // enrichOneParams writes pattern.mockSamples for one params map carrying a sample-less pattern, or one
 // whose pool WE generated under a different seed basis; declared samples always win.
-func (sess *Session) enrichOneParams(engine jsengine.Engine, params map[string]any, nodeID string, seeds []string) {
+func (sess *Session) enrichOneParams(engine jsengine.Engine, params map[string]any, path string, seeds []string) {
 	pattern, ok := params["pattern"].(map[string]any)
 	if !ok {
 		return
@@ -127,7 +127,7 @@ func (sess *Session) enrichOneParams(engine jsengine.Engine, params map[string]a
 	if !ok {
 		return
 	}
-	basisKey := nodeID + "\x00" + source
+	basisKey := path + "\x00" + source
 	basisNow := "\x01" + joinSeeds(seeds)
 	appliedBasis, generatedByUs := sess.patternSeedBasis[basisKey]
 	if hasDeclaredSamples(pattern["mockSamples"]) || hasDeclaredSamples(params["mockSamples"]) {

@@ -6,23 +6,14 @@ import (
 	"strconv"
 )
 
-// ParamVal unwraps the `{val, errorMessage, desc}` param meta-object.
-// The current TS param surfaces declare plain literals, so the unwrap is defensive parity, kept in ONE place.
-func ParamVal(raw any) any {
-	if obj, isMap := raw.(map[string]any); isMap {
-		return obj["val"]
-	}
-	return raw
-}
-
-// ReadNumberParam extracts a numeric param value, unwrapping the meta object first.
+// ReadNumberParam extracts a numeric param value.
 // float64 is the canonical JSON-decoded form; the int variants and strings are accepted too.
 func ReadNumberParam(params map[string]any, key string) (float64, bool) {
 	raw, ok := params[key]
 	if !ok {
 		return 0, false
 	}
-	switch typed := ParamVal(raw).(type) {
+	switch typed := raw.(type) {
 	case float64:
 		return typed, true
 	case float32:
@@ -58,13 +49,13 @@ func PatternSampleLengthHints(params map[string]any) (int, int) {
 	return minLength, maxLength
 }
 
-// ReadBoolParam reads a boolean param, unwrapping the meta object; present is false when the value isn't a bool.
+// ReadBoolParam reads a boolean param; present is false when the value isn't a bool.
 func ReadBoolParam(params map[string]any, key string) (value, present bool) {
 	raw, ok := params[key]
 	if !ok {
 		return false, false
 	}
-	boolVal, isBool := ParamVal(raw).(bool)
+	boolVal, isBool := raw.(bool)
 	if !isBool {
 		return false, false
 	}

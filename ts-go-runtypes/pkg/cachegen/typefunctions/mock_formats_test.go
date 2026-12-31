@@ -55,6 +55,8 @@ var mockFormatRows = func() []mockFormatRow {
 		{"samples", text, "stringFormat", mockParams{"mockSamples": []any{"a'b", "c"}}, `mockPick(c.r,["a'b","c"])`},
 		{"samples that fit", text, "stringFormat", mockParams{"mockSamples": []any{"a", "bbb"}, "maxLength": 2.0}, `mockPick(c.r,["a"])`},
 		{"pattern samples", text, "stringFormat", mockParams{"pattern": pattern("a")}, `mockPick(c.r,["a"])`},
+		{"an empty sample list beside a pattern", text, "stringFormat", mockParams{"mockSamples": []any{}, "pattern": pattern("a")}, `mockPick(c.r,["a"])`},
+		{"an empty sample list alone", text, "stringFormat", mockParams{"mockSamples": []any{}, "length": 4.0}, "mockChars(c.r,4)"},
 		{"disallowed values", text, "stringFormat", mockParams{"disallowedValues": mockParams{"val": []any{"x"}, "mockSamples": []any{"y"}}}, `mockPick(c.r,["y"])`},
 		{"JSON text", text, "stringFormat", mockParams{"contentMediaType": "application/json"}, `"{}"`},
 		{"JSON in base64", text, "stringFormat", mockParams{"contentMediaType": "application/json", "contentEncoding": "base64"}, `"e30="`},
@@ -67,6 +69,7 @@ var mockFormatRows = func() []mockFormatRow {
 			"contentMediaType": "text/plain", "contentEncoding": "base64"},
 			`mockGenerated("city",cityShapes(),{minLength:2,maxLength:9,pattern:{source:"^\\w+$",flags:"u"},allowedChars:{val:"",ignoreCase:true},` +
 				`disallowedChars:{val:"<\""},disallowedValues:{val:["a","b"],ignoreCase:false},isRegex:false,contentMediaType:"text/plain",contentEncoding:"base64"},c.r)`},
+		{"a generator with rules of no value", text, "stringFormat", mockParams{"generator": "city", "disallowedValues": mockParams{"ignoreCase": true}, "allowedChars": mockParams{}}, `mockGenerated("city",cityShapes(),{},c.r)`},
 		{"allowed values before a generator", text, "stringFormat", mockParams{"generator": "city", "allowedValues": mockVal([]any{"a"})}, `mockPick(c.r,["a"])`},
 		{"a registered generator", text, "stringFormat", mockParams{"generator": "mine", "length": 4.0}, `c.f.generator("mine","root",c.r)`},
 		{"a generator that is no name", text, "stringFormat", mockParams{"generator": nil}, ""},

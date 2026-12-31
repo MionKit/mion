@@ -82,6 +82,10 @@ func generatorRules(params map[string]any) string {
 			continue
 		}
 		object, _ := value.(map[string]any)
+		// Without its first field the rule says nothing.
+		if _, present := object[key.fields[0]]; !present {
+			continue
+		}
 		var fields []string
 		for _, field := range key.fields {
 			if value, present := object[field]; present {

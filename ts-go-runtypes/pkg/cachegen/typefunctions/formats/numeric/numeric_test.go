@@ -32,11 +32,6 @@ func TestBigIntParam_StripsTrailingN(t *testing.T) {
 			t.Errorf("readBigIntParam(%q) = %v, %v; want 123, true", raw, value, ok)
 		}
 	}
-	// Meta-object form { val: "0n" } unwraps to the inner value.
-	literal, ok := bigIntLiteral(map[string]any{"min": map[string]any{"val": "0n"}}, "min")
-	if !ok || literal != "0n" {
-		t.Errorf("meta-object bigIntLiteral = %q, %v; want \"0n\", true", literal, ok)
-	}
 }
 
 func TestBigIntValidate_EmitsBigintLiterals(t *testing.T) {

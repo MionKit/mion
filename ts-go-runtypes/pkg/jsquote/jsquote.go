@@ -19,6 +19,15 @@ func Double(s string) string {
 	return quote(s, '"')
 }
 
+// DoubleList is each text as Double writes it, for a message.
+func DoubleList(texts []string) string {
+	quoted := make([]string, len(texts))
+	for i, text := range texts {
+		quoted[i] = Double(text)
+	}
+	return strings.Join(quoted, ", ")
+}
+
 func quote(s string, delimiter rune) string {
 	if at, escape := HalfCharacter(s); at >= 0 {
 		before, after := quote(s[:at], delimiter), quote(s[at+3:], delimiter)

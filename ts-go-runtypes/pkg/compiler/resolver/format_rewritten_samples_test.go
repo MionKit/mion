@@ -31,6 +31,11 @@ var refusedRewrites = []limitCase{
 	{"TypeFormat<string, 'email', {localPart: {allowedChars: {val: 'AB'}; mockSamples: ['AB']; transform: {lowercase: true}}}>", "", turns("AB@example.com", "ab@example.com", "allowedChars")},
 	{"TypeFormat<string, 'email', {localPart: {pattern: {source: '^[a-z]+$'}}; domain: {pattern: {source: '^[a-z.]+$'; mockSamples: ['a.io', 'b.io']}; transform: {uppercase: true}}}>", "", turns("user@a.io", "user@A.IO", "pattern") + "; " + turns("user@b.io", "user@B.IO", "pattern")},
 	{"TypeFormat<string, 'email', {domain: {names: {mockSamples: ['Ab']; pattern: {source: '^[A-Z]b$'}}; tld: {maxLength: 5}; transform: {lowercase: true}}}>", "", turns("user@Ab.com", "user@ab.com", "pattern")},
+	{"{deep: {a?: " + badRewrite + "[]}}", "", turns("  x  ", "x", "minLength: 3")},
+	// A mock draws allowedValues before any part.
+	{"TypeFormat<string, 'domain', {allowedValues: {val: ['A.io']}; names: {maxLength: 5}; tld: {maxLength: 5}; transform: {lowercase: true}}>", "", turns("A.io", "a.io", "allowedValues")},
+	// Both parts have one pattern, and the build makes the samples of the first only.
+	{"TypeFormat<string, 'domain', {names: {pattern: {source: '^[A-Z]+$'}}; tld: {pattern: {source: '^[A-Z]+$'; mockSamples: ['AB']}}; transform: {lowercase: true}}>", "", turns("example.AB", "example.ab", "pattern")},
 	{"TypeFormat<string, 'domain', {names: {mockSamples: ['ab', 'AB']; pattern: {source: '^(ab|AB)$'}}; tld: {pattern: {source: '^(IO|io)$'; mockSamples: ['IO']}}; transform: {capitalize: true}}>", "", turns("ab.IO", "Ab.IO", "pattern")},
 }
 
@@ -42,10 +47,19 @@ var acceptedRewrites = []limitCase{
 	{"TF.String<{allowedValues: {val: ['A', 'a']}; transform: {lowercase: true}}>", "TF.string({allowedValues: {val: ['A', 'a']}, transform: {lowercase: true}})", ""},
 	{"TF.String<{mockSamples: ['  x  ']; transform: {trim: true}}>", "TF.string({mockSamples: ['  x  '], transform: {trim: true}})", ""},
 	{"TF.String<{pattern: {source: '^[a-z]+$'; mockSamples: ['ab']}; transform: {lowercase: true}}>", "TF.string({pattern: {source: '^[a-z]+$', mockSamples: ['ab']}, transform: {lowercase: true}})", ""},
+	// The mock has no `example.com`, so the length of the whole is unknown.
+	{"TypeFormat<string, 'email', {maxLength: 14; localPart: {mockSamples: ['ab']; transform: {replace: {searchValue: 'b'; replaceValue: 'bbb'}}}; domain: {pattern: {source: '^a[.]io$'}}}>", "", ""},
 	{"TF.EmailParts<{transform: {lowercase: true}}>", "TF.emailParts({transform: {lowercase: true}})", ""},
 	{"TF.DomainParts<{transform: {lowercase: true}}>", "TF.domainParts({transform: {lowercase: true}})", ""},
 	{"TF.Domain<{transform: {lowercase: true}}>", "TF.domain({transform: {lowercase: true}})", ""},
 	{"TF.Hostname<{transform: {lowercase: true}; mockSamples: ['A.io']}>", "TF.hostname({transform: {lowercase: true}, mockSamples: ['A.io']})", ""},
+}
+
+func TestOwnSamples_BesideAPattern(t *testing.T) {
+	const reason = "1 format-sample-mismatch zzz ^a+$"
+	requireOptionMessages(t, "createValidateFn<TF.String<{pattern: {source: '^a+$'; mockSamples: ['aaa']}; mockSamples: ['aa', 'zzz']}>>();", reason)
+	requireOptionMessages(t, "createValidateFn(TF.string({pattern: {source: '^a+$', mockSamples: ['aaa']}, mockSamples: ['aa', 'zzz']}));", reason)
+	requireOptionMessages(t, "createValidateFn<TF.String<{pattern: {source: '^a+$'; mockSamples: ['aaa']}; mockSamples: ['aa']}>>();")
 }
 
 const badRewrite = "TF.String<{minLength: 3; transform: {trim: true}; mockSamples: ['  x  ']}>"
@@ -63,7 +77,9 @@ func TestRewrittenSample_Refused(t *testing.T) {
 func TestRewrittenSample_Accepted(t *testing.T) {
 	for _, row := range acceptedRewrites {
 		eachSpelling(row, func(argument string) {
-			t.Run(argument, func(t *testing.T) { requireOptionMessages(t, "createValidateFn"+argument+";") })
+			t.Run(argument, func(t *testing.T) {
+				requireOptionMessages(t, "import type {TypeFormat} from '@mionjs/run-types'; createValidateFn"+argument+";")
+			})
 		})
 	}
 }
