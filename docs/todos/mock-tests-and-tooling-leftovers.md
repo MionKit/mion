@@ -18,7 +18,7 @@ After the breaking release (owner, 2026-12-31).
 
 ## Intent
 
-Six small gaps, none changes what a user gets.
+Seven small gaps, none changes what a user gets.
 
 ## Context
 
@@ -36,6 +36,8 @@ Checked on `main`, 2026-12-30.
    the validator and by "the value asked for is in the result". No second mock maker.
 6. **Fuzz at the depth limit.** Nothing checks that a type that holds itself, and has a finite value, never throws
    there: `interface Tree {next?: Tree}` with `{mock: {maxMockRecursion: 1}}`. One rule in the same lane.
+7. **The behaviour check never sees `NaN` or `Infinity` in a value that is right otherwise**, such as `{i: {n: NaN}}`. It
+   said "same" when `numberMode` started to work in nested types (2026-12-31). Put them at one place of a valid value.
 
 ## Direction
 
@@ -50,5 +52,6 @@ Docs: none, because nothing a user sees changes.
 - No mock test reads generated code as text.
 - Two close entry seeds share no seed.
 - Both new fuzz rules ran in a long run with no failure left.
+- The behaviour check, run between the commits before and after the `numberMode` fix, reports the change.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
