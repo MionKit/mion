@@ -162,7 +162,7 @@ const UNSUPPORTED: readonly UnsupportedCase[] = [
   },
 
   {
-    title: 'a template joined to a string format (no builder holds both rules)',
+    title: 'a template joined to a string format (only the format would be kept)',
     files: {
       'main.ts':
         "import type * as TF from '@mionjs/run-types/formats';\n" +
@@ -174,7 +174,7 @@ const UNSUPPORTED: readonly UnsupportedCase[] = [
     keeps: 'export type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;',
   },
   {
-    title: 'a literal joined to a format (no builder holds both rules)',
+    title: 'a literal joined to a format (only the format would be kept)',
     files: {
       'main.ts':
         "import type * as TF from '@mionjs/run-types/formats';\n" + "export type Word = 'abc' & TF.String<{maxLength: 6}>;\n",
