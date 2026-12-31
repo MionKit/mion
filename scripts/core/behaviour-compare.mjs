@@ -19,7 +19,6 @@ import {
   explainType,
   floorProblem,
   hasFixedTuples,
-  mocklessNote,
   moduleExtension,
   parseDigests,
   selectVariants,
@@ -138,8 +137,7 @@ async function readDetail(corpus, variant, sides, ids) {
 }
 
 /** Fills `found` (type, then function, then its variants and first example) and `explained` (types shown in full). */
-async function compareVariant(corpus, variant, sides, shared) {
-  const {found, explained} = shared;
+async function compareVariant(corpus, variant, sides, {found, explained}) {
   let started = Date.now();
   // Both settle before a failure leaves here, so nothing writes into a folder that is being removed.
   await settle(sides.map((side) => compile(corpus, variant, side)));
@@ -172,7 +170,6 @@ async function compareVariant(corpus, variant, sides, shared) {
     }
   }
   const calls = countCalls(digests[1]);
-  shared.mockless ??= mocklessNote(digests[1]);
   const result = differing.length ? `${differing.length} types differ` : 'same';
   console.log(`  ${variant.padEnd(26)} ${result.padEnd(18)} ${String(calls).padStart(9)} calls  (compile ${compiled}s, run ${ran}s)`);
   if (!corpus.keep) rmSync(join(corpus.dir, 'run', variant), {recursive: true, force: true});
@@ -216,7 +213,6 @@ export async function compareBehaviour({base, head, accepted = false, ...options
     const cap = variantsAtOnce({cores: availableParallelism(), memory: memoryBudget(totalmem()), jobs});
     const rows = variants.map((id) => ({id, weight: 'light'}));
     const calls = await runPool(rows, {budget: Infinity, cap, worse}, ({id}) => compareVariant(corpus, id, sides, shared));
-    if (shared.mockless) console.log(`   ${shared.mockless}`);
     const differences = corpus.kept
       .filter(({id}) => shared.found.has(id))
       .map(({id, preset, source}) => ({type: id, preset, source, sites: [...shared.found.get(id).values()]}));
