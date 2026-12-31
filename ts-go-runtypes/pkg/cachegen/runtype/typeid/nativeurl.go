@@ -21,8 +21,10 @@ func IsNativeUrl(tsType *checker.Type) bool {
 	if symbol.Flags&(ast.SymbolFlagsInterface|ast.SymbolFlagsClass) == 0 {
 		return false
 	}
-	return declaredBy(nil, tsType, symbol, func(declaration *ast.Node) bool {
-		sourceFile := ast.GetSourceFileOfNode(declaration)
-		return sourceFile != nil && sourceFile.IsDeclarationFile
-	})
+	return declaredBy(nil, tsType, symbol, inDeclarationFile)
+}
+
+func inDeclarationFile(declaration *ast.Node) bool {
+	sourceFile := ast.GetSourceFileOfNode(declaration)
+	return sourceFile != nil && sourceFile.IsDeclarationFile
 }

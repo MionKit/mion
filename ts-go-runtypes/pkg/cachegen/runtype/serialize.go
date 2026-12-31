@@ -823,11 +823,6 @@ func (cache *Cache) projectObjectType(tsType *checker.Type, node *reflection.Run
 		cache.projectClass(tsType, node)
 		return
 	}
-	// Before NotDataBuiltinOf too: `ReadonlyMap` is a lib interface as well.
-	if class, _ := typeid.NativeCollectionOf(cache.typeChecker, tsType); class != "" {
-		cache.projectClass(tsType, node)
-		return
-	}
 
 	if symbol := tsType.Symbol(); symbol != nil {
 		if reflection.IsPromiseSymbol(symbol.Name) {
@@ -838,13 +833,14 @@ func (cache *Cache) projectObjectType(tsType *checker.Type, node *reflection.Run
 				return
 			}
 		}
-		switch symbol.Name {
+		className, _ := typeid.NativeClassName(cache.typeChecker, tsType)
+		switch className {
 		case "RegExp":
 			node.Kind = reflection.KindRegexp
 			node.ClassRef = &reflection.ClassRef{Builtin: "RegExp"}
 			return
-		case "Date":
-			// tsgo declares it as a lib.d.ts interface (no ObjectFlagsClass); promoting it to KindClass with
+		case "Date", "Map", "Set":
+			// tsgo declares these as lib.d.ts interfaces (no ObjectFlagsClass); promoting them to KindClass with
 			// the builtin marker is what makes the footer wire up `t.classType = globalThis.<Name>`.
 			cache.projectClass(tsType, node)
 			return
@@ -956,10 +952,7 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 	}
 	var symbolName string
 	if symbol := tsType.Symbol(); symbol != nil {
-		symbolName = symbol.Name
-		if class, readonly := typeid.NativeCollectionOf(cache.typeChecker, tsType); class != "" {
-			symbolName, node.Readonly = class, readonly
-		}
+		symbolName, node.Readonly = typeid.NativeClassName(cache.typeChecker, tsType)
 		node.TypeName = symbolName
 		switch symbolName {
 		case "Date":

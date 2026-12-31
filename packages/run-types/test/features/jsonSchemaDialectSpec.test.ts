@@ -216,6 +216,11 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
     expectAbsent(doc, ['typeArguments']);
   });
 
+  it('a ReadonlyMap and a ReadonlySet have the document of a Map and a Set', () => {
+    expect(createJsonSchemaFn<ReadonlyMap<string, number>>()()).toEqual(createJsonSchemaFn<Index>()());
+    expect(createJsonSchemaFn<ReadonlySet<string>>()()).toEqual(createJsonSchemaFn<Tags>()());
+  });
+
   // ── jsType: the absent values ────────────────────────────────────────────
   rule('JS-UNDEFINED', 'undefined encodes as JSON null', () => {
     expect(createJsonSchemaFn<Missing>()()).toMatchObject({

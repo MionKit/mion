@@ -42,7 +42,7 @@ createValidateFn<ReadonlySet<string>>(); // build error: no data to check
 Read the two names as the `Map` and `Set` kinds, only when they come from the standard library. `DataOnly<T>` must
 agree. Decoders give a real `Map` or `Set`. Decide the type id with the plan: the same id as `Map` is the least code,
 if the printed types still fit a `ReadonlyMap`. Check mocks, `FormattedMap` / `FormattedSet` and the native build too.
-The disk cache version goes up, main's value + 1 at merge time. The implementer plans the details.
+No cache version change: every read-only type gets a new id. The implementer plans the details.
 
 ## Docs
 
@@ -65,7 +65,7 @@ Conditions set at approval:
 
 - A union of `Map` and `ReadonlyMap` keeps two members, as lists do.
 - No cache version bump, proven by a test: `{m: ReadonlyMap<string, number>}` and a type two levels above get a new id.
-- `NativeCollectionOf` answers in every place that checks the names, but `Map` / `Set` stay matched by name.
+- One function answers in every place that checks the names, but `Map` / `Set` stay matched by name.
 - No new cast in plain JavaScript output, and the typed output of `Map` / `Set` types stays byte-equal.
 - The router test covers a list and a union too. The reflection page gets one line, no new section.
 
@@ -82,7 +82,7 @@ Done when: both work at the root, in a property, a list and a union, in every fa
 3. Typed output, only code that writes into the collection:
    - `typed_wire.go`, 3 places. `const m0:T_x=new Map()` has no `.set` when `T_x` is a `ReadonlyMap`, so it becomes `const m0:Map<T_k,T_v>=new Map()`.
    - `formattransform.go`, 1 place. `Array.from(v)` becomes `Array.from(v as Map<T_k,T_v>)`.
-4. `convert/natives.go` prints `ReadonlyMap<…>`. `convert/printbuilder.go` writes `getRunType<ReadonlyMap<…>>()`, because no builder makes one. `metastrip.go` lists the two names.
+4. `convert/natives.go` prints `ReadonlyMap<…>`. `convert/printbuilder.go` writes `getRunType<ReadonlyMap<…>>()`, because no builder makes one. `metastrip.go` asks the same function.
 5. Tests, docs, `CHANGELOG`, todo moved to `done`.
 
 No new kind walk, no new `case` on a kind.
@@ -106,7 +106,7 @@ No new kind walk, no new `case` on a kind.
 
 **`DataOnly<T>`: no change, so type cost before = after.** It already gives `DataOnly<ReadonlyMap<K, V>>` = `ReadonlyMap<DataOnly<K>, DataOnly<V>>`, same for `ReadonlySet`, and `dataonly.compile.test.ts` pins it. Go was the side that disagreed. `dataOnly.ts` is not edited.
 
-**`Map<string, X> | ReadonlyMap<string, X>`: two members**, like `X[] | readonly X[]` today. When the values need converting, the JSON gets a member number:
+**`Map<string, X> | ReadonlyMap<string, X>`: two members**, like `X[] | readonly X[]` today. The JSON gets a member number:
 ```
 Map<string, Date> | ReadonlyMap<string, Date>   today: [["a","1970…"]]   after: [0,[["a","1970…"]]]
 Date[] | readonly Date[]                        today: [0,["1970…"]]      after: same
@@ -119,10 +119,10 @@ The first member always matches, so nothing is lost.
 
 ### 4. Reuse and new
 Reused: `declaredBy` + `IsBundledLibFile` (the `URL` check), `readonlyBit`, `node.Readonly`, `iterableTypeArgs`, `builderEscape`, every Map/Set branch as it is.
-New: `NativeCollectionOf` (today the check is a bare name comparison repeated in 4 places), and a small helper for the type of the collection being filled (`typedTargetAnn` can only say `T_x`). No flag, diagnostic, public API or layer.
+New: `NativeClassName` (today the check is a bare name comparison repeated in 4 places), and a small helper for the type of the collection being filled (`typedTargetAnn` can only say `T_x`). No flag, diagnostic, public API or layer.
 
 ### 5. History
-- `mocks-hold-only-data.md` and the Go "is it data" work settled that a platform class is not data. `ReadonlyMap` fell under that rule because only the names `Map` and `Set` were let through first. No earlier fix of this exists.
+- Earlier work settled that a platform class is not data. `ReadonlyMap` fell under that rule because only the names `Map` and `Set` were let through first. No earlier fix of this exists.
 - `formattransform_containers_test.go` pins today's behaviour (`ReadonlyMap` "never as a Map or Set"). That row changes.
 - PR #990 edits `typed_wire.go`, `metastrip`-free, in other functions. No conflict expected.
 
@@ -155,6 +155,10 @@ Not proposed: a fix, and the code paths are the Map / Set ones already fuzzed.
 
 - `IsBuiltinClassMember` takes the checker: the read-only names are checked by where they are declared.
 - No `CHANGELOG.md` edit: git-cliff writes it from the breaking commit at the release.
-- The native validation suite skips the builder form of its three new cases: `getRunType` loads the suite's shared type
-  bundle, which reads `globalThis.URL` there. It is the skip the mocks of that suite already have.
+- Built on scriptc 0.5.1, before the 0.6.1 update (decided at approval).
+- The function gives the name to switch on, so the existing name switches keep their `Map` / `Set` cases.
+- A `.d.ts` that adds a member to the global `ReadonlyMap` keeps the library type, as for `URL` and `Map`. Only the
+  author's own `.ts` code makes it their object.
+- `FormattedMap<Map<…>, …> & ReadonlyMap<…>` stays a `Map`: of the two names of one class, the writable one is kept.
+- `Map | ReadonlyMap` is tested in validation, parse and JSON. Cloning, mocks and format transform read the same kind.
 - No recursive case was added, so no recursive native skip either.

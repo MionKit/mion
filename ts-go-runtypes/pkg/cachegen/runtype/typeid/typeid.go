@@ -510,10 +510,7 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 	// Built-in classes — Date / Map / Set — get their own subKind id: the numeric prefix is the SubKind
 	// (2001 / 2002 / 2003), not KindClass.
 	if symbol := tsType.Symbol(); symbol != nil {
-		className, readonly := symbol.Name, false
-		if collection, readonlyCollection := NativeCollectionOf(computer.typeChecker, tsType); collection != "" {
-			className, readonly = collection, readonlyCollection
-		}
+		className, readonly := NativeClassName(computer.typeChecker, tsType)
 		switch className {
 		case "Date":
 			return strconv.Itoa(int(reflection.SubKindDate))
@@ -1164,18 +1161,16 @@ func objectKind(typeChecker *checker.Checker, tsType *checker.Type) reflection.R
 	if IsNativeUrl(tsType) {
 		return reflection.KindClass
 	}
-	if class, _ := NativeCollectionOf(typeChecker, tsType); class != "" {
-		return reflection.KindClass
-	}
 	if symbol := tsType.Symbol(); symbol != nil {
 		if reflection.IsPromiseSymbol(symbol.Name) {
 			return reflection.KindPromise
 		}
-		switch symbol.Name {
+		className, _ := NativeClassName(typeChecker, tsType)
+		switch className {
 		case "RegExp":
 			return reflection.KindRegexp
-		case "Date":
-			// A lib.d.ts interface that we treat as a class.
+		case "Date", "Map", "Set":
+			// Built-in interfaces from lib.d.ts that we treat as classes.
 			return reflection.KindClass
 		}
 	}

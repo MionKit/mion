@@ -19,6 +19,8 @@ type Contact = {email: string} | {email: string; phone?: string};
 type ObjectOrStrings = {a: string} | string[];
 type TagOrNull = {tag: string} | null;
 type ObjectOrUndefined = {a: string} | undefined;
+type DateMaps = Map<string, Date> | ReadonlyMap<string, Date>;
+type NumberMaps = Map<string, number> | ReadonlyMap<string, number>;
 type SharedSlot = {k: 'a'; f?: Date} | {k: 'b'; f?: number} | {k: 'c'};
 type NestedDoc =
   | {
@@ -69,6 +71,14 @@ describe('compact wire / unions', () => {
     const enc = createJsonEncoderFn<ObjectOrStrings>(undefined, compact);
     expect(enc({a: 'x'})).toBe('[-1,["x"]]');
     expect(enc(['x'])).toBe('[0,["x"]]');
+  });
+
+  it('a Map and a ReadonlyMap are two members, so the JSON carries an index', () => {
+    const dates = '[0,[["a","1970-01-01T00:00:00.000Z"]]]';
+    expect(createJsonEncoderFn<DateMaps>()(new Map([['a', new Date(0)]]))).toBe(dates);
+    expect(createJsonEncoderFn<DateMaps>(undefined, compact)(new Map([['a', new Date(0)]]))).toBe(dates);
+    expect(createJsonDecoderFn<DateMaps>()(dates)).toEqual(new Map([['a', new Date(0)]]));
+    expect(createJsonEncoderFn<NumberMaps>()(new Map([['a', 1]]))).toBe('[0,[["a",1]]]');
   });
 
   it('a member that is always a plain scalar needs no wrapper', () => {

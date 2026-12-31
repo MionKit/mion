@@ -1157,7 +1157,9 @@ func TestTypedWire_ReadonlyCollectionRestoreFillsAWritableCollection(t *testing.
 	refs["rm"].Readonly, refs["rs"].Readonly = true, true
 	for tag, emitter := range map[string]Emitter{
 		"rjs": RestoreFromJsonCloneEmitter{},
+		"cjr": CompactFromJsonEmitter{},
 		"prs": ParseEmitter{strategy: parseStrategyClone},
+		"prc": ParseEmitter{strategy: parseStrategyCompact},
 	} {
 		for id, want := range map[string]string{
 			"mm": ":T_mm=new Map()",

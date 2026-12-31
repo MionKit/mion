@@ -4,7 +4,6 @@ import {
   createValidateFn,
   createGetValidationErrorsFn,
   createStandardSchema,
-  getRunType,
   type DataOnly,
   type RTValidationError,
 } from '@mionjs/run-types';
@@ -16,6 +15,7 @@ interface ReadonlyStock {
   counts: ReadonlyMap<string, number>;
   tags: ReadonlySet<string>[];
   either: ReadonlyMap<string, boolean> | string;
+  twins: Map<string, boolean> | ReadonlyMap<string, boolean>;
 }
 
 export const NATIVE = {
@@ -190,17 +190,16 @@ export const NATIVE = {
     title: 'ReadonlyMap',
     scriptc: {
       skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect', 'validate/schema', 'getValidationErrors/schema'],
-      reason:
-        "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock or `getRunType` loads it",
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
       version: '0.5.1',
     },
     description: 'A `ReadonlyMap` is checked as the `Map` it is at run time, keys and values included.',
-    validateNotes: '`Map` / `Set` builders make the writable type, so the schema form is `getRunType<…>()`.',
+    validateNotes: '`Map` / `Set` builders make the writable type only.',
     validate: () => createValidateFn<ReadonlyMap<string, number>>(),
     standardSchema: () => createStandardSchema<ReadonlyMap<string, number>>(),
     validateDataOnly: () => createValidateFn<DataOnly<ReadonlyMap<string, number>>>(),
-    validateSchema: () => createValidateFn(getRunType<ReadonlyMap<string, number>>()),
+    validateSchema: 'not-supported',
     deserializeValidate: () => deserializeValidate<ReadonlyMap<string, number>>(),
     validateReflect: () => {
       const v: ReadonlyMap<string, number> = new Map();
@@ -212,7 +211,7 @@ export const NATIVE = {
     },
     getValidationErrors: () => createGetValidationErrorsFn<ReadonlyMap<string, number>>(),
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<ReadonlyMap<string, number>>>(),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(getRunType<ReadonlyMap<string, number>>()),
+    getValidationErrorsSchema: 'not-supported',
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<ReadonlyMap<string, number>>(),
     getValidationErrorsReflect: () => {
       const v: ReadonlyMap<string, number> = new Map();
@@ -245,17 +244,16 @@ export const NATIVE = {
     title: 'ReadonlySet',
     scriptc: {
       skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect', 'validate/schema', 'getValidationErrors/schema'],
-      reason:
-        "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock or `getRunType` loads it",
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
       version: '0.5.1',
     },
     description: 'A `ReadonlySet` is checked as the `Set` it is at run time, items included.',
-    validateNotes: '`Map` / `Set` builders make the writable type, so the schema form is `getRunType<…>()`.',
+    validateNotes: '`Map` / `Set` builders make the writable type only.',
     validate: () => createValidateFn<ReadonlySet<string>>(),
     standardSchema: () => createStandardSchema<ReadonlySet<string>>(),
     validateDataOnly: () => createValidateFn<DataOnly<ReadonlySet<string>>>(),
-    validateSchema: () => createValidateFn(getRunType<ReadonlySet<string>>()),
+    validateSchema: 'not-supported',
     deserializeValidate: () => deserializeValidate<ReadonlySet<string>>(),
     validateReflect: () => {
       const v: ReadonlySet<string> = new Set();
@@ -267,7 +265,7 @@ export const NATIVE = {
     },
     getValidationErrors: () => createGetValidationErrorsFn<ReadonlySet<string>>(),
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<ReadonlySet<string>>>(),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(getRunType<ReadonlySet<string>>()),
+    getValidationErrorsSchema: 'not-supported',
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<ReadonlySet<string>>(),
     getValidationErrorsReflect: () => {
       const v: ReadonlySet<string> = new Set();
@@ -299,59 +297,60 @@ export const NATIVE = {
     title: 'ReadonlyMap and ReadonlySet in a property, a list and a union',
     scriptc: {
       skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect', 'validate/schema', 'getValidationErrors/schema'],
-      reason:
-        "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock or `getRunType` loads it",
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
       version: '0.5.1',
     },
     description: 'The read-only collections are data at every position, never a skipped member.',
-    validateNotes: '`Map` / `Set` builders make the writable type, so the schema form is `getRunType<…>()`.',
+    validateNotes: '`Map` / `Set` builders make the writable type only.',
     validate: () => createValidateFn<ReadonlyStock>(),
     standardSchema: () => createStandardSchema<ReadonlyStock>(),
     validateDataOnly: () => createValidateFn<DataOnly<ReadonlyStock>>(),
-    validateSchema: () => createValidateFn(getRunType<ReadonlyStock>()),
+    validateSchema: 'not-supported',
     deserializeValidate: () => deserializeValidate<ReadonlyStock>(),
     validateReflect: () => {
-      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none'};
+      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none', twins: new Map()};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none'};
+      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none', twins: new Map()};
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<ReadonlyStock>(),
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<ReadonlyStock>>(),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(getRunType<ReadonlyStock>()),
+    getValidationErrorsSchema: 'not-supported',
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<ReadonlyStock>(),
     getValidationErrorsReflect: () => {
-      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none'};
+      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none', twins: new Map()};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none'};
+      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none', twins: new Map()};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<ReadonlyStock>(),
     mockTypeReflect: () => {
-      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none'};
+      const v: ReadonlyStock = {counts: new Map(), tags: [], either: 'none', twins: new Map()};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
       valid: [
-        {counts: new Map([['a', 1]]), tags: [new Set(['x'])], either: new Map([['a', true]])},
-        {counts: new Map<string, number>(), tags: [], either: 'none'},
+        {counts: new Map([['a', 1]]), tags: [new Set(['x'])], either: new Map([['a', true]]), twins: new Map([['a', true]])},
+        {counts: new Map<string, number>(), tags: [], either: 'none', twins: new Map<string, boolean>()},
       ],
       invalid: [
-        {counts: 5, tags: [], either: 'none'},
-        {counts: new Map<string, number>(), tags: [['x']], either: 'none'},
-        {counts: new Map<string, number>(), tags: [], either: new Set()},
-        {tags: [], either: 'none'},
+        {counts: 5, tags: [], either: 'none', twins: new Map<string, boolean>()},
+        {counts: new Map<string, number>(), tags: [['x']], either: 'none', twins: new Map<string, boolean>()},
+        {counts: new Map<string, number>(), tags: [], either: new Set(), twins: new Map<string, boolean>()},
+        {counts: new Map<string, number>(), tags: [], either: 'none', twins: new Map<any, boolean>([[1, true]])},
+        {tags: [], either: 'none', twins: new Map<string, boolean>()},
       ],
     }),
     getExpectedErrors: (): RTValidationError[][] => [
       [{path: ['counts'], expected: 'map'}],
       [{path: ['tags', 0], expected: 'set'}],
       [{path: ['either'], expected: 'union'}],
+      [{path: ['twins'], expected: 'union'}],
       [{path: ['counts'], expected: 'map'}],
     ],
   },

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import {createJsonParseFn, createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
@@ -222,16 +222,27 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     expect(createParseFn(sample)).toBe(parseStatic);
   });
 
-  it('ReadonlySet in a property, a list and a union (static & reflection)', () => {
-    type Bag = {own: ReadonlySet<Date>; list: ReadonlySet<bigint>[]; either: ReadonlySet<string> | number};
+  it('ReadonlySet in a property, a list and a union, Map | ReadonlyMap (static & reflection)', () => {
+    type Bag = {
+      own: ReadonlySet<Date>;
+      list: ReadonlySet<bigint>[];
+      either: ReadonlySet<string> | number;
+      twins: Map<string, Date> | ReadonlyMap<string, Date>;
+    };
     const iso = '2026-04-05T00:00:00.000Z';
     const parseStatic = createParseFn<Bag>();
-    const parsed = parseStatic({own: [iso], list: [['1']], either: ['a']});
-    expect(parsed).toEqual({own: new Set([new Date(iso)]), list: [new Set([1n])], either: new Set(['a'])});
-    expectValidationError(parseStatic, {own: 5, list: [], either: 1}, 'array');
-    expectValidationError(parseStatic, {own: [], list: [['x']], either: 1}, 'bigint');
+    const parsed = parseStatic({own: [iso], list: [['1']], either: ['a'], twins: [0, [['k', iso]]]});
+    expect(parsed).toEqual({
+      own: new Set([new Date(iso)]),
+      list: [new Set([1n])],
+      either: new Set(['a']),
+      twins: new Map([['k', new Date(iso)]]),
+    });
+    expect(createJsonParseFn<ReadonlySet<Date>>()(JSON.stringify([iso]))).toEqual(new Set([new Date(iso)]));
+    expectValidationError(parseStatic, {own: 5, list: [], either: 1, twins: [0, []]}, 'array');
+    expectValidationError(parseStatic, {own: [], list: [['x']], either: 1, twins: [0, []]}, 'bigint');
 
-    const sample: Bag = {own: new Set(), list: [], either: 1 as Bag['either']};
+    const sample: Bag = {own: new Set(), list: [], either: 1 as Bag['either'], twins: new Map()};
     expect(createParseFn(sample)).toBe(parseStatic);
   });
 

@@ -1,13 +1,7 @@
 import * as TF from '@mionjs/run-types/formats';
-import {createJsonDecoderFn, createJsonEncoderFn, getRunType} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
-
-interface ReadonlyLedger {
-  byName: ReadonlyMap<string, Date>;
-  lists: ReadonlySet<bigint>[];
-  either: ReadonlySet<Date> | string;
-}
 
 export const ITERABLES = {
   set_string: {
@@ -647,15 +641,15 @@ export const ITERABLES = {
   readonly_map_string_date: {
     title: 'ReadonlyMap<string, Date>',
     description: 'Root `ReadonlyMap` takes the JSON form of a `Map`.',
-    serializeNotes: 'Decodes to a real `Map`.',
+    serializeNotes: 'Decodes to a real `Map`. The `Map` / `Set` builders make the writable type only.',
     mutateEncoder: () => createJsonEncoderFn<ReadonlyMap<string, Date>>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () => createJsonEncoderFn<ReadonlyMap<string, Date>>(undefined, {strategy: 'clone'}),
     compactEncoder: () => createJsonEncoderFn<ReadonlyMap<string, Date>>(undefined, {strategy: 'compact'}),
     cloneDecoder: () => createJsonDecoderFn<ReadonlyMap<string, Date>>(),
     mutateDecoder: () => createJsonDecoderFn<ReadonlyMap<string, Date>>(undefined, {strategy: 'mutate'}),
     compactDecoder: () => createJsonDecoderFn<ReadonlyMap<string, Date>>(undefined, {strategy: 'compact'}),
-    schemaEncoder: () => createJsonEncoderFn(getRunType<ReadonlyMap<string, Date>>()),
-    schemaDecoder: () => createJsonDecoderFn(getRunType<ReadonlyMap<string, Date>>()),
+    schemaEncoder: 'not-supported',
+    schemaDecoder: 'not-supported',
     getTestData: () => ({
       values: [new Map<string, Date>([['date1', new Date('2000-08-06T02:13:00.000Z')]]), new Map<string, Date>()],
     }),
@@ -663,15 +657,15 @@ export const ITERABLES = {
   readonly_set_bigint: {
     title: 'ReadonlySet<bigint>',
     description: 'Root `ReadonlySet` takes the JSON form of a `Set`.',
-    serializeNotes: 'Decodes to a real `Set`.',
+    serializeNotes: 'Decodes to a real `Set`. The `Map` / `Set` builders make the writable type only.',
     mutateEncoder: () => createJsonEncoderFn<ReadonlySet<bigint>>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () => createJsonEncoderFn<ReadonlySet<bigint>>(undefined, {strategy: 'clone'}),
     compactEncoder: () => createJsonEncoderFn<ReadonlySet<bigint>>(undefined, {strategy: 'compact'}),
     cloneDecoder: () => createJsonDecoderFn<ReadonlySet<bigint>>(),
     mutateDecoder: () => createJsonDecoderFn<ReadonlySet<bigint>>(undefined, {strategy: 'mutate'}),
     compactDecoder: () => createJsonDecoderFn<ReadonlySet<bigint>>(undefined, {strategy: 'compact'}),
-    schemaEncoder: () => createJsonEncoderFn(getRunType<ReadonlySet<bigint>>()),
-    schemaDecoder: () => createJsonDecoderFn(getRunType<ReadonlySet<bigint>>()),
+    schemaEncoder: 'not-supported',
+    schemaDecoder: 'not-supported',
     getTestData: () => ({
       values: [new Set<bigint>([1n, 2n])],
     }),
@@ -679,15 +673,57 @@ export const ITERABLES = {
   readonly_collections_in_positions: {
     title: 'ReadonlyMap and ReadonlySet in a property, a list and a union',
     description: 'The read-only collections reach the JSON at every position.',
-    serializeNotes: 'Each one decodes to a real `Map` or `Set`.',
-    mutateEncoder: () => createJsonEncoderFn<ReadonlyLedger>(undefined, {strategy: 'mutate'}),
-    cloneEncoder: () => createJsonEncoderFn<ReadonlyLedger>(undefined, {strategy: 'clone'}),
-    compactEncoder: () => createJsonEncoderFn<ReadonlyLedger>(undefined, {strategy: 'compact'}),
-    cloneDecoder: () => createJsonDecoderFn<ReadonlyLedger>(),
-    mutateDecoder: () => createJsonDecoderFn<ReadonlyLedger>(undefined, {strategy: 'mutate'}),
-    compactDecoder: () => createJsonDecoderFn<ReadonlyLedger>(undefined, {strategy: 'compact'}),
-    schemaEncoder: () => createJsonEncoderFn(getRunType<ReadonlyLedger>()),
-    schemaDecoder: () => createJsonDecoderFn(getRunType<ReadonlyLedger>()),
+    serializeNotes: 'Each one decodes to a real `Map` or `Set`. The `Map` / `Set` builders make the writable type only.',
+    mutateEncoder: () => {
+      interface ReadonlyLedger {
+        byName: ReadonlyMap<string, Date>;
+        lists: ReadonlySet<bigint>[];
+        either: ReadonlySet<Date> | string;
+      }
+      return createJsonEncoderFn<ReadonlyLedger>(undefined, {strategy: 'mutate'});
+    },
+    cloneEncoder: () => {
+      interface ReadonlyLedger {
+        byName: ReadonlyMap<string, Date>;
+        lists: ReadonlySet<bigint>[];
+        either: ReadonlySet<Date> | string;
+      }
+      return createJsonEncoderFn<ReadonlyLedger>(undefined, {strategy: 'clone'});
+    },
+    compactEncoder: () => {
+      interface ReadonlyLedger {
+        byName: ReadonlyMap<string, Date>;
+        lists: ReadonlySet<bigint>[];
+        either: ReadonlySet<Date> | string;
+      }
+      return createJsonEncoderFn<ReadonlyLedger>(undefined, {strategy: 'compact'});
+    },
+    cloneDecoder: () => {
+      interface ReadonlyLedger {
+        byName: ReadonlyMap<string, Date>;
+        lists: ReadonlySet<bigint>[];
+        either: ReadonlySet<Date> | string;
+      }
+      return createJsonDecoderFn<ReadonlyLedger>();
+    },
+    mutateDecoder: () => {
+      interface ReadonlyLedger {
+        byName: ReadonlyMap<string, Date>;
+        lists: ReadonlySet<bigint>[];
+        either: ReadonlySet<Date> | string;
+      }
+      return createJsonDecoderFn<ReadonlyLedger>(undefined, {strategy: 'mutate'});
+    },
+    compactDecoder: () => {
+      interface ReadonlyLedger {
+        byName: ReadonlyMap<string, Date>;
+        lists: ReadonlySet<bigint>[];
+        either: ReadonlySet<Date> | string;
+      }
+      return createJsonDecoderFn<ReadonlyLedger>(undefined, {strategy: 'compact'});
+    },
+    schemaEncoder: 'not-supported',
+    schemaDecoder: 'not-supported',
     getTestData: () => ({
       values: [
         {
@@ -702,15 +738,16 @@ export const ITERABLES = {
   map_or_readonly_map: {
     title: 'Map<string, Date> | ReadonlyMap<string, Date>',
     description: 'The two are separate members, as `Date[] | readonly Date[]` are.',
-    serializeNotes: 'The JSON carries the member index: `[0,[[key, value]]]`.',
+    serializeNotes:
+      'The JSON carries the member index: `[0,[[key, value]]]`. The `Map` / `Set` builders make the writable type only.',
     mutateEncoder: () => createJsonEncoderFn<Map<string, Date> | ReadonlyMap<string, Date>>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () => createJsonEncoderFn<Map<string, Date> | ReadonlyMap<string, Date>>(undefined, {strategy: 'clone'}),
     compactEncoder: () => createJsonEncoderFn<Map<string, Date> | ReadonlyMap<string, Date>>(undefined, {strategy: 'compact'}),
     cloneDecoder: () => createJsonDecoderFn<Map<string, Date> | ReadonlyMap<string, Date>>(),
     mutateDecoder: () => createJsonDecoderFn<Map<string, Date> | ReadonlyMap<string, Date>>(undefined, {strategy: 'mutate'}),
     compactDecoder: () => createJsonDecoderFn<Map<string, Date> | ReadonlyMap<string, Date>>(undefined, {strategy: 'compact'}),
-    schemaEncoder: () => createJsonEncoderFn(getRunType<Map<string, Date> | ReadonlyMap<string, Date>>()),
-    schemaDecoder: () => createJsonDecoderFn(getRunType<Map<string, Date> | ReadonlyMap<string, Date>>()),
+    schemaEncoder: 'not-supported',
+    schemaDecoder: 'not-supported',
     getTestData: () => ({
       values: [new Map<string, Date>([['date1', new Date('2000-08-06T02:13:00.000Z')]])],
     }),

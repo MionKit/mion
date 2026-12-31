@@ -436,50 +436,82 @@ getRunTypeId<ReadonlyArray<string>>();
 	}
 }
 
+var readonlyCollectionKinds = []struct {
+	readonlyType, class string
+	subKind             reflection.ReflectionSubKind
+	arguments           int
+}{
+	{"ReadonlyMap<string, Date>", "Map", reflection.SubKindMap, 2},
+	{"ReadonlySet<Date>", "Set", reflection.SubKindSet, 1},
+}
+
 // A read-only Map or Set is the same kind, class and arguments as its mutable twin, plus the flag.
 func TestStructural_ReadonlyMapAndSetAreTheMapAndSetKinds(t *testing.T) {
-	for _, testCase := range []struct {
-		readonlyType, class string
-		subKind             reflection.ReflectionSubKind
-		arguments           int
-	}{
-		{"ReadonlyMap<string, Date>", "Map", reflection.SubKindMap, 2},
-		{"ReadonlySet<Date>", "Set", reflection.SubKindSet, 1},
-	} {
+	for _, testCase := range readonlyCollectionKinds {
 		_, node := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ngetRunTypeId<"+testCase.readonlyType+">();\n")
-		if node.Kind != reflection.KindClass || node.SubKind != testCase.subKind || !node.Readonly || node.TypeName != testCase.class ||
-			node.ClassRef == nil || node.ClassRef.Builtin != testCase.class || len(node.Arguments) != testCase.arguments {
-			t.Errorf("%s must be a readonly %s node, got %+v", testCase.readonlyType, testCase.class, node)
-		}
+		assertReadonlyCollection(t, testCase.readonlyType, node, testCase.class, testCase.subKind, testCase.arguments)
 	}
 }
 
-// Whose declaration it is decides: an empty merge keeps the lib type, an own interface or an added member makes it the author's.
+func TestStructural_ReadonlyMapAndSetAreTheMapAndSetKindsReflect(t *testing.T) {
+	for _, testCase := range readonlyCollectionKinds {
+		_, node := rootFor(t, "import {getRunTypeId} from '@mionjs/run-types';\ndeclare const value: "+testCase.readonlyType+";\ngetRunTypeId(value);\n")
+		assertReadonlyCollection(t, testCase.readonlyType, node, testCase.class, testCase.subKind, testCase.arguments)
+	}
+}
+
+func assertReadonlyCollection(t *testing.T, label string, node *reflection.RunType, class string, subKind reflection.ReflectionSubKind, arguments int) {
+	t.Helper()
+	if node.Kind != reflection.KindClass || node.SubKind != subKind || !node.Readonly || node.TypeName != class ||
+		node.ClassRef == nil || node.ClassRef.Builtin != class || len(node.Arguments) != arguments {
+		t.Errorf("%s must be a readonly %s node, got %+v", label, class, node)
+	}
+}
+
 func TestStructural_ReadonlyMapAndSetCountOnlyAsTheLibDeclaresThem(t *testing.T) {
+	assertWhoseReadonlyCollection(t, func(typeText string) string { return "getRunTypeId<" + typeText + ">();\n" })
+}
+
+func TestStructural_ReadonlyMapAndSetCountOnlyAsTheLibDeclaresThemReflect(t *testing.T) {
+	assertWhoseReadonlyCollection(t, func(typeText string) string {
+		return "declare const value: " + typeText + ";\ngetRunTypeId(value);\n"
+	})
+}
+
+// Whose declaration it is decides: an empty or a `.d.ts` merge keeps the lib type, an own declaration or an added member
+// makes it the author's.
+func assertWhoseReadonlyCollection(t *testing.T, ask func(typeText string) string) {
+	t.Helper()
 	const imports = "import {getRunTypeId} from '@mionjs/run-types';\n"
 	for _, name := range []string{"ReadonlyMap", "ReadonlySet"} {
 		parameters, arguments := "<K, V>", "<string, number>"
 		if name == "ReadonlySet" {
 			parameters, arguments = "<T>", "<string>"
 		}
-		ask := map[string]string{
-			"static":  "getRunTypeId<" + name + arguments + ">();\n",
-			"reflect": "declare const value: " + name + arguments + ";\ngetRunTypeId(value);\n",
+		call := ask(name + arguments)
+		_, lib := rootFor(t, imports+call)
+		_, merged := rootFor(t, imports+"declare global { interface "+name+parameters+" {} }\n"+call)
+		if merged.ID != lib.ID || !merged.Readonly {
+			t.Errorf("%s: an empty merge must keep the lib type: %q vs %q", name, merged.ID, lib.ID)
 		}
-		for form, call := range ask {
-			_, lib := rootFor(t, imports+call)
-			_, merged := rootFor(t, imports+"declare global { interface "+name+parameters+" {} }\n"+call)
-			if merged.ID != lib.ID || !merged.Readonly {
-				t.Errorf("%s (%s): an empty merge must keep the lib type: %q vs %q", name, form, merged.ID, lib.ID)
-			}
-			for label, declaration := range map[string]string{
-				"own interface": "interface " + name + parameters + " {label: string}\n",
-				"added member":  "declare global { interface " + name + parameters + " {label: string} }\n",
-			} {
-				_, own := rootFor(t, imports+declaration+call)
-				if own.ID == lib.ID || own.Kind != reflection.KindObjectLiteral {
-					t.Errorf("%s (%s, %s): must stay the author's object, got kind %d id %q", name, form, label, own.Kind, own.ID)
-				}
+		res, response := scanUnderLibWith(t, "esnext", imports+call, map[string]string{
+			"polyfill.d.ts": "interface " + name + parameters + " {label: string}\n",
+		})
+		if polyfilled := rootOf(t, res, response); !polyfilled.Readonly || polyfilled.SubKind != lib.SubKind {
+			t.Errorf("%s: a `.d.ts` polyfill must keep the lib type, got kind %d subKind %d", name, polyfilled.Kind, polyfilled.SubKind)
+		}
+		for label, own := range map[string]struct {
+			declaration string
+			kind        reflection.ReflectionKind
+		}{
+			"own interface":   {"interface " + name + parameters + " {label: string}\n", reflection.KindObjectLiteral},
+			"own class":       {"class " + name + parameters + " {label = ''}\n", reflection.KindClass},
+			"added member":    {"declare global { interface " + name + parameters + " {label: string} }\n", reflection.KindObjectLiteral},
+			"extending merge": {"interface Labeled {label: string}\ndeclare global { interface " + name + parameters + " extends Labeled {} }\n", reflection.KindObjectLiteral},
+		} {
+			_, node := rootFor(t, imports+own.declaration+call)
+			if node.ID == lib.ID || node.Kind != own.kind || node.SubKind != reflection.SubKindNone {
+				t.Errorf("%s (%s): must stay the author's, got kind %d id %q", name, label, node.Kind, node.ID)
 			}
 		}
 	}

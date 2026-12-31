@@ -160,6 +160,17 @@ describe('checkUnknowns — Map and Set', () => {
     expect(errors(dirty)).toEqual([{path: [{key: 0, failed: 'mapValue'}, 'extra'], expected: 'never'}]);
   });
 
+  it('rejects an extra key inside a ReadonlyMap and a ReadonlySet', () => {
+    type Shelves = {byName: ReadonlyMap<string, SmallObject>; list: ReadonlySet<SmallObject>};
+    const errors = createGetValidationErrorsFn<Shelves>(undefined, {checkUnknowns: true});
+    const extra = {a: 'x', b: 1, extra: 'gone'};
+    expect(errors({byName: new Map([['k', {a: 'x', b: 1}]]), list: new Set([{a: 'x', b: 1}])})).toEqual([]);
+    expect(errors({byName: new Map([['k', extra]]), list: new Set([extra])})).toEqual([
+      {path: ['byName', {key: 0, failed: 'mapValue'}, 'extra'], expected: 'never'},
+      {path: ['list', {key: 0, failed: 'setKey'}, 'extra'], expected: 'never'},
+    ]);
+  });
+
   it('rejects and reports an extra key on a Set element', () => {
     const isStrict = createValidateFn<Set<SmallObject>>(undefined, {checkUnknowns: true});
     const errors = createGetValidationErrorsFn<Set<SmallObject>>(undefined, {checkUnknowns: true});

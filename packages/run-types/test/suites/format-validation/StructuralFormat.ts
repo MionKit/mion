@@ -15,14 +15,7 @@
 import * as TF from '@mionjs/run-types/formats';
 import type {FormatValidationCase} from './types.ts';
 import '@mionjs/run-types/formats';
-import {
-  createValidateFn,
-  createGetValidationErrorsFn,
-  createStandardSchema,
-  getRunType,
-  type DataOnly,
-  type AnyOf,
-} from '@mionjs/run-types';
+import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly, type AnyOf} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
@@ -370,10 +363,10 @@ export const STRUCTURAL_FORMAT = {
       return createMockDataFn(v);
     },
     validateDataOnly: () => createValidateFn<DataOnly<SmallReadonlyMap>>(),
-    validateSchema: () => createValidateFn(getRunType<SmallReadonlyMap>()),
+    validateSchema: 'not-supported',
     getValidationErrors: () => createGetValidationErrorsFn<SmallReadonlyMap>(),
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<SmallReadonlyMap>>(),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(getRunType<SmallReadonlyMap>()),
+    getValidationErrorsSchema: 'not-supported',
     mockType: () => createMockDataFn<SmallReadonlyMap>(),
     getSamples: () => ({
       valid: [
