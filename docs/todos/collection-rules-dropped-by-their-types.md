@@ -18,7 +18,7 @@ Part of the one breaking release (owner, 2026-12-31: break things only once).
 
 ## Intent
 
-A rule mion cannot read is a build error, for every format. Four spellings of the collection and object rules are
+A rule mion cannot read is a build error, for every format. Five spellings of the collection and object rules are
 still dropped in silence.
 
 ## Context
@@ -30,6 +30,7 @@ createValidateFn<TF.FormattedArray<string[], {minItems: 1} | {maxItems: 3}>>(); 
 createValidateFn<TF.FormattedArray<string[], {contains?: string}>>(); // no rule
 createValidateFn<TF.FormattedObject<{a: string}, {patternProperties?: {'^a': string}}>>(); // no rule
 createValidateFn<TF.FormattedObject<{a: string}, {propertyNames?: TF.String<{maxLength: 3}>}>>(); // no rule
+createValidateFn<TF.FormattedArray<string[], {minContains: 2}>>(); // no rule, there is no `contains` to count
 ```
 
 - The same shapes on other formats are errors already: `TF.Number<{min: 1} | {max: 3}>`, `TF.Number<{max?: 5}>`,
@@ -39,6 +40,8 @@ createValidateFn<TF.FormattedObject<{a: string}, {propertyNames?: TF.String<{max
   - A union: `CollectionLiteralPart` and `ObjectLiteralPart` map over `keyof P`, and a union has only the keys that all
     its members share, here none.
   - An optional rule: `P extends {contains: infer C}` is false for an optional key, so the rule becomes `unknown`.
+  - `minContains` or `maxContains` without `contains`: `CollectionLiteralPart` keeps both keys out, and only
+    `contains` brings them back. It affects arrays and sets.
 
 ## Direction
 
@@ -55,7 +58,7 @@ None: the type formats overview already says that every param needs one exact va
 
 ## Done when
 
-- The four examples are build errors, for arrays, sets, maps and objects, through both call shapes.
+- The five examples are build errors, for every collection that takes the rule (arrays, sets, maps, objects), through both call shapes.
 - Types that build today keep their ids.
 - The type cost stays inside its budget.
 - The release notes name the new errors.
