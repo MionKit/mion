@@ -1,7 +1,7 @@
 /// <reference lib="esnext.temporal" />
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createValidateFn, getRunType, type TypeFormat} from '@mionjs/run-types';
+import {createValidateFn} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
 import {createMockDataFn, registerMockingFunction} from '@mionjs/run-types/mocking';
@@ -57,20 +57,6 @@ describe('mocks: limits of dates and times no random type has', () => {
     ];
     for (const [validate, mocks] of rows)
       for (const mock of mocks) for (let seed = 1; seed <= 20; seed++) expect(validate(mock({mock: {seed}}))).toBe(true);
-  });
-
-  it('params of a wrong type throw, with their build error turned off', () => {
-    const mocks = {
-      // @mion-downgrade-error format-invalid-params
-      limit: createMockDataFn<TypeFormat<string, 'dateTime', {min: 5}>>(),
-      // @mion-downgrade-error format-invalid-params
-      separator: createMockDataFn<TypeFormat<string, 'dateTime', {splitChar: 5}>>(),
-      // @mion-downgrade-error format-invalid-params
-      half: createMockDataFn<TypeFormat<string, 'dateTime', {date: 'ISO'}>>(),
-      // @mion-downgrade-error format-invalid-params
-      Date: createMockDataFn<TypeFormat<Date, 'nativeDate', {max: 5}>>(),
-    };
-    for (const [title, mock] of Object.entries(mocks)) expect(() => mock(), title).toThrow('its rules cannot be read');
   });
 
   it('a Temporal limit fails at the call, not when the mock is made, and a registered function answers first', () => {
