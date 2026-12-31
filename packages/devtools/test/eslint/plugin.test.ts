@@ -141,6 +141,14 @@ import type * as TF from '@mionjs/run-types/formats';
 export const encode = createJsonEncoderFn<{n: TF.Number<{max: number}>}>();
 `;
 
+const WRONG_OPTIONS_TS = `import {createJsonEncoderFn} from '@mionjs/run-types';
+import * as TF from '@mionjs/run-types/formats';
+
+export const encodeUnknown = createJsonEncoderFn<TF.String<{maxLenght: 5}>>();
+export const encodeWrong = createJsonEncoderFn<TF.Number<{min: 9; max: 1}>>();
+export const text = TF.string({maxLenght: 5});
+`;
+
 // Runs without the resolver binary.
 describe('sessionOptions: timeoutMs, tsconfig and binary are configurable', () => {
   it('reads timeoutMs, tsconfig and binary', () => {
@@ -261,6 +269,7 @@ export {sql as convert} from 'drizzle-orm';`,
       'plain.ts': PLAIN_TS,
       'unchecked-pattern.ts': UNCHECKED_PATTERN_TS,
       'wide-limit.ts': WIDE_LIMIT_TS,
+      'wrong-options.ts': WRONG_OPTIONS_TS,
       'routes.ts': ROUTES_TS,
       'clean-routes.ts': CLEAN_ROUTES_TS,
       'handlers.ts': HANDLERS_TS,
@@ -414,6 +423,15 @@ export {sql as convert} from 'drizzle-orm';`,
         expect(reports[0]!.message).toContain('[format-invalid-params]');
         expect(reports[0]!.message).toContain('`max` is `number`');
         expect(reports[0]!.line).toBe(locate(WIDE_LIMIT_TS, 'createJsonEncoderFn<{').line);
+      });
+
+      it('reports an unknown and a wrong option once each, in a type and in a builder', () => {
+        const reports = reportsFor('dev-error', 'wrong-options.ts');
+        expect(reports.sort((a, b) => a.line - b.line).map(({line, message}) => [line, message])).toEqual([
+          [4, expect.stringContaining('unknown option `maxLenght`, did you mean `maxLength`?')],
+          [5, expect.stringContaining('no value fits both `min: 9` and `max: 1`')],
+          [6, expect.stringContaining('unknown option `maxLenght`, did you mean `maxLength`?')],
+        ]);
       });
     });
 

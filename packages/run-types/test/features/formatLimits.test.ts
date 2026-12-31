@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createValidateFn, registerFormatPattern} from '@mionjs/run-types';
+import {createJsonEncoderFn, createValidateFn, registerFormatPattern, type FormatBrand} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -42,6 +42,39 @@ describe('limits no value fits', () => {
     // @mion-downgrade-error format-invalid-params
     const isText = createValidateFn(RT.union([TF.number({min: 5, max: 0}), TF.string()]));
     expect([3, 'a'].map((value) => isText(value))).toEqual([false, true]);
+  });
+});
+
+describe('options mion does not know', () => {
+  // A downgraded call checks the base type only.
+  it('are build errors in a type', () => {
+    // @mion-downgrade-error format-invalid-params
+    const isText = createValidateFn<TF.String<{maxLenght: 5}>>();
+    expect(['longer than five', 1].map((value) => isText(value))).toEqual([true, false]);
+    // @mion-downgrade-error format-invalid-params
+    const isList = createValidateFn<TF.FormattedArray<string[], {maxItems: 1; minItem: 1}>>();
+    expect([['a', 'b'], [1]].map((value) => isList(value))).toEqual([true, false]);
+  });
+
+  it('are build errors in a builder', () => {
+    // @ts-expect-error `maxLenght` is a typo
+    // @mion-downgrade-error format-invalid-params
+    const isText = createValidateFn(TF.string({maxLenght: 5}));
+    expect(['longer than five', 1].map((value) => isText(value))).toEqual([true, false]);
+  });
+
+  it('are build errors in a serializer', () => {
+    // @mion-downgrade-error format-invalid-params
+    const encodeUnknown = createJsonEncoderFn<TF.Number<{max: 5; mni: 1}>>();
+    expect(encodeUnknown(9)).toBe('9');
+    // @mion-downgrade-error format-invalid-params
+    const encodeWrong = createJsonEncoderFn<TF.Number<{min: 9; max: 1}>>();
+    expect(encodeWrong(5)).toBe('5');
+  });
+
+  it('are kept by a format with its own name', () => {
+    const isOwn = createValidateFn<string & FormatBrand<'ownFormat', {maxLenght: 5}>>();
+    expect([isOwn('longer than five'), isOwn(1)]).toEqual([true, false]);
   });
 });
 

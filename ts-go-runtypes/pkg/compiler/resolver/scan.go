@@ -597,6 +597,9 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			diags = append(diags, state.checkPureFunction(file, argumentNode)...)
 		}
 	}
+	if len(literalDiags) == 0 {
+		literalDiags = state.unknownBuilderOptions(file, call, markers, arguments, argsCount)
+	}
 	if len(literalDiags) > 0 {
 		for _, slot := range markers {
 			if refusal := typeid.FormatAnnotationFromType(state.scanChecker, slot.typeArg).Refused(); refusal != "" {

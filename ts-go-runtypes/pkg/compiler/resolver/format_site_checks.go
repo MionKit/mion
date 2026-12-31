@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
@@ -14,29 +15,17 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// mockRelevantFormatCodes make a mock throw or come out invalid; a site may have no validator to raise them.
-var mockRelevantFormatCodes = map[string]bool{
-	diagnostics.CodeFMTInvalidParams:    true,
-	diagnostics.CodeFMTSampleBounds:     true,
-	diagnostics.CodeFMTSampleMismatch:   true,
-	diagnostics.CodeFMTSampleGenFailed:  true,
-	diagnostics.CodeFMTPatternTimeout:   true,
-	diagnostics.CodeFMTMissingJsRuntime: true,
-	diagnostics.CodeFMTGeneratorInvalid: true,
-}
-
 // siteFormatDiagnostics must run after enrichPatternSamples, so a generated sample pool counts.
-// The mock walks the whole graph, so every reachable format is checked; Dedupe drops the same report from a validator.
+// Every call reports the wrong formats its type reaches, whatever its functions read; Dedupe drops the same report from a validator.
 // A refused format that one of the earlier diagnostics explains is not reported again at that call.
 func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diagnostics.Diagnostic) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil
 	}
 	refTable := sess.cache.NodesView()
-	// Even a call that checks nothing reports a refused format; without one, only mocks need a walk.
-	refused := false
-	for _, node := range refTable {
-		refused = refused || node.FormatAnnotation.Refused() != ""
+	refused, wrong := sess.checkFormats(refTable)
+	if !refused && len(wrong) == 0 {
+		return nil
 	}
 	explained := map[string]bool{}
 	for _, diagnostic := range earlier {
@@ -47,16 +36,16 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	var out []diagnostics.Diagnostic
 	for _, site := range sites {
 		root := refTable[site.ID]
-		if root == nil || !refused && !isMockSite(site) {
+		if root == nil {
 			continue
 		}
-		recorder := &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, refTable: refTable, seen: map[string]bool{}, members: map[string]string{}}
+		recorder := newFormatProblemRecorder(sess, refTable)
 		reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
 			if refused {
 				recorder.checkRefused(node, explained[refusalKey(site.File, site.Pos, node.FormatAnnotation.Refused())])
 			}
-			if isMockSite(site) {
-				recorder.check(node)
+			for _, finding := range wrong[node.ID] {
+				recorder.EmitDiagnostic(finding.Code, finding.Args...)
 			}
 			return reflection.WalkContinue
 		})
@@ -74,9 +63,28 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	return out
 }
 
-// isMockSite: only a mock demands functions beside the type's own entry.
-func isMockSite(site protocol.Site) bool {
-	return site.ID != "" && site.InjectsTypeEntry() && len(site.Demand) > 0
+// checkFormats reports whether a format is refused, and what is wrong with the others, by type id.
+func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused bool, wrong map[string][]diskcache.CachedDiagnostic) {
+	if sess.formatProblems == nil {
+		sess.formatProblems = map[string][]diskcache.CachedDiagnostic{}
+	}
+	wrong = map[string][]diskcache.CachedDiagnostic{}
+	for id, node := range refTable {
+		refused = refused || node.FormatAnnotation.Refused() != ""
+		findings, checked := sess.formatProblems[id]
+		if !checked {
+			recorder := newFormatProblemRecorder(sess, refTable)
+			recorder.check(node)
+			findings = recorder.findings
+			if !slices.ContainsFunc(findings, func(finding diskcache.CachedDiagnostic) bool { return diagnostics.IsTransient(finding.Code) }) {
+				sess.formatProblems[id] = findings
+			}
+		}
+		if len(findings) > 0 {
+			wrong[id] = findings
+		}
+	}
+	return refused, wrong
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.
@@ -87,6 +95,10 @@ type formatProblemRecorder struct {
 	findings []diskcache.CachedDiagnostic
 	seen     map[string]bool
 	members  map[string]string
+}
+
+func newFormatProblemRecorder(sess *Session, refTable map[string]*reflection.RunType) *formatProblemRecorder {
+	return &formatProblemRecorder{ScratchEmitContext: formats.NewScratchEmitContext(), sess: sess, refTable: refTable, seen: map[string]bool{}, members: map[string]string{}}
 }
 
 // checkRefused reports a refused format once, under the first member that holds it.
@@ -118,7 +130,7 @@ func (recorder *formatProblemRecorder) check(node *reflection.RunType) {
 
 func (recorder *formatProblemRecorder) EmitDiagnostic(code string, args ...string) {
 	key := code + "\x00" + strings.Join(args, "\x00")
-	if !mockRelevantFormatCodes[code] || recorder.seen[key] {
+	if recorder.seen[key] {
 		return
 	}
 	recorder.seen[key] = true

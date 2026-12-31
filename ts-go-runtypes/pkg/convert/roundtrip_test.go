@@ -194,7 +194,7 @@ func TestChain_UniqueItemsFalseEscapesGenericSpelling(t *testing.T) {
 
 func TestChain_RawStructuralBrandKeepsItsBrackets(t *testing.T) {
 	source := "import type * as TF from '@mionjs/run-types/formats';\n" +
-		"export type OnAFunction = (() => string) & TF.StructuralBrand<'formattedObject', {custom: 1}>;\n" +
+		"export type OnAFunction = (() => string) & TF.StructuralBrand<'formattedArray', {maxItems: 1}>;\n" +
 		"export type OnAnItem = ([number, number] & TF.StructuralBrand<'formattedArray', {uniqueItems: false}>)[];\n" +
 		// A brand another wrapper owns, or an empty one, has no public wrapper on that node.
 		"export type OnAMap = Map<string, number> & TF.StructuralBrand<'formattedArray', {maxItems: 1}>;\n" +
@@ -205,7 +205,7 @@ func TestChain_RawStructuralBrandKeepsItsBrackets(t *testing.T) {
 	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)
 	typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType)
 	for _, expected := range []string{
-		"(() => string) & TF.StructuralBrand<'formattedObject', {custom: 1}>",
+		"(() => string) & TF.StructuralBrand<'formattedArray', {maxItems: 1}>",
 		"([number, number] & TF.StructuralBrand<'formattedArray', {uniqueItems: false}>)[]",
 		"Map<string, number> & TF.StructuralBrand<'formattedArray', {maxItems: 1}>",
 		"Set<string> & TF.StructuralBrand<'formattedMap', {maxItems: 1}>",

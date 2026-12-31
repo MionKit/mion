@@ -292,24 +292,24 @@
     {
       "group": "structural",
       "label": "array(item, {params})",
-      "fixed": 475,
-      "fixedBudget": 475,
+      "fixed": 469,
+      "fixedBudget": 469,
       "marginal": 99,
       "marginalBudget": 99
     },
     {
       "group": "structural",
       "label": "record(value, {params})",
-      "fixed": 517,
-      "fixedBudget": 517,
+      "fixed": 511,
+      "fixedBudget": 511,
       "marginal": 118,
       "marginalBudget": 118
     },
     {
       "group": "structural",
       "label": "object(config, {params})",
-      "fixed": 661,
-      "fixedBudget": 661,
+      "fixed": 655,
+      "fixedBudget": 655,
       "marginal": 194,
       "marginalBudget": 194
     },
@@ -462,8 +462,8 @@
     {
       "group": "container-scale",
       "label": "array, N deep",
-      "base": 374,
-      "baseBudget": 374,
+      "base": 370,
+      "baseBudget": 370,
       "perMember": 9,
       "perMemberBudget": 9
     }

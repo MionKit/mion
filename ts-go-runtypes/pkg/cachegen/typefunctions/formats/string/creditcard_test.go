@@ -149,7 +149,6 @@ func TestCreditCard_ValidateParams(t *testing.T) {
 		{"stripSeparators off", map[string]any{"transform": strip(false)}, false},
 		{"stripSeparators not a boolean", map[string]any{"transform": map[string]any{"stripSeparators": "yes"}}, true},
 		{"transform not an object", map[string]any{"transform": true}, true},
-		{"unknown transform key", map[string]any{"transform": map[string]any{"stripSeparator": true}}, true},
 		{"shared rewrite inside transform", map[string]any{"transform": map[string]any{"trim": true, "stripSeparators": true}}, false},
 		// Asking to strip when nothing is accepted can never do anything.
 		{"stripSeparators with nothing to strip", map[string]any{"transform": strip(true), "separators": ""}, true},

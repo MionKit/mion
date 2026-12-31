@@ -91,21 +91,6 @@ func ShipsFormat(annotation *reflection.FormatAnnotation) bool {
 	return known || annotation.Name == "uuid" || annotation.IsStructural()
 }
 
-// GenericParamKeys lists each generic family's PUBLIC params surface (StringParamsValueFirst /
-// NumberParams / BigIntParams). An annotation carrying any OTHER key, a preset-internal engine flag like
-// the regex family's `isRegex`, cannot be spelled through the generic builder or alias: `TF.string({isRegex:
-// …})` is an ExactParams type error resolving a DIFFERENT brand, so those take the exact
-// TypeFormat-constructor escape. A key added without a row here only DEMOTES to that exact spelling.
-var GenericParamKeys = map[string]map[string]bool{
-	"stringFormat": setOf("maxLength", "minLength", "length", "pattern", "allowedChars", "disallowedChars",
-		"allowedValues", "disallowedValues", "mockSamples", "generator", "contentEncoding", "contentMediaType",
-		"transform"),
-	"numberFormat": setOf("integer", "float", "min", "max", "lt", "gt", "multipleOf", "multipleOfTolerance",
-		"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "isCurrency"),
-	"bigintFormat": setOf("min", "max", "lt", "gt", "multipleOf",
-		"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"),
-}
-
 func setOf(keys ...string) map[string]bool {
 	out := make(map[string]bool, len(keys))
 	for _, key := range keys {
@@ -116,8 +101,8 @@ func setOf(keys ...string) map[string]bool {
 
 // LeafFormat resolves a node's annotation to a printable leaf family; false when the annotation is
 // structural (handled at the kind branches) or unknown. uuid resolves through its version param, which
-// the preset alias already carries, so the printed params drop the key. A generic family whose params
-// include a key outside its public surface resolves as `Exact` (see GenericParamKeys).
+// the preset alias already carries, so the printed params drop the key. A param no builder takes, a preset's
+// `isRegex`, resolves as `Exact`.
 func LeafFormat(annotation *reflection.FormatAnnotation) (FormatFamily, map[string]any, bool) {
 	if annotation.Name == "uuid" {
 		version, _ := annotation.Params["version"].(string)
@@ -131,9 +116,9 @@ func LeafFormat(annotation *reflection.FormatAnnotation) (FormatFamily, map[stri
 	if !known {
 		return FormatFamily{}, nil, false
 	}
-	if spellable := GenericParamKeys[annotation.Name]; spellable != nil {
+	if !family.Exact {
 		for key := range annotation.Params {
-			if !spellable[key] {
+			if FormatParamsByName[annotation.Name][key].Internal {
 				return FormatFamily{Exact: true, Base: family.Base, BigintParams: family.BigintParams}, annotation.Params, true
 			}
 		}

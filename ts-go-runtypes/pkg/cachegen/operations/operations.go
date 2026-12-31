@@ -6,7 +6,12 @@
 // primitives reached only as JSON-composite dependencies or cross-family edges, because the emitter must hash THOSE too.
 package operations
 
-import "strings"
+import (
+	"maps"
+	"slices"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/closest"
+)
 
 // Axis classifies the compile-time option axis that refines an operation's fnHash beyond its bare name.
 type Axis int
@@ -218,38 +223,5 @@ func SuggestFnKey(unknown string) string {
 	if op, ok := byFamilyT[unknown]; ok && op.FnKey != "" {
 		return op.FnKey
 	}
-	best, bestDistance := "", 0
-	for fnKey := range byFnKey {
-		distance := editDistance(strings.ToLower(unknown), strings.ToLower(fnKey))
-		// Roughly a quarter of the token may be wrong, never more than 3 edits.
-		budget := min(len(fnKey)/4+1, 3)
-		if distance > budget {
-			continue
-		}
-		if best == "" || distance < bestDistance || (distance == bestDistance && fnKey < best) {
-			best, bestDistance = fnKey, distance
-		}
-	}
-	return best
-}
-
-// editDistance is the plain Levenshtein distance over two short ASCII tokens.
-func editDistance(a, b string) int {
-	previous := make([]int, len(b)+1)
-	current := make([]int, len(b)+1)
-	for j := range previous {
-		previous[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		current[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			current[j] = min(min(current[j-1]+1, previous[j]+1), previous[j-1]+cost)
-		}
-		previous, current = current, previous
-	}
-	return previous[len(b)]
+	return closest.Name(unknown, slices.Collect(maps.Keys(byFnKey)))
 }

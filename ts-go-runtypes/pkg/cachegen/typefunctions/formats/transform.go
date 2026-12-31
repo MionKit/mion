@@ -2,7 +2,6 @@ package formats
 
 import (
 	"sort"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -12,11 +11,6 @@ import (
 // Only the formatTransform family (createFormatTransformFn / mion's sanitizeParams) applies it, never validate / parse / encode / decode.
 const TransformParamsKey = "transform"
 
-// stringTransformKeys lists the shared rewrites in APPLICATION order; every string-family format accepts these, creditCard adds `stripSeparators`.
-// The replacements run BEFORE trim so a second pass changes nothing: a rewrite runs on the client and again on the server.
-// Trimming first is not stable: removing a leading `-` can expose a tab the NEXT pass would trim (found by the transformIdempotence fuzz).
-var stringTransformKeys = []string{"replace", "replaceAll", "trim", "lowercase", "uppercase", "capitalize"}
-
 // ReadTransformParams returns params["transform"] as an object, or nil when
 // absent or not an object.
 func ReadTransformParams(params map[string]any) map[string]any {
@@ -24,7 +18,9 @@ func ReadTransformParams(params map[string]any) map[string]any {
 	return transform
 }
 
-// EmitStringTransform chains the `transform` rewrites onto v in stringTransformKeys order, nil when none is set.
+// EmitStringTransform chains the `transform` rewrites onto v: replace, replaceAll, trim, then the case ones, nil when none is set.
+// The replacements run BEFORE trim so a second pass changes nothing: a rewrite runs on the client and again on the server.
+// Trimming first is not stable: removing a leading `-` can expose a tab the NEXT pass would trim (found by the transformIdempotence fuzz).
 // Every string-family FormatTransformer goes through here; creditcard.go prepends its separator strip.
 func EmitStringTransform(params map[string]any, v *codenode.Accessor) *codenode.Node {
 	return EmitStringTransformAfter(params, v, "")
@@ -74,8 +70,7 @@ func readReplaceParam(transform map[string]any, key string) (search, replace str
 }
 
 // ValidateTransformParams is the format-invalid-params shape check for params["transform"]; formatLabel ("FormatEmail") prefixes each message.
-// The only guard against a typo inside the block: the TS-side exact-params check is shallow, so `{transform: {trimm: true}}` reaches the build unflagged.
-func ValidateTransformParams(params map[string]any, formatLabel string, extraKeys ...string) []string {
+func ValidateTransformParams(params map[string]any, formatLabel string) []string {
 	raw, present := params[TransformParamsKey]
 	if !present {
 		return nil
@@ -84,16 +79,6 @@ func ValidateTransformParams(params map[string]any, formatLabel string, extraKey
 	if !isObj {
 		return []string{formatLabel + ": `transform` must be an object"}
 	}
-	allowed := map[string]bool{}
-	names := make([]string, 0, len(stringTransformKeys)+len(extraKeys))
-	for _, key := range stringTransformKeys {
-		allowed[key] = true
-		names = append(names, key)
-	}
-	for _, key := range extraKeys {
-		allowed[key] = true
-		names = append(names, key)
-	}
 	keys := make([]string, 0, len(transform))
 	for key := range transform {
 		keys = append(keys, key)
@@ -101,10 +86,6 @@ func ValidateTransformParams(params map[string]any, formatLabel string, extraKey
 	sort.Strings(keys)
 	var messages []string
 	for _, key := range keys {
-		if !allowed[key] {
-			messages = append(messages, formatLabel+": unknown `transform` key `"+key+"`; expected one of ["+strings.Join(names, ", ")+"]")
-			continue
-		}
 		switch key {
 		case "replace", "replaceAll":
 			if _, _, ok := readReplaceParam(transform, key); !ok {

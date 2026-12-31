@@ -165,18 +165,22 @@ function assertionsValueFirstDefine(): void {
   // machinery needed). These replace the old inline-config leakage assertions.
 
   // @ts-expect-error — `maxLength` is a string param, not a number param.
+  // @mion-expect-error format-invalid-params
   TF.number({maxLength: 5});
 
   // @ts-expect-error — `min` (number/date bound) is not a string param.
+  // @mion-expect-error format-invalid-params
   TF.string({min: 0});
 
   // @ts-expect-error — `integer` (number-only) is not a date param.
+  // @mion-expect-error format-invalid-params
   TF.date({integer: true});
 
   // @ts-expect-error — `boolean` takes no params at all.
   RT.boolean({maxLength: 5});
 
   // @ts-expect-error — `pattern` is a string-only param, not a number param.
+  // @mion-expect-error format-invalid-params
   TF.number({pattern: /^[0-9]+$/});
 
   // @ts-expect-error — `bigint` bounds are bigint-valued; a number `5` (not
@@ -185,6 +189,7 @@ function assertionsValueFirstDefine(): void {
 
   // @ts-expect-error — a temporal builder's only params are min/max/gt/lt; a
   // string param (`maxLength`) is rejected.
+  // @mion-expect-error format-invalid-params
   TFT.instant({maxLength: 5});
 }
 
@@ -201,7 +206,7 @@ function assertionsValueFirstDefine(): void {
 // regression that makes the line compile surfaces as TS2578 "unused directive".
 function assertionsExactParams(): void {
   // Valid params (single OR multiple valid keys) still compile — no directive.
-  const _okNum = TF.number({min: 0, max: 100, lt: 50, integer: true});
+  const _okNum = TF.number({min: 0, lt: 50, integer: true});
   const _okStr = TF.string({minLength: 1, maxLength: 50, transform: {trim: true}});
   const _okBig = TF.bigInt({min: 0n, max: 1000n});
   const _okDate = TF.date({min: 'now', max: '2030-01-01T00:00:00'});
@@ -218,6 +223,7 @@ function assertionsExactParams(): void {
   // checking — the constraint's baseline. Kept so a change that loses even this
   // weaker guard is visible.
   // @ts-expect-error — `minn` is a typo for `min`; no such number param.
+  // @mion-expect-error format-invalid-params
   TF.number({minn: 0});
 
   // The REGRESSION-CRITICAL cases: an excess / misspelled key alongside a VALID
@@ -225,27 +231,36 @@ function assertionsExactParams(): void {
   // swallowed and its constraint dropped). Each must now error.
 
   // @ts-expect-error — `mn` (typo for `max`) is not a number param, even with a valid `min`.
+  // @mion-expect-error format-invalid-params
   TF.number({min: 0, mn: 100});
   // @ts-expect-error — `bogus` is not a number param.
+  // @mion-expect-error format-invalid-params
   TF.number({lt: 100, bogus: 5});
   // @ts-expect-error — `maxLenght` (typo) is not a string param, even with a valid `minLength`.
+  // @mion-expect-error format-invalid-params
   TF.string({minLength: 1, maxLenght: 50});
   // @ts-expect-error — `transfrom` (typo for `transform`) is not a string param. A typo INSIDE the
   // block (`transform: {trimm: true}`) is not a TS error, the exact-params check is shallow; the
-  // build rejects it instead (format-invalid-params from the Go-side ValidateTransformParams).
+  // build rejects it instead (format-invalid-params from the resolver).
+  // @mion-expect-error format-invalid-params
   TF.string({maxLength: 5, transfrom: {trim: true}});
   // @ts-expect-error — `mx` (typo for `max`) is not a bigint param.
+  // @mion-expect-error format-invalid-params
   TF.bigInt({min: 0n, mx: 10n});
   // @ts-expect-error — `maxx` (typo) is not a date param.
+  // @mion-expect-error format-invalid-params
   TF.date({min: 'now', maxx: 'now'});
   // @ts-expect-error — `gtt` (typo for `gt`) is not a temporal param.
+  // @mion-expect-error format-invalid-params
   TFT.instant({min: 'now', gtt: 'now'});
   // @ts-expect-error — `maxLenght` (typo) is not a valid `alpha` string param.
+  // @mion-expect-error format-invalid-params
   TF.alpha({minLength: 1, maxLenght: 3});
 
   // A branded call (params + `brand(...)`) keeps the same exactness — the excess
   // key errors even in the two-arg overload.
   // @ts-expect-error — `bogus` is not a number param (branded overload).
+  // @mion-expect-error format-invalid-params
   TF.number({min: 0, bogus: 1}, TF.brand('Age'));
 
   // `propMod`'s modifier bag is exact too — a misspelled modifier no longer slips

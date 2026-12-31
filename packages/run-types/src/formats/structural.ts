@@ -46,8 +46,9 @@ export interface FormattedCollectionParams<Contains = unknown> {
 }
 
 // Values pass through verbatim, so the id is whatever the caller wrote; the `contains` trio rides the sentinel below.
-type CollectionLiteralKeys = 'minItems' | 'maxItems' | 'uniqueItems';
-type CollectionLiteralPart<P> = {readonly [K in Extract<keyof P, CollectionLiteralKeys>]: P[K]};
+// An unknown keyword passes through too, so the build can refuse it.
+type ContainsKeys = 'contains' | 'minContains' | 'maxContains';
+type CollectionLiteralPart<P> = {readonly [K in Exclude<keyof P, ContainsKeys>]: P[K]};
 
 // A count keeps the type it was written with, so the build can refuse `{maxContains?: 3}`.
 type ContainsSlot<P> = P extends {contains: infer C}
@@ -128,8 +129,8 @@ export interface FormattedObjectParams<Value = unknown, Key = string> {
   readonly additionalOwn?: readonly string[];
 }
 
-type ObjectLiteralKeys = 'minProperties' | 'maxProperties' | 'closed' | 'closedPatterns' | 'additionalOwn';
-type ObjectLiteralPart<P> = {readonly [K in Extract<keyof P, ObjectLiteralKeys>]: P[K]};
+type ObjectTypeKeys = 'patternProperties' | 'propertyNames';
+type ObjectLiteralPart<P> = {readonly [K in Exclude<keyof P, ObjectTypeKeys>]: P[K]};
 
 // The `patternProperties` slot; `flags: ''` is DELIBERATE and matches the runtime: the emitted key
 // sweeps compile `new RegExp(source)` with no flags, so the brand (which only powers the mock sample

@@ -72,16 +72,16 @@ func TestEmail_PartTransformsRewriteTheirPart(t *testing.T) {
 func TestEmail_ValidatesThePartTransforms(t *testing.T) {
 	for _, part := range []string{"localPart", "domain"} {
 		bad := &reflection.FormatAnnotation{Name: "email", Params: map[string]any{
-			part: map[string]any{"transform": map[string]any{"lowercas": true}}}}
+			part: map[string]any{"transform": map[string]any{"lowercase": "yes"}}}}
 		messages := (emailEmitter{}).ValidateParams(bad)
-		if len(messages) != 1 || !strings.Contains(messages[0], "FormatEmail "+part+": unknown `transform` key `lowercas`") {
-			t.Errorf("%s: want one unknown-key message; got %v", part, messages)
+		if len(messages) != 1 || !strings.Contains(messages[0], "FormatEmail "+part+": `transform.lowercase` must be a boolean") {
+			t.Errorf("%s: want one message; got %v", part, messages)
 		}
 	}
 }
 
 // TestNamedFormats_ValidateTransformBlock — every string-family ValidateParams
-// runs the shared shape check, so a typo inside `transform` is a format-invalid-params for
+// runs the shared shape check, so a wrong value inside `transform` is a format-invalid-params for
 // each of them, not just for String.
 func TestNamedFormats_ValidateTransformBlock(t *testing.T) {
 	validators := map[string]formats.ParamValidator{
@@ -95,10 +95,10 @@ func TestNamedFormats_ValidateTransformBlock(t *testing.T) {
 	for name, validator := range validators {
 		t.Run(name, func(t *testing.T) {
 			bad := &reflection.FormatAnnotation{Name: name, Params: map[string]any{
-				"transform": map[string]any{"lowercas": true}}}
+				"transform": map[string]any{"lowercase": "yes"}}}
 			messages := validator.ValidateParams(bad)
-			if len(messages) != 1 || !strings.Contains(messages[0], "unknown `transform` key `lowercas`") {
-				t.Errorf("%s: want one unknown-key message; got %v", name, messages)
+			if len(messages) != 1 || !strings.Contains(messages[0], "`transform.lowercase` must be a boolean") {
+				t.Errorf("%s: want one message; got %v", name, messages)
 			}
 			good := &reflection.FormatAnnotation{Name: name, Params: map[string]any{
 				"transform": map[string]any{"lowercase": true}}}

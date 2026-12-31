@@ -11,7 +11,7 @@ func transformParams(block map[string]any) map[string]any {
 	return map[string]any{"maxLength": float64(8), TransformParamsKey: block}
 }
 
-// The chain follows stringTransformKeys order; an empty or absent block is identity.
+// The chain follows EmitStringTransform's order; an empty or absent block is identity.
 func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
 	if got := EmitStringTransform(map[string]any{"maxLength": float64(8)}, codenode.Argument("v")); got != nil {
 		t.Errorf("no transform block must be identity; got %q", got.Src())
@@ -53,8 +53,6 @@ func TestEmitStringTransform_TextsJavaScriptReads(t *testing.T) {
 	}
 }
 
-// TestValidateTransformParams — the format-invalid-params shape check is the only guard
-// against a typo inside the block, so it must reject unknown keys.
 func TestValidateTransformParams(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -65,16 +63,15 @@ func TestValidateTransformParams(t *testing.T) {
 		{"empty block", transformParams(map[string]any{}), ""},
 		{"flags", transformParams(map[string]any{"trim": true, "lowercase": true}), ""},
 		{"replaceAll", transformParams(map[string]any{"replaceAll": map[string]any{"searchValue": "a", "replaceValue": "b"}}), ""},
-		{"extra key allowed", transformParams(map[string]any{"stripSeparators": true}), ""},
+		{"a format's own flag", transformParams(map[string]any{"stripSeparators": true}), ""},
 		{"not an object", map[string]any{TransformParamsKey: true}, "`transform` must be an object"},
-		{"unknown key", transformParams(map[string]any{"trimm": true}), "unknown `transform` key `trimm`"},
 		{"flag not a boolean", transformParams(map[string]any{"trim": "yes"}), "`transform.trim` must be a boolean"},
 		{"replace missing replaceValue", transformParams(map[string]any{"replace": map[string]any{"searchValue": "a"}}), "`transform.replace` needs"},
 		{"replaceAll not an object", transformParams(map[string]any{"replaceAll": "a"}), "`transform.replaceAll` needs"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			messages := ValidateTransformParams(tc.params, "FormatX", "stripSeparators")
+			messages := ValidateTransformParams(tc.params, "FormatX")
 			if tc.want == "" {
 				if len(messages) != 0 {
 					t.Errorf("params %v should be accepted; got %v", tc.params, messages)
@@ -85,9 +82,5 @@ func TestValidateTransformParams(t *testing.T) {
 				t.Errorf("params %v: want one message containing %q with the label prefix; got %v", tc.params, tc.want, messages)
 			}
 		})
-	}
-	// An extra key is only allowed when the caller names it.
-	if messages := ValidateTransformParams(transformParams(map[string]any{"stripSeparators": true}), "FormatX"); len(messages) != 1 {
-		t.Errorf("stripSeparators must be rejected for a format that does not name it; got %v", messages)
 	}
 }
