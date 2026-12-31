@@ -51,7 +51,6 @@ const (
 	PunycodeDecode          = "_rt:GA20s6bj41"
 	IsCreditCard            = "_rt:GaLOTE4b_F"
 	MockUnionNext           = "_rt:Gf4HxKwdC1"
-	MockFunction            = "_rt:Gq3r9Qpu9m"
 	UniqueSetMembers        = "_rt:H3bzflO8em"
 	FitGenerated            = "_rt:HAZr1B7KXu"
 	SatisfiesBidi           = "_rt:ICDNQUtC8e"
@@ -71,7 +70,6 @@ const (
 	MatchesCardNetwork      = "_rt:PZzwu-J2YB"
 	IsEcmaRegex             = "_rt:Qd_9GJQlOC"
 	MockNoSample            = "_rt:QnwbKtt8Is"
-	MockRegExp              = "_rt:RG4u1gfz82"
 	MockUuidV7              = "_rt:S5txleGJ6S"
 	MockNumber              = "_rt:SXBPUDMq6-"
 	IsDateStringMDY         = "_rt:T48n0wyjPx"
@@ -142,7 +140,6 @@ const (
 	IsLocalHost             = "_rt:wSBaXrUNw9"
 	MockUnionStart          = "_rt:wd2EDitVPw"
 	CanonicalJson           = "_rt:wqZZGwHyH0"
-	MockSymbol              = "_rt:x3_Z6H7M5Q"
 	GeneratorCountries      = "_rt:xnEdw1XJst"
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
 	MockChars               = "_rt:z8ZIyoyhCX"
@@ -224,7 +221,6 @@ var ids = map[string]bool{
 	MockEnumIndex:           true,
 	MockEpochMs:             true,
 	MockFloat:               true,
-	MockFunction:            true,
 	MockGenerated:           true,
 	MockInstance:            true,
 	MockInt:                 true,
@@ -247,12 +243,10 @@ var ids = map[string]bool{
 	MockRecordFits:          true,
 	MockRecursionLimit:      true,
 	MockRedraw:              true,
-	MockRegExp:              true,
 	MockSamplingError:       true,
 	MockSlotContext:         true,
 	MockString:              true,
 	MockStringOf:            true,
-	MockSymbol:              true,
 	MockTemporalKey:         true,
 	MockTimeLayout:          true,
 	MockTimeText:            true,
@@ -357,7 +351,6 @@ var names = map[string]string{
 	MockEnumIndex:           "mockEnumIndex",
 	MockEpochMs:             "mockEpochMs",
 	MockFloat:               "mockFloat",
-	MockFunction:            "mockFunction",
 	MockGenerated:           "mockGenerated",
 	MockInstance:            "mockInstance",
 	MockInt:                 "mockInt",
@@ -380,12 +373,10 @@ var names = map[string]string{
 	MockRecordFits:          "mockRecordFits",
 	MockRecursionLimit:      "mockRecursionLimit",
 	MockRedraw:              "mockRedraw",
-	MockRegExp:              "mockRegExp",
 	MockSamplingError:       "mockSamplingError",
 	MockSlotContext:         "mockSlotContext",
 	MockString:              "mockString",
 	MockStringOf:            "mockStringOf",
-	MockSymbol:              "mockSymbol",
 	MockTemporalKey:         "mockTemporalKey",
 	MockTimeLayout:          "mockTimeLayout",
 	MockTimeText:            "mockTimeText",

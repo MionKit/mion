@@ -9,9 +9,7 @@ import {
   mockBigintId,
   mockBooleanId,
   mockStringId,
-  mockSymbolId,
   mockDateId,
-  mockRegExpId,
   mockUuidV4Id,
   mockUuidV7Id,
   mockSamplingErrorId,
@@ -28,9 +26,7 @@ export type StringDraw = (
   allowedChars: string,
   disallowedChars?: string
 ) => string;
-export type SymbolDraw = (random: MockRandom, name: string | undefined, length: number | undefined, charSet: string) => symbol;
 export type DateDraw = (random: MockRandom, minDate?: Date | number, maxDate?: Date | number) => Date;
-export type RegExpDraw = (random: MockRandom, list: RegExp[]) => RegExp;
 export type TextDraw = (random: MockRandom) => string;
 export type SamplingError = (message: string) => Error;
 
@@ -82,18 +78,6 @@ export const mockString = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockStringId);
 
-export const mockSymbol = registerPureFnFactory(function (utl: RTUtils) {
-  const string = utl.getPureFn(mockString) as StringDraw;
-  return function _mock_symbol(
-    random: MockRandom,
-    name: string | undefined,
-    length: number | undefined,
-    charSet: string
-  ): symbol {
-    return Symbol(name ?? string(random, length, charSet));
-  };
-}, mockSymbolId);
-
 /** An omitted `maxDate` defaults to `now()`, which is fixed under a seed. **/
 export const mockDate = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
@@ -104,13 +88,6 @@ export const mockDate = registerPureFnFactory(function (utl: RTUtils) {
     return new Date(int(random, min, max));
   };
 }, mockDateId);
-
-export const mockRegExp = registerPureFnFactory(function (utl: RTUtils) {
-  const int = utl.getPureFn(mockInt) as NumberDraw;
-  return function _mock_reg_exp(random: MockRandom, list: RegExp[]): RegExp {
-    return list[int(random, 0, list.length - 1)] as RegExp;
-  };
-}, mockRegExpId);
 
 /** Seeded runs never call `crypto`, so they repeat. **/
 export const mockUuidV4 = registerPureFnFactory(function () {

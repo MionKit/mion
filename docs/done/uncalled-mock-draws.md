@@ -2,7 +2,8 @@
 type: chore
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-30
 ---
 
