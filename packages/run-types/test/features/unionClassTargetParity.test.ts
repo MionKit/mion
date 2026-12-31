@@ -26,6 +26,19 @@ export class ParityTock {
 }
 registerClassSerializer(ParityTock, {deserialize: (data) => new ParityTock(data.n)});
 
+export class ParityBox {
+  constructor(
+    public when: Date,
+    public big: bigint,
+    public list: string[][],
+    public tags: Set<string>,
+    public marks: Map<string, number>
+  ) {}
+}
+registerClassSerializer(ParityBox, {
+  deserialize: (data) => new ParityBox(data.when, data.big, data.list, data.tags, data.marks),
+});
+
 export class ParityLate {
   constructor(public late: string) {}
 }
@@ -38,6 +51,7 @@ type TickOrRecord = ParityTick | Record<string, string>;
 type PointOrTick = {n: string} | ParityTick;
 type TickOrTock = ParityTick | ParityTock;
 type FreeOrMore = {f: string; g?: string} | ParityFree;
+type BoxOrPlain = {when: Date; big: bigint; list: string[][]; tags: Set<string>; marks: Map<string, number>} | ParityBox;
 type LateOrRecord = ParityLate | Record<string, string>;
 
 // Runs on Node and as a scriptc binary, so each expected JSON is what both must write.
@@ -76,6 +90,24 @@ describe('a union with a class picks the same member on every target', () => {
     expect(encode(new ParitySubTick('x'))).toBe('[0,{"n":"x"}]');
     expect(createJsonEncoderFn<PointOrTick>(undefined, {strategy: 'compact'})(plain)).toBe('[0,["x"]]');
     expect(createJsonEncoderFn<PointOrTick[]>()([new ParityTick('a'), {n: 'b'}])).toBe('[[0,{"n":"a"}],[0,{"n":"b"}]]');
+  });
+
+  it('a plain object read as its class converts each value the class declares', () => {
+    const plain: BoxOrPlain = {
+      when: new Date(0),
+      big: 5n,
+      list: [['a'], ['b']],
+      tags: new Set(['s']),
+      marks: new Map([['k', 1]]),
+    };
+    const box = new ParityBox(new Date(0), 5n, [['a'], ['b']], new Set(['s']), new Map([['k', 1]]));
+    const encode = createJsonEncoderFn<BoxOrPlain>();
+    const keyed = '[0,{"when":"1970-01-01T00:00:00.000Z","big":"5","list":[["a"],["b"]],"tags":["s"],"marks":[["k",1]]}]';
+    expect(encode(plain)).toBe(keyed);
+    expect(encode(box)).toBe(keyed);
+    const compact = createJsonEncoderFn<BoxOrPlain>(undefined, {strategy: 'compact'});
+    expect(compact(plain)).toBe('[0,["1970-01-01T00:00:00.000Z","5",[["a"],["b"]],["s"],[["k",1]]]]');
+    expect(compact(box)).toBe(compact(plain));
   });
 
   it('decodes the class index through its handler, and the other index without it', () => {
