@@ -1,3 +1,5 @@
+/// <reference lib="esnext.temporal" />
+
 // Temporal format family runtime spec — TFT.X<{min,max}> bound
 // constraints. Validates that the emitted `Temporal.X.compare(v, bound)`
 // checks accept in-range values and reject out-of-range ones, for both
@@ -101,7 +103,7 @@ describe('Temporal bounds — parsed once, clock read per call', () => {
     expect(validate(soon)).toBe(true);
   });
 
-  // An expect-error comment that matches no error fails the build, so it pins the build error.
+  // Lint fails on an expect-error comment that matches no error, so it pins the build error.
   it('a malformed absolute bound is a build error, and throws when the validator is created', () => {
     // @mion-expect-error format-invalid-params
     expect(() => createValidateFn<{a?: TFT.PlainDate<{min: 'tomorrow'}>}>()).toThrow(RangeError);
