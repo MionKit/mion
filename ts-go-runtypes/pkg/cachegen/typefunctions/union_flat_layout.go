@@ -300,7 +300,7 @@ type atomicDispatchArm struct {
 // atomicEncodeDispatch returns the class lookup prologue and the atomic arms every flat JSON encoder shares, in this order:
 //
 //  1. Class members by EXACT constructor: precise even for two same-shape classes, whatever the checker's member order.
-//     Skipped when the class is unregistered or under scriptc.
+//     Skipped when the class is unregistered; under scriptc, also when no arm before its own could take the instance.
 //  2. Non-class members by structural guard.
 //  3. Class members by structural guard: an unregistered class, a subclass instance or a plain object of that shape.
 //     Two same-shape classes fall to the first, harmless as a structural decode rebuilds the declared class.
@@ -311,7 +311,13 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 	var lookups []RTCode
 	seen := make(map[*codenode.Node]bool)
 	for _, m := range layout.AtomicMembers {
-		if m.ClassName == "" || ctx.Profile().StaticClassHandlers() {
+		if m.ClassName == "" {
+			continue
+		}
+		if ctx.Profile().StaticClassHandlers() {
+			if _, registered := scriptcClassReg(m.Resolved, ctx); registered && layout.claimedBefore(m, ctx) {
+				arms = append(arms, atomicDispatchArm{Member: m, Guard: classCheckExpr(m.Resolved, v)})
+			}
 			continue
 		}
 		// Keyed by TYPE ID (the registry key) in a distinct `cix_` var: never collides with classSerializerLookup's `cs_`.
@@ -335,6 +341,74 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 		arms = append(arms, atomicDispatchArm{Member: m, Guard: atomicStructuralGuard(m.Resolved, ctx, v)})
 	}
 	return joinStatementCodes(lookups...), arms
+}
+
+// claimedBefore: a structural arm tried before the class's own could accept an instance of it.
+func (layout FlatLayout) claimedBefore(class FlatAtomic, ctx *EmitContext) bool {
+	passed := false
+	for _, m := range layout.AtomicMembers {
+		switch {
+		case m.OriginalIndex == class.OriginalIndex:
+			passed = true
+		case (m.ClassName == "" || !passed) && writesObject(m.Resolved, ctx) && mayHoldKeysOf(class.Resolved, m.Resolved, ctx):
+			return true
+		}
+	}
+	return false
+}
+
+// takesPlainValues: another member's plain value could reach the class's structural arm.
+func (layout FlatLayout) takesPlainValues(class FlatAtomic, ctx *EmitContext) bool {
+	if !readsClassAsData(class.Resolved, ctx) {
+		return false
+	}
+	for _, m := range layout.AtomicMembers {
+		if m.OriginalIndex != class.OriginalIndex && writesObject(m.Resolved, ctx) && mayHoldKeysOf(m.Resolved, class.Resolved, ctx) {
+			return true
+		}
+	}
+	for _, m := range layout.ObjectMembers {
+		if mayHoldKeysOf(m.Resolved, class.Resolved, ctx) {
+			return true
+		}
+	}
+	return false
+}
+
+// takesPlainValues is the layout's rule over candidate i.
+func (mp FlatMergedProp) takesPlainValues(i int, ctx *EmitContext) bool {
+	class := mp.Candidates[i].Resolved
+	if !readsClassAsData(class, ctx) {
+		return false
+	}
+	for j, other := range mp.Candidates {
+		if j != i && other.Resolved != nil && writesObject(other.Resolved, ctx) && mayHoldKeysOf(other.Resolved, class, ctx) {
+			return true
+		}
+	}
+	return false
+}
+
+// readsClassAsData: scriptc refuses a plain value read as its class, unlike Node. A class's own `serialize` takes no less.
+func readsClassAsData(rt *reflection.RunType, ctx *EmitContext) bool {
+	return ctx.Profile().StaticClassHandlers() && isNamedUserClass(rt) && !handlerOwnsWire(rt, ctx)
+}
+
+// writesObject: some value of rt is a keyed object, in either wire form.
+func writesObject(rt *reflection.RunType, ctx *EmitContext) bool {
+	return jsonKindsVisitor(rt, ctx, wireKeyed)&jsonObject != 0
+}
+
+// mayHoldKeysOf: a value of rt can hold every property shape requires, so shape's guard could accept it.
+func mayHoldKeysOf(rt, shape *reflection.RunType, ctx *EmitContext) bool {
+	if rt.Kind != reflection.KindObjectLiteral && rt.Kind != reflection.KindClass || objectHasIndexSignature(rt, ctx) {
+		return true
+	}
+	_, declared := collectObjectChildNames(rt, ctx)
+	required, _ := collectObjectChildNames(shape, ctx)
+	return !slices.ContainsFunc(required, func(name string) bool {
+		return memberRequiresProp(shape, name, ctx) && !slices.Contains(declared, name)
+	})
 }
 
 // classNullCheck throws on a class serializer's null in a bare union, where it would read back as the null member.

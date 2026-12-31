@@ -965,7 +965,7 @@ func liveTypeNames(refs []diskcache.TypeNameRef, nodeRefs []diskcache.NodeRef) (
 			continue
 		}
 		module, ok := codenode.ModuleOf(ref.Prefix)
-		if !ok || module == codenode.ClassData || module == codenode.ClassHandler || !live[ref.ID] {
+		if !ok || module == codenode.ClassData || module == codenode.ClassHandler || module == codenode.ClassCheck || !live[ref.ID] {
 			return nil, false
 		}
 		names = append(names, codenode.TypeName{Module: module, ID: ref.ID})

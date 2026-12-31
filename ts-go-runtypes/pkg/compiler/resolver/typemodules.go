@@ -113,7 +113,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				handler.DataTypeImports = append(handler.DataTypeImports, name.ID)
 				dataQueue = append(dataQueue, name.ID)
 				continue
-			case codenode.CompactType, codenode.ClassHandler, codenode.MockValues, codenode.RunTypesType:
+			case codenode.CompactType, codenode.ClassHandler, codenode.ClassCheck, codenode.MockValues, codenode.RunTypesType:
 				// A handler module names none of them.
 			}
 			panic("unreachable")
@@ -169,6 +169,11 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			case codenode.ClassHandler:
 				if registered {
 					entry.HandlerImports = append(entry.HandlerImports, id)
+				}
+				continue
+			case codenode.ClassCheck:
+				if registered {
+					entry.ClassCheckImports = append(entry.ClassCheckImports, id)
 				}
 				continue
 			case codenode.MockValues:
@@ -312,7 +317,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			case codenode.RunTypesType:
 				// The module renderer imports it.
 				continue
-			case codenode.WireType, codenode.CompactType, codenode.ClassData, codenode.ClassHandler:
+			case codenode.WireType, codenode.CompactType, codenode.ClassData, codenode.ClassHandler, codenode.ClassCheck:
 				// Settings are about values, never their wire.
 			}
 			panic("unreachable")

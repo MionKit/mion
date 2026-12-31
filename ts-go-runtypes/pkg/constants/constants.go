@@ -432,6 +432,8 @@ const (
 	MockValuesModuleDir = "v"
 	// ClassHandlerRefPrefix names a registered class's typed handler, `__rtcs_<typeId>` (target scriptc).
 	ClassHandlerRefPrefix = "__rtcs_"
+	// ClassCheckRefPrefix names a registered class's exact-class check, `__rtcsIs_<typeId>` (target scriptc).
+	ClassCheckRefPrefix = "__rtcsIs_"
 	// ClassRegisterRefPrefix names the typed register function a registration call is rewritten to (target scriptc).
 	ClassRegisterRefPrefix = "__rtcsReg_"
 	// ClassHandlerModuleDir is the subdirectory of the registered classes' handler modules (target scriptc).

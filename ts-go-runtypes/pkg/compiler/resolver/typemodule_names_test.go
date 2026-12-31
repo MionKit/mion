@@ -126,7 +126,7 @@ func TestTypeModuleNames_ImportsAreTheNamesUsed(t *testing.T) {
 }
 
 var moduleNamePrefixes = []string{constants.TypeRefPrefix, constants.WireTypeRefPrefix, constants.CompactTypeRefPrefix, constants.ClassDataRefPrefix,
-	constants.MockValuesRefPrefix, constants.ClassHandlerRefPrefix}
+	constants.MockValuesRefPrefix, constants.ClassHandlerRefPrefix, constants.ClassCheckRefPrefix}
 
 func moduleNamePrefix(name string) string {
 	for _, prefix := range moduleNamePrefixes {
@@ -176,6 +176,11 @@ func parseModuleNames(text string) parsedNames {
 			// A handler is a value: `__rtcs_<id>.ser(v)`.
 			if object := node.Expression(); ast.IsIdentifier(object) && strings.HasPrefix(object.Text(), constants.ClassHandlerRefPrefix) {
 				names.used[object.Text()] = true
+			}
+		case ast.KindCallExpression:
+			// Its class check too: `__rtcsIs_<id>(v)`.
+			if callee := node.Expression(); ast.IsIdentifier(callee) && strings.HasPrefix(callee.Text(), constants.ClassCheckRefPrefix) {
+				names.used[callee.Text()] = true
 			}
 		}
 		node.ForEachChild(visit)

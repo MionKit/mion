@@ -319,6 +319,7 @@ const SUITES = [
   {name: 'features/temporalBuilderParams', noCompile: 2, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
   {name: 'features/temporalFormat', noCompile: 24, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
   {name: 'features/transformIsolation', noCompile: 0, noRun: 0},
+  {name: 'features/unionClassTargetParity', noCompile: 0, noRun: 1, solo: true},
   {name: 'features/uniqueItemsDeepCollections', noCompile: 2, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090, typed-set-as-unknown); --target scriptc types it per item'},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsKinds', noCompile: 0, noRun: 0},
@@ -417,6 +418,8 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'format-transform/Containers', noCompile: 0, noRun: 0, plainBuild: true},
   // Its whole-value expects box, so a strict pin would grow with each case.
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
+  // The strict build refuses its own types, a class or a record (SC2009 7, SC2004 7), so a pin would count test rows.
+  {name: 'features/unionClassTargetParity', noCompile: 0, noRun: 0, plainBuild: true},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -442,6 +445,8 @@ const NO_RUN_TESTS = {
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
   // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
   'features/scriptcStrictClassSerializer': ['=a registered serialize owns the wire on static <T>() and reflection (val) forms'],
+  // Without --target scriptc both classes print as one plain type, and the value loses its class on the way in.
+  'features/unionClassTargetParity': ['=a union with a class picks the same member on every target > two classes of one shape'],
   'parse/CircularGuard': [
     '=catches wire Set<SetNode> cycle (static and reflection)',
     '=catches wire Map<string, MapNode> value cycle (static and reflection)',

@@ -63,6 +63,9 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	} else {
 		register.Add("  ", des.Reference(), " = ", handler, access+"deserialize;\n")
 	}
+	registered := slot("cls_", clsType)
+	module.Add(registered.Node(), ";\n")
+	register.Add("  ", registered.Reference(), " = ", cls, ";\n")
 	module.Add("export ", codenode.Function(codenode.FunctionCode{
 		Name: codenode.FunctionName(ClassRegisterRef(typeID)),
 		Params: []codenode.Param{
@@ -73,6 +76,8 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 		Result: typeVoid,
 		Body:   register.Done(),
 	}), "\n")
+
+	module.Add("export ", classCheck(typeID, registered), "\n")
 
 	notRegistered := "registerClassSerializer(" + className + ") has not run, so its JSON functions cannot build a " + className
 	if rebuildProblem != "" && !registration.HasDeserialize {
@@ -88,6 +93,18 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	}
 	module.Add("  ", classHandlerMethod("des", "deserialize", des, codenode.Param{Local: codenode.Argument("data"), Type: input}, valueType, notRegistered), ",\n};\n")
 	return codenode.PrintAs(module.Done(), codenode.TS)
+}
+
+// classCheck is the exact-class test Node's encoders make, apart from the handler: a method costs strict findings unused.
+// Its result is no type guard: scriptc aborts on a subclass instance narrowed to the class.
+func classCheck(typeID string, registered *codenode.Declaration) *codenode.Node {
+	value, cls := codenode.Argument("v"), registered.Reference()
+	return codenode.Function(codenode.FunctionCode{
+		Name:   codenode.FunctionName(constants.ClassCheckRefPrefix + typeID),
+		Params: []codenode.Param{{Local: value, Type: typeUnknown}},
+		Result: codenode.WordType("boolean"),
+		Body:   codenode.Code("return ", cls, "!==undefined&&typeof ", value, "==='object'&&", value, "!==null&&", value, ".constructor===", cls, ";"),
+	})
 }
 
 func classHandlerMethod(name, local string, slot *codenode.Declaration, param codenode.Param, result *codenode.TSType, missing string) *codenode.Node {

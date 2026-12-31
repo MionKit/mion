@@ -172,6 +172,44 @@ func TestTypedHeader_ABundleImportsItsMembersNames(t *testing.T) {
 	}
 }
 
+// A handler module exports two values, each imported by the entries that call it.
+func TestTypedHeader_ImportsTheHandlerAndTheClassCheck(t *testing.T) {
+	entries := func() []*Entry {
+		return []*Entry{
+			{Key: "fn_a", Kind: KindTypeFn, FamilyTag: "pjs", ClassCheckImports: []string{"y", "x", "gone"}, Args: []string{"'fn_a'"}},
+			{Key: "fn_b", Kind: KindTypeFn, FamilyTag: "pjs", HandlerImports: []string{"x"}, ClassCheckImports: []string{"x"}, Args: []string{"'fn_b'"}},
+			{Key: ClassHandlerDeclKey("x"), Kind: KindTypeDecl, ModuleBody: "export const x=1;\n"},
+			{Key: ClassHandlerDeclKey("y"), Kind: KindTypeDecl, ModuleBody: "export const y=1;\n"},
+		}
+	}
+	valueImports := func(text string) string {
+		var lines []string
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, "import {") {
+				lines = append(lines, line)
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+	perEntry := typedModules(t, nil, entries()...)
+	bundle := typedModules(t, func(entry *Entry) string {
+		if entry.Kind == KindTypeFn {
+			return "all"
+		}
+		return ""
+	}, entries()...)
+	const handler, checkX, checkY = "import {__rtcs_x} from 'rtmod:/h/x.js';", "import {__rtcsIs_x} from 'rtmod:/h/x.js';", "import {__rtcsIs_y} from 'rtmod:/h/y.js';"
+	for name, row := range map[string][2]string{
+		"checks alone":        {valueImports(perEntry["fn_a"]), checkX + "\n" + checkY},
+		"handler and check":   {valueImports(perEntry["fn_b"]), handler + "\n" + checkX},
+		"a bundle of the two": {valueImports(bundle["all"]), handler + "\n" + checkX + "\n" + checkY},
+	} {
+		if row[0] != row[1] {
+			t.Errorf("%s: imports\n%s\nwant\n%s", name, row[0], row[1])
+		}
+	}
+}
+
 // Otherwise the module would spell a type it does not import.
 func TestTypedHeader_FailsOnAnUnlistedName(t *testing.T) {
 	defer func() {
