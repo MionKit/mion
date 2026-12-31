@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-// The runtime entry goes first: imported after the package entry it closes a circular import scriptc rejects (SC1016).
+// The runtime entry goes first: after the package entry it closes a circular import scriptc rejects (SC1016).
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 

@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// tick, tock, wide, gap and money are registered classes, free is not; tick, tock and point share one shape.
+// free is the one user class missing from classParityRegistrations.
 func classParityTypes() []*reflection.RunType {
 	object := func(id string, props ...string) *reflection.RunType {
 		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: makeRefs(props...)}
@@ -136,7 +136,7 @@ func TestUnionClassArms_SameMemberOnEveryTarget(t *testing.T) {
 	}
 }
 
-// layoutShape is what decides the wire: each member's index and place, and the pairs.
+// layoutShape is what decides the wire.
 func layoutShape(layout FlatLayout) []any {
 	shape := []any{layout.NeedsDiscriminator, layout.PositionalMerged}
 	for _, member := range layout.AtomicMembers {

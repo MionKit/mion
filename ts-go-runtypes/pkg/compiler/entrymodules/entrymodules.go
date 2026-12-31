@@ -977,7 +977,7 @@ func typeImportLines(graph Graph, typeIDs, wireTypeIDs, compactTypeIDs, mockValu
 	return lines.String()
 }
 
-// classImportLines imports registered classes' data types (type-only), typed handlers and class checks (values), sorted.
+// classImportLines imports class data types type-only, handlers and class checks as values.
 func classImportLines(graph Graph, dataIDs, handlerIDs, checkIDs []string, typed bool, spell importpath.Speller) string {
 	if !typed {
 		return ""

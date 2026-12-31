@@ -993,7 +993,7 @@ func dataReadCode(rt *reflection.RunType, v *codenode.Accessor, ctx *EmitContext
 		if ctx.walker.typedEncode() {
 			result = ctx.wireType(rt)
 		}
-		// Any takes both; the cast is to the data type, since a cast to the class keeps the refusal.
+		// `any` takes both; the cast is to the data type, as one to the class keeps the refusal.
 		bind := codenode.Code("const ", data, "=", codenode.Cast(codenode.Code(value), dataShapeType(rt, ctx), 0), ";")
 		body := codenode.Code(bind, fullStopCode(copied).Node)
 		if copied.Type == CodeE {

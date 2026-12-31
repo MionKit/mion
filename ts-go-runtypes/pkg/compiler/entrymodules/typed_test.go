@@ -172,7 +172,7 @@ func TestTypedHeader_ABundleImportsItsMembersNames(t *testing.T) {
 	}
 }
 
-// A handler module exports two values, each imported by the entries that call it.
+// The handler and class check share a module, each imported only when called.
 func TestTypedHeader_ImportsTheHandlerAndTheClassCheck(t *testing.T) {
 	entries := []*Entry{
 		{Key: "fn_a", Kind: KindTypeFn, FamilyTag: "pjs", ClassCheckImports: []string{"y", "x", "gone"}, Args: []string{"'fn_a'"}},

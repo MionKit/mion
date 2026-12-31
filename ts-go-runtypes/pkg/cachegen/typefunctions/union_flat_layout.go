@@ -299,14 +299,14 @@ type atomicDispatchArm struct {
 
 // atomicEncodeDispatch returns the class lookup prologue and the atomic arms every flat JSON encoder shares, in this order:
 //
-//  1. Class members by EXACT constructor: precise even for two same-shape classes, whatever the checker's member order.
-//     Skipped when the class is unregistered; under scriptc, also when no arm before its own could take the instance.
+//  1. Registered classes by EXACT constructor: tells two same-shape classes apart, whatever the checker's member order.
+//     Under scriptc, only when an arm before the class's own could take the instance.
 //  2. Non-class members by structural guard.
-//  3. Class members by structural guard: an unregistered class, a subclass instance or a plain object of that shape.
+//  3. Classes by structural guard: an unregistered class, a subclass instance or a plain object of that shape.
 //     Two same-shape classes fall to the first, harmless as a structural decode rebuilds the declared class.
 //
-// NO `instanceof` arm on purpose: a subclass instance is not the declared class, and its undeclared keys belong to the
-// unknown-keys machinery. A class member's TWO arms share one OriginalIndex, so encoders compile its body once.
+// NO `instanceof` arm: a subclass instance is not the declared class, and unknown-keys code owns its undeclared keys.
+// A class member's TWO arms share one OriginalIndex, so encoders compile its body once.
 func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitContext) (prologue RTCode, arms []atomicDispatchArm) {
 	var lookups []RTCode
 	seen := make(map[*codenode.Node]bool)
@@ -354,7 +354,7 @@ func (layout FlatLayout) claimedBefore(class FlatAtomic, ctx *EmitContext) bool 
 
 // takesPlainValues: a plain value of another member could reach the class's structural arm.
 func takesPlainValues(class *reflection.RunType, members []*reflection.RunType, ctx *EmitContext) bool {
-	// A class's own `serialize` takes no less than an instance.
+	// A class's own `serialize` takes only an instance.
 	if !ctx.Profile().CopiesClassAsData() || !isNamedUserClass(class) || handlerOwnsWire(class, ctx) {
 		return false
 	}
@@ -363,7 +363,6 @@ func takesPlainValues(class *reflection.RunType, members []*reflection.RunType, 
 	})
 }
 
-// memberTypes are the types of the union's members.
 func (layout FlatLayout) memberTypes() []*reflection.RunType {
 	var types []*reflection.RunType
 	for _, member := range layout.AtomicMembers {
@@ -375,7 +374,6 @@ func (layout FlatLayout) memberTypes() []*reflection.RunType {
 	return types
 }
 
-// candidateTypes are the types the merged property has in the union's members.
 func (mp FlatMergedProp) candidateTypes() []*reflection.RunType {
 	var types []*reflection.RunType
 	for _, candidate := range mp.Candidates {
