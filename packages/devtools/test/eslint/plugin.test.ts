@@ -134,6 +134,13 @@ type TypeFormat<Base, Name extends string, Params> = Base & {
 export const isCode = createValidateFn<TypeFormat<string, 'stringFormat', {pattern: {source: '(?<=x)y'; flags: ''; mockSamples: ['nope']}}>>();
 `;
 
+// An encoder checks no limit itself, so only the call-site check can report this one.
+const WIDE_LIMIT_TS = `import {createJsonEncoderFn} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+
+export const encode = createJsonEncoderFn<{n: TF.Number<{max: number}>}>();
+`;
+
 // Runs without the resolver binary.
 describe('sessionOptions: timeoutMs, tsconfig and binary are configurable', () => {
   it('reads timeoutMs, tsconfig and binary', () => {
@@ -253,6 +260,7 @@ export {sql as convert} from 'drizzle-orm';`,
       'widget.ts': WIDGET_TS,
       'plain.ts': PLAIN_TS,
       'unchecked-pattern.ts': UNCHECKED_PATTERN_TS,
+      'wide-limit.ts': WIDE_LIMIT_TS,
       'routes.ts': ROUTES_TS,
       'clean-routes.ts': CLEAN_ROUTES_TS,
       'handlers.ts': HANDLERS_TS,
@@ -398,6 +406,14 @@ export {sql as convert} from 'drizzle-orm';`,
         expect(reports[0]!.message).toContain('nope');
         expect(reports[0]!.message).not.toContain('[format-no-js-runtime]');
         expect(reports[0]!.line).toBe(locate(UNCHECKED_PATTERN_TS, 'createValidateFn<TypeFormat').line);
+      });
+
+      it('reports a limit that is not one exact value as an error at the call', () => {
+        const reports = reportsFor('dev-error', 'wide-limit.ts');
+        expect(reports).toHaveLength(1);
+        expect(reports[0]!.message).toContain('[format-invalid-params]');
+        expect(reports[0]!.message).toContain('`max` is `number`');
+        expect(reports[0]!.line).toBe(locate(WIDE_LIMIT_TS, 'createJsonEncoderFn<{').line);
       });
     });
 

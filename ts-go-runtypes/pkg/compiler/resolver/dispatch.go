@@ -697,7 +697,7 @@ func (sess *Session) opScanFiles(request protocol.Request, metrics *protocol.Met
 			if request.IncludeEntryModules {
 				response.EntryModules = modules
 			}
-			rtDiagnostics = append(rtDiagnostics, sess.siteFormatDiagnostics(scoped.Sites)...)
+			rtDiagnostics = append(rtDiagnostics, sess.siteFormatDiagnostics(scoped.Sites, response.Diagnostics)...)
 			rtDiagnostics = append(rtDiagnostics, sess.onlyDataTypesDiagnostics(scoped.Sites)...)
 		}
 	}
@@ -744,7 +744,7 @@ func (sess *Session) opDump(request protocol.Request, metrics *protocol.Metrics)
 		return protocol.Response{Error: modulesErr.Error()}
 	}
 	response.EntryModules = modules
-	rtDiagnostics = append(rtDiagnostics, sess.siteFormatDiagnostics(fullDump.Sites)...)
+	rtDiagnostics = append(rtDiagnostics, sess.siteFormatDiagnostics(fullDump.Sites, response.Diagnostics)...)
 	rtDiagnostics = append(rtDiagnostics, sess.onlyDataTypesDiagnostics(fullDump.Sites)...)
 	response.Diagnostics = append(response.Diagnostics, rtDiagnostics...)
 	// Missing registrations must also fail batchcompile, which uses OpDump.
@@ -843,7 +843,7 @@ func (sess *Session) opGenerate(request protocol.Request, metrics *protocol.Metr
 	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.checkDrizzleFiles(sess.programSourceFiles())...)
 	genResponse.Diagnostics = append(genResponse.Diagnostics, genPureFnsDiagnostics...)
 	genResponse.Diagnostics = append(genResponse.Diagnostics, genDiagnostics...)
-	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.siteFormatDiagnostics(genDump.Sites)...)
+	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.siteFormatDiagnostics(genDump.Sites, genResponse.Diagnostics)...)
 	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.onlyDataTypesDiagnostics(genDump.Sites)...)
 	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.validateProgramPureFnDeps(genPureFnDeps)...)
 	return genResponse

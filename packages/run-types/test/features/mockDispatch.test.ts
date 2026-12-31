@@ -212,13 +212,6 @@ describe('a literal Go spells another way than JavaScript', () => {
     for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uD800'.repeat(3));
   });
 
-  it('samples typed only as `string[]` count as none', () => {
-    type Loose = TF.String<{maxLength: 41; mockSamples: string[]}>;
-    const validate = createValidateFn<Loose>();
-    for (const mock of [createMockDataFn<Loose>(), createMockDataFn('x' as Loose)])
-      for (let seed = 1; seed <= 5; seed++) expect(validate(mock({mock: {seed}}))).toBe(true);
-  });
-
   it('rules that nobody can read, or that no value meets, throw', () => {
     type Odd = TypeFormat<string, 'stringFormat', {generator: 'city'; disallowedChars: {val: 'x'; ignoreCase: 'yes'}}>;
     type Unknown = TypeFormat<string, 'stringFormat', {generator: 'city'; maxWords: 2}>;

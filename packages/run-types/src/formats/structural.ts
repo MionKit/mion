@@ -50,11 +50,12 @@ export interface FormattedCollectionParams<Contains = unknown> {
 type CollectionLiteralKeys = 'minItems' | 'maxItems' | 'uniqueItems';
 type CollectionLiteralPart<P> = {readonly [K in Extract<keyof P, CollectionLiteralKeys>]: P[K]};
 
+// A count keeps the type it was written with, so the build can refuse `{maxContains?: 3}`.
 type ContainsSlot<P> = P extends {contains: infer C}
   ? {
       readonly [__rtContains]?: Flatten<
-        {readonly rt$child: C} & (P extends {minContains: infer N extends number} ? {readonly rt$min: N} : {readonly rt$min: 1}) &
-          (P extends {maxContains: infer N extends number} ? {readonly rt$max: N} : unknown)
+        {readonly rt$child: C} & ('minContains' extends keyof P ? {readonly rt$min: P['minContains']} : {readonly rt$min: 1}) &
+          ('maxContains' extends keyof P ? {readonly rt$max: P['maxContains']} : unknown)
       >;
     }
   : unknown;

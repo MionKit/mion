@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/builders"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -529,7 +530,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	compTimeSlots := make([]bool, len(parameters))
 	// The CompTimeArgs / PureFunction validation below is independent of injection: registerPureFnFactory and any
 	// other non-injection branded function must be checked too.
-	var diags []diagnostics.Diagnostic
+	var diags, literalDiags []diagnostics.Diagnostic
 	var markers []injectMarker
 	// analyzeCall stays diagnosis-complete: a marker-comptime-arg-* / purefn-* that lands in a dependency's own source is
 	// filtered downstream by dispatchScanFiles (dropExternalLibraryDiagnostics), one chokepoint on the whole list.
@@ -580,7 +581,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 				continue
 			}
 			if diagnostic, ok := state.checkCompTimeArgs(file, argumentNode); ok {
-				diags = append(diags, diagnostic)
+				literalDiags = append(literalDiags, diagnostic)
 			}
 		case marker.KindPureFunction, marker.KindPureFunctionFactory:
 			// Both pure-fn form markers enforce the same inline + purity rules (purefn-not-inline / the purity codes):
@@ -594,6 +595,14 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			}
 			diags = append(diags, state.checkPureFunction(file, argumentNode)...)
 		}
+	}
+	for _, diagnostic := range literalDiags {
+		for _, m := range markers {
+			if m.typeArg != nil && diagnostic.RefusedFormat == "" {
+				diagnostic.RefusedFormat = typeid.FormatAnnotationFromType(state.scanChecker, m.typeArg).Refused()
+			}
+		}
+		diags = append(diags, diagnostic)
 	}
 	if len(markers) == 0 {
 		return nil, diags

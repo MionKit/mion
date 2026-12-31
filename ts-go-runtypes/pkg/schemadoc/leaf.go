@@ -85,6 +85,12 @@ func FormatTypeName(annotation *reflection.FormatAnnotation) string {
 	return "TF." + family.TypeAlias
 }
 
+// ShipsFormat tells mion's own formats from a user's.
+func ShipsFormat(annotation *reflection.FormatAnnotation) bool {
+	_, known := FormatFamilies[annotation.Name]
+	return known || annotation.Name == "uuid" || annotation.IsStructural()
+}
+
 // GenericParamKeys lists each generic family's PUBLIC params surface (StringParamsValueFirst /
 // NumberParams / BigIntParams). An annotation carrying any OTHER key, a preset-internal engine flag like
 // the regex family's `isRegex`, cannot be spelled through the generic builder or alias: `TF.string({isRegex:

@@ -87,8 +87,6 @@ var refusedDateLimits = []limitCase{
 }
 
 var acceptedDateLimits = []limitCase{
-	{"TFT.PlainDate<{min: string}>", "", ""},
-	{"TFT.PlainDate<{min: string; max: '2020-01-01'}>", "", ""},
 	{"TF.StringDate<{format: 'ISO'; min: '2020-01-01'; max: '2020-01-01'}>", "TF.stringDate({format: 'ISO', min: '2020-01-01', max: '2020-01-01'})", ""},
 	{"TF.StringDate<{format: 'ISO'; gt: '2020-01-01'; max: '2020-01-02'}>", "TF.stringDate({format: 'ISO', gt: '2020-01-01', max: '2020-01-02'})", ""},
 	{"TF.StringDate<{format: 'ISO'; min: '9999-12-31'}>", "TF.stringDate({format: 'ISO', min: '9999-12-31'})", ""},
@@ -118,10 +116,6 @@ var acceptedDateLimits = []limitCase{
 	{"TF.StringDate<{format: 'YYYY-MM'; min: 'now+P2M'; max: 'now+P1M'}>", "", ""},
 	{"TF.StringTime<{format: 'HH:mm'; min: 'now+PT99999999H'}>", "", ""},
 	{"TF.StringDateTime<{date: {format: 'ISO'; min: undefined}; time: {format: 'ISO'}}>", "", ""},
-	{"TFT.PlainDate<{min: '2020-01-01' | '2021-01-01'}>", "", ""},
-	{"TFT.PlainDate<{min: any}>", "", ""},
-	{"TFT.PlainDate<{min: `2020-01-0${number}`; lt: `2020-01-0${number}`}>", "", ""},
-	{"TFT.PlainDate<{min: string; lt: string}>", "", ""},
 	{"TFT.PlainDateTime<{min: '2020-01-01T10:00:60'; max: '2020-01-01T10:00:59'}>", "", ""},
 	{"TFT.PlainTime<{min: 'T10:00'}>", "TFT.plainTime({min: 'T10:00'})", ""},
 	{"TFT.PlainYearMonth<{min: '+002020-01'; max: '202002'}>", "TFT.plainYearMonth({min: '+002020-01', max: '202002'})", ""},

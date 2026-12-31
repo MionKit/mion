@@ -98,7 +98,6 @@ var acceptedSamples = []limitCase{
 	{"TF.String<{allowedValues: {val: ['ab']; mockSamples: 'ab'}}>", "TF.string({allowedValues: {val: ['ab'], mockSamples: 'ab'}})", ""},
 	{"TF.String<{disallowedValues: {val: ['a']; mockSamples: 'b'}}>", "TF.string({disallowedValues: {val: ['a'], mockSamples: 'b'}})", ""},
 	{"TF.String<{pattern: {source: '^a$'; mockSamples: 'a'}}>", "", ""},
-	{"TF.String<{mockSamples: string[]}>", "", ""},
 	{"TF.String<{mockSamples: ['\\uD800']}>", "", ""},
 	{"FormatBrand<'own', {mockSamples: 5; pattern: {mockSamples: 5}}> & string", "", ""},
 }
@@ -126,20 +125,20 @@ var acceptedLimits = []limitCase{
 	{"TF.DomainParts<{minParts: 3; maxParts: 3}>", "TF.domainParts({minParts: 3, maxParts: 3})", ""},
 	{"TF.FormattedArray<string[], {maxItems: 0}>", "RT.array(TF.string(), {maxItems: 0})", ""},
 	{"TF.FormattedArray<string[], {contains: string; minContains: 0; maxContains: 0}>", "RT.array(TF.string(), {contains: TF.string(), minContains: 0, maxContains: 0})", ""},
-	// A limit wider than one value is not read, so it cannot clash.
-	{"TF.Number<{min: number; max: 3}>", "", ""},
-	{"TF.String<{minLength: 5; maxLength: number}>", "", ""},
-	{"TF.String<{allowedValues: {val: string[]}}>", "", ""},
-	{"TF.String<{allowedChars: {val: string}}>", "", ""},
 }
 
 func limitMessagesOf(t *testing.T, argument string) []string {
 	t.Helper()
 	var messages []string
-	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn, type FormatBrand, type TypeFormat} from '@mionjs/run-types';
+	for _, diag := range scanForFormatParamDiagnostics(t, `import {createValidateFn, registerFormatPattern, type FormatBrand, type TypeFormat} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import * as TFT from '@mionjs/run-types/formats/temporal';
+export enum Level { Low = 1, High = 3 }
+type AtMost<Max extends number | undefined> = TF.Number<{max: Max}>;
+const slug = registerFormatPattern({source: "^[a-z]+$", flags: "", mockSamples: ["abc"], message: "a slug"});
+const unlabelled = registerFormatPattern({source: "^[a-z]+$"});
+const unsafeOne = registerFormatPattern({source: "^[a-z]+$", flags: "i", mockSamples: ["Abc"], unsafePattern: true});
 export const _ = createValidateFn`+argument+`;
 `) {
 		if diag.Severity != diagnostics.SeverityError {
@@ -151,14 +150,16 @@ export const _ = createValidateFn`+argument+`;
 }
 
 func eachSpelling(row limitCase, run func(argument string)) {
-	run("<" + row.typed + ">()")
+	if row.typed != "" {
+		run("<" + row.typed + ">()")
+	}
 	if row.builder != "" {
 		run("(" + row.builder + ")")
 	}
 }
 
 func TestFormatLimits_Refused(t *testing.T) {
-	for _, row := range slices.Concat(refusedLimits, refusedSamples, refusedDateLimits, refusedJoins) {
+	for _, row := range slices.Concat(refusedLimits, refusedSamples, refusedDateLimits, refusedJoins, refusedWide) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 1 || !strings.Contains(messages[0], row.message) {
@@ -170,7 +171,7 @@ func TestFormatLimits_Refused(t *testing.T) {
 }
 
 func TestFormatLimits_Accepted(t *testing.T) {
-	for _, row := range slices.Concat(acceptedLimits, acceptedSamples, acceptedDateLimits, acceptedJoins) {
+	for _, row := range slices.Concat(acceptedLimits, acceptedSamples, acceptedDateLimits, acceptedJoins, acceptedWide) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 0 {
