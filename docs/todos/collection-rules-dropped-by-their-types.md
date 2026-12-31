@@ -18,7 +18,7 @@ Part of the one breaking release (owner, 2026-12-31: break things only once).
 
 ## Intent
 
-A rule mion cannot read is a build error, for every format. Three spellings of the collection and object rules are
+A rule mion cannot read is a build error, for every format. Four spellings of the collection and object rules are
 still dropped in silence.
 
 ## Context
@@ -29,6 +29,7 @@ Run on 2026-12-31, no message for any of them:
 createValidateFn<TF.FormattedArray<string[], {minItems: 1} | {maxItems: 3}>>(); // no limit
 createValidateFn<TF.FormattedArray<string[], {contains?: string}>>(); // no rule
 createValidateFn<TF.FormattedObject<{a: string}, {patternProperties?: {'^a': string}}>>(); // no rule
+createValidateFn<TF.FormattedObject<{a: string}, {propertyNames?: TF.String<{maxLength: 3}>}>>(); // no rule
 ```
 
 - The same shapes on other formats are errors already: `TF.Number<{min: 1} | {max: 3}>`, `TF.Number<{max?: 5}>`,
@@ -54,7 +55,7 @@ None: the type formats overview already says that every param needs one exact va
 
 ## Done when
 
-- The three examples are build errors, for arrays, sets, maps and objects, through both call shapes.
+- The four examples are build errors, for arrays, sets, maps and objects, through both call shapes.
 - Types that build today keep their ids.
 - The type cost stays inside its budget.
 - The release notes name the new errors.

@@ -17,7 +17,7 @@ Final: the same, plus a two-line type change so an optional `contains` count rea
 ## Order
 
 Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
-Build it after the update to scriptc 0.6.1 and before that release.
+Built before the update to scriptc 0.6.1 (owner, 2026-12-31).
 
 ## Intent
 
@@ -56,8 +56,7 @@ createValidateFn<AtMost<3>>()(9); // false
 
 ## Direction
 
-A build error at the place that uses the type. It names the param and the type it got, and asks for one exact value:
-``FormatNumber: `min` is `number`, write one value (`min: 5`) or leave it out``.
+A build error at the place that uses the type. It names the param and the type it got, and asks for one exact value (the message is under "What shipped").
 
 - One check for every format and param, next to the other param checks, not one per format.
 - It covers unions of values (`1 | 2`), `boolean` and lists too.
@@ -97,7 +96,7 @@ of the old behaviour.
 3. Start now, before the update to scriptc 0.6.1.
 
 The orchestrator settled the rest: union params, `minContains` / `maxContains`, a `patternProperties` with no exact keys
-and the fields of a `pattern` are refused too; the rule covers every param, `mockSamples` and texts included; a user's own
+and the fields of a `pattern` are refused too, except an optional `message` or `unsafePattern`, which every registered pattern has; the rule covers every param, `mockSamples` and texts included; a user's own
 format takes any param; a mistake that has a message already keeps only that one.
 
 ## Plan: one check in the params reader (approved 2026-12-31)
@@ -106,7 +105,7 @@ format takes any param; a mistake that has a message already keeps only that one
    format with such a param becomes a refused format, the road that joined formats already use.
 2. So each call that names the type reports `format-invalid-params`, in the build and in the editor, and `mion convert`
    leaves the declaration as written.
-3. A param set to `undefined` is left out, so the type has the id of the same format without it.
+3. A param set to `undefined` is left out, so `{min: 1; max: undefined}` has the id of `{min: 1}`.
 4. A list of unknown length is read as a list, no longer as an object with every array method.
 5. `ContainsSlot` (`run-types/src/formats/structural.ts`) keeps the type of the counts, so `{maxContains?: 3}` reaches Go.
 6. A call whose argument the literal rule already refused gets no second message.
@@ -115,10 +114,16 @@ format takes any param; a mistake that has a message already keeps only that one
 ## What shipped
 
 As planned, plus the pattern fields. The message:
-``format-invalid-params: `TF.Number`: `min` is `number`, `max` is `1 | 2`. Write one exact value or leave it out``.
+``format-invalid-params: Invalid type-format params: `TF.Number`: `min` is `number`, `max` is `1 | 2`. Write one exact value or leave it out``.
 
 - The fields of a `pattern` were silent too: `{flags: string}`, `{mockSamples: string[]}`. The owner's rule covers them.
+- `{min: bigint}` and a date `{min: string}` give this message now instead of their old ones. Only the literal rule of the
+  builders, an unreadable pattern and a wrong generator keep their own.
+- A list of samples in a variable needs `as const`.
+- A member of a type parameter (`max: O['max']`) is refused inside the generic: such a call always dropped the limit.
 - In a builder, `TF.number({max: Level.High})` is still refused by the older rule that asks for a literal. The type
   form builds.
-- Not here: a whole collection rule object that is a union, and an optional `contains` or `patternProperties`.
-  TypeScript drops those before Go reads the type.
+- Not here: a whole collection rule object that is a union, and an optional `contains`, `patternProperties` or
+  `propertyNames` (the orchestrator, 2026-12-31: its own todo). TypeScript drops those before Go reads the type.
+- `TFT.PlainDate<{min: 'tomorrow'}>` is a build error too. A helper let any limit pass that did not start like a date,
+  since it could be the text of a wide type. Wide types never get that far now, so the helper is gone.
