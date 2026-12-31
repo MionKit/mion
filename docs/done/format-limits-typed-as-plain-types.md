@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-27
 ---
 
@@ -11,6 +12,7 @@ created: 2026-12-27
 ## Size
 
 `complex`: a new build error, which can stop a build that passes today.
+Final: the same, plus a two-line type change so an optional `contains` count reaches the check.
 
 ## Order
 
@@ -84,3 +86,39 @@ change touched, review its report against the code, and commit it as its own com
 - The release notes name the new error.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Owner's answers (2026-12-31)
+
+The owner saw the count: 0 real uses in packages, apps, examples and docs. 12 types would be refused, all of them tests
+of the old behaviour.
+
+1. Go on with the build error: yes.
+2. `{max?: 5}` is an error too, since it is `5` or nothing. `max: undefined` stays "no limit".
+3. Start now, before the update to scriptc 0.6.1.
+
+The orchestrator settled the rest: union params, `minContains` / `maxContains`, a `patternProperties` with no exact keys
+and the fields of a `pattern` are refused too; the rule covers every param, `mockSamples` and texts included; a user's own
+format takes any param; a mistake that has a message already keeps only that one.
+
+## Plan: one check in the params reader (approved 2026-12-31)
+
+1. The reader of a format's params (`typeid/formats.go`) notes each param whose type is not one exact value. A shipped
+   format with such a param becomes a refused format, the road that joined formats already use.
+2. So each call that names the type reports `format-invalid-params`, in the build and in the editor, and `mion convert`
+   leaves the declaration as written.
+3. A param set to `undefined` is left out, so the type has the id of the same format without it.
+4. A list of unknown length is read as a list, no longer as an object with every array method.
+5. `ContainsSlot` (`run-types/src/formats/structural.ts`) keeps the type of the counts, so `{maxContains?: 3}` reaches Go.
+6. A call whose argument the literal rule already refused gets no second message.
+7. The disk cache goes to version 63.
+
+## What shipped
+
+As planned, plus the pattern fields. The message:
+``format-invalid-params: `TF.Number`: `min` is `number`, `max` is `1 | 2`. Write one exact value or leave it out``.
+
+- The fields of a `pattern` were silent too: `{flags: string}`, `{mockSamples: string[]}`. The owner's rule covers them.
+- In a builder, `TF.number({max: Level.High})` is still refused by the older rule that asks for a literal. The type
+  form builds.
+- Not here: a whole collection rule object that is a union, and an optional `contains` or `patternProperties`.
+  TypeScript drops those before Go reads the type.
