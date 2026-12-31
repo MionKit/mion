@@ -51,7 +51,7 @@ Found with the options, run on 2026-12-31, 200 seeds:
 - 7: the same with `minContains: 1; minItems: 5`. Tried before: put refused items back in the last of the 32 tries, 25
   to 40 lines in Go. No valid mock changed.
 - 9: the draw goes in whole steps from the minimum. With settings in `values` the result is already cut at the maximum.
-- 10: the same cause as row 1.
+- 10: the same cause as row 1. For a `bigint` the same options throw a raw `RangeError` that names no option.
 - 11: the bag of a tuple slot replaces every option, the defaults too, so what it leaves out is unset. Filling it with
   the defaults changes seeded mocks that pass such a bag.
 
