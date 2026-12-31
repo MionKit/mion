@@ -6,7 +6,7 @@ status: ready
 created: 2026-12-31
 ---
 
-# Seven small limits the guides do not mention
+# Eight small limits the guides do not mention
 
 ## Size
 
@@ -33,6 +33,7 @@ Each example was run on `main`, 2026-12-30. Except row 6, whose cause was never 
 | 5. native scriptc    | an own `overrideValidate` that takes a value of another kind: Node returns the mock, a native program throws                                                                             |
 | 6. native scriptc    | the existing row on rules that compare collections: a seeded mock can differ from Node there                                                                                             |
 | 7. source conversion | "Shapes That Do Not Convert" has no row for a list with two `contains` rules, which `mion convert` refuses already                                                                       |
+| 8. mocking           | Two formats with the same limits are one type, whatever their `mockSamples`: samples written on one are used by mocks of the other. By design, and always valid values                   |
 
 ## Direction
 
