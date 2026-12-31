@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+status: done
+final-size: complex
 created: 2026-12-31
 ---
 
@@ -10,7 +11,7 @@ created: 2026-12-31
 
 ## Size
 
-`complex`: a new build error for every built-in format. Breaking.
+`complex`: a new build error for every built-in format. Breaking. Built with the other half of the plan below, in one PR.
 
 ## Order
 
@@ -57,17 +58,23 @@ The type formats overview: extend the line about unknown params.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
 
-## Plan (approved 2026-12-31, built as one change with the sample and `splitChar` checks)
+## Plan (approved 2026-12-31, as built)
 
-- Each option in `FormatParamsByName` gets a type. The unknown option check also refuses a wrong type, in a type and in
+- Each option in `FormatParamsByName` has a type. The unknown option check also refuses a wrong type, in a type and in
   a builder, and once per call. `contentEncoding` and `contentMediaType` take only the values of their TypeScript type.
+  An unknown one in a builder gives the general message that the builder does not take these options.
 - A TypeScript type test ties the Go list to the public params types: names, types and those values.
-- `mockParamFits` and the sample checks that only the mock ran go: a refused type draws nothing.
+- The sample checks that only the mock ran are gone: a refused type draws nothing.
 - Samples: the JS side process runs the format's own transform and its own validation code, as the emitters print them.
   A sample valid as written and invalid after the transform is an error naming the sample, the result and the rule.
   This includes `allowedValues`: refused only if the rewritten value is not allowed (`ignoreCase` counts).
-  Samples the build generates are not checked. With no JS runtime: the error a pattern gives already.
-- A sample outside the limits as written stays an error, also when the transform would fix it.
+  Samples the build generates are not checked. With no JS runtime, or in a wasm build without the host hook: the error
+  that says there is no JS runtime.
+- Samples written beside a pattern must match it, also when the pattern has samples of its own.
+- A sample outside the length limits as written is dropped, also when the transform would fix it. It is an error when
+  none is left.
 - An empty list of samples counts as not given.
-- `splitChar` is one character other than `-`: any other never matched a value.
-- Not built: checks of generated samples, and of `allowedChars` against a transform.
+- `splitChar` is one character other than `-`. The option as written was never honoured for any other. A longer one
+  accepted some values by accident.
+- Not built, each noted for a todo of its own: checks of generated samples, and of `allowedChars` and
+  `disallowedChars.mockSamples` against a transform.
