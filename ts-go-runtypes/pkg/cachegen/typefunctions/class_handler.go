@@ -96,13 +96,13 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 }
 
 // classCheck is the exact-class test Node's encoders make, apart from the handler: a method costs strict findings unused.
-// Its result is no type guard: scriptc aborts on a subclass instance narrowed to the class.
+// Its result is no type guard: a false answer would type a subclass instance as not being the class.
 func classCheck(typeID string, registered *codenode.Declaration) *codenode.Node {
 	value, cls := codenode.Argument("v"), registered.Reference()
 	return codenode.Function(codenode.FunctionCode{
 		Name:   codenode.FunctionName(constants.ClassCheckRefPrefix + typeID),
 		Params: []codenode.Param{{Local: value, Type: typeUnknown}},
-		Result: codenode.WordType("boolean"),
+		Result: typeBoolean,
 		Body:   codenode.Code("return ", cls, "!==undefined&&typeof ", value, "==='object'&&", value, "!==null&&", value, ".constructor===", cls, ";"),
 	})
 }

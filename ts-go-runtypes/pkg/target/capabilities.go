@@ -5,6 +5,9 @@ package target
 // StaticClassHandlers: class arms call the typed h/<id> handler and read no runtime registry.
 func (profile Profile) StaticClassHandlers() bool { return profile.active("static-class-handlers") }
 
+// CopiesClassAsData: a union reads a class member through its data type where a plain value could reach it.
+func (profile Profile) CopiesClassAsData() bool { return profile.active("plain-value-read-as-class") }
+
 // DataOnlyValues: a value holds only its type's data members, so stray keys and non-data members never reach it.
 func (profile Profile) DataOnlyValues() bool { return profile.active("data-only-values") }
 

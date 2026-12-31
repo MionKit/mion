@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// tick, tock, wide and money are registered classes, free is not; tick, tock and point share one shape.
+// tick, tock, wide, gap and money are registered classes, free is not; tick, tock and point share one shape.
 func classParityTypes() []*reflection.RunType {
 	object := func(id string, props ...string) *reflection.RunType {
 		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: makeRefs(props...)}
@@ -27,6 +27,9 @@ func classParityTypes() []*reflection.RunType {
 		lifetimeProperty("n", "n", "str", false),
 		lifetimeProperty("m", "m", "str", false),
 		lifetimeProperty("nOpt", "n", "str", true),
+		{ID: "undef", Kind: reflection.KindUndefined},
+		{ID: "strUndef", Kind: reflection.KindUnion, Children: makeRefs("str", "undef"), SafeUnionChildren: makeRefs("str", "undef")},
+		lifetimeProperty("mUndef", "m", "strUndef", false),
 		{ID: "index", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
 		object("point", "n"),
 		object("note", "m"),
@@ -36,6 +39,7 @@ func classParityTypes() []*reflection.RunType {
 		class("tick", "n"),
 		class("tock", "n"),
 		class("wide", "n", "m"),
+		class("gap", "n", "mUndef"),
 		class("money", "n"),
 		class("free", "n"),
 	}
@@ -50,7 +54,7 @@ func makeRefs(ids ...string) []*reflection.RunType {
 }
 
 var classParityRegistrations = map[string]ClassRegistration{
-	"tick": {HasDeserialize: true}, "tock": {}, "wide": {HasDeserialize: true}, "money": {HasSerialize: true, HasDeserialize: true},
+	"tick": {HasDeserialize: true}, "tock": {}, "wide": {HasDeserialize: true}, "gap": {HasDeserialize: true}, "money": {HasSerialize: true, HasDeserialize: true},
 }
 
 func classParityLayout(members string, form wireForm, scriptc bool) (FlatLayout, *EmitContext) {
@@ -90,6 +94,8 @@ var classParityRows = []struct{ members, want string }{
 	{"tick tock", "=tock tick* tock*"},
 	{"tick wide", "=wide tick* wide"},
 	{"wide tick", "wide tick*"},
+	{"point gap", "gap*"},
+	{"gap tick", "=tick gap* tick*"},
 	{"free tick", "=tick free* tick*"},
 	{"free point", "free*"},
 	{"free rec", "rec free*"},
@@ -101,10 +107,15 @@ func TestUnionClassArms_SameMemberOnEveryTarget(t *testing.T) {
 	for _, form := range []wireForm{wireKeyed, wireCompact} {
 		for _, row := range classParityRows {
 			name := row.members + " form " + strconv.Itoa(int(form))
-			node, _ := classParityLayout(row.members, form, false)
+			node, nodeCtx := classParityLayout(row.members, form, false)
 			native, ctx := classParityLayout(row.members, form, true)
 			if got, want := layoutShape(native), layoutShape(node); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s: native layout %v, node's %v", name, got, want)
+			}
+			for _, member := range node.AtomicMembers {
+				if takesPlainValues(member.Resolved, node.memberTypes(), nodeCtx) {
+					t.Errorf("%s: the Node target copies %s as plain data", name, member.Resolved.ID)
+				}
 			}
 			_, arms := native.atomicEncodeDispatch(codenode.Argument("v"), ctx)
 			var got []string
@@ -113,7 +124,7 @@ func TestUnionClassArms_SameMemberOnEveryTarget(t *testing.T) {
 				switch {
 				case arm.Guard.Src() == "__rtcsIs_"+id+"(v)":
 					id = "=" + id
-				case native.takesPlainValues(arm.Member, ctx):
+				case takesPlainValues(arm.Member.Resolved, native.memberTypes(), ctx):
 					id += "*"
 				}
 				got = append(got, id)
@@ -140,34 +151,14 @@ func layoutShape(layout FlatLayout) []any {
 	return shape
 }
 
-func TestMergedProp_ClassCandidateTakesPlainValues(t *testing.T) {
-	_, ctx := classParityLayout("tick null", wireKeyed, true)
-	_, nodeCtx := classParityLayout("tick null", wireKeyed, false)
-	for _, row := range []struct {
-		candidates string
-		want       bool
-	}{
-		{"tick point", true},
-		{"tick rec", true},
-		{"tick tock", true},
-		{"free point", true},
-		{"tick loose", true},
-		{"tick note", false},
-		{"tick str", false},
-		{"tick list", false},
-		{"money point", false},
-		{"point tick", false},
-		{"date point", false},
-	} {
-		prop := FlatMergedProp{Name: "a"}
-		for _, ref := range makeRefs(strings.Fields(row.candidates)...) {
-			prop.Candidates = append(prop.Candidates, FlatPropCandidate{ChildRef: ref, Resolved: ctx.ResolveRef(ref)})
-		}
-		if got := prop.takesPlainValues(0, ctx); got != row.want {
-			t.Errorf("%s: %v, want %v", row.candidates, got, row.want)
-		}
-		if prop.takesPlainValues(0, nodeCtx) {
-			t.Errorf("%s: the Node target reads its class", row.candidates)
+// The bundled routes' client is plain JS, where no import brings the check.
+func TestUnionClassArms_PlainJSNamesNoCheck(t *testing.T) {
+	layout, ctx := classParityLayout("tick rec", wireKeyed, true)
+	ctx.walker.Typed = false
+	_, arms := layout.atomicEncodeDispatch(codenode.Argument("v"), ctx)
+	for _, arm := range arms {
+		if strings.Contains(arm.Guard.Src(), "__rtcsIs_") {
+			t.Errorf("plain JS calls a check it cannot import: %s", arm.Guard.Src())
 		}
 	}
 }

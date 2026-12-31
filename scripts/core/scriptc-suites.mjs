@@ -445,8 +445,8 @@ const NO_RUN_TESTS = {
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
   // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
   'features/scriptcStrictClassSerializer': ['=a registered serialize owns the wire on static <T>() and reflection (val) forms'],
-  // Without --target scriptc both classes print as one plain type, and the value loses its class on the way in.
-  'features/unionClassTargetParity': ['=a union with a class picks the same member on every target > two classes of one shape'],
+  // Without --target scriptc both classes print as plain types, and the value loses its class on the way in.
+  'features/unionClassTargetParity': ['=a union with a class picks the same member on every target > two classes that accept the same object'],
   'parse/CircularGuard': [
     '=catches wire Set<SetNode> cycle (static and reflection)',
     '=catches wire Map<string, MapNode> value cycle (static and reflection)',

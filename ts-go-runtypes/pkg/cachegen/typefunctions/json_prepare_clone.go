@@ -879,6 +879,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	// Order: class instance check, other atomics, class structural fallback; each clone is built once for both arms.
 	prologue, arms := layout.atomicEncodeDispatch(v, ctx)
 	retByIndex := make(map[int]RTCode, len(layout.AtomicMembers))
+	members := layout.memberTypes()
 	for _, m := range layout.AtomicMembers {
 		var member RTCode
 		copied := false
@@ -891,7 +892,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 				memberV = castTS(m.Resolved, v, ctx)
 			}
 			var ok bool
-			if layout.takesPlainValues(m, ctx) {
+			if takesPlainValues(m.Resolved, members, ctx) {
 				member, ok = dataReadCode(m.Resolved, v, ctx)
 			} else {
 				member, ok = safeChildCode(m.Ref, memberV, ctx)
@@ -1215,6 +1216,9 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 		}
 		return ctx.walker.hoistOver(classCandidateReturn(name, code, ctx), accessor), true
 	}
+	// The discriminant value is stable across round-trip, so it gates the arms instead of re-validating the prop value.
+	useDisc := discAccessor != nil && mp.hasDiscDispatch()
+	candidates := mp.candidateTypes()
 	codes := make([]RTCode, len(mp.Candidates))
 	transforms := false
 	for i, cand := range mp.Candidates {
@@ -1223,7 +1227,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 		}
 		var candCode RTCode
 		var ok bool
-		if mp.takesPlainValues(i, ctx) {
+		if !useDisc && takesPlainValues(cand.Resolved, candidates, ctx) {
 			candCode, ok = dataReadCode(cand.Resolved, accessor, ctx)
 		} else {
 			candCode, ok = safeChildCode(cand.ChildRef, accessor, ctx)
@@ -1240,8 +1244,6 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 	if !transforms {
 		return identityExpr(accessor), true
 	}
-	// The discriminant value is stable across round-trip, so it gates the arms instead of re-validating the prop value.
-	useDisc := discAccessor != nil && mp.hasDiscDispatch()
 	var arms []RTCode
 	for i, cand := range mp.Candidates {
 		if cand.Resolved == nil {

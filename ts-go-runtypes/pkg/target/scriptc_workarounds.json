@@ -7,6 +7,12 @@
     "sites": ["packages/run-types/src/runtypes/classSerializerRegistry.ts"]
   },
   {
+    "id": "plain-value-read-as-class",
+    "capability": "CopiesClassAsData",
+    "scope": "scriptc",
+    "why": "Reading an untyped plain object as a class throws, so where a plain value could reach a union's class member, its declared keys are copied through the class's data type, for a registered or an unregistered class."
+  },
+  {
     "id": "data-only-values",
     "capability": "DataOnlyValues",
     "scope": "scriptc",
