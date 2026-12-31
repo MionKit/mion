@@ -3,6 +3,7 @@ package resolver_test
 import (
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -149,6 +150,11 @@ func scanNumberMode(t *testing.T, declares, typeName, calls string, extra ...fun
 	})
 	if len(resp.Diagnostics) != 0 {
 		t.Fatalf("want no diagnostic, got %v", resp.Diagnostics)
+	}
+	for name, module := range resp.EntryModules {
+		if strings.Contains(module, "=["+strconv.Itoa(constants.TupleKindMissing)+",") {
+			t.Errorf("no function for %s", name)
+		}
 	}
 	for index := 0; index < len(resp.Sites); index += 2 {
 		static, value := resp.Sites[index], resp.Sites[index+1]

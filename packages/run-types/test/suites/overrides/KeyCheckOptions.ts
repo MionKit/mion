@@ -1,4 +1,5 @@
-// A validation override must also run when `checkUnknowns` / `checkUnionUnknowns` swap the call to its key-checking family.
+// A validation override must also run when `checkUnknowns` / `checkUnionUnknowns` swap the call to its key-checking family,
+// or `numberMode` swaps it to the functions of that mode.
 
 import {it, expect} from 'vitest';
 import {createValidateFn, overrideValidate, createGetValidationErrorsFn, overrideGetValidationErrors} from '@mionjs/run-types';
@@ -38,22 +39,28 @@ function assertErrors(title: string, getErrors: Errors): void {
 
 /** Call inside a describe. */
 export function registerKeyCheckOptionsCase(): void {
-  it('KeyCheckOptions — validate override runs with and without the key-check options', () => {
+  it('KeyCheckOptions — validate override runs with and without the options', () => {
     assertValidate('plain', createValidateFn<KeyTarget>());
     assertValidate('checkUnknowns', createValidateFn<KeyTarget>(undefined, {checkUnknowns: true}));
     assertValidate('checkUnionUnknowns', createValidateFn<KeyTarget>(undefined, {checkUnionUnknowns: true}));
     assertValidate('value plain', createValidateFn(target));
     assertValidate('value checkUnknowns', createValidateFn(target, {checkUnknowns: true}));
     assertValidate('value checkUnionUnknowns', createValidateFn(target, {checkUnionUnknowns: true}));
+    assertValidate('numberMode typeof', createValidateFn<KeyTarget>(undefined, {numberMode: 'typeof'}));
+    assertValidate('numberMode notNaN', createValidateFn<KeyTarget>(undefined, {numberMode: 'notNaN'}));
+    assertValidate('value numberMode typeof', createValidateFn(target, {numberMode: 'typeof'}));
+    assertValidate('value numberMode notNaN', createValidateFn(target, {numberMode: 'notNaN'}));
   });
 
-  it('KeyCheckOptions — getValidationErrors override runs with and without the key-check options', () => {
+  it('KeyCheckOptions — getValidationErrors override runs with and without the options', () => {
     assertErrors('plain', createGetValidationErrorsFn<KeyTarget>() as Errors);
     assertErrors('checkUnknowns', createGetValidationErrorsFn<KeyTarget>(undefined, {checkUnknowns: true}) as Errors);
     assertErrors('checkUnionUnknowns', createGetValidationErrorsFn<KeyTarget>(undefined, {checkUnionUnknowns: true}) as Errors);
     assertErrors('value plain', createGetValidationErrorsFn(target) as Errors);
     assertErrors('value checkUnknowns', createGetValidationErrorsFn(target, {checkUnknowns: true}) as Errors);
     assertErrors('value checkUnionUnknowns', createGetValidationErrorsFn(target, {checkUnionUnknowns: true}) as Errors);
+    assertErrors('numberMode', createGetValidationErrorsFn<KeyTarget>(undefined, {numberMode: 'typeof'}) as Errors);
+    assertErrors('value numberMode', createGetValidationErrorsFn(target, {numberMode: 'typeof'}) as Errors);
   });
 
   it('KeyCheckOptions — checkUnknowns runs a nested override and still checks the parent keys', () => {
@@ -92,6 +99,24 @@ export function registerKeyCheckOptionsCase(): void {
       expect((getErrors as Errors)({kind: 'keyCheckX', t: overridePass})).toEqual([]);
       expect((getErrors as Errors)({kind: 'keyCheckX', t: overrideFail})).toEqual([{expected: 'union', path: []}]);
       expect((getErrors as Errors)({kind: 'keyCheckX', t: overridePass, n: 3})).toEqual([{expected: 'union', path: []}]);
+    }
+  });
+
+  it('KeyCheckOptions — numberMode runs a nested override, and the union errors agree', () => {
+    for (const validate of [
+      createValidateFn<KeyUnion>(undefined, {numberMode: 'typeof'}),
+      createValidateFn(member, {numberMode: 'typeof'}),
+    ]) {
+      expect(validate({kind: 'keyCheckX', t: overridePass})).toBe(true);
+      expect(validate({kind: 'keyCheckX', t: overrideFail})).toBe(false);
+      expect(validate({kind: 'keyCheckY', n: NaN})).toBe(true);
+    }
+    for (const getErrors of [
+      createGetValidationErrorsFn<KeyUnion>(undefined, {numberMode: 'typeof'}),
+      createGetValidationErrorsFn(member, {numberMode: 'typeof'}),
+    ]) {
+      expect((getErrors as Errors)({kind: 'keyCheckX', t: overridePass})).toEqual([]);
+      expect((getErrors as Errors)({kind: 'keyCheckX', t: overrideFail})).toEqual([{expected: 'union', path: []}]);
     }
   });
 }

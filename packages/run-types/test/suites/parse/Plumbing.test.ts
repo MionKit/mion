@@ -106,7 +106,7 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
     expect(parseUnionKeys([1, 2])).toEqual([1, 2]);
   });
 
-  it('routes overrideParse across clone, mutate, and compact variants', () => {
+  it('routes overrideParse across clone, mutate, compact, and numberMode variants', () => {
     const parsePlain = createParseFn<CustomParsed>();
     const parseStrict = createParseFn<CustomParsed>(undefined, {checkUnknowns: true});
     const parseUnion = createParseFn<CustomParsed>(undefined, {checkUnionUnknowns: true});
@@ -115,6 +115,8 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
     const parseMutateUnion = createParseFn<CustomParsed>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
     const parseCompact = createParseFn<CustomParsed>(undefined, {strategy: 'compact'});
     const parseCompactUnion = createParseFn<CustomParsed>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
+    const parseNumberMode = createParseFn<CustomParsed>(undefined, {numberMode: 'typeof'});
+    const parseMutateNumberMode = createParseFn<CustomParsed>(undefined, {strategy: 'mutate', numberMode: 'typeof'});
     expect(parsePlain(42)).toEqual({raw: '42'});
     expect(parseStrict(true)).toEqual({raw: 'true'});
     expect(parseUnion('ok')).toEqual({raw: 'ok'});
@@ -123,6 +125,8 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
     expect(parseMutateUnion(false)).toEqual({raw: 'false'});
     expect(parseCompact(9)).toEqual({raw: '9'});
     expect(parseCompactUnion('c')).toEqual({raw: 'c'});
+    expect(parseNumberMode(5)).toEqual({raw: '5'});
+    expect(parseMutateNumberMode(6)).toEqual({raw: '6'});
   });
 });
 
