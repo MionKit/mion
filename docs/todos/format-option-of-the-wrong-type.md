@@ -56,3 +56,18 @@ The type formats overview: extend the line about unknown params.
 - The release notes name the new error.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan (approved 2026-12-31, built as one change with the sample and `splitChar` checks)
+
+- Each option in `FormatParamsByName` gets a type. The unknown option check also refuses a wrong type, in a type and in
+  a builder, and once per call. `contentEncoding` and `contentMediaType` take only the values of their TypeScript type.
+- A TypeScript type test ties the Go list to the public params types: names, types and those values.
+- `mockParamFits` and the sample checks that only the mock ran go: a refused type draws nothing.
+- Samples: the JS side process runs the format's own transform and its own validation code, as the emitters print them.
+  A sample valid as written and invalid after the transform is an error naming the sample, the result and the rule.
+  This includes `allowedValues`: refused only if the rewritten value is not allowed (`ignoreCase` counts).
+  Samples the build generates are not checked. With no JS runtime: the error a pattern gives already.
+- A sample outside the limits as written stays an error, also when the transform would fix it.
+- An empty list of samples counts as not given.
+- `splitChar` is one character other than `-`: any other never matched a value.
+- Not built: checks of generated samples, and of `allowedChars` against a transform.
