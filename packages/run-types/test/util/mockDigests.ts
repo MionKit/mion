@@ -230,8 +230,6 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     time_now_mm: '24f04294',
     moment: 'db87b735',
     moment_space: '3ddb0250',
-    moment_joined: '9c76b63c',
-    moment_long: '81a553ff',
     moment_gap: 'b5025072',
     moment_min: '413c732e',
     moment_max: '09947a10',

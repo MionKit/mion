@@ -1,8 +1,6 @@
 package formats
 
 import (
-	"sort"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
@@ -68,32 +66,16 @@ func readReplaceParam(transform map[string]any, key string) (search, replace str
 	return jsquote.GoForm(searchValue), jsquote.GoForm(replaceValue), true
 }
 
-// ValidateTransformParams checks the shape of params["transform"]; formatLabel ("FormatEmail") prefixes each message.
+// ValidateTransformParams checks that a replacement has both its texts; formatLabel ("FormatEmail") prefixes each message.
 func ValidateTransformParams(params map[string]any, formatLabel string) []string {
-	raw, present := params[TransformParamsKey]
-	if !present {
-		return nil
-	}
-	transform, isObj := raw.(map[string]any)
-	if !isObj {
-		return []string{formatLabel + ": `transform` must be an object"}
-	}
-	keys := make([]string, 0, len(transform))
-	for key := range transform {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	transform := ReadTransformParams(params)
 	var messages []string
-	for _, key := range keys {
-		switch key {
-		case "replace", "replaceAll":
-			if _, _, ok := readReplaceParam(transform, key); !ok {
-				messages = append(messages, formatLabel+": `transform."+key+"` needs string `searchValue` and `replaceValue`")
-			}
-		default:
-			if _, isBool := ParamVal(transform[key]).(bool); !isBool {
-				messages = append(messages, formatLabel+": `transform."+key+"` must be a boolean")
-			}
+	for _, key := range []string{"replace", "replaceAll"} {
+		if _, present := transform[key]; !present {
+			continue
+		}
+		if _, _, ok := readReplaceParam(transform, key); !ok {
+			messages = append(messages, formatLabel+": `transform."+key+"` needs both `searchValue` and `replaceValue`")
 		}
 	}
 	return messages

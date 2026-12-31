@@ -57,7 +57,7 @@ type DomainPartsMin = TF.DomainParts<{
 type EmailBounds = TF.Email<{minLength: 13; maxLength: 16}>;
 type UrlShort = TF.StringUrl<{maxLength: 19}>;
 type EmailNever = TF.EmailParts<{maxLength: 8; localPart: {minLength: 1; maxLength: 5}}>;
-type NoSample = TF.String<{pattern: {source: '^[a-z]{4}$'; mockSamples: ['abcd']}; mockSamples: []}>;
+type NoSample = TF.String<{pattern: {source: '^[a-z]{4}$'}; mockSamples: ['abcd']; maxLength: 3}>;
 type Places = {word: Custom; mail?: EmailBounds; names: Bounds[]; pair: [Domain, Bounds?]; deep: {url?: UrlShort}};
 type Words = {[key: string]: Custom | Bounds};
 type NextArm = EmailNever | number;
@@ -260,10 +260,12 @@ export const REDRAWN_STRING: Record<string, MockCase> = {
     value: () => ({mock: createMockDataFn(emailNever), runType: runTypeOf(getRunTypeId(emailNever))}),
   },
   no_sample: {
-    title: 'a pattern whose own sample list is empty',
+    title: 'a pattern none of whose samples fit, with the build error turned off',
     throws: true,
     kind: 'string',
+    // @mion-downgrade-error format-sample-out-of-bounds
     static: () => ({mock: createMockDataFn<NoSample>(), runType: runTypeOf(getRunTypeId<NoSample>())}),
+    // @mion-downgrade-error format-sample-out-of-bounds
     value: () => ({mock: createMockDataFn(noSample), runType: runTypeOf(getRunTypeId(noSample))}),
   },
 };
@@ -330,7 +332,9 @@ export const SAMPLING_UNION: Record<string, MockCase> = {
     title: 'a plain error stops at its arm',
     throws: true,
     kind: 'union',
+    // @mion-downgrade-error format-sample-out-of-bounds
     static: () => ({mock: createMockDataFn<OtherError>(), runType: runTypeOf(getRunTypeId<OtherError>())}),
+    // @mion-downgrade-error format-sample-out-of-bounds
     value: () => ({mock: createMockDataFn(otherError), runType: runTypeOf(getRunTypeId(otherError))}),
   },
   union_picked: {

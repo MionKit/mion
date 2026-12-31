@@ -785,6 +785,7 @@ function runJobs(jobs) {
 function runJob(job) {
 	if (job.op === "validate") return runValidate(job);
 	if (job.op === "generate") return runGenerate(job);
+	if (job.op === "rewrite") return runRewrite(job);
 	return {
 		id: job.id,
 		error: `unknown op ${JSON.stringify(job.op)}`
@@ -872,6 +873,34 @@ function runValidate(job) {
 	return offenders.length > 0 ? {
 		id: job.id,
 		offenders
+	} : { id: job.id };
+}
+function runRewrite(job) {
+	const { rewrite, errors } = new Function(job.source)();
+	const broken = [];
+	const tester = {
+		lastIndex: 0,
+		test(sample) {
+			if (errors(sample).length > 0) return true;
+			const becomes = rewrite(sample);
+			const [error] = errors(becomes);
+			if (error === void 0) return true;
+			const { formatPath, val } = error.format;
+			broken.push({
+				sample,
+				becomes,
+				rule: formatPath.join(".") + (typeof val === "number" ? `: ${val}` : "")
+			});
+			return false;
+		}
+	};
+	for (const sample of job.samples ?? []) if (boundedMatch(tester, sample) === MATCH_TIMED_OUT) return {
+		id: job.id,
+		timedOut: runawayMessage(sample)
+	};
+	return broken.length > 0 ? {
+		id: job.id,
+		broken
 	} : { id: job.id };
 }
 function mulberry32(seed) {

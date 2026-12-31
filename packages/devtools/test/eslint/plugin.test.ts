@@ -147,6 +147,7 @@ import * as TF from '@mionjs/run-types/formats';
 export const encodeUnknown = createJsonEncoderFn<TF.String<{maxLenght: 5}>>();
 export const encodeWrong = createJsonEncoderFn<TF.Number<{min: 9; max: 1}>>();
 export const text = TF.string({maxLenght: 5});
+export const encodeText = createJsonEncoderFn<TF.String<{maxLength: '5'}>>();
 `;
 
 // Runs without the resolver binary.
@@ -425,12 +426,13 @@ export {sql as convert} from 'drizzle-orm';`,
         expect(reports[0]!.line).toBe(locate(WIDE_LIMIT_TS, 'createJsonEncoderFn<{').line);
       });
 
-      it('reports an unknown and a wrong option once each, in a type and in a builder', () => {
+      it('reports each unknown and wrong option once, in a type and in a builder', () => {
         const reports = reportsFor('dev-error', 'wrong-options.ts');
         expect(reports.sort((first, second) => first.line - second.line).map(({line, message}) => [line, message])).toEqual([
           [4, expect.stringContaining('unknown option `maxLenght`, did you mean `maxLength`?')],
           [5, expect.stringContaining('no value fits both `min: 9` and `max: 1`')],
           [6, expect.stringContaining('unknown option `maxLenght`, did you mean `maxLength`?')],
+          [7, expect.stringContaining('`maxLength` must be a number, not `"5"`')],
         ]);
       });
     });

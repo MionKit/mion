@@ -64,10 +64,8 @@ func TestValidateTransformParams(t *testing.T) {
 		{"flags", transformParams(map[string]any{"trim": true, "lowercase": true}), ""},
 		{"replaceAll", transformParams(map[string]any{"replaceAll": map[string]any{"searchValue": "a", "replaceValue": "b"}}), ""},
 		{"a format's own flag", transformParams(map[string]any{"stripSeparators": true}), ""},
-		{"not an object", map[string]any{TransformParamsKey: true}, "`transform` must be an object"},
-		{"flag not a boolean", transformParams(map[string]any{"trim": "yes"}), "`transform.trim` must be a boolean"},
 		{"replace missing replaceValue", transformParams(map[string]any{"replace": map[string]any{"searchValue": "a"}}), "`transform.replace` needs"},
-		{"replaceAll not an object", transformParams(map[string]any{"replaceAll": "a"}), "`transform.replaceAll` needs"},
+		{"replaceAll missing searchValue", transformParams(map[string]any{"replaceAll": map[string]any{"replaceValue": "b"}}), "`transform.replaceAll` needs"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -192,9 +192,7 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 
 func mockIsWrong(rt *reflection.RunType) bool {
 	annotation, bounds := rt.FormatAnnotation, mockBoundsOf(rt)
-	// Nothing reads the params of a brand of the user's own.
-	return annotation.Refused() != "" || formats.Knows(annotation.Name) && !formats.MockReads(annotation.Name, annotation.Params) ||
-		bounds.format != "" && (bounds.contradict() || !bounds.fitsKind(rt))
+	return annotation.Refused() != "" || bounds.format != "" && (bounds.contradict() || !bounds.fitsKind(rt))
 }
 
 // mockFormatLayers wraps the draw: a function the user registered answers first, and the format's rewrite comes last.

@@ -212,14 +212,18 @@ describe('a literal Go spells another way than JavaScript', () => {
     for (const mock of [createMockDataFn<HalfSet>(), createMockDataFn('x' as HalfSet)]) expect(mock()).toBe('\uD800'.repeat(3));
   });
 
-  it('rules that nobody can read, or that no value meets, throw', () => {
+  it('rules that nobody can read throw, with their build error turned off', () => {
     type Odd = TypeFormat<string, 'stringFormat', {generator: 'city'; disallowedChars: {val: 'x'; ignoreCase: 'yes'}}>;
     type HalfRule = TF.String<{generator: 'city'; disallowedChars: {val: '\uD800'}}>;
     for (const mock of [createMockDataFn<HalfRule>(), createMockDataFn('x' as HalfRule)])
       expect(mock({mock: {seed: 1}})).toMatch(/./);
     const text = 'Cannot mock this type: its rules cannot be read, or no value meets them.';
-    for (const mock of [createMockDataFn<Odd>(), createMockDataFn('x' as Odd)]) expect(() => mock()).toThrow(text);
-    for (const mock of [createMockDataFn<Odd[]>(), createMockDataFn(['x'] as Odd[])])
+    // @mion-downgrade-error format-invalid-params
+    const [odd, oddOfValue] = [createMockDataFn<Odd>(), createMockDataFn('x' as Odd)];
+    for (const mock of [odd, oddOfValue]) expect(() => mock()).toThrow(text);
+    // @mion-downgrade-error format-invalid-params
+    const [odds, oddsOfValue] = [createMockDataFn<Odd[]>(), createMockDataFn(['x'] as Odd[])];
+    for (const mock of [odds, oddsOfValue])
       expect(mock({mock: {seed: 1}, values: {length: 1, items: () => 'mine' as Odd}})).toEqual(['mine']);
   });
 

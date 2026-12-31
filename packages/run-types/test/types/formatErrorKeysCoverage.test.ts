@@ -1,4 +1,4 @@
-// Typecheck gate: every Go format maps to its params type here, and the options of both are the same.
+// Typecheck gate: every Go format maps to its params type here, and the options of both are the same and hold the same.
 // The build refuses an option missing from ts-go-runtypes/pkg/schemadoc/format_params.go. The type-only values are
 // referenced by `test` so lint leaves them.
 
@@ -76,6 +76,38 @@ const everyOptionListed: [None, None] = null as unknown as [MissingInGo, Missing
 
 test('the build knows the options the types have, and no other (checked by tsc)', () => {
   expect(everyOptionListed).toBeNull();
+});
+
+// Go names the values of a text option only where it takes no other, and never the values of a number.
+type Loose<Value, AnyText> = Value extends string
+  ? AnyText extends true
+    ? string
+    : Value
+  : Value extends number
+    ? number
+    : Value extends boolean
+      ? boolean
+      : Value extends readonly (infer Item)[]
+        ? readonly Loose<Item, true>[]
+        : Value;
+type Same<Loosened, InGo> = [Loosened, InGo] extends [InGo, Loosened] ? true : false;
+type OtherKinds<Params, Go> = Params extends unknown
+  ? {
+      [Name in keyof Params & keyof Go & string]-?: unknown extends Go[Name]
+        ? never
+        : [Go[Name]] extends [string | number | bigint | boolean | readonly string[]]
+          ? Same<Loose<NonNullable<Params[Name]>, string extends Go[Name] ? true : false>, Go[Name]> extends true
+            ? never
+            : Name
+          : `${Name}.${OtherKinds<NonNullable<Params[Name]>, Go[Name]>}`;
+    }[keyof Params & keyof Go & string]
+  : never;
+const everyOptionOfOneKind: None = null as unknown as {
+  [Name in FormatName]: OtherKinds<ParamsByFormat[Name], FormatOptions[Name]>;
+};
+
+test('an option holds the same in the build and in the types (checked by tsc)', () => {
+  expect(everyOptionOfOneKind).toBeNull();
 });
 
 // The public `/formats` subpath carries the same key table code built on run-types reads.

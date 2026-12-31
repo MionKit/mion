@@ -23,11 +23,13 @@ var generatorShapes = map[string]string{
 
 // generated takes part as plain does.
 func (mocker textMocker) generated(params map[string]any, part string) mockText {
-	name, _ := params["generator"].(string)
-	rules, known := generatorRules(params)
-	if !known {
+	name, isText := params["generator"].(string)
+	pattern, hasPattern := params["pattern"].(map[string]any)
+	// A name or pattern the build could not read has its own error.
+	if !isText || hasPattern && pattern["source"] == nil {
 		return mockText{}
 	}
+	rules := generatorRules(params)
 	text := mockText{least: 0, most: math.Inf(1)}
 	if length, ok := formats.ReadNumberParam(params, "length"); ok {
 		text.least, text.most = length, length
@@ -57,7 +59,7 @@ func (mocker textMocker) generated(params map[string]any, part string) mockText 
 	return text
 }
 
-// ruleKeys are the params a generated value is tested against (StringRules); an object's first field is required.
+// ruleKeys are the params a generated value is tested against (StringRules).
 var ruleKeys = []struct {
 	name   string
 	fields []string
@@ -68,31 +70,18 @@ var ruleKeys = []struct {
 	{"isRegex", nil}, {"contentMediaType", nil}, {"contentEncoding", nil},
 }
 
-// generatorRules is false for a param it does not know.
-// formats.MockReads has checked the types.
-func generatorRules(params map[string]any) (string, bool) {
+func generatorRules(params map[string]any) string {
 	var rules []string
-	known := 0
-	for _, unread := range []string{"mockSamples", "generator", "transform"} {
-		if _, present := params[unread]; present {
-			known++
-		}
-	}
 	for _, key := range ruleKeys {
 		value, present := params[key.name]
 		if !present {
 			continue
 		}
-		known++
 		if key.fields == nil {
 			rules = append(rules, key.name+":"+ruleLiteral(value))
 			continue
 		}
 		object, _ := value.(map[string]any)
-		first := object[key.fields[0]]
-		if _, isText := first.(string); first == nil || isText == (key.name == "disallowedValues") {
-			return "", false
-		}
 		var fields []string
 		for _, field := range key.fields {
 			if value, present := object[field]; present {
@@ -101,7 +90,7 @@ func generatorRules(params map[string]any) (string, bool) {
 		}
 		rules = append(rules, key.name+":{"+strings.Join(fields, ",")+"}")
 	}
-	return "{" + strings.Join(rules, ",") + "}", known == len(params)
+	return "{" + strings.Join(rules, ",") + "}"
 }
 
 func ruleLiteral(value any) string {

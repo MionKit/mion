@@ -51,10 +51,7 @@ func (timeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	if annotation == nil {
 		return nil
 	}
-	format, ok := readFormat(annotation.Params)
-	if !ok {
-		return []string{"FormatStringTime: `format` must be a string"}
-	}
+	format, _ := readFormat(annotation.Params)
 	if _, known := timeFormatPureFn(format); !known {
 		return []string{"FormatStringTime: unknown `format` " + strconv.Quote(format)}
 	}

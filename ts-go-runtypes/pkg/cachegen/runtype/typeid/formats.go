@@ -133,10 +133,13 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	paramsType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(paramsSymbol))
 	annotation := &reflection.FormatAnnotation{Name: name}
 	known, isOurs := schemadoc.FormatParamsByName[name]
-	unknown := FindUnknownOptions(typeChecker, paramsType, known)
-	params, twice, wide := literalParamsFromType(typeChecker, paramsType, unknown)
+	wrong := FindWrongOptions(typeChecker, paramsType, known)
+	params, twice, wide := literalParamsFromType(typeChecker, paramsType, wrong)
+	if isOurs {
+		dropEmptySamples(params)
+	}
 	annotation.Params = params
-	mistakes := unknown.Reasons
+	mistakes := wrong.Reasons
 	// mion does not read the params of a user's own format.
 	if len(wide) > 0 && isOurs {
 		mistakes = append(mistakes, wide.reason())
@@ -157,6 +160,17 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 		return ruleRefusal
 	}
 	return annotation
+}
+
+// dropEmptySamples: an empty list counts as not given, so the id is the one without it.
+func dropEmptySamples(params map[string]any) {
+	for key, value := range params {
+		if nested, isObject := value.(map[string]any); isObject {
+			dropEmptySamples(nested)
+		} else if samples, isList := value.([]any); key == "mockSamples" && isList && len(samples) == 0 {
+			delete(params, key)
+		}
+	}
 }
 
 // boundAliasCanonical maps the JSON Schema bound keyword spellings to the
@@ -472,7 +486,7 @@ func literalNumberOf(typeChecker *checker.Checker, symbol *ast.Symbol) (float64,
 
 // literalParamsFromType keeps a non-literal value as its type string: params stay JSON-serialisable and tell ids apart.
 // twice says what was written twice, empty when nothing: TypeScript turns that param, or all of them, into `never`.
-func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Type, unknown UnknownOptions) (params map[string]any, twice string, wide wideParams) {
+func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Type, wrong WrongOptions) (params map[string]any, twice string, wide wideParams) {
 	// An intersection that reads as `never` keeps its own flags and has no property.
 	// A named string format maps over its params: `never` gives index signatures only.
 	if paramsType != nil && (paramsType.Flags()&checker.TypeFlagsNever != 0 || len(typeChecker.GetPropertiesOfType(paramsType)) == 0 &&
@@ -483,7 +497,7 @@ func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Typ
 	options := formatTypeValueOptions(typeChecker, &wide)
 	readProperty := options.PropertyOverride
 	options.PropertyOverride = func(path string, symbol *ast.Symbol) (any, bool) {
-		if unknown.paths[path] {
+		if wrong.paths[path] {
 			return nil, true
 		}
 		if value, ok := readProperty(path, symbol); ok {

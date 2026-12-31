@@ -143,7 +143,6 @@ func paramObject(params map[string]any, key string) map[string]any {
 	return object
 }
 
-// ownOrPatternSamples: an empty own list hides the pattern's.
 func ownOrPatternSamples(params map[string]any) []string {
 	if own := samplesFromValue(params["mockSamples"]); own != nil {
 		return own

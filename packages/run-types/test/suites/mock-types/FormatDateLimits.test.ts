@@ -59,13 +59,16 @@ describe('mocks: limits of dates and times no random type has', () => {
       for (const mock of mocks) for (let seed = 1; seed <= 20; seed++) expect(validate(mock({mock: {seed}}))).toBe(true);
   });
 
-  it('params of a wrong type throw', () => {
+  it('params of a wrong type throw, with their build error turned off', () => {
     const mocks = {
+      // @mion-downgrade-error format-invalid-params
       limit: createMockDataFn<TypeFormat<string, 'dateTime', {min: 5}>>(),
+      // @mion-downgrade-error format-invalid-params
       separator: createMockDataFn<TypeFormat<string, 'dateTime', {splitChar: 5}>>(),
+      // @mion-downgrade-error format-invalid-params
       half: createMockDataFn<TypeFormat<string, 'dateTime', {date: 'ISO'}>>(),
-      // Through getRunType: `mion convert` writes a TF.date builder else, which takes the number as no limit.
-      Date: createMockDataFn(getRunType<TypeFormat<Date, 'nativeDate', {max: 5}>>()),
+      // @mion-downgrade-error format-invalid-params
+      Date: createMockDataFn<TypeFormat<Date, 'nativeDate', {max: 5}>>(),
     };
     for (const [title, mock] of Object.entries(mocks)) expect(() => mock(), title).toThrow('its rules cannot be read');
   });

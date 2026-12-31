@@ -7,9 +7,10 @@ import RandExp from 'randexp';
 export interface SidecarJob {
   id: number;
   op: string;
+  // The regex, or for rewrite the function body the format emitters print.
   source: string;
   flags?: string;
-  // validate
+  // validate, rewrite
   samples?: readonly string[];
   // generate
   count?: number;
@@ -28,12 +29,21 @@ export interface SidecarResult {
   timedOut?: string;
   // validate: samples that do NOT match the compiled pattern (Go surfaces format-sample-mismatch).
   offenders?: string[];
+  // rewrite: samples valid as written and invalid once rewritten (Go surfaces format-sample-out-of-bounds).
+  broken?: BrokenSample[];
   // generate: deterministic values, deduped; may be fewer than requested for finite languages.
   values?: string[];
   // generate: pattern compiles but randexp threw, or no draw survived the self-check (Go: format-sample-generation-failed).
   generateError?: string;
   // Protocol-level failure (unknown op); Go treats it as an engine error.
   error?: string;
+}
+
+interface BrokenSample {
+  sample: string;
+  becomes: string;
+  // The rule the new value breaks, like `minLength: 3`.
+  rule: string;
 }
 
 interface SidecarRequest {
@@ -68,6 +78,7 @@ export function runJobs(jobs: readonly SidecarJob[]): SidecarResult[] {
 function runJob(job: SidecarJob): SidecarResult {
   if (job.op === 'validate') return runValidate(job);
   if (job.op === 'generate') return runGenerate(job);
+  if (job.op === 'rewrite') return runRewrite(job);
   return {id: job.id, error: `unknown op ${JSON.stringify(job.op)}`};
 }
 
@@ -82,7 +93,9 @@ export const MATCH_TIMED_OUT = Symbol('match-timed-out');
 export const MATCH_BUDGET_MS = 250;
 export const MATCH_RETRY_BUDGET_MS = 2000;
 
-export type PatternMatcher = (tester: RegExp, sample: string, budgetMs: number) => boolean | typeof MATCH_TIMED_OUT;
+/** A RegExp, or any other test to run within the budget. **/
+export type SampleTester = Pick<RegExp, 'test' | 'lastIndex'>;
+export type PatternMatcher = (tester: SampleTester, sample: string, budgetMs: number) => boolean | typeof MATCH_TIMED_OUT;
 
 let matchSample: PatternMatcher = (tester, sample) => tester.test(sample);
 
@@ -97,7 +110,7 @@ export const MATCH_RETRIES_PER_BATCH = 2;
 let matchRetriesLeft = MATCH_RETRIES_PER_BATCH;
 
 // The one place a sample is judged; hosts that cannot bound a match never time out, so they see one call.
-function boundedMatch(tester: RegExp, sample: string): boolean | typeof MATCH_TIMED_OUT {
+function boundedMatch(tester: SampleTester, sample: string): boolean | typeof MATCH_TIMED_OUT {
   // `g`/`y` make `.test` start where the last match ended.
   tester.lastIndex = 0;
   const first = matchSample(tester, sample, MATCH_BUDGET_MS);
@@ -181,6 +194,33 @@ function runValidate(job: SidecarJob): SidecarResult {
     if (!verdict) offenders.push(sample);
   }
   return offenders.length > 0 ? {id: job.id, offenders} : {id: job.id};
+}
+
+interface FormatCode {
+  rewrite: (value: string) => string;
+  errors: (value: string) => {format: {formatPath: string[]; val: unknown}}[];
+}
+
+function runRewrite(job: SidecarJob): SidecarResult {
+  // oxlint-disable-next-line typescript/no-implied-eval -- only code the Go format emitters print
+  const {rewrite, errors} = new Function(job.source)() as FormatCode;
+  const broken: BrokenSample[] = [];
+  const tester: SampleTester = {
+    lastIndex: 0,
+    test(sample) {
+      if (errors(sample).length > 0) return true;
+      const becomes = rewrite(sample);
+      const [error] = errors(becomes);
+      if (error === undefined) return true;
+      const {formatPath, val} = error.format;
+      broken.push({sample, becomes, rule: formatPath.join('.') + (typeof val === 'number' ? `: ${val}` : '')});
+      return false;
+    },
+  };
+  for (const sample of job.samples ?? []) {
+    if (boundedMatch(tester, sample) === MATCH_TIMED_OUT) return {id: job.id, timedOut: runawayMessage(sample)};
+  }
+  return broken.length > 0 ? {id: job.id, broken} : {id: job.id};
 }
 
 // The same seeded PRNG the fuzz harness uses; drives randexp's `randInt` so a seed pins the value stream.

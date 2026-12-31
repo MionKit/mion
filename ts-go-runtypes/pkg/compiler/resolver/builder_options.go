@@ -26,7 +26,7 @@ func (state scanState) lostBuilderOptions(file string, call *ast.Node, markers [
 	}
 	if len(markers) == 0 {
 		if builders.IsMarkerFunctionCall(state.scanChecker, call, registerPatternName, state.sess.marker) {
-			return state.unknownOptions(file, arguments.Nodes[0], registerPatternName, schemadoc.PatternParams, "")
+			return state.wrongOptions(file, arguments.Nodes[0], registerPatternName, schemadoc.PatternParams, "")
 		}
 		return nil
 	}
@@ -40,7 +40,7 @@ func (state scanState) lostBuilderOptions(file string, call *ast.Node, markers [
 			continue
 		}
 		name, known := state.optionsOf(call, index, made)
-		if found := state.unknownOptions(file, argument, name, known, refusal); found != nil {
+		if found := state.wrongOptions(file, argument, name, known, refusal); found != nil {
 			return found
 		}
 	}
@@ -75,9 +75,9 @@ func (state scanState) isOptionsObject(argument *ast.Node) bool {
 	return !isMarker
 }
 
-// unknownOptions prefers the refusal of the result when it names each unknown option: it may name more mistakes.
-func (state scanState) unknownOptions(file string, argument *ast.Node, name string, known schemadoc.FormatParams, refusal string) []diagnostics.Diagnostic {
-	reasons := typeid.FindUnknownOptions(state.scanChecker, state.scanChecker.GetTypeAtLocation(argument), known).Reasons
+// wrongOptions prefers the refusal of the result when it names each wrong option: it may name more mistakes.
+func (state scanState) wrongOptions(file string, argument *ast.Node, name string, known schemadoc.FormatParams, refusal string) []diagnostics.Diagnostic {
+	reasons := typeid.FindWrongOptions(state.scanChecker, state.scanChecker.GetTypeAtLocation(argument), known).Reasons
 	if len(reasons) == 0 {
 		return nil
 	}

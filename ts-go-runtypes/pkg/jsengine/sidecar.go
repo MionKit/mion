@@ -75,6 +75,12 @@ func (engine *sidecarEngine) GeneratePattern(req GenerateRequest) (GenerateResul
 	return GenerateResult{CompileError: entry.result.CompileError, GenerateError: entry.result.GenerateError, TimedOut: entry.result.TimedOut, Values: entry.result.Values}, entry.err
 }
 
+func (engine *sidecarEngine) CheckRewrites(code string, samples []string) (RewriteResult, error) {
+	key := "rewrite\x00" + code + "\x00" + strings.Join(samples, "\x01")
+	entry := engine.memoizedRoundTrip(key, sidecarJob{Op: "rewrite", Source: code, Samples: samples})
+	return RewriteResult{TimedOut: entry.result.TimedOut, Broken: entry.result.Broken}, entry.err
+}
+
 func (engine *sidecarEngine) memoizedRoundTrip(key string, job sidecarJob) memoEntry {
 	engine.mu.Lock()
 	defer engine.mu.Unlock()

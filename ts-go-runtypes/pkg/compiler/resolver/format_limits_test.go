@@ -81,15 +81,16 @@ var refusedLimits = []limitCase{
 
 // The builders' own types refuse most of these, so only a format written by hand gets this far.
 var refusedSamples = []limitCase{
-	{"TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>", "", "`mockSamples` of `email` must be a list of texts"},
-	{"TypeFormat<string, 'domain', {mockSamples: 'a.io'}>", "", "`mockSamples` of `domain` must be a list of texts"},
-	{"TypeFormat<string, 'url', {mockSamples: 'http://a.io'}>", "", "`mockSamples` of `url` must be a list of texts"},
-	{"TypeFormat<string, 'stringFormat', {mockSamples: 'abc'}>", "", "`mockSamples` of `stringFormat` must be a list of texts"},
-	{"TypeFormat<string, 'stringFormat', {mockSamples: ['a', 5]}>", "", "`mockSamples` of `stringFormat` must be a list of texts"},
-	{"TypeFormat<string, 'stringFormat', {disallowedChars: {val: '@'; mockSamples: ['x']}}>", "", "`mockSamples` of `disallowedChars` must be a text"},
-	{"TypeFormat<string, 'stringFormat', {disallowedValues: {val: ['a']; mockSamples: [5]}}>", "", "`mockSamples` of `disallowedValues` must be a text or a list of texts"},
-	{"TypeFormat<string, 'email', {localPart: {mockSamples: 'abc'}}>", "", "`mockSamples` of `localPart` must be a list of texts"},
-	{"{deep: {email?: TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>}}", "", "`mockSamples` of `email` must be a list of texts"},
+	{"TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>", "", "`TF.Email`: `mockSamples` must be a list of texts"},
+	{"TypeFormat<string, 'domain', {mockSamples: 'a.io'}>", "", "`TF.Domain`: `mockSamples` must be a list of texts"},
+	{"TypeFormat<string, 'url', {mockSamples: 'http://a.io'}>", "", "`TF.StringUrl`: `mockSamples` must be a list of texts"},
+	{"TypeFormat<string, 'stringFormat', {mockSamples: 'abc'}>", "", "`TF.String`: `mockSamples` must be a list of texts"},
+	{"TypeFormat<string, 'stringFormat', {mockSamples: ['a', 5]}>", "", "`TF.String`: `mockSamples` must be a list of texts"},
+	{"TypeFormat<string, 'stringFormat', {disallowedChars: {val: '@'; mockSamples: ['x']}}>", "", "`disallowedChars.mockSamples` must be a text"},
+	{"TypeFormat<string, 'stringFormat', {disallowedValues: {val: ['a']; mockSamples: [5]}}>", "", "`disallowedValues.mockSamples` must be a text or a list of texts"},
+	{"TypeFormat<string, 'email', {localPart: {mockSamples: 'abc'}}>", "", "`localPart.mockSamples` must be a list of texts"},
+	{"TF.String<{pattern: {source: '^a$'; mockSamples: 'a'}}>", "", "`pattern.mockSamples` must be a list of texts"},
+	{"{deep: {email?: TypeFormat<string, 'email', {mockSamples: 'a@b.io'}>}}", "", "`TF.Email`: `mockSamples` must be a list of texts"},
 }
 
 var acceptedSamples = []limitCase{
@@ -97,7 +98,6 @@ var acceptedSamples = []limitCase{
 	{"TF.String<{allowedChars: {val: 'ab'; mockSamples: 'a'}}>", "TF.string({allowedChars: {val: 'ab', mockSamples: 'a'}})", ""},
 	{"TF.String<{allowedValues: {val: ['ab']; mockSamples: 'ab'}}>", "TF.string({allowedValues: {val: ['ab'], mockSamples: 'ab'}})", ""},
 	{"TF.String<{disallowedValues: {val: ['a']; mockSamples: 'b'}}>", "TF.string({disallowedValues: {val: ['a'], mockSamples: 'b'}})", ""},
-	{"TF.String<{pattern: {source: '^a$'; mockSamples: 'a'}}>", "", ""},
 	{"TF.String<{mockSamples: ['\\uD800']}>", "", ""},
 	{"FormatBrand<'own', {mockSamples: 5; pattern: {mockSamples: 5}}> & string", "", ""},
 }
@@ -157,7 +157,7 @@ func eachSpelling(row limitCase, run func(argument string)) {
 }
 
 func TestFormatLimits_Refused(t *testing.T) {
-	for _, row := range slices.Concat(refusedLimits, refusedSamples, refusedDateLimits, refusedJoins, refusedWide, refusedUnknown) {
+	for _, row := range slices.Concat(refusedLimits, refusedSamples, refusedDateLimits, refusedJoins, refusedWide, refusedUnknown, refusedTypes, refusedSeparators) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 1 || !strings.Contains(messages[0], row.message) {
@@ -169,7 +169,7 @@ func TestFormatLimits_Refused(t *testing.T) {
 }
 
 func TestFormatLimits_Accepted(t *testing.T) {
-	for _, row := range slices.Concat(acceptedLimits, acceptedSamples, acceptedDateLimits, acceptedJoins, acceptedWide, acceptedUnknown) {
+	for _, row := range slices.Concat(acceptedLimits, acceptedSamples, acceptedDateLimits, acceptedJoins, acceptedWide, acceptedUnknown, acceptedTypes, acceptedSeparators) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 0 {

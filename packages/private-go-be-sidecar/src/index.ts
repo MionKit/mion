@@ -3,14 +3,14 @@
 // handleRequestLine, shared with the WASM host hook.
 import {createInterface} from 'node:readline';
 import {createContext, Script} from 'node:vm';
-import {handleRequestLine, MATCH_TIMED_OUT, setPatternMatcher} from './jobs.ts';
+import {handleRequestLine, MATCH_TIMED_OUT, setPatternMatcher, type SampleTester} from './jobs.ts';
 
 // Bound every match so a backtracking pattern cannot wedge this process (budgets live in jobs.ts).
 // V8 checks interrupts inside regex, so a vm timeout suffices; JavaScriptCore does not, so under
 // bun the guard never fires and only the resolver's round-trip timeout bounds a match.
 
 interface MatchScope {
-  tester: RegExp | null;
+  tester: SampleTester | null;
   sample: string;
   matched: boolean;
 }

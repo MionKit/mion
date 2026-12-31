@@ -52,6 +52,13 @@ func (engine *stagedEngine) TestPattern(_, _ string, _ []string) (jsengine.TestR
 	return jsengine.TestResult{TimedOut: stagedTimeout}, nil
 }
 
+func (engine *stagedEngine) CheckRewrites(string, []string) (jsengine.RewriteResult, error) {
+	if !engine.loaded || engine.verdict != stagedTimeoutVerdict {
+		return jsengine.RewriteResult{}, nil
+	}
+	return jsengine.RewriteResult{TimedOut: stagedTimeout}, nil
+}
+
 func (engine *stagedEngine) GeneratePattern(_ jsengine.GenerateRequest) (jsengine.GenerateResult, error) {
 	if !engine.loaded {
 		return jsengine.GenerateResult{Values: []string{"abc"}}, nil

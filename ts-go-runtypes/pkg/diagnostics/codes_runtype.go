@@ -120,14 +120,13 @@ const (
 	// CodeFMTSampleBounds: a declared mockSample violates a statically checkable sibling constraint
 	// (length bounds, allowedChars / disallowedChars / disallowedValues). Same doctrine as format-sample-mismatch: a
 	// sample its own siblings reject is a type-definition bug. One diagnostic per violated
-	// constraint, since the pipeline dedups per code per walk. Args: [comma-joined offending samples,
-	// constraint name, bound/description].
+	// constraint, since the pipeline dedups per code per walk. Also a sample the format's own `transform`
+	// makes invalid, since a mock returns it rewritten. Args: [what is wrong with which samples].
 	CodeFMTSampleBounds = "format-sample-out-of-bounds"
 
-	// CodeFMTMissingJsRuntime: a pattern needs the JS engine (the checks run on the real `new
-	// RegExp`) and none could run. Fail-closed, and the entry still renders, so what ships is a
-	// validator nothing checked. Emitted once per pattern-bearing site, so a project with no patterns
-	// never needs a JS runtime. Args: [pattern source, reason].
+	// CodeFMTMissingJsRuntime: a pattern (the real `new RegExp`), or samples beside a `transform`, need the
+	// JS engine and none could run. Fail-closed, and the entry still renders, so what ships is a
+	// validator nothing checked. A project with neither never needs a JS runtime. Args: [what is checked, reason].
 	CodeFMTMissingJsRuntime = "format-no-js-runtime"
 
 	// CodeFMTSampleGenFailed: a pattern declares no mockSamples and none could be generated
@@ -145,7 +144,7 @@ const (
 	// CodeFMTPatternTimeout: the JS engine could not evaluate a pattern against one sample inside the
 	// sidecar's budget, even on the quiet retry. Same doctrine as format-no-js-runtime: the validator would run
 	// that same regex. TRANSIENT, because a saturated host blows the budget on a fine pattern, so it
-	// is never persisted or memoized and the next build re-evaluates. Args: [pattern source, reason].
+	// is never persisted or memoized and the next build re-evaluates. Args: [what is checked, reason].
 	CodeFMTPatternTimeout = "format-pattern-timeout"
 
 	// CodeFMTPatternUnsafe: a `pattern` can be made to backtrack exponentially, so the emitted
@@ -799,12 +798,12 @@ export const isAnything = createValidateFn<unknown>();`,
 	})
 	Register(Definition{Code: CodeFMTSampleBounds, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format mockSample violates a sibling constraint",
 		Headline: "TypeFormat mockSample violates a sibling constraint: {reason}",
-		Summary:  "A `mockSample` breaks another setting of the same format: `length`, `minLength`, `maxLength`, `allowedChars`, `disallowedChars` or `disallowedValues`. Mock data would then be invalid, or `createMockDataFn` would drop every sample and throw. Lengths count code points, the same as the validator: `💩` is one. Change the sample or relax the setting.",
+		Summary:  "A `mockSample` breaks another setting of the same format: `length`, `minLength`, `maxLength`, `allowedChars`, `disallowedChars` or `disallowedValues`. Or the `transform` of the format turns it into a value the format refuses, such as `'  x  '` with `trim` and `minLength: 3`. Mock data would then be invalid, or `createMockDataFn` would drop every sample and throw. Lengths count code points, the same as the validator: `💩` is one. Change the sample or relax the setting.",
 		Fix:      "type B = String<{minLength: 1; pattern: {source: '^b+$'; mockSamples: ['b', 'bb']}}>;",
 	})
-	Register(Definition{Code: CodeFMTMissingJsRuntime, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeNotSource, Title: "format pattern checks need a JS runtime and none was found",
-		Headline: "TypeFormat pattern /{pattern}/ cannot be checked: {reason}; pattern validation requires a JavaScript runtime; install one or pass --js-runtime.",
-		Summary:  "mion checks each `pattern` on a real JavaScript engine (that it compiles and that its `mockSamples` match), and no JavaScript runtime could be started. Install node or bun (both found on your PATH), or point `--js-runtime` or `MION_JS_RUNTIME` at another runtime such as deno. Projects with no patterns never need this.",
+	Register(Definition{Code: CodeFMTMissingJsRuntime, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeNotSource, Title: "format checks need a JS runtime and none was found",
+		Headline: "TypeFormat {check} cannot be checked: {reason}; this check requires a JavaScript runtime; install one or pass --js-runtime.",
+		Summary:  "mion checks each `pattern` on a real JavaScript engine (that it compiles and that its `mockSamples` match), and each sample of a format with a `transform`, and no JavaScript runtime could be started. Install node or bun (both found on your PATH), or point `--js-runtime` or `MION_JS_RUNTIME` at another runtime such as deno. Projects with neither never need this.",
 	})
 	Register(Definition{Code: CodeFMTSampleGenFailed, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format pattern mockSamples could not be auto-generated",
 		Headline: "Cannot auto-generate mockSamples for pattern /{pattern}/: {reason}; declare mockSamples explicitly.",
@@ -819,7 +818,7 @@ type B = String<{maxLength: 5; mockSamples: ['aaa']}>; // same samples
 // or leave them out: type B = String<{maxLength: 5}>;`,
 	})
 	Register(Definition{Code: CodeFMTPatternTimeout, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Transient: true, Title: "format pattern evaluation timed out",
-		Headline: "TypeFormat pattern /{pattern}/ could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.",
+		Headline: "TypeFormat {check} could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.",
 		Summary:  "Each `mockSample` runs through your pattern with a time limit, and this one ran out of time even on a longer retry. Either the pattern backtracks without end (nested repeats such as `(a+)+` on a long input are the usual cause), or the machine was too busy. The next build checks again, so a one-off slowdown clears by itself. If it keeps failing on an idle machine, rewrite the pattern without nested repeats, or shorten the sample it times out on.",
 	})
 	Register(Definition{Code: CodeFMTPatternUnsafe, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format pattern can be made to backtrack exponentially",

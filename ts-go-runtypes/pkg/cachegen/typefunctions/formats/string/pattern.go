@@ -151,14 +151,15 @@ func validatePatternSafety(ctx formats.EmitContext, params map[string]any, sourc
 // No runnable engine leaves the pattern unverifiable, so it fails closed.
 // Missing samples (generation disabled or failed) are reported here: only this walk knows the user's createX<T>() call.
 func validateSamples(ctx formats.EmitContext, source, flags string, samples []string) {
+	check := "pattern /" + source + "/"
 	engine := ctx.JSEngine()
 	if engine == nil {
-		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, source, "no JS engine configured")
+		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, check, "no JS engine configured")
 		return
 	}
 	verdict, err := engine.TestPattern(source, flags, samples)
 	if err != nil {
-		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, source, err.Error())
+		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, check, err.Error())
 		return
 	}
 	if verdict.CompileError != "" {
@@ -168,7 +169,7 @@ func validateSamples(ctx formats.EmitContext, source, flags string, samples []st
 	// Transient on purpose (diagnostics.IsTransient, so the disk cache skips the entry): a saturated host blows
 	// the budget on a perfectly fine pattern, and the next build must judge it again, not replay this verdict.
 	if verdict.TimedOut != "" {
-		ctx.EmitDiagnostic(diagnostics.CodeFMTPatternTimeout, source, verdict.TimedOut)
+		ctx.EmitDiagnostic(diagnostics.CodeFMTPatternTimeout, check, verdict.TimedOut)
 		return
 	}
 	// One diagnostic naming every mismatch: the walker dedups per code per walk, so per-sample ones would
@@ -184,7 +185,7 @@ func validateSamples(ctx formats.EmitContext, source, flags string, samples []st
 		if failure := ctx.PatternGenFailure(source, flags); failure.Reason != "" {
 			// Same transient lane as the validate-side timeout above.
 			if failure.TimedOut {
-				ctx.EmitDiagnostic(diagnostics.CodeFMTPatternTimeout, source, failure.Reason)
+				ctx.EmitDiagnostic(diagnostics.CodeFMTPatternTimeout, check, failure.Reason)
 				return
 			}
 			ctx.EmitDiagnostic(diagnostics.CodeFMTSampleGenFailed, source, failure.Reason)

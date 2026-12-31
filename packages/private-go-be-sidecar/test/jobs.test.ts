@@ -68,6 +68,30 @@ describe('runJobs', () => {
   });
 });
 
+describe('runJobs, rewrite op', () => {
+  afterEach(() => setPatternMatcher((tester, sample) => tester.test(sample)));
+
+  const minLength3 = `return {rewrite: (v) => v.trim(), errors: (v) => (v.length < 3 ? [{format: {formatPath: ['minLength'], val: 3}}] : [])}`;
+
+  it('reports the samples only the rewrite makes invalid, with the rule they break', () => {
+    const [result] = runJobs([{id: 30, op: 'rewrite', source: minLength3, samples: [' abc ', '  x  ', 'x']}]);
+    expect(result).toEqual({id: 30, broken: [{sample: '  x  ', becomes: 'x', rule: 'minLength: 3'}]});
+  });
+
+  it('names a rule with no number by its path alone', () => {
+    const source = `return {rewrite: () => 'b', errors: (v) => (v === 'b' ? [{format: {formatPath: ['pattern', 'val'], val: 'x'}}] : [])}`;
+    const [result] = runJobs([{id: 31, op: 'rewrite', source, samples: ['a']}]);
+    expect(result.broken).toEqual([{sample: 'a', becomes: 'b', rule: 'pattern.val'}]);
+  });
+
+  it('stops at a sample the host gives up on', () => {
+    setPatternMatcher(() => MATCH_TIMED_OUT);
+    const [result] = runJobs([{id: 32, op: 'rewrite', source: minLength3, samples: ['  x  ']}]);
+    expect(result.timedOut).toBeTruthy();
+    expect(result.broken).toBeUndefined();
+  });
+});
+
 describe('runJobs — generate op', () => {
   it('generates count deterministic values that all match the pattern', () => {
     const job = {id: 20, op: 'generate', source: '^[a-z]{3}[0-9]$', count: 8, seed: 42, maxAttempts: 80};

@@ -80,227 +80,486 @@ export const FORMAT_ERROR_KEYS = {
   uuid: ['version'],
 } as const;
 
-// The options each format takes; the build refuses any other.
+// The options each format takes and what each holds; the build refuses any other.
 export type FormatOptions = {
-  bigintFormat: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1; multipleOf: 1};
+  bigintFormat: {
+    exclusiveMaximum: bigint;
+    exclusiveMinimum: bigint;
+    gt: bigint;
+    lt: bigint;
+    max: bigint;
+    maximum: bigint;
+    min: bigint;
+    minimum: bigint;
+    multipleOf: bigint;
+  };
   creditCard: {
-    networks: 1;
-    separators: 1;
+    networks: readonly string[];
+    separators: string;
     transform: {
-      capitalize: 1;
-      lowercase: 1;
-      replace: {replaceValue: 1; searchValue: 1};
-      replaceAll: {replaceValue: 1; searchValue: 1};
-      stripSeparators: 1;
-      trim: 1;
-      uppercase: 1;
+      capitalize: boolean;
+      lowercase: boolean;
+      replace: {replaceValue: string; searchValue: string};
+      replaceAll: {replaceValue: string; searchValue: string};
+      stripSeparators: boolean;
+      trim: boolean;
+      uppercase: boolean;
     };
   };
-  date: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  date: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    format: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
   dateTime: {
-    date: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
-    exclusiveMaximum: 1;
-    exclusiveMinimum: 1;
-    gt: 1;
-    lt: 1;
-    max: 1;
-    maximum: 1;
-    min: 1;
-    minimum: 1;
-    splitChar: 1;
-    time: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+    date: {
+      exclusiveMaximum: string;
+      exclusiveMinimum: string;
+      format: string;
+      gt: string;
+      lt: string;
+      max: string;
+      maximum: string;
+      min: string;
+      minimum: string;
+    };
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+    splitChar: string;
+    time: {
+      exclusiveMaximum: string;
+      exclusiveMinimum: string;
+      format: string;
+      gt: string;
+      lt: string;
+      max: string;
+      maximum: string;
+      min: string;
+      minimum: string;
+    };
   };
   domain: {
-    allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-    maxLength: 1;
-    maxParts: 1;
-    minLength: 1;
-    minParts: 1;
-    mockSamples: 1;
-    names: {
-      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      maxLength: 1;
-      minLength: 1;
-      mockSamples: 1;
-      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+    allowedValues: {
+      desc: string;
+      errorMessage: string;
+      ignoreCase: boolean;
+      mockSamples: string | readonly string[];
+      val: readonly string[];
     };
-    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+    maxLength: number;
+    maxParts: number;
+    minLength: number;
+    minParts: number;
+    mockSamples: readonly string[];
+    names: {
+      allowedValues: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: readonly string[];
+      };
+      disallowedValues: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: readonly string[];
+      };
+      maxLength: number;
+      minLength: number;
+      mockSamples: string | readonly string[];
+      pattern: {flags: string; message: string; mockSamples: readonly string[]; source: string; unsafePattern: boolean};
+    };
+    pattern: {
+      flags: string;
+      message: string;
+      mockSamples: readonly string[];
+      source: string;
+      unsafePattern: boolean;
+      val: unknown;
+    };
     tld: {
-      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      maxLength: 1;
-      minLength: 1;
-      mockSamples: 1;
-      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+      allowedValues: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: readonly string[];
+      };
+      disallowedValues: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: readonly string[];
+      };
+      maxLength: number;
+      minLength: number;
+      mockSamples: string | readonly string[];
+      pattern: {flags: string; message: string; mockSamples: readonly string[]; source: string; unsafePattern: boolean};
     };
     transform: {
-      capitalize: 1;
-      lowercase: 1;
-      replace: {replaceValue: 1; searchValue: 1};
-      replaceAll: {replaceValue: 1; searchValue: 1};
-      trim: 1;
-      uppercase: 1;
+      capitalize: boolean;
+      lowercase: boolean;
+      replace: {replaceValue: string; searchValue: string};
+      replaceAll: {replaceValue: string; searchValue: string};
+      trim: boolean;
+      uppercase: boolean;
     };
   };
   email: {
     domain: {
-      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      maxLength: 1;
-      maxParts: 1;
-      minLength: 1;
-      minParts: 1;
-      mockSamples: 1;
-      names: {
-        allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-        disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-        maxLength: 1;
-        minLength: 1;
-        mockSamples: 1;
-        pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+      allowedValues: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: readonly string[];
       };
-      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+      maxLength: number;
+      maxParts: number;
+      minLength: number;
+      minParts: number;
+      mockSamples: readonly string[];
+      names: {
+        allowedValues: {
+          desc: string;
+          errorMessage: string;
+          ignoreCase: boolean;
+          mockSamples: string | readonly string[];
+          val: readonly string[];
+        };
+        disallowedValues: {
+          desc: string;
+          errorMessage: string;
+          ignoreCase: boolean;
+          mockSamples: string | readonly string[];
+          val: readonly string[];
+        };
+        maxLength: number;
+        minLength: number;
+        mockSamples: string | readonly string[];
+        pattern: {flags: string; message: string; mockSamples: readonly string[]; source: string; unsafePattern: boolean};
+      };
+      pattern: {
+        flags: string;
+        message: string;
+        mockSamples: readonly string[];
+        source: string;
+        unsafePattern: boolean;
+        val: unknown;
+      };
       tld: {
-        allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-        disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-        maxLength: 1;
-        minLength: 1;
-        mockSamples: 1;
-        pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+        allowedValues: {
+          desc: string;
+          errorMessage: string;
+          ignoreCase: boolean;
+          mockSamples: string | readonly string[];
+          val: readonly string[];
+        };
+        disallowedValues: {
+          desc: string;
+          errorMessage: string;
+          ignoreCase: boolean;
+          mockSamples: string | readonly string[];
+          val: readonly string[];
+        };
+        maxLength: number;
+        minLength: number;
+        mockSamples: string | readonly string[];
+        pattern: {flags: string; message: string; mockSamples: readonly string[]; source: string; unsafePattern: boolean};
       };
       transform: {
-        capitalize: 1;
-        lowercase: 1;
-        replace: {replaceValue: 1; searchValue: 1};
-        replaceAll: {replaceValue: 1; searchValue: 1};
-        trim: 1;
-        uppercase: 1;
+        capitalize: boolean;
+        lowercase: boolean;
+        replace: {replaceValue: string; searchValue: string};
+        replaceAll: {replaceValue: string; searchValue: string};
+        trim: boolean;
+        uppercase: boolean;
       };
     };
     localPart: {
-      allowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      contentEncoding: 1;
-      contentMediaType: 1;
-      disallowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-      generator: 1;
-      length: 1;
-      maxLength: 1;
-      minLength: 1;
-      mockSamples: 1;
-      pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+      allowedChars: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: string;
+      };
+      allowedValues: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: readonly string[];
+      };
+      contentEncoding: 'base16' | 'base32' | 'base64';
+      contentMediaType: 'application/json';
+      disallowedChars: {desc: string; errorMessage: string; ignoreCase: boolean; mockSamples: string; val: string};
+      disallowedValues: {
+        desc: string;
+        errorMessage: string;
+        ignoreCase: boolean;
+        mockSamples: string | readonly string[];
+        val: readonly string[];
+      };
+      generator: string;
+      length: number;
+      maxLength: number;
+      minLength: number;
+      mockSamples: readonly string[];
+      pattern: {flags: string; message: string; mockSamples: readonly string[]; source: string; unsafePattern: boolean};
       transform: {
-        capitalize: 1;
-        lowercase: 1;
-        replace: {replaceValue: 1; searchValue: 1};
-        replaceAll: {replaceValue: 1; searchValue: 1};
-        trim: 1;
-        uppercase: 1;
+        capitalize: boolean;
+        lowercase: boolean;
+        replace: {replaceValue: string; searchValue: string};
+        replaceAll: {replaceValue: string; searchValue: string};
+        trim: boolean;
+        uppercase: boolean;
       };
     };
-    maxLength: 1;
-    minLength: 1;
-    mockSamples: 1;
-    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+    maxLength: number;
+    minLength: number;
+    mockSamples: readonly string[];
+    pattern: {
+      flags: string;
+      message: string;
+      mockSamples: readonly string[];
+      source: string;
+      unsafePattern: boolean;
+      val: unknown;
+    };
     transform: {
-      capitalize: 1;
-      lowercase: 1;
-      replace: {replaceValue: 1; searchValue: 1};
-      replaceAll: {replaceValue: 1; searchValue: 1};
-      trim: 1;
-      uppercase: 1;
+      capitalize: boolean;
+      lowercase: boolean;
+      replace: {replaceValue: string; searchValue: string};
+      replaceAll: {replaceValue: string; searchValue: string};
+      trim: boolean;
+      uppercase: boolean;
     };
   };
-  formattedArray: {contains: 1; maxContains: 1; maxItems: 1; minContains: 1; minItems: 1; uniqueItems: 1};
-  formattedMap: {contains: 1; maxContains: 1; maxItems: 1; minContains: 1; minItems: 1; uniqueItems: 1};
+  formattedArray: {
+    contains: unknown;
+    maxContains: number;
+    maxItems: number;
+    minContains: number;
+    minItems: number;
+    uniqueItems: boolean;
+  };
+  formattedMap: {
+    contains: unknown;
+    maxContains: number;
+    maxItems: number;
+    minContains: number;
+    minItems: number;
+    uniqueItems: boolean;
+  };
   formattedObject: {
-    additionalOwn: 1;
-    closed: 1;
-    closedPatterns: 1;
-    maxProperties: 1;
-    minProperties: 1;
-    patternProperties: 1;
-    propertyNames: 1;
+    additionalOwn: readonly string[];
+    closed: readonly string[];
+    closedPatterns: readonly string[];
+    maxProperties: number;
+    minProperties: number;
+    patternProperties: unknown;
+    propertyNames: unknown;
   };
-  formattedSet: {contains: 1; maxContains: 1; maxItems: 1; minContains: 1; minItems: 1; uniqueItems: 1};
+  formattedSet: {
+    contains: unknown;
+    maxContains: number;
+    maxItems: number;
+    minContains: number;
+    minItems: number;
+    uniqueItems: boolean;
+  };
   ip: {
-    allowLocalHost: 1;
-    allowPort: 1;
+    allowLocalHost: boolean;
+    allowPort: boolean;
     transform: {
-      capitalize: 1;
-      lowercase: 1;
-      replace: {replaceValue: 1; searchValue: 1};
-      replaceAll: {replaceValue: 1; searchValue: 1};
-      trim: 1;
-      uppercase: 1;
+      capitalize: boolean;
+      lowercase: boolean;
+      replace: {replaceValue: string; searchValue: string};
+      replaceAll: {replaceValue: string; searchValue: string};
+      trim: boolean;
+      uppercase: boolean;
     };
-    version: 1;
+    version: number | 'any';
   };
-  nativeDate: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  nativeDate: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
   nativeUrl: {
-    maxLength: 1;
-    minLength: 1;
-    mockSamples: 1;
-    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+    maxLength: number;
+    minLength: number;
+    mockSamples: readonly string[];
+    pattern: {
+      flags: string;
+      message: string;
+      mockSamples: readonly string[];
+      source: string;
+      unsafePattern: boolean;
+      val: unknown;
+    };
   };
   numberFormat: {
-    exclusiveMaximum: 1;
-    exclusiveMinimum: 1;
-    float: 1;
-    gt: 1;
-    integer: 1;
-    isCurrency: 1;
-    lt: 1;
-    max: 1;
-    maximum: 1;
-    min: 1;
-    minimum: 1;
-    multipleOf: 1;
-    multipleOfTolerance: 1;
+    exclusiveMaximum: number;
+    exclusiveMinimum: number;
+    float: boolean;
+    gt: number;
+    integer: boolean;
+    isCurrency: boolean;
+    lt: number;
+    max: number;
+    maximum: number;
+    min: number;
+    minimum: number;
+    multipleOf: number;
+    multipleOfTolerance: number;
   };
   stringFormat: {
-    allowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-    allowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-    contentEncoding: 1;
-    contentMediaType: 1;
-    disallowedChars: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-    disallowedValues: {desc: 1; errorMessage: 1; ignoreCase: 1; mockSamples: 1; val: 1};
-    generator: 1;
-    length: 1;
-    maxLength: 1;
-    minLength: 1;
-    mockSamples: 1;
-    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1};
+    allowedChars: {desc: string; errorMessage: string; ignoreCase: boolean; mockSamples: string | readonly string[]; val: string};
+    allowedValues: {
+      desc: string;
+      errorMessage: string;
+      ignoreCase: boolean;
+      mockSamples: string | readonly string[];
+      val: readonly string[];
+    };
+    contentEncoding: 'base16' | 'base32' | 'base64';
+    contentMediaType: 'application/json';
+    disallowedChars: {desc: string; errorMessage: string; ignoreCase: boolean; mockSamples: string; val: string};
+    disallowedValues: {
+      desc: string;
+      errorMessage: string;
+      ignoreCase: boolean;
+      mockSamples: string | readonly string[];
+      val: readonly string[];
+    };
+    generator: string;
+    length: number;
+    maxLength: number;
+    minLength: number;
+    mockSamples: readonly string[];
+    pattern: {flags: string; message: string; mockSamples: readonly string[]; source: string; unsafePattern: boolean};
     transform: {
-      capitalize: 1;
-      lowercase: 1;
-      replace: {replaceValue: 1; searchValue: 1};
-      replaceAll: {replaceValue: 1; searchValue: 1};
-      trim: 1;
-      uppercase: 1;
+      capitalize: boolean;
+      lowercase: boolean;
+      replace: {replaceValue: string; searchValue: string};
+      replaceAll: {replaceValue: string; searchValue: string};
+      trim: boolean;
+      uppercase: boolean;
     };
   };
-  temporalInstant: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
-  temporalPlainDate: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
-  temporalPlainDateTime: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
-  temporalPlainTime: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
-  temporalPlainYearMonth: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
-  temporalZonedDateTime: {exclusiveMaximum: 1; exclusiveMinimum: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
-  time: {exclusiveMaximum: 1; exclusiveMinimum: 1; format: 1; gt: 1; lt: 1; max: 1; maximum: 1; min: 1; minimum: 1};
+  temporalInstant: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
+  temporalPlainDate: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
+  temporalPlainDateTime: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
+  temporalPlainTime: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
+  temporalPlainYearMonth: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
+  temporalZonedDateTime: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
+  time: {
+    exclusiveMaximum: string;
+    exclusiveMinimum: string;
+    format: string;
+    gt: string;
+    lt: string;
+    max: string;
+    maximum: string;
+    min: string;
+    minimum: string;
+  };
   url: {
-    maxLength: 1;
-    minLength: 1;
-    mockSamples: 1;
-    pattern: {flags: 1; message: 1; mockSamples: 1; source: 1; unsafePattern: 1; val: 1};
+    maxLength: number;
+    minLength: number;
+    mockSamples: readonly string[];
+    pattern: {
+      flags: string;
+      message: string;
+      mockSamples: readonly string[];
+      source: string;
+      unsafePattern: boolean;
+      val: unknown;
+    };
     transform: {
-      capitalize: 1;
-      lowercase: 1;
-      replace: {replaceValue: 1; searchValue: 1};
-      replaceAll: {replaceValue: 1; searchValue: 1};
-      trim: 1;
-      uppercase: 1;
+      capitalize: boolean;
+      lowercase: boolean;
+      replace: {replaceValue: string; searchValue: string};
+      replaceAll: {replaceValue: string; searchValue: string};
+      trim: boolean;
+      uppercase: boolean;
     };
   };
-  uuid: {version: 1};
+  uuid: {version: string};
 };

@@ -295,7 +295,7 @@ func TestFormatSamples_NoRuntimeFormatNoJsRuntime(t *testing.T) {
 	if found.Severity != diagnostics.SeverityError {
 		t.Errorf("severity: got %d want %d (error)", found.Severity, diagnostics.SeverityError)
 	}
-	if len(found.Args) == 0 || found.Args[0] != "(?<=a)b" {
+	if len(found.Args) == 0 || found.Args[0] != "pattern /(?<=a)b/" {
 		t.Errorf("expected the pattern source in args, got %+v", found.Args)
 	}
 	if found := findDiag(resp, diagnostics.CodeFMTSampleMismatch); found != nil {

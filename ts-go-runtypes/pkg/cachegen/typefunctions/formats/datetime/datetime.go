@@ -3,9 +3,11 @@ package datetime
 import (
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -64,10 +66,8 @@ func splitIndex(value, splitChar string) (index, width int) {
 
 func dateTimeParts(params map[string]any) (dateFn, timeFn string, layout boundLayout, ok bool) {
 	layout = boundLayout{date: nestedFormat(params, "date", "ISO"), time: nestedFormat(params, "time", "ISO"), split: "T"}
-	if raw, present := params["splitChar"]; present {
-		if value, isString := raw.(string); isString && value != "" {
-			layout.split = value
-		}
+	if value, present := params["splitChar"].(string); present {
+		layout.split = value
 	}
 	dateFn, dok := dateFormatPureFn(layout.date)
 	timeFn, tok := timeFormatPureFn(layout.time)
@@ -106,11 +106,22 @@ func (dateTimeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) [
 		return []string{"FormatStringDateTime: unknown date or time `format`"}
 	}
 	const label = "FormatStringDateTime"
-	messages := append(nestedLimits(annotation.Params, label), yearWithoutPlace(annotation.Params, label, layout)...)
+	messages := splitCharProblems(annotation.Params, label)
+	messages = append(messages, nestedLimits(annotation.Params, label)...)
+	messages = append(messages, yearWithoutPlace(annotation.Params, label, layout)...)
 	if len(messages) > 0 {
 		return messages
 	}
 	return validateMinMax(annotation.Params, label, dateTimeKind, layout, textValues(dateTimeKind, layout))
+}
+
+// splitCharProblems: the validator skips one character at the first match, and every date layout holds a `-`.
+func splitCharProblems(params map[string]any, label string) []string {
+	split, present := params["splitChar"].(string)
+	if !present || split != "-" && len(utf16.Encode([]rune(split))) == 1 {
+		return nil
+	}
+	return []string{label + ": `splitChar` must be one character other than `-`, such as `T` or a space, not " + jsquote.Double(split)}
 }
 
 func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
