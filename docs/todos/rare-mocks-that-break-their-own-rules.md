@@ -10,7 +10,7 @@ created: 2026-12-31
 
 ## Size
 
-`medium`: ten small causes and one question for the owner, all in the mock generator and its helpers.
+`medium`: eleven small causes and one question for the owner, all in the mock generator and its helpers.
 
 ## Order
 
@@ -37,11 +37,12 @@ Each example was run on `main`, 2026-12-30.
 
 Found with the options, run on 2026-12-31, 200 seeds:
 
-| mock and options                                                                | today                                  | right               |
-| ------------------------------------------------------------------------------- | -------------------------------------- | ------------------- |
-| 9. `createMockDataFn<number>()`, `{minNumber: 0, maxNumber: 1.5}`               | `2`, above the maximum: 40 of 200      | 1.5 at most         |
-| 10. `createMockDataFn<number>()`, `{minNumber: -1e308, maxNumber: 1e308}`       | `Infinity`, 200 of 200                 | a number between    |
-| 11. `createMockDataFn<[string[]]>()`, `{tupleOptions: [{}]}` (needs a cast)     | lists of up to 9940 items              | owner decides       |
+| mock and options                                                             | today                             | right            |
+| ---------------------------------------------------------------------------- | --------------------------------- | ---------------- |
+| 9. `createMockDataFn<number>()`, `{minNumber: 0, maxNumber: 1.5}`            | `2`, above the maximum: 40 of 200 | 1.5 at most      |
+| 10. `createMockDataFn<number>()`, `{minNumber: -1e308, maxNumber: 1e308}`    | `Infinity`, 200 of 200            | a number between |
+| 11. `createMockDataFn<[string[]]>()`, `{tupleOptions: [{}]}` (needs a cast)  | lists of up to 9940 items         | owner decides    |
+| 12. `createMockDataFn<boolean>()`, `{unionIndex: -1}` or `{unionIndex: 0.5}` | a mock, the option is ignored     | throws           |
 
 - 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
 - 3: owner, 2026-12-31: a time limit past midnight throws. This is a breaking change: if this todo waits, build row 3
@@ -54,6 +55,8 @@ Found with the options, run on 2026-12-31, 200 seeds:
 - 10: the same cause as row 1. For a `bigint` the same options throw a raw `RangeError` that names no option.
 - 11: the bag of a tuple slot replaces every option, the defaults too, so what it leaves out is unset. Filling it with
   the defaults changes seeded mocks that pass such a bag.
+- 12: owner rule: an option that is passed is checked, used or not. `enumIndex: -1` throws already. An index past the
+  last member can only be checked where a union is mocked.
 
 ## Direction
 
