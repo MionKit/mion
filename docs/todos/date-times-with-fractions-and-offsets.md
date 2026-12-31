@@ -41,8 +41,8 @@ createValidateFn<Since>()(new Date('2020-01-01T06:00:00Z')); // false, should be
 - Cause of 2: `isoTimeMs` in `formats/datetime/literals.go` drops the offset **on purpose**: "comparison is
   wall-clock, as on the JS side".
 - Owner, 2026-12-31: date limits compare **real moments**, and the offset counts for text formats too.
-- Open, show it with the plan: a time with an offset and no date. `01:00:00+05:00` is `20:00:00Z` the day before, so
-  is it above or below `min: '10:00:00Z'`?
+- Owner, 2026-12-31: a time with an offset and no date compares by its time of day in UTC. `01:00:00+05:00` is
+  `20:00:00Z`, so it passes `min: '10:00:00Z'`. The day it falls on does not count.
 
 ## Direction
 
