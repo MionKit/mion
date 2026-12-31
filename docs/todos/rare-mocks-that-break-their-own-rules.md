@@ -10,7 +10,7 @@ created: 2026-12-31
 
 ## Size
 
-`medium`: eleven small causes and one question for the owner, all in the mock generator and its helpers.
+`medium`: thirteen small causes and one question for the owner, all in the mock generator and its helpers.
 
 ## Order
 
@@ -44,6 +44,13 @@ Found with the options, run on 2026-12-31, 200 seeds:
 | 11. `createMockDataFn<[string[]]>()`, `{tupleOptions: [{}]}` (needs a cast)  | lists of up to 9940 items         | owner decides    |
 | 12. `createMockDataFn<boolean>()`, `{unionIndex: -1}` or `{unionIndex: 0.5}` | a mock, the option is ignored     | throws           |
 
+Found while planning the sample checks, run on 2026-12-31:
+
+| type                                                                           | today               | right  |
+| ------------------------------------------------------------------------------ | ------------------- | ------ |
+| 13. `TF.String<{pattern: {source: '^[A-Z]+$'}; transform: {lowercase: true}}>` | invalid, 100 of 100 | throws |
+| 14. `TF.String<{allowedChars: {val: 'ABC'}; transform: {lowercase: true}}>`    | invalid             | throws |
+
 - 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
 - 3: owner, 2026-12-31: a time limit past midnight throws. This is a breaking change: if this todo waits, build row 3
   on its own, in the breaking release.
@@ -57,6 +64,8 @@ Found with the options, run on 2026-12-31, 200 seeds:
   the defaults changes seeded mocks that pass such a bag.
 - 12: owner rule: an option that is passed is checked, used or not. `enumIndex: -1` throws already. An index past the
   last member can only be checked where a union is mocked.
+- 13 and 14: no value can pass, but nobody wrote a sample, so the build does not see it. Generated samples differ per
+  build, so a build error could come and go.
 
 ## Direction
 
