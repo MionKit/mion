@@ -462,6 +462,16 @@ func refusedFormatDiag(annotation *reflection.FormatAnnotation, decl *declaratio
 	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(decl), Message: annotation.Refused()}
 }
 
+// joinedFormatDiag refuses a template or a literal joined to a format: the printed brand holds only the format's rules.
+// A format the build refuses keeps its own reason, from refusedFormatDiag.
+func joinedFormatDiag(node *reflection.RunType, decl *declaration) *Diagnostic {
+	if node.FormatAnnotation == nil || node.FormatAnnotation.Refused() != "" || node.Kind != reflection.KindTemplateLiteral && node.Kind != reflection.KindLiteral {
+		return nil
+	}
+	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(decl),
+		Message: "a template or a literal joined to a format is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)"}
+}
+
 // unsupportedFormatDiag reports a format family this phase cannot print.
 func unsupportedFormatDiag(name string, decl *declaration) *Diagnostic {
 	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(decl),

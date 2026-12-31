@@ -8,6 +8,9 @@ import (
 var _ typeprint.Printer = (*sourceTypePrinter)(nil)
 
 func (printer *sourceTypePrinter) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	if diag := joinedFormatDiag(n, printer.ctx.decl); diag != nil {
+		return "", true, diag
+	}
 	return printer.ctx.formatBrand(n)
 }
 

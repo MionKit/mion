@@ -233,8 +233,10 @@ func TestOutsideSet_BuilderPropertyReferenceErrors(t *testing.T) {
 
 func TestRefusedFormat_IsNotConverted(t *testing.T) {
 	for spelled, message := range map[string]string{
-		"TF.Email & TF.UUIDv4":                "`TF.Email` and `TF.UUIDv4` are joined",
-		"{a: TF.Number<{min: 5} & {min: 6}>}": "`TF.Number` has two values",
+		"TF.Email & TF.UUIDv4":                                                     "`TF.Email` and `TF.UUIDv4` are joined",
+		"'abc' & TF.Email & TF.UUIDv4":                                             "`TF.Email` and `TF.UUIDv4` are joined",
+		"{run(id: 'abc' & TF.Email & TF.UUIDv4): void}":                            "`TF.Email` and `TF.UUIDv4` are joined",
+		"{a: TF.Number<{min: 5} & {min: 6}>}":                                      "`TF.Number` has two values",
 		"TF.FormattedObject<{a: string}, {minProperties: 1} & {minProperties: 2}>": "`TF.FormattedObject` has two values",
 	} {
 		source := "import * as TF from '@mionjs/run-types/formats';\nexport type Joined = " + spelled + ";\n"
@@ -249,9 +251,11 @@ func TestRefusedFormat_IsNotConverted(t *testing.T) {
 }
 
 func TestRefusedFormat_IsNotConvertedToATypeEither(t *testing.T) {
-	source := buildersHeader + "export const Joined = RT.intersection(TF.email(), TF.uuidv4());\nexport type Joined = InferType<typeof Joined>;\n"
-	_, diags := convertOne(t, source, convert.Options{Target: convert.TargetType})
-	if len(diags) != 1 || !strings.Contains(diags[0].Message, "`TF.Email` and `TF.UUIDv4` are joined") {
-		t.Errorf("want the refusal, got %+v", diags)
+	for _, builder := range []string{"RT.intersection(TF.email(), TF.uuidv4())", "RT.intersection(RT.literal('abc'), RT.intersection(TF.email(), TF.uuidv4()))"} {
+		source := buildersHeader + "export const Joined = " + builder + ";\nexport type Joined = InferType<typeof Joined>;\n"
+		_, diags := convertOne(t, source, convert.Options{Target: convert.TargetType})
+		if len(diags) != 1 || !strings.Contains(diags[0].Message, "`TF.Email` and `TF.UUIDv4` are joined") {
+			t.Errorf("%s: want the refusal, got %+v", builder, diags)
+		}
 	}
 }

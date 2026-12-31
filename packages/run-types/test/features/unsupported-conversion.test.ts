@@ -161,6 +161,30 @@ const UNSUPPORTED: readonly UnsupportedCase[] = [
     keeps: "{owner: string} & TF.FormatBrand<'ownAccount', {k: 1}>",
   },
 
+  {
+    title: 'a template joined to a string format (no builder holds both rules)',
+    files: {
+      'main.ts':
+        "import type * as TF from '@mionjs/run-types/formats';\n" +
+        'export type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;\n',
+    },
+    target: 'builders',
+    code: 'convert-unsupported-kind',
+    says: 'a template or a literal joined to a format',
+    keeps: 'export type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;',
+  },
+  {
+    title: 'a literal joined to a format (no builder holds both rules)',
+    files: {
+      'main.ts':
+        "import type * as TF from '@mionjs/run-types/formats';\n" + "export type Word = 'abc' & TF.String<{maxLength: 6}>;\n",
+    },
+    target: 'builders',
+    code: 'convert-unsupported-kind',
+    says: 'a template or a literal joined to a format',
+    keeps: "export type Word = 'abc' & TF.String<{maxLength: 6}>;",
+  },
+
   // ── Cross-file references the run cannot see ──────────────────────────
   {
     title: 'a reference to a type whose file is not part of the same run',

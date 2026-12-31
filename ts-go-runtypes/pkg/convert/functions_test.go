@@ -98,6 +98,71 @@ func TestChain_BrandedTemplateLiteral(t *testing.T) {
 	}
 }
 
+func TestLiteralJoinedToAFormat_Refused(t *testing.T) {
+	const header = "import {createValidateFn} from '@mionjs/run-types';\nimport type * as TF from '@mionjs/run-types/formats';\nexport enum Color { Red = 'red', Blue = 'blue' }\n"
+	template := "`id-${string}` & "
+	for _, declaration := range []string{
+		"export type Joined = " + template + "TF.String<{maxLength: 6}>;",
+		"export type Joined = " + template + "TF.String<{maxLength: 6}, 'ShortId'>;",
+		"export type Joined = " + template + "TF.String<{maxLength: 6}> & {readonly tag: 1};",
+		"export type Joined = " + template + "TF.String<{trim: true}>;",
+		"export type Joined = " + template + "TF.Email;",
+		"export type Joined = " + template + "TF.IP;",
+		"export type Joined = " + template + "TF.CreditCard;",
+		"export type Joined = " + template + "TF.Domain;",
+		"export type Joined = " + template + "TF.StringUrl;",
+		"export type Joined = " + template + "TF.UUIDv4;",
+		"export type Joined = " + template + "TF.StringDate<{format: 'ISO'}>;",
+		"export type Joined = " + template + "TF.StringTime;",
+		"export type Joined = " + template + "TF.StringDateTime;",
+		"export type Joined = {id: " + template + "TF.String<{maxLength: 6}>; count: number};",
+		"export type Joined = Record<" + template + "TF.String<{maxLength: 6}>, number>;",
+		"export type Joined = {run(id: " + template + "TF.String<{maxLength: 6}>): void};",
+		"export const isJoined = createValidateFn<" + template + "TF.String<{maxLength: 6}>>();",
+		"export type Joined = `id-${'a' | 'b'}` & TF.String<{maxLength: 6}>;",
+		"export type Joined = 'abc' & TF.String<{maxLength: 6}>;",
+		"export type Joined = 5 & TF.Number<{max: 6}>;",
+		"export type Joined = 5n & TF.BigInt<{max: 6n}>;",
+		"export type Joined = ('a' | 'b') & TF.String<{maxLength: 6}>;",
+		"export type Joined = Color & TF.String<{maxLength: 6}>;",
+	} {
+		output, diags := convertOne(t, header+declaration+"\nexport type Plain = boolean;\n", convert.Options{Target: convert.TargetBuilders})
+		if len(diags) != 1 || diags[0].Code != convert.CodeUnsupportedKind || !strings.Contains(diags[0].Message, "a template or a literal joined to a format") {
+			t.Errorf("%s: want the refusal, got %+v", declaration, diags)
+		}
+		if !strings.Contains(output, declaration) || !strings.Contains(output, "RT.boolean()") {
+			t.Errorf("only the refused declaration must stay as written:\n%s", output)
+		}
+	}
+}
+
+func TestLiteralJoinedToAFormat_RefusedToATypeToo(t *testing.T) {
+	for _, builder := range []string{
+		"RT.intersection(RT.templateLiteral(['id-', RT.any()]), TF.string({maxLength: 6}))",
+		"RT.intersection(RT.literal('abc'), TF.string({maxLength: 6}))",
+	} {
+		source := buildersHeader + "export const joinedRT = " + builder + ";\nexport type Joined = InferType<typeof joinedRT>;\n"
+		output, diags := convertOne(t, source, convert.Options{Target: convert.TargetType})
+		if len(diags) != 1 || !strings.Contains(diags[0].Message, "a template or a literal joined to a format") || !strings.Contains(output, builder) {
+			t.Errorf("want the refusal, got %+v\n%s", diags, output)
+		}
+	}
+}
+
+func TestChain_LiteralOrFormatAlone(t *testing.T) {
+	source := "import type * as TF from '@mionjs/run-types/formats';\n" +
+		"export type Id = `id-${string}`;\nexport type Word = 'abc';\nexport type Branded = 'abd' & {readonly __brand: 'Word'};\n" +
+		"export type Count = 5 & {readonly __brand: 'Count'};\nexport type Short = TF.String<{maxLength: 6}>;\n"
+	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)
+	for _, want := range []string{"getRunType<`id-${string}`>()", "RT.literal('abc')", "getRunType<'abd' & {readonly __brand: 'Word'}>()",
+		"getRunType<5 & {readonly __brand: 'Count'}>()", "TF.string({maxLength: 6})"} {
+		if !strings.Contains(builderForm, want) {
+			t.Errorf("lost %q:\n%s", want, builderForm)
+		}
+	}
+	convertAndCheckIDs(t, builderForm, convert.TargetType)
+}
+
 func TestChain_BareObject(t *testing.T) {
 	source := "export type Anything = {payload: object};\n"
 	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)
