@@ -37,7 +37,7 @@ createValidateFn<Map>()({k: 'a'}); // false, should be true
 
 ## Direction
 
-Ask the same question for `Map` and `Set` in `NativeCollectionOf`. A type of a module that adds members to the global
+Ask the same question for `Map` and `Set` in `NativeClassName` (`typeid/nativecollection.go`). A type of a module that adds members to the global
 `Map` stays the built-in one. The implementer plans the details.
 
 ## Docs
