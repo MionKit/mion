@@ -117,16 +117,15 @@ const (
 	// run AOT in Go.
 	CodeFMTInvalidParams = "format-invalid-params"
 
-	// CodeFMTSampleBounds: a declared mockSample violates a statically checkable sibling constraint
-	// (length bounds, allowedChars / disallowedChars / disallowedValues). Same doctrine as format-sample-mismatch: a
-	// sample its own siblings reject is a type-definition bug. One diagnostic per violated
-	// constraint, since the pipeline dedups per code per walk. Also a sample the format's own `transform`
-	// makes invalid, since a mock returns it rewritten. Args: [what is wrong with which samples].
+	// CodeFMTSampleBounds: a declared mockSample breaks a sibling checked statically (length bounds, allowedChars,
+	// disallowedChars, disallowedValues), or the format's own `transform` makes it invalid, since a mock returns it rewritten.
+	// A type-definition bug, like format-sample-mismatch. One diagnostic joins all: the pipeline dedups per code per walk.
+	// Args: [what is wrong with which samples].
 	CodeFMTSampleBounds = "format-sample-out-of-bounds"
 
 	// CodeFMTMissingJsRuntime: a pattern (the real `new RegExp`), or samples beside a `transform`, need the
-	// JS engine and none could run. Fail-closed, and the entry still renders, so what ships is a
-	// validator nothing checked. A project with neither never needs a JS runtime. Args: [what is checked, reason].
+	// JS engine and none could run. Fail-closed, yet the entry still renders, so an unchecked validator ships.
+	// A project with neither never needs a JS runtime. Args: [what is checked, reason].
 	CodeFMTMissingJsRuntime = "format-no-js-runtime"
 
 	// CodeFMTSampleGenFailed: a pattern declares no mockSamples and none could be generated
@@ -141,10 +140,9 @@ const (
 	// Args: [format name, the pool in use, the conflicting pool, the site that interned first].
 	CodeFMTSampleConflict = "format-sample-conflict"
 
-	// CodeFMTPatternTimeout: the JS engine could not evaluate a pattern against one sample inside the
-	// sidecar's budget, even on the quiet retry. Same doctrine as format-no-js-runtime: the validator would run
-	// that same regex. TRANSIENT, because a saturated host blows the budget on a fine pattern, so it
-	// is never persisted or memoized and the next build re-evaluates. Args: [what is checked, reason].
+	// CodeFMTPatternTimeout: one sample ran out of the sidecar's budget, even on the quiet retry. An error, as with
+	// format-no-js-runtime: the validator would run that same regex. TRANSIENT, never persisted or memoized, because a
+	// saturated host blows the budget on a fine pattern. Args: [what is checked, reason].
 	CodeFMTPatternTimeout = "format-pattern-timeout"
 
 	// CodeFMTPatternUnsafe: a `pattern` can be made to backtrack exponentially, so the emitted

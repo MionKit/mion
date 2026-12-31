@@ -9,9 +9,8 @@ import (
 	"strings"
 )
 
-// bigIntRawString returns a bigint param's raw decimal digits, unwrapping the `{val, …}` meta object.
-// A param arrives as a string from tsgo's TypeToString, usually with a trailing `n`; the strip is defensive so
-// both "123n" and "123" work. Full precision is preserved, never through float64.
+// bigIntRawString returns a bigint param's decimal digits; a text never goes through float64, so it keeps full precision.
+// tsgo's TypeToString usually prints a trailing `n`; the strip is defensive, so "123n" and "123" both work.
 func bigIntRawString(params map[string]any, key string) (string, bool) {
 	raw, ok := params[key]
 	if !ok {

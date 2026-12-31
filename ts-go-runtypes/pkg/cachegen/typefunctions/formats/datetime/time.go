@@ -45,8 +45,7 @@ func timeFormatPureFn(format string) (string, bool) {
 	return "", false
 }
 
-// ValidateParams checks the `format` layout is supported and validates the min/max bounds, a relative one using
-// only time components.
+// ValidateParams allows a relative bound only time components.
 func (timeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil

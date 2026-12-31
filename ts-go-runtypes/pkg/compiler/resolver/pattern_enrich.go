@@ -97,9 +97,8 @@ func (sess *Session) mockSeedBasis() map[string][]string {
 	return out
 }
 
-// enrichParamsTree enriches one params-like map, then recurses into its map-valued children (sub-format
-// params). A non-format map is a harmless no-op, having no nested `pattern` key. Depth is bounded
-// defensively: real annotations nest two levels at most.
+// enrichParamsTree walks sub-format params too; a map that is no format is harmless, having no `pattern` key.
+// The depth cap is defensive: real annotations nest two levels at most.
 func (sess *Session) enrichParamsTree(engine jsengine.Engine, params map[string]any, path string, seeds []string, depth int) {
 	if params == nil || depth > 8 {
 		return
@@ -112,8 +111,7 @@ func (sess *Session) enrichParamsTree(engine jsengine.Engine, params map[string]
 	}
 }
 
-// enrichOneParams writes pattern.mockSamples for one params map carrying a sample-less pattern, or one
-// whose pool WE generated under a different seed basis; declared samples always win.
+// enrichOneParams fills a sample-less pattern, or a pool WE generated under another seed basis; declared samples win.
 func (sess *Session) enrichOneParams(engine jsengine.Engine, params map[string]any, path string, seeds []string) {
 	pattern, ok := params["pattern"].(map[string]any)
 	if !ok {
@@ -156,8 +154,7 @@ func (sess *Session) enrichOneParams(engine jsengine.Engine, params map[string]a
 		// An engine-level failure is left to the emitter's own TestPattern call, which raises format-no-js-runtime.
 		return
 	}
-	// A timed-out self-check is recorded as such: the emitter raises the transient format-pattern-timeout (never cached)
-	// for it instead of a permanent format-sample-generation-failed.
+	// The emitter raises the transient format-pattern-timeout, never cached, not format-sample-generation-failed.
 	if result.TimedOut != "" {
 		sess.patternGenFailures[failureKey] = formats.PatternGenFailure{Reason: result.TimedOut, TimedOut: true}
 		return
@@ -167,8 +164,7 @@ func (sess *Session) enrichOneParams(engine jsengine.Engine, params map[string]a
 		return
 	}
 	if result.CompileError != "" || len(result.Values) == 0 {
-		// CompileError is format-invalid-params's lane (the emitter re-compiles); an empty clean result is a defensive
-		// impossibility, so record nothing.
+		// The emitter re-compiles and raises format-invalid-params; an empty clean result should be impossible.
 		return
 	}
 	values := make([]any, len(result.Values))

@@ -41,7 +41,6 @@ func dateFormatPureFn(format string) (string, bool) {
 	return "", false
 }
 
-// readFormat reads the `format` layout, "ISO" by default.
 func readFormat(params map[string]any) string {
 	if value, isString := params["format"].(string); isString {
 		return value
@@ -49,8 +48,7 @@ func readFormat(params map[string]any) string {
 	return "ISO"
 }
 
-// ValidateParams checks the `format` layout is supported and validates the min/max bounds, a relative one using
-// only date components. Surfaced as CodeFMTInvalidParams.
+// ValidateParams surfaces as CodeFMTInvalidParams; a relative bound may use only date components.
 func (dateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
 	if annotation == nil {
 		return nil

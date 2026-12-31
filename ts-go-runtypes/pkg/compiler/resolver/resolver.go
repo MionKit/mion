@@ -216,7 +216,7 @@ type Session struct {
 	// rtStore is the on-disk RT artifact cache shared by every renderXxxModule call; nil means no cache wired, which
 	// is what a resolver built without a CacheDir gets.
 	rtStore *diskcache.Store
-	// patternSeedBasis records, per (nodeID, pattern source), the mock.seed basis its generated mockSamples pool was
+	// patternSeedBasis records, per (nodeID and param path, pattern source), the mock.seed basis its generated mockSamples pool was
 	// built under, so a basis change mid-session regenerates OUR pool and never touches declared samples.
 	patternSeedBasis map[string]string
 

@@ -6,8 +6,7 @@ import (
 	"strconv"
 )
 
-// ReadNumberParam extracts a numeric param value.
-// float64 is the canonical JSON-decoded form; the int variants and strings are accepted too.
+// ReadNumberParam takes float64, the canonical JSON-decoded form, and also the int variants and strings.
 func ReadNumberParam(params map[string]any, key string) (float64, bool) {
 	raw, ok := params[key]
 	if !ok {
@@ -49,7 +48,7 @@ func PatternSampleLengthHints(params map[string]any) (int, int) {
 	return minLength, maxLength
 }
 
-// ReadBoolParam reads a boolean param; present is false when the value isn't a bool.
+// ReadBoolParam: present is false when the value isn't a bool.
 func ReadBoolParam(params map[string]any, key string) (value, present bool) {
 	raw, ok := params[key]
 	if !ok {

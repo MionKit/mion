@@ -66,7 +66,7 @@ func readReplaceParam(transform map[string]any, key string) (search, replace str
 	return jsquote.GoForm(searchValue), jsquote.GoForm(replaceValue), true
 }
 
-// ValidateTransformParams checks that a replacement has both its texts; formatLabel ("FormatEmail") prefixes each message.
+// ValidateTransformParams checks that a replacement has both its texts; formatLabel is like "FormatEmail".
 func ValidateTransformParams(params map[string]any, formatLabel string) []string {
 	transform := ReadTransformParams(params)
 	var messages []string

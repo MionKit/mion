@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// WrongOptions are the options of one format mion does not know or cannot read: where each is, and one message for each.
+// WrongOptions are the options of one format mion does not know or cannot read.
 type WrongOptions struct {
 	paths   map[string]bool
 	Reasons []string
@@ -51,7 +51,7 @@ func (found *WrongOptions) add(path, reason string) {
 	found.Reasons = append(found.Reasons, reason)
 }
 
-// oneTypeFlags are the types this check judges: a union, a generic or `never` is no exact value, which has its own message.
+// oneTypeFlags are the types judged here: a union, a generic or `never` is no exact value and has its own message.
 const oneTypeFlags = checker.TypeFlagsStringLike | checker.TypeFlagsNumberLike | checker.TypeFlagsBigIntLike | checker.TypeFlagsBooleanLike |
 	checker.TypeFlagsESSymbolLike | checker.TypeFlagsNull | checker.TypeFlagsVoid | checker.TypeFlagsObject
 
