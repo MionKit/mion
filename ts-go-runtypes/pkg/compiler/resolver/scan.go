@@ -501,12 +501,8 @@ type injectMarker struct {
 	fnKeys     []string
 }
 
-// analyzeCall inspects one call expression, the checker-bound analysis half of the scan: it validates every
-// CompTimeArgs / PureFunction argument of the resolved signature whether or not the call also carries an injection
-// marker (the marker IS the contract, not the function name or position), then emits a pendingCall per injecting
-// slot for the commit phase to assign ids and mint Sites.
-// Diagnostics flow independently of Site emission. Every checker read goes through state.scanChecker, so this can
-// run on any pool checker; only commitPending touches the cache.
+// analyzeCall checks every CompTimeArgs / PureFunction argument, marker or not; each injecting slot gets a pendingCall.
+// Reads go through state.scanChecker, so any pool checker can run it; only commitPending touches the cache.
 func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, []diagnostics.Diagnostic) {
 	signature := checker.Checker_getResolvedSignature(state.scanChecker, call, nil, 0)
 	if signature == nil {
@@ -523,8 +519,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	trailingComma := false
 	if arguments != nil {
 		argsCount = len(arguments.Nodes)
-		// The AST's own record of the trailing comma survives comments and whitespace, so the TS-side
-		// injector never has to scan source bytes backward.
+		// Read off the AST, so the TS-side injector never has to scan source bytes backward for it.
 		trailingComma = arguments.HasTrailingComma()
 	}
 	compTimeSlots := make([]bool, len(parameters))
@@ -540,8 +535,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		paramType := checker.Checker_getTypeOfSymbol(state.scanChecker, paramSymbol)
 		kind, typeArg, matched := state.detectMarker(paramType)
 		if !matched && comptimeargs.IsCompTimeArgsParamNode(state.scanChecker, paramSymbol, state.sess.marker) {
-			// CompTimeArgs is the zero-cost identity marker (markers.ts): its resolved type carries no
-			// alias or brand for DetectAny, so it is recognised off the parameter's annotation node.
+			// CompTimeArgs resolves with no alias or brand for DetectAny (markers.ts), so read the annotation node.
 			kind, matched = marker.KindCompTimeArgs, true
 		}
 		if !matched {
@@ -556,12 +550,10 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		}
 		switch kind {
 		case marker.KindInjectRunTypeId:
-			// EVERY injection-marker parameter is its own slot: a wrapper may declare several, each
-			// injecting at its own index, and the free-type-parameter / pass-through gates run per slot.
+			// A wrapper may declare several injection markers, each injecting at its own index.
 			markers = append(markers, injectMarker{paramIndex: paramIndex, kind: kind, typeArg: typeArg})
 		case marker.KindInjectTypeFnArgs:
-			// Same, plus the Fn type-args naming the function families, so the backend emits only the
-			// demanded caches; the fnIds are computed per slot below.
+			// The Fn type-args name the function families, so the backend emits only the demanded caches.
 			var fnKeys []string
 			if keys, fnOK := marker.FnKeysForInjectTypeFnArgs(state.scanChecker, paramType, state.sess.marker); fnOK {
 				fnKeys = keys
@@ -585,8 +577,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 				}
 			}
 		case marker.KindPureFunction, marker.KindPureFunctionFactory:
-			// Both pure-fn form markers enforce the same inline + purity rules (purefn-not-inline / the purity codes):
-			// the direct/factory distinction is a build-time wrap concern, not a validation one.
+			// The direct / factory difference matters only to the build-time wrap, not to these checks.
 			if paramIndex >= argsCount {
 				continue
 			}
@@ -611,19 +602,14 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	if len(markers) == 0 {
 		return nil, diags
 	}
-	// NESTED-BUILDER SKIP: the enclosing marker reflects a nested marker-package builder as a child, so it needs no id.
-	// Only injection markers enclose; `optional(...)`, plain helpers and vitest's `expect` are transparent.
+	// The enclosing marker reflects a nested marker-package builder as a child, so it needs no id.
 	// Every other nested marker call (getRunType, getRunTypeId, createX, tableFromType) throws "no id injected" without one.
 	if state.enclosedByInjectionMarker(call) &&
 		builders.IsMarkerBuilderCall(state.scanChecker, call, state.sess.marker) {
 		return nil, diags
 	}
-	// EXPLICIT PASS-THROUGH: a marker parameter the caller already filled is a forwarded handle or explicit id,
-	// not an injection request, as when a wrapper forwards its own injected handle inward
-	// (`getRunType<T>(undefined, id)`). argsCount is contiguous, so the injecting slots are exactly the trailing
-	// block paramIndex >= argsCount. This filter MUST precede the free-type-parameter (marker-in-generic-function) check in the
-	// per-slot paths: inside a generic wrapper body `T` IS the wrapper's free type parameter, so marker-in-generic-function would
-	// halt the build on the documented wrapper pattern, where the forwarded handle is a legitimate value.
+	// A filled marker parameter is a forwarded handle or explicit id, as in `getRunType<T>(undefined, id)`.
+	// Must run before the marker-in-generic-function check: a wrapper forwarding its handle has a free `T`, legitimately.
 	var injecting []injectMarker
 	for _, m := range markers {
 		if argsCount > m.paramIndex {
@@ -634,9 +620,8 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	if len(injecting) == 0 {
 		return nil, diags
 	}
-	// A CompTimeHints options parameter may carry the mock.seed hint, a wrapper redeclaring the bag included. Behind the
-	// injecting gate above, so a plain call never pays the per-parameter annotation walk. Lenient by the marker's
-	// contract: a dynamic bag yields no hint, never a diagnostic.
+	// A CompTimeHints bag may carry mock.seed; read after the injecting gate, so a plain call skips the walk.
+	// A dynamic bag yields no hint, never a diagnostic.
 	mockSeed := ""
 	for paramIndex := 0; paramIndex <= lastIndex && paramIndex < len(parameters); paramIndex++ {
 		if parameters[paramIndex] == nil {
@@ -651,8 +636,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		}
 		break
 	}
-	// SINGLE TRAILING MARKER: the full path, with reflect-form, comptime options, annotation honoring and the
-	// Temporal-not-loaded guard.
+	// A single trailing marker takes the full path: reflect-form, comptime options, annotations, Temporal-not-loaded guard.
 	if len(injecting) == 1 && injecting[0].paramIndex == lastIndex {
 		optionsArgsCount := optionsArgsCountFor(call, compTimeSlots, lastIndex, argsCount)
 		pending, extra, ok := state.analyzeTrailingInjection(file, call, parameters, injecting[0], lastIndex, argsCount, optionsArgsCount, trailingComma)
@@ -661,12 +645,8 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			return nil, diags
 		}
 		pending.mockSeed = mockSeed
-		// Unused-builder-const elision: a value-first builder call whose result is provably unused in its own
-		// file (discarded, or bound to a non-exported const referenced only via `typeof` in type position)
-		// emits no reflection graph. Dropping the pending is the whole mechanism: no injection, no reflection
-		// root, the type never interned; the diagnostics collected above are KEPT. The builderResult runtime
-		// tolerates the missing id, and getRunType is excluded inside IsValueBuilderCall because it throws
-		// without one.
+		// An unused builder result emits no reflection graph: its type is never interned, its diagnostics above are KEPT.
+		// The runtime tolerates the missing id, except in getRunType, which IsValueBuilderCall excludes.
 		if pending.fnId == "" && len(pending.fnIds) == 0 &&
 			builders.IsValueBuilderCall(state.scanChecker, call, state.sess.marker) &&
 			builders.UnusedBuilderConst(state.scanChecker, call) {
@@ -674,8 +654,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		}
 		return []pendingCall{pending}, diags
 	}
-	// MULTI-SLOT INJECTION: several marker parameters, or a single non-trailing one, each injecting at their own
-	// index. No reflect-form: a wrapper call passes T through explicit type arguments.
+	// Several marker parameters, or one non-trailing. No reflect-form: a wrapper call passes T as explicit type arguments.
 	pendings, extra := state.analyzeMultiSlotInjection(file, call, injecting, compTimeSlots, argsCount, trailingComma)
 	diags = append(diags, extra...)
 	return pendings, diags

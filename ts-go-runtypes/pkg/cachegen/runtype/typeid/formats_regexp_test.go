@@ -13,9 +13,7 @@ import (
 // AST-level read, not a type-level one. (A regex's source can't live at
 // the type level, so the call-site AST is the only door.)
 
-// scanFormatPattern scans `pattern: typeof p` where p is built by a
-// registerFormatPattern({...}) call and returns the resolved pattern
-// object from FormatAnnotation.Params.
+// scanFormatPattern returns the pattern resolved from `pattern: typeof p`, p being a registerFormatPattern({...}) call.
 func scanFormatPattern(t *testing.T, constDecl string) (*reflection.RunType, map[string]any) {
 	t.Helper()
 	root := runFormatScan(t, `
@@ -154,8 +152,7 @@ func TestFormatPattern_ValueFirstSourceFlagsObject(t *testing.T) {
 }
 
 func TestFormatPattern_ValueFirstRegisterFormatPatternValue(t *testing.T) {
-	// `pattern: p` where p is a registerFormatPattern(...) const — recovered by
-	// resolving the identifier to its initializer call (mockSamples included).
+	// Recovered by resolving the identifier `p` to its initializer call, mockSamples included.
 	pattern := scanValueFirstPattern(t, `
 declare const patternBrand: unique symbol;
 interface FormatPattern { readonly [patternBrand]: true }

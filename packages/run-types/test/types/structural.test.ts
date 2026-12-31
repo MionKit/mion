@@ -25,14 +25,8 @@ describe('structural brand keys — type-only assertions', () => {
 
 // ── A Map's `contains` child must be a two-slot tuple ──
 //
-// A Map's ENTRY is its `[key, value]` pair, so `contains` on a Map is matched
-// against a pair. A child of any other shape matches NO entry, which means
-// `{contains: number}` would compile into a validator that always rejects, and
-// nothing downstream can tell that from a deliberately strict constraint: the
-// emitted count simply stays 0, so `minContains: 1` never holds. That is the
-// silent-failure class this file exists for, so the slot is CONSTRAINED
-// (`FormattedMapParams`) and the rejections are pinned here. An array and a Set
-// keep the unconstrained slot on purpose, since their entry is a single value.
+// Any other shape matches NO entry, so `{contains: number}` would silently build an always-rejecting validator.
+// An array and a Set keep the unconstrained slot on purpose: their entry is a single value.
 function assertionsMapContainsTakesAPair(): void {
   // ACCEPTED — a pair, either half pinned or left `unknown` to skip it.
   type Roles = TF.FormattedMap<Map<string, number>, {contains: ['admin', unknown]}>;
