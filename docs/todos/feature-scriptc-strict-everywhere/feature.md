@@ -15,10 +15,11 @@ suite and benchmark on the strict build. Each part at most complex, its own PR a
 
 ## Status
 
-Ready, and waits for the owner's word to start building. The three features it waited for are merged: the generated
-code optimisation, the visitor contract test and the generated mock functions
-(`docs/done/feature-generated-mock-functions/`, last PR #979). Every part todo was checked against that main on
-2026-12-30. A part is `blocked` only by the parts before it.
+Ready, and waits for the owner's word to start building. The update to scriptc 0.6.1 comes before it (owner,
+2026-12-31): it fixes bugs 1, 3, 15 and 18, so every line below and in the parts that calls them open is checked then.
+The three features it waited for are merged: the generated code optimisation, the visitor contract test and the
+generated mock functions (`docs/done/feature-generated-mock-functions/`, last PR #979). Every part todo was checked
+against that main on 2026-12-30. A part is `blocked` only by the parts before it.
 
 Each part's build session re-checks its todo against main first, and measures its strict pins again.
 

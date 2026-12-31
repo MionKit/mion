@@ -37,6 +37,10 @@ put whole walks on the loose path:
 - **On the plain typed build** removeUnknownKeys is loose on any reachable index signature (no `DataOnlyValues`).
 - **The format transform** is loose on a mixed object it writes keys of, and under scriptc it rebuilds a record with a
   declared property, several value types or a readonly key as `const r0: any = {}`.
+- **A transform on a pattern's values does not build natively** (added 2026-12-31, also not strict):
+  `createFormatTransformFn<TF.FormattedObject<{a: string}, {patternProperties: {'^a': TF.Uppercase}}>>()` stops with
+  SC0001, "string can't be used to index". It writes `v[key]` on a type with no index. A `Record<string, string>`
+  builds.
 
 Tiny example (bug 11, the registry's repro, scriptc 0.5.1):
 
@@ -270,5 +274,6 @@ none (re-check).
   the single named bug-11 gap.
 - Part 2's gap list lost this part's rows; Go and JS suites pass; scriptc suites pass with no pin raised, each pin
   this part moved lowered to the measured value.
+- The transform on a pattern's values (Problem) builds and runs natively, with the result Node gives.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.

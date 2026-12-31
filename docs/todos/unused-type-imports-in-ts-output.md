@@ -13,6 +13,10 @@ created: 2026-12-27
 `medium`: one area (the rewrite of the emitted source file), but it needs a new step that finds which imports lost
 their last use.
 
+## Order
+
+After the breaking release (owner, 2026-12-31).
+
 ## Intent
 
 A TypeScript build (`emitMode: 'ts'`) moves a pure function's body, with copies of its types, into a generated module.
@@ -70,7 +74,7 @@ Options:
 3. **Remove every unused import.** Rejected: an import the author left unused is theirs, and their own source check
    already reports it.
 
-The owner asked for this todo. There was no further discussion of the options.
+Owner, 2026-12-31: option 1.
 
 ## Direction
 

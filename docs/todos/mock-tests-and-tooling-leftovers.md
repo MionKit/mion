@@ -1,0 +1,54 @@
+---
+type: chore
+spec: guidelines
+size: medium
+status: ready
+created: 2026-12-31
+---
+
+# Leftovers in the mock tests, the fuzz lanes and a lint script
+
+## Size
+
+`medium`: test and script changes only.
+
+## Order
+
+After the breaking release (owner, 2026-12-31).
+
+## Intent
+
+Six small gaps, none changes what a user gets.
+
+## Context
+
+Checked on `main`, 2026-12-30.
+
+1. **Go tests that read generated code as text.** Two mock test files and at least ten more use regular expressions or
+   a text search, which `AGENTS.md` forbids. Read the code tree instead, all files together.
+2. **`lint:directives` from the root** calls a good `@mion-downgrade-error` on a Temporal limit unused: it uses the root
+   tsconfig, which has no Temporal. Give the script the package's tsconfig.
+3. **Close fuzz seeds repeat each other.** Two runs with entry seeds 100 and 101 share 700 of 700 seeds. Fix the seed
+   mixer and redo the pinned seeds.
+4. **Two stale comments:** the numbers in `builderCost.compile.test.ts`, and the one above `foldBrands` in the tuple
+   merge test.
+5. **Fuzz with `values`.** The lanes only pass an empty `values`. Add random ones in the normal mock lane, checked by
+   the validator and by "the value asked for is in the result". No second mock maker.
+6. **Fuzz at the depth limit.** Nothing checks that a type that holds itself, and has a finite value, never throws
+   there: `interface Tree {next?: Tree}` with `{mock: {maxMockRecursion: 1}}`. One rule in the same lane.
+
+## Direction
+
+One commit each. A bug the better fuzz lanes find gets its own fix. The implementer plans the details.
+
+## Docs
+
+Docs: none, because nothing a user sees changes.
+
+## Done when
+
+- No mock test reads generated code as text.
+- Two close entry seeds share no seed.
+- Both new fuzz rules ran in a long run with no failure left.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.

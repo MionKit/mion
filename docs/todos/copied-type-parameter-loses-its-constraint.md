@@ -12,6 +12,11 @@ created: 2026-12-27
 
 `small`: one more case for the existing rule that types an uncopyable type as `any`, plus tests.
 
+## Order
+
+After the breaking release (owner, 2026-12-31). Build the two todos on copied types in a pure function's module
+together: same code.
+
 ## Intent
 
 **Low priority: this is rare.** A TypeScript build (`emitMode: 'ts'`) copies the types a pure function names into its
@@ -70,12 +75,12 @@ Options:
    their shape.
 4. **Leave it and document it.** Fair given how rare it is. A user can name a plain type instead.
 
-The owner asked for this todo. There was no further discussion of the options.
+Owner, 2026-12-31: option 1.
 
 ## Direction
 
-Option 1, picked up when someone is working on copied types anyway. The implementer plans the details. A fix must keep
-every type that compiles today exactly as it is written now, and must count a type that becomes `any` as not copied.
+Option 1. The implementer plans the details. A fix must keep every type that compiles today exactly as it is written
+now, and must count a type that becomes `any` as not copied.
 
 ## Limits
 

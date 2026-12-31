@@ -12,6 +12,11 @@ created: 2026-12-27
 
 `complex`: a new build error, which can stop a build that passes today.
 
+## Order
+
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
+
 ## Intent
 
 mion reads a limit from its type, so it needs one exact value. When the type is wider, the limit is dropped and the
@@ -44,6 +49,8 @@ createValidateFn<AtMost<3>>()(9); // false
 
 - The same helper used with no value, `AtMost<number>`, ignores the limit. Some users may rely on that to say "no limit".
 - Found while checking the params of every format. The owner approved a todo for a build error on 2026-12-27.
+- Owner, 2026-12-31: a build error, since what mion cannot honour is never ignored in silence. **First count how many
+  of our own types it would stop, and show the owner.** Nothing is built before that.
 
 ## Direction
 
@@ -55,8 +62,8 @@ A build error at the place that uses the type. It names the param and the type i
 - `undefined` counts as "not set", so a helper type keeps a way to say "no limit".
 - The existing messages for bigint, dates and builders stay, or become this one if that is less code.
 
-Before building, count the existing types it would refuse in the tests, examples and docs, and show the owner any that
-look like a real use. The implementer plans the details.
+**First step:** count the types it would refuse in the tests, examples, docs and packages, show the owner the number
+and any that look like a real use, and wait. The implementer plans the details.
 
 ## Limits
 
@@ -71,6 +78,7 @@ change touched, review its report against the code, and commit it as its own com
 
 ## Done when
 
+- The owner saw the count before the build.
 - Every ignored row above is a build error, as a type and as a builder.
 - The two rows that are right today still build and give the same answers.
 - The release notes name the new error.

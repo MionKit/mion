@@ -7,6 +7,10 @@ created: 2026-12-14
 
 # Wire types: move the every-node wire tests into their own suite under test/suites/
 
+## Order
+
+Before the scriptc strict feature starts, which adds rows to these tests (owner, 2026-12-31).
+
 ## Intent
 
 `packages/run-types/test/features/` holds one test per feature. The wire type tests are not a feature test: they are a

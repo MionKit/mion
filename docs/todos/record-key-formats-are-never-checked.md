@@ -11,7 +11,12 @@ created: 2026-12-27
 ## Size
 
 `complex`: a check per key in every family that walks an index signature, the mock's keys, the JSON schema, and the disk
-cache version.
+cache version. Breaking: data with wrong keys starts to fail.
+
+## Order
+
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Intent
 
@@ -42,6 +47,8 @@ createParseFn<Record<TF.Email, number>>()({nope: 1}); // {nope: 1}
 - `propertyNames` checks **every** key. An index signature must check only the keys that are not declared:
   `{id: number; [k: TF.Email]: number}` has to accept `id`.
 - Owner, 2026-12-27: yes to this todo.
+- Owner, 2026-12-31: the keys are checked, never rewritten. `Record<TF.Lowercase, string>` refuses `{ABC: 'x'}` and
+  does not turn it into `{abc: 'x'}`: two keys could become one and lose a value.
 
 ## Direction
 
@@ -55,14 +62,10 @@ createParseFn<Record<TF.Email, number>>()({nope: 1}); // {nope: 1}
 Speed matters: a record whose key has no format keeps the same code. The disk cache version goes up, main's value + 1 at
 merge time. The implementer plans the details.
 
-**Build it after the generated mocks feature** (`docs/done/feature-generated-mock-functions/`): it needs that feature's string
-generators, and the walker that would need the same change is gone by then.
+## Limits
 
-## Questions for the owner, with the plan
-
-- `Record<TF.Lowercase, string>`: should the format transform also change the keys, `{ABC: 'x'}` to `{abc: 'x'}`?
-  Recommended: no, only the check, since two keys could become one and lose a value.
-- This changes behaviour: data with wrong keys starts to fail. Seeded mocks of these types change too.
+- A format transform never changes a key.
+- Seeded mocks of these types change.
 
 ## Tests
 
@@ -81,6 +84,7 @@ change touched, review its report against the code, and commit it as its own com
 
 - Every row of the table refuses the wrong key, in JavaScript and in a scriptc build.
 - Mocks of these types are valid.
+- The release notes name the change.
 - Records with no key format keep the same generated code.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.

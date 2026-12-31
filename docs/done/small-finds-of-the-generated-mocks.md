@@ -2,11 +2,32 @@
 type: chore
 spec: guidelines
 size: medium
-status: ready
+status: closed
 created: 2026-12-27
 ---
 
 # Small finds while building the generated mocks
+
+**Closed (owner, 2026-12-31).** Every row was run on `main`, 2026-12-30, and has its place. Each group below is a todo
+of its own, unless it says otherwise:
+
+| rows                              | where it went                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| 3, 4, 22, 82                      | mock options that are `undefined` or not a number                               |
+| 6, 107                            | unknown format options, and wrong ones at a serializer                          |
+| 24, 25, 30                        | sample values and `splitChar` checked at build                                  |
+| 18, 50                            | an object joined with a primitive                                               |
+| 20                                | `ReadonlyMap` and `ReadonlySet` as data                                         |
+| 1, 2, 29, 31, 60, 70, 71, 108     | rare mocks that break their own rules                                           |
+| 15, 17, 19, 51, 109, 110          | mock tests and tooling                                                          |
+| 61, 81                            | types only                                                                      |
+| 74                                | `mion convert` and two recursive types of one shape                             |
+| 9, 28, 54, 73, 102, 105           | one line each in the guides                                                     |
+| 62, 84                            | new entries in the list of scriptc bugs to report                               |
+| 72                                | the index signature part of the scriptc strict feature                          |
+| 12, 13, 14, 83, 85, 104           | dropped: scriptc bugs with an entry already (85 and 14 are bug 15, fixed in 0.6.1) |
+| 5, 8, 16, 63                      | dropped: solved for the most part, or too rare                                  |
+| 106                               | nothing to do, the native guide says it                                         |
 
 ## Size
 

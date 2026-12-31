@@ -30,6 +30,7 @@ Counted on 2026-12-27:
   saw it.
 - The same file starts on the schedule, so its syntax is fine. What differs is the trigger. It is the only workflow here
   that uses `pull_request_target`.
+- Counted again on 2026-12-30: 197 of 197 runs on closed pull requests are `startup_failure`.
 - The cause is not known. First things to check, in the repository or organization settings, which need the owner:
   whether Actions rules refuse `pull_request_target`, and whether they refuse `actions: write` for it.
 - The effect: caches of closed pull requests stay until GitHub removes them for age or space, and newer useful caches can

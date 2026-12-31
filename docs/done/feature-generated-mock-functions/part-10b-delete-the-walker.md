@@ -59,4 +59,4 @@ part 10a's cases: no row changed. One digit changed on purpose made it fail. The
 
 - A value with a string `id` and a `kind` is taken for a run type: `createMockDataFn({id: 'abc', kind: 'circle', r: 1})` throws.
 - A validator made from a schema typed `RunType<unknown>` accepts everything, with no diagnostic.
-- Small finds on the way are in `docs/todos/small-finds-of-the-generated-mocks.md`.
+- Small finds on the way are in `docs/done/small-finds-of-the-generated-mocks.md`.

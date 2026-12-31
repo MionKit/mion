@@ -6,7 +6,7 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report twenty-nine compiler bugs upstream
+# scriptc: report twenty-nine compiler bugs upstream
 
 ## Size
 
@@ -14,28 +14,68 @@ medium: one entry per bug in the workaround registry, each a repro run and an up
 
 ## Why
 
-Twenty-nine scriptc bugs, each an entry with a `bug` number in `ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a
-standalone repro in `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-six force workarounds in
-mion; bug 19 has none, mion's emitted code never hits it, and bug 32 has none: no valid value has a `never` slot. Bug
-21 has none yet: a `--strict` build of a type holding itself through an array fails. None is filed upstream yet.
+The registry (`ts-go-runtypes/pkg/target/scriptc_workarounds.json`) has twenty-nine bugs with a number, each with a
+repro in `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. All were run on scriptc 0.6.1, 2026-12-30:
+
+- **Fixed by 0.6.1, not to report:** 1, 3, 15, 18. Their workarounds go with the update of our scriptc version.
+- **The same on 0.6.1:** the other twenty-five. Nothing is filed upstream yet.
+- **Four new ones**, with no entry and no repro file yet (below).
 
 ## Task
 
-For each bug entry:
-
-1. Build the repro with `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`.
-2. File a scriptc issue with the repro and the entry's `why`. Put the issue url in the entry's `issue`.
+1. Add an entry and a repro for each new bug. If the repro headers still say 0.5.1, change them to 0.6.1.
+2. For each bug, build the repro with `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`.
+3. File them in the order below, one issue per bug, with the repro and the entry's `why`. Put the url in the entry's
+   `issue`.
 
 Once a scriptc release fixes one, set its `fixed: true`. Its capability then turns off everywhere, and the
 registry and contracts tests (`pkg/target/registry_test.go`,
 `packages/devtools/test/scriptc-workarounds-contracts.test.ts`) name the sites, pins and guide rows to drop.
 
-## Bug 15: also with no value of the union
+## Order of filing
 
-Seen in the `features/getRunType` + `features/jsonSchemaClosedness` pair, which share a binary. A
-`createJsonSchemaFn<{a: number} | Record<string, string>>()` call in the second crashed the binary at start-up,
-before any test, in `scr_dyn_typed_ref_materialize`. Either suite alone passed. The repro shows this smaller trigger.
-Once fixed, `jsonSchemaClosedness.test.ts` can take the bare index signature back.
+| group                                             | bugs                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------- |
+| A. wrong result or crash, and the build says nothing | 31, lost default (new), value that points at itself (new), 16, 4, 17, 37, 38 |
+| B. a cast throws on a good value                  | 33, 36, 9, 32                                                             |
+| C. a type is refused                              | 13, 21, 7, 6 (as a pull request), 2, 10, 5, 35, `URL[]` (new), `Temporal` (new) |
+| D. an operation is refused                        | 14, 11, 12, 20, 19, 8                                                     |
+| E. slow code for no reason                        | 30                                                                        |
+
+If that is too many issues: A one by one, then one issue each for B, C and D.
+
+- Where: `github.com/vercel-labs/scriptc`. It has no issue template. It asks that text written by an AI follows its
+  `technical-writer` skill. Pull requests go to the `canary` branch.
+- The owner files them: a session has no access to that repository.
+
+## The four new bugs
+
+**Lost default** (`unknown`, `object`, `unknown[]` and `object[]` members):
+
+```ts
+type Options = {list: unknown[]; name: string};
+const defaults: Options = {list: [1, 2], name: 'x'};
+const options: Partial<Options> = {name: 'y'};
+({...defaults, ...options}).list; // Node: [1, 2]. Native: gone
+```
+
+**A value that points at itself**, read through `unknown`. A mock with `{values: () => endless}` alone crashes too:
+
+```ts
+interface Endless {next: Endless}
+type Same = {next: Same};
+class EndlessNode {
+  next: Endless;
+  constructor() { this.next = this; }
+}
+const endless: Endless = new EndlessNode();
+const answers: unknown = {root: () => endless};
+typeof (answers as {root: () => Same}).root(); // Node: 'object'. Native: SIGSEGV
+```
+
+**A list of `URL`** does not build: `const list: URL[] = [new URL('https://a.b/c')]`.
+
+**`Temporal`** does not build: `Temporal.Instant.from('2020-01-01T00:00:00Z')`.
 
 ## Bug 33: a Map or Set that holds its own record
 

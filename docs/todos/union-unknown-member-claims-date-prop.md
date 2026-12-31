@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-size: small
+size: complex
 status: ready
 created: 2026-12-27
 ---
@@ -10,8 +10,13 @@ created: 2026-12-27
 
 ## Size
 
-`small`: one wrong member choice in the JSON encoder of object unions. Pre-existing, found while fixing
-inherited-name optionals.
+`complex`, since some JSON changes: one wrong member choice in the JSON encoder of object unions. Pre-existing, found
+while fixing inherited-name optionals.
+
+## Order
+
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Intent
 
@@ -30,6 +35,9 @@ better match: it has the required `c` and types `a` exactly.
 ## Context
 
 - Same result on main before the inherited-name restore work: it is not caused by it.
+- It happens with no inherited name too: `{a?: unknown} | {c: number; a: Date}` with `{c: 1, a: new Date(0)}` gives
+  `a` as text. Unions told apart by a literal are right.
+- The JSON of such unions changes.
 - Re-check: build `U`, run its JSON encoder and decoder on `v`, compare with the input.
 - Check the client package too: client and server must pick the same member.
 
@@ -43,4 +51,5 @@ byte-identical output. The implementer plans the details.
 
 - The example round-trips to `{c: 1, a: Date}`, on server and client.
 - A test for it, and output-compare shows only types with such a union change.
+- The release notes name the JSON change.
 - Both simplification passes run.

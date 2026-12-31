@@ -1,11 +1,14 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: closed
 created: 2026-12-12
 ---
 
 # RunTypes modules: real-import output form for typed generated modules
+
+**Closed, not built (owner, 2026-12-31).** Its own verdict below says it is not worth building: high cost, no proven
+gain.
 
 ## Verdict from the investigation
 

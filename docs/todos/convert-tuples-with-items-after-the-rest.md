@@ -1,16 +1,16 @@
 ---
-type: feature
+type: docs
 spec: guidelines
-size: medium
+size: trivial
 status: ready
 created: 2026-12-27
 ---
 
-# `mion convert` cannot write a tuple with items after the rest
+# The docs do not say that `mion convert` refuses a tuple with items after the rest
 
 ## Size
 
-`medium`: the tuple builder gets one more option, and the converter reads and writes it.
+`trivial`: one row in a table.
 
 ## Intent
 
@@ -30,7 +30,7 @@ type Mid = [boolean, ...string[], number]; // convert-unsupported-kind: a tuple 
 - `Mid` stays as written, the rest of the file converts, and the command exits with an error code. So nothing is lost.
 - The cause: the builder has `required`, `optional` and `rest`. Nothing says which items come after the rest.
 - `RT.tuple` cannot build this type by hand either, so the builders miss a type that the type form has.
-- No prior discussion.
+- Owner, 2026-12-31: **option c** now, the docs row. The builder option (a) only when a user asks for it.
 
 ## Direction
 
@@ -40,25 +40,21 @@ type Mid = [boolean, ...string[], number]; // convert-unsupported-kind: a tuple 
 | b. Convert it with the `getRunType<Mid>()` escape                         | no new option                 | the type stays in the file |
 | c. Only add the missing row to the docs                                   | smallest                      | the gap stays              |
 
-Recommended: **a**, the name for the owner to pick. Do c at once if a waits. TypeScript allows no optional item after a
-rest, so the new option holds required items only. The implementer plans the details.
+Decided: **c**. The row says the type stays as written, the rest of the file converts, and the command exits with an
+error.
 
 ## Limits
 
-A tuple that loops back through its own slot still converts only through the escape.
+`mion convert` still refuses the type, and `RT.tuple` still cannot build it.
 
 ## Docs
 
-The page on source conversion, existing section "Shapes That Do Not Convert", and with option a the page on builders,
-existing section on tuples.
+The page on source conversion, existing section "Shapes That Do Not Convert".
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
 change touched, review its report against the code, and commit it as its own commit.
 
 ## Done when
 
-- `Mid` converts to builders and back to the same type, with the same type id.
-- With option a, the builder form and the type form give the same id through both call shapes.
-- Readonly and labelled tuples of this shape are covered.
-- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
-  committed on its own.
+- The section has the row.
+- The simplify-docs pass ran on every touched page, committed on its own. No source file is touched.

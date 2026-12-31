@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
-status: blocked
+status: ready
 created: 2026-12-27
 ---
 
@@ -12,10 +12,10 @@ created: 2026-12-27
 
 `complex`: a new rule for how a mock ends a recursive type, known at build time and used at run time.
 
-## Status
+## Order
 
-Blocked: decided after the generated mock functions are all in (owner, 2026-12-26). Until then two mock paths must give
-the same value for the same seed, and this change would have to be made in both. The owner has not picked an option.
+Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
+Build it after the update to scriptc 0.6.1 and before that release.
 
 ## Intent
 
@@ -35,10 +35,9 @@ createMockDataFn<Rows>(); // 28 of 60 are over 100 kB as JSON, up to 5.8 MB
   `type S = string | S[]` with no minimum is fine: 4 kB at most.
 - The build already counts how soon each arm ends (`MockSteps` in Go), and the mock context already says
   "take the soonest arm from here down" (`ending`).
+- Owner, 2026-12-31: **option b** below, count the items and stop.
 
 ## Direction
-
-One more rule, open for the owner:
 
 | option                                                                    | for                           | against                                         |
 | ------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------- |
@@ -46,11 +45,11 @@ One more rule, open for the owner:
 | b. Count the items made so far and switch to the soonest arm past a limit | changes only huge values      | one more counter passed to every generated mock |
 | c. A lower depth limit for types whose lists have a minimum               | small, decided at build time  | such mocks are shallow                          |
 
-The implementer plans the details.
+Decided: **b**. The implementer picks the limit from the sizes measured, and plans the details.
 
 ## Limits
 
-- Seeded values change for the mocks that are huge today, and with option a for all recursive unions.
+- Seeded values change for the mocks that are huge today, and only for them.
 
 ## Docs
 
