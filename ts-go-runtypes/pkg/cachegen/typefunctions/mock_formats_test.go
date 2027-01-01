@@ -271,6 +271,19 @@ func TestMock_TemplateKeyWithAFormat(t *testing.T) {
 	}
 }
 
+// A string's answer does not fit the slot of a template's answer.
+func TestMock_TemplateKeyHasItsOwnAnswer(t *testing.T) {
+	key := mockTemplateFixture([]any{"id-", ""}, stringSpan())[0]
+	key.ID, key.FormatAnnotation = "fmt", &reflection.FormatAnnotation{Name: "stringFormat", Params: mockParams{"maxLength": 6.0}}
+	nodes := append(mockObjectGraph(mockMember{item: "mail", change: mockIndexed("fmt")}), key, mockFormatted("mail", reflection.KindString, "email", mockParams{"maxLength": 50.0}))
+	got := mockContainerEntry(t, nodes, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()})
+	for _, want := range []string{":T_fmt|undefined", ":T_mail|undefined"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want a slot %s in %s", want, got)
+		}
+	}
+}
+
 // TestMock_OverriddenRewrite: a custom formatTransform is asked at run time.
 func TestMock_OverriddenRewrite(t *testing.T) {
 	node := mockFormatted("root", reflection.KindString, "stringFormat", nil)

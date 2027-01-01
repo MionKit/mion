@@ -40,14 +40,15 @@ var keyRulesRefused = map[string]string{
 	"Prices":   prices,
 	"Extended": prices,
 	"Shelf":    prices,
-	"{readonly [key: string]: number | string; [key: Uppercase<string>]: number}":  prices,
-	"{[key: Lowercase<string>]: number; [key: string]: number | string}":           conflictMessage("", "Lowercase<string>", "string", "any text", "number", "string | number"),
-	"{[key: Code]: number; [key: string]: number | string}":                        conflictMessage("", "Code", "string", "any text", "number", "string | number"),
-	"{[key: Code]: number; [key: Zip]: string}":                                    conflictMessage("", "Code", "Zip", "any text", "number", "string"),
-	"{[key: Zip]: string; [key: Code]: number}":                                    conflictMessage("", "Code", "Zip", "any text", "number", "string"),
-	"{[key: number]: string; [key: Age]: 'a'}":                                     conflictMessage("", "Age", "number", "any number", "\"a\"", "string"),
-	"{[key: `id-${string}`]: string; [key: Order]: 'a'}":                           conflictMessage("", "Order", "`id-${string}`", "the same template", "\"a\"", "string"),
-	"{[key: TF.Email]: string; [key: TF.Email & {readonly __brand: 'Work'}]: 'a'}": "the same format",
+	"{readonly [key: string]: number | string; [key: Uppercase<string>]: number}":                       prices,
+	"{[key: Lowercase<string>]: number; [key: string]: number | string}":                                conflictMessage("", "Lowercase<string>", "string", "any text", "number", "string | number"),
+	"{[key: Code]: number; [key: string]: number | string}":                                             conflictMessage("", "Code", "string", "any text", "number", "string | number"),
+	"{[key: Code]: number; [key: Zip]: string}":                                                         conflictMessage("", "Code", "Zip", "any text", "number", "string"),
+	"{[key: Zip]: string; [key: Code]: number}":                                                         conflictMessage("", "Code", "Zip", "any text", "number", "string"),
+	"{[key: number]: string; [key: Age]: 'a'}":                                                          conflictMessage("", "Age", "number", "any number", "\"a\"", "string"),
+	"{[key: `id-${string}`]: string; [key: Order]: 'a'}":                                                conflictMessage("", "Order", "`id-${string}`", "the same template", "\"a\"", "string"),
+	"{[key: TF.Email]: string; [key: TF.Email & {readonly __brand: 'Work'}]: 'a'}":                      "the same format",
+	"Two<TF.String<{maxLength: 5}>, string, TF.String<{maxLength: 5; generator: 'firstName'}>, number>": "the same format",
 	// Two joined templates are read as text.
 	"Two<`a${string}` & `${string}b`, number, string, Date>": "string any text",
 	// Generics and aliases: the message has the written types, in one order.
@@ -143,13 +144,19 @@ func TestKeyRules_MessageNamesItsOwnKeys(t *testing.T) {
 
 // Only a refused type's id holds the written keys.
 func TestKeyRules_OneValueKeepsTheID(t *testing.T) {
-	sites, _ := scanJoin(t, `getRunTypeId<{[key: Uppercase<string>]: number; [key: string]: number}>();
+	sites, _ := scanJoin(t, `interface Up {[key: Uppercase<string>]: {next: Up}; [key: string]: {next: Up}}
+interface Low {[key: Lowercase<string>]: {next: Low}; [key: string]: {next: Low}}
+declare const up: Up;
+getRunTypeId<{[key: Uppercase<string>]: number; [key: string]: number}>();
 getRunTypeId<{[key: string]: number; [key: Lowercase<string>]: number}>();
+getRunTypeId<Up>();
+getRunTypeId(up);
+getRunTypeId<Low>();
 getRunTypeId<{[key: Uppercase<string>]: number; [key: string]: number | string}>();
 getRunTypeId<{[key: Lowercase<string>]: number; [key: string]: number | string}>();
 `)
-	if sites[0].ID != sites[1].ID || sites[2].ID == sites[3].ID {
-		t.Errorf("want one id for the first two and two for the others, got %v", sites)
+	if sites[0].ID != sites[1].ID || sites[2].ID != sites[3].ID || sites[2].ID != sites[4].ID || sites[5].ID == sites[6].ID {
+		t.Errorf("want one id for the first two, one for the next three and two for the others, got %v", sites)
 	}
 }
 

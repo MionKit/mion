@@ -68,6 +68,11 @@ Where it differs from the plan below:
   `{[k: Uppercase<string>]: () => void; [k: string]: (() => void) | number}`.
 - The plan says ids and JSON text stay the same. They do, apart from the two lines above.
 - The mock of a template key asks the format first, then the template. A mock you wrote for that format is used.
+- A mock takes up to 2000 texts, not 100: a UUID that starts with `a` fits 1 in 16. Still thrown though a value exists:
+  a narrow format whose text the template's free part almost never forms, as in `` `a${string}` & TF.Email `` or
+  `` `192.168.${string}` & TF.IPv4 ``.
+- `mion convert` keeps two rules with one value, as today: its text has the key twice and its builders give another id.
+- A branded text key beside a field of another type prints a type TypeScript accepts.
 - A type argument no function reads (`interface Tagged<Of> {name: string}`) is not reported.
 
 ## Plan: record keys (approved 2027-01-01)

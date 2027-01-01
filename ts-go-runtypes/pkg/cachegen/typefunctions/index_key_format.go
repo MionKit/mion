@@ -29,8 +29,7 @@ func checkedKeyFormat(sig *reflection.RunType, ctx *EmitContext) *reflection.Run
 	}
 	asks, asked := ctx.walker.keyFormats[index]
 	if !asked {
-		// Building the checks is how to know; the walker drops the lines no code reaches.
-		asks = keyFormatCheck(index, ctx, codenode.Key("k", nil)) != nil
+		asks = asksKeyFormat(index)
 		if ctx.walker.keyFormats == nil {
 			ctx.walker.keyFormats = map[*reflection.RunType]bool{}
 		}
