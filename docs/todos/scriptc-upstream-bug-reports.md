@@ -20,7 +20,7 @@ Nothing is filed upstream yet:
 
 - **New in 0.6.1:** 39, 40, 41. 0.5.1 handled all three programs.
 - **Partly fixed by 0.6.1:** 3. Its repro shows the case left.
-- **Four new ones**, with no entry and no repro file yet (below).
+- **Five new ones**, with no entry and no repro file yet (below).
 
 ## Task
 
@@ -91,6 +91,16 @@ console.log((loose as Tree).kids.size); // Node: 0. Native: throws `expected map
 
 Both types say the same, but the checked cast wants a map of the second type's own record. Once fixed, `mockRecursion.test.ts` can
 expect the same on both.
+
+## No number yet: a missing key is listed
+
+Not in the registry, as mion does not work around it. Seen on 0.6.1:
+
+```ts
+console.log(Object.keys(JSON.parse('{"b":"x"}') as {a: unknown; b: string}).length); // Node: 1. Native: 2
+```
+
+`a` is not in the JSON and still counts as a key.
 
 ## Bug 6: upstream fix ready
 
