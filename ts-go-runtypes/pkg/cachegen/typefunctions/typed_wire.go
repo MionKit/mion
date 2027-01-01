@@ -166,13 +166,14 @@ func innerTypeAt(types []*reflection.RunType, index int) *reflection.RunType {
 	return nil
 }
 
-// brandValue casts a branded primitive child's value to its T_<id> in TS, where it lands in a typed slot.
+// brandValue casts the value of a branded primitive or template child to its T_<id> in TS, where it lands in a typed slot:
+// an inlined check of a template leaves it a plain string.
 func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode {
 	if ctx.walker == nil || ref == nil {
 		return value
 	}
 	resolved := ctx.ResolveRef(ref)
-	if !isBrandedPrimitive(resolved) {
+	if !isBrandedPrimitive(resolved) && (resolved == nil || resolved.Kind != reflection.KindTemplateLiteral) {
 		return value
 	}
 	return asTypeOfCode(resolved, value, ctx)

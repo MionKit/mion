@@ -93,7 +93,8 @@ import "encoding/json"
 // v68 entry does neither.
 // v70 types a lookup and a Date or bigint method for scriptc 0.6.1: a v69 entry prints the old text.
 // v72 reads a branded Date, URL, Map, Set, Temporal type, list or tuple as its base, and an own type with the key names of a
-// typed array as data: an older entry holds an object with every method, or drops the value.
+// typed array as data: an older entry holds an object with every method, or drops the value. It
+// also casts a template field in typed output: an older entry prints text that TypeScript refuses.
 const FormatVersion = 72
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
