@@ -160,13 +160,15 @@ func randomTypeText(rng *rand.Rand, atoms, stringPool []string, depth int) strin
 			// pattern key). `Record<string, T>` is the ordinary
 			// `additionalProperties` and lives on the arm below.
 			// A symbol key has no `record` spelling, so it takes the escape.
-			switch rng.Intn(4) {
+			switch rng.Intn(5) {
 			case 0:
 				return fmt.Sprintf("{[key: symbol]: %s}", randomTypeText(rng, atoms, stringPool, depth-1))
 			case 1:
 				return fmt.Sprintf("{k0: %s; [key: symbol]: %s}", randomTypeText(rng, atoms, stringPool, 0), randomTypeText(rng, atoms, stringPool, depth-1))
 			case 2:
 				return fmt.Sprintf("{[key: number]: %s}", randomTypeText(rng, atoms, stringPool, depth-1))
+			case 3:
+				return fmt.Sprintf("Record<%s, %s>", randomStringFormatLeaf(rng), randomTypeText(rng, atoms, stringPool, depth-1))
 			default:
 				return fmt.Sprintf("{[key: `api/${string}`]: %s}", randomTypeText(rng, atoms, stringPool, depth-1))
 			}

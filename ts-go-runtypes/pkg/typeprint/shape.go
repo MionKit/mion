@@ -92,7 +92,11 @@ func (shape *Shape) SortMembers() {
 
 // PlainStringIndex reports a lone, writable string index and nothing else: the shape `Record<string, V>` says.
 func (shape Shape) PlainStringIndex() bool {
-	return len(shape.Indexes) == 1 && len(shape.Members) == 0 && shape.Indexes[0].Key.Kind == reflection.KindString && !shape.Indexes[0].Readonly
+	if len(shape.Indexes) != 1 || len(shape.Members) > 0 || shape.Indexes[0].Readonly {
+		return false
+	}
+	key := shape.Indexes[0].Key
+	return key.Kind == reflection.KindString && key.FormatAnnotation == nil
 }
 
 var stringKey = &reflection.RunType{Kind: reflection.KindString}
