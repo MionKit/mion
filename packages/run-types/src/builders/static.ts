@@ -207,20 +207,7 @@ export type TemplatePart = string | RunType;
 /** The TS template-literal interpolation domain — what a `${…}` placeholder may hold. **/
 type Interpolatable = string | number | bigint | boolean | null | undefined;
 
-/** Strips a leaf's FORMAT tag back to its base primitive, so a placeholder converges with the type-first
- *  plain `${number}` / `${string}`; otherwise the tag leaks in and the scanner reflects a permissive shape.
- *  Detection is by KEY PRESENCE, not a required-property `extends` check: the sentinels are optional on
- *  `TypeFormat`, and an optional prop does not satisfy a required-prop constraint. **/
-type Unbrand<X> = typeof __rtFormatName extends keyof X
-  ? X extends string
-    ? string
-    : X extends number
-      ? number
-      : X extends bigint
-        ? bigint
-        : X & Interpolatable
-  : X & Interpolatable;
-type PartText<Part extends TemplatePart> = Part extends RunType ? Unbrand<InferType<Part>> : Part & Interpolatable;
+type PartText<Part extends TemplatePart> = Part extends RunType ? InferType<Part> & Interpolatable : Part & Interpolatable;
 
 /** Folds a parts tuple into the template-literal type it denotes. The `infer` head/tail split is
  *  unavoidable here: a mapped type can't JOIN into a template string, and the parts tuple is bounded by

@@ -387,6 +387,10 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 	kind := KindOf(computer.typeChecker, tsType)
 	flags := tsType.Flags()
 
+	if refused, base := RefusedText(computer.typeChecker, tsType); refused != nil {
+		return computer.Compute(base) + FormatAnnotationStructuralKey(refused)
+	}
+
 	// Before the literals: a NaN member is a number literal to TypeScript.
 	if kind == reflection.KindEnum {
 		return strconv.Itoa(int(kind)) + ":" + computer.lit(computer.enumKey(tsType))

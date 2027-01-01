@@ -475,17 +475,11 @@ function assertionsNewBuilders(): void {
   void _uReadonly;
   void _uReturn;
 
-  // record(key, value): the key schema's type becomes the index-signature key. A
-  // templateLiteral key is unbranded, so it stays the `api/${string}` pattern.
+  // record(key, value): the key schema's type becomes the index-signature key.
   const _recTpl: RunType<Record<`api/${string}`, boolean>> = RT.record(RT.templateLiteral(['api/', TF.string()]), RT.boolean());
   void _recTpl;
 
-  // templateLiteral: produces a REAL template-literal type that must converge
-  // with the PLAIN type-first `${number}`. The UNANNOTATED builder type is
-  // checked BOTH directions — the reverse (plain `number` → builder type) is the
-  // regression guard for the format-brand leak (`Unbrand`): a branded placeholder
-  // would reject plain `number` and fail here. A positive annotated assignment
-  // alone would NOT catch it (branded ⊆ plain).
+  // The unannotated builder type is checked both ways: a branded placeholder would reject a plain `number`.
   const _tplBuilt = RT.templateLiteral(['api/user/', TF.number()]);
   const _tplFwd = (x: InferType<typeof _tplBuilt>): `api/user/${number}` => x;
   const _tplRev = (x: `api/user/${number}`): InferType<typeof _tplBuilt> => x;

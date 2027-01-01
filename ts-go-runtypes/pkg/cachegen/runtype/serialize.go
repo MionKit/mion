@@ -625,6 +625,12 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 		node.TypeName = name
 	}
 
+	if refused, base := typeid.RefusedText(cache.typeChecker, tsType); refused != nil {
+		cache.projectPrimitiveInto(base, node)
+		node.FormatAnnotation = refused
+		return node
+	}
+
 	switch {
 	case flags&checker.TypeFlagsAny != 0:
 		node.Kind = reflection.KindAny
