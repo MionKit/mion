@@ -87,6 +87,7 @@ const (
 	CodePointLength         = "_rt:Z2sc5xQPKB"
 	MockBigint              = "_rt:ZRBgklq2J_"
 	MockIsNew               = "_rt:ZZY4j1S4l7"
+	MockFittedText          = "_rt:bPTh7ey5v0"
 	StringAccepts           = "_rt:bQwXVo_I--"
 	MockNeedsTemporal       = "_rt:bphyf5am-R"
 	MockInt                 = "_rt:brekKBSnpI"
@@ -144,7 +145,6 @@ const (
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
 	MockChars               = "_rt:z8ZIyoyhCX"
 	IsIdnHostname           = "_rt:zaCgqTB_lJ"
-	MockFittedText          = "_rt:zjPs4stJZy"
 )
 
 // ids is every constant above, as a set, for Has.

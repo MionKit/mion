@@ -20,13 +20,17 @@ func mockFittedTemplate(template *reflection.RunType, fits func(text *codenode.A
 	asString.Kind, asString.Literal = reflection.KindString, nil
 	draw, known := mockFormat(&asString, ctx)
 	if !known || draw == nil {
-		return mockThrow(mockWrongRules)
+		return ctx.AsExpression(mockThrow(mockWrongRules))
 	}
 	ofTemplate := mockRewritten(&asString, mockTemplateText(template, mockFreeTexts(template, ctx), ctx), ctx)
-	ofFormat := mockFormatLayers(&asString, expr(draw), ctx)
+	// The answer's slot is the template's: a string's is shared with formats whose answers do not fit its type.
+	valueType := ctx.valueType(template)
+	given := mockGiven(template, valueType, ctx)
+	asked := codenode.Code("(", given, "=", mockAsked(template, valueType, ctx.Accessor()), ")===undefined?", draw, ":", given)
+	ofFormat := mockRewritten(&asString, asked, ctx)
 	text := ctx.element("text", nil)
 	isFit := codenode.Function(codenode.FunctionCode{Form: codenode.ArrowForm, Params: []codenode.Param{formats.Param(ctx, text, "string")}, Body: fits(text), Returns: true})
-	return expr(ctx.UsePureFn(purefnids.MockFittedText), "(()=>", ofFormat.Node, ",()=>", ofTemplate, ",", isFit, ",", quoteJS(templateText(template)), ")")
+	return expr(ctx.UsePureFn(purefnids.MockFittedText), "(()=>", ofFormat, ",()=>", ofTemplate, ",", isFit, ",", quoteJS(templateText(template)), ")")
 }
 
 // mockFreeTexts draws each `${string}`; a string format gives its characters, and its length limits less the fixed text.

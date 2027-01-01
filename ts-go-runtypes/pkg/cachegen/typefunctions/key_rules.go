@@ -58,7 +58,21 @@ func keyCheckName(index *reflection.RunType) string {
 	if !asksKeyFormat(index) {
 		return name
 	}
-	return name + fmt.Sprintf("%q%#v%#v", index.FormatAnnotation.Name, index.FormatAnnotation.Params, index.Overrides)
+	return name + fmt.Sprintf("%q%#v%#v", index.FormatAnnotation.Name, checkedParams(index.FormatAnnotation.Params), index.Overrides)
+}
+
+// checkedParams leaves out the params only a mock reads, at any depth.
+func checkedParams(params map[string]any) map[string]any {
+	checked := map[string]any{}
+	for name, value := range params {
+		if nested, isMap := value.(map[string]any); isMap {
+			value = checkedParams(nested)
+		}
+		if name != "generator" && name != "mockSamples" {
+			checked[name] = value
+		}
+	}
+	return checked
 }
 
 func keyReadAs(index *reflection.RunType) string {
@@ -73,7 +87,7 @@ func keyReadAs(index *reflection.RunType) string {
 	return "any text"
 }
 
-// asksKeyFormat says what checkedKeyFormat does, without a walk.
+// asksKeyFormat: the format checks the key or would rewrite it.
 func asksKeyFormat(index *reflection.RunType) bool {
 	if index.FormatAnnotation == nil {
 		return false

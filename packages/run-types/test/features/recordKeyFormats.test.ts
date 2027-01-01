@@ -47,6 +47,8 @@ type Patterned = Record<
 >;
 type Staff = Record<`${string}@mion.io` & TF.Email, number>;
 type Dashed = Record<`${string}-${string}` & TF.UUIDv4, number>;
+type StartOfUuid = Record<`a${string}` & TF.UUIDv4, number>;
+type Mailed = Record<`id-${string}` & TF.String<{maxLength: 6}>, TF.Email>;
 type NoUuid = Record<`id-${string}` & TF.UUIDv4, number>;
 type NoLower = Record<`ID-${string}` & TF.Lowercase, number>;
 type TooLong = Record<`a-long-prefix-${string}` & TF.String<{maxLength: 4}>, number>;
@@ -206,13 +208,15 @@ describe('mocks', () => {
       ['pattern', createMockDataFn<Patterned>(), createValidateFn<Patterned>()],
       ['email', createMockDataFn<Staff>(), createValidateFn<Staff>()],
       ['uuid', createMockDataFn<Dashed>(), createValidateFn<Dashed>()],
+      ['a uuid with a given start', createMockDataFn<StartOfUuid>(), createValidateFn<StartOfUuid>()],
+      ['a formatted value', createMockDataFn<Mailed>(), createValidateFn<Mailed>()],
     ];
     for (const [name, mock, isValid] of rows) {
       let keys = 0;
       for (let seed = 0; seed < 2000; seed++) {
         const value = mock({mock: {seed}}) as object;
         keys += Object.keys(value).length;
-        if (!isValid(value)) expect.fail(`${name}, seed ${seed}: ${JSON.stringify(value)}`);
+        if (!isValid(value)) expect(`${name}, seed ${seed}: ${JSON.stringify(value)}`).toBe('valid');
       }
       expect(keys, name).toBeGreaterThan(1000);
     }
@@ -220,7 +224,15 @@ describe('mocks', () => {
 
   it('name the template key when nothing fits both rules', () => {
     for (const mock of [createMockDataFn<NoUuid>(), createMockDataFn<NoLower>(), createMockDataFn<TooLong>()]) {
-      expect(() => mock({mock: {seed: 1}})).toThrow('Cannot mock the record key `');
+      const results = Array.from({length: 30}, (_, seed) => {
+        try {
+          return JSON.stringify(mock({mock: {seed}}));
+        } catch (error) {
+          return (error as Error).message.replace(/`.*/, '');
+        }
+      });
+      // A record of no keys is valid.
+      expect(new Set([...results, '{}'])).toEqual(new Set(['{}', 'Cannot mock the record key ']));
     }
   });
 });

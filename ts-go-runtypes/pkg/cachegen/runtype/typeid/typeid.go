@@ -608,22 +608,22 @@ func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string
 		}
 		out = append(out, computer.memberID(propertySymbol, asClass))
 	}
-	var valueOfKey map[string]string
+	var valueOfKey map[string]*checker.Type
 	indexInfos := computer.typeChecker.GetIndexInfosOfType(tsType)
 	if len(indexInfos) > 1 {
-		valueOfKey = map[string]string{}
+		valueOfKey = map[string]*checker.Type{}
 	}
 	for _, indexInfo := range indexInfos {
 		keyID := computer.Compute(IndexKey(computer.typeChecker, indexInfo.KeyType()))
 		valueID := computer.Compute(indexInfo.ValueType())
 		// One key id with two values is a build error: the id holds the written keys, so each error names its own.
-		if other, repeated := valueOfKey[keyID]; repeated && other != valueID {
+		if other, repeated := valueOfKey[keyID]; repeated && !computer.outlining && !computer.EqualTypes(other, indexInfo.ValueType()) {
 			for _, info := range indexInfos {
 				out = append(out, computer.lit(strconv.Quote(computer.typeChecker.TypeToString(info.KeyType()))))
 			}
 		}
 		if valueOfKey != nil {
-			valueOfKey[keyID] = valueID
+			valueOfKey[keyID] = indexInfo.ValueType()
 		}
 		out = append(out, strconv.Itoa(int(reflection.KindIndexSignature))+":"+keyID+":"+valueID+readonlyBit(indexInfo.IsReadonly()))
 	}
