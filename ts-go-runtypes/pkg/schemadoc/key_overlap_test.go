@@ -60,7 +60,7 @@ func TestKeysOverlap(t *testing.T) {
 }
 
 func TestOrderKeyRules(t *testing.T) {
-	// fits says which rules the value of each one fits.
+	// fits[i][k]: value i fits value k.
 	rules := func(fits ...[]bool) []*reflection.RunType {
 		var out []*reflection.RunType
 		for at, row := range fits {

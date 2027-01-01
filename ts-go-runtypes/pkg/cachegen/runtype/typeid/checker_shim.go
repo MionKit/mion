@@ -38,8 +38,7 @@ func checkerNumberLiteralType(typeChecker *checker.Checker, value jsnum.Number) 
 //go:linkname checkerIsStrictSubtype github.com/microsoft/typescript-go/internal/checker.(*Checker).isTypeStrictSubtypeOf
 func checkerIsStrictSubtype(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) bool
 
-// ValueFits reports that every value of a type is one of other, as TypeScript counts a strict subtype.
-// Where that says no both ways it is plain assignability, which also lets `{a}` beside `Record<string, …>` through.
+// ValueFits is a strict subtype, or assignability where neither is one: `{a}` fits `Record<string, …>` only that way.
 func ValueFits(typeChecker *checker.Checker, value, other *checker.Type) bool {
 	return checkerIsStrictSubtype(typeChecker, value, other) ||
 		!checkerIsStrictSubtype(typeChecker, other, value) && typeChecker.IsTypeAssignableTo(value, other)

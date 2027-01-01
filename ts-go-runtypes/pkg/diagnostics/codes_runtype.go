@@ -66,7 +66,7 @@ const CodeEnumValueUnknown = "data-enum-value-unknown"
 // Args: [the value after the member that holds it, which infinity, what to do].
 const CodeJsonInfiniteValue = "json-infinite-value"
 
-// CodeKeyRulesConflict: two key rules of one object that one key can fit have different values.
+// CodeKeyRulesConflict: mion cannot choose between the values of two key rules of one object.
 // Args: [member prefix, first key, second key, why mion cannot choose, first value, second value].
 const CodeKeyRulesConflict = "data-key-rules-conflict"
 

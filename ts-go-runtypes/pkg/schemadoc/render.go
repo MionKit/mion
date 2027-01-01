@@ -954,7 +954,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 			switch {
 			case otherAt == at || !KeysOverlap(index.key, other.key):
 			case otherAt > at && hasKeyFormat(index.key), otherAt < at && hasKeyFormat(other.key) && !r.sameWire(other.value, index.value):
-				// The pattern says nothing of the format, so a key it refuses, which has the other value, matches too.
+				// The pattern leaves formats out, so it also matches keys that hold the other value.
 				accepted = append(accepted, r.expr(other.value))
 			case otherAt < at && other.key.Kind != reflection.KindString && !r.sameWire(other.value, index.value):
 				// Each pattern a key matches is asked, and JSON written for the earlier value does not fit this one.
