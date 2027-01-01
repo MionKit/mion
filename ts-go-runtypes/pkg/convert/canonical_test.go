@@ -29,7 +29,7 @@ var canonicalCompared = map[string]bool{
 }
 
 var canonicalExcluded = map[string]bool{
-	"TypeName": true, "TypeArguments": true, "IsCircular": true,
+	"TypeName": true, "TypeArguments": true, "IsCircular": true, "WrittenRule": true,
 	"NotSupported": true, "Family": true, "IsSafeName": true,
 	"Position": true, "Extends": true, "ExtendsArguments": true,
 	"Implements": true, "SafeUnionChildren": true, "UnionDiscriminators": true,

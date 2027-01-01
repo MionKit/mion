@@ -58,6 +58,10 @@ const CodeObjectJoinedWithPrimitive = "data-object-joined-with-primitive"
 // Args: [member, why, enum].
 const CodeEnumValueUnknown = "data-enum-value-unknown"
 
+// CodeKeyRulesConflict: two key rules of one object that mion reads alike have different values.
+// Args: [member prefix, first key, second key, what both are read as, first value, second value].
+const CodeKeyRulesConflict = "data-key-rules-conflict"
+
 // CodeCompositeMissingPrimitive: a JSON composite entry's soft-dep primitive has no rendered entry
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
@@ -797,6 +801,19 @@ export const isSize = createValidateFn<Size>();`,
 enum Size { Word = 'abc'.length, One = 1 }
 interface Shirt { size: Size }
 export const isShirt = createValidateFn<Shirt>();`,
+	})
+
+	Register(Definition{Code: CodeKeyRulesConflict, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Two key rules mion cannot tell apart",
+		Headline: "{member}Keys `{first}` and `{second}` are both read as {readAs}, but their values differ: `{firstValue}` and `{secondValue}`. mion cannot tell which one a key asks for. Give both the same value, or write a template or a format as the key.",
+		Summary:  "An object can have several key rules, one for `id-…` keys and one for the rest, and each key follows the narrowest rule it fits. That needs rules mion can tell apart. A case type (`Uppercase<string>`) and a brand (`string & {readonly __brand: 'Code'}`) check nothing of a key, so beside a `string` key both are read as any text and only one of the two values could be used. The build stops when the values differ. The same holds for two numbers, two templates or two formats with one and the same check. Two rules with the same value are fine, and so is a number, a template or a format beside a text key. Such an object inside a method or under a symbol key is not reported, because no function reads it.",
+		Fix:      "type Prices = {[key: `id-${string}`]: number; [key: string]: number | string}; // a template is checked\ntype Codes = {[key: Uppercase<string>]: number; [key: string]: number}; // one value for both",
+		Example: `import {createValidateFn} from '@mionjs/run-types';
+type Prices = {[key: Uppercase<string>]: number; [key: string]: number | string};
+export const isPrices = createValidateFn<Prices>();`,
+		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+type Prices = {[key: Uppercase<string>]: number; [key: string]: number | string};
+interface Shop { prices: Prices }
+export const isShop = createValidateFn<Shop>();`,
 	})
 
 	// data-only-depth-exceeded is always on: the returned `DataOnly<T>` type lists members the value will not have.

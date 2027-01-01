@@ -141,6 +141,8 @@ type RunType struct {
 
 	// TypeIndexSignature
 	Index *RunType `json:"index,omitempty"`
+	// WrittenRule is an index signature's key and value as the user wrote them, set when its object has several.
+	WrittenRule *WrittenRule `json:"-"`
 
 	// TypeUnion / TypeIntersection / TypeTuple / TypeObjectLiteral / TypeClass.
 	Children []*RunType `json:"children,omitempty"`
@@ -337,6 +339,9 @@ func (annotation *FormatAnnotation) IsStructural() bool {
 	}
 	return false
 }
+
+// WrittenRule names a key rule in a message: its node reads `Uppercase<string>` as `string`.
+type WrittenRule struct{ Key, Value string }
 
 // UnboundedContains is a ContainsCheck.Max nobody wrote.
 const UnboundedContains = -1

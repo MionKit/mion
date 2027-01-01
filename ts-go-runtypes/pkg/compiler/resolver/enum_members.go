@@ -18,18 +18,7 @@ func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflectio
 		return nil
 	}
 	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }
-	resolveRead := func(ref *reflection.RunType) *reflection.RunType {
-		node := resolve(ref)
-		if node == nil {
-			return nil
-		}
-		read := node.WithoutOrigins()
-		// Only `Map`, `Set` and the like hold values of their arguments.
-		if read.SubKind == reflection.SubKindNone {
-			read.Arguments = nil
-		}
-		return read
-	}
+	resolveRead := readPartsOnly(resolve)
 	var problems []*diagnostics.Diagnostic
 	seen := map[*ast.Node]bool{}
 	rootNode := resolveRead(root)
@@ -60,6 +49,22 @@ func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflectio
 		return reflection.WalkContinue
 	})
 	return problems
+}
+
+// readPartsOnly resolves a node without its parents and the type arguments no function reads.
+func readPartsOnly(resolve func(*reflection.RunType) *reflection.RunType) func(*reflection.RunType) *reflection.RunType {
+	return func(ref *reflection.RunType) *reflection.RunType {
+		node := resolve(ref)
+		if node == nil {
+			return nil
+		}
+		read := node.WithoutOrigins()
+		// Only `Map`, `Set` and the like hold values of their arguments.
+		if read.SubKind == reflection.SubKindNone {
+			read.Arguments = nil
+		}
+		return read
+	}
 }
 
 // memberPath writes the member as a type, which the message proposes: `Quoted["a-b"]` is no type.

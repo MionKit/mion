@@ -1119,7 +1119,8 @@ func (cache *Cache) projectMembersInto(
 		}
 		cache.appendProperty(node, propertySymbol, asClass, i)
 	}
-	for i, indexInfo := range cache.typeChecker.GetIndexInfosOfType(tsType) {
+	indexInfos := cache.typeChecker.GetIndexInfosOfType(tsType)
+	for i, indexInfo := range indexInfos {
 		indexNode := &reflection.RunType{
 			Kind:  reflection.KindIndexSignature,
 			Index: cache.Serialize(typeid.IndexKey(cache.typeChecker, indexInfo.KeyType())),
@@ -1127,6 +1128,12 @@ func (cache *Cache) projectMembersInto(
 		}
 		if indexInfo.IsReadonly() {
 			indexNode.Readonly = true
+		}
+		if len(indexInfos) > 1 {
+			indexNode.WrittenRule = &reflection.WrittenRule{
+				Key:   cache.typeChecker.TypeToString(indexInfo.KeyType()),
+				Value: cache.typeChecker.TypeToString(indexInfo.ValueType()),
+			}
 		}
 		structural := fmt.Sprintf("_idx_%s_%d", node.ID, i)
 		indexID := cache.uniqueDict(structural, cache.opts.hashLength())
