@@ -8,10 +8,6 @@ type Owner = {id: number; email: string};
 // @mion-expect-error data-only-types-no-value
 const isCatWithOwner = createValidateFn<Cat & Owner>();
 isCatWithOwner({id: '1', name: 'Tom', email: 'a@b.com'}); // false, always
-
-// the member with a `never` is never matched
-const isCatOrNothing = createValidateFn<{gone: never} | Cat>();
-isCatOrNothing({id: '1', name: 'Tom'}); // true
 // end-no-value
 
-export {isCatWithOwner, isCatOrNothing};
+export {isCatWithOwner};
