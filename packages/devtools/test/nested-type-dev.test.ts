@@ -1,5 +1,4 @@
-// The stale-rewrite fix of type-deps-invalidation.test.ts against a real vite dev server, past the first edit:
-// the resolver already knows every type by then.
+// type-deps-invalidation.test.ts on a real vite dev server, past the first edit: the resolver knows every type by then.
 import fs from 'node:fs';
 import path from 'node:path';
 import {createLogger, createServer, type ViteDevServer} from 'vite';
@@ -9,7 +8,7 @@ import {BIN, createMarkerProject, hasBinary} from './helpers/inline.ts';
 
 const register = hasBinary() ? describe : describe.skip;
 
-// Each position has its own files and its own key, so no position follows because another one did.
+// Own files and own key per position, so none follows because another one did.
 const POSITIONS: Record<string, string> = {
   property: '{size: Size}',
   twoLevels: 'Outer',
@@ -47,7 +46,7 @@ register('a vite dev server follows an edit of a nested type', () => {
   const file = (name: string) => path.join(dir, 'src', name);
   const idsOf = async (name: string) =>
     (await vite.transformRequest(`/src/${name}.ts`, {ssr: true}))?.code.match(/__rt_\w+/g)?.join();
-  /** Waits until no file has the ids of `before`; returns the files that keep them. */
+  /** Polls until no file has its ids of `before`; returns those that still do. */
   const unchanged = async (before: Record<string, string | undefined>) => {
     const stale = new Set(Object.keys(before));
     const deadline = Date.now() + 20_000;

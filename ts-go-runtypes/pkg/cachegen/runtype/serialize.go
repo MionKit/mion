@@ -526,10 +526,9 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	if id, ok := cache.byStructural[structural]; ok {
 		cache.byPtr[tsType] = id
 		cache.flagIfOpen(id)
-		// The incoming type is NOT projected on this path, so its declared pool would otherwise never be looked at.
+		// This path never projects the incoming type, so its sample pool is only looked at here.
 		cache.reconcileSamples(id, tsType)
-		// Same for decl files: two files declaring one shape share an id and editing EITHER must invalidate,
-		// so recordDeclFiles unions the incoming file in rather than dropping the first.
+		// Two files declaring one shape share this id, and editing EITHER must invalidate it.
 		cache.recordDeclFiles(id, tsType)
 		cache.recordNested(visited)
 		return id
@@ -547,8 +546,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	// Reserve the slot before projecting so cycles see the id.
 	cache.putNode(id, &reflection.RunType{ID: id, Kind: typeid.KindOf(cache.typeChecker, tsType)})
 
-	// In-progress, so a child resolving back to this id flags it circular; the flag goes on the final node,
-	// since the placeholder above is overwritten on the next line.
+	// A child resolving back to this id flags it circular; the final node takes the flag, as it replaces the placeholder.
 	cache.inProgress[id] = true
 	node := cache.projectType(tsType, id)
 	delete(cache.inProgress, id)
@@ -558,7 +556,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	if node != nil {
 		cache.stampOverrides(node, tsType)
 	}
-	// Replace the placeholder in place: insertOrder already holds id.
+	// Not putNode: insertOrder already holds id.
 	reflection.PopulateFamily(node, cache.resolveNode)
 	cache.nodes[id] = node
 	cache.recordNested(visited)
@@ -940,7 +938,7 @@ func (cache *Cache) projectObjectLiteral(tsType *checker.Type, node *reflection.
 
 func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType) {
 	node.Kind = reflection.KindClass
-	// Before the symbol-name switch: the bare name ("PlainDate") is ambiguous, TemporalInfoForType gates on the namespace.
+	// The bare name ("PlainDate") is ambiguous: TemporalInfoForType gates on the namespace.
 	if info, ok := typeid.TemporalInfoForType(tsType); ok {
 		node.TypeName = info.Name
 		node.SubKind = info.SubKind
@@ -979,7 +977,7 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 			}
 		}
 	}
-	// GetTypeArguments panics on a plain interface (the lib.d.ts Date one), hence the ObjectFlagsReference guard.
+	// GetTypeArguments panics on a plain interface (the lib.d.ts Date one).
 	if tsType.ObjectFlags()&checker.ObjectFlagsReference != 0 {
 		if typeArguments := cache.typeChecker.GetTypeArguments(tsType); len(typeArguments) > 0 {
 			switch nativeName {
@@ -994,15 +992,13 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 			}
 		}
 	}
-	// Builtin classes project ATOMICALLY: subKind + classRef (+ the Map/Set Arguments above) fully describe them,
-	// and every consumer keys on subKind rather than walking lib members. Expanding the lib interface would
-	// intern dozens of nodes per builtin whose shape varies with the loaded TS libs: an unstable structural id.
+	// Builtins project ATOMICALLY: every consumer keys on subKind and never walks lib members.
+	// Expanding them would intern dozens of nodes that vary with the loaded TS libs: an unstable structural id.
 	if node.ClassRef != nil && node.ClassRef.Builtin != "" {
 		return
 	}
-	// Inherited members are already merged into GetPropertiesOfType below; ExtendsArguments is for explicit walks.
-	// typeid.BaseTypesOf handles the Reference-instantiation case (`class B extends A<string>`), where a bare
-	// GetBaseTypes call would crash.
+	// For explicit walks only: GetPropertiesOfType below already merges inherited members.
+	// A bare GetBaseTypes call would crash on a Reference instantiation (`class B extends A<string>`).
 	for _, baseType := range typeid.BaseTypesOf(cache.typeChecker, tsType) {
 		node.ExtendsArguments = append(node.ExtendsArguments, cache.Serialize(baseType))
 	}
@@ -1012,8 +1008,7 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 		}
 	}
 	properties := cache.typeChecker.GetPropertiesOfType(tsType)
-	// Static members live on the symbol's Exports table, not on the instance type, so appending them is what
-	// sends static properties / methods down the same projection path.
+	// Static members live on the symbol's Exports table, not on the instance type.
 	if symbol := tsType.Symbol(); symbol != nil {
 		properties = appendStaticMembers(properties, symbol)
 	}

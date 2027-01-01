@@ -7,8 +7,8 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// NativeClassName names the global Map, Set, Date or RegExp behind tsType, "" for any other type: the lib's `ReadonlyMap`
-// / `ReadonlySet` are a readonly "Map" / "Set". Any `.d.ts` may declare the global, as a polyfill does on an older `lib`.
+// NativeClassName names the global Map, Set, Date or RegExp behind tsType, "" for any other type.
+// Any `.d.ts` may declare the global, as a polyfill does on an older `lib`.
 func NativeClassName(typeChecker *checker.Checker, tsType *checker.Type) (name string, readonly bool) {
 	symbol := tsType.Symbol()
 	if symbol == nil {

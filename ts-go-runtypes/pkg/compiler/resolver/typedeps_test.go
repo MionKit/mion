@@ -222,7 +222,7 @@ func markerCalls(typeText string) map[string]string {
 	}
 }
 
-// The types are known after the first scan, so an edit reads only the outermost one again: its list must stay complete.
+// After an edit the nested types are known and only the outermost is read again: its list must stay complete.
 func TestTypeDeps_StayCompleteAfterAnEdit(t *testing.T) {
 	for _, testCase := range []struct {
 		typeText string
