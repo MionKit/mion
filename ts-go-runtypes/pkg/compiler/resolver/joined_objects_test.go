@@ -21,7 +21,7 @@ type ArkBrand<Base, Id> = {readonly ' brand': [Base, Id]};
 type Plain = {a: string} & number;
 `
 
-// joinCalls stay on one line each: eachJoin finds the type of a message by its line.
+// joinCalls stay on one line each: eachTypeCall finds the type of a message by its line.
 var joinCalls = map[string]func(index int, typeText string) string{
 	"static": func(_ int, typeText string) string { return "getRunTypeId<" + typeText + ">();" },
 	"reflect": func(index int, typeText string) string {
@@ -33,6 +33,11 @@ var joinCalls = map[string]func(index int, typeText string) string{
 }
 
 func eachJoin(t *testing.T, typeTexts []string, check func(t *testing.T, typeText string, messages []string)) {
+	eachTypeCall(t, joinsHeader, diagnostics.CodeObjectJoinedWithPrimitive, typeTexts, check)
+}
+
+// eachTypeCall checks the messages of one code for every type, in every call shape.
+func eachTypeCall(t *testing.T, header, code string, typeTexts []string, check func(t *testing.T, typeText string, messages []string)) {
 	for shape, call := range joinCalls {
 		t.Run(shape, func(t *testing.T) {
 			lines := make([]string, len(typeTexts))
@@ -40,11 +45,11 @@ func eachJoin(t *testing.T, typeTexts []string, check func(t *testing.T, typeTex
 				lines[index] = call(index, typeText)
 			}
 			byLine := map[int][]string{}
-			for _, message := range optionMessages(t, protocol.OpScanFiles, joinsHeader+strings.Join(lines, "\n")) {
-				place, join, found := strings.Cut(message, " "+diagnostics.CodeObjectJoinedWithPrimitive+" ")
+			for _, message := range optionMessages(t, protocol.OpScanFiles, header+strings.Join(lines, "\n")) {
+				place, join, found := strings.Cut(message, " "+code+" ")
 				line, err := strconv.Atoi(place)
 				if found && err == nil {
-					index := line - strings.Count(joinsHeader, "\n") - 1
+					index := line - strings.Count(header, "\n") - 1
 					byLine[index] = append(byLine[index], join)
 				}
 			}

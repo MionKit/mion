@@ -100,6 +100,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['member', 'why', 'enum'],
   },
+  'data-key-rules-conflict': {
+    headline:
+      '{member}Keys `{first}` and `{second}` are both read as {readAs}, but their values differ: `{firstValue}` and `{secondValue}`. mion cannot tell which one a key asks for. Give both the same value, or write a template or a format as the key.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['member', 'first', 'second', 'readAs', 'firstValue', 'secondValue'],
+  },
   'data-non-enumerable-required': {
     headline:
       'Property `{property}` is tagged @nonEnumerable but is required: the guard only applies to optional properties, so the tag has no effect. Make it optional (`{property}?`) or remove the tag.',

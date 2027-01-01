@@ -696,6 +696,15 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\nenum Size { Word = 'abc'.length, One = 1 }\nexport const isSize = createValidateFn<Size>();"
     },
     {
+      "code": "data-key-rules-conflict",
+      "subsystem": "serialization",
+      "level": "devError",
+      "headline": "{member}Keys `{first}` and `{second}` are both read as {readAs}, but their values differ: `{firstValue}` and `{secondValue}`. mion cannot tell which one a key asks for. Give both the same value, or write a template or a format as the key.",
+      "summary": "An object can have several key rules, one for `id-…` keys and one for the rest, and each key follows the narrowest rule it fits. That needs rules mion can tell apart. A case type (`Uppercase<string>`) and a brand (`string & {readonly __brand: 'Code'}`) check nothing of a key, so beside a `string` key both are read as any text and only one of the two values could be used. The build stops when the values differ. The same holds for two numbers, two templates or two formats with one and the same check. Two rules with the same value are fine, and so is a number, a template or a format beside a text key. Such an object inside a method or under a symbol key is not reported, because no function reads it.",
+      "fix": "type Prices = {[key: `id-${string}`]: number; [key: string]: number | string}; // a template is checked\ntype Codes = {[key: Uppercase<string>]: number; [key: string]: number}; // one value for both",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\ntype Prices = {[key: Uppercase<string>]: number; [key: string]: number | string};\nexport const isPrices = createValidateFn<Prices>();"
+    },
+    {
       "code": "data-non-enumerable-required",
       "subsystem": "serialization",
       "level": "warning",

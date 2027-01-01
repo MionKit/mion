@@ -35,6 +35,14 @@
     "why",
     "enum"
   ],
+  "data-key-rules-conflict": [
+    "member",
+    "first",
+    "second",
+    "readAs",
+    "firstValue",
+    "secondValue"
+  ],
   "data-non-enumerable-required": [
     "property"
   ],

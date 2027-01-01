@@ -101,6 +101,7 @@ var printerDispositionByField = map[string]string{
 
 	// Derived passes' output (canonical.go excludes these too).
 	"IsCircular":          "derived: cycle plumbing (the printers track cycles via the walk path); recomputed by the next resolve",
+	"WrittenRule":         "derived: two key texts for an error message; the key and value nodes hold the type",
 	"NotSupported":        "derived: recomputed by the next resolve",
 	"Family":              "derived: recomputed by the next resolve",
 	"IsSafeName":          "derived: a function of Name, which is printed",
