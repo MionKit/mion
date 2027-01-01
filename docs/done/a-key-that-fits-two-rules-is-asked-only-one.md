@@ -3,7 +3,7 @@ type: fix
 spec: guidelines
 size: complex
 final-size: complex
-status: ready
+status: done
 created: 2027-01-01
 ---
 
