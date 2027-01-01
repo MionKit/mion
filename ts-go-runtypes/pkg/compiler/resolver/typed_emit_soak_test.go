@@ -148,7 +148,7 @@ func TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped(t *testing.T) {
 // TestTypedEmitSoak_NeverTupleMemberCopyIsCast: a loose `any` cannot fill a `never` member, so the copy is cast.
 func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = Map<number, [k0: never, k1: string[]]>;\n")
-	if !regexp.MustCompile(`\.set\(e0\[0\],\[e0\[1\]\[0\],e0\[1\]\[1\]\.slice\(\)\] as T_\w+\)`).MatchString(rendered) {
+	if !regexp.MustCompile(`\[e0\[1\]\[0\],Array\.isArray\(e0\[1\]\[1\]\)\?e0\[1\]\[1\]\.slice\(\):e0\[1\]\[1\]\] as T_\w+:`).MatchString(rendered) {
 		t.Errorf("the copied tuple must be cast to its T_<id>:\n%s", rendered)
 	}
 }
@@ -156,7 +156,7 @@ func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
 // TestTypedEmitSoak_RestTupleCopyIsCast: TS reads a rest tuple copy in an object literal as an array, so it is cast.
 func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = {a: string; p: [k0: Date, ...k1: URL[]]};\n")
-	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+:T_\w+\):T_\w+\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
+	if !regexp.MustCompile(`p:Array\.isArray\(v\.p\)\?\[[^\n]*\.map\(function\(e\d+:T_\w+\):T_\w+\{return \(e\d+ instanceof URL\?new URL\(e\d+\.href\):e\d+\)\}\)\] as T_\w+:v\.p`).MatchString(rendered) {
 		t.Errorf("the copied rest tuple must be cast to its T_<id>:\n%s", rendered)
 	}
 }
@@ -164,7 +164,7 @@ func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 // TestTypedEmitSoak_RootRestTupleCopyIsNotCast: the root returns `any`, and scriptc refuses a cast to a rest tuple.
 func TestTypedEmitSoak_RootRestTupleCopyIsNotCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = [k0: string, ...k1: Date[]];\n")
-	if !regexp.MustCompile(`return \[v\[0\],[^\n]*\.map\(function\(e\d+:T_\w+\):T_\w+\{return new Date\(e\d+\.getTime\(\)\)\}\)\]\}`).MatchString(rendered) {
+	if !regexp.MustCompile(`return Array\.isArray\(v\)\?\[v\[0\],[^\n]*\.map\(function\(e\d+:T_\w+\):T_\w+\{return \(e\d+ instanceof Date\?new Date\(e\d+\.getTime\(\)\):e\d+\)\}\)\]:v\}`).MatchString(rendered) {
 		t.Errorf("the root rest tuple copy must not be cast:\n%s", rendered)
 	}
 }
@@ -210,6 +210,53 @@ export const node = createRestoreFromJsonFn<MaybeNode>();
 	for _, banned := range []string{"v[k0]!", ".next!"} {
 		if strings.Contains(rendered, banned) {
 			t.Errorf("a nullable wire is read with a non-null assertion (%s):\n%s", banned, rendered)
+		}
+	}
+}
+
+var (
+	partialCopy = regexp.MustCompile(`const _r:Partial<(T_\w+)>=`)
+	castCopy    = regexp.MustCompile(`return _r as (T_\w+)`)
+)
+
+// The copy drops a missing key, so its local is Partial: each typed reader gets it cast back.
+func TestTypedEmitSoak_CopyThatMayLoseAKeyIsCastBack(t *testing.T) {
+	const loses = "{a: unknown; b: string}"
+	for _, row := range []struct {
+		place, typeText string
+		partial, cast   int
+	}{
+		{"the typed root", loses, 1, 1},
+		{"a member named like an Object.prototype one", "{constructor: unknown; b: string}", 1, 1},
+		{"a slot of an object", "{o: " + loses + "}", 1, 1},
+		{"a slot of an object that may lose a key too", "{x: unknown; o: " + loses + "}", 2, 2},
+		{"an object in two objects", "{o: {p: " + loses + "}}", 1, 1},
+		{"an item of a list", loses + "[]", 1, 1},
+		{"an item of a list in an object", "{list: " + loses + "[]}", 1, 1},
+		{"a slot of a tuple", "[string, " + loses + "]", 1, 1},
+		{"the rest of a tuple", "[string, ..." + loses + "[]]", 1, 1},
+		{"a value of a Map", "Map<string, " + loses + ">", 1, 1},
+		{"an item of a Set", "Set<" + loses + ">", 1, 1},
+		{"a value of a record", "Record<string, " + loses + ">", 1, 1},
+		{"an optional member", "{o?: " + loses + "}", 1, 1},
+		{"a loose root, which returns any", "{a: unknown; b?: string}", 1, 0},
+		{"a copy that keeps every key", "{b: string}", 0, 0},
+	} {
+		for shape, call := range map[string]string{
+			"static":  "export const strip = createRemoveUnknownKeysFn<T>();",
+			"reflect": "declare const value: T; export const strip = createRemoveUnknownKeysFn(value);",
+		} {
+			modules := typedModulesOf(t, "import {createRemoveUnknownKeysFn} from '@mionjs/run-types';\ntype T = "+row.typeText+";\n"+call+"\n")
+			partial, cast := partialCopy.FindAllStringSubmatch(modules, -1), castCopy.FindAllStringSubmatch(modules, -1)
+			if len(partial) != row.partial || len(cast) != row.cast {
+				t.Errorf("%s (%s): %d Partial copies and %d casts, want %d and %d:\n%s", row.place, shape, len(partial), len(cast), row.partial, row.cast, modules)
+				continue
+			}
+			for index := range cast {
+				if cast[index][1] != partial[index][1] {
+					t.Errorf("%s (%s): a copy of %s cast to %s", row.place, shape, partial[index][1], cast[index][1])
+				}
+			}
 		}
 	}
 }

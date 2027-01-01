@@ -76,3 +76,36 @@ describe('a written any or unknown is accepted at every position', () => {
     });
   });
 });
+
+type Part = {a: unknown; b: string};
+type Nested = {o: Part; list: Part[]; map: Map<string, Part>; pair: [string, Part]};
+
+// JSON.parse gives a value whose required `a` may be missing.
+const read = (text: string): Part => JSON.parse(text);
+
+function expectMissingStaysMissing(stripPart: (value: Part) => unknown, stripNested: (value: Nested) => unknown) {
+  expect(JSON.stringify(stripPart(read('{"b":"x","z":1}')))).toBe('{"b":"x"}');
+  expect(JSON.stringify(stripPart(read('{"a":1,"b":"x","z":1}')))).toBe('{"a":1,"b":"x"}');
+  const out = stripNested({
+    o: read('{"b":"x","z":1}'),
+    list: [read('{"b":"y","z":1}'), read('{"a":1,"b":"y"}')],
+    map: new Map([['k', read('{"b":"m","z":1}')]]),
+    pair: ['p', read('{"b":"q","z":2}')],
+  }) as Nested;
+  expect(JSON.stringify(out.o)).toBe('{"b":"x"}');
+  expect(JSON.stringify(out.list)).toBe('[{"b":"y"},{"a":1,"b":"y"}]');
+  expect(JSON.stringify(out.pair)).toBe('["p",{"b":"q"}]');
+  expect(JSON.stringify(Array.from(out.map.values()))).toBe('[{"b":"m"}]');
+}
+
+describe('removeUnknownKeys leaves a missing unknown key missing, in every place', () => {
+  it('static', () => {
+    expectMissingStaysMissing(createRemoveUnknownKeysFn<Part>(), createRemoveUnknownKeysFn<Nested>());
+  });
+
+  it('value', () => {
+    const part: Part = {a: 1, b: 'x'};
+    const nested: Nested = {o: part, list: [], map: new Map(), pair: ['p', part]};
+    expectMissingStaysMissing(createRemoveUnknownKeysFn(part), createRemoveUnknownKeysFn(nested));
+  });
+});

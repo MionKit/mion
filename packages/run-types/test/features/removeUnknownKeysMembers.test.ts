@@ -2,7 +2,7 @@
 // notice, or the factory refuses. Each rule runs at the root and one level deeper, in both marker call shapes.
 
 import {describe, expect, test} from 'vitest';
-import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
+import {createRemoveUnknownKeysFn, createValidateFn} from '@mionjs/run-types';
 
 class Account {
   id = 1;
@@ -385,6 +385,87 @@ describe('removeUnknownKeys on a function member named like an Object.prototype 
     for (const copy of [createRemoveUnknownKeysFn<Named>(), createRemoveUnknownKeysFn(absent)]) {
       expect(Object.keys(copy(absent))).toEqual(['a']);
       expect(copy({valueOf, a: 1}).valueOf).toBe(valueOf);
+    }
+  });
+});
+
+describe('removeUnknownKeys on a value that does not match the type', () => {
+  interface Order {
+    id: number;
+    buyer: {name: string};
+    due: Date;
+    brandedDue: Date & {__id?: 'Due'};
+    brandedTags: string[] & {__id?: 'Tags'};
+    tags: string[];
+    size: [string, {w: number}];
+    stock: Map<string, {n: number}>;
+    seen: Set<{n: number}>;
+    site: URL;
+    notes?: {text: string};
+  }
+  const order: Order = {
+    id: 1,
+    buyer: {name: 'a'},
+    due: new Date(0),
+    brandedDue: new Date(1),
+    brandedTags: ['t'],
+    tags: [],
+    size: ['s', {w: 1}],
+    stock: new Map([['x', {n: 1}]]),
+    seen: new Set([{n: 1}]),
+    site: new URL('https://mion.io'),
+  };
+  const copies = (): Array<(value: any) => any> => [createRemoveUnknownKeysFn<Order>(), createRemoveUnknownKeysFn(order)];
+
+  test('a missing member never throws, and validate still refuses the copy', () => {
+    const validate = createValidateFn<Order>();
+    for (const copy of copies()) {
+      expect(copy(order)).toEqual(order);
+      for (const key of Object.keys(order)) {
+        const {[key as keyof Order]: _gone, ...rest} = order;
+        expect(validate(copy(rest)), key).toBe(false);
+      }
+    }
+  });
+
+  test('a wrong value is handed back as it is', () => {
+    for (const copy of copies()) {
+      for (const wrong of [null, 'text', 7, undefined]) expect(copy(wrong)).toBe(wrong);
+      for (const wrong of [null, 'text', 7]) {
+        for (const key of [...Object.keys(order), 'notes']) expect(copy({...order, [key]: wrong})[key], key).toBe(wrong);
+      }
+    }
+  });
+
+  test('a list, a Date or a Map is not copied into an empty object', () => {
+    const sample: {a?: string} = {};
+    for (const copy of [createRemoveUnknownKeysFn<{a?: string}>(), createRemoveUnknownKeysFn(sample)]) {
+      const tagged = {a: 'x', constructor: Object, [Symbol.toStringTag]: 'Other'};
+      for (const other of [['x'], new Date(0), new Map(), tagged]) expect(copy(other as any)).toBe(other);
+      expect(copy({a: 'x', b: 1} as any)).toEqual({a: 'x'});
+    }
+    // `__proto__` is no member, so the object still has only optional ones.
+    const unsafe = createRemoveUnknownKeysFn<{['__proto__']: string; a?: string}>();
+    const date = new Date(0);
+    expect(unsafe(date as any)).toBe(date);
+  });
+
+  test('a tuple that is too long keeps every item', () => {
+    const sample: [string, {w: number}] = ['a', {w: 1}];
+    for (const copy of [createRemoveUnknownKeysFn<[string, {w: number}]>(), createRemoveUnknownKeysFn(sample)]) {
+      expect(copy(['a', {w: 1}, 'more'] as any)).toEqual(['a', {w: 1}, 'more']);
+    }
+  });
+
+  test('a missing required unknown member stays missing, and one that is undefined stays', () => {
+    type Loose = {any: unknown; constructor: unknown; a: string};
+    const sample: Loose = {any: 1, constructor: 1, a: 'x'};
+    const validate = createValidateFn<Loose>();
+    for (const copy of [createRemoveUnknownKeysFn<Loose>(), createRemoveUnknownKeysFn(sample)]) {
+      const missing = JSON.parse('{"a":"x","extra":1}');
+      expect(Object.keys(copy(missing))).toEqual(['a']);
+      expect(validate(copy(missing))).toBe(validate(missing));
+      expect(Object.keys(copy({a: 'x', any: undefined, constructor: undefined}))).toEqual(['any', 'constructor', 'a']);
     }
   });
 });

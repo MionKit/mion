@@ -492,6 +492,28 @@ const plantedMock = (type: RunType, mock: () => unknown) => () => plantNonData(t
   });
 }
 
+// --- target: members where a missing key and `undefined` are not the same, or nothing is required ---
+{
+  interface LooseMembers {
+    any: unknown;
+    pair: [string, {id: number}, {id: number}?];
+    tail: [string, ...{id: number}[]];
+    options: {a?: string; b?: Date};
+    bag: {any: unknown; [key: string]: unknown};
+    constructor: unknown;
+  }
+  const mock = createMockDataFn<LooseMembers>();
+  targets.push({
+    title: 'LooseMembers',
+    schema: getRunType<LooseMembers>(),
+    // Atomic `unknown` values: the clone shares any other by contract.
+    mock: () => ({...mock(), any: 1, constructor: 'x', bag: {any: undefined, more: 'y'}}),
+    validate: createValidateFn<LooseMembers>(),
+    validateStrict: createValidateFn<LooseMembers>(undefined, {checkUnknowns: true}),
+    clone: createRemoveUnknownKeysFn<LooseMembers>(),
+  });
+}
+
 // Object-bearing unions: the factory is an unknown-keys-object-union alwaysThrow, so that throw is the only oracle.
 const throwTargets: Array<{title: string; createClone: () => unknown}> = [
   {
