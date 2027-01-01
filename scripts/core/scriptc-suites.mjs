@@ -328,7 +328,7 @@ const SUITES = [
   {name: 'features/temporal', noCompile: 16, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
   {name: 'features/temporalBuilderParams', noCompile: 2, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
   {name: 'features/temporalFormat', noCompile: 24, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
-  {name: 'features/parseRewrites', noCompile: 0, noRun: 0},
+  {name: 'features/parseRewrites', noCompile: 0, noRun: 1},
   {name: 'features/unionClassTargetParity', noCompile: 0, noRun: 1},
   {name: 'features/uniqueItemsDeepCollections', noCompile: 2, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.6.1 SC1090, typed-set-as-unknown); --target scriptc types it per item'},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},
@@ -548,6 +548,8 @@ const NO_RUN_TESTS = {
   ],
   'features/jsonSchemaUnionWire': ['=the in-place encoder numbers a shared property as the clone encoder does'],
   'features/tupleWireModes': ["=mutate: encodes the mode's wire and reads it back"],
+  // A value its type does not allow, which a binary cannot hold.
+  'features/parseRewrites': ['=the live rewrite > leaves a value of another shape alone and rewrites the rest'],
   'features/jsonDecodeArrayGuard': [
     '=the compact decoder is guarded too',
   ],
