@@ -6,11 +6,11 @@ status: ready
 created: 2027-01-01
 ---
 
-# Four small gaps next to the checked record keys
+# Three small gaps next to the checked record keys
 
 ## Size
 
-`medium`: four small fixes in three places, none changes the JSON format.
+`medium`: three small fixes, none changes the JSON format.
 
 ## Order
 
@@ -25,12 +25,11 @@ The type decides, and every function follows it exactly (owner, 2026-12-31).
 
 Found while building the record key formats, 2027-01-01, not built there:
 
-| #   | type                                                                            | today                                                         | right                             |
-| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------- |
-| 1   | a `patternProperties` key beside a template record key                          | parse refuses a key that validate accepts                     | both accept it                    |
-| 2   | `Record<string & {__brand: 'Code'}, number>`, `mion convert` to builders        | `Record<string, number>`, the brand is gone                   | the brand is kept, as the id      |
-| 3   | ``Record<`id-${string}` & TF.String<{maxLength: 6}>, number>``                  | mock throws "Cannot mock this type: its rules cannot be read" | a key that fits both rules        |
-| 4   | `{[k: TF.Email]: Date; [k: TF.UUIDv4]: bigint}`, native or generated TypeScript | does not build: both keys are printed as `[k: string]`        | one `[k: string]: Date \| bigint` |
+| #   | type                                                                     | today                                                         | right                        |
+| --- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | ---------------------------- |
+| 1   | a `patternProperties` key beside a template record key                   | parse refuses a key that validate accepts                     | both accept it               |
+| 2   | `Record<string & {__brand: 'Code'}, number>`, `mion convert` to builders | `Record<string, number>`, the brand is gone                   | the brand is kept, as the id |
+| 3   | ``Record<`id-${string}` & TF.String<{maxLength: 6}>, number>``           | mock throws "Cannot mock this type: its rules cannot be read" | a key that fits both rules   |
 
 - Row 2: the key format was kept in the same change, at `recordKeyText` in `pkg/convert/printbuilder.go`.
 - Row 3 is the record key side of `template-joined-to-a-string-format`. Build it there if that one comes first.
