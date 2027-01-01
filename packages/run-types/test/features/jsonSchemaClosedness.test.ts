@@ -64,6 +64,16 @@ describe('jsonSchema closedness — additionalProperties derives from the encode
     );
   });
 
+  it('a union member with its own key beside an index key keeps every key', () => {
+    const doc = createJsonSchemaFn<{a: number} | {b: number; [key: string]: number}>()(CLONE);
+    expect(doc.anyOf).toEqual(
+      expect.arrayContaining([
+        {type: 'object', properties: {a: {type: 'number'}}, required: ['a']},
+        {type: 'object', properties: {b: {type: 'number'}}, required: ['b'], additionalProperties: {type: 'number'}},
+      ])
+    );
+  });
+
   it('the bare object keyword stays open — closing it would mean "no keys at all"', () => {
     const doc = createJsonSchemaFn<Mixed>()(CLONE);
     const properties = doc.properties as Record<string, Record<string, unknown>>;

@@ -322,5 +322,12 @@
     "sites": [
       "packages/run-types/src/runtypes/parseError.ts:isError"
     ]
+  },
+  {
+    "id": "getter-lost-beside-constructor-read",
+    "bug": 43,
+    "scope": "all",
+    "why": "Once a program reads `.constructor` of an untyped value, as the `checkUnknowns` functions and the JSON functions of a union with a registered class do, a class instance converted to an object type loses its getters. Nothing works around it.",
+    "guide": "A program that holds a `checkUnknowns` function or the JSON functions of a union with a registered class, or that reads `.constructor` of an untyped value itself, loses the getters of a class passed as an interface: an optional one is missing from the JSON with no error, a required one throws."
   }
 ]
