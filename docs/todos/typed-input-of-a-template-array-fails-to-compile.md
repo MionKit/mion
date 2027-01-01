@@ -40,6 +40,8 @@ if (!(v[i0] === null || (typeof v[i0] === 'string' && re0.test(v[i0])))) return 
 - These work: `(string | null)[]`, since nothing uses the value after the check, the same union alone, and in an object
   property.
 - The JavaScript is right. Only the types fail.
+- Same kind, in the clone that parse builds (`main`, 2027-01-01): ``interface Item {link: `x-id-${string}`}`` gives
+  ``error TS2322: Type 'string' is not assignable to type '`x-id-${string}`'``.
 - No prior discussion.
 
 ## Direction
@@ -58,7 +60,7 @@ Docs: none, because the output only gets valid types.
 
 ## Done when
 
-- The example passes the strict type check in all three module modes, and so do the errors function, tuple, record and
+- Both examples pass the strict type check in all three module modes, and so do the errors function, tuple, record and
   format versions of it.
 - The JavaScript output is unchanged, or the size change is reported.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
