@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: medium
-status: blocked
+status: ready
 created: 2027-01-01
 ---
 
@@ -10,12 +10,11 @@ created: 2027-01-01
 
 ## Size
 
-`medium`: a build error is small; checking the format inside the text is bigger and may be a new feature.
+`medium`: one build error, through both call shapes.
 
 ## Order
 
-Blocked: the owner picks an option. After `branded-templates-inside-other-types`. Breaking, so best in the one breaking
-release.
+Part of the one breaking release.
 
 ## Intent
 
@@ -42,7 +41,7 @@ createValidateFn<`x-${string & {a: string}}`>(); // builds, but no value is both
 | a. A build error for a format with rules    | small, no rule lost in silence | stops builds that pass today          |
 | b. Check the format on its part of the text | the type is followed fully     | two free parts make the split unclear |
 
-Recommended: **a**. The third line is a build error in both.
+Owner, 2027-01-01: **a**. The third line is a build error too.
 
 ## Docs
 

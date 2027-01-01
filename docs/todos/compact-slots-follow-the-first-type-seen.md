@@ -2,7 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
-status: blocked
+status: ready
 created: 2027-01-01
 ---
 
@@ -14,8 +14,11 @@ created: 2027-01-01
 
 ## Order
 
-Blocked on the owner: it changes the compact JSON of nearly every object. If yes, it ships in the one breaking release,
-after `client-and-server-number-union-members-differently`.
+Part of the one breaking release, after `client-and-server-number-union-members-differently`. It changes the compact JSON of
+nearly every object.
+
+Owner, 2027-01-01: two different type ids are two different types everywhere; one type id must behave the same everywhere.
+`X` and `Y` below have one id, so this gets fixed.
 
 ## Intent
 
