@@ -164,12 +164,13 @@ func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report
 	if report {
 		children = dataOnlyUnionMembers(rt, ctx)
 	}
-	wireIndexes := wireIndexesOf(rt, children)
-	for i, ref := range children {
+	wireIndexes, seen := wireIndexesOf(rt, children), make(map[string]bool, len(children))
+	for _, ref := range children {
 		// Two spellings of one type are one member.
-		if slices.ContainsFunc(children[:i], func(earlier *reflection.RunType) bool { return earlier.ID == ref.ID }) {
+		if seen[ref.ID] {
 			continue
 		}
+		seen[ref.ID] = true
 		resolved := ctx.ResolveRef(ref)
 		if resolved == nil {
 			continue
@@ -552,7 +553,7 @@ func (layout FlatLayout) hasIndexSignatureMember(ctx *EmitContext) bool {
 }
 
 // buildMergedProps groups every object member's non-static, non-function-like properties by name, ordered
-// by the first appearance of each name across ObjectMembers.
+// by the first appearance of each name across ObjectMembers, taken in the order of their numbers.
 // Required is set only when EVERY member declares the property non-optionally, which lets the emit drop the
 // per-property `=== undefined` guard. Two members carrying the same canonical child id collapse to a single
 // candidate (dedupe by ChildRef.ID).
@@ -566,13 +567,21 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	restoresKeyIn := make(map[string][]int)
 	strippedByName := make(map[string]bool)
 	var merged []FlatMergedProp
-	firstPlace := make(map[string]propPlace)
-	for memberIdx, m := range objectMembers {
+	// The number order gives the slots and the candidates their places; the candidates then go back to the order they are tried in.
+	wireOrder := make([]int, len(objectMembers))
+	for i := range wireOrder {
+		wireOrder[i] = i
+	}
+	slices.SortFunc(wireOrder, func(left, right int) int {
+		return cmp.Compare(objectMembers[left].WireIndex, objectMembers[right].WireIndex)
+	})
+	for _, memberIdx := range wireOrder {
+		m := objectMembers[memberIdx]
 		discValue := ""
 		if memberIdx < len(discValueByMember) {
 			discValue = discValueByMember[memberIdx]
 		}
-		for position, member := range wireObjectOf(m.Resolved, ctx, wireKeyed).Members {
+		for _, member := range wireObjectOf(m.Resolved, ctx, wireKeyed).Members {
 			prop := member.Member
 			switch member.Role {
 			case roleProp:
@@ -606,10 +615,6 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 			if restoresKey(prop, ctx) {
 				restoresKeyIn[prop.Name] = append(restoresKeyIn[prop.Name], memberIdx)
 			}
-			place := propPlace{member: m.WireIndex, position: position}
-			if first, ok := firstPlace[prop.Name]; !ok || place.compare(first) < 0 {
-				firstPlace[prop.Name] = place
-			}
 			idx, exists := indexByName[prop.Name]
 			if !exists {
 				indexByName[prop.Name] = len(merged)
@@ -639,6 +644,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 				}
 			}
 			if !skip {
+				candidate.WireIndex = len(candidates)
 				merged[idx].Candidates = append(candidates, candidate)
 			}
 		}
@@ -654,58 +660,41 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 				}
 			}
 		}
+		slices.Sort(restoresKeyIn[merged[i].Name])
 		merged[i].RestoresKeyIn = restoresKeyIn[merged[i].Name]
 		merged[i].HasStrippedCandidate = strippedByName[merged[i].Name]
 		// Absent from a stripped sibling's projection, so never Required, or the emit mis-drops the `=== undefined` check.
 		merged[i].Required = allPresent && !hasOptionalDecl[merged[i].Name] && !merged[i].HasStrippedCandidate
-		merged[i].numberCandidates(objectMembers)
+		for _, candidate := range merged[i].Candidates {
+			slices.Sort(candidate.Members)
+		}
+		slices.SortFunc(merged[i].Candidates, func(left, right FlatPropCandidate) int {
+			return cmp.Compare(left.Members[0], right.Members[0])
+		})
 	}
-	slices.SortFunc(merged, func(left, right FlatMergedProp) int {
-		return firstPlace[left.Name].compare(firstPlace[right.Name])
-	})
 	return merged
-}
-
-// propPlace is where a property is first declared: the member's number, then its position in that member.
-type propPlace struct{ member, position int }
-
-func (place propPlace) compare(other propPlace) int {
-	return cmp.Or(cmp.Compare(place.member, other.member), cmp.Compare(place.position, other.position))
 }
 
 // wireIndexesOf numbers the members that reach the JSON, gap-free, in the union's fixed order.
 func wireIndexesOf(rt *reflection.RunType, survivors []*reflection.RunType) map[string]int {
-	indexes := make(map[string]int, len(survivors))
+	unnumbered := make(map[string]bool, len(survivors))
+	for _, ref := range survivors {
+		unnumbered[ref.ID] = true
+	}
 	order := rt.FixedOrder
 	if len(order) == 0 {
 		for _, ref := range rt.Children {
 			order = append(order, ref.ID)
 		}
 	}
+	indexes := make(map[string]int, len(survivors))
 	for _, id := range order {
-		if _, numbered := indexes[id]; !numbered && slices.ContainsFunc(survivors, func(ref *reflection.RunType) bool { return ref.ID == id }) {
+		if unnumbered[id] {
 			indexes[id] = len(indexes)
+			delete(unnumbered, id)
 		}
 	}
 	return indexes
-}
-
-// numberCandidates numbers each candidate by the first member declaring it.
-func (mp *FlatMergedProp) numberCandidates(objectMembers []FlatObject) {
-	firstMember := func(cand FlatPropCandidate) int {
-		first := objectMembers[cand.Members[0]].WireIndex
-		for _, member := range cand.Members {
-			first = min(first, objectMembers[member].WireIndex)
-		}
-		return first
-	}
-	for i, cand := range mp.Candidates {
-		for _, other := range mp.Candidates {
-			if firstMember(other) < firstMember(cand) {
-				mp.Candidates[i].WireIndex++
-			}
-		}
-	}
 }
 
 // leakedStrippedProps: union twin of emitPropertyPrepareForJson's `delete`. Merged names use HasStrippedCandidate instead.

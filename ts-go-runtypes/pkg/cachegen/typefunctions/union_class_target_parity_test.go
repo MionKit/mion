@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -75,6 +76,21 @@ func classParityLayout(members string, form wireForm, scriptc bool) (FlatLayout,
 	walker.pushStack(union)
 	ctx := walker.getEmitContext(codenode.Argument("v"))
 	return wireUnionOf(union, ctx, form), ctx
+}
+
+// TestClaimedBefore_ReadsTheTryOrder: the numbers follow the union's own order, the arms the order they are tried in.
+func TestClaimedBefore_ReadsTheTryOrder(t *testing.T) {
+	_, ctx := classParityLayout("wide tick", wireKeyed, true)
+	for _, children := range []string{"wide tick", "tick wide"} {
+		for tried, want := range map[string]bool{"wide tick": false, "tick wide": true} {
+			union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: makeRefs(strings.Fields(children)...), SafeUnionChildren: makeRefs(strings.Fields(tried)...)}
+			layout := wireUnionOf(union, ctx, wireKeyed)
+			wide := layout.AtomicMembers[slices.Index(strings.Fields(tried), "wide")]
+			if got := layout.claimedBefore(wide, ctx); got != want {
+				t.Errorf("children %s, tried %s: `wide` is claimed before its arm: %v, want %v", children, tried, got, want)
+			}
+		}
+	}
 }
 
 // want is the native arms in order: `=` marks an exact-class arm, `*` a member copied as plain data.

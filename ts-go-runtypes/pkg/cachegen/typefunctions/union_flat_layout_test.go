@@ -238,7 +238,7 @@ func TestBuildFlatLayout_IndexSigFallsBackToAtomic(t *testing.T) {
 		t.Fatalf("expected indexed object in AtomicMembers, got %+v", layout.AtomicMembers)
 	}
 	if layout.AtomicMembers[0].WireIndex != 0 {
-		t.Errorf("expected WireIndex=0 (preserves SafeUnionChildren position), got %d", layout.AtomicMembers[0].WireIndex)
+		t.Errorf("expected WireIndex=0, got %d", layout.AtomicMembers[0].WireIndex)
 	}
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obB" {
 		t.Fatalf("expected non-indexed object in ObjectMembers, got %+v", layout.ObjectMembers)
@@ -407,5 +407,16 @@ func TestAtomicMemberExtraProof_RepeatedSiblingStaysTrue(t *testing.T) {
 	})
 	if !atomicMemberExtraProof(ctx.ResolveRef(makeRef("tup")), ctx) {
 		t.Error("[string[], string[]] must stay extra-proof")
+	}
+}
+
+// Two interfaces of one shape stay two members of the union, with one id: they share an arm and a number.
+func TestBuildFlatLayout_OneIDTwiceIsOneMember(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: makeRefs("str", "str", "date"), SafeUnionChildren: makeRefs("str", "str", "date")}
+	layout := buildFlatLayout(union, layoutCtx(t, []*reflection.RunType{str, date, union}))
+	if len(layout.AtomicMembers) != 2 || layout.AtomicMembers[0].WireIndex != 0 || layout.AtomicMembers[1].WireIndex != 1 {
+		t.Errorf("expected `str` as 0 and `date` as 1, got %+v", layout.AtomicMembers)
 	}
 }
