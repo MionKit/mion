@@ -125,7 +125,12 @@ type PatternPropsSlot<P> = P extends {patternProperties: infer M}
   : unknown;
 
 // The `propertyNames` slot; `never` is the `propertyNames: false` case: no key may be present.
-type PropNamesSlot<P> = P extends {propertyNames: infer N} ? {readonly [__rtPropNames]?: N} : unknown;
+// `undefined` asks for nothing.
+type PropNamesSlot<P> = P extends {propertyNames: infer N}
+  ? undefined extends N
+    ? unknown
+    : {readonly [__rtPropNames]?: N}
+  : unknown;
 
 /** An object/record base carrying every object keyword in `P`; a `P` that is `never` (a param written twice) stays, so the build can refuse it. **/
 export type FormattedObject<Base extends object, P extends FormattedObjectParams> = Base &
@@ -152,7 +157,11 @@ type Carried<V> = V extends RunType<infer C> ? C : V;
 
 // To the type-first form: no list of keys, so a keyword cannot get lost here.
 // Inside `Extract` the mapped type has no name of its own, and a build error prints the options as written.
-type CollectionParamsType<P, Params> = Extract<{[K in keyof P]: Carried<P[K]>}, Params>;
+// An `undefined` option goes: `contains: undefined` in the type-first form asks for an `undefined` entry.
+type CollectionParamsType<P, Params> = Extract<
+  P extends {readonly contains: undefined} ? Omit<P, 'contains'> : {[K in keyof P]: Carried<P[K]>},
+  Params
+>;
 
 /** The type-first `FormattedArray` a value-first `array(item, params)` call produces. **/
 export type FormattedArrayFrom<T extends readonly unknown[], P> = FormattedArray<
@@ -179,7 +188,9 @@ export type FormattedObjectParamsValueFirst = FormattedObjectParams<RunType<unkn
 type ObjectParamsType<P> = Extract<
   {
     [K in keyof P]: K extends 'patternProperties'
-      ? {[Key in keyof NonNullable<P[K]>]: Carried<NonNullable<P[K]>[Key]>}
+      ? P[K] extends infer M
+        ? {[Key in keyof M]: Carried<M[Key]>}
+        : never
       : Carried<P[K]>;
   },
   FormattedObjectParams

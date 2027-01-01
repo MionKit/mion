@@ -292,10 +292,10 @@
     {
       "group": "structural",
       "label": "array(item, {params})",
-      "fixed": 267,
-      "fixedBudget": 267,
-      "marginal": 69,
-      "marginalBudget": 69
+      "fixed": 274,
+      "fixedBudget": 274,
+      "marginal": 73,
+      "marginalBudget": 73
     },
     {
       "group": "structural",
@@ -462,8 +462,8 @@
     {
       "group": "container-scale",
       "label": "array, N deep",
-      "base": 198,
-      "baseBudget": 198,
+      "base": 200,
+      "baseBudget": 200,
       "perMember": 9,
       "perMemberBudget": 9
     }

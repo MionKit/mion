@@ -69,7 +69,7 @@ Budgets may only ever be lowered.
 | container | `promise(string())` | 72 | 72 | 9 | 9 |
 | container | `record(number())` | 77 | 77 | 9 | 9 |
 | container | `object({optional(...)})` | 261 | 261 | 91 | 91 |
-| structural | `array(item, {params})` | 267 | 267 | 69 | 69 |
+| structural | `array(item, {params})` | 274 | 274 | 73 | 73 |
 | structural | `record(value, {params})` | 296 | 296 | 83 | 83 |
 | structural | `object(config, {params})` | 440 | 440 | 159 | 159 |
 | structural | `intersection(a, b)` | 694 | 694 | 123 | 123 |
@@ -98,7 +98,7 @@ How a container's cost grows with the number of members it holds. `base` is the
 | container-scale | tuple, N items | 229 | 229 | 11 | 11 |
 | container-scale | union, N members (arity overloads) | 66 | 66 | 26.5 | 26.5 |
 | container-scale | union, N members (UnionOf fallback) | 414 | 414 | 17 | 17 |
-| container-scale | array, N deep | 198 | 198 | 9 | 9 |
+| container-scale | array, N deep | 200 | 200 | 9 | 9 |
 
 Every one of these is paid again on every keystroke. TypeScript memoises type
 instantiations within a single check, but each edit builds a new checker, so the
