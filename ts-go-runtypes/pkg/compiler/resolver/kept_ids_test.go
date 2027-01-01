@@ -11,6 +11,8 @@ interface User {a: string; b: number}
 interface Tree {kids: TF.FormattedArray<Tree[], {contains: Tree}>}
 interface EmptyBagTree {kids: TF.FormattedArray<EmptyBagTree[], {}>}
 enum Num {A, B}
+type Flags<T> = {[K in keyof T]: boolean};
+type Stringify<T> = {[K in keyof T]: string};
 `
 
 // keptIDs were read before the rules on refused options and joins: a type that builds keeps its id.
@@ -78,6 +80,39 @@ var keptIDs = []struct{ typeText, builder, id string }{
 	{"`id-${string}` & {readonly __brand: 'Id'}", "", "ZujyINm"},
 	{"`id-${string}` & string", "", "unLpM9i"},
 	{"Uppercase<string> & {readonly __brand: 'Id'}", "", "xX3Q9h9"},
+
+	{"string", "", "wDVit5U"},
+	{"'foo'", "", "IL5uyam"},
+	{"`id-${string}`", "", "unLpM9i"},
+	{"`x-${number}`", "", "RDsCuy5"},
+	{"`x-${bigint}`", "", "CeHpM1K"},
+	{"`x-${boolean}`", "", "tLlYYBj"},
+	{"Uppercase<'foo'>", "", "vMhf2Tx"},
+	{"Uppercase<'a' | 'b'>", "", "efeBVax"},
+	{"Capitalize<`a${string}`>", "", "ryHlMa0"},
+	{"`x-${Uppercase<'foo'>}`", "", "QisSEJ0"},
+	{"(`id-${string}` | 'a') & {readonly __brand: 'Id'}", "", "jzX8xES"},
+	{"(`id-${string}` & {readonly __brand: 'Id'}) | Date", "", "iJS6oMG"},
+	{"Record<`id-${string}` & {readonly __brand: 'Id'}, number>", "", "HFsnkeK"},
+	{"Record<string & {readonly __brand: 'Id'}, number>", "", "nOSnh2q"},
+	{"Map<`id-${string}` & {readonly __brand: 'Id'}, number>", "", "uvdWchQ"},
+	{"Partial<string>", "", "wDVit5U"},
+	{"Partial<number>", "", "fgpho2k"},
+	{"Partial<User>", "", "lat8a0o"},
+	{"Partial<User> & {readonly __brand: 'Id'}", "", "nnmRYZm"},
+	{"Readonly<User>", "", "bzGa4HE"},
+	{"Partial<User | Date>", "", "OObDeGM"},
+	{"Partial<string[]>", "", "mnrNvYV"},
+	{"Partial<[string, number]>", "", "E3KqAY2"},
+	{"Record<'a' | 'b', number>", "", "aUyL5JW"},
+	{"Pick<User, 'a'>", "", "EjGLGPp"},
+	{"Omit<User, 'a'>", "", "toQMfNj"},
+	{"Pick<`id-${string}` & {readonly __brand: 'Id'}, never>", "", "Fg7HTrX"},
+	{"Pick<TF.Email, never>", "", "Fg7HTrX"},
+	{"Flags<User>", "", "qoqamvK"},
+	{"Flags<`id-${string}` & {readonly __brand: 'Id'}>", "", "l27fmMg"},
+	{"Stringify<User>", "", "Dl8SMJf"},
+	{"{[K in keyof User]: User[K]}", "", "REmrGys"},
 }
 
 func TestKeptIDs_Static(t *testing.T) {
