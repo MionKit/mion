@@ -66,7 +66,8 @@ Decided at approval:
 - An imported Temporal polyfill stays a Temporal type: its `[Symbol.toStringTag]` must equal the type's own name
   (`'Temporal.PlainDate'` on `PlainDate`). Another package's `Temporal` follows its members.
 - `URL` also counts when module `node:url` or `url` exports it.
-- The "no Temporal lib" build error stays silent for an author's own `Temporal` namespace: one function, was two copies.
+- The "no Temporal lib" build error stays silent for a module's own `Temporal` namespace: one function, was two copies.
+  A global stub (`type PlainDate = any` in `declare global`) still gets it.
 - An own `Promise` whose `then` returns another instance of itself gets the error any other name gets
   (`marker-self-instantiating-generic`).
 - Row 6 asks the compiler whether a lib declares the member (`typeid.DeclaredInLib`), not the file name: a replaced lib
@@ -83,8 +84,10 @@ Breaking, for these types only:
 - A `URL` class imported from another package is that package's class.
 - A Temporal polyfill must tag its types: `@js-temporal/polyfill` 0.5 and `temporal-polyfill` 1.0 do, the old
   `@js-temporal/polyfill` 0.1.0 does not, and its types are now read by their members.
+- A `Temporal` type that only a `.ts` file of yours declares globally is read by its members too, as `Map` already was.
 - A file of yours named like a TypeScript lib (`lib.x.d.ts`) no longer counts as one: an optional key that is a getter
   stays in the JSON. A lib replaced through `libReplacement` counts, whatever its file name.
+- `Temporal.PlainDate` written as `any` in a package's own namespace is an `any` like any other: no build error.
 - An own generic `Promise` whose `then` returns a new instance of itself is a build error, like any type that does so.
 
 ### Tests

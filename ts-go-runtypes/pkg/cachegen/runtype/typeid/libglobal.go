@@ -82,7 +82,7 @@ func isPlatformDeclaration(declaration *ast.Node, environment Environment) bool 
 
 // IsBundledLibFile is true only for the bundled tsgo lib, not a package file merely named like a default lib.
 func IsBundledLibFile(fileName string) bool {
-	return isDefaultLibFileName(fileName) && strings.HasPrefix(tspath.NormalizePath(fileName), bundledLibPrefix)
+	return strings.HasPrefix(tspath.NormalizePath(fileName), bundledLibPrefix)
 }
 
 // DeclaredInLib: the file is one the compiler loads as its lib, a replacement (`libReplacement`) included.

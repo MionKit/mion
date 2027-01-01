@@ -93,6 +93,16 @@ export const id = getRunTypeId<URL>();
 	assertNativeUrl(t, "node:url import", rootOf(t, res, response))
 }
 
+// Older @types/node declares the class in `url`.
+func TestNativeUrl_UrlModuleImport(t *testing.T) {
+	for shape, call := range map[string]func(string) string{"static": staticCall, "value": valueCall} {
+		res, response := scanUnderLibWith(t, "esnext", runTypesImport+"import {URL} from 'url';\n"+call("URL"), map[string]string{
+			"node-url.d.ts": "declare module 'url' {class URL {href: string}}\n",
+		})
+		assertNativeUrl(t, "url import, "+shape, rootOf(t, res, response))
+	}
+}
+
 // A consumer's own class named URL is theirs: walked like any user class.
 func TestNativeUrl_UserClassNamedUrlIsNotNative(t *testing.T) {
 	root := rootUnderLib(t, "esnext,dom", `import {getRunTypeId} from '@mionjs/run-types';

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -198,6 +199,56 @@ func TestGlobalBuiltIn_AReplacedLibKeepsItsGuardedMembers(t *testing.T) {
 			res, response := scanUnderLibIn(t, cwd, "esnext,dom", `"libReplacement":true`, runTypesImport+"interface Mine extends Widget {}\n"+call("Mine"), nil)
 			if got := res.Cache().StructuralForHash(rootOf(t, res, response).ID); got != `30{32:"id":5,32:"stack"?:5#ne}` {
 				t.Errorf("%s (%s): the lib's optional member must stay guarded, got %s", fileName, shape, got)
+			}
+		}
+	}
+}
+
+// A `.ts` polyfill (vendored, or a workspace package read from source) has the same tag.
+func TestGlobalBuiltIn_ATemporalPolyfillFromSource(t *testing.T) {
+	files := map[string]string{"polyfill.ts": "export namespace Temporal {export class PlainDate {k = ''; readonly [Symbol.toStringTag] = 'Temporal.PlainDate' as const}}\n"}
+	for shape, call := range map[string]func(string) string{"static": staticCall, "value": valueCall} {
+		res, response := scanUnderLibWith(t, "es2022", runTypesImport+"import {Temporal} from './polyfill';\n"+call("Temporal.PlainDate"), files)
+		if got := res.Cache().StructuralForHash(rootOf(t, res, response).ID); got != "2103" {
+			t.Errorf("%s: the tag makes it the built-in, got %s", shape, got)
+		}
+	}
+}
+
+// Global, but only a `.ts` declares it: the author's own, as for `Map`.
+func TestGlobalBuiltIn_AGlobalOfATsFileIsTheAuthors(t *testing.T) {
+	for shape, call := range map[string]func(string) string{"static": staticCall, "value": valueCall} {
+		source := runTypesImport + "declare global {namespace Temporal {interface PlainDate {k: string}}}\n" + call("Temporal.PlainDate")
+		if got := structuralUnderLib(t, "es2022", source); got != `30{32:"k":5}` {
+			t.Errorf("%s: want its members, got %s", shape, got)
+		}
+	}
+}
+
+// Without a lib a project's own global `Promise` may take no type argument.
+func TestGlobalBuiltIn_AGlobalPromiseWithoutATypeArgument(t *testing.T) {
+	files := map[string]string{"globals.d.ts": "interface Array<T> {length: number}\ninterface Boolean {}\ninterface Function {}\ninterface IArguments {}\ninterface Number {}\ninterface Object {}\ninterface RegExp {}\ninterface String {}\ninterface Promise {k: string}\n"}
+	for shape, call := range map[string]func(string) string{"static": staticCall, "value": valueCall} {
+		res, response := scanUnderLibIn(t, tspath.NormalizePath(t.TempDir()), "", `"noLib":true`, runTypesImport+call("Promise"), files)
+		if got := res.Cache().StructuralForHash(rootOf(t, res, response).ID); got != `30{32:"k":5}` {
+			t.Errorf("%s: want its members, got %s", shape, got)
+		}
+	}
+}
+
+// An own generic whose method returns a wider copy of itself never ends, under any name.
+func TestGlobalBuiltIn_AnOwnPromiseThatWrapsItselfIsReported(t *testing.T) {
+	for _, name := range []string{"Promise", "Later"} {
+		for shape, call := range map[string]func(string) string{"static": staticCall, "value": valueCall} {
+			_, response := scanUnderLibWith(t, "esnext", runTypesImport+"declare class "+name+"<T> {k: string; then<U>(next: (value: T) => U): "+name+"<U>}\n"+call(name+"<string>"), nil)
+			reported := 0
+			for _, diagnostic := range response.Diagnostics {
+				if diagnostic.Code == diagnostics.CodeMarkerSelfInstantiatingGeneric {
+					reported++
+				}
+			}
+			if reported != 1 {
+				t.Errorf("%s (%s): want 1 marker-self-instantiating-generic, got %+v", name, shape, response.Diagnostics)
 			}
 		}
 	}
