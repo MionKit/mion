@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-27
 ---
 
@@ -11,7 +12,7 @@ created: 2026-12-27
 ## Size
 
 `complex`, since it is breaking: the time reader has a Go copy and a JavaScript copy, and limits, validators and mocks
-all use it.
+all use it. Final: `complex`, the mocks and the date at each end of a layout needed care too.
 
 ## Order
 
