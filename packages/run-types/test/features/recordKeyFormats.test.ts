@@ -240,12 +240,13 @@ describe('mocks', () => {
 });
 
 type Big = Record<TF.Email, bigint> | Record<string, number | bigint>;
-// The first has the value type of the last, and the second stands between them.
+// The last rule takes every key with the narrower value, so the second asks nothing.
 type Between = Record<TF.Email, Date> & Record<TF.String<{maxLength: 9}>, Date | bigint> & Record<string, Date>;
 
-it('a wider signature of the same value changes nothing', () => {
+it('a wider key with a narrower value goes first', () => {
   expect(createValidateFn<Between>()({'a@b.com': 1n})).toBe(false);
-  expect(createValidateFn<Between>()({ab: 1n})).toBe(true);
+  expect(createValidateFn<Between>()({ab: 1n})).toBe(false);
+  expect(createValidateFn<Between>()({ab: day})).toBe(true);
 });
 
 it('the key picks the member of a union, which its JSON names', () => {

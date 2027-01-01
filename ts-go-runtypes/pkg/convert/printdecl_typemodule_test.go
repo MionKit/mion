@@ -282,7 +282,8 @@ export type Alone = Record<Code, number>;
 export type Beside = {at: Date; [k: Code]: Date};
 export type Mixed = {at: string; [k: Code]: Date};
 export type Apart = {[k: number]: 'a'; [k: string]: string};
-`, "Text", "Dates", "Branded", "Numbers", "Small", "Both", "Apart", "Alone", "Beside", "Mixed")
+export type Joined = Record<string, 'a'> & Record<number, string>;
+`, "Text", "Dates", "Branded", "Numbers", "Small", "Both", "Apart", "Alone", "Beside", "Mixed", "Joined")
 	for name, want := range map[string]string{
 		"Text":    "{[key: string]: number}",
 		"Dates":   "{readonly [key: string]: Date}",
@@ -294,6 +295,8 @@ export type Apart = {[k: number]: 'a'; [k: string]: string};
 		"Beside":  "{at: Date; [key: string]: Date}",
 		"Mixed":   "{at: string; [key: string]: Date | string}",
 		"Apart":   "{[key: number]: 'a'; [key: string]: string}",
+		// TypeScript refuses a number key with a wider value than the text key in one object.
+		"Joined": "{[key: string]: 'a' | string; [key: number]: string}",
 	} {
 		if got := modules[roots[name]]; got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)

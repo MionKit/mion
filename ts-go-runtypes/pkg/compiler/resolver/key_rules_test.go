@@ -28,10 +28,15 @@ type Same = {[key: Uppercase<string>]: number; [key: string]: number};
 
 // conflictMessage writes the message from its args, which is all optionMessages gives.
 func conflictMessage(member, first, second, readAs, firstValue, secondValue string) string {
-	return strings.Join([]string{member, first, second, readAs, firstValue, secondValue}, " ")
+	return strings.Join([]string{member, first, second, "are both read as", readAs, firstValue, secondValue}, " ")
 }
 
 var prices = conflictMessage("", "Uppercase<string>", "string", "any text", "number", "string | number")
+
+// sharedMessage is conflictMessage for two keys that mion checks in different ways.
+func sharedMessage(first, second, firstValue, secondValue string) string {
+	return strings.Join([]string{first, second, "can both fit one key", firstValue, secondValue}, " ")
+}
 
 // keyRulesRefused has the args of the one message of each type.
 var keyRulesRefused = map[string]string{
@@ -50,7 +55,7 @@ var keyRulesRefused = map[string]string{
 	"{[key: TF.Email]: string; [key: TF.Email & {readonly __brand: 'Work'}]: 'a'}":                      "the same format",
 	"Two<TF.String<{maxLength: 5}>, string, TF.String<{maxLength: 5; generator: 'firstName'}>, number>": "the same format",
 	// Two joined templates are read as text.
-	"Two<`a${string}` & `${string}b`, number, string, Date>": "string any text",
+	"Two<`a${string}` & `${string}b`, number, string, Date>": "string are both read as any text",
 	// Generics and aliases: the message has the written types, in one order.
 	"Two<Uppercase<string>, number, string, Date>": conflictMessage("", "Uppercase<string>", "string", "any text", "number", "Date"),
 	"Two<string, Date, Uppercase<string>, number>": conflictMessage("", "Uppercase<string>", "string", "any text", "number", "Date"),
@@ -58,6 +63,15 @@ var keyRulesRefused = map[string]string{
 	// A member with no value to read takes no part, the other two do.
 	"Two<Uppercase<string>, number, string, Date> & Record<Code, () => void>": conflictMessage("", "Uppercase<string>", "string", "any text", "number", "Date"),
 	"{[key: Uppercase<string>]: never; [key: string]: number}":                conflictMessage("", "Uppercase<string>", "string", "any text", "never", "number"),
+	// Two checks one key may pass, and no value is the narrower one.
+	"{[key: `a${string}`]: number; [key: `${string}b`]: string}":                         sharedMessage("`${string}b`", "`a${string}`", "string", "number"),
+	"{[key: `${string}b`]: string; [key: `a${string}`]: number}":                         sharedMessage("`${string}b`", "`a${string}`", "string", "number"),
+	"Two<`a${string}`, Date, string, string>":                                            sharedMessage("`a${string}`", "string", "Date", "string"),
+	"Two<`a${string}`, Date | string, `${string}b`, Date | number>":                      sharedMessage("`${string}b`", "`a${string}`", "number | Date", "string | Date"),
+	"Two<`a${string}`, {a: number}, `${string}b`, {b: number}>":                          sharedMessage("`${string}b`", "`a${string}`", "{ b: number; }", "{ a: number; }"),
+	"Two<number, {a: number}[], string, {b: number}[]>":                                  sharedMessage("number", "string", "{ a: number; }[]", "{ b: number; }[]"),
+	"{[key: TF.String<{maxLength: 2}>]: Date; [key: TF.String<{maxLength: 9}>]: bigint}": "can both fit one key Date bigint",
+	"{[key: TF.UUIDv4]: Date; [key: `a${string}`]: bigint}":                              sharedMessage("UUIDv4", "`a${string}`", "Date", "bigint"),
 	// Where it sits.
 	"{prices: Prices}":                     "`prices`: " + prices,
 	"{prices?: Prices}":                    "`prices`: " + prices,
@@ -91,6 +105,13 @@ func TestKeyRules_TheseBuild(t *testing.T) {
 		"{[key: TF.Email]: number; [key: string]: number | string}", "{[key: TF.Email]: number; [key: TF.UUIDv4]: string}",
 		"{[key: TF.Int8]: 'a'; [key: number]: string}", "{[key: `a-${string}`]: number; [key: `b-${string}`]: string}",
 		"{[key: `id-${string}`]: string; [key: `id-${string}` & TF.String<{maxLength: 6}>]: 'a'}",
+		"{[key: TF.Email]: Date; [key: TF.UUIDv4]: string; [key: number]: bigint}", "{[key: `id-${string}`]: Date; [key: number]: string}",
+		// One value is the narrower one, whichever key has it.
+		"Two<string, number, number, number | string>", "Two<`a${string}`, number | string, `${string}b`, number>",
+		"{[key: number]: {a: number}[]; [key: string]: {a: number; b?: string}[]}", "Two<string, any, number, Date>", "Two<`a${string}`, never, string, Date>",
+		"Two<number, {a: number}, string, Record<string, number>>",
+		// A member with no value to read takes no part.
+		"Two<`a${string}`, () => void, `${string}b`, Date>",
 		// TypeScript reads one rule.
 		"Record<string, number> & Record<string, 1>",
 		// Each arm of a union has one rule.
@@ -113,7 +134,7 @@ func TestKeyRules_Builder(t *testing.T) {
 		"RT.intersection(RT.record(TF.string(), TF.date()), RT.record(getRunType<Uppercase<string>>(), TF.number()))",
 	} {
 		messages := optionMessages(t, protocol.OpScanFiles, "import {getRunType} from '@mionjs/run-types';export const _ = createValidateFn(RT.object({n: "+build+"}));")
-		want := "1 " + diagnostics.CodeKeyRulesConflict + " `n`:  Uppercase<string> string any text number Date"
+		want := "1 " + diagnostics.CodeKeyRulesConflict + " `n`:  Uppercase<string> string are both read as any text number Date"
 		if len(messages) != 1 || messages[0] != want {
 			t.Errorf("want %q, got %q", want, messages)
 		}
@@ -160,8 +181,47 @@ getRunTypeId<{[key: Lowercase<string>]: number; [key: string]: number | string}>
 	}
 }
 
+// Both written orders of two rules give one id and one text of each function.
+func TestKeyRules_OneFunctionForBothOrders(t *testing.T) {
+	rules := [][]string{
+		{"Record<`id-${string}`, number | string>", "Record<`${string}-1`, number>"},
+		{"Record<`a-${string}`, number | string>", "Record<`b-${string}`, number>"},
+		{"Record<`a${string}`, Date | number>", "Record<`a${string}` & TF.String<{maxLength: 6}>, Date>"},
+		{"Record<string, number>", "Record<number, number | string>"},
+		{"Record<`a${string}`, {a: Date}>", "Record<`${string}b`, {a: Date; b: bigint}>", "Record<string, {a: Date; b: bigint; c: 1}>"},
+	}
+	functions := []string{"createValidateFn", "createGetValidationErrorsFn", "createParseFn", "createJsonParseFn", "createJsonEncoderFn", "createJsonDecoderFn", "createRemoveUnknownKeysFn", "createFormatTransformFn", "createMockDataFn"}
+	build := func(rules []string) map[string]string {
+		source := "import {createMockDataFn} from '@mionjs/run-types/mocking';\nimport {" + strings.Join(functions[:len(functions)-1], ", ") + "} from '@mionjs/run-types';\nimport type * as TF from '@mionjs/run-types/formats';\n" +
+			"type Rules = " + strings.Join(rules, " & ") + ";\ndeclare const rules: Rules;\n"
+		for _, function := range functions {
+			source += function + "<Rules>();\n"
+		}
+		source += "createValidateFn(rules);\n"
+		response := setupInline(t, map[string]string{"a.ts": source}).Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+		if response.Error != "" || len(response.Diagnostics) > 0 {
+			t.Fatal(response.Error, response.Diagnostics)
+		}
+		return response.EntryModules
+	}
+	for _, written := range rules {
+		first := build(written)
+		slices.Reverse(written)
+		second := build(written)
+		if len(first) < len(functions) || len(first) != len(second) {
+			t.Errorf("%v: %d and %d modules", written, len(first), len(second))
+		}
+		for name, text := range first {
+			// The type table keeps the written order, as it does for properties.
+			if second[name] != text && !strings.HasPrefix(name, "rt/") {
+				t.Errorf("%v: %s differs:\n%s\n%s", written, name, text, second[name])
+			}
+		}
+	}
+}
+
 func TestKeyRules_MessageText(t *testing.T) {
-	message := diagnostics.Format(diagnostics.New(diagnostics.CodeKeyRulesConflict, diagnostics.Site{}, "`shop`: ", "Uppercase<string>", "string", "any text", "number", "string | number"), false)
+	message := diagnostics.Format(diagnostics.New(diagnostics.CodeKeyRulesConflict, diagnostics.Site{}, "`shop`: ", "Uppercase<string>", "string", "are both read as any text", "number", "string | number"), false)
 	want := "`shop`: Keys `Uppercase<string>` and `string` are both read as any text, but their values differ: `number` and `string | number`."
 	if !strings.Contains(message, want) {
 		t.Errorf("want %q, got %q", want, message)

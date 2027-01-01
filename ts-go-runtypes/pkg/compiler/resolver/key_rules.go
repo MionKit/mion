@@ -20,7 +20,7 @@ func (sess *Session) keyRuleConflicts(root *reflection.RunType, refTable map[str
 		member := recorder.members[node.ID]
 		if conflict := typefunctions.ConflictingKeyRules(node, resolve); conflict != nil {
 			first, second := conflict.First, conflict.Second
-			recorder.EmitDiagnostic(diagnostics.CodeKeyRulesConflict, member, first.Key, second.Key, conflict.ReadAs, first.Value, second.Value)
+			recorder.EmitDiagnostic(diagnostics.CodeKeyRulesConflict, member, first.Key, second.Key, conflict.Why, first.Value, second.Value)
 		}
 		recorder.nameParts(node, member)
 		return reflection.WalkSkipBrand

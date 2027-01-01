@@ -653,6 +653,7 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			return RTCode{Type: CodeNS}
 		}
 	}
+	object.signatures = mockReadSignatures(object.signatures, ctx)
 	literal := codenode.Code("{", object.literal.Done(), "}")
 	if object.asType {
 		literal = codenode.Cast(literal, dataShapeType(rt, ctx), 0)
@@ -674,6 +675,15 @@ func mockObject(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return RTCode{Type: CodeRB, Node: codenode.Code(reads.Node, "return ", drawn.Node)}
 	}
 	return RTCode{Type: CodeRB, Node: codenode.Code(reads.Node, drawn.Node)}
+}
+
+// mockReadSignatures are in the order the other functions ask them, without one whose keys all follow another value.
+func mockReadSignatures(signatures []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	read := map[string]bool{}
+	for _, signature := range orderIndexSignatures(signatures, ctx) {
+		read[indexSigValueID(signature, ctx)] = true
+	}
+	return slices.DeleteFunc(sortIndexSignatures(signatures, ctx), func(signature *reflection.RunType) bool { return !read[indexSigValueID(signature, ctx)] })
 }
 
 // mockIsDropped: the member leaves nothing in the mock, no key, no draw and no field in `values`.
@@ -841,18 +851,29 @@ func mockFormattedKey(loop *codeBuilder, record *codenode.Accessor, signature *r
 	loop.add("if(", isNew, "){", used, ".add(", key, ");", record.Index(at), "=", value, "}")
 }
 
-// mockEarlierKeys: no signature read before this one takes key, for a pair with a format in it; nil for no such pair.
+// mockEarlierKeys: no signature of another value read before this one takes key; nil when none can.
 func mockEarlierKeys(signature *reflection.RunType, signatures []*reflection.RunType, key *codenode.Accessor, ctx *EmitContext) *codenode.Node {
+	index := ctx.ResolveRef(signature.Index)
 	var tests []*codenode.Node
 	for _, other := range orderIndexSignatures(signatures, ctx) {
-		if other == signature {
+		if other == signature || indexSignatureTier(other, ctx) == tierCatchAll {
 			break
 		}
-		if (checkedKeyFormat(signature, ctx) != nil || checkedKeyFormat(other, ctx) != nil) && indexSigValueID(other, ctx) != indexSigValueID(signature, ctx) {
+		hasFormat := checkedKeyFormat(signature, ctx) != nil || checkedKeyFormat(other, ctx) != nil
+		if indexSigValueID(other, ctx) != indexSigValueID(signature, ctx) && (hasFormat || mockDrawsKeyOf(index, ctx.ResolveRef(other.Index))) {
 			tests = append(tests, codenode.Not(indexSignatureKeyGuard(other, ctx, key)))
 		}
 	}
 	return codenode.Join(tests, "&&")
+}
+
+// mockDrawsKeyOf: a key drawn for index may fit other. A plain text key is drawn as `key0`, see mockCountedKey.
+func mockDrawsKeyOf(index, other *reflection.RunType) bool {
+	if index.Kind != reflection.KindString {
+		return schemadoc.KeysOverlap(index, other)
+	}
+	start, _ := schemadoc.FixedEnds(other)
+	return other.Kind == reflection.KindTemplateLiteral && (strings.HasPrefix(start, "key") || strings.HasPrefix("key", start))
 }
 
 // mockIndexText is one drawn key. A format that asks nothing of a template literal counts for nothing.

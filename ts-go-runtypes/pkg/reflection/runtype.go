@@ -346,7 +346,12 @@ func (annotation *FormatAnnotation) IsStructural() bool {
 }
 
 // WrittenRule names a key rule in a message: its node reads `Uppercase<string>` as `string`.
-type WrittenRule struct{ Key, Value string }
+// At is its place among the object's rules, and Fits is true at each rule whose value takes its own.
+type WrittenRule struct {
+	Key, Value string
+	At         int
+	Fits       []bool
+}
 
 // UnboundedContains is a ContainsCheck.Max nobody wrote.
 const UnboundedContains = -1

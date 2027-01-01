@@ -100,7 +100,8 @@ import "encoding/json"
 // removeUnknownKeys back as it is: an older entry does none of it.
 // v77: schemas, mocks and rewrites follow a template or literal and its joined format, an older entry only one.
 // v78 orders union members by their id text: an older entry writes other numbers and tries members in another order.
-const FormatVersion = 78
+// v79 asks the narrower value of a record key that fits two rules: an older entry asks the one of the narrower key.
+const FormatVersion = 79
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

@@ -12,8 +12,10 @@ const day = new Date('2026-01-02T00:00:00.000Z');
 
 type TwoValues = {[k: TF.Email]: Date; [k: TF.UUIDv4]: bigint};
 // The keys of the first also fit the second, and a number key can fit both.
-type Overlap = {[k: TF.String<{maxLength: 2}>]: Date; [k: TF.String<{maxLength: 9}>]: bigint; [k: number]: bigint};
+type Overlap = {[k: TF.String<{maxLength: 2}>]: Date; [k: TF.String<{maxLength: 9}>]: bigint | Date; [k: number]: Date};
 type AfterTemplate = {[k: `a${string}`]: bigint; [k: TF.String<{allowedValues: {val: ['ab', 'ac', 'b']}}>]: bigint | Date};
+// The wider value is written first, and the narrower one goes first.
+type Templates = Record<`id-${string}`, number | string> & Record<`id-${string}` & TF.String<{maxLength: 6}>, number>;
 
 it('the key picks the type of its value, in every codec', () => {
   const value = {'a@b.com': day, [uuid]: 5n} as unknown as TwoValues;
@@ -41,10 +43,16 @@ it('validates the same from a value', () => {
   expect(validate({[uuid]: day})).toBe(false);
 });
 
+it('the narrower value is asked of a key that fits both', () => {
+  const validate = createValidateFn<Templates>();
+  expect([{'id-1': 1}, {'id-1': 'x'}, {'id-1234': 'x'}].map(validate)).toEqual([true, false, true]);
+});
+
 it('a mock gives each key the value its format asks for', () => {
   const rows: [() => unknown, (value: unknown) => boolean][] = [
     [createMockDataFn<TwoValues>(), createValidateFn<TwoValues>()],
     [createMockDataFn<Overlap>(), createValidateFn<Overlap>()],
+    [createMockDataFn<Templates>(), createValidateFn<Templates>()],
     [createMockDataFn<AfterTemplate>(), createValidateFn<AfterTemplate>()],
   ];
   for (const [mock, isValid] of rows) for (let i = 0; i < 40; i++) expect(isValid(mock())).toBe(true);
