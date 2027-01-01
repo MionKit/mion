@@ -18,7 +18,7 @@ After the breaking release (owner, 2026-12-31).
 
 ## Intent
 
-Eight small gaps, none changes what a user gets.
+Nine small gaps, none changes what a user gets.
 
 ## Context
 
@@ -40,6 +40,8 @@ Checked on `main`, 2026-12-30.
    said "same" when `numberMode` started to work in nested types (2026-12-31). Put them at one place of a valid value.
 8. **Eleven `plantNonData` tests fail on `main`** with `vitest --config test/fuzz/vitest.fuzz-unit.config.ts` (seen
    2027-01-01). Find out why no CI lane shows it, fix them and run them in a lane.
+9. **The behaviour check runs in UTC**, so it said "same" when dates without an offset changed from local time to UTC
+   (2027-01-01). Run it in a zone that is not UTC, and with a half hour offset.
 
 ## Direction
 

@@ -18,7 +18,7 @@ Any time. It edits `typefunctions/module.go`, so not beside another change of th
 
 ## Intent
 
-The guide says every matching `createX` call returns the override instead of the generated body. Three kinds of call do not.
+The guide says every matching `createX` call returns the override instead of the generated body. Some kinds of call do not.
 
 ## Context
 
@@ -48,16 +48,21 @@ on purpose, since an override has no cycle check, but the guide does not say so.
 createValidateFn<User>(undefined, {rejectCircularRefs: true}); // ignores mine
 ```
 
+**D. Parse ignores `overrideValidate`**, at the root and nested (run on `main`, 2027-01-01). An override that accepts only
+`'ok'`, and `createParseFn` takes `'no'`.
+
 A and B look like one cause: a function that takes an already typed value is written from the type, never from the
 override. No prior discussion.
 
 ## Direction
 
-Owner, 2026-12-31: the user's override always runs, in all three cases.
+Owner, 2026-12-31: the user's override always runs, in every case. D was found later.
 
 - A, B: the typed function redirects to the override like the plain one: `renderEntry` in `typefunctions/module.go` drops its
   `typedInput` exception. An override takes `unknown`, so it accepts a typed value.
 - C: the cycle check runs first, then the override.
+- D: where parse would check the value itself, it asks the override. An `overrideParse` for the same type wins. Say in the
+  plan when the override runs for a type whose JSON differs from its value, such as an object with a `Date`.
 
 ## Limits
 
