@@ -516,7 +516,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	}
 
 	cache.idComputer.ResetDepthExceeded()
-	structural := cache.idComputer.Compute(tsType)
+	structural, visited := cache.idComputer.ComputeVisited(tsType)
 	if cache.idComputer.DepthExceeded() {
 		// Never project a truncated node.
 		cache.tooDeep[tsType] = cache.idComputer.DepthCulprit()
@@ -530,6 +530,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 		// Same for decl files: two files declaring one shape share an id and editing EITHER must invalidate,
 		// so recordDeclFiles unions the incoming file in rather than dropping the first.
 		cache.recordDeclFiles(id, tsType)
+		cache.recordVisited(visited)
 		return id
 	}
 
@@ -559,6 +560,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	// Replace the placeholder in place: insertOrder already holds id.
 	reflection.PopulateFamily(node, cache.resolveNode)
 	cache.nodes[id] = node
+	cache.recordVisited(visited)
 	return id
 }
 

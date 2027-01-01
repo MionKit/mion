@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-size: medium
+size: complex
 status: ready
 created: 2026-12-31
 ---
@@ -10,7 +10,7 @@ created: 2026-12-31
 
 ## Size
 
-`medium`: one check, but it runs for every type, and the types it changes get another id. Breaking for them.
+`complex`: one check, but it runs for every type, and the types it changes get another id. Breaking for them.
 
 ## Order
 
@@ -50,3 +50,25 @@ None: nobody has to know.
 - The ids and the generated code of real `Map` and `Set` types are the same as before.
 - The release notes name the change.
 - The simplify-comments pass ran on every touched source file, as its own commit.
+
+## Plan: the global type of that name, from a `.d.ts` (approved 2027-01-01)
+
+Decided at approval:
+
+- `NativeClassName` answers only for the global type of that name that a `.d.ts` declares. Not "the bundled library only":
+  a polyfill's global `.d.ts` on an ES5 `lib` must stay the built-in.
+- `ReadonlyMap` / `ReadonlySet` follow the same rule, so a global merge that adds members keeps them built-in too.
+- `Date` and `RegExp` had the same bug and the same line fixes them, so they are part of this.
+- A `google.maps.Map` or a package's own exported `class Map` is the author's type.
+- No cache version bump: an own type gets a new id, and no id gets another body.
+
+### Change
+
+- `typeid/nativecollection.go`: the rule above.
+- `projectClass` (`serialize.go`) and `globalClassName` (`metastrip.go`) used it as the symbol's name: they read the symbol.
+
+### Tests
+
+Ids of the real types pinned; own class and interface, generic and not, for every name; two own `Map` classes in one
+union; a module that adds members to the global `Map`; an own `.d.ts` with a module-level `class Map`; own types alone,
+in a list, a record and a union beside the real one, in every family; schema, mock bounds and typed output with an own `Date`.

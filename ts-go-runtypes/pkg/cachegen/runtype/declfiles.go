@@ -12,6 +12,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 )
 
 // recordDeclFiles notes the source files that declare tsType against its wire id. Idempotent and additive: a
@@ -54,6 +55,21 @@ func (cache *Cache) recordDeclFiles(id string, tsType *checker.Type) {
 		cache.declFiles = make(map[string][]string)
 	}
 	cache.declFiles[id] = files
+}
+
+// recordVisited records the files of the types below a known type: assignID returns before it reads them.
+// Looks ids up only, a type without one reaches no node.
+func (cache *Cache) recordVisited(visited []*checker.Type) {
+	for _, written := range visited {
+		if _, assigned := cache.byPtr[written]; assigned {
+			continue
+		}
+		tsType := typeid.Readable(cache.typeChecker, written)
+		structural, _ := cache.idComputer.ComputedID(tsType)
+		if id, known := cache.byStructural[structural]; known {
+			cache.recordDeclFiles(id, written)
+		}
+	}
 }
 
 // addSymbolFiles adds the file of EVERY declaration of symbol: declaration merging spreads one symbol across
