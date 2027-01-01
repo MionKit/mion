@@ -242,6 +242,35 @@ func TestMock_FormatOfAKey(t *testing.T) {
 	}
 }
 
+// TestMock_TemplateKeyWithAFormat: the template is drawn inside the format's limits, in turn with the format's own draw.
+func TestMock_TemplateKeyWithAFormat(t *testing.T) {
+	for _, row := range []struct {
+		title, format       string
+		texts, placeholders []any
+		params              mockParams
+		want, name          string
+	}{
+		{"limits less the fixed text", "stringFormat", []any{"id-", ""}, []any{stringSpan()}, mockParams{"maxLength": 6.0},
+			"mockChars(c.r,mockInt(c.r,0,6)):given0,()=>'id-'+mockChars(c.r,mockInt(c.r,0,3))", "id-${string}"},
+		{"two parts share the limit", "stringFormat", []any{"", ":", ""}, []any{stringSpan(), stringSpan()}, mockParams{"length": 6.0},
+			"mockChars(c.r,6):given0,()=>''+mockChars(c.r,3)+':'+mockChars(c.r,2)", "${string}:${string}"},
+		{"no room left", "stringFormat", []any{"long-", ""}, []any{stringSpan()}, mockParams{"maxLength": 2.0},
+			"mockChars(c.r,mockInt(c.r,0,2)):given0,()=>'long-'+mockChars(c.r,mockInt(c.r,0,0))", "long-${string}"},
+		{"no free text", "stringFormat", []any{"n", ""}, []any{map[string]any{"kind": int(reflection.KindNumber)}}, mockParams{"maxLength": 9.0},
+			"mockChars(c.r,mockInt(c.r,0,9)):given0,()=>'n'+mockNumber(c.r,c.o.minNumber,c.o.maxNumber)", "n${number}"},
+		{"the format's own draw", "email", []any{"", "@mion.io"}, []any{stringSpan()}, mockParams{"maxLength": 50.0},
+			`"john@example.com":given0,()=>''+mockString(c.r,c.o.stringLength??mockInt(c.r,1,c.o.maxRandomStringLength),c.o.stringCharSet||c.d.stringCharSet)+'@mion.io'`, "${string}@mion.io"},
+	} {
+		key := mockTemplateFixture(row.texts, row.placeholders...)[0]
+		key.ID, key.FormatAnnotation = "fmt", &reflection.FormatAnnotation{Name: row.format, Params: row.params}
+		nodes := append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), key)
+		got := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+		if !strings.Contains(got, "(()=>(given0=c.f.format?.(c,'fmt'))===undefined?"+row.want+",") || !strings.Contains(got, "'`"+row.name+"`')") {
+			t.Errorf("%s:\n got %s\nwant %s", row.title, got, row.want)
+		}
+	}
+}
+
 // TestMock_OverriddenRewrite: a custom formatTransform is asked at run time.
 func TestMock_OverriddenRewrite(t *testing.T) {
 	node := mockFormatted("root", reflection.KindString, "stringFormat", nil)
