@@ -35,6 +35,8 @@ createValidateFn<S>()({AB: 'x'}); // true, should be false
 - Two branded string keys (`string & {__brand: 'x'}`) in one object have this bug today.
 - mion reads each of these keys as plain text, and no key reaches the second rule (`orderIndexSignatures` in
   `typefunctions/kinds.go`).
+- `T` and `S` have the same id, so they share one function: with both in one program, the one read first decides for
+  both. The error must fire for both orders.
 - Its mocks fail, and its typed output has the same key twice.
 
 ## Direction
