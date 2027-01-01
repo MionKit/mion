@@ -253,7 +253,7 @@ const SUITES = [
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/jsonSchemaDocSuite', noCompile: 327, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.6.1 SC2009), RangeError as a value (SC1090)'},
   {name: 'features/jsonSchemaOutput.proto', noCompile: 0, noRun: 0},
-  {name: 'features/jsonSchemaUnionWire', noCompile: 0, noRun: 0},
+  {name: 'features/jsonSchemaUnionWire', noCompile: 0, noRun: 1},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
   {name: 'features/jsonValueFactories', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/kindConstants', noCompile: 0, noRun: 1},
@@ -545,6 +545,7 @@ const NO_RUN_TESTS = {
     '=a root tuple slot that cannot hold null lets a null placeholder through > clone',
     '=a root tuple slot that cannot hold null lets a null placeholder through > mutate',
   ],
+  'features/jsonSchemaUnionWire': ['=the in-place encoder numbers a shared property as the clone encoder does'],
   'features/tupleWireModes': ["=mutate: encodes the mode's wire and reads it back"],
   'features/jsonDecodeArrayGuard': [
     '=the compact decoder is guarded too',

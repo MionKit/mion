@@ -42,9 +42,5 @@ func compareIDTexts(left, right string) int {
 }
 
 func leadingDigits(text string) string {
-	end := 0
-	for end < len(text) && text[end] >= '0' && text[end] <= '9' {
-		end++
-	}
-	return text[:end]
+	return text[:len(text)-len(strings.TrimLeft(text, "0123456789"))]
 }

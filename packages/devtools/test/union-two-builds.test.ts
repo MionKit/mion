@@ -5,10 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {hasBinary, writeMarkerPackage} from './helpers/inline.ts';
+import {hasBinary} from './helpers/inline.ts';
 import {runCli} from './helpers/cliCrash.ts';
-
-const RUN_TYPES_DIST = path.resolve(__dirname, '../../run-types/dist');
 
 const TSCONFIG = JSON.stringify({
   compilerOptions: {
@@ -26,8 +24,8 @@ const TSCONFIG = JSON.stringify({
 
 interface Exchange {
   files: Record<string, string>;
-  /** What each of the two builds does before it uses the shared types. */
-  first: [string, string];
+  /** What the second build does before anything else. */
+  first: string;
   imports: string;
   /** Type and value of each exchange, as source. */
   rows: [type: string, value: string][];
@@ -45,7 +43,7 @@ const sameName = (member: string, value: string): Exchange => ({
     'b.ts': `export interface Item {${member}}\n`,
     'shared.ts': SHARED,
   },
-  first: ['', "import type {Item} from './b.js';\nexport type Used = Item;\n"],
+  first: "import type {Item} from './b.js';\nexport type Used = Item;\n",
   imports: "import type {L, U} from './shared.js';\n",
   rows: [
     ['L', '[{at: new Date(0)}]'],
@@ -65,11 +63,32 @@ export interface B {next?: U; a: string; z: Date}
 export type U = A | B;
 `,
     },
-    first: ['', 'export const early = createJsonEncoderFn<B>();\n'],
+    first: 'export const early = createJsonEncoderFn<B>();\n',
     imports: "import type {U, B} from './shared.js';\nexport type Named = B;\n",
     rows: [
       ['U', '{a: new Date(0)}'],
       ['U', "{a: 'text', z: new Date(0), next: {a: new Date(5)}}"],
+    ],
+  },
+  'unions of plain values, tuples and classes': {
+    files: {
+      'shared.ts': `export class Shop {opened = new Date(0)}
+export class Bank {opened = 'early'}
+export type Plain = Date | string | bigint;
+export type Pair = [Date] | [string];
+export type Place = Shop | Bank;
+`,
+    },
+    first: 'export const early = createJsonEncoderFn<Bank | string>();\n',
+    imports: "import {Shop, Bank, type Plain, type Pair, type Place} from './shared.js';\n",
+    rows: [
+      ['Plain', 'new Date(0)'],
+      ['Plain', "'text'"],
+      ['Plain', '5n'],
+      ['Pair', '[new Date(0)]'],
+      ['Pair', "['text']"],
+      ['Place', 'new Shop()'],
+      ['Place', 'new Bank()'],
     ],
   },
 };
@@ -78,17 +97,16 @@ const STRATEGIES = ['clone', 'mutate', 'compact'] as const;
 
 // `encode` prints one JSON text per row and strategy, `decode` prints what each text reads back as.
 const mainSource = ({first, imports, rows}: Exchange, side: number): string => {
-  const [typeFirst, callFirst] = first[side].startsWith('import') ? [first[side], ''] : ['', first[side]];
   const cells = rows.flatMap(([type, value]) =>
     STRATEGIES.map(
       (strategy) =>
         `  {value: () => (${value}) as ${type}, encode: createJsonEncoderFn<${type}>(undefined, {strategy: '${strategy}'}) as Encode, decode: createJsonDecoderFn<${type}>(undefined, {strategy: '${strategy}'}) as Decode},`
     )
   );
-  return `${typeFirst}${imports}import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
+  return `${side ? first : ''}${imports}import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 declare const process: {argv: string[]};
 declare const console: {log(text: string): void};
-${callFirst}type Encode = (value: unknown) => string;
+type Encode = (value: unknown) => string;
 type Decode = (text: string) => unknown;
 const spell = (value: unknown): unknown =>
   value instanceof Date ? 'Date ' + value.getTime()
@@ -120,9 +138,8 @@ describe.skipIf(!hasBinary()).each(Object.entries(exchanges))('two builds of %s'
     for (const side of [0, 1]) {
       const dir = path.join(base, `build${side}`);
       fs.mkdirSync(path.join(dir, 'src'), {recursive: true});
-      writeMarkerPackage(dir);
-      // The package's JS too: the builds run.
-      fs.cpSync(RUN_TYPES_DIST, path.join(dir, 'node_modules/@mionjs/run-types/dist'), {recursive: true});
+      fs.mkdirSync(path.join(dir, 'node_modules/@mionjs'), {recursive: true});
+      fs.symlinkSync(path.resolve(__dirname, '../../run-types'), path.join(dir, 'node_modules/@mionjs/run-types'), 'dir');
       fs.writeFileSync(path.join(dir, 'tsconfig.json'), TSCONFIG);
       fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({name: '@acme/two-builds', private: true, type: 'module'}));
       for (const [file, source] of Object.entries({...exchange.files, 'main.ts': mainSource(exchange, side)}))

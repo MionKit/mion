@@ -4,7 +4,7 @@
 // REJECT the other spelling. The document, the encoder and the decoder therefore speak one wire.
 
 import {describe, test, expect} from 'vitest';
-import {createJsonSchemaFn, createJsonEncoderFn} from '@mionjs/run-types';
+import {createJsonSchemaFn, createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
 
 // ── A tiny structural validator over the keyword subset the renderer emits ──
 // (type / const / enum / properties / required / additionalProperties:false /
@@ -79,6 +79,8 @@ interface Holder {
   shape: ShapeUnion;
 }
 
+type Merged = {a: string} | {a: bigint; s: string};
+
 describe('union documents describe the encoder wire', () => {
   const placed = new Date('2026-02-03T04:05:06.789Z');
 
@@ -103,6 +105,29 @@ describe('union documents describe the encoder wire', () => {
     const encode = createJsonEncoderFn<Stamp>();
     encodeAndCheck(doc, encode, {at: placed});
     encodeAndCheck(doc, encode, {at: 'plain text'});
+  });
+
+  // The member with more properties is tried first, the numbers follow the type id: two orders, not to be mixed up.
+  test('a shared property is numbered apart from the order its types are tried in', () => {
+    const doc = createJsonSchemaFn<Merged>()();
+    const encode = createJsonEncoderFn<Merged>();
+    const compact = createJsonEncoderFn<Merged>(undefined, {strategy: 'compact'});
+    for (const [make, json, slots] of [
+      [() => ({a: 'x'}), '{"a":[0,"x"]}', '[[0,"x"],0]'],
+      [() => ({a: 1n, s: 'y'}), '{"a":[1,"1"],"s":"y"}', '[[1,"1"],"y"]'],
+    ] as [() => Merged, string, string][]) {
+      expect(encodeAndCheck(doc, encode, make())).toEqual(JSON.parse(json));
+      expect(compact(make())).toBe(slots);
+      expect(createJsonDecoderFn<Merged>()(json)).toEqual(make());
+      expect(createJsonDecoderFn<Merged>(undefined, {strategy: 'mutate'})(json)).toEqual(make());
+      expect(createJsonDecoderFn<Merged>(undefined, {strategy: 'compact'})(slots)).toEqual(make());
+    }
+  });
+
+  test('the in-place encoder numbers a shared property as the clone encoder does', () => {
+    const mutate = createJsonEncoderFn<Merged>(undefined, {strategy: 'mutate'});
+    expect(mutate({a: 'x'})).toBe('{"a":[0,"x"]}');
+    expect(mutate({a: 1n, s: 'y'})).toBe('{"a":[1,"1"],"s":"y"}');
   });
 
   test('a bare member of a colliding union is rejected', () => {
