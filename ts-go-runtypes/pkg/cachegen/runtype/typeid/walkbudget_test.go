@@ -119,8 +119,8 @@ func TestWalkBudget_LinkedChainIsRefusedFromAnyMember(t *testing.T) {
 	}
 }
 
-// idTexts returns the id text of each type alias exported by source, before it is hashed.
-func idTexts(t *testing.T, source string) map[string]string {
+// exportedTypes returns each type exported by source and the checker that owns them.
+func exportedTypes(t *testing.T, source string) (*checker.Checker, map[string]*checker.Type) {
 	t.Helper()
 	cwd := tspath.NormalizePath(t.TempDir())
 	path := tspath.ResolvePath(cwd, "test.ts")
@@ -129,11 +129,22 @@ func idTexts(t *testing.T, source string) map[string]string {
 		t.Fatal(err)
 	}
 	typeChecker, release := prog.TS.GetTypeChecker(context.Background())
-	defer release()
+	t.Cleanup(release)
+	types := map[string]*checker.Type{}
+	for name, symbol := range typeChecker.GetSymbolAtLocation(prog.SourceFile(path).AsNode()).Exports {
+		types[name] = checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol)
+	}
+	return typeChecker, types
+}
+
+// idTexts returns the id text of each type alias exported by source, before it is hashed.
+func idTexts(t *testing.T, source string) map[string]string {
+	t.Helper()
+	typeChecker, types := exportedTypes(t, source)
 	computer := typeid.New(typeChecker)
 	texts := map[string]string{}
-	for name, symbol := range typeChecker.GetSymbolAtLocation(prog.SourceFile(path).AsNode()).Exports {
-		texts[name] = computer.Compute(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol))
+	for name, tsType := range types {
+		texts[name] = computer.Compute(tsType)
 	}
 	return texts
 }

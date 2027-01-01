@@ -57,19 +57,50 @@ func (cache *Cache) recordDeclFiles(id string, tsType *checker.Type) {
 	cache.declFiles[id] = files
 }
 
-// recordVisited records the files of the types below a known type: assignID returns before it reads them.
-// Looks ids up only, a type without one reaches no node.
+// recordNested records the files of the types below a known type: assignID returns before it reads them.
+func (cache *Cache) recordNested(visited []*checker.Type) {
+	cache.recordVisited(visited)
+	// A phantom argument can name a new type each time (`interface X<T> {x: Phantom<X<T[]>>}`): each shape is followed once.
+	followed := map[string]bool{}
+	for len(visited) > 0 {
+		related := cache.relatedTypes(visited[0])
+		visited = visited[1:]
+		for _, relatedType := range related {
+			cache.idComputer.ResetDepthExceeded()
+			structural, more := cache.idComputer.ComputeVisited(relatedType)
+			cache.recordVisited(more)
+			if !followed[structural] && !cache.idComputer.DepthExceeded() {
+				followed[structural] = true
+				visited = append(visited, more...)
+			}
+		}
+	}
+	cache.idComputer.ResetDepthExceeded()
+}
+
+// recordVisited looks ids up only: a type without one reaches no node.
 func (cache *Cache) recordVisited(visited []*checker.Type) {
 	for _, written := range visited {
 		if _, assigned := cache.byPtr[written]; assigned {
 			continue
 		}
-		tsType := typeid.Readable(cache.typeChecker, written)
-		structural, _ := cache.idComputer.ComputedID(tsType)
-		if id, known := cache.byStructural[structural]; known {
+		if id, known := cache.byStructural[cache.idComputer.ComputedID(written)]; known {
 			cache.recordDeclFiles(id, written)
 		}
 	}
+}
+
+// relatedTypes returns the types a node refers to and its id does not hold: alias arguments, bases, implemented interfaces.
+func (cache *Cache) relatedTypes(tsType *checker.Type) []*checker.Type {
+	var related []*checker.Type
+	if alias := checker.Type_alias(tsType); alias != nil && !isBuilderInternalAlias(alias.Symbol(), cache.markerOpts) {
+		related = append(related, alias.TypeArguments()...)
+	}
+	related = append(related, typeid.BaseTypesOf(cache.typeChecker, tsType)...)
+	if symbol := tsType.Symbol(); symbol != nil {
+		related = append(related, collectImplementsTypes(cache.typeChecker, symbol)...)
+	}
+	return related
 }
 
 // addSymbolFiles adds the file of EVERY declaration of symbol: declaration merging spreads one symbol across

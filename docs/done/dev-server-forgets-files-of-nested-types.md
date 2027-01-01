@@ -78,6 +78,8 @@ The same gap was there in a first build: of two nested types with one shape, fro
 
 - `Computer.ComputeVisited` (`typeid.go`) also returns the types the id walk met for the first time, as written.
 - `Cache.recordVisited` (`declfiles.go`) records the files of each of them under the id it already has. Looks up only.
+- `Cache.recordNested` also follows the types a node refers to and its id does not hold: alias arguments (`Names<Size>`
+  with `{names: keyof T}`), a base without own members, an implemented interface.
 
 ### Not taken
 
