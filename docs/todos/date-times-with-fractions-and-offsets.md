@@ -46,7 +46,8 @@ createValidateFn<Since>()(new Date('2020-01-01T06:00:00Z')); // false, should be
 
 ## Direction
 
-1. Read the digits as a fraction, whatever their number, in both copies. More than three digits: cut to milliseconds.
+1. Read the digits as a fraction, whatever their number, in both copies. A value with more than three digits is cut to
+   milliseconds. A limit whose digits after the third are not all zero is a build error: `.123000` builds, `.1239` not.
 2. Limits with an offset use it, for `TF.Date`, the Temporal types and the text formats. Values with an offset too.
 
 The implementer plans the details.
@@ -54,7 +55,7 @@ The implementer plans the details.
 ## Tests
 
 One shared table of spellings with the expected instant, run against both copies: 1, 2, 3, 6 and 9 digits, `Z`, `+05:00`,
-`-05:00`. Mocks of limits with fractions stay valid.
+`-05:00`. Mocks of limits with fractions stay valid. Broken texts are in the table too.
 
 ## Docs
 
@@ -69,3 +70,20 @@ change touched, review its report against the code, and commit it as its own com
 - Text dates and times with an offset compare by the moment they stand for. The release notes name it.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: readers that agree on one table (approved 2027-01-01)
+
+- One shared table, `formats/datetime/testdata/clock_texts.json`: 170 texts with the number each gives as a value and as a
+  limit. `clock_texts_test.go` and `clockTexts.test.ts` both read it.
+- JavaScript `timeStrToMs` and Go `isoTimeMs` read fractions and take the offset off. The build check, `validate`, the errors
+  and the mocks read limits with the same Go function, so they follow.
+- **A time alone** wraps inside the UTC day, minutes first, so a leap second stays after 23:59:59. **The time half of a
+  date-time** moves the date instead. It passes an empty layout name to tell the two apart.
+- **No offset is UTC**, as before: a limit must not depend on the machine, and `now` limits use the UTC clock too.
+- **No year** is read in the year 2000, so `01-01T00:30:00+05:00` is in 1999. Wrapping inside the year was rejected: more
+  code in both copies for a case nobody writes.
+- **A range can lose its order in UTC**: `min: '03:00:00+05:00'; max: '12:00:00+05:00'` is now a "no value fits" build error.
+  The message shows both limits in UTC.
+- Temporal types did all this already, to the nanosecond. Nothing changed for them.
+- Seeded mocks change only for a limit with an offset other than zero, on text formats and `Date`.
+- Speed: same as before for texts with `Z` or no offset. A text with another offset takes about a quarter more.
