@@ -45,7 +45,7 @@ var keptIDs = []struct{ typeText, builder, id string }{
 	{"TF.FormattedObject<User, {patternProperties: {'^a': string}}>", "RT.object({a: TF.string(), b: TF.number()}, {patternProperties: {'^a': TF.string()}})", "bXMzZ0b"},
 	{"TF.FormattedObject<User, {propertyNames: TF.String<{maxLength: 3}>}>", "RT.object({a: TF.string(), b: TF.number()}, {propertyNames: TF.string({maxLength: 3})})", "hUDowwD"},
 	{"TF.FormattedObject<User, {propertyNames: string; patternProperties: {'^a': string}; closed: ['a', 'b']}>", "", "Mbm3Xny"},
-	{"TF.FormattedObject<User, {closed: ['a', 'b']; additionalOwn: ['z']}>", "", "cDt1MAh"},
+	{"TF.FormattedObject<User, {closed: ['a', 'b']; additionalOwn: ['z']}>", "RT.object({a: TF.string(), b: TF.number()}, {closed: ['a', 'b'], additionalOwn: ['z']})", "cDt1MAh"},
 	{"TF.FormattedObject<Record<string, number>, {}>", "RT.record(TF.number(), {})", "PuPxVip"},
 	{"TF.FormattedObject<Record<string, number>, {propertyNames: 'a' | 'b'}>", "", "NueP0ry"},
 	{"TF.FormattedObject<object, {patternProperties: {'^a': string}}>", "", "RGW3r5h"},
