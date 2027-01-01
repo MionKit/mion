@@ -232,7 +232,7 @@ describe('a literal Go spells another way than JavaScript', () => {
     const encoders = [createJsonEncoderFn<{size: Size}>(), createJsonEncoderFn({size})];
     // @mion-downgrade-error data-enum-value-unknown
     const decoders = [createJsonDecoderFn<{size: Size}>(), createJsonDecoderFn({size})];
-    for (const [index, encode] of encoders.entries()) expect(decoders[index](encode({size}))).toEqual({size: 1});
+    for (const [index, encode] of encoders.entries()) expect(decoders[index](encode({size})!)).toEqual({size: 1});
   });
 
   it('a branded member without a value accepts nothing', () => {
