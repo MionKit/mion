@@ -278,9 +278,6 @@ func (computer *Computer) ownRulesKey(tsType *checker.Type) string {
 	return computer.rulesKey(rules)
 }
 
-// builtinClassNamesID are the lib.d.ts interfaces both collapse passes treat as builtin-class bases.
-var builtinClassNamesID = map[string]bool{"Date": true, "Map": true, "Set": true, "RegExp": true}
-
 // splitBuiltinClassBrandID mirrors the serialize-side splitBuiltinClassBrand.
 // The returned key makes brands differing only in params hash apart.
 func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type) (*checker.Type, string, bool) {
@@ -319,7 +316,7 @@ func IsBuiltinClassMember(typeChecker *checker.Checker, member *checker.Type) bo
 		return true
 	}
 	className, _ := NativeClassName(typeChecker, member)
-	return builtinClassNamesID[className]
+	return className != ""
 }
 
 // textBase is plain text for two templates: a node holds one pattern, and picking one would follow the written order.

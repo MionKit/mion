@@ -7,13 +7,13 @@ status: done
 created: 2026-12-31
 ---
 
-# A user's own type named `Map` or `Set` is read as the built-in one
+# A user's own type named `Map`, `Set`, `Date` or `RegExp` is read as the built-in one
 
 ## Size
 
 `complex`: one check, but it runs for every type, and the types it changes get another id. Breaking for them.
 
-Final: `complex`. One function decides; the rest is tests.
+Final: `complex`. One function decides, two of its callers changed; the rest is tests.
 
 ## Order
 
@@ -40,8 +40,8 @@ createValidateFn<Map>()({k: 'a'}); // false, should be true
 
 ## Direction
 
-Ask the same question for `Map` and `Set` in `NativeClassName` (`typeid/nativecollection.go`). A type of a module that adds members to the global
-`Map` stays the built-in one. The implementer plans the details.
+Only the global type of that name, declared in a `.d.ts`, is the built-in one (`NativeClassName`,
+`typeid/nativecollection.go`). A module that adds members to the global `Map` keeps it the built-in one.
 
 ## Docs
 
@@ -49,8 +49,8 @@ None: nobody has to know.
 
 ## Done when
 
-- The example is `true`, for a class and an interface, named `Map` or `Set`, through both call shapes.
-- The ids and the generated code of real `Map` and `Set` types are the same as before.
+- The example is `true`, for a class and an interface, named `Map`, `Set`, `Date` or `RegExp`, through both call shapes.
+- The ids and the generated code of the real types are the same as before.
 - The release notes name the change.
 - The simplify-comments pass ran on every touched source file, as its own commit.
 
@@ -75,4 +75,4 @@ Decided at approval:
 Ids of the real types pinned; own class and interface, generic and not, for every name; two own `Map` classes in one
 union; a module that adds members to the global `Map`; an own `.d.ts` with a module-level `class Map`; own types alone,
 in a list, a record and a union beside the real one, in validate, JSON, mocks and the JSON schema, on Node and in a scriptc
-build; the converter and the brand stripper. Output of the whole corpus is byte for byte the same as before.
+build; the converter and the brand stripper. Output of the corpus is byte for byte the same as before, except the new `ownNatives` test.
