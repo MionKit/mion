@@ -173,4 +173,13 @@ describe('encodeResult: the input after a call', () => {
     input.reverse();
     expect(encodeInputAfter(input, before.identities)).not.toBe(before.text);
   });
+
+  it('writes an object with more keys than the engine lists as such', () => {
+    const tooLarge = new Proxy({} as object, {
+      ownKeys: () => {
+        throw new RangeError('Too many properties to enumerate');
+      },
+    });
+    expect(encodeInput([tooLarge, 1]).text).toContain('more keys than the engine lists');
+  });
 });
