@@ -31,7 +31,7 @@ const (
 // A platform class (`Error`, `Blob`) is non-data per NonDataOf: DataOnly keeps it by shape on purpose, emitters skip it.
 // A type repeating on its own path stops there; a shared type is checked per branch, repeats counted in MorePaths.
 // impossible lists the required members typed `never`, at any depth: no value has the object they sit in.
-// noValue names the types no value can have (NoValueIDs): such an arm of a union that has another one is left out.
+// noValue is NoValueIDs: the `never` of a dead union arm is left out when another arm can have a value.
 func NonDataPositions(root *RunType, refTable map[string]*RunType, depth int, noValue func() map[string]bool) (positions, pastDepth, impossible []NonDataPosition) {
 	if depth < 1 {
 		depth = DefaultDataOnlyDepth
@@ -55,7 +55,7 @@ type nonDataWalk struct {
 	refTable map[string]*RunType
 	depth    int
 	noValue  func() map[string]bool
-	// inDeadArm: inside a union arm no value has, whose `never` is not worth a message.
+	// inDeadArm: in a dead union arm beside a live one, whose `never` needs no message.
 	inDeadArm bool
 	// neverOnly: under a pattern or `contains` rule, which DataOnly does not read.
 	neverOnly bool
@@ -158,7 +158,6 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	walk.walked[key] = [2]int{start, len(walk.hits)}
 }
 
-// visitRules finds a required `never` inside the types a pattern or `contains` rule checks.
 func (walk *nonDataWalk) visitRules(node *RunType, path string, level int) {
 	was := walk.neverOnly
 	walk.neverOnly = true
@@ -259,6 +258,7 @@ func (walk *nonDataWalk) visitArguments(node *RunType, path string, level int, l
 }
 
 // visitMembers: statics and non-public members are no instance keys; keys drop at the object's level, values one down.
+// A private `never` still leaves the class with no value.
 func visitMembers(walk *nonDataWalk, node *RunType, path string, level int) {
 	for _, member := range node.Children {
 		member = walk.resolve(member)
@@ -280,7 +280,6 @@ func visitProperty(walk *nonDataWalk, member *RunType, path string, level int) {
 	}
 }
 
-// reportNever records a member that leaves its object with no value.
 func (walk *nonDataWalk) reportNever(member *RunType, path string) {
 	if !walk.inDeadArm && IsNeverMember(member, walk.resolve) {
 		walk.record(foundPosition{NonDataPosition: NonDataPosition{Path: MemberPath(path, member.Name), Node: member, Class: NonDataNever}})

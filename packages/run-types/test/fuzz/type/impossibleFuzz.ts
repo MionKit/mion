@@ -276,7 +276,7 @@ export interface ImpossibleViolation {
   seed: number;
   type: string;
   value: unknown;
-  /** Set when `parse` is the one that is wrong: it took the value, or crashed on it. **/
+  /** Set when `parse` is wrong: it took the value, or crashed on it. **/
   parse?: string;
 }
 
@@ -294,7 +294,7 @@ const PER_FILE = 100;
 
 const PARSE_OPTIONS = ['', "undefined, {strategy: 'mutate'}", "undefined, {strategy: 'compact'}"];
 
-/** A type with no data at all refuses already when its parser is made, with a code in its message. **/
+/** A type with no data at all throws when its parser is made, with a code in the message. **/
 const ALWAYS_THROWS = /^\[[a-z0-9-]+\] /;
 
 /** A type is marked, or some value of it is accepted; both at once is a violation. **/

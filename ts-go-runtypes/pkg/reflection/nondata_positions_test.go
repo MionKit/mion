@@ -243,7 +243,7 @@ func TestNonDataPositions_CycleAndRef(t *testing.T) {
 	}
 }
 
-// A required `never` member is found at any depth, except in an arm of a union that has another one.
+// A required `never` member is found at any depth, except in a dead union arm beside a live one.
 func TestNonDataPositions_Impossible(t *testing.T) {
 	never, text := &RunType{Kind: KindNever}, &RunType{Kind: KindString}
 	private := VisibilityPrivate

@@ -161,8 +161,8 @@ func (walk *valueWalk) members(node *RunType) NonData {
 	return Data
 }
 
-// skippedMembers lists the members dropped for their value, allSkipped when no member is written. An object with a
-// required `never` is not skipped: it has no value, so validate and parse must refuse it.
+// skippedMembers lists the members dropped for their value, allSkipped when no member is written.
+// An object with a required `never` is not skipped: validate and parse must refuse it.
 //
 //mion:kind-subset
 func (walk *valueWalk) skippedMembers(node *RunType) (skipped []*RunType, allSkipped bool) {

@@ -171,7 +171,7 @@ export const _ = createJsonEncoderFn<User>(undefined, {strategy: 'mutate'});
 	if all := allEntrySources(resp); strings.Contains(all, "'json-prepare-never-root'") {
 		t.Errorf("no emitted module may carry the json-prepare-never-root alwaysThrow arg — property absorbs the never child. Got:\n%s", all)
 	}
-	// The call gets one message, that no value has the type; the encoder adds no note of its own.
+	// The encoder adds no note of its own.
 	runtype := runtypeDiagsOf(resp.Diagnostics)
 	if len(runtype) != 1 || runtype[0].Code != diagnostics.CodeTypeHasNoValue {
 		t.Errorf("want one %s, got %+v", diagnostics.CodeTypeHasNoValue, runtype)

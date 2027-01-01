@@ -71,7 +71,7 @@ getRunTypeId(held);
 	}
 }
 
-// Objects that disagree on a literal keep the key as `never`, also when one of them is read as another type first.
+// Objects that disagree on a literal keep the key as `never`, also out of a mapped type or beside a template literal.
 func checkLiteralClashes(t *testing.T, call string) {
 	t.Helper()
 	for _, clash := range []string{
