@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// apartFormats never take one text both: `a@b.co` is no uuid. `number` stands for a number key.
+// apartFormats: no text fits two of them. `number` stands for a number key.
 var apartFormats = []string{"email", "uuid", "ipv4", "ipv6", "date", "time", "date-time", "number"}
 
 // KeysOverlap reports whether one key may fit both key types. A pair it cannot judge counts as true.
@@ -65,13 +65,13 @@ func maybeNumber(key *reflection.RunType) bool {
 	return (start == "" || strings.Contains("-"+digits, start[:1])) && (end == "" || strings.Contains(digits, end[len(end)-1:]))
 }
 
-// ValueGoesFirst: the value of rule fits the one of other, and not the other way round.
+// ValueGoesFirst: the value of rule is the narrower one.
 func ValueGoesFirst(rule, other *reflection.WrittenRule) bool {
 	return rule != nil && other != nil && rule.Fits[other.At] && !other.Fits[rule.At]
 }
 
-// SortKeyRules gives the order every function asks the rules in: by rank, then by key id, so the written order changes
-// nothing, and a narrower value before a wider one.
+// SortKeyRules is the order every function asks: rank, then key id, never the written order.
+// A narrower value goes before all that, where one key may fit both rules.
 func SortKeyRules(rules []*reflection.RunType, rank func(*reflection.RunType) int, resolve func(*reflection.RunType) *reflection.RunType) []*reflection.RunType {
 	if len(rules) <= 1 {
 		return rules

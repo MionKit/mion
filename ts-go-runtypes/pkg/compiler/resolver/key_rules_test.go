@@ -198,7 +198,7 @@ getRunTypeId<{[key: Lowercase<string>]: number; [key: string]: number | string}>
 	}
 }
 
-// Both written orders of two rules give one id and one text of each function.
+// The written order changes neither the id nor any function.
 func TestKeyRules_OneFunctionForBothOrders(t *testing.T) {
 	rules := [][]string{
 		{"Record<`id-${string}`, number | string>", "Record<`${string}-1`, number>"},

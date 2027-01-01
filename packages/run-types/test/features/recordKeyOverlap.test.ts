@@ -21,7 +21,7 @@ import type * as TF from '@mionjs/run-types/formats';
 
 const day = new Date('2026-01-02T00:00:00.000Z');
 
-// The wider value is written first, and is the one read first.
+// The narrower value is written last, yet is asked first.
 type Templates = Record<`id-${string}`, number | string> & Record<`${string}-1`, number>;
 type Joined = Record<string, number> & Record<number, number | string>;
 type Small = {a: number};

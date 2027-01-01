@@ -659,8 +659,8 @@ func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string
 	return out
 }
 
-// ruleOrderIDs tells apart types whose ids hold the same values but whose rules are asked in another order: `string` and
-// `Uppercase<string>` are one id and fit other values. Nothing for the usual case, a value that fits the one of `string`.
+// ruleOrderIDs splits types alike but in rule order: `string` and `Uppercase<string>` share an id, not what they fit.
+// The usual case adds nothing: a value that fits only the one of `string`.
 func (computer *Computer) ruleOrderIDs(rule *checker.IndexInfo, rules []*checker.IndexInfo) []string {
 	if computer.outlining {
 		return nil

@@ -14,7 +14,7 @@ type TwoValues = {[k: TF.Email]: Date; [k: TF.UUIDv4]: bigint};
 // The keys of the first also fit the second, and a number key can fit both.
 type Overlap = {[k: TF.String<{maxLength: 2}>]: Date; [k: TF.String<{maxLength: 9}>]: bigint | Date; [k: number]: Date};
 type AfterTemplate = {[k: `a${string}`]: bigint; [k: TF.String<{allowedValues: {val: ['ab', 'ac', 'b']}}>]: bigint | Date};
-// The wider value is written first, and the narrower one goes first.
+// The narrower value is written last, yet goes first.
 type Templates = Record<`id-${string}`, number | string> & Record<`id-${string}` & TF.String<{maxLength: 6}>, number>;
 
 it('the key picks the type of its value, in every codec', () => {
