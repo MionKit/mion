@@ -490,7 +490,7 @@ export const strip = createRemoveUnknownKeysFn<{h: TF.String<{transform: {lowerc
 
 // TestTypedEmit_TypesTheKeyListOfAShapeWithNoDataKey: TypeScript refuses `const k = []` read inside a nested function.
 func TestTypedEmit_TypesTheKeyListOfAShapeWithNoDataKey(t *testing.T) {
-	const declared = "import {createValidateFn} from '@mionjs/run-types';\ntype Item = {id: string; hidden: {secret: never}};\n"
+	const declared = "import {createValidateFn} from '@mionjs/run-types';\nclass Hidden { static secret = 1; }\ntype Item = {id: string; hidden: Hidden};\n"
 	for shape, call := range map[string]string{
 		"static":     "export const isItem = createValidateFn<Item>(undefined, {checkUnknowns: true});\n",
 		"reflection": "declare const item: Item;\nexport const isItem = createValidateFn(item, {checkUnknowns: true});\n",
