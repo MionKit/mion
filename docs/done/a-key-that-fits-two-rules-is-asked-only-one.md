@@ -2,6 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
+final-size: complex
 status: ready
 created: 2027-01-01
 ---
@@ -12,6 +13,7 @@ created: 2027-01-01
 
 `complex`: validate, errors, parse, the encoders and the mocks read key rules, and some values that pass today are
 refused.
+Final: complex. One order for the key rules, one more case of an existing build error, no joined rule.
 
 ## Order
 
@@ -57,3 +59,31 @@ The collections page, if it says which rule a key follows.
 - Generated code of records with one rule, or with a narrow and a wide one, stays byte for byte.
 - The release notes name the values that are refused now.
 - The simplify-docs and simplify-comments passes ran, each as its own commit.
+
+## Plan: the narrower value goes first (approved 2027-01-01)
+
+For two rules whose keys can overlap:
+
+1. One value fits the other: the rule with the narrower value is asked first, even when its key is the wider one.
+2. The same when one value is only plainly assignable to the other, in one direction.
+3. Else the build error `data-key-rules-conflict`, which names both keys and both values.
+
+Ties go by key id, so both written orders give one function. A pair in a circle is an error too. Keys never overlap when
+their fixed start or end differs, or when they are two exact formats (an email is no uuid). Cache version 79.
+
+## As built
+
+- `OrderKeyRules` and `KeysOverlap` (`schemadoc/key_overlap.go`) hold the rule. The functions, the mocks, the error and the
+  JSON schema all use them. Which value fits which comes from the checker, kept on the internal `WrittenRule`.
+- A rule that no key reaches is dropped. So `Record<string, number> & Record<number, number | string>` is read as numbers.
+- `{[k: number]: {a: number}; [k: string]: {a: number; b?: string}}` refuses `{1: {a: 1, b: 5}}`, as TypeScript does.
+- Typed output of a joined record with a wider number key did not compile. Its text key now prints both values.
+- Mocks draw the rules in the same order. Seeded mocks of a type with two or more key rules can change.
+- Downgraded to a warning, the error leaves today's function in the new order: a shared key follows one rule.
+
+Not covered:
+
+- Two values that each fit the other, such as `{a; b?}` and `{a; c?}`: the rule of the narrowest key is asked alone.
+- `{a: number}` beside `Record<string, number>`: the first counts as the narrower one.
+- A type read from a written `{…}` value: TypeScript does not count its missing optional fields.
+- A pair mion cannot judge, such as two versions of a uuid, counts as overlapping.
