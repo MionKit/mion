@@ -71,9 +71,7 @@ export function validValue(gen: GeneratedType): unknown {
 }
 
 function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
-  // Hard size cap — recursive `kids: Node[]` / nested arrays fan out
-  // exponentially; once the budget is spent, collapse to a terminal value and
-  // flag the truncation so the strong oracles are skipped.
+  // Recursive types fan out exponentially: past the cap, end here and flag it, so the strong oracles are skipped.
   if (++ctx.nodes.count > ctx.nodes.cap) {
     ctx.floored.hit = true;
     return floorValue(shape);
@@ -106,7 +104,7 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       return out;
     }
     case 'tuple': {
-      // the optional tail stops at a random item, and can hold `undefined` before it; rest items follow only a full fixed part
+      // rest items follow only a full fixed part
       const optionalFrom = shape.optionalFrom ?? shape.elems.length;
       const length = optionalFrom + int(shape.elems.length - optionalFrom + 1);
       const out = shape.elems.slice(0, length).map((s, i) => (i >= optionalFrom && int(4) === 0 ? undefined : valueOf(s, ctx)));

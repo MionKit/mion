@@ -297,8 +297,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		return true
 
 	case reflection.KindTupleMember:
-		// A missing optional slot is written null (fixedTuples: its absent marker, and the rest nests) and read back.
-		// An optional object property can stay noop: JSON.stringify drops an absent one.
+		// A missing optional slot is written and read back; an optional property stays noop, as JSON.stringify drops it.
 		slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 		if slot.Reshaped || slot.RestoresAbsent || mode == noopModePrepare && rt.Optional {
 			return false
@@ -319,8 +318,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		if mode != noopModePrepare && restoresKey(rt, ctx) {
 			return false
 		}
-		// A stripped value drops with empty code, as in strippedPropertyDrop, except one JSON.stringify would serialize
-		// (a Promise, a typed array): prepare (mutate) must `delete` it from the live object, and that is real code.
+		// A stripped value emits nothing, unless JSON.stringify would write it (a Promise): prepare (mutate) then deletes it.
 		if isStrippedUnionMember(resolved, ctx) {
 			if mode == noopModePrepare && !isStrippedPropertyName(rt.Name) && jsonStringifyLeaks(resolved, ctx.ResolveRef) {
 				return false
@@ -333,8 +331,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		if rt.Child == nil {
 			return true
 		}
-		// A skipped signature emits nothing, except a `delete` loop in prepare (mutate) when JSON.stringify would
-		// still write its values, as in emitIndexSignaturesJsonMutate.
+		// A skipped signature emits nothing, unless JSON.stringify would write its values: prepare (mutate) then deletes them.
 		if wireIndexSkipped(rt, ctx) {
 			return mode != noopModePrepare || !indexSignatureLeaks(rt, ctx)
 		}
@@ -371,8 +368,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 	case reflection.KindUnion:
 		return unionJsonNoop(rt, ctx) && (mode == noopModePrepare || !anyUnionMember(rt, ctx, walk.writesBackKey))
 
-	// Void (`v = undefined` on both halves), BigInt / Symbol / Regexp (value transforms), Never / Promise /
-	// function kinds (CodeNS): not noop.
+	// Void rebinds, bigint / symbol / regexp transform, the rest are unsupported (CodeNS).
 	case reflection.KindNever, reflection.KindVoid, reflection.KindSymbol, reflection.KindBigInt, reflection.KindRegexp,
 		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
 		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature,
@@ -393,7 +389,7 @@ func (walk *jsonNoopWalk) writesBackKey(member *reflection.RunType, _ *EmitConte
 	return !walk.dropped.check.Visit(member)
 }
 
-// restoresDroppedKey: rt's JSON is its value, but for a dropped key or an absent tuple slot the restore writes back at some depth.
+// restoresDroppedKey: rt's JSON is its value, but for a dropped key or absent slot the restore writes back, at any depth.
 func restoresDroppedKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isJsonCompatible(rt, ctx) && !jsonNoopTopLevel(rt, ctx, noopModeDroppedKey)
 }
@@ -881,8 +877,7 @@ func (walk *restoreJsonSafeNoopWalk) restoreJsonSafeNoopVisitor(rt *reflection.R
 		return literalFlavour(rt) == litPrimitive
 
 	case reflection.KindObjectLiteral, reflection.KindClass:
-		// Every object shape rebuilds (a zero-prop object to `{}`, which is how it strips), every class subkind
-		// rebuilds or is unsupported, and the delegated index-signature path still ships the key-refusal loop.
+		// Every object (even `{}`) and class rebuilds or is unsupported; an index signature ships the key-refusal loop.
 		return false
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
@@ -899,8 +894,7 @@ func (walk *restoreJsonSafeNoopWalk) restoreJsonSafeNoopVisitor(rt *reflection.R
 		if rt.Child == nil {
 			return true
 		}
-		// Deliberately NOT isExtraProof, the shortcut prepareForJsonClone takes: extraProofVisitor answers true
-		// for a bigint or symbol literal, both of which this emitter transforms, and that would be corruption.
+		// Not prepareForJsonClone's isExtraProof: it passes bigint and symbol literals, which this emitter transforms.
 		return walk.check.Visit(rt.Child)
 
 	case reflection.KindTuple:
@@ -921,20 +915,16 @@ func (walk *restoreJsonSafeNoopWalk) restoreJsonSafeNoopVisitor(rt *reflection.R
 		return walk.check.Visit(rt.Child)
 
 	case reflection.KindIndexSignature:
-		// A skipped or child-less signature emits nothing; everything else ships the rebuild or rj's
-		// key-refusal loop, both real code.
+		// A signature that is not skipped ships real code: the rebuild, or rj's key-refusal loop.
 		return rt.Child == nil || wireIndexSkipped(rt, ctx)
 
 	case reflection.KindUnion:
-		// Mirrors the emit's atomicOnlyJsonIdentity() gate: identity only when no member carries an object shape
-		// to rebuild, none is paired, none writes back what JSON dropped, and none can hide an undeclared key.
-		// Miss the last conjunct and the dispatch gate replaces the child call with empty code, so the rebuild
-		// never runs, the false positive the contract at the top of this file calls data corruption.
+		// Mirrors the gate in emitUnionRestoreFromJsonCloneLayout. Miss unionMemberHidesKey and the child call becomes
+		// empty code: the rebuild never runs, which corrupts data.
 		return unionJsonNoop(rt, ctx) && !restoresDroppedKey(rt, ctx) && !anyUnionMember(rt, ctx, unionMemberMerges) &&
 			!anyUnionMember(rt, ctx, unionMemberHidesKey)
 
-	// undefined / void (force-rebind), bigint / symbol / regexp (value transforms), never / promise / function
-	// kinds (unsupported): not noop.
+	// undefined / void rebind, bigint / symbol / regexp transform, the rest are unsupported.
 	case reflection.KindNever, reflection.KindVoid, reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined,
 		reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
 		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,

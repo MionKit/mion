@@ -6,7 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// keyFormatOf is a signature's key type when it has a format mion knows, or a user's override of it, else nil.
+// keyFormatOf is a signature's key type when its format is known to mion or overridden, else nil.
 func keyFormatOf(sig *reflection.RunType, ctx *EmitContext) *reflection.RunType {
 	if sig == nil || sig.Index == nil {
 		return nil
@@ -42,7 +42,7 @@ func checkedKeyFormat(sig *reflection.RunType, ctx *EmitContext) *reflection.Run
 	return index
 }
 
-// keyFormatCheck is what a key type's format, or a user's override of it, asks of key beyond the key kind; nil for nothing.
+// keyFormatCheck is what a key's format or override asks beyond the key kind, nil for nothing.
 // A key is never rewritten, so one its transform would change is refused.
 func keyFormatCheck(index *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Node {
 	if index.Kind == reflection.KindNumber {
@@ -71,8 +71,7 @@ func keyFunction(operation string, index *reflection.RunType, ctx *EmitContext) 
 	return ctx.registerRTLookup(id)
 }
 
-// withoutIdleKeyFormats takes the formats off the keys when every signature does the same work, so no answer matters.
-// For the JSON codecs: validation refuses the wrong key.
+// withoutIdleKeyFormats drops key formats that change no work. JSON codecs only: validation refuses the wrong key.
 func withoutIdleKeyFormats(sigs []*reflection.RunType, ctx *EmitContext, isIdle func(rt *reflection.RunType, ctx *EmitContext) bool) []*reflection.RunType {
 	formatted, sameValue, allIdle := false, true, isIdle != nil
 	for _, sig := range sigs {
@@ -99,7 +98,7 @@ func withoutIdleKeyFormats(sigs []*reflection.RunType, ctx *EmitContext, isIdle 
 	return plain
 }
 
-// isNumberKeyed reports a signature read by number, its key's format or not.
+// isNumberKeyed reports a signature read by number, formatted or not.
 func isNumberKeyed(sig *reflection.RunType, ctx *EmitContext) bool {
 	if sig == nil || sig.Index == nil {
 		return false

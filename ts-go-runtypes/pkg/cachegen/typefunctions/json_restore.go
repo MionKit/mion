@@ -286,7 +286,6 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 		return RTCode{Type: CodeNS}
 	}
 	if slot.Role == slotOptional {
-		// The child transform runs only on a present value.
 		var optional codeBuilder
 		if slot.RestoresAbsent {
 			optional.add("if(", accessor, "==="+slot.Absent+"){", accessor, "=undefined}")

@@ -43,19 +43,15 @@ export type TypeShape =
   | {kind: 'void'}
   | {kind: 'symbol'}
   | {kind: 'array'; elem: TypeShape; structural?: CollectionStructural}
-  // `labels` names every slot (parallel to elems, all-or-nothing — the TS
-  // grammar) and renders `[k0: A, k1: B]`; the schema side renders the
-  // tsLabels dialect keyword. Generated only under `GenOptions.tupleLabels`.
-  // `optionalFrom`: elems from this index on are optional (`B?`); `rest`: a trailing `...C[]` whose label, when
-  // labelled, is `labels[elems.length]`. Both only under `GenOptions.tupleOptionalRest`.
+  // `labels` names every slot, as TS takes all or none; only under `GenOptions.tupleLabels`.
+  // From `optionalFrom` on elems are `B?`, `rest` is `...C[]`, its label the last one; only under `tupleOptionalRest`.
   | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]; optionalFrom?: number; rest?: TypeShape}
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   // `key`: a format on the key type, `Record<TF.Email, V>`; generated only under `keyFormats`.
   | {kind: 'record'; value: TypeShape; key?: (typeof KEY_FORMATS)[number]; structural?: ObjectStructural}
   | {kind: 'union'; members: TypeShape[]}
   | {kind: 'intersection'; members: TypeShape[]}
-  // A Set takes the ARRAY structural bag (it is an array on the wire), a Map
-  // the two count keys of it; both generated only under `structuralFormats`.
+  // A Set takes the array rules (an array on the wire), a Map its two count keys; only under `structuralFormats`.
   | {kind: 'map'; key: TypeShape; value: TypeShape; structural?: CollectionStructural}
   | {kind: 'set'; elem: TypeShape; structural?: CollectionStructural}
   | {kind: 'promise'; value: TypeShape}
@@ -665,65 +661,36 @@ export interface GeneratedType {
 export interface GenOptions {
   maxDepth: number;
   maxBreadth: number;
-  /** Master switch: when false, restrict to the serialisable subset (drives the
-   *  strong-oracle sweep); when true, the full adversarial space (adds the broad
-   *  edge kinds `any` / `unknown` / `never` / `void` and primitive-branded
-   *  intersections). **/
+  /** False: only the serialisable subset. True: also `any` / `unknown` / `never` / `void` and branded primitives. **/
   wild: boolean;
-  /** Emit the DataOnly-STRIPPED kinds — `symbol`, functions, property methods,
-   *  callable interfaces, `Promise`, `declare class`, and the non-serialisable
-   *  natives (`ArrayBuffer` / typed arrays / `DataView`). Orthogonal to `wild`:
-   *  the DataOnly fuzz lane sets this true with `wild` false so the contract is
-   *  exercised without `any`/`unknown` noise. **/
+  /** Emit the kinds DataOnly strips. Apart from `wild`, so the DataOnly lane runs without `any` / `unknown` noise. **/
   nonDataTypes: boolean;
   /** Emit non-identifier property keys sometimes. **/
   weirdKeys: boolean;
-  /** Generate named decls (interfaces / classes / enums), including recursive
-   *  interfaces. **/
+  /** Generate named decls (interfaces / classes / enums), including recursive interfaces. **/
   named: boolean;
-  /** Emit the STRUCTURAL format surface: formattedArray / formattedObject
-   *  params on arrays and records. Only id-convergence oracles turn this on —
-   *  the value lanes' generators don't enforce the constraints, so a
-   *  valid-value draw could violate them. **/
+  /** Emit formattedArray / formattedObject params. Only for id oracles: the value generators do not meet the rules. **/
   structuralFormats?: boolean;
   /** Sometimes adds rules a mock always meets. Take values from the mock: the shape's own generator reads no rule. **/
   countRules?: boolean;
-  /** Emit only types whose JSON size has a maximum: every string leaf is a
-   *  bounded format, every array carries `maxItems`, every Map / Set a
-   *  `maxSize`, and the open-ended kinds (records, bigint) are never drawn.
-   *  The json-size lane sets it so most generated types carry a
-   *  `jsonMaxBytes` to check the serializer against; pair it with a
-   *  `formatLeafPool` of bounded leaves (BOUNDED_FORMAT_LEAVES). **/
+  /** Bound every size, so most types carry a `jsonMaxBytes`. Needs a `formatLeafPool` of BOUNDED_FORMAT_LEAVES. **/
   boundedSizes?: boolean;
   /** The format leaves this lane may draw (default: all of FORMAT_LEAF_NAMES). **/
   formatLeafPool?: readonly FormatLeafName[];
-  /** Emit LABELED tuples sometimes (`[k0: A, k1: B]` — every slot named, the
-   *  TS all-or-nothing rule). Labels fold into the structural id, so every
-   *  lane may generate them. The value lanes are unaffected (validation is
-   *  positional). **/
+  /** Sometimes label a tuple's slots (`[k0: A, k1: B]`): labels are in the structural id, validation ignores them. **/
   tupleLabels?: boolean;
-  /** Emit tuples with trailing optional items and a trailing rest (`[A, B?, ...C[]]`), each slot a fixed JSON
-   *  position. A rest is never drawn under `boundedSizes`: it has no maximum. **/
+  /** Emit trailing optional and rest tuple items; never a rest under `boundedSizes`, as it has no maximum. **/
   tupleOptionalRest?: boolean;
-  /** Emit `declare class` decls and refs to them. Decoupled from
-   *  `nonDataTypes` on purpose: a plain user class carrying only data
-   *  properties IS data — validation matches it structurally, and the
-   *  emitters treat it exactly like an object literal. Methods on it still
-   *  ride `nonDataTypes` like any other method. **/
+  /** Emit `declare class`. Apart from `nonDataTypes`: a class of data properties is data, only its methods are not. **/
   classes?: boolean;
-  /** Emit heritage clauses — `declare class B extends A`, `interface D
-   *  extends B, C` — including a narrowing property override. Off by default
-   *  because a lane that MUTATES `decl.props` in place (the type-modification
-   *  fuzzer) would rename an inherited member on the wrong declaration. **/
+  /** Emit `extends`. Off by default: a lane that mutates `decl.props` would rename a base's member on the wrong decl. **/
   heritage?: boolean;
-  /** Also draw unions whose members write the same JSON kind (`Date | string | bigint | URL`), where the encoder
-   *  writes a member index. Off by default: one more union flavour in the draw would move every seed-pinned type. **/
+  /** Also draw unions whose members write one JSON kind. Off by default: it would move every seed-pinned type. **/
   collidingUnions?: boolean;
   /** Also draw records keyed by a format, and unions whose member such a key picks. Off by default, as above. **/
   keyFormats?: boolean;
 }
 
-/** The formats a record key is drawn from. **/
 const KEY_FORMATS = ['email', 'uuid', 'maxLen8', 'integer', 'min0max100'] as const;
 
 export const WILD_GEN_OPTIONS: GenOptions = {
@@ -1279,10 +1246,7 @@ export function genShape(ctx: Ctx, depth: number): TypeShape {
       members: (['email', 'uuid'] as const).map((key) => ({kind: 'record', key, value: genShape(ctx, depth + 1)})),
     }));
   }
-  // Intersections + Map/Set round-trip, so every preset can emit them (the
-  // primitive-brand arm inside genIntersection stays gated on `wild`). A Map
-  // key is a plain string or number; the bounded lane keys by number, or by a
-  // bounded string leaf, so the key has a maximum too.
+  // The bounded lane keys a Map by number or a bounded string leaf, so the key has a maximum too.
   const mapKey = (): TypeShape =>
     bounded
       ? pick<TypeShape>([{kind: 'number'}, {kind: 'format', name: 'maxLen8'}])
@@ -1292,7 +1256,7 @@ export function genShape(ctx: Ctx, depth: number): TypeShape {
     () => withMapStructural(ctx, {kind: 'map', key: mapKey(), value: genShape(ctx, depth + 1)}),
     () => withSetStructural(ctx, {kind: 'set', elem: genShape(ctx, depth + 1)})
   );
-  // Promise + function + RegExp are DataOnly-stripped — gated on nonDataTypes.
+  // DataOnly strips these.
   if (ctx.opts.nonDataTypes) {
     builders.push(
       () => ({kind: 'regexp'}),
@@ -1300,8 +1264,6 @@ export function genShape(ctx: Ctx, depth: number): TypeShape {
       () => ({kind: 'function', params: genParams(ctx, depth), ret: genShape(ctx, depth + 1)})
     );
   }
-  // sometimes reference a declared type instead of generating inline (class refs
-  // only exist when nonDataTypes generated a `declare class`).
   const usableRefs = ctx.refs.filter((r) => ((ctx.opts.classes ?? ctx.opts.nonDataTypes) ? true : r.kind !== 'class'));
   if (usableRefs.length && chance(0.3)) {
     const ref = pick(usableRefs);
@@ -1737,10 +1699,7 @@ export function renderType(shape: TypeShape): string {
     case 'object': {
       const parts = shape.props.map(renderProp);
       if (shape.index) {
-        // The key kind set comes from the generator (string / number / symbol or
-        // any union). genObject keeps it valid: a `string` key forces the named
-        // props to the index value type. The tsValidate gate drops any residual
-        // invalid combo. Legacy fixtures without `indexKey` default to `string`.
+        // genObject keeps the key kinds valid, the tsValidate gate drops the rest; old fixtures have no `indexKey`.
         const kinds = shape.indexKey ?? ['string'];
         parts.push(`[k: ${kinds.join(' | ')}]: ${renderType(shape.index)}`);
       }

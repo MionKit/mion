@@ -190,8 +190,7 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *coden
 }
 
 // orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.
-// A format that only the catch-all follows, with the same value, refuses no key, so it is dropped too.
-// No key reaches a second catch-all.
+// No key reaches a second catch-all, and a format just before a catch-all of its value refuses none: both are dropped.
 func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if len(sigs) <= 1 {
 		return sigs
@@ -234,7 +233,7 @@ type indexLoopArms struct {
 	catchAll *indexLoopArm
 	// refusesRest: every key needs one of the type's own guarded signatures, and there is no catch-all.
 	refusesRest bool
-	// keyFormat is the type of every such key when its format is the only one, so the error names it.
+	// keyFormat is the type's one own key format, if it has just one, so the error names it.
 	keyFormat *reflection.RunType
 }
 

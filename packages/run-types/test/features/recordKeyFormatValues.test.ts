@@ -1,5 +1,4 @@
-// A key's format picks the type of its value, in one type and between the members of a union. Not built natively: two
-// such signatures both become a `string` key there, and scriptc crashes on the JSON of a union of records.
+// Not built natively: two formatted keys of one type are one `string` key there, and scriptc crashes on a record union's JSON.
 
 import {expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';

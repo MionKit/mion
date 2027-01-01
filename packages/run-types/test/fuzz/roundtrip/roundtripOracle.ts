@@ -8,8 +8,8 @@
 //   RT-THROW      no lane throws an uncontrolled error on a valid value.
 //   RT-TUPLE      a tuple root's wire: with fixedTuples its fixed length (one slot per item, the rest one array);
 //                 without, the short tuple, never longer than the value and exactly as long once rest items follow.
-// compact collapses some present `null` optional props to absent (skipped via compactNullRisk); no lane is skipped for
-// an optional tuple item, a `null` its type holds stays `null`; mutate works in place, so every lane encodes a fresh clone;
+// compact collapses some present `null` optional props to absent (skipped via compactNullRisk);
+// mutate works in place, so every lane encodes a fresh clone;
 // RT-NATIVE runs only on JSON-safe values (jsonRoundTripSafe).
 
 import {normalizeForComparison, deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
@@ -61,14 +61,12 @@ function record(
 // RT-AGREE: clone misses its own loss, mutate writes natives via toJSON, compact rebuilds objects from positions.
 const REFERENCE_LANES: readonly LaneId[] = ['clone', 'mutate', 'compact'];
 
-/** Check one (type, value) across every wired lane. `value` must be a value the
- *  shape generator produced for `compiled.gen` (data-only, conforming). **/
+/** `value` must come from the shape generator for `compiled.gen` (data-only, conforming). **/
 export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: number, out: RoundtripViolation[]): void {
   const ctx: Ctx = {target: compiled.title, seed};
   const validate = compiled.validate;
   if (!validate) return; // gated upstream; nothing to police without a validator
 
-  // RT-VALIDATE (input): the generated value must validate.
   const inputValid = runValidate(validate, value);
   if (inputValid.threw) record(out, 'RT-THROW', 'all', ctx, `validate threw on the generated value: ${inputValid.threw}`, value);
   else if (!inputValid.ok) record(out, 'RT-VALIDATE', 'all', ctx, 'validate rejected the generated value', value);
@@ -77,7 +75,6 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
   const compactExcluded = compactNullRisk(compiled.gen);
   const lanes = ALL_LANES.filter((id) => compiled.codecs[id] && !(id === 'compact' && compactExcluded));
 
-  // Encode each lane once, classifying serialize / controlled-refuse / threw.
   interface LaneRun {
     id: LaneId;
     codec: WiredCodec;
@@ -102,7 +99,6 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
     }
   }
 
-  // RT-FAILAGREE: every attempted lane must agree on serialize-vs-refuse.
   const attempted = runs.length;
   const refusedCount = runs.filter((r) => r.refused).length;
   if (attempted > 0 && refusedCount > 0 && refusedCount < attempted) {
@@ -112,14 +108,12 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
   }
   if (refusedCount === attempted) return; // all lanes refuse — nothing to round-trip
 
-  // RT-AGREE's reference wires: each reference lane's own encoding of the original value.
   const references = runs.flatMap((run) =>
     REFERENCE_LANES.includes(run.id) && !run.refused && !run.undefinedRoot && run.wire !== undefined
       ? [{id: run.id, codec: run.codec, wire: run.wire}]
       : []
   );
 
-  // Native ground truth for RT-NATIVE (JSON-safe values only).
   const nativeSafe = jsonRoundTripSafe(value);
   let nativeRT: unknown;
   if (nativeSafe) {
@@ -145,7 +139,6 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
     const tupleMessage = tupleWireMismatch(compiled, value, wire);
     if (tupleMessage) record(out, 'RT-TUPLE', id, ctx, `${id} ${tupleMessage}`, value);
 
-    // RT-VALIDATE (output): the round-tripped value must validate.
     const outValid = runValidate(validate, decoded);
     if (outValid.threw) record(out, 'RT-THROW', id, ctx, `validate threw on the ${id} round-trip: ${outValid.threw}`, decoded);
     else if (!outValid.ok) record(out, 'RT-VALIDATE', id, ctx, `validate rejected the ${id} round-trip`, decoded);
@@ -178,7 +171,6 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
       record(out, 'RT-NATIVE', id, ctx, `${id} decoded value disagrees with the native JSON projection`, decoded);
     }
 
-    // RT-STABLE: the lane's own wire is stable under re-encode of its decode.
     try {
       const wire2 = codec.encode(deepCloneForRoundTrip(decoded));
       if (wire2 !== wire) {

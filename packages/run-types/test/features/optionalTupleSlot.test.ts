@@ -1,5 +1,4 @@
-// An optional tuple slot holding `undefined` is written as a stand-in and read back as `undefined`, never as a `null`
-// its type does not hold. A `null` its type holds stays `null`, in every decoder and parser alike.
+// An `undefined` optional slot never reads back as a `null` its type does not hold; a `null` it holds stays `null`.
 
 import {describe, expect, it} from 'vitest';
 import {
@@ -123,8 +122,8 @@ const present = (): Rows => ({
   twoTuples: [0, 1],
 });
 
-// JSON has one `null` for both, so `undefined` reads back as the `null` the type holds. With fixedTuples only a slot
-// that also holds a number and a boolean has no free stand-in.
+// JSON has one `null` for both, so `undefined` reads back as the `null` the type holds.
+// fixedTuples finds a free stand-in unless the slot also holds a number and a boolean.
 const absentReadBack = (): Rows => {
   const rows: Rows = {...absent(), open: [0, null], everyMarker: [0, null]};
   if (fixedTuples) return rows;

@@ -1,5 +1,4 @@
-// A record key is checked as a value of its type is: a wrong one is refused, never rewritten. The shared validation
-// cases hold one row per format; this file holds what a key's format decides elsewhere.
+// A wrong key is refused, never rewritten. The row per format is in test/suites/validation/Object.ts.
 
 import {describe, expect, it} from 'vitest';
 import {
@@ -26,7 +25,7 @@ type Member = Record<TF.Email, Date> | Record<TF.UUIDv4, Date> | Record<string, 
 type Lower = Record<TF.Lowercase, TF.Lowercase>;
 type ShortId = Record<`id-${string}` & TF.String<{maxLength: 6}>, number>;
 type Either = Record<TF.Email | TF.UUIDv4, number>;
-// An override holds for the whole program, so these two lengths are used nowhere else.
+// An override holds for the whole program, so these limits are used nowhere else.
 type MineKey = TF.String<{maxLength: 3701}>;
 type OtherKey = TF.String<{maxLength: 3702}>;
 type ScoreKey = TF.Number<{max: 3703}>;

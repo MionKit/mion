@@ -587,7 +587,6 @@ const routes = {
     restUnknown: route((_ctx, first: number, ...items: unknown[]): string => `${first}:${JSON.stringify(items)}`),
     restCompact: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'compact'}),
     restMutate: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'mutate'}),
-    // an optional slot in a param and in the answer, in every parser
     pairClone: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair)),
     pairMutate: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair), {parser: 'mutate'}),
     pairMutateStrict: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair), {parser: {params: 'mutateStrict'}}),
