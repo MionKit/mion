@@ -111,38 +111,24 @@ change touched, review its report against the code, and commit it as its own com
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
 
-## Plan: no value fits a required `never` (approved 2027-01-01)
+## What shipped (plan approved 2027-01-01)
 
-Measured on a prototype over 275630b. Answers to the questions of section 10:
+Owner's answers: one message per call, an error with `onlyDataTypes` on and a warning with it off; no message for a dead
+arm of a union that has a live one; `{k: 'x'} & {k: 'y'}` is read as `{k: never}`; `DataOnly<T>` keeps the member as
+`never`; the two fuzz lanes are extended.
 
-1. **Changed.** With `onlyDataTypes` on it stays an error, `data-only-types-no-value`; with the option off it is a
-   warning, `data-type-has-no-value`. One message per call. Section 3.5 is read with that change.
-2. Reported everywhere, except for a dead arm of a union that has a live one.
-3. `{k: 'x'} & {k: 'y'}` is read as `{k: never}`.
-4. `DataOnly<T>` keeps the member as `never`.
-5. The two fuzz lanes are extended.
-6. The `never` lines of the parity matrix todo are updated.
+- **validate, errors**: a required `never` member is no longer dropped there, so the code for `never` refuses it.
+- **parse**: refuses before its body, and throws at a key whose value type is `never`.
+- **Union pick**: encoders pick the arm with validate, so a dead arm is no longer picked. Numbers do not move.
+- **Literal clash**: the members are read before TypeScript drops them (`typeid.IntersectionProperties`). Its structural
+  id starts with `clash:`, so a union still orders it as the empty object TypeScript makes of it.
+- **JSON schema**: `a: {not: {}}` and `a` in `required`; `Record<string, never>` gives `additionalProperties: {not: {}}`.
+- **Beside members that are not data**: `{a: never; f(): void}` is refused, not skipped as an object that holds no data.
+- **Disk cache** version 67.
+- **Tests**: every kind and call shape in `test/features/neverMember.test.ts`, with all parse strategies; two rows in
+  `test/suites/validation`; the messages in `only_data_types_test.go`.
 
-### 1. Goal
-
-An object with a required `never` member has no valid value: refused alone, nested and in a union, by every function that judges a value, and `DataOnly<T>` says the same. Done when: the todo's first table gives its "expected" column through both call shapes, nested in a property and an array too; the "already right" types answer as before; `DataOnly<T>` and the validator agree, pinned by a type test; release note; simplify-docs and simplify-comments passes in their own commits.
-
-### 2. Size
-
-`complex`, kept. Small in the validator, but it changes a documented rule in Go and in `DataOnly<T>`, and it is breaking.
-
-### 3. Change, in build order
-
-1. **validate + errors**: `typefunctions/union_strip.go` (`strippedPropertyDrop`, `indexSignatureValueDrop`): a `never` member is no longer dropped in these two families. The existing code for `never` then runs by itself: `false`, and the error `{expected: 'never', path: ['a']}`.
-2. **parse** (clone, mutate, compact; JS and typed): one refusal before the body, and a throw at a key whose value type is `never`. Files: `parse.go`, `parse_union.go`, `parse_union_group.go`, `typed_wire.go`, plus one new small file.
-3. **Union pick**: nothing to write. Encoders pick the arm with validate, so a dead arm is no longer picked.
-4. **Literal clash** `{k:'x'} & {k:'y'}`: `typeid/checker_shim.go`, `typeid` member ids, `runtype/intersection_collapse.go`. TypeScript drops all members of such a type, mion then sees `{}`. I read the members before TypeScript drops them, so the type becomes the object `{k: never}` and follows the same one rule. `runtype/union_safeorder.go` keeps ordering it as an empty object, so union numbers stay.
-5. **JSON schema**: `schemadoc/render.go`: `a: {not: {}}` and `a` in `required`; `Record<string, never>` gives `additionalProperties: {not: {}}`.
-6. **`DataOnly<T>`**: `dataOnly.ts`, the key clause only.
-7. **Messages**: `reflection/nondata_positions.go`, `compiler/resolver/only_data_types.go`, `diagnostics/codes_runtype.go`, generated page.
-8. Tests, docs, disk cache version (next free at merge: 66, or 67 after #996).
-
-#### 3.1 `DataOnly<T>`
+### `DataOnly<T>`
 
 Member **kept as `never`**, not the whole object `never`.
 
@@ -169,9 +155,9 @@ What the public functions then look like for `T = {a: never; c: number}`:
 | typed output (`T_<id>`) | still leaves `a` out. tsc reports 0 errors on all ~54 probe types |
 | `JSONShape<T>` | unchanged, because the JSON is unchanged |
 
-Type cost, in TypeScript "instantiations", for the 26 pinned budgets: equal or lower everywhere. Examples: 549→549, 1873→1866, 3070→2942, 5421→5336, 909→876, 3723→3611. The budgets go down to the new numbers.
+The type costs pinned in `dataonly.compile.test.ts` went down or stayed.
 
-#### 3.2 Full table
+### Every position
 
 Unless a column says more: errors = one `{expected:'never', path}`, parse throws `expected never at <path>`. "same" = identical output to today.
 
@@ -205,7 +191,7 @@ Unless a column says more: errors = one `{expected:'never', path}`, parse throws
 | recursive type that cannot avoid it | any | false, same | adds `x` | throws at `x` |
 | `{[k:string]: never; a: never}` | `{}` | true → **false** | `a` | throws |
 | declared `a: number` + `[x_*]: never` | `{a:1}` / `{a:1,x_b:2}` | true same / true → **false** | `x_b` | same / throws |
-| same, key no rule takes | `{a:1,q:3}` | false, same | `q` | as today |
+| same, key no rule takes | `{a:1,q:3}` | true → **false**, as every pattern record does | `q` | throws |
 | `{[x_*]: never; [k:string]: string}` | `{x_a:1}` | false, same | `x_a` `never` (today `string`) | throws `never` |
 | `Record<number, never>` | `{1:1}` | true → **false** | `1` | throws |
 | `Record<string,{a: never}>` | `{k:{}}` / `{}` | true → **false** / same | `k.a` | throws / same |
@@ -216,14 +202,14 @@ Other functions, same types:
 
 | function | today → after |
 |---|---|
-| encode, decode (clone, mutate, compact) | byte for byte the same for every value the type takes. Encoders and decoders do not validate today and still do not. Two differences, both in unions, see 3.4 |
+| encode, decode (clone, mutate, compact) | byte for byte the same for every value the type takes. Encoders and decoders do not validate today and still do not. Two differences, both in unions, see the numbers below |
 | unknown keys | same. Only `{k:'x'} & {k:'y'}` now knows the key `k` |
 | format transform | same |
 | strict validate (`checkUnknowns`, `checkUnionUnknowns`) | follows validate: false for the dead object |
 | mock | same: throws `Cannot mock this type: no value can satisfy it.` New: `{k:'x'} & {k:'y'}` throws too (today it gives `{}`) |
 | JSON schema | `{a: {}}`, not required → `{a: {not: {}}}`, `required: ['a']` |
 | `mion convert` | same: `RT.object({a: RT.never()})`. The literal clash becomes `RT.object({k: RT.never()})` instead of `RT.object({})` |
-| `mion api-types` | writes the declared types as they are; its Go tests pass unchanged. I did not run it by hand on such a type yet |
+| `mion api-types` | writes the declared types as they are (run by hand on a router) |
 
 Symbol, method and function members, unchanged:
 
@@ -233,13 +219,13 @@ Symbol, method and function members, unchanged:
 | `{m(): void; b: string}` | ignores `m` | drops `m` |
 | `{f: () => void; b: string}` | ignores `f` | drops `f` |
 
-#### 3.3 The line: a required member that can never have a value, without being `never`
+### A required member that can never have a value, without being `never`
 
-Same rule, and no extra code. `{a: [never]}`, `{a: {b: never}}` and `{a: Set<never>}` with `minItems: 1` are refused because the inside refuses: errors at `a.0`, `a.b`, and `minItems` at `a`. The build's mark for a type that can never exist says the same for these. So the validator follows by composition, and the mark decides only the message and the mocks. A new test checks that both give the same answer over all probe types. Rules that contradict each other (min above max) stay out, as the todo says.
+Same rule, and no extra code. `{a: [never]}`, `{a: {b: never}}` and `{a: Set<never>}` with `minItems: 1` are refused because the inside refuses: errors at `a.0`, `a.b`, and `minItems` at `a`. The build's mark for a type that can never exist says the same for these. So the validator follows by composition, and the mark decides only the message and the mocks. The `impossible` fuzz lane checks that validate and parse (clone, mutate, compact) refuse every marked type. Rules that contradict each other (min above max) stay out, as the todo says.
 
-One exception you should know: types that hold a literal `never` in a slot or item (`{a: [never]}`, `never[]`) are already a build error for parse and JSON, and always throw there. That stays.
+One exception: types that hold a literal `never` in a slot or item (`{a: [never]}`, `never[]`) are already a build error for parse and JSON, and always throw there. That stays.
 
-#### 3.4 Numbers of union members in JSON
+### Numbers of union members in JSON
 
 They do not move, because the dead arm keeps its place.
 
@@ -253,106 +239,38 @@ They do not move, because the dead arm keeps its place.
 
 Row 4 is a real data loss today, cured by this change: the dead arm took the value.
 
-#### 3.5 Messages
+One union gains a number: `{a: never; f(): void}[] | {b: Date}[]` wrote `[{b: date}]` bare and now writes
+`[1,[{"b":"1970…"}]]`. Its dead arm was skipped for the method, while `DataOnly<T>` of the same union already had the
+number.
 
-Today: error `data-only-types-non-data` plus one warning per function ("drops it … silently not validated"), for union arms as well. With `onlyDataTypes: false`, only the warnings.
+### Messages
 
-After: mion follows a `never` exactly, so by the owner's rule it is no error.
-
-| case | `onlyDataTypes` true | false |
+| case | `onlyDataTypes` on | off |
 |---|---|---|
-| no value fits (`{a: never}`, `{k:'x'} & {k:'y'}`, all arms dead) | one **warning** `data-type-has-no-value`: "No value can have this type: `a` is `never`. validate refuses everything and parse always throws." | the same warning |
-| dead object in a property, array or slot | the same warning, with the path | same |
-| union with at least one live arm | **nothing** | nothing |
+| no value fits (`{a: never}`, `{k:'x'} & {k:'y'}`, all arms dead), or a part has none (list, slot, optional member) | error `data-only-types-no-value` | warning `data-type-has-no-value` |
+| union with a live arm | nothing for its dead arms | nothing |
 | `{a?: never}`, `Record<string, never>` | nothing | nothing |
-| `{s: symbol; a: never}` | error for `s` as today, and the warning | the warning, plus today's for `s` |
-| `never` in a slot or item, for parse and JSON | the build errors of today | same |
+| `{s: symbol; a: never}` | that error, and the one for `s` as before | that warning, and the ones for `s` as before |
+| `never` in a slot or item, for parse and JSON | the build errors of before | same |
 
-Why a warning and not silence: `{id: string} & {id: number}` is almost always an accident, and its author must hear of it.
+Two codes, as a code has one level. The text names every path, up to the usual limit: "No value can have type `T`:
+`a.b` is `never`". A dead optional part inside a live arm is named too (`{p?: {a: never}} | string`).
 
-#### 3.6 Speed
+### Size
 
-Types without such a member get the same code, byte for byte. I compiled the whole run-types test program (12,339 generated files) with today's code and with the prototype. 16 validators differ, and each has a dead object in its type. 7 more files differ only in the random text samples that every build draws. No parse, JSON or mock file changed.
+Types without such a member get the same code. Of the 12,396 files generated for the run-types tests, 16 validators
+differ, each with a dead object in its type, and 7 files differ only in random text samples.
 
-#### 3.7 Seeded mocks and tests that change
-
-- **Seeded mocks:** none of the repo's changes. Only the literal clash moves: a mock before, a throw after.
-- **JS tests:** 384 files and 12,380 tests in `features`, `suites` and `types` pass on the prototype. One pin was updated first: `types/dataonly.compile.test.ts`, the `n: never` row (and its budgets go down).
-- **Go tests:** exactly two fail, both pins of the old reading: `TestDiag_PropertyAbsorbsUnsupportedChild_NeverProp` and `TestRender_NonDataLeavesTheDocument`.
-- **Fuzz:** all fuzz lanes ran on the prototype: 522 tests passed, one failed, a mistake in the prototype: typed parse read `r.a` where strict TypeScript wants `r['a']`. Fixed; the two failing seeds and a 40 second soak on new seeds pass.
-- The message change (3.5) is not in the prototype. It will also change `only_data_types_test.go`, `nondata_positions_test.go`, `devtools/test/runtype-diagnostics.test.ts` and `diagnosticTruth.smoke.test.ts`.
-
-### 4. Reuse and new
-
-Reused: the `never` arm each family already has, the parse checks that run after the body, the type-can-never-exist mark (`reflection/no_value.go`), the repo's way of calling TypeScript methods that are not exported.
-
-New:
-- `typefunctions/never_member.go`: finds the first required `never` member and writes parse's refusal. Parse builds a new object from the members it reads, so no existing step looks at a dropped one.
-- A flag on the family options, true for validate and errors: "this family refuses `never`". The drop rule is shared by all families, and the others must keep today's JSON.
-- `typeid.PropertiesOf`: reads the members of a clash before TypeScript drops them. One more linked TypeScript method; `third_party/` is not touched.
-- A note on the type store, "TypeScript reduced this to never", read only by the union ordering. Without it, a Date in the first row of 3.4 moved from number 2 to 3. I saw that and fixed it in the prototype.
-- One diagnostic, `data-type-has-no-value`. None of today's says "no value fits".
-- No new kind walk, no new public function, no new option.
-
-### 5. History
+### History
 
 - `21857b603`, `a53cdb8a6` (2026-12-13): values that are not data are skipped, and `never` went in the same group. That is the cause. It did not hold because `never` is not "not data": the object itself cannot exist.
-- `1611b6373`, `30922e63e` (2026-12-30), `19b2eb68f` (2026-12-31): the mark for types that can never exist, used by mocks. I use it for the message, not a second rule.
+- `1611b6373`, `30922e63e` (2026-12-30), `19b2eb68f` (2026-12-31): the mark for types that can never exist, used by mocks. Used here for the message.
 - `0e855d4dd` (2026-12-15): a union number is written only where two members collide. So numbers depend on which arms survive, which is why dead arms keep their place.
 - `73297a926`, `f70dba7ba` (#994) and #995: joins and key rules. Same files, no overlap in behaviour.
-
-The five related todos:
-
-| todo | where it touches |
-|---|---|
-| invalid-mock-wrong-value-for-every-union-member | no shared code; mocks of dead types already throw first |
-| mocks-of-recursive-unions | shares the same mark; I do not change it |
-| client-and-server-number-union-members-differently | same ordering file; I only keep today's order there |
-| union-merged-property-drops-a-declared-key | next to it: arm picking goes through validate, which gets stricter; its own bug stays |
-| non-data-parity-matrix-and-never-signature | its matrix must list a `never` member as "refused", not "dropped". Its `(v: never)` signature is separate. I update that spec's line if you agree |
-
-### 6. Risks
-
-- **Breaking:** validators that passed now refuse, and `DataOnly<T>` keeps the member. `!` commit and release note.
-- **JSON output:** unchanged for valid values, except the cured data loss. Checked by `output-compare`, also on main's own test files.
-- **Native:** scriptc cannot read a key its type leaves out. I read it through `Record<string, unknown>`. A native program with union, object, record and optional property built and ran with the same answers as Node, with the new `DataOnly` too. Classes, Map, Set and tuples were not run natively yet; the suites will.
-- **#990 (scriptc 0.6.1)** edits many of the same emitters. Whoever comes second rebases.
-- **Two classes that clash on a private name** also become `never` in TypeScript, but no member is `never`. They stay an empty object, as today. The fix would be a different one.
-- **Not run yet:** the native suites, `mion api-types` by hand, the private type budgets.
-
-### 7. Tests
-
-- `test/suites/validation`, `parse`, `serialization`: new rows in the group each fits: dead object alone, nested, class, key rule, union with one, some, all arms dead. Both marker shapes where the suite has both.
-- `test/features/neverMember.test.ts`: the todo's table, the mark and validator agreeing, `T` and `DataOnly<T>` mocks agreeing, union numbers (3.4).
-- `test/types/dataonly.compile.test.ts`: table 3.1 and the new budgets.
-- Go: the two pins above, message rows, the literal clash, union order with a clash arm.
-- Scriptc lists and case counts updated. No case leaves a lane.
-
-### 8. Docs
-
-- `03.validation.md`: short new note: required `never` = no value fits, optional `never` = the key must be absent.
-- `04.json-round-trip.md` (what `DataOnly<T>` leaves out), `08.json-schemas.md` (`never` as a member), and the configuration page where it lists `never` under `onlyDataTypes`.
-- Generated diagnostics page. Pages looked at in the running site. Release note.
-
-### 9. Fuzzing
-
-Yes, by extending two existing lanes, no new one. `dataOnlyOracle.ts` changes its rule from "a `never` member drops alone" to "the object has no value". `impossibleFuzz` gets one more check: what the mark calls impossible, validate refuses and parse throws on. Needs your confirmation.
-
-### 10. Questions
-
-1. **Warning level.** `data-type-has-no-value` as a warning, in both modes? Recommended: yes.
-2. **Where it warns.** Also when the dead object sits in an optional property or a list, where the type still has values (`{p?: {a: never}}`)? Recommended: yes, everywhere but a union with a live arm.
-3. **Literal clash.** Treat `{k:'x'} & {k:'y'}` as `{k: never}` (error names `k`, union numbers stay) instead of plain `never` (error at the root, encoders become build errors, numbers move)? Recommended: `{k: never}`.
-4. **`DataOnly<T>`.** Keep the member as `never`, not the whole object? Recommended: yes.
-5. **Fuzz lanes** of section 9? Recommended: yes.
-
-### 11. Finish
-
-Skill gate: lint, format, suites touched, native suites one at a time, review-pr, simplify passes. `final-size` in the header, `git mv` the spec into `docs/done/`. PR with the `pre-publish-e2e` label, and `behaviour-change` if the compare job shows only the changes above.
 
 ### Found on the way, not built
 
 - F1. `createParseFn<{a?: never; b: string}>()({a: 1, b: 'x'})` gives `{b: 'x', a: undefined}`. validate refuses that value.
 - F2. `never[]` takes `[]` in validate, but its parse is a build error and always throws, `[]` included.
 - F3. Unknown keys writes missing members as undefined: `{}` for `{a: never}` gives `{a: undefined}`. On a missing nested object it throws `Cannot read properties of undefined`.
-- F4. Classes that clash on a private name accept any object (see Risks).
+- F4. Classes that clash on a private name accept any object.

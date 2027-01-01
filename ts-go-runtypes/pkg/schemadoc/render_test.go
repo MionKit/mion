@@ -444,6 +444,8 @@ func TestRender_NonDataLeavesTheDocument(t *testing.T) {
 	expectQuietDocs(t, []docCase{
 		{"members", members, "{type:'object',properties:{a:{type:'string'},tag:{jsType:'symbol'},re:{},tags:{},none:{not:{}}},required:['a','none']}"},
 		{"union arms", union, "{type:'string'}"},
+		{"never values", objectNode(nil, &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: &reflection.RunType{Kind: reflection.KindNever}}),
+			"{type:'object',additionalProperties:{not:{}}}"},
 	})
 }
 

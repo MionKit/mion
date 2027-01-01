@@ -9,10 +9,12 @@ import {
   createValidateFn,
   getRunTypeId,
   type DataOnly,
+  type InjectTypeFnArgs,
 } from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {expectValidationError} from '../suites/parse/oracle.ts';
 
 type Check = (value: unknown) => boolean;
 interface Readers {
@@ -22,12 +24,21 @@ interface Readers {
   jsonParse: (text: string) => unknown;
 }
 
+function readersOf<T>(fns?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'parseClone', 'jsonParseClone'>): Readers {
+  return {
+    validate: createValidateFn<T>(undefined, undefined, fns?.[0]) as Check,
+    errors: createGetValidationErrorsFn<T>(undefined, undefined, fns?.[1]),
+    parse: createParseFn<T>(undefined, undefined, fns?.[2]),
+    jsonParse: createJsonParseFn<T>(undefined, undefined, fns?.[3]),
+  };
+}
+
 function expectRefused(readers: Readers, values: unknown[]): void {
   for (const value of values) {
     expect(readers.validate(value), `validate ${JSON.stringify(value)}`).toBe(false);
     expect(readers.errors(value).length, `errors ${JSON.stringify(value)}`).toBeGreaterThan(0);
-    expect(() => readers.parse(value), `parse ${JSON.stringify(value)}`).toThrow();
-    expect(() => readers.jsonParse(JSON.stringify(value)), `jsonParse ${JSON.stringify(value)}`).toThrow();
+    expectValidationError(readers.parse, value);
+    expectValidationError(readers.jsonParse, JSON.stringify(value));
   }
 }
 
@@ -44,12 +55,7 @@ const NO_VALUE = 'Cannot mock this type: no value can satisfy it.';
 
 describe('an object with a required `never` member has no value', () => {
   it('alone', () => {
-    const readers: Readers = {
-      validate: createValidateFn<{a: never}>(),
-      errors: createGetValidationErrorsFn<{a: never}>(),
-      parse: createParseFn<{a: never}>(),
-      jsonParse: createJsonParseFn<{a: never}>(),
-    };
+    const readers = readersOf<{a: never}>();
     expectRefused(readers, [{}, {a: 1}, {a: null}, [], null, 'x']);
   });
 
@@ -66,13 +72,21 @@ describe('an object with a required `never` member has no value', () => {
 
   it('deep inside an object', () => {
     type Deep = {p: {q: {a: never}}; c: number};
-    const readers: Readers = {
-      validate: createValidateFn<Deep>(),
-      errors: createGetValidationErrorsFn<Deep>(),
-      parse: createParseFn<Deep>(),
-      jsonParse: createJsonParseFn<Deep>(),
-    };
+    const readers = readersOf<Deep>();
     expectRefused(readers, [{p: {q: {}}, c: 1}, {p: {}, c: 1}, {c: 1}]);
+  });
+
+  it('beside members that hold no data', () => {
+    type Beside = {p: {a: never; f(): void}; q: number};
+    const readers = readersOf<Beside>();
+    expectRefused(readers, [{p: {}, q: 1}, {q: 1}]);
+  });
+
+  it('in a property and a list, value-first', () => {
+    const dead = RT.object({a: RT.never(), c: TF.number()});
+    const held = createValidateFn(RT.object({p: dead}));
+    const list = createValidateFn(RT.array(dead));
+    expect([held({p: {c: 1}}), list([{c: 1}]), list([])]).toEqual([false, false, true]);
   });
 
   it('in a class', () => {
@@ -80,41 +94,106 @@ describe('an object with a required `never` member has no value', () => {
       a!: never;
       n = 1;
     }
-    const readers: Readers = {
-      validate: createValidateFn<NeverMemberClass>(),
-      errors: createGetValidationErrorsFn<NeverMemberClass>(),
-      parse: createParseFn<NeverMemberClass>(),
-      jsonParse: createJsonParseFn<NeverMemberClass>(),
-    };
+    const readers = readersOf<NeverMemberClass>();
     expectRefused(readers, [{n: 1}, {a: 1, n: 1}]);
   });
+});
+
+describe('every parse strategy refuses it', () => {
+  type Dead = {n: number; a: never};
+  type DeadArm = Dead | {b: Date};
+
+  it('mutate', () => {
+    const parse = createParseFn<Dead>(undefined, {strategy: 'mutate'});
+    for (const wire of [{n: 1}, {n: 1, a: 1}]) expect(() => parse(wire)).toThrow('expected never at $.a');
+    const arm = createParseFn<DeadArm>(undefined, {strategy: 'mutate'});
+    expect(arm({b: '1970-01-01T00:00:00.000Z'})).toEqual({b: new Date(0)});
+    expect(() => arm({n: 1})).toThrow('expected union at $');
+  });
+
+  it('compact', () => {
+    const parse = createParseFn<Dead>(undefined, {strategy: 'compact'});
+    for (const wire of [[1], [1, null], [1, 1]]) expect(() => parse(wire)).toThrow('expected never at $.a');
+    const arm = createParseFn<DeadArm>(undefined, {strategy: 'compact'});
+    const encode = createJsonEncoderFn<DeadArm>(undefined, {strategy: 'compact'});
+    expect(arm(JSON.parse(encode({b: new Date(0)})!))).toEqual({b: new Date(0)});
+    for (const wire of [[123], [], {}]) expectValidationError(arm, wire);
+    const plain = createParseFn<{a: never} | {b: string}>(undefined, {strategy: 'compact'});
+    expect(plain(['x'])).toEqual({b: 'x'});
+    expectValidationError(plain, [123]);
+    const numbered = createParseFn<{a: never} | string | Date>(undefined, {strategy: 'compact'});
+    expect(numbered([0, 'x'])).toBe('x');
+    for (const wire of [[-1, []], []]) expectValidationError(numbered, wire);
+    const tagged = createParseFn<{t: 'a'; v: never} | {t: 'b'; w: Date}>(undefined, {strategy: 'compact'});
+    for (const wire of [['a'], ['a', 1]]) expectValidationError(tagged, wire);
+  });
+
+  it('compact, a key whose type is `never`', () => {
+    type Tagged = {n: number; [key: `x-${string}`]: never};
+    const parse = createParseFn<Tagged>(undefined, {strategy: 'compact'});
+    const encode = createJsonEncoderFn<Tagged>(undefined, {strategy: 'compact'});
+    const wire = JSON.parse(encode({n: 1})!);
+    expect(parse(wire)).toEqual({n: 1});
+    expect(() => createParseFn<Tagged>()({n: 1, 'x-a': 2})).toThrow('expected never');
+    const rest = createParseFn<Record<string, never>>(undefined, {strategy: 'compact'});
+    expect(rest({})).toEqual({});
+    expectValidationError(rest, {a: 1});
+  });
+});
+
+it('a strict check names the member once', () => {
+  type Dead = {a: never; c: number};
+  const errors = createGetValidationErrorsFn<Dead>(undefined, {checkUnknowns: true});
+  expect(errors({a: 1, c: 1})).toEqual([{path: ['a'], expected: 'never'}]);
+  expect(errors({a: 1, c: 1, z: 1})).toHaveLength(2);
+  const strict = createValidateFn<Dead>(undefined, {checkUnknowns: true});
+  const strictParse = createParseFn<Dead>(undefined, {checkUnknowns: true});
+  for (const value of [{c: 1}, {a: 1, c: 1}]) {
+    expect(strict(value)).toBe(false);
+    expectValidationError(strictParse, value);
+  }
+  const unionKeys = createValidateFn<Dead | {b: string}>(undefined, {checkUnionUnknowns: true});
+  expect([unionKeys({b: 'x'}), unionKeys({c: 1}), unionKeys({a: 1, b: 'x'})]).toEqual([true, false, false]);
+});
+
+// Every test above names its type; these take it from a value.
+it('the type is read from a value', () => {
+  const union = null as unknown as {a: never} | {b: string};
+  const record = null as unknown as Record<string, never>;
+  const clash = null as unknown as {u: {k: 'x'} & {k: 'y'}};
+  const member = null as unknown as {p: {a: never}; c: number};
+  const list = null as unknown as {a: never}[];
+  const unionIs = createValidateFn(union);
+  expect([unionIs({b: 'x'}), unionIs({})]).toEqual([true, false]);
+  expectValidationError(createParseFn(union), {});
+  const recordIs = createValidateFn(record);
+  expect([recordIs({}), recordIs({a: 1})]).toEqual([true, false]);
+  expectValidationError(createParseFn(record), {a: 1});
+  expect(createValidateFn(clash)({u: {k: 'x'}})).toBe(false);
+  expectValidationError(createParseFn(clash), {u: {k: 'x'}});
+  expect(createValidateFn(member)({p: {}, c: 1})).toBe(false);
+  expectValidationError(createParseFn(member), {p: {}, c: 1});
+  const listIs = createValidateFn(list);
+  expect([listIs([]), listIs([{}])]).toEqual([true, false]);
+  expectValidationError(createParseFn(list), [{}]);
 });
 
 describe('slots and items hold an object that has no value', () => {
   it('a list of them accepts only the empty list', () => {
     type List = {a: never}[];
-    const readers: Readers = {
-      validate: createValidateFn<List>(),
-      errors: createGetValidationErrorsFn<List>(),
-      parse: createParseFn<List>(),
-      jsonParse: createJsonParseFn<List>(),
-    };
+    const readers = readersOf<List>();
     expectAccepted(readers, [[]]);
     expectRefused(readers, [[{}], [{a: 1}]]);
   });
 
   it('an optional member or slot can only be left out', () => {
     type Optional = {n: number; p?: {a: never}};
-    const readers: Readers = {
-      validate: createValidateFn<Optional>(),
-      errors: createGetValidationErrorsFn<Optional>(),
-      parse: createParseFn<Optional>(),
-      jsonParse: createJsonParseFn<Optional>(),
-    };
+    const readers = readersOf<Optional>();
     expectAccepted(readers, [{n: 1}]);
     expectRefused(readers, [{n: 1, p: {}}]);
     const slot = createValidateFn<[number, {a: never}?]>();
     expect([slot([1]), slot([1, {}])]).toEqual([true, false]);
+    expectValidationError(createParseFn<[number, {a: never}?]>(), [1, {}]);
   });
 
   it('an optional `never` still refuses only the key', () => {
@@ -126,68 +205,96 @@ describe('slots and items hold an object that has no value', () => {
     const map = createValidateFn<Map<string, {a: never}>>();
     const set = createValidateFn<Set<{a: never}>>();
     expect([map(new Map()), map(new Map([['k', {}]])), set(new Set()), set(new Set([{}]))]).toEqual([true, false, true, false]);
+    expectValidationError(createParseFn<Map<string, {a: never}>>(), [['k', {}]]);
+    expectValidationError(createParseFn<Set<{a: never}>>(), [{}]);
   });
 });
 
 describe('a record of `never` accepts only an object with no matching key', () => {
   it('refuses any key', () => {
     type NoKeys = Record<string, never>;
-    const readers: Readers = {
-      validate: createValidateFn<NoKeys>(),
-      errors: createGetValidationErrorsFn<NoKeys>(),
-      parse: createParseFn<NoKeys>(),
-      jsonParse: createJsonParseFn<NoKeys>(),
-    };
+    const readers = readersOf<NoKeys>();
     expectAccepted(readers, [{}]);
     expectRefused(readers, [{a: 1}, {a: null}]);
+  });
+
+  it('refuses any key, value-first and inside a property', () => {
+    const record = createValidateFn(RT.record(TF.string(), RT.never()));
+    const held = createValidateFn<{r: Record<string, never>}>();
+    expect([record({}), record({a: 1}), held({r: {}}), held({r: {a: 1}})]).toEqual([true, false, true, false]);
+    const list = createValidateFn<Record<string, never>[]>();
+    expect([list([{}]), list([{a: 1}])]).toEqual([true, false]);
   });
 
   it('refuses the keys of its pattern', () => {
     const validate = createValidateFn<{n: number; [key: `x-${string}`]: never}>();
     expect([validate({n: 1}), validate({n: 1, 'x-a': 2})]).toEqual([true, false]);
   });
+
+  it('refuses a key its pattern does not take, as every pattern record does', () => {
+    type Never = {n: number; [key: `x-${string}`]: never};
+    type Text = {n: number; [key: `x-${string}`]: string | number};
+    expectRefused(readersOf<Never>(), [{n: 1, q: 3}]);
+    expectRefused(readersOf<Text>(), [{n: 1, q: 3}]);
+  });
+
+  it('a pattern takes its key before the other signature', () => {
+    type Both = {[key: `x-${string}`]: never; [key: string]: string};
+    const readers = readersOf<Both>();
+    expectAccepted(readers, [{a: 'b'}]);
+    expectRefused(readers, [{'x-a': 'b'}]);
+  });
 });
 
 describe('a union never picks an arm that has no value', () => {
   it('checks the other arm', () => {
     type Union = {a: never} | {b: string};
-    const readers: Readers = {
-      validate: createValidateFn<Union>(),
-      errors: createGetValidationErrorsFn<Union>(),
-      parse: createParseFn<Union>(),
-      jsonParse: createJsonParseFn<Union>(),
-    };
+    const readers = readersOf<Union>();
     expectAccepted(readers, [{b: 'x'}]);
     expectRefused(readers, [{b: 123}, {}, {a: 1}]);
   });
 
   it('checks the other arm, value-first', () => {
     const schema = RT.union([RT.object({a: RT.never()}), RT.object({b: TF.string()})]);
-    const validate = createValidateFn(schema);
-    expect([validate({b: 'x'}), validate({b: 123}), validate({})]).toEqual([true, false, false]);
+    const readers: Readers = {
+      validate: createValidateFn(schema),
+      errors: createGetValidationErrorsFn(schema),
+      parse: createParseFn(schema),
+      jsonParse: createJsonParseFn(schema),
+    };
+    expectAccepted(readers, [{b: 'x'}]);
+    expectRefused(readers, [{b: 123}, {}]);
+  });
+
+  it('inside a property and a list', () => {
+    type Union = {a: never} | {b: string};
+    const held = createValidateFn<{u: Union}>();
+    const list = createValidateFn<Union[]>();
+    expect([held({u: {b: 'x'}}), held({u: {}}), list([{b: 'x'}]), list([{b: 1}])]).toEqual([true, false, true, false]);
   });
 
   it('an arm with no value deeper inside', () => {
     type Union = {p: {a: never}} | {b: string};
-    const readers: Readers = {
-      validate: createValidateFn<Union>(),
-      errors: createGetValidationErrorsFn<Union>(),
-      parse: createParseFn<Union>(),
-      jsonParse: createJsonParseFn<Union>(),
-    };
+    const readers = readersOf<Union>();
     expectAccepted(readers, [{b: 'x'}]);
     expectRefused(readers, [{p: {}}, {p: {a: 1}}, {}]);
   });
 
   it('every arm without a value', () => {
     type Union = {a: never} | {b: {c: never}};
-    const readers: Readers = {
-      validate: createValidateFn<Union>(),
-      errors: createGetValidationErrorsFn<Union>(),
-      parse: createParseFn<Union>(),
-      jsonParse: createJsonParseFn<Union>(),
-    };
+    const readers = readersOf<Union>();
     expectRefused(readers, [{}, {a: 1}, {b: {}}]);
+  });
+
+  it('keeps the numbers of the other arms', () => {
+    type Clash = {k: 'x'} & {k: 'y'};
+    const clash = createJsonEncoderFn<Clash | string | Date | bigint>();
+    expect(clash(new Date(0))).toBe('[2,"1970-01-01T00:00:00.000Z"]');
+    const lists = createJsonEncoderFn<Date[] | {a: never; z: string}[] | bigint[]>();
+    expect(lists([new Date(0)])).toBe('[1,["1970-01-01T00:00:00.000Z"]]');
+    const compact = createJsonEncoderFn<{a: never} | {a: string; x?: Date}>(undefined, {strategy: 'compact'});
+    expect(compact({a: 'q'})).toBe('["q",0]');
+    expect(createJsonEncoderFn<{a: never; c: string}[] | {d: string}>()({d: 'q'})).toBe('{"d":"q"}');
   });
 
   it('keeps the number of the arm it writes', () => {
@@ -202,25 +309,20 @@ describe('a union never picks an arm that has no value', () => {
 describe('joined types that disagree on a member', () => {
   it('on its type', () => {
     type Clash = {id: string; n: string} & {id: number; n: string};
-    const readers: Readers = {
-      validate: createValidateFn<Clash>(),
-      errors: createGetValidationErrorsFn<Clash>(),
-      parse: createParseFn<Clash>(),
-      jsonParse: createJsonParseFn<Clash>(),
-    };
+    const readers = readersOf<Clash>();
     expectRefused(readers, [{n: 'x'}, {id: 'i', n: 'x'}, {id: 1, n: 'x'}]);
+    expect(createValidateFn<{p: Clash}>()({p: {id: 'i', n: 'x'}})).toBe(false);
+    expect(createValidateFn<Clash[]>()([{id: 'i', n: 'x'}])).toBe(false);
   });
 
   it('on a literal, where TypeScript makes the whole type `never`', () => {
     type Clash = {k: 'x'} & {k: 'y'};
-    const readers: Readers = {
-      validate: createValidateFn<Clash>() as Check,
-      errors: createGetValidationErrorsFn<Clash>(),
-      parse: createParseFn<Clash>(),
-      jsonParse: createJsonParseFn<Clash>(),
-    };
+    const readers = readersOf<Clash>();
     expectRefused(readers, [{k: 'x'}, {k: 'y'}, {}]);
     expect(readers.errors({k: 'x'})).toEqual([{path: ['k'], expected: 'never'}]);
+    const inUnion = createParseFn<Clash | {b: string}>();
+    expect(inUnion({b: 'x'})).toEqual({b: 'x'});
+    expectValidationError(inUnion, {k: 'x'});
   });
 
   it('on a literal, inside an object and beside a template literal', () => {

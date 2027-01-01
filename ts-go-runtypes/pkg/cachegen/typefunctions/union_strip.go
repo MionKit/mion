@@ -59,7 +59,7 @@ func strippedPropertyDrop(resolved *reflection.RunType, name string, ctx *EmitCo
 	if !isStrippedUnionMember(resolved, ctx) {
 		return false
 	}
-	if resolved.Kind == reflection.KindNever {
+	if nonDataOf(resolved, ctx) == reflection.NonDataNever {
 		return !ctx.refusesNever()
 	}
 	if isCallableValue(resolved, ctx) {
@@ -84,7 +84,7 @@ func indexSignatureValueDrop(signature, resolved *reflection.RunType, ctx *EmitC
 	if !isStrippedUnionMember(resolved, ctx) {
 		return false
 	}
-	if resolved.Kind == reflection.KindNever {
+	if nonDataOf(resolved, ctx) == reflection.NonDataNever {
 		return !ctx.refusesNever()
 	}
 	if isCallableValue(resolved, ctx) {
@@ -240,8 +240,6 @@ func nonDataReason(node *reflection.RunType, resolve RefResolver) string {
 		return "is a function"
 	case reflection.NonDataSymbol:
 		return "is a symbol"
-	case reflection.NonDataNever:
-		return "is `never`"
 	case reflection.NonDataOpaque:
 		return "has type `" + nonDataTypeLabel(node, resolve) + "`"
 	}

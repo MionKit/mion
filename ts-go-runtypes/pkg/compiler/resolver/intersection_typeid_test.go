@@ -51,24 +51,43 @@ getRunTypeId<AB_eq>();
 	}
 }
 
+func TestTypeID_Intersection_LiteralClash_KeepsTheKey_Static(t *testing.T) {
+	checkLiteralClashes(t, "getRunTypeId<T>();")
+}
+
+func TestTypeID_Intersection_LiteralClash_KeepsTheKey_Reflect(t *testing.T) {
+	checkLiteralClashes(t, "const v = null as unknown as T;\ngetRunTypeId(v);")
+}
+
+func TestTypeID_Intersection_LiteralClash_BothShapesShareTheID(t *testing.T) {
+	ids := twoSiteIDs(t, `import {getRunTypeId} from '@mionjs/run-types';
+type T = {held: {k: 'x'} & {k: 'y'}};
+const held = null as unknown as T;
+getRunTypeId<T>();
+getRunTypeId(held);
+`)
+	if len(ids) != 2 || ids[0] != ids[1] {
+		t.Errorf("want one id for both shapes, got %v", ids)
+	}
+}
+
 // Objects that disagree on a literal keep the key as `never`, also when one of them is read as another type first.
-func TestTypeID_Intersection_LiteralClash_KeepsTheKey(t *testing.T) {
+func checkLiteralClashes(t *testing.T, call string) {
+	t.Helper()
 	for _, clash := range []string{
 		"{k: 'x'} & {k: 'y'}",
 		"Readonly<{k: 'x'}> & {k: 'y'}",
 		"{[K in 'k']: 'x'} & {k: 'y'; id: `a-${string}`}",
 	} {
-		for _, use := range []string{"getRunTypeId<T>();", "const v = null as unknown as T;\ngetRunTypeId(v);"} {
-			r, holder := resolveInline(t, "import {getRunTypeId} from '@mionjs/run-types';\ntype T = {held: "+clash+"};\n"+use+"\n")
-			nodes := dump(r)
-			held := deref(nodes, deref(nodes, holder.Children[0]).Child)
-			if held.Kind != reflection.KindObjectLiteral || len(held.Children) != 1 {
-				t.Errorf("%s, %s: want an object with the key `k`, got %+v", clash, use, held)
-				continue
-			}
-			if key := deref(nodes, held.Children[0]); key.Name != "k" || deref(nodes, key.Child).Kind != reflection.KindNever {
-				t.Errorf("%s, %s: want `k: never`, got %+v", clash, use, key)
-			}
+		resolver, holder := resolveInline(t, "import {getRunTypeId} from '@mionjs/run-types';\ntype T = {held: "+clash+"};\n"+call+"\n")
+		nodes := dump(resolver)
+		held := deref(nodes, deref(nodes, holder.Children[0]).Child)
+		if held.Kind != reflection.KindObjectLiteral || len(held.Children) != 1 {
+			t.Errorf("%s: want an object with the key `k`, got %+v", clash, held)
+			continue
+		}
+		if key := deref(nodes, held.Children[0]); key.Name != "k" || deref(nodes, key.Child).Kind != reflection.KindNever {
+			t.Errorf("%s: want `k: never`, got %+v", clash, key)
 		}
 	}
 }

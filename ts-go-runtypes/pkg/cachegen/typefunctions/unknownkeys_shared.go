@@ -70,7 +70,8 @@ func collectObjectChildNames(rt *reflection.RunType, ctx *EmitContext) (rtNames 
 			continue
 		}
 		// A property whose value strippedPropertyDrop drops is no key of the data shape either.
-		if (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Child != nil {
+		// One refused for its `never` is a known key, or a strict check would name it twice.
+		if refused := ctx.refusesNever() && reflection.IsNeverMember(resolved, ctx.ResolveRef); !refused && (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Child != nil {
 			grandchild := ctx.ResolveRef(resolved.Child)
 			if grandchild != nil && isStrippedUnionMember(grandchild, ctx) {
 				continue

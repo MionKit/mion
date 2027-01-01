@@ -496,7 +496,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 
 	reportIndexDrops(rt, ctx)
 
-	signatures := parsedIndexSignatures(rt, ctx)
+	signatures := liveIndexSignatures(rt, ctx)
 	slots := collectCompactDeclaredSlots(rt, ctx)
 
 	hasRealIndexSig := false

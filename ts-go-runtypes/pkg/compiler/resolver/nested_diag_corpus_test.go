@@ -42,6 +42,7 @@ var corpusTriggers = []corpusTrigger{
 	{"callable", "Callable"},
 	{"callableWithProp", "CallableWithProp"},
 	{"never", "never"},
+	{"noValueObject", "{a: never}"},
 	{"nonSerializable", "Uint8Array"},
 	{"platformClass", "RuntimeHandle"},
 	{"privateFields", "Counter"},

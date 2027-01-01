@@ -104,6 +104,8 @@ func TestValueNonData(t *testing.T) {
 		{"{s: symbol[]}", object(prop("s", array(sym()))), NonDataAllSkipped},
 		{"{b: {s: symbol}}", object(prop("b", object(prop("s", sym())))), NonDataAllSkipped},
 		{"{n: never} keeps the object", object(prop("n", never())), Data},
+		{"{n: never} beside a method is refused, not skipped", object(prop("n", never()), &RunType{Kind: KindMethodSignature, Name: "run"}), Data},
+		{"{n?: never} beside a method", object(&RunType{Kind: KindPropertySignature, Name: "n", Optional: true, Child: never()}, &RunType{Kind: KindMethodSignature, Name: "run"}), NonDataAllSkipped},
 		{"methods only", object(&RunType{Kind: KindMethodSignature, Name: "run"}), NonDataAllSkipped},
 		{"methods plus a data member", object(&RunType{Kind: KindMethodSignature, Name: "run"}, prop("n", str())), Data},
 		{"symbol-keyed member is not a value drop", object(prop("@@iterator", sym())), Data},
@@ -143,7 +145,7 @@ func TestAllSkippedParts(t *testing.T) {
 	sym := &RunType{Kind: KindSymbol}
 	fn := &RunType{Kind: KindFunction}
 	symbolProp := &RunType{Kind: KindPropertySignature, Name: "a", Child: sym}
-	never := &RunType{Kind: KindPropertySignature, Name: "n", Child: &RunType{Kind: KindNever}}
+	never := &RunType{Kind: KindPropertySignature, Name: "n", Optional: true, Child: &RunType{Kind: KindNever}}
 	method := &RunType{Kind: KindMethodSignature, Name: "run"}
 	object := &RunType{Kind: KindObjectLiteral, Children: []*RunType{symbolProp, never, method}}
 	if got := AllSkippedParts(object, nil); !slices.Equal(got, []*RunType{symbolProp, method}) {
