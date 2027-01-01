@@ -78,7 +78,8 @@ register('a vite dev server follows an edit of a nested type', () => {
       root: dir,
       configFile: false,
       customLogger: createLogger('silent'),
-      server: {middlewareMode: true},
+      // `edit` sends the event. The real watcher sends it again, later, in the middle of the next step.
+      server: {middlewareMode: true, watch: null},
       plugins: mionVitePlugin({tsConfig: path.join(dir, 'tsconfig.json'), runTypes: {binary: BIN}}),
     });
   }, 120_000);
