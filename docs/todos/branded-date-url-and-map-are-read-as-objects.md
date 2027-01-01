@@ -54,3 +54,20 @@ The page on brands: the types that can carry one.
 - A join that is no brand is a build error that names it.
 - The release notes name the change.
 - The simplify-docs and simplify-comments passes ran, each as its own commit.
+
+## Plan: one split of a join, asked by both passes (approved 2027-01-01)
+
+- `SplitBuiltins` beside `isBrand` ([joined_object.go](../../ts-go-runtypes/pkg/cachegen/runtype/typeid/joined_object.go))
+  names the built-in of a join and what is joined to it. The id pass and the node pass both use it.
+- Date, URL, Map, Set, Temporal, a list or a tuple with brands only: the built-in, the brands on `TypeMeta`, its own id.
+  Anything else joined to one: a build error, `data-object-joined-with-builtin`.
+- RegExp, Promise and the binary types stay not data, whatever is joined to them, without a join error.
+- A literal key the built-in has (`string[] & {length: 3}`, `string[] & {0: 'a'}`) is a brand and not checked, the rule
+  text already has.
+- `Error` and `Blob` stay as they are: `Error & {code: 'ENOENT'}` is data.
+- `Map<K, V> & ReadonlyMap<K, W>`: an error when the items differ, if the same helper can tell.
+- `DataOnly` keeps a branded Map, Set, list or tuple as written. The type budgets it costs are a reviewed exception.
+- Builds that are right today and become errors, each with a test row and a release note: `TF.Date<{min: 'now'}> &
+  {name: string}`, `Date & SubDate`, `string[] & number[]`, and with `onlyDataTypes: false` a Map, Set or list joined
+  with members (`Map<K, V> & {go(): void}`, `string[] & {total: number}`).
+- Native: a branded `URL` builds but stops at run time in scriptc 0.5.1, a documented limit.
