@@ -107,7 +107,7 @@ describe('union documents describe the encoder wire', () => {
     encodeAndCheck(doc, encode, {at: 'plain text'});
   });
 
-  // The member with more properties is tried first, the numbers follow the type id: two orders, not to be mixed up.
+  // The bigger member is tried first, the numbers follow the id text: here the two orders differ.
   test('a shared property is numbered apart from the order its types are tried in', () => {
     const doc = createJsonSchemaFn<Merged>()();
     const encode = createJsonEncoderFn<Merged>();

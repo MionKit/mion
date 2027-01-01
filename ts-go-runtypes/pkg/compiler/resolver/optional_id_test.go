@@ -10,24 +10,10 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Optional-property structural-id tests. An optional property carries
-// `T | undefined` at the symbol-type layer (TS without exactOptionalPropertyTypes),
-// but the `?` optional bit already IS the "undefined-permitted" signal, so the
-// union wrapper is redundant. typeid.memberID strips it before computing the
-// child id, matching the serializer (which projects optional members through the
-// same stripUndefined). Drop that strip and a recursive optional self/cross
-// reference closes on a `T | undefined` UNION node instead of the inner object —
-// the structural id (cache key) then disagrees with the serializer's projected
-// node, the exact mismatch that broke the JS id-integrity "Multiple circular
-// types cross-referenced" case.
-//
-// These assert on the raw structural string (typeid.Computer output) recovered
-// via Cache().StructuralForHash — the ONLY layer where the strip is observable.
-// The projected dump node strips independently (serialize.go), so a node-shape
-// test can't catch a regression here; and two type-first HASHED ids can't either,
-// since both authoring paths get identical treatment. The member token format is
-// `<optBit><kind>:<name>:<child>` (optBit is `?`), so an optional child reads
-// `?32:<name>:<child>`; a union-wrapped child reads `?32:<name>:<KindUnion>{…`.
+// The `?` bit already says "undefined permitted", so typeid.memberID strips the checker's `| undefined` before computing
+// the child id, as the serializer does (stripUndefined). Without it a recursive optional reference closes on a union, and
+// the id disagrees with the projected node. Only the raw structural text shows that: the projected node strips on its
+// own, and both authoring paths hash alike. An optional member reads `?32:<name>:<child>`.
 
 // structuralByID returns the raw structural id (pre-hash) the typeid Computer
 // produced for the wire id, via the resolver's cache.
@@ -116,14 +102,8 @@ getRunTypeId<Node>();
 	}
 }
 
-// TestOptionalPropertyID_CrossReferencedCirculars — two mutually-recursive types
-// reached through optional properties (A.b?: B, B.a?: A), the multi-type shape
-// the JS "Multiple circular types cross-referenced" case exercises. Whichever
-// type is computed first expands the other inline, so the back-edge can land on
-// either side; the invariant that holds regardless of walk order is: NO optional
-// property's child is union-wrapped, and a bare optional back-edge (`?32:"a":$`
-// or `?32:"b":$`) is present. Remove the strip and every optional child becomes
-// a `… | undefined` union.
+// TestOptionalPropertyID_CrossReferencedCirculars: the type computed first expands the other inline,
+// so the back-edge can land on either side.
 func TestOptionalPropertyID_CrossReferencedCirculars(t *testing.T) {
 	r := setupInline(t, map[string]string{"test.ts": `import {getRunTypeId} from '@mionjs/run-types';
 type A = {id: number; b?: B};
