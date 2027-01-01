@@ -1,4 +1,4 @@
-// A required `never` member means no value has the type: every reader refuses it, and no union picks it.
+// No value has a required `never` member: validate, errors and parse refuse its object, no union picks it.
 import {describe, expect, it} from 'vitest';
 import {
   createGetValidationErrorsFn,

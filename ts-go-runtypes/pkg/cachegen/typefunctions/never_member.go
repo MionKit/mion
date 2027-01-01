@@ -5,7 +5,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// neverMember is the first required member typed `never`, the one no value of rt can have.
 func neverMember(rt *reflection.RunType, ctx *EmitContext) *reflection.RunType {
 	if rt == nil || (rt.Kind != reflection.KindObjectLiteral && (rt.Kind != reflection.KindClass || rt.SubKind != reflection.SubKindNone)) {
 		return nil

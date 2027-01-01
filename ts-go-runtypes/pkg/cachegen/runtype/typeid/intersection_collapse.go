@@ -197,8 +197,8 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 	return strconv.Itoa(int(reflection.KindUnknown))
 }
 
-// IntersectionProperties also finds the keys that clash: TypeScript gives `{k: 'x'} & {k: 'y'}` no property at all.
-// It is read as `{k: never}`, so a union keeps its member and the error names the key.
+// IntersectionProperties keeps clashing keys: TypeScript gives `{k: 'x'} & {k: 'y'}` no property at all.
+// Read as `{k: never}`, a union keeps its member and the error names the key.
 func IntersectionProperties(typeChecker *checker.Checker, tsType *checker.Type) (properties []*ast.Symbol, clashes bool) {
 	properties = typeChecker.GetPropertiesOfType(tsType)
 	if len(properties) > 0 || tsType.Flags()&checker.TypeFlagsIntersection == 0 {
@@ -215,7 +215,6 @@ func IntersectionProperties(typeChecker *checker.Checker, tsType *checker.Type) 
 // clashPrefix keeps a clash apart from a written `{k: never}`: a union orders the two differently.
 const clashPrefix = "clash:"
 
-// IsClash reports a structural id of an object whose keys clash (IntersectionProperties).
 func IsClash(structural string) bool { return strings.HasPrefix(structural, clashPrefix) }
 
 // liftedRules are the id parts of the rules one or more objects carry as sentinel properties.

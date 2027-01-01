@@ -127,7 +127,7 @@ type DataOnlyLadder<T, Depth extends number> =
             ? T // broad `object` / `{}`, kept as the emitter accepts it; `object extends T` also matches an all-optional type
             : {
                 // Drop symbol keys, `__proto__` (writing it swaps the prototype) and props that hold no data, methods included.
-                // A written `never` or `undefined` stays: no value has an object with a required `never`, so none may look like one.
+                // A written `never` or `undefined` stays: no value has a required `never`, and dropping it would let some pass.
                 [K in keyof T as K extends symbol | '__proto__'
                   ? never
                   : DataOnly<T[K], _DataOnlyDepth[Depth]> extends undefined

@@ -275,7 +275,7 @@ var noValueCases = []struct{ name, typ, want string }{
 	{"never index value", "Record<string, never>", ""},
 }
 
-// One message per call in every family and both shapes: an error with onlyDataTypes, a warning without, nothing else.
+// One message per call and nothing else: an error with onlyDataTypes, a warning without.
 func TestNoValue_EveryFamilyOneMessage(t *testing.T) {
 	for _, family := range onlyDataFamilies {
 		for _, valueShape := range []bool{false, true} {

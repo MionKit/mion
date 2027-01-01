@@ -122,7 +122,7 @@ func (cache *Cache) sortUnreachableTypes(objectRefs []*reflection.RunType) []*re
 	return result
 }
 
-// clashes reports `{k: 'x'} & {k: 'y'}`, ordered as the empty object TypeScript makes of it: member numbers depend on it.
+// clashes reports `{k: 'x'} & {k: 'y'}`, ordered as TypeScript's empty object: the order sets the member numbers.
 func (cache *Cache) clashes(id string) bool { return typeid.IsClash(cache.byID[id]) }
 
 // propertyTypeIDSet returns the set of property type-ids on an object-like canonical node, a property's

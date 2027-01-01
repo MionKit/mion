@@ -479,7 +479,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 }
 
 // liveIndexSignatures filters out symbol-keyed and function-valued sigs: they emit no arm and admit no wire key.
-// A `never` value stays where the family refuses it: any key with one is an error.
+// A `never` value stays where the family refuses it: any matching key is an error.
 func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	var live []*reflection.RunType
 	for _, child := range objectMembers(rt) {
