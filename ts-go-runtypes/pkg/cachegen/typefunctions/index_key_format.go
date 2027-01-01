@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -63,7 +64,12 @@ func keyFormatCheck(index *reflection.RunType, ctx *EmitContext, key *codenode.A
 
 // keyFunction is the function of another operation, or of this walk's own, for a key type.
 func keyFunction(operation string, index *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	id := ctx.CrossFamilyVariantHash(operation) + "_" + index.ID
+	hash := ctx.CrossFamilyVariantHash(operation)
+	if operation == "formatTransform" {
+		// The rewrite takes no option, so it has one entry for every variant.
+		hash = operations.PlainHash(operation)
+	}
+	id := hash + "_" + index.ID
 	if ctx.walker.childID(index) == id {
 		ctx.walker.UpdateDependencies(id, false)
 	}
