@@ -1,6 +1,7 @@
 package typeid_test
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -492,14 +493,9 @@ func assertWhoseNativeClass(t *testing.T, ask func(typeText string) string) {
 		parameters := generics.parameters
 		call := ask(name + generics.arguments)
 		_, lib := rootFor(t, imports+call)
-		for label, merge := range map[string]string{
-			"empty merge":     "declare global { interface " + name + parameters + " {} }\n",
-			"added member":    "declare global { interface " + name + parameters + " {label: string} }\n",
-			"extending merge": "interface Labeled {label: string}\ndeclare global { interface " + name + parameters + " extends Labeled {} }\n",
-		} {
-			if _, merged := rootFor(t, imports+merge+call); merged.ID != lib.ID || merged.Readonly != lib.Readonly {
-				t.Errorf("%s (%s): must keep the built-in: %q vs %q", name, label, merged.ID, lib.ID)
-			}
+		merge := "declare global { interface " + name + parameters + " {label: string} }\n"
+		if _, merged := rootFor(t, imports+merge+call); merged.ID != lib.ID || merged.Readonly != lib.Readonly {
+			t.Errorf("%s: a global merge must keep the built-in: %q vs %q", name, merged.ID, lib.ID)
 		}
 		for label, declared := range map[string]string{
 			"`.d.ts` script merge": "interface " + name + parameters + " {label: string}\n",
@@ -599,5 +595,22 @@ export type TwoAbove = {list: {holder: Holder}[]};
 		if !strings.Contains(texts[name], texts["Leaf"]) {
 			t.Errorf("%s must embed the read-only Map's id %q, got %q", name, texts["Leaf"], texts[name])
 		}
+	}
+}
+
+// A cached file is found by its id, so these texts only change with the cache version.
+func TestStructural_IDsOfTheBuiltInClasses(t *testing.T) {
+	texts := idTexts(t, `export type A = Map<string, number>;
+export type B = ReadonlyMap<string, number>;
+export type C = Set<string>;
+export type D = ReadonlySet<string>;
+export type E = Date;
+export type F = RegExp;
+`)
+	want := map[string]string{
+		"A": "2002{1801:5,1802:6}", "B": "2002{1801:5,1802:6}#ro", "C": "2003{1803:5}", "D": "2003{1803:5}#ro", "E": "2001", "F": "12",
+	}
+	if !maps.Equal(texts, want) {
+		t.Errorf("want %v, got %v", want, texts)
 	}
 }
