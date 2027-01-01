@@ -1,4 +1,4 @@
-// Fuzzes parse (clone/mutate/compact) and jsonParse against restoreFromJson + validate + the `undefined` rule.
+// Fuzzes parse (clone/mutate/compact) and jsonParse against restoreFromJson + the rewrite + validate + the `undefined` rule.
 
 import {describe, expect, it} from 'vitest';
 import {isDeepStrictEqual} from 'node:util';
@@ -18,10 +18,20 @@ import {withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
-import {genType, renderGenerated, describeType, isRecursive, DATA_GEN_OPTIONS, type GeneratedType} from '../core/typeGen.ts';
+import {
+  genType,
+  renderGenerated,
+  describeType,
+  isRecursive,
+  DATA_GEN_OPTIONS,
+  type GenOptions,
+  type GeneratedType,
+} from '../core/typeGen.ts';
 import {genValidValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {isValidTypeScript} from '../type/tsValidate.ts';
 import {openClient, hasBinary} from '../type/typeFuzzHarness.ts';
+import {getRTFunction} from '@mionjs/run-types/runtime';
+import {REWRITE_DECL} from '../core/fnSites.ts';
 import {classifyByTag} from './roundtripHarness.ts';
 import {snapshot} from './roundtripOracle.ts';
 import {plantAtUndefined, undefinedWireHolds} from './undefinedWire.ts';
@@ -37,6 +47,7 @@ interface ParseViolation {
 function checkParseMatchesReference(
   parseFn: (v: unknown) => unknown,
   restoreFn: (v: unknown) => unknown,
+  rewriteFn: (v: unknown) => unknown,
   validateFn: (v: unknown) => boolean,
   input: unknown,
   allowMutation: boolean,
@@ -50,7 +61,7 @@ function checkParseMatchesReference(
     return 'parse mutated input under clone strategy';
   }
   const expected = runParse((raw) => {
-    const restored = restoreFn(deepCloneForRoundTrip(raw));
+    const restored = rewriteFn(restoreFn(deepCloneForRoundTrip(raw)));
     if (!validateFn(restored)) throw new Error(PARSE_VALIDATION_ERROR_PREFIX);
     const json = encodeFn(deepCloneForRoundTrip(restored));
     const encoded = json === undefined ? undefined : JSON.parse(json);
@@ -83,8 +94,10 @@ function renderParseFixture(gen: GeneratedType): string {
   createParseFn,
   createJsonParseFn,
 } from '@mionjs/run-types';
+${REWRITE_DECL}
 ${decls}
 type T = ${rootExpr};
+rewriteFn<T>();
 createValidateFn<T>();
 createJsonEncoderFn<T>(undefined, {strategy: 'clone'});
 createJsonEncoderFn<T>(undefined, {strategy: 'compact'});
@@ -98,6 +111,9 @@ createJsonParseFn<T>(undefined, {strategy: 'clone'});
 `;
 }
 
+/** Every second round: half the formats drawn rewrite their value. **/
+const REWRITING_GEN_OPTIONS: GenOptions = {...DATA_GEN_OPTIONS, formatLeafPool: ['mixedCase', 'email']};
+
 const HOSTILE_INPUTS: readonly unknown[] = [null, 42, 'not-a-valid-wire', true, [], {}, {__extra: 1}, [99, 'bad']];
 
 describe('fuzz / parse oracle negative controls', () => {
@@ -105,15 +121,18 @@ describe('fuzz / parse oracle negative controls', () => {
     const idRestore = (v: unknown) => v;
     const isNum = (v: unknown) => typeof v === 'number';
     const toJson = (v: unknown) => JSON.stringify(v);
-    expect(checkParseMatchesReference((v) => v, idRestore, isNum, 5, false, toJson)).toBeNull();
-    expect(checkParseMatchesReference((v) => (v as number) + 1, idRestore, isNum, 5, false, toJson)).toMatch(/value mismatch/);
-    expect(checkParseMatchesReference((v) => v, idRestore, isNum, 'bad', false, toJson)).toMatch(/outcome mismatch/);
+    expect(checkParseMatchesReference((v) => v, idRestore, idRestore, isNum, 5, false, toJson)).toBeNull();
+    expect(checkParseMatchesReference((v) => (v as number) + 1, idRestore, idRestore, isNum, 5, false, toJson)).toMatch(
+      /value mismatch/
+    );
+    expect(checkParseMatchesReference((v) => v, idRestore, idRestore, isNum, 'bad', false, toJson)).toMatch(/outcome mismatch/);
     expect(
       checkParseMatchesReference(
         (v) => {
           (v as {a: number}).a = 2;
           return v;
         },
+        idRestore,
         idRestore,
         () => true,
         {a: 1},
@@ -140,7 +159,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
           {seed: entrySeed('parse'), defaultSeed: 0x9a45e, rounds: ITERATIONS},
           (round) =>
             round.run('parse', round.round, async (iterSeed) => {
-              const gen = withSeededRandom(iterSeed, () => genType(DATA_GEN_OPTIONS));
+              const gen = withSeededRandom(iterSeed, () => genType(round.round % 2 ? REWRITING_GEN_OPTIONS : DATA_GEN_OPTIONS));
               if (isRecursive(gen)) {
                 skipped++;
                 return;
@@ -166,7 +185,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 (resp.sites ?? []).filter((site) => site.fnId),
                 tuples
               );
-              if (!byTag.val || !byTag.jeCL || !byTag.rjs || !byTag.prs || !byTag.jpCL) {
+              if (!byTag.val || !byTag.jeCL || !byTag.rjs || !byTag.fmt || !byTag.prs || !byTag.jpCL) {
                 skipped++;
                 return;
               }
@@ -178,6 +197,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 }
               };
               const validate = wire(() => createValidateFn(undefined, undefined, byTag.val as never) as (v: unknown) => boolean);
+              const rewrite = wire(() => getRTFunction<'formatTransform'>(byTag.fmt));
               const encodeClone = wire(
                 () => createJsonEncoderFn(undefined, undefined, byTag.jeCL as never) as (v: unknown) => string | undefined
               );
@@ -203,7 +223,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
               const jsonParseClone = wire(
                 () => createJsonParseFn(undefined, undefined, byTag.jpCL as never) as (json: string) => unknown
               );
-              if (!validate || !encodeClone || !restoreClone || !parseClone || !jsonParseClone) {
+              if (!validate || !rewrite || !encodeClone || !restoreClone || !parseClone || !jsonParseClone) {
                 skipped++;
                 return;
               }
@@ -232,17 +252,33 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
 
               const before = violations.length;
               for (const raw of validInputs) {
-                const msg = checkParseMatchesReference(parseClone, restoreClone, validate, raw, false, encodeClone);
+                const msg = checkParseMatchesReference(parseClone, restoreClone, rewrite, validate, raw, false, encodeClone);
                 if (msg) violations.push({strategy: 'clone', target: title, seed: iterSeed, message: msg, input: snapshot(raw)});
                 if (parseMutate && restoreMutate) {
-                  const mutMsg = checkParseMatchesReference(parseMutate, restoreMutate, validate, raw, true, encodeClone);
+                  const mutMsg = checkParseMatchesReference(
+                    parseMutate,
+                    restoreMutate,
+                    rewrite,
+                    validate,
+                    raw,
+                    true,
+                    encodeClone
+                  );
                   if (mutMsg)
                     violations.push({strategy: 'mutate', target: title, seed: iterSeed, message: mutMsg, input: snapshot(raw)});
                 }
               }
               if (parseCompact && restoreCompact && encodeCompact) {
                 for (const raw of compactValidInputs) {
-                  const cmpMsg = checkParseMatchesReference(parseCompact, restoreCompact, validate, raw, false, encodeCompact);
+                  const cmpMsg = checkParseMatchesReference(
+                    parseCompact,
+                    restoreCompact,
+                    rewrite,
+                    validate,
+                    raw,
+                    false,
+                    encodeCompact
+                  );
                   if (cmpMsg)
                     violations.push({strategy: 'compact', target: title, seed: iterSeed, message: cmpMsg, input: snapshot(raw)});
                 }
@@ -253,6 +289,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 const msg = checkParseMatchesReference(
                   parseClone,
                   restoreClone,
+                  rewrite,
                   validate,
                   raw,
                   false,
