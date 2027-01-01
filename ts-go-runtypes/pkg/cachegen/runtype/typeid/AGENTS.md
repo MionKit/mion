@@ -42,9 +42,10 @@ Read before changing what counts as data or what enters a structural type id.
 
 - Known by name → ask `IsGlobalBuiltIn` ([nativecollection.go](nativecollection.go)): the global symbol of that name,
   declared in a `.d.ts`. An own or package type of that name follows its members. Never compare a name alone.
-- `Temporal.X` = the global namespace, or a polyfill's type tagged `[Symbol.toStringTag]: 'Temporal.X'` (`isTemporalPolyfill`).
-- "Does a TypeScript lib declare this member?" → `DeclaredInLib` ([libglobal.go](libglobal.go)): the compiler answers, so a
-  replaced lib counts. Never a file name.
+- `Temporal.X` = the global namespace, or a polyfill's type tagged `[Symbol.toStringTag]: 'Temporal.X'`
+  (`isTemporalPolyfill`).
+- "Does a TypeScript lib declare this member?" → `DeclaredInLib` ([libglobal.go](libglobal.go)):
+  the compiler answers, so a replaced lib counts. Never a file name.
 
 ## `DataOnly<T>` keeps platform class shapes
 
