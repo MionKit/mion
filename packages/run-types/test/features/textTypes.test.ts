@@ -9,6 +9,8 @@ import {
   createValidateFn,
 } from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+// Type-only bindings erase the named import, so this one registers the format pure fns.
+import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import {expectValidationError} from '../suites/parse/oracle.ts';
 
@@ -106,6 +108,17 @@ describe('a branded placeholder keeps its own pattern', () => {
     for (const isUpper of [createValidateFn<Uppercase<Id>>(), createValidateFn(upper)]) {
       expect([isUpper('ID-1'), isUpper('zz')]).toEqual([true, false]);
     }
+  });
+
+  it('as a record key, beside a brand and a key format', () => {
+    const anyKey = createValidateFn<Record<Code & Brand, number>>();
+    expect([anyKey({zz: 1}), anyKey({AB: 'no'})]).toEqual([true, false]);
+    const short = createValidateFn<Record<Link & TF.String<{maxLength: 7}>, number>>();
+    expect([short({'x-id-1': 1}), short({'x-zz': 1}), short({'x-id-long': 1})]).toEqual([true, false, false]);
+    const shortCode = createValidateFn<Record<Code & TF.String<{maxLength: 2}>, number>>();
+    expect([shortCode({ab: 1}), shortCode({abc: 1})]).toEqual([true, false]);
+    const open = createValidateFn<Record<`x-${'red' & Brand}` & TF.String<{maxLength: 5}>, number>>();
+    expect([open({'x-red': 1}), open({zz: 1}), open({'x-blue': 1})]).toEqual([true, false, false]);
   });
 
   it('a record key with only a branded literal inside stays a pattern', () => {
