@@ -7,7 +7,7 @@ import {checkImpossible, runImpossibleFuzz} from './impossibleFuzz.ts';
 
 describe('fuzz / a type marked impossible has no value', () => {
   runIfBinary(it)(
-    '`validate` accepts none',
+    '`validate` and `parse` accept none',
     async () => {
       const client = openClient();
       try {

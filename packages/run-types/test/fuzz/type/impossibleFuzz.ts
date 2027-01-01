@@ -1,7 +1,7 @@
-// The mark for a type that no value can satisfy, against `validate`: a marked type must have no value it accepts.
+// The mark for a type that no value can satisfy, against `validate` and `parse`: neither may accept a value of one.
 // Small types under tight rules, since a type of `typeGen` is almost never impossible.
 
-import {createValidateFn, type ValidateFn} from '@mionjs/run-types';
+import {createParseFn, createValidateFn, type ParseFn, type ValidateFn} from '@mionjs/run-types';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 import {MARKER_PACKAGE_OVERLAY, evalEntryModules, instantiateRunTypes} from '../../../../devtools/test/helpers/inline.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
@@ -68,14 +68,6 @@ function atom(): SmallType {
   return {text: `(${left.text}) | (${right.text})`, values: [...left.values, ...right.values]};
 }
 
-/** `validate` skips a property or a text key of such a type as no data, while no value has it: it cannot judge there. **/
-const isNever = ({text, values}: SmallType): boolean => /^[(]?never/.test(text) && !values.length;
-
-function member(): SmallType {
-  const type = atom();
-  return isNever(type) ? member() : type;
-}
-
 function rulesText(rules: [name: string, value: string | undefined][]): string {
   return rules.flatMap(([name, value]) => (value === undefined ? [] : [`${name}: ${value}`])).join('; ');
 }
@@ -135,7 +127,7 @@ function tuple(slots: SmallType[], required: number, rest?: SmallType): SmallTyp
 }
 
 function object(): SmallType {
-  const members = ['a', 'b', '0'].slice(0, 1 + upTo(2)).map((name) => ({name, isOptional: chance(0.3), ...member()}));
+  const members = ['a', 'b', '0'].slice(0, 1 + upTo(2)).map((name) => ({name, isOptional: chance(0.3), ...atom()}));
   const text = `{${members.map(({name, isOptional, text: type}) => `${name}${isOptional ? '?' : ''}: ${type}`).join('; ')}}`;
   const absent = Symbol('absent');
   const rows = combine(members.map(({values, isOptional}) => (isOptional ? [absent, undefined, ...values] : values)));
@@ -210,11 +202,7 @@ function ruledType(own = atom()): SmallType {
     }
     case 4: {
       const rules = keyRules();
-      return ruled(
-        'FormattedObject',
-        withKeys({...record(pick(isNever(own) ? INDEX_KEYS.slice(1) : INDEX_KEYS), own), before: own.before}, rules.asked),
-        rules
-      );
+      return ruled('FormattedObject', withKeys({...record(pick(INDEX_KEYS), own), before: own.before}, rules.asked), rules);
     }
     default: {
       const rules = keyRules();
@@ -287,6 +275,8 @@ export interface ImpossibleViolation {
   seed: number;
   type: string;
   value: unknown;
+  /** Set when `parse` is the one that took the value. **/
+  isParse?: true;
 }
 
 export interface ImpossibleReport {
@@ -311,6 +301,16 @@ export function checkImpossible(
   return accepted < 0 ? {hasValue: false} : {hasValue: true, ...(marked ? {accepted: values[accepted]} : {})};
 }
 
+/** A type with no data at all refuses already when its parser is made. **/
+function parses(create: () => ParseFn<unknown>, value: unknown): boolean {
+  try {
+    create()(structuredClone(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function runImpossibleFuzz(
   client: ResolverClient,
   options: {seed: number; types: number}
@@ -323,27 +323,30 @@ export async function runImpossibleFuzz(
       batch.push({seed, ...withSeededRandom(seed, smallType)});
     }
     const before = [
-      "import {createValidateFn, overrideValidate} from '@mionjs/run-types';",
+      "import {createParseFn, createValidateFn, overrideValidate} from '@mionjs/run-types';",
       "import {createMockDataFn} from '@mionjs/run-types/mocking';",
       "import type * as TF from '@mionjs/run-types/formats';",
       "enum Level {Low = 1, High = 'high'}",
       ...batch.flatMap((type) => type.before || []),
       '',
     ].join('\n');
-    const source = [...batch.map(({text}) => `createValidateFn<${text}>(); createMockDataFn<${text}>();`)].join('\n');
+    const source = [
+      ...batch.map(({text}) => `createValidateFn<${text}>(); createMockDataFn<${text}>(); createParseFn<${text}>();`),
+    ].join('\n');
     await client.setSources({...MARKER_PACKAGE_OVERLAY, 'g.ts': before + source});
     const {sites = [], entryModules = {}} = await client.scanFiles(['g.ts'], {includeEntryModules: true});
     const tuples = evalEntryModules(entryModules);
     instantiateRunTypes(tuples);
-    // One validator and one mock call a line, in order.
+    // One validator, one mock and one parse call a line, in order.
     const ordered = sites.filter(({pos}) => pos >= before.length).sort((left, right) => left.pos - right.pos);
-    if (ordered.length !== batch.length * 2) throw new Error(`${ordered.length} call sites for ${batch.length} types`);
+    if (ordered.length !== batch.length * 3) throw new Error(`${ordered.length} call sites for ${batch.length} types`);
     batch.forEach(({text, values, seed, shape}, at) => {
-      const [validateSite, mockSite] = ordered.slice(at * 2, at * 2 + 2);
+      const [validateSite, mockSite, parseSite] = ordered.slice(at * 3, at * 3 + 3);
       const validate = createValidateFn(undefined, undefined, tuples[`${validateSite.fnId}_${validateSite.id}`] as never);
       initFromTuple(tuples[mockSite.id]);
       const marked = (getRTUtils().getRunType(mockSite.id)!.flags as unknown[] | undefined)?.includes('impossible') === true;
-      const {hasValue, accepted} = checkImpossible(marked, validate as ValidateFn, [...values, ...LOOSE]);
+      const tried = [...values, ...LOOSE];
+      const {hasValue, accepted} = checkImpossible(marked, validate as ValidateFn, tried);
       report.types++;
       if (marked) report.marked++;
       if (shape) {
@@ -352,6 +355,11 @@ export async function runImpossibleFuzz(
         if (hasValue) seen.withValue++;
       }
       if (marked && hasValue) report.violations.push({seed, type: text, value: accepted});
+      if (marked) {
+        const create = () => createParseFn(undefined, undefined, tuples[`${parseSite.fnId}_${parseSite.id}`] as never);
+        const taken = tried.findIndex((value) => parses(create, value));
+        if (taken >= 0) report.violations.push({seed, type: text, value: tried[taken], isParse: true});
+      }
       if (!marked && !hasValue) report.unsure.push(text);
     });
   }
