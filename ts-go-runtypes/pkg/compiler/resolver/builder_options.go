@@ -98,7 +98,7 @@ func (state scanState) optionsOf(call *ast.Node, index int, made *reflection.For
 			continue
 		}
 		_, result, _ := state.detectMarker(checker.Checker_getTypeOfSymbol(state.scanChecker, parameters[len(parameters)-1]))
-		if annotation := typeid.FormatAnnotationFromType(state.scanChecker, result); annotation != nil && index == 0 {
+		if annotation := typeid.FormatAnnotationFromType(state.scanChecker, result); annotation != nil && index == 0 && len(parameters) == 2 {
 			return schemadoc.FormatTypeName(&reflection.FormatAnnotation{Name: annotation.Name}), schemadoc.FormatParamsByName[annotation.Name]
 		}
 		// Generic over its element, so its brand has no name yet: `FormattedArrayFrom<T[], P>` is `formattedArray`.

@@ -61,7 +61,7 @@ var typedLiteral = regexp.MustCompile(`const r\d+:T_\w+=\{[^}]*\}`)
 
 // TestTypedEmitSoak_BrandedMemberCastInTypedLiteral: a parsed `number & {brand}` member lands in a typed literal as its T_<id>.
 func TestTypedEmitSoak_BrandedMemberCastInTypedLiteral(t *testing.T) {
-	rendered := typedSoakModules(t, `export type Branded = number & {brand: string};
+	rendered := typedSoakModules(t, `export type Branded = number & {brand: 'x'};
 export type T = Map<string, {m: Branded; s: Set<void>}>;
 `)
 	literals := typedLiteral.FindAllString(rendered, -1)
@@ -77,7 +77,7 @@ export type T = Map<string, {m: Branded; s: Set<void>}>;
 
 // TestTypedEmitSoak_BrandedOptionalMemberCast: an optional branded member is written into the typed result as its T_<id>.
 func TestTypedEmitSoak_BrandedOptionalMemberCast(t *testing.T) {
-	rendered := typedSoakModules(t, `export type Branded = number & {brand: string};
+	rendered := typedSoakModules(t, `export type Branded = number & {brand: 'x'};
 export type T = Map<string, {m?: Branded; s: Set<void>}>;
 `)
 	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/entry.ts", Path: tspath.Path("/entry.ts")}, rendered, core.ScriptKindTS)

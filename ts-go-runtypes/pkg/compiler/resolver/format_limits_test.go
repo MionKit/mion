@@ -139,6 +139,7 @@ type AtMost<Max extends number | undefined> = TF.Number<{max: Max}>;
 const slug = registerFormatPattern({source: "^[a-z]+$", flags: "", mockSamples: ["abc"], message: "a slug"});
 const unlabelled = registerFormatPattern({source: "^[a-z]+$"});
 const unsafeOne = registerFormatPattern({source: "^[a-z]+$", flags: "i", mockSamples: ["Abc"], unsafePattern: true});
+const text = TF.string({maxLength: 3});
 export const _ = createValidateFn`+argument+`;
 `) {
 		if diag.Severity != diagnostics.SeverityError {

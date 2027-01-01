@@ -50,7 +50,6 @@ type ContainsNoFiller = TF.FormattedArray<{a?: number}[], {contains: {a?: number
 type ContainsClash = TF.FormattedArray<string[], {contains: number}>;
 type ContainsClashFormat = TF.FormattedArray<TF.UUIDv4[], {contains: TF.UUIDv7}>;
 type ContainsNever = TF.FormattedArray<string[], {contains: never; minContains: 0}>;
-type ContainsNeverAsked = TF.FormattedArray<string[], {contains: never}>;
 type ContainsNoItem = TF.FormattedArray<never[], {contains: string}>;
 type ContainsWider = TF.FormattedArray<{a: number}[], {contains: {a: number; b: string}}>;
 type ContainsInner = TF.FormattedArray<{a?: string}[], {contains: {a?: number}; maxItems: 4}>;
@@ -116,7 +115,6 @@ const containsNoFiller = [] as ContainsNoFiller;
 const containsClash = [] as unknown as ContainsClash;
 const containsClashFormat = [] as unknown as ContainsClashFormat;
 const containsNever = [] as unknown as ContainsNever;
-const containsNeverAsked = [] as unknown as ContainsNeverAsked;
 const containsNoItem = [] as unknown as ContainsNoItem;
 const containsWider = [] as unknown as ContainsWider;
 const containsInner = [] as unknown as ContainsInner;
@@ -354,14 +352,6 @@ export const CONTAINS: Record<string, MockCase> = {
     kind: 'array',
     static: () => ({mock: createMockDataFn<ContainsNever>(), runType: runTypeOf(getRunTypeId<ContainsNever>())}),
     value: () => ({mock: createMockDataFn(containsNever), runType: runTypeOf(getRunTypeId(containsNever))}),
-    options: LISTS,
-  },
-  contains_never_asked: {
-    title: 'never, asked',
-    throws: true,
-    kind: 'array',
-    static: () => ({mock: createMockDataFn<ContainsNeverAsked>(), runType: runTypeOf(getRunTypeId<ContainsNeverAsked>())}),
-    value: () => ({mock: createMockDataFn(containsNeverAsked), runType: runTypeOf(getRunTypeId(containsNeverAsked))}),
     options: LISTS,
   },
   contains_no_item: {

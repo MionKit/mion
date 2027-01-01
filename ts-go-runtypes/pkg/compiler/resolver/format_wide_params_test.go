@@ -3,6 +3,7 @@ package resolver_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -68,6 +69,33 @@ var refusedWide = []limitCase{
 	{"TF.FormattedMap<Map<string, string>, {minItems: number; contains: [string, string]; maxContains: number}>", "", "`minItems` is `number`"},
 	{"TF.FormattedObject<{a: string}, {patternProperties: Record<string, number>}>", "", "a key of `patternProperties` is `string`" + oneExact},
 	{"TF.FormattedObject<{a: string}, {patternProperties: Record<`^${string}`, number>}>", "", "a key of `patternProperties` is ``^${string}``"},
+	{"TF.FormattedArray<string[], {minItems: 1} | {maxItems: 3}>", "RT.array(TF.string(), {minItems: 1} as {minItems: 1} | {maxItems: 3})", "`TF.FormattedArray`: the params object is `{ minItems: 1; } | { maxItems: 3; }`" + oneExact},
+	{"TF.FormattedArray<string[], {contains: string} | {minItems: 1}>", "", "`TF.FormattedArray`: the params object is `{ contains: string; } | { minItems: 1; }`" + oneExact},
+	{"TF.FormattedArray<string[], {contains?: string}>", "RT.array(TF.string(), {} as {contains?: typeof text})", "`TF.FormattedArray`: `contains` is `"},
+	{"TF.FormattedArray<string[], {contains?: string; minItems: number}>", "", "`TF.FormattedArray`: `contains` is `string | undefined`, `minItems` is `number`" + oneExact},
+	{"TF.FormattedArray<string[], {contains?: string; minContains: 2}>", "", "`TF.FormattedArray`: `contains` is `string | undefined`" + oneExact},
+	{"TF.FormattedArray<string[], {minContains: 2}>", "RT.array(TF.string(), {minContains: 2})", "`TF.FormattedArray`: `minContains` needs `contains`"},
+	{"TF.FormattedArray<string[], {minItems: 1; maxContains: 2; minContains: 1}>", "RT.array(TF.string(), {minItems: 1, maxContains: 2, minContains: 1})", "`TF.FormattedArray`: `maxContains` needs `contains`. Also: `minContains` needs `contains`"},
+	{"TF.FormattedArray<[string, string], {maxContains: 2}>", "", "`TF.FormattedArray`: `maxContains` needs `contains`"},
+	{"TF.FormattedSet<Set<string>, {contains?: string}>", "RT.set(TF.string(), {} as {contains?: typeof text})", "`TF.FormattedSet`: `contains` is `"},
+	{"TF.FormattedSet<ReadonlySet<string>, {contains?: string}>", "", "`TF.FormattedSet`: `contains` is `string | undefined`"},
+	{"TF.FormattedSet<Set<string>, {maxContains: 2}>", "RT.set(TF.string(), {maxContains: 2})", "`TF.FormattedSet`: `maxContains` needs `contains`"},
+	{"TF.FormattedSet<Set<string>, {minItems: 1} | {maxItems: 3}>", "", "`TF.FormattedSet`: the params object is `"},
+	{"TF.FormattedMap<Map<string, string>, {contains?: [string, string]}>", "", "`TF.FormattedMap`: `contains` is `[string, string] | undefined`"},
+	{"TF.FormattedMap<ReadonlyMap<string, string>, {minContains: 2}>", "RT.map(TF.string(), TF.string(), {minContains: 2})", "`TF.FormattedMap`: `minContains` needs `contains`"},
+	{"TF.FormattedMap<Map<string, string>, {minItems: 1} | {maxItems: 3}>", "RT.map(TF.string(), TF.string(), {minItems: 1} as {minItems: 1} | {maxItems: 3})", "`TF.FormattedMap`: the params object is `{ minItems: 1; } | { maxItems: 3; }`"},
+	{"TF.FormattedObject<{a: string}, {patternProperties?: {'^a': string}}>", "RT.object({a: TF.string()}, {} as {patternProperties?: {'^a': typeof text}})", "`TF.FormattedObject`: `patternProperties` is `{ '^a': "},
+	{"TF.FormattedObject<{a: string}, {propertyNames?: TF.String<{maxLength: 3}>}>", "RT.object({a: TF.string()}, {} as {propertyNames?: typeof text})", "`TF.FormattedObject`: `propertyNames` is `"},
+	{"TF.FormattedObject<Record<string, string>, {propertyNames?: string}>", "RT.record(TF.string(), {} as {propertyNames?: typeof text})", "`TF.FormattedObject`: `propertyNames` is `"},
+	{"TF.FormattedObject<{a: string}, {minProperties: 1} | {maxProperties: 3}>", "RT.object({a: TF.string()}, {minProperties: 1} as {minProperties: 1} | {maxProperties: 3})", "`TF.FormattedObject`: the params object is `{ minProperties: 1; } | { maxProperties: 3; }`"},
+	{"{a?: TF.FormattedArray<string[], {minContains: 2}>}", "RT.object({a: RT.optional(RT.array(TF.string(), {minContains: 2}))})", "`a`: `TF.FormattedArray`: `minContains` needs `contains`"},
+	{"TF.FormattedArray<string[], {minContains: 2}> | null", "", "`TF.FormattedArray`: `minContains` needs `contains`"},
+	{"(list: TF.FormattedArray<string[], {minContains: 2}>) => string", "", "`list`: `TF.FormattedArray`: `minContains` needs `contains`"},
+	{"TF.FormattedArray<string[], {contains: string} & {contains: number}>", "", "FormattedArray: `contains` is a type no value can have"},
+	{"TF.FormattedArray<string[], {contains: never}>", "", "FormattedArray: `contains` is a type no value can have"},
+	{"TF.FormattedArray<{a: string}[], {contains: {a: string} & {a: number}}>", "", "FormattedArray: `contains` is a type no value can have"},
+	{"TF.FormattedSet<Set<string>, {contains: never; minContains: 2}>", "", "FormattedSet: `contains` is a type no value can have"},
+	{"TF.FormattedMap<Map<string, string>, {contains: [string, never]}>", "", "FormattedMap: `contains` is a type no value can have"},
 	{"{a?: TF.Number<{max: number}>}", "RT.object({a: RT.optional(TF.number({max: 3 as number}))})", "`a`: `TF.Number`: `max` is `number`"},
 	{"TF.Number<{max: number}>[]", "RT.array(TF.number({max: 3 as number}))", "`max` is `number`"},
 	{"TF.Number<{max: number}> | string", "", "`max` is `number`"},
@@ -87,7 +115,14 @@ var acceptedWide = []limitCase{
 	{"TFT.PlainDate<{min: undefined}>", "", ""},
 	{"TF.StringDate<{format: 'ISO'; min: undefined}>", "", ""},
 	{"TF.FormattedArray<string[], {contains: string; minContains: undefined; maxContains: undefined}>", "", ""},
+	{"TF.FormattedArray<string[], {contains: string | undefined}>", "", ""},
+	{"TF.FormattedArray<string[], {contains?: undefined; minContains: undefined}>", "", ""},
+	{"TF.FormattedArray<string[], {contains: never; minContains: 0}>", "", ""},
+	{"TF.FormattedArray<string[], {contains: number}>", "RT.array(TF.string(), {contains: TF.number()})", ""},
+	{"TF.FormattedArray<string[], {contains: string; minContains: 1; maxContains: 2}>", "RT.array(TF.string(), {contains: TF.string(), minContains: 1, maxContains: 2})", ""},
+	{"TF.FormattedArray<string[], {contains: 'a'}> | TF.FormattedArray<string[], {contains: 'b'}>", "", ""},
 	{"TF.FormattedObject<{a: string}, {patternProperties: {'^b': number}}>", "", ""},
+	{"TF.FormattedObject<{a: string}, {closed: ['a']; additionalOwn: ['z']}>", "RT.object({a: TF.string()}, {closed: ['a'], additionalOwn: ['z']})", ""},
 	{"FormatBrand<'own', {limit: number; list: string[]; either: 1 | 2}> & string", "", ""},
 	{"TF.String<{allowedValues: {val: readonly ['a', 'b']}}>", "TF.string({allowedValues: {val: ['a', 'b']}})", ""},
 	{"[TF.UUID, TF.UUIDv7, TF.IP, TF.Domain, TF.Hostname, TF.CreditCard, TF.StringUrl, TF.Url, TF.Int8, TF.Positive, TF.DateFuture, TF.EmailStrict]", "", ""},
@@ -105,6 +140,27 @@ func TestWideParam_GetRunTypeIdReportsIt(t *testing.T) {
 
 func TestWideParam_GetRunTypeIdReportsIt_Reflect(t *testing.T) {
 	requireOneMessage(t, "declare const value: {a: TF.Number<{max: number}>};\ngetRunTypeId(value);\n", "`a`: `TF.Number`: `max` is `number`")
+}
+
+// lostCollectionRules asked for a rule mion cannot read, and got a plain collection.
+const lostCollectionRules = "{a: TF.FormattedArray<string[], {contains?: string}>; b: TF.FormattedSet<Set<string>, {minContains: 2}>; " +
+	"c: TF.FormattedObject<{x: string}, {patternProperties?: {'^a': string}}>}"
+
+func requireLostCollectionRules(t *testing.T, source string) {
+	t.Helper()
+	_, messages := scanJoin(t, source)
+	want := []string{"`a`: `TF.FormattedArray`: `contains` is", "`b`: `TF.FormattedSet`: `minContains` needs `contains`", "`c`: `TF.FormattedObject`: `patternProperties` is"}
+	if !slices.EqualFunc(messages, want, strings.HasPrefix) {
+		t.Errorf("want one message per member, got %q", messages)
+	}
+}
+
+func TestLostCollectionRules_GetRunTypeId_Static(t *testing.T) {
+	requireLostCollectionRules(t, "getRunTypeId<"+lostCollectionRules+">();\n")
+}
+
+func TestLostCollectionRules_GetRunTypeId_Reflect(t *testing.T) {
+	requireLostCollectionRules(t, "declare const value: "+lostCollectionRules+";\ngetRunTypeId(value);\n")
 }
 
 func TestWideParam_EveryFactoryReportsIt(t *testing.T) {

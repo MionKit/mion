@@ -21,13 +21,13 @@ Budgets may only ever be lowered.
 | Call | Net instantiations per additional call |
 | ---- | -------------------------------------: |
 | `circular(self())` | 331 |
-| `object(config, {params})` | 194 |
+| `object(config, {params})` | 159 |
 | `required(object)` | 127 |
 | `intersection(a, b)` | 123 |
-| `record(value, {params})` | 118 |
-| `array(item, {params})` | 99 |
 | `object({optional(...)})` | 91 |
+| `record(value, {params})` | 83 |
 | `partial(object)` | 77 |
+| `readonly(object)` | 77 |
 
 ## Per call site
 
@@ -69,19 +69,19 @@ Budgets may only ever be lowered.
 | container | `promise(string())` | 72 | 72 | 9 | 9 |
 | container | `record(number())` | 77 | 77 | 9 | 9 |
 | container | `object({optional(...)})` | 261 | 261 | 91 | 91 |
-| structural | `array(item, {params})` | 469 | 469 | 99 | 99 |
-| structural | `record(value, {params})` | 511 | 511 | 118 | 118 |
-| structural | `object(config, {params})` | 655 | 655 | 194 | 194 |
-| structural | `intersection(a, b)` | 844 | 844 | 123 | 123 |
+| structural | `array(item, {params})` | 267 | 267 | 69 | 69 |
+| structural | `record(value, {params})` | 296 | 296 | 83 | 83 |
+| structural | `object(config, {params})` | 440 | 440 | 159 | 159 |
+| structural | `intersection(a, b)` | 694 | 694 | 123 | 123 |
 | datetime | `temporal.instant({min})` | 132 | 162 | 34 | 37 |
 | refine | `MergeFormat<Email, P>` | 211 | 211 | 21 | 21 |
-| utility | `partial(object)` | 795 | 795 | 77 | 77 |
-| utility | `required(object)` | 856 | 856 | 127 | 127 |
-| utility | `readonly(object)` | 795 | 795 | 77 | 77 |
+| utility | `partial(object)` | 645 | 645 | 77 | 77 |
+| utility | `required(object)` | 706 | 706 | 127 | 127 |
+| utility | `readonly(object)` | 645 | 645 | 77 | 77 |
 | utility | `nonNullable(union)` | 140 | 140 | 56 | 56 |
 | misc | `templateLiteral()` | 211 | 211 | 52 | 52 |
 | misc | `func()` | 122 | 122 | 45 | 45 |
-| misc | `circular(self())` | 1249 | 1249 | 331 | 331 |
+| misc | `circular(self())` | 1099 | 1099 | 331 | 331 |
 
 ## Per member
 
@@ -98,7 +98,7 @@ How a container's cost grows with the number of members it holds. `base` is the
 | container-scale | tuple, N items | 229 | 229 | 11 | 11 |
 | container-scale | union, N members (arity overloads) | 66 | 66 | 26.5 | 26.5 |
 | container-scale | union, N members (UnionOf fallback) | 414 | 414 | 17 | 17 |
-| container-scale | array, N deep | 370 | 370 | 9 | 9 |
+| container-scale | array, N deep | 198 | 198 | 9 | 9 |
 
 Every one of these is paid again on every keystroke. TypeScript memoises type
 instantiations within a single check, but each edit builds a new checker, so the

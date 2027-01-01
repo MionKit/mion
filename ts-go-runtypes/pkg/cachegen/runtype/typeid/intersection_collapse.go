@@ -70,6 +70,14 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		primary = SoleTemplateLiteral(members)
 	}
 
+	if refused := RefusedJoin(computer.typeChecker, members); refused != nil {
+		base := strconv.Itoa(int(reflection.KindUnknown))
+		if primary != nil {
+			base = computer.Compute(primary)
+		}
+		return base + FormatAnnotationStructuralKey(refused)
+	}
+
 	if primary != nil && len(objectMembers) > 0 {
 		primaryID := computer.Compute(primary)
 		brandIDs := make([]string, 0, len(objectMembers))
@@ -133,6 +141,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			soleRest = restMembers[0]
 		}
 		rulesKey := computer.rulesKey(rules)
+		if restCount == 1 && rules.hasFormat && rulesKey == "" && !haveTupleLabels {
+			return computer.Compute(soleRest)
+		}
 		if restCount == 1 && (rulesKey != "" || haveTupleLabels) {
 			// The serialize side projects the base node itself here, never a merged objectLiteral, so hash the base as itself.
 			// Labels that do not cover a tuple base are a hand-rolled sentinel, ignored on both sides.
@@ -188,6 +199,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 type liftedRules struct {
 	containsIDs, patternIDs, propNamesIDs []string
 	annotations                           []*reflection.FormatAnnotation
+	hasFormat                             bool
 }
 
 func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bool {
@@ -210,6 +222,9 @@ func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bo
 	if annotation := FormatAnnotationFromType(computer.typeChecker, tsType); annotation != nil {
 		rules.annotations = append(rules.annotations, annotation)
 		lifted = true
+	}
+	if CarriesFormat(computer.typeChecker, tsType) {
+		rules.hasFormat, lifted = true, true
 	}
 	return lifted
 }

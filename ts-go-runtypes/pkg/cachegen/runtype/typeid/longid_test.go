@@ -453,7 +453,7 @@ interface W2 {a: A2; s: S2}
 `, []string{"A", "B", "T", "S", "W", "A2", "T2", "S2", "W2"}},
 	{"a branded number that owns the cycle", `interface A {t: T; v: string}
 interface B {t: T; v: string}
-type I = number & {owner: A};
+type I = number & {__owner: A};
 type T = [A, I] & [B, unknown];
 `, []string{"A", "B", "I", "T"}},
 	{"a merge inside a merge", `interface P1 {k: number}

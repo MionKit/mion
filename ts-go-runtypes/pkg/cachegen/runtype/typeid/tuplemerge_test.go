@@ -214,8 +214,8 @@ getRunTypeId<[string?, ...unknown[]] & number[]>();
 
 // TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin: a mapped slot object mixing data and brand never drops the data.
 func TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin(t *testing.T) {
-	const twins = foldBrands + `type Flat = number & Readonly<{id: string; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
-type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
+	const twins = foldBrands + `type Flat = number & Readonly<{id: 'x'; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
+type Apart = number & Readonly<{id: 'x'}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
 `
 	_, flattened := rootFor(t, twins+"getRunTypeId<[Flat?, ...unknown[]] & Max5[]>();\n")
 	_, apart := rootFor(t, twins+"getRunTypeId<[Apart?, ...unknown[]] & Max5[]>();\n")
@@ -225,8 +225,8 @@ type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtF
 }
 
 func TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin_Reflect(t *testing.T) {
-	const twins = foldBrands + `type Flat = number & Readonly<{id: string; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
-type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
+	const twins = foldBrands + `type Flat = number & Readonly<{id: 'x'; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
+type Apart = number & Readonly<{id: 'x'}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
 `
 	_, flattened := rootFor(t, twins+"declare const value: [Flat?, ...unknown[]] & Max5[];\ngetRunTypeId(value);\n")
 	_, apart := rootFor(t, twins+"declare const value: [Apart?, ...unknown[]] & Max5[];\ngetRunTypeId(value);\n")

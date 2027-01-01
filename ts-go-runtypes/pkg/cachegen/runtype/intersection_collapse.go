@@ -76,6 +76,14 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 	if primary == nil {
 		primary = typeid.SoleTemplateLiteral(members)
 	}
+	if refused := typeid.RefusedJoin(cache.typeChecker, members); refused != nil {
+		node.Kind = reflection.KindUnknown
+		if primary != nil {
+			cache.projectPrimitiveInto(primary, node)
+		}
+		node.FormatAnnotation = refused
+		return
+	}
 	if primary != nil && len(objectMembers) > 0 {
 		cache.projectPrimitiveInto(primary, node)
 		var annotations []*reflection.FormatAnnotation
@@ -117,7 +125,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		var restMembers []*checker.Type
 		var annotations []*reflection.FormatAnnotation
 		var tupleLabels []string
-		var haveTupleLabels bool
+		var haveTupleLabels, carriesRules bool
 		for _, objectMember := range objectMembers {
 			// `{__rtLabels?: ['x', 'y']}` labels go onto the projected tuple members below. Twin of the typeid label fold.
 			if labels, isLabels := typeid.TupleLabelsFromMember(cache.typeChecker, objectMember); isLabels && !haveTupleLabels {
@@ -128,6 +136,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			if annotation != nil {
 				annotations = append(annotations, annotation)
 			}
+			carriesRules = carriesRules || carries
 			if carries && !typeid.HasDataProperties(cache.typeChecker, objectMember) {
 				continue
 			}
@@ -151,8 +160,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			return
 		}
 		if restCount == 1 &&
-			(haveTupleLabels || node.FormatAnnotation != nil || len(node.Contains) > 0 ||
-				len(node.PatternProps) > 0 || len(node.PropNames) > 0) {
+			(haveTupleLabels || carriesRules) {
 			// The merged path would turn an array or tuple base into an objectLiteral of its interface members.
 			// haveTupleLabels counts too: the id twin hashes a base with ignored labels as the plain base.
 			// The bare `object` keyword is not a TypeFlagsObject type: projectObjectType would misroute it.
@@ -209,7 +217,7 @@ func (cache *Cache) liftRules(tsType *checker.Type, node *reflection.RunType) (b
 		carries = true
 	}
 	annotation := typeid.FormatAnnotationFromType(cache.typeChecker, tsType)
-	return carries || annotation != nil, annotation
+	return carries || annotation != nil || typeid.CarriesFormat(cache.typeChecker, tsType), annotation
 }
 
 // liftOwnRules is the twin of typeid's ownRulesKey.

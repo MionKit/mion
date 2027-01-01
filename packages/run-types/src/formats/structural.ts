@@ -45,11 +45,7 @@ export interface FormattedCollectionParams<Contains = unknown> {
   readonly maxContains?: number;
 }
 
-// Values pass through verbatim, so the id is whatever the caller wrote; the `contains` trio rides the sentinel below.
-// An unknown keyword passes through too, so the build can refuse it.
-type ContainsKeys = 'contains' | 'minContains' | 'maxContains';
-type CollectionLiteralPart<P> = {readonly [K in Exclude<keyof P, ContainsKeys>]: P[K]};
-
+// Every wrapper hands the whole bag over beside its slots: the build drops what a slot took and refuses the rest.
 // A count keeps the type it was written with, so the build can refuse `{maxContains?: 3}`.
 type ContainsSlot<P> = P extends {contains: infer C}
   ? {
@@ -62,12 +58,7 @@ type ContainsSlot<P> = P extends {contains: infer C}
 
 /** An array/tuple base carrying every collection keyword in `P`. **/
 export type FormattedArray<Base extends readonly unknown[], P extends FormattedCollectionParams> = Base &
-  CollectionBrand<
-    ([keyof CollectionLiteralPart<P>] extends [never]
-      ? unknown
-      : StructuralBrand<typeof FORMATTED_ARRAY_NAME, CollectionLiteralPart<P>>) &
-      ContainsSlot<P>
-  >;
+  CollectionBrand<StructuralBrand<typeof FORMATTED_ARRAY_NAME, P> & ContainsSlot<P>>;
 
 // ─────────────────────────── Set / Map brands ───────────────────────────
 // A Set is an array on the wire and a Map an array of `[key, value]` pairs, so both take the
@@ -82,12 +73,7 @@ export const FORMATTED_MAP_NAME = 'formattedMap';
  *  `.size`), `uniqueItems` is deep JSON equality over them (a `Set<{id: number}>` may hold two
  *  structurally equal objects), `contains` is the member type at least one member must match. **/
 export type FormattedSet<Base extends ReadonlySet<unknown>, P extends FormattedCollectionParams> = Base &
-  CollectionBrand<
-    ([keyof CollectionLiteralPart<P>] extends [never]
-      ? unknown
-      : StructuralBrand<typeof FORMATTED_SET_NAME, CollectionLiteralPart<P>>) &
-      ContainsSlot<P>
-  >;
+  CollectionBrand<StructuralBrand<typeof FORMATTED_SET_NAME, P> & ContainsSlot<P>>;
 
 // A Map's ENTRY, hence the shape of its `contains` child: unconstrained, `{contains: number}` would
 // compile into a validator that ALWAYS rejects, which nothing downstream can tell from a deliberate
@@ -102,12 +88,7 @@ export type FormattedMapParams = FormattedCollectionParams<MapEntry>;
  *  PAIRS (two structurally equal keys duplicate only when the values match too), and `contains` is a
  *  two-slot TUPLE at least one pair must match, `unknown` in a slot skipping that slot. **/
 export type FormattedMap<Base extends ReadonlyMap<unknown, unknown>, P extends FormattedMapParams> = Base &
-  CollectionBrand<
-    ([keyof CollectionLiteralPart<P>] extends [never]
-      ? unknown
-      : StructuralBrand<typeof FORMATTED_MAP_NAME, CollectionLiteralPart<P>>) &
-      ContainsSlot<P>
-  >;
+  CollectionBrand<StructuralBrand<typeof FORMATTED_MAP_NAME, P> & ContainsSlot<P>>;
 
 // ─────────────────────────── Object params ──────────────────────────
 
@@ -128,9 +109,6 @@ export interface FormattedObjectParams<Value = unknown, Key = string> {
    *  contributed, which then wrongly escape the check. **/
   readonly additionalOwn?: readonly string[];
 }
-
-type ObjectTypeKeys = 'patternProperties' | 'propertyNames';
-type ObjectLiteralPart<P> = {readonly [K in Exclude<keyof P, ObjectTypeKeys>]: P[K]};
 
 // The `patternProperties` slot; `flags: ''` is DELIBERATE and matches the runtime: the emitted key
 // sweeps compile `new RegExp(source)` with no flags, so the brand (which only powers the mock sample
@@ -153,11 +131,7 @@ type PropNamesSlot<P> = P extends {propertyNames: infer N} ? {readonly [__rtProp
 export type FormattedObject<Base extends object, P extends FormattedObjectParams> = Base &
   ([P] extends [never]
     ? StructuralBrand<typeof FORMATTED_OBJECT_NAME, never>
-    : ([keyof ObjectLiteralPart<P>] extends [never]
-        ? unknown
-        : StructuralBrand<typeof FORMATTED_OBJECT_NAME, ObjectLiteralPart<P>>) &
-        PatternPropsSlot<P> &
-        PropNamesSlot<P>);
+    : StructuralBrand<typeof FORMATTED_OBJECT_NAME, P> & PatternPropsSlot<P> & PropNamesSlot<P>);
 
 // #endregion structural-slice
 
@@ -173,44 +147,46 @@ export type FormattedCollectionParamsValueFirst = FormattedCollectionParams<RunT
  *  [k, v]})` satisfies its `contains` slot; a single-value schema does not, which is the point. **/
 export type FormattedMapParamsValueFirst = FormattedCollectionParams<RunType<readonly [unknown, unknown]>>;
 
-// To the type-first form: the `contains` RunType unwraps to its carried entry type.
-type CollectionParamsType<P> = Flatten<
-  Pick<P, Extract<keyof P, 'minItems' | 'maxItems' | 'uniqueItems' | 'minContains' | 'maxContains'>> &
-    (P extends {contains: RunType<infer C>} ? {readonly contains: C} : unknown)
->;
+// Spreads over a union, so an optional `contains?: RunType<X>` stays `X | undefined` for the build to refuse.
+type Carried<V> = V extends RunType<infer C> ? C : V;
+
+// To the type-first form: no list of keys, so a keyword cannot get lost here.
+// Inside `Extract` the mapped type has no name of its own, and a build error prints the options as written.
+type CollectionParamsType<P, Params> = Extract<{[K in keyof P]: Carried<P[K]>}, Params>;
 
 /** The type-first `FormattedArray` a value-first `array(item, params)` call produces. **/
 export type FormattedArrayFrom<T extends readonly unknown[], P> = FormattedArray<
   T,
-  Extract<CollectionParamsType<P>, FormattedCollectionParams>
+  CollectionParamsType<P, FormattedCollectionParams>
 >;
 
 /** The type-first `FormattedSet` a value-first `set(item, params)` call produces. **/
 export type FormattedSetFrom<T extends ReadonlySet<unknown>, P> = FormattedSet<
   T,
-  Extract<CollectionParamsType<P>, FormattedCollectionParams>
+  CollectionParamsType<P, FormattedCollectionParams>
 >;
 
 /** The type-first `FormattedMap` a value-first `map(key, value, params)` call produces; a Map's
  *  `contains` RunType is the TUPLE of its key and value schemas, and unwraps to the tuple type. **/
 export type FormattedMapFrom<T extends ReadonlyMap<unknown, unknown>, P> = FormattedMap<
   T,
-  Extract<CollectionParamsType<P>, FormattedMapParams>
+  CollectionParamsType<P, FormattedMapParams>
 >;
 
 /** The `object` / `record` builders' params. **/
 export type FormattedObjectParamsValueFirst = FormattedObjectParams<RunType<unknown>, RunType<string>>;
 
-type ObjectParamsType<P> = Flatten<
-  Pick<P, Extract<keyof P, 'minProperties' | 'maxProperties' | 'closed' | 'closedPatterns'>> &
-    (P extends {patternProperties: infer M}
-      ? {readonly patternProperties: {[K in keyof M]: M[K] extends RunType<infer V> ? V : never}}
-      : unknown) &
-    (P extends {propertyNames: RunType<infer K extends string>} ? {readonly propertyNames: K} : unknown)
+type ObjectParamsType<P> = Extract<
+  {
+    [K in keyof P]: K extends 'patternProperties'
+      ? {[Key in keyof NonNullable<P[K]>]: Carried<NonNullable<P[K]>[Key]>}
+      : Carried<P[K]>;
+  },
+  FormattedObjectParams
 >;
 
 /** The type-first `FormattedObject` a value-first `object(config, params)` / `record(…, params)` call produces. **/
-export type FormattedObjectFrom<T extends object, P> = FormattedObject<T, Extract<ObjectParamsType<P>, FormattedObjectParams>>;
+export type FormattedObjectFrom<T extends object, P> = FormattedObject<T, ObjectParamsType<P>>;
 
 // NO runtime counterpart, deliberately: a builder's keywords reach the engine through the REFLECTED
 // TYPE, and `builderResult` discards the carrier it was handed. The carrier survives only on the

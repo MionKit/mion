@@ -43,6 +43,10 @@ const CodeDataOnlyDepthExceeded = "data-only-depth-exceeded"
 // CodeDataOnlyDepthOutOfRange: a `dataOnlyDepth` option is not a whole number from 1 to the max. Args: [value, max].
 const CodeDataOnlyDepthOutOfRange = "data-only-depth-out-of-range"
 
+// CodeObjectJoinedWithPrimitive: an intersection joins an object that is no brand with a primitive, so the object
+// would be lost. Args: [the join, after the member that holds it].
+const CodeObjectJoinedWithPrimitive = "data-object-joined-with-primitive"
+
 // CodeCompositeMissingPrimitive: a JSON composite entry's soft-dep primitive has no rendered entry
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
@@ -742,6 +746,19 @@ interface Team { members: Array<{ name: string; onSave: () => void }> }
 export const isTeam = createValidateFn<Team>();`,
 	})
 
+	Register(Definition{Code: CodeObjectJoinedWithPrimitive, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "An object joined with a primitive",
+		Headline: "{join}: no value is both. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",
+		Summary:  "A type like `{a: string} & number` asks for a value that is an object and a primitive at once, and there is none. mion would check only the number and never look at `a`, so the build stops. A **brand** is allowed, because it only marks the type and holds no data: every member is named `__…`, is keyed by a symbol, or holds only literal values, also inside an object or a tuple (`number & {unit?: ['kg']}`). `string & {}` is allowed too. A brand of a library that follows none of these is refused as well: write your own brand, or use `TF.String<{}, 'Id'>`. If you meant two different values, use a union (`{a: string} | number`) or put the primitive in a member. A join inside a method or under a symbol key is not reported, because no function reads it.",
+		Fix:      "type UserId = string & {readonly __brand: 'UserId'}; // a brand\ntype Input = {a: string} | number; // one or the other",
+		Example: `import {createValidateFn} from '@mionjs/run-types';
+type Weight = number & {unit: string};
+export const isWeight = createValidateFn<Weight>();`,
+		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+type Weight = number & {unit: string};
+interface Parcel { weight: Weight }
+export const isParcel = createValidateFn<Parcel>();`,
+	})
+
 	// data-only-depth-exceeded is always on: the returned `DataOnly<T>` type lists members the value will not have.
 	Register(Definition{Code: CodeDataOnlyDepthExceeded, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Values that are not data sit past the `DataOnly` depth limit",
 		Headline: "{type} holds values that are not data {depth} or more levels deep: {positions}. `DataOnly<T>` stops removing them at that depth, so the returned type lists them.",
@@ -792,7 +809,7 @@ export const isAnything = createValidateFn<unknown>();`,
 	})
 	Register(Definition{Code: CodeFMTInvalidParams, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "invalid type-format params",
 		Headline: "Invalid type-format params: {reason}",
-		Summary:  "A format's settings break one of its rules. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, `mockSamples` of the wrong type, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Two different formats on one value (`TF.Email & TF.String<{maxLength: 20}>`) and one param with two values (`TF.Number<{min: 5}> & TF.Number<{min: 8}>`) are refused: put every param in one format, `TF.Email<{maxLength: 20}>`. Each param needs one exact value, so `{min: number}`, `{max: 1 | 2}` and `{max?: 5}` are refused too: write the value, or `undefined` for no limit. An unknown param (`{maxLenght: 5}`) and options a builder does not take (`TF.int8({min: 1})`) are refused too. A `TF.FormatBrand` with your own name takes any param. Change the settings the message names.",
+		Summary:  "A format's settings break one of its rules. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, `mockSamples` of the wrong type, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Two different formats on one value (`TF.Email & TF.String<{maxLength: 20}>`) and one param with two values (`TF.Number<{min: 5}> & TF.Number<{min: 8}>`) are refused: put every param in one format, `TF.Email<{maxLength: 20}>`. Each param needs one exact value, so `{min: number}`, `{max: 1 | 2}` and `{max?: 5}` are refused too: write the value, or `undefined` for no limit. An unknown param (`{maxLenght: 5}`) and options a builder does not take (`TF.int8({min: 1})`) are refused too. `minContains` and `maxContains` need `contains`, and `contains` needs a type a value can have, or `minContains: 0`. A `TF.FormatBrand` with your own name takes any param. Change the settings the message names.",
 	})
 	Register(Definition{Code: CodeFMTSampleBounds, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format mockSample violates a sibling constraint",
 		Headline: "TypeFormat mockSample violates a sibling constraint: {reason}",
