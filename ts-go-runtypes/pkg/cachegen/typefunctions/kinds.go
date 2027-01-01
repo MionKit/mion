@@ -149,9 +149,11 @@ func indexSignatureKeyRegex(rt *reflection.RunType, ctx *EmitContext) (string, b
 	return "", false
 }
 
-// The ranks of indexSignatureTier, narrowest first.
+// The ranks of indexSignatureTier, narrowest first. A patternProperties entry gives its type to every key it matches,
+// whatever the object's own signatures say, as in validate.
 const (
-	tierPattern = iota
+	tierPatternProp = iota
+	tierTemplate
 	tierFormat
 	tierNumber
 	tierCatchAll
@@ -159,8 +161,11 @@ const (
 )
 
 func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
-	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned {
-		return tierPattern
+	if isSyntheticPatternPropSig(rt) {
+		return tierPatternProp
+	}
+	if _, isTemplate := indexSignatureKeyRegex(rt, ctx); isTemplate {
+		return tierTemplate
 	}
 	if checkedKeyFormat(rt, ctx) != nil {
 		return tierFormat
@@ -244,15 +249,6 @@ func (arms indexLoopArms) throwBadKey(ctx *EmitContext, v, key *codenode.Accesso
 	return throwInvalidAt(ctx, "never", v)
 }
 
-// indexLoopRules is how one index loop reads signatures in orderIndexSignatures order.
-type indexLoopRules struct {
-	// splitsPatterns: a patternProperties arm runs only where the type's own signatures leave the key as it is,
-	// unless one has a format, which asks nothing of a key a pattern takes.
-	splitsPatterns bool
-	// isIdle reports a signature whose arm writes nothing; nil when every arm writes.
-	isIdle func(sig *reflection.RunType) bool
-}
-
 // withoutIdleTail drops the last signatures whose arm writes nothing, for a loop that writes nothing for the rest.
 func withoutIdleTail(signatures []*reflection.RunType, isIdle func(sig *reflection.RunType) bool) []*reflection.RunType {
 	for len(signatures) > 0 && isIdle != nil && isIdle(signatures[len(signatures)-1]) {
@@ -261,58 +257,45 @@ func withoutIdleTail(signatures []*reflection.RunType, isIdle func(sig *reflecti
 	return signatures
 }
 
-// compileIndexLoopArms compiles only the signatures the loop writes; false for one with no emit.
-func compileIndexLoopArms(signatures []*reflection.RunType, ctx *EmitContext, rules indexLoopRules, compile func(sig *reflection.RunType) (arm indexLoopArm, hasWork, ok bool)) (indexLoopArms, bool) {
+// compileIndexLoopArms compiles only the signatures the loop writes, in orderIndexSignatures order; false for one with
+// no emit. isIdle reports a signature whose arm writes nothing; nil when every arm writes.
+func compileIndexLoopArms(signatures []*reflection.RunType, ctx *EmitContext, isIdle func(sig *reflection.RunType) bool, compile func(sig *reflection.RunType) (arm indexLoopArm, ok bool)) (indexLoopArms, bool) {
 	var arms indexLoopArms
-	var guarded, patterns []*reflection.RunType
+	var guarded, own []*reflection.RunType
 	var catchAll *reflection.RunType
-	hasFormat := slices.ContainsFunc(signatures, func(sig *reflection.RunType) bool { return indexSignatureTier(sig, ctx) == tierFormat })
 	for _, sig := range signatures {
-		switch {
-		case rules.splitsPatterns && !hasFormat && isSyntheticPatternPropSig(sig):
-			patterns = append(patterns, sig)
-		case indexSignatureTier(sig, ctx) == tierCatchAll:
+		tier := indexSignatureTier(sig, ctx)
+		if tier == tierCatchAll {
 			catchAll = sig
-		default:
-			guarded = append(guarded, sig)
+			continue
+		}
+		guarded = append(guarded, sig)
+		if tier != tierPatternProp {
+			own = append(own, sig)
 		}
 	}
-	arms.refusesRest = catchAll == nil && len(guarded) > 0
-	if own := slices.DeleteFunc(slices.Clone(guarded), isSyntheticPatternPropSig); arms.refusesRest && len(own) == 1 {
+	arms.refusesRest = catchAll == nil && len(own) > 0
+	if arms.refusesRest && len(own) == 1 {
 		arms.keyFormat = checkedKeyFormat(own[0], ctx)
 	}
-	if !arms.refusesRest && (catchAll == nil || rules.isIdle != nil && rules.isIdle(catchAll)) {
-		if patterns = withoutIdleTail(patterns, rules.isIdle); len(patterns) == 0 {
-			guarded = withoutIdleTail(guarded, rules.isIdle)
-		}
+	if !arms.refusesRest && (catchAll == nil || isIdle != nil && isIdle(catchAll)) {
+		guarded = withoutIdleTail(guarded, isIdle)
 	}
-	addGuarded := func(signatures []*reflection.RunType) bool {
-		for _, sig := range signatures {
-			arm, _, ok := compile(sig)
-			if !ok {
-				return false
-			}
-			arms.guarded = append(arms.guarded, arm)
+	for _, sig := range guarded {
+		arm, ok := compile(sig)
+		if !ok {
+			return arms, false
 		}
-		return true
-	}
-	if !addGuarded(guarded) {
-		return arms, false
+		arms.guarded = append(arms.guarded, arm)
 	}
 	if catchAll != nil {
-		arm, hasWork, ok := compile(catchAll)
+		arm, ok := compile(catchAll)
 		if !ok {
 			return arms, false
 		}
 		arms.catchAll = &arm
-		if hasWork {
-			return arms, true
-		}
 	}
-	if arms.refusesRest {
-		return arms, true
-	}
-	return arms, addGuarded(patterns)
+	return arms, true
 }
 
 // indexKey casts a number-keyed record's for-in string key to a numeric key type in TS only.

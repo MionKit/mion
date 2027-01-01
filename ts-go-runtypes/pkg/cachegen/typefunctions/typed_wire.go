@@ -1207,9 +1207,9 @@ func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitConte
 // emitTypedWireIndexLoopCode mirrors emitIndexSigRebuildLoop and emitIndexSigParseLoop.
 // A wire key named after the prototype is refused, a declared key skipped.
 func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitContext, v, result, key *codenode.Accessor, skip *codenode.Node, parse bool) (RTCode, bool) {
-	arms, ok := compileIndexLoopArms(signatures, ctx, indexLoopRules{splitsPatterns: parse}, func(sig *reflection.RunType) (compiled indexLoopArm, hasWork, ok bool) {
+	arms, ok := compileIndexLoopArms(signatures, ctx, nil, func(sig *reflection.RunType) (compiled indexLoopArm, ok bool) {
 		if isNeverValue(sig.Child, ctx) {
-			return indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: codenode.Code(throwInvalidAt(ctx, "never", readAsRecord(v, ctx).Index(key)))}, true, true
+			return indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: codenode.Code(throwInvalidAt(ctx, "never", readAsRecord(v, ctx).Index(key)))}, true
 		}
 		local := ctx.element("el", v.Index(key))
 		bindWireLocal(sig.Child, local, ctx)
@@ -1220,15 +1220,14 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 			read.value, ok = safeChildCode(sig.Child, local, ctx)
 		}
 		if !ok {
-			return compiled, false, false
+			return compiled, false
 		}
 		var write codeBuilder
 		if read.spellsLocal(local) {
 			write.add("const ", local, "=", wireIndexRead(v, sig, ctx, key), ";")
 		}
 		write.writeRead(read, codenode.Code(result.Index(indexKey(sig, ctx, key)), "="), sig.Child, ";", ctx)
-		compiled = indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: write.done(CodeS).Node}
-		return compiled, read.prologue != nil || !isIdentityOf(ctx, read.value, local), true
+		return indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: write.done(CodeS).Node}, true
 	})
 	if !ok {
 		return RTCode{}, false
@@ -1242,7 +1241,7 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 	switch {
 	case arms.catchAll != nil:
 		body.node(arms.catchAll.code)
-	case arms.refusesRest && (parse || ctx.Profile().DataOnlyValues()):
+	case parse && arms.refusesRest, !parse && ctx.Profile().DataOnlyValues():
 		// A data-only record has no slot for the key, and dropping it would hide it from validation.
 		body.node(arms.throwBadKey(ctx, v, key))
 	default:
