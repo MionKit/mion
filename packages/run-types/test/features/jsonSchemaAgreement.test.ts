@@ -24,6 +24,20 @@ describe('a document says what the validator checks', () => {
     expect(createJsonSchemaFn(level)()).toEqual(createJsonSchemaFn<Level>()());
   });
 
+  test('a template or a literal joined to a format', () => {
+    type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;
+    const wires = {good: ['id-1', 'id-'], bad: ['id-12345678', 'zz', 5]};
+    expectSameVerdicts(createJsonSchemaFn<ShortId>()(), createJsonDecoderFn<ShortId>(), createValidateFn<ShortId>(), wires);
+    const id = 'id-1' as ShortId;
+    expect(createJsonSchemaFn(id)()).toEqual(createJsonSchemaFn<ShortId>()());
+    type DigitId = `id-${string}` & TF.String<{pattern: {source: '^[a-z]+-[0-9]+$'; flags: ''; mockSamples: ['id-1']}}>;
+    const digitWires = {good: ['id-1'], bad: ['ab-1', 'id-a']};
+    expectSameVerdicts(createJsonSchemaFn<DigitId>()(), createJsonDecoderFn<DigitId>(), createValidateFn<DigitId>(), digitWires);
+    type Fixed = 'abc' & TF.String<{maxLength: 6}>;
+    const fixedWires = {good: ['abc'], bad: ['x', 'abcd']};
+    expectSameVerdicts(createJsonSchemaFn<Fixed>()(), createJsonDecoderFn<Fixed>(), createValidateFn<Fixed>(), fixedWires);
+  });
+
   test('bare object counts, keys and items', () => {
     type Filled = TF.FormattedObject<object, {minProperties: 1; maxProperties: 2}>;
     const wires = {good: [{a: 1}, [1], [1, 2]], bad: [{}, [], {a: 1, b: 2, c: 3}, [1, 2, 3], 'x', null]};

@@ -59,7 +59,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	}
 	v := ctx.Accessor()
 	switch rt.Kind {
-	case reflection.KindString:
+	case reflection.KindString, reflection.KindTemplateLiteral:
 		read := v.As(ctx.walker.ts().only(typeString), codenode.InParens)
 		if transformed := formatTransformExpr(rt, read, ctx); transformed != nil {
 			// A transform returns a plain string, not the branded type.
@@ -102,7 +102,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
 		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
-		reflection.KindTemplateLiteral, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
 		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum,
 		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:

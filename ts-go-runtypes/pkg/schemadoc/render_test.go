@@ -360,6 +360,27 @@ func templateNode(kind reflection.ReflectionKind, texts ...any) *reflection.RunT
 	}}}
 }
 
+func TestRender_AFormatKeepsTheTemplateOrLiteralItIsJoinedTo(t *testing.T) {
+	joined := func(node reflection.RunType, format string, params map[string]any) *reflection.RunType {
+		node.FormatAnnotation = &reflection.FormatAnnotation{Name: format, Params: params}
+		return &node
+	}
+	short, num := map[string]any{"maxLength": 6.0}, &reflection.RunType{Kind: reflection.KindNumber}
+	const template = `pattern:'^id-[\\s\\S]*$',tsTemplate:{texts:['id-',''],placeholders:[{type:'string'}]}`
+	const shortText = "{type:'string',maxLength:6,rtFormat:'stringFormat',rtFormatParams:{maxLength:6}"
+	id := templateNode(reflection.KindString, "id-", "")
+	expectQuietDocs(t, []docCase{
+		{"template", joined(*id, "stringFormat", short), shortText + "," + template + "}"},
+		{"template beside a pattern", joined(*id, "stringFormat", map[string]any{"pattern": map[string]any{"source": "a$", "flags": ""}}),
+			"{type:'string',pattern:'a$',rtFormat:'stringFormat',rtFormatParams:{pattern:{flags:'',source:'a$'}},allOf:[{" + template + "}]}"},
+		{"string literal", joined(reflection.RunType{Kind: reflection.KindLiteral, Literal: "abc"}, "stringFormat", short), shortText + ",const:'abc'}"},
+	})
+	record := RenderDocumentWire(objectNode(nil, indexSignature(joined(*id, "stringFormat", short), num)), nil, WireHooks{}).Source
+	if want := "{key:" + shortText + "},value:{type:'number'}}"; !strings.Contains(record, want) {
+		t.Errorf("a record key keeps only its format, want %s in %s", want, record)
+	}
+}
+
 func TestRender_IndexKeysCloseTheObject(t *testing.T) {
 	num := &reflection.RunType{Kind: reflection.KindNumber, ID: "num"}
 	str := &reflection.RunType{Kind: reflection.KindString, ID: "str"}

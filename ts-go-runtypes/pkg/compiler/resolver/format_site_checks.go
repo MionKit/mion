@@ -26,8 +26,9 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	sess.enrichPatternSamples()
 	refTable := sess.cache.NodesView()
 	refused, joined, severalKeyRules, infinite, wrong := sess.checkFormats(refTable)
+	wrongTemplates := wrongJoinedTemplates(refTable)
 	refusedMembers := sess.cache.RefusedEnumMembers()
-	if !refused && !joined && !severalKeyRules && !infinite && len(wrong) == 0 && len(refusedMembers) == 0 {
+	if !refused && !joined && !severalKeyRules && !infinite && len(wrong) == 0 && len(wrongTemplates) == 0 && len(refusedMembers) == 0 {
 		return nil
 	}
 	explained := map[string]bool{}
@@ -60,6 +61,9 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 		}
 		if infinite {
 			recorder.findings = append(recorder.findings, sess.infiniteValues(root, site.Demand, refTable)...)
+		}
+		if len(wrongTemplates) > 0 {
+			recorder.valueTemplates(root, wrongTemplates)
 		}
 		enumProblems := enumsWithoutValues(root, refTable, refusedMembers)
 		if len(recorder.findings) == 0 && len(enumProblems) == 0 {
@@ -114,6 +118,41 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 		}
 	}
 	return refused, joined, severalKeyRules, infinite, wrong
+}
+
+func wrongJoinedTemplates(refTable map[string]*reflection.RunType) map[string][]string {
+	wrong := map[string][]string{}
+	for id, node := range refTable {
+		if messages := typefunctions.JoinedTemplateProblems(node); len(messages) > 0 {
+			wrong[id] = messages
+		}
+	}
+	return wrong
+}
+
+// valueTemplates reports the wrong templates root has as a value: a record key is never rewritten, and no key has to fit it.
+func (recorder *formatProblemRecorder) valueTemplates(root *reflection.RunType, wrong map[string][]string) {
+	seen := map[string]bool{}
+	var visit func(node *reflection.RunType)
+	visit = func(node *reflection.RunType) {
+		if node == nil || seen[node.ID] {
+			return
+		}
+		seen[node.ID] = true
+		for _, message := range wrong[node.ID] {
+			recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
+		}
+		keys := append([]*reflection.RunType{node.Index}, node.PropNames...)
+		for _, check := range node.PatternProps {
+			keys = append(keys, check.Key)
+		}
+		node.WithoutOrigins().EachRefSlot(func(slot *reflection.RunType) {
+			if !slices.Contains(keys, slot) {
+				visit(reflection.ResolveRef(slot, recorder.refTable))
+			}
+		})
+	}
+	visit(root)
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.

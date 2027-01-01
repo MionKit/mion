@@ -226,6 +226,24 @@ export type Sized<T extends object> = { ` + members + ` };
 	return printed
 }
 
+func TestOutside_ATemplateOrLiteralJoinedToAFormatPrintsBoth(t *testing.T) {
+	output, input := trimWithGeo(t, "import type { LibUser } from 'lib-user';\n"+
+		apiOf(`get: import("@mionjs/router").PublicRoute<(user: LibUser) => Promise<LibUser>>;`), map[string]string{
+		"node_modules/@mionjs/run-types/package.json": `{"name": "@mionjs/run-types", "exports": {"./formats": {"types": "./formats.d.ts"}}}`,
+		"node_modules/@mionjs/run-types/formats.d.ts": `declare const __rtFormatName: unique symbol;
+declare const __rtFormatParams: unique symbol;
+export type String<P> = string & { readonly [__rtFormatName]?: 'stringFormat'; readonly [__rtFormatParams]?: P };
+`,
+		"node_modules/lib-user/package.json": `{"name": "lib-user", "types": "index.d.ts"}`,
+		"node_modules/lib-user/index.d.ts": "import type * as TF from '@mionjs/run-types/formats';\n" +
+			"type Id = `id-${string}` & TF.String<{maxLength: 6}>;\n" +
+			"export type LibUser = {id: Id; list: Id[]; either: Id | number; tagged: Id & {tag?: 'x'}; role: 'abc' & TF.String<{maxLength: 6}>};\n",
+	})
+	assertSelfContained(t, output, input)
+	assertContains(t, strings.Join(mapValues(output.Files), "\n"),
+		"id: (`id-${string}` & TF.String<{maxLength: 6}>)", "(`id-${string}` & TF.String<{maxLength: 6}>)[]", "('abc' & TF.String<{maxLength: 6}>)")
+}
+
 func TestOutside_ARecursiveMapOrSetKeepsThePlatformName(t *testing.T) {
 	output, input := trimWithGeo(t, "import type { Dir, Nest } from 'tree';\n"+
 		apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<{dir: Dir; nest: Nest}>>;`), map[string]string{

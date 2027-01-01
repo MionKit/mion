@@ -13,6 +13,23 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
+// isJoinedTemplate: a template literal joined to a format mion knows.
+func isJoinedTemplate(rt *reflection.RunType) bool {
+	_, known := formats.LookupForRunType(rt)
+	return known && rt.Kind == reflection.KindTemplateLiteral
+}
+
+func mockJoinedTemplate(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	regex, ok := buildTemplateLiteralRegex(rt)
+	if !ok {
+		return mockThrow(mockWrongRules)
+	}
+	text := mockFittedTemplate(rt, func(text *codenode.Accessor) *codenode.Node {
+		return codenode.Join([]*codenode.Node{codenode.Atom(ctx.hoistRegex(regex), ".test(", text, ")"), parseFormatCheck(rt, ctx, text)}, "&&")
+	}, ctx)
+	return RTCode{Node: codenode.Cast(text.Node, ctx.valueType(rt), codenode.GroupsChild), Type: CodeE}
+}
+
 // mockFittedTemplate draws a text that fits a template and its format, or throws. The two draws take turns:
 // a UUID in `${string}-${string}` needs the format's, `id-${string}` the template's.
 func mockFittedTemplate(template *reflection.RunType, fits func(text *codenode.Accessor) *codenode.Node, ctx *EmitContext) RTCode {

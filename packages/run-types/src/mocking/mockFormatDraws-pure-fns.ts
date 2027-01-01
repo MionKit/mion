@@ -191,7 +191,7 @@ export const mockFittedText = registerPureFnFactory(function (utl: RTUtils) {
       const other = ofTemplate();
       if (fits(other)) return other;
     }
-    throw samplingError('Cannot mock the record key ' + typeText + ': none of 2000 texts fits both the template and its format.');
+    throw samplingError('Cannot mock ' + typeText + ': none of 2000 texts fits both the template and its format.');
   };
 }, mockFittedTextId);
 
