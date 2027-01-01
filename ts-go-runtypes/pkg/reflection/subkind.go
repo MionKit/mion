@@ -49,17 +49,6 @@ var BinaryRootGlobals = []string{
 	"SharedArrayBuffer",
 }
 
-// BinaryViewMembers is the member set of the lib's `ArrayBufferView` interface, the one type every typed array
-// AND `DataView` satisfies. Nothing in the lib declares `extends ArrayBufferView` (they match it structurally),
-// which is why the TypeScript side tests assignability rather than walking heritage, and why a Go heritage walk
-// over names could never see it.
-//
-// Testing these three members reproduces that assignability without resolving `ArrayBufferView` itself (the
-// tsgo shim exposes no global-type lookup). It is the same single test `DataOnlyStripped` uses on the TS side,
-// which keeps the two projections agreeing about binary, and it covers Node's `Buffer`, every typed array
-// present or future and any user subclass, with no list to maintain.
-var BinaryViewMembers = []string{"buffer", "byteLength", "byteOffset"}
-
 var binaryRootSet = toSet(BinaryRootGlobals)
 
 func toSet(names []string) map[string]struct{} {

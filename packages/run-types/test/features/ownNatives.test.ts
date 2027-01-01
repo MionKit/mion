@@ -1,6 +1,15 @@
 // The type decides, never its name: an own type named as a built-in follows its members in every function.
 import {describe, expect, it} from 'vitest';
-import {createJsonDecoderFn, createJsonEncoderFn, createJsonSchemaFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import {
+  createGetValidationErrorsFn,
+  createJsonDecoderFn,
+  createJsonEncoderFn,
+  createJsonSchemaFn,
+  createParseFn,
+  createRemoveUnknownKeysFn,
+  createValidateFn,
+  getRunTypeId,
+} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as Own from '../support/ownNatives.ts';
 import type {URL as PackageUrl} from '../support/packageUrl.d.ts';
@@ -152,5 +161,56 @@ describe('a type of a file named like a TypeScript lib', () => {
     expect(createJsonEncoderFn<Note>()(new NoteOfGetter())).toBe('{"title":"a","text":"b"}');
     const note: Note = new NoteOfGetter();
     expect(createJsonEncoderFn(note)(note)).toBe('{"title":"a","text":"b"}');
+  });
+});
+
+interface Packet {
+  buffer: string;
+  byteLength: number;
+  byteOffset: number;
+}
+class PacketClass {
+  buffer = 'x';
+  byteLength = 1;
+  byteOffset = 2;
+}
+interface TextLength {
+  buffer?: ArrayBuffer;
+  byteLength: string;
+  byteOffset: number;
+}
+type Packets = {one: Packet; many: PacketClass[]; text: TextLength; bytes?: Packet | string};
+const packet: Packet = {buffer: 'x', byteLength: 1, byteOffset: 2};
+const packets: Packets = {one: packet, many: [new PacketClass()], text: {byteLength: 'a', byteOffset: 1}, bytes: packet};
+
+describe('own types with the key names of a typed array', () => {
+  it('validate by their members, in both call shapes', () => {
+    const isPackets = createValidateFn<Packets>();
+    expect(isPackets(packets)).toBe(true);
+    expect(createValidateFn(packets)(packets)).toBe(true);
+    expect(getRunTypeId(packets)).toBe(getRunTypeId<Packets>());
+    expect(isPackets({...packets, one: 3})).toBe(false);
+    expect(isPackets({...packets, one: {...packet, buffer: 1}})).toBe(false);
+    expect(isPackets({...packets, text: {byteLength: 1, byteOffset: 1}})).toBe(false);
+    const own = new PacketClass();
+    expect(createValidateFn<PacketClass>()(own)).toBe(true);
+    expect(createValidateFn(own)(own)).toBe(true);
+  });
+
+  it('round-trip as plain objects', () => {
+    const text = createJsonEncoderFn<Packets>()(packets);
+    const one = '{"buffer":"x","byteLength":1,"byteOffset":2}';
+    expect(text).toBe(`{"one":${one},"many":[${one}],"text":{"byteLength":"a","byteOffset":1},"bytes":${one}}`);
+    expect(createJsonDecoderFn<Packets>()(text!)).toEqual(packets);
+    expect(createParseFn<Packets>()(JSON.parse(text!))).toEqual(packets);
+    expect(createRemoveUnknownKeysFn<Packet>()(packet)).toEqual(packet);
+    expect(createGetValidationErrorsFn<Packet>()({...packet, buffer: 1}).length).toBe(1);
+  });
+
+  it('mock plain objects, and the JSON schema reads them as such', () => {
+    const value = createMockDataFn<Packets>()();
+    expect(createValidateFn<Packets>()(value)).toBe(true);
+    expect(typeof value.one.buffer).toBe('string');
+    expect(JSON.stringify(createJsonSchemaFn<Packet>()())).toContain('"buffer":{"type":"string"}');
   });
 });

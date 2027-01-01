@@ -256,3 +256,57 @@ export const id = getRunTypeId<Iter<string>>();
 		t.Fatalf("a type the author wrote must keep marker-self-instantiating-generic, got %v", codes)
 	}
 }
+
+const binaryHeader = `import {getRunTypeId} from '@mionjs/run-types';
+class Bytes extends Uint8Array {}
+class Raw extends ArrayBuffer {}
+interface View<B> {readonly buffer: B; readonly byteLength: number; readonly byteOffset: number}
+interface PackageBytes extends View<ArrayBuffer> {[index: number]: number; length: number}
+interface Pair<B extends ArrayBuffer> {view: View<B>}
+class Own {buffer = 'x'; byteLength = 1; byteOffset = 2}
+class Reader {private buffer = new ArrayBuffer(1); byteLength = 1; byteOffset = 2}
+`
+
+var binaryViews = []string{
+	"Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array",
+	"Float64Array", "DataView", "ArrayBufferView", "Bytes", "PackageBytes", "View<ArrayBuffer>", "View<Raw>", "View<any>",
+	"Readonly<Uint8Array>", "Pair<ArrayBuffer>['view']",
+}
+
+// What a lib later than es2015 declares.
+var newBinaryViews = []string{
+	"BigInt64Array", "BigUint64Array", "Float16Array", "Uint8Array<ArrayBuffer>", "Uint8Array<SharedArrayBuffer>",
+	"DataView<ArrayBuffer>", "View<SharedArrayBuffer>", "View<ArrayBuffer | SharedArrayBuffer>", "View<ArrayBufferLike>",
+}
+
+var notBinary = []string{
+	"View<string>", "View<ArrayBuffer | string>", "View<{size: number}>", "Own", "Reader", "Partial<Uint8Array>",
+	"{buffer?: ArrayBuffer; byteLength: number; byteOffset: number}", "{buffer: ArrayBuffer; byteLength: string; byteOffset: number}",
+	"{buffer: ArrayBuffer; byteLength: number; byteOffset: bigint}", "{buffer: ArrayBuffer; byteLength: number}",
+}
+
+// binaryRoots resolves T through both call shapes and fails when they differ.
+func binaryRoots(t *testing.T, lib, typeText string) *reflection.RunType {
+	t.Helper()
+	static := rootUnderLib(t, lib, binaryHeader+"export const id = getRunTypeId<"+typeText+">();\n")
+	reflected := rootUnderLib(t, lib, binaryHeader+"declare const value: "+typeText+";\nexport const id = getRunTypeId(value);\n")
+	if static.ID != reflected.ID {
+		t.Errorf("%s on %s: the two call shapes differ, %q and %q", typeText, lib, static.ID, reflected.ID)
+	}
+	return static
+}
+
+func TestBinaryView_ReadByTheTypesOfItsMembers(t *testing.T) {
+	check := func(lib string, typeTexts []string, want bool) {
+		for _, typeText := range typeTexts {
+			if got := binaryRoots(t, lib, typeText).SubKind == reflection.SubKindNonSerializable; got != want {
+				t.Errorf("%s on %s: binary = %v, want %v", typeText, lib, got, want)
+			}
+		}
+	}
+	for _, lib := range []string{"es2015", "esnext"} {
+		check(lib, binaryViews, true)
+		check(lib, notBinary, false)
+	}
+	check("esnext", newBinaryViews, true)
+}

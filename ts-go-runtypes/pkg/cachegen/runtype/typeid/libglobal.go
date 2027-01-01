@@ -10,7 +10,6 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/microsoft/typescript-go/shim/tspath"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // platformDeclaredGlobalOf finds a lib or environment class; run it AFTER the supported natives.
@@ -189,27 +188,28 @@ func IsBinaryBuiltin(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	return root || IsBinaryViewShape(typeChecker, tsType)
 }
 
-// IsBinaryViewShape reports whether tsType satisfies the lib's `ArrayBufferView` shape: it carries
-// `buffer`, `byteLength` and `byteOffset` — every typed array, `DataView`, Node's `Buffer`, and any
-// subclass a consumer writes. Shape, not name, and not heritage: nothing in the standard library declares
-// `extends ArrayBufferView`, so a heritage walk could never reach it, and the name list that stood in for
-// one was already missing `Float16Array`. The TypeScript side tests the members too (assignability in
-// `DataOnlyStripped`), so the two projections agree about binary by construction, not by two lists.
+// IsBinaryViewShape is the lib's `ArrayBufferView` test: every typed array, `DataView`, Node's `Buffer`, any subclass.
+// By shape: nothing in the lib extends `ArrayBufferView`, and `DataOnlyStripped` tests assignability to it too.
 func IsBinaryViewShape(typeChecker *checker.Checker, tsType *checker.Type) bool {
-	if typeChecker == nil || tsType == nil {
+	if typeChecker == nil || tsType == nil || tsType.Flags()&checker.TypeFlagsObject == 0 {
 		return false
 	}
-	// Only object types can carry members; asking anything else wastes a lookup and, for a union, would answer
-	// for the wrong thing.
-	if tsType.Flags()&checker.TypeFlagsObject == 0 {
+	isMember := func(name string, want *checker.Type) bool {
+		member := checker.Checker_getPropertyOfType(typeChecker, tsType, name)
+		return member != nil && member.Flags&ast.SymbolFlagsOptional == 0 && !isNonPublic(member) &&
+			typeChecker.IsTypeAssignableTo(typeChecker.GetTypeOfSymbol(member), want)
+	}
+	if number := typeChecker.GetNumberType(); !isMember("byteLength", number) || !isMember("byteOffset", number) {
 		return false
 	}
-	for _, member := range reflection.BinaryViewMembers {
-		if checker.Checker_getPropertyOfType(typeChecker, tsType, member) == nil {
-			return false
-		}
-	}
-	return true
+	buffer := typeChecker.GetGlobalSymbol("ArrayBufferLike", ast.SymbolFlagsType, nil)
+	return buffer != nil && isMember("buffer", typeChecker.GetDeclaredTypeOfSymbol(buffer))
+}
+
+// isNonPublic reports a private or protected member, which no public one of an `ArrayBufferView` matches.
+func isNonPublic(member *ast.Symbol) bool {
+	return member.ValueDeclaration != nil &&
+		ast.GetCombinedModifierFlags(member.ValueDeclaration)&(ast.ModifierFlagsPrivate|ast.ModifierFlagsProtected) != 0
 }
 
 // binaryViewClassRef is the view's `globalThis.<name>`; `Uint8Array` stands in for a non-lib one.

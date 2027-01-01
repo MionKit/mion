@@ -18,6 +18,9 @@ type Stringify<T> = {[K in keyof T]: string};
 // keptIDs were read before the rules on refused options and joins: a type that builds keeps its id.
 var keptIDs = []struct{ typeText, builder, id string }{
 	{"string[]", "RT.array(TF.string())", "uZsGigj"},
+	{"Uint8Array", "", "nPVoXyG"},
+	{"DataView", "", "lMZBFS3"},
+	{"ArrayBuffer", "", "SVwEFyn"},
 	{"TF.FormattedArray<string[], {}>", "RT.array(TF.string(), {})", "uZsGigj"},
 	{"TF.FormattedArray<string[], {minItems: 1}>", "RT.array(TF.string(), {minItems: 1})", "OT3h6ja"},
 	{"TF.FormattedArray<string[], {minItems?: undefined}>", "", "LsOrE2c"},
