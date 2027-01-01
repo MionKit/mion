@@ -3,6 +3,7 @@ package resolver
 import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
@@ -32,7 +33,7 @@ func walkWrittenTypeRefs(scanChecker *checker.Checker, file string, node *ast.No
 		return
 	}
 	if ast.IsTypeReferenceNode(node) {
-		if temporalName, isTemporal := temporalQualifiedName(node); isTemporal {
+		if temporalName, isTemporal := typeid.WrittenTemporalName(scanChecker, node); isTemporal {
 			if temporalDegradedToAny(checker.Checker_getTypeFromTypeNode(scanChecker, node)) {
 				if sourceFile := ast.GetSourceFileOfNode(node); sourceFile != nil {
 					*temporalOut = append(*temporalOut, diagnostics.New(

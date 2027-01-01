@@ -141,6 +141,24 @@ export const _ = getRunTypeId<PlainDate>();
 	}
 }
 
+// An `any` in the author's own namespace is a deliberate one; an import that does not resolve still fires.
+func TestTemporalGuard_IgnoresTheAuthorsOwnNamespace(t *testing.T) {
+	const head = "import {getRunTypeId} from '@mionjs/run-types';\n"
+	for label, row := range map[string]struct {
+		source string
+		want   int
+	}{
+		"own, static":       {"namespace Temporal {export type PlainDate = any}\nexport const _ = getRunTypeId<Temporal.PlainDate>();\n", 0},
+		"own, value":        {"namespace Temporal {export type PlainDate = any}\ndeclare const when: Temporal.PlainDate;\nexport const _ = getRunTypeId(when);\n", 0},
+		"own, member":       {"namespace Temporal {export type PlainDate = any}\nexport const _ = getRunTypeId<{when: Temporal.PlainDate}>();\n", 0},
+		"unresolved import": {"import type {Temporal} from 'missing-polyfill';\nexport const _ = getRunTypeId<Temporal.PlainDate>();\n", 1},
+	} {
+		if diags := temporalNotLoadedDiags(t, head+row.source, true); len(diags) != row.want {
+			t.Errorf("%s: want %d marker-temporal-lib-missing, got %+v", label, row.want, diags)
+		}
+	}
+}
+
 // The Temporal guard one object deeper: the reference is written on a member
 // of a named interface, not at the call, so only the graph walk over the
 // resolved type can see it. Both marker shapes fire once, naming the type.

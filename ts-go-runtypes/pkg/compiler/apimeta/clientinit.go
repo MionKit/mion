@@ -139,7 +139,7 @@ func ApiDeclarationFile(typeChecker *checker.Checker, apiType *checker.Type) str
 	}
 	for _, property := range typeChecker.GetPropertiesOfType(apiType) {
 		for _, declaration := range property.Declarations {
-			if declaredInPackageTypes(declaration) {
+			if declaredInPackageTypes(typeChecker, declaration) {
 				return ast.GetSourceFileOfNode(declaration).FileName()
 			}
 		}
@@ -148,9 +148,9 @@ func ApiDeclarationFile(typeChecker *checker.Checker, apiType *checker.Type) str
 }
 
 // declaredInPackageTypes reports a declaration in a .d.ts outside the TypeScript libs and @mionjs packages.
-func declaredInPackageTypes(declaration *ast.Node) bool {
+func declaredInPackageTypes(typeChecker *checker.Checker, declaration *ast.Node) bool {
 	sourceFile := ast.GetSourceFileOfNode(declaration)
-	if sourceFile == nil || !sourceFile.IsDeclarationFile || typeid.IsDefaultLibFileName(sourceFile.FileName()) {
+	if sourceFile == nil || !sourceFile.IsDeclarationFile || typeid.DeclaredInLib(typeChecker, declaration) {
 		return false
 	}
 	return !strings.HasPrefix(marker.DeclaringModuleOfNode(declaration, nil), "@mionjs/")

@@ -1,9 +1,6 @@
 package typeid
 
-import (
-	"github.com/microsoft/typescript-go/shim/checker"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-)
+import "github.com/microsoft/typescript-go/shim/checker"
 
 // BaseTypesOf returns a type's declared base types, guarding the two shapes where the bare GetBaseTypes
 // call panics: it is only valid on a class or interface, and a generic instantiation
@@ -62,8 +59,8 @@ func binaryRootBase(
 			continue
 		}
 		seen[baseType] = struct{}{}
-		if symbol := baseType.Symbol(); symbol != nil && reflection.IsBinaryRootSymbol(symbol.Name) {
-			return symbol.Name, true
+		if isBinaryRoot(typeChecker, baseType) {
+			return baseType.Symbol().Name, true
 		}
 		if name, ok := binaryRootBase(typeChecker, baseType, depth+1, seen); ok {
 			return name, true

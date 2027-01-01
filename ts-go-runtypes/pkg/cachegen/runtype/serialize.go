@@ -815,18 +815,18 @@ func (cache *Cache) projectObjectType(tsType *checker.Type, node *reflection.Run
 	}
 
 	// Temporal builtins promote to KindClass like Date/Map/Set; checked first because they are namespace-qualified.
-	if _, ok := typeid.TemporalInfoForType(tsType); ok {
+	if _, ok := typeid.TemporalInfoForType(cache.typeChecker, tsType); ok {
 		cache.projectClass(tsType, node)
 		return
 	}
 	// Before NotDataBuiltinOf below, which takes the lib.dom URL whole as non-data.
-	if typeid.IsNativeUrl(tsType) {
+	if typeid.IsNativeUrl(cache.typeChecker, tsType) {
 		cache.projectClass(tsType, node)
 		return
 	}
 
 	if symbol := tsType.Symbol(); symbol != nil {
-		if reflection.IsPromiseSymbol(symbol.Name) {
+		if typeid.IsNativePromise(cache.typeChecker, tsType) {
 			typeArguments := cache.typeChecker.GetTypeArguments(tsType)
 			if len(typeArguments) > 0 {
 				node.Kind = reflection.KindPromise
@@ -939,13 +939,13 @@ func (cache *Cache) projectObjectLiteral(tsType *checker.Type, node *reflection.
 func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType) {
 	node.Kind = reflection.KindClass
 	// The bare name ("PlainDate") is ambiguous: TemporalInfoForType gates on the namespace.
-	if info, ok := typeid.TemporalInfoForType(tsType); ok {
+	if info, ok := typeid.TemporalInfoForType(cache.typeChecker, tsType); ok {
 		node.TypeName = info.Name
 		node.SubKind = info.SubKind
 		node.ClassRef = &reflection.ClassRef{Builtin: info.Builtin}
 		return
 	}
-	if typeid.IsNativeUrl(tsType) {
+	if typeid.IsNativeUrl(cache.typeChecker, tsType) {
 		node.TypeName = typeid.NativeUrlName
 		node.SubKind = reflection.SubKindUrl
 		node.ClassRef = &reflection.ClassRef{Builtin: typeid.NativeUrlName}
@@ -1168,7 +1168,7 @@ func (cache *Cache) appendProperty(parent *reflection.RunType, symbol *ast.Symbo
 	member := &reflection.RunType{Name: memberName}
 	// Optional because the wire may omit it; NonEnumerable also gates the write on enumerability.
 	// typeid.memberID reads the same IsNonEnumerable, so id and projection cannot drift.
-	guarded := typeid.IsNonEnumerable(symbol)
+	guarded := typeid.IsNonEnumerable(cache.typeChecker, symbol)
 	if symbol.Flags&ast.SymbolFlagsOptional != 0 || guarded || typeid.IsTypelessPrivateSymbol(symbol) || typeid.IsSetterOnly(symbol) {
 		member.Optional = true
 	}

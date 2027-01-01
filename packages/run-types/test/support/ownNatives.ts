@@ -12,3 +12,20 @@ export interface Date {
 export interface RegExp {
   rule: string;
 }
+export interface Promise<T> {
+  val: T;
+}
+export interface PromiseLike {
+  key: string;
+}
+export interface ArrayBuffer {
+  size: number;
+}
+export interface Frame extends ArrayBuffer {
+  label: string;
+}
+export namespace Temporal {
+  export interface PlainDate {
+    day: string;
+  }
+}

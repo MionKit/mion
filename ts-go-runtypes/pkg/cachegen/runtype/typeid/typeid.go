@@ -517,7 +517,7 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 	}
 
 	// Promise and PromiseLike — see reflection.PromiseGlobals.
-	if symbol := tsType.Symbol(); symbol != nil && reflection.IsPromiseSymbol(symbol.Name) {
+	if IsNativePromise(computer.typeChecker, tsType) {
 		typeArguments := computer.typeChecker.GetTypeArguments(tsType)
 		if len(typeArguments) > 0 {
 			child := computer.Compute(typeArguments[0])
@@ -528,12 +528,12 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 	// Builtin Temporal types (Temporal.PlainDate, …): their structural id is the SubKind prefix, same scheme
 	// as Date. Namespace-qualified detection keeps a user `PlainDate` distinct. Checked before the
 	// Date/Map/Set switch since Temporal types are namespace members, not top-level.
-	if info, ok := TemporalInfoForType(tsType); ok {
+	if info, ok := TemporalInfoForType(computer.typeChecker, tsType); ok {
 		return strconv.Itoa(int(info.SubKind))
 	}
 
 	// Checked before NotDataBuiltinOf, which would otherwise take the lib.dom URL whole as non-data.
-	if IsNativeUrl(tsType) {
+	if IsNativeUrl(computer.typeChecker, tsType) {
 		return strconv.Itoa(int(reflection.SubKindUrl))
 	}
 
@@ -662,7 +662,7 @@ func (computer *Computer) memberID(symbol *ast.Symbol, asClass bool) string {
 	memberName := computer.lit(strconv.Quote(StableMemberName(computer.typeChecker, symbol.Name)))
 	// Guarded means optional, as the wire may omit it; serialize.go's appendProperty does the same.
 	// `#ne` keeps it apart from a declared-optional one: enumerability check vs `!== undefined`.
-	guarded := IsNonEnumerable(symbol)
+	guarded := IsNonEnumerable(computer.typeChecker, symbol)
 	optional := symbol.Flags&ast.SymbolFlagsOptional != 0 || guarded || IsTypelessPrivateSymbol(symbol) || IsSetterOnly(symbol)
 	// Readonly splits the id: readonly twins must not share a cache slot.
 	// Mirrors modifiers.go:applyMemberModifiers: on mapped / synthetic symbols the AST lies about readonly.
@@ -979,7 +979,7 @@ const NonEnumerableTagName = "nonEnumerable"
 // cases, and BOTH require the member to be OPTIONAL in its declared type:
 //
 //  1. it is INHERITED from a default-lib GLOBAL type (every declaration sits inside an `interface`/`class`
-//     in a `lib.*.d.ts`). Its runtime descriptor is non-enumerable (Error's `stack?` / `cause?`), so
+//     in a lib file). Its runtime descriptor is non-enumerable (Error's `stack?` / `cause?`), so
 //     materializing it by name would put data on the wire that native `JSON.stringify` omits — for a user
 //     error class that means server stack traces leak by default. A subclass that REDECLARES it as its own
 //     data prop (a declaration OUTSIDE a lib file) owns it and is not guarded.
@@ -991,14 +991,14 @@ const NonEnumerableTagName = "nonEnumerable"
 // serialized, so the decoder's return type never over-promises a prop the wire can omit. Exported because
 // the projection (serialize.go / modifiers.go) and the structural id (memberID above) MUST apply the same
 // predicate or id and projection drift.
-func IsNonEnumerable(symbol *ast.Symbol) bool {
+func IsNonEnumerable(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
 	if !isOptionalSymbol(symbol) {
 		return false
 	}
-	return isDefaultLibGlobalMember(symbol) || hasJSDocTag(symbol, NonEnumerableTagName)
+	return isDefaultLibGlobalMember(typeChecker, symbol) || hasJSDocTag(symbol, NonEnumerableTagName)
 }
 
 // IsTypelessPrivateSymbol reports a member whose every declaration is an ambient typeless `private`, as plain tsc emits.
@@ -1044,7 +1044,7 @@ func isOptionalSymbol(symbol *ast.Symbol) bool {
 // class declaration in a default lib file — i.e. the member is inherited from a global built-in and
 // carries that type's runtime (non-enumerable) descriptor. A single declaration outside the lib (a user
 // redeclaration) disqualifies it, so the class keeps ownership.
-func isDefaultLibGlobalMember(symbol *ast.Symbol) bool {
+func isDefaultLibGlobalMember(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 	if len(symbol.Declarations) == 0 {
 		return false
 	}
@@ -1056,8 +1056,7 @@ func isDefaultLibGlobalMember(symbol *ast.Symbol) bool {
 		if parentKind != ast.KindInterfaceDeclaration && parentKind != ast.KindClassDeclaration {
 			return false
 		}
-		sourceFile := ast.GetSourceFileOfNode(declaration)
-		if sourceFile == nil || !IsDefaultLibFileName(sourceFile.FileName()) {
+		if !DeclaredInLib(typeChecker, declaration) {
 			return false
 		}
 	}
@@ -1089,9 +1088,9 @@ func hasJSDocTag(symbol *ast.Symbol, name string) bool {
 	return false
 }
 
-// IsDefaultLibFileName reports whether a file name is a TypeScript default lib
+// isDefaultLibFileName reports whether a file name is a TypeScript default lib
 // (`lib.es5.d.ts`, `lib.es2022.error.d.ts`, …) by its basename shape.
-func IsDefaultLibFileName(fileName string) bool {
+func isDefaultLibFileName(fileName string) bool {
 	base := fileName
 	if i := strings.LastIndexAny(base, "/\\"); i >= 0 {
 		base = base[i+1:]
@@ -1198,16 +1197,16 @@ func objectKind(typeChecker *checker.Checker, tsType *checker.Type) reflection.R
 	}
 	// tsgo reports builtin Temporal types (namespace-member interfaces) as object literals; we treat them as
 	// classes (atomic builtins).
-	if _, ok := TemporalInfoForType(tsType); ok {
+	if _, ok := TemporalInfoForType(typeChecker, tsType); ok {
 		return reflection.KindClass
 	}
-	if IsNativeUrl(tsType) {
+	if IsNativeUrl(typeChecker, tsType) {
 		return reflection.KindClass
+	}
+	if IsNativePromise(typeChecker, tsType) {
+		return reflection.KindPromise
 	}
 	if symbol := tsType.Symbol(); symbol != nil {
-		if reflection.IsPromiseSymbol(symbol.Name) {
-			return reflection.KindPromise
-		}
 		className, _ := NativeClassName(typeChecker, tsType)
 		switch className {
 		case "RegExp":
@@ -1344,10 +1343,10 @@ func LiteralString(tsType *checker.Type, typeChecker *checker.Checker) string {
 }
 
 // TemporalInfoForType returns the reflection.TemporalInfo for a *checker.Type that resolves to a builtin
-// Temporal type (e.g. `Temporal.PlainDate`), or ok=false otherwise. Detection is namespace-qualified: the
-// symbol's name must match a registry entry AND its parent must be the `Temporal` namespace, so a user type
-// named `PlainDate` never matches. Shared by the serialize-side projector and the structural-id computer.
-func TemporalInfoForType(tsType *checker.Type) (reflection.TemporalInfo, bool) {
+// Temporal type (e.g. `Temporal.PlainDate`), or ok=false otherwise: a registry name inside the global `Temporal`
+// namespace, or inside one a module's `.d.ts` exports (an imported polyfill) when the type carries its standard tag.
+// Shared by the serialize-side projector and the structural-id computer.
+func TemporalInfoForType(typeChecker *checker.Checker, tsType *checker.Type) (reflection.TemporalInfo, bool) {
 	if tsType == nil {
 		return reflection.TemporalInfo{}, false
 	}
@@ -1355,5 +1354,48 @@ func TemporalInfoForType(tsType *checker.Type) (reflection.TemporalInfo, bool) {
 	if symbol == nil || symbol.Parent == nil || symbol.Parent.Name != reflection.TemporalNamespace {
 		return reflection.TemporalInfo{}, false
 	}
-	return reflection.TemporalInfoByName(symbol.Name)
+	info, ok := reflection.TemporalInfoByName(symbol.Name)
+	if !ok || !IsGlobalBuiltIn(typeChecker, typeChecker.GetMergedSymbol(symbol.Parent), ast.SymbolFlagsNamespace) && !isTemporalPolyfill(typeChecker, tsType, info) {
+		return reflection.TemporalInfo{}, false
+	}
+	return info, true
+}
+
+// isTemporalPolyfill: a `.d.ts` type whose `[Symbol.toStringTag]` is this built-in's own, as every spec-true one declares.
+func isTemporalPolyfill(typeChecker *checker.Checker, tsType *checker.Type, info reflection.TemporalInfo) bool {
+	if !slices.ContainsFunc(tsType.Symbol().Declarations, inDeclarationFile) {
+		return false
+	}
+	tag := checker.Checker_getPropertyOfType(typeChecker, tsType, checker.Checker_getPropertyNameForKnownSymbolName(typeChecker, "toStringTag"))
+	if tag == nil {
+		return false
+	}
+	tagType := typeChecker.GetTypeOfSymbol(tag)
+	return tagType.Flags()&checker.TypeFlagsStringLiteral != 0 && tagType.AsLiteralType().Value() == info.Builtin
+}
+
+// WrittenTemporalName is the `Temporal.<Name>` a type reference writes for a built-in, resolved or not.
+// A name inside the author's own `Temporal` namespace is not one.
+func WrittenTemporalName(typeChecker *checker.Checker, typeRefNode *ast.Node) (string, bool) {
+	typeRef := typeRefNode.AsTypeReferenceNode()
+	if typeRef == nil || typeRef.TypeName == nil || !ast.IsQualifiedName(typeRef.TypeName) {
+		return "", false
+	}
+	qualified := typeRef.TypeName.AsQualifiedName()
+	if qualified == nil || qualified.Left == nil || qualified.Right == nil ||
+		qualified.Left.Kind != ast.KindIdentifier || qualified.Left.Text() != reflection.TemporalNamespace {
+		return "", false
+	}
+	if _, ok := reflection.TemporalInfoByName(qualified.Right.Text()); !ok {
+		return "", false
+	}
+	// No namespace symbol: nothing declares `Temporal`, or its import does not resolve.
+	namespace := typeChecker.GetSymbolAtLocation(qualified.Left)
+	if namespace != nil {
+		namespace = checker.SkipAlias(namespace, typeChecker)
+	}
+	if namespace != nil && namespace.Flags&ast.SymbolFlagsNamespace != 0 && !IsGlobalBuiltIn(typeChecker, namespace, ast.SymbolFlagsNamespace) {
+		return "", false
+	}
+	return reflection.TemporalNamespace + "." + qualified.Right.Text(), true
 }

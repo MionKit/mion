@@ -479,6 +479,21 @@ export const bad = mion.route((ctx, id: string): string | Error => 'x');
 `}), diagnostics.CodeRouteReturnedErrorType)
 }
 
+// The author's own `Error` is a plain answer; a merge into the global one is still the global one.
+func TestReturnedErrorType_AnOwnErrorIsNotTheGlobalOne(t *testing.T) {
+	const merge = "declare global { interface Error { k: string } }\n"
+	for returned, source := range map[string]string{
+		"Error":  "class Error { k = '' }\n",
+		"Error ": "interface Error { k: string }\n",
+		"Mine":   "class Error { k = '' }\nclass Mine extends Error { j = '' }\n",
+	} {
+		assertCodes(t, checkBody(t, source+"export const r = mion.route((ctx): "+returned+" => null as any);\n"))
+	}
+	for returned, source := range map[string]string{"Error": merge, "Mine": merge + "class Mine extends Error { j = '' }\n"} {
+		assertCodes(t, checkBody(t, source+"export const r = mion.route((ctx): "+returned+" => null as any);\n"), diagnostics.CodeRouteReturnedErrorType)
+	}
+}
+
 func TestReturnedErrorType_CustomErrorSubclassIsReported(t *testing.T) {
 	assertCodes(t, check(t, map[string]string{"routes.ts": `import {createMionRouter} from '@mionjs/router';
 const mion = createMionRouter();
