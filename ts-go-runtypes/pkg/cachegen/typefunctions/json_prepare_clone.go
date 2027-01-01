@@ -389,7 +389,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 		liveSigs = append(liveSigs, sig)
 	}
 	result := codenode.Element("_r", nil)
-	ordered := orderIndexSignatures(liveSigs, ctx)
+	ordered := orderIndexSignatures(withoutIdleKeyFormats(liveSigs, ctx, isNoopForPrepareJsonSafe), ctx)
 	isAbsent := func(sig *reflection.RunType) bool { return wireShapeOf(ctx.ResolveRef(sig.Child), ctx) == wireAbsent }
 	arms := make([]indexArm, 0, len(ordered))
 	key := ctx.key("k", v)
@@ -837,6 +837,7 @@ func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitCont
 	if wireShapeOf(value, ctx) == wireAbsent {
 		return RTCode{Node: textNode("return{}"), Type: CodeRB}
 	}
+	rt = withoutIdleKeyFormats([]*reflection.RunType{rt}, ctx, nil)[0]
 	key := ctx.key("k", v)
 	keyGuard := indexSignatureKeyGuard(rt, ctx, key)
 	clone, ok := safeIndexValueCode(rt, v, key, ctx)
@@ -846,7 +847,7 @@ func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitCont
 	record := ctx.AnyType()
 	if wire := ctx.walker.ts().name(wireNameOf(rt.Child, ctx)); wire != nil {
 		keyType := "string"
-		if indexSignatureTier(rt, ctx) == 1 {
+		if isNumberKeyed(rt, ctx) {
 			keyType = "number"
 		}
 		record = codenode.ObjectType(codenode.TSItem{Name: "[k:" + keyType + "]", Type: wire})

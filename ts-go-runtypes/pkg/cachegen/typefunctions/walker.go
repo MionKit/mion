@@ -38,6 +38,8 @@ type Walker struct {
 	RootType *reflection.RunType
 	// FnName is the inner function's name in the emitted `function <FnName>(<args>){…}`.
 	FnName string
+	// keyFormats remembers which key types ask something of a key, see checkedKeyFormat.
+	keyFormats map[*reflection.RunType]bool
 	// RTFnHash is the namespaced JS cache key, so a runtype id can have one entry per rt fn in the global rtFnsCache.
 	// A dependency call to it is self-recursive.
 	RTFnHash string

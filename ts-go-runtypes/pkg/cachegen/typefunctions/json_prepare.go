@@ -307,7 +307,7 @@ func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v *codenode.Accessor, restore bool) RTCode {
 	var live []*reflection.RunType
 	deleted := map[*reflection.RunType]bool{}
-	for _, sig := range sigs {
+	for _, sig := range withoutIdleKeyFormats(sigs, ctx, nil) {
 		if sig == nil || sig.Child == nil {
 			continue
 		}

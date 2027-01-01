@@ -85,6 +85,7 @@ import "encoding/json"
 // v62 checks the limits of a bigint in a template mock: a v61 entry throws a raw RangeError on a fractional one.
 // v63 reports only the refusal of a refused format: a v62 entry replays the other findings under the same id.
 // v65 reads an optional tuple slot's `null` back as `undefined` unless its type holds `null`: a v64 entry leaves it in.
+// v65 also checks the format of a record's keys, which a v64 entry skips.
 const FormatVersion = 65
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.

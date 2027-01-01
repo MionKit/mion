@@ -50,7 +50,8 @@ export type TypeShape =
   // labelled, is `labels[elems.length]`. Both only under `GenOptions.tupleOptionalRest`.
   | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]; optionalFrom?: number; rest?: TypeShape}
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
-  | {kind: 'record'; value: TypeShape; structural?: ObjectStructural}
+  // `key`: a format on the key type, `Record<TF.Email, V>`; generated only under `keyFormats`.
+  | {kind: 'record'; value: TypeShape; key?: FormatLeafName; structural?: ObjectStructural}
   | {kind: 'union'; members: TypeShape[]}
   | {kind: 'intersection'; members: TypeShape[]}
   // A Set takes the ARRAY structural bag (it is an array on the wire), a Map
@@ -718,7 +719,12 @@ export interface GenOptions {
   /** Also draw unions whose members write the same JSON kind (`Date | string | bigint | URL`), where the encoder
    *  writes a member index. Off by default: one more union flavour in the draw would move every seed-pinned type. **/
   collidingUnions?: boolean;
+  /** Also draw records keyed by a format, and unions whose member such a key picks. Off by default, as above. **/
+  keyFormats?: boolean;
 }
+
+/** The formats a record key is drawn from. **/
+const KEY_FORMATS: readonly FormatLeafName[] = ['email', 'uuid', 'maxLen8', 'integer', 'min0max100'];
 
 export const WILD_GEN_OPTIONS: GenOptions = {
   maxDepth: 4,
@@ -1266,6 +1272,13 @@ export function genShape(ctx: Ctx, depth: number): TypeShape {
   ];
   // an index signature has no key bound, so a record never has a JSON maximum
   if (!bounded) builders.push(() => withRecordStructural(ctx, {kind: 'record', value: genShape(ctx, depth + 1)}));
+  if (!bounded && ctx.opts.keyFormats) {
+    builders.push(() => ({kind: 'record', key: pick(KEY_FORMATS), value: genShape(ctx, depth + 1)}));
+    builders.push(() => ({
+      kind: 'union',
+      members: (['email', 'uuid'] as const).map((key) => ({kind: 'record', key, value: genShape(ctx, depth + 1)})),
+    }));
+  }
   // Intersections + Map/Set round-trip, so every preset can emit them (the
   // primitive-brand arm inside genIntersection stays gated on `wild`). A Map
   // key is a plain string or number; the bounded lane keys by number, or by a
@@ -1687,7 +1700,7 @@ export function renderType(shape: TypeShape): string {
       return `[${slots.join(', ')}]`;
     }
     case 'record': {
-      const text = `Record<string, ${renderType(shape.value)}>`;
+      const text = `Record<${shape.key ? FORMAT_LEAVES[shape.key].tsText : 'string'}, ${renderType(shape.value)}>`;
       if (!shape.structural) return text;
       return `TF.FormattedObject<${text}, ${recordStructuralParams(shape.structural)}>`;
     }

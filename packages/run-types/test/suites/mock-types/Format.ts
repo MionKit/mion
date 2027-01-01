@@ -886,7 +886,7 @@ export const FORMAT_NESTED: Record<string, MockCase> = {
     value: () => ({mock: createMockDataFn(new Set<string>() as FormatSet), runType: getRunType(new Set<string>() as FormatSet)}),
   },
   record: {
-    title: 'a formatted record key, which the mock ignores',
+    title: 'a formatted record key',
     kind: 'objectLiteral',
     options: LISTS,
     static: () => ({mock: createMockDataFn<FormatRecord>(), runType: getRunType<FormatRecord>()}),

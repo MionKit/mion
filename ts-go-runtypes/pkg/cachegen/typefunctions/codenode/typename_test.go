@@ -46,6 +46,7 @@ func TestPrintAs_GivesTheTypeNamesItWrote(t *testing.T) {
 		{"its position", cast.At(0).Node(), []TypeName{{ValueType, "a"}}},
 		{"its last item", cast.FromEnd(1).Node(), []TypeName{{ValueType, "a"}}},
 		{"asserted", cast.NonNull(true).Node(), []TypeName{{ValueType, "a"}}},
+		{"as a number", cast.AsNumber().Node(), []TypeName{{ValueType, "a"}}},
 		{"unwrapped", cast.Unwrapped().Node(), []TypeName{{ValueType, "a"}}},
 		{"replaced, not the new value", cast.Replaced("x", v.As(NameType(TypeName{ValueType, "c"}), InParens)).Node(), []TypeName{{ValueType, "a"}}},
 		{"a cast of a cast", cast.As(NameType(TypeName{ValueType, "b"}), InParens).Node(), []TypeName{{ValueType, "a"}, {ValueType, "b"}}},

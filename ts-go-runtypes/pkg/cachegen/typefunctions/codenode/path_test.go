@@ -37,6 +37,7 @@ var pathRows = []struct {
 	{"cast and assertion", func(v, _, _ *Accessor) *Accessor {
 		return v.As(WordType("any"), InParens).Member("a", true).NonNull(true)
 	}, "'$.a'", nil},
+	{"as a number", func(v, _, _ *Accessor) *Accessor { return v.Member("a", true).AsNumber() }, "'$.a'", nil},
 	{"one local twice", func(v, i0, _ *Accessor) *Accessor { return v.Index(i0).Index(i0) }, "'$['+i0+']['+i0+']'", []string{"i0"}},
 
 	{"optional member", func(v, _, _ *Accessor) *Accessor { return v.OptionalMember("a", true) }, "'$.a'", nil},

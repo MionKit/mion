@@ -149,32 +149,37 @@ func indexSignatureKeyRegex(rt *reflection.RunType, ctx *EmitContext) (string, b
 	return "", false
 }
 
-// indexSignatureTier ranks signatures narrowest-first (0 is narrowest).
+// indexSignatureTier ranks signatures narrowest-first (0 is narrowest): a pattern or a checked format, a number, any key.
 func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
-	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned {
+	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned || checkedKeyFormat(rt, ctx) != nil {
 		return 0
 	}
-	if rt != nil && rt.Index != nil {
-		if index := ctx.ResolveRef(rt.Index); index != nil && index.Kind == reflection.KindNumber {
-			return 1
-		}
+	if isNumberKeyed(rt, ctx) {
+		return 1
 	}
 	return 2
 }
 
 // indexSignatureKeyGuard is the one key filter of every codec's index-signature arm, nil for a catch-all string one.
 func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Node {
+	var base *codenode.Node
 	if regex, ok := indexSignatureKeyRegex(rt, ctx); ok {
-		return codenode.Atom(ctx.hoistRegex(regex), ".test(", key, ")")
+		base = codenode.Atom(ctx.hoistRegex(regex), ".test(", key, ")")
+	} else if isNumberKeyed(rt, ctx) {
+		base = isNumberText(key)
 	}
-	if indexSignatureTier(rt, ctx) == 1 {
-		return codenode.Group("Number.isFinite(+", key, ")&&String(+", key, ")===", key)
+	index := checkedKeyFormat(rt, ctx)
+	switch {
+	case index == nil:
+		return base
+	case base == nil:
+		return codenode.Group(keyFormatCheck(index, ctx, key))
 	}
-	return nil
+	return codenode.Group(base, "&&", keyFormatCheck(index, ctx, key))
 }
 
 // orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.
-// No key reaches a catch-all after the first.
+// A format beside a catch-all of the same value refuses no key, so it is dropped too. No key reaches a second catch-all.
 func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if len(sigs) <= 1 {
 		return sigs
@@ -189,6 +194,10 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 		tier := indexSignatureTier(sig, ctx)
 		valueID := indexSigValueID(sig, ctx)
 		switch tier {
+		case 0:
+			if valueID != "" && valueID == catchAllValue && checkedKeyFormat(sig, ctx) != nil {
+				continue
+			}
 		case 1:
 			if valueID != "" {
 				if valueID == catchAllValue || seenNum[valueID] {
@@ -222,6 +231,15 @@ type indexLoopArms struct {
 	catchAll *indexLoopArm
 	// refusesRest: every key needs one of the type's own guarded signatures, and there is no catch-all.
 	refusesRest bool
+	// keyFormat is the type of every such key when its format is the only one, so the error names it.
+	keyFormat *reflection.RunType
+}
+
+func (arms indexLoopArms) throwBadKey(ctx *EmitContext, v, key *codenode.Accessor) *codenode.Node {
+	if arms.keyFormat != nil {
+		return throwBadKeyAt(ctx, arms.keyFormat, v.Index(key))
+	}
+	return throwInvalidAt(ctx, "never", v)
 }
 
 // indexLoopRules is how one index loop reads signatures in orderIndexSignatures order.
@@ -256,6 +274,9 @@ func compileIndexLoopArms(signatures []*reflection.RunType, ctx *EmitContext, ru
 		}
 	}
 	arms.refusesRest = catchAll == nil && len(guarded) > 0
+	if arms.refusesRest && len(guarded) == 1 {
+		arms.keyFormat = checkedKeyFormat(guarded[0], ctx)
+	}
 	if !arms.refusesRest && (catchAll == nil || rules.isIdle != nil && rules.isIdle(catchAll)) {
 		if patterns = withoutIdleTail(patterns, rules.isIdle); len(patterns) == 0 {
 			guarded = withoutIdleTail(guarded, rules.isIdle)
@@ -292,7 +313,7 @@ func compileIndexLoopArms(signatures []*reflection.RunType, ctx *EmitContext, ru
 
 // indexKey casts a number-keyed record's for-in string key to a numeric key type in TS only.
 func indexKey(sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
-	if ctx.walker != nil && indexSignatureTier(sig, ctx) == 1 {
+	if ctx.walker != nil && isNumberKeyed(sig, ctx) {
 		return key.As(ctx.walker.ts().only(typeNumberKey), 0)
 	}
 	return key

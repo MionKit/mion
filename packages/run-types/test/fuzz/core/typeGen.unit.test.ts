@@ -195,6 +195,19 @@ describe('typeGen — wild coverage', () => {
     expect(drawn).toBeGreaterThan(0);
   });
 
+  it('draws a format on a record key only when asked', () => {
+    let drawn = 0;
+    for (let i = 0; i < 200; i++) {
+      const plain = withSeededRandom(mixSeed(0x57, 'data', i), () => genType(DATA_GEN_OPTIONS));
+      eachShapeIn(plain, (s) => expect('key' in s && s.kind === 'record', 'a formatted key without the option').toBe(false));
+      const asked = withSeededRandom(mixSeed(0x57, 'data', i), () => genType({...DATA_GEN_OPTIONS, keyFormats: true}));
+      eachShapeIn(asked, (s) => {
+        if (s.kind === 'record' && 'key' in s) drawn++;
+      });
+    }
+    expect(drawn).toBeGreaterThan(0);
+  });
+
   // A plain user class carrying only data properties IS data: it validates
   // structurally, and the emitters treat it exactly like an object literal. It
   // used to be excluded from this preset, which left every strong oracle

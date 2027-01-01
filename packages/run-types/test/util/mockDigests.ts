@@ -273,7 +273,7 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     union: '67b71fac',
     map: '5dd7481a',
     set: '5c8a0081',
-    record: '29454bb9',
+    record: 'b1827671',
     loop: '0b1aec0a',
   },
   FORMAT_NUMBER: {
