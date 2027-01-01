@@ -1,4 +1,4 @@
-// Case types, joined templates and branded text: read as the text they are, in every function and on the wire.
+// Text types: case types, joined templates and branded text, read as the text they are.
 import {describe, expect, it} from 'vitest';
 import {
   createJsonDecoderFn,

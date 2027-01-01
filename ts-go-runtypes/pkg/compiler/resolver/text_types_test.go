@@ -26,7 +26,7 @@ type Flags<T> = {[K in keyof T]: boolean};
 type DeepPartial<T> = {[K in keyof T]?: DeepPartial<T[K]>};
 `
 
-// textTwins pairs a type with the one mion reads it as: both must give one id.
+// textTwins pairs a type with the one mion reads it as, under one id.
 var textTwins = []struct{ typeText, twin string }{
 	{"Uppercase<string>", "string"},
 	{"Lowercase<string>", "string"},
@@ -100,7 +100,7 @@ var textTwins = []struct{ typeText, twin string }{
 	{"Alias<Id | {a: string}>", "Id | {a?: string}"},
 	{"DeepPartial<{id: Id; n: Count}>", "{id?: Id; n?: Count}"},
 	{"`x-${Id}` | Partial<Id>", "`x-id-${string}` | Id"},
-	// A map that only widens: over plain `string` TypeScript gives `string` for both.
+	// The source fits these maps; over plain `string` TypeScript gives `string` too.
 	{"OrNull<string>", "string"},
 	{"OrNull<Id>", "Id"},
 	{"Loose<string>", "string"},
@@ -122,13 +122,12 @@ var textTwins = []struct{ typeText, twin string }{
 	{"[Uppercase<string>] & [TF.String<{minLength: 1}>]", "[string] & [TF.String<{minLength: 1}>]"},
 	{"[Partial<Two>] & [string]", "[string]"},
 	{"Partial<Id>[] & [Id]", "Id[] & [Id]"},
-	// Branded literals alone would make the key one text, which no key rule is: it stays open.
+	// No key rule is a single text: a key of branded literals alone stays open.
 	{"Record<`x-${'red' & Brand}`, number>", "Record<`x-${string}`, number>"},
 	{"Record<`x-${'red' & Brand}` & Brand, number>", "Record<`x-${string}`, number>"},
 	{"Record<`x-${'red' & Brand}-${Id}`, number>", "Record<`x-red-id-${string}`, number>"},
 }
 
-// scanRows scans one call per type text, in a program of its own.
 func scanRows(t *testing.T, typeTexts []string, asValue bool) protocol.Response {
 	t.Helper()
 	var source strings.Builder
@@ -165,7 +164,7 @@ func TestTextTypes_ReadAsTheirTwin(t *testing.T) {
 			}
 		}
 	}
-	// One id, one node: each side was scanned alone, so no node comes from the other.
+	// Each side was scanned alone, so no node comes from the other.
 	twinNodes := map[string]string{}
 	for _, node := range staticTwin.RunTypes {
 		twinNodes[node.ID] = nodeUnnamed(t, node)
@@ -178,7 +177,6 @@ func TestTextTypes_ReadAsTheirTwin(t *testing.T) {
 	}
 }
 
-// nodeUnnamed is the JSON of a node without the alias it was written as.
 func nodeUnnamed(t *testing.T, node *reflection.RunType) string {
 	t.Helper()
 	unnamed := *node
@@ -207,8 +205,7 @@ func TestTextTypes_MappedTypesThatStayObjects_Reflect(t *testing.T) {
 	}
 }
 
-// Reading these types makes new types in the checker: whether it happens first or last, unrelated types keep their ids,
-// member order and nodes, those spelled like a made one included.
+// Reading makes new types in the checker: unrelated types, even spelled like a made one, keep ids, member order and nodes.
 func TestTextTypes_ReadingOrderChangesNothing(t *testing.T) {
 	unrelated := optionsHeader + "export {};\nenum Num {A, B}\n"
 	for _, typeText := range []string{

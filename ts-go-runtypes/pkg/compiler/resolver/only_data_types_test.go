@@ -223,7 +223,7 @@ func argsText(diagnostic diagnostics.Diagnostic) string {
 	return strings.Join(diagnostic.Args, " ")
 }
 
-// Branded text is a plain string; an array, a tuple or an unchecked text rule with extra keys is not data.
+// Branded text is a plain string; an array, a tuple or a class with extra keys is not data.
 var brandedBaseRows = []struct {
 	typeText string
 	isData   bool
