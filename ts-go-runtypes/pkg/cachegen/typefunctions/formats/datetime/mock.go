@@ -60,7 +60,11 @@ type dateMocker struct {
 	params map[string]any
 	kind   boundKind
 	layout boundLayout
+	// written is what the layout can write in UTC; nil when no limit can leave it.
+	written *msRange
 }
+
+type msRange struct{ first, last int64 }
 
 func noLimits(params map[string]any) bool {
 	return !slices.ContainsFunc(boundOps, func(bound boundOp) bool { return hasBound(params, bound.key) })
@@ -99,6 +103,12 @@ func (mocker dateMocker) key(first, last []mockLimit) (*codenode.Node, bool) {
 			limit = limit.plus(bound.steps * step)
 		}
 		*bound.edge = append(*bound.edge, limit)
+		if written := mocker.written; written != nil && limit.live == nil && (limit.fixed < written.first || limit.fixed > written.last) {
+			if isLower := bound.edge == &first; isLower == (limit.fixed > written.last) {
+				return nil, false // only a leap second or an offset fits, and a mock writes neither
+			}
+			first, last = append(first, mockLimit{fixed: written.first}), append(last, mockLimit{fixed: written.last})
+		}
 	}
 	args := []*codenode.Node{tightest("Math.min", slices.Min[[]int64], last)}
 	if lower := tightest("Math.max", slices.Max[[]int64], first); lower != nil {
@@ -140,7 +150,8 @@ func (mocker dateMocker) date() (*codenode.Node, bool) {
 
 func (mocker dateMocker) time() (*codenode.Node, bool) {
 	mocker.kind, mocker.layout = timeKind, boundLayout{time: mocker.layout.time}
-	key, ok := mocker.key([]mockLimit{{fixed: 0}}, []mockLimit{{fixed: lastTimeMs(mocker.layout.time)}})
+	mocker.written = &msRange{last: lastTimeMs(mocker.layout.time)}
+	key, ok := mocker.key([]mockLimit{{fixed: 0}}, []mockLimit{{fixed: mocker.written.last}})
 	if !ok {
 		return nil, false
 	}
@@ -183,6 +194,8 @@ func (dateTimeEmitter) EmitMock(annotation *reflection.FormatAnnotation, call *c
 		timeText, _ := mocker.time()
 		return codenode.Code(dateText, "+"+jsquote.Double(layout.split)+"+", timeText), true
 	}
+	grid := dateGridOf(dateKind, layout.date)
+	mocker.written = &msRange{first: grid.first.UnixMilli(), last: grid.last.UnixMilli() + lastTimeMs(layout.time)}
 	key, ok := mocker.key(nil, []mockLimit{{fixed: lastDateMs + lastTimeMs(layout.time)}})
 	if !ok {
 		return nil, false

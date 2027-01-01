@@ -48,6 +48,8 @@ export const FEEDS_NOTHING = ['docs/', 'tools/', 'assets/', '.agents/', '.claude
 // code-digest only runs in the gate and the JS tests, so it feeds the JS lanes instead.
 const GO_BUILD = {prefix: 'ts-go-runtypes/', keep: (path) => isGoInput(path) && !path.startsWith('ts-go-runtypes/cmd/gen-') && !path.startsWith(CODE_DIGEST)};
 const CODE_DIGEST = 'ts-go-runtypes/cmd/code-digest/';
+// A JS test reads this table too.
+const CLOCK_TEXTS = 'ts-go-runtypes/pkg/cachegen/typefunctions/formats/datetime/testdata/clock_texts.json';
 
 // js-static still checks page links and CSS imports; the release gate and prod deploy still build them.
 // website.config.json names the site folder and the packages its code examples read.
@@ -62,7 +64,7 @@ const GO_TREE = ['ts-go-runtypes/', ...REPO_CONFIG];
 
 // The JS half of the repo as js-static reads it.
 // `container/` is in: code-import and link checks read its docs pages, the contract tests those and its benchmark maps.
-const JS_STATIC = ['packages/', 'scripts/', 'container/', CODE_DIGEST, 'vitest.config.ts', 'version.json', WEBSITE_CONFIG, 'drizzle-dialects.json', 'drizzle-suites.pin.json', '.env.sample', '.oxlintrc.json', '.oxfmtrc.json', 'eslint.config.js', '.github/workflows/', ...WORKSPACE];
+const JS_STATIC = ['packages/', 'scripts/', 'container/', CODE_DIGEST, CLOCK_TEXTS, 'vitest.config.ts', 'version.json', WEBSITE_CONFIG, 'drizzle-dialects.json', 'drizzle-suites.pin.json', '.env.sample', '.oxlintrc.json', '.oxfmtrc.json', 'eslint.config.js', '.github/workflows/', ...WORKSPACE];
 // The JS test, fuzz and Go-backed lanes read the same minus the page text, which only js-static's checks read.
 const CONTAINER_CODE = {prefix: 'container/', keep: (path) => !path.startsWith('container/website/content/')};
 const JS = JS_STATIC.map((entry) => (entry === 'container/' ? CONTAINER_CODE : entry));

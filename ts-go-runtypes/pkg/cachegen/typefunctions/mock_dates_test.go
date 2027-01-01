@@ -55,6 +55,12 @@ func TestMock_DateDraws(t *testing.T) {
 		{"a limit read in minutes", text, "dateTime", mockParams{"min": "2020-01-01T45:30"}, `mockDateTimeLayout(mockEpochMs(c.r,253402300799999,1577839530000),"ISO","T","ISO")`},
 		{"a limit read in minutes from 24 on", text, "dateTime", mockParams{"min": "2020-01-01T24:30"}, `mockDateTimeLayout(mockEpochMs(c.r,253402300799999,1577838270000),"ISO","T","ISO")`},
 
+		{"a yearless date-time", text, "dateTime", with(mockLayouts("MM-DD", "ISO"), "min", "2000-01-01T03:00:00+05:00"), `mockDateTimeLayout(mockEpochMs(c.r,978307199999,946684800000),"MM-DD","T","ISO")`},
+		{"after the last time", text, "time", mockParams{"gt": "23:59:59.999Z"}, ""},
+		{"past the year 9999", text, "dateTime", mockParams{"min": "9999-12-31T23:00:00-05:00"}, ""},
+		{"a Date past the year 9999", class, "nativeDate", mockParams{"min": "9999-12-31T23:00:00-05:00"}, "new Date(mockEpochMs(c.r,c.r.now(),253402315200000))"},
+		{"before the year 0", text, "dateTime", mockParams{"max": "0000-01-01T03:00:00+05:00"}, ""},
+		{"before a yearless January", text, "dateTime", with(mockLayouts("MM-DD", "ISO"), "max", "2000-01-01T03:00:00+05:00"), ""},
 		{"a layout nobody knows", text, "date", mockParams{"format": "nope"}, ""},
 		{"a time layout nobody knows", text, "time", mockParams{"format": "nope"}, ""},
 		{"a date limit nobody can read", text, "date", mockParams{"max": "x"}, ""},
@@ -195,7 +201,7 @@ func TestMock_ReadsTheValidatorsLimits(t *testing.T) {
 		}
 		compare("date", mockParams{"format": date}, dateLimit, step)
 		for time, timeLimit := range times {
-			compare("dateTime", mockLayouts(date, time), "2020-05-06T"+timeLimit, stepOf(time))
+			compare("dateTime", mockLayouts(date, time), "2000-05-06T"+timeLimit, stepOf(time))
 		}
 	}
 	for time, limit := range times {

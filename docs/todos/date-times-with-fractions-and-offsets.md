@@ -85,5 +85,7 @@ change touched, review its report against the code, and commit it as its own com
 - **A range can lose its order in UTC**: `min: '03:00:00+05:00'; max: '12:00:00+05:00'` is now a "no value fits" build error.
   The message shows both limits in UTC.
 - Temporal types did all this already, to the nanosecond. Nothing changed for them.
+- **Limits an offset moves past the first or last date** still build when a value fits: `max: '0000-01-01T03:00:00+05:00'`.
+  The mock throws when only an offset or a leap second fits, as it writes neither. With no year it stays in the year 2000.
 - Seeded mocks change only for a limit with an offset other than zero, on text formats and `Date`.
 - Speed: same as before for texts with `Z` or no offset. A text with another offset takes about a quarter more.
