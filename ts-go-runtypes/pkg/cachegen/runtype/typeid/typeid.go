@@ -129,10 +129,9 @@ func (computer *Computer) noteVisited(tsType *checker.Type) {
 	}
 }
 
-// ComputedID is the id a finished walk gave tsType.
-func (computer *Computer) ComputedID(tsType *checker.Type) (string, bool) {
-	id, ok := computer.cache[tsType]
-	return id, ok
+// ComputedID is the id a finished walk gave tsType, "" without one.
+func (computer *Computer) ComputedID(tsType *checker.Type) string {
+	return computer.cache[Readable(computer.typeChecker, tsType)]
 }
 
 // Compute returns the structural id of tsType, cached.

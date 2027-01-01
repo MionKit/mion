@@ -520,6 +520,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	if cache.idComputer.DepthExceeded() {
 		// Never project a truncated node.
 		cache.tooDeep[tsType] = cache.idComputer.DepthCulprit()
+		cache.recordVisited(visited)
 		return cache.refuseTooDeep(tsType)
 	}
 	if id, ok := cache.byStructural[structural]; ok {
@@ -530,7 +531,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 		// Same for decl files: two files declaring one shape share an id and editing EITHER must invalidate,
 		// so recordDeclFiles unions the incoming file in rather than dropping the first.
 		cache.recordDeclFiles(id, tsType)
-		cache.recordVisited(visited)
+		cache.recordNested(visited)
 		return id
 	}
 
@@ -560,7 +561,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	// Replace the placeholder in place: insertOrder already holds id.
 	reflection.PopulateFamily(node, cache.resolveNode)
 	cache.nodes[id] = node
-	cache.recordVisited(visited)
+	cache.recordNested(visited)
 	return id
 }
 
@@ -955,7 +956,7 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 	var nativeName string
 	if symbol := tsType.Symbol(); symbol != nil {
 		nativeName, node.Readonly = typeid.NativeClassName(cache.typeChecker, tsType)
-		node.TypeName = nativeName
+		node.TypeName = cmp.Or(nativeName, symbol.Name)
 		switch nativeName {
 		case "Date":
 			node.ClassRef = &reflection.ClassRef{Builtin: nativeName}
@@ -969,7 +970,6 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 		case "RegExp":
 			node.ClassRef = &reflection.ClassRef{Builtin: nativeName}
 		default:
-			node.TypeName = symbol.Name
 			// The BUILTIN name: the footer's `globalThis.<name>` is undefined for a subclass (`MyBytes extends Uint8Array`).
 			if builtin, ok := typeid.NotDataBuiltinOf(cache.typeChecker, cache.environment, tsType); ok {
 				node.ClassRef = &reflection.ClassRef{Builtin: builtin, Binary: typeid.IsBinaryBuiltin(cache.typeChecker, tsType)}

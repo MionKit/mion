@@ -206,16 +206,12 @@ export const id = getRunTypeId(value);
 	}
 }
 
-// editSources swaps the whole program and scans it, as the vite plugin does for one edit; each map is the full project.
-func editSources(t *testing.T, session *resolver.Session, sources map[string]string, sites ...string) {
+// editProject swaps the whole program and scans uses.ts, as the vite plugin does for one edit.
+func editProject(t *testing.T, session *resolver.Session, sources map[string]string) {
 	t.Helper()
-	for _, request := range []protocol.Request{
-		{Op: protocol.OpSetSources, Sources: withRealMarker(t, sources)},
-		{Op: protocol.OpScanFiles, Files: sites, IncludeEntryModules: true},
-	} {
-		if response := session.Dispatch(request); response.Error != "" {
-			t.Fatalf("%s: %s", request.Op, response.Error)
-		}
+	keepProjectUpload(t, session, false, sources)
+	if response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"uses.ts"}, IncludeEntryModules: true}); response.Error != "" {
+		t.Fatalf("scanFiles: %s", response.Error)
 	}
 }
 
@@ -250,6 +246,13 @@ func TestTypeDeps_StayCompleteAfterAnEdit(t *testing.T) {
 		{"{m: Mine<Id>}", []string{"middle.ts", "size.ts"}},
 		{"{n: Node}", []string{"middle.ts", "size.ts"}},
 		{"{k: Level}", []string{"size.ts"}},
+		{"Related", []string{"relay.ts", "related.ts", "size.ts"}},
+		{"{r: Related}", []string{"relay.ts", "related.ts", "size.ts"}},
+		{"Worker", []string{"relay.ts", "related.ts"}},
+		{"Names<Size>", []string{"related.ts", "size.ts"}},
+		{"{n: Names<{deep: Relay}>}", []string{"relay.ts", "related.ts", "size.ts"}},
+		{"Growing<string>", []string{"related.ts"}},
+		{"{el: HTMLElement; link: URL; list: Map<string, URL>}", nil},
 	} {
 		for shape, call := range markerCalls(testCase.typeText) {
 			project := map[string]string{
@@ -265,30 +268,38 @@ export interface Child extends Size {c: 1}
 export interface Node {next?: Node; size: Size}
 export type Mine<T> = {[K in keyof T]: T[K]};
 `,
+				"relay.ts": "import type {Size} from './size.ts';\nexport interface Relay extends Size {}\n",
+				// Types no member names: a base without members, `implements`, a type argument read through `keyof` or not at all.
+				"related.ts": `import type {Relay} from './relay.ts';
+export interface Related extends Relay {own: 1}
+export declare class Worker implements Relay {n: number}
+export type Names<T> = {names: keyof T};
+type Unread<T> = {plain: 1};
+export interface Growing<T> {again: Unread<Growing<T[]>>}
+`,
 				"uses.ts": `import {getRunTypeId} from '@mionjs/run-types';
 import type {Id, Level, Size} from './size.ts';
+import type {Relay} from './relay.ts';
+import type {Growing, Names, Related, Worker} from './related.ts';
 import type {Box, Child, Holder, Mine, Node, Outer} from './middle.ts';
 ` + call,
 			}
 			session := setupInline(t, project)
 			built := transformDeps(t, session, "uses.ts")
 			project["other.ts"] = "export const x = 2;\n"
-			editSources(t, session, project, "uses.ts")
+			editProject(t, session, project)
 			edited := transformDeps(t, session, "uses.ts")
 			for _, want := range testCase.want {
 				if !hasDep(built, want) || !hasDep(edited, want) {
-					t.Errorf("%s (%s): want %s, built %v, after an edit %v", testCase.typeText, shape, want, sourceDeps(built), sourceDeps(edited))
+					t.Errorf("%s (%s): want %s, built %v, after an edit %v", testCase.typeText, shape, want, built, edited)
 				}
 			}
-			if !slices.Equal(sourceDeps(built), sourceDeps(edited)) {
-				t.Errorf("%s (%s): built %v, after an edit %v", testCase.typeText, shape, sourceDeps(built), sourceDeps(edited))
+			// The lib files too: a list that grew with the DOM would flood the watcher.
+			if !slices.Equal(built, edited) || len(built) > 20 {
+				t.Errorf("%s (%s): want one short list, built %v, after an edit %v", testCase.typeText, shape, built, edited)
 			}
 		}
 	}
-}
-
-func sourceDeps(deps []string) []string {
-	return slices.DeleteFunc(slices.Clone(deps), func(dep string) bool { return strings.HasPrefix(dep, "lib.") })
 }
 
 // The second shape is known from the first build on, without any edit.
@@ -309,7 +320,13 @@ func TestTypeDeps_NestedSharedShapeAcrossFiles(t *testing.T) {
 
 // A file that left the chain must not keep triggering rebuilds.
 func TestTypeDeps_ForgetAFileThatLeftTheChain(t *testing.T) {
-	const call = "export const id = getRunTypeId<{size: Size}>();\nexport declare const value: {size: Size};\nexport const sameId = getRunTypeId(value);\n"
+	for shape, call := range markerCalls("{size: Size}") {
+		assertForgetsFiles(t, shape, call)
+	}
+}
+
+func assertForgetsFiles(t *testing.T, shape, call string) {
+	t.Helper()
 	uses := func(imports string) string {
 		return "import {getRunTypeId} from '@mionjs/run-types';\n" + imports + call
 	}
@@ -341,9 +358,9 @@ func TestTypeDeps_ForgetAFileThatLeftTheChain(t *testing.T) {
 		assertDep(t, transformDeps(t, session, "uses.ts"), "size.ts")
 		project := maps.Clone(before)
 		want := edit(project)
-		editSources(t, session, project, "uses.ts")
+		editProject(t, session, project)
 		if deps := transformDeps(t, session, "uses.ts"); hasDep(deps, "size.ts") || !hasDep(deps, want) {
-			t.Errorf("%s: want %s and no size.ts, got %v", label, want, sourceDeps(deps))
+			t.Errorf("%s (%s): want %s and no size.ts, got %v", label, shape, want, deps)
 		}
 	}
 }
