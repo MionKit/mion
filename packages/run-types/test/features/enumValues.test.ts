@@ -67,11 +67,6 @@ declare enum Half {
   A = 0.5,
   B,
 }
-// The first member's value is known only when the program runs.
-enum Size {
-  Word = 'abc'.length,
-  One = 1,
-}
 
 type Value = number | string;
 type Row = {a: Perm; b: Shift; c: Neg; d: Next; e: Frac; f: Text};
@@ -280,23 +275,6 @@ describe('a member of a declared enum', () => {
     accepts([createValidateFn<Level | null>(), createValidateFn(some)], [null, 0, 1, 7, 8]);
     accepts([createValidateFn<Branded>(), createValidateFn(branded)], [0, 1, 7, 8]);
     expect(createJsonDecoderFn<Level | null>()('7')).toBe(7);
-  });
-});
-
-describe('an enum with a value known only at run time, its error lowered', () => {
-  const size = Size.One as Size;
-
-  it('accepts the members with a known value, and guesses none', () => {
-    // @mion-downgrade-error data-enum-value-unknown
-    const validators = [createValidateFn<Size>(), createValidateFn(size)];
-    for (const isSize of validators) expect([0, 1, 2, 3].filter((value) => isSize(value))).toEqual([1]);
-    // @mion-downgrade-error data-enum-value-unknown
-    expect(createMockDataFn<Size>()()).toBe(1);
-  });
-
-  it('a call that leaves the member out has no error', () => {
-    const isOne = createValidateFn<Exclude<Size, Size.Word>>();
-    expect([0, 1, 2, 3].filter((value) => isOne(value))).toEqual([1]);
   });
 });
 

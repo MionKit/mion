@@ -180,6 +180,25 @@ describe('a literal Go spells another way than JavaScript', () => {
     expect(getRTUtils().findRTForType('mk', getRunTypeId<Bad.A>())).toBeUndefined();
   });
 
+  // Here, not in enumValues: scriptc refuses such an enum.
+  it('an enum with a value known only at run time accepts the known ones, and guesses none', () => {
+    enum Size {
+      Word = 'abc'.length,
+      One = 1,
+    }
+    const values = [0, 1, 2, 3, Size.Word];
+    // @mion-downgrade-error data-enum-value-unknown
+    const validators = [createValidateFn<Size>(), createValidateFn(Size.One as Size)];
+    for (const isSize of validators) expect(values.filter((value) => isSize(value))).toEqual([1]);
+    // @mion-downgrade-error data-enum-value-unknown
+    const mocks = [createMockDataFn<Size>(), createMockDataFn(Size.One as Size)];
+    for (const mock of mocks) expect(mock()).toBe(1);
+    type Known = Exclude<Size, Size.Word>;
+    for (const isOne of [createValidateFn<Known>(), createValidateFn(Size.One as Known)]) {
+      expect(values.filter((value) => isOne(value))).toEqual([1]);
+    }
+  });
+
   it('half a character', () => {
     expect(getRTUtils().findRTForType('mk', getRunTypeId<'\ud800'>())).toBeDefined();
     expect(getRTUtils().findRTForType('mk', getRunTypeId('\ud800' as const))).toBeDefined();
