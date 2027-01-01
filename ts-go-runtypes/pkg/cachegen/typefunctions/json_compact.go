@@ -173,17 +173,17 @@ func (slot compactDeclaredSlot) positionalRead(accessor *codenode.Accessor) *cod
 	return codenode.Group(accessor, "==="+slot.placeholder+"?undefined:", accessor)
 }
 
-// absentEntry writes `undefined` for an inherited name that never has another value.
+// absentEntry writes `undefined` for a required key, and for an inherited name a read would find on the prototype.
 func (slot compactDeclaredSlot) absentEntry() []RTCode {
-	if !slot.restoresName {
+	if slot.optional && !slot.restoresName {
 		return nil
 	}
 	return []RTCode{objectEntry(slot.name, slot.isSafeName, textExpr("undefined"))}
 }
 
-// absentFromKeyedWire: an optional property only holding `undefined` never has its key on a keyed wire (roleAbsent).
+// absentFromKeyedWire: a property only holding `undefined` never has its key on a keyed wire (roleAbsent).
 func absentFromKeyedWire(slot compactDeclaredSlot, ctx *EmitContext) bool {
-	return slot.optional && wireShapeOf(ctx.ResolveRef(slot.childRef), ctx) == wireAbsent
+	return wireShapeOf(ctx.ResolveRef(slot.childRef), ctx) == wireAbsent
 }
 
 // emitObjectCompactForJson puts declared props at 0..N-1 in canonical order; a placeholder keeps later ones aligned.

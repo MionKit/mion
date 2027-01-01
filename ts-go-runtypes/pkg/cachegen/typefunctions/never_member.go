@@ -26,7 +26,7 @@ func readAsRecord(v *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {
 	if !ctx.TypedInput() {
 		return v
 	}
-	return v.As(typeUnknownRecord, codenode.ThroughUnknown)
+	return v.As(ctx.walker.ts().only(typeUnknownRecord), codenode.ThroughUnknown)
 }
 
 // refuseNeverMember runs before the body: parse builds its result from the members it reads, and skips this one.

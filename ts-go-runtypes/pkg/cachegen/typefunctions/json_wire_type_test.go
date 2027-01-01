@@ -479,7 +479,7 @@ func TestCloneWireTypePrinter_FollowsJsonUndefined(t *testing.T) {
 		"tuple":  "[null, null?]",
 		"set":    "null[]",
 		"map":    "[string, null][]",
-		"obj":    "{k?: unknown; s: string}",
+		"obj":    "{k?: unknown; s: string; u?: undefined}",
 	}
 	for id, want := range cases {
 		got, err := wireTypeText(t, nodes, id, RenderOpts{})

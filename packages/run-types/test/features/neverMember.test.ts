@@ -333,6 +333,124 @@ describe('joined types that disagree on a member', () => {
   });
 });
 
+const strategies = ['clone', 'mutate', 'compact'] as const;
+
+describe('a slot typed `undefined` takes nothing else', () => {
+  type Slot = {a?: never; b: string};
+  const slot: Slot = {b: 'x'};
+  const parsers = (): Array<(value: unknown) => unknown> => [
+    createParseFn<Slot>(),
+    createParseFn(slot),
+    createParseFn<Slot>(undefined, {strategy: 'mutate'}),
+    createParseFn(slot, {strategy: 'mutate'}),
+  ];
+
+  it('a key that is there', () => {
+    for (const parse of parsers()) {
+      expect(parse({b: 'x'})).toEqual({b: 'x'});
+      expect(() => parse({a: 1, b: 'x'})).toThrow('expected undefined at $.a, got number');
+      expect(() => parse({a: null, b: 'x'})).toThrow('expected undefined at $.a, got null');
+    }
+  });
+
+  it('a key in the JSON text', () => {
+    for (const parse of [
+      createJsonParseFn<Slot>(),
+      createJsonParseFn(slot),
+      createJsonParseFn<Slot>(undefined, {strategy: 'mutate'}),
+      createJsonParseFn(slot, {strategy: 'mutate'}),
+    ]) {
+      expect(parse('{"b":"x"}')).toEqual({b: 'x'});
+      // A native build checks the JSON kind first, and says `null`.
+      expect(() => parse('{"a":1,"b":"x"}')).toThrow(/expected (undefined|null) at \$\.a, got number/);
+      expect(() => parse('{"a":null,"b":"x"}')).toThrow('expected undefined at $.a, got null');
+    }
+  });
+
+  it('a compact slot takes `null`, which is how it writes `undefined`', () => {
+    for (const parse of [
+      createJsonParseFn<Slot>(undefined, {strategy: 'compact'}),
+      createJsonParseFn(slot, {strategy: 'compact'}),
+    ]) {
+      expect(parse('[null,"x"]')).toEqual({b: 'x', a: undefined});
+      expect(() => parse('[1,"x"]')).toThrow('expected undefined at $[0], got number');
+    }
+  });
+
+  it('a name every object inherits', () => {
+    const parse = createJsonParseFn<{constructor?: undefined; b: string}>();
+    expect(parse('{"b":"x"}')).toEqual({b: 'x', constructor: undefined});
+    expect(() => parse('{"constructor":1,"b":"x"}')).toThrow('expected undefined at $.constructor, got number');
+  });
+
+  it('a list, a tuple, a Map, a Set, a record and the root', () => {
+    const refused: Array<[(value: unknown) => unknown, unknown, unknown, string]> = [
+      [createParseFn<undefined[]>(), [null], [1], 'undefined at $[0]'],
+      [createParseFn<[string, void?]>(), ['a', null], ['a', 1], 'void at $[1]'],
+      [createParseFn<Map<string, undefined>>(), [['a', null]], [['a', 1]], 'undefined at $[0][1]'],
+      [createParseFn<Set<undefined>>(), [null], [1], 'undefined at $[0]'],
+      [createParseFn<Record<string, undefined>>(), {}, {a: null}, 'undefined at $.a'],
+      [createParseFn<void>(), [null], [1], 'void at $'],
+      [createParseFn<undefined>(), null, 1, 'undefined at $'],
+    ];
+    for (const [parse, written, wrong, expected] of refused) {
+      expect(() => parse(structuredClone(written))).not.toThrow();
+      expect(() => parse(wrong)).toThrow(`expected ${expected}, got`);
+    }
+  });
+
+  it('mutate keeps the key the other member of a union declares', () => {
+    const parse = createJsonParseFn<{a?: undefined} | {a: string}>(undefined, {strategy: 'mutate'});
+    expect(parse('{"a":"x"}')).toEqual({a: 'x'});
+  });
+});
+
+describe('what the encoder writes for `undefined` parses back', () => {
+  interface Slots {
+    opt?: undefined;
+    req: undefined;
+    or: string | undefined;
+    list: undefined[];
+    pair: [undefined, void?];
+    rest: [string, ...undefined[]];
+    map: Map<undefined, void>;
+    set: Set<undefined>;
+  }
+  // Fresh each time: `mutate` writes into the value.
+  const slots = (): Slots => ({
+    opt: undefined,
+    req: undefined,
+    or: undefined,
+    list: [undefined],
+    pair: [undefined, undefined],
+    rest: ['a', undefined],
+    map: new Map([[undefined, undefined]]),
+    set: new Set([undefined]),
+  });
+
+  it('in every slot', () => {
+    const encoders = [
+      createJsonEncoderFn<Slots>(undefined, {strategy: 'clone'}),
+      createJsonEncoderFn<Slots>(undefined, {strategy: 'mutate'}),
+      createJsonEncoderFn<Slots>(undefined, {strategy: 'compact'}),
+    ];
+    const parsers = [
+      createJsonParseFn<Slots>(undefined, {strategy: 'clone'}),
+      createJsonParseFn<Slots>(undefined, {strategy: 'mutate'}),
+      createJsonParseFn<Slots>(undefined, {strategy: 'compact'}),
+    ];
+    strategies.forEach((strategy, index) => {
+      const text = encoders[index](slots())!;
+      expect(parsers[index](text), strategy).toEqual(slots());
+    });
+  });
+
+  it('at the root', () => {
+    expect(createJsonParseFn<void>()(createJsonEncoderFn<void>()(undefined)!)).toBe(undefined);
+    expect(createJsonParseFn<undefined>()(createJsonEncoderFn<undefined>()(undefined)!)).toBe(undefined);
+  });
+});
+
 describe('a value typed as a clash', () => {
   type Clash = {k: 0} & {k: 1};
 

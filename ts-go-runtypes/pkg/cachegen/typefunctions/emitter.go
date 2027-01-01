@@ -151,11 +151,16 @@ func (ctx *EmitContext) InRootTuple() bool {
 // emitObjectValidate to drop its own `typeof === 'object'` guard as a direct union member, where
 // emitUnionValidate's one shared guard already covers the whole OR-chain.
 func (ctx *EmitContext) ParentIsUnion() bool {
-	if ctx.walker == nil || len(ctx.walker.Stack) < 2 {
-		return false
-	}
-	parent := ctx.walker.Stack[len(ctx.walker.Stack)-2].RT
+	parent := ctx.parentFrame()
 	return parent != nil && parent.Kind == reflection.KindUnion
+}
+
+// parentFrame is the type the current node is a child of, nil at the root.
+func (ctx *EmitContext) parentFrame() *reflection.RunType {
+	if ctx.walker == nil || len(ctx.walker.Stack) < 2 {
+		return nil
+	}
+	return ctx.walker.Stack[len(ctx.walker.Stack)-2].RT
 }
 
 // HasVariantOption reports whether this walker renders the variant `name`; children share it, so it holds at any depth.

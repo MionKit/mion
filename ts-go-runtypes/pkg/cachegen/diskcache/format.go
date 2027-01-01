@@ -96,7 +96,9 @@ import "encoding/json"
 // typed array as data: an older entry holds an object with every method, or drops the value. It
 // also casts a template field in typed output: an older entry prints text that TypeScript refuses.
 // v75 reads a date text without an offset as UTC: an older entry reads it in the zone of the machine.
-const FormatVersion = 75
+// v76 refuses any value but `undefined` where a parse reads one, takes `never[]` as an empty list, and hands a wrong value of
+// removeUnknownKeys back as it is: an older entry does none of it.
+const FormatVersion = 76
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
