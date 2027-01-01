@@ -10,9 +10,9 @@ import (
 // class copy keeps the prototype but never runs the constructor, so `#private` fields refuse (unknown-keys-private-fields). A symbol-keyed
 // property refuses (unknown-keys-symbol-key): the code cannot name the symbol, and copying every own symbol would keep undeclared
 // ones; a `[k: symbol]: V` signature declares them all. `overrideRemoveUnknownKeys<T>()` is the escape hatch.
-// A value of another kind is handed back as it is, so it never throws and validate answers the same before and after.
-// Not promised: a key no signature takes is dropped as unknown, a value that contains itself overflows as in validate,
-// and a getter of a class is left to the prototype, so a plain object loses its own key of that name.
+// A value of another kind is handed back as is, so it never throws and validate answers the same before and after.
+// Not promised: a key no signature takes is dropped, a value that contains itself overflows as in validate,
+// and a class getter is left to the prototype, so a plain object loses its own key of that name.
 // No key-count gate: on V8, `Object.keys(x).length === N` costs more than the rebuild (1.6x slower).
 type RemoveUnknownKeysEmitter struct {
 	shared sharedValuesMode
@@ -332,7 +332,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		return handBackOthers(rt, v, emitter.buildIndexObject(typeRT, v, start, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx), ctx)
 	}
 	if len(props) == 0 {
-		// The exact shape is `{}` whatever v holds.
+		// The copy is `{}` whatever keys v has.
 		return handBackOthers(rt, v, RTCode{Node: textNode("return{}"), Type: CodeRB}, ctx)
 	}
 	cloneRT := rt
@@ -342,13 +342,13 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	}
 	clone := buildSafeObjectCloneCode(cloneRT, props, ctx)
 	if clone.Type == CodeRB {
-		// The mixed-optionality accumulator already returns.
+		// The accumulator already returns.
 		return handBackOthers(rt, v, clone, ctx)
 	}
 	return handBackOthers(rt, v, wrapped("return ", clone, "", CodeRB), ctx)
 }
 
-// copyIf hands v back when it is not of the kind copied. A union arm runs behind its own guard.
+// copyIf skips the kind test in a union arm, which runs behind its own guard.
 func copyIf(ofKind *codenode.Node, copied RTCode, v *codenode.Accessor, ctx *EmitContext) RTCode {
 	if ctx.ParentIsUnion() {
 		return copied
@@ -356,7 +356,7 @@ func copyIf(ofKind *codenode.Node, copied RTCode, v *codenode.Accessor, ctx *Emi
 	return expr(codenode.Group(ofKind, "?", copied.Node, ":", v))
 }
 
-// handBackOthers returns what validate refuses by kind before a copy makes an object of it.
+// handBackOthers: a copy would make an object of a value validate refuses by kind.
 func handBackOthers(rt *reflection.RunType, v *codenode.Accessor, body RTCode, ctx *EmitContext) RTCode {
 	if body.Type == CodeNS || ctx.ParentIsUnion() {
 		return body
@@ -475,7 +475,7 @@ func (emitter RemoveUnknownKeysEmitter) elementCode(child *reflection.RunType, a
 	return safeChildCode(child, accessor, ctx)
 }
 
-// emitArray always returns a fresh array, even when elements clone to themselves: arrays are mutable.
+// emitArray copies even when elements clone to themselves: arrays are mutable.
 func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
 		return copyIf(isArray(v), expr(v, ".slice()"), v, ctx)
@@ -503,7 +503,7 @@ func itemFunction(item *codenode.Accessor, of, result *codenode.TSType, elem *co
 	return codenode.Function(codenode.FunctionCode{Params: params, Result: result, Body: elem, Returns: true})
 }
 
-// emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
+// emitTuple copies every tuple; optional slots keep `undefined`, no JSON `null` placeholder.
 func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if len(rt.Children) == 0 {
 		return copyIf(isArray(v), asTypeOfCode(rt, expr(v, ".slice()"), ctx), v, ctx)
@@ -654,7 +654,7 @@ func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType,
 	return classDeserializeExpr(rt, copied)
 }
 
-// emitNativeIterable always returns a fresh Map / Set: both are mutable.
+// emitNativeIterable copies every Map / Set: both are mutable.
 func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	ctor := "Set"

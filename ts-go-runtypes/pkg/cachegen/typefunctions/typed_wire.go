@@ -478,7 +478,7 @@ func typedIterableRestore(rt *reflection.RunType, ctx *EmitContext, v, index, re
 		countLoop(index, lengthOf(v), fill).Node, "return ", result, "}", throwInvalidAt(ctx, "array", v)), Type: CodeRB}
 }
 
-// newCollection names its types when one is `never`: TypeScript would infer `any`, which strict code does not take there.
+// newCollection names its types when one is `never`: TypeScript would infer `any`, which strict code refuses.
 func newCollection(rt *reflection.RunType, ctx *EmitContext, class string) *codenode.Node {
 	var types []*codenode.TSType
 	hasNever := false
@@ -1129,7 +1129,7 @@ func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		return wireRead{}, false
 	}
 	if item := ctx.ResolveRef(rt.Child); item != nil && item.Kind == reflection.KindNever {
-		// Strict TypeScript does not take the `any[]` of `new Array(n)` as a `never[]`.
+		// Strict TypeScript refuses the `any[]` of `new Array(n)` as a `never[]`.
 		return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "if(", v, ".length!==0)", throwInvalidAt(ctx, "never", v.At(0))), textExpr("[]"))
 	}
 	result := ctx.element("a", v)

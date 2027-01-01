@@ -375,7 +375,7 @@ func wireShapeFunc(w *typeprint.Walk, emit *EmitContext) typeprint.ShapeFunc {
 }
 
 // isNonWireMember is a DataOnly<T> drop plus the index signatures the encoder skips; others it writes or throws on.
-// TypeScript reads `constructor` on every object, so an encoder that never writes it cannot return a type that has it.
+// TypeScript reads `constructor` on every object, so a wire type cannot have one its encoder never writes.
 func isNonWireMember(w *typeprint.Walk, emit *EmitContext, member *reflection.RunType) bool {
 	if member.Kind == reflection.KindIndexSignature {
 		return typeprint.IsNonDataMember(w, member) || wireIndexSkipped(member, emit)

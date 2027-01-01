@@ -84,8 +84,7 @@ export function runCloneFuzzBudgeted(
   };
 }
 
-/** One target × one seed: valid, extras, and junk passes. Runs INSIDE a
- *  `withSeededRandom` scope (mock + extras + junk all draw seeded entropy). **/
+/** Runs INSIDE a `withSeededRandom` scope: mock, extras and junk all draw seeded entropy. **/
 function cloneFuzzOneIteration(target: CloneFuzzTarget, seed: number, out: CloneViolation[]): void {
   // --- valid pass ---
   let valid: unknown;
@@ -103,10 +102,7 @@ function cloneFuzzOneIteration(target: CloneFuzzTarget, seed: number, out: Clone
     });
     return;
   }
-  // The clone oracles are only defined over CONFORMING values. A mock that
-  // fails validate would make every check vacuous, so it is surfaced as a
-  // violation here (it is really the value fuzzer's O1 ground) instead of
-  // being skipped silently.
+  // A mock that fails validate (the value fuzzer's O1) would make every check vacuous, so never skip it silently.
   if (!isConforming(target, valid)) {
     out.push({
       oracle: 'O15',
@@ -125,8 +121,7 @@ function cloneFuzzOneIteration(target: CloneFuzzTarget, seed: number, out: Clone
   if (extras) {
     const ctx = {seed, phase: 'extras' as ClonePhase};
     if (!isConforming(target, extras.value)) {
-      // The one-directional soundness contract of the mutator was broken —
-      // a harness bug, reported loudly rather than fed to the oracles.
+      // The mutator broke its one-directional soundness contract: a harness bug, not one for the oracles.
       out.push({
         oracle: 'O15',
         target: target.title,
@@ -140,13 +135,13 @@ function cloneFuzzOneIteration(target: CloneFuzzTarget, seed: number, out: Clone
     }
   }
 
-  // --- junk pass: random data, and the valid value with one nested value gone or swapped ---
+  // --- junk pass: random data, and a broken copy of the valid value ---
   for (const junk of [randomJunk(0), breakValue(valid)]) {
     push(out, checkCloneRobustness(target, junk, {seed, phase: 'junk'}));
   }
 }
 
-/** A copy with one random key or item deleted, cut off or replaced by junk. **/
+/** A copy broken at one random key or item. **/
 function breakValue(valid: unknown): unknown {
   const value = deepCopyValue(valid);
   const slots: Array<[Record<string, unknown>, string]> = [];

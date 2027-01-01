@@ -146,16 +146,13 @@ func (ctx *EmitContext) InRootTuple() bool {
 	return root != nil && root.Kind == reflection.KindTuple
 }
 
-// ParentIsUnion reports whether the immediate parent frame is a union; compileNode resolves refs before
-// pushStack, so the parent frame is the real resolved type, never a ref placeholder. Used by
-// emitObjectValidate to drop its own `typeof === 'object'` guard as a direct union member, where
-// emitUnionValidate's one shared guard already covers the whole OR-chain.
+// ParentIsUnion lets an arm drop its own kind guard: the union's guard covers it, as emitUnionValidate's shared one.
 func (ctx *EmitContext) ParentIsUnion() bool {
 	parent := ctx.parentFrame()
 	return parent != nil && parent.Kind == reflection.KindUnion
 }
 
-// parentFrame is the type the current node is a child of, nil at the root.
+// parentFrame is nil at the root, and never a ref: compileNode resolves refs before pushStack.
 func (ctx *EmitContext) parentFrame() *reflection.RunType {
 	if ctx.walker == nil || len(ctx.walker.Stack) < 2 {
 		return nil

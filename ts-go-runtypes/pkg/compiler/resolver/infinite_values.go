@@ -14,7 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// infiniteValues reports each infinite number, once, a JSON function or JSON schema of root writes, as JSON has only `null` for it.
+// infiniteValues reports each infinite number a JSON function or schema of root writes, as JSON has only `null` for it.
 func (sess *Session) infiniteValues(root *reflection.RunType, demands []protocol.SiteDemand, refTable map[string]*reflection.RunType) []diskcache.CachedDiagnostic {
 	recorder := newFormatProblemRecorder(sess, refTable)
 	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }

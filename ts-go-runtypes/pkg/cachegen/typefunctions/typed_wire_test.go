@@ -1105,7 +1105,7 @@ func TestTypedWire_UnionUndefinedArmReadsItsPayloadInParseOnly(t *testing.T) {
 	}
 }
 
-// The wire type holds the `undefined` key so the check reads it typed; TypeScript infers `any` for a `new Set()` of `never`.
+// The wire type keeps the `undefined` key, so its check is typed; TypeScript infers `any` for a `new Set()` of `never`.
 func TestTypedWire_ParseOfUndefinedKeysAndNeverItems(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"str":   {ID: "str", Kind: reflection.KindString},

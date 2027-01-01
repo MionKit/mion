@@ -47,7 +47,7 @@ func throwNeverMember(member *reflection.RunType, ctx *EmitContext, v *codenode.
 	return throwInvalidAt(ctx, "never", readAsRecord(v, ctx).Member(member.Name, member.IsSafeName && !ctx.TypedInput()))
 }
 
-// neverItem is a `never` in a list, which is always empty, so a codec has nothing to do. Alone it is no type to encode.
+// neverItem: a list of `never` is always empty, so its codec does nothing; a `never` alone has no encoding.
 func neverItem(ctx *EmitContext) RTCode {
 	if ctx.IsRoot() {
 		return RTCode{Type: CodeNS}
