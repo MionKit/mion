@@ -216,6 +216,32 @@ func TestMock_BrandOnAContainer(t *testing.T) {
 	}
 }
 
+// The build error reads keys by asksKeyFormat, the generated check by checkedKeyFormat.
+func TestKeyFormat_BothAnswersAgree(t *testing.T) {
+	rows := append(slices.Clone(mockFormatRows), mockFormatRow{title: "a rewrite", kind: reflection.KindString, name: "stringFormat", params: mockParams{"transform": mockParams{"trim": true}}})
+	asking := 0
+	for _, row := range rows {
+		if row.kind != reflection.KindString && row.kind != reflection.KindNumber {
+			continue
+		}
+		for _, overrides := range []map[string]string{nil, {overrideOpKeyForTag("val"): "abc"}, {overrideOpKeyForTag("fmt"): "abc"}} {
+			index := mockFormatted("key", row.kind, row.name, row.params)
+			index.Overrides = overrides
+			ctx := &EmitContext{walker: NewWalker(&reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral}, "own_root", PrepareForJsonCloneEmitter{})}
+			checks := checkedKeyFormat(&reflection.RunType{Kind: reflection.KindIndexSignature, Index: index}, ctx) != nil
+			if asks := asksKeyFormat(index); asks != checks {
+				t.Errorf("%s, %v: asksKeyFormat says %v, checkedKeyFormat %v", row.title, overrides, asks, checks)
+			}
+			if checks {
+				asking++
+			}
+		}
+	}
+	if asking == 0 || asking == len(rows)*3 {
+		t.Errorf("%d rows ask something, want some and not all", asking)
+	}
+}
+
 // TestMock_FormatOfAKey: a key is drawn as its format asks; one that asks nothing changes nothing.
 func TestMock_FormatOfAKey(t *testing.T) {
 	keyed := func(key *reflection.RunType) string {

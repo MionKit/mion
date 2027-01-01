@@ -87,7 +87,7 @@ func keyReadAs(index *reflection.RunType) string {
 	return "any text"
 }
 
-// asksKeyFormat: the format checks the key or would rewrite it.
+// asksKeyFormat answers as checkedKeyFormat does, without a walk.
 func asksKeyFormat(index *reflection.RunType) bool {
 	if index.FormatAnnotation == nil {
 		return false
