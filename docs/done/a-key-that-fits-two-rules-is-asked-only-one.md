@@ -78,7 +78,9 @@ their fixed start or end differs, or when they are two exact formats (an email i
 - A rule that no key reaches is dropped. So `Record<string, number> & Record<number, number | string>` is read as numbers.
 - `{[k: number]: {a: number}; [k: string]: {a: number; b?: string}}` refuses `{1: {a: 1, b: 5}}`, as TypeScript does.
 - Typed output of a joined record with a wider number key did not compile. Its text key now prints both values.
-- Mocks draw the rules in the same order. Seeded mocks of a type with two or more key rules can change.
+- The id of an object holds which value fits which, unless it is the usual case, a value that fits the one of the text key.
+  `Uppercase<string>` has the id of `string` but fits other values, so one id could mean two orders.
+- Mocks and JSON schemas list the rules in the same order. Seeded mocks of a type with two or more key rules can change.
 - Downgraded to a warning, the error leaves today's function in the new order: a shared key follows one rule.
 
 Not covered:
@@ -86,4 +88,7 @@ Not covered:
 - Two values that each fit the other, such as `{a; b?}` and `{a; c?}`: the rule of the narrowest key is asked alone.
 - `{a: number}` beside `Record<string, number>`: the first counts as the narrower one.
 - A type read from a written `{…}` value: TypeScript does not count its missing optional fields.
-- A pair mion cannot judge, such as two versions of a uuid, counts as overlapping.
+- A value TypeScript takes but does not call a subtype, such as `{kind: 'a'}` beside `{kind: string; note?: string}`: the
+  first counts as the narrower one, so `note` is neither checked nor kept under a key both rules take.
+- A pair mion cannot judge counts as overlapping: two versions of a uuid, a template beside a format, or two templates with
+  the same start and end, such as `a${number}` and `a${number}b${number}`.

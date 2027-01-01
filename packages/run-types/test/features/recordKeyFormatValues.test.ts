@@ -1,7 +1,7 @@
 // Not built natively: two formatted keys of one type are one `string` key there.
 
 import {expect, it} from 'vitest';
-import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn, createJsonSchemaFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 // Type-only bindings erase the named import, so this one registers the format pure fns.
 import '@mionjs/run-types/formats';
@@ -46,6 +46,11 @@ it('validates the same from a value', () => {
 it('the narrower value is asked of a key that fits both', () => {
   const validate = createValidateFn<Templates>();
   expect([{'id-1': 1}, {'id-1': 'x'}, {'id-1234': 'x'}].map(validate)).toEqual([true, false, true]);
+});
+
+it('the JSON schema takes the value of a key that the format refuses', () => {
+  const {patternProperties} = createJsonSchemaFn<Templates>()() as {patternProperties: Record<string, unknown>};
+  expect(Object.values(patternProperties)).toEqual([{anyOf: [{type: 'number'}, {anyOf: [{type: 'number'}, {type: 'string'}]}]}]);
 });
 
 it('a mock gives each key the value its format asks for', () => {

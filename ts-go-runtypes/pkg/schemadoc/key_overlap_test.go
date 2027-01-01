@@ -18,6 +18,8 @@ func templateKey(start, end string) *reflection.RunType {
 func TestKeysOverlap(t *testing.T) {
 	text, number := &reflection.RunType{Kind: reflection.KindString}, &reflection.RunType{Kind: reflection.KindNumber}
 	symbol := &reflection.RunType{Kind: reflection.KindSymbol}
+	middle := templateKey("", "")
+	middle.Literal = map[string]any{"templateLiteral": map[string]any{"texts": []any{"", "x", ""}, "placeholders": []any{map[string]any{}, map[string]any{}}}}
 	email := keyOf("email", map[string]any{"pattern": map[string]any{"source": presetFormats["email"][0]}})
 	ownEmail := keyOf("email", map[string]any{"pattern": map[string]any{"source": ".+"}})
 	uuid, short := keyOf("uuid", nil), keyOf("stringFormat", map[string]any{"maxLength": 5.0})
@@ -40,6 +42,7 @@ func TestKeysOverlap(t *testing.T) {
 		{"-, number", templateKey("-", ""), number, true},
 		{"1, number", templateKey("1", "0"), number, true},
 		{"%, number", templateKey("", "%"), number, false},
+		{"x in the middle, number", middle, number, false},
 		{"email, uuid", email, uuid, false},
 		{"email, number", email, number, false},
 		{"own email, uuid", ownEmail, uuid, true},

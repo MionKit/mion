@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"cmp"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
@@ -195,22 +194,9 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *coden
 	return codenode.Group(base, "&&", keyFormatCheck(index, ctx, key))
 }
 
-// sortIndexSignatures puts first, for any key, the rule with the value it asks for: narrowest key first, but a narrower
-// value before a wider one. Ties go by key id, so the written order changes nothing.
+// sortIndexSignatures puts first, for any key, the rule with the value it asks for.
 func sortIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
-	if len(sigs) <= 1 {
-		return sigs
-	}
-	ordered := slices.Clone(sigs)
-	slices.SortStableFunc(ordered, func(a, b *reflection.RunType) int {
-		tier := indexSignatureTier(a, ctx)
-		if order := cmp.Compare(tier, indexSignatureTier(b, ctx)); order != 0 || tier == tierPatternProp {
-			return order
-		}
-		return cmp.Compare(a.Index.ID, b.Index.ID)
-	})
-	ordered, _ = schemadoc.OrderKeyRules(ordered, ctx.ResolveRef)
-	return ordered
+	return schemadoc.SortKeyRules(sigs, func(sig *reflection.RunType) int { return indexSignatureTier(sig, ctx) }, ctx.ResolveRef)
 }
 
 // orderIndexSignatures is sortIndexSignatures without the rules no key reaches, so Record<string | number, T> stays flat.

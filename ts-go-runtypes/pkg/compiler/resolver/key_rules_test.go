@@ -105,7 +105,7 @@ func TestKeyRules_TheseBuild(t *testing.T) {
 		"{[key: TF.Email]: number; [key: string]: number | string}", "{[key: TF.Email]: number; [key: TF.UUIDv4]: string}",
 		"{[key: TF.Int8]: 'a'; [key: number]: string}", "{[key: `a-${string}`]: number; [key: `b-${string}`]: string}",
 		"{[key: `id-${string}`]: string; [key: `id-${string}` & TF.String<{maxLength: 6}>]: 'a'}",
-		"{[key: TF.Email]: Date; [key: TF.UUIDv4]: string; [key: number]: bigint}", "{[key: `id-${string}`]: Date; [key: number]: string}",
+		"{[key: TF.Email]: Date; [key: TF.UUIDv4]: string; [key: number]: bigint}", "{[key: `${number}x${number}`]: Date; [key: number]: string}", "{[key: `id-${string}`]: Date; [key: number]: string}",
 		// One value is the narrower one, whichever key has it.
 		"Two<string, number, number, number | string>", "Two<`a${string}`, number | string, `${string}b`, number>",
 		"{[key: number]: {a: number}[]; [key: string]: {a: number; b?: string}[]}", "Two<string, any, number, Date>", "Two<`a${string}`, never, string, Date>",
@@ -163,6 +163,23 @@ func TestKeyRules_MessageNamesItsOwnKeys(t *testing.T) {
 	}
 }
 
+// `Uppercase<string>` has the id of `string` and fits other values, so the object ids must differ.
+func TestKeyRules_FitIsInTheID(t *testing.T) {
+	refused := "{[key: `a${string}`]: {x: Uppercase<string>}; [key: `${string}b`]: {x: string; y: number}}"
+	builds := "{[key: `a${string}`]: {x: string}; [key: `${string}b`]: {x: string; y: number}}"
+	for _, types := range [][]string{{refused, builds}, {builds, refused}} {
+		sites, _ := scanJoin(t, "getRunTypeId<"+types[0]+">();\ngetRunTypeId<"+types[1]+">();\ndeclare const value: "+types[1]+";\ngetRunTypeId(value);\n")
+		if sites[0].ID == sites[1].ID || sites[1].ID != sites[2].ID {
+			t.Errorf("%v: want an id for each type, got %v", types, sites)
+		}
+		eachTypeCall(t, keyRulesHeader, diagnostics.CodeKeyRulesConflict, types, func(t *testing.T, typeText string, messages []string) {
+			if (len(messages) == 1) != (typeText == refused) {
+				t.Errorf("%s: got %q", typeText, messages)
+			}
+		})
+	}
+}
+
 // Only a refused type's id holds the written keys.
 func TestKeyRules_OneValueKeepsTheID(t *testing.T) {
 	sites, _ := scanJoin(t, `interface Up {[key: Uppercase<string>]: {next: Up}; [key: string]: {next: Up}}
@@ -188,9 +205,11 @@ func TestKeyRules_OneFunctionForBothOrders(t *testing.T) {
 		{"Record<`a-${string}`, number | string>", "Record<`b-${string}`, number>"},
 		{"Record<`a${string}`, Date | number>", "Record<`a${string}` & TF.String<{maxLength: 6}>, Date>"},
 		{"Record<string, number>", "Record<number, number | string>"},
+		// Each value fits the other, so the key ids decide.
+		{"Record<`id-${string}`, {a: number; b?: string | Date}>", "Record<`${string}-1`, {a: number; c?: string | Date}>"},
 		{"Record<`a${string}`, {a: Date}>", "Record<`${string}b`, {a: Date; b: bigint}>", "Record<string, {a: Date; b: bigint; c: 1}>"},
 	}
-	functions := []string{"createValidateFn", "createGetValidationErrorsFn", "createParseFn", "createJsonParseFn", "createJsonEncoderFn", "createJsonDecoderFn", "createRemoveUnknownKeysFn", "createFormatTransformFn", "createMockDataFn"}
+	functions := []string{"createValidateFn", "createGetValidationErrorsFn", "createParseFn", "createJsonParseFn", "createJsonEncoderFn", "createJsonDecoderFn", "createRemoveUnknownKeysFn", "createFormatTransformFn", "createJsonSchemaFn", "createMockDataFn"}
 	build := func(rules []string) map[string]string {
 		source := "import {createMockDataFn} from '@mionjs/run-types/mocking';\nimport {" + strings.Join(functions[:len(functions)-1], ", ") + "} from '@mionjs/run-types';\nimport type * as TF from '@mionjs/run-types/formats';\n" +
 			"type Rules = " + strings.Join(rules, " & ") + ";\ndeclare const rules: Rules;\n"
@@ -199,7 +218,7 @@ func TestKeyRules_OneFunctionForBothOrders(t *testing.T) {
 		}
 		source += "createValidateFn(rules);\n"
 		response := setupInline(t, map[string]string{"a.ts": source}).Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
-		if response.Error != "" || len(response.Diagnostics) > 0 {
+		if response.Error != "" || slices.ContainsFunc(response.Diagnostics, func(diag diagnostics.Diagnostic) bool { return diag.Code == diagnostics.CodeKeyRulesConflict }) {
 			t.Fatal(response.Error, response.Diagnostics)
 		}
 		return response.EntryModules

@@ -653,7 +653,30 @@ func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string
 		if valueOfKey != nil {
 			valueOfKey[keyID] = indexInfo.ValueType()
 		}
+		out = append(out, computer.ruleOrderIDs(indexInfo, indexInfos)...)
 		out = append(out, strconv.Itoa(int(reflection.KindIndexSignature))+":"+keyID+":"+valueID+readonlyBit(indexInfo.IsReadonly()))
+	}
+	return out
+}
+
+// ruleOrderIDs tells apart types whose ids hold the same values but whose rules are asked in another order: `string` and
+// `Uppercase<string>` are one id and fit other values. Nothing for the usual case, a value that fits the one of `string`.
+func (computer *Computer) ruleOrderIDs(rule *checker.IndexInfo, rules []*checker.IndexInfo) []string {
+	if computer.outlining {
+		return nil
+	}
+	keyID := func(info *checker.IndexInfo) string {
+		return computer.Compute(IndexKey(computer.typeChecker, info.KeyType()))
+	}
+	var out []string
+	for _, other := range rules {
+		if other == rule || computer.EqualTypes(rule.ValueType(), other.ValueType()) {
+			continue
+		}
+		isText := keyID(other) == strconv.Itoa(int(reflection.KindString))
+		if ValueFits(computer.typeChecker, rule.ValueType(), other.ValueType()) != isText {
+			out = append(out, keyID(rule)+"<"+keyID(other))
+		}
 	}
 	return out
 }
