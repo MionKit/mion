@@ -87,6 +87,7 @@ func IsBundledLibFile(fileName string) bool {
 
 // DeclaredInLib: the compiler loads the file as its lib, a replacement (`libReplacement`) included.
 // The declaration's own symbol holds only that file's declarations, so the answer is per file.
+// Hover text is only why tsgo exports this method: it is its one public "is this a lib file?" check.
 func DeclaredInLib(typeChecker *checker.Checker, declaration *ast.Node) bool {
 	return typeChecker.IsLibSymbolForHoverVerbosity(declaration.Symbol())
 }
