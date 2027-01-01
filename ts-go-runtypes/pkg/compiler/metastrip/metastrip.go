@@ -269,7 +269,7 @@ func (stripper *Stripper) globalClassName(member *checker.Type) (string, bool) {
 	case "Map", "Set":
 		return "", false
 	default:
-		return name, true
+		return member.Symbol().Name, true
 	}
 }
 

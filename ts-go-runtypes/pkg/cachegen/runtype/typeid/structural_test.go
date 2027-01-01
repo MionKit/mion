@@ -467,50 +467,121 @@ func assertReadonlyCollection(t *testing.T, label string, node *reflection.RunTy
 	}
 }
 
-func TestStructural_ReadonlyMapAndSetCountOnlyAsTheLibDeclaresThem(t *testing.T) {
-	assertWhoseReadonlyCollection(t, func(typeText string) string { return "getRunTypeId<" + typeText + ">();\n" })
+func TestStructural_NativeClassesCountOnlyAsTheGlobalOnes(t *testing.T) {
+	assertWhoseNativeClass(t, func(typeText string) string { return "getRunTypeId<" + typeText + ">();\n" })
 }
 
-func TestStructural_ReadonlyMapAndSetCountOnlyAsTheLibDeclaresThemReflect(t *testing.T) {
-	assertWhoseReadonlyCollection(t, func(typeText string) string {
+func TestStructural_NativeClassesCountOnlyAsTheGlobalOnesReflect(t *testing.T) {
+	assertWhoseNativeClass(t, func(typeText string) string {
 		return "declare const value: " + typeText + ";\ngetRunTypeId(value);\n"
 	})
 }
 
-// An empty or `.d.ts` merge keeps the lib type; an own declaration or a member added in source makes it the author's.
-func assertWhoseReadonlyCollection(t *testing.T, ask func(typeText string) string) {
+// A merge into the global one keeps the built-in, wherever it is written; a declaration of a module is the author's.
+func assertWhoseNativeClass(t *testing.T, ask func(typeText string) string) {
 	t.Helper()
 	const imports = "import {getRunTypeId} from '@mionjs/run-types';\n"
-	for _, name := range []string{"ReadonlyMap", "ReadonlySet"} {
-		parameters, arguments := "<K, V>", "<string, number>"
-		if name == "ReadonlySet" {
-			parameters, arguments = "<T>", "<string>"
-		}
-		call := ask(name + arguments)
+	for name, generics := range map[string]struct{ parameters, arguments string }{
+		"Map":         {"<K, V>", "<string, number>"},
+		"ReadonlyMap": {"<K, V>", "<string, number>"},
+		"Set":         {"<T>", "<string>"},
+		"ReadonlySet": {"<T>", "<string>"},
+		"Date":        {},
+		"RegExp":      {},
+	} {
+		parameters := generics.parameters
+		call := ask(name + generics.arguments)
 		_, lib := rootFor(t, imports+call)
-		_, merged := rootFor(t, imports+"declare global { interface "+name+parameters+" {} }\n"+call)
-		if merged.ID != lib.ID || !merged.Readonly {
-			t.Errorf("%s: an empty merge must keep the lib type: %q vs %q", name, merged.ID, lib.ID)
+		for label, merge := range map[string]string{
+			"empty merge":     "declare global { interface " + name + parameters + " {} }\n",
+			"added member":    "declare global { interface " + name + parameters + " {label: string} }\n",
+			"extending merge": "interface Labeled {label: string}\ndeclare global { interface " + name + parameters + " extends Labeled {} }\n",
+		} {
+			if _, merged := rootFor(t, imports+merge+call); merged.ID != lib.ID || merged.Readonly != lib.Readonly {
+				t.Errorf("%s (%s): must keep the built-in: %q vs %q", name, label, merged.ID, lib.ID)
+			}
 		}
-		res, response := scanUnderLibWith(t, "esnext", imports+call, map[string]string{
-			"polyfill.d.ts": "interface " + name + parameters + " {label: string}\n",
-		})
-		if polyfilled := rootOf(t, res, response); !polyfilled.Readonly || polyfilled.SubKind != lib.SubKind {
-			t.Errorf("%s: a `.d.ts` polyfill must keep the lib type, got kind %d subKind %d", name, polyfilled.Kind, polyfilled.SubKind)
+		for label, declared := range map[string]string{
+			"`.d.ts` script merge": "interface " + name + parameters + " {label: string}\n",
+			"`.d.ts` module merge": "export {};\ndeclare global { interface " + name + parameters + " {label: string} }\n",
+		} {
+			res, response := scanUnderLibWith(t, "esnext", imports+call, map[string]string{"more.d.ts": declared})
+			if merged := rootOf(t, res, response); merged.ID != lib.ID {
+				t.Errorf("%s (%s): must keep the built-in: %q vs %q", name, label, merged.ID, lib.ID)
+			}
 		}
 		for label, own := range map[string]struct {
 			declaration string
+			file        map[string]string
 			kind        reflection.ReflectionKind
 		}{
-			"own interface":   {"interface " + name + parameters + " {label: string}\n", reflection.KindObjectLiteral},
-			"own class":       {"class " + name + parameters + " {label = ''}\n", reflection.KindClass},
-			"added member":    {"declare global { interface " + name + parameters + " {label: string} }\n", reflection.KindObjectLiteral},
-			"extending merge": {"interface Labeled {label: string}\ndeclare global { interface " + name + parameters + " extends Labeled {} }\n", reflection.KindObjectLiteral},
+			"own interface": {"interface " + name + parameters + " {label: string}\n", nil, reflection.KindObjectLiteral},
+			"own class":     {"class " + name + parameters + " {label = ''}\n", nil, reflection.KindClass},
+			"own `.d.ts` class": {
+				"import type {" + name + "} from './own';\n",
+				map[string]string{"own.d.ts": "export declare class " + name + parameters + " {label: string}\n"}, reflection.KindClass,
+			},
+			"own `.d.ts` interface": {
+				"import type {" + name + "} from './own';\n",
+				map[string]string{"own.d.ts": "export interface " + name + parameters + " {label: string}\n"}, reflection.KindObjectLiteral,
+			},
 		} {
-			_, node := rootFor(t, imports+own.declaration+call)
-			if node.ID == lib.ID || node.Kind != own.kind || node.SubKind != reflection.SubKindNone {
+			res, response := scanUnderLibWith(t, "esnext", imports+own.declaration+call, own.file)
+			node := rootOf(t, res, response)
+			if node.ID == lib.ID || node.Kind != own.kind || node.SubKind != reflection.SubKindNone || node.Readonly {
 				t.Errorf("%s (%s): must stay the author's, got kind %d id %q", name, label, node.Kind, node.ID)
 			}
+		}
+		// Without type arguments too, and under a global namespace (`google.maps.Map`).
+		_, plain := rootFor(t, imports+"class "+name+" {label = ''}\n"+ask(name))
+		res, response := scanUnderLibWith(t, "esnext", imports+ask("maps."+name), map[string]string{
+			"maps.d.ts": "declare namespace maps { class " + name + " {label: string} }\n",
+		})
+		for label, node := range map[string]*reflection.RunType{"plain class": plain, "namespace class": rootOf(t, res, response)} {
+			if node.Kind != reflection.KindClass || node.SubKind != reflection.SubKindNone || node.TypeName != name {
+				t.Errorf("%s (%s): must stay the author's, got kind %d name %q", name, label, node.Kind, node.TypeName)
+			}
+		}
+	}
+}
+
+// A polyfill's global `.d.ts` on a `lib` without the type still declares the built-in.
+func TestStructural_APolyfilledMapIsTheBuiltIn(t *testing.T) {
+	polyfill := map[string]string{"polyfill.d.ts": "interface Map<K, V> {get(key: K): V | undefined}\ninterface Set<T> {has(value: T): boolean}\n"}
+	for typeText, subKind := range map[string]reflection.ReflectionSubKind{
+		"Map<string, number>": reflection.SubKindMap, "Set<string>": reflection.SubKindSet,
+	} {
+		for shape, call := range map[string]string{
+			"static": "getRunTypeId<" + typeText + ">();\n",
+			"value":  "declare const value: " + typeText + ";\ngetRunTypeId(value);\n",
+		} {
+			res, response := scanUnderLibWith(t, "es5", "import {getRunTypeId} from '@mionjs/run-types';\n"+call, polyfill)
+			if node := rootOf(t, res, response); node.Kind != reflection.KindClass || node.SubKind != subKind {
+				t.Errorf("%s (%s): want the built-in, got kind %d subKind %d", typeText, shape, node.Kind, node.SubKind)
+			}
+		}
+	}
+}
+
+// Ids of two authors' `Map` classes and the real one never meet.
+func TestStructural_TwoOwnMapsBesideTheRealOne(t *testing.T) {
+	files := map[string]string{
+		"one.ts": "export class Map {one = 1}\n",
+		"two.ts": "export class Map {two = 2}\n",
+	}
+	const head = "import {getRunTypeId} from '@mionjs/run-types';\nimport type {Map as One} from './one';\nimport type {Map as Two} from './two';\n"
+	for shape, call := range map[string]string{
+		"static": "getRunTypeId<One | Two | Map<string, number>>();\n",
+		"value":  "declare const value: One | Two | Map<string, number>;\ngetRunTypeId(value);\n",
+	} {
+		res, response := scanUnderLibWith(t, "esnext", head+call, files)
+		root := rootOf(t, res, response)
+		ids := map[string]bool{}
+		for _, child := range root.Children {
+			ids[child.ID] = true
+		}
+		if root.Kind != reflection.KindUnion || len(ids) != 3 {
+			t.Errorf("%s: want a union of three types, got kind %d with %d", shape, root.Kind, len(ids))
 		}
 	}
 }

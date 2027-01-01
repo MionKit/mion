@@ -96,6 +96,15 @@ func TestStrip_NominalBrandAndUserMetadata(t *testing.T) {
 	}
 }
 
+// An own `Date` is an object like any other, so its merge stays as written.
+func TestStrip_LeavesAnOwnTypeNamedAsANative(t *testing.T) {
+	for _, own := range []string{"interface Date {day: string}\n", "class Date {day = ''}\n", "interface RegExp {rule: string}\n"} {
+		name := strings.Fields(own)[1]
+		source := own + "export type A = " + name + " & {unit?: ['kg']};\n"
+		assertStrip(t, source, source)
+	}
+}
+
 func TestStrip_ProjectAliasesStayReferences(t *testing.T) {
 	assertStrip(t,
 		"type UserId = TF.String<{maxLength: 9}, 'UserId'>;\nconst id: UserId = 'a';\ntype Ids = UserId[];\n",
