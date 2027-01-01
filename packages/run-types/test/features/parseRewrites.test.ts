@@ -80,6 +80,38 @@ describe('parse applies the rewrites of a type', () => {
     expect(parse(5)).toBe(5);
     expect(refused(() => parse('no email'))).toBe(true);
   });
+
+  it('keeps a value that a member with no rewrite takes, whatever the written order', () => {
+    const sample: TF.Lowercase | 'ABC' = 'ABC';
+    const parsers = [
+      createParseFn<TF.Lowercase | 'ABC'>(),
+      createParseFn<'ABC' | TF.Lowercase>(undefined, {strategy: 'mutate'}),
+      createParseFn<TF.Lowercase | 'ABC'>(undefined, {strategy: 'compact'}),
+      createParseFn(sample as TF.Lowercase | 'ABC'),
+    ];
+    for (const parse of parsers) {
+      expect(parse('ABC')).toBe('ABC');
+      expect(parse('ABX')).toBe('abx');
+    }
+  });
+
+  it('does so for objects, and a key only the other member declares is rewritten', () => {
+    type Named = {id: string} | {id: string; email: CleanEmail};
+    type Coded = {code: TF.Lowercase} | {code: 'ABC'};
+    const written = {id: 'A', email: ' X@Y.COM '};
+    const named = [
+      createParseFn<Named>(),
+      createParseFn<Named>(undefined, {strategy: 'mutate'}),
+      createParseFn<Named>(undefined, {checkUnionUnknowns: true}),
+      createParseFn<Named>(undefined, {checkUnknowns: true}),
+      createParseFn(written as Named),
+    ];
+    for (const parse of named) expect(parse({...written})).toEqual({id: 'A', email: 'x@y.com'});
+    for (const parse of [createParseFn<Coded>(), createParseFn<Coded>(undefined, {strategy: 'mutate'})]) {
+      expect(parse({code: 'ABC'})).toEqual({code: 'ABC'});
+      expect(parse({code: 'ABX'})).toEqual({code: 'abx'});
+    }
+  });
 });
 
 describe('nothing else rewrites', () => {
@@ -119,6 +151,15 @@ describe('the live rewrite', () => {
     const other = {texts: list, pair: list, byKey: 'ABC', map: [['a', 'B']], set: list, child: 'AB', name: 'AB'};
     expect(rewriteFn<Own>()(structuredClone(other))).toEqual({...other, name: 'ab'});
     expect(rewriteFn<Own>()(null)).toBe(null);
+  });
+
+  it('rewrites a key that only the larger of two objects declares', () => {
+    type Named = {id: string} | {id: string; name: TF.Transform<string, {trim: true}>};
+    const written = {id: ' A ', name: ' x '};
+    for (const rewrite of [rewriteFn<Named>(), createParseFn<Named>()]) {
+      expect(rewrite({...written})).toEqual({id: ' A ', name: 'x'});
+      expect(rewrite({id: ' A '})).toEqual({id: ' A '});
+    }
   });
 
   it('leaves an object told apart only after its rewrite as written, which validate refuses; parse reads it', () => {

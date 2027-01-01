@@ -57,3 +57,25 @@ func TestFormatTransform_LeavesAnotherShapeAlone(t *testing.T) {
 		}
 	}
 }
+
+// A member that rewrites is tried last, in any written order, and keeps its number in the JSON.
+func TestUnionParse_TriesRewritingMembersLast(t *testing.T) {
+	lower, fixed := lowerString("lw"), literalOf("fx", "ABC")
+	cleanObject, plainObject := objectOf("oc", prop("", "a", false, lower)), objectOf("op", prop("", "a", false, fixed))
+	for _, members := range [][]*reflection.RunType{{lower, fixed}, {fixed, lower}, {cleanObject, plainObject}, {plainObject, cleanObject}} {
+		for _, family := range []string{"parseClone", "parseMutate", "parseCompact"} {
+			code := typedBody(unionOf("un", members...), family, false).ts
+			plain, rewrite := strings.Index(code, "'ABC'"), strings.Index(code, ".toLowerCase()")
+			if plain < 0 || rewrite < plain {
+				t.Errorf("%s of %s: want the fixed text before the rewrite, got:\n%s", family, members[0].ID, code)
+			}
+		}
+	}
+	union := unionOf("un", lower, fixed)
+	ctx := layoutCtx(t, []*reflection.RunType{union, lower, fixed})
+	for _, member := range wireUnionOf(rewritingMembersLast(union, ctx), ctx, wireKeyed).AtomicMembers {
+		if want := map[string]int{"lw": 0, "fx": 1}[member.Resolved.ID]; member.WireIndex != want {
+			t.Errorf("%s: want number %d, got %d", member.Resolved.ID, want, member.WireIndex)
+		}
+	}
+}

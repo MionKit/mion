@@ -21,7 +21,7 @@ func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	if strategy == parseStrategyCompact {
 		form = wireCompact
 	}
-	layout := wireUnionOf(rt, ctx, form)
+	layout := wireUnionOf(rewritingMembersLast(rt, ctx), ctx, form)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeNS}
 	}
@@ -30,6 +30,25 @@ func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 		return emitNonEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
 	}
 	return emitEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
+}
+
+// rewritingMembersLast: a value a plain member takes stays as written. Only the try order moves, no wire number.
+// A named class keeps its place: its plain base class would take its values.
+func rewritingMembersLast(rt *reflection.RunType, ctx *EmitContext) *reflection.RunType {
+	if isNoopForFormatTransform(rt, ctx) {
+		return rt
+	}
+	var plain, rewriting []*reflection.RunType
+	for _, ref := range rt.SafeUnionChildren {
+		if member := ctx.ResolveRef(ref); member == nil || isNamedUserClass(member) || isNoopForFormatTransform(member, ctx) {
+			plain = append(plain, ref)
+		} else {
+			rewriting = append(rewriting, ref)
+		}
+	}
+	ordered := *rt
+	ordered.SafeUnionChildren = append(plain, rewriting...)
+	return &ordered
 }
 
 func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix string, src *codenode.Accessor, strategy parseStrategy) (*codenode.Accessor, RTCode, bool) {

@@ -1,6 +1,8 @@
 package typefunctions
 
 import (
+	"slices"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -101,7 +103,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	keep := codenode.List{Separator: "||"}
 	for _, member := range members {
 		if !member.transforms && valueKinds(member.resolved, ctx)&kinds != 0 {
-			keep.Add(unionMemberValidateCheck(member.resolved, ctx, read))
+			keep.Add(formatMemberFits(member.resolved, members, ctx, read))
 		}
 	}
 	keepNode := keep.Done()
@@ -131,7 +133,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 			guard = codenode.Group(objectGuard, "&&", discriminant(member))
 		default:
 			// Limits: a value valid only once transformed fits no such member and stays as is.
-			guard = unionMemberValidateCheck(member, ctx, read)
+			guard = formatMemberFits(member, members, ctx, read)
 		}
 		if body.Node == nil {
 			body = emitUnionMemberFormat(member, ctx, read)
@@ -151,6 +153,29 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 		chain.add(v.Unasserted(), "=", read, ";")
 	}
 	return chain.done(CodeS)
+}
+
+// formatMemberFits: the value is valid for member and holds no key only another member declares, which that one may rewrite.
+func formatMemberFits(member *reflection.RunType, members []formatUnionMember, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	fits := codenode.List{Separator: "&&"}
+	fits.Add(unionMemberValidateCheck(member, ctx, v))
+	if formatShapeOf(member) != shapeObject || objectHasIndexSignature(member, ctx) {
+		return fits.Done()
+	}
+	_, declared := collectObjectChildNames(member, ctx)
+	for _, other := range members {
+		if !other.transforms || formatShapeOf(other.resolved) != shapeObject {
+			continue
+		}
+		_, names := collectObjectChildNames(other.resolved, ctx)
+		for _, name := range names {
+			if !slices.Contains(declared, name) {
+				declared = append(declared, name)
+				fits.Add(codenode.Not(namedPropertyInTest(name, v)))
+			}
+		}
+	}
+	return codenode.Group(fits.Done())
 }
 
 // formatShapeGuard is the plain test of one shape.
