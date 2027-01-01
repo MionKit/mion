@@ -2,6 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
+final-size: complex
 status: ready
 created: 2026-12-27
 ---
@@ -12,6 +13,8 @@ created: 2026-12-27
 
 `complex`, since it is breaking: one rule in the JSON decoder and in parse, for each kind of slot, plus the disk cache
 version.
+
+Final size: `complex`, as planned.
 
 ## Order
 
