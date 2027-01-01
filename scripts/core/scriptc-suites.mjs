@@ -262,6 +262,7 @@ const SUITES = [
   {name: 'features/marker-call-position', noCompile: 0, noRun: 0},
   {name: 'features/mixedRecord', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/mockDraws', noCompile: 0, noRun: 0},
+  {name: 'features/mockKeyAnswers', noCompile: 0, noRun: 0},
   {name: 'features/mockContexts', noCompile: 0, noRun: 3},
   {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1, solo: true},
   {name: 'features/mockFormatTransform', noCompile: 0, noRun: 0},
