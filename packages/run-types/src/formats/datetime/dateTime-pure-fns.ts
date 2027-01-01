@@ -379,8 +379,8 @@ export const dateStrToMs = registerPureFnFactory(function () {
   };
 }, dateStrToMsId);
 
-// ms of the day in UTC for a time valid in `layout`. Empty layout: an hour-first time beside a date, where an offset
-// may move the date. With no date the day does not count, but a leap second still comes after 23:59:59.
+// ms of the day in UTC. An empty layout is an hour-first time beside a date, where an offset may move the date.
+// With no date only `mins` wrap at midnight, so a leap second stays after 23:59:59.
 export const timeStrToMs = registerPureFnFactory(function () {
   return function _time_to_ms(value: string, layout: string): number {
     let body = value;
@@ -395,7 +395,7 @@ export const timeStrToMs = registerPureFnFactory(function () {
         const cut = plus !== -1 ? plus : minus;
         if (cut > 0) {
           const minutes = Number(body.substring(cut + 1, cut + 3)) * 60 + Number(body.substring(cut + 4));
-          // False for a broken offset too: it only adds the format error.
+          // NaN fails too: `+xx` or `+99:99` adds only the format error.
           if (minutes < 1440) offset = plus === -1 ? -minutes : minutes;
           body = body.substring(0, cut);
         }
@@ -422,7 +422,7 @@ export const timeStrToMs = registerPureFnFactory(function () {
         const secParts = parts[2].split('.');
         const digits = secParts[1];
         secMs = Number(secParts[0]) * 1000;
-        // `.5` is 500 ms, and digits after the third are dropped.
+        // `.5` is 500 ms, not 5.
         if (digits) secMs += Number(digits.length === 3 ? digits : (digits + '00').substring(0, 3));
       }
     }

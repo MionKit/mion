@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// clock_texts.json is shared with packages/run-types/test/features/clockTexts.test.ts, which reads each text as a value.
-// Here each one is a limit; null is a build error.
+// clockTexts.test.ts in packages/run-types reads the same texts as values; a null limit is a build error.
 func TestClockTexts_LimitsReadAsTheSharedTable(t *testing.T) {
 	data, err := os.ReadFile("testdata/clock_texts.json")
 	if err != nil {

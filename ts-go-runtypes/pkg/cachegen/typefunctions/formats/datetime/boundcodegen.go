@@ -53,8 +53,7 @@ func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind,
 		pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ".substring(", split, "+1),'"+valueTimeLayout(layout)+"')")
 }
 
-// valueTimeLayout is empty for hour-first layouts beside a date: missing parts read as 0, so a broken time half adds
-// no error per bound, and an offset moves the date.
+// valueTimeLayout is empty for hour-first layouts: an offset moves the date, a missing part adds no error per bound.
 func valueTimeLayout(layout boundLayout) string {
 	switch layout.time {
 	case "mm", "ss", "mm:ss":

@@ -48,7 +48,7 @@ export const FEEDS_NOTHING = ['docs/', 'tools/', 'assets/', '.agents/', '.claude
 // code-digest only runs in the gate and the JS tests, so it feeds the JS lanes instead.
 const GO_BUILD = {prefix: 'ts-go-runtypes/', keep: (path) => isGoInput(path) && !path.startsWith('ts-go-runtypes/cmd/gen-') && !path.startsWith(CODE_DIGEST)};
 const CODE_DIGEST = 'ts-go-runtypes/cmd/code-digest/';
-// A JS test reads this table too.
+// clockTexts.test.ts reads this table.
 const CLOCK_TEXTS = 'ts-go-runtypes/pkg/cachegen/typefunctions/formats/datetime/testdata/clock_texts.json';
 
 // js-static still checks page links and CSS imports; the release gate and prod deploy still build them.
