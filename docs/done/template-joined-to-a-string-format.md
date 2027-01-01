@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-27
 ---
 
@@ -86,3 +87,20 @@ change touched, review its report against the code, and commit it as its own com
   name both.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: both rules everywhere (approved 2027-01-01)
+
+1. JSON schema: the template's `pattern` and `tsTemplate` beside the format's keywords, under `allOf` when the format
+   has a pattern too. A literal joined to a format keeps its `const`. The text of a record key does not change.
+2. Mock: the draw record keys use already (`mockFittedText`): format and template take turns, and the text must fit
+   both. None of 2000 fits: it throws. A literal draws itself.
+3. Rewrite: a template joined to a format is rewritten like a plain string. Validate and parse never rewrite.
+4. Build errors (`format-invalid-params`) at every call whose type has the join as a value, never for a record key:
+   - a rewrite that can change a fixed text or a `${number}`. Each step is judged alone, the case changes together. It
+     may refuse a rewrite that happens to fit, and never lets a breaking one pass (a fuzz runs the real rewrite).
+   - rules that contradict the template: fixed text longer than `maxLength` or `length`, a fixed character the format
+     refuses, no `allowedValues` entry that fits.
+5. `mion api-types` prints both, joined with `&`.
+
+Left out: a format joined to a literal is still not checked by validate (`'abc' & TF.String<{maxLength: 2}>` accepts
+`'abc'`).
