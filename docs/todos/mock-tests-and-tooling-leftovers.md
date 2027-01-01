@@ -18,7 +18,7 @@ After the breaking release (owner, 2026-12-31).
 
 ## Intent
 
-Seven small gaps, none changes what a user gets.
+Eight small gaps, none changes what a user gets.
 
 ## Context
 
@@ -38,6 +38,8 @@ Checked on `main`, 2026-12-30.
    there: `interface Tree {next?: Tree}` with `{mock: {maxMockRecursion: 1}}`. One rule in the same lane.
 7. **The behaviour check never sees `NaN` or `Infinity` in a value that is right otherwise**, such as `{i: {n: NaN}}`. It
    said "same" when `numberMode` started to work in nested types (2026-12-31). Put them at one place of a valid value.
+8. **Eleven `plantNonData` tests fail on `main`** with `vitest --config test/fuzz/vitest.fuzz-unit.config.ts` (seen
+   2027-01-01). Find out why no CI lane shows it, fix them and run them in a lane.
 
 ## Direction
 

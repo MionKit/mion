@@ -66,6 +66,8 @@ property is silently not validated"). `mion compile` exits 1 but still writes th
 - Two text literals that clash, `{k: 'x'} & {k: 'y'}`, and `{id: string} & {id: number}` are the same case.
 - The mock already throws "no value can satisfy it" for these types, and stays so.
 - Owner, 2026-12-31: **option a** below. Reason: the type decides, and every function follows it exactly.
+- Seen 2027-01-01: for one seed, `createMockDataFn<T>` and `createMockDataFn<DataOnly<T>>` differ for
+  `{m0_0: never} & {m1_0: Set<'x'>[]}`. The first throws, the second gives a mock, as `DataOnly<T>` drops the member.
 
 ## Direction
 
