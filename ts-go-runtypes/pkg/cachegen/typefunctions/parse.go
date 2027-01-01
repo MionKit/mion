@@ -625,28 +625,28 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 
 func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v, result, key *codenode.Accessor, skip *codenode.Node, mutate bool) (RTCode, bool) {
 	accessor, target := v.Index(key), result.Index(key)
-	rules := indexLoopRules{splitsPatterns: true}
+	var isIdle func(sig *reflection.RunType) bool
 	var copied *codenode.Node
 	if mutate {
-		rules.isIdle = func(sig *reflection.RunType) bool { return isNoopForParse(sig.Child, ctx) }
+		isIdle = func(sig *reflection.RunType) bool { return isNoopForParse(sig.Child, ctx) }
 	} else {
 		copied = codenode.Code(target, "=", accessor, ";")
 	}
-	arms, ok := compileIndexLoopArms(signatures, ctx, rules, func(sig *reflection.RunType) (compiled indexLoopArm, hasWork, ok bool) {
+	arms, ok := compileIndexLoopArms(signatures, ctx, isIdle, func(sig *reflection.RunType) (compiled indexLoopArm, ok bool) {
 		compiled = indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: copied}
 		if isNeverValue(sig.Child, ctx) {
 			compiled.code = codenode.Code(throwInvalidAt(ctx, "never", accessor))
-			return compiled, true, true
+			return compiled, true
 		}
 		local, childRT, ok := compileParseChild(ctx, sig.Child, "el", accessor)
 		if !ok || childRT.IsEmpty() {
-			return compiled, false, ok
+			return compiled, ok
 		}
 		var assigned codeBuilder
 		assigned.letChild(local, accessor, childRT)
 		assigned.add(target, "=", local, ";")
 		compiled.code = assigned.nodes.Done()
-		return compiled, true, true
+		return compiled, true
 	})
 	if !ok {
 		return RTCode{}, false

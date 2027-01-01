@@ -135,9 +135,10 @@ func TestIndexLoops_CompileOnlyTheArmsTheyWrite(t *testing.T) {
 	families, typed := []string{"parseClone", "parseMutate", "parseCompact"}, []string{"parseClone", "parseCompact"}
 	mutate, encode := []string{"parseMutate"}, []string{"prepareForJsonClone"}
 	runAskFirstRows(t, []askFirstRow{
-		{name: "pattern behind a transforming catch-all", rt: patterned("o1", str, index(str, date)), families: families, want: []string{"re0.test(pk0)"}, wantNo: []string{"re0.test(k0)"}},
-		{name: "pattern behind a transforming catch-all, typed input", rt: patterned("o1", str, index(str, date)), typedInput: true, families: typed, want: []string{"re0.test(pk0)"}, wantNo: []string{"re0.test(k0)"}},
-		{name: "pattern behind a plain catch-all", rt: patterned("o2", big, index(str, num)), families: families, want: []string{"re0.test(pk0)"}, wantNo: []string{"re0.test(k0)"}},
+		{name: "a pattern before a transforming catch-all", rt: patterned("o1", str, index(str, date)), families: families, want: []string{"re0.test(pk0)", "if(re0.test(k0)){"}},
+		{name: "a pattern before a transforming catch-all, typed input", rt: patterned("o1", str, index(str, date)), typedInput: true, families: typed, want: []string{"re0.test(pk0)", "if(re0.test(k0)){"}},
+		{name: "a pattern before a plain catch-all", rt: patterned("o2", big, index(str, num)), families: families, want: []string{"re0.test(pk0)", "if(re0.test(k0)){"}},
+		{name: "a pattern before a template key", rt: patterned("o13", big, index(key, date)), families: families, want: []string{`re0=new RegExp("^x_")`, "if(re0.test(k0)){", "if(re1.test(k0)){", "throw utl.invalid('never'"}},
 		{name: "two catch-alls", rt: objectOf("o3", index(str, date), index(str, big)), families: families, want: []string{"new Date("}, wantNo: []string{"BigInt("}},
 		{name: "two catch-alls, typed input", rt: objectOf("o3", index(str, date), index(str, big)), typedInput: true, families: typed, want: []string{"new Date("}, wantNo: []string{"BigInt("}},
 		{name: "a catch-all no key reaches", rt: objectOf("o4", index(str, date), index(str, &reflection.RunType{ID: "y1", Kind: reflection.KindInfer})), families: families, want: []string{"new Date("}},
