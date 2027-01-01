@@ -8,6 +8,7 @@ replace (
 	github.com/microsoft/typescript-go/shim/checker => ./third_party/tsgolint/shim/checker
 	github.com/microsoft/typescript-go/shim/compiler => ./third_party/tsgolint/shim/compiler
 	github.com/microsoft/typescript-go/shim/core => ./third_party/tsgolint/shim/core
+	github.com/microsoft/typescript-go/shim/jsnum => ./third_party/tsgolint/shim/jsnum
 	github.com/microsoft/typescript-go/shim/lsp/lsproto => ./third_party/tsgolint/shim/lsp/lsproto
 	github.com/microsoft/typescript-go/shim/parser => ./third_party/tsgolint/shim/parser
 	github.com/microsoft/typescript-go/shim/project => ./third_party/tsgolint/shim/project
@@ -25,6 +26,7 @@ require (
 	github.com/microsoft/typescript-go/shim/checker v0.0.0
 	github.com/microsoft/typescript-go/shim/compiler v0.0.0
 	github.com/microsoft/typescript-go/shim/core v0.0.0
+	github.com/microsoft/typescript-go/shim/jsnum v0.0.0
 	github.com/microsoft/typescript-go/shim/parser v0.0.0
 	github.com/microsoft/typescript-go/shim/scanner v0.0.0
 	github.com/microsoft/typescript-go/shim/tsoptions v0.0.0

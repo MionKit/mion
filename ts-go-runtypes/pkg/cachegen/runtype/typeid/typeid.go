@@ -57,6 +57,8 @@ type Computer struct {
 	overrides map[string]map[string]string
 	// Which declaration files the project loads (NotDataBuiltinOf).
 	environment Environment
+	// Every enum member without a value to check, by EnumKey.
+	refusedMembers map[string][]EnumMember
 }
 
 // Environment reports whether the tsconfig loads a declaration file (program.EnvironmentFile); nil is the lib alone.
@@ -358,6 +360,11 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 	kind := KindOf(computer.typeChecker, tsType)
 	flags := tsType.Flags()
 
+	// Before the literals: a NaN member is a number literal to TypeScript.
+	if kind == reflection.KindEnum {
+		return strconv.Itoa(int(kind)) + ":" + computer.lit(computer.enumKey(tsType))
+	}
+
 	if flags&checker.TypeFlagsStringLiteral != 0 ||
 		flags&checker.TypeFlagsNumberLiteral != 0 ||
 		flags&checker.TypeFlagsBooleanLiteral != 0 ||
@@ -377,11 +384,6 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 		reflection.KindBigInt, reflection.KindSymbol, reflection.KindObject,
 		reflection.KindRegexp:
 		return strconv.Itoa(int(kind))
-	}
-
-	// The bare kind would give every enum one id, so the name and the sorted member values go in too.
-	if flags&checker.TypeFlagsEnum != 0 || flags&checker.TypeFlagsEnumLike != 0 || flags&checker.TypeFlagsEnumLiteral != 0 {
-		return strconv.Itoa(int(reflection.KindEnum)) + ":" + computer.lit(enumDiscriminator(tsType, computer.typeChecker))
 	}
 
 	// Text pieces are quoted, so a piece spelling `|` cannot merge two patterns into one id.
@@ -1113,6 +1115,8 @@ func KindOf(typeChecker *checker.Checker, tsType *checker.Type) reflection.Refle
 		return reflection.KindUndefined
 	case flags&checker.TypeFlagsNull != 0:
 		return reflection.KindNull
+	case IsValuelessMember(tsType):
+		return reflection.KindEnum
 	case flags&checker.TypeFlagsStringLiteral != 0,
 		flags&checker.TypeFlagsNumberLiteral != 0,
 		flags&checker.TypeFlagsBooleanLiteral != 0,
@@ -1224,34 +1228,45 @@ func optBit(optional bool) string {
 	return ""
 }
 
-// enumDiscriminator spells the name + sorted members so differently shaped enums get different ids.
+// enumKey keeps the refused members too: their places belong to this program, while a node outlives it.
+func (computer *Computer) enumKey(tsType *checker.Type) string {
+	members := EnumMembers(computer.typeChecker, tsType)
+	key := EnumKey(tsType, members)
+	for _, member := range members {
+		if member.IsRefused() && !slices.ContainsFunc(computer.refusedMembers[key], func(known EnumMember) bool { return known.Declaration == member.Declaration }) {
+			if computer.refusedMembers == nil {
+				computer.refusedMembers = map[string][]EnumMember{}
+			}
+			computer.refusedMembers[key] = append(computer.refusedMembers[key], member)
+		}
+	}
+	return key
+}
+
+// RefusedMembers lists the members without a value to check, by the EnumKey of each enum met.
+func (computer *Computer) RefusedMembers() map[string][]EnumMember { return computer.refusedMembers }
+
+// EnumKey spells the name + sorted members so differently shaped enums get different ids.
 // Values are read directly: TypeToString prints both a `0` and a `"red"` member as `Color.Red`.
-func enumDiscriminator(tsType *checker.Type, typeChecker *checker.Checker) string {
+func EnumKey(tsType *checker.Type, members []EnumMember) string {
+	parts := make([]string, 0, len(members))
+	for _, member := range members {
+		value := "?"
+		if member.Value != nil {
+			value = stringifyLiteralValue(member.Value)
+		}
+		parts = append(parts, strconv.Quote(member.Name)+"="+value)
+	}
+	sort.Strings(parts)
 	name := ""
 	if symbol := tsType.Symbol(); symbol != nil {
 		name = symbol.Name
-	}
-	parts := []string{name}
-	if symbol := tsType.Symbol(); symbol != nil && symbol.Exports != nil {
-		members := make([]string, 0, len(symbol.Exports))
-		for memberName, memberSymbol := range symbol.Exports {
-			if memberSymbol == nil || memberSymbol.ValueDeclaration == nil {
-				continue
-			}
-			value := "?"
-			if memberType := typeChecker.GetTypeOfSymbol(memberSymbol); memberType != nil {
-				if memberType.Flags()&checker.TypeFlagsLiteral != 0 {
-					value = stringifyLiteralValue(memberType.AsLiteralType().Value())
-				} else {
-					value = typeChecker.TypeToString(memberType)
-				}
-			}
-			members = append(members, strconv.Quote(memberName)+"="+value)
+		// Not the whole enum's id: that one accepts its other members.
+		if isMember(symbol) {
+			name = EnumName(symbol.ValueDeclaration) + "." + name
 		}
-		sort.Strings(members)
-		parts = append(parts, members...)
 	}
-	return strings.Join(parts, ",")
+	return strings.Join(append([]string{name}, parts...), ",")
 }
 
 // stringifyLiteralValue gives a canonical form for a reflection literal value (string / number / bigint /

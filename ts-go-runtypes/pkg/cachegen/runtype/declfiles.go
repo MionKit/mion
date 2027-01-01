@@ -32,6 +32,7 @@ func (cache *Cache) recordDeclFiles(id string, tsType *checker.Type) {
 		addSymbolFiles(seen, alias.Symbol())
 	}
 	addSymbolFiles(seen, tsType.Symbol())
+	addEnumValueFiles(seen, cache.typeChecker, tsType.Symbol())
 	// Members too: an interface can be MERGED across files (a `.d.ts` augmentation adding a property), where
 	// the type's own symbol names one file and the added member's declaration the other, and missing that
 	// file is a stale validator.
@@ -70,6 +71,44 @@ func addSymbolFiles(into map[string]struct{}, symbol *ast.Symbol) {
 			into[name] = struct{}{}
 		}
 	}
+}
+
+// addEnumValueFiles adds the files an enum's values are read from: `enum Size {A = imported}` changes with that const.
+func addEnumValueFiles(into map[string]struct{}, typeChecker *checker.Checker, enum *ast.Symbol) {
+	if typeChecker == nil || enum == nil || enum.Flags&(ast.SymbolFlagsEnum|ast.SymbolFlagsEnumMember) == 0 {
+		return
+	}
+	followed := map[*ast.Symbol]bool{}
+	var followValue func(node *ast.Node) bool
+	followDeclarations := func(symbol *ast.Symbol) {
+		for _, declaration := range symbol.Declarations {
+			values := []*ast.Node{declaration}
+			if ast.IsEnumDeclaration(declaration) {
+				values = declaration.Members()
+			}
+			for _, value := range values {
+				if (ast.IsEnumMember(value) || ast.IsVariableDeclaration(value)) && value.Initializer() != nil {
+					followValue(value.Initializer())
+				}
+			}
+		}
+	}
+	followValue = func(node *ast.Node) bool {
+		if !ast.IsIdentifier(node) {
+			return node.ForEachChild(followValue)
+		}
+		symbol := typeChecker.GetSymbolAtLocation(node)
+		if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+			symbol = typeChecker.GetAliasedSymbol(symbol)
+		}
+		if symbol != nil && !followed[symbol] {
+			followed[symbol] = true
+			addSymbolFiles(into, symbol)
+			followDeclarations(symbol)
+		}
+		return false
+	}
+	followDeclarations(enum)
 }
 
 // DeclFilesForFiles returns the sorted, deduplicated source files declaring any type transitively reached from

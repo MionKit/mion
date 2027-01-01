@@ -107,6 +107,7 @@ var printerDispositionByField = map[string]string{
 	"Position":            "derived: the parent slice order carries it",
 	"SafeUnionChildren":   "derived: serialize-time derivation of Children",
 	"UnionDiscriminators": "derived: serialize-time derivation of Children",
+	"RefusedEnum":         "derived: names the enum in its build error; recomputed by the next resolve",
 
 	// Authoring trail the names table supersedes.
 	"TypeName":         "authoring: declaration names print from the run's names table, never from the node",
@@ -246,7 +247,7 @@ var printerKinds = map[reflection.ReflectionKind]struct {
 	}},
 	// Refused: the serializer never hands these to a printer.
 	reflection.KindIntersection:  {"the serializer collapses every intersection", nil},
-	reflection.KindEnumMember:    {"a member reference is an enum node with an enumMember flag", nil},
+	reflection.KindEnumMember:    {"a member reference is its literal value, or an enum node without values", nil},
 	reflection.KindRest:          {"a rest element is a tuple member or parameter flagged rest", nil},
 	reflection.KindTypeParameter: {"the serializer resolves a type parameter before a printer sees it", nil},
 	reflection.KindInfer:         {"the serializer resolves an `infer` before a printer sees it", nil},

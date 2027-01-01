@@ -1,6 +1,7 @@
 package convert_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,6 +45,24 @@ func TestEnumMember_NormalizesToLiteral(t *testing.T) {
 	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)
 	if !strings.Contains(builderForm, "RT.literal(0)") {
 		t.Errorf("an enum-member reference normalizes to its literal value:\n%s", builderForm)
+	}
+}
+
+func TestDeclaredEnumMember_NormalizesToLiteral(t *testing.T) {
+	source := "declare enum Level {Low, High}\nexport type Chosen = {pick: Level.High};\n"
+	if builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders); !strings.Contains(builderForm, "RT.literal(1)") {
+		t.Errorf("a counted member is its literal value:\n%s", builderForm)
+	}
+}
+
+// `Word` alone would name another thing, or nothing.
+func TestEnumMemberWithoutAValue_Refused(t *testing.T) {
+	source := "enum Size {Word = 'abc'.length, One = 1}\nexport class Word {}\nexport type Chosen = {pick: Size.Word};\n"
+	_, diags := convertSetWithDiags(t, map[string]string{"main.ts": source}, convert.Options{Target: convert.TargetBuilders})
+	if !slices.ContainsFunc(diags, func(diagnostic convert.Diagnostic) bool {
+		return strings.Contains(diagnostic.Message, `enum member "Word" has no value the build can check`)
+	}) {
+		t.Errorf("want the refusal, got %+v", diags)
 	}
 }
 

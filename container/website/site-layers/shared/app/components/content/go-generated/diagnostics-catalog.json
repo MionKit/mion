@@ -687,6 +687,15 @@
       "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<Date | symbol>();"
     },
     {
+      "code": "data-enum-value-unknown",
+      "subsystem": "serialization",
+      "level": "devError",
+      "headline": "`{member}` {why}. Give it a plain number or text. Not your enum? Leave the member out: `Exclude<{enum}, {member}>`.",
+      "summary": "mion writes each enum value into the function it builds. `enum Size { Word = 'abc'.length }` gets its value only when the program runs, so there is nothing to write. The same goes for a value read from a call, from a `let`, or from a `const` with a written type (`const size: number = 7`): drop the `: number` and TypeScript knows it. A member that is `NaN` (`0 / 0`) is reported too, because `NaN` equals nothing, not even itself. The error shows at each call that uses the enum and points to the member. A `declare enum` member without a value is counted the way TypeScript counts: 0, 1, 2. If you lower this error to a warning, the function accepts only the members with a known value.",
+      "fix": "enum Size { Word = 3, One = 1 } // instead of Word = 'abc'.length",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\nenum Size { Word = 'abc'.length, One = 1 }\nexport const isSize = createValidateFn<Size>();"
+    },
+    {
       "code": "data-non-enumerable-required",
       "subsystem": "serialization",
       "level": "warning",

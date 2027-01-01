@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/microsoft/typescript-go/shim/jsnum"
 )
 
 // Checker methods the tsgolint shim does not export, linked the way it links its own.
@@ -30,3 +31,6 @@ func checkerIntersectionType(typeChecker *checker.Checker, types []*checker.Type
 
 //go:linkname checkerStringMappingType github.com/microsoft/typescript-go/internal/checker.(*Checker).getStringMappingType
 func checkerStringMappingType(typeChecker *checker.Checker, symbol *ast.Symbol, tsType *checker.Type) *checker.Type
+
+//go:linkname checkerNumberLiteralType github.com/microsoft/typescript-go/internal/checker.(*Checker).getNumberLiteralType
+func checkerNumberLiteralType(typeChecker *checker.Checker, value jsnum.Number) *checker.Type

@@ -2,6 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
+final-size: complex
 status: ready
 created: 2026-12-27
 ---
@@ -15,7 +16,7 @@ created: 2026-12-27
 ## Order
 
 Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
-Build it after the update to scriptc 0.6.1 and before that release.
+Build it before that release. It does not wait for the scriptc update.
 
 ## Intent
 
@@ -82,3 +83,32 @@ change touched, review its report against the code, and commit it as its own com
 - `declare enum Level {Low, High}` builds with no message and accepts 0 and 1.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: each member's value, or an error (approved 2027-01-01)
+
+1. One function gives each member's value, or says it has none. It counts only where TypeScript leaves a `declare enum`
+   member open: from 0, or from the number before it, so `{A = 0.5, M}` gives 1.5.
+2. A counted member used alone, in a union or branded is its number: `Level.Low` is `0`, also in the type id.
+3. A member without a value, or `NaN`, is an enum without values, also under a brand.
+4. The error `data-enum-value-unknown`, at each call, once per member, with the member's place as the second location.
+5. No error where no function reads the member: a method, a symbol key, a brand's own object, `Record<Size, ...>` keys,
+   `Exclude<Size, Size.Word>`.
+6. A matching `mion convert` message, tests, the docs section "Enum Values".
+
+Decided with it: a generated `.d.ts` loses a run-time value (`{Word = 'abc'.length}` becomes `{Word}`) and cannot be told
+from a hand-written one, so it is counted and the docs say so. An `Infinity` member keeps building.
+
+## What shipped
+
+The plan, plus:
+
+- A dev server runs a file again when a const that an enum value is read from changes in another file.
+- The message names the way out for an enum of a package: `Exclude<Size, Size.Word>`.
+- With the error lowered to a warning, a function accepts only the members with a known value.
+- No cache version change: every type whose function changed has a new id.
+
+Left as it was: `string & {of: Level.Low}` is refused as an object joined with a primitive, while `{of: Size.One}` is a
+brand.
+
+Speed, 50 enums of 200 members, one scan, before and after: known values 51 to 59 ms and 50 to 60 ms, `declare enum`
+67 to 73 ms and 36 to 47 ms. Same for both in a union with `null`.

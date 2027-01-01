@@ -256,6 +256,8 @@ func (cache *Cache) projectMergedTuple(picks []typeid.TupleMergePick, node *refl
 func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.RunType) {
 	flags := tsType.Flags()
 	switch {
+	case typeid.IsValuelessMember(tsType):
+		cache.projectEnum(tsType, node)
 	case flags&checker.TypeFlagsStringLiteral != 0:
 		node.Kind = reflection.KindLiteral
 		node.Literal = tsType.AsLiteralType().Value()
@@ -317,8 +319,10 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 	return classMember, rules
 }
 
+// Twin of typeid's isLiteralFlags.
 func isLiteralFlags(flags checker.TypeFlags) bool {
-	return flags&checker.TypeFlagsStringLiteral != 0 ||
+	return flags&checker.TypeFlagsEnum != 0 ||
+		flags&checker.TypeFlagsStringLiteral != 0 ||
 		flags&checker.TypeFlagsNumberLiteral != 0 ||
 		flags&checker.TypeFlagsBooleanLiteral != 0 ||
 		flags&checker.TypeFlagsBigIntLiteral != 0
@@ -356,7 +360,7 @@ func literalExtendsPrimitive(literal, primitive *checker.Type) bool {
 	switch {
 	case literalFlags&checker.TypeFlagsStringLiteral != 0:
 		return primitiveFlags&checker.TypeFlagsString != 0
-	case literalFlags&checker.TypeFlagsNumberLiteral != 0:
+	case literalFlags&(checker.TypeFlagsNumberLiteral|checker.TypeFlagsEnum) != 0:
 		return primitiveFlags&checker.TypeFlagsNumber != 0
 	case literalFlags&checker.TypeFlagsBooleanLiteral != 0:
 		return primitiveFlags&checker.TypeFlagsBoolean != 0

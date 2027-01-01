@@ -173,7 +173,10 @@ describe('a literal Go spells another way than JavaScript', () => {
       A = 0 / 0,
       B = 1,
     }
-    for (const mock of [createMockDataFn<Bad>(), createMockDataFn(Bad.B as Bad)]) expect(mock()).toBe(1);
+    // @mion-downgrade-error data-enum-value-unknown
+    const mocks = [createMockDataFn<Bad>(), createMockDataFn(Bad.B as Bad)];
+    for (const mock of mocks) expect(mock()).toBe(1);
+    // @mion-downgrade-error data-enum-value-unknown
     expect(getRTUtils().findRTForType('mk', getRunTypeId<Bad.A>())).toBeUndefined();
   });
 

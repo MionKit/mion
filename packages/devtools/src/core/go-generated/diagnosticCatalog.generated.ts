@@ -93,6 +93,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['reason'],
   },
+  'data-enum-value-unknown': {
+    headline:
+      '`{member}` {why}. Give it a plain number or text. Not your enum? Leave the member out: `Exclude<{enum}, {member}>`.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['member', 'why', 'enum'],
+  },
   'data-non-enumerable-required': {
     headline:
       'Property `{property}` is tagged @nonEnumerable but is required: the guard only applies to optional properties, so the tag has no effect. Make it optional (`{property}?`) or remove the tag.',

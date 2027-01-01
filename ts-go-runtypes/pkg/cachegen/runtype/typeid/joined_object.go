@@ -20,7 +20,7 @@ func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) *reflect
 		switch {
 		case isLiteralFlags(flags), isPrimitiveBaseFlags(flags), flags&(checker.TypeFlagsTemplateLiteral|checker.TypeFlagsStringMapping|checker.TypeFlagsUniqueESSymbol|checker.TypeFlagsVoid) != 0:
 			// TypeScript splits a boolean or an enum into its values, which the user never wrote.
-			if flags&(checker.TypeFlagsBooleanLiteral|checker.TypeFlagsEnumLiteral) != 0 {
+			if flags&(checker.TypeFlagsBooleanLiteral|checker.TypeFlagsEnumLike) != 0 {
 				member = typeChecker.GetBaseTypeOfLiteralType(member)
 			}
 			primitives = append(primitives, typeChecker.TypeToString(member))

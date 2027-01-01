@@ -200,6 +200,8 @@ type RunType struct {
 	EnumVal map[string]any `json:"enumVal,omitempty"`
 	Values  []any          `json:"values,omitempty"`
 	IndexT  *RunType       `json:"indexType,omitempty"`
+	// RefusedEnum is the typeid.EnumKey of an enum with a member no function can check, for the build error.
+	RefusedEnum string `json:"-"`
 
 	// TypeClass
 	ExtendsArguments []*RunType `json:"extendsArguments,omitempty"`

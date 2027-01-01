@@ -643,6 +643,10 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 	case flags&checker.TypeFlagsNull != 0:
 		node.Kind = reflection.KindNull
 
+	// Before the literals: a NaN member is a number literal to TypeScript.
+	case typeid.IsValuelessMember(tsType), flags&checker.TypeFlagsEnumLiteral != 0 && flags&checker.TypeFlagsUnion != 0:
+		cache.projectEnum(tsType, node)
+
 	case flags&checker.TypeFlagsStringLiteral != 0:
 		node.Kind = reflection.KindLiteral
 		node.Literal = tsType.AsLiteralType().Value()
@@ -682,16 +686,6 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 
 	case flags&checker.TypeFlagsESSymbol != 0:
 		node.Kind = reflection.KindSymbol
-
-	case flags&checker.TypeFlagsEnum != 0 || flags&checker.TypeFlagsEnumLike != 0:
-		cache.projectEnum(tsType, node)
-
-	case flags&checker.TypeFlagsEnumLiteral != 0:
-		// A single enum member used as a type emits the PARENT enum.
-		cache.projectEnum(tsType, node)
-		if symbol := tsType.Symbol(); symbol != nil {
-			node.Flags = append(node.Flags, "enumMember:"+symbol.Name)
-		}
 
 	case flags&checker.TypeFlagsTemplateLiteral != 0:
 		node.Kind = reflection.KindTemplateLiteral
@@ -1288,78 +1282,71 @@ func (cache *Cache) expandRestTupleParam(paramType *checker.Type, node *reflecti
 
 func (cache *Cache) projectEnum(tsType *checker.Type, node *reflection.RunType) {
 	node.Kind = reflection.KindEnum
-	if symbol := tsType.Symbol(); symbol != nil {
-		node.TypeName = symbol.Name
-		members := enumMembers(cache.typeChecker, tsType)
-		if len(members) > 0 {
-			node.EnumVal = make(map[string]any, len(members))
-			node.Values = make([]any, 0, len(members))
-			allString, allNumber := true, true
-			for _, member := range members {
-				node.EnumVal[member.name] = member.value
-				// `===` never matches NaN, so it is no accepted value.
-				if !reflection.IsNaN(member.value) {
-					node.Values = append(node.Values, member.value)
-				}
-				if _, ok := member.value.(string); !ok {
-					allString = false
-				}
-				if _, ok := member.value.(int64); !ok {
-					if _, ok := member.value.(float64); !ok {
-						allNumber = false
-					}
-				}
-			}
-			switch {
-			case allString:
-				node.IndexT = &reflection.RunType{Kind: reflection.KindString, ID: "_enumIdx_string"}
-			case allNumber:
-				node.IndexT = &reflection.RunType{Kind: reflection.KindNumber, ID: "_enumIdx_number"}
-			default:
-				node.IndexT = &reflection.RunType{Kind: reflection.KindUnion, ID: "_enumIdx_mixed"}
-			}
-		}
-	}
-}
-
-type enumMember struct {
-	name  string
-	value any
-}
-
-func enumMembers(typeChecker *checker.Checker, tsType *checker.Type) []enumMember {
 	symbol := tsType.Symbol()
-	if symbol == nil || symbol.Exports == nil {
-		return nil
+	if symbol == nil {
+		return
 	}
-	out := make([]enumMember, 0, len(symbol.Exports))
-	for name, memberSymbol := range symbol.Exports {
-		// A namespace merged with the enum exports its own names too.
-		if memberSymbol == nil || memberSymbol.ValueDeclaration == nil || memberSymbol.ValueDeclaration.Kind != ast.KindEnumMember {
+	node.TypeName = symbol.Name
+	members := typeid.EnumMembers(cache.typeChecker, tsType)
+	node.EnumVal = make(map[string]any, len(members))
+	node.Values = make([]any, 0, len(members))
+	allString, allNumber := true, true
+	for _, member := range members {
+		if member.IsRefused() {
+			node.RefusedEnum = typeid.EnumKey(tsType, members)
+		}
+		if member.Value == nil {
 			continue
 		}
-		out = append(out, enumMember{name: name, value: enumMemberValue(typeChecker, memberSymbol.ValueDeclaration)})
-	}
-	// Declaration order: the pass below needs each member's real predecessor.
-	sort.Slice(out, func(i, j int) bool {
-		ai := declarationPos(symbol.Exports[out[i].name])
-		bi := declarationPos(symbol.Exports[out[j].name])
-		return ai < bi
-	})
-	// TypeScript knows no value for `'abc'.length` or `declare enum E {A, B}`; counting on usually fits the declared one.
-	var nextAuto int64
-	for i := range out {
-		switch existing := out[i].value.(type) {
-		case nil:
-			out[i].value = nextAuto
-			nextAuto++
-		case int64:
-			nextAuto = existing + 1
-		case float64:
-			nextAuto = int64(existing) + 1
+		value := enumValue(member.Value)
+		node.EnumVal[member.Name] = value
+		if !member.IsRefused() {
+			node.Values = append(node.Values, value)
+		}
+		if _, isString := value.(string); isString {
+			allNumber = false
+		} else {
+			allString = false
 		}
 	}
-	return out
+	switch {
+	case len(node.EnumVal) == 0:
+		// Nothing for a function to read.
+		node.EnumVal, node.Values = nil, nil
+	case allString:
+		node.IndexT = &reflection.RunType{Kind: reflection.KindString, ID: "_enumIdx_string"}
+	case allNumber:
+		node.IndexT = &reflection.RunType{Kind: reflection.KindNumber, ID: "_enumIdx_number"}
+	default:
+		node.IndexT = &reflection.RunType{Kind: reflection.KindUnion, ID: "_enumIdx_mixed"}
+	}
+}
+
+// RefusedEnumMembers lists the members without a value to check that this program declares, by RunType.RefusedEnum.
+func (cache *Cache) RefusedEnumMembers() map[string][]typeid.EnumMember {
+	refused := map[string][]typeid.EnumMember{}
+	collect := func(computer *typeid.Computer) {
+		for key, members := range computer.RefusedMembers() {
+			for _, member := range members {
+				if !slices.ContainsFunc(refused[key], func(known typeid.EnumMember) bool { return known.Declaration == member.Declaration }) {
+					refused[key] = append(refused[key], member)
+				}
+			}
+		}
+	}
+	collect(cache.idComputer)
+	for _, computer := range cache.foreignComputers {
+		collect(computer)
+	}
+	return refused
+}
+
+func enumValue(value any) any {
+	if text, isString := value.(string); isString {
+		return text
+	}
+	// The checker's number type prints as JavaScript does.
+	return parseNumberLiteral(fmt.Sprint(value))
 }
 
 func declarationPos(symbol *ast.Symbol) int {
@@ -1412,19 +1399,6 @@ func uniqueSymbolDescription(typeChecker *checker.Checker, tsType *checker.Type)
 		return first.Text()
 	}
 	return fallback
-}
-
-// enumMemberValue is nil when TypeScript cannot know the value.
-func enumMemberValue(typeChecker *checker.Checker, member *ast.Node) any {
-	switch value := typeChecker.GetConstantValue(member).(type) {
-	case nil:
-		return nil
-	case string:
-		return value
-	default:
-		// The checker's number type prints as JavaScript does.
-		return parseNumberLiteral(fmt.Sprint(value))
-	}
 }
 
 // ---------------------------------------------------------------------------

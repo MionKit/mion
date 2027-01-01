@@ -26,7 +26,8 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	sess.enrichPatternSamples()
 	refTable := sess.cache.NodesView()
 	refused, joined, wrong := sess.checkFormats(refTable)
-	if !refused && !joined && len(wrong) == 0 {
+	refusedMembers := sess.cache.RefusedEnumMembers()
+	if !refused && !joined && len(wrong) == 0 && len(refusedMembers) == 0 {
 		return nil
 	}
 	explained := map[string]bool{}
@@ -54,7 +55,8 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 		if joined {
 			recorder.findings = append(recorder.findings, sess.joinedObjects(root, refTable)...)
 		}
-		if len(recorder.findings) == 0 {
+		enumProblems := enumsWithoutValues(root, refTable, refusedMembers)
+		if len(recorder.findings) == 0 && len(enumProblems) == 0 {
 			continue
 		}
 		diagSite := diagnostics.Site{FilePath: site.File}
@@ -63,6 +65,9 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 		}
 		for _, finding := range recorder.findings {
 			out = append(out, diagnostics.New(finding.Code, diagSite, finding.Args...))
+		}
+		for _, problem := range enumProblems {
+			out = append(out, diagnostics.NewWithRelated(diagnostics.CodeEnumValueUnknown, diagSite, problem.args, problem.places...))
 		}
 	}
 	return out
