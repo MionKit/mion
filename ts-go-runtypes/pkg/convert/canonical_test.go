@@ -33,7 +33,7 @@ var canonicalExcluded = map[string]bool{
 	"NotSupported": true, "Family": true, "IsSafeName": true,
 	"Position": true, "Extends": true, "ExtendsArguments": true,
 	"Implements": true, "SafeUnionChildren": true, "UnionDiscriminators": true,
-	"FixedOrder": true, "RefusedEnum": true,
+	"RefusedEnum": true,
 }
 
 // Every SchemaChecks field is compared (all three are sentinel-lifted schema

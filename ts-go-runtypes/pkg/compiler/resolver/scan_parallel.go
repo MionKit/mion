@@ -15,9 +15,7 @@ import (
 // analysis across the Program's checker pool, one goroutine per checker group: a single checker is NEVER
 // shared between goroutines, concurrency comes from N checkers, which is tsgo's own supported parallel-check
 // mode. Phase 2 replays the captured results on the dispatch goroutine in exact request order, so hash-dict
-// interning, and therefore every wire id, is identical to a serial scan of the same request. The only
-// tolerated divergence is the member ORDER inside a projected union node (Distributed() order is per-checker
-// type-creation history), which is behaviorally equivalent and already varies across sessions today.
+// interning, and therefore every wire id, is identical to a serial scan of the same request.
 
 // scanGroup is one checker's slice of a parallel scan.
 type scanGroup struct {

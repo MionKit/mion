@@ -99,7 +99,7 @@ import "encoding/json"
 // v76 refuses any value but `undefined` where a parse reads one, takes `never[]` as an empty list, and hands a wrong value of
 // removeUnknownKeys back as it is: an older entry does none of it.
 // v77: schemas, mocks and rewrites follow a template or literal and its joined format, an older entry only one.
-// v78 numbers union members by their id text: an older entry writes other numbers.
+// v78 orders union members by their id text: an older entry writes other numbers and tries members in another order.
 const FormatVersion = 78
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
@@ -137,7 +137,7 @@ type ChildRef struct {
 type NodeRef struct {
 	ChildRef
 	TypeName string `json:"name,omitempty"`
-	// Members is a union's member ids in order, which the structural id leaves out; a member's wire index is its place.
+	// Members is a union's member ids in order: a second check, as the structural id already decides the order.
 	Members []string `json:"members,omitempty"`
 	// Pool hashes a format's params: the structural id leaves out its sample pools. Mock entries only.
 	Pool string `json:"pool,omitempty"`

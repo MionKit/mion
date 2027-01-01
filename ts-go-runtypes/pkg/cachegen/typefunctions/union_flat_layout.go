@@ -675,23 +675,17 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	return merged
 }
 
-// wireIndexesOf numbers the members that reach the JSON, gap-free, in the union's fixed order.
+// wireIndexesOf numbers the members that reach the JSON, gap-free, in the order of the union's children.
 func wireIndexesOf(rt *reflection.RunType, survivors []*reflection.RunType) map[string]int {
 	unnumbered := make(map[string]bool, len(survivors))
 	for _, ref := range survivors {
 		unnumbered[ref.ID] = true
 	}
-	order := rt.FixedOrder
-	if len(order) == 0 {
-		for _, ref := range rt.Children {
-			order = append(order, ref.ID)
-		}
-	}
 	indexes := make(map[string]int, len(survivors))
-	for _, id := range order {
-		if unnumbered[id] {
-			indexes[id] = len(indexes)
-			delete(unnumbered, id)
+	for _, member := range rt.Children {
+		if unnumbered[member.ID] {
+			indexes[member.ID] = len(indexes)
+			delete(unnumbered, member.ID)
 		}
 	}
 	return indexes

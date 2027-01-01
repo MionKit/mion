@@ -301,7 +301,7 @@ export const encPat = createJsonEncoderFn<Pat>();
 	expectWarmEqualsCold(t, src, src, constants.EmitTS, 0)
 }
 
-// swappedUnions are member pairs the checker keeps in source order, so a swap moves their wire index.
+// swappedUnions are member pairs TypeScript itself keeps in source order.
 var swappedUnions = []struct{ name, first, second, of string }{
 	{"root", "{a: Date}[]", "{b: bigint}[]", "U"},
 	{"property", "{a: Date}[]", "{b: bigint}[]", "{p: U}"},
@@ -343,24 +343,25 @@ export const encCompact = createJsonEncoderFn(value, {strategy: 'compact'});
 export const decCompact = createJsonDecoderFn(value, {strategy: 'compact'});
 `
 
-func expectSwappedUnionMisses(t *testing.T, src, swapped string) {
+// expectSwapChangesNothing: both spellings share one id, so they share every byte, cached or not.
+func expectSwapChangesNothing(t *testing.T, src, swapped string) {
 	t.Helper()
 	for _, mode := range []constants.EmitMode{constants.EmitTS, constants.EmitCode} {
 		before, _ := driftScan(t, src, "", mode, 0)
 		after, _ := driftScan(t, swapped, "", mode, 0)
-		if maps.Equal(before, after) {
-			t.Fatalf("%s: the swap changes no module, so this pair proves nothing", mode)
+		if !maps.Equal(before, after) {
+			t.Errorf("%s: the swap changes the generated code\nbefore %v\nafter %v", mode, before, after)
 		}
 		expectWarmEqualsCold(t, src, swapped, mode, 0)
 	}
 }
 
 func TestDiskCacheDrift_UnionOrder_Static(t *testing.T) {
-	eachSwappedUnion(t, unionUsesStatic, expectSwappedUnionMisses)
+	eachSwappedUnion(t, unionUsesStatic, expectSwapChangesNothing)
 }
 
 func TestDiskCacheDrift_UnionOrder_Value(t *testing.T) {
-	eachSwappedUnion(t, unionUsesValue, expectSwappedUnionMisses)
+	eachSwappedUnion(t, unionUsesValue, expectSwapChangesNothing)
 }
 
 // expectUnchangedUnionHits marks every cached entry: a miss on the rebuild would rewrite the file without the mark.

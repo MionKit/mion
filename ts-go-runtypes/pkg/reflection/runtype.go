@@ -151,8 +151,6 @@ type RunType struct {
 	// subset equivalents, which is what keeps a union member from being unreachable at validate time. Empty for
 	// a union of one member or none.
 	SafeUnionChildren []*RunType `json:"safeUnionChildren,omitempty"`
-	// TypeUnion only: the member ids in the one order every build agrees on. The JSON numbers members by it.
-	FixedOrder []string `json:"-"`
 
 	// TypeUnion only — parallel to SafeUnionChildren: entry i is a ref to the discriminator property within
 	// SafeUnionChildren[i], nil for a non-object member, and the whole field is empty when detection found no

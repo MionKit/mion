@@ -715,7 +715,7 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 		for _, member := range members {
 			node.Children = append(node.Children, cache.Serialize(member))
 		}
-		node.FixedOrder = cache.fixedOrder(node.Children)
+		cache.sortMembers(node.Children)
 		cache.openUnions = append(cache.openUnions, node)
 
 	case flags&checker.TypeFlagsIntersection != 0:
