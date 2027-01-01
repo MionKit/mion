@@ -9,6 +9,8 @@ var (
 	typeUnknown       = codenode.WordType("unknown")
 	typeUnknownList   = typeUnknown.Array()
 	typeNever         = codenode.WordType("never")
+	typeBigint        = codenode.WordType("bigint")
+	typeDate          = codenode.WordType("Date")
 	typeUndefined     = codenode.WordType("undefined")
 	typeVoid          = codenode.WordType("void")
 	typeNull          = codenode.WordType("null")

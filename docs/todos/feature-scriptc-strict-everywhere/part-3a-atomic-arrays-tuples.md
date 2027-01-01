@@ -191,7 +191,7 @@ is a gate of stage 1.
   error on the user's line. Stage 1 checks two things: a strict build of such a decoder reports nothing of its own
   beyond the type, and `JSON.parse` output reaches the list typed (the wire is a plain tuple under `fixedTuples`). If
   either fails: typed encoders, decoders loose under the capability as today, which part 4 turns into a build-failing
-  marker naming bug 13. That is the allowed exception (a listed bug with its repro, scriptc 0.5.1), not a choice.
+  marker naming bug 13. That is the allowed exception (a listed bug with its repro, scriptc 0.6.1), not a choice.
   Rejected: a different value type for the user's tuple (the user's own code holds the tuple type; mion cannot change
   it).
 - **The batch `null` placeholder types bail out on a middle rest.** Function parameters cannot have a middle rest in

@@ -88,9 +88,9 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		never          string
 	}{
 		{familyKey: "prepareForJsonClone", id: "holdsMap", wants: []string{
-			"function(e0:any){const _r:W_holdsDate={};if(e0[1].d!==undefined)_r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(e0)])"}},
+			"function(e0:any){const _r:W_holdsDate={};if(e0[1].d!==undefined)_r.d=(e0[1].d as Date).toISOString();", "a0.push([e0[0],ctxFn0(e0)])"}},
 		{familyKey: "prepareForJsonClone", id: "numRec", typed: true, wants: []string{
-			"_r[k0 as '${number}']=v[k0 as '${number}']!.toISOString();continue",
+			"_r[k0 as '${number}']=(v[k0 as '${number}'] as Date).toISOString();continue",
 			"(_r as unknown as Record<string,unknown>)[k0]=(v as unknown as Record<string,unknown>)[k0]"}},
 		{familyKey: "prepareForJsonClone", id: "suffixed", wants: []string{
 			"...(v.slice(1,-1) as T_str[]).map(function(e0:T_str):W_str{return e0}),(v[v.length-1] as T_date).toISOString()"}},
@@ -167,9 +167,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			if row.typed {
 				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
 			}
-			if row.scriptc {
-				walker.Profile = scriptcProfile()
-			}
+			walker.Profile = typedProfile(row.scriptc)
 			text := strings.ReplaceAll(compileText(walker).lineList().ts, "`", "'")
 			for _, want := range row.wants {
 				if !strings.Contains(text, want) {

@@ -51,7 +51,7 @@ export const ITERABLES = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc cannot compile Set<void> (SC2020)',
-      version: '0.5.1',
+      version: '0.6.1',
     },
   },
   set_small_object: {
@@ -253,9 +253,9 @@ export const ITERABLES = {
     },
     scriptc: {
       skip: 'no-run',
-      forms: ['mutate - mutate', 'clone - mutate', 'compact'],
-      reason: 'scriptc typed Set constructor requires unaliased nested object/array references during mutate/compact restore',
-      version: '0.5.1',
+      forms: ['mutate - mutate', 'clone - mutate'],
+      reason: 'scriptc typed Set constructor requires unaliased nested object/array references during mutate restore',
+      version: '0.6.1',
     },
   },
   map_string_number: {
@@ -582,9 +582,9 @@ export const ITERABLES = {
     }),
     scriptc: {
       skip: 'no-run',
-      forms: ['mutate - mutate', 'clone - mutate', 'compact'],
-      reason: 'scriptc typed Map constructor requires unaliased nested object/array references during mutate/compact restore',
-      version: '0.5.1',
+      forms: ['mutate - mutate', 'clone - mutate'],
+      reason: 'scriptc typed Map constructor requires unaliased nested object/array references during mutate restore',
+      version: '0.6.1',
     },
   },
   map_with_bigint_keys: {

@@ -340,7 +340,7 @@ export const CIRCULAR_GUARD = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc does not support Object.defineProperty',
-      version: '0.5.1',
+      version: '0.6.1',
     },
   },
 

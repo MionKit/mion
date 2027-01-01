@@ -58,12 +58,11 @@ encoder picks it by reads `v: any`, 3 + 3 + 3 + 4). Raised from 77 with the owne
   `NO_RUN_TESTS` entries go with them. What is left to type here is their tests without `any`.
 - `unionNeedsDiscriminator` picks mutate in 53 calls: 8a cuts them too.
 
-### scriptc facts that touch unions (registry, scriptc 0.5.1)
+### scriptc facts that touch unions (registry, scriptc 0.6.1)
 
-- 3 `recursive-json-union-literal` (build recursive rows field by field), 7 `recursive-union-set-map-arm`, 15
-  `record-union-literal-as-unknown` (no literal typed as a union holding a Record), 16
+- 7 `recursive-union-set-map-arm`, 16
   `literal-tuple-slot-cast-unchecked` (a JSON union index no member owns passes the cast), 17 `keyed-write-order`,
-  18 `date-from-narrowed-union`, 19 `undefined-arm-not-narrowed` (typed encoders write `void v`, #798), 20
+  19 `undefined-arm-not-narrowed` (typed encoders write `void v`, #798), 20
   `typeof-cast-read-several-arms` (the operand cast to `object | null`, #798).
 - The union sample rule from part 3d: never cast a value to a member before its test (an early member cast throws
   on a sibling).

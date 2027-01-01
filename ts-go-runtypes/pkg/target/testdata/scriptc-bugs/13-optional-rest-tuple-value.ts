@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 13: A tuple with an optional element cannot hold a value.
+// scriptc 0.6.1 bug 13: A tuple with an optional element cannot hold a value.
 //
 // Expected: the build passes and prints `1`. Without `--strict` it builds with warning SC6104 and holds `t` as a
 // checked dynamic value.

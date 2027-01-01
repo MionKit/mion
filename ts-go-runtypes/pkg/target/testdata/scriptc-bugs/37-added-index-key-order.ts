@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 37: An object with declared keys lists an added integer-like key after them.
+// scriptc 0.6.1 bug 37: An object with declared keys lists an added integer-like key after them.
 //
 // JavaScript lists `0`, `1`, … first, whatever the order they were added in. A pure record does so under scriptc too.
 //

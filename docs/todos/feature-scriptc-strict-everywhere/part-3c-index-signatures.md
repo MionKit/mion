@@ -42,7 +42,7 @@ put whole walks on the loose path:
   SC0001, "string can't be used to index". It writes `v[key]` on a type with no index. A `Record<string, string>`
   builds.
 
-Tiny example (bug 11, the registry's repro, scriptc 0.5.1):
+Tiny example (bug 11, the registry's repro, scriptc 0.6.1):
 
 ```ts
 type Row = {a: string; [key: string]: number | string};
@@ -161,8 +161,9 @@ Probe recipe: as in part 3a (`mion-bin/mion compile --target scriptc --gen-dir g
      a literal built in the same function). Likely to fail: `value-of-another-object-type` says a value of one object
      type does not compile where another is expected (SC2002, SC1090).
   3. Write the declared props by name and the other keys into a second literal `const x0: Record<string, V> = {}`, then
-     merge with a spread `{...decl, ...x0}` typed `T_x`. Last choice: the mocks avoid it because a spread of a record
-     can crash (bug 15), and part 7 found a spread under a `Partial` type loses fields natively.
+     merge with a spread `{...decl, ...x0}` typed `T_x`. Last choice: tried in the mocks on scriptc
+     0.6.1, which refuses it for some record shapes (SC1090), and part 7 found a spread under a `Partial` type loses
+     fields natively.
   4. None: the site stays the bug-11 exception (it is a listed scriptc bug with a repro), part 4 turns it into its
      marker. Each still-loose site names bug 11. Key order: Node lists an integer-like key first, scriptc after the
      declared ones (bug 37); no form changes that. Rejected: narrowing the key type (`k as Exclude<string, 'a'>` does
@@ -240,8 +241,7 @@ change; bug 10's template keys are read as string already.
 ## Docs
 
 `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, existing section "Waiting on scriptc Fixes": the
-mixed index signature row shrinks to what stays under bug 11, or goes if bug 11's typed form works; also check its
-"Index signatures" row (value inference crashes). No other page states these limits (re-check with a search for "index
+mixed index signature row shrinks to what stays under bug 11, or goes if bug 11's typed form works. No other page states these limits (re-check with a search for "index
 signature" under `container/website/content/`).
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example

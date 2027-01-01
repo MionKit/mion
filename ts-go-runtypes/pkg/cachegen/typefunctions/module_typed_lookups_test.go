@@ -42,7 +42,6 @@ func nestedContainersDump() protocol.Dump {
 }
 
 var depLookupType = regexp.MustCompile(`utl\.getRT<(.*?)>\('`)
-var typedErrorLookup = regexp.MustCompile(`^\(v:T_\w+,\.\.\.rest:any\[\]\)=>RTValidationError\[\]$`)
 var untypedWord = regexp.MustCompile(`\b(any|unknown)\b`)
 
 // TestRenderTypedDepLookups_NestedContainers: under scriptc every nested dep lookup names a T_<id>, never any / unknown.
@@ -129,10 +128,6 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 		t.Fatalf("%s rendered no typed dep lookup:\n%s", family, rendered)
 	}
 	for _, lookup := range lookups {
-		// An error collector passes the caller's error arrays untyped (see errorCollectorTags).
-		if family == "validationErrors" && typedErrorLookup.MatchString(lookup[1]) {
-			continue
-		}
 		if untypedWord.MatchString(lookup[1]) || !strings.Contains(lookup[1], "T_") {
 			t.Errorf("%s dep lookup is not typed: %s", family, lookup[0])
 		}
@@ -189,7 +184,7 @@ func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
 	}
 }
 
-// TestRenderSpreadTuple_SkipsTypedWire: scriptc 0.5.1 never checks a spread tuple, so its wire reads untyped.
+// TestRenderSpreadTuple_SkipsTypedWire: scriptc 0.6.1 never checks a spread tuple, so its wire reads untyped.
 // With fixed tuples the rest is one array slot scriptc checks, so the typed read stays (tests above).
 func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
 	dump := nestedContainersDump()

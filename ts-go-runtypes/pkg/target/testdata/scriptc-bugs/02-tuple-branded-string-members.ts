@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 2: No lowering for members of a string branded with a tuple parameter.
+// scriptc 0.6.1 bug 2: No lowering for members of a string branded with a tuple parameter.
 //
 // A string intersected with an object whose (optional) property holds a tuple loses its stdlib lowering. Arrays of
 // objects holding such a string lose `.length` when read through a property chain. mion's generated `T_<id>` types

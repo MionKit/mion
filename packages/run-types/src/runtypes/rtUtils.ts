@@ -26,7 +26,7 @@ import {
   classSerializerEpoch as classSerializerEpochImpl,
 } from './classSerializerRegistry.ts';
 import {CircularReferenceError} from './circular.ts';
-import {atPath, invalidShape, isParseValidationError, kindOf, parseError} from './parseError.ts';
+import {atPath, invalidShape, isParseValidationError, kindOf, parseError, isError} from './parseError.ts';
 import type {JsonKind} from './types.ts';
 import type {CircularPath} from './circular.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
@@ -206,7 +206,7 @@ const rtUtils = { // scriptc-allow SC6107
   invalid(expected?: string, path?: string, got?: string): Error {
     return parseError(expected, path, got);
   },
-  invalidShape(err: unknown): Error {
+  invalidShape(err: Error): Error {
     return invalidShape(err);
   },
   atPath(err: unknown, parentPath: string | undefined): unknown {
@@ -217,6 +217,9 @@ const rtUtils = { // scriptc-allow SC6107
   },
   isInvalid(err: unknown): err is Error {
     return isParseValidationError(err);
+  },
+  isError(value: unknown): value is Error {
+    return isError(value);
   },
   // Custom user-class (de)serializer lookup, called by emitted bodies with the class node's `rt.ID` plus its
   // build-time class name: exact instantiation ids match first, then the class-name fallback lane (one

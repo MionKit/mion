@@ -53,7 +53,6 @@ const (
 var (
 	noRow                = rowType{}
 	rowAny               = rowType{fixed: typeAny}
-	rowAnyList           = rowType{fixed: typeAnyList}
 	rowUnknown           = rowType{fixed: typeUnknown}
 	rowNever             = rowType{fixed: typeNever}
 	rowUndefined         = rowType{fixed: typeUndefined}
@@ -79,11 +78,7 @@ type sigParam struct {
 	name     string
 	row      rowType
 	optional bool
-	rest     bool
 }
-
-// anyRest are the further parameters of an errors lookup.
-var anyRest = []sigParam{{name: "rest", row: rowAnyList, rest: true}}
 
 // tsSignature is one family's typed fn shape.
 type tsSignature struct {
@@ -225,7 +220,7 @@ func (sig tsSignature) fnType(refs typeRefs) *codenode.TSType {
 		params = make([]codenode.TSItem, 1, 1+len(sig.more))
 		params[0] = codenode.TSItem{Name: sig.param, Type: refs.typeOf(sig.input)}
 		for _, param := range sig.more {
-			params = append(params, codenode.TSItem{Name: param.name, Type: refs.typeOf(param.row), Optional: param.optional, Rest: param.rest})
+			params = append(params, codenode.TSItem{Name: param.name, Type: refs.typeOf(param.row), Optional: param.optional})
 		}
 	}
 	return codenode.FunctionType(refs.typeOf(sig.result), params...)
@@ -274,17 +269,12 @@ var looseLookupTags = map[string]bool{
 	"pj": true, "jeMU": true, "jdMU": true, "jpMU": true, "jpMUS": true, "jpMUU": true,
 }
 
-// Untyped `pth` / `er` (typed-array-copied-into-untyped-call; guards: overrides, validationErrorPaths, nested_order bench).
-var errorCollectorTags = map[string]bool{"verr": true, "vest": true, "veuk": true}
-
 // lookupSignature types a dep lookup with the child's own signature so scriptc keeps nested deps on its static tier.
 func lookupSignature(key string) (tsSignature, bool) {
 	tag, _, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
 	if looseLookupTags[tag] {
 		sig.param, sig.input = "v", rowAny
-	} else if typedOutput.UntypedErrorCollectors() && errorCollectorTags[tag] {
-		sig.more = anyRest
 	}
 	return sig, ok
 }

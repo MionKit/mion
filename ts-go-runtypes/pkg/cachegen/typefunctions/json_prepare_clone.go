@@ -77,7 +77,7 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindBigInt:
-		return expr(v, ".toString()")
+		return expr(ctx.methodOwner(v, typeBigint), ".toString()")
 
 	case reflection.KindSymbol:
 		// Symbol identity does not round-trip.
@@ -98,7 +98,7 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return expr(v, ".toISOString()")
+			return expr(ctx.methodOwner(v, typeDate), ".toISOString()")
 		case reflection.SubKindUrl:
 			return expr(v, ".href")
 		case reflection.SubKindNone:
@@ -154,7 +154,7 @@ func (PrepareForJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *Emit
 func literalPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	switch literalFlavour(rt) {
 	case litBigInt:
-		return asWireCode(rt, expr(v, ".toString()"), ctx)
+		return asWireCode(rt, expr(ctx.methodOwner(v, typeBigint), ".toString()"), ctx)
 	case litSymbol:
 		// Mirrors emitLiteralPrepareForJson's symbol arm.
 		return RTCode{Type: CodeNS}

@@ -96,17 +96,13 @@ Names are search keys in `ts-go-runtypes/pkg/cachegen/typefunctions/`; verify th
   no typed layout and registry classes with a structural fallback.
 - **Loose signatures.** The signature table has a `loose` flag: the body cannot meet a precise result, so it returns
   `any`. Rows with it: the plain JSON restore / parse families (`sigFromJson`), the mutate encoder and decoder variants
-  (`sigEncoderLoose`, `sigDecoderLoose`, used by `jeMU`, `jdMU`, `jpMU*`), and the JSON schema builder when the
-  `recursive-json-union-literal` workaround is active (typed scope, so every typed build). Not flagged but just as
+  (`sigEncoderLoose`, `sigDecoderLoose`, used by `jeMU`, `jdMU`, `jpMU*`). Not flagged but just as
   untyped: the mutate prepare (`sigToJson`, family `pj`) takes an `any` inner argument and returns `unknown`, and the
   validator and errors rows take an `any` inner argument (the input row, see Blockers).
 - **Loose bodies need explicit `any`** (umbrella): when the gate fires, argument 0 is typed `any` and the nodes say
   `any` themselves (`v?: any`, `const r0: any = {}`).
 - **Lookup types are not the plain signature** (umbrella): dependency lookups are loosened for the mutate families
-  (their in-place wire has no type to look a dependency up by: `(v: any)`) and for the error collectors under a scriptc
-  workaround (`typed-array-copied-into-untyped-call`, a typed-scope bug: a typed array passed to a function scriptc runs
-  untyped is silently copied, so the callee's writes never reach the caller; the lookup passes `pth` / `er` as `...rest:
-  any[]`; guarded by the overrides suite, the validation error paths suite and the nested order benchmark). Under
+  (their in-place wire has no type to look a dependency up by: `(v: any)`). Under
   `fixedTuples` an encoder's input and wires differ from `T_` / `W_` / `C_`. Each stays a typed choice made when the
   node is built. Two more loosened lookups exist: the JSON composite's prepare lookup of a root with no wire type (`any`
   input, `any` rest, `unknown` result) and the lookup of a child no value is ever written to (`neverWire`: `unknown`
@@ -132,11 +128,9 @@ Names are search keys in `ts-go-runtypes/pkg/cachegen/typefunctions/`; verify th
   `"any"` (an internal grouping key). The umbrella listed the last two as `"any"` fallbacks: checked on 2026-12-25 by
   reading them, they print no type. The mock capabilities (`RefusesMock…`, `NarrowsMockedValues`, `SettlesAnswersFirst`,
   …) refuse a type or pick a typed form; none goes loose.
-- **Capabilities that answer "go loose"** (registry entries with `bug`): `LooseJsonSchemaBuilder`
-  (`recursive-json-union-literal`), `LooseMixedIndexSignatures` (`mixed-index-signature-write`, scope all),
+- **Capabilities that answer "go loose"** (registry entries with `bug`): `LooseMixedIndexSignatures` (`mixed-index-signature-write`, scope all),
   `LooseReorderedKeyedWrites` (`keyed-write-order`), `UntypedOptionalRestTuples` (`optional-rest-tuple-value`),
-  `UntypedSpreadTupleDecode` (`spread-tuple-parse-unchecked`, scope all), `UntypedErrorCollectors`
-  (`typed-array-copied-into-untyped-call`), `CopiesTypedCollectionsToUnknown` (`typed-set-as-unknown`, gone with part
+  `UntypedSpreadTupleDecode` (`spread-tuple-parse-unchecked`, scope all), `CopiesTypedCollectionsToUnknown` (`typed-set-as-unknown`, gone with part
   7c) and, for some records, `RebuildsRecordsAsLiterals` (`computed-write-class-dispatch`, part 3c). And two refusals
   the owner keeps, both staying: `RefusesMutateStrategy` (owner, 2026-12-25: mutate stays refused under scriptc,
   wherever it is picked; part 3g widens the check and types mutate on the plain typed build) and `RefusesDynamicRoots`.
@@ -214,18 +208,6 @@ file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/
   already delegate to their typed sibling through one checked cast (`typed-decode-delegates`), so their result is typed.
   Rejected: running part 5 first (the umbrella order is fixed); deleting the input `any` here (it is part 5's design:
   what a caller holding an untyped value passes).
-- **Error collector lookups work around a real scriptc bug.** The `...rest: any[]` keeps a typed list from being
-  copied into a callee scriptc runs untyped. A callee runs untyped because its input is `any`, which part 5 removes.
-  Solution: re-run the bug's repro and its guard suites (overrides, validation error paths, the nested order bench)
-  with the lookup fully typed for typed-input callees (their bodies are typed); if the lists are no longer copied,
-  those lookups lose the loosening here. The plain callees keep it until part 5 types their input, and part 5 deletes
-  the capability. If the repro still copies with a typed callee, the entry stays the allowed exception, with its scriptc
-  version re-checked.
-- **The JSON schema builder is loose under a scriptc bug.** `recursive-json-union-literal`: an object literal typed as
-  a recursive JSON union throws at run time. Solution: build the schema document field by field into typed locals (the
-  workaround the union gap work found for the same bug: build recursive rows field by field, no literal typed as the
-  union), probed first with the bug's repro. If scriptc still throws, the builder under target scriptc gets the refusal
-  below, naming the bug. Rejected: a typed result over an `any` body (a silent `any`).
 - **The keyed-write-order copy.** On plain typed builds a compact encoder whose optional member sits above a required
   one copies into `const _r: any = {a: x as any, …}` (both an `any` around and an `any` on each value), so typed output
   fed to scriptc keeps Node's key order; under target scriptc it is skipped already. The `any` is TypeScript-only: the
@@ -301,11 +283,10 @@ run-types type change.
 1. **Re-check and measure.** Check this todo against main (the prerequisites and parts 1a to 3g landed). Run part 2's
    coverage test, list every gap with its reason; read the gate's reasons on both typed profiles; re-measure the router
    corpus counts above; run the strict suites row by row where a count moved. Re-run the repros of the bugs this part
-   touches (`recursive-json-union-literal`, `keyed-write-order`, `typed-array-copied-into-untyped-call`,
-   `optional-rest-tuple-value` if part 3a kept it, `spread-tuple-parse-unchecked`, `mixed-index-signature-write`) with
+   touches (`keyed-write-order`, `optional-rest-tuple-value` if part 3a kept it, `spread-tuple-parse-unchecked`, `mixed-index-signature-write`) with
    the pinned scriptc. Stop and ask if a per-kind reason is too big to fix here, or a finding raises a pin.
 2. **Leftover per-kind sites**, if any, each its own commit and test.
-3. **The non-kind sites**: JSON schema builder, keyed-write-order copy, circular guard encoder, override redirect,
+3. **The non-kind sites**: keyed-write-order copy, circular guard encoder, override redirect,
    proven tag, never-written child lookup, no-wire JSON composite roots (gone once every kind
    has a wire type; delete the `hasWire` false branches after checking the coverage test proves it).
 4. **Delete the mechanism**: the gate and its probes, the loose frame, the loose fallback, the loose signature flag and

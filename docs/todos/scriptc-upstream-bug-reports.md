@@ -15,15 +15,16 @@ medium: one entry per bug in the workaround registry, each a repro run and an up
 ## Why
 
 The registry (`ts-go-runtypes/pkg/target/scriptc_workarounds.json`) has thirty bugs with a number, each with a
-repro in `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. All were run on scriptc 0.6.1, 2026-12-30:
+repro in `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. All were run on scriptc 0.6.1, 2027-01-01.
+Nothing is filed upstream yet:
 
-- **Fixed by 0.6.1, not to report:** 1, 3, 15, 18. Their workarounds go with the update of our scriptc version.
-- **The same on 0.6.1:** the other twenty-six. Nothing is filed upstream yet.
+- **New in 0.6.1:** 39, 40, 41. 0.5.1 handled all three programs.
+- **Partly fixed by 0.6.1:** 3. Its repro shows the case left.
 - **Four new ones**, with no entry and no repro file yet (below).
 
 ## Task
 
-1. Add an entry and a repro for each new bug. If the repro headers still say 0.5.1, change them to 0.6.1.
+1. Add an entry and a repro for each of the four new bugs below.
 2. For each bug, build the repro with `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`.
 3. File them in the order below, one issue per bug, with the repro and the entry's `why`. Put the url in the entry's
    `issue`.
@@ -36,11 +37,11 @@ registry and contracts tests (`pkg/target/registry_test.go`,
 
 | group                                             | bugs                                                                      |
 | ------------------------------------------------- | ------------------------------------------------------------------------- |
-| A. wrong result or crash, and the build says nothing | 31, lost default (new), value that points at itself (new), 16, 4, 17, 37, 38 |
-| B. a cast throws on a good value                  | 33, 36, 9, 32, 42                                                         |
+| A. wrong result or crash, and the build says nothing | 31, lost default (new), value that points at itself (new), 39, 16, 4, 17, 37, 38 |
+| B. a cast throws on a good value                  | 33, 36, 9, 32, 42, 3                                                      |
 | C. a type is refused                              | 13, 21, 7, 6 (as a pull request), 2, 10, 5, 35, `URL[]` (new), `Temporal` (new) |
-| D. an operation is refused                        | 14, 11, 12, 20, 19, 8                                                     |
-| E. slow code for no reason                        | 30                                                                        |
+| D. an operation is refused                        | 14, 11, 12, 20, 19, 8, 40                                                 |
+| E. slow code for no reason                        | 30, 41                                                                    |
 
 If that is too many issues: A one by one, then one issue each for B, C and D.
 
@@ -76,13 +77,6 @@ typeof (answers as {root: () => Same}).root(); // Node: 'object'. Native: SIGSEG
 **A list of `URL`** does not build: `const list: URL[] = [new URL('https://a.b/c')]`.
 
 **`Temporal`** does not build: `Temporal.Instant.from('2020-01-01T00:00:00Z')`.
-
-Seen 2027-01-01, not in the registry yet: a type with two branded string keys does not build natively, at the user's own
-call (`SC2009`, "parameter 'value' has type 'Two', which does not compile"). TypeScript accepts it:
-
-```ts
-type Two = {[k: string & {a: 1}]: Date; [k: string & {b: 1}]: bigint};
-```
 
 ## Bug 33: a Map or Set that holds its own record
 

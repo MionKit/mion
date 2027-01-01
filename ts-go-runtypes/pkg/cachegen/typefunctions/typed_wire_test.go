@@ -463,7 +463,7 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		// A slot that cannot hold null takes the batch `null` placeholder, in the signature and in its cast.
 		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{
 			"function pjs_ftup(v:[T_ftup[0]|null,T_ftup[1]|null]):[W_ftup[0]|null,W_ftup[1]|null]{",
-			"(v[1]===null?null:v[1]!.toISOString()) as W_dat|null",
+			"(v[1]===null?null:(v[1] as Date).toISOString()) as W_dat|null",
 		}},
 		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{
 			"(v:[T_stup[0]|null,(T_stup[1]|null)?,...(T_stup[2]|null)[]]):[W_stup[0]|null,W_stup[1]|null,(W_stup[2][number]|null)[]]{",
@@ -517,8 +517,8 @@ func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
 		rt      *reflection.RunType
 		ts, js  []string
 	}{
-		{"pjs", PrepareForJsonCloneEmitter{}, mixed, []string{"const _r:W_mix={a:v.a.toISOString()};", "_r[k0]=v[k0]!.toISOString()"}, []string{"_r[k0]=v[k0].toISOString()"}},
-		{"pjs", PrepareForJsonCloneEmitter{}, byNumber, []string{"_r[k0 as `${number}`]=v[k0 as `${number}`]!.toISOString()"}, []string{"_r[k0]=v[k0].toISOString()"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, mixed, []string{"const _r:W_mix={a:v.a.toISOString()};", "_r[k0]=(v[k0] as Date).toISOString()"}, []string{"_r[k0]=v[k0].toISOString()"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, byNumber, []string{"_r[k0 as `${number}`]=(v[k0 as `${number}`] as Date).toISOString()"}, []string{"_r[k0]=v[k0].toISOString()"}},
 		{"ruk", RemoveUnknownKeysEmitter{}, strRec, []string{"function ruk_srec(v:T_srec):T_srec{const _r:T_srec={a:v.a};", "_r[k0]=v[k0]!}"}, []string{"const _r={a:v.a};", "_r[k0]=v[k0]}"}},
 		{"rjs", RestoreFromJsonCloneEmitter{}, mixed, []string{"const r0:T_mix={a:ctxFn0(v)};", "function(el0:W_dat,k0:string)", "const el0=v[k0]!;r0[k0]=ctxFn1(el0,k0)"}, nil},
 		{"prs", ParseEmitter{strategy: parseStrategyClone}, byNumber, []string{"const r0:T_byn={};", "const el0=v[k0 as `${number}`]!;", "r0[k0 as `${number}`]=d0;"}, []string{"const el0=v[k0];", "r0[k0]=d0;"}},
@@ -729,7 +729,7 @@ func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
 		loose        bool
 		want, wantJS string
 	}{
-		{disc, false, "const _o:W_ud={k:(v as T_ma).k};if((v as T_ma).x!==undefined)_o.x=(v as T_ma).x!.toISOString();return _o}", "const _o={k:v.k,n:v.n};return _o}"},
+		{disc, false, "const _o:W_ud={k:(v as T_ma).k};if((v as T_ma).x!==undefined)_o.x=((v as T_ma).x as Date).toISOString();return _o}", "const _o={k:v.k,n:v.n};return _o}"},
 		{single, false, "const _o:Extract<W_us,[-1,unknown]>[1]={d:(v as T_pa).d.toISOString()};return [-1,_o] as W_us}", "const _o={d:v.d.toISOString()};return [-1,_o]}"},
 		{plain, true, "(v as any).d.toISOString()", "{d:v.d.toISOString()}"},
 	} {
@@ -1030,22 +1030,6 @@ func TestTypedWire_CompactObjectUnionStaysLoose(t *testing.T) {
 				t.Fatalf("useLooseInner = %v, want %v", got, tc.loose)
 			}
 		})
-	}
-}
-
-// scriptc types no `new Date(v)` with v narrowed from a compact optional Date slot's `string | 0`: the parse casts it.
-func TestTypedWire_CompactDateParseCastsString(t *testing.T) {
-	refs := map[string]*reflection.RunType{"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
-	refs["od"] = &reflection.RunType{ID: "od", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
-		{Kind: reflection.KindPropertySignature, Name: "at", IsSafeName: true, Optional: true, Child: makeRef("dat")},
-	}}
-	for typed, want := range map[bool]string{true: "=new Date(el0 as string)", false: "=new Date(el0)"} {
-		walker := newTypedWireTestWalker(refs["od"], "prc", ParseEmitter{strategy: parseStrategyCompact}, refs)
-		walker.Typed = typed
-		walker.Profile = scriptcProfile()
-		if ts := compileText(walker).all().ts; !strings.Contains(ts, want) {
-			t.Errorf("typed %v: expected %q:\n%s", typed, want, ts)
-		}
 	}
 }
 
@@ -1389,7 +1373,7 @@ func TestTypedWire_NullableReadsNeverAssertPastNull(t *testing.T) {
 		{"rec", "pjs", PrepareForJsonCloneEmitter{}, []string{"v[k0] as T_sn"}, []string{"v[k0]!"}},
 		{"rec", "ruk", RemoveUnknownKeysEmitter{}, []string{"v[k0] as T_sn"}, []string{"v[k0]!"}},
 		{"un", "pjs", PrepareForJsonCloneEmitter{}, []string{"_r.p=(v as T_ma).f0.p!;", "_r.s=(v as T_ma).f0.s as T_sn;", "_o.n=(v as T_ma).n as T_sn;"}, []string{".s!", ".n!"}},
-		{"ln", "pjs", PrepareForJsonCloneEmitter{}, []string{"(v as T_lone).e!.toISOString()", "(v as T_lone).s as T_sn"}, []string{".s!"}},
+		{"ln", "pjs", PrepareForJsonCloneEmitter{}, []string{"((v as T_lone).e as Date).toISOString()", "(v as T_lone).s as T_sn"}, []string{".s!"}},
 	} {
 		walker := newTypedWireTestWalker(refs[row.root], row.tag, row.emitter, refs)
 		walker.Profile = scriptcProfile()

@@ -959,12 +959,6 @@ export const OBJECT = {
 
   index_signature_string: {
     title: 'String index signature',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
-      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
-      version: '0.5.1',
-    },
     description: 'Index signature with string values, looping over own keys so each value must satisfy the value type.',
     validateNotes: [
       'Validates own enumerable keys via `for...in` (not inherited). The empty object `{}` is valid.',
@@ -1109,12 +1103,6 @@ export const OBJECT = {
 
   index_signature_nested: {
     title: 'Nested index signatures',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
-      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
-      version: '0.5.1',
-    },
     description: 'Index signature pointing at another index signature with number leaf values.',
     validateNotes: [
       "Each outer value must itself be an object — a non-object value (e.g. `{a: 1}`) fails as `expected: 'objectLiteral'` at that key.",
@@ -1166,12 +1154,6 @@ export const OBJECT = {
 
   index_signature_date_value: {
     title: 'Index signature with Date leaves',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
-      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
-      version: '0.5.1',
-    },
     description: 'Nested index signatures using Date as the leaf value type.',
     validateNotes: [
       "Each leaf value runs the atomic `Date` check — an Invalid Date (`new Date('invalid')`) at a leaf is rejected as `expected: 'date'` despite being a `Date` instance.",
@@ -1606,15 +1588,7 @@ export const OBJECT = {
 
   class_simple: {
     title: 'Class instance',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason: 'the mock is a plain object, and the binary checks it against the class type by identity',
-      version: '0.5.1',
-    },
-    // The emitter validates a class type with the nominal `class` kind; DataOnly
-    // maps the instance to a plain object shape, so the validator reports
-    // `objectLiteral` instead of `class`.
+    // Errors name `class` here and `objectLiteral` under DataOnly, which maps the instance to a plain object shape.
     dataOnlyDivergent: true,
     description:
       'Class with two atomic props validated structurally, where synthetic `prototype` members are filtered and methods drop out via the function-skip rule.',
@@ -1873,14 +1847,7 @@ export const OBJECT = {
 
   rpc_error_class: {
     title: 'RpcError class',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason: 'the mock is a plain object, and the binary checks it against the class type by identity',
-      version: '0.5.1',
-    },
-    // Nominal `class` kind (see class_simple) — DataOnly's structural projection
-    // can't preserve class identity, so the validated kind diverges.
+    // Errors name `class`, which DataOnly's plain object shape loses (see class_simple).
     dataOnlyDivergent: true,
     description:
       'Local RpcError-shaped class with a literal-true brand plus generic type discriminator, exercising the standard class projection end-to-end.',
@@ -2400,12 +2367,6 @@ export const OBJECT = {
 
   union_value_index: {
     title: 'Union-value index signature',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
-      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
-      version: '0.5.1',
-    },
     description: 'Index signature with a union value type, applying the union check to every own key in the for-in loop.',
     validateNotes:
       "Every own key's value must satisfy the `string | number` union, reported as `expected: 'union'` on failure. The number arm uses `Number.isFinite`, so a `NaN` value fails the union; `bigint` matches neither arm and also fails.",
@@ -2456,12 +2417,6 @@ export const OBJECT = {
 
   readonly_index_signature: {
     title: 'Readonly index signature',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
-      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
-      version: '0.5.1',
-    },
     description: 'A `readonly` index signature, whose readonly bit is TS-only, so the validator is identical to the mutable one.',
     validateNotes: 'The `readonly` modifier has NO runtime impact. Every own key must hold a number.',
     validate: () => createValidateFn<{readonly [key: string]: number}>(),
@@ -2714,14 +2669,7 @@ export const OBJECT = {
 
   class_inheritance: {
     title: 'Class inheritance',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason: 'the mock is a plain object, and the binary checks it against the class type by identity',
-      version: '0.5.1',
-    },
-    // Nominal `class` kind (see class_simple) — DataOnly's structural projection
-    // can't preserve class identity, so the validated kind diverges.
+    // Errors name `class`, which DataOnly's plain object shape loses (see class_simple).
     dataOnlyDivergent: true,
     description:
       "Class that extends a parent class, where inherited data members appear in the child's children alongside its own on the class branch.",
@@ -2892,13 +2840,6 @@ export const OBJECT = {
 
   index_signature_number_key: {
     title: 'Number-key index signature',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
-      reason:
-        'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type, and its static mock holds a number key the binary union cannot represent',
-      version: '0.5.1',
-    },
     description: '`{[k: number]: T}` matches canonical numeric string keys and rejects non-numeric keys.',
     validate: () => createValidateFn<{[k: number]: string}>(),
     standardSchema: () => createStandardSchema<{[k: number]: string}>(),
@@ -3296,7 +3237,7 @@ export const OBJECT = {
       skip: 'no-run',
       forms: ['validate/reflect', 'getValidationErrors/reflect'],
       reason: 'no value has this type: the reflect forms cast one to it, which the binary checks and rejects',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'No value has a required member of type `never`, so the validator refuses every object.',
     validateNotes: 'An optional `a?: never` is fine: it refuses only an object that has the key. A mock of this type throws.',
@@ -3346,7 +3287,7 @@ export const OBJECT = {
       skip: 'no-run',
       forms: ['validate/reflect', 'getValidationErrors/reflect'],
       reason: 'no value has this type: the reflect forms cast one to it, which the binary checks and rejects',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'Two joined types that disagree on a member make it `never`, so no value fits.',
     validateNotes:

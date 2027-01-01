@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 11: A keyed write into an object with declared fields and an index signature does not compile.
+// scriptc 0.6.1 bug 11: A keyed write into an object with declared fields and an index signature does not compile.
 //
 // Any build, strict or not, refuses the write when a declared field's type differs from the index signature's value.
 

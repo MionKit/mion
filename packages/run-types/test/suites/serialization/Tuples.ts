@@ -54,7 +54,7 @@ export const TUPLES = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc cannot compile optional tuple elements (SC2009)',
-      version: '0.5.1',
+      version: '0.6.1',
     },
   },
   tuple_rest_parameter: {
@@ -171,11 +171,6 @@ export const TUPLES = {
         tDeep,
       ];
       return {values: [typeValue]};
-    },
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'scriptc cannot compile optional tuple elements (SC2009)',
-      version: '0.5.1',
     },
   },
   interface_circular_tuple: {

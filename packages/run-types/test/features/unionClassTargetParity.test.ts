@@ -159,4 +159,14 @@ describe('a union with a class picks the same member on every target', () => {
     expect(compact({a: new ParityTick('x')})).toBe('[[0,["x"]]]');
     expect(compact({a: {n: 'x', m: 'y'}})).toBe('[[0,["x"]]]');
   });
+
+  it('a record member keeps its keys through the encoder and the decoder', () => {
+    const encode = createJsonEncoderFn<TickOrRecord>();
+    const decode = createJsonDecoderFn<TickOrRecord>();
+    expect(decode(encode({n: 'x'})!)).toEqual({n: 'x'});
+    expect(decode(encode(new ParityTick('x'))!)).toEqual(new ParityTick('x'));
+    const encodeVal = createJsonEncoderFn({n: 'x'} as TickOrRecord);
+    const decodeVal = createJsonDecoderFn({n: 'x'} as TickOrRecord);
+    expect(decodeVal(encodeVal({n: 'x'})!)).toEqual({n: 'x'});
+  });
 });

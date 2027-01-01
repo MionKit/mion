@@ -1,4 +1,4 @@
-// Not built natively: two formatted keys of one type are one `string` key there, and scriptc crashes on a record union's JSON.
+// Not built natively: two formatted keys of one type are one `string` key there.
 
 import {expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
@@ -10,14 +10,10 @@ import type * as TF from '@mionjs/run-types/formats';
 const uuid = '2f3e61d9-6e1d-4124-8e25-d3c2944275bd';
 const day = new Date('2026-01-02T00:00:00.000Z');
 
-type Member = Record<TF.Email, Date> | Record<TF.UUIDv4, Date> | Record<string, string>;
-type Big = Record<TF.Email, bigint> | Record<string, number | bigint>;
 type TwoValues = {[k: TF.Email]: Date; [k: TF.UUIDv4]: bigint};
 // The keys of the first also fit the second, and a number key can fit both.
 type Overlap = {[k: TF.String<{maxLength: 2}>]: Date; [k: TF.String<{maxLength: 9}>]: bigint; [k: number]: bigint};
 type AfterTemplate = {[k: `a${string}`]: bigint; [k: TF.String<{allowedValues: {val: ['ab', 'ac', 'b']}}>]: bigint | Date};
-// The first has the value type of the last, and the second stands between them.
-type Between = Record<TF.Email, Date> & Record<TF.String<{maxLength: 9}>, Date | bigint> & Record<string, Date>;
 
 it('the key picks the type of its value, in every codec', () => {
   const value = {'a@b.com': day, [uuid]: 5n} as unknown as TwoValues;
@@ -35,27 +31,6 @@ it('the key picks the type of its value, in every codec', () => {
     expect(decode(encode({...value})!)).toEqual(value);
   expect(createValidateFn<TwoValues>()(value)).toBe(true);
   expect(createValidateFn<TwoValues>()({'a@b.com': 5n})).toBe(false);
-});
-
-it('a wider signature of the same value changes nothing', () => {
-  expect(createValidateFn<Between>()({'a@b.com': 1n})).toBe(false);
-  expect(createValidateFn<Between>()({ab: 1n})).toBe(true);
-});
-
-it('the key picks the member of a union, which its JSON names', () => {
-  const encode = createJsonEncoderFn<Member>();
-  const decode = createJsonDecoderFn<Member>();
-  const rows: [Member, string][] = [
-    [{'a@b.com': day}, `[1,{"a@b.com":"${day.toISOString()}"}]`],
-    [{[uuid]: day}, `[2,{"${uuid}":"${day.toISOString()}"}]`],
-    [{x: 'text'}, '[0,{"x":"text"}]'],
-  ];
-  for (const [value, json] of rows) {
-    expect(encode(value)).toBe(json);
-    expect(decode(json)).toEqual(value);
-  }
-  const big = createJsonEncoderFn<Big>()({x: 1n} as Big)!;
-  expect(createJsonDecoderFn<Big>()(big)).toEqual({x: 1n});
 });
 
 it('validates the same from a value', () => {

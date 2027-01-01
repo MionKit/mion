@@ -1,10 +1,9 @@
 // Types that need another value of themselves: past `maxMockRecursion` that throws, unless a union takes another arm.
 
-import {getRunTypeId} from '@mionjs/run-types';
+import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {ARMS, LIMITS, likely} from './Recursive.ts';
-import {runTypeOf} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 type Expr = {k: 'lit'; v: number} | {k: 'add'; l: Expr; r: Expr};
@@ -86,66 +85,66 @@ export const RECURSIVE_REQUIRED: Record<string, MockCase> = {
   expression: {
     title: 'a union whose arm requires two of itself',
     kind: 'union',
-    static: () => ({mock: createMockDataFn<Expr>(), runType: runTypeOf(getRunTypeId<Expr>())}),
-    value: () => ({mock: createMockDataFn(expression), runType: runTypeOf(getRunTypeId(expression))}),
+    static: () => ({mock: createMockDataFn<Expr>(), runType: getRunType<Expr>()}),
+    value: () => ({mock: createMockDataFn(expression), runType: getRunType(expression)}),
     options: [...LIMITS, ...ARMS],
   },
   trio: {
     title: 'a union whose arm requires three of itself in a tuple',
     kind: 'union',
-    static: () => ({mock: createMockDataFn<Trio>(), runType: runTypeOf(getRunTypeId<Trio>())}),
-    value: () => ({mock: createMockDataFn(trio), runType: runTypeOf(getRunTypeId(trio))}),
+    static: () => ({mock: createMockDataFn<Trio>(), runType: getRunType<Trio>()}),
+    value: () => ({mock: createMockDataFn(trio), runType: getRunType(trio)}),
     options: LIMITS,
   },
   linked: {
     title: 'a required member that holds the object or null',
     kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<Linked>(), runType: runTypeOf(getRunTypeId<Linked>())}),
-    value: () => ({mock: createMockDataFn(linked), runType: runTypeOf(getRunTypeId(linked))}),
+    static: () => ({mock: createMockDataFn<Linked>(), runType: getRunType<Linked>()}),
+    value: () => ({mock: createMockDataFn(linked), runType: getRunType(linked)}),
     options: [...LIMITS, ...ARMS],
   },
   method_in_union: {
     title: 'a union that leads back only through a method',
     kind: 'union',
-    static: () => ({mock: createMockDataFn<Branch>(), runType: runTypeOf(getRunTypeId<Branch>())}),
-    value: () => ({mock: createMockDataFn(branch), runType: runTypeOf(getRunTypeId(branch))}),
+    static: () => ({mock: createMockDataFn<Branch>(), runType: getRunType<Branch>()}),
+    value: () => ({mock: createMockDataFn(branch), runType: getRunType(branch)}),
     options: LIMITS,
   },
   two_owners: {
     title: 'members two objects of the loop share',
     kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<Left>(), runType: runTypeOf(getRunTypeId<Left>())}),
-    value: () => ({mock: createMockDataFn(twoOwners), runType: runTypeOf(getRunTypeId(twoOwners))}),
+    static: () => ({mock: createMockDataFn<Left>(), runType: getRunType<Left>()}),
+    value: () => ({mock: createMockDataFn(twoOwners), runType: getRunType(twoOwners)}),
     options: LIMITS,
   },
   syntax_tree: {
     title: 'a syntax tree of two unions',
     kind: 'union',
-    static: () => ({mock: createMockDataFn<Term>(), runType: runTypeOf(getRunTypeId<Term>())}),
-    value: () => ({mock: createMockDataFn(syntaxTree), runType: runTypeOf(getRunTypeId(syntaxTree))}),
+    static: () => ({mock: createMockDataFn<Term>(), runType: getRunType<Term>()}),
+    value: () => ({mock: createMockDataFn(syntaxTree), runType: getRunType(syntaxTree)}),
     options: [...FEW, {maxRandomItemsLength: 2, optionalProbability: 1}],
   },
   late_end: {
     title: 'four unions with one arm that ends',
     kind: 'union',
-    static: () => ({mock: createMockDataFn<East>(), runType: runTypeOf(getRunTypeId<East>())}),
-    value: () => ({mock: createMockDataFn(lateEnd), runType: runTypeOf(getRunTypeId(lateEnd))}),
+    static: () => ({mock: createMockDataFn<East>(), runType: getRunType<East>()}),
+    value: () => ({mock: createMockDataFn(lateEnd), runType: getRunType(lateEnd)}),
     options: LIMITS,
   },
   endless: {
     title: 'an object no finite value fits',
     throws: true,
     kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<Endless>(), runType: runTypeOf(getRunTypeId<Endless>())}),
-    value: () => ({mock: createMockDataFn(endless), runType: runTypeOf(getRunTypeId(endless))}),
+    static: () => ({mock: createMockDataFn<Endless>(), runType: getRunType<Endless>()}),
+    value: () => ({mock: createMockDataFn(endless), runType: getRunType(endless)}),
     options: LIMITS,
   },
   endless_list: {
     title: 'a list of an object no finite value fits',
     throws: true,
     kind: 'array',
-    static: () => ({mock: createMockDataFn<Endless[]>(), runType: runTypeOf(getRunTypeId<Endless[]>())}),
-    value: () => ({mock: createMockDataFn(endlessList), runType: runTypeOf(getRunTypeId(endlessList))}),
+    static: () => ({mock: createMockDataFn<Endless[]>(), runType: getRunType<Endless[]>()}),
+    value: () => ({mock: createMockDataFn(endlessList), runType: getRunType(endlessList)}),
     options: LIMITS,
   },
   endless_member: {
@@ -154,9 +153,9 @@ export const RECURSIVE_REQUIRED: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{tag: string; end: Endless}>(),
-      runType: runTypeOf(getRunTypeId<{tag: string; end: Endless}>()),
+      runType: getRunType<{tag: string; end: Endless}>(),
     }),
-    value: () => ({mock: createMockDataFn(endlessMember), runType: runTypeOf(getRunTypeId(endlessMember))}),
+    value: () => ({mock: createMockDataFn(endlessMember), runType: getRunType(endlessMember)}),
     options: LIMITS,
   },
   endless_optional: {
@@ -165,9 +164,9 @@ export const RECURSIVE_REQUIRED: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{tag: string; end?: Endless}>(),
-      runType: runTypeOf(getRunTypeId<{tag: string; end?: Endless}>()),
+      runType: getRunType<{tag: string; end?: Endless}>(),
     }),
-    value: () => ({mock: createMockDataFn(endlessOptional), runType: runTypeOf(getRunTypeId(endlessOptional))}),
+    value: () => ({mock: createMockDataFn(endlessOptional), runType: getRunType(endlessOptional)}),
     options: [{optionalProbability: 0}, {optionalProbability: 1}],
   },
   endless_slot: {
@@ -175,24 +174,24 @@ export const RECURSIVE_REQUIRED: Record<string, MockCase> = {
     kind: 'tuple',
     static: () => ({
       mock: createMockDataFn<[string, Endless | Expr]>(),
-      runType: runTypeOf(getRunTypeId<[string, Endless | Expr]>()),
+      runType: getRunType<[string, Endless | Expr]>(),
     }),
-    value: () => ({mock: createMockDataFn(endlessSlot), runType: runTypeOf(getRunTypeId(endlessSlot))}),
+    value: () => ({mock: createMockDataFn(endlessSlot), runType: getRunType(endlessSlot)}),
     options: [...LIMITS, ...SLOT_BAG],
   },
   endless_unions: {
     title: 'two unions no finite value fits',
     throws: true,
     kind: 'union',
-    static: () => ({mock: createMockDataFn<Ping>(), runType: runTypeOf(getRunTypeId<Ping>())}),
-    value: () => ({mock: createMockDataFn(endlessUnions), runType: runTypeOf(getRunTypeId(endlessUnions))}),
+    static: () => ({mock: createMockDataFn<Ping>(), runType: getRunType<Ping>()}),
+    value: () => ({mock: createMockDataFn(endlessUnions), runType: getRunType(endlessUnions)}),
     options: [...LIMITS, ...ARMS.slice(0, 2)],
   },
   endless_arm: {
     title: 'a union on no loop with an arm no finite value fits',
     kind: 'union',
-    static: () => ({mock: createMockDataFn<{p: Ping} | 'end'>(), runType: runTypeOf(getRunTypeId<{p: Ping} | 'end'>())}),
-    value: () => ({mock: createMockDataFn(endlessArm), runType: runTypeOf(getRunTypeId(endlessArm))}),
+    static: () => ({mock: createMockDataFn<{p: Ping} | 'end'>(), runType: getRunType<{p: Ping} | 'end'>()}),
+    value: () => ({mock: createMockDataFn(endlessArm), runType: getRunType(endlessArm)}),
     options: [...LIMITS, {unionIndex: 0}, {unionIndex: 1}],
   },
 };

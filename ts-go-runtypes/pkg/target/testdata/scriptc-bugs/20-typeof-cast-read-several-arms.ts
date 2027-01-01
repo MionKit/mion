@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 20: `typeof` over a cast property read that matches several union arms does not compile.
+// scriptc 0.6.1 bug 20: `typeof` over a cast property read that matches several union arms does not compile.
 //
 // `typeof (v as H).next === 'object'` fails SC1090 ("bind the value to a const first") when `next` is
 // `null | A | B`. Casting the operand, `typeof ((v as H).next as object | null)`, compiles and runs the same.

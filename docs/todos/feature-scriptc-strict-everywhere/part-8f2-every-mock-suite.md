@@ -53,8 +53,8 @@ They are all here, not split by kind over 8b to 8e: they share one harness (`moc
 table of recorded results, and they compare text, so they need none of 8b's typed case form. Split by kind, six pieces
 would edit the same three files.
 
-- `mocking/` (18): `breakMock`, `containsClassItems`, `isMultipleOf`, `mockCreditCard`, `mockGeneratorNames`,
-  `mockValues`, `mockValuesRecord`, `mockNoValue`, `mockNumberBounds`, `mockObjectKeys`, `mockOptionsCheck`,
+- `mocking/` (17): `breakMock`, `containsClassItems`, `isMultipleOf`, `mockCreditCard`, `mockGeneratorNames`,
+  `mockValues`, `mockNoValue`, `mockNumberBounds`, `mockObjectKeys`, `mockOptionsCheck`,
   `mockRecursion`, `mockRegisteredFn`, `mockSeed`, `mockTuples`, `mockUnionFallback`, `perElementOptions`,
   `respectCollectionKeywords`.
 - `mock-types/` (16): `ArrayNative`, `AtomicNative`, `ClassNative`, `ContainsNative`, `FormatNative`,

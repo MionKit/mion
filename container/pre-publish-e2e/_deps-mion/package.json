@@ -12,6 +12,6 @@
     "@eslint/js": "9.39.4",
     "@types/node": "26.1.0",
     "miniflare": "3.20250718.3",
-    "scriptc": "0.5.1"
+    "scriptc": "0.6.1"
   }
 }

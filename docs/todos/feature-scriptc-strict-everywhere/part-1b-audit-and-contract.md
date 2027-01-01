@@ -122,11 +122,10 @@ context's any helper and the formats' any helpers):
    (their outer input is `unknown`); the mutate encoder `pj` types its inner `any` and returns `unknown`; the fromJson
    families (`rj`, `rjs`, `cjr`, every `pr*` parse family) take `unknown`, type the inner `any` and return `any` (loose;
    the factory casts nothing and names no result type). Loose variants today: `sigFromJson`, `sigEncoderLoose` (`jeMU`),
-   `sigDecoderLoose` (`jdMU`, `jpMU`, `jpMUS`, `jpMUU`), and `sigJsonSchema`, **which is now loose only while the
-   `recursive-json-union-literal` workaround (bug 3) is active**. Not in the seed list, same table: dependency lookups
-   of the mutate families are retyped `(v: any)`; error collector lookups get `...rest: any[]` under bug 1
-   (`typed-array-copied-into-untyped-call`); a child no value is written to takes an `unknown` input; the JSON composite
-   retypes clone / compact encoder lookups `(v: any, ...rest: any[]) => unknown` when the root has no wire.
+   `sigDecoderLoose` (`jdMU`, `jpMU`, `jpMUS`, `jpMUU`), and `sigJsonSchema`, **which is loose only while the
+   `recursive-json-union-literal` workaround (bug 3) is active**. Not in the seed list, same table: dependency lookups of the mutate families are retyped
+   `(v: any)`; a child no value is written to takes an `unknown` input; the JSON composite retypes clone / compact
+   encoder lookups `(v: any, ...rest: any[]) => unknown` when the root has no wire.
 2. **The loose gate** (`useLooseInner`). Still holds, with four groups (the seed named only the first):
    - wire encoders (clone, compact): a short tuple's variadic wire, a root union without typed arms, any reachable
      `patternProperties` object or (bug 11) mixed index signature, a compact object union, a class whose `serialize`
@@ -318,7 +317,7 @@ changes; no JS package source changes.
    | untrusted input: validator and errors inner `any`, `unknown` outer inputs, fromJson families, typed decode delegate | 5 |
    | untrusted input in a mock: a rule's validator lookup | 5 |
    | `mockNarrow` | 7 |
-   | error collector lookups (bug 1); JSON schema builder (bug 3) | scriptc bug, kept while the entry is open |
+   | JSON schema builder (bug 3) | scriptc bug, kept while the entry is open |
 
    **May a mock keep `unknown` for a value with no data type? No** (owner, 2026-12-30): "the mock should be also
    dataOnly, so functions and other stuff wont be mocked, following exact same rules for data onky as any otger

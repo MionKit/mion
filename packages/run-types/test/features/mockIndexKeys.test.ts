@@ -1,15 +1,9 @@
-// A mock with index keys runs in a native program that also calls a function with a union of a record and an
-// object (record-union-literal-as-unknown). In its own binary, as that call crashes other suites.
-
 import {expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 // Type-only bindings erase the named import, so this one registers the format pure fns.
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-
-function take<T>(_value?: T): void {}
-take<Record<string, number> | {kind: 'x'}>();
 
 const DRAWS = 40;
 
@@ -20,6 +14,7 @@ function expectSound(mock: () => unknown, isValid: (value: unknown) => boolean):
 type Counted = TF.FormattedObject<{a: number; [key: string]: number}, {maxProperties: 4}>;
 type OtherValues = {a: string; [key: `x${string}`]: number};
 type Patterned = TF.FormattedObject<{a: number; [key: string]: number}, {patternProperties: {'^k': number}}>;
+type Added = TF.FormattedObject<{a: string}, {minProperties: 2; patternProperties: {'^[0-9]$': number}}>;
 type Named = TF.FormattedObject<{a: number; [key: string]: number}, {propertyNames: TF.String<{maxLength: 6}>}>;
 
 it('a key maximum (static)', () => {
@@ -47,6 +42,19 @@ it('patternProperties (static)', () => {
 it('patternProperties (value)', () => {
   const patterned = {a: 1} as Patterned;
   expectSound(createMockDataFn(patterned), createValidateFn(patterned));
+});
+
+it('patternProperties beside own keys only (static)', () => {
+  const mock = createMockDataFn<Added>();
+  expectSound(mock, createValidateFn<Added>());
+  expect(Object.keys(mock()).length >= 2).toBe(true);
+});
+
+it('patternProperties beside own keys only (value)', () => {
+  const added = {a: 'x'} as Added;
+  const mock = createMockDataFn(added);
+  expectSound(mock, createValidateFn(added));
+  expect(Object.keys(mock()).length >= 2).toBe(true);
 });
 
 it('propertyNames (static)', () => {

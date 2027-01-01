@@ -22,7 +22,7 @@ func TestBaseKindGuard_ClassSubKinds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		rt := &reflection.RunType{Kind: reflection.KindClass, SubKind: tc.subKind}
-		if got := baseKindGuard(rt, codenode.Argument("v"), "").Src(); got != tc.want {
+		if got := baseKindGuard(rt, codenode.Argument("v"), codenode.Argument("v"), "").Src(); got != tc.want {
 			t.Errorf("%s: guard = %q, want %q", tc.name, got, tc.want)
 		}
 	}

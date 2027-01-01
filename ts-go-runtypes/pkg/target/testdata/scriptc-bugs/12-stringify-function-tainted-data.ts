@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 12: A data type an optional function member flowed into cannot be stringified.
+// scriptc 0.6.1 bug 12: A data type an optional function member flowed into cannot be stringified.
 //
 // Once a value whose type has an optional function member flows into a function-free data type, the data type's layout
 // gains a function slot. Any `JSON.stringify` of that data type, or of one holding it, then fails the build, even a

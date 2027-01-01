@@ -385,7 +385,7 @@ describe('scriptc strict typed fast path', () => {
   });
 
   // One case per shape that used to run untyped under scriptc: encode, decode, parse and removeUnknownKeys.
-  // No optional or rest tuple: scriptc 0.5.1 cannot hold one in user code (SC2001).
+  // No optional or rest tuple: scriptc 0.6.1 cannot hold one in user code (SC2001).
   it('a discriminated union of objects and a string encodes, decodes and parses typed on static <T>() and reflection (val) forms', () => {
     type Figure = string | {kind: 'circle'; r: number} | {kind: 'square'; side: number; at?: Date};
     const values: Figure[] = [

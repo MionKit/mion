@@ -186,7 +186,7 @@ describe('scriptc benchmark contracts', () => {
           slug: 'mion-scriptc-clone',
           generatedAt: '2026-12-10T00:00:00.000Z',
           runtime: 'scriptc',
-          env: {node: 'scriptc 0.5.1', timeMs: 50, noTiming: false},
+          env: {node: 'scriptc 0.6.1', timeMs: 50, noTiming: false},
           cases: [
             {
               key: 'REALWORLD.user',

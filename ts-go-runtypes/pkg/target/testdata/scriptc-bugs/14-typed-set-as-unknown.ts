@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 14: A typed `Set` or `Map` cannot be passed where `ReadonlySet<unknown>` is expected.
+// scriptc 0.6.1 bug 14: A typed `Set` or `Map` cannot be passed where `ReadonlySet<unknown>` is expected.
 //
 // Same for a `Map` passed where `ReadonlyMap<unknown, unknown>` is expected. An array works: `number[]` into
 // `unknown[]` passes a live view of the same array. A `Set<unknown>` slot has another memory layout than

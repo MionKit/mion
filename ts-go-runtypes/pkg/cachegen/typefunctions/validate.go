@@ -497,7 +497,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		if rt.SubKind == reflection.SubKindDate {
 			// Rejects Invalid Date (`new Date('xx')`, whose getTime() is NaN).
 			// The entry carries every Date prototype method as a Child; this leaf emit IGNORES them, as every other rt fn does.
-			return expr(codenode.Group(v, " instanceof Date&&!isNaN(", ctx.depValExpr(v), ".getTime())"))
+			return expr(codenode.Group(v, " instanceof Date&&!isNaN(", ctx.methodOwner(ctx.depValExpr(v), typeDate), ".getTime())"))
 		}
 		if rt.SubKind == reflection.SubKindUrl {
 			// A URL cannot be built invalid (its constructor throws), so instanceof suffices.

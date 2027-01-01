@@ -34,7 +34,7 @@ const ts = createRequire(import.meta.url)('typescript');
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 90},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
-  {name: 'validation/Object', noCompile: 0, noRun: 208},
+  {name: 'validation/Object', noCompile: 0, noRun: 178},
   {name: 'validation/Tuple', noCompile: 0, noRun: 52},
   {name: 'validation/Circular', noCompile: 0, noRun: 32},
   {name: 'validation/Union', noCompile: 0, noRun: 84},
@@ -49,38 +49,38 @@ const SUITES = [
   {name: 'validation/CircularGuardModes', noCompile: 0, noRun: 0},
   {name: 'parse/Array', noCompile: 0, noRun: 0},
   {name: 'parse/Atomic', noCompile: 0, noRun: 0},
-  {name: 'parse/CircularGuard', noCompile: 0, noRun: 3},
-  {name: 'parse/DateTime', noCompile: 9, noRun: 1},
+  {name: 'parse/CircularGuard', noCompile: 0, noRun: 2},
+  {name: 'parse/DateTime', noCompile: 9, noRun: 0},
   {name: 'parse/Iterables', noCompile: 0, noRun: 0},
   {name: 'parse/JsonParse', noCompile: 0, noRun: 0},
-  {name: 'parse/Object', noCompile: 0, noRun: 3},
+  {name: 'parse/Object', noCompile: 0, noRun: 2},
   {name: 'parse/Plumbing', noCompile: 0, noRun: 0},
-  {name: 'parse/Records', noCompile: 0, noRun: 6},
+  {name: 'parse/Records', noCompile: 0, noRun: 4},
   {name: 'parse/Recursive', noCompile: 0, noRun: 0},
   {name: 'parse/Strategies', noCompile: 0, noRun: 5},
   {name: 'parse/TemplateLiteral', noCompile: 0, noRun: 0},
-  {name: 'parse/Tuple', noCompile: 0, noRun: 2},
-  {name: 'parse/Union', noCompile: 0, noRun: 3},
+  {name: 'parse/Tuple', noCompile: 0, noRun: 1},
+  {name: 'parse/Union', noCompile: 0, noRun: 1},
   {name: 'parse/WrongShape', noCompile: 0, noRun: 0},
   {name: 'serialization/Atomic', noCompile: 6, noRun: 6},
   {name: 'serialization/Arrays', noCompile: 0, noRun: 0},
-  {name: 'serialization/Objects', noCompile: 0, noRun: 10},
-  {name: 'serialization/Records', noCompile: 0, noRun: 42},
-  {name: 'serialization/Tuples', noCompile: 12, noRun: 0},
-  {name: 'serialization/CircularRefs', noCompile: 12, noRun: 0},
+  {name: 'serialization/Objects', noCompile: 0, noRun: 0},
+  {name: 'serialization/Records', noCompile: 0, noRun: 0},
+  {name: 'serialization/Tuples', noCompile: 6, noRun: 0},
+  {name: 'serialization/CircularRefs', noCompile: 6, noRun: 0},
   {name: 'serialization/Unions', noCompile: 0, noRun: 0},
   {name: 'serialization/DateTime', noCompile: 48, noRun: 0},
-  {name: 'serialization/Iterables', noCompile: 6, noRun: 6},
-  {name: 'serialization/UtilityTypes', noCompile: 0, noRun: 6},
+  {name: 'serialization/Iterables', noCompile: 6, noRun: 4},
+  {name: 'serialization/UtilityTypes', noCompile: 0, noRun: 0},
   {name: 'serialization/TemplateLiterals', noCompile: 12, noRun: 0},
-  {name: 'serialization/Functions', noCompile: 18, noRun: 0},
+  {name: 'serialization/Functions', noCompile: 12, noRun: 0},
   {name: 'serialization/ExtraParams', noCompile: 0, noRun: 0},
   {name: 'serialization/Others', noCompile: 0, noRun: 5},
   {name: 'serialization/LargeObjects', noCompile: 0, noRun: 0},
   {name: 'serialization/Realworld', noCompile: 0, noRun: 0},
   {name: 'serialization/CircularGuard', noCompile: 1, noRun: 0},
   {name: 'serialization/OptionalUnionEncoding', noCompile: 0, noRun: 0},
-  {name: 'serialization/RecordUnionEncoding', noCompile: 0, noRun: 3},
+  {name: 'serialization/RecordUnionEncoding', noCompile: 0, noRun: 0},
   {name: 'format-validation/NumberFormat', noCompile: 0, noRun: 48},
   {name: 'format-validation/BigintFormat', noCompile: 0, noRun: 32},
   {name: 'format-validation/StringFormat', noCompile: 0, noRun: 276},
@@ -105,7 +105,7 @@ const SUITES = [
   {name: 'cloning/Arrays', noCompile: 0, noRun: 0},
   {name: 'cloning/Objects', noCompile: 0, noRun: 4},
   {name: 'cloning/Records', noCompile: 0, noRun: 0},
-  {name: 'cloning/Tuples', noCompile: 2, noRun: 0},
+  {name: 'cloning/Tuples', noCompile: 1, noRun: 0},
   {name: 'cloning/CircularRefs', noCompile: 0, noRun: 0},
   {name: 'cloning/Unions', noCompile: 0, noRun: 0},
   {name: 'cloning/DateTime', noCompile: 10, noRun: 0},
@@ -131,8 +131,8 @@ const SUITES = [
   {name: 'id-integrity/distinctness', noCompile: 0, noRun: 0},
   {
     name: 'id-integrity/serializers',
-    noCompile: 25,
-    noRun: 9,
+    noCompile: 22,
+    noRun: 1,
     idIntegrity: {
       describe: 'id-integrity / serializers — value-first schema encoder output equals type-first',
       assertFn: 'assertSerializerIdIntegrity',
@@ -156,13 +156,12 @@ const SUITES = [
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
   {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
   {name: 'features/mockInvalidNative', noCompile: 0, noRun: 0},
-  {name: 'mocking/mockValues', noCompile: 0, noRun: 2},
-  {name: 'mocking/mockValuesRecord', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockValues', noCompile: 0, noRun: 1},
   {name: 'mocking/mockNoValue', noCompile: 0, noRun: 1},
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
   {name: 'mocking/mockObjectKeys', noCompile: 1, noRun: 5},
   {name: 'mocking/mockOptionsCheck', noCompile: 1, noRun: 5},
-  {name: 'mocking/mockRecursion', noCompile: 0, noRun: 1},
+  {name: 'mocking/mockRecursion', noCompile: 0, noRun: 0},
   {name: 'mocking/mockRegisteredFn', noCompile: 0, noRun: 0},
   {name: 'mocking/mockSeed', noCompile: 1, noRun: 0},
   {name: 'mocking/mockTuples', noCompile: 0, noRun: 0},
@@ -191,24 +190,24 @@ const SUITES = [
   {name: 'features/builderStandIn', noCompile: 0, noRun: 0},
   {name: 'features/builtinPatternSamples', noCompile: 0, noRun: 0},
   {name: 'features/callableBuilder', noCompile: 0, noRun: 0},
-  {name: 'features/checkUnknowns', noCompile: 81, noRun: 0, noCompileReason: 'Object.defineProperty/Object.create in samples (scriptc 0.5.1 SC2020)'},
+  {name: 'features/checkUnknowns', noCompile: 81, noRun: 0, noCompileReason: 'Object.defineProperty/Object.create in samples (scriptc 0.6.1 SC2020)'},
   {name: 'features/circular', noCompile: 1, noRun: 1},
-  {name: 'features/classAccessors', noCompile: 100, noRun: 0, noCompileReason: 'auto-accessor fields and class layout conversion (scriptc 0.5.1 SC1090/SC2002)'},
-  {name: 'features/classSerializer', noCompile: 18, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.5.1 SC2002)'},
-  {name: 'features/classSerializerGenerics', noCompile: 7, noRun: 0, noCompileReason: 'class constructor/layout conversion (scriptc 0.5.1 SC1090/SC2002)'},
-  {name: 'features/classSerializerNoGraph', noCompile: 4, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.5.1 SC2002)'},
-  {name: 'features/classSerializerPrintedClass', noCompile: 4, noRun: 0, noCompileReason: 'cross-class nominal assertion (scriptc 0.5.1 SC1090)'},
-  {name: 'features/classSerializerSubclass', noCompile: 6, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
-  {name: 'features/classSerializerUnion', noCompile: 14, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
+  {name: 'features/classAccessors', noCompile: 100, noRun: 0, noCompileReason: 'auto-accessor fields and class layout conversion (scriptc 0.6.1 SC1090/SC2002)'},
+  {name: 'features/classSerializer', noCompile: 18, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.6.1 SC2002)'},
+  {name: 'features/classSerializerGenerics', noCompile: 7, noRun: 0, noCompileReason: 'class constructor/layout conversion (scriptc 0.6.1 SC1090/SC2002)'},
+  {name: 'features/classSerializerNoGraph', noCompile: 4, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.6.1 SC2002)'},
+  {name: 'features/classSerializerPrintedClass', noCompile: 4, noRun: 0, noCompileReason: 'cross-class nominal assertion (scriptc 0.6.1 SC1090)'},
+  {name: 'features/classSerializerSubclass', noCompile: 6, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.6.1 SC2003)'},
+  {name: 'features/classSerializerUnion', noCompile: 14, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.6.1 SC2003)'},
   {name: 'features/cloneDecodeInsideMapSet', noCompile: 0, noRun: 1},
   {name: 'features/cloneRestoreShapes', noCompile: 0, noRun: 4},
-  {name: 'features/compactWireForm', noCompile: 0, noRun: 1, solo: true}, // record-union-literal-as-unknown
+  {name: 'features/compactWireForm', noCompile: 0, noRun: 0},
   {name: 'features/compiledFnDataWire', noCompile: 0, noRun: 1},
-  {name: 'features/composeBuilders', noCompile: 0, noRun: 25},
+  {name: 'features/composeBuilders', noCompile: 0, noRun: 0},
   {name: 'features/comptimeargs-spread', noCompile: 0, noRun: 1},
   {name: 'features/contentFormats', noCompile: 0, noRun: 0},
   {name: 'features/createStandardSchema', noCompile: 0, noRun: 0},
-  {name: 'features/createValidate', noCompile: 0, noRun: 1},
+  {name: 'features/createValidate', noCompile: 0, noRun: 0},
   {name: 'features/dataOnlyOptionalMember', noCompile: 0, noRun: 0},
   {name: 'features/dataonly-union-drop', noCompile: 0, noRun: 0},
   {name: 'features/datetime-splitchar-lane-disagreement', noCompile: 0, noRun: 0},
@@ -224,15 +223,15 @@ const SUITES = [
   {name: 'features/entryTupleModules', noCompile: 0, noRun: 0},
   {name: 'features/entryTupleReregister', noCompile: 0, noRun: 1},
   {name: 'features/entryTupleRunType', noCompile: 0, noRun: 1},
-  {name: 'features/enumBuilder', noCompile: 0, noRun: 1},
+  {name: 'features/enumBuilder', noCompile: 0, noRun: 0},
   {name: 'features/enumValues', noCompile: 0, noRun: 0},
-  {name: 'features/errorSubclassWire', noCompile: 6, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
-  {name: 'features/external-module', noCompile: 0, noRun: 2},
+  {name: 'features/errorSubclassWire', noCompile: 6, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.6.1 SC1090)'},
+  {name: 'features/external-module', noCompile: 0, noRun: 1},
   {name: 'features/familyMetaCoverage', noCompile: 0, noRun: 0},
   {name: 'features/formatErrorType', noCompile: 1, noRun: 0},
   {name: 'features/formatLengthOverrides', noCompile: 0, noRun: 0},
   {name: 'features/formatLimits', noCompile: 0, noRun: 0},
-  {name: 'features/formatTransformCallable', noCompile: 2, noRun: 0, noCompileReason: 'callable-to-record layout conversion (scriptc 0.5.1 SC2002)'},
+  {name: 'features/formatTransformCallable', noCompile: 2, noRun: 0, noCompileReason: 'callable-to-record layout conversion (scriptc 0.6.1 SC2002)'},
   {name: 'features/generatedPatternSamples', noCompile: 0, noRun: 0},
   {name: 'features/getFnHash', noCompile: 0, noRun: 0},
   {name: 'features/getRTFunctionRecovery', noCompile: 0, noRun: 1, solo: true},
@@ -244,17 +243,17 @@ const SUITES = [
   {name: 'features/issueMapping', noCompile: 0, noRun: 0},
   {name: 'features/jsOnlyPatterns', noCompile: 0, noRun: 0},
   {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 1},
-  {name: 'features/jsonDecodeBadContent', noCompile: 23, noRun: 0, noCompileReason: 'Temporal in payload type (scriptc 0.5.1 SC2020)'},
-  {name: 'features/jsonDecodeWireForm', noCompile: 21, noRun: 0, noCompileReason: 'Temporal and builtin instanceof (scriptc 0.5.1 SC1090/SC2020)'},
+  {name: 'features/jsonDecodeBadContent', noCompile: 23, noRun: 0, noCompileReason: 'Temporal in payload type (scriptc 0.6.1 SC2020)'},
+  {name: 'features/jsonDecodeWireForm', noCompile: 21, noRun: 0, noCompileReason: 'Temporal and builtin instanceof (scriptc 0.6.1 SC1090/SC2020)'},
   {name: 'features/jsonMaxBytesOnRow', noCompile: 0, noRun: 1},
   {name: 'features/jsonRestoreNoMutation', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaClosedness', noCompile: 1, noRun: 0},
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0, solo: true},
-  {name: 'features/jsonSchemaDocSuite', noCompile: 327, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009), RangeError as a value (SC1090)'},
+  {name: 'features/jsonSchemaDocSuite', noCompile: 327, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.6.1 SC2009), RangeError as a value (SC1090)'},
   {name: 'features/jsonSchemaOutput.proto', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaUnionWire', noCompile: 0, noRun: 0},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
-  {name: 'features/jsonValueFactories', noCompile: 0, noRun: 1, solo: true},
+  {name: 'features/jsonValueFactories', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/kindConstants', noCompile: 0, noRun: 1},
   {name: 'features/knowsType', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/labeledSlots', noCompile: 0, noRun: 0, solo: true},
@@ -270,23 +269,23 @@ const SUITES = [
   {name: 'features/mockFormatTransformTwoFiles', noCompile: 0, noRun: 0},
   {name: 'features/mockGenerators', noCompile: 0, noRun: 0},
   {name: 'features/mockImpossible', noCompile: 0, noRun: 1},
-  {name: 'features/mockIndexKeys', noCompile: 0, noRun: 0, solo: true}, // record-union-literal-as-unknown
+  {name: 'features/mockIndexKeys', noCompile: 0, noRun: 0},
   {name: 'features/mockKeyRules', noCompile: 0, noRun: 0},
   {name: 'features/objectRuleValues', noCompile: 0, noRun: 0},
-  {name: 'features/optionalTupleSlot', noCompile: 0, noRun: 0},
+  {name: 'features/optionalTupleSlot', noCompile: 0, noRun: 4},
   {name: 'features/recordKeyFormats', noCompile: 0, noRun: 0},
-  {name: 'features/recordKeyFormatValues', noCompile: 5, noRun: 0, noCompileReason: 'two formatted index signatures in one type, a duplicate string key in the native source; the JSON of a union of records (scriptc 0.5.1 segfaults)'},
-  {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
+  {name: 'features/recordKeyFormatValues', noCompile: 3, noRun: 0, noCompileReason: 'two formatted index signatures in one type, a duplicate string key in the native source'},
+  {name: 'features/mockNestedCollections', noCompile: 0, noRun: 0},
   {name: 'features/mockNestedTransform', noCompile: 0, noRun: 0},
   {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
   {name: 'features/mockRuleOverrides', noCompile: 0, noRun: 0},
   {name: 'features/mockTransformOverride', noCompile: 0, noRun: 0},
-  {name: 'features/modelTypes', noCompile: 0, noRun: 1},
+  {name: 'features/modelTypes', noCompile: 0, noRun: 0},
   {name: 'features/narrowedValueFirst', noCompile: 0, noRun: 0},
   {name: 'features/nativeDateFormat', noCompile: 0, noRun: 0},
-  {name: 'features/nestedMarkerCalls', noCompile: 0, noRun: 1},
+  {name: 'features/nestedMarkerCalls', noCompile: 0, noRun: 0},
   {name: 'features/neverMember', noCompile: 0, noRun: 2},
-  {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
+  {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.6.1 SC1090)'},
   {name: 'features/nonDataRuleValues', noCompile: 0, noRun: 0},
   {name: 'features/numberMultipleOf', noCompile: 0, noRun: 0},
   {name: 'features/numberModeNested', noCompile: 0, noRun: 0},
@@ -295,18 +294,18 @@ const SUITES = [
   {name: 'features/patternFlags', noCompile: 0, noRun: 0},
   {name: 'features/patternPropsCodecs', noCompile: 0, noRun: 4},
   {name: 'features/platformTypesNotData', noCompile: 0, noRun: 1},
-  {name: 'features/privateClassFields', noCompile: 9, noRun: 0, noCompileReason: 'typed class field assignment and layout conversion (scriptc 0.5.1)'},
+  {name: 'features/privateClassFields', noCompile: 9, noRun: 0, noCompileReason: 'typed class field assignment and layout conversion (scriptc 0.6.1)'},
   {name: 'features/prototypeKeys', noCompile: 1, noRun: 10, solo: true},
   {name: 'features/pureFn', noCompile: 0, noRun: 0},
   {name: 'features/quotedKeyLoopName', noCompile: 0, noRun: 0},
-  {name: 'features/recordUnionUnknownKeys', noCompile: 0, noRun: 4, solo: true},
-  {name: 'features/regexpNotData', noCompile: 0, noRun: 1},
-  {name: 'features/removeUnknownKeysMembers', noCompile: 24, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.5.1 SC1090/SC2009)'},
+  {name: 'features/recordUnionUnknownKeys', noCompile: 0, noRun: 3},
+  {name: 'features/regexpNotData', noCompile: 0, noRun: 0},
+  {name: 'features/removeUnknownKeysMembers', noCompile: 24, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.6.1 SC1090/SC2009)'},
   {name: 'features/repeatedIndexSignature', noCompile: 0, noRun: 0},
   {name: 'features/repeatedTypes', noCompile: 0, noRun: 0},
   {name: 'features/restoreInheritedNames', noCompile: 0, noRun: 0},
   {name: 'features/rtUtils', noCompile: 1, noRun: 5, solo: true},
-  {name: 'features/runtypes', noCompile: 0, noRun: 1},
+  {name: 'features/runtypes', noCompile: 0, noRun: 0},
   {name: 'features/infiniteLiteral', noCompile: 0, noRun: 0},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0},
@@ -317,20 +316,20 @@ const SUITES = [
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
-  {name: 'features/standardSchemaSuite', noCompile: 327, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009)'},
+  {name: 'features/standardSchemaSuite', noCompile: 327, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.6.1 SC2009)'},
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
   {name: 'features/symbolLiteralWire', noCompile: 0, noRun: 0},
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0},
   {name: 'features/templateLiteralFormat', noCompile: 0, noRun: 0},
-  {name: 'features/temporal', noCompile: 16, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
-  {name: 'features/temporalBuilderParams', noCompile: 2, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
-  {name: 'features/temporalFormat', noCompile: 24, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
+  {name: 'features/temporal', noCompile: 16, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
+  {name: 'features/temporalBuilderParams', noCompile: 2, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
+  {name: 'features/temporalFormat', noCompile: 24, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
   {name: 'features/transformIsolation', noCompile: 0, noRun: 0},
-  {name: 'features/unionClassTargetParity', noCompile: 0, noRun: 1, solo: true},
-  {name: 'features/uniqueItemsDeepCollections', noCompile: 2, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090, typed-set-as-unknown); --target scriptc types it per item'},
+  {name: 'features/unionClassTargetParity', noCompile: 0, noRun: 1},
+  {name: 'features/uniqueItemsDeepCollections', noCompile: 2, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.6.1 SC1090, typed-set-as-unknown); --target scriptc types it per item'},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsKinds', noCompile: 0, noRun: 0},
-  {name: 'features/uniqueItemsFallback', noCompile: 3, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090, typed-set-as-unknown); --target scriptc hands it a copy'},
+  {name: 'features/uniqueItemsFallback', noCompile: 3, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.6.1 SC1090, typed-set-as-unknown); --target scriptc hands it a copy'},
   {name: 'features/textTypes', noCompile: 0, noRun: 1}, // case-type-untyped
   {name: 'features/transformSpellings', noCompile: 2, noRun: 0},
   {name: 'features/tupleLabels', noCompile: 0, noRun: 0},
@@ -339,20 +338,20 @@ const SUITES = [
   {name: 'features/tupleWireModes', noCompile: 0, noRun: 1},
   {name: 'features/typeFormats', noCompile: 0, noRun: 1},
   {name: 'features/typedInput', noCompile: 0, noRun: 0},
-  {name: 'features/unionDecodeAgree', noCompile: 24, noRun: 0, noCompileReason: 'narrowed type assertion at runtime (scriptc 0.5.1)'},
+  {name: 'features/unionDecodeAgree', noCompile: 24, noRun: 0, noCompileReason: 'narrowed type assertion at runtime (scriptc 0.6.1)'},
   {name: 'features/unionEncodeMemberPick', noCompile: 0, noRun: 0},
   {name: 'features/unionEnvelopeIndex', noCompile: 0, noRun: 0},
-  {name: 'features/unionNeedsDiscriminator', noCompile: 0, noRun: 0},
+  {name: 'features/unionNeedsDiscriminator', noCompile: 0, noRun: 1},
   {name: 'features/unionParseKeepsKeys', noCompile: 0, noRun: 1},
   {name: 'features/unionRestoreDroppedKey', noCompile: 0, noRun: 1},
   {name: 'features/unionUnknownKeys', noCompile: 0, noRun: 0},
   {name: 'features/unknownAbsorption', noCompile: 0, noRun: 0},
-  {name: 'features/unknownKeyFamiliesAgree', noCompile: 16, noRun: 0, noCompileReason: 'heterogeneous Object.entries and collection key cast (scriptc 0.5.1 SC1090/SC2020)'},
+  {name: 'features/unknownKeyFamiliesAgree', noCompile: 16, noRun: 0, noCompileReason: 'heterogeneous Object.entries and collection key cast (scriptc 0.6.1 SC1090/SC2020)'},
   {name: 'features/unknownKeys', noCompile: 3, noRun: 0, solo: true},
   {name: 'features/unsafePatternOptOut', noCompile: 0, noRun: 0},
   {name: 'features/unusedBuilderElision', noCompile: 0, noRun: 0, solo: true},
-  {name: 'features/urlObject', noCompile: 19, noRun: 0, noCompileReason: 'URL/Temporal (scriptc 0.5.1 SC2020)'},
-  {name: 'features/validateOptionsDispatch', noCompile: 0, noRun: 2},
+  {name: 'features/urlObject', noCompile: 19, noRun: 0, noCompileReason: 'URL/Temporal (scriptc 0.6.1 SC2020)'},
+  {name: 'features/validateOptionsDispatch', noCompile: 0, noRun: 0},
   {name: 'features/validationErrorPaths', noCompile: 0, noRun: 0},
   {name: 'features/valueFirstRuntime', noCompile: 0, noRun: 6},
   {name: 'features/verr-record-array-disagreement', noCompile: 0, noRun: 0},
@@ -362,12 +361,12 @@ const SUITES = [
 const FIXED_TUPLES_SUITES = [
   {name: 'features/tupleFixedLengthWire', noCompile: 0, noRun: 4},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
-  {name: 'features/optionalTupleSlot', noCompile: 0, noRun: 0},
+  {name: 'features/optionalTupleSlot', noCompile: 0, noRun: 4},
   {name: 'features/tupleWireModes', noCompile: 0, noRun: 1},
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0},
   {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 1},
   {name: 'serialization/OptionalUnionEncoding', noCompile: 0, noRun: 0},
-  {name: 'parse/Tuple', noCompile: 0, noRun: 2},
+  {name: 'parse/Tuple', noCompile: 0, noRun: 1},
 ];
 
 // Suites compiled with `mion compile --target scriptc` and `scriptc build --strict --tier static-only`.
@@ -377,19 +376,19 @@ const FIXED_TUPLES_SUITES = [
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 7}},
-  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 4, SC6107: 60}},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 4, SC6107: 59}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Its SC6107s: the native runner plus each class's handler, whose instance the decode entry returns through untyped code.
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
   // The mock runtime is untyped, as in inlineFactoryCalls, and each class adds its own.
-  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 61}},
+  {name: 'features/scriptcStrictMockClass', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 59}},
   // Holds types a program cannot: only their texts count, so there is no pin.
   {name: 'features/scriptcMockGaps', noCompile: 0, noRun: 0, plainBuild: true},
-  {name: 'features/scriptcStrictMockInvalid', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 54}},
+  {name: 'features/scriptcStrictMockInvalid', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 53}},
   // Only six of its SC6107s come from rules, all untyped values: 1 for the Set, whose literal validator takes `any`;
   // 3 for the Map, whose pair goes to a validator; 2 for the object, merged from two records.
-  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 61}},
+  {name: 'features/scriptcStrictMockRules', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 2, SC6107: 60}},
   {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
@@ -431,8 +430,7 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/unionClassTargetParity', noCompile: 0, noRun: 0, plainBuild: true},
 ];
 
-// Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
-// `new Function`, which builds but throws EvalError in a native binary.
+// They rebuild a function with `new Function`, which scriptc 0.6.1 builds but the binary throws EvalError on.
 const NO_RUN_FORMS = [
   'validate/deserialize-static',
   'validate/deserialize-reflect',
@@ -440,21 +438,30 @@ const NO_RUN_FORMS = [
   'getValidationErrors/deserialize-reflect',
 ];
 
-// Standalone tests flagged `no-run` in plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
-// boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
+// Standalone tests flagged `no-run` in plain passes for scriptc 0.6.1 limits: recursive/Set/Map<Self> boundary
+// stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
   // A value cast to a type it does not fit: scriptc throws its own conversion error before mion reads it.
   'features/neverMember': ['=every parse strategy refuses it > mutate', '=the type is read from a value'],
   'mocking/mockNoValue': ['=a union arm that can never exist is never picked > invalid mocks ignore the arm too'],
-  // A value of the wrong kind, by a cast: scriptc throws its own conversion error before mion reads it.
   // Settings are copied where they become typed, so an error names both fields that ask for the same.
   'mocking/mockValues': [
-    '=mock values that no type takes throw when they are read > a part that is no function and no settings',
     '=mock values: limits and lengths > the error names its own field when two fields share their settings',
   ],
   // The binary types a JSON value as the first union member that fits; a missing `any` field fits, so it adds the key.
   'features/unionParseKeepsKeys': ['=a parser that refuses unknown keys picks as before > checkUnknowns writes no key back'],
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
+  // The in-place encoder writes `null` over a slot typed `number | undefined`, which a binary refuses.
+  'features/optionalTupleSlot': [
+    '=an optional tuple slot after a round trip > decoder mutate: undefined',
+    '=an optional tuple slot after a round trip > decoder mutate: null where the type holds it',
+    '=an optional tuple slot after a round trip > parse mutate: undefined',
+    '=an optional tuple slot after a round trip > parse mutate: null where the type holds it',
+  ],
+  // The in-place encoder writes the wire array over a field typed as a union, a Map or a Set, which a binary refuses.
+  'features/unionNeedsDiscriminator': [
+    '=every union member carries the index once two members share a JSON kind with different decodes > the in-place encoder writes a named class candidate as clone does, at any depth',
+  ],
   // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
   'features/scriptcStrictClassSerializer': ['=a registered serialize owns the wire on static <T>() and reflection (val) forms'],
   // Without --target scriptc both classes print as plain types, and the value loses its class on the way in.
@@ -464,51 +471,39 @@ const NO_RUN_TESTS = {
   'parse/CircularGuard': [
     '=catches wire Set<SetNode> cycle (static and reflection)',
     '=catches wire Map<string, MapNode> value cycle (static and reflection)',
-    '=catches wire Map<MapKeyNode, string> key cycle (static and reflection)',
   ],
-  'parse/DateTime': ['=resolves static and reflection Date forms to the same run-type id and compiled fn'],
   'parse/Object': [
-    '=parse phase 3: objects, interfaces, and classes (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
     '=all-optional and empty objects reject non-plain objects (static and reflection)',
     '=classes: DataOnly method/static skipping and custom class serializers (static and reflection)',
   ],
   'parse/Records': [
-    '=parse phase 3: records and index signatures (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
     '=Record<string, number> and Record<string, Date> (static)',
     '=Record<string, number> and Record<string, Date> (reflection)',
     '=template-literal index signatures and hybrid declared+index interfaces (static and reflection)',
-    '=rejects __proto__ with unsafe property name Error and allows ordinary keys',
     '=FormattedObject bounds and patternProperties over Records (static and reflection)',
   ],
   'parse/Strategies': [
     '=mutates objects and nested containers in place while keeping unknown keys (static & reflection)',
     '=enforces checkUnknowns in mutate mode (static & reflection)',
+    // The in-place encoder writes the wire array over the Map and the Set field, which a binary refuses.
+    '=parse phase 6: mutate strategy > reads a ReadonlyMap and a ReadonlySet as their writable twins (static & reflection)',
     '=mutates arrays, maps, sets, and records in place (static & reflection)',
     '=handles recursive types and circular-reference guard in mutate mode',
-    '=handles compact discriminated, non-discriminated, enveloped, and index-signature unions + checkUnionUnknowns',
   ],
   'parse/Tuple': [
-    '=parse phase 2: tuples (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
     '=mutates tuples in place in mutate mode and matches oracle (static & reflection)',
   ],
   'parse/Union': [
-    '=parse phase 4: unions (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
     '=checkUnionUnknowns rejects undeclared keys on matched union members (static)',
-    '=union try/catch rethrows non-validation decode errors instead of swallowing them (static & reflection)',
-  ],
-  'serialization/RecordUnionEncoding': [
-    '=Record<string, number> | {type, isTypeError} → bare object, never paired',
-    '=record-union round-trips through the decoder with an identity decode',
-    '=Record<string, Date> | {type, isTypeError} pairs both members (both write an object)',
   ],
   'overrides/overrides': [
     '=JsonValueFns — prepare / restore round-trip the overridden type, clone, mutate and compact',
     '=JsonValueFns — prepare / restore round-trip the overridden type nested in a parent',
   ],
-  // A key the types do not know, which a binary does not carry.
   // No program holds a value for a required `never`.
   'features/mockImpossible': ['a required `never` throws (value)'],
   'features/mockContexts': [
+    // A key the types do not know, which a binary does not carry.
     '=a context field these helpers do not know is kept',
     // A required number left out, which a binary cannot hold.
     '=options thin out at each visit of a type that holds itself > an unset limit never ends',
@@ -530,16 +525,12 @@ const NO_RUN_TESTS = {
     // A slot bag without a required number, which a binary cannot hold.
     '=undefined is the same as leaving the option out > in a slot bag, which takes no defaults',
   ],
-  'mocking/mockRecursion': [
-    '=maxMockRecursion: 0 means 1 > in a tuple slot',
-  ],
   'features/tupleFixedLengthWire': [
     '=a long rest decodes without spreading it into one call',
     '=inside an object, an array and a Map value',
     '=a root tuple slot that cannot hold null lets a null placeholder through > clone',
     '=a root tuple slot that cannot hold null lets a null placeholder through > mutate',
   ],
-  'features/compactWireForm': ['=a record member keeps the keyed form: object values wrap, atomic values stay bare'],
   'features/tupleWireModes': ["=mutate: encodes the mode's wire and reads it back"],
   'features/jsonDecodeArrayGuard': [
     '=the compact decoder is guarded too',
@@ -555,37 +546,9 @@ const NO_RUN_TESTS = {
   'features/compiledFnDataWire': [
     '=CompiledFnData — the public wire form round-trips > composes a valid function signature, which is what the text is FOR',
   ],
-  'features/composeBuilders': [
-    '=compose builders — array > validates and converges with the type-first array',
-    '=compose builders — tuple > converges with the type-first tuple (boolean elements)',
-    '=compose builders — tuple with rest > converges with the type-first rest tuple (boolean head + boolean rest)',
-    '=compose builders — union > validates and converges with the type-first union',
-    '=compose builders — intersection > validates the merged object and converges',
-    '=compose builders — record > validates a string-index record and converges',
-    '=compose builders — object (now RunType<T>) > validates via createValidateFn and converges with type-first',
-    '=leaf builders — literal / regexp > literal(value) validates and converges per literal kind',
-    '=compose builders — null member survives composition (InferType carrier) > union keeps the literal(null) arm and converges',
-    '=compose builders — null member survives composition (InferType carrier) > object keeps a null-typed property',
-    '=compose builders — null member survives composition (InferType carrier) > tuple keeps a null slot',
-    '=compose builders — parameters (Parameters<F>) + func tuple-overload > extracts a fixed param tuple and converges (brand-free)',
-    '=compose builders — parameters (Parameters<F>) + func tuple-overload > keeps a trailing-optional param via the func tuple-overload and converges',
-    '=compose builders — parameters (Parameters<F>) + func tuple-overload > treats an omitted params group as no parameters and converges',
-    '=compose builders — record key (string | number | template-literal) > validates a template-literal-keyed record and converges',
-    '=utility builders — convergence with type-first > partial(model) converges with Partial<T>',
-    '=utility builders — convergence with type-first > required(model) converges with Required<T>',
-    '=utility builders — convergence with type-first > pick(model, keys) converges with Pick<T, K>',
-    '=utility builders — convergence with type-first > omit(model, keys) converges with Omit<T, K>',
-    '=utility builders — convergence with type-first > exclude(union, removed) converges with Exclude<U, X>',
-    '=utility builders — convergence with type-first > extract(union, extracted) converges with Extract<U, X>',
-    '=utility builders — convergence with type-first > nonNullable(union) converges with NonNullable<T>',
-    '=utility builders — convergence with type-first > readonly(model) converges with Readonly<T>',
-    '=utility builders — convergence with type-first > returnType(fn) converges with ReturnType<F>',
-    '=utility builders — convergence with type-first > intersection(partial, required(pick)) converges (composite, mirrors intersection_with_required_override)',
-  ],
   'features/comptimeargs-spread': [
     '=CompTimeFnArgs spread — option bags > a spread preset selects the JSON strategy (mutate observed)',
   ],
-  'features/createValidate': ['=createValidateFn<T> — string > repeated calls return the same cached validator instance'],
   'features/encoderModes': [
     '=encoder modes — mutate strategy > mutate: mutates input, extras preserved in output',
     '=encoder modes — round-trip with matching decoder > mutate+mutate round-trips with extras surviving the decode',
@@ -596,9 +559,7 @@ const NO_RUN_TESTS = {
   'features/entryTupleRunType': [
     '=entryTuple / kind-0 per-node runtype registration (allModules) > registers a node graph and patches refs through the per-entry inis',
   ],
-  'features/enumBuilder': ['=value-first enum builder > both forms ARE the value-union — converge with the equivalent literal union'],
   'features/external-module': [
-    '=external-module markers > value-first createValidateFn over an imported schema converges with the static form',
     '=external-module markers > a whole imported const option bag selects the JSON strategy (mutate observed)',
   ],
   'features/getRTFunctionRecovery': [
@@ -620,24 +581,10 @@ const NO_RUN_TESTS = {
   'features/jsonMaxBytesOnRow': [
     '=jsonMaxBytes on the reflection root > (reflect) the value-first form lands on the same root with the same number',
   ],
-  'features/jsonValueFactories': [
-    '=createPrepareForJsonFn + createRestoreFromJsonFn — the clone pair round-trips > the compact pair round-trips through a positional array',
-  ],
   'features/kindConstants': [
     '=RunTypeKind / RunTypeSubKind — public index exports > (reflect) infers from a value and converges on the same node as the static form',
   ],
   'features/mockCustomGenerators': ['=custom mock generators > refuse a registration that is not a function'],
-  'features/mockNestedCollections': [
-    '=Set<Map<string, Record<string, string>>> mocks in well under 100 ms',
-    '=Record<string, Set<Map<string, Record<string, string>>>> mocks in well under 100 ms',
-    '=stays deterministic under a seed',
-  ],
-  'features/modelTypes': [
-    '=marker coverage + shared compiled functions > two call sites naming the same derived type share ONE compiled function object',
-  ],
-  'features/nestedMarkerCalls': [
-    '=a marker call nested in another marker call > the nested escape converges with the direct const and the type form',
-  ],
   'features/overlappingIndexSignatures': [
     '=overlapping index signatures with different value types > round-trips number + string index signatures across clone, mutate, and compact',
     '=overlapping index signatures with different value types > round-trips pattern + string index signatures across clone, mutate, and compact',
@@ -665,13 +612,9 @@ const NO_RUN_TESTS = {
     '=inherited prototype slots are never declared members > a class instance type compiles and validates by its own members only',
   ],
   'features/recordUnionUnknownKeys': [
-    '={a: string} | Record<string, number> — no decoder strips and the two-step check says yes',
     '={a: string} | Record<string, string> — the record can hold the extra key, so keeping it is correct',
     '={a: string} | {b: number} — the decoder drops the key, so the two-step check sees a clean value',
     '={a: string} — the plain object baseline',
-  ],
-  'features/regexpNotData': [
-    '=RegExp is not data > the JSON codecs drop the property on every strategy',
   ],
   'features/rtUtils': [
     '=rtUtils > should load compiled RT functions cache from cache data',
@@ -680,13 +623,8 @@ const NO_RUN_TESTS = {
     '=entryCode (emitMode functions lazy code derivation) > memoizes the derived code onto the entry so the slice runs once',
     '=rtUtils.findRTForType — memoized suffix scan > a positive result is stable across repeat lookups and dies with its entry',
   ],
-  'features/runtypes': ['=mion > getRunTypeId (reflect) returns the injected id when the transformer is active'],
   'features/typeFormats': [
     '=typeFormats — public format-name metadata from the barrel > (reflect) infers the format from a value, matching typeFormats and the static node',
-  ],
-  'features/validateOptionsDispatch': [
-    '=ValidateOptions — different option tuples dispatch to distinct cached factories > the same T with the same options resolves to ONE cached factory',
-    '=ValidateOptions — numberMode selects the base number check > numberMode variants dispatch to distinct cached factories; explicit isFinite collapses to the plain entry',
   ],
   'features/valueFirstRuntime': [
     '=value-first / builders return the live RunType (Tier 2) > string builder returns the RunType for TF.String<P> — static',
@@ -740,27 +678,27 @@ const NO_COMPILE_TESTS = {
 };
 
 const NO_COMPILE_REASONS = {
-  'parse/DateTime': 'Temporal (scriptc 0.5.1 SC2020)',
-  'mocking/containsClassItems': 'URL and Temporal array values (scriptc 0.5.1 SC2009, SC2020)',
+  'parse/DateTime': 'Temporal (scriptc 0.6.1 SC2020)',
+  'mocking/containsClassItems': 'URL and Temporal array values (scriptc 0.6.1 SC2009, SC2020)',
   'mocking/mockGeneratorNames': 'reads repo files via node:fs (JS-only test)',
-  'mocking/mockObjectKeys': 'an Error class value (scriptc 0.5.1 SC1090)',
-  'mocking/mockOptionsCheck': 'undefined in an unknown record (scriptc 0.5.1 SC2001)',
-  'mocking/mockSeed': 'Temporal (scriptc 0.5.1 SC2020)',
-  'features/circular': 'URL/Temporal inside circular type (scriptc 0.5.1 SC2020)',
+  'mocking/mockObjectKeys': 'an Error class value (scriptc 0.6.1 SC1090)',
+  'mocking/mockOptionsCheck': 'undefined in an unknown record (scriptc 0.6.1 SC2001)',
+  'mocking/mockSeed': 'Temporal (scriptc 0.6.1 SC2020)',
+  'features/circular': 'URL/Temporal inside circular type (scriptc 0.6.1 SC2020)',
   'features/encoderWireAgreement':
-    'middle-rest tuple values (scriptc 0.5.1 SC2001), Object.defineProperty (SC2020), union value with a sibling key (SC2003)',
+    'middle-rest tuple values (scriptc 0.6.1 SC2001), Object.defineProperty (SC2020), union value with a sibling key (SC2003)',
   'features/formatErrorType': 'asserts the per-format errorType a brand types; mion compile strips brands for scriptc',
-  'features/jsonSchemaClosedness': 'tuple rest wire type conversion (scriptc 0.5.1 SC2009)',
-  'features/mockCustomGenerators': 'non-string argument to typed generator (scriptc 0.5.1 SC1090)',
-  'features/prototypeKeys': 'class-to-record layout conversion (scriptc 0.5.1 SC2002)',
-  'features/rtUtils': 'Function.prototype.toString body derivation (scriptc 0.5.1 SC1090)',
+  'features/jsonSchemaClosedness': 'tuple rest wire type conversion (scriptc 0.6.1 SC2009)',
+  'features/mockCustomGenerators': 'non-string argument to typed generator (scriptc 0.6.1 SC1090)',
+  'features/prototypeKeys': 'class-to-record layout conversion (scriptc 0.6.1 SC2002)',
+  'features/rtUtils': 'Function.prototype.toString body derivation (scriptc 0.6.1 SC1090)',
   'features/transformSpellings': 'asserts brand typing with @ts-expect-error; mion compile strips brands for scriptc',
-  'features/unknownKeys': 'generated function .toString() inspection (scriptc 0.5.1 SC1090)',
+  'features/unknownKeys': 'generated function .toString() inspection (scriptc 0.6.1 SC1090)',
 };
 
 const JS_ONLY_FILES = [
   {file: 'features/clockTexts.test.ts', reason: 'imports a JSON table from the Go tree, which the copied build cannot write; dateLimitOffsets covers the readers there'},
-  {file: 'features/classRebuild.test.ts', reason: 'checks the rebuilt instance, which scriptc 0.5.1 copies into the decoder data-only return; scriptcStrictClassRebuild covers it there'},
+  {file: 'features/classRebuild.test.ts', reason: 'checks the rebuilt instance, which scriptc 0.6.1 copies into the decoder data-only return; scriptcStrictClassRebuild covers it there'},
   {file: 'features/classSerializerGenericsWarn.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
   {file: 'features/countEnumKeys.test.ts', reason: 'monkey-patches Object.keys to count invocations'},
   {file: 'features/cyclicErrorsSmallHeap.integration.test.ts', reason: 'spawns mion compile and a small-heap node over temp files'},
@@ -804,13 +742,13 @@ const JS_ONLY_FILES = [
   {file: 'features/jsonSchemaTupleAgreement.test.ts', reason: 'runs the documents through Ajv, which compiles its checks with new Function'},
   {file: 'features/jsonSchemaDialectSpecCoverage.test.ts', reason: 'reads spec markdown and test file from repo via node:fs'},
   {file: 'suites/mocking/mockDateBoundKeys.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
-  {file: 'suites/mocking/mockNonData.test.ts', reason: 'its types hold symbols, functions and buffers, which scriptc 0.5.1 cannot hold; scriptcMockGaps covers it there'},
+  {file: 'suites/mocking/mockNonData.test.ts', reason: 'its types hold symbols, functions and buffers, which scriptc 0.6.1 cannot hold; scriptcMockGaps covers it there'},
   {file: 'suites/mocking/mockSeededNow.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'features/mockFormatSideEffects.test.ts', reason: 'spawns Vite production builds and dynamically imports outputs'},
   {file: 'features/mockInvalid.test.ts', reason: 'reads wrong values, which a binary throws on instead of holding; mockInvalidNative covers it there'},
-  {file: 'features/mockRegisteredClasses.test.ts', reason: 'checks the instance, which scriptc 0.5.1 copies into the data-only return; scriptcStrictMockClass covers it there'},
+  {file: 'features/mockRegisteredClasses.test.ts', reason: 'checks the instance, which scriptc 0.6.1 copies into the data-only return; scriptcStrictMockClass covers it there'},
   {file: 'features/nativeDateFormatRelative.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
-  {file: 'features/nonDataMembersSkipped.test.ts', reason: 'its samples hold symbols, functions and Map<string, symbol>, which scriptc 0.5.1 cannot hold'},
+  {file: 'features/nonDataMembersSkipped.test.ts', reason: 'its samples hold symbols, functions and Map<string, symbol>, which scriptc 0.6.1 cannot hold'},
   {file: 'features/parseFailureFromScriptc.test.ts', reason: 'reads the pinned scriptc version from the root package.json via node:fs'},
   {file: 'features/precompiledLibraryDedupe.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
   {file: 'features/publicCompiledFnExports.test.ts', reason: 'tests new Function code reconstruction and Function.prototype.toString()'},
@@ -1313,7 +1251,7 @@ function shardDataFile(dataFile, base, shardBounds, suffix) {
   return names;
 }
 
-// Splits suites to stay under scriptc 0.5.1's per-binary limits.
+// Splits suites to stay under scriptc 0.6.1's per-binary limits.
 function shardEntries(suite) {
   const rel = suiteRelPath(suite);
   const entry = path.join(OUT_DIR, 'test/scriptc-suites', rel);

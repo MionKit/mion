@@ -24,8 +24,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description:
       'A Map with string keys and number values validates via `v instanceof Map` plus iteration over `v.entries()` checking each key and value against K / V.',
@@ -120,8 +120,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description: 'A Set of strings validates via `v instanceof Set` plus iteration over `v.values()`.',
     validateNotes: [
@@ -191,8 +191,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description: 'A `ReadonlyMap` is checked as the `Map` it is at run time, keys and values included.',
     validateNotes: '`Map` / `Set` builders make the writable type only.',
@@ -245,8 +245,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description: 'A `ReadonlySet` is checked as the `Set` it is at run time, items included.',
     validateNotes: '`Map` / `Set` builders make the writable type only.',
@@ -298,8 +298,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description: 'The read-only collections are data at every position, never a skipped member.',
     validateNotes: '`Map` / `Set` builders make the writable type only.',
@@ -360,8 +360,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description: 'A `Promise` is not data, so the factory throws on first call.',
     validateNotes: [
@@ -419,8 +419,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description:
       "TypeScript's built-in `Awaited<P>` utility resolves to the wrapped type, unwrapping the promise to its resolved type; tsgo resolves it at compile time, so this case lands as plain `string` in our cache and reuses the atomic string emit.",
@@ -476,8 +476,8 @@ export const NATIVE = {
     scriptc: {
       skip: 'no-run',
       forms: ['mockType/static', 'mockType/reflect'],
-      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
-      version: '0.5.1',
+      reason: "scriptc 0.6.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.6.1',
     },
     description: 'A `URL` instance is required; its string form is not a URL.',
     validateNotes: [

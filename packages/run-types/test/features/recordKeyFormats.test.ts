@@ -4,6 +4,8 @@ import {describe, expect, it} from 'vitest';
 import {
   createFormatTransformFn,
   createGetValidationErrorsFn,
+  createJsonDecoderFn,
+  createJsonEncoderFn,
   createJsonParseFn,
   createParseFn,
   createRemoveUnknownKeysFn,
@@ -235,4 +237,29 @@ describe('mocks', () => {
       expect(new Set([...results, '{}'])).toEqual(new Set(['{}', 'Cannot mock the record key ']));
     }
   });
+});
+
+type Big = Record<TF.Email, bigint> | Record<string, number | bigint>;
+// The first has the value type of the last, and the second stands between them.
+type Between = Record<TF.Email, Date> & Record<TF.String<{maxLength: 9}>, Date | bigint> & Record<string, Date>;
+
+it('a wider signature of the same value changes nothing', () => {
+  expect(createValidateFn<Between>()({'a@b.com': 1n})).toBe(false);
+  expect(createValidateFn<Between>()({ab: 1n})).toBe(true);
+});
+
+it('the key picks the member of a union, which its JSON names', () => {
+  const encode = createJsonEncoderFn<Member>();
+  const decode = createJsonDecoderFn<Member>();
+  const rows: [Member, string][] = [
+    [{'a@b.com': day}, `[1,{"a@b.com":"${day.toISOString()}"}]`],
+    [{[uuid]: day}, `[2,{"${uuid}":"${day.toISOString()}"}]`],
+    [{x: 'text'}, '[0,{"x":"text"}]'],
+  ];
+  for (const [value, json] of rows) {
+    expect(encode(value)).toBe(json);
+    expect(decode(json)).toEqual(value);
+  }
+  const big = createJsonEncoderFn<Big>()({x: 1n} as Big)!;
+  expect(createJsonDecoderFn<Big>()(big)).toEqual({x: 1n});
 });

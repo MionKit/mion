@@ -100,8 +100,7 @@ listed.
 - Profiles: a test builds the scriptc profile (`target scriptc`, emit `ts`, fixed tuples on) or the plain typed one
   (`target js`, emit `ts`). The scriptc suites build three ways: plain typed, plain typed with `--fixed-tuples`, and
   `--target scriptc` for the strict pass.
-- The registry: 47 entries, 30 with a `bug` (1 to 21, 30 to 38); 43 and 29 once mocks hold only data (bug 34 goes, see
-  the umbrella's Follow-ups). Each bug has its repro, checked both ways by
+- The registry: 44 entries, 29 with a `bug` (2 to 14, 16, 17, 19 to 21, 30 to 33, 35 to 41). Each bug has its repro, checked both ways by
   `TestRegistry_EveryBugHasItsReproAndBack`. A workaround reaches Go code only through its Profile capability; many bugs
   have none (only non-Go code works around them). `Profile.WithFixed(id)` treats one entry as fixed upstream for a test,
   so its capability turns off.
@@ -122,7 +121,7 @@ listed.
   Array`), dependency call, cast, hoisted constant (skeleton, class slot).
 - **A gap type node**: every `any` / `unknown` the generator invents becomes a gap node holding one reason from a closed
   list, printing exactly today's text. Only the contract builds it; a Go source check forbids emitters to build the
-  words. Each reason names its owner (a part) or a scriptc registry id (bugs 1, 3, 4, 11, 13, 14, 17, 30 today).
+  words. Each reason names its owner (a part) or a scriptc registry id (bugs 3, 4, 11, 13, 14, 17, 30 today).
 - User-typed `any` / `unknown` is answered with the plain word and no reason: not a gap.
 - From part 1a: the type printers answer type nodes, each with its row tests (1a widened the shared printer interface,
   so there are no separate body type visitors and no agreement test with the module printers).

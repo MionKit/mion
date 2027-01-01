@@ -117,7 +117,7 @@ string: validationCase({validate: () => createValidateFn<string>(),
 ### Skips in these tables
 
 - Temporal: 57 per-case `no-compile` skips across the suites, almost all in these Date groups and parse `DateTime`.
-  scriptc 0.5.1 has no `Temporal` (SC2020). Each skip names part 7's registry entry and the version.
+  scriptc 0.6.1 has no `Temporal` (SC2020). Each skip names part 7's registry entry and the version.
 - `URL`: 3 skipped cases (a `URL` in serialization `Atomic` and in cloning `DateTime`, and cloning's `{link: URL}`),
   `urlObject` cut whole (19 tests). `new URL(text)`, `instanceof URL` and a `URL` member build strict and run (part 7
   measured it), so build each one again. What passes loses its skip. Only `URL` read as a value, `URL[]` and

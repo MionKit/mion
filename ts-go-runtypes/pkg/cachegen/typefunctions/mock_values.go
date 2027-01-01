@@ -384,7 +384,7 @@ func mockPartArms(rt *reflection.RunType, isAnswered bool, ctx *EmitContext) []*
 	case mockTakesLimits:
 		limit := typeNumber
 		if rt.Kind == reflection.KindClass {
-			limit = codenode.WordType("Date")
+			limit = typeDate
 		}
 		arms = append(arms, codenode.ObjectType(codenode.TSItem{Name: "min", Type: limit, Optional: true}, codenode.TSItem{Name: "max", Type: limit, Optional: true}))
 	case mockTakesParts:

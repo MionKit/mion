@@ -244,7 +244,7 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 		{"dat", false, "v.a.toISOString()"},
 		// The clone is the narrowed accessor, so the member reads the plain one.
 		{"str", true, "v.a"},
-		{"dat", true, "v.a!.toISOString()"},
+		{"dat", true, "(v.a as Date).toISOString()"},
 	}
 	parent := &reflection.RunType{ID: "parent", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pBlock")}}
 	recordFrame := framePopHook
@@ -252,7 +252,7 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 	for _, tc := range cases {
 		walker := NewWalker(parent, "pjs_parent", PrepareForJsonCloneEmitter{})
 		walker.RefTable = safeChildDump()
-		walker.Typed = true
+		walker.Typed, walker.Profile = true, typedProfile(false)
 		walker.pushStack(parent)
 		var popped *codenode.Node
 		framePopHook = func(walker *Walker, frame *codenode.Node) {

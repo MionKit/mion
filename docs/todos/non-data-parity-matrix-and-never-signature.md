@@ -25,7 +25,7 @@ an object, record, class or union with nothing left is dropped as a member and t
    `nonDataMembersSkipped.test.ts` runs validate and JSON encode / decode only.
 2. **Always-throw signature.** An always-throw function is typed with `null` for its non-data node on every target
    (`nonDataWire` in `json_wire_type.go`), and some typed outputs fall back to `v: any`. Wanted: one signature in
-   every target, `(v: never)` returning `never`, no `any`. Blocked on scriptc 0.5.1 not lowering `never[]`
+   every target, `(v: never)` returning `never`, no `any`. Blocked on scriptc 0.6.1 not lowering `never[]`
    (SC2009); the `null` stays until then.
 
 ## Done when

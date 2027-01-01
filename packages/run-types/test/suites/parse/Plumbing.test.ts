@@ -42,6 +42,16 @@ describe('parse phase 0: rtUtils invalid helpers & exports', () => {
     expect(isParseValidationError(new Error('other'))).toBe(false);
     expect(isParseValidationError({message: PARSE_VALIDATION_ERROR_PREFIX})).toBe(false);
   });
+
+  it('atPath moves a parse error under its parent and passes everything else through', () => {
+    const utl = getRTUtils();
+    const moved = utl.atPath(utl.invalid('number', '$.a', 'string'), '$.list[1]');
+    expect(utl.isError(moved) ? moved.message : '').toBe(
+      `${PARSE_VALIDATION_ERROR_PREFIX}: expected number at $.list[1].a, got string`
+    );
+    const others: unknown[] = ['text', 7, null, undefined, new Error('other'), new RangeError('too deep')];
+    for (const other of others) expect(utl.atPath(other, '$.list')).toBe(other);
+  });
 });
 
 describe('parse phase 0: plumbing for any & unknown (paired static and reflection)', () => {

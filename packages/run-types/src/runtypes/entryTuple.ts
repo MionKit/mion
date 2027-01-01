@@ -91,7 +91,7 @@ type RunTypeRelKey =
 // ⚠️ MUST match Go's runtype.relationSlots (pkg/cachegen/runtype/module.go).
 // child/children lead — the most common fields — so the typical relRow is one or two slots long; the fields NOT
 // here (classType, literal, formatAnnotation) are JS expressions handled by the residual bundle ini.
-// Not `as const`: scriptc 0.5.1 misreads an `as const` list of 11+ items by variable index (const-tuple-index-order).
+// Not `as const`: scriptc 0.6.1 misreads an `as const` list of 11+ items by variable index (const-tuple-index-order).
 const RUN_TYPE_REL_KEYS: readonly RunTypeRelKey[] = [
   'child',
   'children',

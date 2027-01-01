@@ -91,7 +91,7 @@ types, no cast, and the shard builds strict with an empty pin.
 
 ### How the scriptc benches work today
 
-- **Where they run.** The scriptc benches run on the host with the repo's pinned scriptc (0.5.1, root
+- **Where they run.** The scriptc benches run on the host with the repo's pinned scriptc (0.6.1, root
   `package.json`), driven by the bench stage script (`scripts/website/bench-data/scriptc-bench.mjs`), called by
   `pnpm miondevx bench typed-validation | parse | serialization` (and `website-bench`, `build mion-scriptc`). The Node
   competitor lanes of the parse and JSON round trip pages run inside the `tsrt-website` container
@@ -110,7 +110,7 @@ types, no cast, and the shard builds strict with an empty pin.
     imports, samples typed `unknown[]` by their contract, used by zod, typebox, ajv and typia too) and lifts the case
     builders out of the Node mion competitor's clone list as text (`createParseFn<T>()`), timing valid and invalid
     samples (`runParseCase`). Two cases are skipped as scriptc limits: `Temporal` and `URL` "not supported in scriptc
-    0.5.1". The `URL` half is no longer sure (Blocker 7).
+    0.6.1". The `URL` half is no longer sure (Blocker 7).
   - *Typed validation* (its own page): six bench-only cases with `TF.*` formats and bounds, where valid and invalid
     samples both match `T` (invalid ones fail formats or bounds only). One shard times four validators per case: the
     typed-input validator and typed-input validation errors, and the default `unknown` validator and validation errors
@@ -167,7 +167,7 @@ types, no cast, and the shard builds strict with an empty pin.
   competitor-cases type import and the `twoPass` helper removed by regex). Related to this part, so fixed here: each
   is either gone with the typed fixtures or rewritten on the AST.
 - **The `REALWORLD` allow comment's reason**, from the code: "Cold startup object-property arrows (called once before
-  timing) emit fn.adapt thunks in scriptc 0.5.1." No entry in the scriptc workaround registry covers it (47 entries,
+  timing) emit fn.adapt thunks in scriptc 0.6.1." No entry in the scriptc workaround registry covers it (47 entries,
   none about function adaptation of property arrows). Not yet known whether it is a scriptc bug or a shape the bench
   can avoid (see Blockers).
 - **One cast in the typed validation cases**: an empty tag list in an invalid `BatchPayload` sample is written
@@ -298,7 +298,7 @@ flags, else keep them). The target refuses some cases (a root typed `any` / `unk
 umbrella keeps that) and turns on the scriptc workarounds.
 Solution: the stage drops refused cases through the same per-case metadata the test lane uses (the fixtures' `scriptc`
 skip, as read today, or whatever channel part 8 moved it to), never a bench-only list. The `Temporal` parse skip stays:
-scriptc 0.5.1 has no such built-in. The `URL` one is built again: `new URL(text)`, `instanceof URL` and a `URL` member
+scriptc 0.6.1 has no such built-in. The `URL` one is built again: `new URL(text)`, `instanceof URL` and a `URL` member
 compile strict and run (part 7 measured it), so the case likely works and its skip goes. If it still fails, it names
 part 7's registry entry. A skipped case shows as "not supported" with its reason. Filtered and full runs then compile
 the same way.
@@ -422,7 +422,7 @@ decode, invalid samples rejected, `verifyDecoded`), which is the oracle that a s
 
 - The typed validation untyped baseline stays on the dynamic tier by design of its subject, pinned; its numbers show
   the cost of untyped input, not a gap.
-- The `Temporal` parse case stays "not supported" on scriptc 0.5.1 (no built-in), and `URL` too if it does not build
+- The `Temporal` parse case stays "not supported" on scriptc 0.6.1 (no built-in), and `URL` too if it does not build
   (Blocker 7); they get the slower result in the geometric mean, as the scriptc page already says.
 - Cases the fixtures mark as a scriptc skip, and roots the user typed `any` / `unknown`, stay out of the native
   columns.

@@ -1,10 +1,10 @@
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
-import {atPath, invalidShape, parseError} from '../../src/runtypes/parseError.ts';
+import {atPath, invalidShape, isError, parseError} from '../../src/runtypes/parseError.ts';
 
-// Real TypeError texts printed by scriptc 0.5.1 for a typed `JSON.parse(s) as W` that meets wrong-shaped JSON.
+// Real scriptc TypeError texts for a typed `JSON.parse(s) as W` that meets wrong-shaped JSON.
 // A scriptc upgrade that rewords them must update this table and invalidShape together.
-const SCRIPTC_VERSION = '0.5.1';
+const SCRIPTC_VERSION = '0.6.1';
 const scriptcTexts = [
   {raw: 'expected number at $.a, got string', expected: 'number', path: '$.a', got: 'string'},
   {raw: 'expected number | undefined at $.a, got string', expected: 'number', path: '$.a', got: 'string'},
@@ -50,6 +50,23 @@ describe('scriptc shape TypeError to the parse error', () => {
   it('keeps an unknown text as it is', () => {
     const err = invalidShape(new TypeError('expected tuple at $.p, got array of length 3'));
     expect(err.message).toBe('rt-parse-validation-error: expected tuple at $.p, got array of length 3');
+  });
+});
+
+describe('isError', () => {
+  class Own extends Error {}
+  const rows: [string, unknown, boolean][] = [
+    ['an Error', new Error('a'), true],
+    ['a subclass', new Own('a'), true],
+    ['an object on its prototype', Object.create(Error.prototype), true],
+    ['an object of its shape', {name: 'Error', message: 'a'}, false],
+    ['a string', 'a', false],
+    ['null', null, false],
+    ['undefined', undefined, false],
+  ];
+  it.each(rows)('answers as `instanceof Error` for %s', (_name, value, answer) => {
+    expect(isError(value)).toBe(answer);
+    expect(value instanceof Error).toBe(answer);
   });
 });
 

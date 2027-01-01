@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 17: JSON.stringify writes a typed object's keys in its type's order, not the order they were set.
+// scriptc 0.6.1 bug 17: JSON.stringify writes a typed object's keys in its type's order, not the order they were set.
 //
 // Every object type with the keys `a` and `b` shares the layout of the first one, here `T`. `W` lists `b` first and
 // `b` is set first, yet the binary writes `a` first (mion's keyed encoders write required members, then optional ones).

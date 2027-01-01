@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 9: A typed `Set` of a recursive union, passed from untyped code, throws.
+// scriptc 0.6.1 bug 9: A typed `Set` of a recursive union, passed from untyped code, throws.
 //
 // `ReadonlySet<string | number>` works. An array of objects holding such a `Set` throws the same way.
 

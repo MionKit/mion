@@ -432,7 +432,7 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
 
   temporal: {
     title: 'temporal — Instant (min bound) + optional PlainDate (max bound)',
-    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.6.1'},
     validate: () => createValidateFn<InferType<typeof TemporalModel>>(),
     validateReflect: () => {
       const v = {at: Temporal.Now.instant()} as unknown as InferType<typeof TemporalModel>;

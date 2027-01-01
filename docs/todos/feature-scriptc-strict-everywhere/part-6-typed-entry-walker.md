@@ -126,7 +126,7 @@ Measured on main, 2026-12-30, with a small user class `Counter` in the same prog
 - `scriptcStrictMockInvalid` has 73 more dynamic functions on marked lines of the walker and the runner. Its pin counts
   3 of the runner's directly, as do the other mock suites.
 
-### Known scriptc facts this plan leans on (registry, scriptc 0.5.1)
+### Known scriptc facts this plan leans on (registry, scriptc 0.6.1)
 
 - Bug 30 (computed write, class dispatch): a computed-key write, `Object.assign`, `Reflect.set` or
   `Object.defineProperty` into an object scriptc did not see built as a `{}` literal in the same function, anywhere in
