@@ -215,12 +215,12 @@ function strategyFromFamilies(fns: Partial<Record<FnHashKey, unknown>>, label: s
   return matched[0];
 }
 
-/** Builds the fn set of a return from its injected marker payload. */
+/** Builds a return's fn set from its marker payload. */
 export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: string): JitCompiledFunctions {
   return readFnSet(injected, typeId, label).jitFns;
 }
 
-/** Builds the fn set of params: that of a return, plus the parse and the rewrite. */
+/** A return's fn set, plus the parse and the rewrite. */
 export function buildParamsJitFnsFromMarker(injected: unknown, typeId: string, label: string): ParamsJitFunctions {
   const {jitFns, fns, row, hashes} = readFnSet(injected, typeId, label);
   if (fns[row.parse] === undefined)

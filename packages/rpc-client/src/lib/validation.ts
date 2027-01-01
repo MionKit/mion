@@ -146,7 +146,7 @@ export function withoutHeadersSubset(method: MethodWithJitFns, params: any[]): a
   return isHeadersMiddleware(method) ? params.slice(1) : params;
 }
 
-/** The params as the server's parse rewrites them, never the caller's own array; as written when the rewrite throws. */
+/** Rewrites a copy; the caller's own array when there is no rewrite or it throws. */
 export function paramsAsParsed(method: MethodWithJitFns, params: any[]): any[] {
   try {
     return rewrittenCopy(params, method.paramsJitFns);

@@ -32,7 +32,7 @@ func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	return emitEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
 }
 
-// rewritingMembersLast: a value a plain member takes stays as written. Only the try order moves, no wire number.
+// rewritingMembersLast: what a fitting plain member declares stays as written. Moves the try order, no wire number.
 // A named class keeps its place: its plain base class would take its values.
 func rewritingMembersLast(rt *reflection.RunType, ctx *EmitContext) *reflection.RunType {
 	if isNoopForFormatTransform(rt, ctx) {

@@ -62,7 +62,7 @@ func keyFormatCheck(index *reflection.RunType, ctx *EmitContext, key *codenode.A
 	return codenode.Join(checks, "&&")
 }
 
-// keyFunction is the function of another operation, or of this walk's own, for a key type.
+// keyFunction is the function of another operation, or of this walk's own, for a type.
 func keyFunction(operation string, index *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	hash := ctx.CrossFamilyVariantHash(operation)
 	if operation == "formatTransform" {

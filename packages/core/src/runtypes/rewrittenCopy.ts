@@ -23,7 +23,7 @@ export function copyData<T>(value: T): T {
   return copy;
 }
 
-/** The params as parse would rewrite them, in a copy; the same array when their type rewrites nothing. */
+/** Rewrites a copy of the params; the same array when their type rewrites nothing. */
 export function rewrittenCopy(params: any[], {formatTransform}: ParamsJitFunctions): any[] {
   return formatTransform ? (formatTransform.fn(copyData(params)) as any[]) : params;
 }

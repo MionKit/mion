@@ -106,9 +106,8 @@ export interface DisallowedValuesParam {
 
 // ─────────────────────────── Transforms ────────────────────────────
 //
-// A format's value REWRITE lives under ONE `transform` key in its params, so a reader can tell which
-// part checks the value and which part changes it. Parse applies it before it checks the format; validate,
-// encode and decode never do. The wrapper type `Transform<T, P>` below is the other spelling of the same key.
+// ONE `transform` key holds a format's rewrites, so a reader can tell what checks the value from what changes it.
+// Parse applies it before the format check; validate, encode and decode never do. `Transform<T, P>` is its other spelling.
 
 /** The rewrites every string-family format may declare, applied in this order: replace, replaceAll,
  *  trim, lowercase, uppercase, capitalize. The replacements go first so a second pass (a client, then
@@ -119,7 +118,7 @@ export interface StringTransformParams {
   uppercase?: boolean;
   capitalize?: boolean;
   /** The FIRST match of `searchValue` becomes `replaceValue`. Not idempotent with several matches, so
-   *  prefer `replaceAll` for a value sanitized on both the client and the server. **/
+   *  prefer `replaceAll` for a value rewritten on both client and server. **/
   replace?: {searchValue: string; replaceValue: string};
   /** Every match of `searchValue` becomes `replaceValue`. **/
   replaceAll?: {searchValue: string; replaceValue: string};

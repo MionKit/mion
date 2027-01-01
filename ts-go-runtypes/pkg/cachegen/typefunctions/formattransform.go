@@ -8,12 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// FormatTransformEmitter implements the value-transform family: on a live value, it applies
-// a format's value mutation wherever a TypeFormat brand specifies one (trim / lowercase / uppercase /
-// capitalize, domain / ip / url lowercasing), in place. IDENTITY is the default for every non-transforming
-// kind, and there are no unsupported kinds, so a type with no transforming format compiles to `return v`.
-// It reaches a string format through objects, user classes, arrays, tuples, record values, Map keys and values,
-// Set items and union members (formattransform_union.go). Date, URL and other native classes pass through unchanged.
+// FormatTransformEmitter applies each format's `transform` to a live value, in place, at any depth.
+// No kind is unsupported: one with no transform is the identity, as are Date, URL and the other native classes.
 type FormatTransformEmitter struct{}
 
 // Args mirrors validate / prepareForJson: a single value arg, mutated and returned.
@@ -21,8 +17,7 @@ func (FormatTransformEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
-// Supports is true for (almost) every kind, identity being a valid transform, so a marker
-// still resolves to a real fn and a parent dep-call still hits a live factory.
+// Supports is true for almost every kind: identity is valid, and a marker or a parent dep-call needs a live function.
 func (FormatTransformEmitter) Supports(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false

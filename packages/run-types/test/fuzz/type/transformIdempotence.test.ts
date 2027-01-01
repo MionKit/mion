@@ -1,14 +1,6 @@
-// Property fuzz for format transforms: "do it twice". A mion client may send
-// a value it transformed, and the server's parse transforms it again, so every rewrite
-// a type can declare must give the same answer when applied to its own output.
-// Over thousands of generated strings, transform(transform(x)) must equal
-// transform(x) for trim, the case changes, replaceAll and stripSeparators,
-// alone and chained, at any depth. The one deliberate exception, `replace`
-// (first match only), is pinned the other way: the same inputs must PRODUCE a
-// counterexample, which is what the docs warn about.
-//
-// Uses the real compiled fns (plugin-rewritten call sites), so it runs under the
-// package config like the other fuzz integration specs, not the unit lane.
+// A mion client may send a value it transformed, and the server's parse transforms it again, so
+// transform(transform(x)) must equal transform(x). Only `replace` (first match) breaks that, as the docs warn:
+// the same inputs must PRODUCE a counterexample. Needs the real compiled fns, so the package config, not the unit lane.
 
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
@@ -129,9 +121,7 @@ describe('fuzz / format transforms — applying a transform twice equals applyin
         if (replaceFirst(once) !== once) counterexamples++;
       }
     });
-    // With 'a' in the alphabet, a string carrying two of them is common: the
-    // oracle has teeth, which is the point of documenting `replace` as unsafe
-    // for a value sanitized on both ends.
+    // With 'a' in the alphabet two of them are common, so this proves `replace` unsafe for a value rewritten on both ends.
     expect(counterexamples).toBeGreaterThan(100);
   });
 });

@@ -77,8 +77,7 @@ function serializeJSonBodyOptimistic(context: CallContext): string {
   return `{${props.join(',')}}`;
 }
 
-/** Params local validation did not check, or checked as the server will rewrite them; a batch mapping's `null`
- *  placeholder fails any type check, so those skip it. */
+/** Validation checks a rewritten copy, so the params may not fit; a batch mapping's `null` placeholder would fail. */
 function needsTypeCheck(context: CallContext, method: MethodWithJitFns, subRequest: SubRequest<any>): boolean {
   const mayNotFit = !context.options.validateParams || !!method.paramsJitFns.formatTransform;
   return mayNotFit && !subRequest?.mappings?.length;
@@ -89,8 +88,7 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], typeChe
   if (!method.paramsCount) return '';
   const {json, isType} = method.paramsJitFns;
   if (json.encode.isNoop) return JSON.stringify(params);
-  // the compiled encoders assume the type: a value that fits only once rewritten goes out rewritten, and one
-  // that never fits must still reach the server's validation, so it rides the plain wire form instead
+  // the encoders assume the type: send the rewritten value when only that fits, else plain form for the server to judge
   if (typeCheck && !isType.isNoop && !isType.fn(params)) {
     const rewritten = paramsAsParsed(method, params);
     if (rewritten === params || !isType.fn(rewritten))

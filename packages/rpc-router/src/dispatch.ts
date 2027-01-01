@@ -309,8 +309,8 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
   }
 }
 
-/** Mapped params hold live values of another route, which parse does not read, so each step runs on its own.
- *  The rewrite goes to a copy: the other route's answer must stay as it was returned. */
+/** Parse does not read the live values of another route, so each step runs on its own.
+ *  Rewrites a copy: the other route's answer must stay as returned. */
 function prepareMappedParamsOrThrow(body: MionRequest['body'], rawParams: any[], executable: RemoteMethod): any[] {
   const decoded = decodeBodyParamsOrThrow(body, rawParams, executable);
   let params: any[];
@@ -325,7 +325,7 @@ function prepareMappedParamsOrThrow(body: MionRequest['body'], rawParams: any[],
   return params;
 }
 
-/** The value the rules saw, so the listed errors are those parse refused it for. */
+/** Rewritten first, so the listed errors are those parse refused it for. */
 function rewriteForErrors(params: any[], executable: RemoteMethod): any[] {
   const {formatTransform} = executable.paramsJitFns;
   if (!formatTransform) return params;

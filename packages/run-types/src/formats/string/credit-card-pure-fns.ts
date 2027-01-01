@@ -39,9 +39,8 @@ export interface CreditCardParams {
    *  row, never passes. Pass `''` for digits and nothing else. Accepting the grouping does not rewrite
    *  it: `transform: {stripSeparators: true}` does. **/
   separators?: string;
-  /** Value rewrite (`{stripSeparators: true}` gives bare digits back), OFF by default and deliberately
-   *  separate from `separators`: accepting the grouping someone typed and rewriting it are two
-   *  decisions. Applied by parse, never by validate or decode. **/
+  /** Value rewrite (`{stripSeparators: true}` gives bare digits back), OFF by default: accepting the
+   *  grouping someone typed and rewriting it are two decisions. Parse applies it, never validate or decode. **/
   transform?: CreditCardTransformParams;
 }
 // No `mockSamples`, unlike the pattern-backed formats: a regex cannot be reversed, so those need a

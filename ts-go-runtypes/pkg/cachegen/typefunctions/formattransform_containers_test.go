@@ -191,9 +191,9 @@ func TestFormatTransform_UnionPick(t *testing.T) {
 		{"object with an email | null", unionOf("u7", withEmail, null), "formatTransform",
 			"{if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof (v as T_pe)==='object'&&(v as T_pe)!==null&&!Array.isArray((v as T_pe))){if(typeof (v as T_pe).email==='string'){(v as T_pe).email=((v as T_pe).email as string).trim().toLowerCase() as T_em}}}return v}",
 			"{if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.email==='string'){v.email=v.email.trim().toLowerCase()}}}return v}"},
-		// Limits: no shared tag, so each object member is picked by its check on the untransformed value.
 		{"a plain object beside one with more keys", unionOf("u30", plainB, withBoth), "formatTransform",
 			"if(!((Eq2V_po?.fn(v)??true)&&!('a' in v))){", "if(!((Eq2V_po?.fn(v)??true)&&!('a' in v))){"},
+		// Limits: no shared tag, so each object member is picked by its check on the untransformed value.
 		{"two objects with no tag", unionOf("u8", withLower, withUpper), "formatTransform",
 			"{if((Eq2V_pa?.fn(v)??true)&&!('b' in v)){if(typeof (v as T_pa)==='object'&&(v as T_pa)!==null&&!Array.isArray((v as T_pa))){if(typeof (v as T_pa).a==='string'){(v as T_pa).a=((v as T_pa).a as string).toLowerCase() as T_lw}}}else if((Eq2V_pb?.fn(v)??true)&&!('a' in v)){if(typeof (v as T_pb)==='object'&&(v as T_pb)!==null&&!Array.isArray((v as T_pb))){if(typeof (v as T_pb).b==='string'){(v as T_pb).b=((v as T_pb).b as string).toUpperCase() as T_up}}}return v}",
 			"{if((Eq2V_pa?.fn(v)??true)&&!('b' in v)){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.a==='string'){v.a=v.a.toLowerCase()}}}else if((Eq2V_pb?.fn(v)??true)&&!('a' in v)){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.b==='string'){v.b=v.b.toUpperCase()}}}return v}"},
