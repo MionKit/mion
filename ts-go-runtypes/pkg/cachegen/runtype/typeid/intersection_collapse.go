@@ -364,18 +364,18 @@ func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type 
 
 // IndexKey is the index key both walks read: no key rule is a single text, so `x-${'red' & Brand}` is `x-${string}`.
 func IndexKey(typeChecker *checker.Checker, keyType *checker.Type) *checker.Type {
-	if !isLiteralFlags(unbranded(typeChecker, keyType).Flags()) {
+	stringType := typeChecker.GetStringType()
+	switch flags := keyType.Flags(); {
+	case !isLiteralFlags(unbranded(typeChecker, keyType).Flags()):
 		return keyType
+	case flags&checker.TypeFlagsIntersection != 0:
+		members, _ := readEach(typeChecker, keyType.AsUnionOrIntersectionType().Types(), IndexKey)
+		return checkerIntersectionType(typeChecker, members)
+	case flags&checker.TypeFlagsTemplateLiteral != 0:
+		template := keyType.AsTemplateLiteralType()
+		return checkerTemplateLiteralType(typeChecker, template.Texts(), slices.Repeat([]*checker.Type{stringType}, len(template.Types())))
 	}
-	written := keyType
-	if base := brandedPrimitive(typeChecker, keyType); base != nil {
-		written = base
-	}
-	if written.Flags()&checker.TypeFlagsTemplateLiteral == 0 {
-		return typeChecker.GetStringType()
-	}
-	template := written.AsTemplateLiteralType()
-	return checkerTemplateLiteralType(typeChecker, template.Texts(), slices.Repeat([]*checker.Type{typeChecker.GetStringType()}, len(template.Types())))
+	return stringType
 }
 
 type typeReader func(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type

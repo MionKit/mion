@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -124,7 +127,10 @@ var textTwins = []struct{ typeText, twin string }{
 	{"Partial<Id>[] & [Id]", "Id[] & [Id]"},
 	// No key rule is a single text: a key of branded literals alone stays open.
 	{"Record<`x-${'red' & Brand}`, number>", "Record<`x-${string}`, number>"},
-	{"Record<`x-${'red' & Brand}` & Brand, number>", "Record<`x-${string}`, number>"},
+	{"Record<`x-${'red' & Brand}` & Brand, number>", "Record<`x-${string}` & Brand, number>"},
+	{"Record<`x-${'red' & Brand}` & TF.String<{maxLength: 5}>, number>", "Record<`x-${string}` & TF.String<{maxLength: 5}>, number>"},
+	{"Record<`x-${Id}` & TF.String<{maxLength: 7}>, number>", "Record<`x-id-${string}` & TF.String<{maxLength: 7}>, number>"},
+	{"Record<Uppercase<string> & TF.String<{maxLength: 2}>, number>", "Record<string & TF.String<{maxLength: 2}>, number>"},
 	{"Record<`x-${'red' & Brand}-${Id}`, number>", "Record<`x-red-id-${string}`, number>"},
 }
 
@@ -233,9 +239,23 @@ func TestTextTypes_ReadingOrderChangesNothing(t *testing.T) {
 		if first.Error != "" || second.Error != "" || len(response.Sites) != 5 {
 			t.Fatalf("scan failed: %q %q, %d sites", first.Error, second.Error, len(response.Sites))
 		}
-		results[order[0]] = responseJSON(t, protocol.Response{Sites: response.Sites, RunTypes: response.RunTypes})
+		results[order[0]] = printedCalls(t, session, "unrelated.ts") + responseJSON(t, protocol.Response{Sites: response.Sites, RunTypes: response.RunTypes})
 	}
 	if results["unrelated.ts"] != results["reading.ts"] {
 		t.Errorf("unrelated types read first:\n%s\nread last:\n%s", results["unrelated.ts"], results["reading.ts"])
 	}
+}
+
+// printedCalls is TypeScript's own text of the type argument of every call of the file.
+func printedCalls(t *testing.T, session *resolver.Session, name string) string {
+	t.Helper()
+	sourceFile := session.Program.SourceFile(tspath.ResolvePath(session.Program.TS.GetCurrentDirectory(), name))
+	var printed strings.Builder
+	for _, statement := range sourceFile.Statements.Nodes {
+		if ast.IsExpressionStatement(statement) {
+			argument := statement.Expression().TypeArguments()[0]
+			printed.WriteString(session.Checker().TypeToString(session.Checker().GetTypeFromTypeNode(argument)) + "\n")
+		}
+	}
+	return printed.String()
 }
