@@ -442,7 +442,7 @@ func TestRender_NonDataLeavesTheDocument(t *testing.T) {
 		property("none", false, &reflection.RunType{Kind: reflection.KindNever}), unsafe, static)
 	union := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{str, symbol, regexp}}
 	expectQuietDocs(t, []docCase{
-		{"members", members, "{type:'object',properties:{a:{type:'string'},tag:{jsType:'symbol'},re:{},tags:{},none:{}},required:['a']}"},
+		{"members", members, "{type:'object',properties:{a:{type:'string'},tag:{jsType:'symbol'},re:{},tags:{},none:{not:{}}},required:['a','none']}"},
 		{"union arms", union, "{type:'string'}"},
 	})
 }

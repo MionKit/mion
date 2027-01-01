@@ -5,13 +5,13 @@ import (
 	"strings"
 )
 
-// NonDataPosition is one place below a root that `DataOnly<T>` drops or turns into `never`.
+// NonDataPosition is one place below a root that `DataOnly<T>` drops or turns into `never`, or a `never` it keeps.
 type NonDataPosition struct {
 	// Path spells the position from the root: `a.b[]`, `c | arm 2`, `m<value>`, `t[1]`, `[tag]` for a symbol key.
 	Path string
 	// Node is the non-data value, or the member whose key is dropped.
 	Node *RunType
-	// Class is why the value is not data; NonDataNever for a member typed `never`.
+	// Class is why the value is not data.
 	Class NonData
 	// KeyDropped marks a member dropped for its key (a symbol key, `__proto__`, a symbol index), whatever its value.
 	KeyDropped bool
@@ -30,25 +30,33 @@ const (
 // pin) drops or turns into `never`, and in pastDepth the non-data it keeps at or past depth.
 // A platform class (`Error`, `Blob`) is non-data per NonDataOf: DataOnly keeps it by shape on purpose, emitters skip it.
 // A type repeating on its own path stops there; a shared type is checked per branch, repeats counted in MorePaths.
-func NonDataPositions(root *RunType, refTable map[string]*RunType, depth int) (positions, pastDepth []NonDataPosition) {
+// impossible lists the required members typed `never`, at any depth: no value has the object they sit in.
+// noValue names the types no value can have (NoValueIDs): such an arm of a union that has another one is left out.
+func NonDataPositions(root *RunType, refTable map[string]*RunType, depth int, noValue func() map[string]bool) (positions, pastDepth, impossible []NonDataPosition) {
 	if depth < 1 {
 		depth = DefaultDataOnlyDepth
 	}
-	walk := &nonDataWalk{refTable: refTable, depth: depth, onPath: map[string]bool{}, walked: map[walkKey][2]int{}, named: map[string]int{}}
+	walk := &nonDataWalk{refTable: refTable, noValue: noValue, depth: depth, onPath: map[string]bool{}, walked: map[walkKey][2]int{}, named: map[string]int{}}
 	walk.visitChildren(ResolveRef(root, refTable), "", 0)
 	for _, found := range walk.found {
-		if found.past {
+		switch {
+		case found.impossible:
+			impossible = append(impossible, found.NonDataPosition)
+		case found.past:
 			pastDepth = append(pastDepth, found.NonDataPosition)
-		} else {
+		default:
 			positions = append(positions, found.NonDataPosition)
 		}
 	}
-	return positions, pastDepth
+	return positions, pastDepth, impossible
 }
 
 type nonDataWalk struct {
 	refTable map[string]*RunType
 	depth    int
+	noValue  func() map[string]bool
+	// inDeadArm: inside a union arm no value has, whose `never` is not worth a message.
+	inDeadArm bool
 	// onPath holds the type ids on the current path: meeting one again is recursion.
 	onPath map[string]bool
 	// walked maps a type id met at a level (any level past the depth is one) to the range of hits its walk made.
@@ -64,13 +72,14 @@ type nonDataWalk struct {
 
 // walkKey: a type met again at the same level, or anywhere past the depth, gives the same positions.
 type walkKey struct {
-	id    string
-	level int
+	id        string
+	level     int
+	inDeadArm bool
 }
 
 type foundPosition struct {
 	NonDataPosition
-	past bool
+	past, impossible bool
 }
 
 func (walk *nonDataWalk) resolve(node *RunType) *RunType {
@@ -83,14 +92,18 @@ func (walk *nonDataWalk) add(position NonDataPosition, level int) {
 	if past && DataOnlyKeeps(position.Node) {
 		return
 	}
-	key := walk.owner + "\x00" + strings.TrimPrefix(position.Path, walk.ownerPath) + "\x00" + strconv.FormatBool(past)
+	walk.record(foundPosition{NonDataPosition: position, past: past})
+}
+
+func (walk *nonDataWalk) record(found foundPosition) {
+	key := walk.owner + "\x00" + strings.TrimPrefix(found.Path, walk.ownerPath) + "\x00" + strconv.FormatBool(found.past)
 	index, ok := walk.named[key]
 	if ok {
 		walk.found[index].MorePaths++
 	} else {
 		index = len(walk.found)
 		walk.named[key] = index
-		walk.found = append(walk.found, foundPosition{NonDataPosition: position, past: past})
+		walk.found = append(walk.found, found)
 	}
 	walk.hits = append(walk.hits, index)
 }
@@ -99,7 +112,7 @@ func (walk *nonDataWalk) report(path string, node *RunType, class NonData, level
 	walk.add(NonDataPosition{Path: path, Node: node, Class: class}, level)
 }
 
-// visit leaves a `never` value to the member arms: DataOnly drops a `never` member but keeps a `never` item.
+// visit leaves a `never` to its property: a `never` slot or item has its own message in each family.
 func (walk *nonDataWalk) visit(node *RunType, path string, level int) {
 	node = walk.resolve(node)
 	if node == nil {
@@ -126,7 +139,7 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	if walk.onPath[node.ID] {
 		return
 	}
-	key := walkKey{id: node.ID, level: min(level, walk.depth)}
+	key := walkKey{id: node.ID, level: min(level, walk.depth), inDeadArm: walk.inDeadArm}
 	if hits, done := walk.walked[key]; done {
 		for _, index := range walk.hits[hits[0]:hits[1]] {
 			walk.found[index].MorePaths++
@@ -188,9 +201,12 @@ func (walk *nonDataWalk) nonDataPositionVisitor(node *RunType, path string, leve
 
 // visitUnionArms: DataOnly maps each arm at the union's own level.
 func visitUnionArms(walk *nonDataWalk, node *RunType, path string, level int) {
+	wasInDeadArm := walk.inDeadArm
 	for i, arm := range node.Children {
+		walk.inDeadArm = wasInDeadArm || walk.noValue()[arm.ID] && !walk.noValue()[node.ID]
 		walk.visit(arm, path+" | arm "+strconv.Itoa(i+1), level)
 	}
+	walk.inDeadArm = wasInDeadArm
 }
 
 func visitIntersection(walk *nonDataWalk, node *RunType, path string, level int) {
@@ -229,7 +245,11 @@ func (walk *nonDataWalk) visitArguments(node *RunType, path string, level int, l
 func visitMembers(walk *nonDataWalk, node *RunType, path string, level int) {
 	for _, member := range node.Children {
 		member = walk.resolve(member)
-		if member == nil || member.IsStatic || (member.Visibility != nil && *member.Visibility != VisibilityPublic) {
+		if member == nil || member.IsStatic {
+			continue
+		}
+		if member.Visibility != nil && *member.Visibility != VisibilityPublic {
+			walk.reportNever(member, path)
 			continue
 		}
 		walk.visitChildren(member, path, level)
@@ -237,9 +257,21 @@ func visitMembers(walk *nonDataWalk, node *RunType, path string, level int) {
 }
 
 func visitProperty(walk *nonDataWalk, member *RunType, path string, level int) {
-	if !walk.keyDropped(member, path, level) {
-		walk.visitMemberValue(member.Child, MemberPath(path, member.Name), level+1)
+	if !walk.keyDropped(member, path, level) && !walk.reportNever(member, path) {
+		walk.visit(member.Child, MemberPath(path, member.Name), level+1)
 	}
+}
+
+// reportNever reports whether the member is typed `never`; an optional one only says that the key must be absent.
+func (walk *nonDataWalk) reportNever(member *RunType, path string) bool {
+	value := walk.resolve(member.Child)
+	if value == nil || value.Kind != KindNever {
+		return false
+	}
+	if !member.Optional && !walk.inDeadArm {
+		walk.record(foundPosition{NonDataPosition: NonDataPosition{Path: MemberPath(path, member.Name), Node: value, Class: NonDataNever}, impossible: true})
+	}
+	return true
 }
 
 func visitMethod(walk *nonDataWalk, member *RunType, path string, level int) {
@@ -253,7 +285,7 @@ func visitIndexSignature(walk *nonDataWalk, member *RunType, path string, level 
 		walk.add(NonDataPosition{Path: path + "[key: symbol]", Node: member, Class: NonDataSymbol, KeyDropped: true}, level)
 		return
 	}
-	walk.visitMemberValue(member.Child, path+"[key]", level+1)
+	walk.visit(member.Child, path+"[key]", level+1)
 }
 
 // keyDropped reports a member DataOnly drops for its key: a symbol key or `__proto__`.
@@ -263,15 +295,6 @@ func (walk *nonDataWalk) keyDropped(member *RunType, path string, level int) boo
 	}
 	walk.add(NonDataPosition{Path: MemberPath(path, member.Name), Node: member, Class: NonDataSymbol, KeyDropped: true}, level)
 	return true
-}
-
-// visitMemberValue: a `never` value drops the member, so it is decided at the object's level, not the value's.
-func (walk *nonDataWalk) visitMemberValue(value *RunType, path string, level int) {
-	if resolved := walk.resolve(value); resolved != nil && NonDataOf(resolved, walk.resolve) == NonDataNever {
-		walk.report(path, resolved, NonDataNever, level-1)
-		return
-	}
-	walk.visit(value, path, level)
 }
 
 // MemberPath adds a member to a path in a message: `a.b`, or `a[tag]` for a symbol key.

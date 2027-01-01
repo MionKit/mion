@@ -88,7 +88,8 @@ import "encoding/json"
 // record's keys: a v64 entry does neither.
 // v66 reads case types, joined templates, branded placeholders and mapped brands as their base: a v65 entry keeps old ids.
 // v67 reads fractions and offsets of date and time limits as moments: a v66 entry holds the old numbers.
-const FormatVersion = 67
+// v68 refuses an object with a required `never` member: a v67 entry reads the object without it.
+const FormatVersion = 68
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

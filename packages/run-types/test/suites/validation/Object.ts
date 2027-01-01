@@ -3289,4 +3289,100 @@ export const OBJECT = {
       ],
     ],
   },
+
+  never_member: {
+    title: 'Object with a required `never` member',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect'],
+      reason: 'no value has this type: the reflect forms cast one to it, which the binary checks and rejects',
+      version: '0.6.1',
+    },
+    description: 'No value has a required member of type `never`, so the validator refuses every object.',
+    validateNotes: 'An optional `a?: never` is fine: it refuses only an object that has the key. A mock of this type throws.',
+    validate: () => createValidateFn<{a: never; c: number}>(),
+    standardSchema: () => createStandardSchema<{a: never; c: number}>(),
+    validateDataOnly: () => createValidateFn<DataOnly<{a: never; c: number}>>(),
+    validateSchema: () => createValidateFn(RT.object({a: RT.never(), c: TF.number()})),
+    deserializeValidate: () => deserializeValidate<{a: never; c: number}>(),
+    validateReflect: () => {
+      const v = {c: 1} as unknown as {a: never; c: number};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v = {c: 1} as unknown as {a: never; c: number};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<{a: never; c: number}>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<{a: never; c: number}>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.object({a: RT.never(), c: TF.number()})),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<{a: never; c: number}>(),
+    getValidationErrorsReflect: () => {
+      const v = {c: 1} as unknown as {a: never; c: number};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v = {c: 1} as unknown as {a: never; c: number};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: 'not-supported',
+    mockTypeReflect: 'not-supported',
+    getSamples: (): ValidationSamples => ({valid: [], invalid: [{c: 1}, {a: 1, c: 1}, {a: undefined, c: 1}, {}, null]}),
+    getExpectedErrors: () => [
+      [{path: ['a'], expected: 'never'}],
+      [{path: ['a'], expected: 'never'}],
+      [{path: ['a'], expected: 'never'}],
+      [
+        {path: ['a'], expected: 'never'},
+        {path: ['c'], expected: 'number'},
+      ],
+      [{path: [], expected: 'objectLiteral'}],
+    ],
+  },
+
+  clashing_members: {
+    title: 'Joined objects that disagree on a member',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect'],
+      reason: 'no value has this type: the reflect forms cast one to it, which the binary checks and rejects',
+      version: '0.6.1',
+    },
+    description: 'Two joined types that disagree on a member make it `never`, so no value fits.',
+    validateNotes:
+      'Happens by accident when two joined types both declare `id`, one as text and one as a number. A mock of this type throws.',
+    validate: () => createValidateFn<{id: string; n: string} & {id: number; n: string}>(),
+    standardSchema: () => createStandardSchema<{id: string; n: string} & {id: number; n: string}>(),
+    validateDataOnly: () => createValidateFn<DataOnly<{id: string; n: string} & {id: number; n: string}>>(),
+    validateSchema: 'not-supported',
+    deserializeValidate: () => deserializeValidate<{id: string; n: string} & {id: number; n: string}>(),
+    validateReflect: () => {
+      const v = {n: 'x'} as unknown as {id: string; n: string} & {id: number; n: string};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v = {n: 'x'} as unknown as {id: string; n: string} & {id: number; n: string};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<{id: string; n: string} & {id: number; n: string}>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<{id: string; n: string} & {id: number; n: string}>>(),
+    getValidationErrorsSchema: 'not-supported',
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<{id: string; n: string} & {id: number; n: string}>(),
+    getValidationErrorsReflect: () => {
+      const v = {n: 'x'} as unknown as {id: string; n: string} & {id: number; n: string};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v = {n: 'x'} as unknown as {id: string; n: string} & {id: number; n: string};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: 'not-supported',
+    mockTypeReflect: 'not-supported',
+    getSamples: (): ValidationSamples => ({valid: [], invalid: [{n: 'x'}, {id: 'i', n: 'x'}, {id: 1, n: 'x'}]}),
+    getExpectedErrors: () => [
+      [{path: ['id'], expected: 'never'}],
+      [{path: ['id'], expected: 'never'}],
+      [{path: ['id'], expected: 'never'}],
+    ],
+  },
 } as const satisfies Record<string, ValidationCase>;

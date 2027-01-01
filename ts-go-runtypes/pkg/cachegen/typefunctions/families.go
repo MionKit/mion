@@ -18,6 +18,7 @@ type FamilySpec struct {
 type FamilyOptions struct {
 	keyCheck           keyCheckMode
 	keepsNestedNonData bool
+	refusesNever       bool
 	// Throws with a path: parse, JSON restores (union index, tuple length), typed clone.
 	prefixesDepPath bool
 	// An object is rebuilt from its declared keys (clone and compact strategies): any other key is gone.
@@ -58,10 +59,10 @@ const (
 )
 
 func (emitter ValidateEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck}
+	return FamilyOptions{keyCheck: emitter.keyCheck, refusesNever: true}
 }
 func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck}
+	return FamilyOptions{keyCheck: emitter.keyCheck, refusesNever: true}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, dropsUndeclaredKeys: emitter.strategy != parseStrategyMutate, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}

@@ -114,7 +114,7 @@ type Options struct {
 	JSONMaxBytes bool
 	// FixedTuples emits the full-length tuple wire; it salts every type id, so the two modes never share an id or entry.
 	FixedTuples bool
-	// OnlyDataTypes reports every type-function site whose type holds non-data (data-only-types-non-data).
+	// OnlyDataTypes reports every type-function site whose type holds non-data, and makes a type with no value an error.
 	// Diagnostics only, so never a typeID, fnHash or disk-fingerprint input.
 	OnlyDataTypes bool
 	// RecordGeneratedModules keeps GeneratedModules, which `mion compile` reads to place a scriptc finding at its calls.

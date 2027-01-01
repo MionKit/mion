@@ -625,7 +625,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 			if indexKey == nil || indexValue == nil {
 				return r.unreadType()
 			}
-			if reflection.NonDataOf(indexKey, r.resolve) != reflection.NonDataSymbol && r.isData(indexValue) {
+			if reflection.NonDataOf(indexKey, r.resolve) != reflection.NonDataSymbol && (indexValue.Kind == reflection.KindNever || r.isData(indexValue)) {
 				indexes = append(indexes, indexPair{key: indexKey, value: indexValue})
 			}
 			continue
@@ -637,7 +637,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 		if child == nil {
 			return r.unreadType()
 		}
-		written := r.isData(child)
+		written := child.Kind == reflection.KindNever || r.isData(child)
 		key := member.Name
 		if !member.IsSafeName {
 			key = QuoteSingle(member.Name)

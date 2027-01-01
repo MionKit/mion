@@ -2,12 +2,13 @@ package reflection
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
 func TestNonDataPositions_EveryKindHasARow(t *testing.T) {
 	for kind := KindNever; kind < NumKinds; kind++ {
-		if panicked(func() { NonDataPositions(&RunType{Kind: kind}, nil, 0) }) {
+		if panicked(func() { NonDataPositions(&RunType{Kind: kind}, nil, 0, nil) }) {
 			t.Errorf("kind %d has no case in nonDataPositionVisitor: say which of its slots hold data", kind)
 		}
 	}
@@ -52,7 +53,7 @@ func TestNonDataPositions_EveryArmReports(t *testing.T) {
 
 // inBudget is NonDataPositions at the default depth, without the past-depth list.
 func inBudget(root *RunType, refTable map[string]*RunType) []NonDataPosition {
-	positions, _ := NonDataPositions(root, refTable, 0)
+	positions, _, _ := NonDataPositions(root, refTable, 0, noneDead)
 	return positions
 }
 
@@ -92,6 +93,8 @@ func nativeArgument(value *RunType) *RunType {
 	return &RunType{Kind: KindParameter, Child: value}
 }
 
+func noneDead() map[string]bool { return nil }
+
 // TestNonDataPositions pins one row per position, each one level below the root and nested one object deeper.
 func TestNonDataPositions(t *testing.T) {
 	buffer := func() *RunType {
@@ -117,7 +120,6 @@ func TestNonDataPositions(t *testing.T) {
 		{"intersection part", &RunType{Kind: KindIntersection, Children: []*RunType{object(prop("f", &RunType{Kind: KindFunction}))}}, []string{"f"}},
 		{"root is not a position", buffer(), nil},
 		// Each row below mirrors a line of packages/run-types/test/types/dataonly.compile.test.ts.
-		{"never member dropped", object(prop("a", &RunType{Kind: KindString}), prop("n", &RunType{Kind: KindNever})), []string{"n"}},
 		{"never items kept as never", object(prop("x", &RunType{Kind: KindArray, Child: &RunType{Kind: KindNever}}),
 			prop("y", &RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: &RunType{Kind: KindNever}}}})), nil},
 		{"__proto__ key", object(prop("__proto__", &RunType{Kind: KindString})), []string{"__proto__"}},
@@ -133,13 +135,12 @@ func TestNonDataPositions(t *testing.T) {
 			{Kind: KindProperty, Name: "s", IsStatic: true, Child: &RunType{Kind: KindFunction}},
 		}}, []string{"fn", "m", "h"}},
 		{"11 levels down is checked", nest(10, object(prop("f", &RunType{Kind: KindFunction}))), []string{"l.l.l.l.l.l.l.l.l.l.f"}},
-		{"never member of an 11-level object is dropped", nest(11, object(prop("n", &RunType{Kind: KindNever}))), []string{"l.l.l.l.l.l.l.l.l.l.l.n"}},
 		{"symbol-keyed method of an 11-level object is dropped", nest(11, object(&RunType{Kind: KindMethod, Name: "\xFE@tag"})), []string{"l.l.l.l.l.l.l.l.l.l.l[tag]"}},
 		{"tuple 11 levels down is checked", object(prop("a", nestTuple(10, &RunType{Kind: KindSymbol}))), []string{"a[0][0][0][0][0][0][0][0][0][0]"}},
 		{"Date is a leaf", object(prop("d", &RunType{Kind: KindClass, SubKind: SubKindDate})), nil},
 	}
 	for _, testCase := range cases {
-		positions, pastDepth := NonDataPositions(testCase.root, nil, 0)
+		positions, pastDepth, _ := NonDataPositions(testCase.root, nil, 0, noneDead)
 		if got := paths(positions); !slices.Equal(got, testCase.want) {
 			t.Errorf("%s: paths = %q, want %q", testCase.name, got, testCase.want)
 		}
@@ -166,10 +167,9 @@ func TestNonDataPositions_PastDepth(t *testing.T) {
 		{"13 down, depth 13", fnAt(13), 13, nil, []string{"l.l.l.l.l.l.l.l.l.l.l.l.f"}},
 		{"2 down, depth 2", fnAt(2), 2, nil, []string{"l.f"}},
 		{"tuple 11 down, default", object(prop("a", nestTuple(11, &RunType{Kind: KindSymbol}))), 0, nil, []string{"a[0][0][0][0][0][0][0][0][0][0][0]"}},
-		{"never member of a 12-level object", nest(12, object(prop("n", &RunType{Kind: KindNever}))), 0, nil, []string{"l.l.l.l.l.l.l.l.l.l.l.l.n"}},
 	}
 	for _, testCase := range cases {
-		positions, pastDepth := NonDataPositions(testCase.root, nil, testCase.depth)
+		positions, pastDepth, _ := NonDataPositions(testCase.root, nil, testCase.depth, noneDead)
 		if got := paths(positions); !slices.Equal(got, testCase.want) {
 			t.Errorf("%s: in budget = %q, want %q", testCase.name, got, testCase.want)
 		}
@@ -188,13 +188,13 @@ func TestNonDataPositions_RecursiveClassNotPastDepth(t *testing.T) {
 	}}
 	refTable := map[string]*RunType{"node": node}
 	for _, depth := range []int{2, 12} {
-		positions, pastDepth := NonDataPositions(node, refTable, depth)
+		positions, pastDepth, _ := NonDataPositions(node, refTable, depth, noneDead)
 		if got := paths(positions); !slices.Equal(got, []string{"walk"}) || len(pastDepth) != 0 {
 			t.Errorf("depth %d: in budget %q, past %+v; want walk, none past", depth, got, pastDepth)
 		}
 	}
 	// The same class first met 12 levels down has its method past the default depth.
-	positions, pastDepth := NonDataPositions(nest(11, object(prop("n", NewRef("node")))), refTable, 0)
+	positions, pastDepth, _ := NonDataPositions(nest(11, object(prop("n", NewRef("node")))), refTable, 0, noneDead)
 	if len(positions) != 0 || !slices.Equal(paths(pastDepth), []string{"l.l.l.l.l.l.l.l.l.l.l.n.walk"}) {
 		t.Errorf("in budget %q, past %q; want none, the method once", paths(positions), paths(pastDepth))
 	}
@@ -204,7 +204,7 @@ func TestNonDataPositions_RecursiveClassNotPastDepth(t *testing.T) {
 func TestNonDataPositions_SharedTypeCheckedOnEveryPath(t *testing.T) {
 	refTable := map[string]*RunType{"cb": {ID: "cb", Kind: KindObjectLiteral, Children: []*RunType{prop("f", &RunType{Kind: KindFunction})}}}
 	root := object(prop("deep", nest(12, NewRef("cb"))), prop("near", NewRef("cb")))
-	positions, pastDepth := NonDataPositions(root, refTable, 0)
+	positions, pastDepth, _ := NonDataPositions(root, refTable, 0, noneDead)
 	if !slices.Equal(paths(positions), []string{"near.f"}) || !slices.Equal(paths(pastDepth), []string{"deep.l.l.l.l.l.l.l.l.l.l.l.l.f"}) {
 		t.Errorf("in budget %q, past %q; want near.f, the deep path past", paths(positions), paths(pastDepth))
 	}
@@ -217,7 +217,7 @@ func TestNonDataPositions_PlatformClassNeverPastDepth(t *testing.T) {
 	}
 	binary := &RunType{Kind: KindClass, SubKind: SubKindNonSerializable, ClassRef: &ClassRef{Builtin: "Uint8Array", Binary: true}}
 	root := object(prop("near", platform()), prop("deep", nest(12, object(prop("e", platform()), prop("b", binary)))))
-	positions, pastDepth := NonDataPositions(root, nil, 0)
+	positions, pastDepth, _ := NonDataPositions(root, nil, 0, noneDead)
 	if !slices.Equal(paths(positions), []string{"near"}) || !slices.Equal(paths(pastDepth), []string{"deep.l.l.l.l.l.l.l.l.l.l.l.l.b"}) {
 		t.Errorf("in budget %q, past %q; want near, only the binary view past", paths(positions), paths(pastDepth))
 	}
@@ -240,5 +240,41 @@ func TestNonDataPositions_CycleAndRef(t *testing.T) {
 	positions := inBudget(node, refTable)
 	if len(positions) != 1 || positions[0].Path != "cb" || positions[0].Class != NonDataFunction {
 		t.Fatalf("positions = %+v, want one function at cb", positions)
+	}
+}
+
+// A required `never` member is found at any depth, except in an arm of a union that has another one.
+func TestNonDataPositions_Impossible(t *testing.T) {
+	never, text := &RunType{Kind: KindNever}, &RunType{Kind: KindString}
+	private := VisibilityPrivate
+	dead := func(id string) *RunType {
+		return &RunType{ID: id, Kind: KindObjectLiteral, Children: []*RunType{prop("a", never)}}
+	}
+	union := func(id string, arms ...*RunType) *RunType { return &RunType{ID: id, Kind: KindUnion, Children: arms} }
+	noValue := func() map[string]bool { return map[string]bool{"dead": true, "dead2": true, "allDead": true} }
+	cases := []struct {
+		name string
+		root *RunType
+		want []string
+	}{
+		{"member", object(prop("s", text), prop("n", never)), []string{"n"}},
+		{"optional member", object(&RunType{Kind: KindPropertySignature, Name: "n", Optional: true, Child: never}), nil},
+		{"index value", object(&RunType{Kind: KindIndexSignature, Index: text, Child: never}), nil},
+		{"item and slot", object(prop("x", &RunType{Kind: KindArray, Child: never}), prop("y", &RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: never}}})), nil},
+		{"private and static", &RunType{Kind: KindClass, Children: []*RunType{
+			{Kind: KindProperty, Name: "p", Visibility: &private, Child: never},
+			{Kind: KindProperty, Name: "s", IsStatic: true, Child: never},
+		}}, []string{"p"}},
+		{"optional parent", object(&RunType{Kind: KindPropertySignature, Name: "p", Optional: true, Child: dead("dead")}), []string{"p.a"}},
+		{"past the DataOnly depth", nest(14, object(prop("n", never))), []string{strings.Repeat("l.", 14) + "n"}},
+		{"arm beside a live one", union("live", dead("dead"), text), nil},
+		{"arm beside a live one, then the same type alone", object(prop("u", union("live", dead("dead"), text)), prop("v", dead("dead"))), []string{"v.a"}},
+		{"every arm", union("allDead", dead("dead"), dead("dead2")), []string{" | arm 1.a", " | arm 2.a"}},
+	}
+	for _, testCase := range cases {
+		positions, pastDepth, impossible := NonDataPositions(testCase.root, nil, 0, noValue)
+		if got := paths(impossible); !slices.Equal(got, testCase.want) || len(positions)+len(pastDepth) != 0 {
+			t.Errorf("%s: want %v, got %v (and %v, %v)", testCase.name, testCase.want, got, positions, pastDepth)
+		}
 	}
 }

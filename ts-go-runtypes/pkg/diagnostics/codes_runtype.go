@@ -36,6 +36,13 @@ const (
 // Args: [type, positions].
 const CodeOnlyDataTypesNonData = "data-only-types-non-data"
 
+// CodeOnlyDataTypesNoValue: with onlyDataTypes on, a type-function site's type holds a required member typed `never`.
+// CodeTypeHasNoValue is the same finding with the option off. Args: [verdict, positions].
+const (
+	CodeOnlyDataTypesNoValue = "data-only-types-no-value"
+	CodeTypeHasNoValue       = "data-type-has-no-value"
+)
+
 // CodeDataOnlyDepthExceeded: a type-function site's type holds non-data at or past its `dataOnlyDepth`, where
 // `DataOnly<T>` keeps it. Args: [type, depth, positions].
 const CodeDataOnlyDepthExceeded = "data-only-depth-exceeded"
@@ -244,7 +251,7 @@ export const errorsOf = createGetValidationErrorsFn<() => void>();`,
 		},
 		{Code: CodePJNeverRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
-			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-prepare-non-data-property-dropped).",
+			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A required `never` property inside an object is reported too (data-only-types-no-value).",
 			Fix: `type Tag = 'pending' | 'active' | 'done';
 // or, to accept any value:
 type AnyTag = unknown; // check it before use`,
@@ -269,7 +276,7 @@ const bytes: number[] = Array.from(yourBuffer); // not a typed array`,
 		},
 		{Code: CodePJSNeverRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
-			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-prepare-clone-non-data-property-dropped).",
+			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A required `never` property inside an object is reported too (data-only-types-no-value).",
 			Fix: `type Tag = 'pending' | 'active' | 'done';
 // or, to accept any value:
 type AnyTag = unknown; // check it before use`,
@@ -294,7 +301,7 @@ const bytes: number[] = Array.from(yourBuffer); // not a typed array`,
 		},
 		{Code: CodeRJNeverRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
-			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to decode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-restore-non-data-property-dropped).",
+			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to decode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A required `never` property inside an object is reported too (data-only-types-no-value).",
 			Fix: `type Tag = 'pending' | 'active' | 'done';
 // or, to accept any value:
 type AnyTag = unknown; // check it before use`,
@@ -547,11 +554,11 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 		},
 		{Code: CodePJUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
+			Summary:  "Symbols, functions, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodePJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.",
-			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
+			Summary:  "A property holding a symbol, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodePJSFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.",
@@ -574,11 +581,11 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 		},
 		{Code: CodePJSUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
+			Summary:  "Symbols, functions, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodePJSNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.",
-			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
+			Summary:  "A property holding a symbol, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodeRJFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: the JSON decoder does not handle function values, so this property is silently not decoded.",
@@ -601,11 +608,11 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 		},
 		{Code: CodeRJUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON decoder drops them, so the union is decoded as its remaining members.",
-			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
+			Summary:  "Symbols, functions, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
 		},
 		{Code: CodeRJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` {reason}, so it holds no data: the JSON decoder drops it, so this property is silently not decoded.",
-			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
+			Summary:  "A property holding a symbol, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
 		},
 		{Code: CodeRUKMethodDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Method or accessor `{member}` is not copied: the copy keeps the input's prototype, so it still works.",
@@ -736,7 +743,7 @@ export const hotelSchema = createJsonSchemaFn<Hotel>();`,
 	// data-only-types-non-data is one code for every family: the resolver judges the site's type, not an emitted function.
 	Register(Definition{Code: CodeOnlyDataTypesNonData, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Type holds values that are not data (`onlyDataTypes`)",
 		Headline: "{type} holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.",
-		Summary:  "With `onlyDataTypes` on (the default), a type passed to a run-types function must be data all the way down. Everything `DataOnly<T>` leaves out is reported here: a property, method, index value, union arm, array, Set or Map item, or tuple slot holding a function, symbol, `Promise`, `RegExp`, binary data (`Uint8Array`, `SharedArrayBuffer`), a member typed `never`, a symbol key and `__proto__`. A platform class like `Error` or `Blob` is reported too: `DataOnly<T>` keeps unlisted classes by shape, but the generated code skips them. The generated function is the same as with the option off: those values are skipped. Make the member data, move it out of the type, or set `onlyDataTypes: false` to only skip such members.",
+		Summary:  "With `onlyDataTypes` on (the default), a type passed to a run-types function must be data all the way down. Everything `DataOnly<T>` leaves out is reported here: a property, method, index value, union arm, array, Set or Map item, or tuple slot holding a function, symbol, `Promise`, `RegExp`, binary data (`Uint8Array`, `SharedArrayBuffer`), a symbol key and `__proto__`. A platform class like `Error` or `Blob` is reported too: `DataOnly<T>` keeps unlisted classes by shape, but the generated code skips them. The generated function is the same as with the option off: those values are skipped. Make the member data, move it out of the type, or set `onlyDataTypes: false` to only skip such members.",
 		Fix:      "interface User { name: string; avatar: number[] } // instead of avatar: Uint8Array",
 		Example: `import {createValidateFn} from '@mionjs/run-types';
 interface User { name: string; onSave: () => void }
@@ -745,6 +752,22 @@ export const isUser = createValidateFn<User>();`,
 interface Team { members: Array<{ name: string; onSave: () => void }> }
 export const isTeam = createValidateFn<Team>();`,
 	})
+
+	// One message text, two codes: a code has one Level, and the option decides whether the build stops.
+	noValueHeadline := "{verdict}: {positions}. Validate refuses every such object and parse throws. Two joined types that disagree on a member also make it `never`."
+	noValueSummary := "A required member typed `never` asks for a value that does not exist, so the object holding it cannot exist either. mion follows the type: validate answers `false`, parse throws, mocks throw. It is rarely meant, and often comes from two joined types that disagree: `{id: string} & {id: number}` makes `id` a `never`, and so does `{kind: 'a'} & {kind: 'b'}`. Remove the member, give the two types the same one, or write it optional: `id?: never` says the key must be absent. A union is fine while another of its members can have a value, and so is `Record<string, never>`, the empty object."
+	noValueFix := "interface User { id: string; name?: never } // a key that must be absent"
+	noValueExample := `import {createValidateFn} from '@mionjs/run-types';
+type User = {id: string; name: string} & {id: number; age: number};
+export const isUser = createValidateFn<User>();`
+	noValueNestedExample := `import {createValidateFn} from '@mionjs/run-types';
+type User = {id: string; name: string} & {id: number; age: number};
+interface Team { members: User[] }
+export const isTeam = createValidateFn<Team>();`
+	Register(Definition{Code: CodeOnlyDataTypesNoValue, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Type that no value can have (`onlyDataTypes`)",
+		Headline: noValueHeadline, Summary: noValueSummary + " With `onlyDataTypes: false` this is a warning.", Fix: noValueFix, Example: noValueExample, NestedExample: noValueNestedExample})
+	Register(Definition{Code: CodeTypeHasNoValue, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "Type that no value can have",
+		Headline: noValueHeadline, Summary: noValueSummary + " With `onlyDataTypes` on (the default) this stops the build.", Fix: noValueFix, Example: noValueExample, NestedExample: noValueNestedExample})
 
 	Register(Definition{Code: CodeObjectJoinedWithPrimitive, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "An object joined with a primitive",
 		Headline: "{join}: no value is both. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",

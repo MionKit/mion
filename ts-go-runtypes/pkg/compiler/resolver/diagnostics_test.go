@@ -1,7 +1,6 @@
 package resolver_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -172,26 +171,10 @@ export const _ = createJsonEncoderFn<User>(undefined, {strategy: 'mutate'});
 	if all := allEntrySources(resp); strings.Contains(all, "'json-prepare-never-root'") {
 		t.Errorf("no emitted module may carry the json-prepare-never-root alwaysThrow arg — property absorbs the never child. Got:\n%s", all)
 	}
-	// A json-prepare-non-data-property-dropped child-position WARNING should fire for the dropped never property
-	// — NOT json-prepare-never-root. `never` is directly DataOnly-stripped, so the
-	// property is dropped (the object still serializes); an Error would wrongly
-	// claim the factory throws at runtime when it serializes fine (F3).
+	// The call gets one message, that no value has the type; the encoder adds no note of its own.
 	runtype := runtypeDiagsOf(resp.Diagnostics)
-	var drop *diagnostics.Diagnostic
-	for i := range runtype {
-		if runtype[i].Code == diagnostics.CodePJNonSerializablePropDrop {
-			drop = &runtype[i]
-			break
-		}
-	}
-	if drop == nil {
-		t.Fatalf("expected json-prepare-non-data-property-dropped drop warning for the dropped never property, got %+v", runtype)
-	}
-	if drop.Severity != diagnostics.SeverityWarning {
-		t.Errorf("json-prepare-non-data-property-dropped severity = %v, want Warning (the property silently goes missing)", drop.Severity)
-	}
-	if want := []string{"bad", "is `never`"}; !slices.Equal(drop.Args, want) {
-		t.Errorf("expected args=%v (the dropped property name, then why), got %v", want, drop.Args)
+	if len(runtype) != 1 || runtype[0].Code != diagnostics.CodeTypeHasNoValue {
+		t.Errorf("want one %s, got %+v", diagnostics.CodeTypeHasNoValue, runtype)
 	}
 	// json-prepare-never-root must NOT fire — the property is dropped, not failed.
 	for i := range runtype {

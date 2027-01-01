@@ -126,24 +126,26 @@ type DataOnlyLadder<T, Depth extends number> =
           ? [keyof T] extends [never]
             ? T // broad `object` / `{}`, kept as the emitter accepts it; `object extends T` also matches an all-optional type
             : {
-                // Drop symbol keys, `__proto__` (writing it swaps the prototype) and never-valued props, methods included
+                // Drop symbol keys, `__proto__` (writing it swaps the prototype) and props that hold no data, methods included.
+                // A written `never` or `undefined` stays: no value has an object with a required `never`, so none may look like one.
                 [K in keyof T as K extends symbol | '__proto__'
                   ? never
-                  : [DataOnly<T[K], _DataOnlyDepth[Depth]>] extends [undefined]
-                    ? [DataOnly<T[K], _DataOnlyDepth[Depth]>] extends [never]
-                      ? never
-                      : DataOnlyOptionalStripped<T, K> extends true
+                  : DataOnly<T[K], _DataOnlyDepth[Depth]> extends undefined
+                    ? T[K] extends undefined
+                      ? K
+                      : DataOnly<T[K], _DataOnlyDepth[Depth]> extends never
                         ? never
-                        : K
+                        : DataOnlyOptionalStripped<T, K> extends true
+                          ? never
+                          : K
                     : K]: DataOnly<T[K], _DataOnlyDepth[Depth]>;
               }
           : T;
 // Drops an optional member projecting to just `undefined` (`{p?: Promise<1>}`), as the emitter does.
-// Stay: a written `undefined`, an index key, a required `X | undefined` (the emitter keeps its `undefined` too).
-type DataOnlyOptionalStripped<T, K extends keyof T> = [T[K]] extends [undefined]
-  ? false
-  : // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- an index key (string, number, template) is never optional
-    {} extends Record<K, never>
+// Stay: an index key, a required `X | undefined` (the emitter keeps its `undefined` too).
+type DataOnlyOptionalStripped<T, K extends keyof T> =
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- an index key (string, number, template) is never optional
+  {} extends Record<K, never>
     ? false
     : // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- `{}` is the standard optional-key probe
       {} extends Pick<T, K>

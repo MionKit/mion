@@ -50,7 +50,6 @@ var onlyDataPositions = []struct{ name, typ, want string }{
 	{"symbol key", "{a: number; [tag]: string}", "`[tag]` (a symbol key)"},
 	{"class field", "Holder", "`fn` (a function)"},
 	{"class method", "{h: Holder}", "`h.method` (a function)"},
-	{"never member", "{a: number; n: never}", "`n` (`never`)"},
 	{"__proto__ key", "{a: number; __proto__: string}", "`__proto__` (a `__proto__` key)"},
 	{"symbol index", "{a: number; [k: symbol]: string}", "`[key: symbol]` (a symbol key)"},
 	{"shared type", "{a: Handlers; b: Handlers; c: Handlers}", "`a.onSave` (a function, and 2 more paths)"},
@@ -247,6 +246,71 @@ func TestOnlyDataTypes_BrandedBases(t *testing.T) {
 			if reported := len(byLine[line]) > 0; reported == row.isData {
 				t.Errorf("%s (%s): reported as non-data = %v, want %v", row.typeText, form, reported, !row.isData)
 			}
+		}
+	}
+}
+
+// noValueCases: want is the args text, "" for no message.
+var noValueCases = []struct{ name, typ, want string }{
+	{"member", "{a: number; n: never}", "No value can have this call's type `n` is `never`"},
+	{"two joined objects", "{id: string; n: string} & {id: number; n: string}", "No value can have this call's type `id` is `never`"},
+	{"two joined literals", "{k: 'x'} & {k: 'y'}", "No value can have this call's type `k` is `never`"},
+	{"named", "Clash", "No value can have type `Clash` `id` is `never`"},
+	{"nested", "{p: {q: {a: never}}}", "No value can have this call's type `p.q.a` is `never`"},
+	{"optional parent", "{p?: {a: never}}", "A part of this call's type can have no value `p.a` is `never`"},
+	{"array item", "{a: never}[]", "A part of this call's type can have no value `[].a` is `never`"},
+	{"tuple slot", "[string, {a: never}]", "No value can have this call's type `[1].a` is `never`"},
+	{"Map value", "Map<string, {a: never}>", "A part of type `Map` can have no value `<value>.a` is `never`"},
+	{"two places", "{p: Clash; q: Clash; r: {b: never}}", "No value can have this call's type `p.id` is `never`, and 1 more path, `r.b` is `never`"},
+	{"every union arm", "{a: never} | {b: never}", "No value can have this call's type `| arm 1.a` is `never`, `| arm 2.b` is `never`"},
+	{"one union arm", "{a: never} | {b: string}", ""},
+	{"one union arm, dead deeper", "{p: {a: never}} | {b: string}", ""},
+	{"one union arm, in a property", "{u: {k: 'x'} & {k: 'y'} | string}", ""},
+	{"optional never", "{a?: never; b: string}", ""},
+	{"never index value", "Record<string, never>", ""},
+}
+
+// One message per call in every family and both shapes: an error with onlyDataTypes, a warning without, nothing else.
+func TestNoValue_EveryFamilyOneMessage(t *testing.T) {
+	for _, family := range onlyDataFamilies {
+		for _, valueShape := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/value=%v", family.name, valueShape), func(t *testing.T) {
+				var source strings.Builder
+				source.WriteString(onlyDataPrelude + "type Clash = {id: string} & {id: number};\n")
+				firstLine := strings.Count(source.String(), "\n") + 1
+				for i, testCase := range noValueCases {
+					typeArg, valueArg := testCase.typ, "undefined"
+					declared := ""
+					if valueShape {
+						declared = fmt.Sprintf("declare const v%d: %s; ", i, testCase.typ)
+						typeArg, valueArg = "typeof v"+fmt.Sprint(i), "v"+fmt.Sprint(i)
+					}
+					fmt.Fprintf(&source, declared+"export const f%d = "+family.call+";\n", i, typeArg, valueArg)
+				}
+				for _, onlyDataTypes := range []bool{true, false} {
+					code := diagnostics.CodeTypeHasNoValue
+					if onlyDataTypes {
+						code = diagnostics.CodeOnlyDataTypesNoValue
+					}
+					byLine := map[int][]string{}
+					for _, diagnostic := range scanOnlyData(t, source.String(), onlyDataTypes).Diagnostics {
+						// Not about `never`: the unknown-keys copy of a union of objects has its own note.
+						if strings.HasPrefix(diagnostic.Code, "unknown-keys-object-union") {
+							continue
+						}
+						byLine[diagnostic.Site.StartLine] = append(byLine[diagnostic.Site.StartLine], diagnostic.Code+" "+argsText(diagnostic))
+					}
+					for i, testCase := range noValueCases {
+						var want []string
+						if testCase.want != "" {
+							want = []string{code + " " + testCase.want}
+						}
+						if got := byLine[firstLine+i]; !slices.Equal(got, want) {
+							t.Errorf("onlyDataTypes=%v, %s: want %v, got %v", onlyDataTypes, testCase.name, want, got)
+						}
+					}
+				}
+			})
 		}
 	}
 }

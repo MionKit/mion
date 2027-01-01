@@ -177,7 +177,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			return
 		}
 		node.Kind = reflection.KindObjectLiteral
-		properties := cache.typeChecker.GetPropertiesOfType(tsType)
+		properties, _ := typeid.IntersectionProperties(cache.typeChecker, tsType)
 		callSignatures := cache.typeChecker.GetSignaturesOfType(tsType, checker.SignatureKindCall)
 		cache.projectMembersInto(tsType, node, properties, callSignatures, false)
 		return

@@ -199,6 +199,11 @@ func (ctx *EmitContext) ChecksUnknownKeys() bool {
 	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckAll
 }
 
+// refusesNever: validate and errors refuse the object a required `never` member sits in; the JSON families keep its shape.
+func (ctx *EmitContext) refusesNever() bool {
+	return ctx != nil && ctx.walker != nil && ctx.walker.options.refusesNever
+}
+
 // keepsNestedNonData: removeUnknownKeys skips a value only when it is itself non-data, and shares one holding
 // non-data deeper inside by reference.
 func (ctx *EmitContext) keepsNestedNonData() bool {
