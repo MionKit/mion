@@ -1,7 +1,8 @@
 ---
 type: fix
 spec: guidelines
-size: medium
+size: complex
+final-size: complex
 status: ready
 created: 2027-01-01
 ---
@@ -10,7 +11,8 @@ created: 2027-01-01
 
 ## Size
 
-`medium`: three small fixes, none changes the JSON format.
+`complex`: three small fixes, none changes the JSON format. Parse accepts keys it refused.
+Final: complex. Three commits, and row 1 covers number and text keys as well.
 
 ## Order
 

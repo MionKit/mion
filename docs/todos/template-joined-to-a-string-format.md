@@ -33,7 +33,7 @@ Checked on `main`, 2026-12-27:
 | mock                                              | throws, 200 of 200: "its rules cannot be read, or no value meets them" |
 | JSON schema                                       | only the format's rules, the pattern is missing                        |
 | a format that rewrites text (`trim`, `lowercase`) | the text is checked, not rewritten                                     |
-| a record key                                      | the format is not checked, the same as for a plain string format       |
+| a record key                                      | right, both rules, the mock as well                                    |
 
 - The owner chose to stop at validate, errors and parse when the two rules were joined (2026-12-26). This todo holds
   the rest.
