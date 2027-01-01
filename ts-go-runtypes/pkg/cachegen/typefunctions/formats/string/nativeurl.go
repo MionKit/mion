@@ -7,7 +7,7 @@ import (
 )
 
 // nativeUrlEmitter runs the url format's checks over a URL object's href; it lives here for the unexported pattern helpers.
-// KindClass because splitBuiltinClassBrand lifts the brand onto the SubKindUrl node, whose class arm emits the instanceof.
+// KindClass because liftRules lifts the brand onto the SubKindUrl node, whose class arm emits the instanceof.
 type nativeUrlEmitter struct{}
 
 func init() {

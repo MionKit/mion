@@ -89,6 +89,20 @@ function assertionsContainers() {
   type _roArr = Expect<Equals<JSONShape<readonly bigint[]>, readonly string[]>>;
   // Tuples keep slot structure; a Date slot becomes its ISO string.
   type _tuple = Expect<Equals<JSONShape<[string, Date]>, [string, string]>>;
+  // A brand never reaches the JSON. TypeScript gives no items of a branded tuple, so its wire is only known to be a list.
+  type _brandDate = Expect<Equals<JSONShape<Date & {__b?: 1}>, string>>;
+  type _brandMap = Expect<Equals<JSONShape<Map<string, Date> & {__b?: 1}>, [string, string][]>>;
+  type _brandList = Expect<Equals<JSONShape<Date[] & {__b?: 1}>, string[]>>;
+  type _brandLength = Expect<Equals<JSONShape<Date[] & {length: 3}>, string[]>>;
+  type _brandRoList = Expect<Equals<JSONShape<readonly Date[] & {__b?: 1}>, readonly string[]>>;
+  type _brandTuple = Expect<Equals<JSONShape<[string, Date] & {__b?: 1}>, unknown[]>>;
+  type _brandOptTuple = Expect<Equals<JSONShape<[string, Date?] & {__b?: 1}>, unknown[]>>;
+  type _brandRestTuple = Expect<Equals<JSONShape<[string, ...Date[]] & {__b?: 1}>, unknown[]>>;
+  type _brandInUnion = Expect<Equals<JSONShape<([string, string] & {__b?: 1}) | number[]>, unknown[] | number[]>>;
+  type _brandLengthInUnion = Expect<Equals<JSONShape<(string[] & {length: 3}) | number[]>, string[] | number[]>>;
+  type _brandPaired = Expect<
+    Equals<JSONShape<([string, Date] & {__b?: 1}) | number[]>, [number, number[]] | [number, unknown[]]>
+  >;
   // A tuple with an optional or rest item is either wire: short (default) or fixedTuples full length.
   type _optSlot = Expect<Equals<JSONShape<[string, string?]>, [string, (string | null)?] | [string, string | 0]>>;
   type _optNumber = Expect<Equals<JSONShape<[string, number?]>, [string, (number | null)?] | [string, number | null]>>;

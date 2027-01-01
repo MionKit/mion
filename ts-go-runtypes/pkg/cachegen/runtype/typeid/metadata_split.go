@@ -39,7 +39,7 @@ func SplitMetadata(typeChecker *checker.Checker, members []*checker.Type) (kept,
 func isMetadataBase(typeChecker *checker.Checker, member *checker.Type) bool {
 	flags := member.Flags()
 	return IsLiteralFlags(flags) || isPrimitiveBaseFlags(flags) || IsBuiltinClassMember(typeChecker, member) ||
-		checker.Checker_isArrayOrTupleType(typeChecker, member)
+		checker.Checker_isArrayOrTupleType(typeChecker, member) || isDroppedBuiltin(typeChecker, member)
 }
 
 // isSentinelMember reports an object of run-types sentinels only; a mapped `Readonly<Row>` mixing in data stays kept.

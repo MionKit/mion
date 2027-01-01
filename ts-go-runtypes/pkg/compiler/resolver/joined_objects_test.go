@@ -10,12 +10,14 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 const joinsHeader = `declare const tag: unique symbol;
 declare class Box {private secret: string; open(): void}
 enum Num {A, B}
 enum Text {A = 'a', B = 'b'}
+interface SubDate extends Date {name: string}
 interface Page<Item> {items: Item[]; next: Item & number}
 type ArkBrand<Base, Id> = {readonly ' brand': [Base, Id]};
 type Plain = {a: string} & number;
@@ -29,6 +31,9 @@ var joinCalls = map[string]func(index int, typeText string) string{
 	},
 	"factory": func(index int, typeText string) string {
 		return fmt.Sprintf("export const check%d = createValidateFn<%s>();", index, typeText)
+	},
+	"factory value": func(index int, typeText string) string {
+		return fmt.Sprintf("declare const value%d: %s; export const check%d = createValidateFn(value%d);", index, typeText, index, index)
 	},
 }
 
@@ -123,6 +128,7 @@ var refusedObjects = map[string]string{
 	"{a: Plain; onSave: () => Plain}":   "`a`: `{ a: string; }` is joined with `number`",
 	// TypeScript spreads a join over the arms of a union: still one join.
 	"({a: string} | {b: string}) & string":       "`{ a: string; }` and `{ b: string; }` are joined with `string`",
+	"{a: string} & (string | Date)":              "`{ a: string; }` is joined with `string`",
 	"{a: string} & (string | number)":            "`{ a: string; }` is joined with `number` and `string`",
 	"{q?: ({a: string} | {b: string}) & string}": "`q`: `{ a: string; }` and `{ b: string; }` are joined with `string`",
 }
@@ -149,9 +155,132 @@ func TestJoinedObject_BrandsBuild(t *testing.T) {
 		}
 	}
 	typeTexts = append(typeTexts, "(string & {}) | 'a'", "`id-${string}` & string", "`id-${string}` & 'id-1'", "(() => void) & {__b: 1}",
-		"{a: string} & {b: number}", "Date & {note: string}", "string[] & {note: string}", "TF.FormattedObject<{a: string}, {minProperties: 1}>",
+		"{a: string} & {b: number}", "TF.FormattedObject<{a: string}, {minProperties: 1}>",
 		"TF.String<{maxLength: 5}, 'Id'>", "FormatBrand<'own', {limit: number}> & string")
 	eachJoin(t, typeTexts, requireNoJoin)
+}
+
+var refusedBuiltins = map[string]string{
+	"Date & {name: string}":                            "`{ name: string; }` is joined with `Date`",
+	"{name: string} & Date":                            "`{ name: string; }` is joined with `Date`",
+	"URL & {name: string}":                             "`{ name: string; }` is joined with `URL`",
+	"Map<string, number> & {go(): void}":               "`{ go(): void; }` is joined with `Map<string, number>`",
+	"Set<string> & {name: string}":                     "`{ name: string; }` is joined with `Set<string>`",
+	"ReadonlySet<string> & {name: string}":             "`{ name: string; }` is joined with `ReadonlySet<string>`",
+	"string[] & {total: number}":                       "`{ total: number; }` is joined with `string[]`",
+	"[string] & {total: number}":                       "`{ total: number; }` is joined with `[string]`",
+	"[string] & [unknown] & {total: number}":           "`{ total: number; }` is joined with `[string]`",
+	"TF.Date<{min: 'now'}> & {name: string}":           "`{ name: string; }` is joined with `Date`",
+	"TF.FormattedArray<string[], {minItems: 1}> & Box": "`Box` is joined with `string[]`",
+	"Date & {[key: string]: unknown}":                  "is joined with `Date`",
+	"Date & {readonly __brand: 'x'} & {name: string}":  "`{ name: string; }` is joined with `Date`",
+	"Date & {name: string} & {size: number}":           "`{ name: string; }` and `{ size: number; }` are joined with `Date`",
+	// Two built-ins.
+	"Date & Map<string, number>":                        "`Map<string, number>` is joined with `Date`",
+	"Map<string, number> & Date":                        "`Map<string, number>` is joined with `Date`",
+	"Date & SubDate":                                    "`SubDate` is joined with `Date`",
+	"Date & RegExp":                                     "`RegExp` is joined with `Date`",
+	"string[] & readonly number[]":                      "`string[]` is joined with `readonly number[]`",
+	"string[] & number[]":                               "`string[]` is joined with `number[]`",
+	"Map<string, number> & Map<string, string>":         "`Map<string, string>` is joined with `Map<string, number>`",
+	"Map<string, number> & ReadonlyMap<string, string>": "`ReadonlyMap<string, string>` is joined with `Map<string, number>`",
+	// Where it sits.
+	"{d: Date & {name: string}}":                    "`d`: `{ name: string; }` is joined with `Date`",
+	"(Date & {name: string})[]":                     "`{ name: string; }` is joined with `Date`",
+	"Map<string, Date & {name: string}> & {__b: 1}": "`{ name: string; }` is joined with `Date`",
+	"(Date & {name: string})[] & {__b: 1}":          "`{ name: string; }` is joined with `Date`",
+	"string | (Date & {name: string})":              "`{ name: string; }` is joined with `Date`",
+	"{a: string} & (string | Date)":                 "`{ a: string; }` is joined with `Date`",
+	"({a: string} | {b: string}) & Date":            "`{ a: string; }` and `{ b: string; }` are joined with `Date`",
+}
+
+func TestJoinedBuiltin_IsRefused(t *testing.T) {
+	typeTexts := slices.Sorted(maps.Keys(refusedBuiltins))
+	eachTypeCall(t, joinsHeader, diagnostics.CodeObjectJoinedWithBuiltin, typeTexts, func(t *testing.T, typeText string, messages []string) {
+		if want := refusedBuiltins[typeText]; len(messages) != 1 || !strings.Contains(messages[0], want) {
+			t.Errorf("%s: want one message with %q, got %q", typeText, want, messages)
+		}
+	})
+}
+
+// Brands of a built-in, and what is no data or an own type whatever it is joined with.
+func TestJoinedBuiltin_BuildsWithoutAMessage(t *testing.T) {
+	var typeTexts []string
+	for _, brand := range []string{
+		"{readonly __brand: 'Id'}", "{__b?: 1}", "{readonly [tag]: 'Id'}", "{__brand: 'x'; __more: 1}", "{unit?: ['kg', 1]}", "{kind: 'a'}",
+		"{}", "object", "Record<string, never>", "{length: 3}", "{0: 'a'}", "{size: 1}", "{__a: 1} & {__c: 2}",
+	} {
+		for _, base := range []string{"Date", "URL", "Map<string, number>", "ReadonlyMap<string, number>", "Set<string>", "string[]", "readonly string[]",
+			"[string, number?]", "TF.Date<{min: 'now'}>", "TF.FormattedArray<string[], {minItems: 1}>", "RegExp", "Promise<string>", "Uint8Array"} {
+			typeTexts = append(typeTexts, base+" & "+brand)
+		}
+	}
+	typeTexts = append(typeTexts, "Promise<string> & {cancel(): void}", "RegExp & {name: string}", "Uint8Array & {name: string}",
+		"Error & {code: string}", "Error & {code: 'ENOENT'}", "Blob & {__b: 1}", "Box & {name: string}",
+		"Map<string, number> & ReadonlyMap<string, number>", "[string] & [unknown]",
+		"ReadonlyMap<string, number> & ReadonlyMap<string, number | string> & Map<string, number>",
+		"string[] & readonly string[]", "readonly unknown[] & string[]", "{x: string; [tag]: Date & {name: string}}",
+		"{x: string; save(at: Date & {name: string}): void}")
+	eachTypeCall(t, joinsHeader, diagnostics.CodeObjectJoinedWithBuiltin, typeTexts, requireNoJoin)
+}
+
+// Types of one number have one id.
+var joinedIDs = []struct {
+	group    int
+	typeText string
+}{
+	{0, "Date"}, {0, "Date & {}"}, {0, "Date & object"}, {1, "Date & {__b: 1}"}, {2, "Date & {__b: 2}"},
+	{3, "Date & {__b: 1} & {__c: 2}"}, {3, "{__c: 2} & {__b: 1} & Date"}, {4, "Date & {name: string}"}, {4, "{name: string} & Date"},
+	{5, "Date & Map<string, number>"}, {5, "Map<string, number> & Date"}, {6, "[string] & [unknown] & {__b: 1}"}, {6, "{__b: 1} & [string]"},
+	{7, "[string]"}, {8, "string[]"}, {8, "readonly string[] & string[]"}, {9, "string[] & {__b: 1}"},
+	{10, "[string] & [unknown] & {n: number}"}, {10, "[unknown] & [string] & {n: number}"},
+}
+
+func joinedSiteIDs(t *testing.T, call func(index int, typeText string) string) []string {
+	t.Helper()
+	source := joinsHeader
+	for index, row := range joinedIDs {
+		source += call(index, row.typeText) + "\n"
+	}
+	sites, _ := scanJoin(t, source)
+	if len(sites) != len(joinedIDs) {
+		t.Fatalf("want %d sites, got %d", len(joinedIDs), len(sites))
+	}
+	ids := make([]string, len(sites))
+	for index, site := range sites {
+		ids[index] = site.ID
+		for other := range index {
+			if same := ids[index] == ids[other]; same != (joinedIDs[index].group == joinedIDs[other].group) {
+				t.Errorf("%s and %s: one id = %v, want %v", joinedIDs[other].typeText, joinedIDs[index].typeText, same, !same)
+			}
+		}
+	}
+	return ids
+}
+
+func TestJoinedBuiltin_IdsStatic(t *testing.T) {
+	joinedSiteIDs(t, joinCalls["static"])
+}
+
+func TestJoinedBuiltin_IdsReflect(t *testing.T) {
+	if got, want := joinedSiteIDs(t, joinCalls["reflect"]), joinedSiteIDs(t, joinCalls["static"]); !slices.Equal(got, want) {
+		t.Errorf("the two call shapes differ: %q and %q", got, want)
+	}
+}
+
+// A conflict of two tuples is the one never node, which must not keep a brand.
+func TestJoinedBuiltin_NeverHoldsNoBrand(t *testing.T) {
+	session := setupInline(t, map[string]string{
+		"a.ts": optionsHeader + "getRunTypeId<[string] & [number] & {__b: 1}>();\ngetRunTypeId<never>();\n"})
+	response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeRunTypes: true})
+	if len(response.Sites) != 2 || response.Sites[0].ID != response.Sites[1].ID {
+		t.Fatalf("want two sites of one id, got %+v", response.Sites)
+	}
+	for _, runType := range response.RunTypes {
+		if runType.Kind == reflection.KindNever && len(runType.TypeMeta) > 0 {
+			t.Errorf("never holds a brand: %+v", runType.TypeMeta)
+		}
+	}
 }
 
 // mion drops these members, so nothing reads the join.
@@ -182,10 +311,10 @@ func TestJoinedObject_TwoJoinsInAUnionStayApart(t *testing.T) {
 
 // An empty bag asks for nothing, so the object beside it stays.
 func TestEmptyBag_KeepsTheObjectBesideIt(t *testing.T) {
-	sites, _ := scanJoin(t, `getRunTypeId<TF.FormattedSet<Set<string>, {}> & {note: string}>();
-getRunTypeId<Set<string> & {note: string}>();
-getRunTypeId<TF.FormattedMap<Map<string, string>, {}> & {note: string}>();
-getRunTypeId<Map<string, string> & {note: string}>();
+	sites, _ := scanJoin(t, `getRunTypeId<TF.FormattedSet<Set<string>, {}> & {__note: 1}>();
+getRunTypeId<Set<string> & {__note: 1}>();
+getRunTypeId<TF.FormattedObject<{id: string}, {}> & {note: string}>();
+getRunTypeId<{id: string} & {note: string}>();
 `)
 	if sites[0].ID != sites[1].ID || sites[2].ID != sites[3].ID {
 		t.Errorf("the object got lost: %v", sites)

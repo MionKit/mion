@@ -109,19 +109,25 @@ type DataOnlyLadder<T, Depth extends number> =
   // filters out non-collections, and a Set never pays a wasted `ReadonlyMap` infer (nor a Map a `ReadonlySet`
   // one). The inner `Map` / `Set` test preserves the mutable-vs-readonly variant.
   T extends ReadonlyMap<any, any>
-    ? T extends ReadonlyMap<infer K, infer V>
-      ? T extends Map<any, any>
-        ? Map<DataOnly<K, _DataOnlyDepth[Depth]>, DataOnly<V, _DataOnlyDepth[Depth]>>
-        : ReadonlyMap<DataOnly<K, _DataOnlyDepth[Depth]>, DataOnly<V, _DataOnlyDepth[Depth]>>
-      : never // unreachable — gate guarantees a Map
+    ? [keyof T] extends [keyof Map<any, any>]
+      ? T extends ReadonlyMap<infer K, infer V>
+        ? T extends Map<any, any>
+          ? Map<DataOnly<K, _DataOnlyDepth[Depth]>, DataOnly<V, _DataOnlyDepth[Depth]>>
+          : ReadonlyMap<DataOnly<K, _DataOnlyDepth[Depth]>, DataOnly<V, _DataOnlyDepth[Depth]>>
+        : never // unreachable — gate guarantees a Map
+      : T // a brand's key, which mapping would drop
     : T extends ReadonlySet<any>
-      ? T extends ReadonlySet<infer U>
-        ? T extends Set<any>
-          ? Set<DataOnly<U, _DataOnlyDepth[Depth]>>
-          : ReadonlySet<DataOnly<U, _DataOnlyDepth[Depth]>>
-        : never // unreachable — gate guarantees a Set
+      ? [keyof T] extends [keyof Set<any>]
+        ? T extends ReadonlySet<infer U>
+          ? T extends Set<any>
+            ? Set<DataOnly<U, _DataOnlyDepth[Depth]>>
+            : ReadonlySet<DataOnly<U, _DataOnlyDepth[Depth]>>
+          : never // unreachable — gate guarantees a Set
+        : T
       : T extends readonly unknown[]
-        ? {-readonly [K in keyof T]: DataOnly<T[K], _DataOnlyDepth[Depth]>} // array + tuple
+        ? {[K in keyof T]: 0} extends readonly unknown[] // no list for a branded one, kept as written
+          ? {-readonly [K in keyof T]: DataOnly<T[K], _DataOnlyDepth[Depth]>} // array + tuple
+          : T
         : T extends object
           ? [keyof T] extends [never]
             ? T // broad `object` / `{}`, kept as the emitter accepts it; `object extends T` also matches an all-optional type

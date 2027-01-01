@@ -27,7 +27,7 @@ func NewEncoderOnlyCheck(nodes map[string]*reflection.RunType, fixedTuples bool)
 				found = true
 				return reflection.WalkStop
 			}
-			return reflection.WalkContinue
+			return reflection.WalkSkipBrand
 		})
 		return found
 	}

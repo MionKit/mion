@@ -47,6 +47,13 @@ Read before changing what counts as data or what enters a structural type id.
 - "Does a TypeScript lib declare this member?" → `DeclaredInLib` ([libglobal.go](libglobal.go)):
   the compiler answers, so a replaced lib counts. Never a file name.
 
+## A built-in joined with an object is a brand or a build error
+
+- Same rule as `string & {...}` ([joined_object.go](joined_object.go)): `Date & {__brand: 'Due'}` keeps the `Date`, the
+  brand goes to `TypeMeta` and the id, no function checks it.
+- Any other object joined with a built-in, a list or a tuple = `RefusedJoin`, which the resolver reports.
+- `Error & {...}` and `Blob & {...}` are read by their members. A row each in `joined_objects_test.go` pins it.
+
 ## `DataOnly<T>` keeps platform class shapes
 
 - `DataOnly<T>` cannot see where a class was declared → keeps their shape. Settled limit.

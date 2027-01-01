@@ -46,7 +46,7 @@ func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflectio
 		if isUnread(rootNode, node, resolve) {
 			return reflection.WalkSkipChildren
 		}
-		return reflection.WalkContinue
+		return reflection.WalkSkipBrand
 	})
 	return problems
 }

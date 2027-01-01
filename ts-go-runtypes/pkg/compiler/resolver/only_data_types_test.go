@@ -222,7 +222,7 @@ func argsText(diagnostic diagnostics.Diagnostic) string {
 	return strings.Join(diagnostic.Args, " ")
 }
 
-// Branded text is a plain string; an array, a tuple or a class with extra keys is not data.
+// A brand leaves its base what it is, data or not.
 var brandedBaseRows = []struct {
 	typeText string
 	isData   bool
@@ -231,10 +231,16 @@ var brandedBaseRows = []struct {
 	{"{id: `id-${string}` & {readonly __brand: 'Id'}}", true},
 	{"Uppercase<string> & {readonly __brand: 'Id'}", true},
 	{"Lowercase<string> & {readonly __brand: 'Id'}", true},
-	{"string[] & {x: 1}", false},
-	{"[string] & {x: 1}", false},
-	{"Date & {x: 1}", false},
-	{"Map<string, number> & {x: 1}", false},
+	{"string[] & {x: 1}", true},
+	{"[string] & {x: 1}", true},
+	{"Date & {x: 1}", true},
+	{"URL & {x: 1}", true},
+	{"Map<string, number> & {x: 1}", true},
+	{"Set<string> & {x: 1}", true},
+	{"{r: RegExp & {x: 1}}", false},
+	{"{b: Uint8Array & {x: 1}}", false},
+	{"{p: Promise<string> & {x: 1}}", false},
+	{"Map<string, () => void> & {x: 1}", false},
 }
 
 func TestOnlyDataTypes_BrandedBases(t *testing.T) {

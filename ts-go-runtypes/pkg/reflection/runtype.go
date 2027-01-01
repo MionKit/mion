@@ -160,9 +160,9 @@ type RunType struct {
 	UnionDiscriminators []*RunType `json:"unionDiscriminators,omitempty"`
 
 	// TypeMeta — the OPEN metadata extension point: type-level metadata the engine carries but MUST NEVER
-	// interpret. Any object-literal member of an `atomic & { obj }` intersection that is not a recognised
-	// sentinel lands here (`string & {__brand: "Email"}`, `number & {dbIndex: true}`), no marker or
-	// registration required, in the declaration order of the intersection. Each entry is a ref to an
+	// interpret. An object-literal member joined with a primitive, a built-in class, a list or a tuple that is
+	// not a recognised sentinel lands here (`string & {__brand: "Email"}`, `Date & {__brand: "Due"}`), no marker
+	// or registration required, in the declaration order of the intersection. Each entry is a ref to an
 	// objectLiteral RunType passed through untouched: it folds into the structural id, so differently-annotated
 	// types never share a cache entry, and it rides the runtime cache so reflection consumers read their own
 	// annotations back. NO emitter may key behavior off its contents: engine-recognised behavior lives ONLY
@@ -285,37 +285,46 @@ func RefusedFormat(name, reason string) *FormatAnnotation {
 	return &FormatAnnotation{Name: name, Params: map[string]any{refusedParam: reason}}
 }
 
+// The two names a refused join has, after what the object is joined with.
 const (
-	joinedObjectName   = "joinedObject"
-	joinedObjectsParam = "objects"
-	joinedPrimitives   = "primitives"
+	JoinedWithPrimitive = "joinedObject"
+	JoinedWithBuiltin   = "joinedBuiltin"
 )
 
-// RefusedJoin is what an object joined with a primitive gives, both as TypeScript prints them.
-func RefusedJoin(objects, primitives []string) *FormatAnnotation {
-	refused := RefusedFormat(joinedObjectName, JoinText(objects, primitives)+": no value is both")
+const (
+	joinedObjectsParam = "objects"
+	joinedBasesParam   = "bases"
+)
+
+// RefusedJoin is what an object joined with a primitive or a built-in gives, all as TypeScript prints them.
+func RefusedJoin(name string, objects, bases []string) *FormatAnnotation {
+	reason := ": no value is both"
+	if name == JoinedWithBuiltin {
+		reason = ": no JSON holds both"
+	}
+	refused := RefusedFormat(name, JoinText(objects, bases)+reason)
 	refused.Params[joinedObjectsParam] = sortedTexts(objects)
-	refused.Params[joinedPrimitives] = sortedTexts(primitives)
+	refused.Params[joinedBasesParam] = sortedTexts(bases)
 	return refused
 }
 
 // Join returns the parts RefusedJoin was made from, nil for any other format.
-func (annotation *FormatAnnotation) Join() (objects, primitives []string) {
-	if annotation == nil || annotation.Name != joinedObjectName || annotation.Refused() == "" {
+func (annotation *FormatAnnotation) Join() (objects, bases []string) {
+	if annotation == nil || annotation.Name != JoinedWithPrimitive && annotation.Name != JoinedWithBuiltin || annotation.Refused() == "" {
 		return nil, nil
 	}
 	objects, _ = annotation.Params[joinedObjectsParam].([]string)
-	primitives, _ = annotation.Params[joinedPrimitives].([]string)
-	return objects, primitives
+	bases, _ = annotation.Params[joinedBasesParam].([]string)
+	return objects, bases
 }
 
 // JoinText names each part once, in one order whatever order they were joined in.
-func JoinText(objects, primitives []string) string {
+func JoinText(objects, bases []string) string {
 	verb := " is joined with "
 	if objects = sortedTexts(objects); len(objects) > 1 {
 		verb = " are joined with "
 	}
-	return "`" + strings.Join(objects, "` and `") + "`" + verb + "`" + strings.Join(sortedTexts(primitives), "` and `") + "`"
+	return "`" + strings.Join(objects, "` and `") + "`" + verb + "`" + strings.Join(sortedTexts(bases), "` and `") + "`"
 }
 
 func sortedTexts(texts []string) []string {

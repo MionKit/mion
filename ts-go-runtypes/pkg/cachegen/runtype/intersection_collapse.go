@@ -69,10 +69,14 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 
 	// The brand case: a TypeFormat brand is recognised by structure, see typeid.FormatAnnotationFromType.
 	primary := typeid.PrimaryMember(cache.typeChecker, members)
-	if refused := typeid.RefusedJoin(cache.typeChecker, members); refused != nil {
-		node.Kind = reflection.KindUnknown
-		if primary != nil {
-			cache.projectPrimitiveInto(primary, node)
+	if refused, base := typeid.RefusedJoin(cache.typeChecker, members); refused != nil {
+		switch {
+		case base == nil:
+			node.Kind = reflection.KindUnknown
+		case base.Flags()&checker.TypeFlagsObject != 0:
+			cache.projectObjectType(base, node)
+		default:
+			cache.projectPrimitiveInto(base, node)
 		}
 		node.FormatAnnotation = refused
 		return
@@ -104,14 +108,6 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		return
 	}
 
-	// `Date & {brand}` has no primitive member: the object merge below would lose the Date class identity and the brand.
-	if classMember, rules := cache.splitBuiltinClassBrand(objectMembers); classMember != nil {
-		// projectClass keeps SubKind / ClassRef / classType as on the bare class; a Set's `contains` sits on the class node.
-		cache.projectClass(classMember, node)
-		node.FormatAnnotation, node.Contains = rules.FormatAnnotation, rules.Contains
-		return
-	}
-
 	// Never pass the intersection to projectObjectType: its GetTypeArguments calls crash tsgo. projectMembersInto is safe.
 	if len(objectMembers) > 0 {
 		// Sentinels never become merged properties: projectMembersInto also skips those props by name.
@@ -138,6 +134,10 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			}
 			restMembers = append(restMembers, objectMember)
 		}
+		restMembers, brands, isBuiltin := typeid.SplitBuiltins(cache.typeChecker, restMembers)
+		for _, brand := range brands {
+			node.TypeMeta = append(node.TypeMeta, cache.Serialize(brand))
+		}
 		restCount := len(restMembers)
 		var soleRest *checker.Type
 		if restCount == 1 {
@@ -153,7 +153,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			return
 		}
 		if restCount == 1 &&
-			(haveTupleLabels || carriesRules) {
+			(haveTupleLabels || carriesRules || isBuiltin) {
 			// The merged path would turn an array or tuple base into an objectLiteral of its interface members.
 			// haveTupleLabels counts too: the id twin hashes a base with ignored labels as the plain base.
 			// The bare `object` keyword is not a TypeFlagsObject type: projectObjectType would misroute it.
@@ -169,7 +169,8 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		if restCount >= 2 && typeid.AllTupleOrArrayTypes(cache.typeChecker, restMembers) {
 			picks, ok := typeid.MergeTupleIntersection(cache.typeChecker, restMembers, cache.idComputer.EqualTypes)
 			if !ok {
-				node.Kind = reflection.KindNever
+				// One id with every other never, so no brands.
+				node.Kind, node.TypeMeta = reflection.KindNever, nil
 				return
 			}
 			cache.projectMergedTuple(picks, node)
@@ -287,36 +288,6 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 	default:
 		node.Kind = typeid.KindOf(cache.typeChecker, tsType)
 	}
-}
-
-// splitBuiltinClassBrand returns a class and its rules on a scratch node; a nil class sends the caller to the object merge.
-// Twin of typeid's splitBuiltinClassBrandID.
-func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*checker.Type, *reflection.RunType) {
-	var classMember *checker.Type
-	rules := &reflection.RunType{}
-	for _, member := range objectMembers {
-		carries, annotation := cache.liftRules(member, rules)
-		if annotation != nil {
-			if rules.FormatAnnotation != nil {
-				return nil, nil // two brands — not the shape we handle
-			}
-			rules.FormatAnnotation = annotation
-		}
-		if carries {
-			continue
-		}
-		if typeid.IsBuiltinClassMember(cache.typeChecker, member) {
-			if classMember = typeid.KeepClassMember(cache.typeChecker, classMember, member); classMember == nil {
-				return nil, nil
-			}
-		}
-	}
-	hasRules := rules.FormatAnnotation != nil || len(rules.Contains) > 0
-	// The object merge keeps key rules.
-	if !hasRules || len(rules.PatternProps) > 0 || len(rules.PropNames) > 0 {
-		return nil, nil
-	}
-	return classMember, rules
 }
 
 func isPrimitiveBaseFlags(flags checker.TypeFlags) bool {

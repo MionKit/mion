@@ -939,7 +939,7 @@ func (w *Walker) hasReachableNode(match func(*reflection.RunType) bool) bool {
 		if node.FormatAnnotation != nil && isPrimitiveFormatKind(node.Kind) {
 			return reflection.WalkSkipChildren
 		}
-		return reflection.WalkContinue
+		return reflection.WalkSkipBrand
 	})
 	return found
 }

@@ -46,6 +46,9 @@
   "data-non-enumerable-required": [
     "property"
   ],
+  "data-object-joined-with-builtin": [
+    "join"
+  ],
   "data-object-joined-with-primitive": [
     "join"
   ],

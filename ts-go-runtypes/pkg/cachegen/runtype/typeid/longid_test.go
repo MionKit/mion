@@ -224,7 +224,9 @@ interface B {t: [C | Least<3> | E] & [C | Most<5> | F]}
 	{"merge of two optional slots keeping null", "", "[(string | null)?] & [(string | null)?, ...unknown[]]", "[(string | null)?]"},
 	{"required slot from an optional one keeping null", "", "[(string | null)?] & [unknown]", "[string | null]"},
 	{"folded slot with a whole boolean", leastNumber, "[boolean | Least<3> | null] & [(boolean | Most<5> | null)?]", "[boolean | Between | null]"},
-	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface N {next: L}\ntype M = M[] & {x: string};\n", "L", "M"},
+	{"array class in a cycle", "interface L extends Array<L> {x: string}\ninterface M extends Array<M> {x: string}\n", "L", "M"},
+	{"branded list in a cycle", "interface A {t: A[] & {__x: 1}}\ninterface B {t: B[] & {__x: 1}}\n", "A", "B"},
+	{"branded Map in a cycle", "interface A {t: Map<string, A> & {__x: 1}}\ninterface B {t: Map<string, B> & {__x: 1}}\n", "A", "B"},
 	{"copy that refers to the original", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "A", "B"},
 	{"merge with a copy", "interface A {n: A; m: A}\ninterface B {n: B; m: A}\n", "[A] & [B]", "[A]"},
 	{"original that merges itself with its copy", "interface A {t: [A] & [B]; u: A}\ninterface B {t: [B]; u: B}\n", "A", "B"},
@@ -247,7 +249,7 @@ interface B {d: D; m: A; n: B}
 `, "A", "B"},
 	{"merge over a tuple with a property", `type P = [string];
 interface Pair extends P {x: string}
-type Both = P & {x: string};
+interface Both extends P {x: string}
 `, "[Pair] & [Both]", "[Pair]"},
 	{"merge over a tuple with a contains check", "type Two = [string, number] & {__rtContains?: {rt$child: string; rt$min: 1}};\n",
 		"[Two] & [[string, unknown] & [unknown, number] & {__rtContains?: {rt$child: string; rt$min: 1}}]", "[Two]"},

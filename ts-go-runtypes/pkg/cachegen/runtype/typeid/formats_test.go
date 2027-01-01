@@ -424,7 +424,7 @@ func TestMergeFormatAnnotations_GeneratorsClash(t *testing.T) {
 	}
 }
 
-// `Map & ReadonlyMap` is one runtime class, so the writable one stays in either order.
+// `Map & ReadonlyMap` is one runtime class, so the writable one stays in either order, unless the other asks for more.
 func TestFormatAnnotation_MapBesideItsReadonlyTwinStaysAMap(t *testing.T) {
 	assertMapBesideItsReadonlyTwin(t, func(typeText string) string { return "getRunTypeId<" + typeText + ">();\n" })
 }
@@ -440,14 +440,15 @@ func assertMapBesideItsReadonlyTwin(t *testing.T, ask func(typeText string) stri
 	const imports = "import {getRunTypeId} from '@mionjs/run-types';\nimport type {TypeFormat} from '@mionjs/run-types';\n"
 	const formatted = "TypeFormat<Map<string, number>, 'fixture', {minItems: 1}>"
 	want := runFormatScan(t, imports+ask(formatted))
-	for _, typeText := range []string{formatted + " & ReadonlyMap<string, number>", "ReadonlyMap<string, number> & " + formatted} {
+	for _, typeText := range []string{formatted + " & ReadonlyMap<string, number>", formatted + " & ReadonlyMap<string, number | string>", "ReadonlyMap<string, number> & " + formatted} {
 		node := runFormatScan(t, imports+ask(typeText))
 		if node.ID != want.ID || node.SubKind != reflection.SubKindMap || node.Readonly || node.FormatAnnotation == nil {
 			t.Errorf("%s: must be the formatted Map %q, got kind %d id %q", typeText, want.ID, node.Kind, node.ID)
 		}
 	}
-	twins := runFormatScan(t, imports+ask("TypeFormat<Map<string, number>, 'fixture', {minItems: 1}> & Set<string>"))
-	if twins.SubKind == reflection.SubKindMap || twins.SubKind == reflection.SubKindSet {
-		t.Errorf("a Map beside a Set is no one class, got subKind %d", twins.SubKind)
+	for _, other := range []string{"Set<string>", "ReadonlyMap<string, string>", "ReadonlyMap<string, 1>"} {
+		if node := runFormatScan(t, imports+ask(formatted+" & "+other)); node.FormatAnnotation.Refused() == "" {
+			t.Errorf("a Map<string, number> is no %s, so the join must be refused", other)
+		}
 	}
 }

@@ -48,19 +48,17 @@ func isBinaryRoot(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	return symbol != nil && reflection.IsBinaryRootSymbol(symbol.Name) && IsGlobalBuiltIn(typeChecker, symbol, ast.SymbolFlagsType)
 }
 
-// KeepClassMember picks one class from kept (nil at first) and member, nil when ambiguous.
-// `Map & ReadonlyMap` is one runtime class, so the writable one stays.
-func KeepClassMember(typeChecker *checker.Checker, kept, member *checker.Type) *checker.Type {
-	if kept == nil {
-		return member
+// isReadonlyTwin reports a `ReadonlyMap`, `ReadonlySet` or readonly list whose every rule the writable other one meets.
+func isReadonlyTwin(typeChecker *checker.Checker, member, other *checker.Type) bool {
+	name, readonly := collectionName(typeChecker, member)
+	otherName, otherReadonly := collectionName(typeChecker, other)
+	return name != "" && name == otherName && readonly && !otherReadonly && typeChecker.IsTypeAssignableTo(other, member)
+}
+
+// collectionName is NativeClassName that also names a list.
+func collectionName(typeChecker *checker.Checker, tsType *checker.Type) (name string, readonly bool) {
+	if checker.Checker_isArrayType(typeChecker, tsType) {
+		return "Array", IsReadonlyCollection(typeChecker, tsType)
 	}
-	keptName, keptReadonly := NativeClassName(typeChecker, kept)
-	name, readonly := NativeClassName(typeChecker, member)
-	switch {
-	case keptName != name || keptReadonly == readonly:
-		return nil
-	case readonly:
-		return kept
-	}
-	return member
+	return NativeClassName(typeChecker, tsType)
 }
