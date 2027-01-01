@@ -76,7 +76,7 @@ func formatUnionMembers(rt *reflection.RunType, ctx *EmitContext) []formatUnionM
 	return members
 }
 
-// emitUnionFormat: a value valid for a member with no transform stays; else the first transforming member it fits.
+// emitUnionFormat: a value that fits a member with no transform stays; else the first transforming member it fits.
 func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	members := formatUnionMembers(rt, ctx)
 	var transforming []*reflection.RunType
@@ -155,7 +155,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	return chain.done(CodeS)
 }
 
-// formatMemberFits: the value is valid for member and holds no key only another member declares, which that one may rewrite.
+// formatMemberFits: the value is valid for member and holds no key that only a transforming member declares.
 func formatMemberFits(member *reflection.RunType, members []formatUnionMember, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	fits := codenode.List{Separator: "&&"}
 	fits.Add(unionMemberValidateCheck(member, ctx, v))

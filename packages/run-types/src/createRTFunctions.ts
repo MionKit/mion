@@ -181,7 +181,7 @@ export type JsonEncoderOptions = {strategy?: JsonEncoderStrategy; rejectCircular
 export type JsonDecoderStrategy = JsonValueStrategy;
 export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 
-/** Decodes wire input, applies the `transform` of each format and validates the result; throws a parse validation or decode error on failure. **/
+/** Decodes wire input, applies each `transform`, then validates; throws a parse validation or decode error. **/
 export type ParseFn<T = unknown, D extends DataOnlyDepth = DataOnlyDefaultDepth> = (value: unknown) => DataOnly<T, D>;
 
 /** Parses a JSON string and validates it in one pass; throws SyntaxError, a decode error, or a parse validation error. **/
@@ -373,7 +373,7 @@ interface CreateParseFn {
     id?: InjectTypeFnArgs<T, 'parseClone'>
   ): ParseFn<T, D>;
 }
-/** Decodes, applies the `transform` of each format and validates in one pass; throws a parse validation or `restoreFromJson` decode error. **/
+/** Decodes, applies each `transform` and validates in one pass; throws a parse validation or decode error. **/
 export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as CreateParseFn; // scriptc-allow SC6107
 
 // =============================================================================

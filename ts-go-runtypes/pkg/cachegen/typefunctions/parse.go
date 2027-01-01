@@ -20,7 +20,7 @@ const (
 	parseStrategyCompact
 )
 
-// ParseEmitter emits fused wire decode + validate bodies across clone, mutate, and compact strategies.
+// ParseEmitter emits fused wire decode, rewrite and validate bodies across clone, mutate, and compact strategies.
 // baseOnly is a union group's base parse: no post-constraints, constrained children parsed inline (emitParseBase).
 // keyCheck makes the checkUnknowns / checkUnionUnknowns families (families.go).
 type ParseEmitter struct {

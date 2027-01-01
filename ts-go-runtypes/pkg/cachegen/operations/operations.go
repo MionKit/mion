@@ -46,7 +46,7 @@ type Operation struct {
 	// Doc is the user-facing one-liner the docs catalog page renders, kept here so no operation ships without one
 	// (TestEveryOperationIsDocumented).
 	Doc string
-	// Factory is the public `createX` export that compiles this operation; empty for plumbing and for formatTransform, which has an override only.
+	// Factory is the public `createX` export that compiles this operation; empty for plumbing and the override-only formatTransform.
 	Factory string
 	// CircularGuarded marks an operation whose runtime factory can inline the circular-reference guard; arming
 	// `{rejectCircularRefs: true}` folds circularCanonicalSuffix into the fnHash, so an armed and a plain factory for the same T

@@ -147,7 +147,6 @@ const WIRED_BY_TAG: Partial<Record<string, [FnKey, FnFactory]>> = {
   vuk: ['validateUnionKeys', createValidateFn as FnFactory],
   ruks: ['removeUnknownKeysShared', createRemoveUnknownKeysFn as FnFactory],
   rukr: ['removeUnknownKeysRefuse', createRemoveUnknownKeysFn as FnFactory],
-  // The option-less families take the tuple second.
   fmt: ['formatTransform', ((_value, _options, tuple) => getRTFunction(tuple)) as FnFactory],
 };
 

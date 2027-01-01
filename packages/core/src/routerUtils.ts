@@ -150,7 +150,7 @@ export function getJitFunctionsFromHash(jitHash: string, strategy: ParserStrateg
   return jitFns;
 }
 
-/** The fn set of params: that of a return, plus the parse and the rewrite. */
+/** A return's fn set, plus the parse and the rewrite. */
 export function getParamsJitFunctionsFromHash(jitHash: string, strategy: ParserStrategy): ParamsJitFunctions {
   const jitFns = getJitFunctionsFromHash(jitHash, strategy);
   if (jitHash === EMPTY_HASH) return jitFns as ParamsJitFunctions;
