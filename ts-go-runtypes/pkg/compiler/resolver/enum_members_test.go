@@ -23,6 +23,15 @@ declare enum Level {Low, High}
 declare enum Text {A = 'x', B}
 declare enum Lost {A = 0 / 0, B}
 declare enum Half {A = 0.5, B}
+enum Dollar {$a = 'x'.length}
+interface Base {size: Size}
+interface Fixed extends Base {size: Size.One}
+interface MaySize {size?: Size}
+class Shirt implements MaySize {name = ''}
+class Repo<T> {name = ''}
+type Later<T> = Promise<T>;
+interface Tree {name: string; kids: Tree[]}
+type Nest<T> = {at: T; next?: Nest<T>};
 type Brand = {readonly __brand: 'x'};
 type Alias<T> = {[K in 'a']: T};
 type Key<T> = {a: string};
@@ -62,12 +71,24 @@ func TestEnumMembers_WithoutAValueAreRefused(t *testing.T) {
 		{"Bad.A", notANumber},
 		{"Bad.A & Brand", notANumber},
 		{"Size | Bad", []string{"Bad.A", "Size.Word"}},
-		{"Quoted", []string{`Quoted["a-b"]`}},
+		{"Quoted", []string{`(typeof Quoted)["a-b"]`}},
+		{"Dollar", []string{"Dollar.$a"}},
+		{"Size.Word & number & Brand", word},
+		{"(input: string) => Promise<Size>", word},
+		{"(input: string) => Later<Size>", word},
+		{"Repo<Size> & {size: Size}", word},
+		{"Nest<Size>", word},
+		{"{size: Size; tree: Tree}", word},
 		{"Text", []string{"Text.B"}},
 		{"Lost", []string{"Lost.A", "Lost.B"}},
 		// The member is never read.
 		{"Size.One", nil},
 		{"Exclude<Size, Size.Word>", nil},
+		{`Exclude<Quoted | 1, (typeof Quoted)["a-b"]>`, nil},
+		{"Nest<string>", nil},
+		{"Fixed", nil},
+		{"Shirt", nil},
+		{"Repo<Size>", nil},
 		{"Key<Size>", nil},
 		{"Record<Size, string>", nil},
 		{"{[K in Size]: string}", nil},
@@ -75,6 +96,7 @@ func TestEnumMembers_WithoutAValueAreRefused(t *testing.T) {
 		{"{a: string; read(): Size}", nil},
 		{"{a: string; [Symbol.iterator]: Size}", nil},
 		{"string & {__size: Size}", nil},
+		{"string & {of: Size.Word}", nil},
 		// Counted as TypeScript counts.
 		{"Level", nil},
 		{"Level.Low", nil},
@@ -101,16 +123,17 @@ func TestEnumMembers_WithoutAValueAreRefused(t *testing.T) {
 	}
 }
 
-func TestEnumMembers_MessageNamesTheMemberAndItsPlace(t *testing.T) {
+func assertMessageNamesTheMemberAndItsPlace(t *testing.T, call string) {
+	t.Helper()
 	_, response := scanFile(t, setupInline(t, map[string]string{
 		"sizes.ts": "export enum Size {\n  One = 1,\n  Word = 'abc'.length,\n}\nexport enum Bad {A = 0 / 0}\n",
-		"a.ts":     "import {createValidateFn} from '@mionjs/run-types';\nimport {Size, Bad} from './sizes';\nexport const check = createValidateFn<{size: Size; bad: Bad}>();\n",
+		"a.ts":     "import {createValidateFn} from '@mionjs/run-types';\nimport {Size, Bad} from './sizes';\n" + call,
 	}), "a.ts")
 	found := diagsWithCode(response.Diagnostics, diagnostics.CodeEnumValueUnknown)
 	if len(found) != 2 {
 		t.Fatalf("want 2 messages, got %+v", found)
 	}
-	slices.SortFunc(found, func(a, b diagnostics.Diagnostic) int { return strings.Compare(b.Args[0], a.Args[0]) })
+	slices.SortFunc(found, func(left, right diagnostics.Diagnostic) int { return strings.Compare(right.Args[0], left.Args[0]) })
 	for index, want := range []struct {
 		text string
 		line int
@@ -128,6 +151,14 @@ func TestEnumMembers_MessageNamesTheMemberAndItsPlace(t *testing.T) {
 	}
 }
 
+func TestEnumMembers_MessageNamesTheMemberAndItsPlace_Static(t *testing.T) {
+	assertMessageNamesTheMemberAndItsPlace(t, "export const check = createValidateFn<{size: Size; bad: Bad}>();\n")
+}
+
+func TestEnumMembers_MessageNamesTheMemberAndItsPlace_Reflect(t *testing.T) {
+	assertMessageNamesTheMemberAndItsPlace(t, "declare const v: {size: Size; bad: Bad};\nexport const check = createValidateFn(v);\n")
+}
+
 // A counted or known member is the plain number: same id, so same functions.
 func TestEnumMember_IsItsValue(t *testing.T) {
 	cases := map[string]string{
@@ -137,6 +168,7 @@ func TestEnumMember_IsItsValue(t *testing.T) {
 		"Size.One":                            "1",
 		"Level.Low & Brand":                   "0 & Brand",
 		"Level | null":                        "0 | 1 | null",
+		"string & {of: Level.Low}":            "string & {of: 0}",
 		"{k: Level.Low} | {k: Level.High}":    "{k: 0} | {k: 1}",
 		"[Level.Low, Level.High?]":            "[0, 1?]",
 		"{a: Level.Low & Brand; b: Size.One}": "{a: 0 & Brand; b: 1}",
@@ -220,17 +252,41 @@ func TestEnumMembers_EachCallReports(t *testing.T) {
 	}
 }
 
-// Two enums of one shape share a node: the message points to both.
-func TestEnumMembers_SameShapeInTwoFiles(t *testing.T) {
+// Two enums of one shape share a node: each message points to both, in one order.
+func assertSameShapeInTwoFiles(t *testing.T, call func(typeText string) string) {
+	t.Helper()
 	const size = "export enum Size {Word = 'abc'.length, One = 1}\n"
-	_, response := scanFile(t, setupInline(t, map[string]string{
-		"one.ts": size, "two.ts": size,
-		"a.ts": enumImport + "import * as one from './one';\nimport * as two from './two';\ngetRunTypeId<one.Size>();\ngetRunTypeId<two.Size[]>();\n",
-	}), "a.ts")
-	found := diagsWithCode(response.Diagnostics, diagnostics.CodeEnumValueUnknown)
-	if len(found) != 2 || len(found[0].Related) != 2 || len(found[1].Related) != 2 {
-		t.Errorf("want 2 messages with 2 places each, got %+v", found)
+	sources := map[string]string{"one.ts": size, "two.ts": size}
+	var files []string
+	for index := range 8 {
+		name := strconv.Itoa(index) + ".ts"
+		files = append(files, name)
+		from := []string{"one", "two"}[index%2]
+		sources[name] = enumImport + "import type {Size} from './" + from + "';\n" + call("Size")
 	}
+	session := setupInline(t, sources)
+	response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: files, IncludeEntryModules: true})
+	found := diagsWithCode(response.Diagnostics, diagnostics.CodeEnumValueUnknown)
+	if len(found) != len(files) {
+		t.Fatalf("want %d messages, got %+v", len(files), found)
+	}
+	for _, diag := range found {
+		var places []string
+		for _, place := range diag.Related {
+			places = append(places, filepath.Base(place.FilePath))
+		}
+		if !slices.Equal(places, []string{"one.ts", "two.ts"}) {
+			t.Errorf("places %v, want one.ts then two.ts", places)
+		}
+	}
+}
+
+func TestEnumMembers_SameShapeInTwoFiles_Static(t *testing.T) {
+	assertSameShapeInTwoFiles(t, func(typeText string) string { return "getRunTypeId<" + typeText + ">();\n" })
+}
+
+func TestEnumMembers_SameShapeInTwoFiles_Reflect(t *testing.T) {
+	assertSameShapeInTwoFiles(t, func(typeText string) string { return "declare const v: " + typeText + ";\ngetRunTypeId(v);\n" })
 }
 
 const sizesFile = "import {length} from './length';\nexport enum Size {Word = length, One = 1}\n"
@@ -300,7 +356,8 @@ func TestEnumMembers_ValueKnownLater(t *testing.T) {
 func TestTypeDeps_FilesAnEnumValueIsReadFrom(t *testing.T) {
 	sources := map[string]string{
 		"base.ts":   "export const base = 3;\nexport enum Other {X = 1}\n",
-		"length.ts": "import {base} from './base';\nexport const length = base + 1;\n",
+		"barrel.ts": "export {base} from './base';\n",
+		"length.ts": "import {base} from './barrel';\nexport const length = base + 1;\n",
 		"sizes.ts":  sizesFile,
 		"unused.ts": "export const unused = 1;\n",
 	}
@@ -310,8 +367,8 @@ func TestTypeDeps_FilesAnEnumValueIsReadFrom(t *testing.T) {
 	} {
 		sources["uses.ts"] = enumImport + "import type {Size} from './sizes';\n" + call
 		deps := transformDeps(t, setupInline(t, sources), "uses.ts")
-		if !hasDep(deps, "sizes.ts") || !hasDep(deps, "length.ts") || !hasDep(deps, "base.ts") || hasDep(deps, "unused.ts") {
-			t.Errorf("%s: want sizes.ts, length.ts and base.ts only, got %v", shape, deps)
+		if !hasDep(deps, "sizes.ts") || !hasDep(deps, "length.ts") || !hasDep(deps, "barrel.ts") || !hasDep(deps, "base.ts") || hasDep(deps, "unused.ts") {
+			t.Errorf("%s: want sizes.ts, length.ts, barrel.ts and base.ts only, got %v", shape, deps)
 		}
 	}
 }

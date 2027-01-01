@@ -30,7 +30,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		case memberFlags&checker.TypeFlagsAny != 0,
 			memberFlags&checker.TypeFlagsUnknown != 0:
 			// Identity under `&`.
-		case isLiteralFlags(memberFlags):
+		case typeid.IsLiteralFlags(memberFlags):
 			if literalMember == nil {
 				literalMember = member
 				continue
@@ -61,7 +61,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 
 	// The checker normally reduces `string & "x"`; if both survive, the literal is the narrowed form.
 	if literalMember != nil && primitiveMember != nil {
-		if !literalExtendsPrimitive(literalMember, primitiveMember) {
+		if !typeid.LiteralExtendsPrimitiveFlags(literalMember.Flags(), primitiveMember.Flags()) {
 			node.Kind = reflection.KindNever
 			return
 		}
@@ -319,17 +319,8 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 	return classMember, rules
 }
 
-// Twin of typeid's isLiteralFlags.
-func isLiteralFlags(flags checker.TypeFlags) bool {
-	return flags&checker.TypeFlagsEnum != 0 ||
-		flags&checker.TypeFlagsStringLiteral != 0 ||
-		flags&checker.TypeFlagsNumberLiteral != 0 ||
-		flags&checker.TypeFlagsBooleanLiteral != 0 ||
-		flags&checker.TypeFlagsBigIntLiteral != 0
-}
-
 func isPrimitiveBaseFlags(flags checker.TypeFlags) bool {
-	if isLiteralFlags(flags) {
+	if typeid.IsLiteralFlags(flags) {
 		return false
 	}
 	return flags&checker.TypeFlagsString != 0 ||
@@ -352,20 +343,4 @@ func sameLiteral(a, b *checker.Type, typeChecker *checker.Checker) bool {
 		return true
 	}
 	return typeChecker.TypeToString(a) == typeChecker.TypeToString(b)
-}
-
-func literalExtendsPrimitive(literal, primitive *checker.Type) bool {
-	literalFlags := literal.Flags()
-	primitiveFlags := primitive.Flags()
-	switch {
-	case literalFlags&checker.TypeFlagsStringLiteral != 0:
-		return primitiveFlags&checker.TypeFlagsString != 0
-	case literalFlags&(checker.TypeFlagsNumberLiteral|checker.TypeFlagsEnum) != 0:
-		return primitiveFlags&checker.TypeFlagsNumber != 0
-	case literalFlags&checker.TypeFlagsBooleanLiteral != 0:
-		return primitiveFlags&checker.TypeFlagsBoolean != 0
-	case literalFlags&checker.TypeFlagsBigIntLiteral != 0:
-		return primitiveFlags&checker.TypeFlagsBigInt != 0
-	}
-	return false
 }

@@ -67,7 +67,8 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 			out = append(out, diagnostics.New(finding.Code, diagSite, finding.Args...))
 		}
 		for _, problem := range enumProblems {
-			out = append(out, diagnostics.NewWithRelated(diagnostics.CodeEnumValueUnknown, diagSite, problem.args, problem.places...))
+			problem.Site = diagSite
+			out = append(out, *problem)
 		}
 	}
 	return out

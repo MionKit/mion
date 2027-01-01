@@ -1,5 +1,16 @@
 import {afterEach, describe, expect, it} from 'vitest';
-import {createValidateFn, getRunType, getRunTypeId, type InjectTypeFnArgs, type TypeFormat} from '@mionjs/run-types';
+import {
+  createGetValidationErrorsFn,
+  createJsonDecoderFn,
+  createJsonEncoderFn,
+  createJsonSchemaFn,
+  createParseFn,
+  createValidateFn,
+  getRunType,
+  getRunTypeId,
+  type InjectTypeFnArgs,
+  type TypeFormat,
+} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn, registerMockingFunction, type MockCall} from '@mionjs/run-types/mocking';
 import type {MockFn} from '../../src/mocking/mockTypes.ts';
@@ -197,6 +208,42 @@ describe('a literal Go spells another way than JavaScript', () => {
     for (const isOne of [createValidateFn<Known>(), createValidateFn(Size.One as Known)]) {
       expect(values.filter((value) => isOne(value))).toEqual([1]);
     }
+  });
+
+  it('the other functions of such an enum know only the known values too', () => {
+    enum Size {
+      Word = 'abc'.length,
+      One = 1,
+    }
+    const size = Size.One as Size;
+    // @mion-downgrade-error data-enum-value-unknown
+    const errorsOf = [createGetValidationErrorsFn<Size>(), createGetValidationErrorsFn(size)];
+    for (const errors of errorsOf) expect([errors(1).length, errors(Size.Word).length, errors(0).length]).toEqual([0, 1, 1]);
+    // @mion-downgrade-error data-enum-value-unknown
+    const parsers = [createParseFn<Size>(), createParseFn(size)];
+    for (const parse of parsers) {
+      expect(parse(1)).toBe(1);
+      expect(() => parse(Size.Word)).toThrow();
+    }
+    // @mion-downgrade-error data-enum-value-unknown
+    const schemas = [createJsonSchemaFn<Size>(), createJsonSchemaFn(size)];
+    for (const schema of schemas) expect(schema()).toMatchObject({enum: [1]});
+    // @mion-downgrade-error data-enum-value-unknown
+    const encoders = [createJsonEncoderFn<{size: Size}>(), createJsonEncoderFn({size})];
+    // @mion-downgrade-error data-enum-value-unknown
+    const decoders = [createJsonDecoderFn<{size: Size}>(), createJsonDecoderFn({size})];
+    for (const [index, encode] of encoders.entries()) expect(decoders[index](encode({size}))).toEqual({size: 1});
+  });
+
+  it('a branded member without a value accepts nothing', () => {
+    enum Bad {
+      A = 0 / 0,
+      B = 1,
+    }
+    type Branded = Bad.A & {readonly __brand: 'x'};
+    // @mion-downgrade-error data-enum-value-unknown
+    const validators = [createValidateFn<Branded>(), createValidateFn(Bad.A as Branded)];
+    for (const isBranded of validators) expect([NaN, 0, 1].map((value) => isBranded(value))).toEqual([false, false, false]);
   });
 
   it('half a character', () => {

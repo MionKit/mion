@@ -1,42 +1,40 @@
 package resolver
 
 import (
-	"strconv"
-
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// enumProblem is one member a function of the call cannot check, with every place that declares it.
-type enumProblem struct {
-	args   []string
-	places []diagnostics.Related
-}
-
-// enumsWithoutValues reports each enum member without a value that a function of root reads, once per member.
+// enumsWithoutValues reports each enum member without a value that a function of root reads, once per member. The caller sets Site.
 // Two enums of one shape share a node, so a problem can have a place in each of their files.
-func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflection.RunType, refused map[string][]typeid.EnumMember) []*enumProblem {
+func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflection.RunType, refused map[string][]typeid.EnumMember) []*diagnostics.Diagnostic {
 	if len(refused) == 0 {
 		return nil
 	}
-	resolve := func(ref *reflection.RunType) *reflection.RunType {
-		node := reflection.ResolveRef(ref, refTable)
-		if node == nil || node.TypeArguments == nil {
-			return node
+	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }
+	resolveRead := func(ref *reflection.RunType) *reflection.RunType {
+		node := resolve(ref)
+		if node == nil {
+			return nil
 		}
-		// What an alias was given: `Record<Size, string>` holds no `Size` value.
-		read := *node
-		read.TypeArguments = nil
-		return &read
+		read := node.WithoutOrigins()
+		// Only `Map`, `Set` and the like hold values of their arguments.
+		if read.SubKind == reflection.SubKindNone {
+			read.Arguments = nil
+		}
+		return read
 	}
-	var problems []*enumProblem
+	var problems []*diagnostics.Diagnostic
 	seen := map[*ast.Node]bool{}
-	rootNode := resolve(root)
-	reflection.WalkGraphResolved(rootNode, resolve, func(node *reflection.RunType) reflection.WalkAction {
-		byName := map[string]*enumProblem{}
+	rootNode := resolveRead(root)
+	reflection.WalkGraphResolved(rootNode, resolveRead, func(node *reflection.RunType) reflection.WalkAction {
+		byName := map[string]*diagnostics.Diagnostic{}
 		for _, member := range refused[node.RefusedEnum] {
 			if seen[member.Declaration] {
 				continue
@@ -45,18 +43,18 @@ func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflectio
 			name := memberPath(member)
 			problem := byName[name]
 			if problem == nil {
-				problem = &enumProblem{args: []string{name, whyRefused(member), typeid.EnumName(member.Declaration)}}
+				problem = new(diagnostics.New(diagnostics.CodeEnumValueUnknown, diagnostics.Site{}, name, whyRefused(member), typeid.EnumName(member.Declaration)))
 				byName[name] = problem
 				problems = append(problems, problem)
 			}
 			file := ast.GetSourceFileOfNode(member.Declaration)
-			problem.places = append(problem.places, diagnostics.Related{
+			problem.Related = append(problem.Related, diagnostics.Related{
 				Site:    textpos.NodeSite(file.FileName(), file, member.Declaration),
 				Message: "`" + name + "` is declared here",
 			})
 		}
-		// No function reads what a brand or a dropped member holds.
-		if node != rootNode && !isAwaitedReturn(rootNode, node, resolve) && isDropped(node, resolve) || len(node.TypeMeta) > 0 {
+		// Given the cached nodes, not the copies: it ends a loop by pointer.
+		if isUnread(rootNode, node, resolve) {
 			return reflection.WalkSkipChildren
 		}
 		return reflection.WalkContinue
@@ -64,12 +62,13 @@ func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflectio
 	return problems
 }
 
+// memberPath writes the member as a type, which the message proposes: `Quoted["a-b"]` is no type.
 func memberPath(member typeid.EnumMember) string {
 	enum := typeid.EnumName(member.Declaration)
-	if reflection.IsSafeName(member.Name) {
+	if scanner.IsIdentifierText(member.Name, core.LanguageVariantStandard) {
 		return enum + "." + member.Name
 	}
-	return enum + "[" + strconv.Quote(member.Name) + "]"
+	return "(typeof " + enum + ")[" + jsquote.Double(member.Name) + "]"
 }
 
 func whyRefused(member typeid.EnumMember) string {

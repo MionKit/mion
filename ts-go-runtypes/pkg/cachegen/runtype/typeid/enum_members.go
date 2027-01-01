@@ -49,7 +49,7 @@ func declaredMember(typeChecker *checker.Checker, siblings []*ast.Node, index in
 	node := siblings[index]
 	member := EnumMember{Name: node.Symbol().Name, Value: typeChecker.GetConstantValue(node), Declaration: node}
 	// `tsc` writes every value it knows into a `.d.ts`, so a member written without one is counted as TypeScript counts.
-	if member.Value != nil || node.Initializer() != nil || node.Parent.Flags&ast.NodeFlagsAmbient == 0 || ast.IsEnumConst(node.Parent) {
+	if member.Value != nil || node.Initializer() != nil {
 		return member
 	}
 	last := index

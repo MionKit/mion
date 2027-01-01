@@ -78,7 +78,7 @@ func New(typeChecker *checker.Checker) *Computer {
 // NewWithOverrides returns a Computer that folds the supplied override map (see the `overrides` field) into
 // every structural id, once the early override-collection pass has built it.
 func NewWithOverrides(typeChecker *checker.Checker, overrides map[string]map[string]string) *Computer {
-	return &Computer{typeChecker: typeChecker, cache: make(map[*checker.Type]string), openVisits: make(map[*checker.Type]int), overrides: overrides}
+	return &Computer{typeChecker: typeChecker, cache: make(map[*checker.Type]string), openVisits: make(map[*checker.Type]int), refusedMembers: make(map[string][]EnumMember), overrides: overrides}
 }
 
 // maxWalkDepth caps recursion per path: a self-instantiating generic, 64 levels of nesting, a cycle of 65 named types.
@@ -1133,9 +1133,7 @@ func KindOf(typeChecker *checker.Checker, tsType *checker.Type) reflection.Refle
 		return reflection.KindBigInt
 	case flags&checker.TypeFlagsESSymbol != 0:
 		return reflection.KindSymbol
-	case flags&checker.TypeFlagsEnum != 0,
-		flags&checker.TypeFlagsEnumLike != 0,
-		flags&checker.TypeFlagsEnumLiteral != 0:
+	case flags&checker.TypeFlagsEnumLiteral != 0:
 		return reflection.KindEnum
 	case flags&checker.TypeFlagsTemplateLiteral != 0:
 		return reflection.KindTemplateLiteral
@@ -1234,9 +1232,6 @@ func (computer *Computer) enumKey(tsType *checker.Type) string {
 	key := EnumKey(tsType, members)
 	for _, member := range members {
 		if member.IsRefused() && !slices.ContainsFunc(computer.refusedMembers[key], func(known EnumMember) bool { return known.Declaration == member.Declaration }) {
-			if computer.refusedMembers == nil {
-				computer.refusedMembers = map[string][]EnumMember{}
-			}
 			computer.refusedMembers[key] = append(computer.refusedMembers[key], member)
 		}
 	}

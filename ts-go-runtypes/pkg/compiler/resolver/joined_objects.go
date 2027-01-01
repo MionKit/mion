@@ -27,8 +27,7 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 		}
 	}
 	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		// What a brand holds is never read.
-		if node != root && !isAwaitedReturn(root, node, resolve) && isDropped(node, resolve) || len(node.TypeMeta) > 0 {
+		if isUnread(root, node, resolve) {
 			return reflection.WalkSkipChildren
 		}
 		member := recorder.members[node.ID]
@@ -69,13 +68,16 @@ func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *re
 	return arms
 }
 
-// isAwaitedReturn: a function gives the value its Promise holds.
-func isAwaitedReturn(root, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
-	return root.Return != nil && node.Kind == reflection.KindPromise && node.ID == resolve(root.Return).ID
-}
-
-// isDropped: no generated function reads what a method, a symbol key or other non-data holds.
-func isDropped(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+// isUnread: no generated function of root reads what a brand, a method, a symbol key or other non-data holds.
+func isUnread(root, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if len(node.TypeMeta) > 0 {
+		return true
+	}
+	// A function gives the value its Promise holds.
+	isAwaited := root.Return != nil && node.Kind == reflection.KindPromise && node.ID == resolve(root.Return).ID
+	if node == root || isAwaited {
+		return false
+	}
 	class := reflection.NonDataOf(node, resolve)
 	return class != reflection.Data && class != reflection.NonDataNever || reflection.MockDrops(node, resolve)
 }

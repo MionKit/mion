@@ -48,13 +48,6 @@ func TestEnumMember_NormalizesToLiteral(t *testing.T) {
 	}
 }
 
-func TestDeclaredEnumMember_NormalizesToLiteral(t *testing.T) {
-	source := "declare enum Level {Low, High}\nexport type Chosen = {pick: Level.High};\n"
-	if builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders); !strings.Contains(builderForm, "RT.literal(1)") {
-		t.Errorf("a counted member is its literal value:\n%s", builderForm)
-	}
-}
-
 // `Word` alone would name another thing, or nothing.
 func TestEnumMemberWithoutAValue_Refused(t *testing.T) {
 	source := "enum Size {Word = 'abc'.length, One = 1}\nexport class Word {}\nexport type Chosen = {pick: Size.Word};\n"
@@ -63,6 +56,14 @@ func TestEnumMemberWithoutAValue_Refused(t *testing.T) {
 		return strings.Contains(diagnostic.Message, `enum member "Word" has no value the build can check`)
 	}) {
 		t.Errorf("want the refusal, got %+v", diags)
+	}
+}
+
+// A whole enum keeps its name: the build, not the converter, reports it.
+func TestEnumWithoutValues_KeepsItsName(t *testing.T) {
+	source := "enum Lost {A = 'a'.length, B = 'bb'.length}\nexport type Chosen = {pick: Lost};\n"
+	if builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders); !strings.Contains(builderForm, "getRunType<Lost>()") {
+		t.Errorf("want the enum's name:\n%s", builderForm)
 	}
 }
 

@@ -585,7 +585,8 @@ func (ctx *printContext) liveSymbolName(node *reflection.RunType, kindWord strin
 
 // enumSpelling resolves an enum node to its in-scope declaration name.
 func (ctx *printContext) enumSpelling(node *reflection.RunType) (string, *Diagnostic) {
-	if node.RefusedEnum != "" && len(node.Values) == 0 {
+	// Its EnumKey starts with the enum's name, a member's with `Enum.Member`.
+	if node.RefusedEnum != "" && !strings.HasPrefix(node.RefusedEnum, node.TypeName+",") {
 		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 			Message: fmt.Sprintf("enum member %q has no value the build can check: give it a plain number or text", node.TypeName)}
 	}

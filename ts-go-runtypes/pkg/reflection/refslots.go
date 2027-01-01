@@ -40,12 +40,18 @@ func (runType *RunType) EachRefSlot(visit func(*RunType)) {
 // eachMockedSlot is EachRefSlot less the slots no mock follows.
 // It lists what to skip, so a new slot is followed: a loop missed here is a mock that never ends.
 func (runType *RunType) eachMockedSlot(visit func(*RunType)) {
-	mocked := *runType
+	mocked := runType.WithoutOrigins()
 	mocked.Return, mocked.Parameters, mocked.Index = nil, nil, nil
-	// What a type was made from: its members are already copied, and a brand has no value.
-	mocked.IndexT, mocked.TypeMeta, mocked.TypeArguments = nil, nil, nil
-	mocked.ExtendsArguments, mocked.Implements, mocked.Extends = nil, nil, nil
+	// A brand has no value.
+	mocked.IndexT, mocked.TypeMeta = nil, nil
 	mocked.EachRefSlot(visit)
+}
+
+// WithoutOrigins copies a node less the types it was made from: no function reads them, and the node's id leaves them out.
+func (runType *RunType) WithoutOrigins() *RunType {
+	own := *runType
+	own.TypeArguments, own.ExtendsArguments, own.Implements, own.Extends = nil, nil, nil, nil
+	return &own
 }
 
 // eachRefSlot visits every child-bearing slot of the sentinel-lifted schema checks; the entries are full nodes,
