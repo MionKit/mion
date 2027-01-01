@@ -757,7 +757,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 				diags = append(diags, diagnostic)
 			}
 		}
-		// Use locationType for untrusted brands, `never` in optional `value?: T`, or enums flattened by inference.
+		// Use locationType for untrusted brands, a `never` or a clash in optional `value?: T`, or enums flattened by inference.
 		if argZero != nil {
 			locationType := state.scanChecker.GetTypeAtLocation(argZero)
 			if locationType != nil && !builders.IsRunType(locationType, state.sess.marker) {
@@ -766,7 +766,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 					checker.Checker_isTypeAssignableTo(state.scanChecker, locationType, typeArgument) &&
 					checker.Checker_isTypeAssignableTo(state.scanChecker, typeArgument, locationType)
 				if typeArgument == nil ||
-					(locationType.Flags()&checker.TypeFlagsNever != 0 && typeArgument.Flags()&checker.TypeFlagsUnknown != 0) ||
+					(typeArgument.Flags()&checker.TypeFlagsUnknown != 0 && isNeverType(state.scanChecker, locationType)) ||
 					isEnumLoss {
 					typeArgument = locationType
 				}
@@ -1837,4 +1837,13 @@ func forEachNodeWhere(sourceFile *ast.SourceFile, match func(*ast.Node) bool, cb
 		return false
 	}
 	root.ForEachChild(visit)
+}
+
+// isNeverType also sees a clash, `{k: 0} & {k: 1}`: TypeScript reads it as never but keeps the joined type.
+func isNeverType(typeChecker *checker.Checker, tsType *checker.Type) bool {
+	if tsType.Flags()&checker.TypeFlagsNever != 0 {
+		return true
+	}
+	_, clashes := typeid.IntersectionProperties(typeChecker, tsType)
+	return clashes
 }
