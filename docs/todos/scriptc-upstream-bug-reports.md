@@ -77,6 +77,13 @@ typeof (answers as {root: () => Same}).root(); // Node: 'object'. Native: SIGSEG
 
 **`Temporal`** does not build: `Temporal.Instant.from('2020-01-01T00:00:00Z')`.
 
+Seen 2027-01-01, not in the registry yet: a type with two branded string keys does not build natively, at the user's own
+call (`SC2009`, "parameter 'value' has type 'Two', which does not compile"). TypeScript accepts it:
+
+```ts
+type Two = {[k: string & {a: 1}]: Date; [k: string & {b: 1}]: bigint};
+```
+
 ## Bug 33: a Map or Set that holds its own record
 
 The mock of such a type works on Node and throws in a native program. No mion code is needed to see it:
