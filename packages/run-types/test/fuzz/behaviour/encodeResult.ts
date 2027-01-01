@@ -159,8 +159,10 @@ class ResultEncoder {
   }
 
   private ownKeys(value: object, skipped: readonly PropertyKey[] = this.hiddenKeys): void {
+    const keys = listKeys(value);
+    if (!keys) return this.push('{more keys than the engine lists}');
     this.push('{');
-    for (const key of Reflect.ownKeys(value)) {
+    for (const key of keys) {
       if (skipped.includes(key)) continue;
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
       if (typeof key === 'symbol') this.symbol(key);
@@ -175,6 +177,16 @@ class ResultEncoder {
       this.push(',');
     }
     this.push('}');
+  }
+}
+
+/** Null for an object too large for the engine to list. **/
+function listKeys(value: object): PropertyKey[] | null {
+  try {
+    return Reflect.ownKeys(value);
+  } catch (err) {
+    if (err instanceof RangeError) return null;
+    throw err;
   }
 }
 
