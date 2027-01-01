@@ -13,7 +13,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// isJoinedTemplate: a template literal joined to a format mion knows.
 func isJoinedTemplate(rt *reflection.RunType) bool {
 	_, known := formats.LookupForRunType(rt)
 	return known && rt.Kind == reflection.KindTemplateLiteral

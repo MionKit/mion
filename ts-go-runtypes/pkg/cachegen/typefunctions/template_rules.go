@@ -14,7 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// templatePart is a fixed text, a free `${string}`, or a `${number}` / `${bigint}`.
+// templatePart: free is a `${string}`, number a `${number}` or `${bigint}`.
 type templatePart struct {
 	fixed        string
 	free, number bool
@@ -27,7 +27,6 @@ func (part templatePart) String() string {
 	return "`" + part.fixed + "`"
 }
 
-// templatePartsOf joins fixed texts with literal placeholders.
 func templatePartsOf(rt *reflection.RunType) ([]templatePart, bool) {
 	texts, placeholders, ok := schemadoc.TemplateParts(rt)
 	var parts []templatePart
@@ -60,8 +59,7 @@ func templatePartsOf(rt *reflection.RunType) ([]templatePart, bool) {
 	return parts, ok
 }
 
-// JoinedTemplateProblems says why a template and the format joined to it cannot both hold.
-// It may refuse a rewrite that happens to fit, and never misses one that can break the template.
+// JoinedTemplateProblems may refuse a rewrite that happens to fit, but never misses one that can break the template.
 func JoinedTemplateProblems(rt *reflection.RunType) []string {
 	if !isJoinedTemplate(rt) {
 		return nil
@@ -103,6 +101,7 @@ func templateContradiction(rt *reflection.RunType, parts []templatePart) string 
 	}
 	for _, part := range parts {
 		for _, char := range part.fixed {
+			// The regex of these rules sees an emoji as two characters.
 			if char > 0xffff || char == utf8.RuneError {
 				continue
 			}
@@ -134,7 +133,6 @@ func templateContradiction(rt *reflection.RunType, parts []templatePart) string 
 	return ""
 }
 
-// brokenByRewrite names the first rewrite that can break the template and the part it changes, "" for none.
 func brokenByRewrite(parts []templatePart, params map[string]any) (rewrite, touched string) {
 	if separators, _ := params["separators"].(string); formats.ReadTransformParams(params)["stripSeparators"] == true {
 		for _, separator := range separators {
@@ -182,7 +180,7 @@ func emailHalvesOf(parts []templatePart) []map[string][]templatePart {
 	return found
 }
 
-// brokenByText judges each step alone, for each keeps every text in the template; the case changes are one step.
+// brokenByText judges steps alone: one it accepts keeps every text in the template. Case changes are one step.
 func brokenByText(parts []templatePart, transform map[string]any) (rewrite, touched string) {
 	parts = slices.DeleteFunc(slices.Clone(parts), func(part templatePart) bool { return part == templatePart{} })
 	for _, name := range []string{"replace", "replaceAll"} {
@@ -216,7 +214,6 @@ func brokenByText(parts []templatePart, transform map[string]any) (rewrite, touc
 	return "", ""
 }
 
-// caseStep is the first case change that does not keep char.
 func caseStep(char rune, lowers, uppers bool) string {
 	switch {
 	case lowers && !keepsCase(char, true, false, false):
@@ -270,8 +267,7 @@ func touchedByTrim(parts []templatePart) *templatePart {
 	return nil
 }
 
-// keepsCase: the steps leave char as it is, in their order. Go lacks the mappings to several letters (`ß` to `SS`),
-// so beyond ASCII a letter must be of the asked case already.
+// keepsCase: Go has no mapping to several letters (`ß` to `SS`), so a non-ASCII letter must already be in the asked case.
 func keepsCase(char rune, lowers, uppers, capital bool) bool {
 	uppers = uppers || capital && char <= 0xffff
 	// Half a character can join the one beside it and change with it.
