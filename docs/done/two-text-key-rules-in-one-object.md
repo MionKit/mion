@@ -1,7 +1,8 @@
 ---
 type: fix
 spec: guidelines
-size: medium
+size: complex
+final-size: complex
 status: ready
 created: 2027-01-01
 ---
@@ -10,7 +11,8 @@ created: 2027-01-01
 
 ## Size
 
-`medium`: a new build error in one place. Breaking for the types it names.
+`complex`: a new build error in one place. Breaking for the types it names.
+Final: complex. One new error, and one rank for `patternProperties` keys.
 
 ## Order
 
@@ -55,6 +57,18 @@ The generated diagnostics page.
 - `{[k: string]: A; [k: number]: B}` and template keys beside a text key build as today.
 - The release notes name the new error.
 - The simplify-comments pass ran on every touched source file, as its own commit.
+
+## As built
+
+Where it differs from the plan below:
+
+- The id of a refused object holds the written keys, so two such objects never share one and each error names its own
+  keys. Two rules with one value keep their id.
+- An id changes for one more kind of type, which still builds: two text rules where a function in a value is dropped, as in
+  `{[k: Uppercase<string>]: () => void; [k: string]: (() => void) | number}`.
+- The plan says ids and JSON text stay the same. They do, apart from the two lines above.
+- The mock of a template key asks the format first, then the template. A mock you wrote for that format is used.
+- A type argument no function reads (`interface Tagged<Of> {name: string}`) is not reported.
 
 ## Plan: record keys (approved 2027-01-01)
 
