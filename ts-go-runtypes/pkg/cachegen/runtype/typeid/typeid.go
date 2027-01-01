@@ -118,6 +118,7 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	if computer.depthExceeded {
 		return depthSentinel
 	}
+	tsType = Readable(computer.typeChecker, tsType)
 	// Checked here to cover every child-resolution site in dispatch and its helpers (canonicalize.go).
 	if st := computer.templating; st != nil {
 		if slot, ok := st.slotOf[tsType]; ok {
@@ -607,7 +608,7 @@ func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string
 		out = append(out, computer.memberID(propertySymbol, asClass))
 	}
 	for _, indexInfo := range computer.typeChecker.GetIndexInfosOfType(tsType) {
-		keyID := computer.Compute(indexInfo.KeyType())
+		keyID := computer.Compute(IndexKey(computer.typeChecker, indexInfo.KeyType()))
 		valueID := computer.Compute(indexInfo.ValueType())
 		out = append(out, strconv.Itoa(int(reflection.KindIndexSignature))+":"+keyID+":"+valueID+readonlyBit(indexInfo.IsReadonly()))
 	}
@@ -1118,7 +1119,7 @@ func KindOf(typeChecker *checker.Checker, tsType *checker.Type) reflection.Refle
 		flags&checker.TypeFlagsBigIntLiteral != 0,
 		flags&checker.TypeFlagsUniqueESSymbol != 0:
 		return reflection.KindLiteral
-	case flags&checker.TypeFlagsString != 0:
+	case flags&(checker.TypeFlagsString|checker.TypeFlagsStringMapping) != 0:
 		return reflection.KindString
 	case flags&checker.TypeFlagsNumber != 0:
 		return reflection.KindNumber

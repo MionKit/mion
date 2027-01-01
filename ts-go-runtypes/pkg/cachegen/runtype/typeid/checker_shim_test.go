@@ -12,8 +12,12 @@ import (
 // On a failure, fix the declaration in checker_shim.go, then this list.
 func TestCheckerShimMatchesChecker(t *testing.T) {
 	linked := map[string]string{
-		"filterType":          "func(t *Type, f func(*Type) bool) *Type",
-		"getIntersectionType": "func(types []*Type) *Type",
+		"filterType":                     "func(t *Type, f func(*Type) bool) *Type",
+		"getIntersectionType":            "func(types []*Type) *Type",
+		"getModifiersTypeFromMappedType": "func(t *Type) *Type",
+		"getHomomorphicTypeVariable":     "func(t *Type) *Type",
+		"getTemplateLiteralType":         "func(texts []string, types []*Type) *Type",
+		"getStringMappingType":           "func(symbol *ast.Symbol, t *Type) *Type",
 	}
 	const source = "../../../../third_party/tsgolint/typescript-go/internal/checker/checker.go"
 	parsed, err := parser.ParseFile(token.NewFileSet(), source, nil, 0)

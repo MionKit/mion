@@ -500,6 +500,12 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	if tsType == nil {
 		return cache.internEmpty(reflection.KindUnknown, "nilType")
 	}
+	if readable := typeid.Readable(cache.typeChecker, tsType); readable != tsType {
+		id := cache.assignID(readable)
+		// The files that declare the type as written: an edit there can change what it is read as.
+		cache.recordDeclFiles(id, tsType)
+		return id
+	}
 	if id, ok := cache.byPtr[tsType]; ok {
 		cache.flagIfOpen(id)
 		return id
@@ -662,7 +668,7 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 		node.Literal = map[string]any{"symbol": uniqueSymbolDescription(cache.typeChecker, tsType)}
 		node.Flags = append(node.Flags, "symbol")
 
-	case flags&checker.TypeFlagsString != 0:
+	case flags&(checker.TypeFlagsString|checker.TypeFlagsStringMapping) != 0:
 		node.Kind = reflection.KindString
 
 	case flags&checker.TypeFlagsNumber != 0:
@@ -1122,7 +1128,7 @@ func (cache *Cache) projectMembersInto(
 	for i, indexInfo := range cache.typeChecker.GetIndexInfosOfType(tsType) {
 		indexNode := &reflection.RunType{
 			Kind:  reflection.KindIndexSignature,
-			Index: cache.Serialize(indexInfo.KeyType()),
+			Index: cache.Serialize(typeid.IndexKey(cache.typeChecker, indexInfo.KeyType())),
 			Child: cache.Serialize(indexInfo.ValueType()),
 		}
 		if indexInfo.IsReadonly() {

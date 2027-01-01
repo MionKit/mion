@@ -1,6 +1,7 @@
 package typeid
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/microsoft/typescript-go/shim/checker"
@@ -59,16 +60,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		if !literalExtendsPrimitiveFlags(literalMember.Flags(), primitiveMember.Flags()) {
 			return strconv.Itoa(int(reflection.KindNever))
 		}
-		primitiveMember = nil
 	}
 
-	primary := primitiveMember
-	if literalMember != nil {
-		primary = literalMember
-	}
-	if primary == nil {
-		primary = SoleTemplateLiteral(members)
-	}
+	primary := PrimaryMember(computer.typeChecker, members)
 
 	if refused := RefusedJoin(computer.typeChecker, members); refused != nil {
 		base := strconv.Itoa(int(reflection.KindUnknown))
@@ -302,19 +296,132 @@ func IsBuiltinClassMember(typeChecker *checker.Checker, member *checker.Type) bo
 	return builtinClassNamesID[className]
 }
 
-// SoleTemplateLiteral is the base both collapse passes keep, nil beside another text pattern: a node holds one pattern.
-func SoleTemplateLiteral(members []*checker.Type) *checker.Type {
-	var template *checker.Type
+// textBase is the text both collapse passes keep for templates and case types, nil when there is none.
+// A node holds one pattern: two templates are plain text, since keeping one would depend on the written order.
+func textBase(typeChecker *checker.Checker, members []*checker.Type) *checker.Type {
+	var base *checker.Type
+	templates := 0
 	for _, member := range members {
-		flags := member.Flags()
-		if flags&checker.TypeFlagsStringMapping != 0 || flags&checker.TypeFlagsTemplateLiteral != 0 && template != nil {
-			return nil
-		}
-		if flags&checker.TypeFlagsTemplateLiteral != 0 {
-			template = member
+		switch flags := member.Flags(); {
+		case flags&checker.TypeFlagsTemplateLiteral != 0:
+			base = member
+			templates++
+		case flags&checker.TypeFlagsStringMapping != 0 && base == nil:
+			base = typeChecker.GetStringType()
 		}
 	}
-	return template
+	if templates > 1 {
+		return typeChecker.GetStringType()
+	}
+	return base
+}
+
+// PrimaryMember is the primitive, literal or text an intersection narrows, nil when its members are all objects.
+func PrimaryMember(typeChecker *checker.Checker, members []*checker.Type) *checker.Type {
+	var primitive *checker.Type
+	for _, member := range members {
+		if isLiteralFlags(member.Flags()) {
+			return member
+		}
+		if primitive == nil && isPrimitiveBaseFlags(member.Flags()) {
+			primitive = member
+		}
+	}
+	if primitive != nil {
+		return primitive
+	}
+	return textBase(typeChecker, members)
+}
+
+// brandedPrimitive is the primitive under a brand, nil for any other type.
+func brandedPrimitive(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
+	if tsType.Flags()&checker.TypeFlagsIntersection == 0 {
+		return nil
+	}
+	return PrimaryMember(typeChecker, tsType.AsUnionOrIntersectionType().Types())
+}
+
+// Readable is the type both walks read tsType as: a template or a case type without the brands inside it,
+// the source of a mapped type over a branded primitive, and tsType itself for the rest.
+func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
+	switch flags := tsType.Flags(); {
+	case flags&checker.TypeFlagsTemplateLiteral != 0:
+		template := tsType.AsTemplateLiteralType()
+		if placeholders, isNew := readEach(typeChecker, template.Types(), unbranded); isNew {
+			return checkerTemplateLiteralType(typeChecker, template.Texts(), placeholders)
+		}
+	case flags&checker.TypeFlagsStringMapping != 0:
+		target := tsType.AsStringMappingType().Target()
+		if text := unbranded(typeChecker, target); text != target {
+			return checkerStringMappingType(typeChecker, tsType.Symbol(), text)
+		}
+	case flags&checker.TypeFlagsIntersection != 0:
+		if members, isNew := readEach(typeChecker, tsType.AsUnionOrIntersectionType().Types(), Readable); isNew {
+			return checkerIntersectionType(typeChecker, members)
+		}
+	case flags&checker.TypeFlagsObject != 0 && tsType.ObjectFlags()&checker.ObjectFlagsMapped != 0:
+		return mappedSource(typeChecker, tsType)
+	}
+	return tsType
+}
+
+// IndexKey is the type both walks read the key of an index signature as. Branded literals alone in a template would make
+// it one text, which no key rule is: each stays open, `x-${'red' & Brand}` as `x-${string}`.
+func IndexKey(typeChecker *checker.Checker, keyType *checker.Type) *checker.Type {
+	if !isLiteralFlags(unbranded(typeChecker, keyType).Flags()) {
+		return keyType
+	}
+	written := keyType
+	if base := brandedPrimitive(typeChecker, keyType); base != nil {
+		written = base
+	}
+	if written.Flags()&checker.TypeFlagsTemplateLiteral == 0 {
+		return typeChecker.GetStringType()
+	}
+	template := written.AsTemplateLiteralType()
+	return checkerTemplateLiteralType(typeChecker, template.Texts(), slices.Repeat([]*checker.Type{typeChecker.GetStringType()}, len(template.Types())))
+}
+
+type typeReader func(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type
+
+// readEach reads every type, and reports whether one changed.
+func readEach(typeChecker *checker.Checker, types []*checker.Type, read typeReader) ([]*checker.Type, bool) {
+	out := make([]*checker.Type, len(types))
+	for i, tsType := range types {
+		out[i] = read(typeChecker, tsType)
+	}
+	return out, !slices.Equal(out, types)
+}
+
+// unbranded is tsType as read, without its own brand.
+func unbranded(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
+	readable := Readable(typeChecker, tsType)
+	if base := brandedPrimitive(typeChecker, readable); base != nil {
+		return base
+	}
+	return readable
+}
+
+// mappedSource gives `Partial<Id>` back as `Id`: TypeScript does it for a plain primitive, and maps a branded one to its methods.
+// Only where the source fits the mapped type: `{[K in keyof T]: boolean}` stays the object it is.
+func mappedSource(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
+	source := Readable(typeChecker, checkerModifiersType(typeChecker, tsType))
+	// The form as written: TypeScript keeps a primitive only when the keys are `keyof T` of a type parameter.
+	written := tsType.Target()
+	if written == nil || brandedPrimitive(typeChecker, source) == nil || checkerHomomorphicVariable(typeChecker, written) == nil {
+		return tsType
+	}
+	for _, property := range typeChecker.GetPropertiesOfType(tsType) {
+		from := checker.Checker_getPropertyOfType(typeChecker, source, property.Name)
+		if from == nil {
+			return tsType
+		}
+		fromType := OptionalChildType(typeChecker, typeChecker.GetTypeOfSymbol(from))
+		if !checker.Checker_isTypeAssignableTo(typeChecker, fromType, typeChecker.GetTypeOfSymbol(property)) {
+			return tsType
+		}
+	}
+	return source
 }
 
 func isLiteralFlags(flags checker.TypeFlags) bool {

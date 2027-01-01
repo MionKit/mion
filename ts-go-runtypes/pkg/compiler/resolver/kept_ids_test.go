@@ -79,7 +79,6 @@ var keptIDs = []struct{ typeText, builder, id string }{
 	{"symbol & {readonly __brand: 'Id'}", "", "LI0xHYK"},
 	{"`id-${string}` & {readonly __brand: 'Id'}", "", "ZujyINm"},
 	{"`id-${string}` & string", "", "unLpM9i"},
-	{"Uppercase<string> & {readonly __brand: 'Id'}", "", "xX3Q9h9"},
 
 	{"string", "", "wDVit5U"},
 	{"'foo'", "", "IL5uyam"},

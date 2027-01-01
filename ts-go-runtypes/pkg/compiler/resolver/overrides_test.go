@@ -89,6 +89,23 @@ getRunTypeId<{a: number; b: string}>();
 	}
 }
 
+// An override is filed and looked up by the type mion reads the written one as.
+func TestOverride_ReachesATypeReadAsAnother(t *testing.T) {
+	header := "import {getRunTypeId, overrideValidate} from '@mionjs/run-types';\ntype Id = `id-${string}` & {readonly __brand: 'Id'};\n"
+	for typeText, twin := range map[string]string{"Partial<Id>": "Id", "`x-${Id}`": "`x-id-${string}`"} {
+		for shape, call := range map[string]string{
+			"static": "getRunTypeId<" + twin + ">();\n",
+			"value":  "declare const value: " + twin + ";\ngetRunTypeId(value);\n",
+		} {
+			override := "overrideValidate<" + typeText + ">((v) => typeof v === 'string');\n"
+			_, node := idByKind(t, map[string]string{"runtypes.d.ts": overrideDTS, "call.ts": header + override + call}, reflection.KindTemplateLiteral)
+			if node.Overrides["validate"] == "" {
+				t.Errorf("%s (%s): the override on %s is lost", twin, shape, typeText)
+			}
+		}
+	}
+}
+
 // TestOverride_EmitsRedirectAndCfnModule proves the override is functional: a
 // createValidateFn over a struct whose `string` field is overridden emits a
 // validate redirect that calls the override body (utl.usePureFn('<id>')) for that field,

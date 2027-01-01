@@ -65,17 +65,10 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			node.Kind = reflection.KindNever
 			return
 		}
-		primitiveMember = nil
 	}
 
 	// The brand case: a TypeFormat brand is recognised by structure, see typeid.FormatAnnotationFromType.
-	primary := primitiveMember
-	if literalMember != nil {
-		primary = literalMember
-	}
-	if primary == nil {
-		primary = typeid.SoleTemplateLiteral(members)
-	}
+	primary := typeid.PrimaryMember(cache.typeChecker, members)
 	if refused := typeid.RefusedJoin(cache.typeChecker, members); refused != nil {
 		node.Kind = reflection.KindUnknown
 		if primary != nil {

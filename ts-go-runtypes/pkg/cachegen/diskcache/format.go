@@ -86,7 +86,8 @@ import "encoding/json"
 // v63 reports only the refusal of a refused format: a v62 entry replays the other findings under the same id.
 // v65 reads an optional tuple slot's `null` back as `undefined` unless its type holds `null`, and checks the format of a
 // record's keys: a v64 entry does neither.
-const FormatVersion = 65
+// v66 reads case types, joined templates, branded placeholders and mapped brands as their base: a v65 entry keeps old ids.
+const FormatVersion = 66
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
