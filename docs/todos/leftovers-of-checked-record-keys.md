@@ -46,3 +46,7 @@ None.
 
 - Each row gives its "right" column, through both call shapes, with a test that fails on `main`.
 - The simplify-comments pass ran on every touched source file, as its own commit.
+
+## Plan: record keys (approved 2027-01-01)
+
+One plan for two todos: read it in `two-text-key-rules-in-one-object`, build order 3 to 5 and the sections Row 1 to Row 3.
