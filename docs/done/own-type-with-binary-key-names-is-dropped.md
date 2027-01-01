@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2027-01-01
 ---
 
@@ -10,7 +11,7 @@ created: 2027-01-01
 
 ## Size
 
-`medium`: one test in the compiler, breaking for the types it reads wrongly today.
+`medium`: one test in the compiler, breaking for the types it reads wrongly today. Final: `medium`.
 
 ## Order
 
@@ -63,3 +64,8 @@ None.
 - Tests: every real view under an old and a new lib keeps its id, `Frame` and its variants are read by their members in
   both call shapes, `Float16Array`, and the native lane.
 - Seeded mocks change for the types read by their members now, and for no other.
+
+## Release notes
+
+Your own type with the keys `buffer`, `byteLength` and `byteOffset` is read by its members. It is binary data only when
+`buffer` is an `ArrayBuffer` or `SharedArrayBuffer` and the other two are numbers.
