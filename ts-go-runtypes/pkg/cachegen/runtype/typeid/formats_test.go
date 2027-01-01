@@ -424,7 +424,7 @@ func TestMergeFormatAnnotations_GeneratorsClash(t *testing.T) {
 	}
 }
 
-// `Map & ReadonlyMap` is one runtime class, so the writable one stays in either order, unless the other asks for more.
+// `Map & ReadonlyMap` is one runtime class: the writable one stays if it fits the readonly one.
 func TestFormatAnnotation_MapBesideItsReadonlyTwinStaysAMap(t *testing.T) {
 	assertMapBesideItsReadonlyTwin(t, func(typeText string) string { return "getRunTypeId<" + typeText + ">();\n" })
 }

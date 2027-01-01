@@ -153,7 +153,7 @@ func (ctx *EmitContext) wireType(rt *reflection.RunType) *codenode.TSType {
 	return ctx.walker.ts().name(ctx.wireName(rt.ID))
 }
 
-// isBrandedPrimitive is a collapsed `string & {brand}`: its wire form is the bare primitive, not its T_<id>. A branded Date or list has its own.
+// isBrandedPrimitive: `string & {brand}` is written as the bare primitive; a branded Date or list keeps its T_<id>.
 func isBrandedPrimitive(rt *reflection.RunType) bool {
 	return rt != nil && rt.ID != "" && len(rt.TypeMeta) > 0 &&
 		(isPrimitiveFormatKind(rt.Kind) || rt.Kind == reflection.KindLiteral || rt.Kind == reflection.KindEnum)

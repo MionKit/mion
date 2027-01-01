@@ -159,15 +159,11 @@ type RunType struct {
 	// discriminator in one parent union and not in another.
 	UnionDiscriminators []*RunType `json:"unionDiscriminators,omitempty"`
 
-	// TypeMeta — the OPEN metadata extension point: type-level metadata the engine carries but MUST NEVER
-	// interpret. An object-literal member joined with a primitive, a built-in class, a list or a tuple that is
-	// not a recognised sentinel lands here (`string & {__brand: "Email"}`, `Date & {__brand: "Due"}`), no marker
-	// or registration required, in the declaration order of the intersection. Each entry is a ref to an
-	// objectLiteral RunType passed through untouched: it folds into the structural id, so differently-annotated
-	// types never share a cache entry, and it rides the runtime cache so reflection consumers read their own
-	// annotations back. NO emitter may key behavior off its contents: engine-recognised behavior lives ONLY
-	// behind the symbol-keyed sentinels, FormatAnnotation below and the SchemaChecks group, and that
-	// unforgeable-key split is what makes arbitrary user metadata safe to carry.
+	// TypeMeta is open user metadata: each non-sentinel object joined with a primitive, built-in class, list or
+	// tuple (`Date & {__brand: "Due"}`), in declaration order, no registration needed. It folds into the
+	// structural id, so types differing in it never share a cache entry, and reflection reads it back untouched.
+	// NO emitter may key behavior off its contents: engine behavior lives ONLY behind the symbol-keyed sentinels
+	// (FormatAnnotation, SchemaChecks), whose keys a user cannot forge.
 	TypeMeta []*RunType `json:"typeMeta,omitempty"`
 
 	// FormatAnnotation — populated when a primitive is branded with a TypeFormat<Base, Name, Params, …> marker
@@ -285,7 +281,7 @@ func RefusedFormat(name, reason string) *FormatAnnotation {
 	return &FormatAnnotation{Name: name, Params: map[string]any{refusedParam: reason}}
 }
 
-// The two names a refused join has, after what the object is joined with.
+// The format names of a refused join.
 const (
 	JoinedWithPrimitive = "joinedObject"
 	JoinedWithBuiltin   = "joinedBuiltin"
@@ -296,7 +292,7 @@ const (
 	joinedBasesParam   = "bases"
 )
 
-// RefusedJoin is what an object joined with a primitive or a built-in gives, all as TypeScript prints them.
+// RefusedJoin takes the objects and bases as TypeScript prints them.
 func RefusedJoin(name string, objects, bases []string) *FormatAnnotation {
 	reason := ": no value is both"
 	if name == JoinedWithBuiltin {

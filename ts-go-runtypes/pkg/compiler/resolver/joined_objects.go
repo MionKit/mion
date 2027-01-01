@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// joinedObjects reports each object joined with a primitive or a built-in that a function of root reads, once per joined type.
+// joinedObjects reports, once per type, each object joined with a primitive or built-in that a function of root reads.
 func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string]*reflection.RunType) []diskcache.CachedDiagnostic {
 	recorder := newFormatProblemRecorder(sess, refTable)
 	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }
@@ -48,7 +48,7 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 }
 
 // spreadJoin returns the union's arms when the user wrote one join, nil when they wrote several.
-// TypeScript spreads `({a: 1n} | {b: 1n}) & string` over the arms, so each object meets each primitive or built-in.
+// TypeScript spreads `({a: 1n} | {b: 1n}) & string` over the arms, so each object meets each base.
 func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) []*reflection.RunType {
 	if union.Kind != reflection.KindUnion {
 		return nil

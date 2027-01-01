@@ -1,4 +1,4 @@
-// A brand on a built-in type, a list or a tuple: each keeps its rules in every function, and the brand is not checked.
+// A branded built-in, list or tuple keeps the rules of its base in every function; the brand is not checked.
 import {describe, expect, it} from 'vitest';
 import {
   createGetValidationErrorsFn,

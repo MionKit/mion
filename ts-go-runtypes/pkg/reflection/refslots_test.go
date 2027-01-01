@@ -181,7 +181,6 @@ func TestMockLoopIDs_SkippedSlots(t *testing.T) {
 	}
 }
 
-// WalkSkipBrand visits what a branded type holds, never its brand.
 func TestWalkGraph_SkipBrand(t *testing.T) {
 	root := &reflection.RunType{ID: "root", Child: &reflection.RunType{ID: "child"}, TypeMeta: []*reflection.RunType{{ID: "brand"}}}
 	var visited []string

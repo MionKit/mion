@@ -12,8 +12,8 @@ import (
 // literalDepth is how deep a brand's value may nest literals; `0` takes bare literals only, no `Record<string, never>`.
 const literalDepth = 4
 
-// RefusedJoin refuses an object joined with a primitive or a built-in, nil when every object is a brand.
-// base is what the join is read as, nil without one. Both collapse passes ask it.
+// RefusedJoin refuses a non-brand object joined with a primitive or a built-in. Both collapse passes ask it.
+// base is what the join is read as, nil without one.
 func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	var objects, primitives []*checker.Type
 	for _, member := range members {
@@ -42,7 +42,7 @@ func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused
 		return nil, nil
 	}
 	joined := typeTexts(typeChecker, slices.DeleteFunc(others, marksOnly))
-	// One base whatever order they were written in.
+	// One base in any written order.
 	slices.SortFunc(builtins, func(left, right *checker.Type) int {
 		return strings.Compare(typeChecker.TypeToString(left), typeChecker.TypeToString(right))
 	})
@@ -64,7 +64,7 @@ func typeTexts(typeChecker *checker.Checker, types []*checker.Type) []string {
 }
 
 // SplitBuiltins splits an intersection's objects into the built-ins its value is and what is joined to them.
-// Without a built-in every object is its value. Several are left only for a tuple merge or a refused join.
+// Several data built-ins are left only for a tuple merge or a refused join.
 func SplitBuiltins(typeChecker *checker.Checker, objects []*checker.Type) (values, joined []*checker.Type, isBuiltin bool) {
 	for _, isKind := range []func(*checker.Checker, *checker.Type) bool{isDataBuiltin, isDroppedBuiltin} {
 		for _, object := range objects {
@@ -88,7 +88,7 @@ func SplitBuiltins(typeChecker *checker.Checker, objects []*checker.Type) (value
 	return objects, nil, false
 }
 
-// isDataBuiltin reports a built-in that is data, a list and a tuple included.
+// isDataBuiltin reports a built-in, list or tuple that is data.
 func isDataBuiltin(typeChecker *checker.Checker, object *checker.Type) bool {
 	return isMetadataBase(typeChecker, object) && !isDroppedBuiltin(typeChecker, object)
 }

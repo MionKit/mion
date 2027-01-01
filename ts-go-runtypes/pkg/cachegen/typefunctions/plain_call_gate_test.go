@@ -212,7 +212,7 @@ func TestMayBeNumber_EveryKindHasARow(t *testing.T) {
 	everyKindRows(t, "it may be a number", rows, mayBeNumber)
 }
 
-// A brand is no value: only what the list holds is reached.
+// A brand is no value.
 func TestHasReachableNode_SkipsABrand(t *testing.T) {
 	list := &reflection.RunType{ID: "list", Kind: reflection.KindArray, Child: makeRef("str"), TypeMeta: []*reflection.RunType{makeRef("brand")}}
 	walker := &Walker{RootType: list, RefTable: map[string]*reflection.RunType{

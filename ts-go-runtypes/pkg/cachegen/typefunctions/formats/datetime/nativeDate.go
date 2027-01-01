@@ -6,11 +6,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// nativeDateEmitter implements the format named "nativeDate", FormatDate<P>, branding the native JS `Date`.
-// Its bounds allow both date AND time duration components, since a Date carries both, and they are added on top
-// of the base-kind Date check (instanceof + non-NaN); Date serialises through the existing default serialisers.
-// Kind is KindClass because liftRules (pkg/cachegen/runtype/intersection_collapse.go) lifts the
-// brand off the `Date & {brand}` intersection onto a KindClass / SubKindDate node.
+// nativeDateEmitter is FormatDate<P>; its bounds take date and time durations, since a Date carries both.
+// The class arm checks instanceof and non-NaN, and the default serialisers write the Date.
+// KindClass because liftRules (pkg/cachegen/runtype/intersection_collapse.go) lifts the brand onto the SubKindDate node.
 type nativeDateEmitter struct{}
 
 func init() {
