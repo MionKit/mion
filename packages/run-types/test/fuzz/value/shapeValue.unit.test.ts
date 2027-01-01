@@ -49,7 +49,9 @@ function conforms(shape: TypeShape, value: unknown, decls: Map<string, Decl>): b
       if (value.length < optionalFrom || (!shape.rest && value.length > shape.elems.length)) return false;
       const rest = shape.rest;
       return value.every((item, i) =>
-        i < shape.elems.length ? conforms(shape.elems[i], item, decls) : !!rest && conforms(rest, item, decls)
+        i < shape.elems.length
+          ? (i >= optionalFrom && item === undefined) || conforms(shape.elems[i], item, decls)
+          : !!rest && conforms(rest, item, decls)
       );
     }
     case 'union':

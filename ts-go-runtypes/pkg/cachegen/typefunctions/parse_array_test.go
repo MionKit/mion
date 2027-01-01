@@ -371,7 +371,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported for fixedTuples any tuple")
 		}
-		for _, want := range []string{"r0[0]=v[0];", "?undefined:", "r0[2+i0]=rest0[i0]"} {
+		for _, want := range []string{"r0[0]=v[0];", "r0[1]=v[1];", "r0[2+i0]=rest0[i0]"} {
 			if !strings.Contains(fixedCode, want) {
 				t.Errorf("want %q in:\n%s", want, fixedCode)
 			}

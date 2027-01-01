@@ -107,6 +107,16 @@ describe('tuple params on the wire', () => {
     });
   }
 
+  for (const id of ['pairClone', 'pairMutate', 'pairCompact'] as const) {
+    it(`${id}: an undefined slot reaches the handler and comes back as undefined, a null it holds stays`, async () => {
+      const [answer, error] = await client.routes.tupleWire[id]([1, undefined, null]).call();
+      expect(error).toBeUndefined();
+      expect(answer).toStrictEqual({got: 'undefined,null', pair: [1, undefined, null]});
+      const [filled] = await client.routes.tupleWire[id]([1, 2, 'a']).call();
+      expect(filled).toStrictEqual({got: '2,a', pair: [1, 2, 'a']});
+    });
+  }
+
   // fixedTuples: the client writes its first metadata request's `mode` as this constant, before it has the row
   it("the metadata request's absent `mode` is the marker its fetched row holds", async () => {
     await client.routes.greetUser('Ana').call();

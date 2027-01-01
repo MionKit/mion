@@ -43,7 +43,7 @@ type jsonNoopMode int
 const (
 	noopModePrepare jsonNoopMode = iota
 	noopModeRestore
-	// noopModeDroppedKey asks only for the keys the restore writes back, see restoresDroppedKey.
+	// noopModeDroppedKey asks only for the keys and absent tuple slots the restore writes back, see restoresDroppedKey.
 	noopModeDroppedKey
 )
 
@@ -297,9 +297,10 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		return true
 
 	case reflection.KindTupleMember:
-		// A missing optional slot is written null (fixedTuples: its absent marker, and the rest nests). An optional
-		// object property can stay noop: JSON.stringify drops an absent one.
-		if (rt.Optional && mode != noopModeDroppedKey) || isReshapedTupleMember(rt, ctx) {
+		// A missing optional slot is written null (fixedTuples: its absent marker, and the rest nests) and read back.
+		// An optional object property can stay noop: JSON.stringify drops an absent one.
+		slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
+		if slot.Reshaped || slot.RestoresAbsent || mode == noopModePrepare && rt.Optional {
 			return false
 		}
 		if rt.Child == nil {
@@ -392,7 +393,7 @@ func (walk *jsonNoopWalk) writesBackKey(member *reflection.RunType, _ *EmitConte
 	return !walk.dropped.check.Visit(member)
 }
 
-// restoresDroppedKey: rt's JSON is its value, but for a dropped key the restore writes back at some depth (restoresKey).
+// restoresDroppedKey: rt's JSON is its value, but for a dropped key or an absent tuple slot the restore writes back at some depth.
 func restoresDroppedKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isJsonCompatible(rt, ctx) && !jsonNoopTopLevel(rt, ctx, noopModeDroppedKey)
 }
@@ -926,10 +927,11 @@ func (walk *restoreJsonSafeNoopWalk) restoreJsonSafeNoopVisitor(rt *reflection.R
 
 	case reflection.KindUnion:
 		// Mirrors the emit's atomicOnlyJsonIdentity() gate: identity only when no member carries an object shape
-		// to rebuild, none is paired, and none can hide an undeclared key. Miss the last conjunct and the
-		// dispatch gate replaces the child call with empty code, so the rebuild never runs, the false positive
-		// the contract at the top of this file calls data corruption.
-		return unionJsonNoop(rt, ctx) && !anyUnionMember(rt, ctx, unionMemberMerges) && !anyUnionMember(rt, ctx, unionMemberHidesKey)
+		// to rebuild, none is paired, none writes back what JSON dropped, and none can hide an undeclared key.
+		// Miss the last conjunct and the dispatch gate replaces the child call with empty code, so the rebuild
+		// never runs, the false positive the contract at the top of this file calls data corruption.
+		return unionJsonNoop(rt, ctx) && !restoresDroppedKey(rt, ctx) && !anyUnionMember(rt, ctx, unionMemberMerges) &&
+			!anyUnionMember(rt, ctx, unionMemberHidesKey)
 
 	// undefined / void (force-rebind), bigint / symbol / regexp (value transforms), never / promise / function
 	// kinds (unsupported): not noop.

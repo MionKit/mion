@@ -841,8 +841,16 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		marker := slot.Absent
 		switch {
 		case !childRT.IsEmpty():
-			return ifInLength("let ", item, "=", read, ";if(", item, "==="+marker+"||", item, "===undefined){", target, "=undefined}else{",
+			missing := codenode.Code(item, "===undefined")
+			if slot.RestoresAbsent {
+				missing = codenode.Code(item, "==="+marker+"||", missing)
+			}
+			return ifInLength("let ", item, "=", read, ";if(", missing, "){", target, "=undefined}else{",
 				fullStopCode(childRT).Node, target, "=", item, "}"), true
+		case !slot.RestoresAbsent && mutate:
+			return RTCode{Type: CodeS}, true
+		case !slot.RestoresAbsent:
+			return ifInLength(target, "=", read, ";"), true
 		case mutate:
 			return ifInLength("if(", read, "==="+marker+"){", read, "=undefined}"), true
 		}

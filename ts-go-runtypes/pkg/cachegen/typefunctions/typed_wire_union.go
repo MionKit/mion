@@ -43,7 +43,7 @@ func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout,
 
 // typedRawArmGuard is a raw member's own value test, direct when the arm returns the wire as is.
 func typedRawArmGuard(member FlatAtomic, ctx *EmitContext) (wireGuard, bool) {
-	if member.Arm.class != decodeRaw {
+	if member.Arm.class != decodeRaw || restoresDroppedKey(member.Resolved, ctx) {
 		return nil, false
 	}
 	guard, ok := directWireMatchGuard(member.Resolved, ctx)

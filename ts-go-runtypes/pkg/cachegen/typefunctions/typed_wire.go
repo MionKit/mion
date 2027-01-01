@@ -794,7 +794,7 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v *co
 	return wireRead{prologue: body.nodes.Done(), value: identityExpr(result)}, changed, true
 }
 
-// emitTypedWireTupleOptional: the absent marker (fixed wire) or a missing or null item (plain wire) reads as undefined.
+// emitTypedWireTupleOptional: a missing item, or its absent marker (wireTupleSlot.RestoresAbsent), reads as undefined.
 func emitTypedWireTupleOptional(tuple wireTupleModel, slot wireTupleSlot, ctx *EmitContext, v *codenode.Accessor, child typedChildReader) (*codenode.Node, *codenode.Accessor, bool, bool) {
 	member := slot.Member
 	raw := ctx.element("el", tuple.Read(member, v))
@@ -810,17 +810,24 @@ func emitTypedWireTupleOptional(tuple wireTupleModel, slot wireTupleSlot, ctx *E
 	}
 	result := ctx.element("o", raw)
 	optAnn := codenode.Annotation(codenode.UnionType(ctx.valueType(ctx.ResolveRef(member.Child)), typeUndefined), false)
-	present := codenode.Wrap("", raw.Node(), "!=="+slot.Absent)
+	present := codenode.List{Separator: "&&"}
 	if !tuple.Fixed {
-		present = codenode.Code(tuple.Index(member, v), "<", v, ".length&&", raw, "!==null")
+		present.Add(tuple.Index(member, v), "<", v, ".length")
+	}
+	if slot.RestoresAbsent {
+		present.Add(raw, "!=="+slot.Absent)
+	}
+	open := textNode("{")
+	if test := present.Done(); test != nil {
+		open = codenode.Code("if(", test, "){")
 	}
 	var body codeBuilder
-	body.add("const ", raw, "=", tuple.Read(member, v), ";let ", result, optAnn, "=undefined;if(", present, "){")
+	body.add("const ", raw, "=", tuple.Read(member, v), ";let ", result, optAnn, "=undefined;", open)
 	if local != raw && read.spellsLocal(local) {
 		body.add("const ", local, "=", raw.As(localType, 0), ";")
 	}
 	body.writeRead(read, codenode.Code(result, "="), member.Child, "}", ctx)
-	return body.nodes.Done(), result, read.prologue != nil || !isIdentityOf(ctx, read.value, local), true
+	return body.nodes.Done(), result, slot.RestoresAbsent || read.prologue != nil || !isIdentityOf(ctx, read.value, local), true
 }
 
 // emitTypedWireTupleRest: the fixed wire nests rest items in its last slot; the plain wire inlines them.

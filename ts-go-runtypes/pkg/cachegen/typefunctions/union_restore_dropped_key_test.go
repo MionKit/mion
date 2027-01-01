@@ -54,6 +54,11 @@ func droppedKeyTypes() map[string]*reflection.RunType {
 	object("record", "pHeld")
 	types["record"].Children = append(types["record"].Children,
 		&reflection.RunType{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("any")})
+	types["nullOrNum"] = &reflection.RunType{ID: "nullOrNum", Kind: reflection.KindUnion, Children: []*reflection.RunType{
+		{ID: "nul", Kind: reflection.KindNull}, makeRef("num")}}
+	types["nullPair"] = &reflection.RunType{ID: "nullPair", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{ID: "nullPair0", Kind: reflection.KindTupleMember, Child: makeRef("str")},
+		{ID: "nullPair1", Kind: reflection.KindTupleMember, Child: makeRef("nullOrNum"), Optional: true}}}
 	types["pair"] = &reflection.RunType{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{
 		{ID: "pair0", Kind: reflection.KindTupleMember, Child: makeRef("str")},
 		{ID: "pair1", Kind: reflection.KindTupleMember, Child: makeRef("num"), Optional: true}}}
@@ -71,6 +76,7 @@ func droppedKeyTypes() map[string]*reflection.RunType {
 	union("listProps", "nHelds", "nPlains")
 	union("records", "record", "plain")
 	union("optionalItem", "pair", "bool")
+	union("optionalNullItem", "nullPair", "bool")
 	union("indexed", "heldTagged", "plainTagged", "date", "str")
 	return types
 }
@@ -116,7 +122,9 @@ func TestUnionRestore_WritesBackADroppedRequiredAnyKey(t *testing.T) {
 		{"clone array props", "rjs", "listProps", clone, false, "else if(!" + validates("plains", "v.n") + ")r0.held=undefined;", ""},
 		{"mutate record beside an object", "rj", "records", mutate, false, "(!(typeof v.b==='number')&&fits0(v))", ""},
 		{"compact record beside an object", "cjr", "records", compact, false, "(!(typeof v.b==='number')&&fits0(v))", ""},
-		{"mutate optional item", "rj", "optionalItem", mutate, false, "", "undefined"},
+		{"mutate optional item", "rj", "optionalItem", mutate, false, "===null){", ""},
+		{"clone optional item", "rjs", "optionalItem", clone, false, "===null?undefined:", ""},
+		{"mutate optional item holding null", "rj", "optionalNullItem", mutate, false, "", "undefined"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			js := restoreBody(types, tc.id, tc.tag, tc.emitter, tc.typed).inner.js
@@ -132,7 +140,7 @@ func TestUnionRestore_WritesBackADroppedRequiredAnyKey(t *testing.T) {
 
 func TestUnionRestoreNoop_CountsOnlyDroppedKeys(t *testing.T) {
 	types := droppedKeyTypes()
-	for id, want := range map[string]bool{"optionalItem": true, "unsure": false, "tagged": false, "lists": false} {
+	for id, want := range map[string]bool{"optionalItem": false, "optionalNullItem": true, "unsure": false, "tagged": false, "lists": false} {
 		walker := NewWalker(types[id], "rj_"+id, RestoreFromJsonEmitter{})
 		walker.RefTable, walker.FamilyTag = types, "rj"
 		if got := isNoopForRestoreJson(types[id], &EmitContext{walker: walker}); got != want {

@@ -260,7 +260,7 @@ func unfoldTupleRest(v *codenode.Accessor, ctx *EmitContext) RTCode {
 		v, ".push(", rest.Index(index), ")")
 }
 
-// tupleMemberRestoreFromJsonCode turns an optional slot's `null` back into `undefined`.
+// tupleMemberRestoreFromJsonCode turns an optional slot's `null` back into `undefined` (wireTupleSlot.RestoresAbsent).
 // In the fixedTuples wire that slot holds the absent marker, and emitTupleRestoreFromJson unfolds the rest slot's array.
 func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
@@ -288,9 +288,14 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 	if slot.Role == slotOptional {
 		// The child transform runs only on a present value.
 		var optional codeBuilder
-		optional.add("if(", accessor, "==="+slot.Absent+"){", accessor, "=undefined}")
+		if slot.RestoresAbsent {
+			optional.add("if(", accessor, "==="+slot.Absent+"){", accessor, "=undefined}")
+			if !childRT.IsEmpty() {
+				optional.text("else ")
+			}
+		}
 		if !childRT.IsEmpty() {
-			optional.add("else if(", accessor, "!==undefined){", childRT.Node, "}")
+			optional.add("if(", accessor, "!==undefined){", childRT.Node, "}")
 		}
 		return optional.done(CodeS)
 	}
