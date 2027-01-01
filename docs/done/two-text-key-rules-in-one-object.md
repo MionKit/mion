@@ -67,7 +67,7 @@ Where it differs from the plan below:
 - An id changes for one more kind of type, which still builds: two text rules where a function in a value is dropped, as in
   `{[k: Uppercase<string>]: () => void; [k: string]: (() => void) | number}`.
 - The plan says ids and JSON text stay the same. They do, apart from the two lines above.
-- The mock of a template key asks the format first, then the template. A mock you wrote for that format is used.
+- A function registered for a template key's format answers for the key, as for a plain key: a wrong answer is left out.
 - A mock takes up to 2000 texts, not 100: a UUID that starts with `a` fits 1 in 16. Still thrown though a value exists:
   a narrow format whose text the template's free part almost never forms, as in `` `a${string}` & TF.Email `` or
   `` `192.168.${string}` & TF.IPv4 ``.

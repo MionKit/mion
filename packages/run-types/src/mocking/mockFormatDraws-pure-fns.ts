@@ -176,7 +176,7 @@ export const mockRedraw = registerPureFnFactory(function (utl: RTUtils) {
   };
 }, mockRedrawId);
 
-/** Takes turns: either draw alone can miss every text that fits both. Format first: a mock of yours answers there. **/
+/** Takes turns: either draw alone can miss every text that fits both. **/
 export const mockFittedText = registerPureFnFactory(function (utl: RTUtils) {
   const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
   return function _mock_fitted_text(

@@ -23,14 +23,16 @@ func mockFittedTemplate(template *reflection.RunType, fits func(text *codenode.A
 		return ctx.AsExpression(mockThrow(mockWrongRules))
 	}
 	ofTemplate := mockRewritten(&asString, mockTemplateText(template, mockFreeTexts(template, ctx), ctx), ctx)
-	// The answer's slot is the template's: a string's is shared with formats whose answers do not fit its type.
-	valueType := ctx.valueType(template)
-	given := mockGiven(template, valueType, ctx)
-	asked := codenode.Code("(", given, "=", mockAsked(template, valueType, ctx.Accessor()), ")===undefined?", draw, ":", given)
-	ofFormat := mockRewritten(&asString, asked, ctx)
+	ofFormat := mockRewritten(&asString, draw, ctx)
 	text := ctx.element("text", nil)
 	isFit := codenode.Function(codenode.FunctionCode{Form: codenode.ArrowForm, Params: []codenode.Param{formats.Param(ctx, text, "string")}, Body: fits(text), Returns: true})
-	return expr(ctx.UsePureFn(purefnids.MockFittedText), "(()=>", ofFormat, ",()=>", ofTemplate, ",", isFit, ",", quoteJS(templateText(template)), ")")
+	fitted := codenode.Atom(ctx.UsePureFn(purefnids.MockFittedText), "(()=>", ofFormat, ",()=>", ofTemplate, ",", isFit, ",", quoteJS(templateText(template)), ")")
+	// A registered function's answer is never replaced, as for any format: the caller drops a key that does not fit.
+	// Its slot is the template's: a string's is shared with formats whose answers do not fit its type.
+	valueType := ctx.valueType(template)
+	given := mockGiven(template, valueType, ctx)
+	asked := mockAsked(template, valueType, ctx.Accessor())
+	return expr("(", given, "=", asked, ")===undefined?", fitted, ":", mockRewritten(&asString, given, ctx))
 }
 
 // mockFreeTexts draws each `${string}`; a string format gives its characters, and its length limits less the fixed text.
