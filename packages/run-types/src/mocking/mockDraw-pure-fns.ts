@@ -180,9 +180,9 @@ export const mockNarrow = registerPureFnFactory(function () {
 }, mockNarrowId);
 
 /** Throws the error again unless it says that no value was found: then the caller tries another type. **/
-export const mockTryOther = registerPureFnFactory(function () {
+export const mockTryOther = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_try_other(error: unknown): void {
-    if (!(error instanceof Error) || (error.name !== 'MockSamplingError' && error.name !== 'MockRecursionError')) throw error;
+    if (!utl.isError(error) || (error.name !== 'MockSamplingError' && error.name !== 'MockRecursionError')) throw error;
   };
 }, mockTryOtherId);
 
@@ -326,14 +326,14 @@ export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
 }, mockUnionStartId);
 
 /** Past the depth limit, the soonest arm, once; after a sampling failure, the next one; else throws `error` again. **/
-export const mockUnionNext = registerPureFnFactory(function () {
+export const mockUnionNext = registerPureFnFactory(function (utl: RTUtils) {
   return function _mock_union_next(
     at: {call: MockCall; arm: number; left: number; count: number; soonest: number},
     error: unknown
   ): {call: MockCall; arm: number; left: number; count: number; soonest: number} {
     const {call, arm, left, count, soonest} = at;
     // An explicit unionIndex is the author's pick.
-    if (call.o.unionIndex !== undefined || !(error instanceof Error)) throw error;
+    if (call.o.unionIndex !== undefined || !utl.isError(error)) throw error;
     // Trying the arms in turn at every level would double the time per level.
     if (error.name === 'MockRecursionError' && !call.ending && soonest >= 0 && arm !== soonest)
       return {call: {...call, ending: true}, arm: soonest, left: 1, count, soonest};

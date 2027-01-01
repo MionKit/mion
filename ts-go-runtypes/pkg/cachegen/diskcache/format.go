@@ -91,7 +91,8 @@ import "encoding/json"
 // v68 refuses an object with a required `never` member: a v67 entry reads the object without it.
 // v69 refuses two key rules of one object that it reads alike, and reads `patternProperties` before every other record key: a
 // v68 entry does neither.
-const FormatVersion = 69
+// v70 types a lookup and a Date or bigint method for scriptc 0.6.1: a v69 entry prints the old text.
+const FormatVersion = 70
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

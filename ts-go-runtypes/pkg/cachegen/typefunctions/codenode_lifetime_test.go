@@ -171,7 +171,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"compactForJson"},
 		variants: []lifetimeVariant{
 			// The positional array wraps each slot's node, guarding the optional one.
-			{name: "plain", wants: []string{"obj:[v.obj.date===undefined?0:v.obj.date", "anon:[v.anon.big.toString()]"}},
+			{name: "plain", wants: []string{"obj:[v.obj.date===undefined?0:(v.obj.date as Date)", "anon:[v.anon.big.toString()]"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true, ctxWants: []string{"return __rtcs_acc.ser(v.acc)"}},
@@ -751,9 +751,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						walker.RefTable = refTable
 						walker.inlineCtx.InlineAllInternal = true
 						walker.Typed, walker.FamilyTag = true, FamilyByKey(familyKey).Settings.Tag
-						if variant.scriptc {
-							walker.Profile = scriptcProfile()
-						}
+						walker.Profile = typedProfile(variant.scriptc)
 						walker.FixedTuples = variant.fixedTuples
 						walker.ClassRegistrations = lifetimeRegistrations(variant.registersAcc)
 						walker.VariantOptions = map[string]bool{}

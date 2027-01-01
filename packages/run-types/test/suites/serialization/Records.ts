@@ -19,11 +19,6 @@ export const RECORDS = {
     schemaEncoder: () => createJsonEncoderFn(RT.record(TF.string())),
     schemaDecoder: () => createJsonDecoderFn(RT.record(TF.string())),
     getTestData: () => ({values: [{key1: 'value1', key2: 'value2'}, {}]}),
-    scriptc: {
-      skip: 'no-run',
-      reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
-      version: '0.5.1',
-    },
   },
   index_property_and_prop: {
     title: 'Property and index',
@@ -40,11 +35,6 @@ export const RECORDS = {
     schemaEncoder: () => createJsonEncoderFn(RT.intersection(RT.record(TF.string()), RT.object({a: TF.string()}))),
     schemaDecoder: () => createJsonDecoderFn(RT.intersection(RT.record(TF.string()), RT.object({a: TF.string()}))),
     getTestData: () => ({values: [{a: 'helloA'}, {a: 'helloA', b: 'helloB'}]}),
-    scriptc: {
-      skip: 'no-run',
-      reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
-      version: '0.5.1',
-    },
   },
   index_property_extra: {
     title: 'Index with unions',
@@ -72,11 +62,6 @@ export const RECORDS = {
         RT.intersection(RT.record(RT.union([TF.string(), TF.number()])), RT.object({a: TF.string(), b: TF.number()}))
       ),
     getTestData: () => ({values: [{key1: 'value1', key2: 'value2', a: 'extra1', b: 123}]}),
-    scriptc: {
-      skip: 'no-run',
-      reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
-      version: '0.5.1',
-    },
   },
   multiple_index_props: {
     title: 'Multiple index signatures',
@@ -125,11 +110,6 @@ export const RECORDS = {
         ],
       };
     },
-    scriptc: {
-      skip: 'no-run',
-      reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
-      version: '0.5.1',
-    },
   },
   index_property_nested: {
     title: 'Nested index',
@@ -146,11 +126,6 @@ export const RECORDS = {
     schemaEncoder: () => createJsonEncoderFn(RT.record(RT.record(TF.number()))),
     schemaDecoder: () => createJsonDecoderFn(RT.record(RT.record(TF.number()))),
     getTestData: () => ({values: [{key1: {nestedKey1: 1, nestedKey2: 2}}]}),
-    scriptc: {
-      skip: 'no-run',
-      reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
-      version: '0.5.1',
-    },
   },
   index_property_nested_date: {
     title: 'Nested Date index',
@@ -176,11 +151,6 @@ export const RECORDS = {
         },
       ],
     }),
-    scriptc: {
-      skip: 'no-run',
-      reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
-      version: '0.5.1',
-    },
   },
   index_property_bigint: {
     title: 'Bigint index',
@@ -204,11 +174,6 @@ export const RECORDS = {
         {hello: 1n, world: 2n},
       ],
     }),
-    scriptc: {
-      skip: 'no-run',
-      reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
-      version: '0.5.1',
-    },
   },
   index_property_non_root: {
     title: 'Non-root index',

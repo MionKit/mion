@@ -286,18 +286,33 @@ func TestUniqueKeyGen_KeysOrRefusesEachKind(t *testing.T) {
 	}
 }
 
-// TestTypedInput_DateInArrayAssertsTheElement: scriptc 0.5.1 lowers `v[i]!.getTime()` on a Date[] element, not `v[i].getTime()` (SC2020).
-func TestTypedInput_DateInArrayAssertsTheElement(t *testing.T) {
+// TestTypedInput_DateMethodReadsACastValue: scriptc finds no Date method on `v[i]` (bug 8) or a record's `v[key]!` (bug 40).
+func TestTypedInput_DateMethodReadsACastValue(t *testing.T) {
 	options := []string{constants.TypedInputOption}
-	dump := protocol.Dump{RunTypes: []*reflection.RunType{
-		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
-		{ID: "root", Kind: reflection.KindArray, Child: makeRef("date")},
-	}}
-	for _, family := range []string{"validate", "validationErrors"} {
-		root := ExtraRoot{ID: "root", VariantSuffix: constants.ValidateVariantSuffix(options), Options: options}
-		rendered := joinEntries(t, FamilyByKey(family).Collect(dump, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, []ExtraRoot{root}))
-		if !strings.Contains(rendered, "isNaN(v[i0]!.getTime())") {
-			t.Errorf("%s: want the asserted element `v[i0]!.getTime()` in:\n%s", family, rendered)
+	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	bounded := &reflection.RunType{ID: "bounded", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, FormatAnnotation: &reflection.FormatAnnotation{
+		Name: "nativeDate", Params: map[string]any{"min": "2020-01-01T00:00:00Z"}}}
+	for want, root := range map[string]*reflection.RunType{
+		"isNaN((v[i0] as Date).getTime())": {ID: "root", Kind: reflection.KindArray, Child: makeRef("date")},
+		"isNaN((v[k0] as Date).getTime())": {ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Child: makeRef("date"), Index: &reflection.RunType{Kind: reflection.KindString}}}},
+		"(v[i0] as Date).getTime()": {ID: "root", Kind: reflection.KindArray, Child: makeRef("bounded")},
+		"(v[k0] as Date).getTime()": {ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Child: makeRef("bounded"), Index: &reflection.RunType{Kind: reflection.KindString}}}},
+	} {
+		dump := protocol.Dump{RunTypes: []*reflection.RunType{date, bounded, root}}
+		for _, family := range []string{"validate", "validationErrors"} {
+			extra := ExtraRoot{ID: "root", VariantSuffix: constants.ValidateVariantSuffix(options), Options: options}
+			rendered := joinEntries(t, FamilyByKey(family).Collect(dump, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, []ExtraRoot{extra}))
+			if !strings.Contains(rendered, want) {
+				t.Errorf("%s: want %q in:\n%s", family, want, rendered)
+			}
+			_, typedCode, _ := strings.Cut(rendered, "(v:T_root")
+			for _, uncast := range []string{"].getTime()", "]!.getTime()"} {
+				if strings.Contains(typedCode, uncast) {
+					t.Errorf("%s: %q calls a method on an uncast item in:\n%s", family, uncast, typedCode)
+				}
+			}
 		}
 	}
 }

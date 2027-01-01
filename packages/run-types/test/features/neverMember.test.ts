@@ -159,11 +159,11 @@ it('a strict check names the member once', () => {
 
 // Every test above names its type; these take it from a value.
 it('the type is read from a value', () => {
-  const union = null as unknown as {a: never} | {b: string};
-  const record = null as unknown as Record<string, never>;
-  const clash = null as unknown as {u: {k: 'x'} & {k: 'y'}};
-  const member = null as unknown as {p: {a: never}; c: number};
-  const list = null as unknown as {a: never}[];
+  const union = JSON.parse('null') as {a: never} | {b: string};
+  const record = JSON.parse('null') as Record<string, never>;
+  const clash = JSON.parse('null') as {u: {k: 'x'} & {k: 'y'}};
+  const member = JSON.parse('null') as {p: {a: never}; c: number};
+  const list = JSON.parse('null') as {a: never}[];
   const unionIs = createValidateFn(union);
   expect([unionIs({b: 'x'}), unionIs({})]).toEqual([true, false]);
   expectValidationError(createParseFn(union), {});

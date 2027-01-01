@@ -53,7 +53,7 @@ export const ITERABLES = {
   },
   set_void: {
     title: 'Set<void>',
-    scriptc: {skip: 'no-compile', reason: 'Set<void> does not lower (SC2009)', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'Set<void> does not lower (SC2009)', version: '0.6.1'},
     description: 'The `undefined` element passes by value inside the fresh Set.',
     clone: () => createRemoveUnknownKeysFn<Set<void>>(),
     getTestData: () => ({values: [new Set<void>([undefined])]}),

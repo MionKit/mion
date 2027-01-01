@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 19: A union value checked as undefined does not narrow into a tuple slot typed `undefined | null`.
+// scriptc 0.6.1 bug 19: A union value checked as undefined does not narrow into a tuple slot typed `undefined | null`.
 //
 // `typeof v === 'undefined'` (or `v === undefined`) leaves v as `string | undefined` for the conversion. Every cast
 // (`v as undefined`, `<undefined>v`) fails the same way, and `v as never` builds but throws at run time. `void v` builds.

@@ -51,7 +51,7 @@ func TestBaseKindGuard_EveryKindHasARow(t *testing.T) {
 		reflection.KindObject:          "typeof v==='object'&&v!==null",
 	}
 	for _, kind := range everyKind() {
-		if got := baseKindGuard(&reflection.RunType{Kind: kind}, codenode.Argument("v"), "").Src(); got != guarded[kind] {
+		if got := baseKindGuard(&reflection.RunType{Kind: kind}, codenode.Argument("v"), codenode.Argument("v"), "").Src(); got != guarded[kind] {
 			t.Errorf("kind %d: guard = %q, want %q", kind, got, guarded[kind])
 		}
 	}

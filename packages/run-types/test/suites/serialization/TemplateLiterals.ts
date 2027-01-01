@@ -60,7 +60,7 @@ export const TEMPLATE_LITERALS = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc cannot compile template-literal index signature in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     mutateEncoder: () => createJsonEncoderFn<{[key: `api/${string}`]: number}>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () => createJsonEncoderFn<{[key: `api/${string}`]: number}>(undefined, {strategy: 'clone'}),
@@ -79,7 +79,7 @@ export const TEMPLATE_LITERALS = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc cannot compile template-literal index signature in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     mutateEncoder: () =>
       createJsonEncoderFn<{meta: string; [key: `api/${string}`]: string | number}>(undefined, {strategy: 'mutate'}),

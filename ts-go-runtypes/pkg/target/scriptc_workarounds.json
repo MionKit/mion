@@ -62,14 +62,6 @@
     "why": "A mutate strategy transforms a typed struct in place into its wire form, which scriptc forbids, so the site is refused."
   },
   {
-    "id": "typed-array-copied-into-untyped-call",
-    "bug": 1,
-    "capability": "UntypedErrorCollectors",
-    "scope": "typed",
-    "why": "A typed array passed to a function scriptc runs untyped is silently copied, so the callee's writes never reach the caller.",
-    "guide": "A typed array passed to a function scriptc runs untyped is copied, so the function's writes never reach the caller. No diagnostic reports it."
-  },
-  {
     "id": "tuple-branded-string-members",
     "bug": 2,
     "scope": "typed",
@@ -80,7 +72,7 @@
     "bug": 3,
     "capability": "LooseJsonSchemaBuilder",
     "scope": "typed",
-    "why": "An object literal typed as a recursive JSON union throws at run time."
+    "why": "An object literal typed as a recursive JSON union throws at run time in some nested shapes, so the schema builder returns `any`."
   },
   {
     "id": "spread-tuple-parse-unchecked",
@@ -118,7 +110,7 @@
     "id": "date-method-on-element",
     "bug": 8,
     "scope": "typed",
-    "why": "A Date method called on an array element has no lowering; the `!` typed-input validators add for noUncheckedIndexedAccess already avoids it."
+    "why": "A Date method called on an array element has no lowering; typed output casts the element to `Date`, as `method-on-record-value` does."
   },
   {
     "id": "typed-set-recursive-union-from-untyped",
@@ -177,13 +169,6 @@
     "guide": "`uniqueItems` on a `Set` or `Map` does not build with the Node target."
   },
   {
-    "id": "record-union-literal-as-unknown",
-    "bug": 15,
-    "scope": "scriptc",
-    "why": "Once a call uses a union of a Record<string, T> and an object, as its parameter or type argument, typeof on any Record<string, T> seen as unknown, or a spread of one, segfaults. A mock sets its index keys one by one for it (setIndexKeys). For the rest nothing works around it: a suite using that union runs in its own binary, or gives the index signature member a declared key. A call of `getRunType` with a Record<string, T>, static or by value, does it too (its parameter is `T | RunType<T>`), so a native test reads that node by its id.",
-    "pins": ["scripts/core/scriptc-suites.mjs:features/compactWireForm"]
-  },
-  {
     "id": "literal-tuple-slot-cast-unchecked",
     "bug": 16,
     "scope": "scriptc",
@@ -197,13 +182,6 @@
     "scope": "typed",
     "why": "JSON.stringify writes a typed object's keys in the order of the first type with those keys, not in the order they were set. A compact encoder writing an optional member after a required one declared below it builds that object dynamic, as compact did before it was typed, so its wire keeps Node's key order. Clone keeps its typed object: going dynamic would cost strict builds.",
     "guide": "A `clone` JSON encoder, and with `target: 'scriptc'` a `compact` one, writes an optional property declared above a required one in declaration order. Node writes it after the required ones, with the same keys and values."
-  },
-  {
-    "id": "date-from-narrowed-union",
-    "bug": 18,
-    "capability": "CastsDateConstructorArg",
-    "scope": "typed",
-    "why": "`new Date(s)` runs on the dynamic tier when `s` was narrowed to string out of `string | 0`, a compact slot's type, so the typed parse passes it `as string`."
   },
   {
     "id": "undefined-arm-not-narrowed",
@@ -319,6 +297,30 @@
     "scope": "scriptc",
     "why": "scriptc holds `Uppercase<string>` as an untyped value, so the `Map<string, T>` a mock or a decoder builds does not cast to the user's `Map<Uppercase<string>, T>`. Nothing works around it: the type is the same as `string` to mion.",
     "pins": ["scripts/core/scriptc-suites.mjs:features/textTypes"],
-    "guide": "A case type with no fixed text (`Uppercase<string>`) is not a string to scriptc: a `Map` or `Set` of one throws when a generated function returns it, and `.length` on one does not build (`SC2020`)."
+    "guide": "A case type with no fixed text (`Uppercase<string>`) is not a string to scriptc: a `Map` keyed by one throws when a generated function takes or returns it. `.length` of one, and `.size` of a `Map` or `Set` of them, do not build (`SC2020`)."
+  },
+  {
+    "id": "cast-check-skipped-on-loose-reads",
+    "bug": 39,
+    "scope": "typed",
+    "why": "A plain build never checks a cast held in a constant whose every use reads a field into `console.log`, `JSON.stringify`, a template or an `unknown` return. A parser holds its root in a `let`, which is always checked, and uses each nested cast in ways that keep its check.",
+    "guide": "A plain `scriptc build` does not check a typed `JSON.parse` whose fields are only printed, put in a template or returned as `unknown`."
+  },
+  {
+    "id": "method-on-record-value",
+    "bug": 40,
+    "capability": "CastsMethodOwner",
+    "scope": "typed",
+    "why": "A Date or bigint method called on a record's value has no lowering past a `!`; typed output casts the value to its own type instead.",
+    "guide": "A Date or bigint method called on a record's value does not build (`SC2020`): `v['a']!.getTime()` on a `Record<string, Date>`."
+  },
+  {
+    "id": "instanceof-error-on-unknown",
+    "bug": 41,
+    "scope": "scriptc",
+    "why": "`instanceof Error` on an `unknown` value compiles the whole function untyped; `isError` casts the value to `Error` first, which stays typed and throws for any other value.",
+    "sites": [
+      "packages/run-types/src/runtypes/parseError.ts:isError"
+    ]
   }
 ]

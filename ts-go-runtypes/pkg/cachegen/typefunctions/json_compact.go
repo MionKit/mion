@@ -68,7 +68,7 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindBigInt:
-		return expr(v, ".toString()")
+		return expr(ctx.methodOwner(v, typeBigint), ".toString()")
 
 	case reflection.KindRegexp:
 		// A RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
@@ -83,7 +83,7 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return expr(v, ".toISOString()")
+			return expr(ctx.methodOwner(v, typeDate), ".toISOString()")
 		case reflection.SubKindUrl:
 			return expr(v, ".href")
 		case reflection.SubKindNone:

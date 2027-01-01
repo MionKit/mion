@@ -60,7 +60,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	// Guarded so a splice reports errors only for values of the right kind.
 	appendCheck := func(check RTCode) {
 		check = wrapFormatCheckPath(ctx, check)
-		if guard := baseKindGuard(rt, ctx.Accessor(), ctx.NumberMode()); guard != nil {
+		if guard := baseKindGuard(rt, ctx.Accessor(), ctx.formatValExpr(rt), ctx.NumberMode()); guard != nil {
 			check = statements("if(", guard.Ungrouped(), "){", check.Node, "}")
 		}
 		base = joinStatementCodes(base, check)
@@ -192,7 +192,7 @@ func wrapFormatCheckPath(ctx *EmitContext, check RTCode) RTCode {
 // baseKindGuard gates format checks to values of the base kind; nil when no guard applies, which no format should hit.
 //
 //mion:every-kind TestBaseKindGuard_EveryKindHasARow
-func baseKindGuard(rt *reflection.RunType, v *codenode.Accessor, numberMode string) *codenode.Node {
+func baseKindGuard(rt *reflection.RunType, v, date *codenode.Accessor, numberMode string) *codenode.Node {
 	if rt == nil {
 		return nil
 	}
@@ -222,7 +222,7 @@ func baseKindGuard(rt *reflection.RunType, v *codenode.Accessor, numberMode stri
 			return objectGuard(v, nil)
 		}
 		// `.getTime()` on a non-Date would throw.
-		return codenode.Code(v, " instanceof Date&&!isNaN(", v, ".getTime())")
+		return codenode.Code(v, " instanceof Date&&!isNaN(", date, ".getTime())")
 	case reflection.KindArray, reflection.KindTuple:
 		// Array formats read `.length`, which throws on null.
 		return isArray(v)
@@ -309,7 +309,7 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 	case reflection.KindClass:
 		if rt.SubKind == reflection.SubKindDate {
 			// Date instance AND a valid date (rejects `new Date('not a date')`).
-			return ifErr(ctx, "date", codenode.Not(v, " instanceof Date"), "||isNaN(", ctx.depValExpr(v), ".getTime())")
+			return ifErr(ctx, "date", codenode.Not(v, " instanceof Date"), "||isNaN(", ctx.methodOwner(ctx.depValExpr(v), typeDate), ".getTime())")
 		}
 		if rt.SubKind == reflection.SubKindUrl {
 			return ifErr(ctx, "URL", codenode.Not(v, " instanceof URL"))

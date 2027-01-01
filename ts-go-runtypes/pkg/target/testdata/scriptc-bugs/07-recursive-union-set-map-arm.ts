@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 7: A recursive union with a `Set` or `Map` arm does not compile.
+// scriptc 0.6.1 bug 7: A recursive union with a `Set` or `Map` arm does not compile.
 //
 // The same union without the `Set` and `Map` arms compiles.
 

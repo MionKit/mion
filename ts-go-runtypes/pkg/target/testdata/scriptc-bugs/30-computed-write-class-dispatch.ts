@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 30: A computed-key write on an untyped object makes every class method call dynamic.
+// scriptc 0.6.1 bug 30: A computed-key write on an untyped object makes every class method call dynamic.
 //
 // `scriptc build --strict --tier static-only` fails with SC6107 listing `Foo.twice` and `method.receiver:Foo`:
 // "an instance of `Foo` flows into untyped code", though no `Foo` ever reaches `write`. Without `write` the build is

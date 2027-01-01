@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 4: A typed `JSON.parse` or cast never checks a spread tuple.
+// scriptc 0.6.1 bug 4: A typed `JSON.parse` or cast never checks a spread tuple.
 //
 // `JSON.parse(s) as W` checks every other slot's shape and throws a `TypeError` on a mismatch. A tuple with a rest
 // member is accepted as is: an object, or items of the wrong kind. Code that reads it later fails far from the cause

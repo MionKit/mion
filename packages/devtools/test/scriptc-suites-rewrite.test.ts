@@ -11,12 +11,12 @@ export const cases = {
   kept: {title: 'Kept', validate: () => 1},
   gone: {
     title: 'Gone',
-    scriptc: {skip: 'no-compile', reason: 'r', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'r', version: '0.6.1'},
     validate: () => 2,
   },
-  partial: {title: 'Partial', scriptc: {skip: 'no-run', forms: ['mockType/static', 'validate/reflect'], reason: 'r', version: '0.5.1'}},
-  whole: {title: 'Whole', scriptc: {skip: 'no-run', reason: 'r', version: '0.5.1'}},
-  last: {title: 'Last', scriptc: {skip: 'no-compile', reason: 'r', version: '0.5.1'}}
+  partial: {title: 'Partial', scriptc: {skip: 'no-run', forms: ['mockType/static', 'validate/reflect'], reason: 'r', version: '0.6.1'}},
+  whole: {title: 'Whole', scriptc: {skip: 'no-run', reason: 'r', version: '0.6.1'}},
+  last: {title: 'Last', scriptc: {skip: 'no-compile', reason: 'r', version: '0.6.1'}}
 };
 `;
 
@@ -32,8 +32,8 @@ import {x} from '../../src/index.ts';
 import {y} from './local.ts';
 export const cases = {
   kept: {title: 'Kept', validate: () => 1},
-  partial: {title: 'Partial', scriptc: {skip: 'no-run', forms: ['mockType/static', 'validate/reflect'], reason: 'r', version: '0.5.1'}},
-  whole: {title: 'Whole', scriptc: {skip: 'no-run', reason: 'r', version: '0.5.1'}},
+  partial: {title: 'Partial', scriptc: {skip: 'no-run', forms: ['mockType/static', 'validate/reflect'], reason: 'r', version: '0.6.1'}},
+  whole: {title: 'Whole', scriptc: {skip: 'no-run', reason: 'r', version: '0.6.1'}},
 };
 `);
     expect(noRun).toEqual(['Partial — mockType/static', 'Partial — validate/reflect', 'Whole — ']);
@@ -76,8 +76,8 @@ describe('s', () => {
 
   it('extracts cloning case flags with exact clone prefix', () => {
     const cloning = `export const CASES = {
-  a: {title: 'Box', scriptc: {skip: 'no-run', reason: 'class limit', version: '0.5.1'}},
-  b: {title: 'Temp', scriptc: {skip: 'no-compile', reason: 'Temporal', version: '0.5.1'}},
+  a: {title: 'Box', scriptc: {skip: 'no-run', reason: 'class limit', version: '0.6.1'}},
+  b: {title: 'Temp', scriptc: {skip: 'no-compile', reason: 'Temporal', version: '0.6.1'}},
 };
 `;
     const rewritten = rewriteSuiteSource('suites/cloning/Objects.ts', cloning, specifierFor);

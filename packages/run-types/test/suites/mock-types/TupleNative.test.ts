@@ -15,7 +15,7 @@ describe('mocks: tuples in a native build', () => {
   testMocksNative(TUPLE, MOCK_DIGESTS.TUPLE);
 });
 
-// Not cases of validation/Tuple: scriptc 0.5.1 then refuses or breaks other cases of that suite.
+// Not cases of validation/Tuple: scriptc 0.6.1 then refuses or breaks other cases of that suite.
 describe('mocks: tuples pass their own validator', () => {
   it('an optional slot, then a rest', () => {
     const isStatic = createValidateFn<OptionalAndRest>();

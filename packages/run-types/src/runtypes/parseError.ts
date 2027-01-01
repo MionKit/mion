@@ -5,8 +5,17 @@ import type {JsonKind} from './types.ts';
 
 export const PARSE_VALIDATION_ERROR_PREFIX = 'rt-parse-validation-error';
 
+// The cast keeps this typed in scriptc (instanceof-error-on-unknown), but throws there for any other value.
+export function isError(value: unknown): value is Error {
+  try {
+    return (value as Error) instanceof Error;
+  } catch {
+    return false;
+  }
+}
+
 export function isParseValidationError(err: unknown): err is Error {
-  return err instanceof Error && err.message.startsWith(PARSE_VALIDATION_ERROR_PREFIX);
+  return isError(err) && err.message.startsWith(PARSE_VALIDATION_ERROR_PREFIX);
 }
 
 // An unwind meets the same error at every level, so atPath reads its parts here, not from a message growing with depth.
@@ -44,7 +53,7 @@ export function kindOf(v: unknown): JsonKind {
   return typeof v;
 }
 
-// scriptc 0.5.1's TypeError text from a typed `JSON.parse(s) as W`; parseFailureFromScriptc pins it against real output.
+// scriptc 0.6.1's TypeError text from a typed `JSON.parse(s) as W`; parseFailureFromScriptc pins it against real output.
 const SCRIPTC_SHAPE_ERROR = /^expected (.+?) at (\$.*), got ([a-z]+)$/;
 const FIXED_LENGTH_ARRAY = /^array of length \d+$/;
 // A loose root's cast names a Map / Set slot `map<K,V>` / `set<T>`; its wire is an array, the Node parser's word.
@@ -53,12 +62,11 @@ const COLLECTION = /^(map|set)<.*>$/;
 const OWN_MESSAGE = /^rt-parse-validation-error(?:: (?:expected (.+?))?(?: ?at (\$.*?))?(?:,? ?got ([a-z]+))?)?$/;
 
 /** Turns scriptc's typed `JSON.parse` TypeError into the parse error, worded like the Node parser's. **/
-export function invalidShape(err: unknown): Error {
-  const message = err instanceof Error ? err.message : String(err);
-  const match = SCRIPTC_SHAPE_ERROR.exec(message);
+export function invalidShape(err: Error): Error {
+  const match = SCRIPTC_SHAPE_ERROR.exec(err.message);
   if (match) return parseError(nodeExpectedWord(match[1]!), match[2], match[3], err);
   // Unknown wording stays verbatim, so a scriptc text change still reads.
-  const unknownShape = new Error(`${PARSE_VALIDATION_ERROR_PREFIX}: ${message}`);
+  const unknownShape = new Error(`${PARSE_VALIDATION_ERROR_PREFIX}: ${err.message}`);
   unknownShape.cause = err;
   remember(unknownShape, undefined, undefined, undefined);
   return unknownShape;
@@ -77,16 +85,14 @@ function nodeExpectedWord(expected: string): string {
 /** Prefixes a nested parse error's path with the parent's; an unknown path on either side drops the path. **/
 export function atPath(err: unknown, parentPath: string | undefined): unknown {
   // A stack overflow passes through untouched: running a regex this deep would overflow again as a SyntaxError.
-  if (err instanceof Error && err.name === 'RangeError') return err;
-  // Narrowed first: comparing an `unknown` to an Error sends atPath to scriptc's dynamic tier.
-  if (!(err instanceof Error) || err !== lastErr) {
-    if (isParseValidationError(err)) {
+  if (!isError(err) || err.name === 'RangeError') return err;
+  if (err !== lastErr) {
+    if (err.message.startsWith(PARSE_VALIDATION_ERROR_PREFIX)) {
       const match = OWN_MESSAGE.exec(err.message);
       if (!match) return err;
       remember(err, match[1], match[2]?.slice(1), match[3]);
-    } else if (err instanceof Error && SCRIPTC_SHAPE_ERROR.test(err.message)) {
+    } else if (SCRIPTC_SHAPE_ERROR.test(err.message)) {
       // Under scriptc a nested typed read throws the raw shape TypeError; other errors (e.g. `new URL`) pass through.
-      // `instanceof Error`, not `TypeError`: scriptc types the plain Error check, the subclass one goes dynamic.
       invalidShape(err);
     } else return err;
   }

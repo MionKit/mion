@@ -1,5 +1,4 @@
 import type {RunType} from '@mionjs/run-types';
-import {getRTUtils} from '@mionjs/run-types/runtime';
 import type {MockOptions, MockTypeFn} from '@mionjs/run-types/mocking';
 import type {RunTypeKindName} from '../../src/go-generated/runTypeKind.generated.ts';
 
@@ -19,13 +18,6 @@ export const LISTS: Partial<MockOptions>[] = [
   {maxRandomItemsLength: 3},
   {arrayLength: 2, maxRandomItemsLength: 4},
 ];
-
-/** Not `getRunType`: with a record there, a native build crashes on any record held as `unknown`. */
-export function runTypeOf(id: string): RunType<unknown> {
-  const runType = getRTUtils().getRunType(id);
-  if (!runType) throw new Error(`no RunType for ${id}`);
-  return runType;
-}
 
 export interface MockCase {
   title: string;

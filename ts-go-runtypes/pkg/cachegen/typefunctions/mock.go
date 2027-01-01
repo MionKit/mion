@@ -717,7 +717,7 @@ func leavesNoKey(member *reflection.RunType) bool {
 	return member.Optional && member.NonEnumerable && !isInheritedPropertyName(member.Name)
 }
 
-// setIndexKeys moves the index keys into record. record-union-literal-as-unknown: a spread of them can crash.
+// setIndexKeys copies key by key: scriptc refuses a spread of some record shapes (SC1090).
 func setIndexKeys(body *codeBuilder, record, indexed *codenode.Accessor, ctx *EmitContext) {
 	key := ctx.element("key", nil)
 	body.add("for(const ", key, " of Object.keys(", indexed, "))Reflect.set(", record, ",", key, ",", indexed.Index(key), ");")

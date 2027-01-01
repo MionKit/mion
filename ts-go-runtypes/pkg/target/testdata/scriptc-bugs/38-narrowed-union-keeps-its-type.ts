@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 38: A `typeof` test does not narrow a union for every read. An optional read with a position or a
+// scriptc 0.6.1 bug 38: A `typeof` test does not narrow a union for every read. An optional read with a position or a
 // quoted name, `value?.[0]` or `value?.['b-c']`, crashes the compiler; `value?.a` compiles.
 //
 // error SC9001: internal compiler error: recordGet receiver: expected record, got union

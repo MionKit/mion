@@ -304,8 +304,8 @@ function list_User(v: V_User, path: string, rows: Row[]): void {
 
 ## Docs
 
-- Native scriptc guide, existing section "Compiler Limits": the built-ins row (`URL` members work, `URL[]` does not),
-  the index signature row (check whether mocking still crashes) and the mocks row.
+- Native scriptc guide, existing section "Compiler Limits": the built-ins row (`URL` members work, `URL[]` does not) and
+  the mocks row.
 - Same page, existing section "Native Mock Limits": the `invalid: true` row, and a new row for `random.any()` without a
   list ("Pass a list").
 - Mocking guide, existing section "Mock Options": only if the text on partial options changes.

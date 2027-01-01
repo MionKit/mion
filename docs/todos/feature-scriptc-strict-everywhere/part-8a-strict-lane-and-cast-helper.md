@@ -120,7 +120,7 @@ pins to zero.
   object's `scriptc: {skip: 'no-compile' | 'no-run', forms?, reason, version}` (`ScriptcSkip`). `no-compile` cases are
   removed from the copy; `no-run` cases are built and skipped by the runner. Per-suite lists add more:
   `NO_COMPILE_TESTS` (16 suites, 32 tests) with `NO_COMPILE_REASONS`, `NO_RUN_TESTS` (62 suites, 157 tests:
-  "Record<string, T> segfaults, recursive/Set/Map<Self> boundary stack overflow, closure wrapper identity on
+  "recursive/Set/Map<Self> boundary stack overflow, closure wrapper identity on
   non-primitives, class/Date/mutate return layout conversion"), applied only in plain passes, and `NO_RUN_FORMS` (the
   four `deserialize` validation forms, no-run on every case: they rebuild a function with `new Function`, which builds
   but throws `EvalError` natively).
@@ -167,7 +167,7 @@ pins to zero.
   `test/features/`: 200 test files, 163 in the main list, 1 fixed-only, 7 strict-only, 29 JS-only.
 - Per-case scriptc skips: 109. 75 `no-compile` (57 Temporal, 3 `URL`, the rest optional / rest / template-keyed
   tuple or record elements, `Set<void>`, `Object.defineProperty`, a Date inside a recursive union), 34 `no-run`
-  (index-signature segfaults, `Object.create(proto)` refused as a class instance, class identity of mocks, `Int8Array`
+  (`Object.create(proto)` refused as a class instance, class identity of mocks, `Int8Array`
   through generic object types, typed Set / Map constructors needing unaliased references, one "scriptc throws on a
   wrong shape at decode", five in `validation/Native` because the shared type bundle reads `globalThis.URL`). Re-check: read every `scriptc:` property on the AST.
 - Ad hoc casts across `packages/run-types/test/`: 26 `as any`, 273 `as unknown as`, 125 `as never`. In the files the

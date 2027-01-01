@@ -1,6 +1,6 @@
-import {getRunTypeId} from '@mionjs/run-types';
+import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {LISTS, runTypeOf} from '../../util/mockCase.ts';
+import {LISTS} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 interface Hidden {
@@ -30,15 +30,15 @@ export const RECORD: Record<string, MockCase> = {
   string_keys: {
     title: 'string keys',
     kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<{[k: string]: string}>(), runType: runTypeOf(getRunTypeId<{[k: string]: string}>())}),
-    value: () => ({mock: createMockDataFn(stringKeys), runType: runTypeOf(getRunTypeId(stringKeys))}),
+    static: () => ({mock: createMockDataFn<{[k: string]: string}>(), runType: getRunType<{[k: string]: string}>()}),
+    value: () => ({mock: createMockDataFn(stringKeys), runType: getRunType(stringKeys)}),
     options: LISTS,
   },
   number_keys: {
     title: 'number keys',
     kind: 'objectLiteral',
-    static: () => ({mock: createMockDataFn<{[k: number]: string}>(), runType: runTypeOf(getRunTypeId<{[k: number]: string}>())}),
-    value: () => ({mock: createMockDataFn(numberKeys), runType: runTypeOf(getRunTypeId(numberKeys))}),
+    static: () => ({mock: createMockDataFn<{[k: number]: string}>(), runType: getRunType<{[k: number]: string}>()}),
+    value: () => ({mock: createMockDataFn(numberKeys), runType: getRunType(numberKeys)}),
     options: LISTS,
   },
   readonly_keys: {
@@ -46,9 +46,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{readonly [k: string]: string}>(),
-      runType: runTypeOf(getRunTypeId<{readonly [k: string]: string}>()),
+      runType: getRunType<{readonly [k: string]: string}>(),
     }),
-    value: () => ({mock: createMockDataFn(readonlyKeys), runType: runTypeOf(getRunTypeId(readonlyKeys))}),
+    value: () => ({mock: createMockDataFn(readonlyKeys), runType: getRunType(readonlyKeys)}),
     options: LISTS,
   },
   same_value: {
@@ -56,9 +56,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{a: number; [k: string]: number}>(),
-      runType: runTypeOf(getRunTypeId<{a: number; [k: string]: number}>()),
+      runType: getRunType<{a: number; [k: string]: number}>(),
     }),
-    value: () => ({mock: createMockDataFn(sameValue), runType: runTypeOf(getRunTypeId(sameValue))}),
+    value: () => ({mock: createMockDataFn(sameValue), runType: getRunType(sameValue)}),
     options: LISTS,
   },
   literal_key: {
@@ -66,9 +66,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{key0: 'lit'; [k: string]: string}>(),
-      runType: runTypeOf(getRunTypeId<{key0: 'lit'; [k: string]: string}>()),
+      runType: getRunType<{key0: 'lit'; [k: string]: string}>(),
     }),
-    value: () => ({mock: createMockDataFn(literalKey), runType: runTypeOf(getRunTypeId(literalKey))}),
+    value: () => ({mock: createMockDataFn(literalKey), runType: getRunType(literalKey)}),
     options: LISTS,
   },
   // scriptc lists the numbers after `n`, Node before it: the native check compares them sorted.
@@ -77,9 +77,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{n: string; [k: number]: string}>(),
-      runType: runTypeOf(getRunTypeId<{n: string; [k: number]: string}>()),
+      runType: getRunType<{n: string; [k: number]: string}>(),
     }),
-    value: () => ({mock: createMockDataFn(numberAfterName), runType: runTypeOf(getRunTypeId(numberAfterName))}),
+    value: () => ({mock: createMockDataFn(numberAfterName), runType: getRunType(numberAfterName)}),
     options: LISTS,
   },
   literal_number: {
@@ -87,9 +87,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{0: 'x'; [k: number]: string}>(),
-      runType: runTypeOf(getRunTypeId<{0: 'x'; [k: number]: string}>()),
+      runType: getRunType<{0: 'x'; [k: number]: string}>(),
     }),
-    value: () => ({mock: createMockDataFn(literalNumber), runType: runTypeOf(getRunTypeId(literalNumber))}),
+    value: () => ({mock: createMockDataFn(literalNumber), runType: getRunType(literalNumber)}),
     options: LISTS,
   },
   absent_key: {
@@ -97,9 +97,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{key0?: string; [k: string]: any}>(),
-      runType: runTypeOf(getRunTypeId<{key0?: string; [k: string]: any}>()),
+      runType: getRunType<{key0?: string; [k: string]: any}>(),
     }),
-    value: () => ({mock: createMockDataFn(absentKey), runType: runTypeOf(getRunTypeId(absentKey))}),
+    value: () => ({mock: createMockDataFn(absentKey), runType: getRunType(absentKey)}),
     options: LISTS,
   },
   record_of_records: {
@@ -107,9 +107,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<Record<string, Record<string, string>>>(),
-      runType: runTypeOf(getRunTypeId<Record<string, Record<string, string>>>()),
+      runType: getRunType<Record<string, Record<string, string>>>(),
     }),
-    value: () => ({mock: createMockDataFn(recordOfRecords), runType: runTypeOf(getRunTypeId(recordOfRecords))}),
+    value: () => ({mock: createMockDataFn(recordOfRecords), runType: getRunType(recordOfRecords)}),
     options: LISTS,
   },
   array_of_records: {
@@ -117,9 +117,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'array',
     static: () => ({
       mock: createMockDataFn<Record<string, string>[]>(),
-      runType: runTypeOf(getRunTypeId<Record<string, string>[]>()),
+      runType: getRunType<Record<string, string>[]>(),
     }),
-    value: () => ({mock: createMockDataFn(arrayOfRecords), runType: runTypeOf(getRunTypeId(arrayOfRecords))}),
+    value: () => ({mock: createMockDataFn(arrayOfRecords), runType: getRunType(arrayOfRecords)}),
     options: LISTS,
   },
   record_of_arrays: {
@@ -127,9 +127,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<Record<string, string[]>>(),
-      runType: runTypeOf(getRunTypeId<Record<string, string[]>>()),
+      runType: getRunType<Record<string, string[]>>(),
     }),
-    value: () => ({mock: createMockDataFn(recordOfArrays), runType: runTypeOf(getRunTypeId(recordOfArrays))}),
+    value: () => ({mock: createMockDataFn(recordOfArrays), runType: getRunType(recordOfArrays)}),
     options: LISTS,
   },
   record_of_objects: {
@@ -137,9 +137,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<Record<string, {a?: string}>>(),
-      runType: runTypeOf(getRunTypeId<Record<string, {a?: string}>>()),
+      runType: getRunType<Record<string, {a?: string}>>(),
     }),
-    value: () => ({mock: createMockDataFn(recordOfObjects), runType: runTypeOf(getRunTypeId(recordOfObjects))}),
+    value: () => ({mock: createMockDataFn(recordOfObjects), runType: getRunType(recordOfObjects)}),
     options: LISTS,
   },
   named_two_levels: {
@@ -147,9 +147,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{n: Lists; r: Record<string, Lists>}>(),
-      runType: runTypeOf(getRunTypeId<{n: Lists; r: Record<string, Lists>}>()),
+      runType: getRunType<{n: Lists; r: Record<string, Lists>}>(),
     }),
-    value: () => ({mock: createMockDataFn(namedTwoLevels), runType: runTypeOf(getRunTypeId(namedTwoLevels))}),
+    value: () => ({mock: createMockDataFn(namedTwoLevels), runType: getRunType(namedTwoLevels)}),
     options: LISTS,
   },
   record_of_never: {
@@ -157,9 +157,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<{a: string; r: Record<string, never>; b: string}>(),
-      runType: runTypeOf(getRunTypeId<{a: string; r: Record<string, never>; b: string}>()),
+      runType: getRunType<{a: string; r: Record<string, never>; b: string}>(),
     }),
-    value: () => ({mock: createMockDataFn(recordOfNever), runType: runTypeOf(getRunTypeId(recordOfNever))}),
+    value: () => ({mock: createMockDataFn(recordOfNever), runType: getRunType(recordOfNever)}),
     options: LISTS,
   },
   record_of_hidden: {
@@ -167,9 +167,9 @@ export const RECORD: Record<string, MockCase> = {
     kind: 'objectLiteral',
     static: () => ({
       mock: createMockDataFn<Record<string, Hidden>>(),
-      runType: runTypeOf(getRunTypeId<Record<string, Hidden>>()),
+      runType: getRunType<Record<string, Hidden>>(),
     }),
-    value: () => ({mock: createMockDataFn(recordOfHidden), runType: runTypeOf(getRunTypeId(recordOfHidden))}),
+    value: () => ({mock: createMockDataFn(recordOfHidden), runType: getRunType(recordOfHidden)}),
     options: LISTS,
   },
 };

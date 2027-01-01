@@ -59,8 +59,7 @@ checks." This todo is that settlement.
 - The sites part 4 hands over, all owned here (supervisor seam, 2026-12-25, part 1b's reason table agrees): validators
   and validation errors and the plain restore / parse families (their inner `any`), their hoisted `v: any` functions
   (count on the router corpus: re-measure at the start), the inner `any` of recursive index signature and recursive
-  array validators (part 4 removes their loose gate), the plain error-collector lookups (the bug 1 workaround: re-probe
-  it), the fromJson families, and every outer `unknown` parameter.
+  array validators (part 4 removes their loose gate), the fromJson families, and every outer `unknown` parameter.
 - Part 6 (typed entry walker, native test runner) comes after; it measures its baseline once this part is on main,
   since every strict pin moves here.
 - Checked against main on 2026-12-30. The build session re-checks only what parts 1a to 4 move (last section of
@@ -182,7 +181,7 @@ checks." This todo is that settlement.
   decoded row alone before and after.
 - **Router corpus counts** (the comparison tool's realistic app corpus, measured by the optimisation work, names of
   2026-12-24): outside the loose factories, the only body `any`s of the `ts` run are the validator inputs, their hoisted
-  functions' `v: any` (66 then), the errors lookups' `...rest: any[]` (60 then), plus sites parts 3 and 4 own. The
+  functions' `v: any` (66 then), plus sites parts 3 and 4 own. The
   optimisation moved both numbers since: re-measure at the start with
   `pnpm miondevx core output-compare --variant rpc-router/ts --variant rpc-router/scriptc --keep`, count in each file's
   text after `createRTFn:` under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`.
@@ -201,7 +200,7 @@ The native scriptc page's list "Generated code that takes untyped values", class
 | JSON decoder / JSON parse | `string` | JSON text | already typed; their composite now calls the one typed family |
 | remove unknown keys, format transform | `T_x` | a typed value | already typed; untyped only on the loose path (parts 3, 4) |
 | prepare / JSON encoder | `T_x` | a typed value | already typed; mutate via part 3g (plain typed build only), loose via part 4 |
-| JSON schema | none | no input | nothing here (part 4: bug 3 builder) |
+| JSON schema | none | no input | nothing here |
 | pure functions | the author's types; built-in helpers take `unknown` items | helpers inside generated code, not entry inputs | not here: part 1b lists them; part 7c types the built-in helpers, part 7d the author types mion cannot copy |
 
 ### What landed on main since the first draft, and what parts 1a to 4 still change
@@ -288,12 +287,8 @@ The native scriptc page's list "Generated code that takes untyped values", class
    Any difference is fixed in the typed walk (Node behaviour stays). Risks to probe: values JSON never holds but a
    value-level caller can pass (a `Date` object, `undefined`), and in-place assignment the plain restore did that a
    caller might rely on.
-6. **The error collectors' `...rest: any[]` is a real scriptc bug workaround** (bug 1, `typed-array-copied-into-untyped-call`:
-   a typed array passed to a function scriptc runs untyped is silently copied, so the callee's writes never reach the
-   caller; guarded by the overrides suite, the validation error paths suite and the nested order benchmark). A callee
-   ran untyped because its input was `any`, which this part removes. Solution: re-run the bug's repro and its guard
-   suites with every errors lookup fully typed; if the lists are no longer copied, delete the capability and its
-   registry entry; if they still are, the entry stays the allowed exception with the scriptc version re-checked.
+6. **The error collectors' lookups are typed already** (scriptc 0.6.1 fixed the bug behind the untyped `...rest`). Nothing
+   to do here but keep the overrides suite, the validation error paths suite and the nested order benchmark green.
 7. **Hoisted functions and union arms inherit the input's `any`.** The `v: any` hoisted functions follow the inner
    parameter; the typed errors signature types its hoisted functions' result `any` today. Solution: with the input
    typed, hoisted functions take their caller's type (the contract from part 1b) and return what their body returns
@@ -396,7 +391,7 @@ The native scriptc page's list "Generated code that takes untyped values", class
    value-level parse / decode / validate calls so a scriptc shape `TypeError` becomes its own error (Blocker 4);
    `createStandardSchema` passes `value as any` and maps a shape `TypeError` to `false` / one issue.
 7. **Capabilities that read the flag**: `typed-unique-items` and `typed-set-as-unknown` (bug 14) lose their typed-input
-   half (every validator is typed now); `typed-array-copied-into-untyped-call` (bug 1) goes if Blocker 6's probe says so.
+   half (every validator is typed now).
 8. **Strict pins go down** to the measured value: the classes, unions and every-node wire suites (the entry's
    dyn.adoptable findings, the encoder's `v: any` validator pick), the inline factory calls suite, every suite that fed
    `unknown` values to validators or restore.
@@ -404,11 +399,11 @@ The native scriptc page's list "Generated code that takes untyped values", class
 ### Stages
 
 1. **Re-check and probe.** Part-check against main (prerequisites, parts 1a to 4). Run what is left of Blocker 1's
-   probe (parse and restore), Blocker 3's clone probe, Blocker 6's bug 1 repro, Blocker 10's root tuple check and
+   probe (parse and restore), Blocker 3's clone probe, Blocker 10's root tuple check and
    Blocker 11's list of kinds whose `JSONShape<T>` differs from `W_x`. Record the answers in the todo's first commit;
    an outcome that says stop goes to the owner first.
 2. **Validators and errors typed.** Signature rows, hoisted functions, union arms (Blocker 7), the error-collector
-   lookups (Blocker 6), the mock rules (Blocker 12). The validator JS stays byte for byte the same on Node (check with
+   lookups, the mock rules (Blocker 12). The validator JS stays byte for byte the same on Node (check with
    the comparison tool).
 3. **Restore and parse typed.** The typed wire walk becomes the only body, the delegate goes, the composites call the
    plain key. Part 0 check and the wrong-shape table through `createParseFn` (Blocker 5).
@@ -514,8 +509,7 @@ restore / parse bodies, which the base against head check covers.
 - Untrusted input still gets full structural checks on every target: Node unchanged (validator JS identical, restore /
   parse proven equal by the part 0 check and the wrong-shape table), scriptc's conversion outcome recorded and pinned by
   a strict suite row.
-- `typedInput`, the typed decode delegate and its capability leave no trace; bug 1's capability re-probed and deleted
-  or kept with its version.
+- `typedInput`, the typed decode delegate and its capability leave no trace.
 - Call sites and tests cast `as any` where they start from untyped data; mion's own callers map scriptc's shape error.
 - The strict pins are down to the measured values, none raised.
 - Blockers 10 and 11 recorded: the root tuple check's answer and the list of kinds whose `JSONShape<T>` differs from

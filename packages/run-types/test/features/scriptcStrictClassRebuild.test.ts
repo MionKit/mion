@@ -35,13 +35,14 @@ describe('scriptc strict class rebuild', () => {
   });
 
   it('keeps the constructor error as the cause', () => {
-    let causeMessage = '';
+    let cause: unknown;
     try {
       createJsonDecoderFn<StrictRebuildNeedy>()('{"x":1}');
     } catch (err) {
-      const cause = err instanceof Error ? err.cause : undefined;
-      causeMessage = cause instanceof Error ? cause.message : String(cause);
+      if (err instanceof Error) cause = err.cause;
     }
-    expect(causeMessage).toBe('StrictRebuildNeedy needs arguments');
+    expect(() => {
+      throw cause;
+    }).toThrow(/^StrictRebuildNeedy needs arguments$/);
   });
 });

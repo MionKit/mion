@@ -88,11 +88,8 @@ it".
 - **Typed-input validators' union arm** (`validate.go`) casts `v` to `any` for the whole union when `unionNeedsAnyCast`:
   more than one non-nullish member and one object-like, array, tuple, class or named member. TypeScript cannot narrow
   the arms' property reads without it.
-- Related scriptc bugs (registry): bug 15 `record-union-literal-as-unknown` (once a call uses a union of a
-  `Record<string, T>` and an object, `typeof` on such a record seen as `unknown` segfaults; no workaround, the suite
-  holding it runs its own binary); bug 11 (part 3c); bug 16 `literal-tuple-slot-cast-unchecked`; bug 18
-  `date-from-narrowed-union` (`new Date(s)` dynamic when `s` was narrowed out of `string | 0`, capability
-  `CastsDateConstructorArg`); bug 19 `undefined-arm-not-narrowed` (a union value checked by `typeof v === 'undefined'`
+- Related scriptc bugs (registry): bug 11 (part 3c); bug 16 `literal-tuple-slot-cast-unchecked`;
+  bug 19 `undefined-arm-not-narrowed` (a union value checked by `typeof v === 'undefined'`
   still converts as the whole union into a tuple slot typed `undefined | null`, SC2003; no workaround: a union's
   undefined member writes the `null` JSON holds, so mion never converts it); bug 20 `typeof-cast-read-several-arms`
   (`typeof` over a cast property read matching several union arms does not compile, SC1090, capability
@@ -145,7 +142,7 @@ function named here is still on main (2026-12-30).
   `tssignature.go`, picked by `signatureForVariant`), or inlines `instanceof` for a class (copy
   `tryInlineLeafValidateCheck`). An index-signature member copies declared props by name and the rest with `for (const k
   in v)` into a `Record<string, X>` local (copy `emitMergedObjectOpenClone`, `json_prepare_clone.go`).
-- Risks: bug 15 (no literal typed as a union holding a Record), bug 11 mixed index, bug 19 undefined-arm-not-narrowed,
+- Risks: bug 11 mixed index, bug 19 undefined-arm-not-narrowed,
   bug 20.
 - Removes: most of `{a: Tock[]} | {a: string[]}` (11/+2 → ~0-3), 2-4 per `Bag` row.
 - Done check (for gaps 1 to 4): `pnpm miondevx core scriptc-suites --strict --suite wireTypesUnions` and
@@ -162,9 +159,7 @@ function named here is still on main (2026-12-30).
   - `value-of-another-object-type`: a value of one object type does not compile where another is expected (SC2002,
     SC1090), even after a type guard, unless each member fits. So `v is T_member` alone may not let the arm hand `v` to
     a function taking `T_member`. It compiles when narrowed from `unknown`, which is not an option here: stage 1 checks
-    the guard with the arm's next call;
-  - bug 15 is wider: the crash also needs only a call over a union of a `Record<string, T>` and an object, and a spread
-    of the record crashes too.
+    the guard with the arm's next call.
 - New kind switches carry a `//mion:visitor`, `//mion:every-kind` or `//mion:kind-subset` label and a row test.
 - **Mocks** call validators only for the type's rules (part 5's typed inputs) and pick a union arm by number, so they
   use no member guard.
@@ -200,7 +195,7 @@ function named here is still on main (2026-12-30).
   signature itself; it never goes through the `typedInput` option or `signatureForVariant`'s typed-input flag, so it
   survives part 5 removing them, and part 5's union validator arms call the same guard. An index-signature member
   copies declared props by name and the rest with `for (const k in v)` into a `Record<string, X>` local (copy
-  `emitMergedObjectOpenClone`). Risks: bug 15 (never a literal typed as a union holding a Record), bug 11, bug 19,
+  `emitMergedObjectOpenClone`). Risks: bug 11, bug 19,
   bug 20 (read the operand into a local first). Rejected: calling the plain validator (input `unknown`, inner `any`);
   casting the value to the member before the test (an early member cast throws on a sibling under scriptc).
 - **The validator's union cast `(v as any)`.** Solution: the union arm of the validator tests each member through the
@@ -289,8 +284,7 @@ the ts-emit project too (the scope widening).
 
 ## Limits
 
-- Bug 19 and bug 20 keep their TS-only workarounds while open; bug 15 keeps the suite holding a Record union literal
-  in its own binary.
+- Bug 19 and bug 20 keep their TS-only workarounds while open.
 
 ## Done when
 

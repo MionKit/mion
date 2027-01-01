@@ -31,11 +31,6 @@ func (profile Profile) RefusesDynamicRoots() bool { return profile.active("dynam
 // RefusesMutateStrategy: a marker site asking for a mutate strategy is refused.
 func (profile Profile) RefusesMutateStrategy() bool { return profile.active("mutate-typed-structs") }
 
-// UntypedErrorCollectors: validation error lookups pass their path and error list untyped.
-func (profile Profile) UntypedErrorCollectors() bool {
-	return profile.active("typed-array-copied-into-untyped-call")
-}
-
 // LooseJsonSchemaBuilder: the JSON schema fn returns any, cast to its doc type by the factory.
 func (profile Profile) LooseJsonSchemaBuilder() bool {
 	return profile.active("recursive-json-union-literal")
@@ -69,11 +64,6 @@ func (profile Profile) CopiesTypedCollectionsToUnknown() bool {
 // LooseReorderedKeyedWrites: an encoder writing an optional member above a required one stays untyped.
 func (profile Profile) LooseReorderedKeyedWrites() bool { return profile.active("keyed-write-order") }
 
-// CastsDateConstructorArg: a typed parse builds a Date from its string read `as string`.
-func (profile Profile) CastsDateConstructorArg() bool {
-	return profile.active("date-from-narrowed-union")
-}
-
 // CastsTypeofOperand: a typed union encoder casts the typeof operand of a cast property read to `object | null`.
 func (profile Profile) CastsTypeofOperand() bool {
 	return profile.active("typeof-cast-read-several-arms")
@@ -103,6 +93,9 @@ func (profile Profile) RefusesMockUndefinedKeys() bool {
 func (profile Profile) ReadsTupleKeysAsObject() bool {
 	return profile.active("object-keys-of-a-fixed-tuple")
 }
+
+// CastsMethodOwner: a Date or bigint read past a `!` is cast to its own type before a method call.
+func (profile Profile) CastsMethodOwner() bool { return profile.active("method-on-record-value") }
 
 // SettlesAnswersFirst: a function of `values` returns its answer in a statement of its own, and what is left of the
 // union goes on under its own type.

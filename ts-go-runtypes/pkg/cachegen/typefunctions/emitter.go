@@ -513,6 +513,14 @@ func (ctx *EmitContext) AnyType() *codenode.TSType {
 // EmitsTypes reports typed output.
 func (ctx *EmitContext) EmitsTypes() bool { return bool(ctx.walker.ts()) }
 
+// methodOwner casts past a `!`, where scriptc finds no Date or bigint method (method-on-record-value).
+func (ctx *EmitContext) methodOwner(v *codenode.Accessor, of *codenode.TSType) *codenode.Accessor {
+	if bare := v.Unasserted(); bare != v && ctx.Profile().CastsMethodOwner() {
+		return bare.As(of, codenode.InParens)
+	}
+	return v
+}
+
 // nonNull asserts a read TypeScript may type as undefined, in typed output, once.
 func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
 	return v.NonNull(ctx.EmitsTypes())
@@ -522,6 +530,9 @@ func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
 func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) *codenode.Accessor {
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
 		return ctx.Accessor().As(ctx.walker.ts().only(typeString), codenode.InParens)
+	}
+	if rt != nil && isDate(rt) {
+		return ctx.methodOwner(ctx.depValExpr(ctx.Accessor()), typeDate)
 	}
 	return ctx.depValExpr(ctx.Accessor())
 }

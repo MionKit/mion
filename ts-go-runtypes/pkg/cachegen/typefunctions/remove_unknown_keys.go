@@ -85,7 +85,7 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 			return emitter.emitNativeIterable(rt, ctx, v)
 		case reflection.SubKindDate:
 			// Dates are mutable (setTime & friends), so always re-wrap.
-			return expr("new Date(", v, ".getTime())")
+			return expr("new Date(", ctx.methodOwner(v, typeDate), ".getTime())")
 		case reflection.SubKindUrl:
 			// Mutable (every component has a setter), so always re-wrap.
 			return expr("new URL(", v, ".href)")

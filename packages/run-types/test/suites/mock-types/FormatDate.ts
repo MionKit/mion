@@ -1,7 +1,7 @@
-import {getRunType, getRunTypeId} from '@mionjs/run-types';
+import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
-import {LISTS, MEMBERS, runTypeOf} from '../../util/mockCase.ts';
+import {LISTS, MEMBERS} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 const day = new Date(0);
@@ -707,7 +707,7 @@ export const FORMAT_DATE_NESTED: Record<string, MockCase> = {
     title: 'a date on a loop',
     kind: 'objectLiteral',
     options: MEMBERS,
-    static: () => ({mock: createMockDataFn<Diary>(), runType: runTypeOf(getRunTypeId<Diary>())}),
-    value: () => ({mock: createMockDataFn(diary as Diary), runType: runTypeOf(getRunTypeId(diary as Diary))}),
+    static: () => ({mock: createMockDataFn<Diary>(), runType: getRunType<Diary>()}),
+    value: () => ({mock: createMockDataFn(diary as Diary), runType: getRunType(diary as Diary)}),
   },
 };

@@ -81,11 +81,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.Instant leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.Instant instance (instanceof).'],
     validate: () => createValidateFn<Temporal.Instant>(),
@@ -130,11 +129,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.ZonedDateTime leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.ZonedDateTime instance (instanceof).'],
     validate: () => createValidateFn<Temporal.ZonedDateTime>(),
@@ -179,11 +177,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.PlainDate leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.PlainDate instance (instanceof).'],
     validate: () => createValidateFn<Temporal.PlainDate>(),
@@ -228,11 +225,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.PlainTime leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.PlainTime instance (instanceof).'],
     validate: () => createValidateFn<Temporal.PlainTime>(),
@@ -277,11 +273,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.PlainDateTime leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.PlainDateTime instance (instanceof).'],
     validate: () => createValidateFn<Temporal.PlainDateTime>(),
@@ -326,11 +321,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.PlainYearMonth leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.PlainYearMonth instance (instanceof).'],
     validate: () => createValidateFn<Temporal.PlainYearMonth>(),
@@ -378,11 +372,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.PlainMonthDay leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.PlainMonthDay instance (instanceof).'],
     validate: () => createValidateFn<Temporal.PlainMonthDay>(),
@@ -427,11 +420,10 @@ export const DATETIME = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The TC39 Temporal.Duration leaf, validated by instanceof.',
-    // Temporal types are validated by native identity; DataOnly's structural
-    // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
+    // Checked by `instanceof`, which DataOnly's object projection loses, so createValidateFn<DataOnly<T>>() diverges.
     dataOnlyDivergent: true,
     validateNotes: ['Must be a Temporal.Duration instance (instanceof).'],
     validate: () => createValidateFn<Temporal.Duration>(),

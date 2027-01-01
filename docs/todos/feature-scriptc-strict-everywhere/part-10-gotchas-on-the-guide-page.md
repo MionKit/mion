@@ -84,16 +84,16 @@ Tiny example of each kind, true on main on 2026-12-30:
 - **scriptc Build Errors**: the five error codes by where scriptc found the error.
 - **Converting Untrusted Input**: `createJsonParseFn` then a `{typedInput: true}` validator; says
   `createJsonParseFn` does not pass the strict build yet.
-- **Compiler Limits**: "With `scriptc 0.5.1`, the strict build fails on" four bullets (untyped generated code,
+- **Compiler Limits**: "With `scriptc 0.6.1`, the strict build fails on" four bullets (untyped generated code,
   `v.constructor === Object` / `Object.getPrototypeOf`, object unions without discriminant / compact object unions /
   an optional property named like an `Object` method, and helpers "on the slower dynamic path by design":
   `checkUnknowns` key checks and `uniqueItems` on `unknown` / `any` / index signature / class items). Then "For a flat
   object type ... pass the strict build", a paragraph on the non-strict build passing the suites, and a table by area
-  (dynamic code, built-ins, index signatures, classes and methods, mocks, JSON and parse).
+  (dynamic code, built-ins, classes and methods, mocks, JSON and parse).
 - **Native Mock Limits** (new with the generated mocks): the types whose mock throws, 11 rows of "Type", "Example that
   throws" and "What to do", plus the error text; 6 rows once mocks hold only data. `features/scriptcMockGaps` tests
   these rows.
-- **Waiting on scriptc Fixes**: 9 rows, "Fails today" + "Workaround".
+- **Waiting on scriptc Fixes**: 10 rows, "Fails today" + "Workaround".
 
 The bullet "helpers ... by design" contradicts the owner rule above: after the feature it is either gone (typed by a
 part) or a scriptc bug row in the waiting table.
@@ -104,7 +104,7 @@ Every scriptc diagnostic code is named on the page today: the five `marker-scrip
 
 Other pages that state a scriptc limit or behaviour (search the content tree for "scriptc"): the configuration page
 (`target` row: "It stops the build if you use `strategy: 'mutate'`, or `any` or `unknown` in a user type", and the
-"Building with scriptc" section naming "`scriptc 0.5.1` limits"), the JSON round trip guide (class must be exported
+"Building with scriptc" section naming "`scriptc 0.6.1` limits"), the JSON round trip guide (class must be exported
 and not generic, decoders return a data copy), the parse guide (a native binary throws the same parse error), the
 CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about page, and four benchmark pages
 (scriptc, typed validation, JSON round trip, parse).
@@ -118,23 +118,23 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
 - The devtools contract test over the registry already checks that every `guide` text is a row of "Waiting on
   scriptc Fixes" and every row belongs to an entry (it reads the cell before the first ` | `). So a row is never
   edited on the page alone: the entry's `guide` text changes in the same commit, or the test fails.
-- 47 entries on 2026-12-30, 43 once mocks hold only data (see the umbrella's Follow-ups). Of the 43, 9 are
-  capability-only design entries with no bug number (`static-class-handlers`, `data-only-values`,
+- 44 entries on 2026-12-31. 10 are
+  capability-only design entries with no bug number (`static-class-handlers`, `plain-value-read-as-class`, `data-only-values`,
   `mock-holds-no-wrong-value`, `typed-union-arms`, `typed-decode-delegates`, `slow-constructor-compare`,
-  `typed-unique-items`, `dynamic-roots`, `mutate-typed-structs`); 29 have a bug number (1 to 21, 30 to 33, 35 to 38); 5
+  `typed-unique-items`, `dynamic-roots`, `mutate-typed-structs`); 29 have a bug number (2 to 14, 16, 17, 19 to 21, 30 to 33, 35 to 41); 5
   have none (`typed-entry-copy`, `own-key-test-on-element`, `untyped-list-length`, `object-keys-of-a-fixed-tuple`,
-  `value-of-another-object-type`). 10 entries carry a `guide`, 9 distinct texts (the spread tuple and optional / rest
-  tuple entries share one), matching the 9 rows. No entry is `fixed` and none has an `issue` yet.
+  `value-of-another-object-type`). 11 entries carry a `guide`, 10 distinct texts (the spread tuple and optional / rest
+  tuple entries share one), matching the 10 rows. No entry is `fixed` and none has an `issue` yet.
 - Numbered entries with no `guide` today, each to classify: 2 (tuple-branded strings, "only hand-written scriptc code
-  or a value-first builder type meets it"), 3 (object literal typed as a recursive JSON union throws), 5 (generic
+  or a value-first builder type meets it"), 3 (object literal typed as a recursive JSON union throws in some shapes), 5 (generic
   mapped type inside a generic body), 7 (recursive union with a Set or Map arm, SC2009, "nothing works around it
   yet"), 8 (Date method on an array element), 9 (typed Set of a recursive union passed from untyped code throws),
-  12 (JSON.stringify of data an optional function member flowed into, SC3001), 15 (Record union literal then
-  `typeof` segfaults, "nothing works around it"), 18 (`new Date(s)` dynamic after narrowing), 19 (undefined arm not
+  12 (JSON.stringify of data an optional function member flowed into, SC3001), 19 (undefined arm not
   narrowed, "mion never converts it"), 20 (`typeof` over a cast read matching several arms), 30 (one computed-key
   write anywhere makes every class method call dynamic), 31 (an `as const` list of 11+ items read by a variable
   index returns the wrong item), 32 (a cast to a type with a `never` slot throws), 37 (an added integer-like key is
-  listed last), 38 (a narrowed union keeps its whole type, some reads crash). Plus the unnumbered ones.
+  listed last), 38 (a narrowed union keeps its whole type, some reads crash), 41 (`instanceof Error` on an
+  `unknown` value is dynamic). Plus the unnumbered ones.
 - **Entries a user meets through "Native Mock Limits"**: 33 (`Map` or `Set` of a type that holds itself, or of a class
   with a private member), 35 (`undefined` as a `Set` item or `Map` key), 36 (a `Set` or `Map` a rule turns
   into another type) and `mock-holds-no-wrong-value`. That section already says them, so they get no `guide` and no
@@ -145,8 +145,8 @@ CLI page (links `native-scriptc#building-a-native-binary`), the RunTypes about p
   `typed-unique-items` with its capability (unique items keyed by type), and parts 5, 6, 7b1 and 7c add or delete
   entries from their probes. Re-count every group (capability-only, numbered, unnumbered, with `guide`) from the
   registry on main, and classify that list, not this one.
-- The scriptc pin is `"scriptc": "0.5.1"` in the root `package.json`. The page, its table header and the
-  configuration page all say `scriptc 0.5.1`.
+- The scriptc pin is `"scriptc": "0.6.1"` in the root `package.json`. The page, its table header and the
+  configuration page all say `scriptc 0.6.1`.
 
 ### Where gotchas come from
 
@@ -190,8 +190,7 @@ have added one since.
 
 Already handled, recorded so nobody redoes them: the `uniqueItems` by-value rule is on the collections page; an
 optional property set to `undefined` counting as missing under scriptc is no longer a difference (Node agrees since
-the `uniqueItems` semantics work, which also removed it from this page); the error collectors passed untyped are the
-existing bug 1 row.
+the `uniqueItems` semantics work, which also removed it from this page).
 
 ### What the prerequisites and earlier parts change under this plan
 

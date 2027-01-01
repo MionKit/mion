@@ -42,11 +42,6 @@ export const CIRCULAR_REFS = {
       'Recursive `type CuArray = (CuArray | Date | number | string)[]` is an array whose elements are itself, Date, number, or string, exercising a recursive union element with a mix of scalar and Date members nested several levels deep.',
     serializeNotes:
       'The decoder selects each element by trying the union members (Date arrives as an ISO string and is revived to a Date); the recursive `CuArray` branch lets the array contain further arrays of the same union.',
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'scriptc cannot compile Date inside recursive string|object union in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
-    },
     mutateEncoder: () => {
       type CuArray = (CuArray | Date | number | string)[];
       return createJsonEncoderFn<CuArray>(undefined, {strategy: 'mutate'});
@@ -93,7 +88,7 @@ export const CIRCULAR_REFS = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc cannot compile optional tuple element in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     mutateEncoder: () => {
       interface CircularTuple {

@@ -137,9 +137,7 @@ planning host, so every scriptc answer is a stage-1 gate.
 - Typed form: print an empty object member as `Record<string, never>` in `T_` and `W_` (in the printers'
   `PrintVisitor`). The run type already means "no keys", so it matches the data; user code passing a value typed `{}`
   may need a cast.
-- Risk: bug 15 `record-union-literal-as-unknown`, now known to be wider: once a call uses a union of a `Record<string,
-  T>` and an object, `typeof` on any such record seen as `unknown`, or a spread of one, segfaults. So probe
-  `Record<string, never> | Date[]` with a literal argument first, and `{} | {a: string}` in the same program.
+- Probe `Record<string, never> | Date[]` with a literal argument first, and `{} | {a: string}` in the same program.
 - Part of the done check of the umbrella's four union gaps (below).
 
 ### Evidence: handed over by the generated code optimisation (kept whole for this part's sites)
@@ -175,11 +173,10 @@ planning host, so every scriptc answer is a stage-1 gate.
 
 - **Is `{}` a scriptc bug or by design?** Owner direction: confirm with scriptc; if a bug, a registry entry with repro;
   if by design, `{}` gets a fixed type. Solution: stage 1 asks (an upstream report through the delegate-finding flow if
-  it is a bug). Either way the typed form is the same while scriptc ships 0.5.1: `T_` and `W_` print an empty object
+  it is a bug). Either way the typed form is the same while scriptc ships 0.6.1: `T_` and `W_` print an empty object
   member as `Record<string, never>`, through the printers' `PrintVisitor` (part 1a's one printer per output, answering
-  type nodes), never by text replacement. Bug 15 risk: probe `Record<string, never> | Date[]` with a literal argument
-  first; if it segfaults, the union rows keep their own binary as `features/compactWireForm` does, never a dynamic
-  fallback. User-visible: code passing a value typed `{}` to a typed function may need a cast; say it in the docs. The
+  type nodes), never by text replacement. Probe `Record<string, never> | Date[]` with a literal argument
+  first. User-visible: code passing a value typed `{}` to a typed function may need a cast; say it in the docs. The
   hoisted empty copy gets the same result type. Mocks: `{}` with key rules (`minProperties: 2`) draws an object with
   keys, which `Record<string, never>` does not describe, and scriptc checks the cast to `T_x`. So the printer answers
   the empty type only for a `{}` with no key rule, and the mock's record holds the types it draws (the filler `number`,
@@ -242,7 +239,7 @@ None other found. Checked: no wire change (the `{}` print is a type, the JSON is
 ### Stages (each leaves the tree working)
 
 1. **Re-check and measure.** This todo against main; the probe recipe on the shapes above, both builds; with the pinned
-   scriptc: `Record<string, never>` alone and in a union with a literal argument (bug 15), the formatted object's
+   scriptc: `Record<string, never>` alone and in a union with a literal argument, the formatted object's
    decoder typed, the mutable view, the inherited-name single cast, bug 17's repro and the `C_` order probe. Ask
    scriptc about `{}` (upstream, through delegate-finding). Record each answer.
 2. **`{}` print.** The printers' empty-object answer, its row tests, the docs note.

@@ -190,8 +190,7 @@ design capability, not a bug: it stays.
 - The override redirect (`override.go` `buildRedirectEntry`) writes `utl.usePureFn(id)` with an untyped return and
   `any` parameters; part 4 owns the redirect's types. `usePureFn` has no type parameter today; `getPureFn` has one, and
   generated code writes `utl.getPureFn<binding>(id)!` (`emitter.go`).
-- The JSON schema document type comes from part 4 (bug 3, `recursive-json-union-literal`, capability
-  `LooseJsonSchemaBuilder`). The Standard JSON Schema spec types `libraryOptions` as `Record<string, unknown>`
+- The JSON schema document type is `JsonSchemaDoc`, which the generated builder returns. The Standard JSON Schema spec types `libraryOptions` as `Record<string, unknown>`
   (`standard/spec.ts`); `JsonSchemaFn` / `JsonSchemaDocFn` return `Record<string, unknown>`; the guide example passes
   `{libraryOptions: {portable: true}}` and `{encoderStrategy: 'clone'}`.
 - `CircularReferenceError` is exported from `index.ts`; the parse and JSON round trip guide pages name it. The
@@ -266,7 +265,7 @@ design capability, not a bug: it stays.
      `{portable?: boolean; encoderStrategy?: 'clone' | 'mutate'}` (the two keys mion reads; the guide example passes
      `{portable: true}` and `{encoderStrategy: 'clone'}`). `JsonSchemaFn`, `JsonSchemaDocFn` and the converter mion
      builds take it; reads are plain typed field reads.
-   - **Typed document.** They return part 4's typed document type (bug 3's builder outcome), declared as a type alias
+   - **Typed document.** They return the typed document type, declared as a type alias
      or with an index signature so it stays assignable to `Record<string, unknown>`. `stripDialect` and
      `closeDeclaredObjects` walk that type; `DIALECT_KEY_SET` is built so nothing is copied (a typed `Set` from a
      typed list, or a `switch`).

@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 5: A mapped type over a generic parameter does not compile inside the generic body.
+// scriptc 0.6.1 bug 5: A mapped type over a generic parameter does not compile inside the generic body.
 //
 // `scriptc build --strict --tier static-only x.ts` fails. Node runs it fine, and so does a plain `scriptc build` (it
 // only warns `SC6104`). Instantiated with `<Point>`, `Shape<T>` is the record `{x: number}`, which compiles anywhere

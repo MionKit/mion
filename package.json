@@ -105,7 +105,7 @@
         "playwright": "1.63.0-alpha-2026-08-31",
         "prettier": "3.8.2",
         "rimraf": "6.1.4",
-        "scriptc": "0.5.1",
+        "scriptc": "0.6.1",
         "typescript": "6.0.3",
         "typescript-eslint": "8.73.0",
         "vite": "8.1.7",

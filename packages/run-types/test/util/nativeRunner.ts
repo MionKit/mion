@@ -1,3 +1,4 @@
+/// <reference lib="esnext.error" />
 // Stands in for vitest when `pnpm miondevx core scriptc-suites` builds a suite as a scriptc binary: vitest cannot
 // run inside the binary, node:test and node:assert can. Each test prints one `@@scriptc-test` line the lane reads.
 import {describe as nodeDescribe, it as nodeIt} from 'node:test';
@@ -207,23 +208,27 @@ function show(value: unknown): string { // scriptc-allow SC6107
   }
 }
 
-function throws(body: unknown): {threw: boolean; error: unknown} {
+interface Thrown {
+  threw: boolean;
+  error: unknown;
+  message: string;
+}
+
+function throws(body: unknown): Thrown {
   try {
     (body as () => unknown)();
   } catch (error) {
-    return {threw: true, error};
+    return {threw: true, error, message: error instanceof Error ? error.message : String(error)};
   }
-  return {threw: false, error: undefined};
+  return {threw: false, error: undefined, message: ''};
 }
 
-function errorMatches(error: unknown, expected: unknown): boolean {
+function errorMatches({error, message}: Thrown, expected: unknown): boolean {
   if (expected === undefined) return true;
-  const message = error instanceof Error ? error.message : String(error);
   if (typeof expected === 'string') return message.includes(expected);
   if (expected instanceof RegExp) return expected.test(message);
   if (typeof expected === 'function') return error instanceof (expected as new (...args: unknown[]) => unknown);
-  if (expected instanceof Error) return message === expected.message;
-  return false;
+  return Error.isError(expected) && message === expected.message;
 }
 
 interface AsymmetricMatcher {
@@ -468,7 +473,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers { // s
     toThrow: (expected) => { // scriptc-allow SC6107
       const result = throws(actual);
       check(result.threw, 'expected the function to throw');
-      check(errorMatches(result.error, expected), 'the thrown error ' + show(String(result.error)) + ' does not match');
+      check(errorMatches(result, expected), 'the thrown error ' + show(String(result.error)) + ' does not match');
     },
     toBeDefined: () => check(actual !== undefined, 'expected a defined value'), // scriptc-allow SC6107
     toBeUndefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)), // scriptc-allow SC6107
@@ -508,7 +513,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers { // s
       // oxfmt-ignore
       toThrow: (expected) => { // scriptc-allow SC6107
         const result = throws(actual);
-        check(!result.threw || !errorMatches(result.error, expected), 'expected the function not to throw');
+        check(!result.threw || !errorMatches(result, expected), 'expected the function not to throw');
       },
       toMatch: (expected) => check(!matchesText(actual, expected), 'expected ' + show(actual) + ' not to match'), // scriptc-allow SC6107
       toBeDefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)), // scriptc-allow SC6107

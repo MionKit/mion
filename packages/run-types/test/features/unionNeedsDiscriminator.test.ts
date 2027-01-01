@@ -657,6 +657,9 @@ class TextOwner {
   constructor(public name = '') {}
 }
 
+type ClassOrText = {a: TextOwner} | {a: string};
+const classOrTextSample = (): ClassOrText[] => [{a: 'x'}, {a: new TextOwner('o')}];
+
 describe('every union member carries the index once two members share a JSON kind with different decodes', () => {
   for (const oracle of cases) {
     it(`${oracle.name}: clone`, () => checkCase(oracle, 'clone'));
@@ -672,16 +675,23 @@ describe('every union member carries the index once two members share a JSON kin
   }
 
   // A merged prop's candidates follow the same rule; a named class can write any JSON kind but null.
-  it('a named class candidate pairs its prop, and mutate writes it as clone does at any depth', () => {
-    type ClassOrText = {a: TextOwner} | {a: string};
+  it('a named class candidate pairs its prop, and the in-place decoder reads it back', () => {
     const clone = createPrepareForJsonFn<ClassOrText[]>();
-    const mutateEncode = createPrepareForJsonFn<ClassOrText[]>(undefined, mutate);
     const mutateDecode = createRestoreFromJsonFn<ClassOrText[]>(undefined, mutate);
-    const sample = (): ClassOrText[] => [{a: 'x'}, {a: new TextOwner('o')}];
-    const json: unknown[] = JSON.parse(JSON.stringify(clone(sample())));
+    const json: unknown[] = JSON.parse(JSON.stringify(clone(classOrTextSample())));
     expect(json.map((item) => isIndexPair((item as Record<string, unknown>).a))).toEqual([true, true]);
-    expect(JSON.parse(JSON.stringify(mutateEncode(sample())))).toEqual(json);
     expect((mutateDecode(json) as ClassOrText[])[0]).toEqual({a: 'x'});
+  });
+
+  it('the in-place encoder writes a named class candidate as clone does, at any depth', () => {
+    const clone = createPrepareForJsonFn<ClassOrText[]>();
+    for (const mutateEncode of [
+      createPrepareForJsonFn<ClassOrText[]>(undefined, mutate),
+      createPrepareForJsonFn(classOrTextSample(), mutate),
+    ]) {
+      const json: unknown = JSON.parse(JSON.stringify(clone(classOrTextSample())));
+      expect(JSON.parse(JSON.stringify(mutateEncode(classOrTextSample())))).toEqual(json);
+    }
   });
 
   it('a raw object candidate beside a converted one is still rebuilt by the clone decoder', () => {

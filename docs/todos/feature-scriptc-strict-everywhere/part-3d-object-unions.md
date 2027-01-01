@@ -203,9 +203,7 @@ Router corpus. Re-check: `pnpm miondevx core output-compare --variant rpc-router
     chain on it (`v?.['b-c']`) crashes. So the encoder reads a shared prop into a local and tests that, no `?.` on `v`;
   - `value-of-another-object-type`: a value of one object type does not compile where another is expected (SC2002,
     SC1090) unless each member fits, not even after a type guard. So the decoder builds the member, as planned, and
-    never passes the merged record on as a member;
-  - bug 15 is wider: a union of a `Record<string, T>` and an object used by a call makes `typeof` on such a record seen
-    as `unknown`, or a spread of one, segfault. It rules out `{...v}` for the merged record.
+    never passes the merged record on as a member.
 - New kind switches carry a `//mion:visitor`, `//mion:every-kind` or `//mion:kind-subset` label and a row test.
 - **Mocks are not a site here.** A mock draws one member and builds it typed; it has no merged record.
 - **Parts 1a to 3c, still to come:** the gap reasons "compact object union", "undiscriminated or sub-wrapped merged
@@ -230,9 +228,9 @@ Router corpus. Re-check: `pnpm miondevx core output-compare --variant rpc-router
   member writes the `null` JSON holds, so mion never converts it; typed encoders write `void v` for it (the strict
   tests work's PR, #798). Keep that. Rejected: a member-by-member compact wire (a wire change).
 - **Recursive rows** (the recursive prop holding undefined, `{next: R | null} | {next: Date}`, Shelf / Box): bug 3
-  `recursive-json-union-literal` (an object literal typed as a recursive JSON union throws at run time, capability
-  `LooseJsonSchemaBuilder`). Solution: build recursive rows field by field (a local, then assignments), never one
-  literal typed as the recursive union. Bug 21 (a tuple holding itself through an array) and bug 7 (a recursive union
+  `recursive-json-union-literal` (an object literal typed as a recursive JSON union throws at run time in some nested
+  shapes, capability `LooseJsonSchemaBuilder`). Solution: build recursive rows field by field (a local, then
+  assignments), never one literal typed as the recursive union. Bug 21 (a tuple holding itself through an array) and bug 7 (a recursive union
   with a Set or Map arm) stay listed exceptions where a row hits them. Rejected: keeping the rows loose.
 - **The Shelf / Box row moves to the strict union suite** (`wireTypesUnions.rows.ts`) once its functions are typed;
   its findings must come in at or under what it adds, so the wireTypesUnions pin only goes down overall. If it cannot

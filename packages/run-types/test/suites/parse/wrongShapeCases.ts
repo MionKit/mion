@@ -13,6 +13,7 @@ export interface Shape {
   pair: [string, number];
   labels: Set<string>;
   counts: Map<string, number>;
+  scores: Record<string, number>;
   nested: {n: number};
   big: bigint;
   lit: 'x';
@@ -29,6 +30,7 @@ export const shapeSample: Shape = {
   pair: ['p', 2],
   labels: new Set(['x']),
   counts: new Map([['k', 3]]),
+  scores: {s: 7},
   nested: {n: 4},
   big: 5n,
   lit: 'x',
@@ -39,7 +41,7 @@ export const shapeSample: Shape = {
 };
 
 const validWire =
-  '"id":1,"tags":["a"],"at":"2026-01-01T00:00:00.000Z","pair":["p",2],"labels":["x"],"counts":[["k",3]],"nested":{"n":4},"big":"5","lit":"x","mode":"on","color":"red","opt":6,"either":"e"';
+  '"id":1,"tags":["a"],"at":"2026-01-01T00:00:00.000Z","pair":["p",2],"labels":["x"],"counts":[["k",3]],"scores":{"s":7},"nested":{"n":4},"big":"5","lit":"x","mode":"on","color":"red","opt":6,"either":"e"';
 
 // The valid wire with one member replaced (or dropped, when value is empty).
 function wireWith(member: string, value: string): string {
@@ -137,6 +139,22 @@ export const wrongShapeCases: WrongShapeCase[] = [
     json: wireWith('counts', '[["k","3"]]'),
     expected: 'number',
     path: '$.counts[0][1]',
+    got: 'string',
+    nodeDecoderThrows: false,
+  },
+  {
+    name: 'record is an array',
+    json: wireWith('scores', '[7]'),
+    expected: 'object',
+    path: '$.scores',
+    got: 'array',
+    nodeDecoderThrows: false,
+  },
+  {
+    name: 'record value is a string',
+    json: wireWith('scores', '{"s":"7"}'),
+    expected: 'number',
+    path: '$.scores.s',
     got: 'string',
     nodeDecoderThrows: false,
   },

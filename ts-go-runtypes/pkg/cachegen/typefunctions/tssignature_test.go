@@ -65,7 +65,7 @@ func TestLookupSignature(t *testing.T) {
 		if typedInput {
 			name += "|I"
 		}
-		if looseLookupTags[tag] || errorCollectorTags[tag] {
+		if looseLookupTags[tag] {
 			continue
 		}
 		if want := fnTypeText(tag, refsOf(typeID), typedInput); got != want {

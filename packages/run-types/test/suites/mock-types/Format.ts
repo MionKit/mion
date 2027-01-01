@@ -1,7 +1,7 @@
-import {getRunType, getRunTypeId} from '@mionjs/run-types';
+import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
-import {LISTS, MEMBERS, runTypeOf} from '../../util/mockCase.ts';
+import {LISTS, MEMBERS} from '../../util/mockCase.ts';
 import type {MockCase} from '../../util/mockCase.ts';
 
 type Letters = TF.String<{}>;
@@ -896,7 +896,7 @@ export const FORMAT_NESTED: Record<string, MockCase> = {
     title: 'a format on a loop',
     kind: 'objectLiteral',
     options: MEMBERS,
-    static: () => ({mock: createMockDataFn<FormatLoop>(), runType: runTypeOf(getRunTypeId<FormatLoop>())}),
-    value: () => ({mock: createMockDataFn(loop as FormatLoop), runType: runTypeOf(getRunTypeId(loop as FormatLoop))}),
+    static: () => ({mock: createMockDataFn<FormatLoop>(), runType: getRunType<FormatLoop>()}),
+    value: () => ({mock: createMockDataFn(loop as FormatLoop), runType: getRunType(loop as FormatLoop)}),
   },
 };

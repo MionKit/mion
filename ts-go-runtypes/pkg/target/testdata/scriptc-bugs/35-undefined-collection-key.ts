@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 35: A `Set` item or `Map` key of `undefined` or `void` does not compile.
+// scriptc 0.6.1 bug 35: A `Set` item or `Map` key of `undefined` or `void` does not compile.
 //
 // `new Map<undefined, number>()` stops the same way.
 

@@ -227,7 +227,8 @@ describe('circular() — sentinel payloads survive the self-substitution', () =>
       k: [head: number, tail: ThroughT];
     }
     expect(getRunTypeId(Through)).toBe(getRunTypeId<ThroughT>());
-    const sample = {k: [1, null as unknown as ThroughT]} as ThroughT;
+    const tail: ThroughT | null = null;
+    const sample: ThroughT = {k: [1, tail!]};
     expect(getRunTypeId(sample)).toBe(getRunTypeId<ThroughT>());
   });
 

@@ -58,7 +58,7 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.instant()),
     schemaDecoder: () => createJsonDecoderFn(TFT.instant()),
     getTestData: () => ({values: [T.Instant.from('2020-01-15T10:30:00Z'), T.Instant.fromEpochMilliseconds(0)]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 
   zonedDateTime: {
@@ -76,7 +76,7 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.zonedDateTime()),
     schemaDecoder: () => createJsonDecoderFn(TFT.zonedDateTime()),
     getTestData: () => ({values: [T.ZonedDateTime.from('2020-01-15T10:30:00[UTC]')]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 
   plainDate: {
@@ -93,7 +93,7 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainDate()),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainDate()),
     getTestData: () => ({values: [T.PlainDate.from('2020-08-24'), T.PlainDate.from('1999-01-01')]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 
   plainTime: {
@@ -110,7 +110,7 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainTime()),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainTime()),
     getTestData: () => ({values: [T.PlainTime.from('19:39:09'), T.PlainTime.from('00:00:00')]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 
   plainDateTime: {
@@ -128,7 +128,7 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainDateTime()),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainDateTime()),
     getTestData: () => ({values: [T.PlainDateTime.from('1995-12-07T15:00:00')]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 
   plainYearMonth: {
@@ -145,7 +145,7 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainYearMonth()),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainYearMonth()),
     getTestData: () => ({values: [T.PlainYearMonth.from('2020-10')]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 
   plainMonthDay: {
@@ -162,7 +162,7 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainMonthDay()),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainMonthDay()),
     getTestData: () => ({values: [T.PlainMonthDay.from('07-14')]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 
   duration: {
@@ -180,6 +180,6 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.duration()),
     schemaDecoder: () => createJsonDecoderFn(TFT.duration()),
     getTestData: () => ({values: [T.Duration.from('P1Y2M10DT2H30M'), T.Duration.from('PT0S')]}),
-    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
+    scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.6.1'},
   },
 } as const satisfies Record<string, SerializationCase>;

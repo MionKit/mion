@@ -678,7 +678,7 @@ export const ATOMIC = {
       skip: 'no-run',
       forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/reflect'],
       reason: 'no value has type `never`: the reflect forms pass `null as never`, which the binary checks and rejects',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description: 'The `never` keyword rejects every value, and it has no mock function.',
     validateNotes: 'No value satisfies `never`. The validator is hard-coded to return `false` for every input.',

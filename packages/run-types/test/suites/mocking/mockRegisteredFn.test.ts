@@ -13,8 +13,12 @@ describe('a registered mocking function that returns undefined', () => {
     const range = createMockDataFn<TF.Number<{min: 5; max: 6}>>();
     const big = createMockDataFn<TF.BigInt<{min: 5n; max: 6n}>>();
     const schema = createMockDataFn(TF.number({min: 5, max: 6}));
-    const mocked = (): unknown[] =>
-      [uuid, range, big, schema].map((mock) => (mock as (options: unknown) => unknown)({mock: {seed: 1}}));
+    const mocked = (): unknown[] => [
+      uuid({mock: {seed: 1}}),
+      range({mock: {seed: 1}}),
+      big({mock: {seed: 1}}),
+      schema({mock: {seed: 1}}),
+    ];
     const before = mocked();
     registerMockingFunction(RunTypeKind.string, () => undefined);
     registerMockingFunction(RunTypeKind.number, () => undefined);

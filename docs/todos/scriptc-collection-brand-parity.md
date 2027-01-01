@@ -41,7 +41,7 @@ Next session, once a scriptc release fixes upstream bug list entry 6: bump the `
 - A collection format is the base type intersected with a phantom brand: optional members keyed by `declare`d unique
   symbols (`__rtFormatName`, `__rtFormatParams`, `__rtContains`), never set at run time. The Go resolver reads them
   at `mion compile` time and emits the `minItems` / `maxItems` / `uniqueItems` / `contains` checks.
-- scriptc 0.5.1 refuses that intersection on an array, `Set` or `Map` (SC2008 on the type, SC2009 on every function
+- scriptc 0.6.1 refuses that intersection on an array, `Set` or `Map` (SC2008 on the type, SC2009 on every function
   taking it; `scriptc-allow` does not help). A branded `string` compiles, and so does a brand on the element.
   Repro: the "array, `Set` or `Map` intersected with a brand" entry in the scriptc upstream bug list.
 - Workaround today: the `#collection-brand` package import (`packages/run-types/package.json` `imports`,

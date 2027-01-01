@@ -67,7 +67,7 @@ export const FUNCTIONS = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc cannot compile optional tuple element in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     mutateEncoder: () => {
       function fnOptionalParams(a: Date, b?: boolean): bigint {
@@ -197,7 +197,7 @@ export const FUNCTIONS = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc cannot compile rest tuple element in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     mutateEncoder: () => {
       function fnRestParams(a: number, b: boolean, ...rest: Date[]): Date {
@@ -385,11 +385,6 @@ export const FUNCTIONS = {
     title: 'Rest only parameters',
     description:
       'Parameters<fn> resolves to [...number[]] with no fixed slots, just a number rest segment that round-trips as a plain number array through JSON, including the empty case.',
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'scriptc cannot compile rest tuple element in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
-    },
     mutateEncoder: () => {
       function fnOnlyRestParams(...rest: number[]): Date {
         void rest;

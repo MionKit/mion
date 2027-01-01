@@ -84,7 +84,7 @@ func TestSignatureRows_SpellNamesAsNames(t *testing.T) {
 }
 
 var rowTexts = map[rowType]string{
-	rowAny: "any", rowAnyList: "any[]", rowUnknown: "unknown", rowNever: "never", rowUndefined: "undefined", rowString: "string",
+	rowAny: "any", rowUnknown: "unknown", rowNever: "never", rowUndefined: "undefined", rowString: "string",
 	rowBoolean: "boolean", rowStringOrUndefined: "string|undefined", rowStringOrNull: "string|null", rowSchemaDoc: "JsonSchemaDoc",
 	rowErrorPath: "RTValidationErrorPathSegment[]", rowErrorList: "RTValidationError[]",
 	rowValue: "T_ab", rowIsValue: "v is T_ab", rowWire: "W_ab", rowCompact: "C_ab",
@@ -224,12 +224,12 @@ rukr|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
 ruks|(v:T_abc1234)=>T_abc1234 | takes :T_abc1234 | returns T_abc1234
 val|(v:unknown)=>v is T_abc1234 | takes :any | returns v is T_abc1234
 val|I|(v:T_abc1234)=>boolean | takes :T_abc1234 | returns boolean
-verr|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:unknown,...rest:any[])=>RTValidationError[]
-verr|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:T_abc1234,...rest:any[])=>RTValidationError[]
-vest|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:unknown,...rest:any[])=>RTValidationError[]
-vest|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:T_abc1234,...rest:any[])=>RTValidationError[]
-veuk|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:unknown,...rest:any[])=>RTValidationError[]
-veuk|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[] | lookup (v:T_abc1234,...rest:any[])=>RTValidationError[]
+verr|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[]
+verr|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[]
+vest|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[]
+vest|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[]
+veuk|(v:unknown,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :any, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[]
+veuk|I|(v:T_abc1234,pth?:RTValidationErrorPathSegment[],er?:RTValidationError[])=>RTValidationError[] | takes :T_abc1234, :RTValidationErrorPathSegment[], :RTValidationError[] | returns RTValidationError[]
 vst|(v:unknown)=>v is T_abc1234 | takes :any | returns v is T_abc1234
 vst|I|(v:T_abc1234)=>boolean | takes :T_abc1234 | returns boolean
 vuk|(v:unknown)=>v is T_abc1234 | takes :any | returns v is T_abc1234

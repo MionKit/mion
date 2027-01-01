@@ -953,12 +953,7 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	switch rt.SubKind {
 	case reflection.SubKindDate:
 		date := ctx.element("d", v)
-		arg := v
-		if ctx.Profile().CastsDateConstructorArg() {
-			// date-from-narrowed-union: a compact slot's `string | 0` narrowed to string still builds a dynamic Date.
-			arg = v.As(ctx.walker.ts().only(typeString), 0)
-		}
-		return checkedRead(codenode.Code(throwUnlessType(ctx, "string", v), "const ", date, "=new Date(", arg, ");if(Number.isNaN(", date, ".getTime()))",
+		return checkedRead(codenode.Code(throwUnlessType(ctx, "string", v), "const ", date, "=new Date(", v, ");if(Number.isNaN(", date, ".getTime()))",
 			throwInvalidAt(ctx, "date", v)), identityExpr(date))
 	case reflection.SubKindUrl:
 		return checkedRead(throwUnlessType(ctx, "string", v), expr("new URL(", v, ")"))

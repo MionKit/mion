@@ -39,8 +39,8 @@ export function readSerializationGroups() {
 }
 
 const SCRIPTC_PARSE_SKIPS = new Map([
-  ['WIRE_TYPES.temporal_instant', 'Temporal not supported in scriptc 0.5.1'],
-  ['WIRE_TYPES.url', 'URL not supported in scriptc 0.5.1'],
+  ['WIRE_TYPES.temporal_instant', 'Temporal not supported in scriptc 0.6.1'],
+  ['WIRE_TYPES.url', 'URL not supported in scriptc 0.6.1'],
 ]);
 
 function linkRunTypesPackage(dir, selfName = false) {
@@ -687,7 +687,7 @@ function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
     let out = src;
     for (const [start, end] of removals) out = out.slice(0, start) + out.slice(end);
     if (group === 'REALWORLD') {
-      // Cold startup object-property arrows (called once before timing) emit fn.adapt thunks in scriptc 0.5.1.
+      // scriptc 0.6.1 emits fn.adapt thunks for these arrows, run once before timing.
       out = out.replace(
         /^(\s*(?:cloneEncoder|cloneDecoder|getTestData):\s*\(\)\s*=>.*)$/gm,
         '$1 // scriptc-allow SC6107'

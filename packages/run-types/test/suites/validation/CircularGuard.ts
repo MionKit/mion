@@ -671,7 +671,7 @@ export const CIRCULAR_GUARD = {
     scriptc: {
       skip: 'no-compile',
       reason: 'scriptc has no `Object.defineProperty`: it has no scriptc lowering yet',
-      version: '0.5.1',
+      version: '0.6.1',
     },
     description:
       'Reading `a` runs a getter that synchronously validates a DIFFERENT cyclic value with its own armed validator; the outer cycle (via `b`) must still be detected. Pins the per-call walk state — shared closure state would let the inner call clobber the outer stack/skeleton and miss the cycle (→ the real validator recurses forever).',

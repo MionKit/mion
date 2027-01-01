@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 36: A `Set` narrowed from `unknown` to one of another item type throws.
+// scriptc 0.6.1 bug 36: A `Set` narrowed from `unknown` to one of another item type throws.
 //
 // A type guard is checked again at run time, item type included, so an empty set of numbers is no set of texts. A `Map`
 // fails the same way. An object narrowed to another object type passes.

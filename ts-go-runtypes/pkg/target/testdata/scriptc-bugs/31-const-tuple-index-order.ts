@@ -1,4 +1,4 @@
-// scriptc 0.5.1 bug 31: An `as const` list of 11+ items read by a variable index returns the wrong item.
+// scriptc 0.6.1 bug 31: An `as const` list of 11+ items read by a variable index returns the wrong item.
 //
 // The items come back in the order of their positions sorted as text (0, 1, 10, 2, 3, ...), so `LIST[2]`
 // returns `LIST[10]`. A constant index, a list of up to 10 items, or the same list typed `readonly string[]` reads

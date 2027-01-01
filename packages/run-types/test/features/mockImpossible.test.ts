@@ -123,9 +123,7 @@ describe('a type that no value can satisfy', () => {
   });
 
   it('a type that another rule still allows takes a whole answer', () => {
-    // Held as `unknown` first: in a program that passes a record union too, scriptc 0.5.1 crashes on a typed record.
-    const held: unknown = {a: 1};
-    const record = held as NeverRecord;
+    const record = {a: 1} as unknown as NeverRecord;
     const slot = [undefined] as unknown as MaybeSlot;
     for (const mock of [createMockDataFn<NeverRecord>(), createMockDataFn(record)]) {
       expect(Object.keys(mock({values: () => record}))).toEqual(['a']);

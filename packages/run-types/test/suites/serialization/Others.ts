@@ -75,7 +75,7 @@ export const OTHERS = {
       skip: 'no-run',
       forms: ['mutate - mutate', 'mutate - clone', 'clone - mutate', 'clone - clone', 'compact'],
       reason: 'scriptc rejects Int8Array values passed through generic object types',
-      version: '0.5.1',
+      version: '0.6.1',
     },
   },
   non_serializable_array: {
