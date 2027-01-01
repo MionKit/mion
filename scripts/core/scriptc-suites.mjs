@@ -213,6 +213,7 @@ const SUITES = [
   {name: 'features/dataonly-union-drop', noCompile: 0, noRun: 0},
   {name: 'features/datetime-splitchar-lane-disagreement', noCompile: 0, noRun: 0},
   {name: 'features/dateLimits', noCompile: 0, noRun: 0},
+  {name: 'features/dateLimitOffsets', noCompile: 0, noRun: 0},
   {name: 'features/dateTimeBoundLayouts', noCompile: 0, noRun: 0},
   {name: 'features/decoderSafeMode', noCompile: 0, noRun: 0},
   {name: 'features/deepErrorLists', noCompile: 0, noRun: 0},
@@ -745,6 +746,7 @@ const NO_COMPILE_REASONS = {
 };
 
 const JS_ONLY_FILES = [
+  {file: 'features/clockTexts.test.ts', reason: 'imports a JSON table from the Go tree, which the copied build cannot write; dateLimitOffsets covers the readers there'},
   {file: 'features/classRebuild.test.ts', reason: 'checks the rebuilt instance, which scriptc 0.5.1 copies into the decoder data-only return; scriptcStrictClassRebuild covers it there'},
   {file: 'features/classSerializerGenericsWarn.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
   {file: 'features/countEnumKeys.test.ts', reason: 'monkey-patches Object.keys to count invocations'},

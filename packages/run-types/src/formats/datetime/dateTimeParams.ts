@@ -14,7 +14,7 @@ export type RelativeNow = 'now' | `now+P${string}` | `now-P${string}`;
 // so call sites and docs read clearly.
 export type DateBound = string; // 'YYYY-MM-DD'-style literal or RelativeNow
 export type TimeBound = string; // 'HH:mm[:ss[.mmm]]'-style literal or RelativeNow
-export type DateTimeBound = string; // full datetime literal or RelativeNow
+export type DateTimeBound = string; // full datetime literal, UTC without an offset, or RelativeNow
 
 // The bound set every date-ish params interface mixes in: `min`/`max` INCLUSIVE, `gt`/`lt` their
 // EXCLUSIVE twins, mirroring the numeric family. One edge is either inclusive or exclusive, never

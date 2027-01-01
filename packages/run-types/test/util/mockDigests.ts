@@ -214,7 +214,7 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     time_hh: 'd4193c6b',
     time_mm: '40765bfa',
     time_ss: '40765bfa',
-    time_iso_min: '6627c6a8',
+    time_iso_min: '6416fdf3',
     time_iso_both: 'e5f33b15',
     time_ms_max: '73550c01',
     time_hms_gt: '9c344f97',

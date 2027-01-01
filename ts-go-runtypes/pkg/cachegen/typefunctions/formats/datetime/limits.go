@@ -20,6 +20,18 @@ type valueSet struct {
 	tick time.Duration
 	// relative says how `now` limits compare.
 	relative relativeScale
+	// utc is the Go layout that shows a limit with an offset in UTC; empty for none.
+	utc string
+}
+
+// show is a limit as written, with its time in UTC when an offset moves it: two limits may look in order and not be.
+func (values valueSet) show(key, limit string) string {
+	text := fmt.Sprintf("`%s: %q`", key, limit)
+	if _, offset, _ := stripTimeZone(limit); offset == 0 || values.utc == "" {
+		return text
+	}
+	at, _, _ := values.read(limit)
+	return text + " (" + at.Format(values.utc) + ")"
 }
 
 // relativeScale is the shortest and longest step of a `now` limit, cut to what the layout writes.
@@ -44,7 +56,7 @@ func limitMessages(params map[string]any, label string, values valueSet) []strin
 		}
 		next, found := values.next(start)
 		if !found {
-			return []string{fmt.Sprintf("%s: no value fits `%s: %q`", label, lowerKey, lower)}
+			return []string{label + ": no value fits " + values.show(lowerKey, lower)}
 		}
 		first = next
 	}
@@ -53,7 +65,7 @@ func limitMessages(params map[string]any, label string, values valueSet) []strin
 	}
 	sameOne := lower == upper && (lowerExclusive || upperExclusive)
 	if lowerKey != "" && (sameOne || relativesNeverFit(lower, upper, lowerExclusive, upperExclusive, values.relative)) {
-		return []string{fmt.Sprintf("%s: no value fits both `%s: %q` and `%s: %q`", label, lowerKey, lower, upperKey, upper)}
+		return []string{label + ": no value fits both " + values.show(lowerKey, lower) + " and " + values.show(upperKey, upper)}
 	}
 	_, end, ok := values.read(upper)
 	if !ok {
@@ -66,9 +78,9 @@ func limitMessages(params map[string]any, label string, values valueSet) []strin
 		return nil
 	}
 	if lowerKey == "" || veryFirst.After(end) {
-		return []string{fmt.Sprintf("%s: no value fits `%s: %q`", label, upperKey, upper)}
+		return []string{label + ": no value fits " + values.show(upperKey, upper)}
 	}
-	return []string{fmt.Sprintf("%s: no value fits both `%s: %q` and `%s: %q`", label, lowerKey, lower, upperKey, upper)}
+	return []string{label + ": no value fits both " + values.show(lowerKey, lower) + " and " + values.show(upperKey, upper)}
 }
 
 // edge is the limit of one side; ValidateParams already refused two.
@@ -228,6 +240,10 @@ func textValues(kind boundKind, layout boundLayout) valueSet {
 	set := valueSet{
 		tick: time.Millisecond,
 		next: func(moment time.Time) (time.Time, bool) { return nextText(moment, dates, times) },
+		utc:  "2006-01-02T15:04:05.999Z",
+	}
+	if kind == timeKind {
+		set.utc = "15:04:05.999Z"
 	}
 	set.read = func(limit string) (time.Time, time.Time, bool) {
 		if parts, isRelative := relativeAmounts(limit); isRelative && kind == timeKind {
