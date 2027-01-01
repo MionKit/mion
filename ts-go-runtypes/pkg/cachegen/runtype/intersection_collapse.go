@@ -169,7 +169,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		if restCount >= 2 && typeid.AllTupleOrArrayTypes(cache.typeChecker, restMembers) {
 			picks, ok := typeid.MergeTupleIntersection(cache.typeChecker, restMembers, cache.idComputer.EqualTypes)
 			if !ok {
-				// One id with every other never, so no brands.
+				// Every never shares one id, so no brands.
 				node.Kind, node.TypeMeta = reflection.KindNever, nil
 				return
 			}

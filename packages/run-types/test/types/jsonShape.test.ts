@@ -89,7 +89,7 @@ function assertionsContainers() {
   type _roArr = Expect<Equals<JSONShape<readonly bigint[]>, readonly string[]>>;
   // Tuples keep slot structure; a Date slot becomes its ISO string.
   type _tuple = Expect<Equals<JSONShape<[string, Date]>, [string, string]>>;
-  // A brand never reaches the JSON. TypeScript gives no items of a branded tuple, so its wire is only known to be a list.
+  // TypeScript gives no items of a branded tuple, so its wire is only known to be a list.
   type _brandDate = Expect<Equals<JSONShape<Date & {__b?: 1}>, string>>;
   type _brandMap = Expect<Equals<JSONShape<Map<string, Date> & {__b?: 1}>, [string, string][]>>;
   type _brandList = Expect<Equals<JSONShape<Date[] & {__b?: 1}>, string[]>>;

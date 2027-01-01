@@ -86,7 +86,7 @@ func IsBundledLibFile(fileName string) bool {
 
 // DeclaredInLib: the compiler loads the file as its lib, a replacement (`libReplacement`) included.
 // The declaration's own symbol holds only that file's declarations, so the answer is per file.
-// Hover text is only why tsgo exports this method: it is its one public "is this a lib file?" check.
+// Hover is only in its name: it is tsgo's one public lib-file check for a symbol.
 func DeclaredInLib(typeChecker *checker.Checker, declaration *ast.Node) bool {
 	return typeChecker.IsLibSymbolForHoverVerbosity(declaration.Symbol())
 }
@@ -206,7 +206,7 @@ func IsBinaryViewShape(typeChecker *checker.Checker, tsType *checker.Type) bool 
 	return buffer != nil && isMember("buffer", typeChecker.GetDeclaredTypeOfSymbol(buffer))
 }
 
-// isNonPublic reports a private or protected member, which no public one of an `ArrayBufferView` matches.
+// isNonPublic: a private or protected member never satisfies `ArrayBufferView`.
 func isNonPublic(member *ast.Symbol) bool {
 	return member.ValueDeclaration != nil &&
 		ast.GetCombinedModifierFlags(member.ValueDeclaration)&(ast.ModifierFlagsPrivate|ast.ModifierFlagsProtected) != 0

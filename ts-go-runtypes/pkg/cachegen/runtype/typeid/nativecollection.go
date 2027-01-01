@@ -48,7 +48,7 @@ func isBinaryRoot(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	return symbol != nil && reflection.IsBinaryRootSymbol(symbol.Name) && IsGlobalBuiltIn(typeChecker, symbol, ast.SymbolFlagsType)
 }
 
-// isReadonlyTwin reports a `ReadonlyMap`, `ReadonlySet` or readonly list whose every rule the writable other one meets.
+// isReadonlyTwin reports a readonly Map, Set or list that the writable other one satisfies.
 func isReadonlyTwin(typeChecker *checker.Checker, member, other *checker.Type) bool {
 	name, readonly := collectionName(typeChecker, member)
 	otherName, otherReadonly := collectionName(typeChecker, other)

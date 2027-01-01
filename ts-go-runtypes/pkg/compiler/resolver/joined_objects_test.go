@@ -203,7 +203,7 @@ func TestJoinedBuiltin_IsRefused(t *testing.T) {
 	})
 }
 
-// Brands of a built-in, and what is no data or an own type whatever it is joined with.
+// Brands of a built-in, and joins with no data built-in in them.
 func TestJoinedBuiltin_BuildsWithoutAMessage(t *testing.T) {
 	var typeTexts []string
 	for _, brand := range []string{
@@ -268,7 +268,7 @@ func TestJoinedBuiltin_IdsReflect(t *testing.T) {
 	}
 }
 
-// A conflict of two tuples is the one never node, which must not keep a brand.
+// Conflicting tuples give the shared never node, which must not keep a brand.
 func TestJoinedBuiltin_NeverHoldsNoBrand(t *testing.T) {
 	session := setupInline(t, map[string]string{
 		"a.ts": optionsHeader + "getRunTypeId<[string] & [number] & {__b: 1}>();\ngetRunTypeId<never>();\n"})

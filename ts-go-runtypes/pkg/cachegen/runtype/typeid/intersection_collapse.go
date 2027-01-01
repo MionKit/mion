@@ -239,7 +239,7 @@ func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bo
 	return lifted || CarriesFormat(computer.typeChecker, tsType)
 }
 
-// brandsKey is sorted: the order of the brands does not matter, their content does.
+// brandsKey is sorted: the order of the brands does not matter.
 func (computer *Computer) brandsKey(brands []*checker.Type) string {
 	if len(brands) == 0 {
 		return ""

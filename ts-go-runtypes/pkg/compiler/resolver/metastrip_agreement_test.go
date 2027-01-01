@@ -112,7 +112,7 @@ func TestFlattenedBrandedObjectKeepsItsData_Reflect(t *testing.T) {
 	}
 }
 
-// typeMetaRows: the cache keeps a brand on a primitive, a literal or a built-in; an own object merges with what it joins.
+// typeMetaRows: the cache keeps a brand on a primitive, literal or built-in; an own object merges with what it joins.
 var typeMetaRows = []struct {
 	typeText, value string
 	hasMeta         bool

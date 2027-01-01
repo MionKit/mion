@@ -285,7 +285,6 @@ var notBinary = []string{
 	"{buffer: ArrayBuffer; byteLength: number; byteOffset: bigint}", "{buffer: ArrayBuffer; byteLength: number}",
 }
 
-// binaryRoots resolves T through both call shapes and fails when they differ.
 func binaryRoots(t *testing.T, lib, typeText string) *reflection.RunType {
 	t.Helper()
 	static := rootUnderLib(t, lib, binaryHeader+"export const id = getRunTypeId<"+typeText+">();\n")
